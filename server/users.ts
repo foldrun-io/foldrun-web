@@ -15,7 +15,7 @@
 
 import { ensureTenantKey } from "@/platform/tenant-keys.ts";
 import { assertPasswordPolicy } from "@/server/password-policy";
-import { allUsersDb, upsertUserDb, setMembershipsDb, importUsersToDatabase } from "@/platform/users-db";
+import { allUsersDb, liveSessionDb, upsertUserDb, setMembershipsDb, importUsersToDatabase } from "@/platform/users-db";
 import { expandPeople, collapsePeople, snapshotPeople, type Stored } from "@/platform/people.ts";
 import { tx, databaseEnabled, users as usersTable, sessions as sessionsTable, loginCodes as loginCodesTable, and, isNull, eq, gt, sql, type Db } from "@/platform/orm";
 import { hashFingerprint } from "./auth-tokens.ts";
@@ -26,8 +26,7 @@ import {
   newSessionId,
   recordSession,
   revocable,
-  sessionAllowed,
-  sessionStillLive,
+  noteSessionSeen,
   sessionExpiry,
 } from "./sessions";
 import path from "node:path";
@@ -155,7 +154,7 @@ export interface UserRecord {
   /** How the presented token was made (27 Oct 2026): its kind, the surface
    *  it was made for (null = the customer app) and whether a second factor
    *  was completed. Set by verifySession. */
-  session?: { kind: "v1" | "v2" | "s1"; audience: string | null; mfa: boolean; /** v2: the session row's id */ id?: string; /** v2: how they proved who they were */ method?: "password" | "email-code"; /** when it ends, whatever is done with it (ms) */ expires?: number; /** v2: when the second factor was done */ mfaAt?: Date | null };
+  session?: { kind: "v1" | "v2" | "s1"; audience: string | null; mfa: boolean; /** v2: the session row's id */ id?: string; /** v2: how they proved who they were */ method?: "password" | "email-code"; /** when it ends, whatever is done with it (ms) */ expires?: number; /** v2: when the second factor was done */ mfaAt?: Date | null; /** v2: this person's role and workspaces in this account, from the same read as the session (FOL-476): a request does not read every person again to learn them */ standing?: { role: Role; workspaces: string[] | null } };
   /** A person's own small settings: `onboardingDismissedAt`, and the like. */
   prefs?: Record<string, unknown> | null;
   /** The door this person's account came in by, set once when they were
@@ -1411,7 +1410,7 @@ export async function listMembers(tenant: string): Promise<{ id: string; email: 
 export async function viewerRole(): Promise<Role | null> {
   const { cookies } = await import("next/headers");
   const session = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
-  return session ? roleOfMembers(await readUsers(), session.tenant, session.id) : null;
+  return session ? (session.session?.standing?.role ?? roleOfMembers(await readUsers(), session.tenant, session.id)) : null;
 }
 
 /** May this page's viewer be shown a token — a webhook URL, a share link
@@ -1433,7 +1432,7 @@ export async function viewerShareReader(): Promise<{ admin: boolean; name: strin
   const session = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!seesTokens(session)) return { admin: false, name: null };
   if (!session) return { admin: true, name: null }; // dev mode, explicitly on
-  const role = roleOfMembers(await readUsers(), session.tenant, session.id);
+  const role = session.session?.standing?.role ?? roleOfMembers(await readUsers(), session.tenant, session.id);
   // Gone from the team between the two reads: their address shows nothing.
   if (role === null) return { admin: false, name: null };
   return { admin: can(role, "workspace:manage"), name: session.email.toLowerCase() };
@@ -1906,22 +1905,27 @@ export async function verifySession(token: string | undefined): Promise<UserReco
     // still live — and refuses if there is no database to ask, because a token
     // that claims to be revocable and is checked against nothing is worse than
     // one that never claimed it.
-    const live = await sessionAllowed(subject);
-    if (!live) return null;
+    // ONE statement: the session, its person and their account's owner, as one
+    // snapshot (FOL-476). It used to be an update, a read of every person, a
+    // second look at the session and, for the role and the workspaces, two
+    // more reads of every person. A reset that revokes the session and
+    // changes the password in one write cannot land between these (FOL-320).
+    const read = await liveSessionDb(subject);
+    if (!read) return null;
+    const { session: live, ownerId } = read;
     // The person AS A MEMBER OF THE ACCOUNT THE SESSION WAS MADE FOR (FOL-464):
     // its role, workspaces and ownership there. No longer in that account
     // (removed, or left): the session is nobody's, whatever else they are in.
     // And in the SAME STAY: a row made in an earlier one (even by a sign-in
     // that raced their removal and wrote its row after the sweep) names an id
     // no later stay has.
-    const user = (await readUsers()).find((u) => u.id === live.userId && u.tenant === live.tenant && (u.membership ?? null) === live.membership);
+    const user = expandPeople([read.user as Stored<UserRecord>]).find((u) => u.id === live.userId && u.tenant === live.tenant && (u.membership ?? null) === live.membership);
     if (!user) return null;
-    // The row and the person are two reads. A reset changes the password and
-    // revokes the session in one write, so one landing between them would pair
-    // this old cookie with the new password; a second look at the row catches
-    // it (FOL-320, Codex: an MCP approval took the new fingerprint that way).
-    if (!(await sessionStillLive(subject))) return null;
-    return { ...user, session: { kind: "v2", audience: live.audience, mfa: live.mfa, id: subject, method: live.method, expires: Number(expires), mfaAt: live.mfaAt } };
+    noteSessionSeen(subject, live.lastSeenAt);
+    // roleOf and allowedWorkspaces (permissions.ts, above), from the owner the read named.
+    const isOwner = ownerId === user.id;
+    const standing = { role: (isOwner ? "owner" : user.role && user.role !== "owner" ? user.role : "admin") as Role, workspaces: isOwner ? null : (user.workspaces ?? null) };
+    return { ...user, session: { kind: "v2", audience: live.audience, mfa: live.mfaAt !== null, id: subject, method: live.method === "email-code" ? "email-code" : "password", expires: Number(expires), mfaAt: live.mfaAt, standing } };
   }
   // v1: the pre-database form, minted only where an install has no database.
   // Where there is one, a v1 token cannot be revoked by sign-out, a reset or
