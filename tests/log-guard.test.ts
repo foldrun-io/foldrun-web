@@ -56,7 +56,7 @@ test("instrumentation.ts puts the server inside the boundary before anything els
   const body = src.slice(src.indexOf("export async function register()"));
   const install = body.indexOf("installOpsBoundary();");
   assert.ok(install > 0, "register() installs the boundary");
-  for (const later of ["dev-auth-guard", "@/platform/boot.ts", "prepare()"]) assert.ok(body.indexOf(later) > install, `${later} comes after the boundary`);
+  for (const later of ["dev-auth-guard", "@/platform/boot.ts", "prepareWhenDatabaseAnswers()"]) assert.ok(body.indexOf(later) > install, `${later} comes after the boundary`);
 });
 
 // The marker in every place an API error could carry it. Capitals and

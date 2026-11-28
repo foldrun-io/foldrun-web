@@ -24,68 +24,88 @@ export async function register() {
     process.exit(1);
   }
 
-  const { prepare, startLoops, roleOf } = await import("@/platform/boot.ts");
+  const { prepareWhenDatabaseAnswers, markBooted, startLoops, roleOf } = await import("@/platform/boot.ts");
   const { databaseEnabled } = await import("@/platform/db.ts");
 
-  // Plug in, migrate, account keys, the platform's file imports.
-  await prepare();
+  // Everything below is the boot. A web replica does not wait for it before it
+  // answers: /livez says the process is up, /readyz says boot finished, and
+  // a copy that cannot get a database connection (Postgres 53300 when six
+  // copies filled it, 28 Nov 2026) stays alive and not ready, retrying, until
+  // the database has room. Before, `register()` failed on that and the
+  // copy never answered any probe (FOL-479). Any other role, and the
+  // single-process shape, still finish booting before they serve.
+  const startup = async () => {
+    // Plug in, migrate, account keys, the platform's file imports.
+    await prepareWhenDatabaseAnswers();
 
-  if (databaseEnabled()) {
-    // People first: the file's users into rows, once. Rows already there are
-    // left alone — the database is authoritative from the moment it has
-    // them, and a re-import must never revert a password changed since.
-    try {
-      const { importUsersFromFile } = await import("@/server/users.ts");
-      const n = await importUsersFromFile();
-      if (n) opsLog("info", "db.users_imported", { count: n });
-    } catch (err) {
-      opsError("db.users_import_failed", err);
+    if (databaseEnabled()) {
+      // People first: the file's users into rows, once. Rows already there are
+      // left alone — the database is authoritative from the moment it has
+      // them, and a re-import must never revert a password changed since.
+      try {
+        const { importUsersFromFile } = await import("@/server/users.ts");
+        const n = await importUsersFromFile();
+        if (n) opsLog("info", "db.users_imported", { count: n });
+      } catch (err) {
+        opsError("db.users_import_failed", err);
+      }
+      // API keys: keys.json into rows, once, then renamed aside (hashes only;
+      // it is what a rollback to files would read). A key already in the table
+      // is never overwritten, so a re-import cannot un-revoke one.
+      try {
+        const { importApiKeys } = await import("@/server/auth.ts");
+        const n = await importApiKeys();
+        if (n) opsLog("info", "db.api_keys_imported", { count: n });
+      } catch (err) {
+        opsError("db.api_keys_import_failed", err);
+      }
     }
-    // API keys: keys.json into rows, once, then renamed aside (hashes only;
-    // it is what a rollback to files would read). A key already in the table
-    // is never overwritten, so a re-import cannot un-revoke one.
-    try {
-      const { importApiKeys } = await import("@/server/auth.ts");
-      const n = await importApiKeys();
-      if (n) opsLog("info", "db.api_keys_imported", { count: n });
-    } catch (err) {
-      opsError("db.api_keys_import_failed", err);
+
+    // A week's notice before an API key expires (server/key-expiry.ts). Every
+    // role, hourly, under the housekeeping lease; each key is mailed once.
+    if (process.env.FOLDRUN_DISABLE_SCHEDULER !== "1") {
+      const { withHousekeeping } = await import("@/platform/housekeeping.ts");
+      const { warnExpiringKeys } = await import("@/server/key-expiry.ts");
+      const tick = () => void withHousekeeping("key-expiry", () => warnExpiringKeys()).catch((err) => opsError("keys.expiry_notices_failed", err));
+      setTimeout(tick, 60_000).unref();
+      setInterval(tick, 3_600_000).unref();
+      // Warnings to accounts still calling a deprecated API route, and the
+      // usage rows past keeping (server/api-deprecations.ts). Hourly, same lease.
+      const { warnDeprecatedCallers } = await import("@/server/api-deprecations.ts");
+      const deprecations = () => void withHousekeeping("api-deprecations", () => warnDeprecatedCallers()).catch((err) => opsError("api.deprecation_warnings_failed", err));
+      setTimeout(deprecations, 90_000).unref();
+      setInterval(deprecations, 3_600_000).unref();
+      // Invites that ran out unused: their makers are told, once (FOL-464).
+      const { noticeExpiredInvites } = await import("@/server/invite-notices.ts");
+      const invites = () => void withHousekeeping("invite-expiry", () => noticeExpiredInvites()).catch((err) => opsError("invites.expiry_notices_failed", err));
+      setTimeout(invites, 120_000).unref();
+      setInterval(invites, 3_600_000).unref();
     }
+
+    // What the hosted app runs beside itself (server/hosted-services.ts —
+    // foldrun-admin's); nothing in the public edition.
+    const { startHostedServices } = await import("@/server/hosted-services.ts");
+    await startHostedServices();
+
+    // `web` serves and runs nothing. `worker` should not be a Next.js server
+    // at all any more (foldrun-platform/src/worker.ts), but a worker started
+    // from this image still works: the loops are the same. `all` is the
+    // single-process shape, the laptop.
+    if (roleOf() === "web") return markBooted();
+    // The assistant reads the live foldrun-docs checkout when one is beside
+    // this app; registered before the loops, which run replies in `all`.
+    await import("@/server/assistant-docs");
+    await startLoops();
+    markBooted();
+  };
+  if (process.env.FOLDRUN_ROLE === "web") {
+    void startup().catch((err) => {
+      // Not a busy database (that is retried): a migration that failed, a
+      // missing file. Fatal, as it was.
+      opsError("web.boot_failed", err);
+      process.exit(1);
+    });
+    return;
   }
-
-  // A week's notice before an API key expires (server/key-expiry.ts). Every
-  // role, hourly, under the housekeeping lease; each key is mailed once.
-  if (process.env.FOLDRUN_DISABLE_SCHEDULER !== "1") {
-    const { withHousekeeping } = await import("@/platform/housekeeping.ts");
-    const { warnExpiringKeys } = await import("@/server/key-expiry.ts");
-    const tick = () => void withHousekeeping("key-expiry", () => warnExpiringKeys()).catch((err) => opsError("keys.expiry_notices_failed", err));
-    setTimeout(tick, 60_000).unref();
-    setInterval(tick, 3_600_000).unref();
-    // Warnings to accounts still calling a deprecated API route, and the
-    // usage rows past keeping (server/api-deprecations.ts). Hourly, same lease.
-    const { warnDeprecatedCallers } = await import("@/server/api-deprecations.ts");
-    const deprecations = () => void withHousekeeping("api-deprecations", () => warnDeprecatedCallers()).catch((err) => opsError("api.deprecation_warnings_failed", err));
-    setTimeout(deprecations, 90_000).unref();
-    setInterval(deprecations, 3_600_000).unref();
-    // Invites that ran out unused: their makers are told, once (FOL-464).
-    const { noticeExpiredInvites } = await import("@/server/invite-notices.ts");
-    const invites = () => void withHousekeeping("invite-expiry", () => noticeExpiredInvites()).catch((err) => opsError("invites.expiry_notices_failed", err));
-    setTimeout(invites, 120_000).unref();
-    setInterval(invites, 3_600_000).unref();
-  }
-
-  // What the hosted app runs beside itself (server/hosted-services.ts —
-  // foldrun-admin's); nothing in the public edition.
-  const { startHostedServices } = await import("@/server/hosted-services.ts");
-  await startHostedServices();
-
-  // `web` serves and runs nothing. `worker` should not be a Next.js server
-  // at all any more (foldrun-platform/src/worker.ts), but a worker started
-  // from this image still works: the loops are the same. `all` is the
-  // single-process shape, the laptop.
-  if (roleOf() === "web") return;
-  // The assistant reads the live foldrun-docs checkout when one is beside
-  // this app; registered before the loops, which run replies in `all`.
-  await import("@/server/assistant-docs");
-  await startLoops();
+  await startup();
 }
