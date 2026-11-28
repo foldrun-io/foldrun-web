@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { admit, type Permit } from "@/platform/admission";
 import { errorResponse, requirePermission, ApiError, refuse, refuseWith } from "@/server/api";
 import fs from "node:fs";
 import path from "node:path";
@@ -27,6 +28,7 @@ async function postOnce(
   req: NextRequest,
   ctx: { params: Promise<{ workspace: string; agent: string }> },
 ) {
+  let permit: Permit | undefined;
   try {
     const { workspace, agent } = await ctx.params;
     const { tenant, actor } = await requirePermission(req, "run:start");
@@ -100,6 +102,9 @@ async function postOnce(
     /** Make the run: everything a new start checks, then the queue. `id` is
      *  the run id its request row names (FOL-482), when there is one. */
     const create = async (id: string | undefined): Promise<Admitted> => {
+      // FOL-477: a new start takes a permit at the door; a replayed request id
+      // never reaches here, so a retry of a start that was made is never turned away.
+      permit = await admit("run_start", tenant);
       if (!fs.existsSync(path.join(workspaceDir(tenant, workspace), "agents", agent, "agent.md"))) {
         return { refusal: refuse(`agent ${agent} not found`, 404) };
       }
@@ -266,6 +271,7 @@ async function postOnce(
         return made;
       });
     }
+    await permit?.release();
     if ("refusal" in admitted) return admitted.refusal;
     const { run, left, replayed } = admitted;
     // What the answer says, the same whether the run was made now or found.
@@ -284,6 +290,8 @@ async function postOnce(
     // An input deleted between the check and the hold: the run was undone.
     if (err instanceof MissingInput) return refuse(missingText("this workspace", err.path), 404);
     return errorResponse(err);
+  } finally {
+    await permit?.release();
   }
 }
 

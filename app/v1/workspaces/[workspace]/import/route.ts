@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { admit, type Permit } from "@/platform/admission";
 import { flushRevisions } from "@/lib/workspace-revisions";
 import { listRevisions } from "@/lib/history";
 import { requirePermission, errorResponse, reportError, actorOf, refuse } from "@/server/api";
@@ -20,11 +21,13 @@ import { assertMayChangeWorkspacePolicy, auditPolicyEvents } from "@/server/work
 const MAX_BODY = 20 * 1024 * 1024;
 
 async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
+  let permit: Permit | undefined;
   try {
     const { workspace } = await ctx.params;
     // Refuse before reading the body. Writing into a workspace needs write;
     // making a new one needs manage, checked below once we know it is new.
     const { tenant, actor } = await requirePermission(req, "workspace:write");
+    permit = await admit("upload", tenant);
     const bytes = Buffer.from(await req.arrayBuffer());
     if (bytes.length > MAX_BODY) return refuse(`the package is larger than ${MAX_BODY / 1024 / 1024} MB`, 413);
     if (bytes.length === 0) return refuse("send the .zip as the request body", 400);
@@ -81,6 +84,8 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     }
     if (err instanceof PackageError) return refuse(err.message, err.status);
     return errorResponse(err);
+  } finally {
+    await permit?.release();
   }
 }
 

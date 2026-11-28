@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { admit, type Permit } from "@/platform/admission";
 import { requireTenant, errorResponse, requirePermission, actorOf, refuse } from "@/server/api";
 import {
   listStorage,
@@ -56,9 +57,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
 }
 
 async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
+  let permit: Permit | undefined;
   try {
     const { workspace } = await ctx.params;
     const tenant = (await requirePermission(req, "workspace:write")).tenant;
+    permit = await admit("upload", tenant);
     // An object with string path and sha, or 400 — a `null` body was a 500.
     const body = await jsonObject(req);
     if (typeof body.path !== "string" || !body.path || typeof body.sha !== "string" || !body.sha || typeof body.size !== "number") {
@@ -72,13 +75,17 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     return NextResponse.json({ file });
   } catch (err) {
     return errorResponse(err);
+  } finally {
+    await permit?.release();
   }
 }
 
 export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
+  let permit: Permit | undefined;
   try {
     const { workspace } = await ctx.params;
     const tenant = (await requirePermission(req, "workspace:write")).tenant;
+    permit = await admit("upload", tenant);
     const rel = req.nextUrl.searchParams.get("path");
     if (!rel) return refuse("expected ?path=", 400);
     const bytes = Buffer.from(await req.arrayBuffer());
@@ -91,6 +98,8 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
     return NextResponse.json({ file });
   } catch (err) {
     return errorResponse(err);
+  } finally {
+    await permit?.release();
   }
 }
 
