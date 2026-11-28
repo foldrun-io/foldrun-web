@@ -871,7 +871,36 @@ function keyRefused(req: NextRequest, status: number, message: string, reason: s
   return { tenant: null, status, message };
 }
 
-export async function resolveTenant(req: NextRequest): Promise<AuthResult> {
+/** Who is calling, resolved ONCE per request (FOL-476). A route asks several
+ *  times — the permission check, the actor's name, the idempotency wrapper —
+ *  and each ask used to look the key or the session up again: an answer to an
+ *  agent's question did it up to three times. The answer is the caller as the
+ *  request began; a failed resolution is not kept, so a retry in the same
+ *  request asks again. */
+const callers = new WeakMap<object, Promise<AuthResult>>();
+export function resolveTenant(req: NextRequest): Promise<AuthResult> {
+  let got = callers.get(req);
+  if (!got) {
+    got = resolveTenantOnce(req);
+    callers.set(req, got);
+    got.catch(() => callers.delete(req));
+  }
+  return got;
+}
+
+/** The request's session, verified once (the same reason). */
+const sessions = new WeakMap<object, Promise<Awaited<ReturnType<typeof verifySession>>>>();
+export function sessionOf(req: NextRequest): ReturnType<typeof verifySession> {
+  let got = sessions.get(req);
+  if (!got) {
+    got = verifySession(req.cookies.get(SESSION_COOKIE)?.value);
+    sessions.set(req, got);
+    got.catch(() => sessions.delete(req));
+  }
+  return got;
+}
+
+async function resolveTenantOnce(req: NextRequest): Promise<AuthResult> {
   const authz = req.headers.get("authorization");
   // `Bearer` however it is capitalised: a hand-written script that sends
   // `bearer` is not a different scheme.
@@ -910,7 +939,7 @@ export async function resolveTenant(req: NextRequest): Promise<AuthResult> {
   // cookie, same-origin. Verifying it here keeps one funnel for every API
   // caller instead of a parallel "browser API".
   {
-    const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
+    const session = await sessionOf(req);
     if (session?.viewAs) {
       // Support, viewing as the owner: every read the owner has, no write.
       // Enforced here, in the funnel, not in proxy.ts (server/view-as.ts):
@@ -931,9 +960,11 @@ export async function resolveTenant(req: NextRequest): Promise<AuthResult> {
       // the session, must not have its write land in the other account.
       const moved = accountMoved(req, session.tenant, session.id);
       if (moved) return { tenant: null, status: ACCOUNT_MOVED, message: moved };
+      // Their standing came with the session read (FOL-476); a session that did not carry it (files) asks.
+      const standing = session.session?.standing;
       return {
         tenant: session.tenant,
-        actor: { kind: "user", id: session.id, name: session.email, role: (await roleOfUser(session.tenant, session.id)) ?? "viewer", workspaces: await allowedWorkspaces(session.tenant, session.id), credential: sessionCredential(session) },
+        actor: { kind: "user", id: session.id, name: session.email, role: standing?.role ?? (await roleOfUser(session.tenant, session.id)) ?? "viewer", workspaces: standing ? standing.workspaces : await allowedWorkspaces(session.tenant, session.id), credential: sessionCredential(session) },
       };
     }
   }

@@ -21,6 +21,7 @@
 // on a laptop gets, and what the platform falls back to if Postgres is down.
 
 import crypto from "node:crypto";
+import { opsError } from "@/lib/ops-log.ts";
 import { orm, databaseEnabled, sessions, and, desc, eq, gt, isNull, ne, sql, type Db } from "@/platform/orm";
 
 const SESSION_DAYS = 30;
@@ -84,6 +85,20 @@ export async function sessionAllowed(id: string): Promise<{ userId: string; tena
     .where(and(eq(sessions.id, id), isNull(sessions.revokedAt), gt(sessions.expiresAt, sql`now()`)))
     .returning({ userId: sessions.userId, tenant: sessions.tenant, membership: sessions.membershipId, audience: sessions.audience, mfaAt: sessions.mfaAt, method: sessions.method });
   return rows[0] ? { userId: rows[0].userId, tenant: rows[0].tenant, membership: rows[0].membership ?? null, audience: rows[0].audience ?? null, mfa: rows[0].mfaAt !== null, mfaAt: rows[0].mfaAt, method: rows[0].method === "email-code" ? "email-code" : "password" } : null;
+}
+
+/** Last seen, at most once a minute per session and pod (FOL-476): the read
+ *  that proved the session live already carries when it was last seen, and a
+ *  write on every request was the busiest statement the dashboard sent. Best
+ *  effort and not waited on: a missed one only makes "last active" older. */
+const SEEN_EVERY_MS = 60_000;
+const seen = new Map<string, number>();
+export function noteSessionSeen(id: string, lastSeenAt: Date, now = Date.now()): void {
+  if (now - lastSeenAt.getTime() < SEEN_EVERY_MS || now - (seen.get(id) ?? 0) < SEEN_EVERY_MS) return;
+  seen.set(id, now);
+  if (seen.size > 10_000) seen.clear();
+  const q = orm();
+  if (q) void q.update(sessions).set({ lastSeenAt: sql`now()` }).where(and(eq(sessions.id, id), isNull(sessions.revokedAt))).catch((err) => opsError("sessions.last_seen_not_recorded", err));
 }
 
 /** Is this session still live? A read, no lastSeenAt — for the second look

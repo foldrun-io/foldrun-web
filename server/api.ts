@@ -6,7 +6,7 @@ import { opsLog, opsError, errorFields } from "@/lib/ops-log.ts";
 import { errorBody } from "./error-shape.ts";
 import { platform } from "@/lib/platform";
 import { NextResponse, type NextRequest } from "next/server";
-import { resolveTenant, listApiKeys, accountMoved, ACCOUNT_MOVED, type Actor } from "./auth.ts";
+import { resolveTenant, sessionOf, listApiKeys, accountMoved, ACCOUNT_MOVED, type Actor } from "./auth.ts";
 import { isOwner, verifySession, findMember, roleOfUser, allowedWorkspaces, SESSION_COOKIE, type UserRecord } from "./users.ts";
 import { lowerRole, intersectWorkspaces } from "./mcp-oauth.ts";
 import { can, ACTIONS, type Action } from "@/platform/permissions.ts";
@@ -289,7 +289,7 @@ export async function requireOwner(req: NextRequest): Promise<{ tenant: string; 
  * "api-key" while the key knows more.
  */
 export async function actorOf(req: NextRequest): Promise<string> {
-  const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
+  const session = await sessionOf(req);
   if (session?.email) return session.email;
   const auth = await resolveTenant(req);
   return auth.tenant !== null ? auth.actor.name : "api-key";
