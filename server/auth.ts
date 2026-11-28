@@ -24,13 +24,11 @@ import { hashFingerprint } from "./auth-tokens.ts";
 import {
   insertApiKeyDb,
   setRequireCustomerDb,
-  findApiKeyByHashDb,
   listApiKeysDb,
   revokeApiKeyDb,
   deleteApiKeyDb,
   hasActiveKeysDb,
   importApiKeysDb,
-  touchApiKeyDb,
   setApiKeyExpiryDb,
   renameKeyOwnerDb,
   expiringApiKeysDb,
@@ -42,6 +40,8 @@ import {
   type A2aGrant,
   type GatewayGrant,
 } from "@/platform/api-keys-db.ts";
+
+import { cachedKeyByHash, noteKeyTouch } from "@/platform/key-cache.ts";
 
 export type { A2aGrant, GatewayGrant } from "@/platform/api-keys-db.ts";
 
@@ -399,7 +399,9 @@ async function keysOf(tenant: string, on?: Db): Promise<ApiKeyRecord[]> {
 }
 
 async function keyByHash(h: string): Promise<ApiKeyRecord | null> {
-  if (databaseEnabled()) return (await findApiKeyByHashDb(h)) as ApiKeyRecord | null;
+  // From this pod's memory when it knows the key (FOL-476); a revocation,
+  // expiry or grant change reaches it at once by NOTIFY (platform key-cache.ts).
+  if (databaseEnabled()) return (await cachedKeyByHash(h)) as ApiKeyRecord | null;
   return readKeys().find((k) => k.hash === h) ?? null;
 }
 
@@ -621,7 +623,7 @@ async function noteKeyUse(record: ApiKeyRecord, headers: Headers, now = Date.now
   touched.set(record.id, now);
   const ip = coarseIp(headers) ?? record.lastIp ?? null;
   try {
-    if (databaseEnabled()) await touchApiKeyDb(record.id, new Date(now), ip);
+    if (databaseEnabled()) noteKeyTouch(record, ip, now); // written with the other keys' (key-cache.ts)
     else {
       const keys = readKeys();
       const key = keys.find((k) => k.id === record.id);
