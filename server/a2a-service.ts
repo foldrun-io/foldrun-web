@@ -24,6 +24,7 @@ import { loadFlow } from "@/lib/runner";
 import { listFlows, readRun, runStamp, workspaceDir, type FlowInfo, type RunRecord } from "@/lib/store";
 import { runNotifyLive, watchRun } from "@/platform/run-notify";
 import { isA2aPublished, type A2aPublication } from "@/lib/a2a-publish";
+import { admit, type Permit } from "@/platform/admission";
 import { admitFlowRun, AdmissionRefused, withAdmissionLock } from "@/platform/flow-admission";
 import { stopRun } from "@/platform/queue";
 import {
@@ -344,6 +345,8 @@ function notAdmitted(err: unknown): A2aError {
   if (status === 423) return new A2aError(RPC.SERVER_ERROR, "this agent is paused by its owner — try again later", { reason: "PAUSED" });
   if (status === 402) return new A2aError(RPC.SERVER_ERROR, "this agent cannot take work now — its owner's account is out of budget or funds", { reason: "UNAVAILABLE" });
   if (status === 429) return new A2aError(RPC.SERVER_ERROR, "this agent is at its limit for now — try again later", { reason: "RATE_LIMITED" });
+  // foldrun itself is busy at the door (FOL-477): the same words as a full queue.
+  if (status === 503 && (err as { code?: unknown })?.code === "busy_install") return new A2aError(RPC.SERVER_ERROR, "this agent has too much work waiting — send the message again later (a new messageId is not needed)", { reason: "BUSY" });
   if (typeof status === "number" && status >= 400 && status < 500) return new A2aError(RPC.SERVER_ERROR, "this agent cannot take work now", { reason: "UNAVAILABLE" });
   reportError(err);
   return new A2aError(RPC.INTERNAL_ERROR, "Internal error");
@@ -468,7 +471,9 @@ async function startTask(ctx: Ctx, params: Record<string, unknown>): Promise<{ t
 
   const steps = flow.steps.map((s, i) => (i === 0 ? { ...s, instruction: `${s.instruction}\n\n${requestInstruction(sent)}` } : s));
   let run: RunRecord;
+  let permit: Permit | undefined;
   try {
+    permit = await admit("run_start", tenant);
     run = await admitFlowRun({
       tenant,
       workspace,
@@ -490,6 +495,8 @@ async function startTask(ctx: Ctx, params: Record<string, unknown>): Promise<{ t
       throw notAdmitted(err);
     }
     run = orphan;
+  } finally {
+    await permit?.release();
   }
   const bound = new Date();
   // Bound here, or already by a recovery that got there first: the row as

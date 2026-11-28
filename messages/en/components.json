@@ -2193,5 +2193,8 @@
     "skillsHint": "A procedure an agent loads when it needs it. Folder, not one file.",
     "scriptsOne": "script",
     "scriptsHint": "Code an agent runs through a tool. Deterministic work belongs here."
+  },
+  "busy-retry": {
+    "foldrunIsBusyTryingAgain": "foldrun is busy right now — trying again by itself…"
   }
 }
