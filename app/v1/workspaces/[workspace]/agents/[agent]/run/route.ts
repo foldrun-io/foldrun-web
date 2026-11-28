@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { admit, type Permit } from "@/platform/admission";
 import { errorResponse, requirePermission, ApiError, refuse, refuseWith } from "@/server/api";
 import fs from "node:fs";
 import path from "node:path";
@@ -19,9 +20,11 @@ async function postOnce(
   req: NextRequest,
   ctx: { params: Promise<{ workspace: string; agent: string }> },
 ) {
+  let permit: Permit | undefined;
   try {
     const { workspace, agent } = await ctx.params;
     const { tenant, actor } = await requirePermission(req, "run:start");
+    permit = await admit("run_start", tenant);
     // The name is one folder under agents/, never a path (30 Oct 2026): Next
     // decodes %2F in a segment, and `..%2F..%2F<tenant>%2F…` ran another
     // account's agent under this caller's run. The runner refuses it too.
@@ -129,6 +132,7 @@ async function postOnce(
       }
       throw err;
     }
+    await permit?.release();
     if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, { ...(run.sessionMessages?.length ? { messages: run.sessionMessages.map((m) => m.id) } : {}), ...(left.length ? { left } : {}) });
     return NextResponse.json({ ok: true, runId: run.id, test: run.test === true, ...(run.snapshot ? { snapshot: run.snapshot.id } : {}), ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...(run.sessionMessages?.length ? { messages: run.sessionMessages.map((m) => m.id) } : {}), ...(left.length ? { left } : {}) });
   } catch (err) {
@@ -138,6 +142,8 @@ async function postOnce(
     // An input deleted between the check and the hold: the run was undone.
     if (err instanceof MissingInput) return refuse(missingText("this workspace", err.path), 404);
     return errorResponse(err);
+  } finally {
+    await permit?.release();
   }
 }
 

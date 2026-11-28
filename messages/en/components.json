@@ -1998,5 +1998,8 @@
     "declineTitle": "Decline the invite to {account}?",
     "declineBody": "The invite stops working and the person who sent it is told. They can invite you again.",
     "couldNot": "That did not work. Try again."
+  },
+  "busy-retry": {
+    "foldrunIsBusyTryingAgain": "foldrun is busy right now — trying again by itself…"
   }
 }

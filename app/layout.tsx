@@ -6,6 +6,7 @@ import { $t, currentDir } from "@/i18n";
 import { PageLocale } from "@/i18n/persian-provider";
 import { DirectionProvider } from "@foldrun/ui/react/direction";
 import { requestLocale, requestLocaleChoice } from "@/server/locale";
+import { BusyRetry } from "@/components/busy-retry";
 
 const sans = Geist({
   variable: "--font-sans-ui",
@@ -51,7 +52,7 @@ export default async function RootLayout({
       data-theme={theme}
       className={`${sans.variable} ${mono.variable} ${persian.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col"><PageLocale locale={locale} choice={choice}><DirectionProvider dir={currentDir()}>{children}</DirectionProvider></PageLocale></body>
+      <body className="min-h-full flex flex-col"><PageLocale locale={locale} choice={choice}><DirectionProvider dir={currentDir()}>{children}<BusyRetry /></DirectionProvider></PageLocale></body>
     </html>
   );
 }

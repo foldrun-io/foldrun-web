@@ -10,6 +10,7 @@
 // is live, and the swap is refused while a run is still reading the files.
 
 import { NextRequest, NextResponse } from "next/server";
+import { admit, type Permit } from "@/platform/admission";
 import { flushRevisions } from "@/lib/workspace-revisions";
 import { evaluateDeployed } from "@/lib/evals";
 import { errorResponse, requirePermission, refuse, refuseWith } from "@/server/api";
@@ -28,9 +29,11 @@ async function postOnce(
   req: NextRequest,
   ctx: { params: Promise<{ workspace: string }> },
 ) {
+  let permit: Permit | undefined;
   try {
     const { workspace } = await ctx.params;
     const { tenant, actor } = await requirePermission(req, "workspace:write");
+    permit = await admit("deploy", tenant);
 
     const body = (await req.json().catch(() => null)) as {
       files?: unknown;
@@ -191,6 +194,8 @@ async function postOnce(
     });
   } catch (err) {
     return errorResponse(err);
+  } finally {
+    await permit?.release();
   }
 }
 
