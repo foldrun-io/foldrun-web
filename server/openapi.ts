@@ -142,6 +142,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       { name: "min_secs", description: "the run took at least this long" },
       { name: "context", description: "the runs of one conversation: its context id, exactly (FOL-162)" },
       { name: "customer", description: "the runs for one end customer, exactly (FOL-168)" },
+      { name: "request", description: "the run started under this request id, exactly (FOL-482): how a client finds the start whose answer it lost" },
       { name: "before", description: "the next page: the `next` of the page before (a cursor, <startedAt>~<runId>), a time (runs that started before it) or a run id of this workspace (runs older than it); a cursor that is neither is a 400" },
     ],
     response: obj({

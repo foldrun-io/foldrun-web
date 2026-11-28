@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireTenant, errorResponse, ApiError } from "@/server/api";
 import { requireWorkspace } from "@/lib/storage";
 import { parseRunFilter, matchesRunFilter, isEmptyFilter } from "@/lib/runs-filter";
-import { listRunSummariesAsync, runTokens, runDisplayStatus, runVerdict, runFailure, runFromSummary } from "@/lib/store";
+import { listRunSummariesAsync, readRun, runTokens, runDisplayStatus, runVerdict, runFailure, runFromSummary } from "@/lib/store";
 import { outcomeOf } from "@/lib/outcome";
 import { intParam } from "@/server/query";
 import { runCharges } from "@/server/run-charges";
+import { filesRunOfRequest, requestRow, requestRowsKept } from "@/platform/run-requests";
 import { byPosition, cursorOf, isAfter, parseBefore } from "@/server/runs-cursor";
 
 export async function GET(
@@ -27,11 +28,20 @@ export async function GET(
     // The index, not the records: a list never parses every run.
     // Newest first, a tie broken by id, so a page boundary has one place.
     const all = (await listRunSummariesAsync(tenant, workspace)).sort(byPosition);
+    // FOL-482: with the database, a request id is answered by its request
+    // row, not by the summaries (an older worker may rewrite one without it).
+    let requestRun: string | null | undefined;
+    if (filter.request && requestRowsKept()) {
+      const row = await requestRow(tenant, workspace, filter.request);
+      // A row whose made mark was lost still names a run that is there.
+      requestRun = row && (row.made || readRun(tenant, workspace, row.runId)) ? row.runId : (row ? null : (filesRunOfRequest(tenant, workspace, filter.request)?.id ?? null));
+      delete filter.request;
+    }
     // Paging (5 Nov 2026): `before` is the `next` of the page before — or a
     // time, or a run id — and the page is the matches older than it. Absent,
     // the newest page, as before.
     const before = parseBefore(req.nextUrl.searchParams.get("before"), all);
-    const matching = (isEmptyFilter(filter) ? all : all.filter((r) => matchesRunFilter(r, filter))).filter(
+    const matching = (isEmptyFilter(filter) ? all : all.filter((r) => matchesRunFilter(r, filter))).filter((r) => requestRun === undefined || r.id === requestRun).filter(
       (r) => before === null || isAfter(r, before),
     );
     const runs = matching.slice(0, limit);
