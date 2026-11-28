@@ -8,6 +8,7 @@ import { setting } from "@/platform/settings";
 import { assertCustomerNamed } from "@/server/customer-required";
 import { MissingInput } from "@/lib/storage";
 import { NextRequest, NextResponse } from "next/server";
+import { admit, type Permit } from "@/platform/admission";
 import { errorResponse, payerOf, requirePermission, refuse, refuseWith } from "@/server/api";
 import { loadFlow } from "@/lib/runner";
 import { admitFlowRun, AdmissionRefused } from "@/platform/flow-admission";
@@ -25,9 +26,11 @@ async function postOnce(
   req: NextRequest,
   ctx: { params: Promise<{ workspace: string; flow: string }> },
 ) {
+  let permit: Permit | undefined;
   try {
     const { workspace, flow: flowName } = await ctx.params;
     const { tenant, actor } = await requirePermission(req, "run:start");
+    permit = await admit("run_start", tenant);
     const flow = loadFlow(tenant, workspace, flowName);
     if (!flow) return refuse(`flow ${flowName} not found`, 404);
     if (flow.steps.length === 0) {
@@ -188,6 +191,7 @@ async function postOnce(
         throw err;
       }
       if (idempotencyKey) await noteRequestRun(tenant, workspace, `run:${flow.name}`, idempotencyKey, run.id);
+      await permit?.release();
       if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor, run.allowedHosts ? { allowedHosts: run.allowedHosts } : {});
       return NextResponse.json({ ok: true, runId: run.id, steps: run.steps.length, from, test: run.test === true, ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}), ...(run.budgetFrom === "run" ? { budget: run.budgetUsd ?? null } : {}) });
     }
@@ -232,10 +236,13 @@ async function postOnce(
     }
     if (idempotencyKey) await noteRequestRun(tenant, workspace, `run:${flow.name}`, idempotencyKey, run.id);
     // ?wait=true turns this into a request/response call — see server/wait.ts.
+    await permit?.release();
     if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor, run.allowedHosts ? { allowedHosts: run.allowedHosts } : {});
     return NextResponse.json({ ok: true, runId: run.id, steps: run.steps.length, test: run.test === true, ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}), ...(run.budgetFrom === "run" ? { budget: run.budgetUsd ?? null } : {}) });
   } catch (err) {
     return errorResponse(err);
+  } finally {
+    await permit?.release();
   }
 }
 
