@@ -57,6 +57,10 @@ interface Call {
   body?: Json;
   /** Shape the answer before it is returned (a filter the route has not got). */
   shape?: (body: unknown) => unknown;
+  /** A second call made with the first's answer (a two-step route, such as claim then settle); null: none. */
+  then?: (body: unknown) => Call | null;
+  /** Added to the caller's Idempotency-Key for this call: two POSTs of one tool call are two requests (Codex). */
+  keySuffix?: string;
 }
 
 export interface McpTool {
@@ -100,7 +104,12 @@ const R = {
   stop: () => import("@/app/v1/workspaces/[workspace]/runs/[runId]/stop/route"),
   source: () => import("@/app/v1/workspaces/[workspace]/source/route"),
   check: () => import("@/app/v1/workspaces/[workspace]/check/route"),
+  sessions: () => import("@/app/v1/workspaces/[workspace]/sessions/route"),
+  sessionMessages: () => import("@/app/v1/workspaces/[workspace]/sessions/[context]/messages/route"),
+  sessionTake: () => import("@/app/v1/workspaces/[workspace]/sessions/[context]/messages/take/route"),
 } as const;
+
+const CONV = str("a conversation's id: a koder (foldrun code) session's, from list_sessions or its status line, or your own return address");
 
 export const MCP_TOOLS: McpTool[] = [
   {
@@ -386,6 +395,76 @@ export const MCP_TOOLS: McpTool[] = [
       body: { text: s(a.text), ...(n(a.step) !== undefined ? { step: n(a.step) } : {}) },
     }),
   },
+  // Talking to koder (foldrun code) sessions, local or cloud, through the project's session inbox (FOL-495):
+  // never by typing into a terminal. Same routes and rights as `foldrun sessions`.
+  {
+    name: "list_sessions",
+    title: "List the project's sessions",
+    description: "The project's conversations — koder (foldrun code) sessions, local and cloud — newest first: id, turns, last agent, status. A session that has only worked on its laptop may not be listed: its status line shows its id.",
+    inputSchema: obj({ workspace: WS, limit: { type: "integer", minimum: 1, maximum: 200, description: "how many, newest first (default 50)" } }, ["workspace"]),
+    read: true,
+    call: (a) => ({ route: R.sessions, method: "GET", path: `/v1/workspaces/${enc(s(a.workspace)!)}/sessions`, params: { workspace: s(a.workspace)! }, query: { limit: n(a.limit) !== undefined ? String(n(a.limit)) : undefined } }),
+  },
+  {
+    name: "send_session_message",
+    title: "Message a koder session",
+    description:
+      "Send one message to a conversation of the project — a koder session on a laptop or in the cloud reads it at its next turn, once its person lets it in. `from` is your return address: make one per conversation (`<agent>-<folder>-<4 random letters>`) and keep it; answers come back to it. It is an address, not proof of who you are. Do not send the same message twice.",
+    inputSchema: obj({ workspace: WS, to: CONV, text: str("the message, at most 4,000 characters"), from: str("your return address") }, ["workspace", "to", "text", "from"]),
+    read: false,
+    call: (a) => ({
+      route: R.sessionMessages,
+      method: "POST",
+      path: `/v1/workspaces/${enc(s(a.workspace)!)}/sessions/${enc(s(a.to)!)}/messages`,
+      params: { workspace: s(a.workspace)!, context: s(a.to)! },
+      body: { text: s(a.text), from: s(a.from) },
+    }),
+  },
+  {
+    name: "session_messages",
+    title: "Read a conversation's messages",
+    description:
+      "What a conversation was sent, oldest first. Your inbox: `context` is your return address and `waiting: true` shows only what you have not marked read — then mark_session_messages_read with their ids. `with` gives the thread with another conversation, both ways. Reading marks nothing.",
+    inputSchema: obj({ workspace: WS, context: CONV, waiting: { type: "boolean", description: "only the ones not yet read" }, with: str("another conversation: the thread both ways"), limit: { type: "integer", minimum: 1, maximum: 100, description: "at most this many (the route's own default otherwise)" } }, ["workspace", "context"]),
+    read: true,
+    call: (a) => {
+      // The thread is both ways and read or not: an unread check with it would hand back read and outgoing messages (Codex).
+      if (a.waiting === true && s(a.with)) throw new McpError(RPC.PARAMS, "session_messages: `waiting` reads your inbox, `with` a thread — one or the other");
+      return {
+      route: R.sessionMessages,
+      method: "GET",
+      path: `/v1/workspaces/${enc(s(a.workspace)!)}/sessions/${enc(s(a.context)!)}/messages`,
+      params: { workspace: s(a.workspace)!, context: s(a.context)! },
+      query: { waiting: a.waiting === true ? "1" : undefined, with: s(a.with), limit: n(a.limit) !== undefined ? String(n(a.limit)) : undefined },
+      };
+    },
+  },
+  {
+    name: "mark_session_messages_read",
+    title: "Mark messages read",
+    description: "Mark messages you have read (their ids, from session_messages) so they stop showing as waiting. Only ones still waiting are marked; `taken` says which.",
+    inputSchema: obj({ workspace: WS, context: CONV, ids: { type: "array", items: { type: "string" }, description: "the message ids, 1–100" } }, ["workspace", "context", "ids"]),
+    read: false,
+    call: (a) => {
+      const path = `/v1/workspaces/${enc(s(a.workspace)!)}/sessions/${enc(s(a.context)!)}/messages/take`;
+      const params = { workspace: s(a.workspace)!, context: s(a.context)! };
+      return {
+        route: R.sessionTake,
+        method: "POST",
+        path,
+        params,
+        body: { ids: a.ids },
+        // Claimed, then settled as used: the caller already has the words.
+        then: (b) => {
+          const hold = typeof (b as Json)?.hold === "string" ? ((b as Json).hold as string) : null;
+          const taken = Array.isArray((b as Json)?.taken) ? ((b as Json).taken as { id?: unknown }[]).map((m) => m?.id).filter((x) => typeof x === "string") : [];
+          if (!hold || !taken.length) return null;
+          return { route: R.sessionTake, method: "POST", path, params, body: { hold, outcome: "used" }, keySuffix: ":settle", shape: (u) => ({ taken, used: (u as Json)?.used ?? null }) };
+        },
+        shape: () => ({ taken: [], used: 0 }),
+      };
+    },
+  },
   {
     name: "stop_run",
     title: "Stop a run",
@@ -454,14 +533,26 @@ export async function callTool(req: NextRequest, name: string, args: Args, readO
   if (!tool) throw new McpError(RPC.PARAMS, `no tool named ${name}`);
   if (readOnly && !tool.read) throw new McpError(RPC.PARAMS, `${name} acts, and this connection is read-only`);
   checkArgs(tool, args);
-  const c = tool.call(args);
+  let c: Call | null = tool.call(args);
+  let last: { content: { type: "text"; text: string }[]; isError: boolean } = { content: [], isError: false };
+  for (let step = 0; c && step < 2; step++) {
+    const r = await callRoute(req, name, c);
+    if (r.isError) return r.result;
+    last = r.result;
+    c = c.then ? c.then(r.body) : null;
+  }
+  return last;
+}
+
+/** One route, in-process, with the caller's own request headers; its answer shaped and clipped. */
+async function callRoute(req: NextRequest, name: string, c: Call): Promise<{ isError: boolean; body: unknown; result: { content: { type: "text"; text: string }[]; isError: boolean } }> {
   // In-process: the origin only has to parse; the platform's own keeps links right.
   const url = new URL(c.path, publicOrigin(req));
   for (const [k, v] of Object.entries(c.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, v);
   const headers = new Headers();
   for (const h of CARRIED) {
     const v = req.headers.get(h);
-    if (v !== null) headers.set(h, v);
+    if (v !== null) headers.set(h, h === "idempotency-key" && c.keySuffix ? `${v.slice(0, 200)}${c.keySuffix}` : v);
   }
   if (c.body) headers.set("content-type", "application/json");
   // The mark that lets an AI app's OAuth token through to this one route.
@@ -489,10 +580,10 @@ export async function callTool(req: NextRequest, name: string, args: Args, readO
     // check_workspace cannot find them afterwards.
     const issues = typeof body === "object" && body !== null && Array.isArray((body as Json).issues) ? (body as Json).issues : null;
     const text = `HTTP ${res.status}: ${why}${issues ? `\nissues: ${JSON.stringify(issues, null, 2)}` : ""}`;
-    return { content: [{ type: "text", text: clip(text) }], isError: true };
+    return { isError: true, body, result: { content: [{ type: "text", text: clip(text) }], isError: true } };
   }
   const shaped = c.shape ? c.shape(body) : body;
-  return { content: [{ type: "text", text: clip(typeof shaped === "string" ? shaped : JSON.stringify(shaped, null, 2)) }], isError: false };
+  return { isError: false, body, result: { content: [{ type: "text", text: clip(typeof shaped === "string" ? shaped : JSON.stringify(shaped, null, 2)) }], isError: false } };
 }
 
 function clip(text: string): string {

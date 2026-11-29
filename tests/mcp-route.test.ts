@@ -432,3 +432,37 @@ test("an end customer (FOL-168): run_agent / run_flow name one; a blocked one is
     await customers.setCustomerLimits("acme", { startsPerMinute: null }, "ana@acme.test");
   }
 });
+
+// FOL-495: any coding agent talks to koder sessions through the inbox, as MCP tools — same routes, same rights.
+test("session tools: list, send, read, mark read — through the session routes, with role, scope and read-only mode", async () => {
+  const listed = await tool("list_sessions", { workspace: "desk" });
+  assert.equal(listed.isError, false, listed.text);
+  assert.ok(Array.isArray(listed.data.sessions));
+  assert.equal((await tool("list_sessions", { workspace: "other" }, { key: scoped })).isError, true, "a desk-only key does not list another project's sessions");
+  // A viewer may not send (run:start); the sending route is reached for an editor (this test install has no database: 503).
+  const viewerSend = await tool("send_session_message", { workspace: "desk", to: "code-a", text: "hi", from: "claude-desk-k3x9" }, { key: viewer });
+  assert.equal(viewerSend.isError, true);
+  assert.match(viewerSend.text, /HTTP 403/);
+  const sent = await tool("send_session_message", { workspace: "desk", to: "code-a", text: "hi", from: "claude-desk-k3x9" });
+  assert.match(sent.text, /HTTP (200|201|503)/.test(sent.text) ? /HTTP 503|"ok"/ : /./);
+  // Read-only: the reads are offered, the sending and marking are not.
+  const reads = ((await rpc("tools/list", undefined, { query: "?readonly=1" })).result.tools as { name: string }[]).map((t) => t.name);
+  assert.ok(reads.includes("list_sessions") && reads.includes("session_messages"));
+  assert.ok(!reads.includes("send_session_message") && !reads.includes("mark_session_messages_read"));
+  assert.match((await tool("send_session_message", { workspace: "desk", to: "code-a", text: "x" })).text, /`from` is required/);
+});
+
+test("mark_session_messages_read claims the ids, then settles the hold as used; nothing claimed settles nothing", () => {
+  const mark = MCP_TOOLS.find((t) => t.name === "mark_session_messages_read")!;
+  const c = mark.call({ workspace: "desk", context: "claude-desk-k3x9", ids: ["sm-1", "sm-2"] });
+  assert.equal(c.path, "/v1/workspaces/desk/sessions/claude-desk-k3x9/messages/take");
+  assert.deepEqual(c.body, { ids: ["sm-1", "sm-2"] });
+  const settle = c.then!({ taken: [{ id: "sm-1" }], refused: ["sm-2"], hold: "lt-abc" })!;
+  assert.deepEqual(settle.body, { hold: "lt-abc", outcome: "used" });
+  assert.deepEqual(settle.shape!({ used: 1 }), { taken: ["sm-1"], used: 1 });
+  assert.equal(c.then!({ taken: [], refused: ["sm-1"], hold: "lt-abc" }), null);
+  assert.equal(settle.keySuffix, ":settle", "the settle is its own request under the caller's Idempotency-Key");
+  const reader = MCP_TOOLS.find((t) => t.name === "session_messages")!;
+  assert.deepEqual(reader.call({ workspace: "desk", context: "me", waiting: true, limit: 20 }).query, { waiting: "1", with: undefined, limit: "20" });
+  assert.throws(() => reader.call({ workspace: "desk", context: "me", waiting: true, with: "code-a" }), /one or the other/);
+});
