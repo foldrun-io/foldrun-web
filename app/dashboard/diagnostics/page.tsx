@@ -7,9 +7,8 @@
 import fs from "node:fs";
 import { Activity } from "lucide-react";
 import { $t } from "@/i18n";
-import { Page, PageHeader, SectionTitle } from "@foldrun/ui/react/page";
+import { Page, PageHeader, SectionTitle, EmptyState } from "@foldrun/ui/react/page";
 import { DataTable } from "@foldrun/ui/react/table";
-import { EmptyState } from "@foldrun/ui/react/empty-state";
 import { LocalTime } from "@/components/local-time";
 import { fmtTokens } from "@/components/usage-format";
 import { accountDir } from "@/lib/store";
@@ -42,10 +41,10 @@ export default async function DiagnosticsPage({ searchParams }: { searchParams: 
       <PageHeader title={$t("observe.page.diagnosticsTitle")} description={$t("observe.page.diagnosticsAbout")} />
       {summary.byClient.length === 0 ? <EmptyState icon={<Activity />} title={$t("observe.page.diagnosticsNone")} /> : (
         <>
-          <SectionTitle>{$t("observe.page.diagnosticsLast7Days")}</SectionTitle>
+          <SectionTitle title={$t("observe.page.diagnosticsLast7Days")} />
           {groups($t("observe.page.diagnosticsByClient"), $t("observe.page.diagnosticsClient"), summary.byClient)}
           {groups($t("observe.page.diagnosticsByModel"), $t("observe.page.diagnosticsModel"), summary.byModel)}
-          <SectionTitle>{$t("observe.page.diagnosticsNewest")}</SectionTitle>
+          <SectionTitle title={$t("observe.page.diagnosticsNewest")} />
           <DataTable
             minWidth="min-w-[820px]"
             columns={[{ label: $t("observe.page.diagnosticsWhen") }, { label: $t("observe.page.diagnosticsClient") }, { label: $t("observe.page.diagnosticsModel") }, { label: $t("observe.page.diagnosticsStatus"), align: "end" }, { label: $t("observe.page.diagnosticsTime"), align: "end" }, { label: $t("observe.page.diagnosticsToolsOffered"), align: "end" }, { label: $t("observe.page.diagnosticsToolCalls"), align: "end" }, { label: $t("observe.page.diagnosticsParallel"), align: "end" }, { label: $t("observe.page.diagnosticsToolErrors"), align: "end" }, { label: $t("observe.page.diagnosticsStop") }]}
