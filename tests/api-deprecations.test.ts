@@ -132,3 +132,23 @@ test("the gate counts every authenticated request, and a deprecated route's by t
   assert.deepEqual(u.deprecated.map((d) => [d.route, d.callers[0].credential]), [["DELETE /v1/old", `key "ci-deploy" (${record.prefix}…)`]]);
   assert.ok(!u.deprecated[0].callers[0].credential.includes(key), "never the secret");
 });
+
+test("a moved route past its sunset answers 404 naming where it went (FOL-518: GET /v1/search → /v1/account/search); other methods and the new route pass", async () => {
+  fresh();
+  const { NextRequest } = await import("next/server");
+  const { createApiKey } = await import("../server/auth.ts");
+  const { apiGate, resetApiGateCaches } = await import("../server/api-limits.ts");
+  resetApiGateCaches();
+  const { key } = await createApiKey("dep", "ci-find", "owner@dep.test", undefined, "viewer");
+  const req = (method: string, p: string, version?: string) => new NextRequest(`http://localhost:3900${p}`, { method, headers: { authorization: `Bearer ${key}`, ...(version ? { "foldrun-version": version } : {}) } });
+  const old = await apiGate(req("GET", "/v1/search?q=digest"));
+  assert.equal(old.refuse?.status, 404);
+  const body = await old.refuse!.json();
+  assert.match(JSON.stringify(body), /GET \/v1\/search was removed on 2026-11-29: it is GET \/v1\/account\/search now/);
+  assert.ok(old.headers.sunset, "it still says when it went");
+  const pinned = await apiGate(req("GET", "/v1/search", "2026-10-01"));
+  assert.equal(pinned.refuse?.status, 404, "an older pin is told the same: a version cannot bring back a removed URL");
+  assert.match(JSON.stringify(await pinned.refuse!.json()), /account\/search/);
+  assert.equal((await apiGate(req("POST", "/v1/search"))).refuse, undefined, "POST /v1/search is kept free for the web search tool");
+  assert.equal((await apiGate(req("GET", "/v1/account/search?q=x"))).refuse, undefined);
+});

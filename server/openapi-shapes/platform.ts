@@ -180,7 +180,7 @@ export const SHAPES: Record<string, Shape> = {
     noBody: "It ticks the scheduler now; there is nothing to choose.",
     response: obj({ ok: bool, fired: arr(str("<workspace>/<flow>"), "this account's flows the tick started") }),
   },
-  "GET /v1/search": {
+  "GET /v1/account/search": {
     query: [{ name: "q", description: "at most 100 characters; empty lists the workspaces alone" }],
     response: obj({
       hits: arr(

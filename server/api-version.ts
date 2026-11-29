@@ -215,6 +215,9 @@ export interface Deprecation {
   sunsetAt?: string;
   /** Where the replacement is described. */
   link?: string;
+  /** The route that took its place (`GET /v1/account/search`): past its
+   *  sunset the old one answers 404 naming it, instead of a bare "no route". */
+  movedTo?: string;
 }
 
 /** Routes on their way out. */
@@ -224,7 +227,7 @@ export const DEPRECATIONS: Deprecation[] = [
   // is kept for the web search tool. Sunset the same day under the owner's
   // 27 Oct rule (no paying customers): the CLI moves in the same change and
   // falls back to the old path only on a platform that predates it.
-  { method: "GET", path: /^\/v1\/search$/, route: "GET /v1/search", deprecatedAt: "2026-11-29", sunsetAt: "2026-11-29", link: "https://docs.foldrun.io/api" },
+  { method: "GET", path: /^\/v1\/search$/, route: "GET /v1/search", deprecatedAt: "2026-11-29", sunsetAt: "2026-11-29", link: "https://docs.foldrun.io/api", movedTo: "GET /v1/account/search" },
   // The platform's own git (17 Oct 2026): the per-workspace remote, its
   // branches and mirror, and the GitHub push webhook go, and history moved
   // to the platform's snapshots (POST /restore rolls back). GitHub and GitLab

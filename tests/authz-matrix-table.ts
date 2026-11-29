@@ -84,7 +84,7 @@ export const TABLE: Row[] = [
   ["GET", "/v1/observe", "viewer"],
   ["GET", "/v1/schedule", "viewer"],
   ["POST", "/v1/schedule", "admin wide"],
-  ["GET", "/v1/search", "viewer", { q: "q=canary" }],
+  ["GET", "/v1/account/search", "viewer", { q: "q=canary" }],
   ["GET", "/v1/account/usage", "viewer"],
   ["GET", "/v1/account/usage/budget", "viewer"],
   ["GET", "/v1/account/usage/compute", "viewer"],

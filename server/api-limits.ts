@@ -252,6 +252,10 @@ export async function apiGate(req: NextRequest): Promise<Gate> {
   // what Settings → API keys → API shows and the sunset warnings are sent from
   // (platform api-usage.ts). Counted in memory; never waits, never throws.
   if (caller) recordApiCall({ tenant: caller.tenant, version: version.version, ...(dep ? { route: dep.route, credential: caller.who } : {}) });
+  // A route that moved, past its sunset: where it went, never a bare 404.
+  if (dep?.movedTo && dep.sunsetAt && dep.sunsetAt <= new Date().toISOString().slice(0, 10)) {
+    return { refuse: NextResponse.json(errorBody(`${dep.route} was removed on ${dep.sunsetAt}: it is ${dep.movedTo} now`, 404, { code: "route_moved" }, shape), { status: 404 }), headers, requestHeaders: {} };
+  }
 
   const limited = await overLimit(req, caller, profile, headers);
   if (limited) {

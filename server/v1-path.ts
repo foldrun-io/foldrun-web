@@ -16,11 +16,14 @@ export const V1_MODEL_ROUTES: readonly string[] = [
   "/v1/messages/count_tokens",
   "/v1/models",
   "/v1/usage",
-  "/v1/foldrun/transcribe",
-  "/v1/foldrun/browse",
-  "/v1/foldrun/review",
+  "/v1/transcribe",
+  "/v1/browse",
+  "/v1/review",
 ];
 
 /** Names under /v1 that belong to the gateway as a whole (anything below
  *  them too): never a route of this app. */
-export const V1_GATEWAY_PREFIXES: readonly string[] = ["/v1/messages", "/v1/models", "/v1/usage", "/v1/foldrun"];
+//  `/v1/foldrun` stays here after its routes moved to flat names (FOL-518,
+//  29 Nov 2026: no platform name in an API path), so nginx answers an old
+//  caller with where the route went, never this app.
+export const V1_GATEWAY_PREFIXES: readonly string[] = ["/v1/messages", "/v1/models", "/v1/usage", "/v1/transcribe", "/v1/browse", "/v1/review", "/v1/foldrun"];
