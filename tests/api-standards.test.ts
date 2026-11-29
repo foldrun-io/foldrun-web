@@ -38,7 +38,7 @@ const req = (method: string, p: string, key?: string, headers: Record<string, st
 test("every authenticated answer carries X-RateLimit-*; the write bucket refuses with 429 and Retry-After", async () => {
   resetApiGateCaches();
   const { key } = await createApiKey("ratey", "ci", undefined, undefined, "editor");
-  const limit = TIERS.free.write;
+  const limit = TIERS.none.write;
   let last;
   for (let i = 0; i < limit; i++) {
     last = await apiGate(req("POST", "/v1/workspaces/w/flows/f/run", key));
@@ -61,13 +61,13 @@ test("every authenticated answer carries X-RateLimit-*; the write bucket refuses
   // Reads are their own bucket: a spent write budget does not stop a GET.
   const read = await apiGate(req("GET", "/v1/workspaces/w/runs", key));
   assert.equal(read.refuse, undefined);
-  assert.equal(read.headers["x-ratelimit-limit"], String(TIERS.free.read));
+  assert.equal(read.headers["x-ratelimit-limit"], String(TIERS.none.read));
 });
 
 test("the account bucket holds across keys: many keys are not many allowances", async () => {
   resetApiGateCaches();
   const keys = await Promise.all(Array.from({ length: ACCOUNT_MULTIPLE + 1 }, (_, i) => createApiKey("crowd", `k${i}`, undefined, undefined, "editor")));
-  const perKey = TIERS.free.write;
+  const perKey = TIERS.none.write;
   let refused = 0;
   for (const { key } of keys) {
     for (let i = 0; i < perKey; i++) if ((await apiGate(req("POST", "/v1/keys", key))).refuse) refused++;
@@ -87,14 +87,14 @@ test("FOLDRUN_API_RATE_LIMIT=off stops counting", async () => {
   process.env.FOLDRUN_API_RATE_LIMIT = "off";
   try {
     const { key } = await createApiKey("unmetered", "ci", undefined, undefined, "editor");
-    for (let i = 0; i < TIERS.free.write + 5; i++) assert.equal((await apiGate(req("POST", "/v1/keys", key))).refuse, undefined);
+    for (let i = 0; i < TIERS.none.write + 5; i++) assert.equal((await apiGate(req("POST", "/v1/keys", key))).refuse, undefined);
   } finally {
     delete process.env.FOLDRUN_API_RATE_LIMIT;
   }
 });
 
 test("limits scale with the plan, and the account's is a multiple of the key's", () => {
-  assert.ok(TIERS.scale.read > TIERS.pro.read && TIERS.pro.read > TIERS.starter.read && TIERS.starter.read > TIERS.free.read);
+  assert.ok(TIERS.max.read > TIERS.pro.read && TIERS.pro.read > TIERS.starter.read && TIERS.starter.read >= TIERS.none.read);
   for (const t of Object.values(TIERS)) assert.ok(t.write < t.read, "writes are the scarcer bucket");
   const l = limitsFor("pro");
   assert.equal(l.perAccount.write, TIERS.pro.write * ACCOUNT_MULTIPLE);
@@ -173,7 +173,6 @@ test("every side-effect POST the brief names answers through idempotent()", () =
     "POST /v1/workspaces/{workspace}/runs/{runId}/answer",
     "POST /v1/workspaces/{workspace}/runs/{runId}/message",
     "POST /v1/billing/checkout",
-    "POST /v1/billing/subscribe",
     "POST /v1/billing/card",
     "POST /v1/billing/portal",
     "POST /v1/workspaces/{workspace}/flows/draft",
@@ -273,8 +272,12 @@ test("a registered change downgrades the body for callers pinned before it", asy
 test("every route a version change names answers through versionedJson", () => {
   for (const c of V.VERSION_CHANGES) {
     for (const r of c.routes) {
-      const src = fs.readFileSync(path.join(import.meta.dirname, "..", r.file), "utf8");
-      assert.match(src, /versionedJson\(/, `${r.file} is named by the ${c.version} change but never calls versionedJson`);
+      const file = path.join(import.meta.dirname, "..", r.file);
+      // A hosted route (laid by foldrun-admin's overlay) is absent from the
+      // public build; foldrun-admin's check runs this with it laid.
+      if (!fs.existsSync(file) && /^app\/v1\/billing\//.test(r.file)) continue;
+      const src = fs.readFileSync(file, "utf8");
+      assert.match(src, /versioned(Json|Body)\(/, `${r.file} is named by the ${c.version} change but never calls versionedJson or versionedBody`);
     }
   }
   for (const v of V.releasedVersions()) assert.match(v, /^\d{4}-\d{2}-\d{2}$/);
@@ -299,16 +302,18 @@ test("the API changelog: every pinnable version newest first, what each broke, w
   assert.deepEqual(log.versions[0], { version: "2027-01-15", changes: ["runs: finishedAt is endedAt"] });
   assert.ok(log.versions.some((v) => v.version === V.CURRENT_API_VERSION));
   assert.deepEqual(log.deprecations, [{ route: "DELETE /v1/old", deprecatedAt: "2026-11-01", sunsetAt: "2027-05-01", link: null }]);
-  // Today's list: a key's walletUsd may be null (2026-11-29), Anthropic's
-  // error body (2026-11-22), the usage-ledger change on 2026-10-26, then the
-  // first version, which stays pinnable (every CLI so far sends it).
-  assert.deepEqual(V.apiChangelog().versions.map((v) => v.version), [V.CURRENT_API_VERSION, "2026-11-22", "2026-10-26", V.FIRST_API_VERSION]);
-  assert.equal(V.CURRENT_API_VERSION, "2026-11-29");
+  // Today's list: the old platform plans gone (2026-11-30), a key's
+  // walletUsd may be null (2026-11-29), Anthropic's error body (2026-11-22),
+  // the usage-ledger change on 2026-10-26, then the first version, which
+  // stays pinnable (every CLI so far sends it).
+  assert.deepEqual(V.apiChangelog().versions.map((v) => v.version), [V.CURRENT_API_VERSION, "2026-11-29", "2026-11-22", "2026-10-26", V.FIRST_API_VERSION]);
+  assert.equal(V.CURRENT_API_VERSION, "2026-11-30");
   assert.equal(V.apiChangelog().versions[0].changes.length, 1);
-  assert.match(V.apiChangelog().versions[0].changes[0], /walletUsd.*may be null/);
-  assert.match(V.apiChangelog().versions[1].changes[0], /Anthropic's error body/);
-  assert.match(V.apiChangelog().versions[2].changes[0], /ledger\.providerCostUsd/);
-  assert.deepEqual(V.apiChangelog().versions[3], { version: "2026-10-01", changes: [] });
+  assert.match(V.apiChangelog().versions[0].changes[0], /old platform plans are gone/);
+  assert.match(V.apiChangelog().versions[1].changes[0], /walletUsd.*may be null/);
+  assert.match(V.apiChangelog().versions[2].changes[0], /Anthropic's error body/);
+  assert.match(V.apiChangelog().versions[3].changes[0], /ledger\.providerCostUsd/);
+  assert.deepEqual(V.apiChangelog().versions[4], { version: "2026-10-01", changes: [] });
   // Older pins get a number where today's body may say null.
   const wallet = V.VERSION_CHANGES.find((c) => c.version === "2026-11-29")!;
   assert.deepEqual(wallet.downgrade({ keys: [{ gateway: { walletUsd: null } }, { gateway: { walletUsd: 5 } }], modelAccess: { walletUsd: null } }, { method: "GET", path: "/v1/keys", status: 200 }), { keys: [{ gateway: { walletUsd: 100_000 } }, { gateway: { walletUsd: 5 } }], modelAccess: { walletUsd: 100_000 } });

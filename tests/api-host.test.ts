@@ -66,7 +66,6 @@ test("what a program calls is on the API host", () => {
     "/v1/billing/checkout",
     "/v1/billing/card",
     "/v1/billing/portal",
-    "/v1/billing/subscribe",
     "/v1/healthz",
     "/v1/version",
     "/v1/openapi.json",

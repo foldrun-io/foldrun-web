@@ -25,7 +25,6 @@ export const BILLING_FILES = [
   "components/billing-details-form.tsx",
   "components/low-balance-banner.tsx",
   "components/balance-pill.tsx",
-  "components/dunning-banner.tsx",
   "components/manage-in-stripe.tsx",
   "components/support-banner.tsx",
 ];
@@ -34,8 +33,8 @@ export const BILLING_FILES = [
  *  nothing. The hosted build lays foldrun-admin's real one over it. */
 export const SLOTS_STUB = `"use client";
 
-// The dashboard's hosted chrome — the balance pill, the low-balance and
-// payment-overdue banners, and support's view-as bar — is foldrun's hosted
+// The dashboard's hosted chrome — the balance pill, the low-balance
+// banner, and support's view-as bar — is foldrun's hosted
 // business (foldrun-admin). Without it there is nothing to show. The hosted
 // build replaces this file with the real components (foldrun-admin
 // overlay.sh).
@@ -45,10 +44,6 @@ export function BalancePill(_: { tenant: string }) {
 }
 
 export function LowBalanceBanner(_: { tenant: string }) {
-  return null;
-}
-
-export function DunningBanner(_: { tenant: string }) {
   return null;
 }
 
@@ -206,6 +201,6 @@ const ROOT = path.join(import.meta.dirname, "..");
  *  false on the public one, where none of BILLING_FILES is there. */
 export const billingPresent: boolean = BILLING_FILES.every((p) => fs.existsSync(path.join(ROOT, p)));
 
-/** An API operation ("GET /v1/billing/plans") or path that is billing's:
+/** An API operation ("GET /v1/billing/wallet") or path that is billing's:
  *  the customer billing routes and support's. */
 export const isBillingRoute = (op: string): boolean => /(^|\s)\/v1\/(billing|support)(\/|$|\s)/.test(op);

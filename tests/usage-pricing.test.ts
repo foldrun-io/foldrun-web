@@ -27,10 +27,10 @@ const usage = await import("../app/v1/account/usage/route.ts");
 import type { MeterRates, PricingCatalogue, AccountCredits } from "../../foldrun-platform/src/billing.ts";
 
 const RATES: MeterRates = { creditUsd: 0.01, vcpuUsdPerHour: 0.06, ramUsdPerGibHour: 0.02, diskUsdPerGibMonth: 0.16, storageUsdPerGbMonth: 0.1, networkUsdPerGb: 0.2, margin: 1.2 };
-const PLAN = { id: "starter", name: "Starter", feeUsd: 29, creditsPerMonth: 3000, rollover: true, rolloverCapCredits: 6000, storageGb: 10, computeAtOnce: { vcpu: 4, memGiB: 8 }, lane: "normal" as const, paysForTokens: false as const };
+const PLAN = { id: "pro", name: "Pro", feeUsd: 25, creditsPerMonth: 0, rollover: false, rolloverCapCredits: 0, storageGb: 5, computeAtOnce: { vcpu: 4, memGiB: 8 }, lane: "normal" as const, paysForTokens: false as const };
 const CATALOGUE: PricingCatalogue = {
   version: 3, creditUsd: 0.01,
-  plans: [{ ...PLAN, id: "free", name: "Free", feeUsd: 0, creditsPerMonth: 300, rollover: false, rolloverCapCredits: 0, storageGb: 2, computeAtOnce: { vcpu: 2, memGiB: 4 } }, PLAN],
+  subscriptions: [{ id: "pro", name: "Pro", priceUsd: 25, periodDays: 30, model: { weekUsd: 100, monthUsd: 425 }, storageGb: 5, fable: false, upgradeTo: "max" }],
   contact: { label: "Contact us" },
   meters: [{ meter: "vcpu", unit: "vCPU-hour", usd: 0.06 }],
   example: { name: "default step", vcpu: 2, memGiB: 2, creditsPerHour: 16 },
@@ -77,13 +77,14 @@ test("GET /v1/pricing: open, the catalogue whole, an ETag and five minutes' cach
   });
 });
 
-test("GET /v1/pricing: no plan carries the anti-abuse run cap, and plan credits never pay for tokens", async () => {
+test("GET /v1/pricing: no size carries the anti-abuse run cap; the old plans are gone, and older pins get plans: []", async () => {
   await withBilling({ catalogue: () => CATALOGUE }, async () => {
-    const body = (await (await call(pricing, "/v1/pricing", null)).json()) as PricingCatalogue;
-    for (const p of body.plans) {
-      assert.equal(p.paysForTokens, false);
-      assert.ok(!("concurrency" in p) && !("runsAtOnce" in p), "runs at once is not advertised");
-    }
+    const body = (await (await call(pricing, "/v1/pricing", null)).json()) as PricingCatalogue & { plans?: unknown };
+    assert.ok(!("plans" in body), "the old platform plans are not in the catalogue (FOL-396)");
+    for (const p of body.subscriptions ?? []) assert.ok(!("concurrency" in p) && !("runsAtOnce" in p), "runs at once is not advertised");
+    const old = await call(pricing, "/v1/pricing", null, { "x-foldrun-resolved-version": "2026-11-29" });
+    assert.deepEqual(await old.json(), { ...CATALOGUE, plans: [] }, "a caller pinned before 2026-11-30 keeps the key, empty");
+    assert.notEqual(old.headers.get("etag"), (await call(pricing, "/v1/pricing", null)).headers.get("etag"), "a different body, a different ETag");
   });
 });
 
@@ -129,9 +130,11 @@ test("GET /v1/account/usage/rates: needs a key; answers the rates, the plan and 
     assert.equal(res.status, 200, await res.clone().text());
     const body = (await res.json()) as { rates: MeterRates; plan: { id: string; status: string }; catalogue: PricingCatalogue };
     assert.deepEqual(body.rates, RATES);
-    assert.equal(body.plan.id, "starter");
+    assert.equal(body.plan.id, "pro");
     assert.equal(body.plan.status, "active");
     assert.deepEqual(body.catalogue, CATALOGUE);
+    const old = (await (await call(rates, "/v1/account/usage/rates", await key(), { "x-foldrun-resolved-version": "2026-11-29" })).json()) as { catalogue: unknown };
+    assert.deepEqual(old.catalogue, { ...CATALOGUE, plans: [] }, "pinned before 2026-11-30: the old plans' key, empty");
   });
 });
 
@@ -189,7 +192,7 @@ test("GET /v1/account/usage: credits come from the billing hook, and a scoped ke
     const full = (await (await call(usage, "/v1/account/usage", await key())).json()) as Usage & { credits: { pots: { planUsd: number; boughtUsd: number }; plan: { id: string } } };
     assert.equal(full.credits.pots.planUsd, 12);
     assert.equal(full.credits.pots.boughtUsd, 5);
-    assert.equal(full.credits.plan.id, "starter");
+    assert.equal(full.credits.plan.id, "pro");
     const scoped = (await (await call(usage, "/v1/account/usage", await key(["desk"]))).json()) as Usage;
     assert.equal(scoped.credits, null);
     assert.equal(scoped.compute.planFee, null);

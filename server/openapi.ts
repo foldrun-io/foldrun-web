@@ -107,7 +107,6 @@ const MeterRatesSchema: Schema = obj({
 const PricingCatalogueSchema: Schema = obj({
   version: { ...int, description: "the settings version the figures were read at" },
   creditUsd: { type: "number" },
-  plans: arr(obj(PlanTermsProps), "the old platform plans still sold: none since 27 Nov 2026"),
   subscriptions: arr(obj({
     id: str("starter | pro | max"), name: str(), priceUsd: { type: "number", description: "thirty days, USD — the console's gateway.plan_<size>_usd" },
     periodDays: int,
@@ -661,23 +660,13 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       enabled: { ...bool, description: "billing is on for this install" },
       balanceUsd: { type: "number", description: "the account's credit, in USD (one credit is one cent)" },
       fullyWaived: { ...bool, description: "every leg is waived by the operator — the balance never stops a run" },
+      overdraft: { ...obj({ limitUsd: { type: ["number", "null"], description: "how far below zero; null is no floor" } }), type: ["object", "null"], description: "the platform's allowance to run below zero, when there is one" },
       notices: { type: "array", items: { type: "string" }, description: "what the account should be told, worded by the server" },
       entries: { type: "array", items: GENERIC, description: "the newest 100 ledger lines, newest first; a caller limited to some workspaces sees only theirs" },
     }),
   },
   "POST /v1/billing/checkout": { body: obj({ usd: { type: "number" } }, ["usd"]), response: obj({ url: str() }) },
   "POST /v1/billing/portal": { body: obj({ returnTo: str() }), response: obj({ url: str() }) },
-  "POST /v1/billing/subscribe": {
-    body: obj({ plan: str("starter | pro | scale"), resume: bool }),
-    response: obj({
-      ok: bool,
-      url: str("Stripe Checkout, when the plan starts with a card"),
-      changed: { ...bool, description: "the plan was switched in place" },
-      resumed: { ...bool, description: "a plan set to stop was resumed" },
-      unchanged: { ...bool, description: "already on that plan" },
-      plan: str("the plan now in force"),
-    }),
-  },
   "GET /v1/account/api": { response: AccountApi },
   "PATCH /v1/account/api": {
     body: obj({ version: { type: ["string", "null"], description: "YYYY-MM-DD, or null for current" } }, ["version"]),
@@ -799,7 +788,6 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "* /v1/billing/partner/topups/quote": ["404"],
   "* /v1/billing/partner/topups": ["404"],
   "* /v1/billing/stripe": ["404"],
-  "* /v1/billing/subscribe": ["402", "404"],
   "* /v1/events/{tenant}/{workspace}/{runId}": ["409"],
   "* /v1/extract": ["411", "413"],
   "* /v1/oauth/clients": ["404"],

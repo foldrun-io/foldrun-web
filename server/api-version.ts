@@ -75,6 +75,29 @@ export interface VersionChange {
  */
 export const VERSION_CHANGES: VersionChange[] = [
   {
+    // The old platform plans are removed (owner, 29 Nov 2026: "remove the
+    // old plan we dont need any thing old plan"; FOL-396). The catalogue
+    // loses `plans` (none had been sold since 27 Nov) and the wallet loses
+    // `dunning` (an unpaid plan invoice, which nothing raises any more).
+    // Callers pinned earlier get what those always said for an account on
+    // the one subscription: no plans, nothing overdue.
+    version: "2026-11-30",
+    summary: "the old platform plans are gone: GET /v1/pricing and GET /v1/account/usage/rates (`catalogue`) no longer carry `plans`, GET /v1/billing/wallet no longer carries `dunning`; callers pinned earlier get `plans: []` and `dunning: { status: \"none\" }`",
+    routes: [
+      { method: "GET", path: /^\/v1\/pricing$/, file: "app/v1/pricing/route.ts" },
+      { method: "GET", path: /^\/v1\/account\/usage\/rates$/, file: "app/v1/account/usage/rates/route.ts" },
+      { method: "GET", path: /^\/v1\/billing\/wallet$/, file: "app/v1/billing/wallet/route.ts" },
+    ],
+    downgrade(body, ctx) {
+      if (!body || typeof body !== "object" || Array.isArray(body) || ctx.status !== 200) return body;
+      const b = body as Record<string, unknown>;
+      if (ctx.path === "/v1/pricing") return { ...b, plans: [] };
+      if (ctx.path === "/v1/billing/wallet") return { ...b, dunning: { status: "none" } };
+      const cat = b.catalogue;
+      return cat && typeof cat === "object" ? { ...b, catalogue: { ...(cat as Record<string, unknown>), plans: [] } } : b;
+    },
+  },
+  {
     // A subscription pays for everything (owner, 28 Nov 2026): a key's model
     // access carries no amounts of its own, so an account key's walletUsd may
     // be null — the account's pay-as-you-go terms decide. Callers pinned
@@ -184,6 +207,13 @@ export function downgradeBody(
     .sort((a, b) => (a.version < b.version ? 1 : -1));
   for (const c of applicable) out = c.downgrade(out, ctx);
   return out;
+}
+
+/** The body a caller pinned by `req` is promised, for a route that writes
+ *  its own response (an ETag over the bytes, say) instead of versionedJson. */
+export function versionedBody(req: Request, body: unknown, status = 200, changes: VersionChange[] = VERSION_CHANGES): unknown {
+  const pinned = req.headers.get(RESOLVED_VERSION_HEADER) ?? CURRENT_API_VERSION;
+  return downgradeBody(body, pinned, { method: req.method.toUpperCase(), path: new URL(req.url).pathname, status }, changes);
 }
 
 /**

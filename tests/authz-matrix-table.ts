@@ -327,12 +327,9 @@ export const OVERLAY_ROWS: Row[] = [
   ["POST", "/v1/billing/partner/topups/{id}/paid", "hosted token", { ok: [400, 401, 403, 404, 503] }],
   ["POST", "/v1/billing/partner/topups/quote", "hosted token", { ok: [400, 401, 403, 404, 503] }],
   ["GET", "/v1/billing/partner/topups/rate", "hosted token", { ok: [400, 401, 403, 404, 503] }],
-  ["GET", "/v1/billing/plans", "hosted viewer"],
   ["POST", "/v1/billing/portal", "hosted owner"],
   ["GET", "/v1/billing/statement", "hosted viewer wide"],
   ["POST", "/v1/billing/stripe", "hosted token", { ok: [400, 401, 403, 404, 503] }],
-  ["POST", "/v1/billing/subscribe", "hosted owner"],
-  ["DELETE", "/v1/billing/subscribe", "hosted owner"],
   ["GET", "/v1/billing/wallet", "hosted viewer"],
   ["PUT", "/v1/billing/wallet", "hosted owner"],
   // A support view enters on the operator console's one-minute signed ticket, from this app's own page only.

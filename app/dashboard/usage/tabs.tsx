@@ -27,7 +27,7 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
         <Stat
           label={$t("usage.tabs.planCredits")}
           value={credits(c.pots.planUsd)}
-          sub={plan ? $t("usage.tabs.creditsAMonth", { name: String(plan.name), v1: String(fmtCredits(plan.creditsPerMonth)) }) : $t("usage.tabs.noPlan")}
+          sub={plan ? String(plan.name) : $t("usage.tabs.noPlan")}
         />
         <Stat
           label={$t("usage.tabs.boughtCredits")}
@@ -37,12 +37,11 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
         <Stat
           label={$t("usage.tabs.plan")}
           value={plan?.name ?? "—"}
-          sub={plan ? (plan.rollover ? $t("usage.tabs.unusedCreditsRollOverUpTo", { v0: String(fmtCredits(plan.rolloverCapCredits)) }) : $t("usage.tabs.unusedCreditsAreLostAtMonth")) : undefined}
         />
       </StatGrid>
       {plan?.resetsAt && (
         <p className="mt-2 px-1 text-xs text-fg-muted">
-          {plan.rollover ? $t("usage.tabs.thePlanRenews") : $t("usage.tabs.planCreditsReset")} <LocalTime iso={plan.resetsAt} />.
+          {$t("usage.tabs.thePlanRenews")} <LocalTime iso={plan.resetsAt} />.
         </p>
       )}
     </section>

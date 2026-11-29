@@ -64,7 +64,6 @@ next-env.d.ts
 /components/billing-details-form.tsx
 /components/low-balance-banner.tsx
 /components/balance-pill.tsx
-/components/dunning-banner.tsx
 /components/manage-in-stripe.tsx
 /components/support-banner.tsx
 /tests/admin-export.test.ts

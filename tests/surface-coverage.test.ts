@@ -27,8 +27,6 @@ const NOT_IN_CLI: Record<string, string> = {
   "POST /v1/billing/partner/signups": CALLBACK + "foldrun.ir's signed storefront calls (a sign-up link for a customer with no account); the person opens the account on /signup",
   "POST /v1/billing/partner/plans": CALLBACK + "foldrun.ir's signed storefront calls (coding plans); people buy at foldrun.ir",
   "POST /v1/account/close": "closing an account is the owner's, in person, in Settings",
-  "GET /v1/billing/plans": "the platform plans' catalogue, no longer sold since 23 Nov 2026 (owner): `foldrun billing plans` reads /v1/billing/coding-plan, whose entitlement shows a legacy plan honoured to its paid-through date",
-  "POST /v1/billing/subscribe": "buying a platform plan, no longer sold since 23 Nov 2026 (owner): `foldrun billing plan pro|max` buys the foldrun subscription (/v1/billing/coding-plan); a legacy plan is still cancelled with DELETE",
   "POST /v1/oauth/handoff/[id]": "accepting a terminal-started connection is a signed-in person's, in the browser; the CLI opens the page (/v1/oauth/start answers its URL)",
   ...Object.fromEntries(
     [
@@ -137,7 +135,6 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "POST /v1/billing": "answers 404 to every caller: credit by hand is the platform console's capped adjustment",
   "GET /v1/billing/details": SERVER("billing/details/page.tsx → billingDetails"),
   "GET /v1/billing/invoices": SERVER("billing/invoices/page.tsx → listInvoices, receiptUrlFor (server/billing-invoices.ts)"),
-  "GET /v1/billing/plans": SERVER("billing/plans/page.tsx → PLANS"),
   "POST /v1/billing/stripe": CALLBACK + "Stripe's signed webhook",
   "GET /v1/billing/partner/topups/rate": CALLBACK + "foldrun.ir's signed storefront calls (Toman top-ups); people pay at foldrun.ir, linked from Billing",
   "POST /v1/billing/partner/topups/quote": CALLBACK + "foldrun.ir's signed storefront calls (Toman top-ups); people pay at foldrun.ir, linked from Billing",
@@ -147,8 +144,6 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "POST /v1/billing/partner/topups/[id]/authority": CALLBACK + "foldrun.ir's signed storefront calls (Toman top-ups); people pay at foldrun.ir, linked from Billing",
   "POST /v1/billing/partner/topups/[id]/paid": CALLBACK + "foldrun.ir's signed storefront calls (Toman top-ups); people pay at foldrun.ir, linked from Billing",
   "POST /v1/billing/partner/topups/[id]/failed": CALLBACK + "foldrun.ir's signed storefront calls (Toman top-ups); people pay at foldrun.ir, linked from Billing",
-  "POST /v1/billing/subscribe": SEEN("billing/plans/choose.tsx passes the method in"),
-  "DELETE /v1/billing/subscribe": SEEN("billing/plans/choose.tsx passes the method in"),
   "GET /v1/changelog": SERVER("whats-new/page.tsx → releases, apiChangelog"),
   "POST /v1/cli/login": "the CLI's half of `foldrun login`",
   "GET /v1/cli/login/[id]": "the CLI's half of `foldrun login`",

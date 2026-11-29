@@ -43,20 +43,24 @@ export interface Tier {
   write: number;
 }
 
-/** Per-credential limits by plan. The account's bucket is ACCOUNT_MULTIPLE
- *  times this. An account with no plan (trial, `self-hosted` edition) is `free`. */
-export const TIERS: Record<"free" | "starter" | "pro" | "scale", Tier> = {
-  free: { read: 300, write: 60 },
-  starter: { read: 600, write: 120 },
-  pro: { read: 3000, write: 600 },
-  scale: { read: 6000, write: 1200 },
+/** Per-credential limits by the account's subscription size. The account's
+ *  bucket is ACCOUNT_MULTIPLE times this. An account with no subscription
+ *  (wallet only, the `self-hosted` edition) is `none`. Keyed by the old
+ *  platform plans until FOL-396 removed them: none and Starter have what
+ *  Free had, Pro what the old Starter had, Max what the old Pro had — the
+ *  same mapping as the sizes' compute limits (coding-plans.ts SIZE_LIMITS). */
+export const TIERS: Record<"none" | "starter" | "pro" | "max", Tier> = {
+  none: { read: 300, write: 60 },
+  starter: { read: 300, write: 60 },
+  pro: { read: 600, write: 120 },
+  max: { read: 3000, write: 600 },
 };
 export const ACCOUNT_MULTIPLE = 3;
 
 export type TierName = keyof typeof TIERS;
 
 export function tierOf(planId: string | null | undefined): TierName {
-  return planId && planId in TIERS ? (planId as TierName) : "free";
+  return planId && planId in TIERS ? (planId as TierName) : "none";
 }
 
 /** What Settings → API keys → API and GET /v1/account/api show. */
@@ -146,11 +150,11 @@ export async function accountProfile(tenant: string): Promise<Profile> {
   const now = Date.now();
   const hit = profileCache.get(tenant);
   if (hit && hit.until > now) return hit.p;
-  let tier: TierName = "free";
+  let tier: TierName = "none";
   let pin: string | null = null;
   try {
     const plan = await billing().planStanding(tenant);
-    tier = plan && plan.status !== "cancelled" ? tierOf(plan.id) : "free";
+    tier = plan && plan.status !== "cancelled" ? tierOf(plan.id) : "none";
   } catch {}
   try {
     pin = (await adminState(tenant)).apiVersion ?? null;

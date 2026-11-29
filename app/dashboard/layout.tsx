@@ -16,7 +16,7 @@ import { ViewerTimeZoneProvider } from "@/components/viewer-time";
 import { RoleProvider } from "@/components/role";
 import { verifySession, SESSION_COOKIE, roleOfUser } from "@/server/users";
 import { ShellDataProvider } from "@/components/topbar";
-import { BalancePill, LowBalanceBanner, DunningBanner, SupportBanner } from "@/components/billing-slots";
+import { BalancePill, LowBalanceBanner, SupportBanner } from "@/components/billing-slots";
 import { Find } from "@/components/find";
 import { WithEmails } from "@/components/email";
 import { PhoneBar, PhoneHeader, ShellBar, StatusFooter } from "@/components/mobile-nav";
@@ -155,9 +155,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
             {!can(role, "secrets:write") && <span className="ms-1 opacity-80">{$t("dashboard.layout.onlyAnAdminCanAddIt")}</span>}
           </Banner>
         )}
-        <Suspense>
-          <DunningBanner tenant={tenant} />
-        </Suspense>
         <Suspense>
           <LowBalanceBanner tenant={tenant} />
         </Suspense>

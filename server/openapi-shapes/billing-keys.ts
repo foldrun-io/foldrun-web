@@ -25,20 +25,6 @@ const BillingDetails = obj(
   ["legalName"],
 );
 
-/** One plan of the catalogue — platform plans.ts. */
-const Plan = obj({
-  id: str("free | starter | pro | scale"), name: str(),
-  monthlyUsd: { ...num, description: "the monthly fee, USD" },
-  credits: { ...int, description: "credits the fee buys each cycle" },
-  creditUsd: { ...num, description: "what one extra credit costs on this plan, USD" },
-  concurrency: { ...int, description: "runs driven at once" },
-  workspaces: { type: ["integer", "null"], description: "workspaces the account may create; null is unlimited" },
-  priority: str("normal | high — the queue lane"),
-  vcpu: num, memGiB: num, diskGiB: num,
-  stepVcpu: { ...num, description: "the most one step may hold" }, stepMemGiB: num, stepDiskGiB: num,
-  pitch: str(),
-});
-
 const AutoTopUp = obj(
   {
     enabled: bool,
@@ -192,11 +178,11 @@ const PlanAllowance = obj({
 // The one decision every door asks (23 Nov 2026, platform entitlement.ts).
 const Entitlement = {
   type: "object",
-  description: "kind active (plan, source subscription | legacy, paidThrough, renews), exempt (reason self-hosted | platform | operator), none, or unreadable",
+  description: "kind active (plan, source subscription | wallet, paidThrough, renews), exempt (reason self-hosted | platform | operator), none, or unreadable",
   properties: {
     kind: { type: "string", enum: ["active", "exempt", "none", "unreadable"] },
-    plan: str("active: the plan held — pro or max, or a legacy platform plan's id"),
-    source: { type: "string", enum: ["subscription", "legacy"] },
+    plan: str("active: the plan held — starter, pro or max, or wallet"),
+    source: { type: "string", enum: ["subscription", "wallet"] },
     paidThrough: nullable(str("ISO time")),
     renews: bool,
     reason: { type: "string", enum: ["self-hosted", "platform", "operator"] },
@@ -263,7 +249,7 @@ export const SHAPES: Record<string, Shape> = {
     media: {
       type: "text/plain",
       description:
-        "A redirect (307) to the dashboard: /dashboard/wallet?topup=success&usd=…|pending|unknown, ?card=saved|unconfirmed, or /dashboard/billing/plans?plan=<id>&started=1|pending|unknown",
+        "A redirect (307) to the dashboard: /dashboard/wallet?topup=success&usd=…|pending|unknown or ?card=saved|unconfirmed",
     },
   },
   "GET /v1/billing/details": {
@@ -293,27 +279,6 @@ export const SHAPES: Record<string, Shape> = {
       },
       ["ok", "details", "synced"],
     ),
-  },
-  "GET /v1/billing/plans": {
-    response: obj({
-      creditUsd: { ...num, description: "what one credit is, USD (0.01)" },
-      trialCredits: int,
-      plans: arr(Plan),
-      cards: { ...bool, description: "card payments are configured on this install" },
-      current: {
-        ...obj({
-          plan: { type: ["string", "null"] },
-          status: { type: ["string", "null"], description: "active | past_due | cancelled" },
-          cycleCredits: int, cycleRemainingCredits: int, cycleSpentCredits: int,
-          resetsAt: { type: ["string", "null"] },
-        }),
-        type: ["object", "null"],
-        description: "null with no plan and no live grant",
-      },
-      balanceUsd: num,
-      balanceCredits: int,
-      overdraft: { ...obj({ limitUsd: { type: ["number", "null"] } }), type: ["object", "null"], description: "the platform's allowance to run past zero, when there is one" },
-    }),
   },
   "GET /v1/billing/invoices": {
     response: obj({
@@ -362,10 +327,6 @@ export const SHAPES: Record<string, Shape> = {
     },
     response: obj({ ok: bool, status: str("ok | skipped | ignored"), outcome: str() }),
   },
-  "DELETE /v1/billing/subscribe": {
-    noBody: "cancels the account's one subscription at the end of its cycle",
-    response: obj({ ok: bool, endsAt: { type: ["string", "null"], description: "when the cycle, and the plan, end" } }),
-  },
   "GET /v1/billing/wallet": {
     response: obj({
       enabled: { ...bool, description: "billing is on" },
@@ -386,13 +347,6 @@ export const SHAPES: Record<string, Shape> = {
       cardSaved: bool,
       autoTopUp: nullable(AutoTopUp),
       email: { type: ["string", "null"], description: "where low-balance warnings go" },
-      dunning: obj({
-        status: str("none | grace | suspended — an unpaid plan invoice: runs still start in grace, not once suspended"),
-        invoices: arr(str()), failedAt: str(), graceUntil: str(), suspendedAt: str(),
-        payUrl: str("Stripe's page for paying the newest failed invoice"),
-        amountDue: { ...int, description: "in the currency's minor unit" },
-        currency: str(),
-      }, ["status"]),
       tomanTopUp: { ...obj({ url: str("foldrun.ir's charge page with this account filled in") }), type: ["object", "null"], description: "paying in Toman at foldrun.ir; null where it cannot sell now" },
     }),
   },
