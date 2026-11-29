@@ -40,6 +40,9 @@ export async function runRequestScenarios(test: T, tenant: string): Promise<void
     const a = await first.json();
     assert.equal(a.request, request);
     assert.equal(a.replayed, undefined);
+    // The row names its request, so a client can tell it is its own start (FOL-482 CLI half).
+    const row = (await (await runs.GET(new NextRequest(`https://app.example.test/v1/workspaces/desk/runs?request=${request}`, { headers: { authorization: `Bearer ${key}` } }), { params: Promise.resolve({ workspace: "desk" }) })).json()).runs[0];
+    assert.equal(row?.request, request);
     const n = await total();
     // The retry of a start whose answer was lost: a new HTTP request, the same id.
     const b = await (await start("coder", { task: "fix it", context: "code-abc", request })).json();

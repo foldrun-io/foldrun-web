@@ -72,6 +72,9 @@ export async function GET(
         ...(r.context ? { context: r.context } : {}),
         // The end customer it is for (FOL-168), when one was named.
         ...(r.customer ? { customer: r.customer } : {}),
+        // The request id it was started under (FOL-482), so a client looking a lost start up by
+        // ?request= can check the row is its own and not trust a lone row from a platform that ignored it.
+        ...(r.request ? { request: r.request } : {}),
         // The run's own total, so "what does this desk cost" is one read
         // rather than a sum the caller has to remember to do. The steps keep
         // their own figures for the breakdown.
