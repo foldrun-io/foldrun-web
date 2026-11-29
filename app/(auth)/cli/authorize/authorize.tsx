@@ -7,7 +7,6 @@ import { buttonVariants } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
 import { LocalTime } from "@/components/local-time";
 import { Field, Callout } from "@foldrun/ui/react/page";
-import { Checkbox } from "@foldrun/ui/react/choice";
 
 type Request = {
   code: string;
@@ -53,9 +52,6 @@ export function CliAuthorize() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<"approved" | "denied" | null>(null);
   const [busy, setBusy] = useState(false);
-  // Model access: on unless the person unticks it — the terms are shown
-  // beside it, and the server gives it only to whom it may.
-  const [models, setModels] = useState(true);
 
   // Signed in? Otherwise the login page, and back here with the code kept.
   // The login page is one of the app's own, so the router takes us there.
@@ -86,7 +82,7 @@ export function CliAuthorize() {
         method: "POST",
         // The account and the person this page named: refused if the browser has since become another.
         headers: { "content-type": "application/json", ...(me ? { "x-foldrun-account": me.tenant, "x-foldrun-as": me.id } : {}) },
-        body: JSON.stringify({ code, decision, ...(me ? { shown: { role: me.role } } : {}), ...(decision === "approve" && request?.modelAccess?.offered ? { models } : {}) }),
+        body: JSON.stringify({ code, decision, ...(me ? { shown: { role: me.role, ...(request?.modelAccess ? { models: request.modelAccess.offered === true } : {}) } } : {}), ...(decision === "approve" && request?.modelAccess?.offered ? { models: true } : {}) }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string; status?: string };
       if (!res.ok) setError(body.error ?? $t("auth.cli-authorize-authorize.somethingWentWrong"));
@@ -165,14 +161,10 @@ export function CliAuthorize() {
               {$rich("auth.cli-authorize-authorize.thisRequestCameFromADifferent", { span: (chunks) => <span className="font-mono">{chunks}</span> })}
             </Callout>
           )}
+          {/* koder is locked to the platform (owner, 29 Nov 2026): a sign-in that may call foldrun's models
+              always does, on the plan then the wallet — said here, never asked. */}
           {request.modelAccess?.offered ? (
-            <div className="mt-3 rounded-md border border-line p-3 text-xs">
-              <label className="inline-flex items-center gap-2 font-medium text-fg">
-                <Checkbox checked={models} onCheckedChange={(checked: boolean) => setModels(checked)} />
-                {$t("auth.cli-authorize-authorize.modelAccessLabel")}
-              </label>
-              <p className="mt-1.5 text-fg-muted">{$t("auth.cli-authorize-authorize.modelAccessTerms")}</p>
-            </div>
+            <p className="mt-3 rounded-md border border-line p-3 text-xs text-fg-muted">{$t("auth.cli-authorize-authorize.modelAccessTerms")}</p>
           ) : request.modelAccess ? (
             <p className="mt-3 text-xs text-fg-muted">{$t("auth.cli-authorize-authorize.modelAccessNotOffered")}</p>
           ) : null}

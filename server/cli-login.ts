@@ -222,9 +222,11 @@ export function mayGrantModels(person: { role: Role; workspaces?: string[] | nul
   return gatewayOffered() && can(person.role, "keys:manage") && (person.workspaces ?? null) === null;
 }
 
-/** The model grant a sign-in gets: CLI_MODEL_GRANT, only when the person
- *  said yes on the approval page and may give it. */
-const loginModels = (person: { role: Role; workspaces?: string[] | null }, models: boolean | undefined) => (models === true && mayGrantModels(person) ? { models: CLI_MODEL_GRANT } : {});
+/** The model grant a sign-in gets: CLI_MODEL_GRANT whenever the person may
+ *  give it. koder is locked to the platform (owner, 29 Nov 2026: "it only
+ *  should work with login and the pay as you go model"): there is no choice
+ *  to untick, so `models` from an older page is read and ignored. */
+const loginModels = (person: { role: Role; workspaces?: string[] | null }, _models?: boolean | undefined) => (mayGrantModels(person) ? { models: CLI_MODEL_GRANT } : {});
 
 /** Too old to approve: past APPROVE_WINDOW_MS since the CLI asked. */
 const tooOldToApprove = (createdAt: string | Date, now = Date.now()) => now - new Date(createdAt).getTime() > APPROVE_WINDOW_MS;

@@ -370,6 +370,9 @@ test("a consent or a join pressed on a page that showed another account, or anot
     await post(mcp, "/v1/mcp/oauth/authorize", { request: "x", decision: "approve", access: "read", workspaces: null }, { "x-foldrun-account": "shop", "x-foldrun-as": bo.id }),
     // The right account and person, but the page was drawn when they were a viewer here; they are an admin now.
     await post(cli, "/v1/cli/authorize", { code: "ABCD-EFGH", decision: "approve", shown: { role: "viewer" } }, { "x-foldrun-account": "shop", "x-foldrun-as": pia.id }),
+    // The right role, but the page said the sign-in would call foldrun's models and it may not now
+    // (no gateway on this install): asked to reload, not granted other terms than it showed (Codex, FOL-375).
+    await post(cli, "/v1/cli/authorize", { code: "ABCD-EFGH", decision: "approve", shown: { role: "admin", models: true } }, { "x-foldrun-account": "shop", "x-foldrun-as": pia.id }),
   ]) {
     assert.equal(res.status, 412);
     assert.equal(((await res.json()) as { code?: string }).code, "account_moved");

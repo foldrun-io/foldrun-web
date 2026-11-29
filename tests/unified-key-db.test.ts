@@ -189,8 +189,11 @@ test("one key at foldrun login: the person's yes gives the sign-in model access,
   assert.equal(yes.origin, "cli-login");
   assert.equal(yes.role, "admin", "an owner's sign-in is an admin's, as ever");
   assert.deepEqual(yes.gateway, { ...CLI_MODEL_GRANT, credential: "account", principal: yes.id });
-  assert.equal((await signIn(owner)).gateway, undefined, "no word from the page: a platform key, as before");
-  assert.equal((await signIn(owner, false)).gateway, undefined, "unticked");
+  // koder is locked to the platform (owner, 29 Nov 2026): no choice to untick —
+  // a sign-in by someone who may give model access always has it.
+  assert.deepEqual((await signIn(owner)).gateway?.capUsd, CLI_MODEL_GRANT.capUsd, "no word from the page: still the plan's models");
+  assert.ok((await signIn(owner)).gateway, "no word from the page: still the plan's models");
+  assert.ok((await signIn(owner, false)).gateway, "an older page's untick is ignored");
   assert.equal((await signIn({ tenant, email: `ed@${tenant}.test`, role: "editor", workspaces: null }, true)).gateway, undefined, "an editor cannot let a key spend the account's balance");
   assert.equal((await signIn({ tenant, email: `ad@${tenant}.test`, role: "admin", workspaces: ["one"] }, true)).gateway, undefined, "nor a scoped admin");
 
@@ -217,6 +220,23 @@ test("the approval page is told the terms; only a signed-in person who may give 
   const req = await beginCliLogin("laptop");
   const open = (await (await route.GET(new NextRequest(`https://app.example.test/v1/cli/authorize?code=${req.code}`))).json()) as Json;
   assert.deepEqual(open.modelAccess, { offered: false, capUsd: null, dailyUsd: null, walletUsd: null }, "nobody signed in: the terms, not offered");
+  // A page drawn when this person could not give model access, approved after they could (their projects
+  // widened, the role the same): asked to reload, never granted what the page did not show (Codex, FOL-375).
+  const U = await import("../server/users.ts");
+  const tenant = `stale${Date.now()}`;
+  const person = await U.createUser(`ana@${tenant}.test`, "a-long-password-1", tenant, { request: "free" });
+  await U.setEmailVerified(person.id);
+  const cookie = `${U.SESSION_COOKIE}=${(await U.mintSession((await U.findMember(tenant, { id: person.id }))!)).value}`;
+  const fresh = await beginCliLogin("laptop");
+  const approve = (body: Json) =>
+    route.POST(new NextRequest("https://app.example.test/v1/cli/authorize", { method: "POST", headers: { "content-type": "application/json", origin: "https://app.example.test", cookie, "x-foldrun-account": tenant, "x-foldrun-as": person.id }, body: JSON.stringify({ code: fresh.code, decision: "approve", ...body }) }));
+  for (const body of [{ shown: { role: "owner", models: false } }, { models: false }]) {
+    const res = await approve(body);
+    assert.equal(res.status, 412, await res.clone().text());
+    assert.equal(((await res.json()) as Json).code, "account_moved");
+  }
+  const ok = await approve({ shown: { role: "owner", models: true } });
+  assert.equal(ok.status, 200, await ok.clone().text());
 });
 
 test("one key at submission: a run started with it is queued, and the reusable key is nowhere in what was queued or stored — no row, no file", opts, async () => {

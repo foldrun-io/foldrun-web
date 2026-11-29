@@ -68,9 +68,21 @@ export async function POST(req: NextRequest) {
     const workspaces = await allowedWorkspaces(user.tenant, user.id);
     // What the page said the terminal would get (`shown.role`): a yes is to
     // that, never to a role the person was given since (FOL-464, Codex).
-    const shown = (body.shown ?? null) as { role?: unknown } | null;
+    const shown = (body.shown ?? null) as { role?: unknown; models?: unknown } | null;
     if (decision === "approve" && shown && typeof shown === "object" && typeof shown.role === "string" && shown.role !== role) {
       return refuseWith("your role or projects here changed since this page was drawn — reload it to see what you would be granting", ACCOUNT_MOVED, { code: "account_moved" });
+    }
+    // Whether the page said this sign-in calls foldrun's models: a yes is to
+    // that. There is no choice to untick (koder is locked to the platform,
+    // owner, 29 Nov 2026), so a page that said otherwise — drawn before the
+    // person's projects widened, or an older page sending `models: false` —
+    // is asked to reload rather than granted what it did not show (Codex).
+    if (decision === "approve") {
+      const grants = mayGrantModels({ role, workspaces });
+      const saidModels = shown && typeof shown === "object" && typeof shown.models === "boolean" ? shown.models : body.models === false ? false : undefined;
+      if (saidModels !== undefined && saidModels !== grants) {
+        return refuseWith("what this sign-in may do changed since this page was drawn — reload it to see what you would be granting", ACCOUNT_MOVED, { code: "account_moved" });
+      }
     }
     const outcome = await decideCliLogin(body.code, decision, { tenant: user.tenant, email: user.email, role, workspaces }, {
       models: body.models === true,
