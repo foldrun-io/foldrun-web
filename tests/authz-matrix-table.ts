@@ -89,6 +89,8 @@ export const TABLE: Row[] = [
   ["GET", "/v1/account/usage/budget", "viewer"],
   ["GET", "/v1/account/usage/compute", "viewer"],
   ["GET", "/v1/account/usage/history", "viewer"],
+  ["GET", "/v1/account/diagnostics", "viewer"],
+  ["GET", "/v1/account/diagnostics/calls", "viewer"],
   ["GET", "/v1/account/usage/rates", "viewer"],
   ["GET", "/v1/me", "viewer"],
   ["GET", "/v1/me/inbox", "viewer"],

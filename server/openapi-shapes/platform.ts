@@ -234,6 +234,14 @@ export const SHAPES: Record<string, Shape> = {
       incidents: arr(PublicIncident),
     }),
   },
+  "GET /v1/account/diagnostics": {
+    query: [{ name: "days", description: "the window, default 7, 1–14" }],
+    response: obj({ days: num, byClient: arr(obj({ key: str(), calls: num, failed: num, limited: num, p50: num, p95: num, inputTokens: num, outputTokens: num, toolCalls: num, parallelRuns: num, repeated: num, toolErrors: num })), byModel: arr(obj({ key: str(), calls: num, failed: num, limited: num, p50: num, p95: num, inputTokens: num, outputTokens: num, toolCalls: num, parallelRuns: num, repeated: num, toolErrors: num })) }),
+  },
+  "GET /v1/account/diagnostics/calls": {
+    query: [{ name: "days", description: "default 1, 1–14" }, { name: "client", description: "one client name" }, { name: "model", description: "one model" }, { name: "parallel", description: "keep replies with at least this many tool calls" }, { name: "errors", description: "1 keeps failed calls and calls with tool errors" }, { name: "limit", description: "default 100, 1–500" }],
+    response: obj({ calls: arr(obj({ id: str(), at: str(), client: str(), model: str(), provider: str(), status: num, ms: num, inputTokens: num, outputTokens: num, tools: num, toolCalls: num, parallelCalls: num, repeatedCalls: num, toolErrors: num, stopReason: str() })) }),
+  },
   "GET /v1/account/usage/history": {
     query: [{ name: "days", description: "the window, default 56, 1–365; over 21 days it buckets by week" }],
     response: obj({

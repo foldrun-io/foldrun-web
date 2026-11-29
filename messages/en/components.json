@@ -1234,7 +1234,8 @@
     "usage": "Usage",
     "wallet": "Wallet",
     "whatSNew": "What's new",
-    "workspace": "{@workspace.Other}"
+    "workspace": "{@workspace.Other}",
+    "diagnostics": "Diagnostics"
   },
   "new-menu": {
     "aProcedureAnyAgentCanFollow": "A procedure any agent can follow",

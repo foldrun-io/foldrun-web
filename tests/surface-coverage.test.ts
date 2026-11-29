@@ -177,6 +177,8 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "GET /v1/account/usage/rates": SERVER("usage/page.tsx (Rates tab) → billing().meterRates and catalogue, the functions the route calls"),
   "GET /v1/pricing": SERVER("usage/page.tsx (Rates tab) → billing().catalogue; the route is foldrun.io and foldrun.ir's, served with CORS"),
   "GET /v1/account/usage/history": SERVER("usage/page.tsx → spendHistory"),
+  "GET /v1/account/diagnostics": SERVER("diagnostics/page.tsx → gatewaySummary (FOL-581)"),
+  "GET /v1/account/diagnostics/calls": SERVER("diagnostics/page.tsx → recentGatewayCalls (FOL-581)"),
   "GET /v1/account/usage/budget": SERVER("limits/page.tsx → accountBudgetStanding, workspaceBudgetStanding"),
   "DELETE /v1/workspaces/[workspace]": SEEN("[workspace]/settings/page.tsx (Delete workspace)"),
   "GET /v1/customers": SERVER("settings/page.tsx (API keys → Customers) → customerLimits, listBlocked"),

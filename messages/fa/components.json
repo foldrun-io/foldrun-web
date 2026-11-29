@@ -1234,7 +1234,8 @@
     "usage": "مصرف",
     "wallet": "کیف پول",
     "whatSNew": "تازه‌ها",
-    "workspace": "{@workspace.Other}"
+    "workspace": "{@workspace.Other}",
+    "diagnostics": "عیب‌یابی"
   },
   "new-menu": {
     "aProcedureAnyAgentCanFollow": "روالی که هر ایجنت می‌تواند دنبال کند",

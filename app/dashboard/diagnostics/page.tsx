@@ -1,0 +1,58 @@
+// How this account's model calls through the gateway went (FOL-581): by client
+// and by model, then the newest calls one by one. Counts and words only — the
+// page never shows what was said or done. A reply with several tool calls at
+// once, or the same tool twice, is how "the app opens a window per step"
+// shows up. Read from the same store as GET /v1/account/diagnostics.
+
+import fs from "node:fs";
+import { Activity } from "lucide-react";
+import { $t } from "@/i18n";
+import { Page, PageHeader, SectionTitle } from "@foldrun/ui/react/page";
+import { DataTable } from "@foldrun/ui/react/table";
+import { EmptyState } from "@foldrun/ui/react/empty-state";
+import { LocalTime } from "@/components/local-time";
+import { fmtTokens } from "@/components/usage-format";
+import { accountDir } from "@/lib/store";
+import { gatewaySummary, recentGatewayCalls } from "@/platform/gateway-calls";
+import { requestLocale } from "@/server/locale";
+
+export const dynamic = "force-dynamic";
+export async function generateMetadata() {
+  await requestLocale();
+  return { title: $t("observe.page.diagnosticsTitle") };
+}
+
+const secs = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`);
+
+export default async function DiagnosticsPage({ searchParams }: { searchParams: Promise<{ tenant?: string }> }) {
+  await requestLocale();
+  const { tenant = "default" } = await searchParams;
+  if (!fs.existsSync(accountDir(tenant))) return <Page><EmptyState icon={<Activity />} title={$t("observe.page.diagnosticsNoAccount")} /></Page>;
+  const [summary, calls] = await Promise.all([gatewaySummary(tenant, 7), recentGatewayCalls(tenant, { days: 1, limit: 100 })]);
+  const groups = (title: string, label: string, rows: typeof summary.byClient) => (
+    <DataTable
+      title={title}
+      minWidth="min-w-[720px]"
+      columns={[{ label }, { label: $t("observe.page.diagnosticsCalls"), align: "end" }, { label: $t("observe.page.diagnosticsFailed"), align: "end" }, { label: $t("observe.page.diagnosticsLimited"), align: "end" }, { label: $t("observe.page.diagnosticsP50P95"), align: "end" }, { label: $t("observe.page.diagnosticsTokens"), align: "end" }, { label: $t("observe.page.diagnosticsToolCalls"), align: "end" }, { label: $t("observe.page.diagnosticsParallel"), align: "end" }, { label: $t("observe.page.diagnosticsToolErrors"), align: "end" }]}
+      rows={rows.map((r) => ({ key: String(r.key), cells: [<span key="k" className="font-medium">{String(r.key)}</span>, r.calls, r.failed || "—", r.limited || "—", `${secs(r.p50)} / ${secs(r.p95)}`, `${fmtTokens(r.inputTokens)} / ${fmtTokens(r.outputTokens)}`, r.toolCalls || "—", r.parallelRuns || "—", r.toolErrors || "—"] }))}
+    />
+  );
+  return (
+    <Page className="pb-16">
+      <PageHeader title={$t("observe.page.diagnosticsTitle")} description={$t("observe.page.diagnosticsAbout")} />
+      {summary.byClient.length === 0 ? <EmptyState icon={<Activity />} title={$t("observe.page.diagnosticsNone")} /> : (
+        <>
+          <SectionTitle>{$t("observe.page.diagnosticsLast7Days")}</SectionTitle>
+          {groups($t("observe.page.diagnosticsByClient"), $t("observe.page.diagnosticsClient"), summary.byClient)}
+          {groups($t("observe.page.diagnosticsByModel"), $t("observe.page.diagnosticsModel"), summary.byModel)}
+          <SectionTitle>{$t("observe.page.diagnosticsNewest")}</SectionTitle>
+          <DataTable
+            minWidth="min-w-[820px]"
+            columns={[{ label: $t("observe.page.diagnosticsWhen") }, { label: $t("observe.page.diagnosticsClient") }, { label: $t("observe.page.diagnosticsModel") }, { label: $t("observe.page.diagnosticsStatus"), align: "end" }, { label: $t("observe.page.diagnosticsTime"), align: "end" }, { label: $t("observe.page.diagnosticsToolsOffered"), align: "end" }, { label: $t("observe.page.diagnosticsToolCalls"), align: "end" }, { label: $t("observe.page.diagnosticsParallel"), align: "end" }, { label: $t("observe.page.diagnosticsToolErrors"), align: "end" }, { label: $t("observe.page.diagnosticsStop") }]}
+            rows={calls.map((c) => ({ key: c.id, cells: [<LocalTime key="t" iso={c.at.toISOString()} />, c.client, c.model, c.status || "—", secs(c.ms), c.tools || "—", c.toolCalls || "—", c.parallelCalls > 1 ? c.parallelCalls : "—", c.toolErrors || "—", c.stopReason ?? "—"] }))}
+          />
+        </>
+      )}
+    </Page>
+  );
+}

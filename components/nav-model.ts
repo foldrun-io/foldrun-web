@@ -14,7 +14,7 @@ import { $t } from "@/i18n";
 import { kindsAt } from "@/lib/kinds";
 
 /** Path segments directly under /dashboard that are account-level, not a workspace. */
-export const ACCOUNT_SEGMENTS = new Set(["", "runs", "storage", "settings", "profile", "library", "graph", "observe", "issues", "inbox", "usage", "wallet", "billing", "help", "docs", "whats-new", "connect", "limits", "welcome"]);
+export const ACCOUNT_SEGMENTS = new Set(["", "runs", "storage", "settings", "profile", "library", "graph", "observe", "diagnostics", "issues", "inbox", "usage", "wallet", "billing", "help", "docs", "whats-new", "connect", "limits", "welcome"]);
 
 /** The workspace a dashboard path is inside, or null on an account page. */
 export function workspaceOf(pathname: string): string | null {
@@ -111,6 +111,7 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
           { name: $t("components.nav-model.inbox"), href: `/dashboard/inbox${first}`, icon: "inbox", on: at("/inbox"), badge: counts.inbox || undefined },
           { name: $t("components.nav-model.issues"), href: `/dashboard/issues${first}`, icon: "issues", on: at("/issues") },
           { name: $t("components.nav-model.observe"), href: `/dashboard/observe${first}`, icon: "observe", on: at("/observe") },
+          { name: $t("components.nav-model.diagnostics"), href: `/dashboard/diagnostics${first}`, icon: "observe", on: at("/diagnostics") },
         ],
       },
       {
