@@ -219,6 +219,12 @@ export interface Deprecation {
 
 /** Routes on their way out. */
 export const DEPRECATIONS: Deprecation[] = [
+  // Account find moves under the account (FOL-518, 29 Nov 2026: one URL
+  // scheme for every tool, docs api-tool-endpoints-plan.md): `/v1/search`
+  // is kept for the web search tool. Sunset the same day under the owner's
+  // 27 Oct rule (no paying customers): the CLI moves in the same change and
+  // falls back to the old path only on a platform that predates it.
+  { method: "GET", path: /^\/v1\/search$/, route: "GET /v1/search", deprecatedAt: "2026-11-29", sunsetAt: "2026-11-29", link: "https://docs.foldrun.io/api" },
   // The platform's own git (17 Oct 2026): the per-workspace remote, its
   // branches and mirror, and the GitHub push webhook go, and history moved
   // to the platform's snapshots (POST /restore rolls back). GitHub and GitLab
