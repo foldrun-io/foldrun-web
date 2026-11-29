@@ -15,7 +15,7 @@
 
 import { ensureTenantKey } from "@/platform/tenant-keys.ts";
 import { assertPasswordPolicy } from "@/server/password-policy";
-import { allUsersDb, liveSessionDb, upsertUserDb, setMembershipsDb, importUsersToDatabase } from "@/platform/users-db";
+import { allUsersDb, liveSessionDb, upsertUserDb, setMembershipsDb, importUsersToDatabase, PEOPLE_LOCK } from "@/platform/users-db";
 import { expandPeople, collapsePeople, snapshotPeople, type Stored } from "@/platform/people.ts";
 import { tx, databaseEnabled, users as usersTable, sessions as sessionsTable, loginCodes as loginCodesTable, and, isNull, eq, gt, sql, type Db } from "@/platform/orm";
 import { hashFingerprint } from "./auth-tokens.ts";
@@ -232,8 +232,9 @@ async function readUsers(): Promise<UserRecord[]> {
 /** A stored person as collapsePeople writes one, to compare before and after. */
 const collapseOne = (u: Stored<UserRecord>): Stored<UserRecord> => collapsePeople(expandPeople([u]))[0];
 
-// Any constant every web pod agrees on; it names the users table's lock.
-const USERS_LOCK = 0x666f6c75;
+// The people lock, one number for every web pod and for the platform's account delete (FOL-572: the
+// delete takes it too, so a key minted while an account is deleted is swept or refused).
+const USERS_LOCK = PEOPLE_LOCK;
 let fileQueue: Promise<unknown> = Promise.resolve();
 
 /**
