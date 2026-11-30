@@ -77,10 +77,12 @@ export async function withGatewaySpend<K extends { id: string; tenant: string; p
       if (!grant || !k.gateway || k.gateway.credential === "login") return k;
       const job = meterJobOf(k.id, k.gateway);
       // As charged — each call at the margin it was held at — the unit the
-      // limits are in (and the gateway door's own check).
+      // limits are in. Finished calls only, as the status line shows them: a
+      // call in flight is held at its worst case, which is not spent (FOL-588).
       const m = chargeMargin();
       const account = k.gateway.credential === "account";
-      const [spentUsd, todayUsd, walletSpentUsd] = await Promise.all([spentByJob(k.tenant, job, undefined, m), spentByJob(k.tenant, job, day, m), account ? walletSpentByJob(k.tenant, job, m) : Promise.resolve(0)]);
+      const done = { finished: true };
+      const [spentUsd, todayUsd, walletSpentUsd] = await Promise.all([spentByJob(k.tenant, job, undefined, m, done), spentByJob(k.tenant, job, day, m, done), account ? walletSpentByJob(k.tenant, job, m, done) : Promise.resolve(0)]);
       // The whole grant (its model map included), plus what it has spent.
       return { ...k, gateway: { ...k.gateway, capUsd: k.gateway.capUsd ?? null, dailyUsd: k.gateway.dailyUsd ?? null, spentUsd, todayUsd, ...(account ? { walletSpentUsd } : {}) } };
     }),
