@@ -226,7 +226,16 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
             columns={[{ label: $t("usage.tabs.provider") }, { label: $t("usage.tabs.model") }, { label: $t("usage.tabs.input1m"), align: "end" }, { label: $t("usage.tabs.output1m"), align: "end" }, { label: $t("usage.tabs.cacheRead1m"), align: "end" }]}
             rows={catalogue.models.prices.map((m) => ({
               key: `${m.provider}:${m.model}`,
-              cells: [m.provider, <span key="m" className="font-mono text-[13px]">{m.model}</span>, usd(m.inputPerMTok), usd(m.outputPerMTok), m.cacheReadPerMTok === null ? dim : usd(m.cacheReadPerMTok)],
+              cells: [
+                m.provider,
+                <span key="m">
+                  <span className="font-mono text-[13px]">{m.model}</span>
+                  {m.over && <span className="block text-xs text-fg-subtle">{m.over.cacheReadPerMTok === null ? $t("usage.tabs.overPrompt", { tokens: fmtTokens(m.over.overPromptTokens), input: usd(m.over.inputPerMTok), output: usd(m.over.outputPerMTok) }) : $t("usage.tabs.overPromptCache", { tokens: fmtTokens(m.over.overPromptTokens), input: usd(m.over.inputPerMTok), output: usd(m.over.outputPerMTok), cacheRead: usd(m.over.cacheReadPerMTok) })}</span>}
+                </span>,
+                usd(m.inputPerMTok),
+                usd(m.outputPerMTok),
+                m.cacheReadPerMTok === null ? dim : usd(m.cacheReadPerMTok),
+              ],
             }))}
           />
         </div>

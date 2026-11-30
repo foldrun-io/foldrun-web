@@ -662,7 +662,8 @@
     "payAsYouGo": "Pay as you go",
     "tierRunsOn": "<code>{tier}</code> runs <code>{id}</code>",
     "notAvailableNow": "not available now",
-    "pickAPlan": "Pick one in <link>Billing → Plans</link>."
+    "pickAPlan": "Pick one in <link>Billing → Plans</link>.",
+    "overPrompt": "a prompt over {tokens} tokens: {input} in, {output} out"
   },
   "page": {
     "about": "About",

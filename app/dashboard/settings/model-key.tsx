@@ -19,6 +19,7 @@ import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { CopyButton } from "@foldrun/ui/react/copy-block";
 import type { AccountModel } from "@/server/account-model";
 import { noSupplyStatus } from "@/components/model-key-status";
+import { fmtTokens } from "@/components/usage-format";
 import type { FoldrunModelsView } from "@/platform/model-choice";
 
 /** ownKeys: may an account bring its own key on this platform at all
@@ -254,6 +255,7 @@ function ProxyModels({ fm }: { fm: FoldrunModelsView }) {
                     <code className="font-mono text-fg">{m.id}</code>
                     <CopyButton value={m.id} label={m.id} />
                   </span>
+                  {m.over && <span className="block text-xs text-fg-subtle">{$t("settings.model-key.overPrompt", { tokens: fmtTokens(m.over.overPromptTokens), input: usd(m.over.inputPerMTok), output: usd(m.over.outputPerMTok) })}</span>}
                 </td>
                 <td className="py-1 pe-3">
                   {m.providerTitle}
@@ -338,7 +340,10 @@ function FoldrunPanel({
             <tbody className="font-mono text-fg-secondary">
               {prices.map((x) => (
                 <tr key={x.model} className="border-t border-line-faint">
-                  <td className="py-1 pe-3 text-fg">{x.model}</td>
+                  <td className="py-1 pe-3 text-fg">
+                    {x.model}
+                    {x.over && <span className="block font-sans text-xs text-fg-subtle">{$t("settings.model-key.overPrompt", { tokens: fmtTokens(x.over.overPromptTokens), input: usd(x.over.inputPerMTok), output: usd(x.over.outputPerMTok) })}</span>}
+                  </td>
                   <td className="py-1 pe-3">{usd(x.inputPerMTok)}</td>
                   <td className="py-1 pe-3">{usd(x.outputPerMTok)}</td>
                   <td className="py-1 pe-3">{x.cacheReadPerMTok === null ? "—" : usd(x.cacheReadPerMTok)}</td>

@@ -124,7 +124,7 @@ const PricingCatalogueSchema: Schema = obj({
   example: obj({ name: str(), vcpu: { type: "number" }, memGiB: { type: "number" }, creditsPerHour: { type: "number" } }),
   models: obj({
     margin: { type: "number" }, providers: arr(str()), soon: arr(str(), "providers on their way"),
-    prices: arr(obj({ provider: str(), model: str(), inputPerMTok: { type: "number" }, outputPerMTok: { type: "number" }, cacheReadPerMTok: { type: ["number", "null"] }, cacheWritePerMTok: { type: ["number", "null"] } })),
+    prices: arr(obj({ provider: str(), model: str(), inputPerMTok: { type: "number" }, outputPerMTok: { type: "number" }, cacheReadPerMTok: { type: ["number", "null"] }, cacheWritePerMTok: { type: ["number", "null"] }, over: obj({ overPromptTokens: { type: "number" }, inputPerMTok: { type: "number" }, outputPerMTok: { type: "number" }, cacheReadPerMTok: { type: ["number", "null"] }, cacheWritePerMTok: { type: ["number", "null"] } }, ["overPromptTokens", "inputPerMTok", "outputPerMTok", "cacheReadPerMTok", "cacheWritePerMTok"]) })),
   }),
 });
 
