@@ -48,3 +48,8 @@ export function periodQuery(tenant: string, tab: string, from?: string, to?: str
   const s = q.toString();
   return `/dashboard/usage${s ? `?${s}` : ""}`;
 }
+
+/** The plan tile's figures from the allowance the account sees. */
+export function allowanceLine(_a: unknown): { weekPct: number | null; monthPct: number | null; weekResetsAt: string | null } | null {
+  return null;
+}

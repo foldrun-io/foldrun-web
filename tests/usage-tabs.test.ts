@@ -9,7 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { fmtCredits, fmtQuantity, fmtTokens, rateUnit, periodQuery, METER_NAMES } from "../components/usage-format.ts";
+import { fmtCredits, fmtQuantity, fmtTokens, rateUnit, periodQuery, METER_NAMES, allowanceLine } from "../components/usage-format.ts";
 
 const root = path.join(import.meta.dirname, "..");
 // The words are in messages/en: read each $t() as its English.
@@ -85,6 +85,22 @@ test("the credits block shows both parts of one wallet: plan credits first, on a
   // The sentence follows the account's terms: one wallet once it is on, the two pots before.
   assert.match(tabs, /plan\?\.paysForTokens \? "One credit is one cent\. One wallet: plan credits are spent first, on anything/);
   assert.match(tabs, /plan\?\.paysForTokens \? "Tokens on foldrun's models are the provider's price with the platform's margin, paid from the wallet/);
+});
+
+test("a subscriber's plan tile is the plan's allowance, not an old grant's 0 (30 Nov 2026, a Max account read \"Plan credits 0\")", () => {
+  const bars = { windows: [
+    { name: "month" as const, usedPct: 3, resetsAt: "2026-12-15T00:00:00.000Z" },
+    { name: "week" as const, usedPct: 12, resetsAt: "2026-12-07T00:00:00.000Z" },
+  ], storageGb: 25, extraUsage: false, room: true, freeAt: null };
+  assert.deepEqual(allowanceLine(bars), { weekPct: 12, monthPct: 3, weekResetsAt: "2026-12-07T00:00:00.000Z" });
+  assert.deepEqual(allowanceLine({ ...bars, windows: bars.windows.map((w) => ({ ...w, usedPct: null })) }), { weekPct: null, monthPct: null, weekResetsAt: "2026-12-07T00:00:00.000Z" }, "counted, not limited");
+  assert.equal(allowanceLine(null), null, "no live plan");
+  assert.equal(allowanceLine(undefined), null, "a build that does not give it");
+  assert.equal(allowanceLine({ windows: [] }), null);
+  const tabs = read("app/dashboard/usage/tabs.tsx");
+  assert.match(tabs, /label="Plan allowance"/);
+  assert.match(tabs, /allowanceLine\(c\.allowance\)/);
+  assert.match(tabs, /label="Plan credits"/, "without an allowance the old tile stays, for an old grant");
 });
 
 test("Compute lists the pods and storage as meters of their own: sessions, GB moved, who pays, and where storage was measured (8 Nov 2026)", () => {
