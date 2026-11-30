@@ -179,6 +179,7 @@ export const BILLING_TESTS = [
   "billing-invoices.test.ts",
   "admin-export.test.ts",
   "billing-admin.test.ts",
+  "payer-billing-routes.test.ts",
   "billing-checkout.test.ts",
   "stripe-e2e.test.ts",
   "console-e2e.test.ts",

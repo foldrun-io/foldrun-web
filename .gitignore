@@ -68,6 +68,7 @@ next-env.d.ts
 /components/support-banner.tsx
 /tests/admin-export.test.ts
 /tests/billing-admin.test.ts
+/tests/payer-billing-routes.test.ts
 /tests/billing-checkout.test.ts
 /tests/stripe-e2e.test.ts
 /tests/console-e2e.test.ts

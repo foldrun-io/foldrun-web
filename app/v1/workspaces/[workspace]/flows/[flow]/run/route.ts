@@ -4,7 +4,7 @@ import { customerProblem } from "@/lib/customer";
 import { assertCustomerNamed } from "@/server/customer-required";
 import { MissingInput } from "@/lib/storage";
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse, requirePermission, refuse, refuseWith } from "@/server/api";
+import { errorResponse, payerOf, requirePermission, refuse, refuseWith } from "@/server/api";
 import { loadFlow } from "@/lib/runner";
 import { admitFlowRun, AdmissionRefused } from "@/platform/flow-admission";
 import { claimRequestKey, noteRequestRun, releaseRequestKey } from "@/platform/trigger-gate";
@@ -109,10 +109,15 @@ async function postOnce(
       }
     }
 
+    // FOL-595: who pays — the person who asked (signed in, or their own
+    // `foldrun login` key); any other key starts unattributed work. Read
+    // only once this request is going to make a run.
+    const payer = await payerOf(tenant, actor);
+
     if (from > 1) {
       let run;
       try {
-        run = await admitFlowRun({ tenant, workspace, flow, from, startedBy: actor.kind === "user" ? actor.name : null, test, ...(customer ? { customer } : {}) });
+        run = await admitFlowRun({ tenant, workspace, flow, from, startedBy: actor.kind === "user" ? actor.name : null, test, ...(customer ? { customer } : {}), ...(payer ? { payer } : {}) });
       } catch (err) {
         if (idempotencyKey) await releaseRequestKey(tenant, workspace, `run:${flow.name}`, idempotencyKey);
         if (err instanceof AdmissionRefused && err.code === "overlap") return overlapRefusal(err);
@@ -143,6 +148,7 @@ async function postOnce(
         ...(context ? { conversation: { context: runContext(context), input: { text: task } } } : {}),
         ...(inputs ? { inputs } : {}),
         ...(customer ? { customer } : {}),
+        ...(payer ? { payer } : {}),
       });
     } catch (err) {
       // The claim was taken before the run existed, so two retries could not

@@ -4,6 +4,7 @@
 // selected". Scoped data deserves scoped chrome.
 
 import { $t } from "@/i18n";
+import { withoutPayer } from "@/server/run-links";
 import { RunSearch, RunQuery } from "@/components/run-search";
 import { parseRunFilter, matchesRunFilter, isEmptyFilter } from "@/lib/runs-filter";
 import { SEARCH_KEYS } from "@/components/run-views-model";
@@ -44,7 +45,7 @@ export default async function WorkspaceRunsPage({
   // notifications) land there.
   if (selectedRunId) redirect(runHref(workspace, selectedRunId, tenant));
 
-  const all: RunRow[] = listRuns(tenant, workspace).map((r) => ({ ...r, workspace }));
+  const all: RunRow[] = listRuns(tenant, workspace).map((r) => ({ ...withoutPayer(r), workspace }));
   const charges = await runCharges(tenant);
   // Runs an outside agent started read "A2A · <key label>".
   const a2aLabels = all.some((r) => r.a2a || r.trigger === "a2a") ? a2aKeyLabels(await listApiKeys(tenant)) : {};

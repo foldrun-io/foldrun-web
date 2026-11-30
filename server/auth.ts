@@ -773,6 +773,9 @@ export interface Actor {
    *  the mail sender is the owner's session alone (actsForOwner); absent for
    *  every other key. */
   origin?: "cli-login";
+  /** For a key: when it was made (its record's createdAt). What FOL-595's
+   *  payer lookup compares with its maker's stay in the account. */
+  keyCreatedAt?: string;
   /** A person acting through their `foldrun login` key (requirePerson with
    *  cliLogin, personOf): the key's id, for the audit trail. */
   via?: { cliLoginKey: string };
@@ -932,7 +935,7 @@ async function resolveTenantOnce(req: NextRequest): Promise<AuthResult> {
       // when a signed-in person minted it (the CLI's `foldrun login` key,
       // every key from the Settings page), else the key by its label — a
       // history of "api-key" said nothing about who changed the file.
-      actor: { kind: "key", id: record.id, name: record.createdBy ?? `key:${record.label || record.prefix}`, role: record.role ?? "admin", workspaces: record.workspaces ?? null, ...(record.origin === "cli-login" ? { origin: "cli-login" as const } : {}), ...(record.requireCustomer ? { requireCustomer: true } : {}), credential: { key: record.id } },
+      actor: { kind: "key", id: record.id, name: record.createdBy ?? `key:${record.label || record.prefix}`, role: record.role ?? "admin", workspaces: record.workspaces ?? null, ...(record.origin === "cli-login" ? { origin: "cli-login" as const, keyCreatedAt: record.createdAt } : {}), ...(record.requireCustomer ? { requireCustomer: true } : {}), credential: { key: record.id } },
     };
   }
   // The dashboard's own fetches carry no Bearer key — they carry the session

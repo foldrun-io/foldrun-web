@@ -25,7 +25,9 @@ export const dynamic = "force-dynamic";
  *  names internals) and `pricingVersion` (the operator-settings snapshot a
  *  charge was priced at). */
 function exportedLine(line: Awaited<ReturnType<typeof readLedger>>[number]) {
-  const { cost: _cost, agents: _agents, key: _key, pricingVersion: _pricingVersion, ...e } = line;
+  // `payer` (FOL-595): a member's user id, shown by the usage-by-member
+  // view when it exists (P1), not in this copy.
+  const { cost: _cost, agents: _agents, key: _key, pricingVersion: _pricingVersion, payer: _payer, ...e } = line;
   return e;
 }
 

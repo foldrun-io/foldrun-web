@@ -11,6 +11,7 @@ import { isOwner, verifySession, findMember, roleOfUser, allowedWorkspaces, SESS
 import { lowerRole, intersectWorkspaces } from "./mcp-oauth.ts";
 import { can, ACTIONS, type Action } from "@/platform/permissions.ts";
 import { scopeAllows } from "@/platform/scope.ts";
+import { payerOfKey } from "@/platform/member-payer.ts";
 import { supportViewRefusal } from "./view-as.ts";
 
 export class ApiError extends Error {
@@ -198,6 +199,30 @@ export async function cliLoginPerson(tenant: string, actor: Actor): Promise<(Act
     workspaces: intersectWorkspaces(actor.workspaces, await allowedWorkspaces(tenant, user.id)),
     via: { cliLoginKey: key.id },
   };
+}
+
+/**
+ * FOL-595: the member who pays for work this caller starts — their user id
+ * in the account (never an email). A signed-in person: themselves. A
+ * person's own `foldrun login` key: that person, while still a member here
+ * (cliLoginPerson). Any other key — made by hand, CI, an AI app's
+ * connection — and a support view: null, "unattributed". Recorded on the
+ * run and its charges; it decides nothing yet.
+ */
+export async function payerOf(tenant: string, actor: Actor): Promise<string | null> {
+  if (actor.readOnly) return null;
+  if (actor.kind === "user") return actor.id;
+  if (actor.origin !== "cli-login" || actor.mcp) return null;
+  // One targeted read of its maker's membership (platform member-payer.ts,
+  // cached per key), not cliLoginPerson's walk of the account's keys and
+  // people. Best effort: recorded only, so a lookup that fails or is slow
+  // starts the work unattributed, never refuses it.
+  try {
+    return await payerOfKey({ id: actor.id, tenant, createdBy: actor.name, origin: "cli-login", createdAt: actor.keyCreatedAt ?? "" }, { waitMs: 2_000 });
+  } catch (err) {
+    opsError("payer.lookup_failed", err, { tenant });
+    return null;
+  }
 }
 
 /** What an audit entry adds for an act made through `foldrun login`. */

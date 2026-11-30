@@ -34,7 +34,7 @@
 // than treated as "everything".
 
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse, reportError, requirePermission, refuse, refuseWith } from "@/server/api";
+import { errorResponse, payerOf, reportError, requirePermission, refuse, refuseWith } from "@/server/api";
 import { rerunFrom, stopRun } from "@/platform/queue";
 import { deleteRun, listRunSummaries, readRun, runDisplayStatus } from "@/lib/store";
 import { eraseRun } from "@/server/run-erase";
@@ -110,6 +110,8 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // result that says which is far more useful than an error that says
     // nothing was done.
     const done: { runId: string; ok: boolean; newRunId?: string; error?: string }[] = [];
+    // FOL-595: who asks for the re-runs pays for them (rerun/route.ts).
+    const payer = body.action === "rerun" ? await payerOf(tenant, actor) : null;
     for (const run of matched) {
       try {
         if (body.action === "stop") {
@@ -119,7 +121,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
           // DELETE …/runs/<id>'s own erase: stopped first when still going.
           done.push(eraseRun(tenant, workspace, run.id) ? { runId: run.id, ok: true } : { runId: run.id, ok: false, error: "run not found" });
         } else {
-          const fresh = await rerunFrom(tenant, workspace, run.id, { step: body.from ?? 1 }, actor.kind === "user" ? actor.name : null);
+          const fresh = await rerunFrom(tenant, workspace, run.id, { step: body.from ?? 1 }, actor.kind === "user" ? actor.name : null, payer ? { payer } : {});
           done.push({ runId: run.id, ok: true, newRunId: fresh.id });
         }
       } catch (err) {

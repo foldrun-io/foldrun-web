@@ -24,14 +24,32 @@ export function mayReleaseRuns(actor: Pick<Actor, "role">): boolean {
   return can(actor.role, "run:start");
 }
 
+/**
+ * A run record without its payer (FOL-595): the member who pays is a user
+ * id, and every role reads a run, so a viewer would learn another member's
+ * id. Kept on the record for the charges; no run route or page shows it.
+ */
+export function withoutPayer<T extends object>(run: T): T {
+  if (!("payer" in run)) return run;
+  const { payer: _payer, ...rest } = run as T & { payer?: unknown };
+  return rest as T;
+}
+
 /** A run record's JSON text, as this caller may read it. */
 export function runTextFor(raw: string, actor: Pick<Actor, "role">): string {
+  // The payer is a top-level field: parsed out, never matched as text (a
+  // step's result may say anything).
+  if (raw.includes('"payer"')) {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (parsed && typeof parsed === "object" && "payer" in parsed) raw = JSON.stringify(withoutPayer(parsed), null, raw.startsWith("{\n") ? 2 : undefined);
+  }
   return mayReleaseRuns(actor) || !raw.includes("release it with POST") ? raw : raw.replace(EVENT_LINK, HIDDEN);
 }
 
 /** A run record as an object, as this caller may read it. */
 export function runFor<T extends object>(run: T, actor: Pick<Actor, "role">): T {
-  if (mayReleaseRuns(actor)) return run;
-  const raw = JSON.stringify(run);
-  return raw.includes("release it with POST") ? (JSON.parse(runTextFor(raw, actor)) as T) : run;
+  const shown = withoutPayer(run);
+  if (mayReleaseRuns(actor)) return shown;
+  const raw = JSON.stringify(shown);
+  return raw.includes("release it with POST") ? (JSON.parse(runTextFor(raw, actor)) as T) : shown;
 }

@@ -9,6 +9,7 @@
 // the run does; this page hands it what only the server knows.
 
 import { $el, $rich, $t } from "@/i18n";
+import { withoutPayer } from "@/server/run-links";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
 import { notFound } from "next/navigation";
@@ -193,7 +194,7 @@ export default async function RunPage({
         compactHeader
         workspace={workspace}
         tenant={tenant}
-        initial={run}
+        initial={withoutPayer(run)}
         outputs={await listRunOutputs(tenant, workspace, run.id).catch((err) => {
           // Storage that cannot be read must not take the run page with it: the trace is still here.
           opsError("run_outputs.list_failed", err, { tenant, workspace, run: run.id });

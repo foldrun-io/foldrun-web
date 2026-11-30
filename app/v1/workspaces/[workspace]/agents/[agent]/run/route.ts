@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse, requirePermission, ApiError, refuse, refuseWith } from "@/server/api";
+import { errorResponse, payerOf, requirePermission, ApiError, refuse, refuseWith } from "@/server/api";
 import fs from "node:fs";
 import path from "node:path";
 import { workspaceDir, isOneSegment, readRun, type RunRecord } from "@/lib/store";
@@ -134,6 +134,11 @@ async function postOnce(
         if (!fit) return { refusal: refuseWith("messages: none of them fits in one turn — nothing was started", 413, { left }) };
         claim = { token, messages: all.slice(0, fit) };
       }
+      // FOL-595: who pays — the person who asked (signed in, or their own
+      // `foldrun login` key, as koder's cloud jobs are); any other key starts
+      // unattributed work. Read here, where a run is made, never for a
+      // replay. startedBy stays null on this route, as it always was.
+      const payer = await payerOf(tenant, actor);
       try {
         const run = await enqueueFlowRun(
           tenant,
@@ -143,7 +148,7 @@ async function postOnce(
           undefined,
           [],
           null,
-          { test, ...(request ? { request } : {}), ...(id ? { id } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: runContext(context), input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
+          { test, ...(request ? { request } : {}), ...(id ? { id } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: runContext(context), input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
         );
         return { run, left, replayed: false };
       } catch (err) {
