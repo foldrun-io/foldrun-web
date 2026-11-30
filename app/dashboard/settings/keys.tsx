@@ -17,6 +17,7 @@ import { useCan } from "@/components/role";
 import { ASSIGNABLE, type Role } from "@/platform/permissions";
 import { Checkbox } from "@foldrun/ui/react/choice";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
+import { usdDp } from "@/components/money";
 
 interface KeyRow {
   createdBy?: string;
@@ -65,7 +66,7 @@ const GRACE = localizedList(() => [
 ]);
 
 type Kind = "api" | "a2a" | "gateway";
-const usd = (n: number | null | undefined) => `$${(n ?? 0).toFixed(2)}`;
+const usd = (n: number | null | undefined) => usdDp(n ?? 0, 2);
 
 // Claude Code's status line for a gateway key: its spend, from the gateway's
 // GET /v1/usage. Claude Code hands the command the env it runs on, so the

@@ -21,12 +21,13 @@ import type { AccountModel } from "@/server/account-model";
 import { noSupplyStatus } from "@/components/model-key-status";
 import { fmtTokens } from "@/components/usage-format";
 import type { FoldrunModelsView } from "@/platform/model-choice";
+import { usdDp } from "@/components/money";
 
 /** ownKeys: may an account bring its own key on this platform at all
  *  (models.byok, a platform admin's switch). False: no own-key form. */
 export type AccountModelView = AccountModel & { foldrunModels: FoldrunModelsView; ownKeys?: boolean };
 
-const usd = (n: number) => `$${n === 0 || n >= 0.01 ? n.toFixed(2) : n.toFixed(4)}`;
+const usd = (n: number) => usdDp(n, n === 0 || n >= 0.01 ? 2 : 4);
 
 export function ModelKey({
   tenant,

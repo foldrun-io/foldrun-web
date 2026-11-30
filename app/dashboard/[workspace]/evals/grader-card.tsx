@@ -22,6 +22,7 @@ import { useCan } from "@/components/role";
 import { WithEmails } from "@/components/email";
 import type { EvalInfo } from "@/lib/evals";
 import type { Grade, GradeSummary } from "@/lib/grades";
+import { usdDp } from "@/components/money";
 
 const pct = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%`);
 
@@ -177,7 +178,7 @@ export function GraderDetail({
           <Stat label={$t("workspace.evals-grader-card.graded30Days")} value={String(summary.graded)} />
           <Stat label={$t("workspace.evals-grader-card.passing30Days")} value={pct(summary.rate)} />
           <Stat label={$t("workspace.evals-grader-card.failed30Days")} value={String(summary.failed)} tone={summary.failed > 0 ? "danger" : undefined} />
-          <Stat label={$t("workspace.evals-grader-card.judgesCost")} value={`$${summary.costUsd.toFixed(4)}`} />
+          <Stat label={$t("workspace.evals-grader-card.judgesCost")} value={usdDp(summary.costUsd, 4)} />
         </StatGrid>
 
         {days.length > 0 && (

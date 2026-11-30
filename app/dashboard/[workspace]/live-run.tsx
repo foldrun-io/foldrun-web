@@ -52,6 +52,7 @@ import { cn } from "@foldrun/ui/react/cn";
 import { AlertTriangle, ChevronRight, CircleHelp, Code2, Ellipsis, FlaskConical, Hand, Pencil, RotateCcw, Square, Trash2, Webhook, XCircle } from "lucide-react";
 import { Disclosure } from "@foldrun/ui/react/disclosure";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
+import { usdDp } from "@/components/money";
 const testRunHint = () => $t("workspace.live-run.aTestRunEveryStepRan");
 // Mirrored from store.ts#runVerdict, for the same reason.
 const runVerdict = (r: Pick<RunRecord, "verdict" | "summary">) => {
@@ -712,7 +713,7 @@ export function LiveRun({
         {run.test && <Tag hint={testRunHint()}>{$t("workspace.live-run.test")}</Tag>}
         {liveDot}
         {(!compactHeader || live) && <span className="tabular-nums">{run.finishedAt || hydrated ? `${elapsed(run, clock).toFixed(1)}s` : "…"}</span>}
-        {!compactHeader && totalCost > 0 && <span className="tabular-nums">${totalCost.toFixed(4)}</span>}
+        {!compactHeader && totalCost > 0 && <span className="tabular-nums">{usdDp(totalCost, 4)}</span>}
         <span className="ms-auto flex items-center gap-2">{actions}</span>
       </div>
       )}
@@ -921,7 +922,7 @@ export function LiveRun({
                     </span>
                   </Tooltip>
                 )}
-                {step.costUsd != null && <span>${step.costUsd.toFixed(4)}</span>}
+                {step.costUsd != null && <span>{usdDp(step.costUsd, 4)}</span>}
               </span>
               <Status outcome={STEP_OUTCOME[shownStatus] ?? "quiet"} label={shownStatus} className="max-sm:hidden" />
               {/* Steps before this one are carried with their results; this
@@ -1192,7 +1193,7 @@ export function LiveRun({
             // path in its prompt, not a bigger model.
             const denied = deniedPaths(step);
             const usage = [
-              step.costUsd != null ? `$${step.costUsd.toFixed(4)}` : null,
+              step.costUsd != null ? usdDp(step.costUsd, 4) : null,
               fmtTokenLine(step.tokens),
               typeof step.turns === "number" ? $t("workspace.live-run.nTurns", { n: step.turns }) : null,
               durationMs != null && durationMs > 0 ? fmtDur(durationMs) : null,

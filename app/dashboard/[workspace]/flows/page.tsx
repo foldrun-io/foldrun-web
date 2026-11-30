@@ -35,7 +35,7 @@ import { flowStrips, fmtSpan } from "@/components/mission-model";
 import { flowRows, fmtIn, type NextFire } from "@/components/workspace-overview-model";
 import { liteRun, type AgentTeam } from "@/components/flow-canvas-model";
 import { anchorId } from "@/components/collapse-model";
-import { creditsShort } from "@/components/money";
+import { creditsShort, usdDp } from "@/components/money";
 import { nowMs } from "@/components/overview-model";
 import { OUTCOME } from "@/components/outcome-model";
 import { runLite } from "@/server/run-lite";
@@ -101,7 +101,7 @@ export default async function FlowsPage({
     if (done.length === 0) return null;
     const costs = done.map(runCost).sort((a, b) => a - b);
     const mins = done.map(minutesOf).filter((m): m is number => m != null).sort((a, b) => a - b);
-    const money = (n: number) => `$${n.toFixed(2)}`;
+    const money = (n: number) => usdDp(n, 2);
     const time = (n: number) => (n < 1 ? "<1" : String(Math.round(n)));
     // One number only when the runs agree; otherwise say both ends.
     const tight = costs[costs.length - 1] <= costs[0] * 1.5;

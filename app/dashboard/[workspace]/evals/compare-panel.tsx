@@ -17,6 +17,7 @@ import { Chip } from "@foldrun/ui/react/page";
 import { runHref } from "@/components/run-href";
 import type { EvalComparison } from "@/lib/eval-compare";
 import { Combobox } from "@foldrun/ui/react/combobox";
+import { usdDp } from "@/components/money";
 
 const TIERS = ["fast", "default", "max"];
 const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"];
@@ -40,7 +41,7 @@ interface Past {
 }
 
 const pct = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%`);
-const usd = (n: number | null) => (n === null ? "—" : `$${n.toFixed(n < 0.1 ? 4 : 2)}`);
+const usd = (n: number | null) => (n === null ? "—" : usdDp(n, n < 0.1 ? 4 : 2));
 
 export function ComparePanel({
   workspace,

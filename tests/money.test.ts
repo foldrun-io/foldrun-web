@@ -32,3 +32,18 @@ test("credits round to whole cents and keep one sign", () => {
   assert.equal(credits(0.01), "1 credit");
   assert.equal(credits(-3.65), "−365 credits");
 });
+
+test("usdDp: the decimals change, the sign and commas do not (what one run cost has four)", async () => {
+  const { usdDp } = await import("../components/money.ts");
+  assert.equal(usdDp(0.0123, 4), "$0.0123");
+  assert.equal(usdDp(1234.5, 4), "$1,234.5000");
+  assert.equal(usdDp(-1.2, 2), "−$1.20");
+  assert.equal(usdDp(-1234.5, 3), "−$1,234.500");
+  assert.equal(usdDp(5, 0), "$5");
+});
+
+test("a negative that rounds to zero has no minus sign", () => {
+  assert.equal(usd(-0.001), "$0.00");
+  assert.equal(usd(-0), "$0.00");
+  assert.equal(usd(-0.005), "−$0.01");
+});

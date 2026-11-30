@@ -36,9 +36,10 @@ import { RunButton } from "../../../run-button";
 import { DeleteButton } from "../../../manage";
 
 import { requestLocale } from "@/server/locale";
+import { usdDp } from "@/components/money";
 export const dynamic = "force-dynamic";
 
-const money = (n: number) => (n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
+const money = (n: number) => usdDp(n, n < 0.01 ? 4 : 2);
 
 // Times go through LocalTime, never toLocaleString here: this is a server
 // component, so formatting on the box would show every viewer the box's clock

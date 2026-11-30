@@ -21,6 +21,7 @@ import { ComparePanel } from "./compare-panel";
 import { EvalMenu } from "./eval-actions";
 import { runEval } from "./run-eval";
 import { useCan } from "@/components/role";
+import { usdDp } from "@/components/money";
 
 export function EvalDetail({
   workspace,
@@ -155,7 +156,7 @@ export function EvalDetail({
             { label: $t("workspace.evals-eval-card.judge"), value: <span className="font-mono">{info.model}</span> },
             { label: $t("workspace.evals-eval-card.runs"), value: info.trigger === "manual" ? $t("workspace.evals-eval-card.whenYouPressRun") : $t("workspace.evals-eval-card.afterEveryDeploy") },
             { label: $t("workspace.evals-eval-card.lastRun"), value: result ? result.finishedAt.slice(0, 16).replace("T", " ") : $t("workspace.evals-eval-card.never") },
-            { label: $t("workspace.evals-eval-card.cost"), value: result ? `$${result.costUsd.toFixed(4)}` : "—" },
+            { label: $t("workspace.evals-eval-card.cost"), value: result ? usdDp(result.costUsd, 4) : "—" },
           ]}
         />
 

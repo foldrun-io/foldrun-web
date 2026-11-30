@@ -25,6 +25,7 @@ import { Proposals } from "./proposals";
 import { listProposals, settleProposal, unreviewedGrades, type Proposal } from "@/platform/improve";
 
 import { requestLocale } from "@/server/locale";
+import { usdDp } from "@/components/money";
 export const dynamic = "force-dynamic";
 
 const pct = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%`);
@@ -169,7 +170,7 @@ export default async function EvalsPage({
         target: targetCell(e),
         judge: <Tag mono>{e.model}</Tag>,
         last: verdict,
-        cost: last ? `$${last.costUsd.toFixed(4)}` : undefined,
+        cost: last ? usdDp(last.costUsd, 4) : undefined,
       },
       action: <EvalRunButton workspace={workspace} tenant={tenant} name={e.name} />,
       card: (
@@ -199,7 +200,7 @@ export default async function EvalsPage({
         target: targetCell(g),
         judge: <Tag mono>{g.model}</Tag>,
         last: d.summary.graded > 0 ? <Chip tone={rateTone(d.week.rate)}>{$t("workspace.evals-page.7Days", { pct: pct(d.week.rate) })}</Chip> : <span className="text-fg-subtle">{$t("workspace.evals-page.noneGradedYet")}</span>,
-        cost: d.summary.graded > 0 ? `$${d.summary.costUsd.toFixed(4)}` : undefined,
+        cost: d.summary.graded > 0 ? usdDp(d.summary.costUsd, 4) : undefined,
       },
       card: (
         <ResourceCard
