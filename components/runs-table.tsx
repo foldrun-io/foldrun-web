@@ -219,6 +219,9 @@ export function RunsTable({
                     {r.test && (
                       <Tag className="h-5" hint={$t("components.runs-table.aTestRunEveryStepRan")}>{$t("components.runs-table.test")}</Tag>
                     )}
+                    {r.context?.compaction === true && (
+                      <Tag className="h-5" hint={$t("components.runs-table.conversationSummaryHint")}>{$t("components.runs-table.conversationSummary")}</Tag>
+                    )}
                     {a2a && (
                       <Tooltip label={$t("components.runs-table.startedByAnOutsideAgentOver")}>
                         <span>

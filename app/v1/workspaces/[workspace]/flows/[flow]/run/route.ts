@@ -61,6 +61,10 @@ async function postOnce(
         if (problem) return refuse(problem, 400);
         context = body.context as string;
       }
+      if (body?.compact !== undefined && body?.compact !== null) {
+        // A compaction turn is one agent's step: a flow has none (conversation.ts).
+        return refuse("compaction is for agent runs — send compact to POST …/agents/<agent>/run", 400);
+      }
       rawInputs = body?.inputs;
       if (body?.customer !== undefined && body?.customer !== null) {
         const problem = customerProblem(body.customer);

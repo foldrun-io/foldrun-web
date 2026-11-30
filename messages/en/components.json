@@ -1588,6 +1588,8 @@
     "30Days": "30 days",
     "7Days": "7 days",
     "aTestRunEveryStepRan": "A test run: every step ran, nothing outward happened, state/ and storage/ were left alone",
+    "conversationSummaryHint": "A background run that summarised the conversation so far, so later turns start from it. It counts in the charges like any run.",
+    "conversationSummary": "Conversation summary",
     "actions": "Actions",
     "allTime": "All time",
     "allWorkspace": "All {@workspace.other}",

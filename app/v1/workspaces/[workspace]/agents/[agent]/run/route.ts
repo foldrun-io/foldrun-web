@@ -11,7 +11,7 @@ import { opsError } from "@/lib/ops-log";
 import { wantsWait, waitAndRespond } from "@/server/wait";
 import { idempotent, NO_REPLAY_HEADER } from "@/server/idempotency";
 import { getSnapshot, SnapshotRefused } from "@/platform/snapshots";
-import { contextIdProblem, messagesBlock, runContext, SESSION_MESSAGE_LIMITS, type SessionMessage } from "@/lib/conversation";
+import { contextIdProblem, conversationSummariesSupported, CONVERSATION_SUMMARIES_NEED_DATABASE, messagesBlock, runContext, SESSION_MESSAGE_LIMITS, type SessionMessage } from "@/lib/conversation";
 import { asRunMessage, claimedRunOf, claimSessionMessages, freeSessionMessages, SessionMessagesUnavailable } from "@/platform/session-messages";
 import crypto from "node:crypto";
 import { inputsFromBody, missingText } from "@/server/run-inputs";
@@ -67,6 +67,16 @@ async function postOnce(
       const problem = contextIdProblem(body.context);
       if (problem) throw new ApiError(problem, 400);
       context = body.context as string;
+    }
+    // A compaction turn: the run answers with a checkpoint summary of the
+    // conversation so far, and later turns start from it (conversation.ts).
+    let compact = false;
+    if (body.compact !== undefined && body.compact !== null) {
+      if (typeof body.compact !== "boolean") throw new ApiError("compact: true or false", 400);
+      compact = body.compact;
+      if (compact && !context) throw new ApiError("compact: only a turn of a conversation can be compacted — give its `context`", 400);
+      // Checkpoints live in the database only: refused before any run is made.
+      if (compact && !conversationSummariesSupported(tenant, workspace)) throw new ApiError(`${CONVERSATION_SUMMARIES_NEED_DATABASE} — compact is not available on this deployment`, 400);
     }
     // FOL-163: storage paths the agent is handed, at agents/<name>/inputs/.
     const rawInputs = body.inputs;
@@ -148,7 +158,7 @@ async function postOnce(
           undefined,
           [],
           null,
-          { test, ...(request ? { request } : {}), ...(id ? { id } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: runContext(context), input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
+          { test, ...(request ? { request } : {}), ...(id ? { id } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: runContext(context, undefined, compact), input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
         );
         return { run, left, replayed: false };
       } catch (err) {
@@ -279,6 +289,8 @@ async function postOnce(
       ...(replayed ? { replayed: true } : {}),
       ...(run.sessionMessages?.length ? { messages: run.sessionMessages.map((m) => m.id) } : {}),
       ...(left.length ? { left } : {}),
+      // A compaction turn says so on every answer, waited or not: a client tells an older platform by its absence.
+      ...(run.context?.compaction === true ? { compact: true } : {}),
     };
     if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, receipt);
     return NextResponse.json({ ok: true, runId: run.id, test: run.test === true, ...(run.snapshot ? { snapshot: run.snapshot.id } : {}), ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...receipt });
