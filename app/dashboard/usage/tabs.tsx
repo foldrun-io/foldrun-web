@@ -9,7 +9,7 @@ import { DataTable } from "@foldrun/ui/react/table";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { LocalTime } from "@/components/local-time";
 import { credits, usd, usdExact } from "@/components/money";
-import { METER_NAMES, SUPPLY_NAMES, fmtCredits, fmtQuantity, fmtTokens, rateUnit } from "@/components/usage-format";
+import { METER_NAMES, SUPPLY_NAMES, allowanceLine, fmtCredits, fmtQuantity, fmtTokens, rateUnit } from "@/components/usage-format";
 import type { UsageBreakdowns } from "@/platform/usage-breakdown";
 import type { MeterRates, PricingCatalogue } from "@/platform/billing";
 
@@ -20,15 +20,26 @@ const dim = <span className="text-fg-subtle">—</span>;
 export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
   if (!c) return null;
   const plan = c.plan;
+  // A subscriber's plan is its allowance; the plan credits below are only what
+  // is left of an old grant, which a subscription has none of.
+  const bars = plan?.status === "active" ? allowanceLine(c.allowance) : null;
   return (
     <section className="mb-10">
-      <SectionTitle title={$t("usage.tabs.yourCredits")} description={plan?.paysForTokens ? $t("usage.tabs.oneCreditOneWallet") : $t("usage.tabs.oneCreditIsOneCentTwo")} />
+      <SectionTitle title={$t("usage.tabs.yourCredits")} description={bars ? $t("usage.tabs.oneCreditAllowanceFirst") : plan?.paysForTokens ? $t("usage.tabs.oneCreditOneWallet") : $t("usage.tabs.oneCreditIsOneCentTwo")} />
       <StatGrid className="md:grid-cols-3 xl:grid-cols-3">
-        <Stat
-          label={$t("usage.tabs.planCredits")}
-          value={credits(c.pots.planUsd)}
-          sub={plan ? String(plan.name) : $t("usage.tabs.noPlan")}
-        />
+        {bars ? (
+          <Stat
+            label={$t("usage.tabs.planAllowance")}
+            value={bars.weekPct === null ? $t("usage.tabs.noLimitThisWeek") : $t("usage.tabs.usedThisWeek", { pct: bars.weekPct })}
+            sub={<>{bars.monthPct === null ? $t("usage.tabs.noLimitThisMonth") : $t("usage.tabs.usedThisMonth", { pct: bars.monthPct })}{bars.weekResetsAt && <> · {$t("usage.tabs.theWeekResets")} <LocalTime iso={bars.weekResetsAt} /></>}</>}
+          />
+        ) : (
+          <Stat
+            label={$t("usage.tabs.planCredits")}
+            value={credits(c.pots.planUsd)}
+            sub={plan ? String(plan.name) : $t("usage.tabs.noPlan")}
+          />
+        )}
         <Stat
           label={$t("usage.tabs.boughtCredits")}
           value={credits(c.pots.boughtUsd)}
