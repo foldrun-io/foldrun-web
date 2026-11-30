@@ -602,6 +602,16 @@ const LEGACY_SHAPES: Record<string, Shape> = {
           pots: CreditPots,
           plan: nullable({ ...obj({ ...PlanTermsProps, status: { type: ["string", "null"], description: "active | past_due | cancelled" }, resetsAt: nstr("when the monthly grant next lands, or the plan's credits renew") }) }),
           boughtOldestExpiresAt: nstr("when the oldest bought credit still unspent expires"),
+          allowance: {
+            ...nullable(obj({
+              windows: arr(obj({ name: str("month | week"), usedPct: { type: ["integer", "null"], description: "percent of the window's share used; null: counted, not limited" }, resetsAt: str() })),
+              storageGb: { ...int, description: "the GB of stored files the plan includes" },
+              extraUsage: { ...bool, description: "past the allowance, continue on the wallet" },
+              room: { ...bool, description: "room for an automation now" },
+              freeAt: nstr("when there is room again, if there is none now"),
+            })),
+            description: "the live plan's allowance as bars (a percentage per window and when it resets); null without a live plan or when it cannot be read. A subscription has no plan credits: pots.planUsd is only what is left of an old grant",
+          },
         }),
         type: ["object", "null"],
         description: "the two credit pots and the plan; null for a caller limited to some workspaces, and where nothing is billed",

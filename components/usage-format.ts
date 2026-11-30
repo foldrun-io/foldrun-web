@@ -48,7 +48,12 @@ export function periodQuery(tenant: string, tab: string, from?: string, to?: str
   return `/dashboard/usage${s ? `?${s}` : ""}`;
 }
 
-/** The plan tile's figures from the allowance the account sees. */
-export function allowanceLine(_a: unknown): { weekPct: number | null; monthPct: number | null; weekResetsAt: string | null } | null {
-  return null;
+/** The plan tile's figures from the allowance the account sees: the percent
+ *  used in each window (null: counted, not limited) and when the week resets.
+ *  Null with no allowance, or none of the two windows. */
+export function allowanceLine(a: { windows: { name: string; usedPct: number | null; resetsAt: string }[] } | null | undefined): { weekPct: number | null; monthPct: number | null; weekResetsAt: string | null } | null {
+  const week = a?.windows.find((w) => w.name === "week");
+  const month = a?.windows.find((w) => w.name === "month");
+  if (!week && !month) return null;
+  return { weekPct: week?.usedPct ?? null, monthPct: month?.usedPct ?? null, weekResetsAt: week?.resetsAt ?? null };
 }
