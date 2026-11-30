@@ -1395,6 +1395,22 @@
     "what": "{whole, select, yes {{@workspace.one}} other {{kind} {name}}}{hasFrom, select, yes { from {from}} other {}}",
     "workspaceName": "{@workspace.One} name"
   },
+  "diagnostics-trace": {
+    "title": "Trace tool calls",
+    "about": "For a few minutes, keep what the model asked your tools to do on each call: the tool and its input, with secrets masked. Never your prompts, the model's replies or what a tool returned. Off by itself after 30 minutes; only account admins see it.",
+    "start": "Start for 30 minutes",
+    "startTitle": "Trace tool calls?",
+    "startBody": "For the next 30 minutes foldrun keeps each tool call the model makes on this account: its name and its input (for example a page address or a tab id), with secrets masked. It keeps no prompt, no reply text and no tool result. Only admins of this account can read it, and it is deleted after a day.",
+    "stop": "Stop",
+    "forget": "Stop and delete what it kept",
+    "onUntil": "The trace is on until {v0} UTC.",
+    "adminOnly": "An admin of the account switches this on.",
+    "unreachable": "Could not reach the platform: {v0}",
+    "stepsTitle": "What the model asked its tools to do",
+    "stepsNone": "Nothing kept yet. Start the trace, run the task again, and the calls appear here.",
+    "tool": "Tool",
+    "input": "Input"
+  },
   "pause-card": {
     "alsoStopTheRunsGoingNow": "<checkbox></checkbox>Also stop the runs going now",
     "anAdminOfThisAccountCan": "An admin of this account can resume it.",

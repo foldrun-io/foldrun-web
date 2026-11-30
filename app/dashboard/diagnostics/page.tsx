@@ -4,6 +4,10 @@
 // once, or the same tool twice, is how "the app opens a window per step"
 // shows up. Read from the same store as GET /v1/account/diagnostics.
 
+import { DiagnosticsTraceCard } from "@/components/diagnostics-trace";
+import { traceView } from "@/platform/gateway-trace";
+import { can } from "@/platform/permissions";
+import { viewerRole, viewerScope } from "@/server/users";
 import fs from "node:fs";
 import { Activity } from "lucide-react";
 import { $t } from "@/i18n";
@@ -27,7 +31,8 @@ export default async function DiagnosticsPage({ searchParams }: { searchParams: 
   await requestLocale();
   const { tenant = "default" } = await searchParams;
   if (!fs.existsSync(accountDir(tenant))) return <Page><EmptyState icon={<Activity />} title={$t("observe.page.diagnosticsNoAccount")} /></Page>;
-  const [summary, calls] = await Promise.all([gatewaySummary(tenant, 7), recentGatewayCalls(tenant, { days: 1, limit: 100 })]);
+  const [summary, calls, trace, role, scope] = await Promise.all([gatewaySummary(tenant, 7), recentGatewayCalls(tenant, { days: 1, limit: 100 }), traceView(tenant, 100), viewerRole(), viewerScope()]);
+  const mayManage = (role === null || can(role, "workspace:manage")) && scope === null;
   const groups = (title: string, label: string, rows: typeof summary.byClient) => (
     <DataTable
       title={title}
@@ -50,6 +55,19 @@ export default async function DiagnosticsPage({ searchParams }: { searchParams: 
             columns={[{ label: $t("observe.page.diagnosticsWhen") }, { label: $t("observe.page.diagnosticsClient") }, { label: $t("observe.page.diagnosticsModel") }, { label: $t("observe.page.diagnosticsStatus"), align: "end" }, { label: $t("observe.page.diagnosticsTime"), align: "end" }, { label: $t("observe.page.diagnosticsToolsOffered"), align: "end" }, { label: $t("observe.page.diagnosticsToolCalls"), align: "end" }, { label: $t("observe.page.diagnosticsParallel"), align: "end" }, { label: $t("observe.page.diagnosticsToolErrors"), align: "end" }, { label: $t("observe.page.diagnosticsStop") }]}
             rows={calls.map((c) => ({ key: c.id, cells: [<LocalTime key="t" iso={c.at.toISOString()} />, c.client, c.model, c.status || "—", secs(c.ms), c.tools || "—", c.toolCalls || "—", c.parallelCalls > 1 ? c.parallelCalls : "—", c.toolErrors || "—", c.stopReason ?? "—"] }))}
           />
+        </>
+      )}
+      <DiagnosticsTraceCard tenant={tenant} on={trace.on} until={trace.until} mayManage={mayManage} />
+      {mayManage && (trace.on || trace.steps.length > 0) && (
+        <>
+          <SectionTitle title={$t("components.diagnostics-trace.stepsTitle")} />
+          {trace.steps.length === 0 ? <p className="text-sm text-fg-muted">{$t("components.diagnostics-trace.stepsNone")}</p> : (
+            <DataTable
+              minWidth="min-w-[720px]"
+              columns={[{ label: $t("observe.page.diagnosticsWhen") }, { label: $t("observe.page.diagnosticsClient") }, { label: $t("components.diagnostics-trace.tool") }, { label: $t("components.diagnostics-trace.input") }]}
+              rows={(trace.steps as Array<{ id: string; at: Date; client: string; tool: string; input: string }>).map((t) => ({ key: t.id, cells: [<LocalTime key="t" iso={t.at.toISOString()} />, t.client, t.tool, <code key="i" className="break-all text-xs">{t.input}</code>] }))}
+            />
+          )}
         </>
       )}
     </Page>

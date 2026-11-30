@@ -91,6 +91,9 @@ export const TABLE: Row[] = [
   ["GET", "/v1/account/usage/history", "viewer"],
   ["GET", "/v1/account/diagnostics", "viewer"],
   ["GET", "/v1/account/diagnostics/calls", "viewer"],
+  ["GET", "/v1/account/diagnostics/trace", "admin wide"],
+  ["POST", "/v1/account/diagnostics/trace", "admin wide"],
+  ["DELETE", "/v1/account/diagnostics/trace", "admin wide"],
   ["GET", "/v1/account/usage/rates", "viewer"],
   ["GET", "/v1/me", "viewer"],
   ["GET", "/v1/me/inbox", "viewer"],
@@ -393,4 +396,5 @@ export const REAL_WRITES: Row[] = [
   ["PUT", "/v1/library/{kind}", "editor wide", { params: { kind: "knowledge" }, body: { path: "shared.md", content: "HIJACKED" } }],
   ["DELETE", "/v1/library/{kind}", "editor wide", { params: { kind: "knowledge" }, body: { path: "shared.md" } }],
   ["POST", "/v1/account/pause", "admin wide", { body: { reason: "attacker" } }],
+  ["POST", "/v1/account/diagnostics/trace", "admin wide", { body: { minutes: 5 } }],
 ];
