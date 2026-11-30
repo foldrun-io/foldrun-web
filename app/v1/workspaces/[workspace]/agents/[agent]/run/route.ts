@@ -19,7 +19,7 @@ import { customerProblem } from "@/lib/customer";
 import { assertCustomerNamed } from "@/server/customer-required";
 import { MissingInput } from "@/lib/storage";
 import { assertRegStill, assertSessionOwner, principalOf } from "@/server/session-owner";
-import { SessionChanged } from "@/platform/session-owners";
+import { SessionChanged, projectEpoch } from "@/platform/session-owners";
 
 /** What admitting one start came to: a refusal to answer as it is, a run made
  *  now, or (FOL-482) the run an earlier start under the same request id made. */
@@ -110,6 +110,9 @@ async function postOnce(
     // A turn of a registered session is its owner's alone to start, or to find again by its request id (FOL-461). Read
     // only: the registration it names (`authorized`, null for nobody's) is checked again in the claim's statement and
     // as the run becomes visible (the queue), and an unregistered id is marked legacy only then (Codex).
+    // The project name's epoch, read before any check: a delete between here and admission is seen even when a
+    // project was made again under the name (FOL-461, Codex round 31 #3).
+    const epoch = context ? await projectEpoch(tenant, workspace) : 0;
     const authorized = context ? ((await assertSessionOwner(tenant, workspace, context, actor, "start a turn of it"))?.reg ?? null) : null;
     // Who started it, as a flow run records it (FOL-461: agent runs said nobody). A label only, so best effort, as the
     // payer is: a person lookup that fails names the key, never refuses the start (a session's owner check above fails
@@ -177,7 +180,7 @@ async function postOnce(
           undefined,
           [],
           startedBy,
-          { test, ...(context ? { session: { context, reg: authorized } } : {}), ...(request ? { request } : {}), ...(id ? { id } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: runContext(context), input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
+          { test, ...(context ? { session: { context, reg: authorized, epoch } } : {}), ...(request ? { request } : {}), ...(id ? { id } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: runContext(context), input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
         );
         return { run, left, replayed: false };
       } catch (err) {

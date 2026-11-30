@@ -14,7 +14,7 @@ import { verifySession, SESSION_COOKIE } from "@/server/users";
 import type { Actor } from "@/server/auth";
 import { can, type Action } from "@/platform/permissions";
 import { scopeAllows } from "@/platform/scope";
-import { ownerOf, ownersOf, markSessionUsed, type SessionOwnerRow } from "@/platform/session-owners";
+import { ownerOf, ownersOf, markSessionUsed, sessionClosed, type SessionOwnerRow } from "@/platform/session-owners";
 import { workspaceDir, type RunRecord } from "@/lib/store";
 import fs from "node:fs";
 
@@ -165,19 +165,21 @@ export async function pageHidesSessionText(tenant: string, workspace: string, ru
  */
 export async function pageRunsWithoutOthersSummaries<T extends { id: string; workspace: string; summary?: string | null; context?: RunRecord["context"] }>(tenant: string, runs: T[]): Promise<T[]> {
   const me = await pageViewerOwner();
-  if (me === null) return runs;
   const byWorkspace = new Map<string, string[]>();
   for (const r of runs) if (r.context && !r.context.a2a) byWorkspace.set(r.workspace, [...(byWorkspace.get(r.workspace) ?? []), r.context.id]);
   const owners = new Map<string, Map<string, SessionOwnerRow>>();
   for (const [ws, ids] of byWorkspace) owners.set(ws, await ownersOf(tenant, ws, ids));
   return runs.map((r) => {
     const row = r.context && !r.context.a2a ? owners.get(r.workspace)?.get(r.context.id) : undefined;
-    return row && row.owner !== me ? { ...r, summary: null } : r;
+    // No sign-in (a dev install) owns all but a session a project's delete closed (Codex round 31 #4).
+    return row && (sessionClosed(row) || (me !== null && row.owner !== me)) ? { ...r, summary: null } : r;
   });
 }
 
 /** Does the person signed in to the dashboard own this session? No sign-in (a dev install) is the owner. */
 export async function pageViewerOwns(row: Pick<SessionOwnerRow, "owner">): Promise<boolean> {
+  // Closed by a project's delete: no one's, not even a dev install's (Codex round 31 #4).
+  if (sessionClosed(row)) return false;
   const session = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!session) return true;
   return row.owner === `user:${session.id}`;

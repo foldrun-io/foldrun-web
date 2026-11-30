@@ -382,7 +382,39 @@ test("one owner per session on every door; place stamped; outside unless said; a
   // Codex round 30 #1: a project delete that failed half-way (its records could not be dropped) leaves the project and
   // ana's run. Its sessions were closed first: the run's text is no one's to read, and no one starts a turn in it.
   const { deleteWorkspaceSessionMessages } = await import("@/platform/session-messages");
+  // Its owner's stream, open across the close (Codex round 31 #4): frames after it carry no text.
+  const streamRoute = await import("../app/v1/workspaces/[workspace]/runs/[runId]/stream/route.ts");
+  writeRun(TENANT, "desk", { ...(readRun(TENANT, "desk", "run-owned-1") as any), id: "run-owned-3", status: "running", finishedAt: null });
+  const aborter = new AbortController();
+  const streamReq = new NextRequest("https://app.example.test/v1/workspaces/desk/runs/run-owned-3/stream", { headers: { authorization: `Bearer ${ana}` }, signal: aborter.signal });
+  const streamed = await streamRoute.GET(streamReq, rp("run-owned-3"));
+  assert.equal(streamed.status, 200);
+  const reader = streamed.body!.getReader();
+  const dec = new TextDecoder();
+  const nextRunFrame = async () => {
+    let buf = "";
+    const until = Date.now() + 10_000;
+    while (Date.now() < until) {
+      const got = await Promise.race([reader.read(), new Promise<null>((r) => setTimeout(() => r(null), 10_000 - (Date.now() - until + 10_000) + 50))]);
+      if (!got || got.done) break;
+      buf += dec.decode(got.value);
+      const at = buf.indexOf("event: run");
+      if (at >= 0 && buf.indexOf("\n\n", at) > at) return buf.slice(at, buf.indexOf("\n\n", at));
+    }
+    throw new Error(`no run frame within 10 s: ${JSON.stringify(buf.slice(0, 300))}`);
+  };
+  assert.match(await nextRunFrame(), /the secret plan/, "its owner's stream shows it while the session is hers");
   await assert.rejects(deleteWorkspaceSessionMessages(TENANT, "desk", () => { throw new Error("the records could not be dropped"); }), /could not be dropped/);
+  writeRun(TENANT, "desk", { ...readRun(TENANT, "desk", "run-owned-3")!, summary: "bo said: the secret plan, again" } as any);
+  assert.doesNotMatch(await nextRunFrame(), /the secret plan/, "the next frame of that open stream does not");
+  aborter.abort();
+  await reader.cancel().catch(() => {});
+  // The dashboard's no-sign-in shortcut does not make a closed session anyone's.
+  const { pageViewerOwns } = await import("../server/session-owner.ts");
+  assert.equal(await pageViewerOwns({ owner: (await (await import("@/platform/session-owners.ts")).ownerOf(TENANT, "desk", "code-ana"))!.owner }), false);
+  // Nor is it listed (Codex round 31 #7), not even as a run-backed conversation.
+  const afterList = (await (await sessions.GET(req("GET", ana, "/v1/workspaces/desk/sessions"), { params: Promise.resolve({ workspace: "desk" }) })).json()).sessions as any[];
+  assert.equal(afterList.find((x) => x.context === "code-ana"), undefined, "a closed session is not listed");
   assert.ok(readRun(TENANT, "desk", "run-owned-1"), "the run survived the failed delete");
   for (const [who, key] of [["another member", bo], ["its owner", ana], ["an admin", admin]] as const) {
     const seen = await (await runGet.GET(req("GET", key, "/v1/workspaces/desk/runs/run-owned-1"), rp("run-owned-1"))).json();

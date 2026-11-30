@@ -6,7 +6,7 @@
 // panel draws it.
 
 import { listSessions, sessionNames, contextKey, SESSIONS_LIMIT, type SessionSummary } from "@/lib/conversation";
-import { heartbeatLive, listRegisteredSessions, ownersKept, ownersOf, type Place, type SessionOwnerRow } from "@/platform/session-owners";
+import { heartbeatLive, listRegisteredSessions, ownersKept, ownersOf, sessionClosed, type Place, type SessionOwnerRow } from "@/platform/session-owners";
 
 export interface ProjectSession extends Omit<SessionSummary, "lastStatus" | "lastRun"> {
   /** Absent for a registered session with no run yet (a type change would break callers). */
@@ -49,7 +49,10 @@ export async function projectSessions(tenant: string, workspace: string, limit: 
   const shownTo = <T extends { mine: boolean; lastSummary: string | null }>(row: SessionOwnerRow | undefined, shown: T): T =>
     row && !shown.mine ? { ...shown, lastSummary: null } : shown;
   const merged: ProjectSession[] = [
-    ...runBacked.map((s) => {
+    // A session a project's delete closed (its removal failed, Codex round 31 #7) is no one's and not listed.
+    ...runBacked
+      .filter((s) => !(rows.get(s.context) && sessionClosed(rows.get(s.context)!)))
+      .map((s) => {
       const row = rows.get(s.context);
       return shownTo(row, { ...s, ...who(row) });
     }),

@@ -19,7 +19,7 @@ import { configMatter } from "@/lib/matter";
 import { adminState, workspacePause } from "@/platform/admin";
 import { requireWorkspace, purgeWorkspaceStorage, moveWorkspaceStorage } from "@/lib/storage";
 import { revokeWorkspaceShares, moveWorkspaceShares } from "@/platform/shares";
-import { deleteWorkspaceSessionMessages, renameWorkspaceSessionMessages } from "@/platform/session-messages";
+import { deleteWorkspaceSessionMessages, finishClosedProjects, renameWorkspaceSessionMessages } from "@/platform/session-messages";
 import { retargetSecretWorkspaces } from "@/lib/secrets";
 import { jsonObject, optionalString } from "@/server/body";
 
@@ -71,6 +71,8 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
   try {
     const { workspace } = await ctx.params;
     const { tenant, actor } = await requirePermission(req, "workspace:manage");
+    // Asked again of a project already gone: what its delete left of its sessions is finished (FOL-461, Codex round 31 #6).
+    if (!fs.existsSync(workspaceDir(tenant, workspace))) await finishClosedProjects({ tenant, workspace }).catch(() => {});
     requireWorkspace(tenant, workspace);
     // Off every account secret's list of workspaces FIRST (30 Oct 2026): a
     // name left there would hand those secrets to the next workspace given

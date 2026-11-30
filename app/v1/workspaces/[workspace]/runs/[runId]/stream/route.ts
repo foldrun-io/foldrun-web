@@ -11,7 +11,7 @@ import { cursorOf, parseCursor, deltaSince } from "@/server/run-delta";
 import { NextRequest } from "next/server";
 import { requireCaller, errorResponse, refuse } from "@/server/api";
 import { runTextFor } from "@/server/run-links";
-import { runFilePath, runStamp, readRunText, readRunAsync } from "@/lib/store";
+import { runFilePath, runStamp, readRunText, readRunAsync, type RunRecord } from "@/lib/store";
 import { sessionTextHidden } from "@/server/session-owner";
 import { records } from "@/lib/records";
 import { runNotifyLive, watchRun } from "@/platform/run-notify";
@@ -74,14 +74,27 @@ export async function GET(
   // The record's stamp is its file's stat, or its row's last write when the
   // records are in the database.
   if (runStamp(tenant, workspace, runId) === null) return refuse("run not found", 404);
-  // Session messages' text only for the session's owner (FOL-461): decided
-  // once — a run's context and its owner never change.
+  // Session messages' text only for the session's owner (FOL-461). A run's
+  // context never changes, but a project's delete can close its session to
+  // everyone (Codex round 31 #4): while this caller may read the text, it is
+  // asked again before each frame, so an open stream stops showing it.
   let view: { hideMessages: boolean };
+  let turn: { context?: RunRecord["context"] } | null = null;
   try {
-    view = { hideMessages: await sessionTextHidden(tenant, workspace, await readRunAsync(tenant, workspace, runId), actor) };
+    const first = await readRunAsync(tenant, workspace, runId);
+    if (first?.context && !first.context.a2a) turn = { context: first.context };
+    view = { hideMessages: await sessionTextHidden(tenant, workspace, first, actor) };
   } catch (err) {
     return errorResponse(err);
   }
+  const recheck = async () => {
+    if (!turn || view.hideMessages) return;
+    try {
+      view = { hideMessages: await sessionTextHidden(tenant, workspace, turn, actor) };
+    } catch {
+      view = { hideMessages: true }; // not known now: shown to no one this frame
+    }
+  };
 
   const encoder = new TextEncoder();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -217,10 +230,12 @@ export async function GET(
       };
       // One tick at a time, each scheduling the next at the current wait.
       let lastTick = 0;
-      const loop = () => {
+      const loop = async () => {
         lastTick = Date.now();
+        await recheck();
+        if (stopped) return;
         tick();
-        if (!stopped && !ending) timer = setTimeout(loop, wait);
+        if (!stopped && !ending) timer = setTimeout(() => void loop(), wait);
       };
 
       tick(); // send current state immediately, no first-paint delay
@@ -228,7 +243,7 @@ export async function GET(
       // timers exist — the first tick used to close the controller and
       // the intervals were then started against it anyway.
       if (stopped || ending) return;
-      timer = setTimeout(loop, wait);
+      timer = setTimeout(() => void loop(), wait);
       // A write to this run by any copy of the platform: look now, not at
       // the end of the current wait.
       if (notified) {
@@ -237,7 +252,7 @@ export async function GET(
           clearTimeout(timer);
           wait = POLL_MS;
           // A burst of writes is read at most once per POLL_MS, as before.
-          timer = setTimeout(loop, Math.max(0, POLL_MS - (Date.now() - lastTick)));
+          timer = setTimeout(() => void loop(), Math.max(0, POLL_MS - (Date.now() - lastTick)));
         });
       }
       beat = setInterval(() => {
