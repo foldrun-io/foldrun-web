@@ -1,6 +1,6 @@
 {
   "page": {
-    "everyFileYourDesksKeepWhat": "Every file your desks keep — what you uploaded and what their runs produced. Open a desk to see its files; drop files on a desk to upload.",
+    "everyFileYourDesksKeepWhat": "Every file your projects keep — what you uploaded and what their runs produced. Open a project to see its files; drop files on a project to upload.",
     "noFileStoreOnThisInstance": "No file store on this instance",
     "sharedLibrary": "Shared library",
     "storage": "Storage",
