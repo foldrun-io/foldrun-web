@@ -24,7 +24,7 @@ export function workspaceOf(pathname: string): string | null {
 
 export type NavIcon =
   | "overview" | "runs" | "observe" | "flows" | "agents" | "evals" | "triggers" | "files" | "tools" | "storage"
-  | "checks" | "graph" | "history" | "settings" | "workspaces" | "inbox" | "issues" | "library" | "usage" | "billing";
+  | "checks" | "graph" | "history" | "settings" | "workspaces" | "inbox" | "issues" | "library" | "usage" | "billing" | "keys";
 
 export type NavItem = {
   name: string;
@@ -98,10 +98,13 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
   });
 }
 
-export function accountNav(pathname: string, tenant: string, counts: { inbox?: number } = {}): Nav {
+/** `hosted`: the hosted edition, which has Billing (a community install has Usage only, as the user menu shows).
+ *  `params`: the page's query, to tell Settings' API keys tab from the rest of Settings. */
+export function accountNav(pathname: string, tenant: string, counts: { inbox?: number; hosted?: boolean; params?: URLSearchParams } = {}): Nav {
   const first = tenant !== "default" ? `?tenant=${tenant}` : "";
   const amp = tenant !== "default" ? `&tenant=${tenant}` : "";
   const at = (p: string) => pathname === `/dashboard${p}` || pathname.startsWith(`/dashboard${p}/`);
+  const onKeys = counts.params?.get("tab") === "api";
   return withCurrent({
     sections: [
       {
@@ -121,12 +124,16 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
           { name: $t("components.nav-model.graph"), href: `/dashboard/graph${first}`, icon: "graph", on: at("/graph") },
         ],
       },
-      // Billing and Settings are the account's, and live in the user menu
-      // only (owner, 8 Nov 2026, FOL-150): the sidebar listed the same two
-      // pages a second time. Their bar titles come from pageTitle below.
+      // Usage, Billing, Settings and its API keys tab are in the sidebar too
+      // (30 Nov 2026, UX audit): a new user looks here for them first, and
+      // the user menu alone hid the key and the money pages. The user menu
+      // keeps its own links to the same pages.
       {
         items: [
           { name: $t("components.nav-model.usage"), href: `/dashboard/usage${first}`, icon: "usage", on: at("/usage") || at("/limits") },
+          ...(counts.hosted ? [{ name: $t("components.nav-model.billing"), href: `/dashboard/billing${first}`, icon: "billing" as const, on: at("/billing") || at("/wallet") }] : []),
+          { name: $t("components.nav-model.settings"), href: `/dashboard/settings${first}`, icon: "settings", on: at("/settings") && !onKeys },
+          { name: $t("components.nav-model.apiKeys"), href: `/dashboard/settings?tab=api${amp}#api-keys`, icon: "keys", on: at("/settings") && onKeys },
         ],
       },
     ],
