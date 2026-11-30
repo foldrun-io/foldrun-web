@@ -25,6 +25,7 @@ import {
   windowEdges, clampWindow, zoomWindow, panWindow, placeSpan, type Window,
 } from "./run-timeline-model";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
+import { usdDp } from "@/components/money";
 
 export { toolSpans, traceEvents, stepSpan, fmtDur } from "./run-timeline-model";
 
@@ -152,7 +153,7 @@ export function RunTimeline({
       const parts = [step.agent + (step.item ? ` · ${step.item}` : ""), barStatus(step)];
       if (span) parts.push(fmtDur(span.end - span.start));
       if (step.model) parts.push(step.model);
-      if (step.costUsd != null) parts.push(`$${step.costUsd.toFixed(4)}`);
+      if (step.costUsd != null) parts.push(usdDp(step.costUsd, 4));
       if (tools[hover.step].length) parts.push($t("components.run-timeline.toolCall", { length: String(tools[hover.step].length), v1: tools[hover.step].length }));
       if ((step.attempts ?? 0) > 1) parts.push(`attempt ${step.attempts}`);
       if (step.skipReason) parts.push(step.skipReason);
@@ -161,7 +162,7 @@ export function RunTimeline({
   } else {
     const parts = [$t("components.run-timeline.nSteps", { n: run.steps.length }), fmtDur(total)];
     if (toolCount) parts.push($t("components.run-timeline.toolCall2", { toolCount: String(toolCount), v1: toolCount }));
-    if (totalCost > 0) parts.push(`$${totalCost.toFixed(4)}`);
+    if (totalCost > 0) parts.push(usdDp(totalCost, 4));
     if (win) parts.unshift(`${fmtTick(wFrom)} – ${win.to == null ? "now" : fmtTick(wTo)}`);
     readout = parts.join(" · ");
   }

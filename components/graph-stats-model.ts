@@ -13,6 +13,7 @@
 import { $t } from "@/i18n";
 import type { RunRecord, StepRecord } from "@/lib/store";
 import type { GNode } from "@/server/graph";
+import { usdDp } from "@/components/money";
 
 export interface NodeStats {
   /** How the most recent run ended, as the runs page would show it — a
@@ -116,7 +117,7 @@ export function fmtAgo(ms: number): string {
 export function fmtCost(usd: number): string {
   if (usd === 0) return "$0";
   if (usd < 0.01) return "<$0.01";
-  return `$${usd.toFixed(2)}`;
+  return usdDp(usd, 2);
 }
 
 /** The counter line under a dot: "12 runs · $3.21". */

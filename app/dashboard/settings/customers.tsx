@@ -14,6 +14,7 @@ import { SettingsCard, Field } from "@foldrun/ui/react/page";
 import { useConfirm } from "@foldrun/ui/react/confirm";
 import { LocalTime } from "@/components/local-time";
 import { WithEmails } from "@/components/email";
+import { usdDp } from "@/components/money";
 
 interface Limits {
   startsPerMinute: number;
@@ -30,7 +31,7 @@ interface Spend {
   calls: number;
 }
 type WholeKey = Exclude<keyof Limits, "dailyModelUsd">;
-const usd = (n: number) => `$${n < 1 ? n.toFixed(3) : n.toFixed(2)}`;
+const usd = (n: number) => usdDp(n, n < 1 ? 3 : 2);
 interface Blocked {
   customer: string;
   by: string;

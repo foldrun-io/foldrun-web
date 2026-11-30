@@ -10,9 +10,19 @@ import { $t } from "@/i18n";
 
 /** "$1,234.56". Two decimals always: a statement column has to line up. */
 export function usd(n: number): string {
-  const sign = n < 0 ? "−" : "";
-  const [whole, frac] = Math.abs(n).toFixed(2).split(".");
-  return `${sign}$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${frac}`;
+  return usdDp(n, 2);
+}
+
+/**
+ * The same format with the decimals the caller needs: two for an account
+ * amount, four for what one run cost. The sign, the commas and "no minus on
+ * a zero" do not change with the decimals.
+ */
+export function usdDp(n: number, dp: number): string {
+  const fixed = Math.abs(n).toFixed(dp);
+  const [whole, frac] = fixed.split(".");
+  const sign = n < 0 && /[1-9]/.test(fixed) ? "−" : "";
+  return `${sign}$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${frac === undefined ? "" : `.${frac}`}`;
 }
 
 /**

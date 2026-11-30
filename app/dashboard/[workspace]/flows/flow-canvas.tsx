@@ -96,6 +96,7 @@ import { InstructionEditor } from "./flow-board";
 import { usePrompt, type PromptField } from "@foldrun/ui/react/prompt";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@foldrun/ui/react/dialog";
 import { Kbd } from "@foldrun/ui/react/input";
+import { usdDp } from "@/components/money";
 
 // ---------- palette ----------
 
@@ -184,7 +185,7 @@ const STATUS_HEX: Record<StepRunStatus, string> = {
   "awaiting-approval": "var(--color-amber-500)",
 };
 
-const money = (n: number) => (n < 0.01 && n > 0 ? "<$0.01" : `$${n.toFixed(2)}`);
+const money = (n: number) => (n < 0.01 && n > 0 ? "<$0.01" : usdDp(n, 2));
 
 /** The strip above a step: its status in the run, how long, what it cost. */
 function RunStrip({ v, mode, now }: { v: StepRunView; mode: RunMode; now: number }) {
