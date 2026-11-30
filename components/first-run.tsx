@@ -17,6 +17,8 @@ import { useRunOverlay } from "@/app/dashboard/[workspace]/flows/use-run-overlay
 import type { RunLite, RunStepLite } from "@/components/flow-canvas-model";
 import { outcomeOf, type Outcome } from "@/components/outcome-model";
 import { useCan, needs } from "@/components/role";
+import { refusalOf, type Refusal } from "@/components/refusal-model";
+import { useRunSupply } from "@/components/run-supply";
 import { openAssistant } from "@/components/assistant";
 import { issueDoctor } from "@/lib/issues";
 import { Button, buttonVariants } from "@foldrun/ui/react/button";
@@ -42,7 +44,8 @@ export function FirstRun({ tenant, target, noModel, needsPlan = false, modelHref
   const mayRun = useCan("run:start");
   const [runId, setRunId] = useState<string | null>(target.latest?.lite.id ?? null);
   const [busy, setBusy] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
+  const supply = useRunSupply();
+  const [refused, setRefused] = useState<Refusal | null>(null);
   const known = target.latest && target.latest.lite.id === runId ? target.latest.lite : null;
   const { run } = useRunOverlay(target.workspace, tenant, runId, known);
   const q = tenant !== "default" ? `?tenant=${encodeURIComponent(tenant)}` : "";
@@ -60,10 +63,10 @@ export function FirstRun({ tenant, target, noModel, needsPlan = false, modelHref
       const body = (await res.json().catch(() => ({}))) as { runId?: string; error?: string };
       // overlap: skip answers 409 with the live run's id — follow that one.
       if (body.runId) setRunId(body.runId);
-      else setRefused(body.error ?? $t("components.first-run.refused", { status: String(res.status) }));
+      else setRefused(refusalOf({ status: res.status, text: body.error, tenant, supply }));
       router.refresh();
     } catch (err) {
-      setRefused(err instanceof Error ? err.message : String(err));
+      setRefused(refusalOf({ status: 0, tenant, supply }));
     } finally {
       setBusy(false);
     }
@@ -138,12 +141,19 @@ export function FirstRun({ tenant, target, noModel, needsPlan = false, modelHref
           tone="danger"
           icon={<TriangleAlert />}
           actions={
-            <Button size="sm" onClick={() => setRefused(null)}>
-              {$t("components.first-run.dismiss")}
-            </Button>
+            <>
+              {refused.fix && (
+                <Link href={refused.fix.href} className={buttonVariants({ size: "sm" })}>
+                  {refused.fix.label}
+                </Link>
+              )}
+              <Button size="sm" onClick={() => setRefused(null)}>
+                {$t("components.first-run.dismiss")}
+              </Button>
+            </>
           }
         >
-          {$t("components.first-run.notStarted", { refused: refused })}
+          {refused.text}
         </Callout>
       )}
 

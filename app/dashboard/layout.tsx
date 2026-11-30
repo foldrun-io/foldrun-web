@@ -14,6 +14,7 @@ import { AccountGuard } from "@/components/account-guard";
 import { PendingApprovals } from "@/components/pending-approvals";
 import { ViewerTimeZoneProvider } from "@/components/viewer-time";
 import { RoleProvider } from "@/components/role";
+import { RunSupplyProvider } from "@/components/run-supply";
 import { verifySession, SESSION_COOKIE, roleOfUser } from "@/server/users";
 import { ShellDataProvider } from "@/components/topbar";
 import { BalancePill, LowBalanceBanner, SupportBanner } from "@/components/billing-slots";
@@ -93,6 +94,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <VersionProvider version={version}>
     <EditionProvider edition={edition}>
     <RoleProvider role={role}>
+    <RunSupplyProvider supply={noModelKey ? { kind: needsPlan ? "plan" : "key", mayAddKey: can(role, "secrets:write") } : null}>
     <ViewerTimeZoneProvider timezone={session?.timezone ?? null}>
     {session && !session.viewAs && <AccountGuard account={tenant} as={session.id} />}
     {session?.viewAs && <SupportBanner account={tenant} expiresAt={session.viewAs.expiresAt} reason={session.viewAs.reason} />}
@@ -182,6 +184,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     </ShellDataProvider>
     </TooltipProvider>
     </ViewerTimeZoneProvider>
+    </RunSupplyProvider>
     </RoleProvider>
     </EditionProvider>
     </VersionProvider>

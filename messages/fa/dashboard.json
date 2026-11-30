@@ -47,11 +47,9 @@
     "workspace": "{@workspace.Other}"
   },
   "run-button": {
-    "addCredit": "افزایش اعتبار",
     "cancel": "انصراف",
     "dismiss": "بستن",
     "everyStepRunsSendsAreRefused": "همه مرحله‌ها اجرا می‌شوند؛ ارسال‌ها رد یا بی‌اثر می‌شوند، سکرت‌هایی که امکان ارسال می‌دهند داده نمی‌شوند و نوشته‌های state/ و storage/ به‌جای آن زیر خود اجرا نگه داشته می‌شوند",
-    "refused": "پذیرفته نشد ({status})",
     "run": "اجرا",
     "runStarted": "اجرا شروع شد",
     "runWith": "اجرا با…",
