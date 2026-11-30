@@ -13,7 +13,7 @@ import { fmtTokens, periodQuery } from "@/components/usage-format";
 import { CreditsBlock, TokensTab, ComputeTab, RatesTab } from "./tabs";
 import { accountUsage, spendHistory, type UsageBucket, type SpendSeries } from "@/platform/usage";
 import { LocalTime } from "@/components/local-time";
-import { credits, usd, usdExact } from "@/components/money";
+import { credits, usdExact } from "@/components/money";
 import { DataTable } from "@foldrun/ui/react/table";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { Sparkbars } from "@foldrun/ui/react/chart";
@@ -99,7 +99,7 @@ function SpendTable({ title, rows, unit }: { title: string; rows: SpendSeries[];
             height={24}
             max={max}
             className="w-28"
-            bars={s.periods.map((p) => ({ key: p.period, value: p.usd, title: `${p.period}: ${usd(p.usd)}${p.runs ? $t("usage.page.overRuns", { runs: String(p.runs) }) : ""}` }))}
+            bars={s.periods.map((p) => ({ key: p.period, value: p.usd, title: `${p.period}: ${credits(p.usd)}${p.runs ? $t("usage.page.overRuns", { runs: String(p.runs) }) : ""}` }))}
           />,
           s.change === null ? (
             <span key="c" className="text-fg-subtle">—</span>
@@ -109,7 +109,7 @@ function SpendTable({ title, rows, unit }: { title: string; rows: SpendSeries[];
               {Math.round(s.change * 100)}%
             </span>
           ),
-          <span key="u" className="font-medium">{usd(s.totalUsd)}</span>,
+          <span key="u" className="font-medium">{credits(s.totalUsd)}</span>,
         ],
       }))}
     />
@@ -245,7 +245,7 @@ export default async function UsagePage({
             description={
               <>
                 {$t("usage.page.chargedSpendFromTheLedgerLast", { length: history.periods.length, bucket: history.bucket })}
-                {history.unattributedUsd > 0 ? $t("usage.page.fromBeforeChargesRecordedWhichFlow", { v0: String(usd(history.unattributedUsd)) }) : ""}
+                {history.unattributedUsd > 0 ? $t("usage.page.fromBeforeChargesRecordedWhichFlow", { v0: String(credits(history.unattributedUsd)) }) : ""}
               </>
             }
           />
