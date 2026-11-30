@@ -379,5 +379,18 @@ test("one owner per session on every door; place stamped; outside unless said; a
   const left = (await db()!.query(`SELECT claim_token, claimed_run FROM session_messages WHERE id=$1`, [faultId])).rows[0];
   assert.deepEqual([left?.claim_token, left?.claimed_run], [null, null], "freed: waiting again at once");
 
+  // Codex round 30 #1: a project delete that failed half-way (its records could not be dropped) leaves the project and
+  // ana's run. Its sessions were closed first: the run's text is no one's to read, and no one starts a turn in it.
+  const { deleteWorkspaceSessionMessages } = await import("@/platform/session-messages");
+  await assert.rejects(deleteWorkspaceSessionMessages(TENANT, "desk", () => { throw new Error("the records could not be dropped"); }), /could not be dropped/);
+  assert.ok(readRun(TENANT, "desk", "run-owned-1"), "the run survived the failed delete");
+  for (const [who, key] of [["another member", bo], ["its owner", ana], ["an admin", admin]] as const) {
+    const seen = await (await runGet.GET(req("GET", key, "/v1/workspaces/desk/runs/run-owned-1"), rp("run-owned-1"))).json();
+    assert.doesNotMatch(JSON.stringify(seen), /the secret plan/, `${who} reads no text of a closed session`);
+  }
+  const closedTurn = await run.POST(req("POST", bo, "/v1/workspaces/desk/agents/coder/run", { task: "x", context: "code-ana" }), ap);
+  assert.ok(closedTurn.status === 403 || closedTurn.status === 409, `another member starts no turn in it (${closedTurn.status})`);
+  assert.ok([403, 409].includes((await turn({})).status), "nor its owner");
+
   for (const t of ["session_trust", "code_sessions", "session_messages", "session_legacy"]) await db()?.query(`DELETE FROM ${t} WHERE tenant=$1`, [TENANT]);
 });
