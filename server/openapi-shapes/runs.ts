@@ -17,6 +17,25 @@ const SessionMessageShape = obj({
   usedLocally: bool,
   usedAt: str("when that run took it"),
   direction: str("in ?with=: in, sent to this conversation by the other; out, sent by this one to the other"),
+  fromPlace: { type: "string", enum: ["local", "cloud"], description: "where the sender ran, as the platform recorded it (FOL-461); absent when not known" },
+  outside: { ...bool, description: "the sender had read content from outside, or did not say (unknown is outside)" },
+  auto: { ...bool, description: "may come in without asking: both grants, nothing read from outside, a receiver that keeps the rules" },
+  sameOwner: { ...bool, description: "sent by another session of this session's own owner; what another person's session wrote is outside content to the one that reads it" },
+});
+
+const SessionInfoShape = obj({
+  context: str(),
+  registered: bool,
+  legacy: { ...bool, description: "used before sessions had owners: never anyone's" },
+  reg: str("this registration's own id, never reused: what a person's yes to a grant names (`reg`, `otherReg` on …/trust)"),
+  owner: str("whose it is, by name"),
+  mine: bool,
+  place: { type: "string", enum: ["local", "cloud"] },
+  live: { ...bool, description: "a heartbeat in the last 30 seconds" },
+  seenAt: str(),
+  createdAt: str(),
+  enforces: { ...bool, description: "to its owner: its client asks before acting on a message that is not trusted" },
+  trust: arr(obj({ other: str(), direction: { type: "string", enum: ["in", "out"] }, grantedAt: str() }), "to its owner: its grants"),
 });
 
 export const SHAPES: Record<string, Shape> = {
@@ -106,6 +125,8 @@ export const SHAPES: Record<string, Shape> = {
     ],
     response: obj({
       context: str(),
+      owner: str("a registered session's owner, by name"),
+      registered: bool,
       with: str("the other conversation, with ?with="),
       sent: bool,
       messages: arr(SessionMessageShape),
@@ -115,7 +136,8 @@ export const SHAPES: Record<string, Shape> = {
     body: obj(
       {
         text: str("the message, at most 4000 characters, trimmed"),
-        from: str("the sender's own conversation, when sent from one (a context id)"),
+        from: { oneOf: [str(), obj({ context: str(), auto: { type: "boolean", enum: [true] } }, ["context", "auto"])], description: "the sender's own conversation, when sent from one (a context id); the caller's when it is registered. `{context, auto: true}` for a send nobody asked for (an answer going back by itself): refused with 409 unless the sender's owner lets it write here unasked, at the moment it is stored (FOL-461)" },
+        outside: { ...bool, description: "false only when the sender read nothing from outside; absent counts as true" },
       },
       ["text"],
     ),
@@ -136,6 +158,12 @@ export const SHAPES: Record<string, Shape> = {
           lastRun: str(),
           startedBy: { type: ["string", "null"] },
           lastSummary: { type: ["string", "null"] },
+          owner: { type: ["string", "null"], description: "whose it is, by name; null for one from before owners" },
+          mine: bool,
+          place: { type: ["string", "null"], enum: ["local", "cloud", null], description: "where it runs" },
+          live: bool,
+          seenAt: { type: ["string", "null"] },
+          legacy: bool,
         }),
       ),
     }),
@@ -144,15 +172,49 @@ export const SHAPES: Record<string, Shape> = {
     body: obj({ name: { type: ["string", "null"], description: "a few words, at most 80 characters; null takes the name away" } }, ["name"]),
     response: obj({ context: str(), name: { type: ["string", "null"] } }),
   },
+  "GET /v1/workspaces/{workspace}/sessions/{context}": { response: SessionInfoShape },
+  "PUT /v1/workspaces/{workspace}/sessions/{context}": {
+    body: obj(
+      {
+        client: str("this client's own id, 8–64 letters, digits, - or _"),
+        place: { type: "string", enum: ["local", "cloud"], description: "local; cloud is the platform's to say (403)" },
+        enforces: { ...bool, description: "the client asks before acting on a message that is not trusted" },
+      },
+      ["client", "place"],
+    ),
+    response: obj({ context: str(), reg: str(), owner: str(), place: str(), enforces: bool, created: bool }),
+  },
+  "POST /v1/workspaces/{workspace}/sessions/{context}/trust": {
+    body: obj(
+      {
+        other: str("another session of the project"),
+        direction: { type: "string", enum: ["in", "out"], description: "in: take its messages without asking; out: write to it without asking" },
+        on: { ...bool, description: "true gives the grant, false takes it back" },
+        reg: str("this session's registration, as GET …/sessions/<id> gave it: what the person confirmed (409 when it changed since)"),
+        otherReg: str("the other session's registration, as GET gave it — needed to give a grant"),
+      },
+      ["other", "direction", "on", "reg"],
+    ),
+    response: obj({
+      context: str(),
+      other: str(),
+      otherOwner: str(),
+      direction: str(),
+      on: bool,
+      trust: arr(obj({ other: str(), direction: str(), grantedAt: str() })),
+    }),
+  },
   "POST /v1/workspaces/{workspace}/sessions/{context}/messages/take": {
     body: obj({
       ids: arr(str(), "the messages a turn on a person's own computer is to carry, 1–100 ids: held for it"),
+      trusted: arr(str(), "of ids, those in only because this session trusts their sender (no person said yes): held only while that still holds, checked in the hold itself (FOL-461)"),
       hold: str("the hold this route gave, to settle it"),
       outcome: { type: "string", enum: ["used", "freed"], description: "with hold: used (the turn reached the model) or freed (it did not)" },
     }),
     response: obj({
       taken: arr(SessionMessageShape),
       refused: arr(str()),
+      untrusted: arr(str(), "of trusted, those no longer from a session this one trusts: not held, they wait to be asked about"),
       hold: str("lt-…: settle it with {hold, outcome}; it lapses in 10 minutes"),
       used: { ...int, description: "with outcome used: how many were marked used" },
       freed: { ...int, description: "with outcome freed: how many wait again" },

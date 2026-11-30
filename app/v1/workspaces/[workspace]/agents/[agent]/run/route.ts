@@ -18,6 +18,8 @@ import { inputsFromBody, missingText } from "@/server/run-inputs";
 import { customerProblem } from "@/lib/customer";
 import { assertCustomerNamed } from "@/server/customer-required";
 import { MissingInput } from "@/lib/storage";
+import { assertRegStill, assertSessionOwner, principalOf } from "@/server/session-owner";
+import { SessionChanged } from "@/platform/session-owners";
 
 /** What admitting one start came to: a refusal to answer as it is, a run made
  *  now, or (FOL-482) the run an earlier start under the same request id made. */
@@ -73,13 +75,22 @@ async function postOnce(
     // Session messages (19 Nov 2026): waiting messages of this conversation
     // the caller chose to include in this turn.
     let messageIds: string[] | undefined;
+    // Of those, the ones in only by a grant (no person said yes): checked again once claimed (FOL-461).
+    let trustedIds: Set<string> | undefined;
     if (body.messages !== undefined && body.messages !== null) {
-      if (!Array.isArray(body.messages) || body.messages.some((m: unknown) => typeof m !== "string" || !/^sm-[A-Za-z0-9_-]{1,40}$/.test(m))) {
-        throw new ApiError("messages: the ids of waiting session messages to include (GET …/sessions/<context>/messages?waiting=1)", 400);
+      // An id, or `{id, trusted: true}` for one in only because this session trusts its sender (no person said
+      // yes to it): checked in the claim itself. An object, so a platform from before FOL-461 refuses the whole
+      // request (400, nothing started) rather than take it unchecked (Codex).
+      const ID = /^sm-[A-Za-z0-9_-]{1,40}$/;
+      const idOf = (m: unknown) => (typeof m === "string" ? m : m && typeof m === "object" && (m as { trusted?: unknown }).trusted === true ? (m as { id?: unknown }).id : undefined);
+      if (!Array.isArray(body.messages) || body.messages.some((m: unknown) => { const id = idOf(m); return typeof id !== "string" || !ID.test(id); })) {
+        throw new ApiError("messages: the ids of waiting session messages to include (GET …/sessions/<context>/messages?waiting=1), each an id or {id, trusted: true}", 400);
       }
       if (body.messages.length > SESSION_MESSAGE_LIMITS.perTurn) throw new ApiError(`messages: at most ${SESSION_MESSAGE_LIMITS.perTurn} in one turn`, 400);
-      messageIds = body.messages as string[];
+      messageIds = [...new Set((body.messages as unknown[]).map((m) => idOf(m) as string))];
+      trustedIds = new Set((body.messages as unknown[]).filter((m) => typeof m !== "string").map((m) => idOf(m) as string));
     }
+    if (body.trusted !== undefined) throw new ApiError("trusted: name them in `messages` as {id, trusted: true}", 400);
     // FOL-168: which of the partner's own users this run is for.
     let customer: string | undefined;
     if (body.customer !== undefined && body.customer !== null) {
@@ -96,6 +107,14 @@ async function postOnce(
     }
     // What the caller must name holds for a retry too, before any answer.
     assertCustomerNamed(actor, customer);
+    // A turn of a registered session is its owner's alone to start, or to find again by its request id (FOL-461). Read
+    // only: the registration it names (`authorized`, null for nobody's) is checked again in the claim's statement and
+    // as the run becomes visible (the queue), and an unregistered id is marked legacy only then (Codex).
+    const authorized = context ? ((await assertSessionOwner(tenant, workspace, context, actor, "start a turn of it"))?.reg ?? null) : null;
+    // Who started it, as a flow run records it (FOL-461: agent runs said nobody). A label only, so best effort, as the
+    // payer is: a person lookup that fails names the key, never refuses the start (a session's owner check above fails
+    // closed on its own).
+    const startedBy = actor.kind === "user" ? actor.name : actor.origin === "cli-login" ? await principalOf(tenant, actor).then((p) => p.name, () => actor.name) : null;
 
     /** Make the run: everything a new start checks, then the queue. `id` is
      *  the run id its request row names (FOL-482), when there is one. */
@@ -112,6 +131,8 @@ async function postOnce(
       }
       const inputs = inputsFromBody(tenant, workspace, rawInputs);
       if (messageIds?.length && !context) return { refusal: refuse("messages: only a turn of a conversation includes them — give its `context`", 400) };
+      // A test run neither sends nor takes (FOL-461): refused before anything is claimed.
+      if (messageIds?.length && test) return { refusal: refuse("messages: a test run takes no session messages — leave out `test` or `messages`", 400) };
       // Claimed for this turn before it is made, under a token: a message is
       // taken by one turn only. All or nothing — a turn never runs with fewer
       // than the person chose without saying so.
@@ -119,15 +140,23 @@ async function postOnce(
       let left: string[] = [];
       if (messageIds?.length && context) {
         const token = `claim-${crypto.randomUUID()}`;
-        const { taken, refused } = await claimSessionMessages(tenant, workspace, context, messageIds, token);
+        // In by a grant: checked in the claim's own statement, by the rule the waiting list's `auto` follows; one that
+        // no longer meets it takes nothing at all (FOL-461, Codex).
+        const { taken, refused, untrusted } = await claimSessionMessages(tenant, workspace, context, messageIds, token, { trusted: [...(trustedIds ?? [])], allOrNone: true, reg: authorized });
+        if (untrusted.length) {
+          return { refusal: refuseWith(`${untrusted.length === 1 ? "a message is" : `${untrusted.length} messages are`} no longer from a session ${context} trusts — they wait to be asked about; nothing was started`, 409, { untrusted }) };
+        }
         if (refused.length) {
           await freeSessionMessages(tenant, token);
+          // Taken nothing because the session is not the one checked: say that, not "no longer waiting".
+          await assertRegStill(tenant, workspace, context, authorized);
           return { refusal: refuseWith(`${refused.length === 1 ? "a message is" : `${refused.length} messages are`} no longer waiting for ${context} — read them again (GET …/sessions/${context}/messages?waiting=1); nothing was started`, 409, { refused }) };
         }
         // What fits in the turn's block goes in; the rest waits again and the
         // answer says so (`left`) — none is marked used that the agent did not
         // read (Codex, 19 Nov 2026).
-        const all = taken.map(asRunMessage);
+        // Each in by a grant alone keeps that mark on the run, so a replay answers `trusted` as this start did (Codex).
+        const all = taken.map((m) => (trustedIds?.has(m.id) ? { ...asRunMessage(m), trusted: true as const } : asRunMessage(m)));
         const fit = messagesBlock(all)?.given ?? 0;
         left = all.slice(fit).map((m) => m.id);
         if (left.length) await freeSessionMessages(tenant, token, { ids: left });
@@ -137,7 +166,7 @@ async function postOnce(
       // FOL-595: who pays — the person who asked (signed in, or their own
       // `foldrun login` key, as koder's cloud jobs are); any other key starts
       // unattributed work. Read here, where a run is made, never for a
-      // replay. startedBy stays null on this route, as it always was.
+      // replay. startedBy (above) is the label, the payer the id.
       const payer = await payerOf(tenant, actor);
       try {
         const run = await enqueueFlowRun(
@@ -147,8 +176,8 @@ async function postOnce(
           `adhoc:${agent}`,
           undefined,
           [],
-          null,
-          { test, ...(request ? { request } : {}), ...(id ? { id } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: runContext(context), input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
+          startedBy,
+          { test, ...(context ? { session: { context, reg: authorized } } : {}), ...(request ? { request } : {}), ...(id ? { id } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: runContext(context), input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
         );
         return { run, left, replayed: false };
       } catch (err) {
@@ -163,6 +192,8 @@ async function postOnce(
             await freeSessionMessages(tenant, token, { bound: true });
           })().catch(() => {});
         }
+        // The session was ended or made again while this start waited: the queue undid the run.
+        if (err instanceof SessionChanged) return { refusal: refuse(err.message, 409) };
         throw err;
       }
     };
@@ -273,12 +304,17 @@ async function postOnce(
     }
     if ("refusal" in admitted) return admitted.refusal;
     const { run, left, replayed } = admitted;
+    // A run found again by its request id: the session is still the one this caller was checked as owning (FOL-461).
+    if (replayed && context) await assertRegStill(tenant, workspace, context, authorized);
     // What the answer says, the same whether the run was made now or found.
     const receipt = {
       ...(run.request ? { request: run.request } : {}),
       ...(replayed ? { replayed: true } : {}),
       ...(run.sessionMessages?.length ? { messages: run.sessionMessages.map((m) => m.id) } : {}),
       ...(left.length ? { left } : {}),
+      // Those taken in by the trust they were named with: present whenever messages were given, so a client knows
+      // this platform checks them (FOL-461).
+      ...(run.sessionMessages?.length ? { trusted: run.sessionMessages.filter((m) => m.trusted === true).map((m) => m.id) } : {}),
     };
     if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, receipt);
     return NextResponse.json({ ok: true, runId: run.id, test: run.test === true, ...(run.snapshot ? { snapshot: run.snapshot.id } : {}), ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...receipt });

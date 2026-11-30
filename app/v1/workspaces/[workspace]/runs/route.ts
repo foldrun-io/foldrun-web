@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireTenant, errorResponse, ApiError } from "@/server/api";
+import { requireCaller, errorResponse, ApiError } from "@/server/api";
+import { othersSessionTurns } from "@/server/session-owner";
 import { requireWorkspace } from "@/lib/storage";
 import { parseRunFilter, matchesRunFilter, isEmptyFilter } from "@/lib/runs-filter";
 import { listRunSummariesAsync, readRun, runTokens, runDisplayStatus, runVerdict, runFailure, runFromSummary } from "@/lib/store";
@@ -15,7 +16,7 @@ export async function GET(
 ) {
   try {
     const { workspace } = await ctx.params;
-    const tenant = await requireTenant(req);
+    const { tenant, actor } = await requireCaller(req);
     // A name with no workspace is a 404 as on its siblings (vocabulary, runtimes,
     // proposals, storage), not an empty list that reads as "nothing here".
     requireWorkspace(tenant, workspace);
@@ -48,6 +49,8 @@ export async function GET(
     // The cursor for the page after this one; null when this is the last.
     const next = matching.length > runs.length ? cursorOf(runs[runs.length - 1]) : null;
     const charges = await runCharges(tenant);
+    // A turn of someone else's registered foldrun code session: its one line can quote what it was sent (FOL-461).
+    const hidden = await othersSessionTurns(tenant, workspace, runs, actor);
     // List view stays light: step results/events are on GET /runs/<id>.
     return NextResponse.json({
       runs: runs.map((r) => ({
@@ -57,7 +60,7 @@ export async function GET(
         // One line, and the reason the list is worth reading: a status says
         // a run finished, this says what it found. Cheap enough for the
         // light projection — it is a sentence, not a step result.
-        summary: r.summary ?? null,
+        summary: hidden.has(r.id) ? null : (r.summary ?? null),
         // Which step failed and why — what a search for an error's words
         // matches on the runs page, now for the CLI too (Codex review).
         failure: runFailure(runFromSummary(r)),

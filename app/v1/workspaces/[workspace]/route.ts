@@ -88,7 +88,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     // The messages its conversations were sent go in the same step, under
     // the lock every send to it takes (19 Nov 2026): no send lands after,
     // and either both go or neither.
-    await deleteWorkspaceSessionMessages(tenant, workspace, () => deleteWorkspaceAsync(tenant, workspace));
+    await deleteWorkspaceSessionMessages(tenant, workspace, (dropOwners) => deleteWorkspaceAsync(tenant, workspace, { beforeRemove: dropOwners }));
     // And again: a limit saved while the folder still existed (the secrets
     // route checks the name under the vault lock) is taken off now.
     secretsLetGo(tenant, workspace, null, `${workspace} was deleted`);

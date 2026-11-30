@@ -8,6 +8,7 @@ import { readBundle } from "@/lib/okf";
 import { discoverSkills } from "@/lib/runner";
 import { listHookDirs, readHookDef } from "@/lib/hooks";
 import { rank, type FindHit } from "@/components/find-model";
+import { othersSessionTurnsAcross } from "@/server/session-owner";
 
 // Everything in the account, findable by name: workspaces, agents, flows,
 // tools, skills, knowledge, memory — in every workspace and on the shared
@@ -92,15 +93,18 @@ export async function GET(req: NextRequest) {
           hits.push({ kind: findKind, title: e.name, subtitle: `shared · ${e.description}`, href: `/dashboard/library?kind=${kind}${rest}` });
         }
       }
-      for (const r of listAllRunSummaries(tenant)) {
-        if (!scopeAllows(actor.workspaces, r.workspace)) continue;
+      const runs = listAllRunSummaries(tenant).filter((r) => scopeAllows(actor.workspaces, r.workspace));
+      // Another person's session turn: its summary is theirs (FOL-461), so it is neither shown nor searched.
+      const others = await othersSessionTurnsAcross(tenant, runs, actor);
+      for (const r of runs) {
+        const summary = others.has(`${r.workspace}/${r.id}`) ? null : r.summary;
         const status = runDisplayStatus(r);
         hits.push({
           kind: "run",
           // The id is the title so a pasted id lands; the flow and headline
           // are the subtitle so "what did the nightly say" lands too.
           title: r.id,
-          subtitle: [r.flow, r.summary?.trim()].filter(Boolean).join(" — "),
+          subtitle: [r.flow, summary?.trim()].filter(Boolean).join(" — "),
           workspace: r.workspace,
           status,
           href: `/dashboard/${r.workspace}/runs/${r.id}${rest.replace("&", "?")}`,

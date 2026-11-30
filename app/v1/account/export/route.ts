@@ -15,6 +15,7 @@ import { listWorkspaces, listFlows, listAllRuns } from "@/lib/store";
 import { listMembers } from "@/server/users";
 import { readLedger } from "@/platform/ledger";
 import { audit } from "@/server/audit";
+import { othersSessionTurnsAcross } from "@/server/session-owner";
 
 export const dynamic = "force-dynamic";
 
@@ -36,14 +37,17 @@ export async function GET(req: NextRequest) {
     const caller = await requirePermission(req, "billing:manage");
     const tenant = caller.tenant;
     const workspaces = listWorkspaces(tenant).map((w) => ({ name: w.name, flows: listFlows(tenant, w.name).map((f) => f.name) }));
-    const runs = listAllRuns(tenant).map((r) => ({
+    const all = listAllRuns(tenant);
+    // Another person's session turn keeps its summary to them (FOL-461), in the export too.
+    const others = await othersSessionTurnsAcross(tenant, all, caller.actor);
+    const runs = all.map((r) => ({
       id: r.id,
       workspace: r.workspace,
       flow: r.flow,
       status: r.status,
       startedAt: r.startedAt,
       finishedAt: r.finishedAt,
-      summary: r.summary,
+      summary: others.has(`${r.workspace}/${r.id}`) ? null : r.summary,
       ...(r.startedBy ? { startedBy: r.startedBy } : {}),
     }));
     const members = (await listMembers(tenant)).map((m) => ({ email: m.email, role: m.owner ? "owner" : m.role ?? null, workspaces: m.workspaces ?? null, since: m.createdAt }));

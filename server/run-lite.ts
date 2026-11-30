@@ -7,6 +7,8 @@ import { runCharge, type RunCharges } from "@/server/run-charges";
 import { outcomeOf } from "@/components/outcome-model";
 import type { RunLite } from "@/components/mission-model";
 
+const sessionTurn = (r: Pick<RunRecord, "context">) => !!r.context && !r.context.a2a;
+
 const agentLabel = (flow: string) =>
   flow.startsWith("adhoc:") ? `agent: ${flow.slice(6)}` : flow.startsWith("eval:") ? `eval: ${flow.slice(5)}` : flow;
 
@@ -28,7 +30,9 @@ export function runLite(r: RunRecord & { workspace: string }, charges?: RunCharg
     ...(asking ? { question: asking.question } : {}),
     startedAt: r.startedAt,
     finishedAt: r.finishedAt,
-    headline: r.summary?.trim() ? r.summary.trim().split("\n")[0].slice(0, 240) : null,
+    // A session's turn: its summary can quote what other sessions told it, its owner's alone (FOL-461). The
+    // overview tiles, observe and issues are for everyone in the project, so they draw none.
+    headline: !sessionTurn(r) && r.summary?.trim() ? r.summary.trim().split("\n")[0].slice(0, 240) : null,
     failure: runFailure(r),
     steps: r.steps.length,
     done,

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { runMoney } from "@/server/run-charges";
 import { requireCaller, errorResponse, requirePermission, refuse } from "@/server/api";
 import { runFor } from "@/server/run-links";
+import { sessionTextHidden } from "@/server/session-owner";
 import { readRunAsync, runFailure } from "@/lib/store";
 import { eraseRun } from "@/server/run-erase";
 import { wantsWait, waitAndRespond } from "@/server/wait";
@@ -27,7 +28,9 @@ export async function GET(
     // Its money (FOL-157): the charge once the ledger settles it, the
     // list-price estimate until then, and which is final.
     // A caller who may not run things is not handed the link that releases a parked step (run-links.ts).
-    return NextResponse.json({ ...runFor(run, actor), failure: runFailure(run), ...(await runMoney(tenant, run)) });
+    // What other sessions told this turn is its session owner's to read (FOL-461).
+    const view = { hideMessages: await sessionTextHidden(tenant, workspace, run, actor) };
+    return NextResponse.json({ ...runFor(run, actor, view), failure: runFailure(run), ...(await runMoney(tenant, run)) });
   } catch (err) {
     return errorResponse(err);
   }

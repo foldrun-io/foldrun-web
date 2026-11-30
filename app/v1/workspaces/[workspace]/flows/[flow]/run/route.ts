@@ -1,4 +1,6 @@
 import { contextIdProblem, runContext } from "@/lib/conversation";
+import { assertSessionOwner } from "@/server/session-owner";
+import { SessionChanged } from "@/platform/session-owners";
 import { inputsFromBody, missingText } from "@/server/run-inputs";
 import { customerProblem } from "@/lib/customer";
 import { assertCustomerNamed } from "@/server/customer-required";
@@ -87,6 +89,10 @@ async function postOnce(
     if (from > 1 && Array.isArray(rawInputs) && rawInputs.length) {
       return refuse("inputs and from can't be combined: the inputs go to step 1, which from skips", 400);
     }
+    // A turn of a registered session is its owner's alone to start (FOL-461).
+    // Read only: the registration is checked again as the run is queued, and an unregistered id marked legacy only
+    // then, so a start refused before it marks nothing (FOL-461, Codex).
+    const authorized = context ? ((await assertSessionOwner(tenant, workspace, context, actor, "start a turn of it"))?.reg ?? null) : null;
     // Checked and resolved before the key is claimed, so a refusal leaves none.
     assertCustomerNamed(actor, customer);
     const inputs = inputsFromBody(tenant, workspace, rawInputs);
@@ -145,7 +151,7 @@ async function postOnce(
         // the whole account.
         startedBy: actor.kind === "user" ? actor.name : null,
         test,
-        ...(context ? { conversation: { context: runContext(context), input: { text: task } } } : {}),
+        ...(context ? { conversation: { context: runContext(context), input: { text: task } }, session: { context, reg: authorized } } : {}),
         ...(inputs ? { inputs } : {}),
         ...(customer ? { customer } : {}),
         ...(payer ? { payer } : {}),
@@ -159,6 +165,8 @@ async function postOnce(
       if (err instanceof AdmissionRefused && err.code === "overlap") return overlapRefusal(err);
       // An input deleted between the check and the hold: the run was undone.
       if (err instanceof MissingInput) return refuse(missingText(workspace, err.path), 404);
+      // The session was ended or made again while this start waited: the queue undid the run.
+      if (err instanceof SessionChanged) return refuse(err.message, 409);
       throw err;
     }
     if (idempotencyKey) await noteRequestRun(tenant, workspace, `run:${flow.name}`, idempotencyKey, run.id);

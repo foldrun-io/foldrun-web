@@ -11,6 +11,7 @@ import { a2aKeyLabels } from "@/components/a2a-model";
 import { listAllRuns, runDisplayStatus } from "@/lib/store";
 import { viewerScope } from "@/server/users";
 import { scopeAllows } from "@/platform/scope";
+import { pageRunsWithoutOthersSummaries } from "@/server/session-owner";
 import { AutoRefresh } from "../run-button";
 import Link from "@foldrun/ui/react/link";
 import { Play } from "lucide-react";
@@ -66,7 +67,8 @@ export default async function RunsPage({
   } = await searchParams;
 
   const scope = await viewerScope();
-  const all: RunRow[] = listAllRuns(tenant).filter((r) => scopeAllows(scope, r.workspace));
+  // Another person's session turn keeps its one line to itself (FOL-461).
+  const all: RunRow[] = await pageRunsWithoutOthersSummaries(tenant, listAllRuns(tenant).filter((r) => scopeAllows(scope, r.workspace)));
   // Nothing has ever run here: no stats and filters over nothing — the way
   // to a first run instead (the welcome flow's First run).
   if (!all.length) {

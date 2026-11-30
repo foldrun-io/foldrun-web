@@ -13,6 +13,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, requirePermission, ApiError } from "@/server/api";
 import { decideApproval, deliverEvent } from "@/lib/approvals";
 import { readRun } from "@/lib/store";
+import { assertRunOwner } from "@/server/session-owner";
+
 import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
 
@@ -41,6 +43,8 @@ async function postOnce(
       throw new ApiError("step must be a step's index, a whole number from 0", 400);
     }
     const decision: "approve" | "reject" = body.decision === "reject" ? "reject" : "approve";
+    // Releasing a session's turn is its owner's alone (FOL-461).
+    await assertRunOwner(tenant, workspace, readRun(tenant, workspace, runId), actor, "approve its turns");
 
     if (body.payload !== undefined) {
       if (decision !== "approve") throw new ApiError("a payload releases a wait: event step — it cannot go with a reject", 400);

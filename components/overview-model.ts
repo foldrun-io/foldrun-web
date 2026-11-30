@@ -36,7 +36,8 @@ export function lastRunOf(runs: RunRecord[]): LastRun | null {
     id: newest.id,
     flow: newest.flow,
     status: display(newest),
-    headline: newest.summary?.trim() || null,
+    // A session's turn keeps its summary to its owner (FOL-461): no headline here.
+    headline: (newest.context && !newest.context.a2a ? null : newest.summary?.trim()) || null,
     startedAt: newest.startedAt,
   };
 }

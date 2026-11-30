@@ -30,6 +30,7 @@ import { FileText, LayoutGrid, Library } from "lucide-react";
 import { NewFile } from "./new-file";
 
 import { requestLocale } from "@/server/locale";
+import { pageRunsWithoutOthersSummaries } from "@/server/session-owner";
 export const dynamic = "force-dynamic";
 
 const SCOPES: Record<string, { title: string; blurb: string; empty?: string; list?: string }> = localized(() => ({
@@ -134,7 +135,8 @@ export default async function EditPage({
   if (selected && content !== null) {
     const agents = listAgents(tenant, workspace);
     const flows = listFlows(tenant, workspace);
-    const runs = listRuns(tenant, workspace);
+    // Another person's session turn shows no summary (FOL-461).
+    const runs = await pageRunsWithoutOthersSummaries(tenant, listRuns(tenant, workspace).map((r) => ({ ...r, workspace })));
 
     // The deploy checks, for this file only — the same ones a push runs, so a
     // missing `type:` shows here rather than in a refused deploy — and the

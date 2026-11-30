@@ -9,15 +9,28 @@ import { LocalTime } from "@/components/local-time";
 import { contextIdProblem } from "@/lib/conversation";
 import { listSentSessionMessages, listSessionMessages, SessionMessagesUnavailable } from "@/platform/session-messages";
 import { threadOf, type ThreadRow } from "@/components/session-thread";
+import { ownerOf } from "@/platform/session-owners";
+import { pageViewerOwns } from "@/server/session-owner";
 
 const WHEN: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
 
 export async function SessionMessagesPanel({ tenant, workspace, context }: { tenant: string; workspace: string; context: string }) {
   // The id comes from the address bar: read only one the API itself would take.
   if (contextIdProblem(context)) return null;
+  // A registered session's messages are its owner's alone (FOL-461).
+  const owner = await ownerOf(tenant, workspace, context);
+  const notYours = (o: NonNullable<typeof owner>) => (
+    <Panel title={$t("workspace.session-messages-panel.title")} className="mb-6">
+      <p className="text-sm text-fg-muted">{$t("workspace.session-messages-panel.notYours", { owner: o.ownerName })}</p>
+    </Panel>
+  );
+  if (owner && !(await pageViewerOwns(owner))) return notYours(owner);
   let messages: ThreadRow[];
   try {
-    messages = threadOf(await listSessionMessages(tenant, workspace, context, { limit: 50 }), await listSentSessionMessages(tenant, workspace, context, { limit: 50 }));
+    // Guarded in each statement by the registration the viewer was checked on (nobody's when none): a session
+    // registered or made again meanwhile gives them nothing (Codex).
+    const reg = owner?.reg ?? null;
+    messages = threadOf(await listSessionMessages(tenant, workspace, context, { limit: 50, reg }), await listSentSessionMessages(tenant, workspace, context, { limit: 50, reg }));
   } catch (err) {
     // No platform database (a laptop install): no messages to show.
     if (err instanceof SessionMessagesUnavailable) return null;
@@ -48,8 +61,18 @@ export async function SessionMessagesPanel({ tenant, workspace, context }: { ten
                       ? $t("workspace.session-messages-panel.from", { other, who: m.from })
                       : $t("workspace.session-messages-panel.fromPerson", { who: m.from })}
                 </span>
+                {m.direction === "in" && (
+                  <span>
+                    {m.fromPlace === "cloud"
+                      ? $t("workspace.session-messages-panel.fromCloud")
+                      : m.fromPlace === "local"
+                        ? $t("workspace.session-messages-panel.fromLocal")
+                        : $t("workspace.session-messages-panel.placeUnknown")}
+                  </span>
+                )}
                 <LocalTime iso={m.at} options={WHEN} />
                 <span>{state}</span>
+                {m.direction === "in" && m.outside && m.fromContext && <span>{$t("workspace.session-messages-panel.outside")}</span>}
               </div>
               <p className="mt-1 whitespace-pre-wrap break-words text-sm">{m.text}</p>
             </li>

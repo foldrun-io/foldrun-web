@@ -7,6 +7,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, payerOf, requirePermission, ApiError, refuse } from "@/server/api";
+import { assertRunOwner } from "@/server/session-owner";
+import { readRun } from "@/lib/store";
 import { rerunFrom } from "@/platform/queue";
 import { wantsWait, waitAndRespond } from "@/server/wait";
 import { idempotent } from "@/server/idempotency";
@@ -24,6 +26,8 @@ async function postOnce(
       return refuse("expected { agent } or { step } — where to re-run from", 400);
     }
     if (body.instruction !== undefined && typeof body.instruction !== "string") throw new ApiError("instruction is text: what the step it starts from is told this once", 400);
+    // A turn of a registered session is its owner's alone to run again (FOL-461).
+    await assertRunOwner(tenant, workspace, readRun(tenant, workspace, runId), actor, "run its turns again");
     // FOL-595: whoever asks for the re-run pays for it, never the source
     // run's payer (a person, or their own `foldrun login` key; else none).
     const payer = await payerOf(tenant, actor);

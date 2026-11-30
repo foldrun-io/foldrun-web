@@ -18,6 +18,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { clientIp, refuseWhenLimited, BAD_CALLBACK_TOKENS } from "@/server/limits";
 import { deliverEvent, eventGatesFor } from "@/lib/approvals";
 import { readRun } from "@/lib/store";
+import { isOwnedSessionTurn } from "@/server/session-owner";
 
 export async function POST(
   req: NextRequest,
@@ -51,6 +52,10 @@ export async function POST(
     // under a new URL — is the 409 a run not waiting has always been.
     if (!opened.steps.length) {
       return refuse("this run is not waiting for an event at this URL", 409);
+    }
+    // What a link says goes into the turn: a registered foldrun code session's turn hears only its owner (FOL-461, Codex).
+    if (await isOwnedSessionTurn(tenant, workspace, run)) {
+      return refuse("this run is a turn of someone's foldrun code session: only that session's owner may speak into it", 403);
     }
     const gates = opened.steps;
 

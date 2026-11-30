@@ -91,7 +91,12 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "GET /v1/workspaces/[workspace]/sessions/[context]/messages": SERVER("[workspace]/runs/page.tsx → SessionMessagesPanel (a conversation's messages with other sessions, FOL-307)"),
   "POST /v1/workspaces/[workspace]/sessions/[context]/messages": "sent from foldrun code (/send) or a script (foldrun sessions send); the dashboard has no conversation to send from",
   "POST /v1/workspaces/[workspace]/sessions/[context]/messages/take": "a turn on a person's own computer (foldrun code) marks the messages it carried used; the dashboard makes no such turn",
-  "GET /v1/workspaces/[workspace]/sessions": SERVER("[workspace]/runs/page.tsx → listSessions (the Conversations panel)"),
+  "GET /v1/workspaces/[workspace]/sessions": SERVER("[workspace]/runs/page.tsx → projectSessions (the Conversations panel, with whose and where, FOL-461)"),
+  // FOL-461: a session registers itself and says it is alive from the client it runs in; its owner gives
+  // trust from inside that session (koder's /sessions trust), where the question about the login is asked.
+  "PUT /v1/workspaces/[workspace]/sessions/[context]": "a client registers its own session and says it is alive (foldrun code at start and while open); the dashboard runs no session",
+  "GET /v1/workspaces/[workspace]/sessions/[context]": SERVER("[workspace]/runs/page.tsx → projectSessions (each row's owner, place and live)"),
+  "POST /v1/workspaces/[workspace]/sessions/[context]/trust": "a grant is given from inside the session it is for (foldrun code's /sessions trust), by its owner at that session's prompt",
   "POST /v1/billing/partner/plans/offer": CALLBACK + "foldrun.ir's signed storefront calls (coding plans); people buy at foldrun.ir",
   "POST /v1/billing/partner/signups": CALLBACK + "foldrun.ir's signed storefront calls (a sign-up link for a customer with no account); the person opens the account on /signup",
   "POST /v1/billing/partner/plans": CALLBACK + "foldrun.ir's signed storefront calls (coding plans); people buy at foldrun.ir",

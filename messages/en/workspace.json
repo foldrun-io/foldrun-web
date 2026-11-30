@@ -225,14 +225,23 @@
   },
   "conversations-panel": {
     "title": "Conversations",
-    "description": "Turns that belong to one conversation (foldrun code in the cloud, or a run started with a context), most recently used first. Open one to see its turns.",
+    "description": "Every session of this project, on a computer or in the cloud, live ones first, then the most recently used. Open one to see its turns.",
     "conversation": "Conversation",
     "turns": "Turns",
     "turnsAtLeast": "{n}+",
     "agent": "Agent",
     "last": "Last turn",
     "status": "Status",
-    "actions": "Actions"
+    "actions": "Actions",
+    "where": "Where",
+    "owner": "Whose",
+    "placeLocal": "on a computer",
+    "placeCloud": "in the cloud",
+    "placeUnknown": "—",
+    "live": "live",
+    "idle": "idle",
+    "legacy": "from before owners",
+    "you": "you"
   },
   "edit-new-file": {
     "cancel": "Cancel",
@@ -1625,6 +1634,11 @@
     "readThere": "read there in a turn",
     "waitingThere": "waiting there",
     "taken": "taken into a turn",
-    "waiting": "waiting"
+    "waiting": "waiting",
+    "fromLocal": "on their own computer or app",
+    "fromCloud": "in foldrun's cloud",
+    "placeUnknown": "where it ran is not known",
+    "outside": "its sender had read content from outside",
+    "notYours": "This session is {owner}'s: only they read its messages."
   }
 }

@@ -25,7 +25,8 @@ import { filterByQuery } from "@foldrun/ui/react/list-search-model";
 import { RunsSelection } from "@/components/runs-bulk";
 import { ConversationsPanel } from "@/components/conversations-panel";
 import { SessionMessagesPanel } from "@/components/session-messages-panel";
-import { listSessions } from "@/lib/conversation";
+import { projectSessions } from "@/server/sessions-list";
+import { pageRunsWithoutOthersSummaries, pageViewerOwner } from "@/server/session-owner";
 
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
@@ -45,7 +46,8 @@ export default async function WorkspaceRunsPage({
   // notifications) land there.
   if (selectedRunId) redirect(runHref(workspace, selectedRunId, tenant));
 
-  const all: RunRow[] = listRuns(tenant, workspace).map((r) => ({ ...withoutPayer(r), workspace }));
+  // Another person's session turn keeps its one line to itself (FOL-461); no row shows its payer (FOL-595).
+  const all: RunRow[] = await pageRunsWithoutOthersSummaries(tenant, listRuns(tenant, workspace).map((r) => ({ ...withoutPayer(r), workspace })));
   const charges = await runCharges(tenant);
   // Runs an outside agent started read "A2A · <key label>".
   const a2aLabels = all.some((r) => r.a2a || r.trigger === "a2a") ? a2aKeyLabels(await listApiKeys(tenant)) : {};
@@ -114,7 +116,7 @@ export default async function WorkspaceRunsPage({
       {/* The project's conversations (FOL-236) — hidden while one is open: its turns are the list below. */}
       {/* One conversation open: its messages with other sessions (FOL-307). */}
       {searchKept.context && <SessionMessagesPanel tenant={tenant} workspace={workspace} context={searchKept.context} />}
-      {!searchKept.context && <ConversationsPanel sessions={listSessions(tenant, workspace, 10)} workspace={workspace} tenant={tenant} tenantParam={tenantParam} />}
+      {!searchKept.context && <ConversationsPanel sessions={await projectSessions(tenant, workspace, 10, await pageViewerOwner())} workspace={workspace} tenant={tenant} tenantParam={tenantParam} />}
 
       {/* Search, then the filters. Each control carries the others' choices
           in its links, so picking a window keeps the status and vice versa —

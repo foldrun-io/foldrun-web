@@ -42,6 +42,8 @@ import { fileSize } from "@/components/run-inputs-model";
 import { RUN_INPUTS_PREFIX } from "@/lib/storage";
 
 import { requestLocale } from "@/server/locale";
+import { pageHidesSessionText } from "@/server/session-owner";
+import { withoutSessionSecrets } from "@/server/run-links";
 export const dynamic = "force-dynamic";
 
 export default async function RunPage({
@@ -55,8 +57,10 @@ export default async function RunPage({
   const { workspace, runId } = await params;
   const { tenant = "default" } = await searchParams;
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
-  const run = readRun(tenant, workspace, runId);
-  if (!run) notFound();
+  const stored = readRun(tenant, workspace, runId);
+  if (!stored) notFound();
+  // What other sessions told a turn is its session owner's to read (FOL-461).
+  const run = (await pageHidesSessionText(tenant, workspace, stored)) ? withoutSessionSecrets(stored) : stored;
 
   const qs = tenant !== "default" ? `?tenant=${tenant}` : "";
   const all = listRuns(tenant, workspace); // newest first
@@ -247,7 +251,7 @@ export default async function RunPage({
                   label={
                     <WithEmails
                       text={$t("workspace.runs-runId-page.sessionMessagesNote", {
-                        list: run.sessionMessages.map((m) => `${m.from}: ${m.text.length > 120 ? `${m.text.slice(0, 119)}…` : m.text}`).join(" · "),
+                        list: run.sessionMessages.map((m) => (m.text ? `${m.from}: ${m.text.length > 120 ? `${m.text.slice(0, 119)}…` : m.text}` : m.from)).join(" · "),
                       })}
                     />
                   }

@@ -36,6 +36,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, payerOf, reportError, requirePermission, refuse, refuseWith } from "@/server/api";
 import { rerunFrom, stopRun } from "@/platform/queue";
+import { assertRunOwner, assertRunOwnerOrAdmin } from "@/server/session-owner";
 import { deleteRun, listRunSummaries, readRun, runDisplayStatus } from "@/lib/store";
 import { eraseRun } from "@/server/run-erase";
 import { idempotent } from "@/server/idempotency";
@@ -115,12 +116,15 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     for (const run of matched) {
       try {
         if (body.action === "stop") {
+          await assertRunOwnerOrAdmin(tenant, workspace, readRun(tenant, workspace, run.id), actor, "stop its turns");
           stopRun(tenant, workspace, run.id);
           done.push({ runId: run.id, ok: true });
         } else if (body.action === "delete") {
           // DELETE …/runs/<id>'s own erase: stopped first when still going.
           done.push(eraseRun(tenant, workspace, run.id) ? { runId: run.id, ok: true } : { runId: run.id, ok: false, error: "run not found" });
         } else {
+          // A session's turn is its owner's alone to run again (FOL-461): refused here, the others still go.
+          await assertRunOwner(tenant, workspace, readRun(tenant, workspace, run.id), actor, "run its turns again");
           const fresh = await rerunFrom(tenant, workspace, run.id, { step: body.from ?? 1 }, actor.kind === "user" ? actor.name : null, payer ? { payer } : {});
           done.push({ runId: run.id, ok: true, newRunId: fresh.id });
         }

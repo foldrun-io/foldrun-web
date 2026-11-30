@@ -11,7 +11,8 @@ import { cursorOf, parseCursor, deltaSince } from "@/server/run-delta";
 import { NextRequest } from "next/server";
 import { requireCaller, errorResponse, refuse } from "@/server/api";
 import { runTextFor } from "@/server/run-links";
-import { runFilePath, runStamp, readRunText } from "@/lib/store";
+import { runFilePath, runStamp, readRunText, readRunAsync } from "@/lib/store";
+import { sessionTextHidden } from "@/server/session-owner";
 import { records } from "@/lib/records";
 import { runNotifyLive, watchRun } from "@/platform/run-notify";
 import { isRunTerminal, sseFrame } from "@/components/live-run-model";
@@ -73,6 +74,14 @@ export async function GET(
   // The record's stamp is its file's stat, or its row's last write when the
   // records are in the database.
   if (runStamp(tenant, workspace, runId) === null) return refuse("run not found", 404);
+  // Session messages' text only for the session's owner (FOL-461): decided
+  // once — a run's context and its owner never change.
+  let view: { hideMessages: boolean };
+  try {
+    view = { hideMessages: await sessionTextHidden(tenant, workspace, await readRunAsync(tenant, workspace, runId), actor) };
+  } catch (err) {
+    return errorResponse(err);
+  }
 
   const encoder = new TextEncoder();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -149,7 +158,7 @@ export async function GET(
           const stored = readRunText(tenant, workspace, runId);
           if (stored === null) throw new Error("the record is not there this tick");
           // What this caller may read of it: no release link for a viewer (run-links.ts).
-          const raw = runTextFor(stored, actor);
+          const raw = runTextFor(stored, actor, view);
           if (raw === lastPayload) wait = Math.min(wait * 2, idleMax());
           if (raw !== lastPayload) {
             wait = POLL_MS;

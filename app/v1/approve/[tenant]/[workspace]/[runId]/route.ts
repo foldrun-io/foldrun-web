@@ -20,6 +20,10 @@ import { readRun, type RunRecord } from "@/lib/store";
 import { checkApproveLink, decideApproval, readApproveLink } from "@/lib/approvals";
 import { errorResponse, reportError, refuse } from "@/server/api";
 import { jsonObject } from "@/server/body";
+import { isOwnedSessionTurn } from "@/server/session-owner";
+
+/** A turn of a registered session is decided by its owner alone, never by a link (FOL-461). */
+const SESSION_TURN = "this run is a turn of someone's foldrun code session: only that session's owner may decide it, in the session or on the run's page";
 
 type Params = { params: Promise<{ tenant: string; workspace: string; runId: string }> };
 
@@ -101,6 +105,7 @@ export async function GET(req: NextRequest, ctx: Params) {
   }
   const run = readRun(tenant, workspace, runId);
   if (!run) return page("run not found", `<h1>Run not found</h1><p class="muted">${esc(runId)}</p>`, 404);
+  if (await isOwnedSessionTurn(tenant, workspace, run)) return cannotDecide(run, workspace, runId, 403, SESSION_TURN);
 
   const check = checkApproveLink(tenant, workspace, run, presented);
   if (!check.ok) {
@@ -181,6 +186,9 @@ export async function POST(req: NextRequest, ctx: Params) {
     return cannotDecide(readRun(tenant, workspace, runId), workspace, runId, read.status, read.error);
   }
   const approver = read.link.kind === "step" ? read.link.approver : null;
+  if (await isOwnedSessionTurn(tenant, workspace, readRun(tenant, workspace, runId))) {
+    return (req.headers.get("content-type") ?? "").includes("application/json") ? refuse(SESSION_TURN, 403) : cannotDecide(readRun(tenant, workspace, runId), workspace, runId, 403, SESSION_TURN);
+  }
 
   // A browser form or a curl with JSON: same fields either way.
   const contentType = req.headers.get("content-type") ?? "";

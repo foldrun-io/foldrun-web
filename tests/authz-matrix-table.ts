@@ -276,6 +276,9 @@ export const TABLE: Row[] = [
   // Session messages: Postgres only — 503 where the matrix runs without one.
   ["GET", "/v1/workspaces/{workspace}/sessions", "viewer"],
   ["PATCH", "/v1/workspaces/{workspace}/sessions/{context}", "editor", { ok: [200, 400] }],
+  ["GET", "/v1/workspaces/{workspace}/sessions/{context}", "viewer", { ok: [200, 503] }],
+  ["PUT", "/v1/workspaces/{workspace}/sessions/{context}", "editor", { ok: [200, 201, 400, 409, 503] }],
+  ["POST", "/v1/workspaces/{workspace}/sessions/{context}/trust", "editor", { ok: [200, 400, 409, 503] }],
   ["POST", "/v1/workspaces/{workspace}/sessions/{context}/messages/take", "editor", { ok: [200, 400, 503] }],
   ["GET", "/v1/workspaces/{workspace}/sessions/{context}/messages", "viewer", { ok: [200, 503] }],
   ["POST", "/v1/workspaces/{workspace}/sessions/{context}/messages", "editor", { ok: [201, 400, 409, 503] }],
