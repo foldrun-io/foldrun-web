@@ -13,7 +13,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import {
   Activity, AlertCircle, BarChart3, Bot, Boxes, ChevronLeft, ChevronRight, CreditCard, FlaskConical, FolderTree, HardDrive, History, Inbox,
-  LayoutGrid, Library, Play, Settings, Share2, ShieldCheck, Workflow, Wrench, Zap,
+  KeyRound, LayoutGrid, Library, Play, Settings, Share2, ShieldCheck, Workflow, Wrench, Zap,
   type LucideIcon,
 } from "lucide-react";
 import { FindTrigger } from "./find";
@@ -21,6 +21,7 @@ import { accountNav, workspaceNav, workspaceOf, pageTitle, type Nav, type NavIco
 import { AccountSwitcher } from "./topbar";
 import { UserMenu } from "./user-menu";
 import { InboxLink, useInboxUnread } from "./inbox-link";
+import { useHosted } from "./edition";
 import { cn } from "@foldrun/ui/react/cn";
 import { Count } from "@foldrun/ui/react/page";
 
@@ -47,6 +48,7 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   library: Library,
   usage: BarChart3,
   billing: CreditCard,
+  keys: KeyRound,
 };
 
 // Hidden or not is a preference of this browser, read as an external store
@@ -87,9 +89,10 @@ export function useNav(): Nav & { workspace: string | null; tenant: string; titl
   const pathname = usePathname();
   const params = useSearchParams();
   const unread = useInboxUnread();
+  const hosted = useHosted();
   const tenant = params.get("tenant") ?? "default";
   const workspace = workspaceOf(pathname);
-  const nav = workspace ? workspaceNav(workspace, pathname, params, tenant) : accountNav(pathname, tenant, { inbox: unread ?? undefined });
+  const nav = workspace ? workspaceNav(workspace, pathname, params, tenant) : accountNav(pathname, tenant, { inbox: unread ?? undefined, hosted, params });
   return { ...nav, workspace, tenant, title: pageTitle(pathname) ?? nav.current?.name ?? null };
 }
 

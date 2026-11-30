@@ -1200,6 +1200,7 @@
   },
   "nav-model": {
     "agents": "Agents",
+    "apiKeys": "API keys",
     "allFiles": "All files",
     "allWorkspace": "All {@workspace.other}",
     "billing": "Billing",
