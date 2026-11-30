@@ -155,7 +155,6 @@ export function AuthForm({ mode, invite, inviteEmail, setup, link, codeSignIn }:
               name="account"
               required
               pattern="[a-z0-9]+(-[a-z0-9]+)*"
-              title={$t("auth.auth-form.lowercaseLettersDigitsAndSingleHyphens")}
               placeholder="acme"
             />
           </Tooltip>
