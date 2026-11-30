@@ -776,9 +776,7 @@
     "everyStepRanEndToEnd": "Every step ran end to end. The run page has each step's output, what it cost and the full trace.",
     "firstRun": "First run",
     "itIsWaitingForYou": "It is waiting for you",
-    "notStarted": "Not started: {refused}",
     "openTheRun": "Open the run",
-    "refused": "refused ({status})",
     "runAgain": "Run again",
     "runIt": "Run it",
     "starting": "Starting…",
@@ -2016,5 +2014,23 @@
     "declineTitle": "Decline the invite to {account}?",
     "declineBody": "The invite stops working and the person who sent it is told. They can invite you again.",
     "couldNot": "That did not work. Try again."
+  },
+  "refusal-model": {
+    "noPlan": "This account has no plan yet, so runs can't start. Choose a plan, then run it again.",
+    "seePlans": "See plans",
+    "noKey": "This account has no model key yet, so runs can't start. Add your key, then run it again.",
+    "addAKey": "Add a key",
+    "noKeyAskAdmin": "This account has no model key yet, so runs can't start. Ask an admin to add one, then run it again.",
+    "noCredit": "This account has no credit left. Add credit, then run it again.",
+    "addCredit": "Add credit",
+    "offline": "foldrun could not be reached. Check your connection and try again.",
+    "signedOut": "You've been signed out. Sign in again, then run it.",
+    "signIn": "Sign in",
+    "notAllowed": "Your role can't start runs here. Ask an admin to make you an editor.",
+    "gone": "This flow no longer exists. Pick another from the flows list.",
+    "alreadyRunning": "This flow is already running. Open it from Runs, or wait for it to finish.",
+    "tooMany": "Too many runs are starting at once. Wait a minute and try again.",
+    "ours": "foldrun couldn't start the run. Try again in a minute; if it keeps failing, write to hello@foldrun.io.",
+    "other": "The run didn't start. Try again; if it keeps failing, write to hello@foldrun.io."
   }
 }

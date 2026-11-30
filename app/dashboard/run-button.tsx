@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
 import { useCan } from "@/components/role";
+import { refusalOf, type Refusal } from "@/components/refusal-model";
+import { useRunSupply } from "@/components/run-supply";
 import { Checkbox } from "@foldrun/ui/react/choice";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { Textarea } from "@foldrun/ui/react/input";
@@ -49,7 +51,8 @@ export function RunButton({
   // a suspended account or a quarantined flow looked exactly like a run
   // that started — the page refreshed and nothing appeared. Money refusals
   // carry the one link that fixes them.
-  const [refused, setRefused] = useState<{ text: string; status: number } | null>(null);
+  const supply = useRunSupply();
+  const [refused, setRefused] = useState<Refusal | null>(null);
 
   const start = async () => {
     setBusy(true);
@@ -62,7 +65,7 @@ export function RunButton({
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        setRefused({ text: body.error ?? $t("dashboard.run-button.refused", { status: String(res.status) }), status: res.status });
+        setRefused(refusalOf({ status: res.status, text: body.error, tenant, supply }));
         return;
       }
       const answer = (await res.json().catch(() => ({}))) as { runId?: string };
@@ -77,19 +80,18 @@ export function RunButton({
       }
       router.refresh();
     } catch (err) {
-      setRefused({ text: err instanceof Error ? err.message : "could not start", status: 0 });
+      setRefused(refusalOf({ status: 0, tenant, supply }));
     } finally {
       setBusy(false);
     }
   };
 
-  const billingHref = `/dashboard/billing${tenant !== "default" ? `?tenant=${tenant}` : ""}`;
   const refusal = refused && (
     <span role="alert" className="ms-2 inline-flex flex-wrap items-center gap-2 text-xs text-red-600">
       <span>{refused.text}</span>
-      {refused.status === 402 && (
-        <a href={billingHref} className="rounded border border-red-200 bg-red-50 px-2 py-0.5 font-medium hover:bg-red-100">
-          {$t("dashboard.run-button.addCredit")}
+      {refused.fix && (
+        <a href={refused.fix.href} className="rounded border border-red-200 bg-red-50 px-2 py-0.5 font-medium hover:bg-red-100">
+          {refused.fix.label}
         </a>
       )}
       <button type="button" onClick={() => setRefused(null)} aria-label={$t("dashboard.run-button.dismiss")} className="opacity-60 hover:opacity-100">
