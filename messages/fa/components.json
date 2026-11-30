@@ -1587,6 +1587,8 @@
     "30Days": "۳۰ روز",
     "7Days": "۷ روز",
     "aTestRunEveryStepRan": "اجرای آزمایشی: همه مرحله‌ها اجرا شدند، چیزی به بیرون نرفت و state/ و storage/ دست‌نخورده ماندند",
+    "conversationSummaryHint": "اجرایی پس‌زمینه که گفتگو را تا اینجا خلاصه کرد تا نوبت‌های بعدی از آن شروع کنند. مانند هر اجرایی در هزینه‌ها حساب می‌شود.",
+    "conversationSummary": "خلاصه گفتگو",
     "actions": "عملیات",
     "allTime": "همه زمان‌ها",
     "allWorkspace": "همه {@workspace.other}",
