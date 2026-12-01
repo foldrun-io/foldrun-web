@@ -60,7 +60,10 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
         throw new ApiError("url is a whole URL, like https://example.com/v1/hooks/a/b/c?token=x", 400);
       }
       const request = doorRequest({ method: str(event.method, "POST").toUpperCase(), url, headers, body: Buffer.from(str(event.body, "")) }, secrets);
-      const answer = await runDoorHook(def, request);
+      // The account's share of the engine, as at the door: a Test is no way
+      // around the cap on threads.
+      const answer = await runDoorHook(def, request, { key: tenant });
+      if (answer.busy) return NextResponse.json({ error: "busy — too many delivery hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
       return NextResponse.json({ ...answer, hook: def.name, on: def.on, scope: def.scope, event });
     }
 

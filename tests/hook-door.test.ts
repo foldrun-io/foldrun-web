@@ -51,6 +51,11 @@ hook("bound", `export default () => ({ start: true })`, "secrets: [BOUND]\n");
 setSecret("acme", "VERIFY", "v-123", WS);
 setSecret("acme", "BOUND", "b", WS);
 setSecretSites("acme", "BOUND", ["api.example.com"], WS);
+hook("accel", `export default () => ({ start: true, respond: { headers: { "x-accel-redirect": "/internal/secret" }, body: "x" } })`);
+hook("leak", `export default (req) => { throw new Error("key is " + req.secrets.VERIFY) }`, "secrets: [VERIFY]\n");
+fs.writeFileSync(path.join(dir, "flows/signed.md"), "---\ntrigger: webhook\nsignature: hmac\nsigning_secret: VERIFY\nhooks: [echo]\n---\n\n1. [[a]] — handle it\n");
+flow("accel", ["accel"]);
+flow("leak", ["leak"]);
 flow("plain", null);
 flow("check", ["echo"]);
 flow("deny", ["deny"]);
@@ -92,4 +97,20 @@ test("a refusal is the hook's status and reason; a throw, a missing hook and a b
   }
   assert.match(last().detail ?? "", /bound to api\.example\.com/);
   assert.equal(listRuns("acme", WS).length, 1, "none of these started a run");
+});
+
+test("review fixes: a proxy header is refused before any run; a GET on a signed flow reaches its hook; a big body is 413; a thrown secret never reaches the log", async () => {
+  const before = listRuns("acme", WS).length;
+  const a = await post("accel");
+  assert.equal(a.status, 500);
+  assert.equal(a.headers.get("x-accel-redirect"), null);
+  assert.equal(listRuns("acme", WS).length, before, "the bad reply is caught before the run starts");
+  const g = await get("signed", "&hub.verify_token=v-123&hub.challenge=c-1");
+  assert.equal(g.status, 200);
+  assert.equal(await g.text(), "c-1");
+  const big = await post("check", "x".repeat(5 * 1024 * 1024 + 1), { "content-type": "text/plain" });
+  assert.equal(big.status, 413);
+  assert.equal((await post("leak")).status, 500);
+  assert.doesNotMatch(JSON.stringify(readDeliveries("acme", WS)), /v-123/);
+  assert.match(last().detail ?? "", /\[secret\]/);
 });

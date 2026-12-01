@@ -35,7 +35,7 @@ import { enqueueFlowRun } from "@/platform/queue";
 import { webhookToken, recordDelivery } from "@/lib/webhook";
 import { clientIp, refuseWhenLimited, sameToken, BAD_CALLBACK_TOKENS } from "@/server/limits";
 import { verifyWebhookSignature, withTask, deliveryKey, webhookDeliveryFile, WEBHOOK_DELIVERY_FILE, lowerHeaders, publicUrl, senderHeaders, doorSecrets } from "@/lib/triggers";
-import { runDoorHooks, doorRequest, doorBusy, type DoorResponse } from "@/lib/door";
+import { runDoorHooks, doorRequest, DOOR_LIMITS, type DoorResponse } from "@/lib/door";
 import { resolveHooks } from "@/lib/hooks";
 import { libraryDir } from "@/lib/library";
 import { workspaceDir } from "@/lib/store";
@@ -48,6 +48,12 @@ import { refusalCode } from "@/lib/trigger-log";
 /** Wrong tokens one caller may present in a window before a 429 — shared
  *  with the inbox and event URLs (server/limits.ts). */
 const BAD_TOKENS = BAD_CALLBACK_TOKENS;
+
+/** Deliveries one flow with delivery hooks takes a minute: each costs a
+ *  thread on the web server, and its token is in a URL anyone it leaks to
+ *  can send to. One account's share of the engine (door.ts perKey) is the
+ *  other half. */
+const DOOR_DELIVERIES = { limit: 300, windowSec: 60 } as const;
 
 type Ctx = { params: Promise<{ tenant: string; workspace: string; flow: string }> };
 
@@ -124,10 +130,25 @@ async function handle(req: NextRequest, ctx: Ctx) {
     // to 20,000 characters. Until 30 Oct 2026 the cut came first, so every
     // signed delivery over 20 KB failed its HMAC with a 401 — a GitHub push
     // or a Stripe invoice event is often that big.
+    if (flow.hooks?.length) {
+      const limited = await refuseWhenLimited(`hook-door:${tenant}:${workspace}:${flowName}`, DOOR_DELIVERIES.limit, DOOR_DELIVERIES.windowSec);
+      if (limited) {
+        log("dropped", { detail: "rate-limited: too many deliveries a minute to a flow with delivery hooks" });
+        return limited;
+      }
+    }
     const bytes = Buffer.from(await req.arrayBuffer());
+    if (flow.hooks?.length && bytes.length > DOOR_LIMITS.bodyBytes) {
+      log("error", { detail: `body of ${bytes.length} bytes — a flow with delivery hooks takes at most ${DOOR_LIMITS.bodyBytes}` });
+      return refuse(`a flow with delivery hooks takes a body of at most ${DOOR_LIMITS.bodyBytes / 1048576} MB`, 413);
+    }
     const full = bytes.toString("utf8");
     const raw = full.slice(0, 20_000);
-    const verdict = verifyWebhookSignature(tenant, workspace, flow, full, (name) => req.headers.get(name));
+    // A GET is a URL check answered by the flow's delivery hooks: it has no
+    // body for a signature: to sign, so the built-in check is for POSTs.
+    const verdict = req.method === "GET"
+      ? { ok: true, reason: "a GET is the delivery hooks'", challenge: undefined }
+      : verifyWebhookSignature(tenant, workspace, flow, full, (name) => req.headers.get(name));
     if (verdict.challenge) {
       log("accepted", { detail: "slack url_verification" });
       return NextResponse.json({ challenge: verdict.challenge });
@@ -156,16 +177,19 @@ async function handle(req: NextRequest, ctx: Ctx) {
         log("error", { detail: `delivery hooks: ${bad.join("; ")}`.slice(0, 500) });
         return refuse("this flow's delivery hooks cannot run — its delivery log says why", 500);
       }
-      if (doorBusy()) {
-        log("dropped", { detail: "door-busy: too many delivery hooks running at once" });
-        return NextResponse.json({ error: "busy — try again" }, { status: 503, headers: { "retry-after": "2" } });
-      }
       const all = lowerHeaders(req.headers.entries());
       const url = publicUrl(req.url, all);
       const headers = senderHeaders(all, expected);
-      door = await runDoorHooks(r.hooks, (h) => doorRequest({ method: req.method, url, headers, body: bytes }, secrets[h.name] ?? {}));
+      door = await runDoorHooks(r.hooks, (h) => doorRequest({ method: req.method, url, headers, body: bytes }, secrets[h.name] ?? {}), { key: tenant });
+      if (door.busy) {
+        log("dropped", { detail: "door-busy: too many delivery hooks running at once" });
+        return NextResponse.json({ error: "busy — try again" }, { status: 503, headers: { "retry-after": "2" } });
+      }
       if (!door.ok) {
-        log("error", { detail: `delivery hook ${door.hook}: ${door.failure}`.slice(0, 500) });
+        // What a hook threw may quote a secret it held: never into the log.
+        let why = String(door.failure ?? "failed");
+        for (const v of Object.values(secrets).flatMap((m) => Object.values(m))) if (v.length >= 4) why = why.split(v).join("[secret]");
+        log("error", { detail: `delivery hook ${door.hook}: ${why}`.slice(0, 500) });
         return refuse("a delivery hook failed — this flow's delivery log says why", 500);
       }
       if (door.refuse) {
