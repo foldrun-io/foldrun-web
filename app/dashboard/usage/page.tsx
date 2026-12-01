@@ -21,7 +21,8 @@ import { CollapsibleCard, CollapseAll } from "@/components/collapsible-card";
 import { anchorId } from "@/components/collapse-model";
 import { BillingTabs } from "@/components/billing-tabs";
 import { platform } from "@/lib/platform";
-import { viewerScope } from "@/server/users";
+import { viewerScope, listMembers } from "@/server/users";
+import { membersUsage } from "@/platform/usage-members";
 
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
@@ -167,6 +168,9 @@ export default async function UsagePage({
   // From the ledger, not the run records: this is what was actually charged,
   // and it survives runs being pruned — which is exactly when a desk's cost
   // history starts being worth having.
+  // Spend by member (FOL-596): the whole team to a member with every project, else nothing here (the API shows a member their own line).
+  const memberRows = tab === "overview" && scope === null ? (await membersUsage(tenant)).members : [];
+  const memberNames = memberRows.length ? new Map((await listMembers(tenant)).map((m) => [m.id, m.email])) : new Map<string, string>();
   const history = tab === "overview" ? await spendHistory(tenant, 56, { workspaces: scope }) : null;
   // The "yours" mark on the Rates tab: the subscription size the account is on,
   // never an old platform plan's id (Codex, 27 Nov 2026).
@@ -280,6 +284,19 @@ export default async function UsagePage({
             <SpendTable title={$t("usage.page.byFlow")} rows={history.byFlow} unit="Flow" />
             <SpendTable title={$t("usage.page.byAgent")} rows={history.byAgent} unit="Agent" />
           </div>
+        </section>
+      )}
+
+      {memberRows.length > 0 && (
+        <section className="mb-10">
+          <SectionTitle title={$t("usage.page.byMember")} description={$t("usage.page.byMemberDescription")} />
+          <DataTable
+            columns={[{ label: $t("usage.page.member") }, { label: $t("usage.page.total"), align: "end" }, { label: $t("usage.page.coveredByPlan"), align: "end" }, { label: $t("usage.page.paidFromWallet"), align: "end" }]}
+            rows={memberRows.map((m) => ({
+              key: m.member ?? "none",
+              cells: [m.member ? (memberNames.get(m.member) ?? m.member) : $t("usage.page.unattributedMember"), credits(m.usd), credits(m.coveredUsd), credits(m.walletUsd)],
+            }))}
+          />
         </section>
       )}
 
