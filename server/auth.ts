@@ -485,6 +485,20 @@ export async function revokeKeysBeyond(
   return revoked;
 }
 
+/**
+ * End every `foldrun login` key a person minted (FOL-237). A password reset,
+ * a password change and turning on a second factor each mean the old sign-in
+ * is suspect; the keys that sign-in approved (`/v1/cli/authorize`) renew
+ * themselves and would otherwise outlive all three. Keys made by hand, for CI
+ * or for an app are not theirs to lose here: only origin "cli-login".
+ */
+export async function revokeCliLoginKeys(tenant: string, email: string, on?: Db): Promise<string[]> {
+  const mine = (await listApiKeys(tenant, on)).filter((k) => !k.revokedAt && k.origin === "cli-login" && (k.createdBy ?? "").toLowerCase() === email.toLowerCase());
+  const revoked: string[] = [];
+  for (const k of mine) if (await revokeApiKey(tenant, k.id, on)) revoked.push(k.id);
+  return revoked;
+}
+
 /** Bring a key's end forward to `at` — never back. */
 async function shortenExpiry(tenant: string, id: string, at: Date): Promise<boolean> {
   if (databaseEnabled()) return setApiKeyExpiryDb(tenant, id, at);

@@ -624,7 +624,19 @@ export async function passwordMatches(userId: string, password: string): Promise
   return presented.length === stored.length && crypto.timingSafeEqual(presented, stored);
 }
 
-export async function changePassword(userId: string, current: string, next: string): Promise<void> {
+/**
+ * The person's `foldrun login` keys, in every account they are in, ended
+ * under the people lock with the password or second-factor change that
+ * calls for it (FOL-237). Returns the key ids.
+ */
+async function endCliLoginKeys(users: readonly UserRecord[], userId: string, t?: UsersTx): Promise<string[]> {
+  const { revokeCliLoginKeys } = await import("./auth.ts");
+  const ended: string[] = [];
+  for (const u of users) if (u.id === userId) ended.push(...(await revokeCliLoginKeys(u.tenant, u.email, t)));
+  return ended;
+}
+
+export async function changePassword(userId: string, current: string, next: string): Promise<{ cliKeysEnded: string[] }> {
   const known = await findUserById(userId);
   if (!known) throw new Error("no such user");
   await assertPasswordPolicy(next, known.email);
@@ -633,7 +645,7 @@ export async function changePassword(userId: string, current: string, next: stri
   // did not, and rainbow work done against the old salt still applies.
   const salt = crypto.randomBytes(16).toString("hex");
   const hash = scrypt(next, salt);
-  await mutateUsers((users) => {
+  return mutateUsers(async (users, _invites, t) => {
     const user = users.find((u) => u.id === userId);
     if (!user) throw new Error("no such user");
     const presented = Buffer.from(scrypt(current, user.salt), "hex");
@@ -643,6 +655,7 @@ export async function changePassword(userId: string, current: string, next: stri
     }
     user.salt = salt;
     user.hash = hash;
+    return { cliKeysEnded: await endCliLoginKeys(users, userId, t) };
   });
 }
 
@@ -1710,6 +1723,9 @@ export async function redeemReset(claims: { u: string; h: string; e: string; g?:
       delete user.mfaSecret; delete user.mfaBackup; delete user.mfaEnabledAt;
     }
     if (t) await t.update(sessionsTable).set({ revokedAt: sql`now()` }).where(and(eq(sessionsTable.userId, user.id), isNull(sessionsTable.revokedAt)));
+    // The terminal sign-ins too: a session ended above, but a key `foldrun
+    // login` minted would still work and renew itself (FOL-237).
+    await endCliLoginKeys(users, user.id, t);
     return { ...user, confirmedNow, resetAt };
   });
 }
@@ -1812,17 +1828,20 @@ export async function setEmailVerified(userId: string): Promise<void> {
 }
 
 /** Turn the second factor on (sealed secret + hashed backup codes) or off (null). */
-export async function setMfa(userId: string, mfa: { secret: string; backupHashes: string[] } | null): Promise<void> {
-  return mutateUsers((users) => {
+export async function setMfa(userId: string, mfa: { secret: string; backupHashes: string[] } | null): Promise<{ cliKeysEnded: string[] }> {
+  return mutateUsers(async (users, _invites, t) => {
   const user = users.find((u) => u.id === userId);
   if (!user) throw new Error("no such user");
   if (mfa) {
     user.mfaSecret = sealString(mfa.secret, mfaBinding(user.id));
     user.mfaBackup = mfa.backupHashes;
     user.mfaEnabledAt = new Date().toISOString();
-  } else {
-    delete user.mfaSecret; delete user.mfaBackup; delete user.mfaEnabledAt;
+    // Turning the factor on is a reaction to a feared sign-in: so are the
+    // keys it approved (FOL-237). Turning it off ends nothing.
+    return { cliKeysEnded: await endCliLoginKeys(users, userId, t) };
   }
+  delete user.mfaSecret; delete user.mfaBackup; delete user.mfaEnabledAt;
+  return { cliKeysEnded: [] };
   });
 }
 
