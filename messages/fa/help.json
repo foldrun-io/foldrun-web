@@ -10,7 +10,7 @@
     "aMessageReachesTheFlowS": "پیامی از Resend، Postmark، Mailgun، SendGrid یا یک ورکر ایمیل به URL صندوق ورودی فلو می‌رسد؛ فرستنده، موضوع و متن آن وظیفه می‌شود",
     "aNameInToolsThatIs": "نامی در <code>tools:</code> که ابزار داخلی نباشد، اول در <code>tools/</code> همان {@workspace.one} و بعد در کتابخانه حساب پیدا می‌شود: یک نسخه از ابزار مشترک، که ایجنت‌های هر {@workspace.one} می‌توانند آن را بخواهند. سکرت‌ها سمت سرور جای‌گذاری می‌شوند و مدل هرگز مقدارشان را نمی‌بیند.",
     "aPersonPressesRunTheCli": "کسی «اجرا» را می‌زند، CLI آن را فراخوانی می‌کند، یا API فراخوانی می‌شود",
-    "aPostHitsTheFlowS": "یک POST به URL هوک فلو می‌رسد؛ برای بررسی HMAC فرستنده، signature: github | stripe | slack | hmac و signing_secret: $'{'NAME'}' را اضافه کنید",
+    "aPostHitsTheFlowS": "یک POST به URL هوک فلو می‌رسد؛ برای بررسی HMAC فرستنده، signature: standard | github | stripe | slack | hmac و signing_secret: $'{'NAME'}' را اضافه کنید",
     "aStepWithAskOrA": "مرحله‌ای با <code>ask:</code> (یا نشانه <code>2!</code>) اجرا را تا پاسخ یک نفر نگه می‌دارد. این نگه‌داشتن پایدار است: اجرا با راه‌اندازی دوباره از بین نمی‌رود و اگر لازم باشد روزها منتظر می‌ماند. پلتفرم هم از سه راه به شما خبر می‌دهد: نوار کهربایی بالای همه صفحه‌های داشبورد، ردیف اجرا در صفحه «اجراها»، و یک ایمیل، اگر <code>notify:</code> آن {@workspace.one} شامل <code>awaiting-approval</code> باشد.",
     "aToolFile": "فایل ابزار",
     "aWholeFlowAsOneStep": "یک فلوی کامل به‌عنوان یک مرحله",

@@ -40,7 +40,7 @@ const Flow: Schema = {
     compute: nullable(obj({ vcpu: num, memGiB: num, diskGiB: num })),
     after: nullable(str("trigger: flow — the flow whose end starts this one")), on: str("completed | failed | blocked | any"),
     at: nullable(str()), url: nullable(str()), every: nullable(int), path: nullable(str()),
-    signature: nullable(str("github | stripe | slack | hmac")), signingSecret: nullable(str("the vault secret's NAME, never its value")),
+    signature: nullable(str("standard | github | stripe | slack | hmac")), signingSecret: nullable(str("the vault secret's NAME, never its value")),
     filter: { description: "`filter:` exactly as written (any JSON); null when the flow has none" },
     live: bool, description: nullable(str()),
     owner: nullable(str()), ownerFrom: nullable(str("flow | workspace | account")),
