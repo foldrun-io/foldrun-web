@@ -46,3 +46,9 @@ test("the document still builds, with a success response on every operation", ()
     }
   }
 });
+
+test("the webhooks foldrun sends are in the document, with the Standard Webhooks headers", () => {
+  const doc = openapiDocument() as unknown as { webhooks: Record<string, { post: { parameters: { name: string }[] } }> };
+  const names = doc.webhooks.runNotification.post.parameters.map((p) => p.name);
+  for (const h of ["webhook-id", "webhook-timestamp", "webhook-signature", "X-Foldrun-Delivery"]) assert.ok(names.includes(h), h);
+});

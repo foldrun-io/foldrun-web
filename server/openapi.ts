@@ -82,6 +82,52 @@ const AccountApi = obj({
 const nstr = (description?: string): Schema => ({ type: ["string", "null"], ...(description ? { description } : {}) });
 const nullable = (s: Schema): Schema => ({ ...s, type: [s.type as string, "null"] });
 
+/** The webhooks foldrun SENDS (a workspace's `notify:` url), as OpenAPI 3.1
+ *  describes outgoing calls. Signed to the Standard Webhooks spec when the
+ *  workspace names a `signing_secret:`, so a receiver's off-the-shelf
+ *  standardwebhooks library checks them; docs/notifications.md. */
+const hdr = (description: string, schema: Schema = str()): Schema => ({ description, schema } as unknown as Schema);
+const NOTIFY_HEADERS: Record<string, Schema> = {
+  "webhook-id": hdr("Standard Webhooks: the delivery's id (dlv_…), the same on every attempt and redelivery — dedupe on it"),
+  "webhook-timestamp": hdr("Standard Webhooks: Unix seconds; refuse one more than five minutes from your clock"),
+  "webhook-signature": hdr("Standard Webhooks: v1,<base64 HMAC-SHA256 of `${webhook-id}.${webhook-timestamp}.${body}`>, keyed by the signing secret (a whsec_ value is its base64 key). Sent when signing_secret: is set"),
+  "X-Foldrun-Delivery": hdr("The same id as webhook-id"),
+  "X-Foldrun-Event": hdr("failed | completed | blocked | awaiting-approval | quarantined | sla | budget | room | test"),
+  "X-Foldrun-Attempt": hdr("1, 2, … — six attempts over about eight and a half hours"),
+  "X-Foldrun-Webhook-Version": hdr("The body's shape version"),
+  "X-Foldrun-Timestamp": hdr("foldrun's own scheme, beside the standard one: Unix seconds"),
+  "X-Foldrun-Signature": hdr("foldrun's own scheme: sha256=<hex HMAC-SHA256 of `${X-Foldrun-Timestamp}.${body}`>"),
+};
+const NOTIFY_WEBHOOKS = {
+  runNotification: {
+    post: {
+      summary: "A run finished, stopped, or is waiting on a person (notify:)",
+      description: "POSTed to the workspace's notify: url. Answer 2xx within 8 s; anything else is retried at 1m, 5m, 30m, 2h and 6h.",
+      parameters: Object.entries(NOTIFY_HEADERS).map(([name, h]) => ({ name, in: "header", required: false, ...(h as object) })),
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: obj({
+              text: str("One line, what Slack-shaped receivers render"),
+              workspace: str(),
+              status: str("The event: failed, completed, blocked, awaiting-approval, quarantined, sla, budget, room, test"),
+              summary: nullable(str()),
+              runId: str(),
+              flow: str(),
+              verdict: str(),
+              costUsd: { type: "number" } as Schema,
+              startedAt: str(),
+              finishedAt: nullable(str()),
+            }),
+          },
+        },
+      },
+      responses: { "2XX": { description: "Received; no retry" } },
+    },
+  },
+};
+
 /** The two pots of an account's balance, USD (7 Nov 2026). */
 const CreditPots: Schema = obj({
   planUsd: { type: "number", description: "plan credits: pay for compute, storage and network, never tokens on foldrun's models" },
@@ -937,6 +983,7 @@ export function openapiDocument(origin?: string): Schema {
     ...(origin ? { servers: [{ url: origin }] } : {}),
     security: [{ bearer: [] }],
     paths,
+    webhooks: NOTIFY_WEBHOOKS,
     components: {
       securitySchemes: {
         bearer: { type: "http", scheme: "bearer", description: "An API key from Settings → API keys (fr_api_…; fr_gw_… for the gateway, fr_a2a_… for A2A)" },

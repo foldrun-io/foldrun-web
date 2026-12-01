@@ -10,7 +10,7 @@
     "aMessageReachesTheFlowS": "a message reaches the flow's inbox URL from Resend, Postmark, Mailgun, SendGrid or an email worker — from, subject and text become the task",
     "aNameInToolsThatIs": "A name in <code>tools:</code> that is not a built-in resolves against the {@workspace.one}’s <code>tools/</code> first, then the account Library — one copy of a shared tool, every {@workspace.one}’s agents can ask for it. Secrets are substituted server-side; the model never sees the values.",
     "aPersonPressesRunTheCli": "a person presses Run, the CLI invokes it, or the API is called",
-    "aPostHitsTheFlowS": "a POST hits the flow's hook URL; add signature: github | stripe | slack | hmac and signing_secret: $'{'NAME'}' to have the sender's HMAC checked",
+    "aPostHitsTheFlowS": "a POST hits the flow's hook URL; add signature: standard | github | stripe | slack | hmac and signing_secret: $'{'NAME'}' to have the sender's HMAC checked",
     "aStepWithAskOrA": "A step with <code>ask:</code> (or a <code>2!</code> marker) parks the run until a person answers. Parking is durable — the run survives restarts and waits days if it has to — and the platform tells you three ways: the amber banner across every dashboard page, the run’s row on the Runs page, and an email if the {@workspace.one}’s <code>notify:</code> includes <code>awaiting-approval</code>.",
     "aToolFile": "A tool file",
     "aWholeFlowAsOneStep": "a whole flow as one step",
