@@ -43,23 +43,43 @@ test("the estimate until the ledger settles the run, then the charge — and whi
 
 // FOL-635: a run on foldrun's models was shown as charged nothing — its model
 // calls settle into their own "usage" line, and a plan's part is coveredUsd.
-test("a run's charge holds its model calls' line and what the plan covered", async () => {
+const gwRun = (id: string, finishedAt: string) => fs.writeFileSync(path.join(ws, "runs", `${id}.json`), JSON.stringify({ id, flow: "f", status: "completed", startedAt: "2026-11-11T00:00:00Z", finishedAt, steps: [
+  { agent: "a", status: "completed", costUsd: 0.02, supply: "foldrun", computeSecs: 10, events: [], result: "ok" },
+  { agent: "b", status: "completed", costUsd: 0, computeSecs: 10, events: [], result: "ok" },
+] }));
+const getRun = async (id: string) => (await route.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs/${id}`, { headers: { "x-foldrun-tenant": T } }), { params: Promise.resolve({ workspace: WS, runId: id }) })).json();
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+
+test("a run's charge holds its model calls' line and what the plan covered, and settles only once they are in", async () => {
   const RUN2 = "run-money-2";
-  fs.writeFileSync(path.join(ws, "runs", `${RUN2}.json`), JSON.stringify({ id: RUN2, flow: "f", status: "completed", startedAt: "2026-11-11T00:00:00Z", finishedAt: "2026-11-11T00:01:00Z", steps: [{ agent: "a", status: "completed", costUsd: 0.02, events: [], result: "ok" }] }));
-  const get2 = async () => (await route.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs/${RUN2}`, { headers: { "x-foldrun-tenant": T } }), { params: Promise.resolve({ workspace: WS, runId: RUN2 }) })).json();
-  // Model calls settled first: the run is still estimated, not "charged" its tokens alone.
-  appendLedgerFile(T, [{ t: new Date().toISOString(), kind: "adjustment", reason: "usage", usd: 0, cost: 0.02, split: { modelUsd: 0, computeUsd: 0, networkUsd: 0, coveredUsd: 0.0212 }, runId: RUN2 } as never]);
-  assert.equal((await get2()).settled, false, "a usage line alone does not settle the run");
-  // The run's own line, all of it on the plan.
-  appendLedgerFile(T, [{ t: new Date().toISOString(), kind: "run", usd: 0, split: { modelUsd: 0, computeUsd: 0, networkUsd: 0, coveredUsd: 0.003 }, runId: RUN2 } as never]);
-  const after = await get2();
+  gwRun(RUN2, ago(60_000));
+  // The run's own line, all of it on the plan; its model calls not settled yet.
+  appendLedgerFile(T, [{ t: ago(50_000), kind: "run", usd: 0, split: { modelUsd: 0, computeUsd: 0, networkUsd: 0, coveredUsd: 0.003 }, runId: RUN2 } as never]);
+  const waiting = await getRun(RUN2);
+  assert.equal(waiting.settled, false, "a run on foldrun's models waits for its model calls' line");
+  assert.equal(waiting.chargedUsd, null);
+  assert.ok(waiting.estimatedUsd >= 0.02, "the estimate holds the gateway's tokens");
+  appendLedgerFile(T, [{ t: ago(1_000), kind: "adjustment", reason: "usage", usd: 0, cost: 0.02, split: { modelUsd: 0, computeUsd: 0, networkUsd: 0, coveredUsd: 0.0212 }, runId: RUN2 } as never]);
+  const after = await getRun(RUN2);
   assert.equal(after.settled, true);
   assert.equal(after.chargedUsd, 0.0242, "plan-covered compute + plan-covered model calls");
-  // A wallet-paid usage line adds as well.
-  appendLedgerFile(T, [{ t: new Date().toISOString(), kind: "adjustment", reason: "usage", usd: -0.01, runId: RUN2 } as never]);
-  assert.equal((await get2()).chargedUsd, 0.0342);
+  assert.equal(after.coveredUsd, 0.0242, "all of it from the plan");
   const { runCharges, agentCharge } = await import("@/server/run-charges");
   const charges = await runCharges(T);
   const rec = JSON.parse(fs.readFileSync(path.join(ws, "runs", `${RUN2}.json`), "utf8"));
-  assert.ok(Math.abs(agentCharge(rec, "a", charges) - 0.0342) < 1e-6, "the agent's part sums to the run's charge");
+  const a = agentCharge(rec, "a", charges), b = agentCharge(rec, "b", charges);
+  assert.ok(Math.abs(a + b - 0.0242) < 1e-9, `the agents' parts sum to the charge (${a} + ${b})`);
+  assert.ok(a > 0.0212 - 1e-9, "the model calls go to the agent that made them");
+});
+
+test("a usage line alone does not settle a run; an old run line with no later model line does", async () => {
+  const RUN3 = "run-money-3";
+  gwRun(RUN3, ago(40 * 60_000));
+  appendLedgerFile(T, [{ t: ago(45 * 60_000), kind: "adjustment", reason: "usage", usd: -0.02, runId: RUN3 } as never]);
+  assert.equal((await getRun(RUN3)).settled, false);
+  appendLedgerFile(T, [{ t: ago(30 * 60_000), kind: "run", usd: -0.01, runId: RUN3 } as never]);
+  const r = await getRun(RUN3);
+  assert.equal(r.settled, true, "15 minutes past its own line, nothing is left to settle");
+  assert.equal(r.chargedUsd, 0.03);
+  assert.equal(r.coveredUsd, 0);
 });

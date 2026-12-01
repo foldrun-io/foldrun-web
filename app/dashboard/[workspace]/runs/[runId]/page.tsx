@@ -21,7 +21,7 @@ import { OUTCOME, outcomeOf, tally } from "@/components/outcome-model";
 import { Status } from "@/components/status";
 import { runHref } from "@/components/run-href";
 import { runLite } from "@/server/run-lite";
-import { runCharges, runCharge } from "@/server/run-charges";
+import { runCharges, runCharge, runSettled } from "@/server/run-charges";
 import { credits } from "@/components/money";
 import { RunPageKeys } from "@/components/run-page-nav";
 import { LocalTime } from "@/components/local-time";
@@ -89,7 +89,8 @@ export default async function RunPage({
   }
 
   const Kind = kind === "agent" ? Bot : kind === "eval" ? FlaskConical : Workflow;
-  const charged = charges.usd.has(run.id);
+  const charged = runSettled(run, charges);
+  const planPaid = charged ? charges.covered.get(run.id) ?? 0 : 0;
   const tokenLine = fmtTokenLine(tokens, measuredHitRate(run.steps.map((s) => s.tokens)));
   const navButton = (href: string | null, label: string, Icon: typeof ChevronLeft, keyHint: string) =>
     href ? (
@@ -292,7 +293,7 @@ export default async function RunPage({
             {
               label: charged ? $t("workspace.runs-runId-page.charged") : $t("workspace.runs-runId-page.estCharge"),
               value: (
-                <Tooltip label={`${charged ? $t("workspace.runs-runId-page.whatTheLedgerCharged") : $t("workspace.runs-runId-page.listPriceTheRunIsNot")}${cost ? $t("workspace.runs-runId-page.tokenCost", { v0: String(cost.toFixed(4)) }) : ""}`}>
+                <Tooltip label={`${charged ? $t("workspace.runs-runId-page.whatTheLedgerCharged") : $t("workspace.runs-runId-page.listPriceTheRunIsNot")}${planPaid > 0 ? $t("workspace.runs-runId-page.planPaid", { v0: credits(planPaid) }) : ""}${cost ? $t("workspace.runs-runId-page.tokenCost", { v0: String(cost.toFixed(4)) }) : ""}`}>
                   <span className="tabular-nums">
                     {runCharge(run, charges) ? credits(runCharge(run, charges)) : "—"}
                   </span>

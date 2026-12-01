@@ -1405,6 +1405,7 @@
     "sampled": "sampled",
     "started": "Started",
     "startedByAnOutsideAgentOver": "Started by an outside agent over A2A, with this A2A key",
+    "planPaid": " · {v0} of it from your plan",
     "tokenCost": " · token cost ${v0}",
     "tokens": "Tokens",
     "utc": "{hint} · {replace} UTC",
