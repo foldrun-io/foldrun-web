@@ -1826,6 +1826,7 @@
   },
   "usage-format": {
     "browserPods": "پادهای مرورگر",
+    "codeSandboxes": "سندباکس‌های اجرای کد",
     "foldrunSModels": "مدل‌های foldrun",
     "gbMonth": "GB-ماه",
     "network": "شبکه",

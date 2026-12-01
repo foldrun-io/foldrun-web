@@ -43,7 +43,7 @@ test("every role reads it: out of the beta, with the beta flags as they stand", 
     assert.equal(r.status, 200);
     const b = await r.json();
     assert.equal(b.beta, false);
-    assert.deepEqual(b.flags.map((f: { name: string; on: boolean }) => [f.name, f.on]), [["example-beta", false]], "only flags marked beta");
+    assert.deepEqual(b.flags.map((f: { name: string; on: boolean }) => [f.name, f.on]), [["example-beta", false], ["code-run", false]], "only flags marked beta");
   }
 });
 
