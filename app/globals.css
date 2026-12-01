@@ -74,6 +74,10 @@ html[lang="fa"] * {
   --xy-minimap-mask-background-color: color-mix(in oklab, var(--color-gray-900) 6%, transparent);
   --xy-minimap-node-background-color: var(--color-gray-200);
   --xy-attribution-background-color: transparent;
+  /* The Shift-drag box. React Flow 13 greys it in dark mode by itself; it
+     stays the accent blue in both themes, as it was. */
+  --xy-selection-background-color: color-mix(in oklab, var(--color-link) 8%, transparent);
+  --xy-selection-border: 1px dotted color-mix(in oklab, var(--color-link) 80%, transparent);
 }
 
 /* Source text keeps its own direction on a right-to-left page: code, keys,
