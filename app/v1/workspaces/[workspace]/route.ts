@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireTenant, errorResponse, requirePermission, actorOf, ApiError, refuse } from "@/server/api";
+import { requireTenant, errorResponse, requirePermission, actorOf, ApiError, refuse, assertWorkspaceScope } from "@/server/api";
 import { audit } from "@/server/audit";
 import fs from "node:fs";
 import {
@@ -110,11 +110,15 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
   try {
     const { workspace } = await ctx.params;
-    const tenant = (await requirePermission(req, "workspace:manage")).tenant;
+    const { tenant, actor } = await requirePermission(req, "workspace:manage");
     // A JSON object, or 400 (30 Oct 2026): no body, `null`, or a `name`
     // that is not a string used to throw past every check into a 500.
     const raw = await jsonObject(req);
     const body = { ...raw, name: optionalString(raw, "name"), description: optionalString(raw, "description") };
+    // The new name is a workspace this caller must be given too (FOL-237): the
+    // rename moves the files, shares and secret grants onto it, and whoever's
+    // scope already names it would see them. Deploy and import make the same demand.
+    if (body.name && body.name !== workspace) assertWorkspaceScope(actor, body.name);
 
     if (!fs.existsSync(workspaceDir(tenant, workspace))) {
       return refuse("workspace not found", 404);
