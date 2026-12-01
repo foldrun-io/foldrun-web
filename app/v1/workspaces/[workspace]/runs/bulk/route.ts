@@ -35,6 +35,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, payerOf, reportError, requirePermission, refuse, refuseWith } from "@/server/api";
+import { mayStopRun, SHARED_STOP_REFUSED } from "@/server/shared-agent";
 import { rerunFrom, stopRun } from "@/platform/queue";
 import { deleteRun, listRunSummaries, readRun, runDisplayStatus } from "@/lib/store";
 import { eraseRun } from "@/server/run-erase";
@@ -115,6 +116,11 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     for (const run of matched) {
       try {
         if (body.action === "stop") {
+          // Another editor's shared-agent turn is not theirs to stop (FOL-550).
+          if (!(await mayStopRun(tenant, workspace, run.id, actor))) {
+            done.push({ runId: run.id, ok: false, error: SHARED_STOP_REFUSED });
+            continue;
+          }
           stopRun(tenant, workspace, run.id);
           done.push({ runId: run.id, ok: true });
         } else if (body.action === "delete") {

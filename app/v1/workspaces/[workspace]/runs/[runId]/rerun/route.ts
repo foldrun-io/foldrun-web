@@ -1,3 +1,4 @@
+import { readRun } from "@/lib/store";
 // Re-run a finished flow from one of its steps, as a new run. The body picks
 // the point: { agent: "emailer" } for the first step running that agent, or
 // { step: 2 } by the trace's own 1-based numbering. Steps before it are
@@ -5,6 +6,7 @@
 // step and everything after runs fresh — later steps consumed the earlier
 // ones' results, so re-running only the middle would ship stale work.
 
+import { sharedRunRefusal } from "@/server/shared-agent";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, payerOf, requirePermission, ApiError, refuse } from "@/server/api";
 import { rerunFrom } from "@/platform/queue";
@@ -19,6 +21,8 @@ async function postOnce(
   try {
     const { workspace, runId } = await ctx.params;
     const { tenant, actor } = await requirePermission(req, "run:start");
+    const sharedNo = await sharedRunRefusal(req, readRun(tenant, workspace, runId), { write: true });
+    if (sharedNo) return sharedNo;
     const body = (await jsonObject(req, { optional: true })) as { agent?: string; step?: number; instruction?: string };
     if (!body.agent && typeof body.step !== "number") {
       return refuse("expected { agent } or { step } — where to re-run from", 400);

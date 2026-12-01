@@ -1,0 +1,85 @@
+"use client";
+
+// The shared session's controls (FOL-550): an editor's box to take the next
+// turn (POST …/shared-agent), stop the running one (POST …/shared-agent/stop),
+// and download the shared code. Viewers only read the history above.
+
+import { $t } from "@/i18n";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Button, buttonVariants } from "@foldrun/ui/react/button";
+import { Textarea } from "@foldrun/ui/react/input";
+import { Toast } from "@foldrun/ui/react/toast";
+
+export function SharedAgentComposer({ workspace, tenant, editor, canStop, busy, download }: { workspace: string; tenant: string; editor: boolean; canStop: boolean; busy: boolean; download: string | null }) {
+  const router = useRouter();
+  const [prompt, setPrompt] = useState("");
+  const [sending, setSending] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const answered = async (r: Response) => {
+    const j = (await r.json().catch(() => ({}))) as { error?: string };
+    if (!r.ok) throw new Error(j.error ?? $t("components.shared-agent-composer.failed", { status: String(r.status) }));
+  };
+  const headers = (request: string) => ({ "content-type": "application/json", "x-foldrun-tenant": tenant, "idempotency-key": request });
+  const send = async () => {
+    if (!prompt.trim()) return;
+    setSending(true);
+    try {
+      const request = crypto.randomUUID();
+      await answered(await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/shared-agent`, { method: "POST", headers: headers(request), body: JSON.stringify({ prompt, request }) }));
+      setPrompt("");
+      router.refresh();
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSending(false);
+    }
+  };
+  const stop = async () => {
+    setSending(true);
+    try {
+      await answered(await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/shared-agent/stop`, { method: "POST", headers: headers(crypto.randomUUID()), body: "{}" }));
+      router.refresh();
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <div className="mt-4 space-y-2">
+      {editor && (
+        <>
+          <Textarea
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            rows={3}
+            maxLength={20000}
+            placeholder={$t("components.shared-agent-composer.placeholder")}
+            aria-label={$t("components.shared-agent-composer.placeholder")}
+            disabled={sending || busy}
+          />
+        </>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {editor && (
+          <Button size="sm" disabled={sending || busy || !prompt.trim()} onClick={send}>
+            {$t("components.shared-agent-composer.send")}
+          </Button>
+        )}
+        {canStop && (
+          <Button size="sm" variant="secondary" disabled={sending} onClick={stop}>
+            {$t("components.shared-agent-composer.stop")}
+          </Button>
+        )}
+        {download && (
+          <a href={download} className={buttonVariants({ variant: "ghost", size: "sm" })} download>
+            {$t("components.shared-agent-composer.download")}
+          </a>
+        )}
+      </div>
+      {!editor && <p className="text-xs text-fg-muted">{$t("components.shared-agent-composer.readOnly")}</p>}
+      {toast && <Toast onDone={() => setToast(null)}>{toast}</Toast>}
+    </div>
+  );
+}

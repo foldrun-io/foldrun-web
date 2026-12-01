@@ -87,6 +87,9 @@ const SEEN = (where: string) => `reached by a call the scanner cannot evaluate: 
 
 /** Operations the dashboard does not call through /v1, and why. */
 const NOT_IN_DASHBOARD: Record<string, string> = {
+  // FOL-550: the Runs page renders the shared session on the server, from the same function the route answers with.
+  "GET /v1/workspaces/[workspace]/shared-agent": "the Runs page renders the shared session on the server (components/shared-agent-panel.tsx, currentShared), the view this route answers",
+  "POST /v1/workspaces/[workspace]/shared-agent/revision": "publishing a person's own folder as the next revision is the CLI's (`foldrun sessions shared pull` / `publish`); the dashboard downloads the code",
   // Session messages (19 Nov 2026): sent and read where the conversation is
   // held — foldrun code, scripts; a run's page lists the ones its turn
   // included, from the run record (no call to these routes).

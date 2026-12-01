@@ -19,6 +19,34 @@ const SessionMessageShape = obj({
   direction: str("in ?with=: in, sent to this conversation by the other; out, sent by this one to the other"),
 });
 
+const SharedTurnShape = obj({
+  id: str(),
+  kind: { type: "string", enum: ["turn", "publish"] },
+  by: str("the author's name, else their email"),
+  mine: { ...bool, description: "true for the reader's own turn" },
+  prompt: { type: ["string", "null"] },
+  status: { type: "string", enum: ["running", "done", "failed", "stopped"] },
+  answer: { type: ["string", "null"] },
+  revision: { type: ["integer", "null"], description: "the revision this turn made, when it moved the code" },
+  note: { type: ["string", "null"], description: "why the code did not move, when it did not" },
+  at: str(),
+  endedAt: { type: ["string", "null"] },
+});
+
+const sharedAgentProps = {
+  ok: bool,
+  workspace: str(),
+  revision: { ...int, description: "the shared code's revision, 0 before any" },
+  snapshot: { type: ["string", "null"], description: "the shared code's snapshot id" },
+  busy: {
+    type: ["object", "null"],
+    description: "the turn running now",
+    properties: { turn: str(), runId: str(), by: str(), since: str(), mine: bool },
+  },
+  turns: arr(SharedTurnShape),
+};
+const SharedAgentShape = obj(sharedAgentProps);
+
 export const SHAPES: Record<string, Shape> = {
   "DELETE /v1/workspaces/{workspace}/runs/{runId}": {
     noBody: "the run is in the path; one still going is stopped first",
@@ -120,6 +148,43 @@ export const SHAPES: Record<string, Shape> = {
       ["text"],
     ),
     response: obj({ ok: bool, message: SessionMessageShape }),
+  },
+  // FOL-550: the project's shared coding agent.
+  "GET /v1/workspaces/{workspace}/shared-agent": {
+    query: [{ name: "limit", description: "the newest this many turns, 1–100, shown oldest first" }],
+    response: SharedAgentShape,
+  },
+  "POST /v1/workspaces/{workspace}/shared-agent": {
+    body: obj(
+      {
+        prompt: str("what the shared agent is to do this turn, at most 20 000 characters"),
+        request: str("a request id: a retry with the same one answers the same turn"),
+      },
+      ["prompt"],
+    ),
+    status: "202",
+    response: obj({ ok: bool, replayed: bool, turn: str("the turn's id"), runId: str("the run the turn is"), revision: { ...int, description: "the revision of the shared code it works on" } }),
+  },
+  "GET /v1/workspaces/{workspace}/shared-agent/revision": {
+    media: {
+      type: "application/gzip",
+      description: "The shared code as a snapshot archive (.tar.gz); x-foldrun-revision and x-foldrun-snapshot name it. 404 before there is any code, 410 when it is no longer kept.",
+    },
+  },
+  "POST /v1/workspaces/{workspace}/shared-agent/revision": {
+    body: obj(
+      {
+        snapshot: str("a snapshot id from POST …/snapshots: the folder to publish"),
+        base: { ...int, description: "the revision the folder was made from; refused (409, code stale) when the code moved since" },
+        note: str("a line for the history"),
+      },
+      ["snapshot", "base"],
+    ),
+    response: obj({ ok: bool, published: bool, revision: int }),
+  },
+  "POST /v1/workspaces/{workspace}/shared-agent/stop": {
+    noBody: "the running turn is the project's; its starter or an admin stops it",
+    response: SharedAgentShape,
   },
   "GET /v1/workspaces/{workspace}/sessions": {
     query: [{ name: "limit", description: "at most this many, 1–200 (default 50)" }],

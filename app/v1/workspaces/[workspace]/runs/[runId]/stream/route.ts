@@ -6,12 +6,13 @@
 // costs far less than the 2.5s full-page refresh it replaces — and arrives
 // ~10x sooner.
 
+import { sharedRunRefusal } from "@/server/shared-agent";
 import { runMoney } from "@/server/run-charges";
 import { cursorOf, parseCursor, deltaSince } from "@/server/run-delta";
 import { NextRequest } from "next/server";
 import { requireCaller, errorResponse, refuse } from "@/server/api";
 import { runTextFor } from "@/server/run-links";
-import { runFilePath, runStamp, readRunText } from "@/lib/store";
+import { readRun, runFilePath, runStamp, readRunText } from "@/lib/store";
 import { records } from "@/lib/records";
 import { runNotifyLive, watchRun } from "@/platform/run-notify";
 import { isRunTerminal, sseFrame } from "@/components/live-run-model";
@@ -73,6 +74,9 @@ export async function GET(
   // The record's stamp is its file's stat, or its row's last write when the
   // records are in the database.
   if (runStamp(tenant, workspace, runId) === null) return refuse("run not found", 404);
+  // A shared-agent turn is followed through …/shared-agent, not here, unless the reader is an admin (FOL-550).
+  const shared = await sharedRunRefusal(req, readRun(tenant, workspace, runId), { actor });
+  if (shared) return shared;
 
   const encoder = new TextEncoder();
   let timer: ReturnType<typeof setTimeout> | undefined;

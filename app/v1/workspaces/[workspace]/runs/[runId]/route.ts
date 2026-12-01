@@ -1,3 +1,4 @@
+import { sharedRunRefusal } from "@/server/shared-agent";
 import { NextRequest, NextResponse } from "next/server";
 import { runMoney } from "@/server/run-charges";
 import { requireCaller, errorResponse, requirePermission, refuse } from "@/server/api";
@@ -16,6 +17,8 @@ export async function GET(
     // Off the event loop where the records are in the database.
     const run = await readRunAsync(tenant, workspace, runId);
     if (!run) return refuse("run not found", 404);
+    const shared = await sharedRunRefusal(req, run, { actor });
+    if (shared) return shared;
     // ?wait=true[&timeout=N] on a run already started: the same verdict
     // shape the run routes give, so a caller can keep waiting in short
     // requests instead of one long one. Anything in front of the platform

@@ -3,7 +3,8 @@
 // their results and their costs — they ran.
 
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse, requirePermission } from "@/server/api";
+import { errorResponse, refuse, requirePermission } from "@/server/api";
+import { mayStopRun, SHARED_STOP_REFUSED } from "@/server/shared-agent";
 import { stopRun } from "@/platform/queue";
 import { idempotent } from "@/server/idempotency";
 
@@ -13,7 +14,9 @@ async function postOnce(
 ) {
   try {
     const { workspace, runId } = await ctx.params;
-    const tenant = (await requirePermission(req, "run:start")).tenant;
+    const { tenant, actor } = await requirePermission(req, "run:start");
+    // A shared-agent turn is stopped by its starter or an admin of the project (FOL-550), never another editor.
+    if (!(await mayStopRun(tenant, workspace, runId, actor))) return refuse(SHARED_STOP_REFUSED, 403);
     const run = stopRun(tenant, workspace, runId);
     return NextResponse.json({ ok: true, runId: run.id, status: run.status });
   } catch (err) {

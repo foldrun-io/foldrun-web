@@ -6,6 +6,7 @@
 // as `href` — the same link the page draws. At /files, not /outputs: a route
 // directory called outputs/ is gitignored (see the archive route).
 
+import { sharedRunRefusal } from "@/server/shared-agent";
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenant, errorResponse, refuse } from "@/server/api";
 import { readRun } from "@/lib/store";
@@ -23,6 +24,8 @@ export async function GET(
     const tenant = await requireTenant(req);
     const run = readRun(tenant, workspace, runId);
     if (!run) return refuse("run not found", 404);
+    const shared = await sharedRunRefusal(req, run);
+    if (shared) return shared;
     const base = `/v1/workspaces/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(runId)}/archive`;
     let listed: Awaited<ReturnType<typeof listRunOutputs>>;
     try {

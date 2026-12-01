@@ -1,3 +1,4 @@
+import { readRun } from "@/lib/store";
 // Turn a finished run into a regression case. The run's task and conclusion
 // are already on record; this writes them into evals/<target>-regressions.md
 // (or the `evalName` given), appending when the file exists. Optional
@@ -5,6 +6,7 @@
 // ["contains: $34", "judge: names the buyer"] — replace the default judge
 // line that holds the next run to the recorded conclusion.
 
+import { sharedRunRefusal } from "@/server/shared-agent";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, actorOf, requirePermission, ApiError, refuse } from "@/server/api";
 import { promoteRunToEval } from "@/lib/evals";
@@ -18,6 +20,8 @@ async function postOnce(
   try {
     const { workspace, runId } = await ctx.params;
     const tenant = (await requirePermission(req, "run:start")).tenant;
+    const sharedNo = await sharedRunRefusal(req, readRun(tenant, workspace, runId), { write: true });
+    if (sharedNo) return sharedNo;
     const body = (await jsonObject(req, { optional: true })) as {
       evalName?: unknown;
       caseName?: unknown;

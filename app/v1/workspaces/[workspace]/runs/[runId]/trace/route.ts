@@ -2,6 +2,7 @@
 // and the path to the first thing that went wrong — core trace-tree.ts, the
 // same tree the run page draws and `foldrun report --tree` prints.
 
+import { sharedRunRefusal } from "@/server/shared-agent";
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenant, errorResponse, refuse } from "@/server/api";
 import { readRun } from "@/lib/store";
@@ -13,6 +14,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     const tenant = await requireTenant(req);
     const run = readRun(tenant, workspace, runId);
     if (!run) return refuse("run not found", 404);
+    const shared = await sharedRunRefusal(req, run);
+    if (shared) return shared;
     const tree = buildTraceTree(run);
     return NextResponse.json({ tree, failure: failurePath(tree) });
   } catch (err) {
