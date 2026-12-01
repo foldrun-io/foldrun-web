@@ -50,8 +50,15 @@ const budgets = {
 if (PROFILE === "load" || PROFILE === "smoke") {
   // The busy hour is what users feel: these are the budgets.
   budgets["http_req_duration{kind:read}"] = ["p(95)<800", "p(99)<2000"];
-  budgets["http_req_duration{kind:health}"] = ["p(95)<200"];
   budgets["rate_limited"] = ["rate<0.05"];
+}
+if (PROFILE === "load") {
+  // Not on smoke: its 30 s hold about 90 health calls, so p95 is the fifth
+  // slowest, and the three run containers it starts beside them (docker on
+  // a shared runner) were enough to put one past 200 ms (1 Dec 2026: p95
+  // 343 ms with p50 3 ms, twice on main). Smoke proves the script and the
+  // stack work at all; the five minutes of `load` carry the latency.
+  budgets["http_req_duration{kind:health}"] = ["p(95)<200"];
 }
 
 export const options = {
