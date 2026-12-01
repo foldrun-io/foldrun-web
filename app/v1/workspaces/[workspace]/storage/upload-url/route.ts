@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ApiError, errorResponse, requirePermission } from "@/server/api";
 import { uploadUrl } from "@/lib/storage";
-import { idempotent } from "@/server/idempotency";
+import { idempotent, NO_REPLAY_HEADER } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
 
 // Phase one of an upload: ask where to put the bytes.
@@ -34,7 +34,9 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     if (typeof body.path !== "string" || !body.path || typeof body.sha !== "string" || !body.sha || (body.size !== undefined && typeof body.size !== "number")) {
       throw new ApiError("expected { path, sha, size? } — size is the file's length in bytes", 400);
     }
-    return NextResponse.json({ url: await uploadUrl(tenant, workspace, body.path, body.sha, body.size as number | undefined) });
+    // A presigned PUT: a live credential for a few minutes, so a replay is not kept (a retry with the same
+    // Idempotency-Key signs a fresh one, which is safe).
+    return NextResponse.json({ url: await uploadUrl(tenant, workspace, body.path, body.sha, body.size as number | undefined) }, { headers: { [NO_REPLAY_HEADER]: "1" } });
   } catch (err) {
     return errorResponse(err);
   }
