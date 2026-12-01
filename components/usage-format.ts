@@ -29,6 +29,7 @@ export const METER_NAMES: Record<string, string> = localized(() => ({
   search: $t("components.usage-format.searchPods"),
   browser: $t("components.usage-format.browserPods"),
   warm: $t("components.usage-format.warmBuilds"),
+  code: $t("components.usage-format.codeSandboxes"),
 }));
 
 export const SUPPLY_NAMES: Record<string, string> = localized(() => ({
