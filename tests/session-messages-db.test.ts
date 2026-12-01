@@ -193,7 +193,29 @@ test("the thread between two conversations, both ways, and what one sent (FOL-30
 
 test("the dashboard's panel puts a conversation's messages both ways, oldest first (FOL-307)", async () => {
   const { threadOf } = await import("../components/session-thread.ts");
-  const row = (id: string, at: string) => ({ id, workspace: "desk", context: "x", from: "a", sender: "user:u", text: id, at });
+  const row = (id: string, at: string) => ({ id, workspace: "desk", context: "x", from: "a", sender: "user:u", text: id, at, outside: true });
   const t = threadOf([row("in2", "2026-11-25T02:00:00Z"), row("in1", "2026-11-25T00:00:00Z")], [row("out1", "2026-11-25T01:00:00Z")]);
   assert.deepEqual(t.map((m) => [m.id, m.direction]), [["in1", "in"], ["out1", "out"], ["in2", "in"]]);
+});
+
+test("a session with an owner is spoken as by its owner only; a service key registers nothing; sends are stamped local", opts, async () => {
+  const { migrate } = await import("@/platform/db.ts");
+  await migrate();
+  const { NextRequest } = await import("next/server");
+  const { createApiKey } = await import("../server/auth.ts");
+  const messages = await import("../app/v1/workspaces/[workspace]/sessions/[context]/messages/route.ts");
+  const owner = await import("../app/v1/workspaces/[workspace]/sessions/[context]/owner/route.ts");
+  const { registerSession } = await import("@/platform/code-sessions");
+  const editor = (await createApiKey(TENANT, "ed2", "ana@acme.test", undefined, "editor")).key;
+  const req = (method: string, p: string, body?: unknown) =>
+    new NextRequest(`https://app.example.test${p}`, { method, headers: { authorization: `Bearer ${editor}`, "content-type": "application/json" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+  const ctx = (context: string) => ({ params: Promise.resolve({ workspace: "desk", context }) });
+  await registerSession({ tenant: TENANT, workspace: "desk", context: "code-owned", owner: "someone-else" });
+  const refused = await messages.POST(req("POST", "/v1/workspaces/desk/sessions/code-t/messages", { text: "x", from: "code-owned" }), ctx("code-t"));
+  assert.equal(refused.status, 403, "another person's session cannot be spoken as");
+  const legacy = await messages.POST(req("POST", "/v1/workspaces/desk/sessions/code-t/messages", { text: "x", from: "code-legacy" }), ctx("code-t"));
+  assert.equal(legacy.status, 201, "an unregistered id keeps working");
+  assert.equal((await legacy.json()).message.fromPlace, "local");
+  assert.equal((await owner.POST(req("POST", "/v1/workspaces/desk/sessions/code-new/owner"), ctx("code-new"))).status, 403, "a service key is no person");
+  assert.equal((await (await owner.GET(req("GET", "/v1/workspaces/desk/sessions/code-owned/owner"), ctx("code-owned"))).json()).registered, true);
 });

@@ -8,7 +8,8 @@
 // lets a caller join the conversation by its id. Reading needs a member.
 
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse, requirePermission, requireTenant, refuse } from "@/server/api";
+import { cliLoginPerson, errorResponse, requirePermission, requireTenant, refuse } from "@/server/api";
+import { sessionOwner } from "@/platform/code-sessions";
 import { requireWorkspace } from "@/lib/storage";
 import { workspaceDir } from "@/lib/store";
 import fs from "node:fs";
@@ -76,6 +77,15 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
       if (fromProblem) return refuse(`from: ${fromProblem}`, 400);
       fromContext = body.from as string;
     }
+    // Speaking as a session that has an owner is the owner's alone (messaging plan, design 1). An id nobody registered
+    // is a legacy id: it keeps today's behaviour, for now.
+    if (fromContext) {
+      const owner = await sessionOwner(tenant, workspace, fromContext);
+      if (owner) {
+        const person = actor.kind === "user" ? actor.id : (await cliLoginPerson(tenant, actor))?.id;
+        if (person !== owner) return refuse(`from: session ${fromContext} belongs to someone else`, 403);
+      }
+    }
     const message = await sendSessionMessage({
       tenant,
       workspace,
@@ -83,6 +93,8 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
       sender: `${actor.kind}:${actor.id}`,
       senderName: actor.name,
       fromContext,
+      // Sent with a person's or key's credential: it proves who called, not which computer.
+      fromPlace: "local",
       text: (body.text as string).trim(),
       stillThere: () => fs.existsSync(workspaceDir(tenant, workspace)),
     });

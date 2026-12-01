@@ -144,6 +144,13 @@ export const SHAPES: Record<string, Shape> = {
     body: obj({ name: { type: ["string", "null"], description: "a few words, at most 80 characters; null takes the name away" } }, ["name"]),
     response: obj({ context: str(), name: { type: ["string", "null"] } }),
   },
+  "GET /v1/workspaces/{workspace}/sessions/{context}/owner": {
+    response: obj({ context: str(), registered: { ...bool, description: "whether the session has an owner" } }),
+  },
+  "POST /v1/workspaces/{workspace}/sessions/{context}/owner": {
+    noBody: "the session is named in the path and its owner is the person signed in; nothing to choose",
+    response: obj({ ok: bool, context: str(), created: { ...bool, description: "true when this call registered it; false when its owner only renewed it" } }),
+  },
   "POST /v1/workspaces/{workspace}/sessions/{context}/messages/take": {
     body: obj({
       ids: arr(str(), "the messages a turn on a person's own computer is to carry, 1–100 ids: held for it"),
