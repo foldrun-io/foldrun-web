@@ -5,15 +5,17 @@
 //
 // Limits apply only to runs and gateway calls that name a customer. Changing
 // them is an admin's over every workspace: they hold the whole account.
+// Reading them needs every workspace too (FOL-650): the block list names the
+// account's customers in every project, and why each was blocked.
 
 import { NextRequest, NextResponse } from "next/server";
-import { requireCaller, requirePermission, errorResponse, ApiError } from "@/server/api";
+import { requireAccountWide, requirePermission, errorResponse, ApiError } from "@/server/api";
 import { customerLimits, setCustomerLimits, listBlocked, limitsProblem, CUSTOMER_DEFAULTS } from "@/platform/customers";
 import { audit } from "@/server/audit";
 
 export async function GET(req: NextRequest) {
   try {
-    const { tenant } = await requireCaller(req);
+    const { tenant } = await requireAccountWide(req, "workspace:read");
     return NextResponse.json({ limits: await customerLimits(tenant), defaults: CUSTOMER_DEFAULTS, blocked: await listBlocked(tenant) });
   } catch (err) {
     return errorResponse(err);

@@ -1,8 +1,7 @@
 // End customers (FOL-168): GET/PATCH /v1/customers and PUT/DELETE
-// /v1/customers/<id>/block — readable by anyone in the account, changed by
-// an admin over every workspace, refused for a scoped key, audited. The
-// spend per customer (GET /v1/customers/usage) is the whole account's: read
-// only by a caller with every workspace (FOL-649).
+// /v1/customers/<id>/block — read by a caller with every workspace (FOL-650),
+// changed by an admin over every workspace, refused for a scoped key,
+// audited. The spend per customer (GET /v1/customers/usage) likewise (FOL-649).
 //
 //   node --import ./tests/register.mjs --test tests/customers-route.test.ts
 
@@ -34,7 +33,7 @@ const req = (method: string, key: string, body?: unknown, url = "https://app.exa
   new NextRequest(url, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
 const p = (customer: string) => ({ params: Promise.resolve({ customer }) });
 
-test("limits and blocks: read by anyone in the account; changed by an admin over every workspace; bad input refused", async () => {
+test("limits and blocks: read by anyone with every workspace; changed by an admin over every workspace; bad input refused", async () => {
   const got = await (await list.GET(req("GET", viewer))).json();
   assert.deepEqual(got.limits, got.defaults);
   assert.deepEqual(got.blocked, []);
@@ -85,16 +84,33 @@ test("FOL-649: spend per customer is the whole account's — a key scoped to som
   assert.equal((await usage.GET(req("GET", admin, undefined, url))).status, 200);
 });
 
-test("FOL-649: the dashboard's Customers card is given the spend list only for a member with every workspace", () => {
-  // The Settings page reads the list straight from the platform, not through
-  // the route, so the route's refusal does not cover it: the page asks only
-  // when the viewer's scope is the whole account, and the card says why not.
+test("FOL-649, FOL-650: the dashboard's Customers card, and every account-wide read on it, only for a member with every workspace", () => {
+  // The Settings page reads limits, the block list and spend straight from
+  // the platform, not through the routes, so the routes' refusals do not cover
+  // it: the card is rendered only when the viewer's scope is the whole account.
   const page = fs.readFileSync(new URL("../app/dashboard/settings/page.tsx", import.meta.url), "utf8");
-  const calls = page.match(/[^\n]*spendByCustomer\([^\n]*/g) ?? [];
-  assert.equal(calls.length, 1, "one read of the list on the page");
-  assert.match(calls[0], /scope === null \? await spendByCustomer\(/, "asked only for the whole account's viewer");
-  const card = fs.readFileSync(new URL("../app/dashboard/settings/customers.tsx", import.meta.url), "utf8");
-  assert.match(card, /spend === null \?[\s\S]{0,200}settings\.customers\.spendNeedsEveryWorkspace/, "a scoped member is told why the list is not shown");
+  const at = page.indexOf("<CustomersCard");
+  assert.ok(at > 0, "the page renders the card");
+  assert.match(page.slice(at - 120, at), /\{scope === null \? \($/m, "the card sits under scope === null");
+  for (const read of ["customerLimits(", "listBlocked(", "spendByCustomer("]) {
+    const uses = page.split(read).length - 1;
+    assert.equal(uses, 1, `${read} read once on the page`);
+    const pos = page.indexOf(read);
+    assert.ok(pos > at && pos < page.indexOf("/>", at), `${read} is read only inside the gated card`);
+  }
+  assert.match(page, /settings\.customers\.customersNeedEveryWorkspace/, "a scoped member is told why");
+});
+
+test("FOL-650: the limits and block list are the whole account's: a key scoped to some workspaces is refused GET /v1/customers", async () => {
+  const scopedViewer = (await createApiKey("acme", "scoped viewer 650", undefined, undefined, "viewer", ["desk"])).key;
+  for (const [who, key] of [["a scoped admin", scoped], ["a scoped viewer", scopedViewer]] as const) {
+    const r = await list.GET(req("GET", key));
+    assert.equal(r.status, 403, who);
+    const body = await r.json();
+    assert.equal(body.blocked, undefined, `${who} sees no block list`);
+    assert.equal(body.limits, undefined, `${who} sees no limits`);
+  }
+  assert.equal((await list.GET(req("GET", viewer))).status, 200, "a viewer with every workspace still reads them");
 });
 
 test("a key that requires a customer (FOL-168): set at creation or by PATCH; its runs without a customer are refused 400 customer_required; not for an A2A key", async () => {
