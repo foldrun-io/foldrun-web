@@ -54,3 +54,11 @@ test("a run stream for an impossible workspace or run name is a 404", async () =
     prev === undefined ? delete process.env.FOLDRUN_DEV_NO_AUTH : (process.env.FOLDRUN_DEV_NO_AUTH = prev);
   }
 });
+
+test("a webhook URL gets the hook policy (nothing loads, sandboxed), not the page policy", async () => {
+  const r = await at(undefined, "/v1/hooks/acme/sales/inbound?token=t", { method: "POST" });
+  assert.equal(r.headers.get("content-security-policy"), "default-src 'none'; sandbox");
+  assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+  const page = await at(undefined, "/v1/workspaces");
+  assert.match(page.headers.get("content-security-policy") ?? "", /script-src/);
+});

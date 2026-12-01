@@ -82,9 +82,16 @@ function harden(res: NextResponse, req: NextRequest, nonce: string): NextRespons
   // This host only: includeSubDomains would bind every name under it to
   // HTTPS for a year, which a dashboard header has no business deciding.
   if (overHttps(req)) h.set("Strict-Transport-Security", "max-age=31536000");
-  h.set(process.env.FOLDRUN_CSP === "report-only" ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy", csp(nonce));
+  // A webhook URL answers machines and never renders a page: its reply is
+  // the delivery hook's data (core door.ts), so it gets the hook policy —
+  // nothing loads, the document is sandboxed — not the page one.
+  const policy = /^\/v1\/hooks\//.test(req.nextUrl.pathname) ? HOOK_CSP : csp(nonce);
+  h.set(process.env.FOLDRUN_CSP === "report-only" ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy", policy);
   return res;
 }
+
+/** core door.ts DOOR_FIXED_HEADERS' policy, for every /v1/hooks/ reply. */
+export const HOOK_CSP = "default-src 'none'; sandbox";
 
 /** The page policy. Scripts only with this request's nonce, and what those
  *  load ('strict-dynamic'); `next dev` also needs eval, production never. */
