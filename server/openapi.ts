@@ -718,6 +718,8 @@ const IDEMPOTENT_ROUTES = new Set(ROUTES.flatMap((r) => (r.idempotent ?? []).map
 /** Statuses a route answers by design that the general rules above do not
  *  cover — found by the API fuzz (quality/fuzz.sh, 27 Oct 2026). */
 const EXTRA_STATUSES: Record<string, string[]> = {
+  // FOL-550: stopping when no turn of the shared agent is running.
+  "POST /v1/workspaces/{workspace}/shared-agent/stop": ["409"],
   // Past 64 KiB of upload (FOL-402, the road test).
   "POST /v1/network/bytes": ["413"],
   // An unknown or spent sign-in code.

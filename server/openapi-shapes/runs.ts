@@ -162,6 +162,7 @@ export const SHAPES: Record<string, Shape> = {
       },
       ["prompt"],
     ),
+    status: "202",
     response: obj({ ok: bool, replayed: bool, turn: str("the turn's id"), runId: str("the run the turn is"), revision: { ...int, description: "the revision of the shared code it works on" } }),
   },
   "GET /v1/workspaces/{workspace}/shared-agent/revision": {
