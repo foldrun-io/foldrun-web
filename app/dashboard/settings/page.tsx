@@ -554,16 +554,23 @@ claude mcp add --transport http foldrun ${origin}/v1/mcp \\
       </SettingsSection>
 
       <SettingsSection id="customers">
-        <CustomersCard
-          tenant={tenant}
-          limits={await customerLimits(tenant)}
-          defaults={CUSTOMER_DEFAULTS}
-          blocked={await listBlocked(tenant)}
-          // The whole account's customers and spend: not for a member limited to
-          // some projects (FOL-649), as GET /v1/customers/usage refuses them.
-          spend={scope === null ? await spendByCustomer(tenant, 7, chargeMargin()) : null}
-          canManage={scope === null && (role === null || can(role, "workspace:manage"))}
-        />
+        {/* The whole account's customers, their limits, blocks and spend: not for a
+            member limited to some projects (FOL-649, FOL-653), as GET /v1/customers
+            and /v1/customers/usage refuse them. */}
+        {scope === null ? (
+          <CustomersCard
+            tenant={tenant}
+            limits={await customerLimits(tenant)}
+            defaults={CUSTOMER_DEFAULTS}
+            blocked={await listBlocked(tenant)}
+            spend={await spendByCustomer(tenant, 7, chargeMargin())}
+            canManage={role === null || can(role, "workspace:manage")}
+          />
+        ) : (
+          <SettingsCard title={$t("settings.customers.customers")}>
+            <p className="text-[13px] text-fg-muted">{$t("settings.customers.needsEveryWorkspace")}</p>
+          </SettingsCard>
+        )}
       </SettingsSection>
     </>
   );

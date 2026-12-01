@@ -31,8 +31,12 @@ export default async function DiagnosticsPage({ searchParams }: { searchParams: 
   await requestLocale();
   const { tenant = "default" } = await searchParams;
   if (!fs.existsSync(accountDir(tenant))) return <Page><EmptyState icon={<Activity />} title={$t("observe.page.diagnosticsNoAccount")} /></Page>;
-  const [summary, calls, trace, role, scope] = await Promise.all([gatewaySummary(tenant, 7), recentGatewayCalls(tenant, { days: 1, limit: 100 }), traceView(tenant, 100), viewerRole(), viewerScope()]);
-  const mayManage = (role === null || can(role, "workspace:manage")) && scope === null;
+  // Every project's model calls: not for a member limited to some projects
+  // (FOL-653), as GET /v1/account/diagnostics refuses them. Asked before any read.
+  const scope = await viewerScope();
+  if (scope !== null) return <Page><PageHeader title={$t("observe.page.diagnosticsTitle")} description={$t("observe.page.diagnosticsAbout")} /><EmptyState icon={<Activity />} title={$t("observe.page.diagnosticsNeedsEveryWorkspace")} /></Page>;
+  const [summary, calls, trace, role] = await Promise.all([gatewaySummary(tenant, 7), recentGatewayCalls(tenant, { days: 1, limit: 100 }), traceView(tenant, 100), viewerRole()]);
+  const mayManage = role === null || can(role, "workspace:manage");
   const groups = (title: string, label: string, rows: typeof summary.byClient) => (
     <DataTable
       title={title}

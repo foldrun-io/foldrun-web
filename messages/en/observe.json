@@ -27,6 +27,7 @@
     "diagnosticsLast7Days": "Last 7 days",
     "diagnosticsLimited": "Rate limited",
     "diagnosticsModel": "Model",
+    "diagnosticsNeedsEveryWorkspace": "Shown to members with every {@workspace.one}: these model calls cover the whole account.",
     "diagnosticsNewest": "Newest calls",
     "diagnosticsNoAccount": "Unknown account",
     "diagnosticsNone": "No model calls in the last 7 days",

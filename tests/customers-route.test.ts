@@ -1,8 +1,9 @@
 // End customers (FOL-168): GET/PATCH /v1/customers and PUT/DELETE
-// /v1/customers/<id>/block — readable by anyone in the account, changed by
-// an admin over every workspace, refused for a scoped key, audited. The
-// spend per customer (GET /v1/customers/usage) is the whole account's: read
-// only by a caller with every workspace (FOL-649).
+// /v1/customers/<id>/block — changed by an admin over every workspace, refused
+// for a scoped key, audited. The limits and block list (GET /v1/customers,
+// FOL-653) and the spend per customer (GET /v1/customers/usage, FOL-649) are
+// the whole account's: read only by a caller with every workspace, whatever
+// its role. So is the account's model-call diagnostics (FOL-653).
 //
 //   node --import ./tests/register.mjs --test tests/customers-route.test.ts
 
@@ -34,7 +35,7 @@ const req = (method: string, key: string, body?: unknown, url = "https://app.exa
   new NextRequest(url, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
 const p = (customer: string) => ({ params: Promise.resolve({ customer }) });
 
-test("limits and blocks: read by anyone in the account; changed by an admin over every workspace; bad input refused", async () => {
+test("limits and blocks: read by any role with every workspace; changed by an admin over every workspace; bad input refused", async () => {
   const got = await (await list.GET(req("GET", viewer))).json();
   assert.deepEqual(got.limits, got.defaults);
   assert.deepEqual(got.blocked, []);
@@ -85,16 +86,48 @@ test("FOL-649: spend per customer is the whole account's — a key scoped to som
   assert.equal((await usage.GET(req("GET", admin, undefined, url))).status, 200);
 });
 
-test("FOL-649: the dashboard's Customers card is given the spend list only for a member with every workspace", () => {
-  // The Settings page reads the list straight from the platform, not through
-  // the route, so the route's refusal does not cover it: the page asks only
-  // when the viewer's scope is the whole account, and the card says why not.
+test("FOL-653: limits and the block list are the whole account's — a key scoped to some workspaces is refused, whatever its role", async () => {
+  const scopedViewer = (await createApiKey("acme", "scoped viewer 653", undefined, undefined, "viewer", ["desk"])).key;
+  for (const [who, key] of [["a scoped admin", scoped], ["a scoped viewer", scopedViewer]] as const) {
+    const r = await list.GET(req("GET", key));
+    assert.equal(r.status, 403, who);
+    const body = await r.json();
+    assert.equal(body.blocked, undefined, `${who} is told nothing of the account's customers`);
+    assert.equal(body.limits, undefined, who);
+  }
+  assert.equal((await list.GET(req("GET", viewer))).status, 200, "a viewer with every workspace still reads it");
+});
+
+test("FOL-653: the account's model-call diagnostics need every workspace, whatever the role", async () => {
+  const summary = await import("../app/v1/account/diagnostics/route.ts");
+  const calls = await import("../app/v1/account/diagnostics/calls/route.ts");
+  const scopedViewer = (await createApiKey("acme", "scoped viewer diag", undefined, undefined, "viewer", ["desk"])).key;
+  const u = (p: string) => `https://app.example.test/v1/account/diagnostics${p}`;
+  for (const [who, key] of [["a scoped admin", scoped], ["a scoped viewer", scopedViewer]] as const) {
+    assert.equal((await summary.GET(req("GET", key, undefined, u("?days=7")))).status, 403, `${who}: the summary`);
+    assert.equal((await calls.GET(req("GET", key, undefined, u("/calls?days=1")))).status, 403, `${who}: the calls`);
+  }
+  assert.equal((await summary.GET(req("GET", viewer, undefined, u("?days=7")))).status, 200, "a viewer with every workspace still reads the summary");
+  assert.equal((await calls.GET(req("GET", viewer, undefined, u("/calls?days=1")))).status, 200, "and the calls");
+});
+
+test("FOL-649, FOL-653: the dashboard reads customers and diagnostics only for a member with every workspace", () => {
+  // The Settings and Diagnostics pages read straight from the platform, not
+  // through the routes, so the routes' refusals do not cover them.
   const page = fs.readFileSync(new URL("../app/dashboard/settings/page.tsx", import.meta.url), "utf8");
-  const calls = page.match(/[^\n]*spendByCustomer\([^\n]*/g) ?? [];
-  assert.equal(calls.length, 1, "one read of the list on the page");
-  assert.match(calls[0], /scope === null \? await spendByCustomer\(/, "asked only for the whole account's viewer");
-  const card = fs.readFileSync(new URL("../app/dashboard/settings/customers.tsx", import.meta.url), "utf8");
-  assert.match(card, /spend === null \?[\s\S]{0,200}settings\.customers\.spendNeedsEveryWorkspace/, "a scoped member is told why the list is not shown");
+  for (const read of ["spendByCustomer", "customerLimits", "listBlocked"]) {
+    const at = page.indexOf(`await ${read}(tenant`);
+    assert.ok(at > 0, `${read} is read on the page`);
+    assert.equal(page.indexOf(`await ${read}(tenant`, at + 1), -1, `one read of ${read}`);
+    const before = page.slice(Math.max(0, at - 400), at);
+    assert.match(before, /\{scope === null \? \(\s*<CustomersCard/, `${read} is asked only for the whole account's viewer`);
+  }
+  assert.match(page, /settings\.customers\.needsEveryWorkspace/, "a scoped member is told why the card is not shown");
+  const diag = fs.readFileSync(new URL("../app/dashboard/diagnostics/page.tsx", import.meta.url), "utf8");
+  const gate = diag.indexOf("if (scope !== null) return");
+  assert.ok(gate > 0, "the Diagnostics page stops for a scoped member");
+  for (const read of ["gatewaySummary(tenant", "recentGatewayCalls(tenant", "traceView(tenant"]) assert.ok(diag.indexOf(read) > gate, `${read} is read only after the scope check`);
+  assert.match(diag.slice(gate, gate + 400), /observe\.page\.diagnosticsNeedsEveryWorkspace/);
 });
 
 test("a key that requires a customer (FOL-168): set at creation or by PATCH; its runs without a customer are refused 400 customer_required; not for an A2A key", async () => {
