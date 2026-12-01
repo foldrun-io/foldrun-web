@@ -87,13 +87,17 @@ export async function GET(
   } catch (err) {
     return errorResponse(err);
   }
+  // Hidden is a latch (Codex round 32 #4): a check only ever hides, so an older check that finishes after a newer
+  // one hid the text cannot show it again; an error hides it for good on this stream too.
   const recheck = async () => {
     if (!turn || view.hideMessages) return;
+    let hide: boolean;
     try {
-      view = { hideMessages: await sessionTextHidden(tenant, workspace, turn, actor) };
+      hide = await sessionTextHidden(tenant, workspace, turn, actor);
     } catch {
-      view = { hideMessages: true }; // not known now: shown to no one this frame
+      hide = true;
     }
+    if (hide) view = { hideMessages: true };
   };
 
   const encoder = new TextEncoder();
@@ -230,12 +234,28 @@ export async function GET(
       };
       // One tick at a time, each scheduling the next at the current wait.
       let lastTick = 0;
+      // One pass at a time (Codex round 32 #4): a notification that lands while a pass awaits its check is folded into
+      // one more pass after it, never a second loop with its own timers.
+      let inPass = false;
+      let again = false;
       const loop = async () => {
-        lastTick = Date.now();
-        await recheck();
-        if (stopped) return;
-        tick();
-        if (!stopped && !ending) timer = setTimeout(() => void loop(), wait);
+        if (inPass) {
+          again = true;
+          return;
+        }
+        inPass = true;
+        try {
+          lastTick = Date.now();
+          await recheck();
+          if (stopped) return;
+          tick();
+        } finally {
+          inPass = false;
+        }
+        if (stopped || ending) return;
+        clearTimeout(timer);
+        timer = setTimeout(() => void loop(), again ? Math.max(0, POLL_MS - (Date.now() - lastTick)) : wait);
+        again = false;
       };
 
       tick(); // send current state immediately, no first-paint delay

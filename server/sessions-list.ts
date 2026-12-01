@@ -6,7 +6,7 @@
 // panel draws it.
 
 import { listSessions, sessionNames, contextKey, SESSIONS_LIMIT, type SessionSummary } from "@/lib/conversation";
-import { heartbeatLive, listRegisteredSessions, ownersKept, ownersOf, sessionClosed, type Place, type SessionOwnerRow } from "@/platform/session-owners";
+import { heartbeatLive, listRegisteredSessions, ownersKept, ownersOf, sameRegistration, sessionClosed, type Place, type SessionOwnerRow } from "@/platform/session-owners";
 
 export interface ProjectSession extends Omit<SessionSummary, "lastStatus" | "lastRun"> {
   /** Absent for a registered session with no run yet (a type change would break callers). */
@@ -46,8 +46,12 @@ export async function projectSessions(tenant: string, workspace: string, limit: 
   const unlisted = registered.filter((r) => !seen.has(r.context)).map((r) => r.context);
   const older = new Map(listSessions(tenant, workspace, SESSIONS_LIMIT, unlisted).map((s) => [s.context, s]));
   // A turn's summary can quote what another session told it: its owner's to read (design 1).
-  const shownTo = <T extends { mine: boolean; lastSummary: string | null }>(row: SessionOwnerRow | undefined, shown: T): T =>
-    row && !shown.mine ? { ...shown, lastSummary: null } : shown;
+  // Its last turn started under a registration that is no longer the row: no one's (Codex round 32 #2). The tag itself
+  // is not part of the answer.
+  const shownTo = <T extends { mine: boolean; lastSummary: string | null; lastReg?: string }>(row: SessionOwnerRow | undefined, shown: T): T => {
+    const { lastReg, ...rest } = shown;
+    return (row && !shown.mine) || !sameRegistration({ reg: lastReg }, row) ? ({ ...rest, lastSummary: null } as T) : (rest as T);
+  };
   const merged: ProjectSession[] = [
     // A session a project's delete closed (its removal failed, Codex round 31 #7) is no one's and not listed.
     ...runBacked

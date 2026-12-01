@@ -72,7 +72,12 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     const { workspace } = await ctx.params;
     const { tenant, actor } = await requirePermission(req, "workspace:manage");
     // Asked again of a project already gone: what its delete left of its sessions is finished (FOL-461, Codex round 31 #6).
-    if (!fs.existsSync(workspaceDir(tenant, workspace))) await finishClosedProjects({ tenant, workspace }).catch(() => {});
+    // Then 404 whatever is there now (Codex round 32 #1): a project made again under the name during that cleanup is
+    // not what this DELETE was asked about.
+    if (!fs.existsSync(workspaceDir(tenant, workspace))) {
+      await finishClosedProjects({ tenant, workspace }).catch(() => {});
+      return refuse("workspace not found", 404);
+    }
     requireWorkspace(tenant, workspace);
     // Off every account secret's list of workspaces FIRST (30 Oct 2026): a
     // name left there would hand those secrets to the next workspace given

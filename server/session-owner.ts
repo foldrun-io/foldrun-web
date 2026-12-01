@@ -14,7 +14,7 @@ import { verifySession, SESSION_COOKIE } from "@/server/users";
 import type { Actor } from "@/server/auth";
 import { can, type Action } from "@/platform/permissions";
 import { scopeAllows } from "@/platform/scope";
-import { ownerOf, ownersOf, markSessionUsed, sessionClosed, type SessionOwnerRow } from "@/platform/session-owners";
+import { ownerOf, ownersOf, markSessionUsed, sameRegistration, sessionClosed, type SessionOwnerRow } from "@/platform/session-owners";
 import { workspaceDir, type RunRecord } from "@/lib/store";
 import fs from "node:fs";
 
@@ -117,6 +117,8 @@ export async function sessionTextHidden(tenant: string, workspace: string, run: 
   const ctx = run?.context;
   if (!ctx || ctx.a2a) return false;
   const row = await ownerOf(tenant, workspace, ctx.id);
+  // Started under a registration that is no longer the row (gone, closed, made again): no one's (Codex round 32 #2).
+  if (!sameRegistration(ctx, row)) return true;
   return !!row && !(await owns(tenant, workspace, actor, row));
 }
 
@@ -129,11 +131,10 @@ export async function othersSessionTurns(tenant: string, workspace: string, runs
   const out = new Set<string>();
   if (!turns.length) return out;
   const rows = await ownersOf(tenant, workspace, turns.map((r) => r.context!.id));
-  if (!rows.size) return out;
-  const me = (await principalOf(tenant, actor, workspace)).owner;
+  const me = rows.size ? (await principalOf(tenant, actor, workspace)).owner : null;
   for (const r of turns) {
     const row = rows.get(r.context!.id);
-    if (row && row.owner !== me) out.add(r.id);
+    if (!sameRegistration(r.context, row) || (row && row.owner !== me)) out.add(r.id);
   }
   return out;
 }
@@ -155,6 +156,7 @@ export async function othersSessionTurnsAcross(tenant: string, runs: readonly { 
 export async function pageHidesSessionText(tenant: string, workspace: string, run: { context?: RunRecord["context"] }): Promise<boolean> {
   if (!run.context || run.context.a2a) return false;
   const row = await ownerOf(tenant, workspace, run.context.id);
+  if (!sameRegistration(run.context, row)) return true;
   if (!row) return false;
   return !(await pageViewerOwns(row));
 }
@@ -172,7 +174,8 @@ export async function pageRunsWithoutOthersSummaries<T extends { id: string; wor
   return runs.map((r) => {
     const row = r.context && !r.context.a2a ? owners.get(r.workspace)?.get(r.context.id) : undefined;
     // No sign-in (a dev install) owns all but a session a project's delete closed (Codex round 31 #4).
-    return row && (sessionClosed(row) || (me !== null && row.owner !== me)) ? { ...r, summary: null } : r;
+    const hidden = r.context && !r.context.a2a && !sameRegistration(r.context, row);
+    return hidden || (row && (sessionClosed(row) || (me !== null && row.owner !== me))) ? { ...r, summary: null } : r;
   });
 }
 

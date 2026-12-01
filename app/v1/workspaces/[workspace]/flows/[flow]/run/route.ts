@@ -1,6 +1,6 @@
 import { contextIdProblem, runContext } from "@/lib/conversation";
 import { assertSessionOwner } from "@/server/session-owner";
-import { SessionChanged, projectEpoch } from "@/platform/session-owners";
+import { SessionChanged, projectEpoch, regTag } from "@/platform/session-owners";
 import { inputsFromBody, missingText } from "@/server/run-inputs";
 import { customerProblem } from "@/lib/customer";
 import { assertCustomerNamed } from "@/server/customer-required";
@@ -25,6 +25,10 @@ async function postOnce(
   try {
     const { workspace, flow: flowName } = await ctx.params;
     const { tenant, actor } = await requirePermission(req, "run:start");
+    // The project name's epoch, read before the flow is (FOL-461, Codex round 31 #3, round 32 #3): a delete between
+    // here and admission is seen even when a project was made again under the name, and the flow read below is this
+    // lifetime's. Under the project's lock: never a new epoch with the old project's files.
+    const epoch = await projectEpoch(tenant, workspace);
     const flow = loadFlow(tenant, workspace, flowName);
     if (!flow) return refuse(`flow ${flowName} not found`, 404);
     if (flow.steps.length === 0) {
@@ -92,9 +96,6 @@ async function postOnce(
     // A turn of a registered session is its owner's alone to start (FOL-461).
     // Read only: the registration is checked again as the run is queued, and an unregistered id marked legacy only
     // then, so a start refused before it marks nothing (FOL-461, Codex).
-    // The project name's epoch, read before any check: a delete between here and admission is seen even when a
-    // project was made again under the name (FOL-461, Codex round 31 #3).
-    const epoch = context ? await projectEpoch(tenant, workspace) : 0;
     const authorized = context ? ((await assertSessionOwner(tenant, workspace, context, actor, "start a turn of it"))?.reg ?? null) : null;
     // Checked and resolved before the key is claimed, so a refusal leaves none.
     assertCustomerNamed(actor, customer);
@@ -154,7 +155,7 @@ async function postOnce(
         // the whole account.
         startedBy: actor.kind === "user" ? actor.name : null,
         test,
-        ...(context ? { conversation: { context: runContext(context), input: { text: task } }, session: { context, reg: authorized, epoch } } : {}),
+        ...(context ? { conversation: { context: { ...runContext(context), ...(authorized ? { reg: regTag(authorized) } : {}) }, input: { text: task } }, session: { context, reg: authorized, epoch } } : {}),
         ...(inputs ? { inputs } : {}),
         ...(customer ? { customer } : {}),
         ...(payer ? { payer } : {}),

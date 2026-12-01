@@ -270,6 +270,53 @@ test("one owner per session on every door; place stamped; outside unless said; a
   const shown = await (await runGet.GET(req("GET", ana, "/v1/workspaces/desk/runs/run-owned-1"), rp("run-owned-1"))).json();
   assert.match(JSON.stringify(shown), /the secret plan/);
   assert.match(JSON.stringify(shown), /evtok/);
+
+  // A run started under a registration (context.reg, a tag of it) reads as that registration's only: once the id's
+  // row is another registration (or gone), read between the run and its owner, it is no one's (Codex round 32 #2).
+  {
+    const own = await import("@/platform/session-owners.ts");
+    const { contextKey } = await import("@/lib/conversation");
+    const anaReg = (await own.ownerOf(TENANT, "desk", "code-ana"))!.reg;
+    writeRun(TENANT, "desk", { ...readRun(TENANT, "desk", "run-owned-1")!, id: "run-tagged-1", context: { ...runContext("code-ana"), reg: own.regTag(anaReg) } } as any);
+    const tagged = async (key: string) => JSON.stringify(await (await runGet.GET(req("GET", key, "/v1/workspaces/desk/runs/run-tagged-1"), rp("run-tagged-1"))).json());
+    const taggedListed = async (key: string) => ((await (await runsList.GET(req("GET", key, "/v1/workspaces/desk/runs"), { params: Promise.resolve({ workspace: "desk" }) })).json()).runs as any[]).find((x) => x.id === "run-tagged-1");
+    assert.match(await tagged(ana), /the secret plan/, "its owner, while the id is that registration");
+    assert.equal((await taggedListed(ana)).summary, "bo said: the secret plan");
+    assert.doesNotMatch(JSON.stringify(await taggedListed(bo)), /reg-/, "the tag is not the registration's id");
+    await db()!.query(`UPDATE code_sessions SET reg='reg-a-later-one' WHERE tenant=$1 AND workspace='desk' AND context_key=$2`, [TENANT, contextKey("code-ana")]);
+    assert.doesNotMatch(await tagged(ana), /the secret plan/, "another registration of the id reads none of it");
+    assert.equal((await taggedListed(ana)).summary, null, "nor its summary in the list");
+    await db()!.query(`UPDATE code_sessions SET reg=$3 WHERE tenant=$1 AND workspace='desk' AND context_key=$2`, [TENANT, contextKey("code-ana"), anaReg]);
+    const { deleteRun } = await import("../../foldrun-core/src/store.ts");
+    deleteRun(TENANT, "desk", "run-tagged-1");
+  }
+
+  // A refused send marks neither id (Codex round 32 #6): a fresh id it named may still be registered.
+  assert.equal((await messages.POST(req("POST", bo, S("code-fresh1", "/messages"), { text: "by itself", from: { context: "code-bo", auto: true } }), sp("code-fresh1"))).status, 409, "no grant: refused");
+  assert.equal((await reg(ana, "code-fresh1")).status, 201, "the recipient it named is not legacy");
+  assert.equal((await messages.POST(req("POST", bo, S("code-ana", "/messages"), { text: "by itself", from: { context: "code-fresh2", auto: true } }), sp("code-ana"))).status, 409, "an unregistered sender sends nothing by itself");
+  assert.equal((await reg(bo, "code-fresh2")).status, 201, "nor is that sender");
+  // A send that goes in marks an id nobody registered, as before.
+  assert.equal((await messages.POST(req("POST", bo, S("code-fresh3", "/messages"), { text: "hello", from: "code-fresh4" }), sp("code-fresh3"))).status, 201);
+  assert.equal((await reg(ana, "code-fresh3")).status, 409, "its recipient is legacy now");
+  assert.equal((await reg(bo, "code-fresh4")).status, 409, "and its sender");
+  // A DELETE of a project whose folder is gone finishes an interrupted close and answers 404 whatever the cleanup
+  // found: never a 200 that deletes a project made again under the name meanwhile (Codex round 32 #1).
+  {
+    const wsRoute = await import("../app/v1/workspaces/[workspace]/route.ts");
+    await db()!.query(`INSERT INTO project_epochs (tenant, workspace, epoch, closing) VALUES ($1,'half-gone',1,true) ON CONFLICT (tenant, workspace) DO UPDATE SET closing=true`, [TENANT]);
+    const r = await wsRoute.DELETE(req("DELETE", admin, "/v1/workspaces/half-gone"), { params: Promise.resolve({ workspace: "half-gone" }) });
+    assert.equal(r.status, 404);
+    const left = (await db()!.query(`SELECT closing FROM project_epochs WHERE tenant=$1 AND workspace='half-gone'`, [TENANT])).rows[0];
+    assert.equal(left?.closing ?? false, false, "its close was finished");
+  }
+  // A turn the platform ended before admitting it is no history of its id (Codex round 32 #7).
+  writeRun(TENANT, "desk", { ...readRun(TENANT, "desk", "run-owned-1")!, id: "run-unadm-1", status: "failed", context: { ...runContext("code-fresh5"), unadmitted: true } } as any);
+  assert.equal((await reg(ana, "code-fresh5")).status, 201, "registered after a turn that never ran");
+  {
+    const { deleteRun } = await import("../../foldrun-core/src/store.ts");
+    deleteRun(TENANT, "desk", "run-unadm-1");
+  }
   assert.equal((await rerun.POST(req("POST", bo, "/v1/workspaces/desk/runs/run-owned-1/rerun", { step: 0 }), rp("run-owned-1"))).status, 403, "rerunning");
   assert.equal((await steer.POST(req("POST", bo, "/v1/workspaces/desk/runs/run-owned-1/message", { text: "do this" }), rp("run-owned-1"))).status, 403, "steering");
   assert.equal((await answer.POST(req("POST", bo, "/v1/workspaces/desk/runs/run-owned-1/answer", { question: "q1", answer: "yes" }), rp("run-owned-1"))).status, 403, "answering");
@@ -407,6 +454,12 @@ test("one owner per session on every door; place stamped; outside unless said; a
   await assert.rejects(deleteWorkspaceSessionMessages(TENANT, "desk", () => { throw new Error("the records could not be dropped"); }), /could not be dropped/);
   writeRun(TENANT, "desk", { ...readRun(TENANT, "desk", "run-owned-3")!, summary: "bo said: the secret plan, again" } as any);
   assert.doesNotMatch(await nextRunFrame(), /the secret plan/, "the next frame of that open stream does not");
+  // Hidden is a latch (Codex round 32 #4): a later check that would show it (here the row put back as it was) does
+  // not, on this stream.
+  await db()!.query(`UPDATE code_sessions SET owner=substr(owner, 6), reg=substr(reg, 6) WHERE tenant=$1 AND context_id='code-ana' AND owner LIKE 'gone:%'`, [TENANT]);
+  writeRun(TENANT, "desk", { ...readRun(TENANT, "desk", "run-owned-3")!, summary: "bo said: the secret plan, a third time" } as any);
+  assert.doesNotMatch(await nextRunFrame(), /the secret plan/, "once hidden, hidden for good on this stream");
+  await db()!.query(`UPDATE code_sessions SET owner='gone:' || owner, reg='gone-' || reg WHERE tenant=$1 AND context_id='code-ana'`, [TENANT]);
   aborter.abort();
   await reader.cancel().catch(() => {});
   // The dashboard's no-sign-in shortcut does not make a closed session anyone's.

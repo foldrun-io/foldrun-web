@@ -19,7 +19,7 @@ import { customerProblem } from "@/lib/customer";
 import { assertCustomerNamed } from "@/server/customer-required";
 import { MissingInput } from "@/lib/storage";
 import { assertRegStill, assertSessionOwner, principalOf } from "@/server/session-owner";
-import { SessionChanged, projectEpoch } from "@/platform/session-owners";
+import { SessionChanged, projectEpoch, regTag } from "@/platform/session-owners";
 
 /** What admitting one start came to: a refusal to answer as it is, a run made
  *  now, or (FOL-482) the run an earlier start under the same request id made. */
@@ -180,7 +180,7 @@ async function postOnce(
           undefined,
           [],
           startedBy,
-          { test, ...(context ? { session: { context, reg: authorized, epoch } } : {}), ...(request ? { request } : {}), ...(id ? { id } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: runContext(context), input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
+          { test, ...(context ? { session: { context, reg: authorized, epoch } } : {}), ...(request ? { request } : {}), ...(id ? { id } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: { ...runContext(context), ...(authorized ? { reg: regTag(authorized) } : {}) }, input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
         );
         return { run, left, replayed: false };
       } catch (err) {

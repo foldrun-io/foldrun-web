@@ -18,8 +18,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, requirePermission, requireCaller, refuse } from "@/server/api";
-import { assertRegStill, assertSessionOwner, assertSessionUse, projectStillThere } from "@/server/session-owner";
-import { ownersOf, markSessionUsed } from "@/platform/session-owners";
+import { assertRegStill, assertSessionOwner } from "@/server/session-owner";
+import { ownersOf } from "@/platform/session-owners";
 import { requireWorkspace } from "@/lib/storage";
 import { workspaceDir } from "@/lib/store";
 import fs from "node:fs";
@@ -126,11 +126,11 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
     }
     if (body.outside !== undefined && typeof body.outside !== "boolean") return refuse("outside: true when the sending session read content from outside its owner's own files and sessions", 400);
     if (body.auto !== undefined) return refuse("auto: say it in `from`, as {context, auto: true}", 400);
-    // Speaking as a session is its owner's alone; a legacy one is unverified.
-    // Both ids are used from here on: one nobody registered becomes legacy for good.
-    const sender = fromContext ? await assertSessionUse(tenant, workspace, fromContext, actor, "send as it") : null;
+    // Speaking as a session is its owner's alone; a legacy one is unverified. Read only here: an id nobody registered
+    // becomes legacy for good in the send's own transaction, once the message goes in (markUsed) — a refused send
+    // marks neither id (FOL-461, Codex round 32 #6).
+    const sender = fromContext ? await assertSessionOwner(tenant, workspace, fromContext, actor, "send as it") : null;
     if (auto && !sender) return refuse("auto: only a registered session sends by itself", 409);
-    await markSessionUsed(tenant, workspace, context, projectStillThere(tenant, workspace));
     const message = await sendSessionMessage({
       tenant,
       workspace,
@@ -144,6 +144,7 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
       // "cloud" is stamped only for an admitted cloud turn (FOL-466).
       ...(fromContext ? { fromReg: sender?.reg ?? null, claimsClean: body.outside === false } : {}),
       requireOutbound: auto,
+      markUsed: true,
       text: (body.text as string).trim(),
       stillThere: () => fs.existsSync(workspaceDir(tenant, workspace)),
     });

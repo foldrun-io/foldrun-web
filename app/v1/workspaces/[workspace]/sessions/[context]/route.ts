@@ -56,7 +56,8 @@ function known(err: unknown): NextResponse | null {
 /** Runs under `context` the database does not hold: a project that keeps its runs in files (Codex review). */
 function fileHistory(tenant: string, workspace: string, context: string): boolean {
   const key = contextKey(context);
-  return listRunSummaries(tenant, workspace).some((r) => r.context && !r.context.a2a && r.context.key === key);
+  // A turn the platform ended before admitting it is no history (Codex round 32 #7).
+  return listRunSummaries(tenant, workspace).some((r) => r.context && !r.context.a2a && !r.context.unadmitted && r.context.key === key);
 }
 
 /** Register a new session as the caller's, or say it alive (FOL-461). */
