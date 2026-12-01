@@ -15,7 +15,7 @@ import { PendingApprovals } from "@/components/pending-approvals";
 import { ViewerTimeZoneProvider } from "@/components/viewer-time";
 import { RoleProvider } from "@/components/role";
 import { RunSupplyProvider } from "@/components/run-supply";
-import { verifySession, SESSION_COOKIE, roleOfUser } from "@/server/users";
+import { verifySession, SESSION_COOKIE, roleOfUser, viewerScope } from "@/server/users";
 import { ShellDataProvider } from "@/components/topbar";
 import { BalancePill, LowBalanceBanner, SupportBanner } from "@/components/billing-slots";
 import { Find } from "@/components/find";
@@ -53,6 +53,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // people the product is broken rather than that they lack the permission.
   // No session (dev mode) is treated as the owner, which is what it always was.
   const role = session ? ((await roleOfUser(session.tenant, session.id)) ?? "viewer") : "owner";
+  // Limited to some projects: the menu leaves out the account-wide pages (FOL-650).
+  const accountWide = (await viewerScope()) === null;
   // The switchers at the top left take the session's account as a first
   // paint and ask the API for the rest on every navigation — listing every
   // workspace's agents and flows here cost every page a walk of the disk.
@@ -93,7 +95,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <VersionProvider version={version}>
     <EditionProvider edition={edition}>
-    <RoleProvider role={role}>
+    <RoleProvider role={role} accountWide={accountWide}>
     <RunSupplyProvider supply={noModelKey ? { kind: needsPlan ? "plan" : "key", mayAddKey: can(role, "secrets:write") } : null}>
     <ViewerTimeZoneProvider timezone={session?.timezone ?? null}>
     {session && !session.viewAs && <AccountGuard account={tenant} as={session.id} />}

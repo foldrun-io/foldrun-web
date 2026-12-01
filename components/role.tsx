@@ -15,9 +15,20 @@ import { createContext, useContext, type ReactNode } from "react";
 import { can, type Action, type Role } from "@/platform/permissions";
 
 const RoleContext = createContext<Role>("owner");
+// Whether the person may see every project (scope null). Account-wide pages
+// (Diagnostics, FOL-650) are left out of the menu for a member limited to some.
+const AccountWideContext = createContext<boolean>(true);
 
-export function RoleProvider({ role, children }: { role: Role; children: ReactNode }) {
-  return <RoleContext.Provider value={role}>{children}</RoleContext.Provider>;
+export function RoleProvider({ role, accountWide = true, children }: { role: Role; accountWide?: boolean; children: ReactNode }) {
+  return (
+    <RoleContext.Provider value={role}>
+      <AccountWideContext.Provider value={accountWide}>{children}</AccountWideContext.Provider>
+    </RoleContext.Provider>
+  );
+}
+
+export function useAccountWide(): boolean {
+  return useContext(AccountWideContext);
 }
 
 export function useRole(): Role {

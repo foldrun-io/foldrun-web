@@ -100,7 +100,7 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
 
 /** `hosted`: the hosted edition, which has Billing (a community install has Usage only, as the user menu shows).
  *  `params`: the page's query, to tell Settings' API keys tab from the rest of Settings. */
-export function accountNav(pathname: string, tenant: string, counts: { inbox?: number; hosted?: boolean; params?: URLSearchParams } = {}): Nav {
+export function accountNav(pathname: string, tenant: string, counts: { inbox?: number; hosted?: boolean; params?: URLSearchParams; accountWide?: boolean } = {}): Nav {
   const first = tenant !== "default" ? `?tenant=${tenant}` : "";
   const amp = tenant !== "default" ? `&tenant=${tenant}` : "";
   const at = (p: string) => pathname === `/dashboard${p}` || pathname.startsWith(`/dashboard${p}/`);
@@ -114,7 +114,8 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
           { name: $t("components.nav-model.inbox"), href: `/dashboard/inbox${first}`, icon: "inbox", on: at("/inbox"), badge: counts.inbox || undefined },
           { name: $t("components.nav-model.issues"), href: `/dashboard/issues${first}`, icon: "issues", on: at("/issues") },
           { name: $t("components.nav-model.observe"), href: `/dashboard/observe${first}`, icon: "observe", on: at("/observe") },
-          { name: $t("components.nav-model.diagnostics"), href: `/dashboard/diagnostics${first}`, icon: "observe", on: at("/diagnostics") },
+          // The whole account's calls: not offered to a member limited to some projects (FOL-650).
+          ...(counts.accountWide === false ? [] : [{ name: $t("components.nav-model.diagnostics"), href: `/dashboard/diagnostics${first}`, icon: "observe" as const, on: at("/diagnostics") }]),
         ],
       },
       {

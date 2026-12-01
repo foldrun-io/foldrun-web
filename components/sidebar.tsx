@@ -22,6 +22,7 @@ import { AccountSwitcher } from "./topbar";
 import { UserMenu } from "./user-menu";
 import { InboxLink, useInboxUnread } from "./inbox-link";
 import { useHosted } from "./edition";
+import { useAccountWide } from "./role";
 import { cn } from "@foldrun/ui/react/cn";
 import { Count } from "@foldrun/ui/react/page";
 
@@ -90,9 +91,10 @@ export function useNav(): Nav & { workspace: string | null; tenant: string; titl
   const params = useSearchParams();
   const unread = useInboxUnread();
   const hosted = useHosted();
+  const accountWide = useAccountWide();
   const tenant = params.get("tenant") ?? "default";
   const workspace = workspaceOf(pathname);
-  const nav = workspace ? workspaceNav(workspace, pathname, params, tenant) : accountNav(pathname, tenant, { inbox: unread ?? undefined, hosted, params });
+  const nav = workspace ? workspaceNav(workspace, pathname, params, tenant) : accountNav(pathname, tenant, { inbox: unread ?? undefined, hosted, params, accountWide });
   return { ...nav, workspace, tenant, title: pageTitle(pathname) ?? nav.current?.name ?? null };
 }
 

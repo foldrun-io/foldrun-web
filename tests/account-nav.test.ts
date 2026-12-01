@@ -37,3 +37,9 @@ test("Billing is current on the billing and wallet pages", () => {
     assert.equal(find(accountNav(p, "default", { hosted: true }), "Billing")?.on, true, p);
   }
 });
+
+test("Diagnostics is left out of the menu for a member limited to some projects (FOL-650)", () => {
+  assert.ok(find(accountNav("/dashboard", "default"), "Diagnostics"));
+  assert.ok(find(accountNav("/dashboard", "default", { accountWide: true }), "Diagnostics"));
+  assert.equal(find(accountNav("/dashboard", "default", { accountWide: false }), "Diagnostics"), undefined);
+});
