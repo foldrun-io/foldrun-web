@@ -69,7 +69,7 @@ export function assertWorkspaceScope(actor: Actor, workspace: string | undefined
 export async function requireAccountWide(req: NextRequest, action: Parameters<typeof requirePermission>[1]): Promise<Awaited<ReturnType<typeof requirePermission>>> {
   const got = await requirePermission(req, action);
   if (got.actor.workspaces !== null) {
-    throw new ApiError("this is shared by every workspace in the account — a member or key scoped to some workspaces cannot change it", 403);
+    throw new ApiError("this is shared by every workspace in the account — a member or key scoped to some workspaces cannot read or change it", 403);
   }
   return got;
 }

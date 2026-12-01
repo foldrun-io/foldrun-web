@@ -397,6 +397,7 @@
     "runStartsAMinute": "Run starts a minute",
     "runsOpenAtOnce": "Runs open at once",
     "saveLimits": "Save limits",
+    "spendNeedsEveryWorkspace": "Shown to members with every {@workspace.one}: this list covers the whole account.",
     "spendingMostLast7Days": "Spending most · last 7 days",
     "today": "today {usd}",
     "unblock": "Unblock {id}?",
