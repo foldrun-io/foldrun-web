@@ -88,9 +88,10 @@ export async function runCharges(tenant: string): Promise<RunCharges> {
   let pending = new Set<string>();
   const add = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
   try {
-    // Read before the ledger: a settlement that lands between the two reads
+    // Read before and after the ledger, and kept if either says so: a
+    // settlement landing between the reads, or a call opened between them,
     // leaves the run pending one read longer, never final without its line.
-    pending = await runsWithUnsettledCalls(tenant);
+    const before = await runsWithUnsettledCalls(tenant);
     const lines = new Map<string, { wallet: number; plan: number }>();
     for (const e of await readLedger(tenant)) {
       if (typeof e.runId !== "string") continue;
@@ -116,6 +117,7 @@ export async function runCharges(tenant: string): Promise<RunCharges> {
       add(usage, id, u.wallet + u.plan);
     }
     for (const m of [usd, covered, unsplit, usage]) for (const [id, n] of m) m.set(id, r6(n));
+    pending = new Set([...before, ...(await runsWithUnsettledCalls(tenant))]);
   } catch (err) {
     // An unreadable ledger is not a page error: every run reads as estimated.
     opsError("billing.run_charges_failed", err, { tenant });
