@@ -5,7 +5,7 @@ import { parseRunFilter, matchesRunFilter, isEmptyFilter } from "@/lib/runs-filt
 import { listRunSummariesAsync, readRun, runTokens, runDisplayStatus, runVerdict, runFailure, runFromSummary } from "@/lib/store";
 import { outcomeOf } from "@/lib/outcome";
 import { intParam } from "@/server/query";
-import { runCharges } from "@/server/run-charges";
+import { runCharges, runSettled } from "@/server/run-charges";
 import { filesRunOfRequest, requestRow, requestRowsKept } from "@/platform/run-requests";
 import { byPosition, cursorOf, isAfter, parseBefore } from "@/server/runs-cursor";
 
@@ -82,7 +82,9 @@ export async function GET(
         // FOL-54: what the account was charged for it — the ledger's line, in
         // USD (one credit is one cent); null until the ledger settles it.
         // costUsd above is the token cost at the model's list price, not the bill.
-        chargedUsd: charges.usd.get(r.id) ?? null,
+        chargedUsd: runSettled(r, charges) ? charges.usd.get(r.id) ?? null : null,
+        // FOL-635: the part of chargedUsd a plan's credit paid; null until it settles.
+        coveredUsd: runSettled(r, charges) ? charges.covered.get(r.id) ?? 0 : null,
         // Token counts, cache reads and writes beside fresh input, so a
         // runs table can show how much of a desk's context the cache served.
         tokens: runTokens(r),

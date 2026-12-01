@@ -12,13 +12,14 @@
 import { opsError } from "@/lib/ops-log.ts";
 import { readLedger, attributeToAgents } from "@/platform/ledger";
 import { billing } from "@/platform/billing";
+import { runsWithUnsettledCalls } from "@/platform/model-usage";
 import { platform } from "@/lib/platform";
 import type { RunRecord } from "@/lib/store";
 
-/** How long after its own line a run waits for its model calls' line before
- *  it reads as settled anyway: the settlement runs every five minutes, and a
- *  run whose calls were all settled before it ended gets no later line. */
-const MODEL_SETTLE_MS = 15 * 60_000;
+/** How far back a run's own line is checked for model calls still to
+ *  settle. The settlement runs every five minutes, and charges a stalled
+ *  call at its estimate after fifteen: an older run is final. */
+const PENDING_DAYS = 2;
 
 export interface RunCharges {
   /** runId → USD charged (positive), for every run with its own line: wallet
@@ -28,11 +29,13 @@ export interface RunCharges {
   covered: Map<string, number>;
   /** runId → the ledger's split of the run line's wallet charge by agent. */
   agents: Map<string, Record<string, number>>;
-  /** runId → the part of `usd` that `agents` does not split. */
+  /** runId → its model calls' lines (wallet + plan): split by who made the calls. */
+  usage: Map<string, number>;
+  /** runId → the rest of `usd` that `agents` does not split (plan credit on
+   *  the run line, or a run line without a split). */
   unsplit: Map<string, number>;
-  /** runId → when its own line and its newest model line were written. */
-  runAt: Map<string, number>;
-  usageAt: Map<string, number>;
+  /** Runs with their own line that still have a model call to settle. */
+  pending: Set<string>;
   /** One run's whole charge split by agent: settled, or its estimate split
    *  the way the ledger will (observe.ts reads it). */
   agentsOf(r: RunRecord): Record<string, number>;
@@ -64,13 +67,13 @@ function gatewayCharge(r: RunRecord): number {
  *  tokens, the rest the way the ledger splits a run line. */
 function splitByAgent(r: RunRecord, charge: number, gateway: number): Record<string, number> {
   const out: Record<string, number> = {};
-  const add = (k: string, n: number) => { if (n > 0) out[k] = (out[k] ?? 0) + n; };
+  const add = (k: string, n: number) => { if (n !== 0) out[k] = (out[k] ?? 0) + n; };
   const steps = r.steps ?? [];
   const byAgent = new Map<string, number>();
   for (const s of steps) if (!s.carriedFrom) byAgent.set(s.agent, (byAgent.get(s.agent) ?? 0) + gatewayTokenCost(s));
   const tokens = [...byAgent.values()].reduce((a, b) => a + b, 0);
   const g = Math.min(charge, gateway);
-  if (g > 0 && tokens > 0) for (const [a, n] of byAgent) add(a, (g * n) / tokens);
+  if (g > 0 && tokens > 0) for (const [a, n] of byAgent) if (n > 0) add(a, (g * n) / tokens);
   const rest = tokens > 0 ? charge - g : charge;
   if (rest > 0) {
     const split = attributeToAgents(steps, rest, r.pricing ?? null);
@@ -78,57 +81,62 @@ function splitByAgent(r: RunRecord, charge: number, gateway: number): Record<str
     const names = Object.keys(split);
     for (const [a, n] of Object.entries(split)) add(a, n);
     // Rounded per agent by the ledger: the remainder goes to the first, so the parts sum to the charge.
-    if (names.length) add(names[0], rest - sum);
+    if (names.length && Math.abs(rest - sum) > 0) add(names[0], rest - sum);
   }
   return out;
 }
 
 export async function runCharges(tenant: string): Promise<RunCharges> {
-  const usd = new Map<string, number>(), covered = new Map<string, number>(), unsplit = new Map<string, number>();
-  const agents = new Map<string, Record<string, number>>(), runAt = new Map<string, number>(), usageAt = new Map<string, number>();
+  const usd = new Map<string, number>(), covered = new Map<string, number>(), unsplit = new Map<string, number>(), usage = new Map<string, number>();
+  const agents = new Map<string, Record<string, number>>();
+  let pending = new Set<string>();
   const add = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
   try {
-    const usage = new Map<string, { wallet: number; plan: number }>();
+    const lines = new Map<string, { wallet: number; plan: number }>();
+    const recent: string[] = [];
+    const since = Date.now() - PENDING_DAYS * 86_400_000;
     for (const e of await readLedger(tenant)) {
       if (typeof e.runId !== "string") continue;
       const wallet = pos(-e.usd), plan = pos(e.split?.coveredUsd);
-      const at = Date.parse(e.t) || 0;
       if (e.kind === "run") {
         add(usd, e.runId, wallet + plan);
         add(covered, e.runId, plan);
-        runAt.set(e.runId, Math.max(runAt.get(e.runId) ?? 0, at));
         // The ledger split the wallet part by agent; a line without a split leaves it all to be split at read.
         if (e.agents) agents.set(e.runId, e.agents);
         add(unsplit, e.runId, plan + (e.agents ? 0 : wallet));
+        if ((Date.parse(e.t) || 0) >= since) recent.push(e.runId);
       } else if (e.kind === "adjustment" && e.reason === "usage") {
-        const u = usage.get(e.runId) ?? { wallet: 0, plan: 0 };
+        const u = lines.get(e.runId) ?? { wallet: 0, plan: 0 };
         u.wallet += wallet; u.plan += plan;
-        usage.set(e.runId, u);
-        usageAt.set(e.runId, Math.max(usageAt.get(e.runId) ?? 0, at));
+        lines.set(e.runId, u);
       }
     }
     // Model lines count once the run has its own line: before that the run
     // reads at its estimate, which holds its gateway tokens.
-    for (const [id, u] of usage) {
+    for (const [id, u] of lines) {
       if (!usd.has(id)) continue;
       add(usd, id, u.wallet + u.plan);
       add(covered, id, u.plan);
-      add(unsplit, id, u.wallet + u.plan);
+      add(usage, id, u.wallet + u.plan);
     }
-    for (const m of [usd, covered, unsplit]) for (const [id, n] of m) m.set(id, r6(n));
+    for (const m of [usd, covered, unsplit, usage]) for (const [id, n] of m) m.set(id, r6(n));
+    pending = await runsWithUnsettledCalls(tenant, recent);
   } catch (err) {
     // An unreadable ledger is not a page error: every run reads as estimated.
     opsError("billing.run_charges_failed", err, { tenant });
+    usd.clear();
   }
   const estimate = (r: RunRecord) => r6(platform.runSpend(r) + gatewayCharge(r));
   const out: RunCharges = {
-    usd, covered, agents, unsplit, runAt, usageAt, estimate,
+    usd, covered, agents, usage, unsplit, pending, estimate,
     agentsOf: (r) => {
       // Until it settles, the figure runCharge shows, split the way the ledger will.
       if (!runSettled(r, out)) return splitByAgent(r, runCharge(r, out), gatewayCharge(r));
+      // The ledger's split of the run line, then the model lines by who made
+      // the calls (their actual amount, not an estimate), then the rest.
       const split = { ...(agents.get(r.id) ?? {}) };
-      const extra = unsplit.get(r.id) ?? 0;
-      if (extra > 0) for (const [a, n] of Object.entries(splitByAgent(r, extra, gatewayCharge(r)))) split[a] = (split[a] ?? 0) + n;
+      const models = usage.get(r.id) ?? 0, rest = unsplit.get(r.id) ?? 0;
+      if (models + rest > 0) for (const [a, n] of Object.entries(splitByAgent(r, models + rest, models))) split[a] = (split[a] ?? 0) + n;
       return split;
     },
     chargeOf: (r) => ({ usd: runCharge(r, out), settled: runSettled(r, out) }),
@@ -136,15 +144,10 @@ export async function runCharges(tenant: string): Promise<RunCharges> {
   return out;
 }
 
-/** Whether a run's charge is final: its own line is written, and a run on
- *  foldrun's models also has its model calls settled after it ended (or has
- *  waited long enough that none are left). */
-export function runSettled(r: RunRecord, charges?: RunCharges, now = Date.now()): boolean {
-  if (!charges?.usd.has(r.id)) return false;
-  if (!((r.steps ?? []).some((s) => gatewayTokenCost(s) > 0))) return true;
-  const ended = Date.parse(r.finishedAt ?? "") || charges.runAt.get(r.id) || 0;
-  if ((charges.usageAt.get(r.id) ?? 0) >= ended) return true;
-  return now - (charges.runAt.get(r.id) ?? 0) >= MODEL_SETTLE_MS;
+/** Whether a run's charge is final: its own line is written and none of
+ *  its model calls is left to settle (FOL-635). */
+export function runSettled(r: { id: string }, charges?: RunCharges): boolean {
+  return !!charges?.usd.has(r.id) && !charges.pending.has(r.id);
 }
 
 /** One run's money as the API answers it (FOL-157): what the ledger charged
