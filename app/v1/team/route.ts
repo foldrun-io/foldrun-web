@@ -99,5 +99,6 @@ async function postOnce(req: NextRequest) {
 
 /** At most once per Idempotency-Key — server/idempotency.ts. */
 export async function POST(...args: Parameters<typeof postOnce>) {
-  return idempotent(args[0], () => postOnce(...args));
+  // `path` carries the join token: answered once, never kept for a replay.
+  return idempotent(args[0], () => postOnce(...args), { secretFields: ["path"] });
 }
