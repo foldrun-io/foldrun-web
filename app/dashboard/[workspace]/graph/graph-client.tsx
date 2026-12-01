@@ -16,7 +16,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@foldrun/ui/react/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  applyNodeChanges,
   Background,
   BackgroundVariant,
   BaseEdge,
@@ -27,12 +26,12 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
-  useStore,
+  useViewportStore,
   ViewportPortal,
   type Edge,
   type EdgeProps,
   type Node,
-  type NodeChange,
+  type NodeChangeset,
   type NodeProps,
   type OnSelectionChangeParams,
 } from "@xyflow/react";
@@ -388,7 +387,7 @@ function GraphView({
     setBasis(laidOut);
     setNodes(laidOut);
   }
-  const onNodesChange = useCallback((changes: NodeChange<CardNode>[]) => setNodes((ns) => applyNodeChanges(changes, ns)), []);
+  const onNodesChange = useCallback((changes: NodeChangeset<CardNode>) => setNodes((ns) => changes.applyTo(ns)), []);
 
   // The map leaves out the line from a workspace (or the account) to each of
   // its shared files: they would cross the whole picture, and the card's own
@@ -665,6 +664,9 @@ function GraphView({
               onSelectionChange={onSelectionChange}
               selectNodesOnDrag={false}
               nodesConnectable={false}
+              // React Flow 13 raises a selected card's wires above the other
+              // cards by default; 12 did not, and a wire must not cover a card.
+              elevateEdgesOnSelect={false}
               edgesFocusable={false}
               deleteKeyCode={null}
               // Off-screen culling only where it pays: a culled card is not
@@ -809,7 +811,7 @@ function Legend() {
 
 function ZoomBar({ onFit, onReset, minimap, onMinimap }: { onFit: () => void; onReset: () => void; minimap: boolean; onMinimap: () => void }) {
   const rf = useReactFlow();
-  const zoom = useStore((s) => s.transform[2]);
+  const zoom = useViewportStore((s) => s.transform[2]);
   return (
     <div className="flex items-center gap-0.5 rounded-md border border-line bg-surface p-0.5 text-fg-secondary shadow-xs">
       <Tooltip label={$t("workspace.graph-graph-client.zoomOut")}>

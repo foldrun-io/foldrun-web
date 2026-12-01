@@ -44,7 +44,7 @@ import {
   type Edge,
   type EdgeProps,
   type NodeProps,
-  type NodeChange,
+  type NodeChangeset,
 } from "@xyflow/react";
 import type { FlowStep } from "@/lib/store";
 import { Chip as KitChip, Tag } from "@foldrun/ui/react/page";
@@ -136,6 +136,11 @@ interface Ctx {
 }
 const CanvasCtx = createContext<Ctx | null>(null);
 const useCtx = () => useContext(CanvasCtx)!;
+
+// The margin around a fitted flow. React Flow 13 reads a bare number as
+// pixels; the 0.06 used before (12.x units: the flow drawn at 1/1.06 of the
+// pane) is 0.06 / (2 × 1.06) ≈ 2.83% on each side.
+const FIT_PADDING = "2.83%";
 
 const HIDDEN_HANDLE = { opacity: 0, width: 6, height: 6, minWidth: 0, minHeight: 0, border: 0, pointerEvents: "none" as const };
 
@@ -741,7 +746,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
       setFull(on);
       moved.current = false;
       // Fit after the browser has resized the pane.
-      requestAnimationFrame(() => requestAnimationFrame(() => void rf.fitView({ padding: 0.06, duration: 150 })));
+      requestAnimationFrame(() => requestAnimationFrame(() => void rf.fitView({ padding: FIT_PADDING, duration: 150 })));
     };
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
@@ -755,7 +760,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
   // on a wide flow it appeared to do nothing (owner, 1 Oct).
   const fitAll = () => {
     moved.current = true;
-    void rf.fitView({ padding: 0.06, duration: 200 });
+    void rf.fitView({ padding: FIT_PADDING, duration: 200 });
   };
   const [paneW, setPaneW] = useState(0);
 
@@ -1343,7 +1348,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
   };
 
   // --- selection and node drags: snap or refuse ---
-  const onNodesChange = useCallback((changes: NodeChange[]) => {
+  const onNodesChange = useCallback((changes: NodeChangeset) => {
     for (const c of changes) {
       if (c.type === "select") {
         setSelection((prev) => (c.selected ? (prev.includes(c.id) ? prev : [...prev, c.id]) : prev.filter((x) => x !== c.id)));
@@ -1782,6 +1787,9 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
                 if (e) moved.current = true;
               }}
               nodesConnectable={false}
+              // React Flow 13 raises a selected step's wires above the cards
+              // by default; 12 did not, and a wire must not paint over a step.
+              elevateEdgesOnSelect={false}
               // Our own Delete handler confirms first; React Flow's would
               // drop the node from view without writing anything.
               deleteKeyCode={null}
