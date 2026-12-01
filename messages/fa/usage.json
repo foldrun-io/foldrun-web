@@ -65,7 +65,13 @@
     "usage": "مصرف",
     "whatItCostsBy": "هزینه به تفکیک {bucket, select, week {هفته} other {روز}}",
     "whereTheMoneyWentThisWindow": "پول در این بازه کجا خرج شد",
-    "wholeWorkspace": "کل {@workspace.one}"
+    "wholeWorkspace": "کل {@workspace.one}",
+    "byMember": "هزینه به تفکیک عضو",
+    "byMemberDescription": "ارزش کار اندازه‌گیری‌شده هر عضو در این ماه، با قیمت‌های ثبت‌شده، چه پلن پوشش داده باشد و چه کیف پول پرداخته باشد. هزینه پلن و شارژها حساب نمی‌شوند.",
+    "member": "عضو",
+    "coveredByPlan": "پلن",
+    "paidFromWallet": "کیف پول",
+    "unattributedMember": "بدون عضو مشخص (خودکار، یا پیش از ۳۰ نوامبر)"
   },
   "tabs": {
     "0Credits": "۰ اعتبار",

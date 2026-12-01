@@ -65,7 +65,13 @@
     "usage": "Usage",
     "whatItCostsBy": "What it costs, by {bucket, select, week {week} other {day}}",
     "whereTheMoneyWentThisWindow": "Where the money went, this window",
-    "wholeWorkspace": "whole {@workspace.one}"
+    "wholeWorkspace": "whole {@workspace.one}",
+    "byMember": "Spend by member",
+    "byMemberDescription": "The value of each member's metered work this month, at the prices recorded for it, whether the plan covered it or the wallet paid. Plan fees and top-ups are not counted.",
+    "member": "Member",
+    "coveredByPlan": "Plan",
+    "paidFromWallet": "Wallet",
+    "unattributedMember": "Not tied to a member (automation, or before 30 Nov)"
   },
   "tabs": {
     "0Credits": "0 credits",
