@@ -121,5 +121,6 @@ function urlOf(token: string): string | null {
 
 /** At most once per Idempotency-Key — server/idempotency.ts. */
 export async function POST(...args: Parameters<typeof postOnce>) {
-  return idempotent(args[0], () => postOnce(...args));
+  // The token is the share's only secret and `url` holds it: answered once, never kept.
+  return idempotent(args[0], () => postOnce(...args), { secretFields: ["token", "url"] });
 }
