@@ -19,6 +19,7 @@ const CALLBACK = "called by something else holding its own proof, not by a perso
 
 /** Operations the CLI does not call, and why. */
 const NOT_IN_CLI: Record<string, string> = {
+  "GET /v1/workspaces/[workspace]/sessions/[context]/owner": "whether a session is registered: scripts ask it; foldrun code registers with POST and needs no read",
   // FOL-402: called by `foldrun doctor` from src/road-probe.mjs, which this scan (commands.mjs) does not read.
   "GET /v1/network/bytes": "`foldrun doctor`'s road test downloads it, from src/road-probe.mjs (credential-free, timed by phase)",
   "POST /v1/network/bytes": "`foldrun doctor`'s road test uploads to it, from src/road-probe.mjs (credential-free, timed by phase)",
@@ -90,6 +91,9 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   // included, from the run record (no call to these routes).
   "GET /v1/workspaces/[workspace]/sessions/[context]/messages": SERVER("[workspace]/runs/page.tsx → SessionMessagesPanel (a conversation's messages with other sessions, FOL-307)"),
   "POST /v1/workspaces/[workspace]/sessions/[context]/messages": "sent from foldrun code (/send) or a script (foldrun sessions send); the dashboard has no conversation to send from",
+  // A session is registered when it is made, by foldrun code as the person signed in (messaging plan, design 1).
+  "POST /v1/workspaces/[workspace]/sessions/[context]/owner": "registered by foldrun code when it makes a conversation; the dashboard makes none",
+  "GET /v1/workspaces/[workspace]/sessions/[context]/owner": "asked by scripts and foldrun code; the dashboard shows no ownership yet",
   "POST /v1/workspaces/[workspace]/sessions/[context]/messages/take": "a turn on a person's own computer (foldrun code) marks the messages it carried used; the dashboard makes no such turn",
   "GET /v1/workspaces/[workspace]/sessions": SERVER("[workspace]/runs/page.tsx → listSessions (the Conversations panel)"),
   "POST /v1/billing/partner/plans/offer": CALLBACK + "foldrun.ir's signed storefront calls (coding plans); people buy at foldrun.ir",
