@@ -278,6 +278,8 @@ export const TABLE: Row[] = [
   ["PATCH", "/v1/workspaces/{workspace}/sessions/{context}", "editor", { ok: [200, 400] }],
   ["POST", "/v1/workspaces/{workspace}/sessions/{context}/messages/take", "editor", { ok: [200, 400, 503] }],
   ["GET", "/v1/workspaces/{workspace}/sessions/{context}/messages", "viewer", { ok: [200, 503] }],
+  ["GET", "/v1/workspaces/{workspace}/sessions/{context}/owner", "viewer", { ok: [200, 503] }],
+  ["POST", "/v1/workspaces/{workspace}/sessions/{context}/owner", "editor", { ok: [200, 201, 403, 503] }],
   ["POST", "/v1/workspaces/{workspace}/sessions/{context}/messages", "editor", { ok: [201, 400, 409, 503] }],
   ["POST", "/v1/workspaces/{workspace}/runs/{runId}/promote", "editor"],
   ["POST", "/v1/workspaces/{workspace}/runs/{runId}/rerun", "editor"],
