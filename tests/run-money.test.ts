@@ -34,7 +34,7 @@ test("the estimate until the ledger settles the run, then the charge — and whi
   assert.equal(before.chargedUsd, null);
   assert.equal(before.settled, false);
   assert.equal(typeof before.estimatedUsd, "number");
-  appendLedgerFile(T, [{ t: new Date().toISOString(), kind: "run", usd: -0.05, runId: RUN } as never]);
+  appendLedgerFile(T, [{ t: new Date(Date.now() - 2 * 60_000).toISOString(), kind: "run", usd: -0.05, runId: RUN } as never]);
   const after = await get();
   assert.equal(after.settled, true);
   assert.equal(after.chargedUsd, 0.05);
@@ -52,10 +52,10 @@ const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
 test("a run's charge holds its model calls' line and what the plan covered, and settles only once they are in", async () => {
   const RUN2 = "run-money-2";
-  gwRun(RUN2, ago(60_000));
+  gwRun(RUN2, ago(6 * 60_000));
   const mu = await import("@/platform/model-usage");
   const call = await mu.reserveCall({ tenant: T, runId: RUN2, provider: "anthropic", model: "claude-sonnet-5-5", kind: "run", estimateUsd: 0.02, priceVersion: 1 } as never, 10);
-  appendLedgerFile(T, [{ t: ago(50_000), kind: "run", usd: 0, split: { modelUsd: 0, computeUsd: 0, networkUsd: 0, coveredUsd: 0.003 }, runId: RUN2 } as never]);
+  appendLedgerFile(T, [{ t: ago(5 * 60_000), kind: "run", usd: 0, split: { modelUsd: 0, computeUsd: 0, networkUsd: 0, coveredUsd: 0.003 }, runId: RUN2 } as never]);
   const waiting = await getRun(RUN2);
   assert.equal(waiting.settled, false, "a run with a model call still to settle is not final");
   assert.equal(waiting.chargedUsd, null);
@@ -85,4 +85,13 @@ test("a usage line alone does not settle a run; its own line with nothing left t
   assert.equal(r.settled, true);
   assert.equal(r.chargedUsd, 0.03);
   assert.equal(r.coveredUsd, 0);
+});
+
+test("a run line under a minute old is not final yet", async () => {
+  const RUN4 = "run-money-4";
+  gwRun(RUN4, ago(10_000));
+  appendLedgerFile(T, [{ t: ago(5_000), kind: "run", usd: -0.01, runId: RUN4 } as never]);
+  const r = await getRun(RUN4);
+  assert.equal(r.settled, false);
+  assert.equal(r.chargedUsd, null);
 });
