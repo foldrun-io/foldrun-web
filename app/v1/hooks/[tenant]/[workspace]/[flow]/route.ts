@@ -14,6 +14,11 @@
 // and both have to hold. Slack's url_verification handshake is answered
 // here without starting anything, because a URL that cannot answer it is
 // never saved on their side.
+//
+// A sender foldrun has no scheme for (Twilio, Svix/Resend, Shopify…) is
+// checked by the customer's own code instead: `delivery: file` hands the
+// first step the whole request — method, public URL, headers, exact bytes —
+// at inputs/webhook.json, held for the run like any input (FOL-163).
 
 import { busyDelivery, errorResponse, refuse } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
@@ -21,7 +26,9 @@ import { loadFlow } from "@/lib/runner";
 import { enqueueFlowRun } from "@/platform/queue";
 import { webhookToken, recordDelivery } from "@/lib/webhook";
 import { clientIp, refuseWhenLimited, sameToken, BAD_CALLBACK_TOKENS } from "@/server/limits";
-import { verifyWebhookSignature, withTask, deliveryKey } from "@/lib/triggers";
+import { verifyWebhookSignature, withTask, deliveryKey, webhookDeliveryFile, WEBHOOK_DELIVERY_FILE } from "@/lib/triggers";
+import { holdRunInputBytes, releaseRunInputs } from "@/lib/storage";
+import { newRunId } from "@/lib/runner";
 import { platform } from "@/lib/platform";
 import { webhookFilterPayload } from "@/lib/trigger-filter";
 import { refusalCode } from "@/lib/trigger-log";
@@ -88,7 +95,8 @@ export async function POST(
     // to 20,000 characters. Until 30 Oct 2026 the cut came first, so every
     // signed delivery over 20 KB failed its HMAC with a 401 — a GitHub push
     // or a Stripe invoice event is often that big.
-    const full = await req.text();
+    const bytes = Buffer.from(await req.arrayBuffer());
+    const full = bytes.toString("utf8");
     const raw = full.slice(0, 20_000);
     const verdict = verifyWebhookSignature(tenant, workspace, flow, full, (name) => req.headers.get(name));
     if (verdict.challenge) {
@@ -119,9 +127,19 @@ export async function POST(
     }
 
     let run;
+    // delivery: file — the request held for the run before it is queued,
+    // under the id it will have; let go again when it does not start.
+    const runId = flow.delivery === "file" ? newRunId() : null;
     try {
-      run = await enqueueFlowRun(tenant, workspace, withTask(flow.steps, "webhook_payload", raw), flow.name);
+      const inputs = runId
+        ? [await holdRunInputBytes(tenant, workspace, runId, WEBHOOK_DELIVERY_FILE, webhookDeliveryFile({ method: req.method, url: req.url, headers: req.headers.entries(), body: bytes, token: expected }))]
+        : null;
+      run = await enqueueFlowRun(
+        tenant, workspace, withTask(flow.steps, "webhook_payload", raw), flow.name,
+        undefined, [], null, runId && inputs ? { id: runId, inputs } : {},
+      );
     } catch (err) {
+      if (runId) await releaseRunInputs(tenant, workspace, runId).catch(() => {});
       // The gate recorded this delivery as handled and started the throttle
       // window. Neither is true if the run could not start — undo them, so
       // the sender's retry is a fresh event and not a "duplicate" of nothing.
