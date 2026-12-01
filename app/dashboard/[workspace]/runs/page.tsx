@@ -8,7 +8,7 @@ import { withoutPayer } from "@/server/run-links";
 import { RunSearch, RunQuery } from "@/components/run-search";
 import { parseRunFilter, matchesRunFilter, isEmptyFilter } from "@/lib/runs-filter";
 import { SEARCH_KEYS } from "@/components/run-views-model";
-import { runCharges, runCharge } from "@/server/run-charges";
+import { runCharges, runCharge, runSettled } from "@/server/run-charges";
 import { listApiKeys } from "@/server/auth";
 import { a2aKeyLabels } from "@/components/a2a-model";
 import Link from "@foldrun/ui/react/link";
@@ -143,7 +143,7 @@ export default async function WorkspaceRunsPage({
       >
         <RunsTable
           runs={rows}
-          money={Object.fromEntries(rows.map((r) => [r.id, { usd: runCharge(r, charges), charged: charges.usd.has(r.id) }]))}
+          money={Object.fromEntries(rows.map((r) => [r.id, { usd: runCharge(r, charges), charged: runSettled(r, charges) }]))}
           a2aLabels={a2aLabels}
           tenant={tenant}
           tenantParam={tenantParam}

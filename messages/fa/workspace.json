@@ -1405,6 +1405,7 @@
     "sampled": "نمونه‌گیری‌شده",
     "started": "شروع",
     "startedByAnOutsideAgentOver": "یک ایجنت بیرونی آن را از طریق A2A و با این کلید A2A شروع کرده است",
+    "planPaid": " · {v0} از آن از اشتراک شما",
     "tokenCost": " · هزینه توکن {v0} دلار",
     "tokens": "توکن‌ها",
     "utc": "{hint} · {replace} UTC",

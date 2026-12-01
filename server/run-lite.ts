@@ -3,7 +3,7 @@
 // and failures and the browser must not import the store.
 
 import { runDisplayStatus, runFailure, runVerdict, type RunRecord } from "@/lib/store";
-import { runCharge, type RunCharges } from "@/server/run-charges";
+import { runCharge, runSettled, type RunCharges } from "@/server/run-charges";
 import { outcomeOf } from "@/components/outcome-model";
 import type { RunLite } from "@/components/mission-model";
 
@@ -37,6 +37,6 @@ export function runLite(r: RunRecord & { workspace: string }, charges?: RunCharg
     // until the ledger has one — not the provider's token cost.
     costUsd: runCharge(r, charges),
     revision: r.revision ?? null,
-    charged: charges?.usd.has(r.id) ?? false,
+    charged: runSettled(r, charges),
   };
 }
