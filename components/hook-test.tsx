@@ -3,6 +3,8 @@
 // Test one hook on one event: what a step would hear back. On an install
 // that isolates runs the server refuses and says where to test instead —
 // a hook is the customer's code and only runs inside a step's sandbox there.
+// A delivery hook is tested everywhere: it runs in a sandboxed engine, and
+// its answer is what the sender would hear (refused, a reply, a run or not).
 
 import { $t } from "@/i18n";
 import { useState } from "react";
@@ -15,8 +17,13 @@ interface Answer {
   ok: boolean;
   decision?: "allow" | "deny";
   reason?: string;
-  input?: Record<string, unknown>;
+  input?: Record<string, unknown> | string;
   context?: string;
+  /** A delivery hook's answer (on: delivery). */
+  start?: boolean;
+  refuse?: { status: number; reason: string };
+  respond?: { status: number; headers: Record<string, string>; body: string };
+  logs?: string[];
   reply?: string;
   note?: string;
   failure?: string;
@@ -82,6 +89,7 @@ export function HookTest({
     );
   }
   const a = result?.kind === "answer" ? result.answer : null;
+  const door = a?.start !== undefined || a?.refuse !== undefined || a?.respond !== undefined;
   return (
     <div className={initiallyOpen ? "space-y-3" : "mt-2 space-y-2"}>
       <Textarea
@@ -112,11 +120,24 @@ export function HookTest({
       {a && (
         <Callout tone={!a.ok ? "danger" : a.decision === "deny" ? "warning" : "neutral"} className="p-2 text-xs">
           <p className="font-medium">
-            {!a.ok ? $t("components.hook-test.failedWith", { failure: a.failure ?? "" }) : $t("components.hook-test.decision", { decision: a.decision === "deny" || a.decision === "allow" ? a.decision : "ok" })}
+            {!a.ok
+              ? $t("components.hook-test.failedWith", { failure: a.failure ?? "" })
+              : door
+                ? a.refuse
+                  ? $t("components.hook-test.refused", { status: String(a.refuse.status), reason: a.refuse.reason })
+                  : $t("components.hook-test.startsRun", { start: a.start ? "yes" : "no" })
+                : $t("components.hook-test.decision", { decision: a.decision === "deny" || a.decision === "allow" ? a.decision : "ok" })}
             <span className="ms-2 font-normal text-fg-muted">{$t("components.hook-test.ms", { ms: String(a.ms) })}</span>
           </p>
           {a.reason && <p>{$t("components.hook-test.reason", { reason: a.reason })}</p>}
-          {a.input && <p className="break-all font-mono">{$t("components.hook-test.input", { stringify: JSON.stringify(a.input) })}</p>}
+          {a.input !== undefined && <p className="break-all font-mono">{$t("components.hook-test.input", { stringify: typeof a.input === "string" ? a.input : JSON.stringify(a.input) })}</p>}
+          {a.respond && (
+            <div>
+              <p>{$t("components.hook-test.answers", { status: String(a.respond.status), type: a.respond.headers["content-type"] ?? "" })}</p>
+              <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-xs text-fg-muted">{a.respond.body}</pre>
+            </div>
+          )}
+          {a.logs && a.logs.length > 0 && <pre className="whitespace-pre-wrap break-all font-mono text-xs text-fg-muted">{a.logs.join("\n")}</pre>}
           {a.context && <p>{$t("components.hook-test.context", { context: a.context })}</p>}
           {a.reply !== undefined && <p>{$t("components.hook-test.reply", { reply: a.reply })}</p>}
           {a.note && <p>{$t("components.hook-test.note", { note: a.note })}</p>}

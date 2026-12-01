@@ -140,7 +140,9 @@
   },
   "webhookOutcome": {
     "accepted": "accepted",
+    "answered": "answered",
     "dropped": "dropped",
+    "hookRefused": "hook-refused",
     "error": "error",
     "invalidSignature": "invalid-signature",
     "invalidToken": "invalid-token",

@@ -140,7 +140,9 @@
   },
   "webhookOutcome": {
     "accepted": "پذیرفته شد",
+    "answered": "پاسخ داده شد",
     "dropped": "نادیده گرفته شد",
+    "hookRefused": "هوک رد کرد",
     "error": "خطا",
     "invalidSignature": "امضای نامعتبر",
     "invalidToken": "توکن نامعتبر",

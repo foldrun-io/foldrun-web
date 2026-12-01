@@ -26,7 +26,7 @@ export const FILE_CHANGE_LABEL: Readonly<Record<string, string>> = localized(() 
 
 export const LINK_STATE_LABEL: Readonly<Record<string, string>> = localized(() => ({ "live": $t("values.linkState.live"), "reconnecting": $t("values.linkState.reconnecting"), "connecting": $t("values.linkState.connecting"), "closed": $t("values.linkState.closed"), "last": $t("values.linkState.last") }));
 
-export const WEBHOOK_OUTCOME_LABEL: Readonly<Record<string, string>> = localized(() => ({ "error": $t("values.webhookOutcome.error"), "accepted": $t("values.webhookOutcome.accepted"), "invalid-token": $t("values.webhookOutcome.invalidToken"), "invalid-signature": $t("values.webhookOutcome.invalidSignature"), "not-webhook": $t("values.webhookOutcome.notWebhook"), "no-flow": $t("values.webhookOutcome.noFlow"), "dropped": $t("values.webhookOutcome.dropped") }));
+export const WEBHOOK_OUTCOME_LABEL: Readonly<Record<string, string>> = localized(() => ({ "error": $t("values.webhookOutcome.error"), "accepted": $t("values.webhookOutcome.accepted"), "invalid-token": $t("values.webhookOutcome.invalidToken"), "invalid-signature": $t("values.webhookOutcome.invalidSignature"), "not-webhook": $t("values.webhookOutcome.notWebhook"), "no-flow": $t("values.webhookOutcome.noFlow"), "dropped": $t("values.webhookOutcome.dropped"), "hook-refused": $t("values.webhookOutcome.hookRefused"), "answered": $t("values.webhookOutcome.answered") }));
 
 export const DELIVERY_STATUS_LABEL: Readonly<Record<string, string>> = localized(() => ({ "failed": $t("values.deliveryStatus.failed"), "skipped": $t("values.deliveryStatus.skipped"), "delivered": $t("values.deliveryStatus.delivered"), "retrying": $t("values.deliveryStatus.retrying") }));
 

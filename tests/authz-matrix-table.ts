@@ -194,6 +194,7 @@ export const TABLE: Row[] = [
   ["POST", "/v1/approve/{tenant}/{workspace}/{runId}", "token", { q: "token=forged" }],
   ["POST", "/v1/events/{tenant}/{workspace}/{runId}", "token", { q: "token=forged" }],
   ["POST", "/v1/hooks/{tenant}/{workspace}/{flow}", "token", { q: "token=forged" }],
+  ["GET", "/v1/hooks/{tenant}/{workspace}/{flow}", "token", { q: "token=forged" }],
   ["POST", "/v1/inbox/{tenant}/{workspace}/{flow}", "token", { q: "token=forged" }],
 
   // ---- public ---------------------------------------------------------------

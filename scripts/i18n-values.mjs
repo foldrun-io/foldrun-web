@@ -14,7 +14,7 @@ const ts = createRequire(import.meta.url)(path.join(WEB, "node_modules/typescrip
 
 /** Words that are frontmatter syntax: network:, transport:, an eval's
  *  assertion types, an example file name. */
-export const SYNTAX = new Set(["open", "trusted", "none", "script", "mcp", "http", "contains", "not-contains", "matches", "file", "run", "judge", "folder-name"]);
+export const SYNTAX = new Set(["open", "trusted", "none", "script", "mcp", "http", "contains", "not-contains", "matches", "file", "run", "judge", "folder-name", "delivery"]);
 
 /** A flag, a path or URL, an ENV_NAME or a time zone id: code, shown as written. */
 const CODE_LIKE = /^\s*--|\/|^[A-Z][A-Z0-9_]*$/;

@@ -1000,6 +1000,7 @@
     "whatTheFileSaidBeforeThis": "What the file said before this change"
   },
   "hook-test": {
+    "answers": "the sender is answered {status} {type}",
     "close": "Close",
     "context": "context: {context}",
     "decision": "{decision, select, deny {deny} allow {allow} other {ok}}",
@@ -1009,9 +1010,11 @@
     "ms": "{ms}ms",
     "note": "note: {note}",
     "reason": "reason: {reason}",
+    "refused": "refused ({status}): {reason}",
     "reply": "reply: {reply}",
     "runIt": "Run it",
     "running": "Running…",
+    "startsRun": "{start, select, yes {starts the run} other {starts no run}}",
     "test": "Test",
     "theEventIsNotJson": "the event is not JSON"
   },

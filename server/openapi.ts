@@ -749,7 +749,10 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "POST /v1/workspaces/{workspace}/runs/{runId}/rerun": ["402", "409"],
   // The same waiting-cap refusal to a delivery is a 503 with Retry-After,
   // which a sender retries; out of funds or budget stays a 402.
-  "POST /v1/hooks/{tenant}/{workspace}/{flow}": ["402", "503"],
+  "POST /v1/hooks/{tenant}/{workspace}/{flow}": ["402", "413", "503"],
+  // A GET reaches a flow only through its delivery hooks (405 without); 413
+  // past the body cap for a flow with delivery hooks; 503 when they are busy.
+  "GET /v1/hooks/{tenant}/{workspace}/{flow}": ["405", "413", "503"],
   "POST /v1/inbox/{tenant}/{workspace}/{flow}": ["402", "503"],
   // A new workspace past the plan's workspace count (server/workspace-cap.ts).
   "POST /v1/workspaces": ["402"],

@@ -458,7 +458,7 @@ export const SHAPES: Record<string, Shape> = {
       }), "the raw decisions in the window, newest first, at most 200"),
       deliveries: arr(obj({
         t: str(), flow: str(),
-        outcome: str("accepted | invalid-token | invalid-signature | not-webhook | no-flow | error | dropped"),
+        outcome: str("accepted | invalid-token | invalid-signature | not-webhook | no-flow | error | dropped | hook-refused | answered"),
         runId: str(), bytes: int, detail: str(),
         count: { ...int, description: "a run of refusals collapsed: how many; absent is one" }, first: str("when the first of them came"),
       }), "inbound webhook requests, newest first, at most 50 — whether a request reached us and was authentic"),
