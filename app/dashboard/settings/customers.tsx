@@ -46,7 +46,7 @@ const LABELS: { key: WholeKey; label: string; hint: string }[] = localizedList((
   { key: "gatewayConcurrency", label: $t("settings.customers.gatewayCallsAtOnce"), hint: $t("settings.customers.perCustomer") },
 ]);
 
-export function CustomersCard({ tenant, limits, defaults, blocked, spend, canManage }: { tenant: string; limits: Limits; defaults: Limits; blocked: Blocked[]; spend: Spend[] | null; canManage: boolean }) {
+export function CustomersCard({ tenant, limits, defaults, blocked, spend, canManage }: { tenant: string; limits: Limits; defaults: Limits; blocked: Blocked[]; spend: Spend[]; canManage: boolean }) {
   const router = useRouter();
   const [ask, dialog] = useConfirm();
   const [draft, setDraft] = useState<Record<WholeKey, string>>({
@@ -159,9 +159,7 @@ export function CustomersCard({ tenant, limits, defaults, blocked, spend, canMan
 
       <div className="mt-5 border-t border-line-faint pt-4">
         <h3 className="text-sm font-semibold text-fg">{$t("settings.customers.spendingMostLast7Days")}</h3>
-        {spend === null ? (
-          <p className="mt-1 text-[13px] text-fg-muted">{$t("settings.customers.spendNeedsEveryWorkspace")}</p>
-        ) : spend.length === 0 ? (
+        {spend.length === 0 ? (
           <p className="mt-1 text-[13px] text-fg-muted">{$t("settings.customers.noModelCallsNamedACustomer")}</p>
         ) : (
           <ul className="mt-2 divide-y divide-line rounded-md border border-line">

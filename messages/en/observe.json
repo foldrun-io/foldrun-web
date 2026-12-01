@@ -29,6 +29,7 @@
     "diagnosticsModel": "Model",
     "diagnosticsNewest": "Newest calls",
     "diagnosticsNoAccount": "Unknown account",
+    "diagnosticsNeedsEveryWorkspace": "Diagnostics cover the whole account: shown to members with every {@workspace.one}",
     "diagnosticsNone": "No model calls in the last 7 days",
     "diagnosticsP50P95": "Time p50 / p95",
     "diagnosticsParallel": "Several at once",

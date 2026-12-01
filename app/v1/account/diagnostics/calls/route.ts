@@ -2,9 +2,11 @@
 // when, client, model, status, time, tokens, tools offered and called, how
 // many in one reply, repeated, tool errors, stop reason. Counts and words only
 // — never what was said or done (FOL-581). ?days=1&client=&model=&parallel=2&errors=1&limit=100
+// The whole account's calls: a member or key limited to some workspaces is
+// refused (FOL-650).
 
 import { NextRequest, NextResponse } from "next/server";
-import { requireCaller, errorResponse } from "@/server/api";
+import { requireAccountWide, errorResponse } from "@/server/api";
 import { intParam } from "@/server/query";
 import { recentGatewayCalls } from "@/platform/gateway-calls";
 
@@ -13,7 +15,7 @@ const WORD = /^[A-Za-z0-9._-]{1,64}$/;
 
 export async function GET(req: NextRequest) {
   try {
-    const { tenant } = await requireCaller(req);
+    const { tenant } = await requireAccountWide(req, "workspace:read");
     const q = req.nextUrl.searchParams;
     const pick = (k: string) => { const v = q.get(k); return v && WORD.test(v) ? v : undefined; };
     const calls = await recentGatewayCalls(tenant, {

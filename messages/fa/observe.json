@@ -29,6 +29,7 @@
     "diagnosticsModel": "مدل",
     "diagnosticsNewest": "تازه‌ترین فراخوانی‌ها",
     "diagnosticsNoAccount": "حساب ناشناخته",
+    "diagnosticsNeedsEveryWorkspace": "عیب‌یابی کل حساب را در بر می‌گیرد: برای اعضایی که به هر {@workspace.one} دسترسی دارند نمایش داده می‌شود",
     "diagnosticsNone": "در ۷ روز اخیر فراخوانی مدلی نبوده است",
     "diagnosticsP50P95": "زمان p50 / p95",
     "diagnosticsParallel": "چند تا همزمان",
