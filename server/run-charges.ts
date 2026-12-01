@@ -16,11 +16,6 @@ import { runsWithUnsettledCalls } from "@/platform/model-usage";
 import { platform } from "@/lib/platform";
 import type { RunRecord } from "@/lib/store";
 
-/** How far back a run's own line is checked for model calls still to
- *  settle. The settlement runs every five minutes, and charges a stalled
- *  call at its estimate after fifteen: an older run is final. */
-const PENDING_DAYS = 2;
-
 export interface RunCharges {
   /** runId → USD charged (positive), for every run with its own line: wallet
    *  and plan credit, its own line and its model calls' lines. */
@@ -80,8 +75,9 @@ function splitByAgent(r: RunRecord, charge: number, gateway: number): Record<str
     const sum = Object.values(split).reduce((a, b) => a + b, 0);
     const names = Object.keys(split);
     for (const [a, n] of Object.entries(split)) add(a, n);
-    // Rounded per agent by the ledger: the remainder goes to the first, so the parts sum to the charge.
-    if (names.length && Math.abs(rest - sum) > 0) add(names[0], rest - sum);
+    // Rounded per agent by the ledger: the difference to the largest share, so the parts sum to the charge.
+    const largest = names.sort((x, y) => split[y] - split[x])[0];
+    if (largest && rest !== sum) add(largest, rest - sum);
   }
   return out;
 }
@@ -92,9 +88,10 @@ export async function runCharges(tenant: string): Promise<RunCharges> {
   let pending = new Set<string>();
   const add = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
   try {
+    // Read before the ledger: a settlement that lands between the two reads
+    // leaves the run pending one read longer, never final without its line.
+    pending = await runsWithUnsettledCalls(tenant);
     const lines = new Map<string, { wallet: number; plan: number }>();
-    const recent: string[] = [];
-    const since = Date.now() - PENDING_DAYS * 86_400_000;
     for (const e of await readLedger(tenant)) {
       if (typeof e.runId !== "string") continue;
       const wallet = pos(-e.usd), plan = pos(e.split?.coveredUsd);
@@ -104,7 +101,6 @@ export async function runCharges(tenant: string): Promise<RunCharges> {
         // The ledger split the wallet part by agent; a line without a split leaves it all to be split at read.
         if (e.agents) agents.set(e.runId, e.agents);
         add(unsplit, e.runId, plan + (e.agents ? 0 : wallet));
-        if ((Date.parse(e.t) || 0) >= since) recent.push(e.runId);
       } else if (e.kind === "adjustment" && e.reason === "usage") {
         const u = lines.get(e.runId) ?? { wallet: 0, plan: 0 };
         u.wallet += wallet; u.plan += plan;
@@ -120,7 +116,6 @@ export async function runCharges(tenant: string): Promise<RunCharges> {
       add(usage, id, u.wallet + u.plan);
     }
     for (const m of [usd, covered, unsplit, usage]) for (const [id, n] of m) m.set(id, r6(n));
-    pending = await runsWithUnsettledCalls(tenant, recent);
   } catch (err) {
     // An unreadable ledger is not a page error: every run reads as estimated.
     opsError("billing.run_charges_failed", err, { tenant });
