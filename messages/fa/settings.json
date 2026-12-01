@@ -397,6 +397,7 @@
     "runStartsAMinute": "شروع اجرا در دقیقه",
     "runsOpenAtOnce": "اجراهای باز هم‌زمان",
     "saveLimits": "ذخیره محدودیت‌ها",
+    "spendNeedsEveryWorkspace": "برای اعضایی که به هر {@workspace.one} دسترسی دارند نمایش داده می‌شود: این فهرست کل حساب را در بر می‌گیرد.",
     "spendingMostLast7Days": "بیشترین هزینه · ۷ روز گذشته",
     "today": "امروز {usd}",
     "unblock": "{id} از مسدودی خارج شود؟",

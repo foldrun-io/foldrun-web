@@ -559,7 +559,9 @@ claude mcp add --transport http foldrun ${origin}/v1/mcp \\
           limits={await customerLimits(tenant)}
           defaults={CUSTOMER_DEFAULTS}
           blocked={await listBlocked(tenant)}
-          spend={await spendByCustomer(tenant, 7, chargeMargin())}
+          // The whole account's customers and spend: not for a member limited to
+          // some projects (FOL-649), as GET /v1/customers/usage refuses them.
+          spend={scope === null ? await spendByCustomer(tenant, 7, chargeMargin()) : null}
           canManage={scope === null && (role === null || can(role, "workspace:manage"))}
         />
       </SettingsSection>

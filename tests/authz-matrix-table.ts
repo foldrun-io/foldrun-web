@@ -75,7 +75,7 @@ export const TABLE: Row[] = [
   ["PATCH", "/v1/customers", "admin wide"],
   ["PUT", "/v1/customers/{customer}/block", "admin wide"],
   ["DELETE", "/v1/customers/{customer}/block", "admin wide"],
-  ["GET", "/v1/customers/usage", "viewer"],
+  ["GET", "/v1/customers/usage", "viewer wide"],
   ["GET", "/v1/identity", "viewer"],
   ["GET", "/v1/insights", "viewer"],
   ["GET", "/v1/issues", "viewer"],
