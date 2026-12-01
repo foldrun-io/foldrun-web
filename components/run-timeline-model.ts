@@ -16,6 +16,8 @@ export interface ToolSpan {
   start: number;
   end: number | null;
   err: boolean;
+  /** The call's recorded display (its id, variant and one declared name), when it has one. */
+  display?: RunEvent["display"];
 }
 
 /** Pair each tool call with its completion by the provider's id. Legacy
@@ -35,10 +37,10 @@ export function toolSpans(step: Pick<StepRecord, "events">): ToolSpan[] {
         continue;
       }
       // A completion whose call we never saw (redacted, truncated): still a fact.
-      out.push({ name: e.text, start: t - e.ms, end: t, err: Boolean(e.err) });
+      out.push({ name: e.text, start: t - e.ms, end: t, err: Boolean(e.err), ...(e.display ? { display: e.display } : {}) });
       continue;
     }
-    const span: ToolSpan = { name: e.text, start: t, end: null, err: false };
+    const span: ToolSpan = { name: e.text, start: t, end: null, err: false, ...(e.display ? { display: e.display } : {}) };
     if (e.call) open.set(e.call, span);
     out.push(span);
   }

@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LocalTime } from "@/components/local-time";
 import { WithEmails } from "@/components/email";
+import { toolLabel } from "@/components/tool-title";
 import type { InboxItem } from "@/server/inbox";
 import { AlertTriangle, ArchiveRestore, CheckCheck, Archive, Mail, MailOpen, MessageCircleQuestion, MoreHorizontal, Play, ShieldCheck, Wand2 } from "lucide-react";
 import { Button, buttonVariants } from "@foldrun/ui/react/button";
@@ -76,6 +77,10 @@ export function InboxList({ items, tenant, dismissedView }: { items: InboxItem[]
       <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
         {items.map((i) => {
           const k = KIND[i.kind];
+          // A waiting item that names its tool is titled by the resolver ("Ask you" for a question); a tool
+          // approval also shows the exact server and tool, so the decision is made on what will run.
+          const tool = i.tool ? toolLabel(i.tool) : null;
+          const heading = tool && i.subject ? `${tool.title} · ${i.subject}` : i.title;
           return (
             <li key={i.id} className={cn("relative flex min-w-0 items-center gap-3 px-3 py-3 transition-colors hover:bg-sunken sm:px-4", !i.read && "bg-accent-soft/30")}>
               <IconBox className="relative" aria-hidden>
@@ -91,9 +96,14 @@ export function InboxList({ items, tenant, dismissedView }: { items: InboxItem[]
                     i.read ? "text-fg-secondary" : "font-semibold text-fg",
                   )}
                 >
-                  <WithEmails text={i.title} />
+                  <WithEmails text={heading} />
                   {!i.read && <span className="sr-only">{" "}{$t("components.inbox-list.unread2")}</span>}
                 </Link>
+                {tool && i.kind === "approval" && (
+                  <p data-tool-wire className="mt-0.5 text-[13px] text-fg-muted">
+                    {$t("components.inbox-list.toolServerAndName", { server: tool.server ?? "", tool: tool.tool })}
+                  </p>
+                )}
                 {/* An address in a question or a reason goes through WithEmails: a proxy may rewrite one in the HTML. */}
                 {i.detail && (
                   <p className="mt-0.5 line-clamp-1 text-[13px] text-fg-muted">

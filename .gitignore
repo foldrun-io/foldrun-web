@@ -96,3 +96,6 @@ next-env.d.ts
 
 # SBOMs the security gate writes (.githooks/security.sh); CI keeps them as artifacts
 sbom/
+
+# What a test run without FOLDRUN_DATA writes here (a store and its .secret-key): never in git.
+/data/

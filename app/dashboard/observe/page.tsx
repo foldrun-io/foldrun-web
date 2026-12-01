@@ -8,6 +8,7 @@
 // platform/observe.ts, shaped by components/account-observe-model.ts.
 
 import { $t, localizedList } from "@/i18n";
+import { AccountToolsTable } from "@/components/observe-tools";
 import { cachedAccountInsights } from "@/server/insights";
 import { creditsShort } from "@/components/money";
 import Link from "@foldrun/ui/react/link";
@@ -400,35 +401,7 @@ export default async function AccountObservePage({ searchParams }: { searchParam
             {tools.length === 0 ? (
               <p className="px-5 py-8 text-center text-sm text-fg-muted">{$t("observe.page.noToolCallsInThisWindow")}</p>
             ) : (
-              <Table>
-                <THead>
-                  <tr>
-                    <TH>{$t("observe.page.tool")}</TH>
-                    <TH className="text-end">{$t("observe.page.calls")}</TH>
-                    <TH className="text-end">{$t("observe.page.errors")}</TH>
-                    <TH className="text-end">{$t("observe.page.slowestP95")}</TH>
-                    <TH>{$t("observe.page.usedBy")}</TH>
-                  </tr>
-                </THead>
-                <TBody>
-                  {tools.map((t) => (
-                    <TR key={t.name}>
-                      <TD className="font-mono text-xs text-fg">{t.name}</TD>
-                      <TD className="text-end tabular-nums">{t.calls}</TD>
-                      <TD className={`whitespace-nowrap text-end tabular-nums ${t.errors ? "font-medium text-danger" : "text-fg-subtle"}`}>
-                        {t.errors}
-                        {t.errors > 0 && <span className="font-normal text-fg-subtle"> · {Math.round((t.errors / t.calls) * 100)}%</span>}
-                      </TD>
-                      <Tooltip label={$t("observe.page.onlyToolsThatTimeThemselvesReport")}>
-                        <TD className="text-end tabular-nums text-fg-muted">
-                          {t.p95ms === null ? "—" : t.p95ms >= 1000 ? `${(t.p95ms / 1000).toFixed(1)}s` : `${Math.round(t.p95ms)}ms`}
-                        </TD>
-                      </Tooltip>
-                      <TD className="text-xs text-fg-muted">{t.workspaces.length === 1 ? t.workspaces[0] : `${t.workspaces.length} desks`}</TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
+              <AccountToolsTable tools={tools} />
             )}
           </Panel>
         </div>

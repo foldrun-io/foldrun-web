@@ -2,7 +2,8 @@
 // and adds the `.ts` the bundler adds to an extensionless import.
 
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
 
 const root = path.resolve(import.meta.dirname, "..");
 const ALIASES = [
@@ -23,9 +24,14 @@ async function withExtension(specifier, context, next) {
     try {
       return await next(`${specifier}.ts`, context);
     } catch (again) {
-      // A folder import: the bundler reads its index.
       if (again?.code !== "ERR_MODULE_NOT_FOUND") throw again;
-      return next(`${specifier}/index.ts`, context);
+      // A component the bundler finds as .tsx, or a folder's index.
+      try {
+        return await next(`${specifier}.tsx`, context);
+      } catch (third) {
+        if (third?.code !== "ERR_MODULE_NOT_FOUND") throw third;
+        return next(`${specifier}/index.ts`, context);
+      }
     }
   }
 }
@@ -41,4 +47,18 @@ export async function resolve(specifier, context, next) {
   }
   if (specifier.startsWith("./") || specifier.startsWith("../")) return withExtension(specifier, context, next);
   return next(specifier, context);
+}
+
+// Node strips types from .ts but does not read JSX, nor strip types under node_modules (the UI kit ships source): a .tsx file (a component a
+// test renders with react-dom/server) is transpiled here, the way the bundler
+// would, with the automatic runtime and no type check (npm run typecheck is that).
+export async function load(url, context, next) {
+  if (!/\.tsx(\?.*)?$/.test(url) && !/\/node_modules\/@foldrun\/[^?]*\.ts(\?.*)?$/.test(url)) return next(url, context);
+  const ts = (await import("typescript")).default;
+  const file = fileURLToPath(url.split("?")[0]);
+  const out = ts.transpileModule(await readFile(file, "utf8"), {
+    fileName: file,
+    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  });
+  return { format: "module", source: out.outputText, shortCircuit: true };
 }

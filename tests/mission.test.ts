@@ -103,7 +103,7 @@ test("the trace sorts the runner's one stream into what a person reads it for", 
   assert.deepEqual([bad.kind, bad.ok], ["verify", false]);
   assert.equal(classify({ type: "info", text: "egress: POST api.anthropic.com/v1/messages → 200 × 4" }).kind, "system");
   assert.equal(classify({ type: "error", text: "timed out" }).kind, "error");
-  assert.deepEqual(splitTool("Bash"), { name: "Bash", args: "" });
+  assert.deepEqual(splitTool("Bash"), { name: "Bash", args: "", raw: "Bash" });
   const c = counts([ok, bad, s]);
   assert.equal(c.verify, 2);
   assert.equal(c.all, 3);

@@ -38,7 +38,7 @@ import { BrowserTheater } from "@/components/run-browser";
 import { stepImage, stepHeld, stepCredential, stepStartup, browserPodPanel, stepRefused } from "@/components/step-image-model";
 import { RunTree } from "@/components/run-tree";
 import { RunCompare } from "@/components/run-compare";
-import { TraceView } from "@/components/trace-view";
+import { TraceView, CloudMarker } from "@/components/trace-view";
 import { EventWaitBox } from "@/components/event-wait-box";
 import { LocalTime } from "@/components/local-time";
 import { AskAiButton } from "@/components/assistant";
@@ -871,6 +871,7 @@ export function LiveRun({
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="shrink-0 text-fg-muted">{$t("workspace.live-run.step3", { i: String(i + 1) })}</span>
                 <span className="shrink-0 font-medium text-fg">{step.agent}</span>
+                <CloudMarker />
                 {/* sandbox: own — a job another step handed this agent; it ran
                     in its own sandbox and only its reply went back. */}
                 {step.subagentOf && (

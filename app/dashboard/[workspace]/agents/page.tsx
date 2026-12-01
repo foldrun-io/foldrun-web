@@ -17,6 +17,9 @@ import { BookOpen, Bot, User, Workflow, Wrench } from "lucide-react";
 import { Page, PageHeader, ResourceCard, EmptyState, Tag, Chip } from "@foldrun/ui/react/page";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
+import { AgentToolsLine } from "@/components/agent-tools";
+import { grantSearchText } from "@/components/tool-title";
+import { agentToolEntries } from "@/server/agent-tools";
 
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
@@ -56,17 +59,19 @@ export default async function AgentsPage({
     const callers = usedBy.get(a.name) ?? [];
     const href = `/dashboard/${workspace}/agents/${encodeURIComponent(a.name)}${qs}`;
     const ran = a.lastRunAt ? `ran ${fmtAgo(now - Date.parse(a.lastRunAt))}` : $t("workspace.agents-page.neverRan");
-    const tools = a.tools.length ? a.tools.join(", ") : $t("workspace.agents-page.noTools");
+    // The grants as the titles of their tools; what the file wrote stays the hover and the search text.
+    const entries = agentToolEntries(tenant, workspace, a.name, a.tools);
+    const tools = <AgentToolsLine entries={entries} />;
     return {
       key: a.name,
-      search: [a.name, a.description, a.owner ?? "", a.model, ...a.tools, ...callers].join(" "),
+      search: [a.name, a.description, a.owner ?? "", a.model, grantSearchText(entries), ...callers].join(" "),
       href,
       icon: <Bot />,
       name: a.name,
       sub: a.description || $t("workspace.agents-page.noDescription"),
       cells: {
         model: <Tag mono>{a.model}</Tag>,
-        tools: <Tooltip label={tools}><span>{tools}</span></Tooltip>,
+        tools,
         flows: callers.length ? callers.join(", ") : <span className="text-fg-subtle">{$t("workspace.agents-page.noFlow")}</span>,
         last: a.stale ? <Chip tone="warn">{$t("workspace.agents-page.notRunInDays", { staleDays: String(staleDays ?? "") })}</Chip> : <Tooltip label={a.lastRunAt}><span>{ran}</span></Tooltip>,
       },
