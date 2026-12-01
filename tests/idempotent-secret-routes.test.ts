@@ -16,3 +16,9 @@ const named = (file: string, fields: string[]) => {
 
 test("the invite route does not keep the join path", () => named("../app/v1/team/route.ts", ["path"]));
 test("the share route does not keep the token or url", () => named("../app/v1/workspaces/[workspace]/shares/route.ts", ["token", "url"]));
+
+test("the hook test route does not keep the event the tester typed secrets into", () => named("../app/v1/workspaces/[workspace]/hooks/[flow]/test/route.ts", ["event"]));
+test("the upload-url route does not keep a presigned URL", () => {
+  const src = fs.readFileSync(new URL("../app/v1/workspaces/[workspace]/storage/upload-url/route.ts", import.meta.url), "utf8");
+  assert.ok(src.includes("NO_REPLAY_HEADER"), "marked not to be replayed");
+});
