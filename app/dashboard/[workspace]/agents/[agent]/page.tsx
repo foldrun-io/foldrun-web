@@ -8,6 +8,8 @@
 
 import { STEP_STATUS_LABEL, labelOf } from "@/components/value-labels";
 import { $rich, $t } from "@/i18n";
+import { AgentToolChips } from "@/components/agent-tools";
+import { agentToolEntries } from "@/server/agent-tools";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
 import { Pager } from "@foldrun/ui/react/pager";
@@ -171,10 +173,7 @@ export default async function AgentPage({
             <div className="flex flex-wrap gap-1.5">
               {info.effort ? <Chip>{$t("workspace.agents-agent-page.effort", { effort: info.effort })}</Chip> : null}
               {info.maxOutputTokens ? <Chip>{$t("workspace.agents-agent-page.longestReplyTokens", { maxOutputTokens: String(info.maxOutputTokens) })}</Chip> : null}
-              {info.tools.length ? info.tools.map((t) => <Chip key={t}>{t}</Chip>) : <Chip>{$t("workspace.agents-agent-page.noTools")}</Chip>}
-              {info.apis.map((a) => <Chip key={a.name} tone="info">{a.name}</Chip>)}
-              {info.consults.map((c) => <Chip key={c} tone="info">{$t("workspace.agents-agent-page.consults", { c: c })}</Chip>)}
-              {(info.subagents ?? []).map((c) => <Chip key={`sub-${c}`} tone="info">{$t("workspace.agents-agent-page.delegatesTo", { c: c })}</Chip>)}
+              <AgentToolChips entries={agentToolEntries(tenant, workspace, agent, info.tools)} apis={info.apis.map((a) => a.name)} consults={info.consults} subagents={info.subagents ?? []} />
               {info.secrets.map((s) => <Chip key={s} tone="warn">{s}</Chip>)}
             </div>
             <FactRow

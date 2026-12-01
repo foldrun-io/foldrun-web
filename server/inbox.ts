@@ -49,6 +49,10 @@ export interface InboxItem {
   why: string;
   workspace: string;
   title: string;
+  /** What the title is about, without the sentence (a flow and an agent), for a screen that titles the tool itself. */
+  subject?: string;
+  /** The tool the item waits on, as recorded (`mcp__server__tool`): the question's `ask_person` (a step gate has none: the platform approves steps, not tool calls). A screen titles it and shows the exact server and tool. */
+  tool?: string;
   detail: string;
   /** When it started waiting, ISO. */
   at: string;
@@ -70,6 +74,9 @@ interface InboxState {
   read: string[];
   dismissed: string[];
 }
+
+/** The question tool an agent asks through: foldrun's own server, so its title is "Ask you". */
+export const ASK_TOOL = "mcp__foldrun_ask__ask_person";
 
 /** How many ids of each a person's state keeps; the oldest go first. */
 const KEEP_IDS = 1000;
@@ -165,6 +172,7 @@ export async function inboxFor(
       why: startedByMe ? "your run — someone else decides its gate" : mineByList ? "you are an approver" : bucket === "mine" ? "you own the flow" : "waiting on anyone who may approve",
       workspace: g.workspace,
       title: `${g.flow} — ${g.agent} waits for approval`,
+      subject: `${g.flow} — ${g.agent}`,
       detail: g.question.split("\n")[0].slice(0, 240),
       at: g.waitingSince,
       href: runHref(g.workspace, g.runId, tenant),
@@ -181,6 +189,8 @@ export async function inboxFor(
       why: startedByMe ? "your run asked" : bucket === "mine" ? "you own the flow" : "an agent is asking",
       workspace: q.workspace,
       title: `${q.flow} — ${q.agent} asks a question`,
+      subject: `${q.flow} — ${q.agent}`,
+      tool: ASK_TOOL,
       detail: q.question.split("\n")[0].slice(0, 240),
       at: q.askedAt,
       href: runHref(q.workspace, q.runId, tenant),

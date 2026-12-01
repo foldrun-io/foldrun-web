@@ -4,13 +4,16 @@ import { $t } from "@/i18n";
 // lot of plumbing (egress, timings, images) — and a single grey box made the
 // plumbing as loud as the answer. Pure, so the rules are tested.
 
+/** A recorded tool event's display (core DisplayRecord): ids and one short declared name. */
+export type ToolDisplayRecord = { id: string; variant: string; params?: Record<string, string> };
+
 export type TraceKind = "agent" | "tool" | "verify" | "error" | "system";
 
 export interface TraceLine {
   kind: TraceKind;
   text: string;
   /** For a tool: its name, and what it was called with, split. */
-  tool?: { name: string; args: string };
+  tool?: { name: string; args: string; raw?: string; display?: ToolDisplayRecord };
   /** For a verify line: whether it held. */
   ok?: boolean;
   durationMs?: number;
@@ -26,8 +29,9 @@ const SYSTEM = /^(egress:|timing:|resources:|image |script executor|mcp server|i
 
 type HookField = { hook: string; did: string; event: string; tool?: string };
 
-export function classify(e: { type: string; text: string; err?: boolean; durationMs?: number; subagent?: string; hook?: HookField; call?: string; captured?: boolean }): TraceLine {
+export function classify(e: { type: string; text: string; err?: boolean; durationMs?: number; subagent?: string; hook?: HookField; call?: string; captured?: boolean; display?: ToolDisplayRecord }): TraceLine {
   let line = classifyEvent(e);
+  if (e.display && line.tool && e.type === "tool") line = { ...line, tool: { ...line.tool, display: e.display } };
   if (e.subagent) line = { ...line, subagent: e.subagent };
   if (e.captured && e.call && line.tool) line = { ...line, call: e.call };
   if (e.hook && typeof e.hook.hook === "string") {
@@ -54,7 +58,7 @@ function classifyEvent(e: { type: string; text: string; err?: boolean; durationM
   // A script tool's own line: "script: web(action=browse, url=…) → exit 0 (18071ms, sandbox)".
   const s = text.match(/^script:\s*([\w.-]+)\(([\s\S]*)\)\s*→\s*exit\s+(\d+)(?:\s*\((\d+)ms)?/);
   if (s) {
-    const line: TraceLine = { kind: s[3] === "0" ? "tool" : "error", text, tool: { name: s[1], args: s[2] } };
+    const line: TraceLine = { kind: s[3] === "0" ? "tool" : "error", text, tool: { name: s[1], args: s[2], raw: `mcp__foldrun_scripts__${s[1]}` } };
     if (s[4]) line.durationMs = Number(s[4]);
     return line;
   }
@@ -62,12 +66,16 @@ function classifyEvent(e: { type: string; text: string; err?: boolean; durationM
   return { kind: "system", text };
 }
 
-/** "web(action=fetch, url=…)" or "mcp__foldrun_scripts__web" → name and arguments. */
-export function splitTool(text: string): { name: string; args: string } {
+/** "web(action=fetch, url=…)" or "mcp__foldrun_scripts__web" → name and arguments.
+ *  A `script:` outcome line names the script bare; it is a call of the scripts server, so its raw name
+ *  is server-qualified (a customer's `ask_person` script is not foldrun's Ask you).
+ *  `raw` is the name as recorded (server and tool for MCP): it is what search,
+ *  the hover and the recorded call use; the page shows the title (tool-title.ts). */
+export function splitTool(text: string): { name: string; args: string; raw: string } {
   const m = text.match(/^([\w.:-]+)\s*\(([\s\S]*)\)\s*$/) ?? text.match(/^([\w.:-]+)\s*[:\s]\s*([\s\S]*)$/);
   const raw = m ? m[1] : text;
   const name = raw.replace(/^mcp__[a-z0-9_]+?__/i, "");
-  return { name, args: m ? m[2].trim() : "" };
+  return { name, args: m ? m[2].trim() : "", raw };
 }
 
 export function counts(lines: TraceLine[]): Record<TraceKind | "all", number> {

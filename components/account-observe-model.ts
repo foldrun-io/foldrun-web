@@ -324,6 +324,8 @@ export interface AgentIn {
 }
 export interface ToolIn {
   name: string;
+  /** The tool as recorded, server-qualified (platform ToolStat.tool): what rows are merged and titled by. An older report has only `name`. */
+  tool?: string;
   calls: number;
   errors: number;
   ms: { n: number; p50: number | null; p95: number | null; max: number | null };
@@ -334,6 +336,8 @@ export interface AgentRow extends AgentIn {
 }
 export interface ToolRow {
   name: string;
+  /** The qualified identity the row is grouped by (`name` when the report carried none). */
+  tool: string;
   calls: number;
   errors: number;
   /** Workspaces that called it — the blast radius. */
@@ -352,22 +356,28 @@ export function agentsToWatch(per: { workspace: string; agents: AgentIn[] }[], n
     .slice(0, n);
 }
 
-/** Tools across the account, merged by name: errors first, then calls. */
+/** An API call's own row ("GET /v1/customers"): an HTTP method and a path, never a tool name, so never titled. */
+export function isHttpRoute(t: { tool?: string; name: string }): boolean {
+  return /^[A-Z]+ \/\S*/.test(t.name) && (!t.tool || t.tool === t.name || /^mcp__foldrun_apis__/.test(t.tool));
+}
+
+/** Tools across the account, merged by their qualified identity (a customer's `ask_person` script is not foldrun's): errors first, then calls. */
 export function toolsAcross(per: { workspace: string; tools: ToolIn[] }[], n = 10): ToolRow[] {
   const by = new Map<string, ToolRow & { _ws: Set<string> }>();
   for (const w of per) {
     for (const t of w.tools) {
-      const row = by.get(t.name) ?? { name: t.name, calls: 0, errors: 0, workspaces: [], p95ms: null, _ws: new Set<string>() };
+      const id = t.tool ?? t.name;
+      const row = by.get(id) ?? { name: t.name, tool: id, calls: 0, errors: 0, workspaces: [], p95ms: null, _ws: new Set<string>() };
       row.calls += t.calls;
       row.errors += t.errors;
       row._ws.add(w.workspace);
       if (t.ms.p95 !== null) row.p95ms = Math.max(row.p95ms ?? 0, t.ms.p95);
-      by.set(t.name, row);
+      by.set(id, row);
     }
   }
   return [...by.values()]
     .map(({ _ws, ...t }) => ({ ...t, workspaces: [..._ws].sort() }))
     .filter((t) => t.calls > 0)
-    .sort((a, b) => b.errors - a.errors || b.calls - a.calls || a.name.localeCompare(b.name))
+    .sort((a, b) => b.errors - a.errors || b.calls - a.calls || a.tool.localeCompare(b.tool))
     .slice(0, n);
 }

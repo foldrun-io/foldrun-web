@@ -1067,6 +1067,7 @@
     "putItBackInYourInbox": "Put it back in your inbox",
     "review": "Review",
     "setAside": "Set aside",
+    "toolServerAndName": "Server {server} · tool {tool}",
     "unread": "{length} unread",
     "unread2": "(unread)",
     "yourRun": "your run"
@@ -1794,6 +1795,7 @@
   "trace-view": {
     "agent": "Agent",
     "all": "All",
+    "cloud": "cloud",
     "compact": "↑ compact",
     "empty": "(empty)",
     "errors": "Errors",
@@ -1809,6 +1811,7 @@
     "show": "Show",
     "system": "System",
     "theFirstOfCharacters": " · the first {v0} of {v1} characters",
+    "toolWire": "Tool",
     "tools": "Tools",
     "trace": "Trace",
     "verify": "Verify",

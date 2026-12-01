@@ -8,6 +8,7 @@ import { $t, localizedList } from "@/i18n";
 import { useEffect, useMemo, useState, type Ref, type UIEvent } from "react";
 import { Markdown } from "@/components/markdown";
 import { callContentNeeds, callContentError, classify, counts, type TraceKind, type TraceLine } from "@/components/trace-model";
+import { toolLabel, HUE_TEXT, type ToolLabel } from "@/components/tool-title";
 import { useCan } from "@/components/role";
 import { fmtDur } from "@/components/run-timeline";
 import { hookBadge, HOOK_TONE } from "@/components/hooks-model";
@@ -33,8 +34,32 @@ const MARK: Record<TraceKind, { icon: string; tone: string }> = {
   system: { icon: "·", tone: "text-fg-subtle" },
 };
 
+/** Every call of a step ran in the cloud: said once, on the step's header (collapsed or not), in no line. */
+export function CloudMarker() {
+  return (
+    <span data-place="cloud" className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-fg-muted">
+      <span aria-hidden className="size-1.5 rounded-full bg-fg-subtle" />
+      {$t("components.trace-view.cloud")}
+    </span>
+  );
+}
+
 /** A recorded call's input and output, fetched when opened (FOL-54 step 4). */
-export function CallContent({ run, call, tenant }: { run: CallRun; call: string; tenant: string }) {
+export function CallContent({ run, call, tenant, tool }: { run: CallRun; call: string; tenant: string; /** The raw name as recorded (server and tool for MCP): shown beside the input and output. */ tool?: string }) {
+  return (
+    <div>
+      {tool && (
+        <p className="mt-1 text-xs text-fg-muted">
+          <span className="font-medium">{$t("components.trace-view.toolWire")}</span>{" "}
+          <code data-wire className="font-mono text-[11px] text-fg-secondary">{tool}</code>
+        </p>
+      )}
+      <CallBody run={run} call={call} tenant={tenant} />
+    </div>
+  );
+}
+
+function CallBody({ run, call, tenant }: { run: CallRun; call: string; tenant: string }) {
   const [state, setState] = useState<{ input?: string; output?: string; inputChars?: number; outputChars?: number; inputCut?: boolean; outputCut?: boolean } | string | null>(null);
   useEffect(() => {
     let live = true;
@@ -113,7 +138,7 @@ function Row({ line, callRun, tenant }: { line: TraceLine; callRun?: CallRun; te
         ) : line.tool ? (
           <>
             <button type="button" onClick={() => setOpen((v) => !v)} className="block w-full text-start">
-              <span className={`text-[13px] font-medium ${line.kind === "error" ? "text-danger" : "text-info"}`}>{line.tool.name}</span>
+              <ToolName label={toolLabel(line.tool.raw ?? line.tool.name, line.tool.args, line.tool.display)} error={line.kind === "error"} />
               {line.tool.args && <span className={`ms-1.5 font-mono text-[11.5px] text-fg-muted ${open ? "whitespace-pre-wrap break-all" : "line-clamp-1 break-all"}`}>{line.tool.args}</span>}
             </button>
             {line.call && callRun && (
@@ -121,7 +146,7 @@ function Row({ line, callRun, tenant }: { line: TraceLine; callRun?: CallRun; te
                 <Tooltip label={mayReadCalls ? "" : callContentNeeds()}><span className="inline-flex"><button type="button" aria-expanded={io} disabled={!mayReadCalls} onClick={() => setIo((v) => !v)} className="text-xs font-medium text-fg-muted hover:text-fg hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-60">
                   {io ? $t("components.trace-view.hideInputOutput") : "input / output"}
                 </button></span></Tooltip>
-                {io && mayReadCalls && <CallContent run={callRun} call={line.call} tenant={tenant} />}
+                {io && mayReadCalls && <CallContent run={callRun} call={line.call} tenant={tenant} tool={line.tool.raw ?? line.tool.name} />}
               </>
             )}
           </>
@@ -144,7 +169,7 @@ export function TraceView({
   callRun,
   tenant = "default",
 }: {
-  events: { type: string; text: string; err?: boolean; durationMs?: number; subagent?: string; hook?: { hook: string; did: string; event: string; tool?: string }; call?: string; captured?: boolean }[];
+  events: { type: string; text: string; err?: boolean; durationMs?: number; subagent?: string; hook?: { hook: string; did: string; event: string; tool?: string }; call?: string; captured?: boolean; display?: { id: string; variant: string; params?: Record<string, string> } }[];
   /** The run, so a recorded call's content can be read (FOL-54 step 4). */
   callRun?: CallRun;
   tenant?: string;
@@ -185,5 +210,14 @@ export function TraceView({
         )}
       </div>
     </div>
+  );
+}
+
+/** A tool call's title, in its hue (an error keeps the danger style); its raw name (server and tool for MCP) is the hover. */
+function ToolName({ label, error }: { label: ToolLabel; error: boolean }) {
+  return (
+    <Tooltip label={label.hover}>
+      <span className={`text-[13px] font-medium ${error ? "text-danger" : HUE_TEXT[label.hue]}`}>{label.title}</span>
+    </Tooltip>
   );
 }

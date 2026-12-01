@@ -24,8 +24,22 @@ import {
   toolSpans, stepSpan, fmtDur, fmtTick, tickEvery, type ToolSpan,
   windowEdges, clampWindow, zoomWindow, panWindow, placeSpan, type Window,
 } from "./run-timeline-model";
+import { toolLabel, HUE_BAR, type ToolLabel } from "@/components/tool-title";
+import { splitTool } from "@/components/trace-model";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { usdDp } from "@/components/money";
+
+/** A tool span's label (its name is the recorded line: "web(action=fetch, …)"; a recorded display wins). */
+export const spanLabel = (span: Pick<ToolSpan, "name" | "display">): ToolLabel => {
+  const t = splitTool(span.name);
+  return toolLabel(t.raw, t.args, span.display);
+};
+
+/** The readout under the chart for one hovered or focused tool span: the title, then the raw server and tool. */
+export function toolReadout(agent: string, span: ToolSpan): string {
+  const l = spanLabel(span);
+  return `${agent} → ${l.title} · ${l.hover}${span.end != null ? ` · ${fmtDur(span.end - span.start)}` : $t("components.run-timeline.running")}${span.err ? $t("components.run-timeline.error") : ""}`;
+}
 
 export { toolSpans, traceEvents, stepSpan, fmtDur } from "./run-timeline-model";
 
@@ -148,7 +162,7 @@ export function RunTimeline({
     const span = spans[hover.step];
     if (hover.tool) {
       const t = hover.tool;
-      readout = `${step.agent} → ${t.name}${t.end != null ? ` · ${fmtDur(t.end - t.start)}` : $t("components.run-timeline.running")}${t.err ? $t("components.run-timeline.error") : ""}`;
+      readout = toolReadout(step.agent, t);
     } else {
       const parts = [step.agent + (step.item ? ` · ${step.item}` : ""), barStatus(step)];
       if (span) parts.push(fmtDur(span.end - span.start));
@@ -349,10 +363,12 @@ export function RunTimeline({
                             setHover({ step: i, tool: t });
                           }}
                           onMouseLeave={() => setHover({ step: i })}
+                          onFocus={() => setHover({ step: i, tool: t })}
+                          onBlur={() => setHover({ step: i })}
                           onClick={() => onSelect?.(i)}
                           className={`absolute top-[1.375rem] h-1.5 rounded-[2px] ${glide} ${
-                            t.err ? "bg-red-400" : unfinished ? "bg-blue-300" : "bg-blue-400/80"
-                          } hover:bg-blue-600`}
+                            t.err ? "bg-red-400 hover:bg-red-600" : `${HUE_BAR[spanLabel(t).hue]}${unfinished ? " opacity-60" : ""}`
+                          }`}
                           style={{
                             // The 2px floor is in pixels, so the right-edge
                             // guard is too: never past the column's edge.
@@ -360,7 +376,7 @@ export function RunTimeline({
                             width: unfinished ? "2px" : `${at.width}%`,
                             minWidth: 2,
                           }}
-                          aria-label={t.name}
+                          aria-label={spanLabel(t).title}
                         />
                       );
                     })}

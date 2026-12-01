@@ -15,6 +15,8 @@ import { useCan } from "@/components/role";
 import { fmtDur } from "@/components/run-timeline";
 import { grouped } from "@/components/money";
 import { ChevronRight } from "lucide-react";
+import { toolLabel, HUE_TEXT } from "@/components/tool-title";
+import { splitTool } from "@/components/trace-model";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 
 const TONE: Record<TraceSpan["status"], string> = {
@@ -66,6 +68,9 @@ function Row({
     const top = row.offsetTop; // the box is the offset parent (relative)
     if (top < box.scrollTop || top + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = Math.max(0, top - box.clientHeight / 2);
   }, [failing]);
+  const tool = span.kind === "tool" ? splitTool(span.label) : null;
+  // The title from the recorded display when there is one, else from the name and what it was called with.
+  const label = tool ? toolLabel(tool.raw, tool.args, span.display) : null;
   const dur = span.start !== null && span.end !== null ? Math.max(0, span.end - span.start) : null;
   const left = span.start !== null ? ((span.start - range.start) / range.width) * 100 : 0;
   const width = dur !== null ? Math.max(0.6, (dur / range.width) * 100) : 0;
@@ -90,9 +95,9 @@ function Row({
             <span className="w-4 shrink-0" />
           )}
           <span className={`w-3 shrink-0 text-center ${span.status === "error" ? "text-danger" : "text-fg-subtle"}`}>{ICON[span.kind]}</span>
-          <Tooltip label={span.text ?? span.label}>
-            <span className={`truncate ${span.kind === "step" || span.kind === "run" ? "font-medium text-fg" : span.status === "error" ? "text-danger" : "text-fg-secondary"}`}>
-              {span.kind === "error" ? span.text : span.label}
+          <Tooltip label={label ? label.hover : (span.text ?? span.label)}>
+            <span className={`truncate ${span.kind === "step" || span.kind === "run" ? "font-medium text-fg" : span.status === "error" ? "text-danger" : label ? HUE_TEXT[label.hue] : "text-fg-secondary"}`}>
+              {span.kind === "error" ? span.text : label ? label.title : span.label}
             </span>
           </Tooltip>
           {facts.length > 0 && <span className="shrink-0 truncate text-xs text-fg-subtle">{facts.join(" · ")}</span>}
@@ -109,7 +114,7 @@ function Row({
       </div>
       {io && mayReadCalls && span.call && (
         <div style={{ paddingInlineStart: `${depth * 14 + 40}px` }} className="pe-2 pb-1">
-          <CallContent run={callRun} call={span.call} tenant={tenant} />
+          <CallContent run={callRun} call={span.call} tenant={tenant} tool={tool?.raw} />
         </div>
       )}
       {isOpen && span.children.map((c) => <Row key={c.id} span={c} depth={depth + 1} open={open} toggle={toggle} range={range} culprit={culprit} callRun={callRun} tenant={tenant} />)}

@@ -14,13 +14,14 @@
 // latency from it would be worse than not showing one.
 
 import { $el, $rich, $t, localizedList } from "@/i18n";
+import { Spread, ms, num, chars, WorkspaceToolsTable } from "@/components/observe-tools";
 import { creditsShort } from "@/components/money";
 import { runCharges } from "@/server/run-charges";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
 import { notFound } from "next/navigation";
 import { workspaceDir } from "@/lib/store";
-import { observeWorkspace, type Sampled } from "@/platform/observe";
+import { observeWorkspace } from "@/platform/observe";
 import { evalTrends } from "@/lib/evals";
 import { Activity, Braces } from "lucide-react";
 import { Page, PageHeader, Panel, PanelList, Stat, StatGrid, EmptyState, Chip } from "@foldrun/ui/react/page";
@@ -40,41 +41,12 @@ const WINDOWS = localizedList(() => [
 ]);
 
 const secs = (v: number | null) => (v === null ? "—" : v >= 100 ? `${Math.round(v)}s` : `${v.toFixed(1)}s`);
-const ms = (v: number | null) => (v === null ? "—" : v >= 1000 ? `${(v / 1000).toFixed(1)}s` : `${Math.round(v)}ms`);
 /** Seconds that are often under one — start-up phases — read as ms below a second. */
 const fine = (v: number | null) => ms(v === null ? null : v * 1000);
 // Credits charged (FOL-54): the ledger's figure, list price for a run not
 // settled yet. Token cost is not the bill.
 const usd = (v: number) => creditsShort(v);
-// Deterministic grouping — toLocaleString on the server formats with the
-// BOX's locale, and this page renders on the server.
-const num = (n: number) => n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-/** Characters as a reader sizes them: 52k, 1.2M. */
-const chars = (v: number | null) =>
-  v === null ? "—" : v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}M` : v >= 1000 ? `${Math.round(v / 1000)}k` : String(v);
 const count = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
-
-/** p50 / p95 with the sample count they rest on, or just the worst case. */
-function Spread({ s, unit }: { s: Sampled; unit: (v: number | null) => string }) {
-  if (s.n === 0) return <span className="text-fg-subtle">—</span>;
-  if (s.p50 === null) {
-    // Too few to summarise; the worst one is still a fact.
-    return (
-      <Tooltip label={$t("workspace.observe-page.sampleTooFewForPercentiles", { n: String(s.n), v1: s.n })}>
-        <span className="text-fg-tertiary">
-          ≤{unit(s.max)} <span className="text-fg-subtle">(n={s.n})</span>
-        </span>
-      </Tooltip>
-    );
-  }
-  return (
-    <Tooltip label={$t("workspace.observe-page.overSamples", { n: String(s.n) })}>
-      <span className="text-fg-tertiary">
-        {unit(s.p50)} <span className="text-fg-subtle">/ p95 {unit(s.p95)}</span>
-      </span>
-    </Tooltip>
-  );
-}
 
 /** A short commit: a git sha, or a revision id (r-…) when it was edited here. */
 const shortRev = (c: string) => (c.startsWith("r-") ? c.slice(0, 12) : c.slice(0, 7));
@@ -301,51 +273,7 @@ export default async function ObservePage({
                 own; a built-in shows calls and an em dash, deliberately. */}
             {o.tools.length > 0 && (
               <Panel title={$t("workspace.observe-page.tools")} description={$t("workspace.observe-page.latencyOnlyWhereAToolTimes")} flush>
-                <Table className="min-w-[640px]">
-                  <THead>
-                    <tr>
-                      <TH>{$t("workspace.observe-page.tool")}</TH>
-                      <TH className="text-end">{$t("workspace.observe-page.calls")}</TH>
-                      <TH className="text-end">{$t("workspace.observe-page.errors")}</TH>
-                      <TH>{$t("workspace.observe-page.latency")}</TH>
-                      <Tooltip label={$t("workspace.observe-page.charactersEachResultPutIntoThe")}><TH>{$t("workspace.observe-page.resultSize")}</TH></Tooltip>
-                      <TH>{$t("workspace.observe-page.calledBy")}</TH>
-                    </tr>
-                  </THead>
-                  <TBody>
-                    {o.tools.map((t) => (
-                      <TR key={t.name}>
-                        <TD className="font-mono text-xs text-fg">{t.name}</TD>
-                        <TD className="text-end tabular-nums">{t.calls}</TD>
-                        <TD className={`text-end tabular-nums ${t.errors ? "font-medium text-danger" : "text-fg-subtle"}`}>{t.errors || "—"}</TD>
-                        <TD>
-                          {t.measured === 0 ? (
-                            <Tooltip label={$t("workspace.observe-page.thisToolDoesNotReportIts")}>
-                              <span className="text-fg-subtle">
-                                —
-                              </span>
-                            </Tooltip>
-                          ) : (
-                            <Spread s={t.ms} unit={ms} />
-                          )}
-                        </TD>
-                        <Tooltip label={t.resultSize && t.resultSize.n > 0 ? $t("workspace.observe-page.charactersOverResultsOver10k", { v0: String(num(t.resultChars)), n: String(t.resultSize.n), heavyCalls: String(t.heavyCalls) }) : $t("workspace.observe-page.noResultSizesRecordedYetFrom")} side="bottom">
-                          <TD>
-                            {t.resultSize && t.resultSize.n > 0 ? (
-                              <span className="inline-flex items-center gap-1.5">
-                                <Spread s={t.resultSize} unit={chars} />
-                                {t.heavyCalls > 0 && <Chip tone="warn">{$t("workspace.observe-page.heavy", { heavyCalls: String(t.heavyCalls) })}</Chip>}
-                              </span>
-                            ) : (
-                              dash
-                            )}
-                          </TD>
-                        </Tooltip>
-                        <TD className="text-xs text-fg-muted">{t.agents.join(", ")}</TD>
-                      </TR>
-                    ))}
-                  </TBody>
-                </Table>
+                <WorkspaceToolsTable tools={o.tools} />
               </Panel>
             )}
 

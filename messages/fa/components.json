@@ -1067,6 +1067,7 @@
     "putItBackInYourInbox": "برگرداندن به صندوق ورودی شما",
     "review": "بازبینی",
     "setAside": "کنار گذاشتن",
+    "toolServerAndName": "سرور {server} · ابزار {tool}",
     "unread": "{length} خوانده‌نشده",
     "unread2": "(خوانده‌نشده)",
     "yourRun": "اجرای شما"
@@ -1793,6 +1794,7 @@
   "trace-view": {
     "agent": "ایجنت",
     "all": "همه",
+    "cloud": "ابر",
     "compact": "↑ فشرده",
     "empty": "(خالی)",
     "errors": "خطاها",
@@ -1808,6 +1810,7 @@
     "show": "نمایش",
     "system": "سیستم",
     "theFirstOfCharacters": " · {v0} نویسه اول از {v1} نویسه",
+    "toolWire": "ابزار",
     "tools": "ابزارها",
     "trace": "ردگیری",
     "verify": "راستی‌آزمایی",
