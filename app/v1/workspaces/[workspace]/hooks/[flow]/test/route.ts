@@ -56,5 +56,6 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
 
 /** At most once per Idempotency-Key — server/idempotency.ts. */
 export async function POST(...args: Parameters<typeof postOnce>) {
-  return idempotent(args[0], () => postOnce(...args));
+  // `event` carries the secrets the tester typed (event.secrets): answered once, not kept 24 h.
+  return idempotent(args[0], () => postOnce(...args), { secretFields: ["event"] });
 }
