@@ -352,3 +352,24 @@ test("N1: a new workspace's deploy meets the check too — the dry run says so, 
   assert.equal(real.status, 400);
   assert.equal(fs.existsSync(workspaceDir("acme", "fresh")), false, "nothing made");
 });
+
+test("POST /assets: an agent a published flow already names is an admin's to create, as POST /agents has it (FOL-237)", async () => {
+  const assets = (await import("../app/v1/workspaces/[workspace]/assets/route.ts")) as unknown as { POST: Handler };
+  // The flow names an agent that does not exist yet: whoever creates it adds a new agent behind the published flow.
+  const dangling = { ...PUB_FLOW, content: PUB_FLOW.content + "2. [[poster]] — post it\n" };
+  resetPublished();
+  const put = await sourceRoutes.PUT(json("/v1/workspaces/desk/source", "PUT", admin, dangling), ctx);
+  assert.equal(put.status, 200, await put.clone().text());
+  const create = (key: string, body: Record<string, unknown>) => assets.POST(json("/v1/workspaces/desk/assets", "POST", key, body), ctx);
+  const refused = await create(editor, { kind: "agents", name: "poster" });
+  assert.equal(refused.status, 403, await refused.clone().text());
+  assert.equal((await errorOf(refused)).code, "a2a_widening");
+  assert.equal(fs.existsSync(path.join(workspaceDir("acme", "desk"), "agents/poster/agent.md")), false, "nothing written");
+  const before = auditLines().length;
+  const ok = await create(admin, { kind: "agents", name: "poster" });
+  assert.equal(ok.status, 200, await ok.clone().text());
+  assert.ok(auditLines().slice(before).find((l) => l.action === "a2a.agent_widened"), "audited");
+  // Something no published flow names stays an editor's.
+  assert.equal((await create(editor, { kind: "agents", name: "unrelated" })).status, 200);
+  resetPublished();
+});
