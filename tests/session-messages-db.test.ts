@@ -216,6 +216,13 @@ test("a session with an owner is spoken as by its owner only; a service key regi
   const legacy = await messages.POST(req("POST", "/v1/workspaces/desk/sessions/code-t/messages", { text: "x", from: "code-legacy" }), ctx("code-t"));
   assert.equal(legacy.status, 201, "an unregistered id keeps working");
   assert.equal((await legacy.json()).message.fromPlace, "local");
+  // Taking messages for a session is its owner's too (FOL-237): an editor who is not the owner cannot claim, spend or free them.
+  const take = await import("../app/v1/workspaces/[workspace]/sessions/[context]/messages/take/route.ts");
+  const takeAs = (context: string, body: unknown) => take.POST(req("POST", `/v1/workspaces/desk/sessions/${context}/messages/take`, body), ctx(context));
+  assert.equal((await takeAs("code-owned", { ids: ["sm-x"] })).status, 403, "not another person's session: take");
+  assert.equal((await takeAs("code-owned", { hold: `lt-${"a".repeat(24)}`, outcome: "used" })).status, 403, "not spend");
+  assert.equal((await takeAs("code-owned", { hold: `lt-${"a".repeat(24)}`, outcome: "freed" })).status, 403, "not free");
+  assert.equal((await takeAs("code-legacy", { ids: ["sm-x"] })).status, 200, "an unregistered id keeps working");
   assert.equal((await owner.POST(req("POST", "/v1/workspaces/desk/sessions/code-new/owner"), ctx("code-new"))).status, 403, "a service key is no person");
   assert.equal((await (await owner.GET(req("GET", "/v1/workspaces/desk/sessions/code-owned/owner"), ctx("code-owned"))).json()).registered, true);
 });

@@ -10,11 +10,15 @@
 //                        "freed" when it did not: they wait again.
 //
 // A hold neither used nor freed lapses after 10 minutes. Needs `run:start`
-// in the project: the right that includes a message in a turn.
+// in the project: the right that includes a message in a turn. A session that
+// has an owner is the owner's alone to take, spend or free messages for
+// (FOL-237), as it is to speak as it (messages/route.ts); an id nobody
+// registered keeps today's behaviour.
 
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse, requirePermission, refuse } from "@/server/api";
+import { cliLoginPerson, errorResponse, requirePermission, refuse } from "@/server/api";
+import { sessionOwner } from "@/platform/code-sessions";
 import { requireWorkspace } from "@/lib/storage";
 import { jsonObject } from "@/server/body";
 import { idempotent } from "@/server/idempotency";
@@ -30,10 +34,15 @@ const HOLD = /^lt-[A-Za-z0-9_-]{24}$/;
 async function postOnce(req: NextRequest, ctx: Ctx) {
   try {
     const { workspace, context } = await ctx.params;
-    const { tenant } = await requirePermission(req, "run:start");
+    const { tenant, actor } = await requirePermission(req, "run:start");
     requireWorkspace(tenant, workspace);
     const problem = contextIdProblem(context);
     if (problem) return refuse(problem, 400);
+    const owner = await sessionOwner(tenant, workspace, context);
+    if (owner) {
+      const person = actor.kind === "user" ? actor.id : (await cliLoginPerson(tenant, actor))?.id;
+      if (person !== owner) return refuse(`session ${context} belongs to someone else`, 403);
+    }
     const body = (await jsonObject(req)) as { ids?: unknown; hold?: unknown; outcome?: unknown };
     if (body.hold !== undefined) {
       if (typeof body.hold !== "string" || !HOLD.test(body.hold)) return refuse("hold: the hold this route gave", 400);
