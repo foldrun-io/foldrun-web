@@ -28,13 +28,13 @@ export async function POST(req: NextRequest) {
     const secret = openString(claims.s, mfaEnrolBinding(me.id));
     if (!verifyTotp(secret, String(body.code ?? ""))) throw new ApiError("that code is not right — check the app's clock and try again", 400);
     const backup = newBackupCodes();
-    await setMfa(me.id, { secret, backupHashes: backup.map(hashBackup) });
+    const { cliKeysEnded } = await setMfa(me.id, { secret, backupHashes: backup.map(hashBackup) });
     // Every other session ends, as a password or email change ends them
     // (30 Oct 2026): someone who turns on a second factor because they fear
     // a stolen session must not leave that session signed in for its month.
     // This browser keeps its own.
     const ended = await endSessions(me.id, sessionIdOf(req.cookies.get(SESSION_COOKIE)?.value) ?? undefined);
-    await audit("mfa.enabled", { actor: me.email, tenant: me.tenant, detail: { otherSessionsEnded: ended } });
+    await audit("mfa.enabled", { actor: me.email, tenant: me.tenant, detail: { otherSessionsEnded: ended, cliKeysEnded: cliKeysEnded.length } });
     sendSecurityNotice(me.tenant, me.email, "two-step sign-in was turned on", clientIp(req));
     return NextResponse.json({ ok: true, backup, otherSessionsEnded: ended });
   } catch (err) {

@@ -37,11 +37,11 @@ export async function POST(req: NextRequest) {
 
   const body = read as { current?: string; next?: string };
   try {
-    await changePassword(user.id, body.current ?? "", body.next ?? "");
+    const { cliKeysEnded } = await changePassword(user.id, body.current ?? "", body.next ?? "");
     await clearLimit(`password:${user.id}`);
     // All but this one — the browser that asked keeps its session.
     const ended = await endSessions(user.id, sessionIdOf(cookie) ?? undefined);
-    await audit("password.changed", { actor: user.email, tenant: user.tenant, detail: { otherSessionsEnded: ended } });
+    await audit("password.changed", { actor: user.email, tenant: user.tenant, detail: { otherSessionsEnded: ended, cliKeysEnded: cliKeysEnded.length } });
     sendSecurityNotice(user.tenant, user.email, "your password was changed", clientIp(req));
     return NextResponse.json({
       ok: true,
