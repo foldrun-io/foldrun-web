@@ -422,4 +422,21 @@ export const SHAPES: Record<string, Shape> = {
       ),
     }),
   },
+  "GET /v1/account/usage/members": {
+    response: obj({
+      period: obj({ from: str("first UTC day"), to: str("last UTC day") }),
+      scope: str("team: every member (owner or admin with every project); own: only the caller's line"),
+      members: arr(
+        obj({
+          member: nullable(str("the member's user id; null: work tied to no member")),
+          email: nullable(str()),
+          usd: { type: "number", description: "value of the metered work, plan-covered and wallet-paid" },
+          coveredUsd: { type: "number", description: "the part the plan covered" },
+          walletUsd: { type: "number", description: "the part the wallet paid" },
+          lines: int,
+        }),
+        "most spent first",
+      ),
+    }),
+  },
 };
