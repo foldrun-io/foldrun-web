@@ -1414,6 +1414,15 @@ export async function viewerRole(): Promise<Role | null> {
   return session ? (session.session?.standing?.role ?? roleOfMembers(await readUsers(), session.tenant, session.id)) : null;
 }
 
+/** The page's viewer as one verified session: their id and role (FOL-550's shared session marks their own turns
+ *  and offers the composer to editors). Null without a session. */
+export async function viewerIdentity(): Promise<{ id: string; tenant: string; role: Role | null } | null> {
+  const { cookies } = await import("next/headers");
+  const session = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
+  if (!session) return null;
+  return { id: session.id, tenant: session.tenant, role: session.session?.standing?.role ?? roleOfMembers(await readUsers(), session.tenant, session.id) };
+}
+
 /** May this page's viewer be shown a token — a webhook URL, a share link
  *  (FOL-320)? Decided from one verified session: a confirmed person, not a
  *  support view. No session is dev mode only where dev mode is on; anywhere

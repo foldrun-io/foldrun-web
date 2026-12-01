@@ -2041,5 +2041,13 @@
     "tooMany": "Too many runs are starting at once. Wait a minute and try again.",
     "ours": "foldrun couldn't start the run. Try again in a minute; if it keeps failing, write to hello@foldrun.io.",
     "other": "The run didn't start. Try again; if it keeps failing, write to hello@foldrun.io."
+  },
+  "shared-agent-composer": {
+    "placeholder": "What should the shared agent do next?",
+    "send": "Take a turn",
+    "stop": "Stop the turn",
+    "download": "Download the code",
+    "readOnly": "You can read this session. An editor of the project takes turns.",
+    "failed": "It did not go through (HTTP {status})"
   }
 }

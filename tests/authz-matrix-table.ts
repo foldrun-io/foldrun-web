@@ -280,6 +280,12 @@ export const TABLE: Row[] = [
   ["PATCH", "/v1/workspaces/{workspace}/sessions/{context}", "editor", { ok: [200, 400] }],
   ["POST", "/v1/workspaces/{workspace}/sessions/{context}/messages/take", "editor", { ok: [200, 400, 503] }],
   ["GET", "/v1/workspaces/{workspace}/sessions/{context}/messages", "viewer", { ok: [200, 503] }],
+  // FOL-550: the project's shared coding agent — a person (a browser session or their own `foldrun login`), never a hand-made key.
+  ["GET", "/v1/workspaces/{workspace}/shared-agent", "viewer person", { ok: [200, 503] }],
+  ["POST", "/v1/workspaces/{workspace}/shared-agent", "editor person", { ok: [...WRITE_OK, 503] }],
+  ["GET", "/v1/workspaces/{workspace}/shared-agent/revision", "viewer person", { ok: [200, 404, 410, 503] }],
+  ["POST", "/v1/workspaces/{workspace}/shared-agent/revision", "editor person", { ok: [...WRITE_OK, 503] }],
+  ["POST", "/v1/workspaces/{workspace}/shared-agent/stop", "editor person", { ok: [...WRITE_OK, 403, 503] }],
   ["GET", "/v1/workspaces/{workspace}/sessions/{context}/owner", "viewer", { ok: [200, 503] }],
   ["POST", "/v1/workspaces/{workspace}/sessions/{context}/owner", "editor", { ok: [200, 201, 403, 503] }],
   ["POST", "/v1/workspaces/{workspace}/sessions/{context}/messages", "editor", { ok: [201, 400, 409, 503] }],

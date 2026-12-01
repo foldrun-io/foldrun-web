@@ -1,3 +1,4 @@
+import { sharedRunRefusal } from "@/server/shared-agent";
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenant, errorResponse, refuse } from "@/server/api";
 import { readRun } from "@/lib/store";
@@ -23,7 +24,10 @@ export async function GET(
   try {
     const { workspace, runId } = await ctx.params;
     const tenant = await requireTenant(req);
-    if (!readRun(tenant, workspace, runId)) return refuse("run not found", 404);
+    const run0 = readRun(tenant, workspace, runId);
+    if (!run0) return refuse("run not found", 404);
+    const shared = await sharedRunRefusal(req, run0);
+    if (shared) return shared;
     const agent = req.nextUrl.searchParams.get("agent");
     if (!agent) return NextResponse.json({ agents: await liveAgents(tenant, runId) }, { headers: { "cache-control": "no-store" } });
     const frame = await getLiveFrame(tenant, runId, agent);

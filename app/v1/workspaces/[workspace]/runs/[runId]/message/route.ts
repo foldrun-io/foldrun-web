@@ -7,6 +7,7 @@
 // step; with several running (a parallel group) and none named, 400 listing
 // them — a message meant for one must not be read by its sibling.
 
+import { sharedRunRefusal } from "@/server/shared-agent";
 import { NextRequest, NextResponse } from "next/server";
 import { actorOf, errorResponse, requirePermission, refuse, refuseWith } from "@/server/api";
 import { readRun } from "@/lib/store";
@@ -24,6 +25,8 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     if (text.length > MESSAGE_MAX) return refuse(`a message is at most ${MESSAGE_MAX} characters`, 413);
     const run = readRun(tenant, workspace, runId);
     if (!run) return refuse("run not found", 404);
+    const shared = await sharedRunRefusal(req, run, { write: true });
+    if (shared) return shared;
     if (run.status !== "running") {
       return refuse(`the run is ${run.status} — only a running step can be written to`, 409);
     }

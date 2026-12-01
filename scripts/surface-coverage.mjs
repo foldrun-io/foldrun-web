@@ -3,7 +3,7 @@
 // The rule (CLAUDE.md, "How every foldrun feature ships") is that a feature
 // is in the API, the dashboard, the CLI and the docs. The docs half is held
 // by tests/consistency.test.ts (every route and method has an api.md row);
-// this is the other two. It parses foldrun-cli's commands.mjs and bin, and
+// this is the other two. It parses foldrun-cli's commands.mjs, bin and shared-session.mjs, and
 // this repo's app (outside app/v1), components, lib and hooks, with the
 // TypeScript compiler, finds every call whose first argument evaluates to an
 // /v1/ path — following string variables within their scope, templates and
@@ -228,9 +228,11 @@ function reached(files, web) {
 
 /** What the CLI reaches. Null when there is no ../foldrun-cli beside this checkout. */
 export function cliReach(web = WEB, cli = path.join(web, "..", "foldrun-cli")) {
-  const files = [path.join(cli, "src/commands.mjs"), path.join(cli, "bin/foldrun.mjs")];
-  if (!files.every((f) => fs.existsSync(f))) return null;
-  return reached(files, web);
+  const required = [path.join(cli, "src/commands.mjs"), path.join(cli, "bin/foldrun.mjs")];
+  if (!required.every((f) => fs.existsSync(f))) return null;
+  // Modules the commands live in beside commands.mjs, read where the checkout has them (an older CLI does not).
+  const more = [path.join(cli, "src/shared-session.mjs")].filter((f) => fs.existsSync(f));
+  return reached([...required, ...more], web);
 }
 
 /** What the dashboard reaches through /api. */

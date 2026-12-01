@@ -42,6 +42,8 @@ import { fileSize } from "@/components/run-inputs-model";
 import { RUN_INPUTS_PREFIX } from "@/lib/storage";
 
 import { requestLocale } from "@/server/locale";
+import { can } from "@/platform/permissions";
+import { viewerRole } from "@/server/users";
 export const dynamic = "force-dynamic";
 
 export default async function RunPage({
@@ -57,6 +59,11 @@ export default async function RunPage({
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
   const run = readRun(tenant, workspace, runId);
   if (!run) notFound();
+  // A shared-agent turn's trail is an admin's (FOL-550): every member reads its prompt and answer on the Runs page.
+  if (run.context?.shared === true) {
+    const role = await viewerRole();
+    if (!role || !can(role, "workspace:manage")) notFound();
+  }
 
   const qs = tenant !== "default" ? `?tenant=${tenant}` : "";
   const all = listRuns(tenant, workspace); // newest first

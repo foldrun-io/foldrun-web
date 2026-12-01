@@ -9,6 +9,7 @@
 // typed, as the run's event URL would — recorded as delivered by them, not
 // by "an external event". Only for such a step: anywhere else it is a 400.
 
+import { sharedRunRefusal } from "@/server/shared-agent";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, requirePermission, ApiError } from "@/server/api";
 import { decideApproval, deliverEvent } from "@/lib/approvals";
@@ -23,6 +24,8 @@ async function postOnce(
   try {
     const { workspace, runId } = await ctx.params;
     const { tenant, actor } = await requirePermission(req, "run:start");
+    const sharedNo = await sharedRunRefusal(req, readRun(tenant, workspace, runId), { write: true });
+    if (sharedNo) return sharedNo;
     const body = (await jsonObject(req, { optional: true })) as {
       decision?: unknown;
       reason?: string;

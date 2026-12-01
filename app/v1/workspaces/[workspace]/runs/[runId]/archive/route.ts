@@ -1,3 +1,4 @@
+import { sharedRunRefusal } from "@/server/shared-agent";
 import { NextRequest, NextResponse } from "next/server";
 import path from "node:path";
 import { requireTenant, errorResponse, refuse } from "@/server/api";
@@ -43,9 +44,15 @@ export async function GET(
   try {
     const { workspace, runId } = await ctx.params;
     const tenant = await requireTenant(req);
-    if (!readRun(tenant, workspace, runId)) return refuse("run not found", 404);
+    const run0 = readRun(tenant, workspace, runId);
+    if (!run0) return refuse("run not found", 404);
     const agent = req.nextUrl.searchParams.get("agent") ?? "";
     const rel = req.nextUrl.searchParams.get("path") ?? "";
+    // A shared-agent turn's patch is part of what every member may take (FOL-550); the rest of its outputs is not.
+    if (!(rel === "snapshot.patch" || rel === "snapshot.json")) {
+      const shared = await sharedRunRefusal(req, run0);
+      if (shared) return shared;
+    }
     // From the object store, or (a run archived before outputs moved there, or
     // on an install without one) from the volume: core run-outputs.ts asks both.
     let out: Awaited<ReturnType<typeof openRunOutput>>;
