@@ -7,6 +7,7 @@ import { assertSafeName, workspaceDir, writeWorkspaceFile } from "@/lib/store";
 import { KINDS, type Kind } from "@/lib/kinds";
 import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
+import { assertMayChangeWorkspacePolicy, auditPolicyEvents } from "@/server/workspace-policy";
 
 // Create any workspace document — at workspace scope, or inside one agent.
 //
@@ -22,7 +23,7 @@ import { jsonObject } from "@/server/body";
 
 async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
   try {
-    const tenant = (await requirePermission(req, "workspace:write")).tenant;
+    const { tenant, actor } = await requirePermission(req, "workspace:write");
     const { workspace } = await ctx.params;
     const body = (await jsonObject(req)) as {
       kind?: string;
@@ -72,7 +73,12 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       return refuse(`${prefix + clash.file} already exists — pick another name`, 409);
     }
     const by = await actorOf(req);
+    // The same check PUT /source and POST /agents make (FOL-237): a new agent
+    // or tool a published flow already names is new behaviour behind it, and
+    // an editor may not add it.
+    const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, starters.map((f) => ({ path: prefix + f.file, content: f.content })), "merge");
     for (const f of starters) writeWorkspaceFile(tenant, workspace, prefix + f.file, f.content, { by });
+    await auditPolicyEvents(policyEvents, actor.name, tenant);
     return NextResponse.json({ ok: true, path: rel, type: meta.docType });
   } catch (err) {
     return errorResponse(err);
