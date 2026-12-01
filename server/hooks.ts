@@ -125,6 +125,7 @@ export const HOOK_SAMPLE: Record<HookDef["on"], Record<string, unknown>> = {
   "tool.result": { tool: { name: "Bash", input: { command: "ls" }, result: "agent.md\n" } },
   "step.start": { prompt: "Find three sources." },
   "step.end": { reply: "Done." },
+  delivery: { method: "POST", url: "https://example.com/v1/hooks/acme/sales/inbound?token=test", headers: { "content-type": "application/json" }, body: '{"event":"test"}', secrets: {} },
 };
 
 /** The whole event a Test hands the hook: the fields every step's event

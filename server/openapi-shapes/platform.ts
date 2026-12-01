@@ -122,11 +122,15 @@ export const SHAPES: Record<string, Shape> = {
   },
   "POST /v1/hooks/{tenant}/{workspace}/{flow}": {
     query: [{ name: "token", description: "the hook's token, when the sender cannot send Authorization: Bearer or X-Foldrun-Token" }],
-    body: { description: "anything — the whole body is what a signature:, idempotency: body:<field> and filter: read (filter: as JSON); the first 20,000 characters become the run's task" },
+    body: { description: "anything — the whole body is what a signature:, a delivery hook, idempotency: body:<field> and filter: read (filter: as JSON); the first 20,000 characters become the run's task, unless a delivery hook hands it an input of its own" },
     response: {
       ...TriggerAnswer,
       properties: { ...(TriggerAnswer.properties as Record<string, Schema>), challenge: str("Slack's url_verification handshake, answered without starting anything") },
     },
+  },
+  "GET /v1/hooks/{tenant}/{workspace}/{flow}": {
+    query: [{ name: "token", description: "the hook's token — a sender that checks its URL with a GET (a challenge to echo) calls the URL it was given" }],
+    response: { description: "only for a flow with delivery hooks (hooks:, on: delivery): whatever its hook answers — a status, a data content type (text/plain, application/json, xml, form) and a body it chose; 405 for a flow with none" },
   },
   "POST /v1/inbox/{tenant}/{workspace}/{flow}": {
     query: [{ name: "token", description: "the inbox's token, when the sender cannot send Authorization: Bearer or X-Foldrun-Token" }],

@@ -1000,6 +1000,7 @@
     "whatTheFileSaidBeforeThis": "متن فایل پیش از این تغییر"
   },
   "hook-test": {
+    "answers": "پاسخ به فرستنده: {status} {type}",
     "close": "بستن",
     "context": "زمینه: {context}",
     "decision": "{decision, select, deny {رد} allow {مجاز} other {قبول}}",
@@ -1009,9 +1010,11 @@
     "ms": "{ms}ms",
     "note": "یادداشت: {note}",
     "reason": "دلیل: {reason}",
+    "refused": "رد شد ({status}): {reason}",
     "reply": "پاسخ: {reply}",
     "runIt": "اجرا",
     "running": "در حال اجرا…",
+    "startsRun": "{start, select, yes {اجرا شروع می‌شود} other {اجرایی شروع نمی‌شود}}",
     "test": "آزمایش",
     "theEventIsNotJson": "رویداد در قالب JSON نیست"
   },

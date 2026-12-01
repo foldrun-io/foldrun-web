@@ -10,6 +10,13 @@
 // runs inside a step's sandbox, so this refuses there (server/hooks.ts,
 // hookTestRefusal) rather than spawn it in the web process; it spawns only on
 // a laptop, where every step already runs in-process.
+//
+// A delivery hook (on: delivery) is the exception: it never runs as a
+// process anywhere — core door.ts runs it in a WebAssembly engine on a
+// throwaway thread, as the webhook route does — so it is tested here on
+// every install. The event is a request ({method, url, headers, body}) and
+// `secrets` are the values the tester typed: never the vault's, which a
+// hook could otherwise print back to whoever may press Test.
 
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, errorResponse, ApiError } from "@/server/api";
@@ -18,6 +25,7 @@ import { workspaceDir } from "@/lib/store";
 import { libraryDir } from "@/lib/library";
 import { resolveHooks, runHook, isHookName } from "@/lib/hooks";
 import { hookTestRefusal, testEvent } from "@/server/hooks";
+import { runDoorHook, doorRequest } from "@/lib/door";
 import { jsonObject } from "@/server/body";
 
 async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: string; flow: string }> }) {
@@ -37,6 +45,24 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     if (r.missing.length) throw new ApiError(`no hook "${name}" in this workspace's hooks/ or the account library`, 404);
     if (r.errors.length) throw new ApiError(r.errors[0], 422);
     const def = r.hooks[0];
+
+    if (def.on === "delivery") {
+      const event = testEvent(def, workspace, body.event as Record<string, unknown> | undefined);
+      const str = (v: unknown, d: string) => (typeof v === "string" ? v : d);
+      const headers: Record<string, string> = {};
+      for (const [k, v] of Object.entries((event.headers ?? {}) as Record<string, unknown>)) if (typeof v === "string") headers[k.toLowerCase()] = v;
+      const secrets: Record<string, string> = {};
+      for (const [k, v] of Object.entries((event.secrets ?? {}) as Record<string, unknown>)) if (typeof v === "string") secrets[k] = v;
+      let url: string;
+      try {
+        url = new URL(str(event.url, "https://example.com/v1/hooks/test")).toString();
+      } catch {
+        throw new ApiError("url is a whole URL, like https://example.com/v1/hooks/a/b/c?token=x", 400);
+      }
+      const request = doorRequest({ method: str(event.method, "POST").toUpperCase(), url, headers, body: Buffer.from(str(event.body, "")) }, secrets);
+      const answer = await runDoorHook(def, request);
+      return NextResponse.json({ ...answer, hook: def.name, on: def.on, scope: def.scope, event });
+    }
 
     const refusal = hookTestRefusal();
     // `failure` too, so a caller that prints an answer (the CLI) says why.

@@ -19,6 +19,14 @@
 // checked by the customer's own code instead: `delivery: file` hands the
 // first step the whole request — method, public URL, headers, exact bytes —
 // at inputs/webhook.json, held for the run like any input (FOL-163).
+//
+// Or before any run: `hooks:` on the flow names delivery hooks (on:
+// delivery, core door.ts) — the customer's code at the door, in a
+// WebAssembly engine on a throwaway thread. Each reads the request and
+// answers refuse, respond (a handshake echoing a challenge, the reply a
+// sender expects), start, or respond and start. A GET reaches a flow only
+// through one: a sender that verifies its URL with a GET is answered by the
+// customer's code, never by a rule of ours per sender.
 
 import { busyDelivery, errorResponse, refuse } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
@@ -26,7 +34,11 @@ import { loadFlow } from "@/lib/runner";
 import { enqueueFlowRun } from "@/platform/queue";
 import { webhookToken, recordDelivery } from "@/lib/webhook";
 import { clientIp, refuseWhenLimited, sameToken, BAD_CALLBACK_TOKENS } from "@/server/limits";
-import { verifyWebhookSignature, withTask, deliveryKey, webhookDeliveryFile, WEBHOOK_DELIVERY_FILE } from "@/lib/triggers";
+import { verifyWebhookSignature, withTask, deliveryKey, webhookDeliveryFile, WEBHOOK_DELIVERY_FILE, lowerHeaders, publicUrl, senderHeaders, doorSecrets } from "@/lib/triggers";
+import { runDoorHooks, doorRequest, doorBusy, type DoorResponse } from "@/lib/door";
+import { resolveHooks } from "@/lib/hooks";
+import { libraryDir } from "@/lib/library";
+import { workspaceDir } from "@/lib/store";
 import { holdRunInputBytes, releaseRunInputs } from "@/lib/storage";
 import { newRunId } from "@/lib/runner";
 import { platform } from "@/lib/platform";
@@ -37,17 +49,31 @@ import { refusalCode } from "@/lib/trigger-log";
  *  with the inbox and event URLs (server/limits.ts). */
 const BAD_TOKENS = BAD_CALLBACK_TOKENS;
 
-export async function POST(
-  req: NextRequest,
-  ctx: { params: Promise<{ tenant: string; workspace: string; flow: string }> },
-) {
+type Ctx = { params: Promise<{ tenant: string; workspace: string; flow: string }> };
+
+export async function POST(req: NextRequest, ctx: Ctx) {
+  return handle(req, ctx);
+}
+
+/** A GET reaches a flow only through its delivery hooks (a URL check). */
+export async function GET(req: NextRequest, ctx: Ctx) {
+  return handle(req, ctx);
+}
+
+/** The reply a delivery hook chose, as it chose it (core door.ts has
+ *  already held it to data types, its own x- headers and the fixed ones). */
+function doorReply(r: DoorResponse) {
+  return new NextResponse(r.body, { status: r.status, headers: r.headers });
+}
+
+async function handle(req: NextRequest, ctx: Ctx) {
   try {
     const { tenant, workspace, flow: flowName } = await ctx.params;
     // Every delivery is written down, refused ones especially: a hook that
     // "never fires" and a hook firing into a refusal look identical from
     // the sender's side, and the log is what tells them apart.
     const log = (
-      outcome: "accepted" | "invalid-token" | "invalid-signature" | "not-webhook" | "no-flow" | "error" | "dropped",
+      outcome: "accepted" | "invalid-token" | "invalid-signature" | "not-webhook" | "no-flow" | "error" | "dropped" | "hook-refused" | "answered",
       extra: object = {},
     ) => recordDelivery(tenant, workspace, { t: new Date().toISOString(), flow: flowName, outcome, ...extra });
 
@@ -87,6 +113,9 @@ export async function POST(
       log("error", { detail: "flow has no steps" });
       return refuse("flow has no steps", 400);
     }
+    if (req.method === "GET" && !flow.hooks?.length) {
+      return refuse(`a GET reaches flow ${flowName} only through a delivery hook — name one in its hooks: (on: delivery)`, 405);
+    }
 
     // Whatever was posted becomes context for the first step. Read whole
     // before any signature check: every scheme signs the exact bytes. The
@@ -108,6 +137,49 @@ export async function POST(
       return refuse(verdict.reason, 401);
     }
 
+    // Delivery hooks: the customer's code at the door. Anything wrong with
+    // them — missing, not on: delivery, a secret they may not hold, a throw,
+    // a timeout — refuses the delivery: a guard that breaks is not a door
+    // left open. The sender hears a plain sentence; the log has the detail.
+    let door: Awaited<ReturnType<typeof runDoorHooks>> | null = null;
+    if (flow.hooks?.length) {
+      const r = resolveHooks({ workspaceRoot: workspaceDir(tenant, workspace), libraryRoot: libraryDir(tenant), names: flow.hooks });
+      const notDoor = r.hooks.filter((h) => h.on !== "delivery").map((h) => `hook ${h.name} is on: ${h.on}, not on: delivery`);
+      const secrets: Record<string, Record<string, string>> = {};
+      const bad = [...r.missing.map((n) => `no hook named ${n} in hooks/ or the library`), ...r.errors, ...notDoor];
+      for (const h of r.hooks) {
+        const got = doorSecrets(tenant, workspace, h.secrets ?? []);
+        if ("error" in got) bad.push(`hook ${h.name}: ${got.error}`);
+        else secrets[h.name] = got.secrets;
+      }
+      if (bad.length) {
+        log("error", { detail: `delivery hooks: ${bad.join("; ")}`.slice(0, 500) });
+        return refuse("this flow's delivery hooks cannot run — its delivery log says why", 500);
+      }
+      if (doorBusy()) {
+        log("dropped", { detail: "door-busy: too many delivery hooks running at once" });
+        return NextResponse.json({ error: "busy — try again" }, { status: 503, headers: { "retry-after": "2" } });
+      }
+      const all = lowerHeaders(req.headers.entries());
+      const url = publicUrl(req.url, all);
+      const headers = senderHeaders(all, expected);
+      door = await runDoorHooks(r.hooks, (h) => doorRequest({ method: req.method, url, headers, body: bytes }, secrets[h.name] ?? {}));
+      if (!door.ok) {
+        log("error", { detail: `delivery hook ${door.hook}: ${door.failure}`.slice(0, 500) });
+        return refuse("a delivery hook failed — this flow's delivery log says why", 500);
+      }
+      if (door.refuse) {
+        log("hook-refused", { detail: `${door.hook}: ${door.refuse.reason}`.slice(0, 500) });
+        return refuse(door.refuse.reason, door.refuse.status);
+      }
+      if (!door.start) {
+        log("answered", { detail: `${req.method} answered ${door.respond?.status ?? 200}, no run` });
+        return doorReply(door.respond!);
+      }
+    }
+    // What the run is handed: the body, or what a delivery hook chose.
+    const task = door?.input ?? raw;
+
     // idempotency:, throttle:, debounce:, disable_after: — whether this
     // delivery becomes a run. A drop is a 200: the delivery arrived and was
     // understood, and the flow's own file says one run is enough. Anything
@@ -123,6 +195,9 @@ export async function POST(
     });
     if (!gate.admit) {
       log("dropped", { detail: `${gate.reason}: ${gate.detail}`, bytes: raw.length });
+      // The sender still hears the reply its hook chose: it expects that
+      // shape, whether or not this delivery became a run.
+      if (door?.respond) return doorReply(door.respond);
       return NextResponse.json({ ok: true, started: false, reason: gate.reason, detail: gate.detail });
     }
 
@@ -135,7 +210,7 @@ export async function POST(
         ? [await holdRunInputBytes(tenant, workspace, runId, WEBHOOK_DELIVERY_FILE, webhookDeliveryFile({ method: req.method, url: req.url, headers: req.headers.entries(), body: bytes, token: expected }))]
         : null;
       run = await enqueueFlowRun(
-        tenant, workspace, withTask(flow.steps, "webhook_payload", raw), flow.name,
+        tenant, workspace, withTask(flow.steps, "webhook_payload", task), flow.name,
         undefined, [], null, runId && inputs ? { id: runId, inputs } : {},
       );
     } catch (err) {
@@ -157,7 +232,8 @@ export async function POST(
       }
       throw err;
     }
-    log("accepted", { runId: run.id, bytes: raw.length, ...(flow.signature ? { detail: verdict.reason } : {}) });
+    log("accepted", { runId: run.id, bytes: raw.length, ...(flow.signature ? { detail: verdict.reason } : door ? { detail: "delivery hooks: start" } : {}) });
+    if (door?.respond) return doorReply(door.respond);
     return NextResponse.json({ ok: true, runId: run.id });
   } catch (err) {
     return errorResponse(err);

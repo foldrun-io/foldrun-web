@@ -14,6 +14,9 @@ const nextConfig: NextConfig = {
   // The kit (@foldrun/ui/react) ships as TypeScript source, shared with the
   // operator console: Next compiles it like the app's own files.
   transpilePackages: ["@foldrun/ui"],
+  // The delivery-hook engine (core door.ts) is loaded by a worker thread
+  // from node_modules at run time, by absolute path — never bundled.
+  serverExternalPackages: ["quickjs-emscripten-core", "@jitl/quickjs-wasmfile-release-sync"],
   outputFileTracingRoot: root,
   // The same number proxy.ts refuses above (server/body-limit.ts): Next
   // truncates a body past this silently, so the proxy says 413 first.
