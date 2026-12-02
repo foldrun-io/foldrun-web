@@ -168,6 +168,7 @@ budget: 5                  # the most one run may spend, USD — checked between
             ["ask: which subject line?", $t("help.page.parksLikeAnApprovalButCarries")],
             ["preview: draft/*.mdx, draft/images/*.webp", $t("help.page.whatTheApprovalBoxShowsFor")],
             ["delegate: a, b, c", $t("help.page.thisStepS")],
+            ["run: npm test", $t("help.page.runThisCommandNoModel")],
           ]}
         />
         <p className="mt-3 text-sm text-fg-tertiary">

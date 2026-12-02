@@ -101,7 +101,7 @@ import { usdDp } from "@/components/money";
 // ---------- palette ----------
 
 type Pattern =
-  | "chain" | "parallel" | "router" | "fanout" | "loop" | "approve" | "ask" | "wait" | "rescue" | "workers" | "consult" | "subflow";
+  | "chain" | "parallel" | "router" | "fanout" | "loop" | "approve" | "ask" | "wait" | "rescue" | "command" | "workers" | "consult" | "subflow";
 
 type Payload = { kind: "agent"; name: string } | { kind: "pattern"; pattern: Pattern };
 
@@ -115,6 +115,7 @@ const PATTERNS: { pattern: Pattern; label: string; hint: string; where: "gap" | 
   { pattern: "ask", label: $t("workspace.flows-flow-canvas.askAPersonBefore"), hint: $t("workspace.flows-flow-canvas.askAQuestionAtTheGate"), where: "step" },
   { pattern: "wait", label: $t("workspace.flows-flow-canvas.wait"), hint: $t("workspace.flows-flow-canvas.wait30mOrForAnEvent"), where: "step" },
   { pattern: "rescue", label: $t("workspace.flows-flow-canvas.rescue"), hint: $t("workspace.flows-flow-canvas.onFailAnotherAgentTakesOver"), where: "step" },
+  { pattern: "command", label: $t("workspace.flows-flow-canvas.runCommand"), hint: $t("workspace.flows-flow-canvas.runCommandHint"), where: "step" },
   { pattern: "workers", label: $t("workspace.flows-flow-canvas.orchestratorWorkers"), hint: $t("workspace.flows-flow-canvas.ontoAStepSSubAgents"), where: "dock" },
   { pattern: "consult", label: $t("workspace.flows-flow-canvas.consult"), hint: $t("workspace.flows-flow-canvas.ontoAStepSConsultsDock"), where: "dock" },
 ]);
@@ -250,7 +251,7 @@ function StepNode({ id, data, selected }: NodeProps<StepRF>) {
     onDragOver: (e: DragEvent) => {
       const p = ctx.payload();
       const ok = !!p && (z === "body"
-        ? p.kind === "agent" || (p.kind === "pattern" && ["fanout", "loop", "approve", "ask", "wait", "rescue", "parallel"].includes(p.pattern))
+        ? p.kind === "agent" || (p.kind === "pattern" && ["fanout", "loop", "approve", "ask", "wait", "rescue", "command", "parallel"].includes(p.pattern))
         : p.kind === "agent" || (p.kind === "pattern" && p.pattern === (z === "sub" ? "workers" : "consult")));
       acceptDrag(e, ok);
       if (ok) ctx.hover(`${id}:${z}`);
@@ -1028,6 +1029,17 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
         if (!v) return;
         return flowEdit({ op: "options", step: index, set: { "on-fail": v.a || null } });
       }
+      case "command": {
+        // run: (FOL-667) — the step runs this command in its agent's sandbox in place of the model.
+        const v = await prompt({
+          title: $t("workspace.flows-flow-canvas.runCommandTitle", { label: String(label) }),
+          body: $t("workspace.flows-flow-canvas.runCommandBody"),
+          submit: $t("workspace.flows-flow-canvas.save"),
+          fields: [{ name: "c", label: $t("workspace.flows-flow-canvas.runCommandField"), type: "text", placeholder: $t("workspace.flows-flow-canvas.runCommandPlaceholder"), initial: s.run ?? "" }],
+        });
+        if (!v) return;
+        return flowEdit({ op: "options", step: index, set: { run: v.c.trim() || null } });
+      }
       case "parallel": {
         const v = await pickAgent($t("workspace.flows-flow-canvas.runBeside", { label: String(label) }), [{ name: "instruction", label: $t("workspace.flows-flow-canvas.whatItShouldDoOptional"), type: "text" }]);
         if (!v) return;
@@ -1431,6 +1443,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
       ["ask", $t("workspace.flows-flow-canvas.askAPersonBefore")],
       ["wait", "Wait before"],
       ["rescue", $t("workspace.flows-flow-canvas.rescueOnFailure")],
+      ["command", $t("workspace.flows-flow-canvas.runCommandMenu")],
       ["parallel", $t("workspace.flows-flow-canvas.addAStepBeside")],
     ] as [Pattern, string][]) {
       list.push({
@@ -1897,6 +1910,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
                   ["ask", $t("workspace.flows-flow-canvas.askAPerson")],
                   ["wait", "Wait…"],
                   ["rescue", "Rescue…"],
+                  ["command", `${$t("workspace.flows-flow-canvas.runCommand")}…`],
                   ["parallel", "Add beside…"],
                 ] as [Pattern, string][]).map(([p, l]) => (
                   <button key={p} type="button" className={buttonVariants({ variant: "secondary", size: "xs" })} onClick={() => void applyStepPattern(selectedStep, p)}>

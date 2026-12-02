@@ -84,6 +84,7 @@
     "whatTheApprovalBoxShowsFor": "what the approval box shows for a gated step — paths under storage/, globs allowed, resolved when the run parks",
     "whenARunWaitsForYou": "When a run waits for you",
     "whenCaseAndUntilReadMarkers": "<code>when:</code>, <code>case:</code> and <code>until:</code> read markers, not meaning: a line of the previous result that begins with the word (for <code>until:</code>, a line that is the word). No model decides them. Write the verdict as a headline and they agree with what the agent meant.",
+    "runThisCommandNoModel": "run this shell command in the agent's sandbox instead of calling its model; exit 0 passes, stdout is the result",
     "whenThisStepFailsThatAgent": "when this step fails, that agent takes it over — its success continues the flow with its result",
     "whereAccumulatedDataLivesFollowsThe": "Where accumulated data lives follows the same discipline: a value <em>regenerated</em> each run (a cache, a fetched list) is a run artifact — <code>storage/</code>. A value <em>accumulated</em> across runs (a ledger of dead ends, filed briefs) is {@workspace.one} memory — <code>state/</code> — because it must travel when the {@workspace.one} does.",
     "whyTheFormatIsShapedThis": "Why the format is shaped this way, and where it deliberately stops. The rest of this page is what the grammar <em>is</em>; these are the decisions behind it.",
