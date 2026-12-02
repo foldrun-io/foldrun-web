@@ -41,3 +41,5 @@ export const PROVIDER_VERDICT_LABEL: Readonly<Record<string, string>> = localize
 export const TREND_LABEL: Readonly<Record<string, string>> = localized(() => ({ "up": $t("values.trend.up"), "down": $t("values.trend.down") }));
 
 export const LINK_KIND_LABEL: Readonly<Record<string, string>> = localized(() => ({ "consult": $t("values.linkKind.consult"), "sub-agent": $t("values.linkKind.subAgent") }));
+
+export const FAILURE_KIND_LABEL: Readonly<Record<string, string>> = localized(() => ({ "memory": $t("values.failureKind.memory"), "cpu": $t("values.failureKind.cpu"), "disk": $t("values.failureKind.disk"), "timeout": $t("values.failureKind.timeout"), "network": $t("values.failureKind.network"), "security": $t("values.failureKind.security"), "budget": $t("values.failureKind.budget"), "check": $t("values.failureKind.check"), "model": $t("values.failureKind.model"), "credential": $t("values.failureKind.credential"), "stopped": $t("values.failureKind.stopped"), "code": $t("values.failureKind.code"), "platform": $t("values.failureKind.platform"), "other": $t("values.failureKind.other") }));

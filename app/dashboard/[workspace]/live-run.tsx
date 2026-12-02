@@ -11,7 +11,8 @@
 // The rules — what counts as live, which cards open, which record is newer
 // — live in components/live-run-model.ts, where tests can reach them.
 
-import { LINK_STATE_LABEL, labelOf } from "@/components/value-labels";
+import { FAILURE_KIND_LABEL, LINK_STATE_LABEL, labelOf } from "@/components/value-labels";
+import { attemptFailure, stepFailure } from "@/lib/failure";
 import { $el, $rich, $t } from "@/i18n";
 import { OperatorPanel } from "@/components/operator-panel";
 import { useEffect, useRef, useState } from "react";
@@ -897,6 +898,20 @@ export function LiveRun({
                 ) : null}
                 {step.approve && <span className="text-xs text-warning">{$t("workspace.live-run.needsApproval")}</span>}
                 {(step.attempts ?? 0) > 1 && <span className="text-xs text-fg-muted">{$t("workspace.live-run.attempt", { attempts: String(step.attempts ?? "") })}</span>}
+                {/* Why it failed, and why each failed try did, in the run's fixed kinds (FOL-657). */}
+                {(() => {
+                  const f = stepFailure(step);
+                  const tries = (step.tries ?? []).flatMap((_, i) => {
+                    const t = attemptFailure(step, i);
+                    return t ? [$t("workspace.live-run.tryFailedBecause", { n: String(i + 1), kind: labelOf(FAILURE_KIND_LABEL, t.kind) })] : [];
+                  });
+                  if (!f && !tries.length) return null;
+                  return (
+                    <Tag className="h-5 border-danger-line text-danger" hint={[f?.message, tries.length > 1 || (tries.length && !f) ? tries.join(" · ") : null].filter(Boolean).join(" — ")}>
+                      {f ? $t("workspace.live-run.failedBecause", { kind: labelOf(FAILURE_KIND_LABEL, f.kind) }) : tries.at(-1)}
+                    </Tag>
+                  );
+                })()}
                 {/* Which runner image the step ran on — "slim · browser pod"
                     when it browsed through the account's pod from slim — how
                     long it was held, how long it took to start, and which

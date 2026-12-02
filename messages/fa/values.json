@@ -10,6 +10,22 @@
     "fail": "ناموفق",
     "pass": "موفق"
   },
+  "failureKind": {
+    "memory": "حافظه",
+    "cpu": "پردازنده",
+    "disk": "دیسک",
+    "timeout": "پایان مهلت زمانی",
+    "network": "شبکه",
+    "security": "کنترل امنیتی",
+    "budget": "بودجه",
+    "check": "بررسی",
+    "model": "مدل",
+    "credential": "کلید مدل",
+    "stopped": "متوقف شد",
+    "code": "کد شما",
+    "platform": "پلتفرم",
+    "other": "سایر"
+  },
   "fileChange": {
     "added": "افزوده شد",
     "changed": "تغییر کرد",
