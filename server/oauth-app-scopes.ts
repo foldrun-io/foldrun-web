@@ -14,7 +14,11 @@
 // connected apps and machine clients themselves, billing, the console, the
 // audit log, account webhooks, flow webhook tokens, share links, the kill
 // switch, creating, renaming or deleting projects, the assistant, tool tests,
-// snapshots, deleting runs and bulk run actions, /v1/mcp.
+// snapshots, deleting runs and bulk run actions, /v1/mcp. Also out: storage
+// extract (it reads a stored file and may write one, so it needs both scopes
+// and its slow answer polls /v1/extract), and importing an agent from another
+// project (the source project is in the body, where the funnel cannot
+// recheck it on an idempotent replay).
 //
 // tests/oauth-app-scopes.test.ts holds every rule to a real route in
 // server/openapi-routes.ts, and walks every route the table leaves out.
@@ -67,7 +71,9 @@ export const APP_ROUTES: ReadonlyArray<readonly [readonly Method[], RegExp, AppS
 
   // ---- runs (before the project rules: a run path is a project path too)
   [["GET"], new RegExp(`^${W}/runs(/${NAME}(/(archive|compare|files|live|stream|trace|calls/${NAME}))?)?$`), "runs:read"],
-  [["POST"], new RegExp(`^${W}/runs/${NAME}/(answer|approve|message|rerun|stop|promote)$`), "flows:run"],
+  [["POST"], new RegExp(`^${W}/runs/${NAME}/(answer|approve|message|rerun|stop)$`), "flows:run"],
+  // Promoting a run writes its cases into an eval file: a source edit.
+  [["POST"], new RegExp(`^${W}/runs/${NAME}/promote$`), "workspaces:write"],
   [["POST"], new RegExp(`^${W}/(flows|agents)/${NAME}/run$`), "flows:run"],
   [["GET"], new RegExp(`^${W}/evals/${NAME}/(run|compare)$`), "runs:read"],
   [["POST"], new RegExp(`^${W}/evals/${NAME}/(run|compare|grade|improve)$`), "flows:run"],
@@ -75,7 +81,7 @@ export const APP_ROUTES: ReadonlyArray<readonly [readonly Method[], RegExp, AppS
   // ---- storage
   [["GET"], new RegExp(`^${W}/storage(/(download|preview))?$`), "storage:read"],
   [["POST", "PUT", "DELETE"], new RegExp(`^${W}/storage$`), "storage:write"],
-  [["POST"], new RegExp(`^${W}/storage/(upload-url|extract)$`), "storage:write"],
+  [["POST"], new RegExp(`^${W}/storage/upload-url$`), "storage:write"],
 
   // ---- projects and their source
   [["GET"], /^\/v1\/workspaces$/, "workspaces:read"],
@@ -84,7 +90,7 @@ export const APP_ROUTES: ReadonlyArray<readonly [readonly Method[], RegExp, AppS
   [["POST"], new RegExp(`^${W}/flows/${NAME}/filter$`), "workspaces:read"],
   [["GET"], new RegExp(`^/v1/library/${NAME}$`), "workspaces:read"],
   [["PUT", "PATCH", "DELETE"], new RegExp(`^${W}/source$`), "workspaces:write"],
-  [["POST"], new RegExp(`^${W}/(deploy|flows|agents|agents/import|evals|import|assets|restore|proposals/${NAME})$`), "workspaces:write"],
+  [["POST"], new RegExp(`^${W}/(deploy|flows|agents|evals|import|assets|restore|proposals/${NAME})$`), "workspaces:write"],
   [["POST", "PATCH", "DELETE"], new RegExp(`^${W}/flows/draft$`), "workspaces:write"],
   [["PATCH"], new RegExp(`^${W}/(flows|agents)/${NAME}$`), "workspaces:write"],
   [["POST", "PUT", "DELETE"], /^\/v1\/library\/(?!gallery$)[^/]+$/, "workspaces:write"],

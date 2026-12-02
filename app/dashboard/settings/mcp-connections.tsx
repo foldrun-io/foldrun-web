@@ -3,7 +3,7 @@
 // Settings → API keys → Connected apps: the apps a person signed in over
 // OAuth (server/mcp-oauth.ts) — AI apps on /v1/mcp and, since FOL-682, apps
 // on the REST API with the scopes they hold — with Details (GET
-// /v1/mcp/connections/<id>: scopes, projects, live tokens) and Disconnect,
+// /v1/mcp/connections/<id>: scopes, projects, who ended it) and Disconnect,
 // which ends every token the connection issued at once.
 
 import { $el, $rich, $t } from "@/i18n";
@@ -42,7 +42,6 @@ interface ConnectionDetail extends ConnectionRow {
   role: string;
   revokedAt: string | null;
   revokedBy: string | null;
-  liveTokens: { access: number; refresh: number };
 }
 
 export function McpConnections({ connections, everyone }: { connections: ConnectionRow[]; everyone: boolean }) {
@@ -189,8 +188,6 @@ export function McpConnections({ connections, everyone }: { connections: Connect
                 <dd className="font-mono text-xs">{detail.machine ? $t("settings.mcp-connections.machineClient") : detail.redirectHost}</dd>
                 <dt className="text-fg-muted">{$t("settings.mcp-connections.clientIdLabel")}</dt>
                 <dd className="break-all font-mono text-xs">{detail.clientId}</dd>
-                <dt className="text-fg-muted">{$t("settings.mcp-connections.liveTokens")}</dt>
-                <dd>{$t("settings.mcp-connections.liveTokenCounts", { access: detail.liveTokens.access, refresh: detail.liveTokens.refresh })}</dd>
                 <dt className="text-fg-muted">{$t("settings.mcp-connections.connectedAt")}</dt>
                 <dd><LocalTime iso={detail.createdAt} /></dd>
                 <dt className="text-fg-muted">{$t("settings.mcp-connections.lastUsedAt")}</dt>

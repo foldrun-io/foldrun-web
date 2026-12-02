@@ -69,6 +69,11 @@ test("routes the table does not name are closed; odd paths and HEAD", () => {
   assert.equal(scopeForRoute("PUT", "/v1/library/gallery"), null);
   assert.equal(scopeForRoute("POST", "/v1/library/gallery"), null, "installing from the gallery stays a person's");
   assert.equal(scopeForRoute("PUT", "/v1/library/skills"), "workspaces:write");
+  // Codex round 1: a run's promotion edits an eval file; extract reads a file; import names a second project.
+  assert.equal(scopeForRoute("POST", "/v1/workspaces/desk/runs/r1/promote"), "workspaces:write");
+  assert.equal(scopeForRoute("POST", "/v1/workspaces/desk/storage/extract"), null);
+  assert.equal(scopeForRoute("POST", "/v1/workspaces/desk/agents/import"), null);
+  assert.equal(scopeForRoute("GET", "/v1/workspaces/desk/agents/import"), "workspaces:read");
 });
 
 test("roles: a grant holding only reads is a viewer; a write scope needs an editor", () => {

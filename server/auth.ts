@@ -13,7 +13,7 @@ import crypto from "node:crypto";
 import type { NextRequest } from "next/server";
 import { dataRoot } from "@/lib/paths.ts";
 import { assertSafeName } from "@/lib/store.ts";
-import { verifySession, SESSION_COOKIE, roleOfUser, allowedWorkspaces } from "./users.ts";
+import { verifySession, SESSION_COOKIE, roleOfUser, allowedWorkspaces, findUserById } from "./users.ts";
 import { isRole, outranks, can, roleOf, type Role, type Action } from "@/platform/permissions.ts";
 import { supportViewRefusal } from "./view-as.ts";
 import { ACCESS_PREFIX, APP_ACCESS_PREFIX, resolveAccessToken, resourceMatches, resourceKind, issuerOf, apiResourceMetadataUrl, lowerRole, intersectWorkspaces } from "./mcp-oauth.ts";
@@ -929,12 +929,17 @@ async function resolveAppAccessToken(req: NextRequest, presented: string): Promi
     }
     if (named === null || !workspaces.includes(named)) return refused(403, "this project is not one the app was given", "out_of_scope", "out_of_scope");
   }
+  // The person as they are now, by id (Codex, FOL-682): the address they had
+  // when they approved may since be another member's, and routes keyed by
+  // address (the inbox, audit lines) must not read as that member.
+  const person = await findUserById(grant.userId);
+  if (!person?.email) return invalid("the person who connected this app is gone");
   return {
     tenant: grant.tenant,
     actor: {
       kind: "key",
       id: `app:${grant.id}`,
-      name: grant.email,
+      name: person.email.toLowerCase(),
       role,
       workspaces,
       oauthApp: { grant: grant.id, client: grant.clientName, scopes: got.scopes },

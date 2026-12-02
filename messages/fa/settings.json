@@ -604,8 +604,6 @@
     "everyTokenItHoldsStopsWorking": "همه توکن‌هایش همین حالا از کار می‌افتد. <email></email> می‌تواند دوباره آن را متصل کند.",
     "lastUsed": "· آخرین استفاده <localTime></localTime>",
     "lastUsedAt": "آخرین استفاده",
-    "liveTokenCounts": "{access, plural, one {# توکن دسترسی} other {# توکن دسترسی}}، {refresh, plural, one {# توکن تمدید} other {# توکن تمدید}}",
-    "liveTokens": "توکن‌های فعال",
     "machineClient": "کلاینت ماشینی",
     "mcp": "MCP",
     "name": "نام",

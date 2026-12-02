@@ -7,7 +7,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, refuse, requireCaller } from "@/server/api";
-import { connectionView, getGrant, liveTokensOf, revokeGrant } from "@/server/mcp-oauth";
+import { connectionView, getGrant, revokeGrant } from "@/server/mcp-oauth";
 import { ownsConnection, personIdOf } from "@/server/connection-owner";
 import { can } from "@/platform/permissions";
 
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     const grant = await getGrant(tenant, id);
     // Someone else's reads as absent to a caller who may not manage it.
     if (!grant || (!ownsConnection(grant, await personIdOf(tenant, actor)) && !can(actor.role, "keys:manage"))) return refuse("no such connection", 404);
-    return NextResponse.json({ connection: { ...connectionView(grant), revokedBy: grant.revokedBy ?? null, liveTokens: grant.revokedAt ? { access: 0, refresh: 0 } : await liveTokensOf(tenant, id) } });
+    return NextResponse.json({ connection: { ...connectionView(grant), revokedBy: grant.revokedBy ?? null } });
   } catch (err) {
     return errorResponse(err);
   }

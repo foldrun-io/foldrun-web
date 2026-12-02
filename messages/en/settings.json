@@ -604,8 +604,6 @@
     "everyTokenItHoldsStopsWorking": "Every token it holds stops working now. <email></email> can connect it again.",
     "lastUsed": "· last used <localTime></localTime>",
     "lastUsedAt": "Last used",
-    "liveTokenCounts": "{access, plural, one {# access token} other {# access tokens}}, {refresh, plural, one {# refresh token} other {# refresh tokens}}",
-    "liveTokens": "Live tokens",
     "machineClient": "machine client",
     "mcp": "MCP",
     "name": "Name",

@@ -455,7 +455,6 @@ export const SHAPES: Record<string, Shape> = {
         machine: bool,
         resource: str("mcp | api"),
         scopes: arr(str()),
-        liveTokens: obj({ access: { type: "integer" }, refresh: { type: "integer" } }, ["access", "refresh"]),
       }),
     }, ["connection"]),
   },

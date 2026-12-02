@@ -35,7 +35,8 @@ const PW = "Correct-Horse-Battery-77";
 
 if (process.env.FOLDRUN_OAUTH_APP_ON_DB === "1") await (await import("@/platform/db.ts")).migrate();
 const { NextRequest } = await import("next/server");
-const { createUser, mintSession, findUserById, setMemberRole, SESSION_COOKIE } = await import("../server/users.ts");
+const { createUser, mintSession, findUserById, setMemberRole, changeEmail, SESSION_COOKIE } = await import("../server/users.ts");
+const { resolveTenant } = await import("../server/auth.ts");
 type Req = InstanceType<typeof NextRequest>;
 type Ctx = { params: Promise<Record<string, string>> };
 type Handler = (req: Req, ctx: Ctx) => Promise<Response> | Response;
@@ -313,8 +314,10 @@ test("Connected apps: listed with scopes, inspected, revoked at once", async () 
 
   const one = await getAs(connection.GET, `${API}/mcp/connections/${mine!.id}`, { cookie: editorCookie }, { id: mine!.id });
   assert.equal(one.status, 200);
-  const view = ((await one.json()) as { connection: { liveTokens: { access: number; refresh: number }; scopes: string[] } }).connection;
-  assert.deepEqual(view.liveTokens, { access: 1, refresh: 1 });
+  const view = ((await one.json()) as { connection: { scopes: string[]; revokedBy: string | null; resource: string } }).connection;
+  assert.deepEqual(view.scopes, ["workspaces:read", "runs:read"]);
+  assert.equal(view.resource, "api");
+  assert.equal(view.revokedBy, null);
   // Another member's is not there for them; the owner (an admin) sees it.
   assert.equal((await getAs(connection.GET, `${API}/mcp/connections/${mine!.id}`, { cookie: viewerCookie }, { id: mine!.id })).status, 404);
   assert.equal((await getAs(connection.GET, `${API}/mcp/connections/${mine!.id}`, { cookie: ownerCookie }, { id: mine!.id })).status, 200);
@@ -347,4 +350,41 @@ test("an AI app's /v1/mcp token still opens /v1/mcp only", async () => {
   assert.equal((await listWs(res.access_token)).status, 403);
   // An API token's bytes behind the other prefix are not a token at all.
   assert.equal((await listWs(res.access_token.replace("fmcp_at_", "fapp_at_"))).status, 401);
+});
+
+test("two exchanges of one code at once: no connection outlives the replay", async () => {
+  for (let round = 0; round < 5; round++) {
+    const client = await newClient();
+    const { verifier, challenge } = pkce();
+    const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery(client.client_id, challenge), decision: "approve" }, { cookie: ownerCookie });
+    const code = new URL(((await ok.json()) as { redirect: string }).redirect).searchParams.get("code")!;
+    const body = { grant_type: "authorization_code", code, redirect_uri: CALLBACK, client_id: client.client_id, code_verifier: verifier };
+    const answers = await Promise.all([tokenForm(body), tokenForm(body)]);
+    const texts = await Promise.all(answers.map((r) => r.text()));
+    const issued = answers.flatMap((r, i) => (r.status === 200 ? [(JSON.parse(texts[i]) as { access_token: string }).access_token] : []));
+    assert.ok(answers.some((r) => r.status === 400), "one of them is refused: " + texts.join(" | "));
+    for (const t of issued) assert.equal((await listWs(t)).status, 401, `round ${round}: the token the winner got is revoked — ${texts.map((x) => x.slice(0, 120)).join(" | ")}`);
+  }
+});
+
+test("a code approved for a project that is deleted before the exchange is no longer good", async () => {
+  workspace("acme", "brief");
+  const client = await newClient();
+  const { verifier, challenge } = pkce();
+  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery(client.client_id, challenge), decision: "approve", workspaces: ["brief"] }, { cookie: ownerCookie });
+  const code = new URL(((await ok.json()) as { redirect: string }).redirect).searchParams.get("code")!;
+  const del = await workspaceRoute.DELETE(new NextRequest(`${API}/workspaces/brief`, { method: "DELETE", headers: { cookie: ownerCookie, origin: ORIGIN, "x-foldrun-confirm": "brief" } }), ctx({ workspace: "brief" }));
+  assert.equal(del.status, 200, await del.clone().text());
+  workspace("acme", "brief"); // a new project, the old name
+  const res = await tokenForm({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, client_id: client.client_id, code_verifier: verifier });
+  assert.equal(res.status, 400);
+});
+
+test("the app acts as the person as they are now: a changed address is not carried", async () => {
+  const kim = await createUser("kim@acme.test", PW, "acme", { joining: true, role: "editor" });
+  const t = await connect({ cookie: await cookieFor(kim.id), scope: "account:read" });
+  await changeEmail(kim.id, "kim.new@acme.test");
+  const got = await resolveTenant(new NextRequest(`${API}/me/inbox`, { headers: bearer(t.access_token) }));
+  assert.ok(got.tenant !== null, JSON.stringify(got));
+  assert.equal(got.tenant !== null && got.actor.name, "kim.new@acme.test");
 });

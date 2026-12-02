@@ -139,6 +139,9 @@ interface TokenRecord {
   grantId?: string;
   /** refresh: rotated at — a second use revokes the grant. */
   rotatedAt?: string;
+  /** code_used: a second exchange was tried (FOL-682). The exchange that is
+   *  still writing its grant reads this after writing it and ends it. */
+  replayedAt?: string;
   /** access: the scope this token carries, when narrower than its grant's (a refresh that asked for less). */
   scope?: string;
   /** code: what the token request must repeat, and the grant it becomes. */
@@ -744,13 +747,24 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     // as a `code` must not touch the marker that catches its reuse.
     const key = sha(code);
     const taken = code.startsWith(CODE_PREFIX) ? await tokens.get(INSTALL, key) : undefined;
-    if (taken?.kind === "code_used" && taken.clientId === client.client_id && taken.grantId) {
-      // Exchanged before (RFC 6749 §4.1.2): whoever holds this copy may not
-      // be the app it went to. Refused, and what the first exchange issued
-      // is revoked; the person connects again.
-      await revokeGrant(taken.tenant, taken.grantId, "authorization code used twice");
+    // Exchanged before (RFC 6749 §4.1.2): whoever holds this copy may not be
+    // the app it went to. Refused, and what the first exchange issued is
+    // revoked; the person connects again. The used mark is stamped first, so
+    // an exchange still writing its grant finds the stamp after writing it
+    // and ends the grant itself (Codex, FOL-682: a replay racing the first
+    // exchange revoked a grant that did not exist yet, and the grant lived).
+    const replayed = async (): Promise<never> => {
+      let hit: TokenRecord | null = null;
+      await tokens.update(INSTALL, key, (cur) => {
+        if (!cur || cur.kind !== "code_used" || cur.clientId !== client.client_id || !cur.grantId) return null;
+        hit = cur;
+        return cur.replayedAt ? null : { ...cur, replayedAt: new Date().toISOString() };
+      });
+      const h = hit as TokenRecord | null;
+      if (h?.grantId) await revokeGrant(h.tenant, h.grantId, "authorization code used twice");
       throw new OAuthError("invalid_grant", "the code was already used — the connection it made is revoked; connect the app again");
-    }
+    };
+    if (taken?.kind === "code_used" && taken.clientId === client.client_id && taken.grantId) await replayed();
     if (!taken || taken.kind !== "code" || expired(taken.expiresAt) || !taken.pending) throw new OAuthError("invalid_grant", "the code is unknown, used or expired");
     // Good once, right or wrong: a try that cannot prove itself (another
     // app, another redirect, a wrong verifier or resource) spends the code
@@ -790,7 +804,8 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
       spent = true;
       return { kind: "code_used", tenant: cur.tenant, clientId: cur.clientId, expiresAt: cur.expiresAt, grantId };
     });
-    if (!spent) throw new OAuthError("invalid_grant", "the code is unknown, used or expired");
+    // Lost the race to another exchange of the same code: that is a replay too.
+    if (!spent) await replayed();
     const held = Object.values(await grants.all(taken.tenant)).filter((g) => !g.revokedAt).length;
     if (held >= MAX_GRANTS) throw new OAuthError("access_denied", `this account holds ${MAX_GRANTS} connected apps — revoke one in Settings → API keys → Connected apps`);
     // A password reset between approval and exchange voids the code: it was
@@ -811,6 +826,12 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     const workspaces = taken.pending.workspaces && existing ? taken.pending.workspaces.filter((w) => existing.has(w)) : taken.pending.workspaces;
     const grant: GrantRecord = { ...taken.pending, workspaces, id: grantId, tenant: taken.tenant, createdAt: new Date().toISOString() };
     await grants.put(grant.tenant, grant.id, grant);
+    // A replay that came while the grant was being written stamped the code:
+    // end the grant here (a replay after this read finds the grant and ends it).
+    if ((await tokens.get(INSTALL, key))?.replayedAt) {
+      await revokeGrant(grant.tenant, grant.id, "authorization code used twice");
+      throw new OAuthError("invalid_grant", "the code was already used — the connection it made is revoked; connect the app again");
+    }
     if (!(await unchanged())) {
       await revokeGrant(grant.tenant, grant.id, "password reset during the exchange");
       throw new OAuthError("invalid_grant", "the code is unknown, used or expired");
@@ -1058,7 +1079,9 @@ export async function revokeGrant(tenant: string, id: string, by: string): Promi
   const done = await grants.update(tenant, id, (cur) => (cur && !cur.revokedAt ? { ...cur, revokedAt: new Date().toISOString(), revokedBy: by } : null));
   const all = await tokens.all(INSTALL);
   for (const [key, t] of Object.entries(all)) {
-    if (t.tenant === tenant && t.grantId === id) await tokens.remove(INSTALL, key);
+    // Its access and refresh tokens; never the used code's mark, which keeps
+    // catching a replay until the code would have expired (FOL-682).
+    if (t.tenant === tenant && t.grantId === id && t.kind !== "code_used") await tokens.remove(INSTALL, key);
   }
   // A machine client goes with its grant: its next token request is invalid_client.
   if (done?.machine) await clients.remove(INSTALL, done.clientId).catch(() => false);
@@ -1078,6 +1101,12 @@ export async function revokeGrant(tenant: string, id: string, by: string): Promi
  */
 export async function forgetWorkspaceInGrants(tenant: string, name: string): Promise<number> {
   let n = 0;
+  // And codes approved for it that no app has exchanged yet (Codex, FOL-682):
+  // the exchange would find a project of that name — maybe a new one — and
+  // carry it into the grant. The app asks the person again.
+  for (const [key, t] of Object.entries(await tokens.all(INSTALL))) {
+    if (t.kind === "code" && t.tenant === tenant && t.pending?.workspaces?.includes(name)) n += (await tokens.remove(INSTALL, key)) ? 1 : 0;
+  }
   for (const g of Object.values(await grants.all(tenant))) {
     if (g.revokedAt || !g.workspaces?.includes(name)) continue;
     const changed = await grants.update(tenant, g.id, (cur) => (cur && !cur.revokedAt && cur.workspaces?.includes(name) ? { ...cur, workspaces: cur.workspaces.filter((w) => w !== name) } : null));
@@ -1113,15 +1142,4 @@ export async function sweepTokens(): Promise<number> {
 export function _resetMcpOauthCaches(): void {
   cimdCache.clear();
   jwksCache.clear();
-}
-
-/** How many of a connection's tokens are live now (FOL-682: the inspect view). */
-export async function liveTokensOf(tenant: string, grantId: string): Promise<{ access: number; refresh: number }> {
-  const n = { access: 0, refresh: 0 };
-  for (const t of Object.values(await tokens.all(INSTALL))) {
-    if (t.tenant !== tenant || t.grantId !== grantId || expired(t.expiresAt)) continue;
-    if (t.kind === "access") n.access++;
-    else if (t.kind === "refresh" && !t.rotatedAt) n.refresh++;
-  }
-  return n;
 }
