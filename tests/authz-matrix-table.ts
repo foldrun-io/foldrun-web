@@ -286,6 +286,8 @@ export const TABLE: Row[] = [
   ["GET", "/v1/workspaces/{workspace}/shared-agent/revision", "viewer person", { ok: [200, 404, 410, 503] }],
   ["POST", "/v1/workspaces/{workspace}/shared-agent/revision", "editor person", { ok: [...WRITE_OK, 503] }],
   ["POST", "/v1/workspaces/{workspace}/shared-agent/stop", "editor person", { ok: [...WRITE_OK, 403, 503] }],
+  // FOL-690: the shared session live (SSE), as GET …/shared-agent: any member, a person only.
+  ["GET", "/v1/workspaces/{workspace}/shared-agent/stream", "viewer person", { ok: [200, 503] }],
   ["GET", "/v1/workspaces/{workspace}/sessions/{context}/owner", "viewer", { ok: [200, 503] }],
   ["POST", "/v1/workspaces/{workspace}/sessions/{context}/owner", "editor", { ok: [200, 201, 403, 503] }],
   ["POST", "/v1/workspaces/{workspace}/sessions/{context}/messages", "editor", { ok: [201, 400, 409, 503] }],

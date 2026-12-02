@@ -2048,6 +2048,19 @@
     "stop": "Stop the turn",
     "download": "Download the code",
     "readOnly": "You can read this session. An editor of the project takes turns.",
-    "failed": "It did not go through (HTTP {status})"
+    "failed": "It did not go through (HTTP {status})",
+    "waitsFor": "A message sent now waits for <who></who>'s turn."
+  },
+  "shared-agent-live": {
+    "busy": "<who></who> is running a turn since",
+    "codeAt": "The code is at revision {revision}.",
+    "empty": "No turns yet. An editor's first message starts the shared code.",
+    "you": "<who></who> (you)",
+    "published": "published code",
+    "revision": "→ revision {revision}",
+    "waiting": "waiting",
+    "waitsFor": "waits for <who></who>'s turn",
+    "takeBack": "Take back",
+    "toolFailed": "{title} failed"
   }
 }

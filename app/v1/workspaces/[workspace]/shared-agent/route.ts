@@ -1,7 +1,9 @@
 // The project's shared coding agent (FOL-550): GET reads it (every member —
 // the same history for all), POST takes a turn (an editor, one at a time;
-// the project's account pays, the starter recorded). A person only: signed
-// in, or their own `foldrun login`; a key made by hand has no author.
+// the project's account pays, the starter recorded). A turn sent while
+// another runs waits (FOL-690: 202 `queued`) and starts when the turns
+// before it end. A person only: signed in, or their own `foldrun login`; a
+// key made by hand has no author.
 
 import { NextRequest, NextResponse } from "next/server";
 import fs from "node:fs";
@@ -9,12 +11,8 @@ import path from "node:path";
 import { ApiError, errorResponse, refuseWith, requirePerson } from "@/server/api";
 import { workspaceDir } from "@/lib/store";
 import { newRunId } from "@/lib/runner";
-import { sharedRunContext } from "@/lib/conversation";
-import { packSnapshot } from "@/lib/snapshot-archive";
 import { requestIdProblem } from "@/platform/run-lookup";
-import { enqueueFlowRun } from "@/platform/queue";
-import { getSnapshot, saveSnapshot } from "@/platform/snapshots";
-import { holdSharedCode, releaseSharedTurn, reserveSharedTurn, sharedPromptProblem } from "@/platform/shared-agent";
+import { reserveSharedTurn, sharedPromptProblem, startSharedRun } from "@/platform/shared-agent";
 import { currentShared, finishShared, projectOf, sharedRefusal, SHARED_AGENT_NAME } from "@/server/shared-agent";
 import { idempotent } from "@/server/idempotency";
 
@@ -64,38 +62,32 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     await finishShared(tenant, workspace);
     const runId = newRunId();
     const taken = await reserveSharedTurn(tenant, workspace, { author: who.actor.id, prompt, runId, ...(request ? { request } : {}) });
-    if (taken.replay) {
-      return NextResponse.json({ ok: true, replayed: true, turn: taken.turn.id, runId: taken.turn.runId, revision: taken.turn.baseRevision });
-    }
-    try {
-      // The code it works on: the shared revision, or an empty folder before any was published.
-      let snapshot = taken.snapshot;
-      if (!snapshot) snapshot = (await saveSnapshot(tenant, workspace, packSnapshot([]).archive)).snapshotId;
-      else if (!(await getSnapshot(tenant, workspace, snapshot))) {
-        await releaseSharedTurn(tenant, workspace, taken.turn.id, runId, "the shared code is no longer kept");
-        return refuseWith(`the shared code of revision ${taken.revision} is no longer kept — publish it again (\`foldrun sessions shared publish\`)`, 409, { code: "code_gone" });
-      }
-      // Held again at every turn: a hold that failed when the code moved is made good here (holdSharedCode).
-      else await holdSharedCode(tenant, workspace, snapshot);
-      const name = [who.actor.name].filter(Boolean)[0] ?? "an editor";
-      const instruction =
-        `(A turn of this project's shared coding agent, sent by ${name}. Several editors take turns here: earlier turns may be other people's. ` +
-        `The shared code is in snapshot/ — what you leave there becomes the project's next shared revision.)\n\n${prompt}`;
-      await enqueueFlowRun(
-        tenant,
-        workspace,
-        [{ agent: SHARED_AGENT_NAME, instruction, group: 1, optional: false }],
-        `adhoc:${SHARED_AGENT_NAME}`,
-        undefined,
-        ["shared-agent"],
-        who.actor.name,
-        { id: runId, snapshot, conversation: { context: sharedRunContext(workspace), input: { text: prompt } }, payer: who.actor.id },
+    if (taken.queued) {
+      // It waits: no run yet. Whoever finishes the running turn starts it (platform startNextShared).
+      return NextResponse.json(
+        { ok: true, ...(taken.replay ? { replayed: true } : {}), turn: taken.turn.id, queued: true, position: taken.position, runId: null, revision: taken.revision },
+        { status: 202 },
       );
-    } catch (err) {
-      await releaseSharedTurn(tenant, workspace, taken.turn.id, runId, err instanceof Error ? err.message : "the run could not be started").catch(() => {});
-      throw err;
     }
-    return NextResponse.json({ ok: true, turn: taken.turn.id, runId, revision: taken.revision }, { status: 202 });
+    if (taken.replay) {
+      return NextResponse.json({ ok: true, replayed: true, turn: taken.turn.id, queued: false, runId: taken.turn.runId, revision: taken.turn.baseRevision });
+    }
+    // The one way a turn's run is made, the same as a turn started from the queue (platform startSharedRun).
+    const started = await startSharedRun(
+      tenant,
+      workspace,
+      { turn: taken.turn.id, runId, author: who.actor.id, authorName: who.actor.name ?? "", prompt, snapshot: taken.snapshot, revision: taken.revision },
+      { rethrow: true },
+    ).catch(async (err) => {
+      // Turns sent meanwhile wait behind a start that failed: the next goes now.
+      await finishShared(tenant, workspace).catch(() => {});
+      throw err;
+    });
+    if (!started.ok) {
+      await finishShared(tenant, workspace).catch(() => {});
+      return refuseWith(started.message, 409, { code: started.code });
+    }
+    return NextResponse.json({ ok: true, turn: taken.turn.id, queued: false, runId, revision: taken.revision }, { status: 202 });
   } catch (err) {
     return (await sharedRefusal(tenant, err)) ?? errorResponse(err);
   }

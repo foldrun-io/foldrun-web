@@ -775,7 +775,9 @@ const IDEMPOTENT_ROUTES = new Set(ROUTES.flatMap((r) => (r.idempotent ?? []).map
  *  cover — found by the API fuzz (quality/fuzz.sh, 27 Oct 2026). */
 const EXTRA_STATUSES: Record<string, string[]> = {
   // FOL-550: stopping when no turn of the shared agent is running.
-  "POST /v1/workspaces/{workspace}/shared-agent/stop": ["409"],
+  "POST /v1/workspaces/{workspace}/shared-agent/stop": ["404", "409"],
+  // FOL-690: more turns waiting than the project or the person may have (queue_full); a stale or waiting-blocked publish.
+  "POST /v1/workspaces/{workspace}/shared-agent": ["409"],
   // Past 64 KiB of upload (FOL-402, the road test).
   "POST /v1/network/bytes": ["413"],
   // An unknown or spent sign-in code.

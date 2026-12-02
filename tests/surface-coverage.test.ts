@@ -19,6 +19,9 @@ const CALLBACK = "called by something else holding its own proof, not by a perso
 
 /** Operations the CLI does not call, and why. */
 const NOT_IN_CLI: Record<string, string> = {
+  // FOL-690: koder's shared mode and `foldrun sessions shared send|watch` follow it through sharedStream(url, flags)(path, …)
+  // in commands.mjs, a curried call this scan cannot evaluate. Take it out if the CLI calls it through remoteFetch.
+  "GET /v1/workspaces/[workspace]/shared-agent/stream": "followed by koder's shared mode and `foldrun sessions shared send|watch` through sharedStream(…)(path) in src/commands.mjs, which this scan cannot evaluate",
   "GET /v1/workspaces/[workspace]/sessions/[context]/owner": "whether a session is registered: scripts ask it; foldrun code registers with POST and needs no read",
   // FOL-402: called by `foldrun doctor` from src/road-probe.mjs, which this scan (commands.mjs) does not read.
   "GET /v1/network/bytes": "`foldrun doctor`'s road test downloads it, from src/road-probe.mjs (credential-free, timed by phase)",

@@ -2,23 +2,24 @@
 
 // The shared session's controls (FOL-550): an editor's box to take the next
 // turn (POST …/shared-agent), stop the running one (POST …/shared-agent/stop),
-// and download the shared code. Viewers only read the history above.
+// and download the shared code. Viewers only read the history above. A turn
+// sent while another runs waits for it (FOL-690); the stream above shows it.
 
-import { $t } from "@/i18n";
+import { $el, $rich, $t } from "@/i18n";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { WithEmails } from "@/components/email";
 import { Button, buttonVariants } from "@foldrun/ui/react/button";
 import { Textarea } from "@foldrun/ui/react/input";
 import { Toast } from "@foldrun/ui/react/toast";
 
-export function SharedAgentComposer({ workspace, tenant, editor, canStop, busy, download }: { workspace: string; tenant: string; editor: boolean; canStop: boolean; busy: boolean; download: string | null }) {
-  const router = useRouter();
+export function SharedAgentComposer({ workspace, tenant, editor, canStop, busyBy, download }: { workspace: string; tenant: string; editor: boolean; canStop: boolean; busyBy: string | null; download: string | null }) {
   const [prompt, setPrompt] = useState("");
   const [sending, setSending] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const answered = async (r: Response) => {
     const j = (await r.json().catch(() => ({}))) as { error?: string };
     if (!r.ok) throw new Error(j.error ?? $t("components.shared-agent-composer.failed", { status: String(r.status) }));
+    return j;
   };
   const headers = (request: string) => ({ "content-type": "application/json", "x-foldrun-tenant": tenant, "idempotency-key": request });
   const send = async () => {
@@ -28,7 +29,6 @@ export function SharedAgentComposer({ workspace, tenant, editor, canStop, busy, 
       const request = crypto.randomUUID();
       await answered(await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/shared-agent`, { method: "POST", headers: headers(request), body: JSON.stringify({ prompt, request }) }));
       setPrompt("");
-      router.refresh();
     } catch (err) {
       setToast(err instanceof Error ? err.message : String(err));
     } finally {
@@ -39,7 +39,6 @@ export function SharedAgentComposer({ workspace, tenant, editor, canStop, busy, 
     setSending(true);
     try {
       await answered(await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/shared-agent/stop`, { method: "POST", headers: headers(crypto.randomUUID()), body: "{}" }));
-      router.refresh();
     } catch (err) {
       setToast(err instanceof Error ? err.message : String(err));
     } finally {
@@ -57,13 +56,14 @@ export function SharedAgentComposer({ workspace, tenant, editor, canStop, busy, 
             maxLength={20000}
             placeholder={$t("components.shared-agent-composer.placeholder")}
             aria-label={$t("components.shared-agent-composer.placeholder")}
-            disabled={sending || busy}
+            disabled={sending}
           />
+          {busyBy && <p className="text-xs text-fg-muted">{$rich("components.shared-agent-composer.waitsFor", { who: $el(<WithEmails text={busyBy} />) })}</p>}
         </>
       )}
       <div className="flex flex-wrap gap-2">
         {editor && (
-          <Button size="sm" disabled={sending || busy || !prompt.trim()} onClick={send}>
+          <Button size="sm" disabled={sending || !prompt.trim()} onClick={send}>
             {$t("components.shared-agent-composer.send")}
           </Button>
         )}
