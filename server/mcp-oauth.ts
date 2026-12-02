@@ -142,7 +142,8 @@ interface TokenRecord {
   /** code_used: a second exchange was tried (FOL-682). The exchange that is
    *  still writing its grant reads this after writing it and ends it. */
   replayedAt?: string;
-  /** projects: how many times a project of this account was renamed or deleted (FOL-682). */
+  /** projects: how many times a project of this account was renamed or deleted (FOL-682).
+   *  code: that count when the person chose the projects. */
   n?: number;
   /** access: the scope this token carries, when narrower than its grant's (a refresh that asked for less). */
   scope?: string;
@@ -589,8 +590,12 @@ export async function issueCode(req: AuthorizeRequest, who: { tenant: string; us
     await clients.update(INSTALL, req.client.client_id, (cur) => (cur ? { ...cur, lastApprovedAt: new Date().toISOString() } : null));
   }
   const readOnly = api ? !api.scopes.some(writes) : who.readOnly || !req.scope.includes("mcp:write");
+  // The projects were chosen by name at this count: a rename or delete after
+  // it, before or during the exchange, voids the code (Codex, FOL-682).
+  const n = await projectGeneration(who.tenant);
   await tokens.put(INSTALL, sha(code), {
     kind: "code",
+    n,
     h: who.h,
     tenant: who.tenant,
     clientId: req.client.client_id,
@@ -824,7 +829,11 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     // Projects named at approval that were renamed or deleted before this
     // exchange are not carried into the grant (FOL-682): their names may be
     // another project's by now.
-    const generation = await projectGeneration(taken.tenant);
+    // The count when the person chose the projects (older codes: now).
+    const generation = taken.n ?? (await projectGeneration(taken.tenant));
+    if (taken.pending.workspaces && (await projectGeneration(taken.tenant)) !== generation) {
+      throw new OAuthError("invalid_grant", "a project this approval names was renamed or deleted — connect the app again");
+    }
     const existing = taken.pending.workspaces ? new Set(listWorkspaces(taken.tenant).map((w) => w.name)) : null;
     const workspaces = taken.pending.workspaces && existing ? taken.pending.workspaces.filter((w) => existing.has(w)) : taken.pending.workspaces;
     const grant: GrantRecord = { ...taken.pending, workspaces, id: grantId, tenant: taken.tenant, createdAt: new Date().toISOString() };
@@ -1095,16 +1104,18 @@ export async function revokeGrant(tenant: string, id: string, by: string): Promi
     return { ...cur, revokedAt: new Date().toISOString(), revokedBy: by };
   });
   if (!ended) return done;
+  // Recorded first, so a sweep that fails below never loses the record; the
+  // tokens it leaves are dead anyway (every use checks the grant) and expire.
+  if (done?.api) await audit("app.revoked", { actor: by, tenant, subject: done.clientName, detail: { grant: id, client: done.clientId, person: done.userId, resource: done.resource, scopes: done.scope.split(" ") } }).catch(() => undefined);
+  else if (done) await audit("mcp.revoked", { actor: by, tenant, subject: done.clientName, detail: { grant: id, person: done.email } }).catch(() => undefined);
+  // A machine client goes with its grant: its next token request is invalid_client.
+  if (done?.machine) await clients.remove(INSTALL, done.clientId).catch(() => false);
   const all = await tokens.all(INSTALL);
   for (const [key, t] of Object.entries(all)) {
     // Its access and refresh tokens; never the used code's mark, which keeps
     // catching a replay until the code would have expired (FOL-682).
     if (t.tenant === tenant && t.grantId === id && t.kind !== "code_used") await tokens.remove(INSTALL, key);
   }
-  // A machine client goes with its grant: its next token request is invalid_client.
-  if (done?.machine) await clients.remove(INSTALL, done.clientId).catch(() => false);
-  if (done?.api) await audit("app.revoked", { actor: by, tenant, subject: done.clientName, detail: { grant: id, client: done.clientId, person: done.userId, resource: done.resource, scopes: done.scope.split(" ") } }).catch(() => undefined);
-  else if (done) await audit("mcp.revoked", { actor: by, tenant, subject: done.clientName, detail: { grant: id, person: done.email } }).catch(() => undefined);
   return done;
 }
 

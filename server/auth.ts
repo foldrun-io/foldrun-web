@@ -17,7 +17,7 @@ import { verifySession, SESSION_COOKIE, roleOfUser, allowedWorkspaces, standingO
 import { isRole, outranks, can, roleOf, type Role, type Action } from "@/platform/permissions.ts";
 import { supportViewRefusal } from "./view-as.ts";
 import { ACCESS_PREFIX, APP_ACCESS_PREFIX, resolveAccessToken, resourceMatches, resourceKind, issuerOf, apiResourceMetadataUrl, lowerRole, intersectWorkspaces } from "./mcp-oauth.ts";
-import { scopeForRoute, roleAllows } from "./oauth-app-scopes.ts";
+import { scopeForRoute, roleAllows, roleCeiling, isAppScope } from "./oauth-app-scopes.ts";
 import { isMcpInnerCall } from "./mcp-inner.ts";
 import { publicOrigin } from "./auth-flows.ts";
 import { databaseEnabled, type Db } from "@/platform/db.ts";
@@ -919,7 +919,9 @@ async function resolveAppAccessToken(req: NextRequest, presented: string): Promi
   const standing = await standingOf(grant.tenant, grant.userId);
   if (!standing || standing.stay !== (grant.stay ?? null)) return invalid("the person who connected this app is no longer a member of this account");
   const now = standing.role;
-  const role = lowerRole(grant.role, now);
+  // Capped by this token's own scopes too (Codex, FOL-682): a token a refresh
+  // narrowed to reading acts as a viewer, as one issued for reading does.
+  const role = lowerRole(lowerRole(grant.role, now), roleCeiling(got.scopes.filter(isAppScope)));
   if (!roleAllows(role, scope)) return refused(403, `${scope} needs an editor or above, and the person who connected this app is now ${now}`, "insufficient_scope", "app_role_too_low", `, scope="${scope}"`);
   const workspaces = intersectWorkspaces(grant.workspaces, now === "owner" ? null : standing.workspaces);
   const m = req.nextUrl.pathname.match(/^\/v1\/workspaces\/([^/]+)/);

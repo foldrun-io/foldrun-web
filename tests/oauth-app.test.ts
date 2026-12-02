@@ -388,3 +388,13 @@ test("the app acts as the person as they are now: a changed address is not carri
   assert.ok(got.tenant !== null, JSON.stringify(got));
   assert.equal(got.tenant !== null && got.actor.name, "kim.new@acme.test");
 });
+
+test("a token a refresh narrowed to reading acts as a viewer", async () => {
+  const t = await connect({ cookie: editorCookie, scope: "workspaces:read storage:write" });
+  const r = await tokenForm({ grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: t.client.client_id, scope: "workspaces:read" });
+  const narrowed = ((await r.json()) as { access_token: string }).access_token;
+  const got = await resolveTenant(new NextRequest(`${API}/workspaces/desk/check`, { headers: bearer(narrowed) }));
+  assert.equal(got.tenant !== null && got.actor.role, "viewer");
+  const whole = await resolveTenant(new NextRequest(`${API}/workspaces/desk/check`, { headers: bearer(t.access_token) }));
+  assert.equal(whole.tenant !== null && whole.actor.role, "editor");
+});
