@@ -27,7 +27,13 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
     <section className="mb-10">
       <SectionTitle title={$t("usage.tabs.yourCredits")} description={bars ? $t("usage.tabs.oneCreditAllowanceFirst") : plan?.paysForTokens ? $t("usage.tabs.oneCreditOneWallet") : $t("usage.tabs.oneCreditIsOneCentTwo")} />
       <StatGrid className="md:grid-cols-3 xl:grid-cols-3">
-        {bars ? (
+        {plan?.status === "active" && c.allowance?.credit ? (
+          <Stat
+            label={$t("usage.tabs.planCreditLeft")}
+            value={usd(c.allowance.credit.leftUsd)}
+            sub={<>{$t("usage.tabs.planCreditOfSpent", { credit: usd(c.allowance.credit.usd), spent: usd(c.allowance.credit.usedUsd) })} · {$t("usage.tabs.planCreditEnds")} <LocalTime iso={c.allowance.credit.endsAt} /></>}
+          />
+        ) : bars ? (
           <Stat
             label={$t("usage.tabs.planAllowance")}
             value={bars.weekPct === null ? $t("usage.tabs.noLimitThisWeek") : $t("usage.tabs.usedThisWeek", { pct: bars.weekPct })}
