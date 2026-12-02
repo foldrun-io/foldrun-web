@@ -141,11 +141,16 @@ export async function POST(req: NextRequest) {
     // A project the page showed that was renamed or deleted since — maybe a
     // new one under the same name now: the yes was not to that (Codex, FOL-682).
     let stamps: Record<string, number> | undefined;
+    // A page that chose projects by name must say what it saw of them: one
+    // drawn before this check existed is reloaded rather than trusted.
+    if (shown && typeof shown === "object" && workspaces && !(shown.projectStamps && typeof shown.projectStamps === "object")) {
+      return refuseWith("this page is older than the platform — reload it to see what you would be granting", ACCOUNT_MOVED, { code: "account_moved" });
+    }
     if (shown && typeof shown === "object" && shown.projectStamps && typeof shown.projectStamps === "object") {
       const seen = shown.projectStamps as Record<string, unknown>;
       const names = workspaces ?? p.workspaces;
       const now = await projectStamps(p.user.tenant, names);
-      if (names.some((w) => typeof seen[w] !== "number" || seen[w] !== now[w])) return refuseWith("a project here was renamed or deleted since this page was drawn — reload it to see what you would be granting", ACCOUNT_MOVED, { code: "account_moved" });
+      if (names.some((w) => !Object.hasOwn(seen, w) || typeof seen[w] !== "number" || seen[w] !== now[w])) return refuseWith("a project here was renamed or deleted since this page was drawn — reload it to see what you would be granting", ACCOUNT_MOVED, { code: "account_moved" });
       stamps = now;
     }
     // The fingerprint of the password this very session was read with: a reset

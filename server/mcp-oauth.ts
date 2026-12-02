@@ -595,7 +595,7 @@ export async function issueCode(req: AuthorizeRequest, who: { tenant: string; us
   // showed them, else now): a rename or delete of one of them after that,
   // before or during the exchange, voids the code (Codex, FOL-682).
   const now = who.workspaces ? await projectStamps(who.tenant, who.workspaces) : undefined;
-  const stamps = now && who.stamps ? Object.fromEntries(Object.keys(now).map((w) => [w, who.stamps![w] ?? now[w]])) : now;
+  const stamps = now && who.stamps ? Object.fromEntries(Object.keys(now).map((w) => [w, Object.hasOwn(who.stamps!, w) && typeof who.stamps![w] === "number" ? who.stamps![w] : now[w]])) : now;
   await tokens.put(INSTALL, sha(code), {
     kind: "code",
     ...(stamps ? { stamps } : {}),
@@ -1131,7 +1131,8 @@ export async function revokeGrant(tenant: string, id: string, by: string): Promi
 const projectsKey = (tenant: string) => `projects:${tenant}`;
 export async function projectStamps(tenant: string, names: readonly string[]): Promise<Record<string, number>> {
   const all = (await tokens.get(INSTALL, projectsKey(tenant)))?.stamps ?? {};
-  return Object.fromEntries(names.map((w) => [w, all[w] ?? 0]));
+  // Own properties only: `constructor` is a project name too.
+  return Object.fromEntries(names.map((w) => [w, Object.hasOwn(all, w) && typeof all[w] === "number" ? all[w] : 0]));
 }
 
 /**
@@ -1148,7 +1149,17 @@ export async function forgetWorkspaceInGrants(tenant: string, name: string): Pro
   // Counted first, then swept: an exchange that read the count before this
   // and writes its grant after the sweep below finds the count moved and ends
   // its grant; one that wrote its grant before the sweep is swept.
-  await tokens.update(INSTALL, projectsKey(tenant), (cur) => ({ kind: "projects", tenant, clientId: "", expiresAt: "9999-12-31T00:00:00.000Z", stamps: { ...(cur?.stamps ?? {}), [name]: (cur?.stamps?.[name] ?? 0) + 1 } }));
+  // The row is made first if missing (an insert only one caller wins), so the
+  // update below always locks a row that exists: two first updates on
+  // Postgres could each start from no row, and the later write drop the
+  // earlier's count (Codex, FOL-682).
+  const blank: TokenRecord = { kind: "projects", tenant, clientId: "", expiresAt: "9999-12-31T00:00:00.000Z", stamps: {} };
+  await tokens.claim(INSTALL, projectsKey(tenant), blank);
+  await tokens.update(INSTALL, projectsKey(tenant), (cur) => {
+    const stamps = { ...(cur?.stamps ?? {}) };
+    stamps[name] = (Object.hasOwn(stamps, name) && typeof stamps[name] === "number" ? stamps[name] : 0) + 1;
+    return { ...blank, stamps };
+  });
   // And codes approved for it that no app has exchanged yet (Codex, FOL-682):
   // the exchange would find a project of that name — maybe a new one — and
   // carry it into the grant. The app asks the person again.

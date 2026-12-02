@@ -420,3 +420,14 @@ test("a project replaced while the consent page was open is refused; another pro
   const res = await tokenForm({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, client_id: client.client_id, code_verifier: verifier });
   assert.equal(res.status, 200, await res.clone().text());
 });
+
+test("project stamps: own names only (constructor is a project name), and a page without them is reloaded", async () => {
+  assert.deepEqual(await oauth.projectStamps("acme", ["constructor", "desk"]), { constructor: 0, desk: 0 });
+  await oauth.forgetWorkspaceInGrants("acme", "constructor");
+  assert.equal((await oauth.projectStamps("acme", ["constructor"])).constructor, 1);
+  const client = await newClient();
+  const request = requestQuery(client.client_id, pkce().challenge);
+  const page = (await (await getAs(authorize.GET, `${ORIGIN}/v1/mcp/oauth/authorize?request=${encodeURIComponent(request)}`, { cookie: ownerCookie })).json()) as { person: { role: string }; workspaces: string[]; allWorkspaces: boolean };
+  const old = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", workspaces: ["desk"], shown: { role: page.person.role, workspaces: page.workspaces, allWorkspaces: page.allWorkspaces } }, { cookie: ownerCookie });
+  assert.equal(old.status, 412);
+});
