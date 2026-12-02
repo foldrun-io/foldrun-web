@@ -131,7 +131,7 @@ interface TokenRecord {
   /** "jti": a client assertion's id, kept until it expires so it is used once.
    *  "code_used": an exchanged code, kept until it would have expired, so a
    *  second exchange revokes what the first one issued (RFC 6749 §4.1.2). */
-  kind: "code" | "code_used" | "access" | "refresh" | "jti";
+  kind: "code" | "code_used" | "access" | "refresh" | "jti" | "projects";
   tenant: string;
   clientId: string;
   expiresAt: string;
@@ -142,6 +142,8 @@ interface TokenRecord {
   /** code_used: a second exchange was tried (FOL-682). The exchange that is
    *  still writing its grant reads this after writing it and ends it. */
   replayedAt?: string;
+  /** projects: how many times a project of this account was renamed or deleted (FOL-682). */
+  n?: number;
   /** access: the scope this token carries, when narrower than its grant's (a refresh that asked for less). */
   scope?: string;
   /** code: what the token request must repeat, and the grant it becomes. */
@@ -822,6 +824,7 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     // Projects named at approval that were renamed or deleted before this
     // exchange are not carried into the grant (FOL-682): their names may be
     // another project's by now.
+    const generation = await projectGeneration(taken.tenant);
     const existing = taken.pending.workspaces ? new Set(listWorkspaces(taken.tenant).map((w) => w.name)) : null;
     const workspaces = taken.pending.workspaces && existing ? taken.pending.workspaces.filter((w) => existing.has(w)) : taken.pending.workspaces;
     const grant: GrantRecord = { ...taken.pending, workspaces, id: grantId, tenant: taken.tenant, createdAt: new Date().toISOString() };
@@ -831,6 +834,12 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     if ((await tokens.get(INSTALL, key))?.replayedAt) {
       await revokeGrant(grant.tenant, grant.id, "authorization code used twice");
       throw new OAuthError("invalid_grant", "the code was already used — the connection it made is revoked; connect the app again");
+    }
+    // A project renamed or deleted while this exchange ran: the names it
+    // checked may be another project's now. The person approves again.
+    if (taken.pending.workspaces && (await projectGeneration(taken.tenant)) !== generation) {
+      await revokeGrant(grant.tenant, grant.id, "a project it names was renamed or deleted during the exchange");
+      throw new OAuthError("invalid_grant", "a project this approval names was renamed or deleted — connect the app again");
     }
     if (!(await unchanged())) {
       await revokeGrant(grant.tenant, grant.id, "password reset during the exchange");
@@ -1076,7 +1085,16 @@ export async function grantStands(tenant: string, id: string, userId: string, on
 
 /** End a connection: the grant is marked, and every token it issued is deleted. */
 export async function revokeGrant(tenant: string, id: string, by: string): Promise<GrantRecord | undefined> {
-  const done = await grants.update(tenant, id, (cur) => (cur && !cur.revokedAt ? { ...cur, revokedAt: new Date().toISOString(), revokedBy: by } : null));
+  // Only the call that turns it revoked sweeps and records it (Codex, FOL-682):
+  // the store hands back the record unchanged when nothing changed, and a
+  // replayed code kept calling this — a scan and an audit line each time.
+  let ended = false;
+  const done = await grants.update(tenant, id, (cur) => {
+    if (!cur || cur.revokedAt) return null;
+    ended = true;
+    return { ...cur, revokedAt: new Date().toISOString(), revokedBy: by };
+  });
+  if (!ended) return done;
   const all = await tokens.all(INSTALL);
   for (const [key, t] of Object.entries(all)) {
     // Its access and refresh tokens; never the used code's mark, which keeps
@@ -1099,8 +1117,19 @@ export async function revokeGrant(tenant: string, id: string, by: string): Promi
  * project (fail closed) and the person connects it again to give the new one.
  * A grant whose list ends up empty opens no project at all. Returns how many changed.
  */
+/** A project of this account is renamed or deleted: an exchange running now
+ *  must not carry a name it checked before this into its grant (FOL-682). */
+const projectsKey = (tenant: string) => `projects:${tenant}`;
+async function projectGeneration(tenant: string): Promise<number> {
+  return (await tokens.get(INSTALL, projectsKey(tenant)))?.n ?? 0;
+}
+
 export async function forgetWorkspaceInGrants(tenant: string, name: string): Promise<number> {
   let n = 0;
+  // Counted first, then swept: an exchange that read the count before this
+  // and writes its grant after the sweep below finds the count moved and ends
+  // its grant; one that wrote its grant before the sweep is swept.
+  await tokens.update(INSTALL, projectsKey(tenant), (cur) => ({ kind: "projects", tenant, clientId: "", expiresAt: "9999-12-31T00:00:00.000Z", n: (cur?.n ?? 0) + 1 }));
   // And codes approved for it that no app has exchanged yet (Codex, FOL-682):
   // the exchange would find a project of that name — maybe a new one — and
   // carry it into the grant. The app asks the person again.

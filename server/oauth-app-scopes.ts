@@ -64,8 +64,9 @@ const NAME = "[^/]+";
 /** [methods, anchored path pattern, scope]. The first rule that matches decides. */
 export const APP_ROUTES: ReadonlyArray<readonly [readonly Method[], RegExp, AppScope]> = [
   // ---- the account, read
-  [["GET"], /^\/v1\/account$/, "account:read"],
-  [["GET"], /^\/v1\/account\/(api|flags|jobs|usage|usage\/(budget|compute|history|rates))$/, "account:read"],
+  // Not GET /v1/account or /v1/account/jobs: they carry notification URLs,
+  // which may hold a credential an app could keep after it is disconnected.
+  [["GET"], /^\/v1\/account\/(api|flags|usage|usage\/(budget|compute|history|rates))$/, "account:read"],
   [["GET"], /^\/v1\/(approvals|issues|schedule|insights|observe|me|me\/inbox)$/, "account:read"],
   [["GET"], new RegExp(`^/v1/issues/${NAME}$`), "account:read"],
 

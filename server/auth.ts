@@ -13,7 +13,7 @@ import crypto from "node:crypto";
 import type { NextRequest } from "next/server";
 import { dataRoot } from "@/lib/paths.ts";
 import { assertSafeName } from "@/lib/store.ts";
-import { verifySession, SESSION_COOKIE, roleOfUser, allowedWorkspaces, findUserById } from "./users.ts";
+import { verifySession, SESSION_COOKIE, roleOfUser, allowedWorkspaces, standingOf } from "./users.ts";
 import { isRole, outranks, can, roleOf, type Role, type Action } from "@/platform/permissions.ts";
 import { supportViewRefusal } from "./view-as.ts";
 import { ACCESS_PREFIX, APP_ACCESS_PREFIX, resolveAccessToken, resourceMatches, resourceKind, issuerOf, apiResourceMetadataUrl, lowerRole, intersectWorkspaces } from "./mcp-oauth.ts";
@@ -913,12 +913,15 @@ async function resolveAppAccessToken(req: NextRequest, presented: string): Promi
   const scope = scopeForRoute(req.method, req.nextUrl.pathname);
   if (!scope) return refused(403, `an OAuth app's token does not open ${req.method.toUpperCase()} ${req.nextUrl.pathname} — this route is a person's own, or an API key's`, "not_open_to_apps", "app_route_closed");
   if (!got.scopes.includes(scope)) return refused(403, `this needs the scope ${scope}, which the app was not given — it can ask the person to connect it again with it`, "insufficient_scope", "app_scope_missing", `, scope="${scope}"`);
-  const now = await roleOfUser(grant.tenant, grant.userId);
-  // (The stay it was approved in is checked with the grant itself: mcp-oauth.ts grantLive.)
-  if (!now) return invalid(`${grant.email} is no longer a member of this account`);
+  // The person's standing from ONE read (Codex, FOL-682): their stay, role,
+  // projects and address together, the stay compared to the one the grant was
+  // approved in — never a role from one membership paired with another's projects.
+  const standing = await standingOf(grant.tenant, grant.userId);
+  if (!standing || standing.stay !== (grant.stay ?? null)) return invalid("the person who connected this app is no longer a member of this account");
+  const now = standing.role;
   const role = lowerRole(grant.role, now);
   if (!roleAllows(role, scope)) return refused(403, `${scope} needs an editor or above, and the person who connected this app is now ${now}`, "insufficient_scope", "app_role_too_low", `, scope="${scope}"`);
-  const workspaces = intersectWorkspaces(grant.workspaces, await allowedWorkspaces(grant.tenant, grant.userId));
+  const workspaces = intersectWorkspaces(grant.workspaces, now === "owner" ? null : standing.workspaces);
   const m = req.nextUrl.pathname.match(/^\/v1\/workspaces\/([^/]+)/);
   if (m && workspaces !== null) {
     let named: string | null = null;
@@ -932,8 +935,8 @@ async function resolveAppAccessToken(req: NextRequest, presented: string): Promi
   // The person as they are now, by id (Codex, FOL-682): the address they had
   // when they approved may since be another member's, and routes keyed by
   // address (the inbox, audit lines) must not read as that member.
-  const person = await findUserById(grant.userId);
-  if (!person?.email) return invalid("the person who connected this app is gone");
+  const person = standing.person;
+  if (!person.email) return invalid("the person who connected this app is gone");
   return {
     tenant: grant.tenant,
     actor: {

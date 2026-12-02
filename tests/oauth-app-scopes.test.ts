@@ -74,6 +74,10 @@ test("routes the table does not name are closed; odd paths and HEAD", () => {
   assert.equal(scopeForRoute("POST", "/v1/workspaces/desk/storage/extract"), null);
   assert.equal(scopeForRoute("POST", "/v1/workspaces/desk/agents/import"), null);
   assert.equal(scopeForRoute("GET", "/v1/workspaces/desk/agents/import"), "workspaces:read");
+  // Codex round 2: notification URLs (a credential) are on these two.
+  assert.equal(scopeForRoute("GET", "/v1/account"), null);
+  assert.equal(scopeForRoute("GET", "/v1/account/jobs"), null);
+  assert.equal(scopeForRoute("GET", "/v1/account/usage"), "account:read");
 });
 
 test("roles: a grant holding only reads is a viewer; a write scope needs an editor", () => {
