@@ -4,7 +4,7 @@
 // selected". Scoped data deserves scoped chrome.
 
 import { $t } from "@/i18n";
-import { withoutPayer } from "@/server/run-links";
+import { runFor, withoutPayer } from "@/server/run-links";
 import { RunSearch, RunQuery } from "@/components/run-search";
 import { parseRunFilter, matchesRunFilter, isEmptyFilter } from "@/lib/runs-filter";
 import { SEARCH_KEYS } from "@/components/run-views-model";
@@ -26,7 +26,7 @@ import { RunsSelection } from "@/components/runs-bulk";
 import { ConversationsPanel } from "@/components/conversations-panel";
 import { SessionMessagesPanel } from "@/components/session-messages-panel";
 import { SharedAgentPanel } from "@/components/shared-agent-panel";
-import { viewerIdentity } from "@/server/users";
+import { viewerIdentity, viewerRole } from "@/server/users";
 import { listSessions } from "@/lib/conversation";
 
 import { requestLocale } from "@/server/locale";
@@ -47,7 +47,10 @@ export default async function WorkspaceRunsPage({
   // notifications) land there.
   if (selectedRunId) redirect(runHref(workspace, selectedRunId, tenant));
 
-  const all: RunRow[] = listRuns(tenant, workspace).map((r) => ({ ...withoutPayer(r), workspace }));
+  // As the viewer may read them (FOL-657, Codex): a failure message may quote
+  // a release link. No session is dev mode.
+  const role = await viewerRole();
+  const all: RunRow[] = listRuns(tenant, workspace).map((r) => ({ ...(role === null ? withoutPayer(r) : runFor(r, { role })), workspace }));
   const charges = await runCharges(tenant);
   // Runs an outside agent started read "A2A · <key label>".
   const a2aLabels = all.some((r) => r.a2a || r.trigger === "a2a") ? a2aKeyLabels(await listApiKeys(tenant)) : {};

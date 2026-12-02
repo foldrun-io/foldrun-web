@@ -15,7 +15,15 @@ import { ROUTES as ALL_ROUTES } from "./openapi-routes.ts";
 import { billing, freeBilling } from "@/platform/billing";
 import { CURRENT_API_VERSION, deprecationFor } from "./api-version.ts";
 
-import { type Schema, type Shape, obj, str, bool, int, arr, GENERIC, Issue, Run, EffectiveFlag } from "./openapi-shapes/kit.ts";
+import { type Schema, type Shape, obj, str, bool, int, arr, GENERIC, Issue, Run, EffectiveFlag, Failure, WaitedStep } from "./openapi-shapes/kit.ts";
+
+/** A start's `steps`: how many it has, or with ?wait=true each step's
+ *  verdict (server/wait.ts, FOL-657); and the verdict's other fields. */
+const startedSteps: Schema = { oneOf: [int, arr(WaitedStep)], description: "how many steps the run has; with wait: each step, why it failed and each try's (FOL-657)" };
+const waitVerdict = {
+  status: str("with wait: the run's status"), result: { type: ["string", "null"], description: "with wait: what it produced" },
+  failure: { ...Failure, type: ["object", "null"] }, costUsd: { type: "number" }, timedOut: bool, awaitingApproval: bool,
+};
 
 /** The account's beta and its beta flags (app/v1/account/beta). */
 const BetaView = obj({
@@ -205,12 +213,21 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         estimatedUsd: { type: "number", description: "what it costs at foldrun's list price — the figure until it settles" },
         coveredUsd: { type: ["number", "null"], description: "the part of chargedUsd a plan's credit paid (the rest came from the wallet); null until the run settles" },
         settled: { type: "boolean", description: "chargedUsd is final: the run's own line and its model calls' lines are written" },
+        // With wait=true the body is the waited verdict instead (server/wait.ts),
+        // the same as the 202's: on a 200 when the run ended (FOL-657).
+        ok: { type: "boolean", description: "with wait: the run succeeded" },
+        runId: str("with wait: the run's id (the run itself carries it as id)"),
+        result: waitVerdict.result,
+        costUsd: waitVerdict.costUsd,
+        timedOut: { type: "boolean", description: "with wait: still going at the timeout" },
+        awaitingApproval: { type: "boolean", description: "with wait: waiting on a person" },
       },
+      description: "The run; with wait=true, the waited verdict — ok, runId, status, result, failure, costUsd, timedOut, awaitingApproval and steps, each with its failure and tries (see the 202)",
     },
   },
   "POST /v1/workspaces/{workspace}/flows/{flow}/run": {
     body: obj({ task: str("delivered to the first step"), tags: { type: "array", items: str() }, from: int, test: bool, context: str("a conversation this run is a turn of: 1–200 printable ASCII characters; its first step reads the earlier runs of the same context (FOL-162). Not with from"), customer: str("which of your own users this run is for (FOL-168): an opaque id, 1–128 of letters, digits and . _ : @ -; never personal data. Limits and blocks follow it, and the model provider is told a hash of it as its end-user id"), inputs: { type: "array", items: str(), description: "files to hand the run: storage paths, as GET …/storage lists them — at most 20, 100 MiB together; staged at agents/<name>/inputs/ for the first step; not with from, held as they are now (FOL-163). Needs the k8s or container sandbox (409 otherwise); 404 names a path with no stored file" } }),
-    response: obj({ ok: bool, runId: str(), steps: int, test: bool, started: bool, reason: str(), context: str("the context, when one was given"), inputs: { type: "array", items: str(), description: "the storage paths it was handed, when any" }, customer: str("the end customer, when one was named") }),
+    response: obj({ ok: bool, runId: str(), steps: startedSteps, ...waitVerdict, test: bool, started: bool, reason: str(), context: str("the context, when one was given"), inputs: { type: "array", items: str(), description: "the storage paths it was handed, when any" }, customer: str("the end customer, when one was named") }),
     query: [{ name: "wait", description: "true answers when the run stops" }],
   },
   "POST /v1/workspaces/{workspace}/deploy": {
@@ -385,7 +402,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       agent: str("or: the first step this agent runs"),
       instruction: str("what that step is told this once, in place of the flow's — the new run records it in rerunOf"),
     }),
-    response: obj({ ok: bool, runId: str(), from: str(), steps: int }),
+    response: obj({ ok: bool, runId: str(), from: str(), steps: startedSteps, ...waitVerdict }),
   },
   "GET /v1/workspaces/{workspace}/runs/{runId}/compare": {
     query: [{ name: "with", description: "the run to compare with; unasked, the newest earlier run of the flow that finished well, else the run this one re-ran" }],
@@ -804,9 +821,11 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // waiting_cap, FOL-100); a flow start also for overlap: skip. 402: every
   // new run is admitted against the balance and the `budget:` files
   // (platform queue.ts admitNow → reservations.ts), and refused past them.
-  "POST /v1/workspaces/{workspace}/flows/{flow}/run": ["402", "409"],
-  "POST /v1/workspaces/{workspace}/agents/{agent}/run": ["402", "409", "413", "503"],
-  "POST /v1/workspaces/{workspace}/runs/{runId}/rerun": ["402", "409"],
+  "POST /v1/workspaces/{workspace}/flows/{flow}/run": ["202", "402", "409"],
+  "POST /v1/workspaces/{workspace}/agents/{agent}/run": ["202", "402", "409", "413", "503"],
+  "POST /v1/workspaces/{workspace}/runs/{runId}/rerun": ["202", "402", "409"],
+  // ?wait=true on one run: 202 while it is still going or parked (FOL-657).
+  "GET /v1/workspaces/{workspace}/runs/{runId}": ["202"],
   // The same waiting-cap refusal to a delivery is a 503 with Retry-After,
   // which a sender retries; out of funds or budget stays a 402.
   "POST /v1/hooks/{tenant}/{workspace}/{flow}": ["402", "413", "503"],
@@ -893,7 +912,19 @@ const EXTRA_STATUSES: Record<string, string[]> = {
 };
 
 /** A success status whose body is not the default one for that code. */
+/** A 202 from ?wait=true (server/wait.ts): the run is still going at the
+ *  timeout (timedOut) or waits on a person (awaitingApproval), with the
+ *  verdict so far (FOL-657). */
+const WAITED_202: Schema = {
+  description: "With wait: not finished yet — still going at the timeout (timedOut) or waiting on a person (awaitingApproval); ask again",
+  content: { "application/json": { schema: obj({ ok: bool, runId: str(), ...waitVerdict, steps: arr(WaitedStep) }) } },
+};
+
 const EXTRA_SUCCESS_FOR: Record<string, Record<string, Schema>> = {
+  "POST /v1/workspaces/{workspace}/flows/{flow}/run": { "202": WAITED_202 },
+  "POST /v1/workspaces/{workspace}/agents/{agent}/run": { "202": WAITED_202 },
+  "POST /v1/workspaces/{workspace}/runs/{runId}/rerun": { "202": WAITED_202 },
+  "GET /v1/workspaces/{workspace}/runs/{runId}": { "202": WAITED_202 },
   "POST /v1/mcp": { "202": { description: "Accepted — a notification, nothing to send" } },
 };
 

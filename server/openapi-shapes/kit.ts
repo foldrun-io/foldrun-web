@@ -75,6 +75,13 @@ export const Failure = obj({
   host: str("a network refusal's site"),
 });
 
+/** Why one step, or one attempt of it, failed (core store.ts stepFailure,
+ *  FOL-657): the run's Failure without the agent. */
+export const StepFailure = (() => {
+  const { agent: _agent, ...props } = (Failure as { properties: Record<string, Schema> }).properties;
+  return obj(props);
+})();
+
 export const Run = obj({
   id: str(), flow: str(), status: str("queued | running | awaiting-approval | completed | failed | stopped"),
   startedAt: str(), finishedAt: str(), test: bool,
@@ -89,7 +96,17 @@ export const Run = obj({
   customer: str("the end customer the run is for (FOL-168), when one was named"),
   request: str("the request id the run was started under (FOL-482), when the client sent one"),
   inputs: { type: "array", items: obj({ path: str("the storage path it was handed"), sha: str("sha256 of the bytes held for the run"), size: { type: "integer" }, mime: str() }), description: "the files the run was handed (FOL-163); the held copy downloads at …/storage/download?path=.foldrun/run-inputs/<runId>/<path>" },
-  steps: { type: "array", items: { ...obj({ tokens: Tokens }), additionalProperties: true } },
+  steps: {
+    type: "array",
+    items: {
+      ...obj({
+        tokens: Tokens,
+        failure: { ...StepFailure, type: ["object", "null"], description: "a failed step only: why it failed, in the run's fixed kinds (FOL-657). Absent on any other step of the full run; null on one in a ?wait=true answer" },
+        tries: { type: "array", description: "one row per attempt", items: { ...obj({ failure: { ...StepFailure, type: ["object", "null"], description: "a failed attempt only: why that attempt failed, in the same kinds (FOL-657); null on another attempt in a ?wait=true answer" } }), additionalProperties: true } },
+      }),
+      additionalProperties: true,
+    },
+  },
 });
 
 export const EffectiveFlag = obj({
@@ -160,3 +177,13 @@ export const Notice: Schema = obj(
   },
   ["id", "message"],
 );
+
+/** One step in a ?wait=true answer (server/wait.ts): its status, why it
+ *  failed (null otherwise), and each try with the same (FOL-657). */
+export const WaitedStep = obj({
+  agent: str(),
+  status: str(),
+  skipReason: nullable(str()),
+  failure: nullable(StepFailure),
+  tries: arr(obj({ n: { type: "integer" }, status: str(), failure: nullable(StepFailure) }), "one row per attempt, when the step ran"),
+});

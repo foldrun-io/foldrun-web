@@ -292,7 +292,7 @@ async function postOnce(
       // A compaction turn says so on every answer, waited or not: a client tells an older platform by its absence.
       ...(run.context?.compaction === true ? { compact: true } : {}),
     };
-    if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, receipt);
+    if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor, receipt);
     return NextResponse.json({ ok: true, runId: run.id, test: run.test === true, ...(run.snapshot ? { snapshot: run.snapshot.id } : {}), ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...receipt });
   } catch (err) {
     if (err instanceof SessionMessagesUnavailable) return refuse(err.message, 503);

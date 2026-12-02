@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireTenant, errorResponse, ApiError } from "@/server/api";
+import { requireCaller, errorResponse, ApiError } from "@/server/api";
+import { runFor } from "@/server/run-links";
 import { requireWorkspace } from "@/lib/storage";
 import { parseRunFilter, matchesRunFilter, isEmptyFilter } from "@/lib/runs-filter";
 import { listRunSummariesAsync, readRun, runTokens, runDisplayStatus, runVerdict, runFailure, runFromSummary } from "@/lib/store";
@@ -15,7 +16,7 @@ export async function GET(
 ) {
   try {
     const { workspace } = await ctx.params;
-    const tenant = await requireTenant(req);
+    const { tenant, actor } = await requireCaller(req);
     // A name with no workspace is a 404 as on its siblings (vocabulary, runtimes,
     // proposals, storage), not an empty list that reads as "nothing here".
     requireWorkspace(tenant, workspace);
@@ -49,7 +50,9 @@ export async function GET(
     const next = matching.length > runs.length ? cursorOf(runs[runs.length - 1]) : null;
     const charges = await runCharges(tenant);
     // List view stays light: step results/events are on GET /runs/<id>.
-    return NextResponse.json({
+    // Redacted for the caller as one run is (FOL-657, Codex): a failure's
+    // explanation, kept whole in the index, may quote a release link.
+    return NextResponse.json(runFor({
       runs: runs.map((r) => ({
         id: r.id,
         flow: r.flow,
@@ -91,7 +94,7 @@ export async function GET(
         steps: r.steps.map((s) => ({ agent: s.agent, status: s.status, costUsd: s.costUsd, tokens: s.tokens ?? null })),
       })),
       next,
-    });
+    }, actor));
   } catch (err) {
     return errorResponse(err);
   }

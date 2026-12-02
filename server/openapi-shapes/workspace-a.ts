@@ -1,7 +1,7 @@
 // OpenAPI request/response schemas: /v1/workspaces, and /v1/workspaces/{workspace}/<agents|assets|assistant|check|deploy|evals|export|import|… up to 'l'>.
 // Written from what each handler validates and answers (30 Oct 2026).
 
-import { type Shape, type Schema, obj, str, bool, int, arr, nullable, Proposal, Failure } from "./kit.ts";
+import { type Shape, type Schema, obj, str, bool, int, arr, nullable, Proposal, Failure, WaitedStep } from "./kit.ts";
 
 const num: Schema = { type: "number" };
 
@@ -151,7 +151,7 @@ export const SHAPES: Record<string, Shape> = {
       ok: bool, runId: str(), test: bool, request: str("the request id, when one was given"), replayed: { ...bool, description: "true: a start under this request id had already made this run; nothing new was started (FOL-482)" }, snapshot: str("the folder it works on, when one was given"), context: str("the context, when one was given"), compact: { ...bool, description: "true when this run is a compaction turn (only when it is); a client that asked for compact and gets no compact here is talking to a platform that does not support it" }, inputs: { type: "array", items: str(), description: "the storage paths it was handed, when any" }, customer: str("the end customer, when one was named"), messages: { type: "array", items: str(), description: "the session messages this turn included, when any" }, left: { type: "array", items: str(), description: "chosen session messages that did not fit in this turn's block: they wait again (413 when none fits)" },
       status: str("with wait: the run's status"), result: nullable(str("with wait: what it produced")),
       failure: nullable(Failure), costUsd: num,
-      steps: arr(obj({ agent: str(), status: str(), skipReason: nullable(str()) })),
+      steps: arr(WaitedStep, "with wait: each step, why it failed and each try's (FOL-657)"),
       timedOut: bool, awaitingApproval: bool,
     }),
   },

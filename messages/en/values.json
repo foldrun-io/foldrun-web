@@ -10,6 +10,22 @@
     "fail": "fail",
     "pass": "pass"
   },
+  "failureKind": {
+    "memory": "memory",
+    "cpu": "cpu",
+    "disk": "disk",
+    "timeout": "timeout",
+    "network": "network",
+    "security": "security",
+    "budget": "budget",
+    "check": "check",
+    "model": "model",
+    "credential": "credential",
+    "stopped": "stopped",
+    "code": "your code",
+    "platform": "platform",
+    "other": "other"
+  },
   "fileChange": {
     "added": "added",
     "changed": "changed",

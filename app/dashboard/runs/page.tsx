@@ -9,7 +9,8 @@ import { runCharges, runCharge, runSettled } from "@/server/run-charges";
 import { listApiKeys } from "@/server/auth";
 import { a2aKeyLabels } from "@/components/a2a-model";
 import { listAllRuns, runDisplayStatus } from "@/lib/store";
-import { viewerScope } from "@/server/users";
+import { viewerRole, viewerScope } from "@/server/users";
+import { runFor } from "@/server/run-links";
 import { scopeAllows } from "@/platform/scope";
 import { AutoRefresh } from "../run-button";
 import Link from "@foldrun/ui/react/link";
@@ -66,7 +67,10 @@ export default async function RunsPage({
   } = await searchParams;
 
   const scope = await viewerScope();
-  const all: RunRow[] = listAllRuns(tenant).filter((r) => scopeAllows(scope, r.workspace));
+  // As the viewer may read them (FOL-657, Codex): a failure explanation kept
+  // whole in the index may quote a release link. No session is dev mode.
+  const role = await viewerRole();
+  const all: RunRow[] = listAllRuns(tenant).filter((r) => scopeAllows(scope, r.workspace)).map((r) => (role === null ? r : runFor(r, { role })));
   // Nothing has ever run here: no stats and filters over nothing — the way
   // to a first run instead (the welcome flow's First run).
   if (!all.length) {

@@ -90,3 +90,54 @@ test("runTextFor and runFor: only the release line changes, only for a caller wh
   const plain = { id: "x", steps: [] };
   assert.equal(runFor(plain, { role: "viewer" }), plain, "nothing to hide: the same object");
 });
+
+test("a ?wait=true answer redacts a release link a step's or a try's failure quotes, as the full GET does (FOL-657, Codex)", async () => {
+  const FAILED = "run-failed-quotes-link";
+  const line = `step gave up — release it with POST ${url}`;
+  writeRun(TENANT, WS, {
+    id: FAILED, flow: "f", status: "failed", startedAt: AT, finishedAt: "2026-11-14T01:05:00.000Z",
+    steps: [{ agent: "a", instruction: "x", group: 1, optional: false, status: "failed", result: null, costUsd: null,
+      events: [{ t: "2026-11-14T01:01:00.000Z", type: "error", text: line }],
+      tries: [{ n: 1, status: "failed", costUsd: null, tokens: null, computeSecs: 1, startedAt: AT, finishedAt: "2026-11-14T01:02:00.000Z", error: line }] }],
+  } as never);
+  const c: Ctx = { params: Promise.resolve({ workspace: WS, runId: FAILED }) };
+  const ask = (k: string, q = "") => new NextRequest(`http://localhost/v1/workspaces/${WS}/runs/${FAILED}${q}`, { headers: { authorization: `Bearer ${k}` } });
+  for (const q of ["", "?wait=true&timeout=1"]) {
+    const viewer = await (await run.GET(ask(keys.viewer, q), c)).text();
+    assert.ok(!viewer.includes(token), `a viewer is not handed the link (${q || "full GET"})`);
+    const editor = await (await run.GET(ask(keys.editor, q), c)).text();
+    assert.ok(editor.includes(token), `an editor still is (${q || "full GET"})`);
+  }
+});
+
+test("the runs list redacts a release link its failure explanation quotes past the index's 500-character cut (FOL-657, Codex)", async () => {
+  const LONG = "run-failed-long-link";
+  const line = `${" ".repeat(520)}release it with POST ${url}`;
+  writeRun(TENANT, WS, {
+    id: LONG, flow: "f", status: "failed", startedAt: AT, finishedAt: "2026-11-14T01:05:00.000Z",
+    steps: [{ agent: "a", instruction: "x", group: 1, optional: false, status: "failed", result: null, costUsd: null,
+      events: [{ t: "2026-11-14T01:01:00.000Z", type: "error", text: line }] }],
+  } as never);
+  const list = (await import("../app/v1/workspaces/[workspace]/runs/route.ts")) as { GET: (r: InstanceType<typeof NextRequest>, c: { params: Promise<{ workspace: string }> }) => Promise<Response> };
+  const c = { params: Promise.resolve({ workspace: WS }) };
+  const ask = (k: string) => new NextRequest(`http://localhost/v1/workspaces/${WS}/runs`, { headers: { authorization: `Bearer ${k}` } });
+  const viewer = await (await list.GET(ask(keys.viewer), c)).text();
+  assert.ok(!viewer.includes(token), "a viewer is not handed the link from the list");
+  const editor = await (await list.GET(ask(keys.editor), c)).text();
+  assert.ok(editor.includes(token), "an editor still is");
+});
+
+test("both dashboard runs pages hand the table rows redacted for the viewer's role (FOL-657, Codex)", async () => {
+  const fs = await import("node:fs");
+  for (const page of ["../app/dashboard/runs/page.tsx", "../app/dashboard/[workspace]/runs/page.tsx"]) {
+    const src = fs.readFileSync(new URL(page, import.meta.url), "utf8");
+    assert.match(src, /const role = await viewerRole\(\);/, page);
+    assert.match(src, /runFor\(r, \{ role \}\)/, `${page} redacts each row`);
+  }
+  const { runFor: shown } = await import("../server/run-links.ts");
+  const { listAllRuns, runFailure } = await import("../../foldrun-core/src/store.ts");
+  const row = listAllRuns(TENANT).find((r) => r.id === "run-failed-long-link")!;
+  assert.ok(JSON.stringify(runFailure(row as never)).includes(token), "the index row itself carries the link");
+  assert.ok(!JSON.stringify(runFailure(shown(row, { role: "viewer" }) as never)).includes(token), "a viewer's row does not");
+  assert.ok(JSON.stringify(runFailure(shown(row, { role: "editor" }) as never)).includes(token), "an editor's still does");
+});
