@@ -175,6 +175,7 @@ export const TABLE: Row[] = [
   ["POST", "/v1/mcp", "keyOnly", { ok: [200, 202, 400, 404, 405] }],
   ["POST", "/v1/mcp/clients", "admin"],
   ["GET", "/v1/mcp/connections", "viewer"],
+  ["GET", "/v1/mcp/connections/{id}", "viewer", { ok: [404] }],
   ["DELETE", "/v1/mcp/connections/{id}", "viewer", { ok: [404] }],
   ["GET", "/v1/mcp/oauth/authorize", "session", { ok: [400, 302, 307] }],
   ["POST", "/v1/mcp/oauth/authorize", "session"],

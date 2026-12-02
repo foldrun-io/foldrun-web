@@ -21,6 +21,11 @@ export type AuditAction =
   // revoked — by a person, or because a refresh token was used twice.
   | "mcp.connected"
   | "mcp.revoked"
+  // FOL-682: an OAuth app connected to the REST API (its grant made at the
+  // code exchange), or its connection ended — by a person, its own revocation
+  // request, a refresh token or code used twice, or its person leaving.
+  | "app.connected"
+  | "app.revoked"
   // The kill switch: a person or key paused or resumed runs (server/pause.ts).
   | "account.paused"
   // The account's own AGENTS.md written whole (PUT /v1/account/agents-md).

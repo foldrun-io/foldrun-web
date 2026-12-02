@@ -10,7 +10,7 @@ import { ScheduleInYourTime } from "./schedule-in-your-time";
 import { cookies, headers } from "next/headers";
 import { listApiKeys } from "@/server/auth";
 import { can } from "@/platform/permissions";
-import { verifySession, listMembers, listInvites, SESSION_COOKIE, viewerScope, viewerRole, viewerEmail, viewerSeesTokens } from "@/server/users";
+import { verifySession, listMembers, listInvites, SESSION_COOKIE, viewerScope, viewerRole, viewerIdentity, viewerSeesTokens } from "@/server/users";
 import { PauseCard } from "@/components/pause-card";
 import { TelemetryCard } from "@/components/telemetry-card";
 import { pauseView } from "@/server/pause";
@@ -473,10 +473,11 @@ async function ApiTab({
   workspaces: string[];
 }) {
   const keys = await withGatewaySpend(await listApiKeys(tenant));
-  // Connected AI apps (MCP over OAuth): an admin sees every one, anyone else their own.
+  // Connected apps (OAuth, /v1/mcp and the REST API): an admin sees every one, anyone else their own.
   const seesAllConnections = role === null || can(role, "keys:manage");
-  const me = (await viewerEmail())?.toLowerCase() ?? null;
-  const connections = (await listGrants(tenant)).filter((g) => seesAllConnections || g.email.toLowerCase() === me).map(connectionView);
+  // Their own by user id, never by address (FOL-682): an address can move.
+  const me = (await viewerIdentity())?.id ?? null;
+  const connections = (await listGrants(tenant)).filter((g) => seesAllConnections || (me !== null && g.userId === me)).map(connectionView);
   const apiFacts = await apiFactsFor(tenant, scope, { headers: await headers() });
   const origin = installOrigin() ?? $t("settings.page.httpsThisInstall");
   return (

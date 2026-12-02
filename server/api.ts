@@ -8,7 +8,7 @@ import { platform } from "@/lib/platform";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveTenant, sessionOf, listApiKeys, accountMoved, ACCOUNT_MOVED, type Actor } from "./auth.ts";
 import { isOwner, verifySession, findMember, roleOfUser, allowedWorkspaces, SESSION_COOKIE, type UserRecord } from "./users.ts";
-import { lowerRole, intersectWorkspaces } from "./mcp-oauth.ts";
+import { lowerRole, intersectWorkspaces, ACCESS_PREFIX, APP_ACCESS_PREFIX } from "./mcp-oauth.ts";
 import { can, ACTIONS, type Action } from "@/platform/permissions.ts";
 import { scopeAllows } from "@/platform/scope.ts";
 import { payerOfKey } from "@/platform/member-payer.ts";
@@ -26,10 +26,29 @@ export class ApiError extends Error {
  *  that showed another account than the session is in now (412) carries
  *  `code: "account_moved"`, as api.md says, so a program can tell it from
  *  any other refusal and reload. */
-function refusedCaller(auth: { message: string; status: number }): ApiError {
+function refusedCaller(auth: { message: string; status: number; code?: string; challenge?: string }): ApiError {
   const err = new ApiError(auth.message, auth.status);
-  return auth.status === ACCOUNT_MOVED ? Object.assign(err, { code: "account_moved" }) : err;
+  if (auth.status === ACCOUNT_MOVED) return Object.assign(err, { code: "account_moved" });
+  // An OAuth app's token refused (FOL-682): its code, and RFC 6750's challenge.
+  if (auth.code) Object.assign(err, { code: auth.code });
+  if (auth.challenge) Object.assign(err, { challenge: auth.challenge });
+  return err;
 }
+
+/**
+ * Does this request carry an OAuth access token — an AI app's (/v1/mcp) or an
+ * app's for the REST API (FOL-682)? Such a request is the app's, never the
+ * person's: a route that reads the session cookie alone (sign-in, MFA,
+ * profile, the owner's acts, approving an app) refuses it before it looks at
+ * any cookie beside it.
+ */
+export function carriesAppToken(req: NextRequest): boolean {
+  const authz = req.headers.get("authorization");
+  if (!authz || !/^bearer\s/i.test(authz)) return false;
+  const t = authz.replace(/^bearer\s+/i, "").trim();
+  return t.startsWith(ACCESS_PREFIX) || t.startsWith(APP_ACCESS_PREFIX);
+}
+const APP_TOKEN_HERE = "an OAuth app's token does not open this — it is a person's own, in the browser";
 
 /**
  * The workspace a request is about, read from its path: every workspace
@@ -268,6 +287,7 @@ export async function personOf(req: NextRequest): Promise<UserRecord | null | Ne
  * where an API key (an account credential, nobody) must not be enough.
  */
 export async function requireSession(req: NextRequest): Promise<UserRecord> {
+  if (carriesAppToken(req)) throw new ApiError(APP_TOKEN_HERE, 401);
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
   if (!session) throw new ApiError("sign in first", 401);
   // A support view reads as the owner; it never acts as them.
@@ -285,6 +305,7 @@ export async function requireSession(req: NextRequest): Promise<UserRecord> {
  * verifySession itself.
  */
 export async function sessionUser(req: NextRequest): Promise<UserRecord | null | NextResponse> {
+  if (carriesAppToken(req)) return refuseWith(APP_TOKEN_HERE, 401);
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
   const refused = session?.viewAs ? supportViewRefusal(req.method, req.nextUrl.pathname) : null;
   if (refused) return refuseWith(refused, 403);
@@ -295,6 +316,7 @@ export async function sessionUser(req: NextRequest): Promise<UserRecord | null |
 }
 
 export async function requireOwner(req: NextRequest): Promise<{ tenant: string; userId: string }> {
+  if (carriesAppToken(req)) throw new ApiError(APP_TOKEN_HERE, 401);
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
   if (!session) {
     throw new ApiError("this action needs a signed-in owner, not an API key", 401);
@@ -433,7 +455,10 @@ export function errorResponse(err: unknown) {
   const retry = !internal && err instanceof Error && typeof (err as { retryAfter?: unknown }).retryAfter === "number" ? String((err as unknown as { retryAfter: number }).retryAfter) : null;
   // In the caller's shape: Anthropic's from API 2026-11-22, else { error }
   // (server/error-shape.ts).
-  return NextResponse.json(errorBody(message, status, internal ? {} : refusalFields(err)), { status, ...(retry ? { headers: { "retry-after": retry } } : {}) });
+  // An OAuth bearer refusal says how, as RFC 6750 §3 asks (FOL-682).
+  const challenge = !internal && err instanceof ApiError && typeof (err as { challenge?: unknown }).challenge === "string" ? (err as unknown as { challenge: string }).challenge : null;
+  const headers = { ...(retry ? { "retry-after": retry } : {}), ...(challenge ? { "www-authenticate": challenge } : {}) };
+  return NextResponse.json(errorBody(message, status, internal ? {} : refusalFields(err)), { status, ...(retry || challenge ? { headers } : {}) });
 }
 
 /** A delivery (a webhook, an inbound email) refused because the account

@@ -29,7 +29,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
 import { dataRoot } from "@/lib/paths.ts";
-import { accountDir } from "@/lib/store.ts";
+import { accountDir, listWorkspaces } from "@/lib/store.ts";
 import { keyedStore } from "@/platform/keyed-store.ts";
 import { databaseEnabled, type Db } from "@/platform/db.ts";
 import { and, eq } from "@/platform/orm";
@@ -38,12 +38,19 @@ import { fetchPublic } from "@/platform/ssrf.ts";
 import { ROLES, type Role } from "@/platform/permissions.ts";
 import { audit } from "./audit.ts";
 import { ASSERTION_TYPE, ASSERTION_ALGS, verifyClientAssertion, type Jwk } from "@/lib/oauth-assertion.ts";
+import { APP_SCOPE_LIST, isAppScope, roleAllows, roleCeiling, writes, type AppScope } from "./oauth-app-scopes.ts";
+import { apiOrigin } from "./auth-flows.ts";
 
 export const SCOPES = ["mcp:read", "mcp:write"] as const;
 export type Scope = (typeof SCOPES)[number];
 
 export const ACCESS_PREFIX = "fmcp_at_";
 export const REFRESH_PREFIX = "fmcp_rt_";
+/** FOL-682: an OAuth app's tokens for the REST API (resource `<issuer>/v1`),
+ *  apart from an AI app's /v1/mcp tokens, so the funnel tells them apart by
+ *  their first characters and a secret scanner can name them. */
+export const APP_ACCESS_PREFIX = "fapp_at_";
+export const APP_REFRESH_PREFIX = "fapp_rt_";
 const CODE_PREFIX = "fmcp_ac_";
 const CLIENT_PREFIX = "fmcp_c_";
 const SECRET_PREFIX = "fmcp_cs_";
@@ -115,11 +122,16 @@ export interface GrantRecord {
    *  the admin who registered it — its role and workspaces are capped by
    *  theirs at every use, as an API key's are. */
   machine?: true;
+  /** FOL-682: a grant for the REST API (resource `<issuer>/v1`): `scope` is
+   *  its app scopes (oauth-app-scopes.ts), and its tokens are fapp_*. */
+  api?: true;
 }
 
 interface TokenRecord {
-  /** "jti": a client assertion's id, kept until it expires so it is used once. */
-  kind: "code" | "access" | "refresh" | "jti";
+  /** "jti": a client assertion's id, kept until it expires so it is used once.
+   *  "code_used": an exchanged code, kept until it would have expired, so a
+   *  second exchange revokes what the first one issued (RFC 6749 §4.1.2). */
+  kind: "code" | "code_used" | "access" | "refresh" | "jti";
   tenant: string;
   clientId: string;
   expiresAt: string;
@@ -178,11 +190,68 @@ export class OAuthError extends Error {
 
 // ------------------------------------------------------------------ discovery
 
-/** The issuer, and the one resource its tokens are for. */
-export function issuerOf(origin: string): { issuer: string; resource: string } {
+/** The issuer, and the resources its tokens are for: `resource` is /v1/mcp
+ *  (what an AI app signs in to), `api` the REST API (FOL-682). */
+export function issuerOf(origin: string): { issuer: string; resource: string; api: string } {
   const issuer = origin.replace(/\/+$/, "");
-  return { issuer, resource: `${issuer}/v1/mcp` };
+  return { issuer, resource: `${issuer}/v1/mcp`, api: `${issuer}/v1` };
 }
+
+export type ResourceKind = "mcp" | "api";
+
+/** One resource indicator, compared the way RFC 8707 §2 asks (an absolute
+ *  URI, no fragment; scheme and host without regard to case, no trailing
+ *  slash): which of ours it names, or null. The REST API may also be named
+ *  at the install's API address (FOLDRUN_PUBLIC_API_URL) — the same API. */
+export function resourceKind(asked: string, origin: string): ResourceKind | null {
+  let a: URL;
+  try {
+    a = new URL(asked);
+  } catch {
+    return null;
+  }
+  if (a.hash || a.search || a.username || a.password) return null;
+  const same = (ours: string) => {
+    const b = new URL(ours);
+    return a.protocol === b.protocol && a.host.toLowerCase() === b.host.toLowerCase() && a.pathname.replace(/\/+$/, "") === b.pathname;
+  };
+  const { resource, api } = issuerOf(origin);
+  if (same(resource)) return "mcp";
+  if (same(api)) return "api";
+  const apiHost = apiOrigin();
+  if (apiHost && same(`${apiHost}/v1`)) return "api";
+  return null;
+}
+
+/** The resource parameters of a token request against what its code or
+ *  grant is for (stored when the person approved): none said is that one; one
+ *  that names another, an unknown one, or several are invalid_target. */
+function assertResource(form: URLSearchParams, kind: ResourceKind, origin: string): void {
+  const all = form.getAll("resource");
+  if (all.length > 1) throw new OAuthError("invalid_target", "one resource per request");
+  if (!all.length || all[0] === "") return;
+  if (resourceKind(all[0], origin) !== kind) {
+    const { resource, api } = issuerOf(origin);
+    throw new OAuthError("invalid_target", `tokens here are for ${kind === "api" ? api : resource} only`);
+  }
+}
+
+const kindOf = (g: { api?: true }): ResourceKind => (g.api ? "api" : "mcp");
+
+/** RFC 9728 for the REST API (FOL-682). */
+export function apiResourceMetadata(origin: string) {
+  const { issuer, api } = issuerOf(origin);
+  return {
+    resource: api,
+    authorization_servers: [issuer],
+    scopes_supported: [...APP_SCOPE_LIST],
+    bearer_methods_supported: ["header"],
+    resource_name: "foldrun API",
+    resource_documentation: `${issuer}/dashboard/docs/api`,
+  };
+}
+
+export const apiResourceMetadataUrl = (origin: string) => `${issuerOf(origin).issuer}/.well-known/oauth-protected-resource/v1`;
 
 export const resourceMetadataUrl = (origin: string) => `${issuerOf(origin).issuer}/.well-known/oauth-protected-resource/v1/mcp`;
 
@@ -210,7 +279,7 @@ export function authorizationServerMetadata(origin: string) {
     revocation_endpoint: `${issuer}/v1/mcp/oauth/revoke`,
     revocation_endpoint_auth_methods_supported: [...AUTH_METHODS],
     revocation_endpoint_auth_signing_alg_values_supported: [...ASSERTION_ALGS],
-    scopes_supported: [...SCOPES],
+    scopes_supported: [...SCOPES, ...APP_SCOPE_LIST],
     response_types_supported: ["code"],
     response_modes_supported: ["query"],
     grant_types_supported: ["authorization_code", "refresh_token", "client_credentials"],
@@ -406,8 +475,11 @@ export interface AuthorizeRequest {
   redirectUri: string;
   state: string | null;
   codeChallenge: string;
-  scope: Scope[];
+  /** mcp: mcp:read / mcp:write; api: the app scopes it asked for (FOL-682). */
+  scope: string[];
   resource: string;
+  /** Absent: /v1/mcp, as before FOL-682. */
+  kind?: ResourceKind;
 }
 
 /**
@@ -435,17 +507,34 @@ export async function checkAuthorizeRequest(q: URLSearchParams, origin: string):
   const challenge = q.get("code_challenge");
   if (!challenge || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge)) throw fail("invalid_request", "a PKCE code_challenge is required", true);
   if ((q.get("code_challenge_method") ?? "plain") !== "S256") throw fail("invalid_request", "code_challenge_method is S256", true);
-  const resource = q.get("resource");
-  if (!resourceMatches(resource, origin)) throw fail("invalid_target", `this server signs in for ${issuerOf(origin).resource} only`, true);
-  const scopes = (q.get("scope") ?? "").split(/\s+/).filter(Boolean);
-  if (scopes.some((s) => !(SCOPES as readonly string[]).includes(s))) throw fail("invalid_scope", `scopes are ${SCOPES.join(" and ")}`, true);
+  const { resource: mcpResource, api } = issuerOf(origin);
+  const resources = q.getAll("resource").filter((r) => r !== "");
+  if (resources.length > 1) throw fail("invalid_target", "one resource per request", true);
+  const named = resources.length ? resourceKind(resources[0], origin) : null;
+  if (resources.length && !named) throw fail("invalid_target", `this server signs in for ${mcpResource} and ${api} only`, true);
+  const scopes = [...new Set((q.get("scope") ?? "").split(/\s+/).filter(Boolean))];
+  const unknown = scopes.filter((s) => !(SCOPES as readonly string[]).includes(s) && !isAppScope(s));
+  if (unknown.length) throw fail("invalid_scope", `unknown scope ${unknown.join(", ")} — scopes are ${[...SCOPES, ...APP_SCOPE_LIST].join(", ")}`, true);
+  const appScopes = scopes.filter(isAppScope);
+  // Unsaid, the resource is what the scopes are for: app scopes are the REST
+  // API's, none (or mcp:*) is /v1/mcp as it always was (RFC 8707 leaves the
+  // default to the server, §2). The two are never mixed in one grant.
+  const kind: ResourceKind = named ?? (appScopes.length ? "api" : "mcp");
+  if (kind === "api") {
+    if (appScopes.length !== scopes.length) throw fail("invalid_scope", "the REST API's scopes and /v1/mcp's are asked for in separate sign-ins", true);
+    if (!appScopes.length) throw fail("invalid_scope", `name the scopes the app needs for ${api}: ${APP_SCOPE_LIST.join(", ")}`, true);
+    if (client.kind === "machine") throw fail("unauthorized_client", "a machine client signs in to /v1/mcp only", true);
+  } else if (appScopes.length) {
+    throw fail("invalid_scope", `${appScopes.join(", ")} ${appScopes.length === 1 ? "is a scope" : "are scopes"} of ${api}, not of ${mcpResource}`, true);
+  }
   return {
     client,
     redirectUri,
     state: q.get("state"),
     codeChallenge: challenge,
-    scope: (scopes.length ? scopes : [...SCOPES]) as Scope[],
-    resource: issuerOf(origin).resource,
+    scope: kind === "api" ? APP_SCOPE_LIST.filter((s) => appScopes.includes(s)) : scopes.length ? scopes : [...SCOPES],
+    resource: kind === "api" ? api : mcpResource,
+    kind,
   };
 }
 
@@ -454,7 +543,8 @@ function loopbackMatch(registered: string, asked: string): boolean {
     const a = new URL(registered);
     const b = new URL(asked);
     const loop = (u: URL) => u.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
-    return loop(a) && loop(b) && a.hostname === b.hostname && a.pathname === b.pathname && a.search === b.search;
+    // Only the port may differ (RFC 8252 §7.3); nothing else about the URI.
+    return loop(a) && loop(b) && a.hostname === b.hostname && a.pathname === b.pathname && a.search === b.search && !b.hash && !b.username && !b.password;
   } catch {
     return false;
   }
@@ -467,13 +557,33 @@ export function redirectWith(redirectUri: string, params: Record<string, string 
   return u.toString();
 }
 
-/** The person approved: a one-time code for what they chose. */
-export async function issueCode(req: AuthorizeRequest, who: { tenant: string; userId: string; stay: string | null; email: string; role: Role; workspaces: string[] | null; readOnly: boolean; h: string }): Promise<string> {
+/**
+ * FOL-682: what an app asking for REST API scopes may be given by this
+ * person — the scopes asked, less any the person unticked (`chosen`, never
+ * more than asked), less any above their role. `withheld` is what their role
+ * cannot give (the page says so); the grant's role is the lower of theirs and
+ * the highest role the granted scopes need, so a read-only app is a viewer.
+ */
+export function appGrantFor(asked: readonly string[], chosen: readonly string[] | null, role: Role): { scopes: AppScope[]; withheld: AppScope[]; role: Role } {
+  const want = asked.filter(isAppScope).filter((s) => chosen === null || chosen.includes(s));
+  const scopes = want.filter((s) => roleAllows(role, s));
+  const withheld = asked.filter(isAppScope).filter((s) => !roleAllows(role, s));
+  return { scopes, withheld, role: lowerRole(role, roleCeiling(scopes)) };
+}
+
+/** The person approved: a one-time code for what they chose. `scopes`: for
+ *  a REST API request, the app scopes they ticked (null: all asked). */
+export async function issueCode(req: AuthorizeRequest, who: { tenant: string; userId: string; stay: string | null; email: string; role: Role; workspaces: string[] | null; readOnly: boolean; h: string; scopes?: string[] | null }): Promise<string> {
   const code = random(CODE_PREFIX);
+  let api: { scopes: AppScope[]; role: Role } | null = null;
+  if (req.kind === "api") {
+    api = appGrantFor(req.scope, who.scopes ?? null, who.role);
+    if (!api.scopes.length) throw new OAuthError("access_denied", "nothing left to grant: the app's scopes need a role above yours, or none was chosen");
+  }
   if (req.client.kind === "dcr") {
     await clients.update(INSTALL, req.client.client_id, (cur) => (cur ? { ...cur, lastApprovedAt: new Date().toISOString() } : null));
   }
-  const readOnly = who.readOnly || !req.scope.includes("mcp:write");
+  const readOnly = api ? !api.scopes.some(writes) : who.readOnly || !req.scope.includes("mcp:write");
   await tokens.put(INSTALL, sha(code), {
     kind: "code",
     h: who.h,
@@ -489,11 +599,12 @@ export async function issueCode(req: AuthorizeRequest, who: { tenant: string; us
       clientId: req.client.client_id,
       clientName: req.client.client_name,
       redirectHost: new URL(req.redirectUri).host,
-      role: who.role,
+      role: api ? api.role : who.role,
       workspaces: who.workspaces,
       readOnly,
-      scope: readOnly ? "mcp:read" : "mcp:read mcp:write",
+      scope: api ? api.scopes.join(" ") : readOnly ? "mcp:read" : "mcp:read mcp:write",
       resource: req.resource,
+      ...(api ? { api: true as const } : {}),
     },
   });
   return code;
@@ -606,11 +717,20 @@ async function mint(grant: GrantRecord, clientId: string, accessScope = grant.sc
     lastSweep = Date.now();
     await sweepTokens().catch(() => undefined);
   }
-  const access = random(ACCESS_PREFIX);
+  const access = random(grant.api ? APP_ACCESS_PREFIX : ACCESS_PREFIX);
   await tokens.put(INSTALL, sha(access), { kind: "access", tenant: grant.tenant, clientId, grantId: grant.id, expiresAt: iso(ACCESS_SECONDS), ...(accessScope !== grant.scope ? { scope: accessScope } : {}) });
-  if (opts.refresh === false) return { access_token: access, token_type: "Bearer", expires_in: ACCESS_SECONDS, scope: accessScope };
-  const refresh = random(REFRESH_PREFIX);
-  await tokens.put(INSTALL, sha(refresh), { kind: "refresh", tenant: grant.tenant, clientId, grantId: grant.id, expiresAt: iso(REFRESH_SECONDS) });
+  const refresh = opts.refresh === false ? null : random(grant.api ? APP_REFRESH_PREFIX : REFRESH_PREFIX);
+  if (refresh) await tokens.put(INSTALL, sha(refresh), { kind: "refresh", tenant: grant.tenant, clientId, grantId: grant.id, expiresAt: iso(REFRESH_SECONDS) });
+  // A revocation that landed while these were written (a refresh token's
+  // reuse caught by the other copy, a person's revoke) swept the grant's
+  // tokens before these existed: take them back, so a revoked grant holds none.
+  const now = await grants.get(grant.tenant, grant.id);
+  if (!now || now.revokedAt) {
+    await tokens.remove(INSTALL, sha(access));
+    if (refresh) await tokens.remove(INSTALL, sha(refresh));
+    throw new OAuthError("invalid_grant", "the connection was revoked — connect the app again");
+  }
+  if (!refresh) return { access_token: access, token_type: "Bearer", expires_in: ACCESS_SECONDS, scope: accessScope };
   return { access_token: access, token_type: "Bearer", expires_in: ACCESS_SECONDS, refresh_token: refresh, scope: accessScope };
 }
 
@@ -620,23 +740,59 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
   const type = form.get("grant_type");
   if (type === "authorization_code") {
     const code = form.get("code") ?? "";
-    // Good once (OAuth 2.1 §4.1.3): of two requests with the same code, only
-    // the one whose delete removed the row goes on.
-    // Only an authorization code is ever consumed here: a refresh token sent
-    // as a `code` must not delete the marker that catches its reuse.
-    const taken = code.startsWith(CODE_PREFIX) ? await tokens.get(INSTALL, sha(code)) : undefined;
-    if (!taken || taken.kind !== "code") throw new OAuthError("invalid_grant", "the code is unknown, used or expired");
-    if (!(await tokens.remove(INSTALL, sha(code)))) throw new OAuthError("invalid_grant", "the code is unknown, used or expired");
+    // Only an authorization code is ever looked up here: a refresh token sent
+    // as a `code` must not touch the marker that catches its reuse.
+    const key = sha(code);
+    const taken = code.startsWith(CODE_PREFIX) ? await tokens.get(INSTALL, key) : undefined;
+    if (taken?.kind === "code_used" && taken.clientId === client.client_id && taken.grantId) {
+      // Exchanged before (RFC 6749 §4.1.2): whoever holds this copy may not
+      // be the app it went to. Refused, and what the first exchange issued
+      // is revoked; the person connects again.
+      await revokeGrant(taken.tenant, taken.grantId, "authorization code used twice");
+      throw new OAuthError("invalid_grant", "the code was already used — the connection it made is revoked; connect the app again");
+    }
     if (!taken || taken.kind !== "code" || expired(taken.expiresAt) || !taken.pending) throw new OAuthError("invalid_grant", "the code is unknown, used or expired");
-    if (taken.clientId !== client.client_id) throw new OAuthError("invalid_grant", "the code was issued to another app");
-    if ((form.get("redirect_uri") ?? taken.redirectUri) !== taken.redirectUri) throw new OAuthError("invalid_grant", "redirect_uri does not match the one the code was sent to");
+    // Good once, right or wrong: a try that cannot prove itself (another
+    // app, another redirect, a wrong verifier or resource) spends the code
+    // too, so a stolen one cannot be tried twice. Spent by marking the row
+    // as used with no grant — nothing came of it, so a replay has nothing to
+    // revoke. Only a row still a code is changed: a used mark another
+    // request wrote (with its grant) is never wiped.
+    const spendUnused = () => tokens.update(INSTALL, key, (cur) => (cur?.kind === "code" ? { kind: "code_used", tenant: cur.tenant, clientId: cur.clientId, expiresAt: cur.expiresAt } : null)).catch(() => undefined);
+    let failed: string | null = null;
     const verifier = form.get("code_verifier") ?? "";
-    if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) throw new OAuthError("invalid_grant", "a code_verifier is required");
-    const derived = crypto.createHash("sha256").update(verifier).digest("base64url");
-    if (derived !== taken.codeChallenge) throw new OAuthError("invalid_grant", "the code_verifier does not match the code_challenge");
-    if (!resourceMatches(form.get("resource"), origin)) throw new OAuthError("invalid_target", `tokens here are for ${issuerOf(origin).resource} only`);
+    if (taken.clientId !== client.client_id) failed = "the code was issued to another app";
+    else if ((form.get("redirect_uri") ?? taken.redirectUri) !== taken.redirectUri) failed = "redirect_uri does not match the one the code was sent to";
+    else if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) failed = "a code_verifier is required";
+    else {
+      const want = Buffer.from(taken.codeChallenge ?? "");
+      const got = Buffer.from(crypto.createHash("sha256").update(verifier).digest("base64url"));
+      if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) failed = "the code_verifier does not match the code_challenge";
+    }
+    if (failed) {
+      await spendUnused();
+      throw new OAuthError("invalid_grant", failed);
+    }
+    try {
+      assertResource(form, kindOf(taken.pending), origin);
+    } catch (err) {
+      await spendUnused();
+      throw err;
+    }
+    // Good once (OAuth 2.1 §4.1.3): of two requests with the same code, only
+    // the one whose change turned it from `code` into `code_used` goes on.
+    // The used mark keeps the grant it became, until the code would have
+    // expired, so a later exchange revokes it.
+    const grantId = crypto.randomBytes(9).toString("base64url");
+    let spent = false;
+    await tokens.update(INSTALL, key, (cur) => {
+      if (!cur || cur.kind !== "code") return null;
+      spent = true;
+      return { kind: "code_used", tenant: cur.tenant, clientId: cur.clientId, expiresAt: cur.expiresAt, grantId };
+    });
+    if (!spent) throw new OAuthError("invalid_grant", "the code is unknown, used or expired");
     const held = Object.values(await grants.all(taken.tenant)).filter((g) => !g.revokedAt).length;
-    if (held >= MAX_GRANTS) throw new OAuthError("access_denied", `this account holds ${MAX_GRANTS} connected apps — revoke one in Settings → API keys`);
+    if (held >= MAX_GRANTS) throw new OAuthError("access_denied", `this account holds ${MAX_GRANTS} connected apps — revoke one in Settings → API keys → Connected apps`);
     // A password reset between approval and exchange voids the code: it was
     // approved by whoever held the old password (FOL-317). Checked before the
     // grant is written and again after, so a reset landing in between still
@@ -648,11 +804,21 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     const unchanged = async () =>
       Boolean(approvedAs) && (await fingerprintOf(taken.pending!.userId)) === approvedAs && (await stayOf(taken.tenant, taken.pending!.userId)) === (taken.pending!.stay ?? null);
     if (!(await unchanged())) throw new OAuthError("invalid_grant", "the code is unknown, used or expired");
-    const grant: GrantRecord = { ...taken.pending, id: crypto.randomBytes(9).toString("base64url"), tenant: taken.tenant, createdAt: new Date().toISOString() };
+    // Projects named at approval that were renamed or deleted before this
+    // exchange are not carried into the grant (FOL-682): their names may be
+    // another project's by now.
+    const existing = taken.pending.workspaces ? new Set(listWorkspaces(taken.tenant).map((w) => w.name)) : null;
+    const workspaces = taken.pending.workspaces && existing ? taken.pending.workspaces.filter((w) => existing.has(w)) : taken.pending.workspaces;
+    const grant: GrantRecord = { ...taken.pending, workspaces, id: grantId, tenant: taken.tenant, createdAt: new Date().toISOString() };
     await grants.put(grant.tenant, grant.id, grant);
     if (!(await unchanged())) {
       await revokeGrant(grant.tenant, grant.id, "password reset during the exchange");
       throw new OAuthError("invalid_grant", "the code is unknown, used or expired");
+    }
+    if (grant.api) {
+      // FOL-682: an app connected to the REST API — recorded when the grant
+      // exists, not when the code was handed out (a code may never be used).
+      await audit("app.connected", { actor: grant.email, tenant: grant.tenant, subject: grant.clientName, detail: { grant: grant.id, client: grant.clientId, person: grant.userId, resource: grant.resource, scopes: grant.scope.split(" "), role: grant.role, workspaces: grant.workspaces ?? "all" } }).catch(() => undefined);
     }
     return mint(grant, client.client_id);
   }
@@ -671,12 +837,14 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     if (expired(t.expiresAt)) throw new OAuthError("invalid_grant", "the refresh token has expired — connect the app again");
     const grant = await grants.get(t.tenant, t.grantId);
     if (!grant || !(await grantLive(grant))) throw new OAuthError("invalid_grant", "the connection was revoked — connect the app again");
-    if (!resourceMatches(form.get("resource"), origin)) throw new OAuthError("invalid_target", `tokens here are for ${issuerOf(origin).resource} only`);
-    // RFC 6749 §6: a refresh may ask for less than the connection holds, never more.
+    assertResource(form, kindOf(grant), origin);
+    // RFC 6749 §6: a refresh may ask for less than the connection holds, never
+    // more. The narrower scope is the new access token's; the new refresh
+    // token keeps the connection's whole scope.
     const held = grant.scope.split(" ");
     const asked = (form.get("scope") ?? "").split(/\s+/).filter(Boolean);
     if (asked.some((s) => !held.includes(s))) throw new OAuthError("invalid_scope", `this connection holds ${grant.scope} — a refresh can ask for less, not more`);
-    const accessScope = asked.length ? [...SCOPES].filter((s) => asked.includes(s)).join(" ") : grant.scope;
+    const accessScope = asked.length ? held.filter((s) => asked.includes(s)).join(" ") : grant.scope;
     let rotated = false;
     await tokens.update(INSTALL, key, (cur) => {
       if (!cur || cur.rotatedAt) return null;
@@ -694,11 +862,11 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     if (client.kind !== "machine" || !client.tenant || !client.grantId) throw new OAuthError("unauthorized_client", "client credentials are for machine clients an admin registers in Settings → API keys");
     const grant = await grants.get(client.tenant, client.grantId);
     if (!grant || !(await grantLive(grant))) throw new OAuthError("invalid_client", "this machine client was disconnected", 401);
-    if (!resourceMatches(form.get("resource"), origin)) throw new OAuthError("invalid_target", `tokens here are for ${issuerOf(origin).resource} only`);
+    assertResource(form, kindOf(grant), origin);
     const held = grant.scope.split(" ");
     const asked = (form.get("scope") ?? "").split(/\s+/).filter(Boolean);
     if (asked.some((s) => !held.includes(s))) throw new OAuthError("invalid_scope", `this machine client holds ${grant.scope} — it can ask for less, not more`);
-    const accessScope = asked.length ? [...SCOPES].filter((s) => asked.includes(s)).join(" ") : grant.scope;
+    const accessScope = asked.length ? held.filter((s) => asked.includes(s)).join(" ") : grant.scope;
     return mint(grant, client.client_id, accessScope, { refresh: false });
   }
   throw new OAuthError("unsupported_grant_type", "grant_type is authorization_code, refresh_token or client_credentials");
@@ -767,7 +935,7 @@ export async function revokeRequest(form: URLSearchParams, authorization: string
   // token_type_hint is only a hint: an unknown one is ignored (§2.1).
   // Only tokens of these two kinds are revocable here: an authorization code
   // sent as a token is not looked up, so it cannot be used to probe.
-  if (!token.startsWith(ACCESS_PREFIX) && !token.startsWith(REFRESH_PREFIX)) return;
+  if (![ACCESS_PREFIX, REFRESH_PREFIX, APP_ACCESS_PREFIX, APP_REFRESH_PREFIX].some((p) => token.startsWith(p))) return;
   const t = await tokens.get(INSTALL, sha(token));
   if (!t || (t.kind !== "access" && t.kind !== "refresh") || !t.grantId) return;
   if (t.clientId !== client.client_id) throw new OAuthError("unauthorized_client", "this token was issued to another app");
@@ -790,18 +958,24 @@ export interface ResolvedToken {
 }
 
 /** An access token presented to /v1/mcp: its grant, or why not. */
-export async function resolveAccessToken(token: string): Promise<{ ok: true; grant: GrantRecord; readOnly: boolean } | { ok: false; message: string }> {
+export async function resolveAccessToken(token: string): Promise<{ ok: true; grant: GrantRecord; readOnly: boolean; scopes: string[] } | { ok: false; message: string }> {
+  // A token's first characters say which resource it is for, and so does its
+  // grant: both must agree, so neither kind opens the other's door.
+  const app = token.startsWith(APP_ACCESS_PREFIX);
+  if (!app && !token.startsWith(ACCESS_PREFIX)) return { ok: false, message: "invalid access token" };
   const t = await tokens.get(INSTALL, sha(token));
   if (!t || t.kind !== "access" || !t.grantId) return { ok: false, message: "invalid access token" };
   if (expired(t.expiresAt)) return { ok: false, message: "the access token has expired — refresh it" };
   const grant = await grants.get(t.tenant, t.grantId);
   if (!grant || !(await grantLive(grant))) return { ok: false, message: "this app's connection was revoked" };
+  if (Boolean(grant.api) !== app) return { ok: false, message: "invalid access token" };
   if (!grant.lastUsedAt || Date.now() - Date.parse(grant.lastUsedAt) > 10 * 60 * 1000) {
     await grants.update(grant.tenant, grant.id, (cur) => (cur && !cur.revokedAt ? { ...cur, lastUsedAt: new Date().toISOString() } : null)).catch(() => undefined);
   }
   // Read only by the person's choice, or because this token was refreshed with less.
-  const readOnly = grant.readOnly || !(t.scope ?? grant.scope).split(" ").includes("mcp:write");
-  return { ok: true, grant, readOnly };
+  const scopes = (t.scope ?? grant.scope).split(" ").filter(Boolean);
+  const readOnly = grant.api ? grant.readOnly || !scopes.some((s) => isAppScope(s) && writes(s)) : grant.readOnly || !scopes.includes("mcp:write");
+  return { ok: true, grant, readOnly, scopes };
 }
 
 /** The lower of two roles. */
@@ -833,6 +1007,10 @@ export interface ConnectionView {
   revokedAt: string | null;
   /** A machine client (client credentials), not an app a person signed in. */
   machine: boolean;
+  /** FOL-682: what it signed in to — "mcp" (/v1/mcp) or "api" (the REST API). */
+  resource: ResourceKind;
+  /** The scopes it holds: mcp:read/mcp:write, or the REST API's app scopes. */
+  scopes: string[];
 }
 
 export const connectionView = (g: GrantRecord): ConnectionView => ({
@@ -848,6 +1026,8 @@ export const connectionView = (g: GrantRecord): ConnectionView => ({
   lastUsedAt: g.lastUsedAt ?? null,
   revokedAt: g.revokedAt ?? null,
   machine: g.machine === true,
+  resource: kindOf(g),
+  scopes: g.scope.split(" ").filter(Boolean),
 });
 
 /** The account's connected apps, newest first — what Settings and the CLI list. */
@@ -882,8 +1062,28 @@ export async function revokeGrant(tenant: string, id: string, by: string): Promi
   }
   // A machine client goes with its grant: its next token request is invalid_client.
   if (done?.machine) await clients.remove(INSTALL, done.clientId).catch(() => false);
-  if (done) await audit("mcp.revoked", { actor: by, tenant, subject: done.clientName, detail: { grant: id, person: done.email } }).catch(() => undefined);
+  if (done?.api) await audit("app.revoked", { actor: by, tenant, subject: done.clientName, detail: { grant: id, client: done.clientId, person: done.userId, resource: done.resource, scopes: done.scope.split(" ") } }).catch(() => undefined);
+  else if (done) await audit("mcp.revoked", { actor: by, tenant, subject: done.clientName, detail: { grant: id, person: done.email } }).catch(() => undefined);
   return done;
+}
+
+/**
+ * A project left (deleted) or took a new name: no connection keeps its old
+ * name (FOL-682, the rule FOL-683 set for webhook filters). A grant names its
+ * projects by name, so a new project given that name later would otherwise
+ * be opened by an app the person approved for the old one. The name is taken
+ * out of every live grant of the account that lists it; the app loses that
+ * project (fail closed) and the person connects it again to give the new one.
+ * A grant whose list ends up empty opens no project at all. Returns how many changed.
+ */
+export async function forgetWorkspaceInGrants(tenant: string, name: string): Promise<number> {
+  let n = 0;
+  for (const g of Object.values(await grants.all(tenant))) {
+    if (g.revokedAt || !g.workspaces?.includes(name)) continue;
+    const changed = await grants.update(tenant, g.id, (cur) => (cur && !cur.revokedAt && cur.workspaces?.includes(name) ? { ...cur, workspaces: cur.workspaces.filter((w) => w !== name) } : null));
+    if (changed) n++;
+  }
+  return n;
 }
 
 /** Drop the authorization codes a person approved and no app has exchanged yet
@@ -913,4 +1113,15 @@ export async function sweepTokens(): Promise<number> {
 export function _resetMcpOauthCaches(): void {
   cimdCache.clear();
   jwksCache.clear();
+}
+
+/** How many of a connection's tokens are live now (FOL-682: the inspect view). */
+export async function liveTokensOf(tenant: string, grantId: string): Promise<{ access: number; refresh: number }> {
+  const n = { access: 0, refresh: 0 };
+  for (const t of Object.values(await tokens.all(INSTALL))) {
+    if (t.tenant !== tenant || t.grantId !== grantId || expired(t.expiresAt)) continue;
+    if (t.kind === "access") n.access++;
+    else if (t.kind === "refresh" && !t.rotatedAt) n.refresh++;
+  }
+  return n;
 }

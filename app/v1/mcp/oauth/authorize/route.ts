@@ -8,6 +8,11 @@
 // A signed-in person only: a key never approves an app (it cannot act for a
 // person), and a support view never does. The request is checked again on the
 // POST — the page is not trusted to carry it faithfully.
+//
+// FOL-682: the same page signs an app in to the REST API (resource
+// `<issuer>/v1`, app scopes): GET says `resource: "api"`, the scopes asked,
+// and which of them the person's role cannot give (`withheld`); the POST's
+// `scopes` is the ones they left ticked, never more than asked.
 
 import { hashFingerprint } from "@/server/auth-tokens";
 import { NextRequest, NextResponse } from "next/server";
@@ -16,7 +21,8 @@ import { errorResponse, refuse, refuseWith, sessionUser } from "@/server/api";
 import { ACCOUNT_MOVED } from "@/server/auth";
 import { publicOrigin } from "@/server/auth-flows";
 import { jsonObject } from "@/server/body";
-import { checkAuthorizeRequest, issuerOf, issueCode, OAuthError, redirectWith } from "@/server/mcp-oauth";
+import { writes } from "@/server/oauth-app-scopes";
+import { appGrantFor, checkAuthorizeRequest, issuerOf, issueCode, OAuthError, redirectWith } from "@/server/mcp-oauth";
 import { allowedWorkspaces, roleOfUser } from "@/server/users";
 import { mustConfirm, unconfirmedError } from "@/server/email-confirmed";
 import { audit } from "@/server/audit";
@@ -65,6 +71,8 @@ export async function GET(req: NextRequest) {
       redirectHost: redirect.host,
       loopback: redirect.protocol === "http:",
       scopes: r.scope,
+      resource: r.kind,
+      ...(r.kind === "api" ? { withheld: appGrantFor(r.scope, null, p.role).withheld } : {}),
       account: p.user.tenant,
       person: { id: p.user.id, email: p.user.email, role: p.role },
       workspaces: p.workspaces,
@@ -92,9 +100,25 @@ export async function POST(req: NextRequest) {
     if (body.decision !== "approve") return refuse('expected { decision: "approve" | "deny" }', 400);
     // FOL-317: a connected app is a credential; a provisional login grants none.
     if (mustConfirm(p.user)) return errorResponse(unconfirmedError());
-    const access = body.access ?? (r.scope.includes("mcp:write") ? "write" : "read");
-    if (access !== "read" && access !== "write") return refuse('access is "read" or "write"', 400);
-    if (access === "write" && !r.scope.includes("mcp:write")) return refuse("the app asked to read only — it cannot be given more", 400);
+    let chosen: string[] | null = null;
+    let access: "read" | "write";
+    if (r.kind === "api") {
+      // The REST API's scopes the person left ticked: a subset of what was asked.
+      if (body.scopes !== undefined && body.scopes !== null) {
+        if (!Array.isArray(body.scopes) || body.scopes.some((s) => typeof s !== "string")) return refuse("scopes is a list of the scopes the app asked for", 400);
+        const extra = (body.scopes as string[]).filter((s) => !r.scope.includes(s));
+        if (extra.length) return refuse(`the app did not ask for ${extra.join(", ")} — it cannot be given more`, 400);
+        chosen = body.scopes as string[];
+      }
+      const granted = appGrantFor(r.scope, chosen, p.role);
+      if (!granted.scopes.length) return refuse(granted.withheld.length ? "every scope this app asks for needs a role above yours — ask an editor or admin to connect it" : "choose at least one thing the app may do", 400);
+      access = granted.scopes.some(writes) ? "write" : "read";
+    } else {
+      const a = body.access ?? (r.scope.includes("mcp:write") ? "write" : "read");
+      if (a !== "read" && a !== "write") return refuse('access is "read" or "write"', 400);
+      if (a === "write" && !r.scope.includes("mcp:write")) return refuse("the app asked to read only — it cannot be given more", 400);
+      access = a;
+    }
     // What the page showed the person they hold (`shown`): a yes is to that,
     // never to a role or projects they were given since (FOL-464, Codex).
     const shown = (body.shown ?? null) as { role?: unknown; workspaces?: unknown; allWorkspaces?: unknown } | null;
@@ -119,8 +143,10 @@ export async function POST(req: NextRequest) {
     // the hash, so this second read sees the session gone or the same hash.
     const again = await sessionUser(req);
     if (!again || again instanceof Response || again.id !== p.user.id || again.hash !== p.user.hash) return refuse("sign in first", 401);
-    const code = await issueCode(r, { tenant: p.user.tenant, userId: p.user.id, stay: p.user.membership ?? null, email: p.user.email, role: p.role, workspaces, readOnly: access === "read", h: hashFingerprint(p.user.hash) });
-    await audit("mcp.connected", {
+    const code = await issueCode(r, { tenant: p.user.tenant, userId: p.user.id, stay: p.user.membership ?? null, email: p.user.email, role: p.role, workspaces, readOnly: access === "read", h: hashFingerprint(p.user.hash), scopes: chosen });
+    // An app for the REST API is audited when its code is exchanged and the
+    // grant exists (app.connected, server/mcp-oauth.ts); an AI app as before.
+    if (r.kind === "mcp") await audit("mcp.connected", {
       actor: p.user.email,
       tenant: p.user.tenant,
       subject: r.client.client_name,

@@ -178,6 +178,14 @@ async function a2aIngress(req: NextRequest): Promise<NextResponse> {
   return res;
 }
 
+/** Does the request carry an OAuth access token (server/mcp-oauth.ts)? */
+function appBearer(req: NextRequest): boolean {
+  const authz = req.headers.get("authorization");
+  if (!authz || !/^bearer\s/i.test(authz)) return false;
+  const t = authz.replace(/^bearer\s+/i, "").trim();
+  return t.startsWith("fmcp_at_") || t.startsWith("fapp_at_");
+}
+
 /**
  * One API, one key, sent either way (owner, 22 Nov 2026: "one api works
  * with both platform and the llm proxy like how anthropic does itself"):
@@ -245,6 +253,11 @@ export async function proxy(incoming: NextRequest) {
     const forwarded = new Headers(req.headers);
     forwarded.delete(RESOLVED_VERSION_HEADER);
     forwarded.delete(ERROR_SHAPE_HEADER);
+    // An OAuth app's token (an AI app's /v1/mcp one, or FOL-682's for the
+    // REST API) is the app's whole credential: the session cookie that rides
+    // beside it in a browser is taken off, so no route behind — those that
+    // read the cookie alone included — can act as the person instead.
+    if (appBearer(req)) forwarded.delete("cookie");
     for (const [k, v] of Object.entries(gate.requestHeaders)) forwarded.set(k, v);
     const res = gate.refuse ?? NextResponse.next({ request: { headers: forwarded } });
     for (const [k, v] of Object.entries(gate.headers)) res.headers.set(k, v);
