@@ -144,7 +144,7 @@ export function ComputeTab({ u }: { u: UsageBreakdowns }) {
                       ? $t("usage.tabs.gbInOut", { sessions: m.sessions, inGb: fmtQuantity(m.networkInGb), outGb: fmtQuantity(m.networkOutGb ?? 0) })
                       : m.networkUnsplitGb !== undefined
                         ? $t("usage.tabs.gbUnsplitOnly", { sessions: m.sessions, gb: fmtQuantity(m.networkUnsplitGb) })
-                        : $t("usage.tabs.gbMoved", { sessions: m.sessions, gb: fmtQuantity(m.networkGb ?? 0) })}
+                        : /* networkGb is GiB (older readers): shown in GB like the rest. */ $t("usage.tabs.gbMoved", { sessions: m.sessions, gb: fmtQuantity(((m.networkGb ?? 0) * 2 ** 30) / 1e9) })}
                     {m.networkInGb !== undefined && m.networkUnsplitGb !== undefined ? $t("usage.tabs.gbUnsplit", { gb: fmtQuantity(m.networkUnsplitGb) }) : null}
                   </span>
                 )}
