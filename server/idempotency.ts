@@ -71,6 +71,12 @@ export function replayedBody(body: string, status: number, type: string | undefi
 export const IDEMPOTENCY_TTL_SEC = 24 * 3600;
 /** Set by a handler whose answer must not be replayed; never sent out. */
 export const NO_REPLAY_HEADER = "x-foldrun-no-replay";
+/** Set by a handler whose answer is true only now (a shared turn still
+ *  waiting, FOL-690): the key keeps the request's fingerprint — another body
+ *  under it is still 422 — but a retry with the same body is answered by the
+ *  handler again, which finds the same work by its own request id and says
+ *  what it is now. Never sent out. */
+export const REPLAY_FRESH_HEADER = "x-foldrun-replay-fresh";
 /** How long an in-flight claim outlives its last heartbeat. */
 export const PENDING_TTL_SEC = 120;
 const HEARTBEAT_MS = 30_000;
@@ -82,7 +88,8 @@ const CLAIM_TRIES = 3;
 
 interface Stored {
   fp: string;
-  state: "pending" | "done";
+  /** fresh: the fingerprint is kept, the answer is made again on a retry (REPLAY_FRESH_HEADER). */
+  state: "pending" | "done" | "fresh";
   status?: number;
   body?: string;
   type?: string;
@@ -243,22 +250,35 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
     if (prior.state === "pending") {
       return refuseWith("a request with this Idempotency-Key is still being answered — retry in a moment", 409, { retry_after: 1 }, { headers: { "retry-after": "1" } });
     }
+    // The same request, whose answer is made again (its handler finds the same work and says what it is now).
+    if (prior.state === "fresh") return answer(id, fp, handler, opts, true);
     return new NextResponse(replayedBody(prior.body ?? "", prior.status ?? 200, prior.type), {
       status: prior.status ?? 200,
       headers: { "content-type": prior.type ?? "application/json", "idempotent-replayed": "true" },
     });
   }
 
+  return answer(id, fp, handler, opts, false);
+}
+
+/** Run the handler under the claim `id` and keep what may be kept of its answer. */
+async function answer(id: string, fp: string, handler: () => Promise<Response>, opts: IdempotentOptions, again: boolean): Promise<Response> {
   let res: Response;
   const beat = setInterval(() => void touch(id), HEARTBEAT_MS);
   beat.unref?.();
   try {
     res = await handler();
   } catch (err) {
-    await release(id);
+    // A key that was kept fresh stays so: its fingerprint still guards it.
+    if (!again) await release(id);
     throw err;
   } finally {
     clearInterval(beat);
+  }
+  if (res.headers.get(REPLAY_FRESH_HEADER)) {
+    res.headers.delete(REPLAY_FRESH_HEADER);
+    await store(id, { fp, state: "fresh" });
+    return res;
   }
   const type = res.headers.get("content-type") ?? "";
   // A response whose meaning is in something a replay cannot carry — a
@@ -266,7 +286,8 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
   // — is not kept: a retry with the same key runs again, which is safe.
   if (res.status >= 500 || type.includes("text/event-stream") || res.headers.get(NO_REPLAY_HEADER)) {
     res.headers.delete(NO_REPLAY_HEADER);
-    await release(id);
+    if (again) await store(id, { fp, state: "fresh" });
+    else await release(id);
     return res;
   }
   try {

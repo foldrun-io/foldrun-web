@@ -3,47 +3,22 @@
 // who a member is now, how a run is read and stopped, a person's name.
 
 import fs from "node:fs";
-import { isOneSegment, readRun, workspaceDir, type RunRecord } from "@/lib/store";
+import { isOneSegment, readRun, workspaceDir } from "@/lib/store";
 import { ApiError, payerOf, refuse, refuseWith, requireCaller } from "@/server/api";
-import { SharedAgentBusy, SharedAgentUnavailable, SharedRequestReused, SharedRevisionStale } from "@/platform/shared-agent";
-import { runResult } from "@/lib/runner";
+import { SharedAgentBusy, SharedAgentUnavailable, SharedClaimLost, SharedQueueFull, SharedRequestReused, SharedRevisionStale, SharedTurnNotWaiting, SharedTurnNotYours } from "@/platform/shared-agent";
 import { can } from "@/platform/permissions";
-import { stopRun } from "@/platform/queue";
-import { finishSharedTurns, readSharedAgent, sharedTurnOfRun, type SharedAgentState, type SharedTurn } from "@/platform/shared-agent";
-import { allowedWorkspaces, findMember, roleOfUser } from "@/server/users";
-import { opsError } from "@/lib/ops-log";
+import { finishSharedTurns, platformSharedFinisher, readSharedAgent, sharedTurnOfRun, SHARED_AGENT_NAME, type SharedAgentState, type SharedTurn } from "@/platform/shared-agent";
+import { findMember } from "@/server/users";
 
-/** The agent a shared turn runs: the project's coding agent, the one koder's cloud turns run. */
-export const SHARED_AGENT_NAME = "coder";
+/** The agent a shared turn runs (platform shared-agent.ts): the project's coding agent, the one koder's cloud turns run. */
+export { SHARED_AGENT_NAME };
 
-/** Is this person an editor (or above) of this project now? */
-export async function editorOf(tenant: string, workspace: string, userId: string): Promise<boolean> {
-  const role = await roleOfUser(tenant, userId);
-  if (!role || !can(role, "run:start")) return false;
-  const scope = await allowedWorkspaces(tenant, userId);
-  return scope === null || scope.includes(workspace);
-}
-
-/** A run as the shared agent's finish reads it. */
-export function sharedRunView(run: RunRecord | null): { status: string; answer: string | null; stopped: boolean } | null {
-  if (!run) return null;
-  const stopped = run.status === "failed" && run.stopRequested === true;
-  return { status: run.status, answer: runResult(run), stopped };
-}
-
-/** Finish the turn holding the agent if its run has ended (exactly once; platform shared-agent.ts). */
+/**
+ * Finish the turn holding the agent if its run has ended (exactly once), and start the next waiting turn if the agent
+ * is free (once): the platform's one finisher, the same the worker uses (platform shared-agent.ts).
+ */
 export async function finishShared(tenant: string, workspace: string): Promise<void> {
-  await finishSharedTurns(tenant, workspace, {
-    run: (runId) => sharedRunView(readRun(tenant, workspace, runId)),
-    stillEditor: (author) => editorOf(tenant, workspace, author),
-    stop: async (runId) => {
-      try {
-        stopRun(tenant, workspace, runId);
-      } catch (err) {
-        opsError("shared_agent.stop_failed", err, { tenant, workspace, runId });
-      }
-    },
-  });
+  await finishSharedTurns(tenant, workspace, await platformSharedFinisher(tenant, workspace));
 }
 
 /** A member as the history names them: their name if they gave one, else their email. Never their id. */
@@ -58,6 +33,15 @@ async function nameOf(tenant: string, id: string, cache: Map<string, string>): P
 
 export type SharedTurnView = Omit<SharedTurn, "author"> & { by: string; mine: boolean };
 
+/** A turn waiting for the agent (FOL-690), as every member sees it; the next one first. */
+export interface SharedWaitingView {
+  turn: string;
+  by: string;
+  mine: boolean;
+  prompt: string | null;
+  at: string;
+}
+
 /** What a member is shown: the same history for everyone, each turn named by its author's name; `mine` marks the reader's own. */
 export interface SharedAgentView {
   revision: number;
@@ -65,10 +49,12 @@ export interface SharedAgentView {
   snapshot: string | null;
   busy: { turn: string; runId: string; by: string; since: string; mine: boolean } | null;
   turns: SharedTurnView[];
+  /** The turns waiting for the running one to end, next first (their rows are in `turns` too, status "waiting"). */
+  waiting: SharedWaitingView[];
 }
 
-export async function sharedView(tenant: string, state: SharedAgentState, reader: string): Promise<SharedAgentView> {
-  const cache = new Map<string, string>();
+/** The state as `reader` sees it. `cache` keeps names between calls (the stream's hub keeps one for its life). */
+export async function sharedView(tenant: string, state: SharedAgentState, reader: string, cache = new Map<string, string>()): Promise<SharedAgentView> {
   const turns: SharedTurnView[] = [];
   for (const t of state.turns) {
     const { author, ...rest } = t;
@@ -77,7 +63,9 @@ export async function sharedView(tenant: string, state: SharedAgentState, reader
   const busy = state.busy
     ? { turn: state.busy.turn, runId: state.busy.runId, by: await nameOf(tenant, state.busy.author, cache), since: state.busy.since, mine: state.busy.author === reader }
     : null;
-  return { revision: state.revision, snapshot: state.snapshot, busy, turns };
+  const waiting: SharedWaitingView[] = [];
+  for (const w of state.waiting) waiting.push({ turn: w.id, by: await nameOf(tenant, w.author, cache), mine: w.author === reader, prompt: w.prompt, at: w.at });
+  return { revision: state.revision, snapshot: state.snapshot, busy, turns, waiting };
 }
 
 /** Finish what has ended, then read: what every route answers with. */
@@ -98,7 +86,17 @@ export async function sharedRefusal(tenant: string, err: unknown): Promise<Respo
   if (err instanceof SharedRevisionStale) return refuseWith(err.message, 409, { code: "stale", current: err.current });
   if (err instanceof SharedAgentBusy) {
     const by = err.busy.author ? await nameOf(tenant, err.busy.author, new Map()) : "someone";
-    return refuseWith(`${by} is running a turn of the shared agent — wait for it to finish, then send again`, 409, { code: "busy", busy: { by, since: err.busy.since, runId: err.busy.runId } });
+    // Only turns waiting (none running this moment): they go first, so nothing is published under them.
+    if (!err.busy.runId) return refuseWith(`turns of the shared agent are waiting (${by}'s is next) — publish once they have run`, 409, { code: "busy", busy: { by, since: err.busy.since, runId: null }, waiting: err.waiting });
+    return refuseWith(`${by} is running a turn of the shared agent — wait for it to finish, then send again`, 409, { code: "busy", busy: { by, since: err.busy.since, runId: err.busy.runId }, waiting: err.waiting });
+  }
+  // The start lost its claim at the moment its run would have been made: nothing was started (Codex r1).
+  if (err instanceof SharedClaimLost) return refuseWith(err.message, 409, { code: "not_started" });
+  if (err instanceof SharedQueueFull) return refuseWith(err.message, 409, { code: "queue_full", scope: err.scope, limit: err.limit });
+  if (err instanceof SharedTurnNotWaiting) return refuseWith(err.message, err.status === null ? 404 : 409, { code: err.status === null ? "no_turn" : "not_waiting", ...(err.status ? { status: err.status } : {}) });
+  if (err instanceof SharedTurnNotYours) {
+    const by = await nameOf(tenant, err.author, new Map());
+    return refuseWith(`${by} sent this waiting turn — only they or an admin of the project can take it back`, 403, { code: "not_yours" });
   }
   return null;
 }

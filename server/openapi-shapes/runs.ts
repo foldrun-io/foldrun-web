@@ -25,7 +25,9 @@ const SharedTurnShape = obj({
   by: str("the author's name, else their email"),
   mine: { ...bool, description: "true for the reader's own turn" },
   prompt: { type: ["string", "null"] },
-  status: { type: "string", enum: ["running", "done", "failed", "stopped"] },
+  status: { type: "string", enum: ["waiting", "running", "done", "failed", "stopped"], description: "waiting: sent while another turn ran, no run yet" },
+  runId: { type: ["string", "null"], description: "the turn's run; null while it waits, and for a publish" },
+  baseRevision: int,
   answer: { type: ["string", "null"] },
   revision: { type: ["integer", "null"], description: "the revision this turn made, when it moved the code" },
   note: { type: ["string", "null"], description: "why the code did not move, when it did not" },
@@ -44,6 +46,15 @@ const sharedAgentProps = {
     properties: { turn: str(), runId: str(), by: str(), since: str(), mine: bool },
   },
   turns: arr(SharedTurnShape),
+  waiting: arr(
+    obj({
+      turn: str("the waiting turn's id: what POST …/shared-agent/stop {turn} takes back"),
+      by: str("its sender's name, else their email"),
+      mine: { ...bool, description: "true for the reader's own" },
+      prompt: { type: ["string", "null"] },
+      at: str("when it was sent"),
+    }),
+  ),
 };
 const SharedAgentShape = obj(sharedAgentProps);
 
@@ -163,7 +174,15 @@ export const SHAPES: Record<string, Shape> = {
       ["prompt"],
     ),
     status: "202",
-    response: obj({ ok: bool, replayed: bool, turn: str("the turn's id"), runId: str("the run the turn is"), revision: { ...int, description: "the revision of the shared code it works on" } }),
+    response: obj({
+      ok: bool,
+      replayed: bool,
+      turn: str("the turn's id"),
+      queued: { ...bool, description: "true: another turn runs, so this one waits and starts by itself when the turns before it end" },
+      position: { type: ["integer", "null"], description: "its place among the waiting turns, 1 = next (queued only)" },
+      runId: { type: ["string", "null"], description: "the run the turn is; null while it waits" },
+      revision: { ...int, description: "the revision of the shared code it works on (for a waiting turn, the revision now: it starts on the code as it is then)" },
+    }),
   },
   "GET /v1/workspaces/{workspace}/shared-agent/revision": {
     media: {
@@ -183,8 +202,15 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({ ok: bool, published: bool, revision: int }),
   },
   "POST /v1/workspaces/{workspace}/shared-agent/stop": {
-    noBody: "the running turn is the project's; its starter or an admin stops it",
-    response: SharedAgentShape,
+    body: obj({ turn: str("a waiting turn's id: take it back (its sender, or an admin) instead of stopping the running turn") }),
+    response: obj({ ...sharedAgentProps, cancelled: str("the waiting turn taken back, with `turn`") }),
+  },
+  "GET /v1/workspaces/{workspace}/shared-agent/stream": {
+    media: {
+      type: "text/event-stream",
+      description:
+        "Server-sent events. `state` carries the body GET …/shared-agent answers (turns: the last 20, and waiting), first at once and again whenever any of it changes. `live` carries one line of the running turn: { turn, runId, seq, kind: text | tool | tool_end, text?, tool?, title?, ok?, display? } with `id: <turn>:<seq>` — only the agent's words and its tool calls (name, the title koder shows, the recorded display, and on tool_end whether it succeeded), never a tool's input or output, a platform note, a cost or a file. A reconnect with Last-Event-ID resumes after that line. A `: keepalive` comment every 15 s; after 30 minutes the stream closes and a client reconnects.",
+    },
   },
   "GET /v1/workspaces/{workspace}/sessions": {
     query: [{ name: "limit", description: "at most this many, 1–200 (default 50)" }],
