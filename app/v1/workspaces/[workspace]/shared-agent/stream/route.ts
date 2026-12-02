@@ -15,8 +15,10 @@
 //   : keepalive   — every 15 s; the stream ends after 30 minutes and the
 //                   client reconnects.
 //
-// Nothing reaches a viewer whose access was last confirmed more than
-// streamCheckMs ago: the frame waits for the check (server/shared-access.ts).
+// Nothing reaches a viewer whose access was last read more than
+// streamCheckMs ago, the first state included: the frame waits for the check
+// (server/shared-access.ts: membership, scope, stay, and the browser session
+// or key itself).
 //
 // One hub per project per process reads the database once per change, not
 // once per viewer (server/shared-live.ts).
@@ -87,19 +89,21 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
           stop();
         }
       };
-      // Access, confirmed when the stream opened; every frame waits for a check once it is older than streamCheckMs,
-      // in order (one chain per viewer), and a viewer who may no longer read gets `end` and nothing after it.
-      let checkedAt = Date.now();
+      // Access: every frame waits for an answer read less than streamCheckMs ago, counted from when it was READ
+      // (Codex r2), in order (one chain per viewer). The first frame — the first state, after the hub is ready — waits
+      // for one read now. A viewer who may no longer read gets `end` and nothing after it.
+      let checkedAt = Number.NEGATIVE_INFINITY;
       let chain: Promise<void> = Promise.resolve();
       const confirm = async (): Promise<boolean> => {
         if (Date.now() - checkedAt < streamCheckMs()) return true;
-        const ok = await stillReader(tenant, workspace, actor).catch(() => false);
-        if (!ok) {
+        const first = checkedAt === Number.NEGATIVE_INFINITY;
+        const access = await stillReader(tenant, workspace, actor, first).catch(() => ({ ok: false, at: 0 }));
+        if (!access.ok) {
           write(sseFrame("end", JSON.stringify({ reason: "access" })));
           stop();
           return false;
         }
-        checkedAt = Date.now();
+        checkedAt = access.at;
         return true;
       };
       const send = (frame: () => string | null) => {

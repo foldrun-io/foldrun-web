@@ -11,11 +11,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { ApiError, errorResponse, refuseWith, requirePerson } from "@/server/api";
 import { workspaceDir } from "@/lib/store";
+import { records } from "@/lib/records";
+import { SHARED_NEEDS_RECORDS } from "@/platform/queue";
 import { newRunId } from "@/lib/runner";
 import { requestIdProblem } from "@/platform/run-lookup";
 import { reserveSharedTurn, sharedPromptProblem, startSharedRun } from "@/platform/shared-agent";
 import { currentShared, finishShared, projectOf, sharedRefusal, SHARED_AGENT_NAME } from "@/server/shared-agent";
-import { idempotent, NO_REPLAY_HEADER } from "@/server/idempotency";
+import { idempotent, REPLAY_FRESH_HEADER } from "@/server/idempotency";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
   let tenant = "";
@@ -60,6 +62,9 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       const key = req.headers.get("idempotency-key")?.trim();
       if (key) request = `idem-${crypto.createHash("sha256").update(`${tenant}\n${who.actor.id}\n${key}`).digest("hex").slice(0, 40)}`;
     }
+    // A turn's run is written in the database with its job, in one transaction (platform enqueueSharedRun): without the
+    // project's runs there, refused before anything is reserved.
+    if (records(tenant, workspace) === null) throw new ApiError(SHARED_NEEDS_RECORDS, 409);
     if (process.env.FOLDRUN_RUN_ISOLATION !== "k8s") throw new ApiError("this install runs steps without the sandbox the shared agent needs (FOLDRUN_RUN_ISOLATION=k8s) — nothing was started", 409);
     if (!fs.existsSync(path.join(workspaceDir(tenant, workspace), "agents", SHARED_AGENT_NAME, "agent.md"))) {
       throw new ApiError(`the project has no ${SHARED_AGENT_NAME} agent yet — run \`foldrun code\` in it once (or \`foldrun sessions shared\`), which adds it`, 409);
@@ -74,9 +79,10 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
         { ok: true, ...(taken.replay ? { replayed: true } : {}), turn: taken.turn.id, queued: true, position: taken.position, runId: null, revision: taken.revision },
         { status: 202 },
       );
-      // True only now: once it starts, a retry must say so. Not kept by the Idempotency-Key layer; the request id
-      // (the body's, or the one made from the key above) answers the retry from the turn itself.
-      res.headers.set(NO_REPLAY_HEADER, "1");
+      // True only now: once it starts, a retry must say so. The Idempotency-Key keeps this request's fingerprint
+      // (another body under it is 422) and answers a retry through the handler again; the request id (the body's, or
+      // the one made from the key above) finds the same turn and says what it is now (Codex r1, r2).
+      res.headers.set(REPLAY_FRESH_HEADER, "1");
       return res;
     }
     if (taken.replay) {

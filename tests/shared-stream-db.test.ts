@@ -65,6 +65,10 @@ async function frames(res: Response, stop: (all: { event: string; data: string }
 test("the shared stream and send, as a person and only while a member (Codex r1)", opts, async () => {
   const { migrate } = await import("@/platform/db.ts");
   await migrate();
+  // A shared turn's run is written in the database with its job (FOL-690, Codex r2): the records are there.
+  const { registerPlatform } = await import("@/lib/platform");
+  const { pgRecords } = await import("@/platform/records-pg");
+  registerPlatform({ records: pgRecords({ routed: false }) });
   const users = await import("../server/users.ts");
   const { NextRequest } = await import("next/server");
   const { workspaceDir, writeRun, readRun } = await import("@/lib/store");
@@ -143,12 +147,9 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
     setStreamCheckMsForTests(null);
 
     // A hub closed while its first read was in flight leaves no run watcher (the owner's turn holds the agent).
-    const { registerPlatform, resetPlatform } = await import("@/lib/platform");
-    const { fakeRecords } = await import("../../foldrun-core/tests/fake-records.ts");
     const { watchedRunsForTests } = await import("@/platform/run-notify");
     const { sharedHub } = await import("../server/shared-live.ts");
-    registerPlatform({ records: fakeRecords() });
-    try {
+    {
       const watched = watchedRunsForTests();
       for (let i = 0; i < 5; i++) {
         const hub = sharedHub(tenant, W);
@@ -159,8 +160,6 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
         assert.equal(hub.closed(), true);
       }
       assert.equal(watchedRunsForTests(), watched, "no run watcher outlives its closed hub");
-    } finally {
-      resetPlatform();
     }
 
     // A queued send retried with the same Idempotency-Key, after it started, says it is running (not queued).
@@ -202,6 +201,90 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
     assert.equal(rb.queued, false, JSON.stringify(rb));
     assert.equal(rb.runId, s.busy?.runId);
     assert.equal((await readSharedAgent(tenant, W)).turns.filter((t) => t.prompt === "cy's turn").length, 1);
+
+    // The same key with another body — another request id in it too — is 422, even though the queued answer is not kept.
+    const other = await send.POST(
+      new NextRequest(`${ORIGIN}/v1/workspaces/${W}/shared-agent`, {
+        method: "POST",
+        headers: { cookie: `${users.SESSION_COOKIE}=${cyDash.value}`, origin: ORIGIN, "content-type": "application/json", "idempotency-key": `k2-${stamp}` },
+        body: JSON.stringify({ prompt: "cy's second", request: `req-a-${stamp}` }),
+      }),
+      params,
+    );
+    assert.equal(other.status, 202, await other.clone().text());
+    assert.equal(((await other.json()) as { queued: boolean }).queued, true);
+    const reused = await send.POST(
+      new NextRequest(`${ORIGIN}/v1/workspaces/${W}/shared-agent`, {
+        method: "POST",
+        headers: { cookie: `${users.SESSION_COOKIE}=${cyDash.value}`, origin: ORIGIN, "content-type": "application/json", "idempotency-key": `k2-${stamp}` },
+        body: JSON.stringify({ prompt: "cy's second", request: `req-b-${stamp}` }),
+      }),
+      params,
+    );
+    assert.equal(reused.status, 422, await reused.clone().text());
+    assert.equal((await readSharedAgent(tenant, W)).waiting.filter((t) => t.author === cy.id).length, 1, "one waiting turn, not two");
+
+    // A browser session revoked while it watches: `end`, and nothing newer.
+    setStreamCheckMsForTests(300);
+    const a2 = new AbortController();
+    aborts.push(a2);
+    const cyStream = await open(cyDash.value, a2.signal);
+    assert.equal(cyStream.status, 200);
+    const cyFirst = await frames(cyStream, (all) => all.some((f) => f.event === "state"));
+    assert.ok(cyFirst.out.length > 0);
+    assert.ok(await users.endSession(cy.id, cyDash.sessionId!));
+    await new Promise((r) => setTimeout(r, 400));
+    const ownerNote = "the owner's later prompt";
+    const later = await reserveSharedTurn(tenant, W, { author: owner.id, prompt: ownerNote, runId: `run-${stamp}-later` });
+    const dec = new TextDecoder();
+    let cyText = "";
+    for (const end = Date.now() + 4_000; Date.now() < end; ) {
+      const r = await Promise.race([cyFirst.reader.read(), new Promise<null>((res) => setTimeout(() => res(null), 250))]);
+      if (r === null) continue;
+      if (r.done) break;
+      cyText += dec.decode(r.value, { stream: true });
+    }
+    assert.ok(!cyText.includes(later.turn.id) && !cyText.includes(ownerNote), `a revoked session got the new turn: ${cyText.slice(0, 300)}`);
+    assert.match(cyText, /event: end\ndata: \{"reason":"access"\}/);
+    a2.abort();
+
+    // The 10 s bound counts from when an answer was READ: an answer another stream read earlier is not a fresh one.
+    setStreamCheckMsForTests(1_500);
+    const ownerDash2 = await users.mintSession(owner, null, {});
+    const edAgain = await users.createUser(`ed2@${tenant}.test`, "a password long enough here 4", tenant, { joining: true, role: "editor" });
+    const ed2Dash = await users.mintSession(edAgain, null, {});
+    void ownerDash2;
+    const a3 = new AbortController();
+    aborts.push(a3);
+    const edS = await open(ed2Dash.value, a3.signal);
+    assert.equal(edS.status, 200);
+    const edFirst = await frames(edS, (all) => all.some((f) => f.event === "state"));
+    const t0 = Date.now();
+    assert.ok(edFirst.out.length > 0);
+    // At +1000 a second stream of the same session reads an answer (the cache's), at +1100 ed2 is removed.
+    const { stillReader } = await import("../server/shared-access.ts");
+    const actor2 = { kind: "user" as const, id: edAgain.id, name: edAgain.email, role: "editor" as const, workspaces: null, credential: { session: ed2Dash.sessionId!, user: edAgain.id, stay: null } };
+    await new Promise((r) => setTimeout(r, 1_000 - (Date.now() - t0)));
+    assert.equal((await stillReader(tenant, W, actor2, true)).ok, true);
+    await new Promise((r) => setTimeout(r, 1_100 - (Date.now() - t0)));
+    assert.ok(await users.removeMember(tenant, edAgain.id, owner.id));
+    // At +1600 a new state makes the stream check: it is handed that answer (read at +1000), good until +2500 — not
+    // until +3100, as it would be counted from when it was handed out.
+    await new Promise((r) => setTimeout(r, 1_600 - (Date.now() - t0)));
+    await reserveSharedTurn(tenant, W, { author: owner.id, prompt: "a state change", runId: `run-${stamp}-t2` });
+    await new Promise((r) => setTimeout(r, 2_650 - (Date.now() - t0)));
+    const note3 = "a prompt after ed2 left";
+    const t3 = await reserveSharedTurn(tenant, W, { author: owner.id, prompt: note3, runId: `run-${stamp}-t3` });
+    let edText = "";
+    for (const end = Date.now() + 2_500; Date.now() < end; ) {
+      const r = await Promise.race([edFirst.reader.read(), new Promise<null>((res) => setTimeout(() => res(null), 250))]);
+      if (r === null) continue;
+      if (r.done) break;
+      edText += dec.decode(r.value, { stream: true });
+    }
+    assert.ok(!edText.includes(t3.turn.id) && !edText.includes(note3), `a removed viewer got a frame past the bound: ${edText.slice(0, 300)}`);
+    a3.abort();
+    setStreamCheckMsForTests(null);
   } finally {
     for (const a of aborts) a.abort();
     setStreamCheckMsForTests(null);

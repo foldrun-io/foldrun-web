@@ -37,6 +37,10 @@ const until = async (what: string, ok: () => boolean, ms = 15_000) => {
 test("a viewer follows the running turn live, and the waiting turn starts once when it ends", opts, async () => {
   const { migrate } = await import("@/platform/db.ts");
   await migrate();
+  // A shared turn's run is written in the database with its job (FOL-690, Codex r2): the records are there.
+  const { registerPlatform } = await import("@/lib/platform");
+  const { pgRecords } = await import("@/platform/records-pg");
+  registerPlatform({ records: pgRecords({ routed: false }) });
   const users = await import("../server/users.ts");
   const { workspaceDir, writeRun, readRun } = await import("@/lib/store");
   const { reserveSharedTurn, readSharedAgent, SHARED_AGENT_NAME } = await import("@/platform/shared-agent");
