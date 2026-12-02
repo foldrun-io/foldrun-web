@@ -151,7 +151,8 @@ export function editableInPlace(raw: string): boolean {
   if (error) return false;
   const want = JSON.stringify(data);
   for (const [k, v] of Object.entries(data)) {
-    const again = readFront(setField(raw, k, v));
+    // An empty list written `[]` stays `[]` (an emptied allowlist, FOL-679).
+    const again = readFront(setField(raw, k, v, { keepEmptyList: Array.isArray(v) && v.length === 0 }));
     if (again.error || JSON.stringify(again.data) !== want) return false;
   }
   // And a key that is not there yet can be added.

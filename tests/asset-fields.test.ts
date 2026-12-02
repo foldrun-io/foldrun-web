@@ -97,4 +97,6 @@ test("an emptied operations: allowlist is kept as [], never removed (FOL-679)", 
   assert.doesNotMatch(out, /a\.graphql/);
   // Without the option an empty value still removes its key, as before.
   assert.doesNotMatch(setField(raw, "operations", []), /operations/);
+  // A file holding `operations: []` can still be edited in the form.
+  assert.equal(editableInPlace(out), true);
 });

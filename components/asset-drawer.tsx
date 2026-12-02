@@ -637,9 +637,12 @@ function SettingsForm({
     );
   }
 
-  // `operations:` is an allowlist (openapi and graphql tools): emptied, it
-  // stays `[]` — no tools — never removed, which would offer the whole API.
-  const set = (key: string, value: unknown) => onChange(setField(content, key, value, { keepEmptyList: key === "operations" }));
+  // A GraphQL tool's `operations:` is an allowlist that fails closed even
+  // when empty: emptied, it stays `[]` (no tools), never removed, which would
+  // offer the generic query tool. (An http tool reads `[]` as no list, so
+  // its key is removed as before.)
+  const graphqlTool = String(data.transport ?? "").toLowerCase() === "graphql";
+  const set = (key: string, value: unknown) => onChange(setField(content, key, value, { keepEmptyList: graphqlTool && key === "operations" }));
   const shown = fields.filter((f) => f.primary || setAtOpen.has(f.key));
   const more = fields.filter((f) => !shown.includes(f));
 
