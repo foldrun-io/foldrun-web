@@ -1266,6 +1266,11 @@ export function LiveRun({
                       <span className="text-fg-subtle">{" "}{$t("workspace.live-run.notRunAgain")}</span>
                     </IoRow>
                   )}
+                  {io.reusedFrom && (
+                    <IoRow k="reused">
+                      <span className="text-fg-subtle">{$t("workspace.live-run.reusedAnswer", { run: io.reusedFrom.run, step: io.reusedFrom.step })}</span>
+                    </IoRow>
+                  )}
                 </IoPanel>
                 <IoPanel label={$t("workspace.live-run.out")}>
                   {out.skipReason && <IoRow k="skipped">{out.skipReason}</IoRow>}

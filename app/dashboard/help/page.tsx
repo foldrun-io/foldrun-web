@@ -169,6 +169,9 @@ budget: 5                  # the most one run may spend, USD — checked between
             ["preview: draft/*.mdx, draft/images/*.webp", $t("help.page.whatTheApprovalBoxShowsFor")],
             ["delegate: a, b, c", $t("help.page.thisStepS")],
             ["run: npm test", $t("help.page.runThisCommandNoModel")],
+            ["inputs: workspace/storage/site/**", $t("help.page.inputsTheFilesTheStep")],
+            ["context: inputs", $t("help.page.contextInputsOnly")],
+            ["reuse: true", $t("help.page.reuseAKeptAnswer")],
           ]}
         />
         <p className="mt-3 text-sm text-fg-tertiary">
