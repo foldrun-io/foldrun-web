@@ -154,7 +154,10 @@ const PlanTermsProps: Record<string, Schema> = {
 
 const MeterRatesSchema: Schema = obj({
   creditUsd: { type: "number" }, vcpuUsdPerHour: { type: "number" }, ramUsdPerGibHour: { type: "number" },
-  diskUsdPerGibMonth: { type: "number" }, storageUsdPerGbMonth: { type: "number" }, networkUsdPerGb: { type: "number" },
+  diskUsdPerGibMonth: { type: "number" }, storageUsdPerGbMonth: { type: "number" },
+  networkUsdPerGb: { type: "number", description: "deprecated (3 Dec 2026): the dearer of networkInUsdPerGb and networkOutUsdPerGb" },
+  networkInUsdPerGb: { type: "number", description: "per GB (10^9 bytes) a sandbox received from the internet; 0: not charged" },
+  networkOutUsdPerGb: { type: "number", description: "per GB (10^9 bytes) a sandbox sent to the internet; 0: not charged" },
   margin: { type: "number", description: "the multiple on provider token prices on foldrun's models" },
 });
 

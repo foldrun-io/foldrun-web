@@ -274,7 +274,7 @@ export const SHAPES: Record<string, Shape> = {
         ledger: arr({
           ...obj({
             t: str(), kind: str("topup | run | adjustment | grant | expire"), usd: { ...num, description: "positive credits the account, negative spends it" },
-            meter: obj({ steps: int, computeSecs: num, netBytes: int }), split: obj({ modelUsd: num, computeUsd: num, networkUsd: num }),
+            meter: obj({ steps: int, computeSecs: num, netBytes: int, netInBytes: int, netOutBytes: int }), split: obj({ modelUsd: num, computeUsd: num, networkUsd: num }),
             carriedUsd: num, waived: arr(str("models | compute | network")), workspace: str(), runId: str(), flow: str(), note: str(), key: str(), reason: str(), pricingVersion: int,
           }),
           additionalProperties: true,

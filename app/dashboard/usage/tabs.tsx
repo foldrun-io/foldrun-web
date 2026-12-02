@@ -137,7 +137,7 @@ export function ComputeTab({ u }: { u: UsageBreakdowns }) {
                 )}
                 {m.meter === "storage" && <span className="block text-xs text-fg-muted">{$t("usage.tabs.yourFilesAndRunHistoryAs")}</span>}
                 {m.sessions !== undefined && (
-                  <span className="block text-xs text-fg-muted">{$t("usage.tabs.gbMoved", { sessions: m.sessions, fmtQuantity: fmtQuantity(m.networkGb ?? 0) })}</span>
+                  <span className="block text-xs text-fg-muted">{$t("usage.tabs.gbInOut", { sessions: m.sessions, inGb: fmtQuantity(m.networkInGb ?? 0), outGb: fmtQuantity(m.networkOutGb ?? 0) })}</span>
                 )}
               </span>
             ),
@@ -198,7 +198,8 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
             ["RAM", rates.ramUsdPerGibHour, "per GiB-hour"],
             ["Step disk", rates.diskUsdPerGibMonth, "per GiB-month"],
             [$t("usage.tabs.storageOverYourPlanSAllowance"), rates.storageUsdPerGbMonth, "per GB-month"],
-            [$t("usage.tabs.networkInAndOut"), rates.networkUsdPerGb, "per GB"],
+            [$t("usage.tabs.trafficIn"), rates.networkInUsdPerGb, "per GB"],
+            [$t("usage.tabs.trafficOut"), rates.networkOutUsdPerGb, "per GB"],
           ].map(([name, rate, per]) => ({
             key: String(name),
             cells: [name, <span key="r">{usdExact(rate as number)} <span className="text-fg-subtle">{per}</span></span>, fmtCredits((rate as number) / rates.creditUsd)],

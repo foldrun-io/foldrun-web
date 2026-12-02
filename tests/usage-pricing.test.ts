@@ -26,7 +26,7 @@ const rates = await import("../app/v1/account/usage/rates/route.ts");
 const usage = await import("../app/v1/account/usage/route.ts");
 import type { MeterRates, PricingCatalogue, AccountCredits } from "../../foldrun-platform/src/billing.ts";
 
-const RATES: MeterRates = { creditUsd: 0.01, vcpuUsdPerHour: 0.06, ramUsdPerGibHour: 0.02, diskUsdPerGibMonth: 0.16, storageUsdPerGbMonth: 0.1, networkUsdPerGb: 0.2, margin: 1.2 };
+const RATES: MeterRates = { creditUsd: 0.01, vcpuUsdPerHour: 0.06, ramUsdPerGibHour: 0.02, diskUsdPerGibMonth: 0.16, storageUsdPerGbMonth: 0.1, networkUsdPerGb: 0.2, networkInUsdPerGb: 0.05, networkOutUsdPerGb: 0.2, margin: 1.2 };
 const PLAN = { id: "pro", name: "Pro", feeUsd: 25, creditsPerMonth: 0, rollover: false, rolloverCapCredits: 0, storageGb: 5, computeAtOnce: { vcpu: 4, memGiB: 8 }, lane: "normal" as const, paysForTokens: false as const };
 const CATALOGUE: PricingCatalogue = {
   version: 3, creditUsd: 0.01,
@@ -170,7 +170,7 @@ test("GET /v1/account/usage: ?from&to bound the period; default the month so far
   const def = (await (await call(usage, "/v1/account/usage", k)).json()) as Usage;
   assert.match(def.period.from, /^\d{4}-\d{2}-01$/);
   assert.equal(def.period.basis, "consumption");
-  assert.deepEqual(def.compute.meters.map((m) => m.meter), ["vcpu", "ram", "disk", "storage", "network", "search", "browser", "warm"]);
+  assert.deepEqual(def.compute.meters.map((m) => m.meter), ["vcpu", "ram", "disk", "storage", "network_in", "network_out", "search", "browser", "warm"]);
   assert.equal(def.tokens.totals.calls, 0);
   assert.deepEqual(def.tokens.byModel, []);
   const chosen = (await (await call(usage, "/v1/account/usage?from=2026-10-01&to=2026-10-31", k)).json()) as Usage;
