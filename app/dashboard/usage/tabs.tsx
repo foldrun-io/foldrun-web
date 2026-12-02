@@ -140,9 +140,11 @@ export function ComputeTab({ u }: { u: UsageBreakdowns }) {
                 {m.sessions !== undefined && (
                   <span className="block text-xs text-fg-muted">
                     {/* No direction measured in the period (only older sessions): the total, never 0 and 0 (Codex). */}
-                    {m.networkInGb === undefined
-                      ? $t("usage.tabs.gbUnsplitOnly", { sessions: m.sessions, gb: fmtQuantity(m.networkUnsplitGb ?? 0) })
-                      : $t("usage.tabs.gbInOut", { sessions: m.sessions, inGb: fmtQuantity(m.networkInGb), outGb: fmtQuantity(m.networkOutGb ?? 0) })}
+                    {m.networkInGb !== undefined
+                      ? $t("usage.tabs.gbInOut", { sessions: m.sessions, inGb: fmtQuantity(m.networkInGb), outGb: fmtQuantity(m.networkOutGb ?? 0) })
+                      : m.networkUnsplitGb !== undefined
+                        ? $t("usage.tabs.gbUnsplitOnly", { sessions: m.sessions, gb: fmtQuantity(m.networkUnsplitGb) })
+                        : $t("usage.tabs.gbMoved", { sessions: m.sessions, gb: fmtQuantity(m.networkGb ?? 0) })}
                     {m.networkInGb !== undefined && m.networkUnsplitGb !== undefined ? $t("usage.tabs.gbUnsplit", { gb: fmtQuantity(m.networkUnsplitGb) }) : null}
                   </span>
                 )}

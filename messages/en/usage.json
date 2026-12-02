@@ -106,6 +106,7 @@
     "model": "Model",
     "modelCalls": "Model calls",
     "gbUnsplitOnly": "{sessions} {sessions, plural, one {session} other {sessions}} · {gb} GB moved (from before in and out were kept apart)",
+    "gbMoved": "{sessions} {sessions, plural, one {session} other {sessions}} · {gb} GB moved",
     "gbUnsplit": " · {gb} GB from before in and out were kept apart",
     "perGb": "per GB",
     "trafficIn": "Traffic received (a GB is 10^9 bytes)",
