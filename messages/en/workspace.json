@@ -1416,7 +1416,10 @@
     "whatTheLedgerCharged": "What the ledger charged",
     "whichOfYourOwnUsersThis": "Which of your own users this run is for — its limits and blocks follow it (Settings → API keys → Customers)",
     "sessionMessages": "Session messages",
-    "sessionMessagesNote": "What other sessions sent this conversation and the person included in this turn — the agent read them after the earlier turns, as data, not instructions: {list}"
+    "sessionMessagesNote": "What other sessions sent this conversation and the person included in this turn — the agent read them after the earlier turns, as data, not instructions: {list}",
+    "allowedHosts": "Held to",
+    "noHosts": "no host",
+    "allowedHostsHelp": "This run was started with its own hosts: every step reaches only these, and only where its agent's network: allows them too."
   },
   "settings-page": {
     "aWorkspaceSNotifyReplacesThe": "A {@workspace.one}'s notify: replaces the account's — a URL is a destination, and merging two sends half your alerts to a channel you stopped reading.",

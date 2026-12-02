@@ -1,6 +1,9 @@
 import { contextIdProblem, runContext } from "@/lib/conversation";
 import { inputsFromBody, missingText } from "@/server/run-inputs";
 import { customerProblem } from "@/lib/customer";
+import { normalRunHosts, runHostsProblem } from "@/lib/network";
+import { readRun } from "@/lib/store";
+import { setting } from "@/platform/settings";
 import { assertCustomerNamed } from "@/server/customer-required";
 import { MissingInput } from "@/lib/storage";
 import { NextRequest, NextResponse } from "next/server";
@@ -43,13 +46,40 @@ async function postOnce(
     let rawInputs: unknown;
     // FOL-168: which of the partner's own users this run is for.
     let customer: string | undefined;
+    // FOL-695: the hosts every step of the run is held to. [] is a list.
+    let allowedHosts: string[] | undefined;
     // A caller's own key for this request. A retried start call — a dropped
     // response, a proxy timeout, a CI step that ran twice — otherwise starts
     // a second run and bills for it, and nobody notices until the invoice.
     // Header or body: a retrying HTTP client finds the header easier.
     let idempotencyKey = req.headers.get("idempotency-key")?.trim() || "";
+    // Read whole first: an empty body is a start with no task, as it always
+    // was; one that is not JSON starts nothing (FOL-695, Codex) — read as
+    // empty, a mistyped allowedHosts would have started a run held to nothing.
+    let raw = "";
     try {
-      const body = await req.json();
+      raw = await req.text();
+    } catch {
+      return refuse("the request body could not be read — nothing was started", 400);
+    }
+    if (raw.trim()) {
+      try {
+        JSON.parse(raw);
+      } catch {
+        return refuse("the body is not JSON — nothing was started", 400);
+      }
+    }
+    try {
+      const body = raw.trim() ? JSON.parse(raw) : {};
+      // null is not "no list" here: a caller that meant one gets a 400, never an open run.
+      if (body?.allowedHosts !== undefined) {
+        const problem = runHostsProblem(body.allowedHosts);
+        if (problem) return refuse(problem, 400);
+        allowedHosts = normalRunHosts(body.allowedHosts as string[]);
+        // The operator's switch (admin console): off, no held run is taken —
+        // a worker from before held runs would run it unheld (Codex r3).
+        if (setting("runs.held_hosts") !== true) return refuseWith("allowedHosts: this install has not turned on runs held to their own hosts (admin console → Runs held to their own hosts) — nothing was started", 409, { code: "held_runs_off" });
+      }
       if (typeof body?.task === "string") task = body.task.trim();
       if (Array.isArray(body?.tags)) tags = body.tags.map(String);
       // { from: N } starts at step N of the current flow; the steps before
@@ -102,12 +132,22 @@ async function postOnce(
       // not both find nothing and both start a run. The loser is answered
       // with the winner's id, which is what a retrying client wants.
       const already = await claimRequestKey(tenant, workspace, `run:${flow.name}`, idempotencyKey, "");
+      // FOL-695: a retry must not be answered with a run held to other hosts
+      // (or to none) — absent and [] differ. A start still in flight cannot
+      // be compared yet: the caller retries.
+      const earlier = already ? readRun(tenant, workspace, already) : null;
+      if (already !== null) {
+        const same = (a: string[] | undefined, b: string[] | undefined) => (a === undefined) === (b === undefined) && JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+        if (!already && allowedHosts !== undefined) return refuse(`this idempotency-key is starting a run of ${flow.name} already — retry in a moment`, 409);
+        if (earlier && !same(earlier.allowedHosts, allowedHosts)) return refuse(`this idempotency-key already started a run of ${flow.name} with other allowedHosts — use a new key for a different list`, 409);
+      }
       if (already !== null) {
         return NextResponse.json({
           ok: true,
           started: false,
           reason: "duplicate",
           runId: already || undefined,
+          ...(earlier?.allowedHosts ? { allowedHosts: earlier.allowedHosts } : {}),
           detail: `this idempotency-key already started a run of ${flow.name} — no second run`,
         });
       }
@@ -121,15 +161,15 @@ async function postOnce(
     if (from > 1) {
       let run;
       try {
-        run = await admitFlowRun({ tenant, workspace, flow, from, startedBy: actor.kind === "user" ? actor.name : null, test, ...(customer ? { customer } : {}), ...(payer ? { payer } : {}) });
+        run = await admitFlowRun({ tenant, workspace, flow, from, startedBy: actor.kind === "user" ? actor.name : null, test, ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(allowedHosts ? { allowedHosts } : {}) });
       } catch (err) {
         if (idempotencyKey) await releaseRequestKey(tenant, workspace, `run:${flow.name}`, idempotencyKey);
         if (err instanceof AdmissionRefused && err.code === "overlap") return overlapRefusal(err);
         throw err;
       }
       if (idempotencyKey) await noteRequestRun(tenant, workspace, `run:${flow.name}`, idempotencyKey, run.id);
-      if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor);
-      return NextResponse.json({ ok: true, runId: run.id, steps: run.steps.length, from, test: run.test === true });
+      if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor, run.allowedHosts ? { allowedHosts: run.allowedHosts } : {});
+      return NextResponse.json({ ok: true, runId: run.id, steps: run.steps.length, from, test: run.test === true, ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}) });
     }
     const steps = task
       ? flow.steps.map((s, i) =>
@@ -153,6 +193,7 @@ async function postOnce(
         ...(inputs ? { inputs } : {}),
         ...(customer ? { customer } : {}),
         ...(payer ? { payer } : {}),
+        ...(allowedHosts ? { allowedHosts } : {}),
       });
     } catch (err) {
       // The claim was taken before the run existed, so two retries could not
@@ -167,8 +208,8 @@ async function postOnce(
     }
     if (idempotencyKey) await noteRequestRun(tenant, workspace, `run:${flow.name}`, idempotencyKey, run.id);
     // ?wait=true turns this into a request/response call — see server/wait.ts.
-    if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor);
-    return NextResponse.json({ ok: true, runId: run.id, steps: run.steps.length, test: run.test === true, ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}) });
+    if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor, run.allowedHosts ? { allowedHosts: run.allowedHosts } : {});
+    return NextResponse.json({ ok: true, runId: run.id, steps: run.steps.length, test: run.test === true, ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}) });
   } catch (err) {
     return errorResponse(err);
   }

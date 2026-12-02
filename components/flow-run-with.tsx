@@ -24,7 +24,7 @@ import { Segmented } from "@foldrun/ui/react/segmented";
 import { IconButton, Tooltip } from "@foldrun/ui/react/tooltip";
 import { useCan, needs } from "@/components/role";
 import { inputSetsFor, inputsFile, upsertInputSet, type EvalLike, type InputSet } from "@/components/flow-inputs-model";
-import { RadioGroup, RadioGroupItem } from "@foldrun/ui/react/choice";
+import { Checkbox, RadioGroup, RadioGroupItem } from "@foldrun/ui/react/choice";
 import { Popover, PopoverAnchor, PopoverContent } from "@foldrun/ui/react/popover";
 import { RunInputsPicker } from "@/components/run-inputs-picker";
 
@@ -47,6 +47,9 @@ export function FlowRunWith({ workspace, tenant, flow }: { workspace: string; te
   const [saved, setSaved] = useState<string | null>(null);
   // FOL-163: storage files handed to the run's first step.
   const [files, setFiles] = useState<string[]>([]);
+  // FOL-695: hold every step to these hosts. On with an empty box: no host.
+  const [holdHosts, setHoldHosts] = useState(false);
+  const [hosts, setHosts] = useState("");
 
   // The sets, read fresh each time the menu or the panel opens and after a
   // save: someone may have edited evals/ since.
@@ -94,7 +97,7 @@ export function FlowRunWith({ workspace, tenant, flow }: { workspace: string; te
       const res = await fetch(`/v1/workspaces/${workspace}/flows/${encodeURIComponent(flow)}/run`, {
         method: "POST",
         headers: { ...headers, "content-type": "application/json" },
-        body: JSON.stringify({ ...(task.trim() ? { task: task.trim() } : {}), test: !live, ...(files.length ? { inputs: files } : {}) }),
+        body: JSON.stringify({ ...(task.trim() ? { task: task.trim() } : {}), test: !live, ...(files.length ? { inputs: files } : {}), ...(holdHosts ? { allowedHosts: hosts.split(/[\s,]+/).filter(Boolean) } : {}) }),
       });
       const body = (await res.json().catch(() => ({}))) as { runId?: string; test?: boolean; error?: string };
       if (!res.ok || !body.runId) {
@@ -256,6 +259,23 @@ export function FlowRunWith({ workspace, tenant, flow }: { workspace: string; te
           />
 
           <RunInputsPicker workspace={workspace} tenant={tenant} picked={files} onChange={(p) => { setFiles(p); setStarted(null); }} active={open} />
+
+          <label className="mt-3 flex items-center gap-1.5 text-xs font-medium text-fg-muted">
+            <Checkbox checked={holdHosts} onCheckedChange={(c: boolean) => { setHoldHosts(c === true); setStarted(null); }} />
+            {$t("components.flow-run-with.holdToHosts")}
+          </label>
+          {holdHosts && (
+            <>
+              <Input
+                value={hosts}
+                onChange={(e) => { setHosts(e.target.value); setStarted(null); }}
+                placeholder={$t("components.flow-run-with.hostsPlaceholder")}
+                aria-label={$t("components.flow-run-with.allowedHosts")}
+                className="mt-1 w-full font-mono text-xs"
+              />
+              <p className="mt-1 text-[11px] text-fg-subtle">{$t("components.flow-run-with.holdToHostsHelp")}</p>
+            </>
+          )}
 
           <div className="mt-2 flex items-center gap-3 text-xs text-fg-secondary">
             <RadioGroup aria-label={$t("components.flow-run-with.kindOfRun")} value={live ? "live" : "test"} onValueChange={(v) => setLive(v === "live")} className="flex items-center gap-3">

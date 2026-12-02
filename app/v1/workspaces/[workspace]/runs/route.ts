@@ -75,6 +75,8 @@ export async function GET(
         ...(r.context ? { context: r.context } : {}),
         // The end customer it is for (FOL-168), when one was named.
         ...(r.customer ? { customer: r.customer } : {}),
+        // The hosts it is held to (FOL-695), when a list was given.
+        ...(r.allowedHosts ? { allowedHosts: r.allowedHosts } : {}),
         // The request id it was started under (FOL-482), so a client looking a lost start up by
         // ?request= can check the row is its own and not trust a lone row from a platform that ignored it.
         ...(r.request ? { request: r.request } : {}),

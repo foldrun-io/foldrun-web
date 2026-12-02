@@ -54,6 +54,8 @@ async function postOnce(
       }
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
     }
+    // FOL-695: a run held to its hosts is started as a flow run for now.
+    if (body.allowedHosts !== undefined) throw new ApiError("allowedHosts is taken on flow runs (POST …/flows/<flow>/run) only, for now — nothing was started", 400);
     const task = typeof body.task === "string" ? body.task : "";
     const test = typeof body.test === "boolean" ? body.test : undefined;
     let snapshot: string | undefined;
