@@ -480,7 +480,7 @@ export function Connections({
         if (!name) throw new Error($t("settings.connections.nameItFirst"));
         const saved = await fetch("/v1/oauth/clients", {
           method: "POST", headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
-          body: JSON.stringify({ mcp: (f.mcp_url ?? "").trim(), name: clientNameFor(name), ...(f.client_id?.trim() ? { client_id: f.client_id.trim(), ...(f.client_secret ? { client_secret: f.client_secret } : {}) } : {}) }),
+          body: JSON.stringify({ mcp: (f.mcp_url ?? "").trim(), name: clientNameFor(name), ...(f.client_id?.trim() ? { client_id: f.client_id.trim() } : {}), ...(f.scope?.trim() ? { scopes: f.scope.trim() } : {}) }),
         });
         const answer = (await saved.json().catch(() => ({}))) as { error?: string; name?: string };
         if (!saved.ok || !answer.name) throw new Error(answer.error ?? $t("settings.connections.couldNotSaveTheClient"));
@@ -887,9 +887,6 @@ export function Connections({
                 <Field label={$t("settings.connections.mcpClientIdOptional")}>
                   <Input value={f.client_id ?? ""} onChange={set("client_id")} className={cred} autoComplete="off" />
                 </Field>
-                {f.client_id?.trim() && (
-                  <Field label={$t("settings.connections.clientSecretEmptyForAPublic")}><Input type="password" value={f.client_secret ?? ""} onChange={set("client_secret")} className={cred} autoComplete="new-password" /></Field>
-                )}
               </div>
               {f.client_id?.trim() && redirect && (
                 <p className="text-xs text-fg-muted">{$rich("settings.connections.mcpRedirectForApp", { code: (chunks) => <code className="font-mono">{chunks}</code>, url: redirect })}</p>

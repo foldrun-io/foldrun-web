@@ -41,7 +41,7 @@ const server = http.createServer((req, res) => {
       return;
     }
     if (url.pathname === "/.well-known/oauth-protected-resource/mcp") { res.end(JSON.stringify({ resource: `${base}/mcp`, authorization_servers: [base], scopes_supported: ["read"] })); return; }
-    if (url.pathname === "/.well-known/oauth-authorization-server") { res.end(JSON.stringify({ issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`, registration_endpoint: `${base}/register`, code_challenge_methods_supported: ["S256"] })); return; }
+    if (url.pathname === "/.well-known/oauth-authorization-server") { res.end(JSON.stringify({ issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`, registration_endpoint: `${base}/register`, code_challenge_methods_supported: ["S256"], authorization_response_iss_parameter_supported: true })); return; }
     if (req.method === "POST" && url.pathname === "/register") { registered = JSON.parse(body); res.statusCode = 201; res.end(JSON.stringify({ client_id: "dyn-7" })); return; }
     res.statusCode = 404; res.end("{}");
   });
@@ -71,6 +71,7 @@ test("POST { mcp }: bad input is a 400, what the server said a 422, a project-sc
   assert.equal((await clients.POST(post(key, { mcp: 42 }))).status, 400);
   assert.equal((await clients.POST(post(key, { mcp: `${base}/mcp`, config: {} }))).status, 400);
   assert.equal((await clients.POST(post(key, { mcp: `${base}/mcp`, client_id: 7 }))).status, 400);
+  assert.equal((await clients.POST(post(key, { mcp: `${base}/mcp`, client_id: "mine", client_secret: "typed" }))).status, 400, "a typed secret never goes with mcp");
   const gone = await clients.POST(post(key, { mcp: `${base}/nothing-here` }));
   assert.equal(gone.status, 422);
   assert.match(((await gone.json()) as { error: string }).error, /no OAuth sign-in found/);
