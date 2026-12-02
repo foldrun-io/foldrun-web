@@ -901,13 +901,18 @@ export function LiveRun({
                 {/* Why it failed, and why each failed try did, in the run's fixed kinds (FOL-657). */}
                 {(() => {
                   const f = stepFailure(step);
-                  const tries = (step.tries ?? []).flatMap((_, i) => {
+                  const failed = (step.tries ?? []).flatMap((_, i) => {
                     const t = attemptFailure(step, i);
-                    return t ? [$t("workspace.live-run.tryFailedBecause", { n: String(i + 1), kind: labelOf(FAILURE_KIND_LABEL, t.kind) })] : [];
+                    return t ? [{ kind: t.kind, line: $t("workspace.live-run.tryFailedBecause", { n: String(i + 1), kind: labelOf(FAILURE_KIND_LABEL, t.kind) }) }] : [];
                   });
-                  if (!f && !tries.length) return null;
+                  if (!f && !failed.length) return null;
+                  // A lone failed try is said only when it adds something: no
+                  // step failure, or a different kind (a model error, then a
+                  // retry refused for budget).
+                  const showTries = failed.length > 1 || (failed.length === 1 && (!f || failed[0].kind !== f.kind));
+                  const tries = failed.map((t) => t.line);
                   return (
-                    <Tag className="h-5 border-danger-line text-danger" hint={[f?.message, tries.length > 1 || (tries.length && !f) ? tries.join(" · ") : null].filter(Boolean).join(" — ")}>
+                    <Tag className="h-5 border-danger-line text-danger" hint={[f?.message, showTries ? tries.join(" · ") : null].filter(Boolean).join(" — ")}>
                       {f ? $t("workspace.live-run.failedBecause", { kind: labelOf(FAILURE_KIND_LABEL, f.kind) }) : tries.at(-1)}
                     </Tag>
                   );

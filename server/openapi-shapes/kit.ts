@@ -77,7 +77,7 @@ export const Failure = obj({
 
 /** Why one step, or one attempt of it, failed (core store.ts stepFailure,
  *  FOL-657): the run's Failure without the agent. */
-const StepFailure = (() => {
+export const StepFailure = (() => {
   const { agent: _agent, ...props } = (Failure as { properties: Record<string, Schema> }).properties;
   return obj(props);
 })();
@@ -101,8 +101,8 @@ export const Run = obj({
     items: {
       ...obj({
         tokens: Tokens,
-        failure: { ...StepFailure, type: "object", description: "on one run (GET …/runs/{runId}), a failed step only: why it failed, in the run's fixed kinds (FOL-657); absent otherwise" },
-        tries: { type: "array", description: "one row per attempt", items: { ...obj({ failure: { ...StepFailure, type: "object", description: "a failed attempt only: why that attempt failed, in the same kinds (FOL-657)" } }), additionalProperties: true } },
+        failure: { ...StepFailure, type: ["object", "null"], description: "a failed step only: why it failed, in the run's fixed kinds (FOL-657). Absent on any other step of the full run; null on one in a ?wait=true answer" },
+        tries: { type: "array", description: "one row per attempt", items: { ...obj({ failure: { ...StepFailure, type: ["object", "null"], description: "a failed attempt only: why that attempt failed, in the same kinds (FOL-657); null on another attempt in a ?wait=true answer" } }), additionalProperties: true } },
       }),
       additionalProperties: true,
     },
@@ -177,3 +177,13 @@ export const Notice: Schema = obj(
   },
   ["id", "message"],
 );
+
+/** One step in a ?wait=true answer (server/wait.ts): its status, why it
+ *  failed (null otherwise), and each try with the same (FOL-657). */
+export const WaitedStep = obj({
+  agent: str(),
+  status: str(),
+  skipReason: nullable(str()),
+  failure: nullable(StepFailure),
+  tries: arr(obj({ n: { type: "integer" }, status: str(), failure: nullable(StepFailure) }), "one row per attempt, when the step ran"),
+});

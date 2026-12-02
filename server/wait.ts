@@ -8,7 +8,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { errorBody } from "./error-shape.ts";
 import { waitForRun, runResult } from "@/lib/runner";
-import { runCost, runFailure, stepFailure, type RunRecord } from "@/lib/store";
+import { attemptFailure, runCost, runFailure, stepFailure, type RunRecord } from "@/lib/store";
 
 /** Long enough for a real multi-step flow, short enough to not hold forever. */
 const DEFAULT_TIMEOUT_S = 300;
@@ -67,6 +67,9 @@ export async function waitAndRespond(
       skipReason: s.skipReason ?? null,
       // Why this step failed, in the run's fixed kinds (FOL-657); null otherwise.
       failure: stepFailure(s),
+      // And each try: one that failed before a later one succeeded says why
+      // here too, without a second read of the run.
+      ...(s.tries?.length ? { tries: s.tries.map((t, i) => ({ n: i + 1, status: t.status, failure: attemptFailure(s, i) })) } : {}),
     })),
   };
 
