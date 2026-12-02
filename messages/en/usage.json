@@ -105,6 +105,8 @@
     "meter": "Meter",
     "model": "Model",
     "modelCalls": "Model calls",
+    "gbUnsplit": " · {gb} GB from before in and out were kept apart",
+    "perGb": "per GB",
     "trafficIn": "Traffic received (a GB is 10^9 bytes)",
     "trafficOut": "Traffic sent (a GB is 10^9 bytes)",
     "noComputeInThisPeriod": "No compute in this period",

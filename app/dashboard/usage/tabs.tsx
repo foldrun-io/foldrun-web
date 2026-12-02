@@ -122,7 +122,8 @@ export function ComputeTab({ u }: { u: UsageBreakdowns }) {
         title={$t("usage.tabs.byMeter")}
         minWidth="min-w-[640px]"
         columns={[{ label: $t("usage.tabs.meter") }, { label: $t("usage.tabs.quantity"), align: "end" }, { label: $t("usage.tabs.rate"), align: "end" }, { label: $t("usage.tabs.credits2"), align: "end" }]}
-        rows={c.meters.map((m) => ({
+        // The deprecated both-ways row stays in the API for older pins; the page shows each way.
+        rows={c.meters.filter((m) => m.meter !== "network").map((m) => ({
           key: m.meter,
           cells: [
             <span key="n">
@@ -137,7 +138,10 @@ export function ComputeTab({ u }: { u: UsageBreakdowns }) {
                 )}
                 {m.meter === "storage" && <span className="block text-xs text-fg-muted">{$t("usage.tabs.yourFilesAndRunHistoryAs")}</span>}
                 {m.sessions !== undefined && (
-                  <span className="block text-xs text-fg-muted">{$t("usage.tabs.gbInOut", { sessions: m.sessions, inGb: fmtQuantity(m.networkInGb ?? 0), outGb: fmtQuantity(m.networkOutGb ?? 0) })}</span>
+                  <span className="block text-xs text-fg-muted">
+                    {$t("usage.tabs.gbInOut", { sessions: m.sessions, inGb: fmtQuantity(m.networkInGb ?? 0), outGb: fmtQuantity(m.networkOutGb ?? 0) })}
+                    {m.networkUnsplitGb ? $t("usage.tabs.gbUnsplit", { gb: fmtQuantity(m.networkUnsplitGb) }) : null}
+                  </span>
                 )}
               </span>
             ),
@@ -198,8 +202,8 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
             ["RAM", rates.ramUsdPerGibHour, "per GiB-hour"],
             ["Step disk", rates.diskUsdPerGibMonth, "per GiB-month"],
             [$t("usage.tabs.storageOverYourPlanSAllowance"), rates.storageUsdPerGbMonth, "per GB-month"],
-            [$t("usage.tabs.trafficIn"), rates.networkInUsdPerGb, "per GB"],
-            [$t("usage.tabs.trafficOut"), rates.networkOutUsdPerGb, "per GB"],
+            [$t("usage.tabs.trafficIn"), rates.networkInUsdPerGb, $t("usage.tabs.perGb")],
+            [$t("usage.tabs.trafficOut"), rates.networkOutUsdPerGb, $t("usage.tabs.perGb")],
           ].map(([name, rate, per]) => ({
             key: String(name),
             cells: [name, <span key="r">{usdExact(rate as number)} <span className="text-fg-subtle">{per}</span></span>, fmtCredits((rate as number) / rates.creditUsd)],

@@ -170,7 +170,7 @@ test("GET /v1/account/usage: ?from&to bound the period; default the month so far
   const def = (await (await call(usage, "/v1/account/usage", k)).json()) as Usage;
   assert.match(def.period.from, /^\d{4}-\d{2}-01$/);
   assert.equal(def.period.basis, "consumption");
-  assert.deepEqual(def.compute.meters.map((m) => m.meter), ["vcpu", "ram", "disk", "storage", "network_in", "network_out", "search", "browser", "warm"]);
+  assert.deepEqual(def.compute.meters.map((m) => m.meter), ["vcpu", "ram", "disk", "storage", "network", "network_in", "network_out", "search", "browser", "warm"]);
   assert.equal(def.tokens.totals.calls, 0);
   assert.deepEqual(def.tokens.byModel, []);
   const chosen = (await (await call(usage, "/v1/account/usage?from=2026-10-01&to=2026-10-31", k)).json()) as Usage;
