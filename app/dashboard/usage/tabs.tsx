@@ -128,7 +128,8 @@ export function ComputeTab({ u }: { u: UsageBreakdowns }) {
         title={$t("usage.tabs.byMeter")}
         minWidth="min-w-[640px]"
         columns={[{ label: $t("usage.tabs.meter") }, { label: $t("usage.tabs.quantity"), align: "end" }, { label: $t("usage.tabs.rate"), align: "end" }, { label: $t("usage.tabs.credits2"), align: "end" }]}
-        rows={c.meters.map((m) => ({
+        // The deprecated both-ways row stays in the API for older pins; the page shows each way.
+        rows={c.meters.filter((m) => m.meter !== "network").map((m) => ({
           key: m.meter,
           cells: [
             <span key="n">
@@ -143,7 +144,15 @@ export function ComputeTab({ u }: { u: UsageBreakdowns }) {
                 )}
                 {m.meter === "storage" && <span className="block text-xs text-fg-muted">{$t("usage.tabs.yourFilesAndRunHistoryAs")}</span>}
                 {m.sessions !== undefined && (
-                  <span className="block text-xs text-fg-muted">{$t("usage.tabs.gbMoved", { sessions: m.sessions, fmtQuantity: fmtQuantity(m.networkGb ?? 0) })}</span>
+                  <span className="block text-xs text-fg-muted">
+                    {/* No direction measured in the period (only older sessions): the total, never 0 and 0 (Codex). */}
+                    {m.networkInGb !== undefined
+                      ? $t("usage.tabs.gbInOut", { sessions: m.sessions, inGb: fmtQuantity(m.networkInGb), outGb: fmtQuantity(m.networkOutGb ?? 0) })
+                      : m.networkUnsplitGb !== undefined
+                        ? $t("usage.tabs.gbUnsplitOnly", { sessions: m.sessions, gb: fmtQuantity(m.networkUnsplitGb) })
+                        : /* networkGb is GiB (older readers): shown in GB like the rest. */ $t("usage.tabs.gbMoved", { sessions: m.sessions, gb: fmtQuantity(((m.networkGb ?? 0) * 2 ** 30) / 1e9) })}
+                    {m.networkInGb !== undefined && m.networkUnsplitGb !== undefined ? $t("usage.tabs.gbUnsplit", { gb: fmtQuantity(m.networkUnsplitGb) }) : null}
+                  </span>
                 )}
               </span>
             ),
@@ -204,7 +213,8 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
             ["RAM", rates.ramUsdPerGibHour, "per GiB-hour"],
             ["Step disk", rates.diskUsdPerGibMonth, "per GiB-month"],
             [$t("usage.tabs.storageOverYourPlanSAllowance"), rates.storageUsdPerGbMonth, "per GB-month"],
-            [$t("usage.tabs.networkInAndOut"), rates.networkUsdPerGb, "per GB"],
+            [$t("usage.tabs.trafficIn"), rates.networkInUsdPerGb, $t("usage.tabs.perGb")],
+            [$t("usage.tabs.trafficOut"), rates.networkOutUsdPerGb, $t("usage.tabs.perGb")],
           ].map(([name, rate, per]) => ({
             key: String(name),
             cells: [name, <span key="r">{usdExact(rate as number)} <span className="text-fg-subtle">{per}</span></span>, fmtCredits((rate as number) / rates.creditUsd)],

@@ -154,7 +154,10 @@ const PlanTermsProps: Record<string, Schema> = {
 
 const MeterRatesSchema: Schema = obj({
   creditUsd: { type: "number" }, vcpuUsdPerHour: { type: "number" }, ramUsdPerGibHour: { type: "number" },
-  diskUsdPerGibMonth: { type: "number" }, storageUsdPerGbMonth: { type: "number" }, networkUsdPerGb: { type: "number" },
+  diskUsdPerGibMonth: { type: "number" }, storageUsdPerGbMonth: { type: "number" },
+  networkUsdPerGb: { type: "number", description: "deprecated (3 Dec 2026): the dearer of networkInUsdPerGb and networkOutUsdPerGb" },
+  networkInUsdPerGb: { type: "number", description: "per GB (10^9 bytes) a sandbox received from the internet; 0: not charged" },
+  networkOutUsdPerGb: { type: "number", description: "per GB (10^9 bytes) a sandbox sent to the internet; 0: not charged" },
   margin: { type: "number", description: "the multiple on provider token prices on foldrun's models" },
 });
 
@@ -170,7 +173,7 @@ const PricingCatalogueSchema: Schema = obj({
     upgradeTo: { type: ["string", "null"], description: "the size one up; null at the top" },
   }), "the one subscription's sizes on sale, smallest first; a size the console has no price for is not listed"),
   contact: obj({ label: str() }),
-  meters: arr(obj({ meter: str("vcpu | ram | disk | storage | network"), unit: str(), usd: { type: "number" }, over: str("what the rate applies over, when it is not every unit") })),
+  meters: arr(obj({ meter: str("vcpu | ram | disk | storage | network | network_in | network_out (network is deprecated: the dearer way; network_in and network_out are per GB of 10^9 bytes received and sent)"), unit: str(), usd: { type: "number" }, over: str("what the rate applies over, when it is not every unit") })),
   tools: arr(obj({
     tool: str("web_search | web_fetch | web_browse | extract | docs"), unit: str("call, browser-minute, page, …"), usd: { type: "number", description: "USD per unit, the console's pricing.tool_*" },
     minimum: str("the least charged, e.g. 1 minute"), charged: { type: "boolean", description: "false: listed, not charged yet" },
@@ -694,7 +697,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       }),
       compute: obj({
         meters: arr(obj({
-          meter: str("vcpu | ram | disk | storage | network | search | browser | warm | code (search, browser and warm are the account's pods, charged for the vCPU and GiB they hold while they live and the bytes they move; warm is the runtime build when a workspace is deployed; code is code_run's sandboxes, its quantity the seconds charged)"),
+          meter: str("vcpu | ram | disk | storage | network | network_in | network_out | search | browser | warm | code (network is deprecated: both ways in GB of 2^30 bytes at networkUsdPerGb; network_in and network_out are GB of 10^9 bytes received and sent, each at its own price; search, browser and warm are the account's pods, charged for the vCPU and GiB they hold while they live; the bytes they move are measured, not charged; warm is the runtime build when a workspace is deployed; code is code_run's sandboxes, its quantity the seconds charged)"),
           quantity: { type: ["number", "null"] }, unit: str(),
           rateCreditsPerUnit: { type: ["number", "null"], description: "credits per unit; null where nothing is priced" },
           credits: { type: "number" },
@@ -702,7 +705,10 @@ const LEGACY_SHAPES: Record<string, Shape> = {
           overGb: { type: "number", description: "storage: GB over it, which is what is charged" },
           basis: str("storage: where the figure was measured (filesystem | revisions)"),
           sessions: { ...int, description: "pods: sessions in the period" },
-          networkGb: { type: "number", description: "pods: GB the pods moved, charged inside the pod line" },
+          networkGb: { type: "number", description: "pods: GB (2^30 bytes) the pods moved both ways, charged inside the pod line" },
+          networkInGb: { type: "number", description: "pods: GB (10^9 bytes) the pods received; absent when no session in the period measured a direction" },
+          networkOutGb: { type: "number", description: "pods: GB (10^9 bytes) the pods sent; absent likewise" },
+          networkUnsplitGb: { type: "number", description: "pods: GB (10^9 bytes) of sessions recorded before received and sent were kept apart (3 Dec 2026); absent when none" },
           note: str("pods: who pays and why"),
         })),
         planFee: { ...nullable(obj({ usd: { type: "number" }, credits: { type: "number" }, label: str(), includedCredits: { type: "number" } })), description: "the monthly plan fee as its own line; null for a caller limited to some workspaces and on Free" },

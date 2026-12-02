@@ -31,7 +31,7 @@ test("credits are whole at a glance, exact when small, grouped", () => {
 test("storage is priced per GB-month; every other meter per its own unit", () => {
   assert.equal(rateUnit("storage", "GB"), "GB-month");
   assert.equal(rateUnit("vcpu", "vCPU-hour"), "vCPU-hour");
-  for (const m of ["vcpu", "ram", "disk", "storage", "network", "search", "browser", "warm"]) assert.ok(METER_NAMES[m], `${m} has a name`);
+  for (const m of ["vcpu", "ram", "disk", "storage", "network_in", "network_out", "search", "browser", "warm"]) assert.ok(METER_NAMES[m], `${m} has a name`);
 });
 
 test("the tab links keep the tenant and the period, and the overview is the bare page", () => {
