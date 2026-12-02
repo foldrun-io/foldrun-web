@@ -17,9 +17,9 @@ const WRITES = new Set(["POST", "PUT", "PATCH"]);
 test("every operation has a response schema, or a reason it has none", () => {
   const missing = documentedOperations().filter((op) => {
     const s = SHAPES[op];
-    return !s || !(s.response || s.media || s.status === "204" || s.status?.startsWith("3") || (s.noResponse && s.noResponse.length > 15));
+    return !s || !(s.response || s.media || s.status === "204" || s.status?.startsWith("3") || (s.emptyOk && s.emptyOk.length > 15) || (s.noResponse && s.noResponse.length > 15));
   });
-  assert.deepEqual(missing, [], "describe the answer in server/openapi-shapes/<group>.ts (response, media or status), or give noResponse a reason");
+  assert.deepEqual(missing, [], "describe the answer in server/openapi-shapes/<group>.ts (response, media, status or emptyOk), or give noResponse a reason");
 });
 
 test("every write has a request schema, or a reason it takes no body", () => {
@@ -51,4 +51,14 @@ test("the webhooks foldrun sends are in the document, with the Standard Webhooks
   const doc = openapiDocument() as unknown as { webhooks: Record<string, { post: { parameters: { name: string }[] } }> };
   const names = doc.webhooks.runNotification.post.parameters.map((p) => p.name);
   for (const h of ["webhook-id", "webhook-timestamp", "webhook-signature", "X-Foldrun-Delivery"]) assert.ok(names.includes(h), h);
+});
+
+test("what the nightly fuzz checks: an SSE stream is described event by event, an empty success has no body, and promote's 409 is listed", () => {
+  type Op = { responses: Record<string, { content?: Record<string, { schema?: { type?: string; properties?: Record<string, unknown> } }> }> };
+  const doc = openapiDocument() as unknown as { paths: Record<string, Record<string, Op>> };
+  const stream = doc.paths["/v1/workspaces/{workspace}/runs/{runId}/stream"].get.responses["200"].content!["text/event-stream"].schema!;
+  assert.equal(stream.type, "object", "Schemathesis checks each event ({ event, data, id }), not one binary body (ST108)");
+  assert.ok(stream.properties?.data && stream.properties?.event && stream.properties?.id);
+  assert.equal(doc.paths["/v1/mcp/oauth/revoke"].post.responses["200"].content, undefined, "RFC 7009: 200 with an empty body, no Content-Type (ST104, ST109)");
+  assert.ok(doc.paths["/v1/workspaces/{workspace}/runs/{runId}/promote"].post.responses["409"], "a run with no task on record (ST103)");
 });

@@ -393,7 +393,7 @@ export const SHAPES: Record<string, Shape> = {
       },
       ["token"],
     ),
-    response: { type: "object", description: "200 with an empty body: the connection the token speaks for has ended (also for a token already unknown, RFC 7009 §2.2)" },
+    emptyOk: "An empty body, no Content-Type: the connection the token speaks for has ended (also for a token already unknown, RFC 7009 §2.2)",
   },
   "POST /v1/mcp/clients": {
     body: obj({
