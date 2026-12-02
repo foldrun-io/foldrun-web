@@ -812,9 +812,11 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // waiting_cap, FOL-100); a flow start also for overlap: skip. 402: every
   // new run is admitted against the balance and the `budget:` files
   // (platform queue.ts admitNow → reservations.ts), and refused past them.
-  "POST /v1/workspaces/{workspace}/flows/{flow}/run": ["402", "409"],
-  "POST /v1/workspaces/{workspace}/agents/{agent}/run": ["402", "409", "413", "503"],
-  "POST /v1/workspaces/{workspace}/runs/{runId}/rerun": ["402", "409"],
+  "POST /v1/workspaces/{workspace}/flows/{flow}/run": ["202", "402", "409"],
+  "POST /v1/workspaces/{workspace}/agents/{agent}/run": ["202", "402", "409", "413", "503"],
+  "POST /v1/workspaces/{workspace}/runs/{runId}/rerun": ["202", "402", "409"],
+  // ?wait=true on one run: 202 while it is still going or parked (FOL-657).
+  "GET /v1/workspaces/{workspace}/runs/{runId}": ["202"],
   // The same waiting-cap refusal to a delivery is a 503 with Retry-After,
   // which a sender retries; out of funds or budget stays a 402.
   "POST /v1/hooks/{tenant}/{workspace}/{flow}": ["402", "413", "503"],
@@ -901,7 +903,19 @@ const EXTRA_STATUSES: Record<string, string[]> = {
 };
 
 /** A success status whose body is not the default one for that code. */
+/** A 202 from ?wait=true (server/wait.ts): the run is still going at the
+ *  timeout (timedOut) or waits on a person (awaitingApproval), with the
+ *  verdict so far (FOL-657). */
+const WAITED_202: Schema = {
+  description: "With wait: not finished yet — still going at the timeout (timedOut) or waiting on a person (awaitingApproval); ask again",
+  content: { "application/json": { schema: obj({ ok: bool, runId: str(), ...waitVerdict, steps: arr(WaitedStep) }) } },
+};
+
 const EXTRA_SUCCESS_FOR: Record<string, Record<string, Schema>> = {
+  "POST /v1/workspaces/{workspace}/flows/{flow}/run": { "202": WAITED_202 },
+  "POST /v1/workspaces/{workspace}/agents/{agent}/run": { "202": WAITED_202 },
+  "POST /v1/workspaces/{workspace}/runs/{runId}/rerun": { "202": WAITED_202 },
+  "GET /v1/workspaces/{workspace}/runs/{runId}": { "202": WAITED_202 },
   "POST /v1/mcp": { "202": { description: "Accepted — a notification, nothing to send" } },
 };
 

@@ -109,3 +109,20 @@ test("a ?wait=true answer redacts a release link a step's or a try's failure quo
     assert.ok(editor.includes(token), `an editor still is (${q || "full GET"})`);
   }
 });
+
+test("the runs list redacts a release link its failure explanation quotes past the index's 500-character cut (FOL-657, Codex)", async () => {
+  const LONG = "run-failed-long-link";
+  const line = `${" ".repeat(520)}release it with POST ${url}`;
+  writeRun(TENANT, WS, {
+    id: LONG, flow: "f", status: "failed", startedAt: AT, finishedAt: "2026-11-14T01:05:00.000Z",
+    steps: [{ agent: "a", instruction: "x", group: 1, optional: false, status: "failed", result: null, costUsd: null,
+      events: [{ t: "2026-11-14T01:01:00.000Z", type: "error", text: line }] }],
+  } as never);
+  const list = (await import("../app/v1/workspaces/[workspace]/runs/route.ts")) as { GET: (r: InstanceType<typeof NextRequest>, c: { params: Promise<{ workspace: string }> }) => Promise<Response> };
+  const c = { params: Promise.resolve({ workspace: WS }) };
+  const ask = (k: string) => new NextRequest(`http://localhost/v1/workspaces/${WS}/runs`, { headers: { authorization: `Bearer ${k}` } });
+  const viewer = await (await list.GET(ask(keys.viewer), c)).text();
+  assert.ok(!viewer.includes(token), "a viewer is not handed the link from the list");
+  const editor = await (await list.GET(ask(keys.editor), c)).text();
+  assert.ok(editor.includes(token), "an editor still is");
+});
