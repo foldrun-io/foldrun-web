@@ -126,3 +126,18 @@ test("the runs list redacts a release link its failure explanation quotes past t
   const editor = await (await list.GET(ask(keys.editor), c)).text();
   assert.ok(editor.includes(token), "an editor still is");
 });
+
+test("both dashboard runs pages hand the table rows redacted for the viewer's role (FOL-657, Codex)", async () => {
+  const fs = await import("node:fs");
+  for (const page of ["../app/dashboard/runs/page.tsx", "../app/dashboard/[workspace]/runs/page.tsx"]) {
+    const src = fs.readFileSync(new URL(page, import.meta.url), "utf8");
+    assert.match(src, /const role = await viewerRole\(\);/, page);
+    assert.match(src, /runFor\(r, \{ role \}\)/, `${page} redacts each row`);
+  }
+  const { runFor: shown } = await import("../server/run-links.ts");
+  const { listAllRuns, runFailure } = await import("../../foldrun-core/src/store.ts");
+  const row = listAllRuns(TENANT).find((r) => r.id === "run-failed-long-link")!;
+  assert.ok(JSON.stringify(runFailure(row as never)).includes(token), "the index row itself carries the link");
+  assert.ok(!JSON.stringify(runFailure(shown(row, { role: "viewer" }) as never)).includes(token), "a viewer's row does not");
+  assert.ok(JSON.stringify(runFailure(shown(row, { role: "editor" }) as never)).includes(token), "an editor's still does");
+});

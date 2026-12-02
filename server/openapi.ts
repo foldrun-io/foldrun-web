@@ -213,7 +213,16 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         estimatedUsd: { type: "number", description: "what it costs at foldrun's list price — the figure until it settles" },
         coveredUsd: { type: ["number", "null"], description: "the part of chargedUsd a plan's credit paid (the rest came from the wallet); null until the run settles" },
         settled: { type: "boolean", description: "chargedUsd is final: the run's own line and its model calls' lines are written" },
+        // With wait=true the body is the waited verdict instead (server/wait.ts),
+        // the same as the 202's: on a 200 when the run ended (FOL-657).
+        ok: { type: "boolean", description: "with wait: the run succeeded" },
+        runId: str("with wait: the run's id (the run itself carries it as id)"),
+        result: waitVerdict.result,
+        costUsd: waitVerdict.costUsd,
+        timedOut: { type: "boolean", description: "with wait: still going at the timeout" },
+        awaitingApproval: { type: "boolean", description: "with wait: waiting on a person" },
       },
+      description: "The run; with wait=true, the waited verdict — ok, runId, status, result, failure, costUsd, timedOut, awaitingApproval and steps, each with its failure and tries (see the 202)",
     },
   },
   "POST /v1/workspaces/{workspace}/flows/{flow}/run": {
