@@ -807,6 +807,11 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     // the one whose change turned it from `code` into `code_used` goes on.
     // The used mark keeps the grant it became, until the code would have
     // expired, so a later exchange revokes it.
+    // The project counts this code is held to, read BEFORE the code is spent:
+    // its own stamps, or for a code from before stamps existed the counts
+    // now — while a project's removal can still drop the unspent code (Codex).
+    const chosen = taken.pending.workspaces;
+    const want: Record<string, number> = chosen ? (taken.stamps ?? (await projectStamps(taken.tenant, chosen))) : {};
     const grantId = crypto.randomBytes(9).toString("base64url");
     let spent = false;
     await tokens.update(INSTALL, key, (cur) => {
@@ -832,9 +837,6 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     // A project the person chose that was renamed or deleted since they chose
     // it (its count moved): the name may be another project's by now. Checked
     // here and again after the grant is written (FOL-682, Codex).
-    const chosen = taken.pending.workspaces;
-    // A code from before stamps existed is held to the counts as they are now.
-    const want: Record<string, number> = chosen ? (taken.stamps ?? (await projectStamps(taken.tenant, chosen))) : {};
     const movedSince = async () => {
       if (!chosen) return false;
       const now = await projectStamps(taken.tenant, chosen);
