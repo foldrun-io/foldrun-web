@@ -139,11 +139,11 @@ export function ComputeTab({ u }: { u: UsageBreakdowns }) {
                 {m.meter === "storage" && <span className="block text-xs text-fg-muted">{$t("usage.tabs.yourFilesAndRunHistoryAs")}</span>}
                 {m.sessions !== undefined && (
                   <span className="block text-xs text-fg-muted">
-                    {/* Only sessions from before the split: no direction was measured, so none is shown as 0 (Codex). */}
-                    {m.networkUnsplitGb && !m.networkInGb && !m.networkOutGb
-                      ? $t("usage.tabs.gbUnsplitOnly", { sessions: m.sessions, gb: fmtQuantity(m.networkUnsplitGb) })
-                      : $t("usage.tabs.gbInOut", { sessions: m.sessions, inGb: fmtQuantity(m.networkInGb ?? 0), outGb: fmtQuantity(m.networkOutGb ?? 0) })}
-                    {m.networkUnsplitGb && (m.networkInGb || m.networkOutGb) ? $t("usage.tabs.gbUnsplit", { gb: fmtQuantity(m.networkUnsplitGb) }) : null}
+                    {/* No direction measured in the period (only older sessions): the total, never 0 and 0 (Codex). */}
+                    {m.networkInGb === undefined
+                      ? $t("usage.tabs.gbUnsplitOnly", { sessions: m.sessions, gb: fmtQuantity(m.networkUnsplitGb ?? 0) })
+                      : $t("usage.tabs.gbInOut", { sessions: m.sessions, inGb: fmtQuantity(m.networkInGb), outGb: fmtQuantity(m.networkOutGb ?? 0) })}
+                    {m.networkInGb !== undefined && m.networkUnsplitGb !== undefined ? $t("usage.tabs.gbUnsplit", { gb: fmtQuantity(m.networkUnsplitGb) }) : null}
                   </span>
                 )}
               </span>
