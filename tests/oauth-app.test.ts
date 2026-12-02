@@ -431,3 +431,15 @@ test("project stamps: own names only (constructor is a project name), and a page
   const old = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", workspaces: ["desk"], shown: { role: page.person.role, workspaces: page.workspaces, allWorkspaces: page.allWorkspaces } }, { cookie: ownerCookie });
   assert.equal(old.status, 412);
 });
+
+test("a code issued before stamps existed, for a project named constructor, still exchanges", async () => {
+  workspace("acme", "constructor");
+  const client = await newClient();
+  const { verifier, challenge } = pkce();
+  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery(client.client_id, challenge), decision: "approve", workspaces: ["constructor"] }, { cookie: ownerCookie });
+  const code = new URL(((await ok.json()) as { redirect: string }).redirect).searchParams.get("code")!;
+  // Take the stamps off, as a code written before this change has none.
+  await oauth._dropCodeStampsForTests(code);
+  const res = await tokenForm({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, client_id: client.client_id, code_verifier: verifier });
+  assert.equal(res.status, 200, await res.clone().text());
+});

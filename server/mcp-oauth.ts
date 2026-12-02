@@ -833,11 +833,12 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     // it (its count moved): the name may be another project's by now. Checked
     // here and again after the grant is written (FOL-682, Codex).
     const chosen = taken.pending.workspaces;
+    // A code from before stamps existed is held to the counts as they are now.
+    const want: Record<string, number> = chosen ? (taken.stamps ?? (await projectStamps(taken.tenant, chosen))) : {};
     const movedSince = async () => {
       if (!chosen) return false;
-      const want = taken.stamps ?? {};
       const now = await projectStamps(taken.tenant, chosen);
-      return chosen.some((w) => (want[w] ?? 0) !== now[w]);
+      return chosen.some((w) => (Object.hasOwn(want, w) && typeof want[w] === "number" ? want[w] : 0) !== now[w]);
     };
     if (await movedSince()) throw new OAuthError("invalid_grant", "a project this approval names was renamed or deleted — connect the app again");
     const existing = taken.pending.workspaces ? new Set(listWorkspaces(taken.tenant).map((w) => w.name)) : null;
@@ -1195,6 +1196,16 @@ export async function sweepTokens(): Promise<number> {
     }
   }
   return n;
+}
+
+/** For tests: a code as one written before project stamps existed (FOL-682). */
+export async function _dropCodeStampsForTests(code: string): Promise<void> {
+  await tokens.update(INSTALL, sha(code), (cur) => {
+    if (!cur) return null;
+    const { stamps: _gone, ...rest } = cur;
+    void _gone;
+    return rest;
+  });
 }
 
 /** For tests: forget the cached metadata documents. */
