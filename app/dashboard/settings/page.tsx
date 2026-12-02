@@ -1,4 +1,4 @@
-import { WEBHOOK_OUTCOME_LABEL, labelOf } from "@/components/value-labels";
+import { WEBHOOK_EVENT_LABEL, WEBHOOK_OUTCOME_LABEL, labelOf } from "@/components/value-labels";
 import { $rich, $t, localized } from "@/i18n";
 import { scopeAllows } from "@/platform/scope";
 import { platform } from "@/lib/platform";
@@ -31,6 +31,10 @@ import { buttonVariants } from "@foldrun/ui/react/button";
 import { CalendarClock, ScrollText, Webhook } from "lucide-react";
 import { settingsTabs, SETTINGS_TABS, type SettingsTab } from "./tabs";
 import { CustomersCard } from "./customers";
+import { WebhookSubscriptionsCard } from "./webhook-subscriptions";
+import { listSubscriptions, MAX_SUBSCRIPTIONS } from "@/platform/webhook-subscriptions";
+import { withEndpoint } from "@/server/webhook-subscriptions";
+import { WEBHOOK_EVENTS } from "@/lib/webhook-events";
 import { customerLimits, listBlocked, CUSTOMER_DEFAULTS } from "@/platform/customers";
 import { spendByCustomer } from "@/platform/model-usage";
 import { chargeMargin } from "@/platform/model-gateway";
@@ -568,6 +572,23 @@ claude mcp add --transport http foldrun ${origin}/v1/mcp \\
           />
         ) : (
           <SettingsCard title={$t("settings.customers.customers")} description={$t("settings.customers.customersNeedEveryWorkspace")} />
+        )}
+      </SettingsSection>
+
+      <SettingsSection id="webhook-subscriptions">
+        {/* The account's webhook subscriptions (FOL-683): an admin over every
+            project only, as /v1/webhooks refuses anyone else — every read is
+            inside this branch. */}
+        {/* A support view does not see them: a receiver URL may carry its own token. */}
+        {scope === null && (role === null || can(role, "workspace:manage")) && (await viewerSeesTokens()) ? (
+          <WebhookSubscriptionsCard
+            tenant={tenant}
+            subscriptions={await Promise.all((await listSubscriptions(tenant)).map((s) => withEndpoint(tenant, s)))}
+            events={WEBHOOK_EVENTS.filter((e) => e.name !== "test").map(({ name, about }) => ({ name, about: WEBHOOK_EVENT_LABEL[name] ?? about }))}
+            max={MAX_SUBSCRIPTIONS}
+          />
+        ) : (
+          <SettingsCard title={$t("settings.webhook-subscriptions.title")} description={$t("settings.webhook-subscriptions.needsAdmin")} />
         )}
       </SettingsSection>
     </>

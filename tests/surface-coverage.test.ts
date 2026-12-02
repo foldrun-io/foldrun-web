@@ -198,6 +198,10 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "DELETE /v1/workspaces/[workspace]": SEEN("[workspace]/settings/page.tsx (Delete workspace)"),
   "GET /v1/customers": SERVER("settings/page.tsx (API keys → Customers) → customerLimits, listBlocked"),
   "GET /v1/customers/usage": SERVER("settings/page.tsx (API keys → Customers) → spendByCustomer"),
+  // FOL-683: account webhook subscriptions.
+  "GET /v1/webhooks": SERVER("settings/page.tsx (API → Webhook subscriptions) → listSubscriptions, withEndpoint"),
+  "GET /v1/webhooks/[id]": SERVER("settings/page.tsx (API → Webhook subscriptions) lists each in full; one by id is the CLI's (`foldrun webhooks subscriptions show`)"),
+  "GET /v1/asyncapi.json": "a machine-readable document for code generators and `foldrun api spec --asyncapi`; the docs link it",
   "GET /v1/workspaces/[workspace]/agents": SERVER("[workspace] pages → listAgents"),
   "POST /v1/workspaces/[workspace]/assets": SEEN("components/create.tsx (New asset)"),
   "POST /v1/workspaces/[workspace]/deploy": "the dashboard writes one file at a time through /source and takes packages through /import",

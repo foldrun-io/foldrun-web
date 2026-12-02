@@ -6,6 +6,10 @@
 // Redeliver button. A delivery that failed is retried on its own (1m, 5m,
 // 30m, 2h, 6h); this is for the one that gave up, or for a receiver you just
 // fixed and want to prove.
+//
+// The same log serves an account webhook subscription (FOL-683): Settings →
+// API → Webhook subscriptions renders it with `subscription`, against
+// /v1/webhooks/<id>/deliveries, for an admin (who may redeliver).
 
 import { DELIVERY_STATUS_LABEL, labelOf } from "@/components/value-labels";
 import { $el, $rich, $t } from "@/i18n";
@@ -49,7 +53,23 @@ interface Endpoint {
 const TONE = { delivered: "good", pending: "warn", failed: "bad", skipped: "default" } as const;
 const PAGE = 25;
 
-export function WebhookDeliveries({ workspace }: { workspace: string }) {
+export function WebhookDeliveries(props: { workspace: string } | { subscription: string; tenant: string; onRedelivered?: () => void }) {
+  const forSubscription = "subscription" in props;
+  const owner = "subscription" in props ? props.subscription : props.workspace;
+  // The account, said as the Settings card says it (a dev install with no sign-in reads it from here).
+  const tenant = "tenant" in props ? props.tenant : null;
+  // One literal path per kind, so each call is a route the surface test can read.
+  const list = useCallback(
+    (q: URLSearchParams) =>
+      forSubscription
+        ? fetch(`/v1/webhooks/${encodeURIComponent(owner)}/deliveries?${q}`, { headers: tenant ? { "x-foldrun-tenant": tenant } : {} })
+        : fetch(`/v1/workspaces/${encodeURIComponent(owner)}/notify/deliveries?${q}`),
+    [forSubscription, owner, tenant],
+  );
+  const resend = (id: string) =>
+    forSubscription
+      ? fetch(`/v1/webhooks/${encodeURIComponent(owner)}/deliveries/${encodeURIComponent(id)}/redeliver`, { method: "POST", headers: tenant ? { "x-foldrun-tenant": tenant } : {} })
+      : fetch(`/v1/workspaces/${encodeURIComponent(owner)}/notify/deliveries/${encodeURIComponent(id)}/redeliver`, { method: "POST" });
   const [filter, setFilter] = useState<"" | "failed" | "pending">("");
   const [offset, setOffset] = useState(0);
   const [data, setData] = useState<{ deliveries: Delivery[]; total: number; endpoint: Endpoint | null } | null>(null);
@@ -57,14 +77,15 @@ export function WebhookDeliveries({ workspace }: { workspace: string }) {
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const runs = useCan("run:start");
+  // A subscription's log is shown to an admin only, who may redeliver.
+  const runs = useCan("run:start") || forSubscription;
 
   // The answer is set when it arrives, never in the same tick as the call,
   // so the effect below only starts the request.
   const load = useCallback(() => {
     const q = new URLSearchParams({ limit: String(PAGE), offset: String(offset) });
     if (filter) q.set("status", filter);
-    return fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/notify/deliveries?${q}`).then(async (res) => {
+    return list(q).then(async (res) => {
       const body = await res.json().catch(() => ({}));
       if (!res.ok) setError(body.error ?? `HTTP ${res.status}`);
       else {
@@ -72,7 +93,7 @@ export function WebhookDeliveries({ workspace }: { workspace: string }) {
         setData(body);
       }
     });
-  }, [workspace, filter, offset]);
+  }, [list, filter, offset]);
 
   useEffect(() => {
     void load();
@@ -82,11 +103,13 @@ export function WebhookDeliveries({ workspace }: { workspace: string }) {
     setBusy(id);
     setNote(null);
     try {
-      const res = await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/notify/deliveries/${encodeURIComponent(id)}/redeliver`, { method: "POST" });
+      const res = await resend(id);
       const body = await res.json().catch(() => ({}));
       if (!res.ok) setNote(body.error ?? `HTTP ${res.status}`);
       else setNote(body.ok ? $t("workspace.triggers-webhook-deliveries.redeliveredAccepted", { id: String(id), statusCode: String(body.attempt?.statusCode) }) : $t("workspace.triggers-webhook-deliveries.redelivered", { id: String(id), v1: String(body.attempt?.error ?? $t("workspace.triggers-webhook-deliveries.refused")) }));
       await load();
+      // The parent's endpoint state (switched off) may have changed with it.
+      if (res.ok && "onRedelivered" in props) props.onRedelivered?.();
     } finally {
       setBusy(null);
     }
@@ -98,7 +121,8 @@ export function WebhookDeliveries({ workspace }: { workspace: string }) {
 
   return (
     <div className="space-y-3">
-      {endpoint?.disabledAt && (
+      {/* A subscription's card says it is switched off, in its own words. */}
+      {!forSubscription && endpoint?.disabledAt && (
         <Callout tone="danger" className="p-4 text-sm" role="alert">
           {$rich("workspace.triggers-webhook-deliveries.thisTermSWebhookIsSwitched", { strong: (chunks) => <strong>{chunks}</strong>, localTime: $el(<LocalTime iso={endpoint.disabledAt} />), disabledReason: endpoint.disabledReason ?? "", code: (chunks) => <code>{chunks}</code> })}
         </Callout>
@@ -133,7 +157,7 @@ export function WebhookDeliveries({ workspace }: { workspace: string }) {
           compact
           icon={<Send />}
           title={filter ? $t("workspace.triggers-webhook-deliveries.noneMatch") : $t("workspace.triggers-webhook-deliveries.noWebhookDeliveriesYet")}
-          description={filter ? undefined : $t("workspace.triggers-webhook-deliveries.aWorkspaceWhoseNotifyIsA")}
+          description={filter ? undefined : forSubscription ? $t("workspace.triggers-webhook-deliveries.aSubscriptionSendsWhatItLists") : $t("workspace.triggers-webhook-deliveries.aWorkspaceWhoseNotifyIsA")}
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-line bg-surface">

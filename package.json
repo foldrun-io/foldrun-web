@@ -45,6 +45,7 @@
     "use-intl": "4.15.1"
   },
   "devDependencies": {
+    "@asyncapi/parser": "^3.6.6",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^26",

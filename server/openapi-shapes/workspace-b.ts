@@ -73,7 +73,7 @@ const Defaults = obj({
 // ---------------------------------------------------------------- notify
 
 /** core notify.ts WebhookAttempt. */
-const WebhookAttempt = obj({
+export const WebhookAttempt = obj({
   n: { ...int, description: "1-based" }, at: str(),
   statusCode: nullable({ ...int, description: "the receiver's status; null when none came back (a timeout, DNS)" }),
   durationMs: int,
@@ -83,7 +83,7 @@ const WebhookAttempt = obj({
 });
 
 /** platform webhook-deliveries.ts DeliveryRow, as redactDelivery hands it out. */
-const Delivery = obj({
+export const Delivery = obj({
   id: str("the X-Foldrun-Delivery id, the same across every attempt"), tenant: str(), workspace: str(),
   event: str("failed | awaiting-approval | completed | test | …"),
   status: str("pending | delivered | failed | skipped"),
@@ -95,7 +95,7 @@ const Delivery = obj({
   createdAt: str(), updatedAt: str(),
 });
 
-const Endpoint = obj({
+export const Endpoint = obj({
   urlHash: str(), failingSince: nullable(str()), lastSuccessAt: nullable(str()), lastFailureAt: nullable(str()),
   disabledAt: nullable(str("switched off after days of failures; an accepted test or redelivery turns it back on")), disabledReason: nullable(str()),
 });

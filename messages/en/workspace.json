@@ -1591,6 +1591,7 @@
   },
   "triggers-webhook-deliveries": {
     "aWorkspaceWhoseNotifyIsA": "A {@workspace.one} whose notify: is a url records every one here — failures, approval requests, tests.",
+    "aSubscriptionSendsWhatItLists": "A subscription records here every event it takes — and each test you send it.",
     "all": "All",
     "attempts": "Attempts",
     "deliver": "{total} deliver{total, plural, one {y} other {ies}}",
