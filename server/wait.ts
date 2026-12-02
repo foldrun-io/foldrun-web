@@ -7,6 +7,8 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { errorBody } from "./error-shape.ts";
+import { runFor } from "./run-links.ts";
+import type { Actor } from "@/server/auth";
 import { waitForRun, runResult } from "@/lib/runner";
 import { attemptFailure, runCost, runFailure, stepFailure, type RunRecord } from "@/lib/store";
 
@@ -43,6 +45,9 @@ export async function waitAndRespond(
   tenant: string,
   workspace: string,
   started: RunRecord,
+  /** Who asks: the answer is redacted for them as GET …/runs/{id} is (a
+   *  step's error, a try's failure or the result may quote a release link). */
+  actor: Pick<Actor, "role">,
   /** Fields the route's own answer carries that a waited one must too. */
   extra: Record<string, unknown> = {},
 ) {
@@ -51,7 +56,7 @@ export async function waitAndRespond(
     return NextResponse.json(errorBody("run vanished", 500, { ok: false, runId: started.id }), { status: 500 });
   }
 
-  const body = {
+  const body = runFor({
     ...extra,
     ok: run.status === "completed",
     runId: run.id,
@@ -71,7 +76,7 @@ export async function waitAndRespond(
       // here too, without a second read of the run.
       ...(s.tries?.length ? { tries: s.tries.map((t, i) => ({ n: i + 1, status: t.status, failure: attemptFailure(s, i) })) } : {}),
     })),
-  };
+  }, actor);
 
   // 202: started, not finished. Both cases are the caller's to handle rather
   // than a failure of ours — the run is still on disk and still readable at

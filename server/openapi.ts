@@ -15,7 +15,15 @@ import { ROUTES as ALL_ROUTES } from "./openapi-routes.ts";
 import { billing, freeBilling } from "@/platform/billing";
 import { CURRENT_API_VERSION, deprecationFor } from "./api-version.ts";
 
-import { type Schema, type Shape, obj, str, bool, int, arr, GENERIC, Issue, Run, EffectiveFlag } from "./openapi-shapes/kit.ts";
+import { type Schema, type Shape, obj, str, bool, int, arr, GENERIC, Issue, Run, EffectiveFlag, Failure, WaitedStep } from "./openapi-shapes/kit.ts";
+
+/** A start's `steps`: how many it has, or with ?wait=true each step's
+ *  verdict (server/wait.ts, FOL-657); and the verdict's other fields. */
+const startedSteps: Schema = { oneOf: [int, arr(WaitedStep)], description: "how many steps the run has; with wait: each step, why it failed and each try's (FOL-657)" };
+const waitVerdict = {
+  status: str("with wait: the run's status"), result: { type: ["string", "null"], description: "with wait: what it produced" },
+  failure: { ...Failure, type: ["object", "null"] }, costUsd: { type: "number" }, timedOut: bool, awaitingApproval: bool,
+};
 
 /** The account's beta and its beta flags (app/v1/account/beta). */
 const BetaView = obj({
@@ -210,7 +218,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   },
   "POST /v1/workspaces/{workspace}/flows/{flow}/run": {
     body: obj({ task: str("delivered to the first step"), tags: { type: "array", items: str() }, from: int, test: bool, context: str("a conversation this run is a turn of: 1–200 printable ASCII characters; its first step reads the earlier runs of the same context (FOL-162). Not with from"), customer: str("which of your own users this run is for (FOL-168): an opaque id, 1–128 of letters, digits and . _ : @ -; never personal data. Limits and blocks follow it, and the model provider is told a hash of it as its end-user id"), inputs: { type: "array", items: str(), description: "files to hand the run: storage paths, as GET …/storage lists them — at most 20, 100 MiB together; staged at agents/<name>/inputs/ for the first step; not with from, held as they are now (FOL-163). Needs the k8s or container sandbox (409 otherwise); 404 names a path with no stored file" } }),
-    response: obj({ ok: bool, runId: str(), steps: int, test: bool, started: bool, reason: str(), context: str("the context, when one was given"), inputs: { type: "array", items: str(), description: "the storage paths it was handed, when any" }, customer: str("the end customer, when one was named") }),
+    response: obj({ ok: bool, runId: str(), steps: startedSteps, ...waitVerdict, test: bool, started: bool, reason: str(), context: str("the context, when one was given"), inputs: { type: "array", items: str(), description: "the storage paths it was handed, when any" }, customer: str("the end customer, when one was named") }),
     query: [{ name: "wait", description: "true answers when the run stops" }],
   },
   "POST /v1/workspaces/{workspace}/deploy": {
@@ -385,7 +393,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       agent: str("or: the first step this agent runs"),
       instruction: str("what that step is told this once, in place of the flow's — the new run records it in rerunOf"),
     }),
-    response: obj({ ok: bool, runId: str(), from: str(), steps: int }),
+    response: obj({ ok: bool, runId: str(), from: str(), steps: startedSteps, ...waitVerdict }),
   },
   "GET /v1/workspaces/{workspace}/runs/{runId}/compare": {
     query: [{ name: "with", description: "the run to compare with; unasked, the newest earlier run of the flow that finished well, else the run this one re-ran" }],

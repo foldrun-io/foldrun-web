@@ -128,7 +128,7 @@ async function postOnce(
         throw err;
       }
       if (idempotencyKey) await noteRequestRun(tenant, workspace, `run:${flow.name}`, idempotencyKey, run.id);
-      if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run);
+      if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor);
       return NextResponse.json({ ok: true, runId: run.id, steps: run.steps.length, from, test: run.test === true });
     }
     const steps = task
@@ -167,7 +167,7 @@ async function postOnce(
     }
     if (idempotencyKey) await noteRequestRun(tenant, workspace, `run:${flow.name}`, idempotencyKey, run.id);
     // ?wait=true turns this into a request/response call — see server/wait.ts.
-    if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run);
+    if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor);
     return NextResponse.json({ ok: true, runId: run.id, steps: run.steps.length, test: run.test === true, ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}) });
   } catch (err) {
     return errorResponse(err);

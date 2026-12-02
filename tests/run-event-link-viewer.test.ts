@@ -90,3 +90,22 @@ test("runTextFor and runFor: only the release line changes, only for a caller wh
   const plain = { id: "x", steps: [] };
   assert.equal(runFor(plain, { role: "viewer" }), plain, "nothing to hide: the same object");
 });
+
+test("a ?wait=true answer redacts a release link a step's or a try's failure quotes, as the full GET does (FOL-657, Codex)", async () => {
+  const FAILED = "run-failed-quotes-link";
+  const line = `step gave up — release it with POST ${url}`;
+  writeRun(TENANT, WS, {
+    id: FAILED, flow: "f", status: "failed", startedAt: AT, finishedAt: "2026-11-14T01:05:00.000Z",
+    steps: [{ agent: "a", instruction: "x", group: 1, optional: false, status: "failed", result: null, costUsd: null,
+      events: [{ t: "2026-11-14T01:01:00.000Z", type: "error", text: line }],
+      tries: [{ n: 1, status: "failed", costUsd: null, tokens: null, computeSecs: 1, startedAt: AT, finishedAt: "2026-11-14T01:02:00.000Z", error: line }] }],
+  } as never);
+  const c: Ctx = { params: Promise.resolve({ workspace: WS, runId: FAILED }) };
+  const ask = (k: string, q = "") => new NextRequest(`http://localhost/v1/workspaces/${WS}/runs/${FAILED}${q}`, { headers: { authorization: `Bearer ${k}` } });
+  for (const q of ["", "?wait=true&timeout=1"]) {
+    const viewer = await (await run.GET(ask(keys.viewer, q), c)).text();
+    assert.ok(!viewer.includes(token), `a viewer is not handed the link (${q || "full GET"})`);
+    const editor = await (await run.GET(ask(keys.editor, q), c)).text();
+    assert.ok(editor.includes(token), `an editor still is (${q || "full GET"})`);
+  }
+});
