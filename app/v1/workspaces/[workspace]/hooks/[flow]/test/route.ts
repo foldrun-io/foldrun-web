@@ -25,6 +25,7 @@ import { workspaceDir } from "@/lib/store";
 import { libraryDir } from "@/lib/library";
 import { resolveHooks, runHook, isHookName } from "@/lib/hooks";
 import { hookTestRefusal, testEvent } from "@/server/hooks";
+import { inProcessClaimRefusal } from "@/platform/in-process-trust.ts";
 import { runDoorHook, doorRequest } from "@/lib/door";
 import { jsonObject } from "@/server/body";
 
@@ -70,6 +71,11 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const refusal = hookTestRefusal();
     // `failure` too, so a caller that prints an answer (the CLI) says why.
     if (refusal) return NextResponse.json({ ...refusal, hook: def.name, on: def.on, scope: def.scope, failure: refusal.summary });
+    // In-process, the hook runs here, beside the platform's own files: only
+    // while the trust rule allows code in this process (platform
+    // in-process-trust.ts; Codex r2).
+    const untrusted = await inProcessClaimRefusal();
+    if (untrusted) throw new ApiError(untrusted, 409);
 
     const event = testEvent(def, workspace, body.event as Record<string, unknown> | undefined);
     // runHook strips the environment to PATH/HOME/locale before the child

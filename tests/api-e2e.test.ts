@@ -143,6 +143,9 @@ before(async () => {
       FOLDRUN_DATA: path.join(data, "store"),
       // The scheduler would fire this workspace's flows underneath the tests.
       FOLDRUN_DISABLE_SCHEDULER: "1",
+      // Steps run in-process here and the team test invites an editor: the
+      // operator's acknowledgment (platform in-process-trust.ts).
+      FOLDRUN_IN_PROCESS_ACK: "1",
       // Explicitly NOT set: the point is to test the server refusing.
       FOLDRUN_DEV_NO_AUTH: "",
       // The install's first account needs this (self-hosting installer).

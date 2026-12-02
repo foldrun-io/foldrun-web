@@ -38,6 +38,7 @@ import { sessionMac } from "./session-mac.ts";
 import { isOwner as isOwnerOf, ownerOf as ownerOfMembers } from "@/platform/ownership.ts";
 import { anyWayIn, assertSignupAllowed, SIGNUP_REQUESTS, type Admission, type SignupRequest } from "@/platform/signup.ts";
 import { signupModesNow } from "./signup";
+import { assertPeopleChange, runsIsolated } from "@/platform/in-process-trust.ts";
 import { suggestAccountName } from "./account-names.ts";
 import {
   assertCanChangeRole,
@@ -324,7 +325,11 @@ async function mutateUsers<T>(fn: (users: UserRecord[], invites: InviteStore, t?
       const before = new Map(stored.map((u) => [u.id, JSON.stringify(collapseOne(u))]));
       const users = expandPeople(stored);
       const handed = snapshotPeople(users);
+      // Steps in this worker's own process: no second account, no first
+      // writer besides the owner without the acknowledgment (in-process-trust.ts).
+      const was = runsIsolated() ? null : structuredClone(users);
       const value = await fn(users, dbInviteStore(t), t);
+      if (was) assertPeopleChange(was, users);
       const after = new Set<string>();
       for (const u of collapsePeople(users, handed)) {
         after.add(u.id);
@@ -347,7 +352,9 @@ async function mutateUsers<T>(fn: (users: UserRecord[], invites: InviteStore, t?
     const users = expandPeople(read);
     const handed = snapshotPeople(users);
     const invites = fileInviteStore();
+    const was = runsIsolated() ? null : structuredClone(users);
     const value = await fn(users, invites);
+    if (was) assertPeopleChange(was, users);
     const stored = JSON.stringify(collapsePeople(users, handed), null, 2);
     // The invites first: a crash between the two writes then leaves an
     // invite used and no member — refused, never a link that works twice.
