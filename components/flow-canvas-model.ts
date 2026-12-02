@@ -163,6 +163,8 @@ const clip = (s: string, n = 22) => (s.length > n ? `${s.slice(0, n - 1)}…` : 
  *  drawn as edges, not chips, so they are not repeated here. */
 export function stepChips(s: FlowStep): Chip[] {
   const out: Chip[] = [];
+  // run: (FOL-667) — the command, first: it is what this step does in place of a model.
+  if (s.run) out.push({ label: `run: ${clip(s.run, 18)}`, tone: "info", title: s.run });
   if (s.approve) out.push({ label: $t("components.flow-canvas-model.needsApproval"), tone: "warning" });
   if (s.optional) out.push({ label: "optional", tone: "default" });
   if (s.ask) out.push({ label: `asks: ${clip(s.ask, 18)}`, tone: "warning", title: s.ask });
@@ -313,10 +315,11 @@ export function buildCanvas(input: CanvasInput): CanvasLayout {
         column,
         step: s,
         agent,
-        model: s.model ?? agent?.model ?? null,
+        // A command step calls no model (FOL-667): no model chip.
+        model: s.run ? null : (s.model ?? agent?.model ?? null),
         chips: stepChips(s),
         problems,
-        mayAsk: !!agent?.tools.includes("ask"),
+        mayAsk: s.run === undefined && !!agent?.tools.includes("ask"),
         toolCount: agent?.tools.length ?? 0,
         missing,
         fanOut: !!s.each,
@@ -333,6 +336,8 @@ export function buildCanvas(input: CanvasInput): CanvasLayout {
         for (const n of agent.consults) children.push({ kind: "consult", name: n });
       }
       if (s.onFail) children.push({ kind: "rescuer", name: s.onFail });
+      // A command step uses its agent's sandbox, not its team (FOL-667): only a rescuer hangs off it.
+      if (s.run !== undefined) children.splice(0, children.length, ...children.filter((c) => c.kind === "rescuer"));
       if (children.length) {
         y += CHILD_DROP;
         children.forEach((c, k) => {
