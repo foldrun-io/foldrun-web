@@ -68,7 +68,7 @@ export default async function AccountFilesPage({
   }
 
   // Markdown in a workspace or on the shelf is edited; anything else is shown.
-  const editable = content !== null && (isShared || isWorkspaceFile) && /\.(md|py|sh|[mc]?js|ts|rb|sql|txt|json|ya?ml|toml)$/i.test(selected ?? "");
+  const editable = content !== null && (isShared || isWorkspaceFile) && /\.(md|py|sh|[mc]?js|ts|rb|sql|graphql|gql|txt|json|ya?ml|toml)$/i.test(selected ?? "");
   const kind = selected ? (isWorkspaceFile ? kindOf(relative) : isShared ? kindOf(`${owner}/${relative}`) : "other") : "other";
 
   const sections: ContextSection[] = [];

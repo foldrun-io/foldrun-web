@@ -637,7 +637,9 @@ function SettingsForm({
     );
   }
 
-  const set = (key: string, value: unknown) => onChange(setField(content, key, value));
+  // `operations:` is an allowlist (openapi and graphql tools): emptied, it
+  // stays `[]` — no tools — never removed, which would offer the whole API.
+  const set = (key: string, value: unknown) => onChange(setField(content, key, value, { keepEmptyList: key === "operations" }));
   const shown = fields.filter((f) => f.primary || setAtOpen.has(f.key));
   const more = fields.filter((f) => !shown.includes(f));
 

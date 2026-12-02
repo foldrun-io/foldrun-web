@@ -89,17 +89,20 @@ const isEmpty = (v: unknown) =>
 
 /**
  * Set one top-level key. The key's whole block (its line, and every indented
- * or `- ` line after it) is replaced; an empty value removes it; a new key
+ * or `- ` line after it) is replaced; an empty value removes it (an allowlist
+ * with `keepEmptyList` is written `[]` instead); a new key
  * goes just above the closing `---`. A file with no frontmatter gets one.
  */
-export function setField(raw: string, key: string, value: unknown): string {
+export function setField(raw: string, key: string, value: unknown, opts: { keepEmptyList?: boolean } = {}): string {
   const { front, body } = splitDoc(raw);
   const lines = front ? front.split("\n") : [];
   // The mapping's own indentation (valid YAML may indent every top-level key):
   // the first line that is neither blank nor a comment sets it.
   const first = lines.find((l) => l.trim() && !/^\s*#/.test(l));
   const base = first ? (first.match(/^[ \t]*/)?.[0] ?? "") : "";
-  const yaml = isEmpty(value) ? null : `${key}: ${toYaml(value)}`;
+  // An allowlist emptied stays written as `[]`: removing the key would turn a
+  // fail-closed list into the generic tool (FOL-679, Codex r1).
+  const yaml = isEmpty(value) && !opts.keepEmptyList ? null : `${key}: ${isEmpty(value) ? "[]" : toYaml(value)}`;
   // A value dumped on several lines (a block string) is indented with it.
   const next = yaml ? yaml.split("\n").map((l) => base + l).join("\n") : null;
   if (front === null) return next ? `---\n${next}\n---\n${raw}` : raw;
