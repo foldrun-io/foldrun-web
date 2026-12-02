@@ -6,6 +6,7 @@
 // secret under the hood; the type only decides which fields to ask for and
 // how the value is used at run time.
 
+import { connectionSubmitBlocked } from "./connection-submit";
 import { $el, $rich, $t, localized } from "@/i18n";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -19,7 +20,7 @@ import { cn } from "@foldrun/ui/react/cn";
 import { useConfirm } from "@foldrun/ui/react/confirm";
 import { Checkbox, RadioGroup, RadioGroupItem } from "@foldrun/ui/react/choice";
 
-type Kind = "key" | "api" | "ssh" | "oauth" | "oauth_m2m" | "service_account" | "file" | "client_cert" | "identity" | "token_exchange";
+type Kind = "key" | "api" | "ssh" | "oauth" | "mcp" | "oauth_m2m" | "service_account" | "file" | "client_cert" | "identity" | "token_exchange";
 
 const KIND_LABEL: Record<string, string> = localized(() => ({
   key: $t("settings.connections.apiKey"),
@@ -472,6 +473,19 @@ export function Connections({
       else if (kind === "identity") {
         await put({ identity: { audience: f.audience ?? "" } });
       }
+      else if (kind === "mcp") {
+        // An MCP server that signs in with OAuth (FOL-677): the platform finds
+        // its authorization server, registers foldrun there, saves the app
+        // with the server as its resource — then straight into consent.
+        if (!name) throw new Error($t("settings.connections.nameItFirst"));
+        const saved = await fetch("/v1/oauth/clients", {
+          method: "POST", headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+          body: JSON.stringify({ mcp: (f.mcp_url ?? "").trim(), name: clientNameFor(name), ...(f.client_id?.trim() ? { client_id: f.client_id.trim() } : {}), ...(f.scope?.trim() ? { scopes: f.scope.trim() } : {}) }),
+        });
+        const answer = (await saved.json().catch(() => ({}))) as { error?: string; name?: string };
+        if (!saved.ok || !answer.name) throw new Error(answer.error ?? $t("settings.connections.couldNotSaveTheClient"));
+        return connect(name, answer.name);
+      }
       else if (kind === "token_exchange") {
         // RFC 8693: another secret's token traded for a narrower one.
         await put({ token_exchange: {
@@ -664,7 +678,7 @@ export function Connections({
   }
 
   const cred = "font-mono";
-  const oauthBrowser = kind === "oauth";
+  const oauthBrowser = kind === "oauth" || kind === "mcp";
 
   return (
     <section className={heading ? "mb-8" : ""}>
@@ -705,6 +719,7 @@ export function Connections({
                     the account saved, and saves none itself. The other two are
                     self-contained secrets and work at either scope. */}
                 {(!workspace || clients.length > 0) && <option value="oauth">{$t("settings.connections.oauthBrowserSignIn")}</option>}
+                {!workspace && <option value="mcp">{$t("settings.connections.mcpServerOauthSignIn")}</option>}
                 <option value="oauth_m2m">{$t("settings.connections.oauthClientCredentials")}</option>
                 <option value="service_account">{$t("settings.connections.serviceAccountJsonKey")}</option>
                 <option value="file">{$t("settings.connections.fileSshKeyCertificate")}</option>
@@ -858,6 +873,25 @@ export function Connections({
                 {$t("settings.connections.theEgressProxyPresentsItOn")}
               </p>
             </>
+          )}
+
+          {kind === "mcp" && (
+            <div className="space-y-3">
+              <Field label={$t("settings.connections.mcpServerUrl")}>
+                <Input value={f.mcp_url ?? ""} onChange={set("mcp_url")} placeholder="https://mcp.example.com/mcp" className={`w-full ${cred}`} autoComplete="off" />
+              </Field>
+              <p className="text-xs text-fg-muted">
+                {$rich("settings.connections.mcpServerHow", { code: (chunks) => <code className="font-mono">{chunks}</code>, header: `Bearer ${"${"}${name || "NAME"}}` })}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={$t("settings.connections.mcpClientIdOptional")}>
+                  <Input value={f.client_id ?? ""} onChange={set("client_id")} className={cred} autoComplete="off" />
+                </Field>
+              </div>
+              {f.client_id?.trim() && redirect && (
+                <p className="text-xs text-fg-muted">{$rich("settings.connections.mcpRedirectForApp", { code: (chunks) => <code className="font-mono">{chunks}</code>, url: redirect })}</p>
+              )}
+            </div>
           )}
 
           {kind === "service_account" && (
@@ -1030,7 +1064,7 @@ export function Connections({
             {savedApp?.device_url && (
               <Button type="button" variant="secondary" disabled={busy || !name} onClick={() => void connectWithCode()}>{$t("settings.connections.connectWithACode")}</Button>
             )}
-            <Button type="submit" form="new-connection" variant="primary" disabled={busy || !name || (oauthBrowser && !savedApp && !newApp)}>
+            <Button type="submit" form="new-connection" variant="primary" disabled={connectionSubmitBlocked({ busy, name, kind, savedApp: !!savedApp, newApp, mcpUrl: f.mcp_url })}>
               {oauthBrowser ? (savedApp ? $t("settings.connections.connect") : $t("settings.connections.saveConnect")) : $t("settings.connections.save")}
             </Button>
           </div>
