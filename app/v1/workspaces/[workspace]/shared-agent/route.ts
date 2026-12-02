@@ -6,6 +6,7 @@
 // key made by hand has no author.
 
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ApiError, errorResponse, refuseWith, requirePerson } from "@/server/api";
@@ -14,7 +15,7 @@ import { newRunId } from "@/lib/runner";
 import { requestIdProblem } from "@/platform/run-lookup";
 import { reserveSharedTurn, sharedPromptProblem, startSharedRun } from "@/platform/shared-agent";
 import { currentShared, finishShared, projectOf, sharedRefusal, SHARED_AGENT_NAME } from "@/server/shared-agent";
-import { idempotent } from "@/server/idempotency";
+import { idempotent, NO_REPLAY_HEADER } from "@/server/idempotency";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
   let tenant = "";
@@ -53,6 +54,11 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       const p = requestIdProblem(body.request);
       if (p) throw new ApiError(p, 400);
       request = body.request as string;
+    } else {
+      // No request id in the body: the Idempotency-Key stands for one (per person), so a retry finds the turn under
+      // the lock and answers it as it is now — a waiting turn's answer is never replayed from the cache (Codex r1).
+      const key = req.headers.get("idempotency-key")?.trim();
+      if (key) request = `idem-${crypto.createHash("sha256").update(`${tenant}\n${who.actor.id}\n${key}`).digest("hex").slice(0, 40)}`;
     }
     if (process.env.FOLDRUN_RUN_ISOLATION !== "k8s") throw new ApiError("this install runs steps without the sandbox the shared agent needs (FOLDRUN_RUN_ISOLATION=k8s) — nothing was started", 409);
     if (!fs.existsSync(path.join(workspaceDir(tenant, workspace), "agents", SHARED_AGENT_NAME, "agent.md"))) {
@@ -64,10 +70,14 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const taken = await reserveSharedTurn(tenant, workspace, { author: who.actor.id, prompt, runId, ...(request ? { request } : {}) });
     if (taken.queued) {
       // It waits: no run yet. Whoever finishes the running turn starts it (platform startNextShared).
-      return NextResponse.json(
+      const res = NextResponse.json(
         { ok: true, ...(taken.replay ? { replayed: true } : {}), turn: taken.turn.id, queued: true, position: taken.position, runId: null, revision: taken.revision },
         { status: 202 },
       );
+      // True only now: once it starts, a retry must say so. Not kept by the Idempotency-Key layer; the request id
+      // (the body's, or the one made from the key above) answers the retry from the turn itself.
+      res.headers.set(NO_REPLAY_HEADER, "1");
+      return res;
     }
     if (taken.replay) {
       return NextResponse.json({ ok: true, replayed: true, turn: taken.turn.id, queued: false, runId: taken.turn.runId, revision: taken.turn.baseRevision });

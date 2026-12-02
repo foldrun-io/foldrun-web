@@ -1,21 +1,30 @@
 // The project's shared session, live (FOL-690; the contract is
 // foldrun-infra docs/session-messaging-plan.md, "The contract for slices 1,
 // 4 and 6"). Server-sent events, for a person only (signed in, or their own
-// `foldrun login`), any member, refused as GET …/shared-agent refuses:
+// `foldrun login`; never a support view or another audience's session),
+// any member, refused as GET …/shared-agent refuses:
 //
 //   event: state  — the GET body (revision, snapshot, busy, turns: last 20,
 //                   waiting), first and again whenever any of it changes;
 //   event: live   — one line of the running turn: its words and its tool
 //                   calls only (server/shared-live.ts liveLinesOf), `id:
 //                   <turn>:<seq>`; a reconnect with Last-Event-ID resumes;
+//   event: end    — {reason: "access"}: the viewer is no longer a member
+//                   who may read the project (or their key was revoked);
+//                   the stream closes after it, and a reconnect is refused;
 //   : keepalive   — every 15 s; the stream ends after 30 minutes and the
 //                   client reconnects.
+//
+// Nothing reaches a viewer whose access was last confirmed more than
+// streamCheckMs ago: the frame waits for the check (server/shared-access.ts).
 //
 // One hub per project per process reads the database once per change, not
 // once per viewer (server/shared-live.ts).
 
 import { NextRequest } from "next/server";
-import { errorResponse, requirePerson } from "@/server/api";
+import { errorResponse } from "@/server/api";
+import type { Actor } from "@/server/auth";
+import { requireStreamReader, stillReader, streamCheckMs } from "@/server/shared-access";
 import { projectOf, sharedRefusal } from "@/server/shared-agent";
 import { parseLiveId, sharedHub } from "@/server/shared-live";
 import { sseFrame } from "@/components/live-run-model";
@@ -28,13 +37,13 @@ const MAX_MS = 30 * 60_000;
 export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
   let tenant = "";
   let workspace = "";
-  let reader = "";
+  let actor: Actor;
   let hub: ReturnType<typeof sharedHub>;
   try {
     ({ workspace } = await ctx.params);
-    const who = await requirePerson(req, "workspace:read", { cliLogin: true });
+    const who = await requireStreamReader(req);
     tenant = who.tenant;
-    reader = who.actor.id;
+    actor = who.actor;
     projectOf(workspace, tenant);
     // A refusal is JSON, as on GET …/shared-agent; only a 200 is a stream. A hub its last viewer closed while this
     // request waited for it is not joined: a new one is made.
@@ -60,6 +69,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
         if (stopped) return;
         stopped = true;
         clearInterval(beat);
+        clearInterval(recheck);
         clearTimeout(cap);
         leave();
         try {
@@ -77,20 +87,45 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
           stop();
         }
       };
+      // Access, confirmed when the stream opened; every frame waits for a check once it is older than streamCheckMs,
+      // in order (one chain per viewer), and a viewer who may no longer read gets `end` and nothing after it.
+      let checkedAt = Date.now();
+      let chain: Promise<void> = Promise.resolve();
+      const confirm = async (): Promise<boolean> => {
+        if (Date.now() - checkedAt < streamCheckMs()) return true;
+        const ok = await stillReader(tenant, workspace, actor).catch(() => false);
+        if (!ok) {
+          write(sseFrame("end", JSON.stringify({ reason: "access" })));
+          stop();
+          return false;
+        }
+        checkedAt = Date.now();
+        return true;
+      };
+      const send = (frame: () => string | null) => {
+        chain = chain.then(async () => {
+          if (stopped || !(await confirm()) || stopped) return;
+          const f = frame();
+          if (f) write(f);
+        });
+      };
       // Declared before anything can call stop (subscribe delivers later, never during the call).
-      const beat = setInterval(() => write(": keepalive\n\n"), HEARTBEAT_MS);
+      const beat = setInterval(() => send(() => ": keepalive\n\n"), HEARTBEAT_MS);
+      // Checked even when nothing is sent, so a removed viewer's stream ends within a period.
+      const recheck = setInterval(() => send(() => null), streamCheckMs());
       // Past the cap the socket closes: the client reconnects with its Last-Event-ID.
       const cap = setTimeout(() => stop(), MAX_MS);
       leave = hub.subscribe(
         {
-          reader,
-          state: (view) => {
-            const body = JSON.stringify({ ok: true, workspace, ...view });
-            if (body === lastState) return;
-            lastState = body;
-            write(sseFrame("state", body));
-          },
-          live: (line) => write(sseFrame("live", JSON.stringify(line), `${line.turn}:${line.seq}`)),
+          reader: actor.id,
+          state: (view) =>
+            send(() => {
+              const body = JSON.stringify({ ok: true, workspace, ...view });
+              if (body === lastState) return null;
+              lastState = body;
+              return sseFrame("state", body);
+            }),
+          live: (line) => send(() => sseFrame("live", JSON.stringify(line), `${line.turn}:${line.seq}`)),
         },
         resume,
       );

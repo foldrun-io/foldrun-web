@@ -24,7 +24,7 @@ import { records } from "@/lib/records";
 import { TOOL_TITLES, toolTitle, validDisplay, type DisplayRecord } from "@/lib/tool-titles";
 import { runNotifyLive, watchRun } from "@/platform/run-notify";
 import { sharedNotifyLive, watchShared } from "@/platform/shared-notify";
-import { readSharedAgent, type SharedAgentState } from "@/platform/shared-agent";
+import { readSharedAgent, SharedAgentUnavailable, type SharedAgentState } from "@/platform/shared-agent";
 import { finishShared, sharedView, type SharedAgentView } from "@/server/shared-agent";
 import { opsError } from "@/lib/ops-log";
 
@@ -68,10 +68,15 @@ type EventLike = {
   check?: unknown;
 };
 
-/** A recorded display, kept only when it passes core's one check (a name in it is kept as the platform recorded it, as koder does). */
-function cleanDisplay(v: unknown): DisplayRecord | null {
-  const shown = v && typeof v === "object" ? (v as { params?: { name?: unknown } }).params?.name : undefined;
-  const names = typeof shown === "string" ? [shown] : [];
+/**
+ * A recorded display, kept only when it passes core's one check against the names the call itself declares: the
+ * name in the tool's own name (consult_<name>, delegate_<name>, call_<name>, as core's table reads it), never the
+ * name the record carries (Codex r1). A named form whose name the tool's name does not give (a remote, an API
+ * owner) is dropped, and the title comes from the tool's name.
+ */
+function cleanDisplay(v: unknown, tool: string): DisplayRecord | null {
+  const declared = toolTitle(tool).params.name;
+  const names = declared ? [declared] : [];
   return validDisplay(v, { remotes: names, consults: names, delegates: names, owners: names });
 }
 
@@ -116,7 +121,7 @@ export function liveLinesOf(
         if (!tool) continue;
         const call = typeof e.call === "string" ? e.call : "";
         if (typeof e.ms !== "number") {
-          const display = cleanDisplay(e.display);
+          const display = cleanDisplay(e.display, tool);
           if (call) calls.set(call, { display });
           lines.push({ turn, runId, seq, kind: "tool", tool, title: liveTitle(tool, display), ...(display ? { display } : {}) });
         } else {
@@ -182,6 +187,8 @@ function makeHub(tenant: string, workspace: string, dispose: () => void): Hub {
   let runTimer: ReturnType<typeof setTimeout> | undefined;
   let safety: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
+  /** The last read's failure, so the first one reaches the route as it was (SharedAgentUnavailable → 503). */
+  let lastError: unknown = null;
 
   const viewOf = async (reader: string): Promise<SharedAgentView> => {
     let v = views.get(reader);
@@ -215,6 +222,9 @@ function makeHub(tenant: string, workspace: string, dispose: () => void): Hub {
         again = false;
         try {
           const next = await readSharedAgent(tenant, workspace, STREAM_HISTORY);
+          lastError = null;
+          // Closed while it was read (its last viewer left): nothing is followed or sent (Codex r1).
+          if (closed) return;
           const k = JSON.stringify(next);
           if (k !== stateKey) {
             state = next;
@@ -224,6 +234,7 @@ function makeHub(tenant: string, workspace: string, dispose: () => void): Hub {
             await broadcastState();
           }
         } catch (err) {
+          lastError = err;
           opsError("shared_agent.stream_read_failed", err, { tenant, workspace });
         }
       } while (again && !closed);
@@ -235,6 +246,7 @@ function makeHub(tenant: string, workspace: string, dispose: () => void): Hub {
 
   // The running turn's run: its lines from the start, its writes watched.
   const follow = (busy: { turn: string; runId: string } | null) => {
+    if (closed) return;
     if (busy?.runId === runId && busy?.turn === turn) return;
     unwatchRun?.();
     unwatchRun = undefined;
@@ -285,7 +297,7 @@ function makeHub(tenant: string, workspace: string, dispose: () => void): Hub {
         finishedRun = id;
         void finishShared(tenant, workspace)
           .catch((err) => opsError("shared_agent.finish_failed", err, { tenant, workspace }))
-          .then(() => refresh());
+          .then(() => (closed ? undefined : refresh()));
       }
     } catch {
       // A record half-written this moment: the next look reads it again.
@@ -302,6 +314,7 @@ function makeHub(tenant: string, workspace: string, dispose: () => void): Hub {
     } catch (err) {
       opsError("shared_agent.finish_failed", err, { tenant, workspace });
     }
+    if (closed) return;
     await refresh();
     if (!closed) safety = setTimeout(tick, sharedNotifyLive() ? SAFETY_MS : UNNOTIFIED_MS);
   };
@@ -312,10 +325,13 @@ function makeHub(tenant: string, workspace: string, dispose: () => void): Hub {
     try {
       await finishShared(tenant, workspace);
     } catch (err) {
+      // No platform database: the route answers 503, as GET does.
+      if (err instanceof SharedAgentUnavailable) throw err;
       opsError("shared_agent.finish_failed", err, { tenant, workspace });
     }
     await refresh();
-    if (!state) throw new Error("the shared agent could not be read");
+    if (!state) throw lastError ?? new Error("the shared agent could not be read");
+    if (closed) return;
     safety = setTimeout(tick, sharedNotifyLive() ? SAFETY_MS : UNNOTIFIED_MS);
     // Made for a request that went away before it watched: not kept for nobody.
     const idle = setTimeout(() => {

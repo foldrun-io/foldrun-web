@@ -80,10 +80,41 @@ test("a recorded display that fails core's check is dropped, and the title comes
   assert.equal(lines[0]!.title, liveTitle("web", null));
 });
 
+test("a named display is kept only with the name the tool's own name declares, never one the record carries (Codex r1)", () => {
+  // consult_writer declares "writer": a record naming a file-shaped identifier passes core's shape check but is no declared name.
+  const forged = liveLinesOf("st-1", "r", [{ events: [{ type: "tool", text: "consult_writer", call: "c", display: { id: "consult", variant: "name", params: { name: "secrets_env" } } }] }], [], new Map());
+  assert.equal(forged.lines[0]!.display, undefined);
+  assert.ok(!JSON.stringify(forged.lines).includes("secrets_env"), "the undeclared name is neither the title nor the display");
+  assert.equal(forged.lines[0]!.title, liveTitle("consult_writer", null));
+  // The declared one stays.
+  const real = liveLinesOf("st-1", "r", [{ events: [{ type: "tool", text: "consult_writer", call: "c", display: { id: "consult", variant: "name", params: { name: "writer" } } }] }], [], new Map());
+  assert.deepEqual(real.lines[0]!.display, { id: "consult", variant: "name", params: { name: "writer" } });
+  // A remote's name is never declared by the tool's name: dropped.
+  const remote = liveLinesOf("st-1", "r", [{ events: [{ type: "tool", text: "a2a_send", call: "a", display: { id: "a2a_send", variant: "to", params: { name: "billing_bot" } } }] }], [], new Map());
+  assert.equal(remote.lines[0]!.display, undefined);
+});
+
 test("Last-Event-ID: <turn>:<seq>, anything else is no resume", () => {
   assert.deepEqual(parseLiveId("st-0f3a-11:42"), { turn: "st-0f3a-11", seq: 42 });
   assert.equal(parseLiveId("st-1"), null);
   assert.equal(parseLiveId("1,2,3"), null);
   assert.equal(parseLiveId(null), null);
   assert.equal(parseLiveId("st-x:-1"), null);
+});
+
+test("without the platform's database the hub fails as SharedAgentUnavailable, which the routes answer 503 (Codex r1)", async () => {
+  const prev = process.env.FOLDRUN_DATABASE_URL;
+  delete process.env.FOLDRUN_DATABASE_URL;
+  try {
+    const { sharedHub } = await import("../server/shared-live.ts");
+    const { SharedAgentUnavailable } = await import("@/platform/shared-agent");
+    const { sharedRefusal } = await import("../server/shared-agent.ts");
+    const hub = sharedHub("acme", "no-db");
+    const err = await hub.ready.then(() => null, (e: unknown) => e);
+    assert.ok(err instanceof SharedAgentUnavailable, String(err));
+    assert.equal((await sharedRefusal("acme", err))?.status, 503);
+    assert.equal(hub.closed(), true);
+  } finally {
+    if (prev !== undefined) process.env.FOLDRUN_DATABASE_URL = prev;
+  }
 });

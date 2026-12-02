@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import { isOneSegment, readRun, workspaceDir } from "@/lib/store";
 import { ApiError, payerOf, refuse, refuseWith, requireCaller } from "@/server/api";
-import { SharedAgentBusy, SharedAgentUnavailable, SharedQueueFull, SharedRequestReused, SharedRevisionStale, SharedTurnNotWaiting, SharedTurnNotYours } from "@/platform/shared-agent";
+import { SharedAgentBusy, SharedAgentUnavailable, SharedClaimLost, SharedQueueFull, SharedRequestReused, SharedRevisionStale, SharedTurnNotWaiting, SharedTurnNotYours } from "@/platform/shared-agent";
 import { can } from "@/platform/permissions";
 import { finishSharedTurns, platformSharedFinisher, readSharedAgent, sharedTurnOfRun, SHARED_AGENT_NAME, type SharedAgentState, type SharedTurn } from "@/platform/shared-agent";
 import { findMember } from "@/server/users";
@@ -90,6 +90,8 @@ export async function sharedRefusal(tenant: string, err: unknown): Promise<Respo
     if (!err.busy.runId) return refuseWith(`turns of the shared agent are waiting (${by}'s is next) — publish once they have run`, 409, { code: "busy", busy: { by, since: err.busy.since, runId: null }, waiting: err.waiting });
     return refuseWith(`${by} is running a turn of the shared agent — wait for it to finish, then send again`, 409, { code: "busy", busy: { by, since: err.busy.since, runId: err.busy.runId }, waiting: err.waiting });
   }
+  // The start lost its claim at the moment its run would have been made: nothing was started (Codex r1).
+  if (err instanceof SharedClaimLost) return refuseWith(err.message, 409, { code: "not_started" });
   if (err instanceof SharedQueueFull) return refuseWith(err.message, 409, { code: "queue_full", scope: err.scope, limit: err.limit });
   if (err instanceof SharedTurnNotWaiting) return refuseWith(err.message, err.status === null ? 404 : 409, { code: err.status === null ? "no_turn" : "not_waiting", ...(err.status ? { status: err.status } : {}) });
   if (err instanceof SharedTurnNotYours) {

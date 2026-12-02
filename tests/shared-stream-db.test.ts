@@ -1,0 +1,214 @@
+// The shared session's stream and send routes on Postgres (FOL-690, Codex r1):
+// the stream is a person's (a console-audience session is refused, a support
+// view is refused), a member removed while watching gets nothing after the
+// next check, a hub closed while a read was in flight leaves no run watcher,
+// and a retried queued send with the same Idempotency-Key says what the turn
+// is now, not what it was.
+//
+//   FOLDRUN_TEST_DATABASE_URL=postgres://foldrun:test@localhost:55432/foldrun \
+//     node --import ./tests/register.mjs --test tests/shared-stream-db.test.ts
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const url = process.env.FOLDRUN_TEST_DATABASE_URL;
+const opts = { skip: url ? false : "set FOLDRUN_TEST_DATABASE_URL to run against Postgres", timeout: 90_000 };
+process.env.FOLDRUN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-shared-stream-db-"));
+process.env.FOLDRUN_SKIP_BREACH_CHECK = "1";
+process.env.FOLDRUN_OPEN_SIGNUP = "1";
+process.env.FOLDRUN_RUN_ISOLATION = "k8s";
+delete process.env.FOLDRUN_RESEND_API_KEY;
+if (url) {
+  const u = new URL(url);
+  process.env.FOLDRUN_DATABASE_URL = `${u.protocol}//${u.username}@${u.host}${u.pathname}`;
+  process.env.FOLDRUN_DATABASE_PASSWORD = u.password;
+  process.env.FOLDRUN_SECRET_KEY ??= "test-install-key";
+} else delete process.env.FOLDRUN_DATABASE_URL;
+
+const ORIGIN = "http://localhost:3900";
+const W = "desk";
+
+/** SSE frames of a response, as {event, data} (comments skipped), until `stop` says so or the deadline. */
+async function frames(res: Response, stop: (all: { event: string; data: string }[]) => boolean, ms = 15_000) {
+  const reader = res.body!.getReader();
+  const dec = new TextDecoder();
+  const out: { event: string; data: string }[] = [];
+  let buf = "";
+  const end = Date.now() + ms;
+  let closed = false;
+  while (!stop(out) && Date.now() < end) {
+    const r = await Promise.race([reader.read(), new Promise<null>((res) => setTimeout(() => res(null), 250))]);
+    if (r === null) continue;
+    if (r.done) {
+      closed = true;
+      break;
+    }
+    buf += dec.decode(r.value, { stream: true });
+    let i: number;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const block = buf.slice(0, i);
+      buf = buf.slice(i + 2);
+      let event = "message";
+      const data: string[] = [];
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event: ")) event = line.slice(7);
+        else if (line.startsWith("data: ")) data.push(line.slice(6));
+      }
+      if (data.length) out.push({ event, data: data.join("\n") });
+    }
+  }
+  return { out, closed, reader };
+}
+
+test("the shared stream and send, as a person and only while a member (Codex r1)", opts, async () => {
+  const { migrate } = await import("@/platform/db.ts");
+  await migrate();
+  const users = await import("../server/users.ts");
+  const { NextRequest } = await import("next/server");
+  const { workspaceDir, writeRun, readRun } = await import("@/lib/store");
+  const { reserveSharedTurn, readSharedAgent, SHARED_AGENT_NAME } = await import("@/platform/shared-agent");
+  const { setStreamCheckMsForTests } = await import("../server/shared-access.ts");
+  const { assertDashboardSession } = await import("../server/invite-reach.ts");
+  const stream = await import("../app/v1/workspaces/[workspace]/shared-agent/stream/route.ts");
+  const send = await import("../app/v1/workspaces/[workspace]/shared-agent/route.ts");
+  const { finishShared } = await import("../server/shared-agent.ts");
+  const stamp = Date.now().toString(36);
+  const tenant = `strm${stamp}`;
+  const owner = await users.createUser(`owner@${tenant}.test`, "a password long enough here 1", tenant, { request: "free" });
+  const ed = await users.createUser(`ed@${tenant}.test`, "a password long enough here 2", tenant, { joining: true, role: "editor" });
+  fs.mkdirSync(path.join(workspaceDir(tenant, W), "agents", SHARED_AGENT_NAME), { recursive: true });
+  fs.writeFileSync(path.join(workspaceDir(tenant, W), "agents", SHARED_AGENT_NAME, "agent.md"), "---\nname: coder\n---\nYou code.\n");
+  const params = { params: Promise.resolve({ workspace: W }) };
+  const open = (cookie: string, signal?: AbortSignal) =>
+    stream.GET(new NextRequest(`${ORIGIN}/v1/workspaces/${W}/shared-agent/stream`, { headers: { cookie: `${users.SESSION_COOKIE}=${cookie}` }, ...(signal ? { signal } : {}) }), params);
+  const aborts: AbortController[] = [];
+  try {
+    // A session made for the operator console is no dashboard sign-in: refused before anything is read.
+    const consoleSession = await users.mintSession(owner, null, { audience: "console" });
+    const viaConsole = await open(consoleSession.value);
+    assert.ok([401, 403].includes(viaConsole.status), `console session: ${viaConsole.status}`);
+    assert.notEqual(viaConsole.headers.get("content-type"), "text/event-stream");
+    // A support view (the hosted build's s1 token resolves to the owner, readOnly) is refused by the same check;
+    // the public build has no live support view to sign in with, so the check itself is exercised.
+    await assert.rejects(
+      () => assertDashboardSession(new NextRequest(`${ORIGIN}/x`), { kind: "user", id: owner.id, name: "support:ops@foldrun.io", role: "owner", workspaces: null, readOnly: true }),
+      /support view/,
+    );
+    // A dashboard session is a stream.
+    const ownerDash = await users.mintSession(owner, null, {});
+    const a0 = new AbortController();
+    aborts.push(a0);
+    const ok = await open(ownerDash.value, a0.signal);
+    assert.equal(ok.status, 200);
+    assert.match(ok.headers.get("content-type") ?? "", /text\/event-stream/);
+    const first = await frames(ok, (all) => all.some((f) => f.event === "state"));
+    assert.ok(first.out.some((f) => f.event === "state"));
+    a0.abort();
+    await first.reader.cancel().catch(() => {});
+
+    // A member removed while watching: nothing after the next check, and the stream ends.
+    setStreamCheckMsForTests(300);
+    const edDash = await users.mintSession(ed, null, {});
+    const a1 = new AbortController();
+    aborts.push(a1);
+    const edStream = await open(edDash.value, a1.signal);
+    assert.equal(edStream.status, 200);
+    const before = await frames(edStream, (all) => all.some((f) => f.event === "state"));
+    assert.ok(before.out.length > 0);
+    assert.ok(await users.removeMember(tenant, ed.id, owner.id));
+    await new Promise((r) => setTimeout(r, 400));
+    // The owner's turn: a new state for every viewer still allowed.
+    const secret = "the owner's private prompt";
+    const taken = await reserveSharedTurn(tenant, W, { author: owner.id, prompt: secret, runId: `run-${stamp}-o` });
+    const after = await (async () => {
+      const dec = new TextDecoder();
+      let text = "";
+      const end = Date.now() + 5_000;
+      while (Date.now() < end) {
+        const r = await Promise.race([before.reader.read(), new Promise<null>((res) => setTimeout(() => res(null), 250))]);
+        if (r === null) continue;
+        if (r.done) break;
+        text += dec.decode(r.value, { stream: true });
+      }
+      return text;
+    })();
+    assert.ok(!after.includes(taken.turn.id) && !after.includes(secret), `a removed viewer got the new turn: ${after.slice(0, 300)}`);
+    assert.match(after, /event: end\ndata: \{"reason":"access"\}/);
+    a1.abort();
+    // And a reconnect is refused.
+    const again = await open(edDash.value);
+    assert.ok(again.status >= 400, String(again.status));
+    setStreamCheckMsForTests(null);
+
+    // A hub closed while its first read was in flight leaves no run watcher (the owner's turn holds the agent).
+    const { registerPlatform, resetPlatform } = await import("@/lib/platform");
+    const { fakeRecords } = await import("../../foldrun-core/tests/fake-records.ts");
+    const { watchedRunsForTests } = await import("@/platform/run-notify");
+    const { sharedHub } = await import("../server/shared-live.ts");
+    registerPlatform({ records: fakeRecords() });
+    try {
+      const watched = watchedRunsForTests();
+      for (let i = 0; i < 5; i++) {
+        const hub = sharedHub(tenant, W);
+        // Its viewer leaves before the hub's first read is back: the hub closes with the read in flight.
+        hub.subscribe({ reader: owner.id, state: () => {}, live: () => {} }, null)();
+        await hub.ready.catch(() => {});
+        await new Promise((r) => setTimeout(r, 50));
+        assert.equal(hub.closed(), true);
+      }
+      assert.equal(watchedRunsForTests(), watched, "no run watcher outlives its closed hub");
+    } finally {
+      resetPlatform();
+    }
+
+    // A queued send retried with the same Idempotency-Key, after it started, says it is running (not queued).
+    const runId = taken.turn.runId!;
+    writeRun(tenant, W, {
+      id: runId, flow: "adhoc:coder", status: "running", startedAt: new Date().toISOString(), finishedAt: null,
+      context: { id: "shared", key: "k", shared: true },
+      steps: [{ agent: "coder", instruction: "x", group: 1, optional: false, status: "running", events: [], costUsd: null }],
+    } as never);
+    await users.createUser(`cy@${tenant}.test`, "a password long enough here 3", tenant, { joining: true, role: "editor" });
+    const cy = (await users.findUser(`cy@${tenant}.test`))!;
+    const cyDash = await users.mintSession(cy, null, {});
+    const post = () =>
+      send.POST(
+        new NextRequest(`${ORIGIN}/v1/workspaces/${W}/shared-agent`, {
+          method: "POST",
+          headers: { cookie: `${users.SESSION_COOKIE}=${cyDash.value}`, origin: ORIGIN, "content-type": "application/json", "idempotency-key": `k-${stamp}` },
+          body: JSON.stringify({ prompt: "cy's turn" }),
+        }),
+        params,
+      );
+    const q = await post();
+    assert.equal(q.status, 202, await q.clone().text());
+    const qb = (await q.json()) as { turn: string; queued: boolean; runId: string | null };
+    assert.equal(qb.queued, true);
+    assert.equal(qb.runId, null);
+    // The owner's run ends; Cy's turn starts.
+    const r = readRun(tenant, W, runId)!;
+    r.status = "completed";
+    r.finishedAt = new Date().toISOString();
+    r.steps[0]!.status = "completed";
+    writeRun(tenant, W, r);
+    await finishShared(tenant, W);
+    const s = await readSharedAgent(tenant, W);
+    assert.equal(s.busy?.turn, qb.turn, "Cy's turn holds the agent");
+    const retry = await post();
+    const rb = (await retry.json()) as { turn: string; queued: boolean; runId: string | null };
+    assert.equal(rb.turn, qb.turn, "the same turn, not a second one");
+    assert.equal(rb.queued, false, JSON.stringify(rb));
+    assert.equal(rb.runId, s.busy?.runId);
+    assert.equal((await readSharedAgent(tenant, W)).turns.filter((t) => t.prompt === "cy's turn").length, 1);
+  } finally {
+    for (const a of aborts) a.abort();
+    setStreamCheckMsForTests(null);
+    await new Promise((r) => setTimeout(r, 1000));
+    const { stopListening } = await import("@/platform/pg-listen");
+    await stopListening();
+    const { db } = await import("@/platform/db.ts");
+    await db()?.end();
+  }
+});

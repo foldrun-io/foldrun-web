@@ -72,6 +72,8 @@ export function SharedAgentLive({ workspace, tenant, initial, editor, admin }: {
         /* a partial frame */
       }
     });
+    // No longer allowed to read the project: the server ends the stream; reconnecting would only be refused.
+    source.addEventListener("end", () => source.close());
     return () => source.close();
   }, [workspace]);
 
