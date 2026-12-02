@@ -6,8 +6,8 @@
 // is open, the viewer must still be a member whose project scope includes the
 // project, in the same stay in the account, through a credential still live:
 // their browser session (not revoked, not expired) or their key (not revoked,
-// expired or deleted, still theirs). One targeted query per viewer per
-// streamCheckMs (the person's row in that account, their session or key),
+// expired or deleted, still theirs). One targeted query per viewer, project
+// and credential per streamCheckMs (the person's row in that account, their session or key),
 // never a read of the whole people directory; an answer is used for at most
 // streamCheckMs from the moment it was read.
 
@@ -55,7 +55,8 @@ const credentialKey = (actor: Actor) => {
  * viewer and credential per period, coalesced across their streams.
  */
 export function stillReader(tenant: string, workspace: string, actor: Actor, fresh = false): Promise<Access> {
-  const k = `${tenant}\u0000${actor.id}\u0000${credentialKey(actor)}`;
+  // Per project: the answer is about this project's scope (review r3).
+  const k = `${tenant}\u0000${workspace}\u0000${actor.id}\u0000${credentialKey(actor)}`;
   const hit = answers.get(k);
   if (!fresh && hit && Date.now() - hit.at < checkMs) return hit.read;
   const at = Date.now();

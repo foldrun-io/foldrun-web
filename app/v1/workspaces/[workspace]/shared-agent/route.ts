@@ -10,12 +10,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { ApiError, errorResponse, refuseWith, requirePerson } from "@/server/api";
-import { workspaceDir } from "@/lib/store";
+import { readRun, workspaceDir } from "@/lib/store";
 import { records } from "@/lib/records";
-import { SHARED_NEEDS_RECORDS } from "@/platform/queue";
+import { SHARED_NEEDS_RECORDS, SharedStartDeferred } from "@/platform/queue";
 import { newRunId } from "@/lib/runner";
 import { requestIdProblem } from "@/platform/run-lookup";
-import { reserveSharedTurn, sharedPromptProblem, startSharedRun } from "@/platform/shared-agent";
+import { readSharedAgent, reserveSharedTurn, sharedPromptProblem, startSharedRun } from "@/platform/shared-agent";
 import { currentShared, finishShared, projectOf, sharedRefusal, SHARED_AGENT_NAME } from "@/server/shared-agent";
 import { idempotent, REPLAY_FRESH_HEADER } from "@/server/idempotency";
 
@@ -31,6 +31,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
   } catch (err) {
     return (await sharedRefusal(tenant, err)) ?? errorResponse(err);
   }
+}
+
+/** Is there a run record under this id? (A turn failed before its run was made has none.) */
+async function runMade(tenant: string, workspace: string, runId: string | null): Promise<boolean> {
+  return runId ? readRun(tenant, workspace, runId) !== null : false;
 }
 
 async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
@@ -86,7 +91,11 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       return res;
     }
     if (taken.replay) {
-      return NextResponse.json({ ok: true, replayed: true, turn: taken.turn.id, queued: false, runId: taken.turn.runId, revision: taken.turn.baseRevision });
+      // A start that never ran (failed or taken back before its run): said as it is, as its first answer said it.
+      if ((taken.turn.status === "failed" || taken.turn.status === "stopped") && !(await runMade(tenant, workspace, taken.turn.runId))) {
+        return refuseWith(taken.turn.note ?? "the turn did not start", 409, { code: "not_started", replayed: true, turn: taken.turn.id, status: taken.turn.status });
+      }
+      return NextResponse.json({ ok: true, replayed: true, turn: taken.turn.id, queued: false, status: taken.turn.status, runId: taken.turn.runId, revision: taken.turn.baseRevision });
     }
     // The one way a turn's run is made, the same as a turn started from the queue (platform startSharedRun).
     const started = await startSharedRun(
@@ -95,10 +104,20 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       { turn: taken.turn.id, runId, author: who.actor.id, authorName: who.actor.name ?? "", prompt, snapshot: taken.snapshot, revision: taken.revision },
       { rethrow: true },
     ).catch(async (err) => {
+      // Refused for now by the account's or project's admission (a full waiting room, runs paused, an empty wallet):
+      // the turn waits, first in line, and starts when a later finisher finds room (review r3: room wait, no fail).
+      if (err instanceof SharedStartDeferred) return { ok: false as const, code: "deferred" as const, message: err.message };
       // Turns sent meanwhile wait behind a start that failed: the next goes now.
       await finishShared(tenant, workspace).catch(() => {});
       throw err;
     });
+    if (!started.ok && started.code === "deferred") {
+      const now = await readSharedAgent(tenant, workspace, 1);
+      const position = now.waiting.findIndex((w) => w.id === taken.turn.id) + 1 || null;
+      const res = NextResponse.json({ ok: true, turn: taken.turn.id, queued: true, position, runId: null, revision: taken.revision, held: started.message }, { status: 202 });
+      res.headers.set(REPLAY_FRESH_HEADER, "1");
+      return res;
+    }
     if (!started.ok) {
       await finishShared(tenant, workspace).catch(() => {});
       return refuseWith(started.message, 409, { code: started.code });

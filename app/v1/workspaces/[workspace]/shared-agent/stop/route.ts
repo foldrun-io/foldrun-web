@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ApiError, errorResponse, refuse, requirePerson } from "@/server/api";
 import { can } from "@/platform/permissions";
 import { stopRun } from "@/platform/queue";
-import { cancelWaitingTurn } from "@/platform/shared-agent";
+import { cancelWaitingTurn, stopSharedTurn } from "@/platform/shared-agent";
 import { currentShared, finishShared, projectOf, sharedRefusal } from "@/server/shared-agent";
 import { idempotent } from "@/server/idempotency";
 
@@ -35,10 +35,15 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const state = await currentShared(tenant, workspace, who.actor.id, 1);
     if (!state.busy) return refuse("no turn of the shared agent is running", 409);
     if (!state.busy.mine && !can(who.actor.role, "workspace:manage")) return refuse(`${state.busy.by} started this turn — only they or an admin of the project can stop it`, 403);
-    try {
-      stopRun(tenant, workspace, state.busy.runId);
-    } catch {
-      /* it ended meanwhile: the finish below says how */
+    // Under the agent's row lock (the lock a start holds while it makes the run): with no run yet, the turn ends
+    // stopped there and the start is refused, so nothing runs or is charged; with one, it is stopped (review r3).
+    const how = await stopSharedTurn(tenant, workspace, state.busy.runId);
+    if (how === "run") {
+      try {
+        stopRun(tenant, workspace, state.busy.runId);
+      } catch {
+        /* it ended meanwhile: the finish below says how */
+      }
     }
     await finishShared(tenant, workspace);
     return NextResponse.json({ ok: true, ...(await currentShared(tenant, workspace, who.actor.id)) });

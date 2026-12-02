@@ -29,6 +29,7 @@ import type { Actor } from "@/server/auth";
 import { requireStreamReader, stillReader, streamCheckMs } from "@/server/shared-access";
 import { projectOf, sharedRefusal } from "@/server/shared-agent";
 import { parseLiveId, sharedHub } from "@/server/shared-live";
+import { SharedAgentUnavailable } from "@/platform/shared-agent";
 import { sseFrame } from "@/components/live-run-model";
 
 export const dynamic = "force-dynamic";
@@ -55,6 +56,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
       hub = sharedHub(tenant, workspace);
       await hub.ready;
     }
+    // Never joined closed: a 503, and the client reconnects (review r3).
+    if (hub.closed()) throw new SharedAgentUnavailable();
   } catch (err) {
     return (await sharedRefusal(tenant, err)) ?? errorResponse(err);
   }

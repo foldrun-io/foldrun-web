@@ -285,6 +285,101 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
     assert.ok(!edText.includes(t3.turn.id) && !edText.includes(note3), `a removed viewer got a frame past the bound: ${edText.slice(0, 300)}`);
     a3.abort();
     setStreamCheckMsForTests(null);
+
+    // One viewer on two projects loses one: that stream ends, the other goes on (the answer is kept per project).
+    setStreamCheckMsForTests(1_500);
+    const W2 = "desk2";
+    fs.mkdirSync(path.join(workspaceDir(tenant, W2), "agents", SHARED_AGENT_NAME), { recursive: true });
+    fs.writeFileSync(path.join(workspaceDir(tenant, W2), "agents", SHARED_AGENT_NAME, "agent.md"), "---\nname: coder\n---\nYou code.\n");
+    const vee = await users.createUser(`vee@${tenant}.test`, "a password long enough here 5", tenant, { joining: true, role: "editor" });
+    const veeDash = await users.mintSession(vee, null, {});
+    const params2 = { params: Promise.resolve({ workspace: W2 }) };
+    const openOn = (ws: string, p: typeof params, signal: AbortSignal) =>
+      stream.GET(new NextRequest(`${ORIGIN}/v1/workspaces/${ws}/shared-agent/stream`, { headers: { cookie: `${users.SESSION_COOKIE}=${veeDash.value}` }, signal }), p);
+    const a4 = new AbortController();
+    const a5 = new AbortController();
+    aborts.push(a4, a5);
+    const onA = await openOn(W, params, a4.signal);
+    const onB = await openOn(W2, params2, a5.signal);
+    assert.equal(onA.status, 200);
+    assert.equal(onB.status, 200);
+    const fa = await frames(onA, (all) => all.some((f) => f.event === "state"));
+    const fb = await frames(onB, (all) => all.some((f) => f.event === "state"));
+    const v0 = Date.now();
+    const { db: pgdb } = await import("@/platform/db.ts");
+    await pgdb()!.query(`UPDATE users SET workspaces = $2::jsonb WHERE id = $1`, [vee.id, JSON.stringify([W])]);
+    await new Promise((r) => setTimeout(r, 1_600 - (Date.now() - v0)));
+    // A changes first (its check reads: still allowed on A), then B at once.
+    const { cancelWaitingTurn } = await import("@/platform/shared-agent");
+    await cancelWaitingTurn(tenant, W, later.turn.id, { author: owner.id, admin: true });
+    await new Promise((r) => setTimeout(r, 150));
+    const onBPrompt = "work on B";
+    const tb = await reserveSharedTurn(tenant, W2, { author: owner.id, prompt: onBPrompt, runId: `run-${stamp}-vb` });
+    const drain = async (reader: ReadableStreamDefaultReader<Uint8Array>, ms: number) => {
+      let text = "";
+      for (const end = Date.now() + ms; Date.now() < end; ) {
+        const r = await Promise.race([reader.read(), new Promise<null>((res) => setTimeout(() => res(null), 250))]);
+        if (r === null) continue;
+        if (r.done) break;
+        text += dec.decode(r.value, { stream: true });
+      }
+      return text;
+    };
+    const [textA, textB] = await Promise.all([drain(fa.reader, 1_200), drain(fb.reader, 1_200)]);
+    assert.ok(!textB.includes(tb.turn.id) && !textB.includes(onBPrompt), `B's stream got B's new turn: ${textB.slice(0, 200)}`);
+    assert.match(textB, /event: end/);
+    assert.doesNotMatch(textA, /event: end/, "A's stream goes on");
+    a4.abort();
+    a5.abort();
+    setStreamCheckMsForTests(null);
+
+    // A direct start that failed answers, when its request is sent again, that it did not start — never "running".
+    const { setSharedStartFaultForTests } = await import("@/platform/queue");
+    const W3 = "desk3";
+    fs.mkdirSync(path.join(workspaceDir(tenant, W3), "agents", SHARED_AGENT_NAME), { recursive: true });
+    fs.writeFileSync(path.join(workspaceDir(tenant, W3), "agents", SHARED_AGENT_NAME, "agent.md"), "---\nname: coder\n---\nYou code.\n");
+    const params3 = { params: Promise.resolve({ workspace: W3 }) };
+    const ownerDash3 = await users.mintSession(owner, null, {});
+    const post3 = (request: string) =>
+      send.POST(
+        new NextRequest(`${ORIGIN}/v1/workspaces/${W3}/shared-agent`, {
+          method: "POST",
+          headers: { cookie: `${users.SESSION_COOKIE}=${ownerDash3.value}`, origin: ORIGIN, "content-type": "application/json" },
+          body: JSON.stringify({ prompt: "fails", request }),
+        }),
+        params3,
+      );
+    setSharedStartFaultForTests((at) => {
+      if (at === "record") throw new Error("the database fell over");
+    });
+    try {
+      const first3 = await post3(`req-fail-${stamp}`);
+      assert.ok(first3.status >= 400, await first3.clone().text());
+    } finally {
+      setSharedStartFaultForTests(null);
+    }
+    const again3 = await post3(`req-fail-${stamp}`);
+    const body3 = (await again3.clone().json()) as { code?: string; status?: string; queued?: boolean };
+    assert.equal(again3.status, 409, JSON.stringify(body3));
+    assert.equal(body3.code, "not_started");
+
+    // Runs paused: a direct start waits (202 queued, `held`), and starts once the project is resumed.
+    const { setPaused } = await import("@/platform/admin");
+    await setPaused(tenant, W3, { pause: { by: "test" } });
+    let heldTurn = "";
+    try {
+      const p4 = await post3(`req-held-${stamp}`);
+      const b4 = (await p4.json()) as { queued: boolean; held?: string; turn: string };
+      assert.equal(p4.status, 202);
+      assert.equal(b4.queued, true);
+      assert.match(b4.held ?? "", /paused/);
+      heldTurn = b4.turn;
+      assert.equal((await readSharedAgent(tenant, W3)).waiting[0]?.id, heldTurn);
+    } finally {
+      await setPaused(tenant, W3, { resume: { by: "test" } });
+    }
+    await finishShared(tenant, W3);
+    assert.equal((await readSharedAgent(tenant, W3)).busy?.turn, heldTurn);
   } finally {
     for (const a of aborts) a.abort();
     setStreamCheckMsForTests(null);
