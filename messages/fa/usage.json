@@ -105,6 +105,7 @@
     "meter": "سنجه",
     "model": "مدل",
     "modelCalls": "فراخوانی‌های مدل",
+    "gbUnsplitOnly": "{sessions} {sessions, plural, one {نشست} other {نشست}} · {gb} GB جابه‌جا شد (پیش از جدا شدن ورودی و خروجی)",
     "gbUnsplit": " · {gb} GB مربوط به پیش از جدا شدن ورودی و خروجی",
     "perGb": "برای هر GB",
     "trafficIn": "ترافیک دریافتی (هر GB برابر 10^9 بایت)",

@@ -139,8 +139,11 @@ export function ComputeTab({ u }: { u: UsageBreakdowns }) {
                 {m.meter === "storage" && <span className="block text-xs text-fg-muted">{$t("usage.tabs.yourFilesAndRunHistoryAs")}</span>}
                 {m.sessions !== undefined && (
                   <span className="block text-xs text-fg-muted">
-                    {$t("usage.tabs.gbInOut", { sessions: m.sessions, inGb: fmtQuantity(m.networkInGb ?? 0), outGb: fmtQuantity(m.networkOutGb ?? 0) })}
-                    {m.networkUnsplitGb ? $t("usage.tabs.gbUnsplit", { gb: fmtQuantity(m.networkUnsplitGb) }) : null}
+                    {/* Only sessions from before the split: no direction was measured, so none is shown as 0 (Codex). */}
+                    {m.networkUnsplitGb && !m.networkInGb && !m.networkOutGb
+                      ? $t("usage.tabs.gbUnsplitOnly", { sessions: m.sessions, gb: fmtQuantity(m.networkUnsplitGb) })
+                      : $t("usage.tabs.gbInOut", { sessions: m.sessions, inGb: fmtQuantity(m.networkInGb ?? 0), outGb: fmtQuantity(m.networkOutGb ?? 0) })}
+                    {m.networkUnsplitGb && (m.networkInGb || m.networkOutGb) ? $t("usage.tabs.gbUnsplit", { gb: fmtQuantity(m.networkUnsplitGb) }) : null}
                   </span>
                 )}
               </span>
