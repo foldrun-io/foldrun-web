@@ -20,6 +20,9 @@ import { adminState, workspacePause } from "@/platform/admin";
 import { requireWorkspace, purgeWorkspaceStorage, moveWorkspaceStorage } from "@/lib/storage";
 import { revokeWorkspaceShares, moveWorkspaceShares } from "@/platform/shares";
 import { deleteWorkspaceSessionMessages, renameWorkspaceSessionMessages } from "@/platform/session-messages";
+import { holdingProjectsForSubscriptions, restoreSubscriptionWorkspaces, retargetSubscriptionWorkspaces } from "@/platform/webhook-subscriptions";
+import { deleteWorkspaceSubscriptionDeliveries } from "@/platform/webhook-deliveries";
+import { opsError } from "@/lib/ops-log.ts";
 import { retargetSecretWorkspaces } from "@/lib/secrets";
 import { jsonObject, optionalString } from "@/server/body";
 
@@ -88,7 +91,29 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     // The messages its conversations were sent go in the same step, under
     // the lock every send to it takes (19 Nov 2026): no send lands after,
     // and either both go or neither.
-    await deleteWorkspaceSessionMessages(tenant, workspace, () => deleteWorkspaceAsync(tenant, workspace));
+    // Under that same lock (FOL-683), the account webhook subscriptions that
+    // name it stop naming it (one naming only it is turned off, never
+    // widened), its subscription deliveries go, then the folder: a filter
+    // write or a delivery for it waits for the lock and then finds no such
+    // project, so nothing is left to be heard by a later project of this
+    // name. A delete that fails after puts back exactly what this changed.
+    await deleteWorkspaceSessionMessages(tenant, workspace, () =>
+      holdingProjectsForSubscriptions(tenant, [workspace], async () => {
+        const undo = await retargetSubscriptionWorkspaces(tenant, workspace, null);
+        try {
+          await deleteWorkspaceSubscriptionDeliveries(tenant, workspace);
+          await deleteWorkspaceAsync(tenant, workspace);
+        } catch (err) {
+          // Put back under the same lock, while nothing else can delete it (Codex review).
+          if (fs.existsSync(workspaceDir(tenant, workspace))) {
+            await restoreSubscriptionWorkspaces(tenant, workspace, undo).catch((e) =>
+              opsError("webhooks.restore_failed", e, { tenant, workspace, subscriptions: undo.subs.map((u) => u.id) }),
+            );
+          }
+          throw err;
+        }
+      }),
+    );
     // And again: a limit saved while the folder still existed (the secrets
     // route checks the name under the vault lock) is taken off now.
     secretsLetGo(tenant, workspace, null, `${workspace} was deleted`);
@@ -181,7 +206,14 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
         // under the lock every send to it takes (19 Nov 2026): the folder
         // failing to move rolls them back, and no other project sees them
         // before it has moved.
-        await renameWorkspaceSessionMessages(tenant, workspace, to, async () => {
+        await renameWorkspaceSessionMessages(tenant, workspace, to, () => holdingProjectsForSubscriptions(tenant, [workspace], async () => {
+        // Account webhook subscriptions that name it, and their waiting
+        // deliveries, follow first (FOL-683): a failure stops the rename
+        // while the old name is still this project's, and a later failure
+        // puts them back, so a new project given the old name is never heard
+        // by this one's receivers.
+        const subscriptionsUndo = await retargetSubscriptionWorkspaces(tenant, workspace, to);
+        try {
         // The history follows the name (8 Nov 2026), or the rename is refused.
         await renameWorkspaceAsync(tenant, workspace, to);
         // Its stored files and public links follow it (30 Oct 2026); they are
@@ -194,7 +226,17 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
           await renameWorkspaceAsync(tenant, to, workspace);
           throw err;
         }
-        });
+        } catch (err) {
+          // Only when the folder is (still, or back) under the old name, as
+          // the disk says — a move that threw after moving counts as moved:
+          // a folder left at the new one keeps its subscriptions with it.
+          if (fs.existsSync(workspaceDir(tenant, workspace)))
+          await restoreSubscriptionWorkspaces(tenant, workspace, subscriptionsUndo).catch((e) =>
+            opsError("webhooks.restore_failed", e, { tenant, workspace, to, subscriptions: subscriptionsUndo.subs.map((u) => u.id) }),
+          );
+          throw err;
+        }
+        }));
       } catch (err) {
         // The folder kept its name: so do its grants. Best effort — the
         // rename's own error is the one reported; if the vault refuses this

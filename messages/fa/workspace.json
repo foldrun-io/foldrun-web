@@ -1591,6 +1591,7 @@
   },
   "triggers-webhook-deliveries": {
     "aWorkspaceWhoseNotifyIsA": "هر {@workspace.one} که notify: آن یک url باشد همه را اینجا ثبت می‌کند: شکست‌ها، درخواست‌های تأیید و آزمایش‌ها.",
+    "aSubscriptionSendsWhatItLists": "هر رویدادی که این اشتراک می‌گیرد، و هر آزمایشی که برایش می‌فرستید، اینجا ثبت می‌شود.",
     "all": "همه",
     "attempts": "تلاش‌ها",
     "deliver": "{total} تحویل{total, plural, one {} other {}}",

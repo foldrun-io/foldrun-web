@@ -164,5 +164,19 @@
     "invalidToken": "invalid-token",
     "noFlow": "no-flow",
     "notWebhook": "not-webhook"
+  },
+  "webhookEvent": {
+    "failed": "a run failed",
+    "completed": "a run completed (not test runs or quiet flows)",
+    "blocked": "a run completed but its verdict is BLOCKED: the work refused itself",
+    "awaiting-approval": "a run is waiting on a person: a gate, or an agent's question",
+    "quarantined": "a flow's disable_after: tripped and it has stopped firing",
+    "sla": "a run has passed its flow's sla: and is still going",
+    "budget": "a {@workspace.one} has spent 80%, then 95%, of its budget",
+    "security": "the daily rescan found a new security finding",
+    "room": "a run has waited an hour for room to start",
+    "alert": "a threshold in alerts: was crossed",
+    "provider": "a model provider the account uses is not answering",
+    "paused": "a flow paused itself: its work is done"
   }
 }

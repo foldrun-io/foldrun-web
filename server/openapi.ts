@@ -43,12 +43,13 @@ const OAuthRevoked: Schema = {
   },
 };
 import { GROUP_SHAPES } from "./openapi-shapes/index.ts";
+import { type HeaderSpec, notifyHeaders, subscriptionHeaders, runBodySchema, noticeBodySchema, testBodySchema, RECEIVER_RULE } from "./webhook-spec.ts";
 import { jsonOnly } from "./csrf.ts";
 
 /** Routes that carry their own proof (a token in the URL, a signature) or
  *  none at all — everything else takes the bearer key or the session. */
 const OPEN = [
-  /^\/v1\/healthz$/, /^\/v1\/version$/, /^\/v1\/openapi\.json$/,
+  /^\/v1\/healthz$/, /^\/v1\/version$/, /^\/v1\/openapi\.json$/, /^\/v1\/asyncapi\.json$/,
   /^\/v1\/status(\/history)?$/,
   /^\/v1\/signup$/, /^\/v1\/pricing$/,
   /^\/v1\/hooks\//, /^\/v1\/inbox\//, /^\/v1\/events\//, /^\/v1\/approve\//, /^\/v1\/unsubscribe$/,
@@ -90,50 +91,38 @@ const AccountApi = obj({
 const nstr = (description?: string): Schema => ({ type: ["string", "null"], ...(description ? { description } : {}) });
 const nullable = (s: Schema): Schema => ({ ...s, type: [s.type as string, "null"] });
 
-/** The webhooks foldrun SENDS (a workspace's `notify:` url), as OpenAPI 3.1
- *  describes outgoing calls. Signed to the Standard Webhooks spec when the
- *  workspace names a `signing_secret:`, so a receiver's off-the-shelf
- *  standardwebhooks library checks them; docs/notifications.md. */
-const hdr = (description: string, schema: Schema = str()): Schema => ({ description, schema } as unknown as Schema);
-const NOTIFY_HEADERS: Record<string, Schema> = {
-  "webhook-id": hdr("Standard Webhooks: the delivery's id (dlv_…), the same on every attempt and redelivery — dedupe on it"),
-  "webhook-timestamp": hdr("Standard Webhooks: Unix seconds; refuse one more than five minutes from your clock"),
-  "webhook-signature": hdr("Standard Webhooks: v1,<base64 HMAC-SHA256 of `${webhook-id}.${webhook-timestamp}.${body}`>, keyed by the signing secret (a whsec_ value is its base64 key). Sent when signing_secret: is set"),
-  "X-Foldrun-Delivery": hdr("The same id as webhook-id"),
-  "X-Foldrun-Event": hdr("failed | completed | blocked | awaiting-approval | quarantined | sla | budget | room | test"),
-  "X-Foldrun-Attempt": hdr("1, 2, … — six attempts over about eight and a half hours"),
-  "X-Foldrun-Webhook-Version": hdr("The body's shape version"),
-  "X-Foldrun-Timestamp": hdr("foldrun's own scheme, beside the standard one: Unix seconds"),
-  "X-Foldrun-Signature": hdr("foldrun's own scheme: sha256=<hex HMAC-SHA256 of `${X-Foldrun-Timestamp}.${body}`>"),
-};
-const NOTIFY_WEBHOOKS = {
-  runNotification: {
-    post: {
-      summary: "A run finished, stopped, or is waiting on a person (notify:)",
-      description: "POSTed to the workspace's notify: url. Answer 2xx within 8 s; anything else is retried at 1m, 5m, 30m, 2h and 6h.",
-      parameters: Object.entries(NOTIFY_HEADERS).map(([name, h]) => ({ name, in: "header", required: false, ...(h as object) })),
-      requestBody: {
-        required: true,
-        content: {
-          "application/json": {
-            schema: obj({
-              text: str("One line, what Slack-shaped receivers render"),
-              workspace: str(),
-              status: str("The event: failed, completed, blocked, awaiting-approval, quarantined, sla, budget, room, test"),
-              summary: nullable(str()),
-              runId: str(),
-              flow: str(),
-              verdict: str(),
-              costUsd: { type: "number" } as Schema,
-              startedAt: str(),
-              finishedAt: nullable(str()),
-            }),
-          },
-        },
-      },
-      responses: { "2XX": { description: "Received; no retry" } },
+/** The webhooks foldrun SENDS, as OpenAPI 3.1 describes outgoing calls: a
+ *  workspace's `notify:` url, and an account's webhook subscriptions
+ *  (POST /v1/webhooks). Built from server/webhook-spec.ts, which the AsyncAPI
+ *  document (/v1/asyncapi.json) is built from too; docs/notifications.md. */
+const headerParams = (headers: Record<string, HeaderSpec>) =>
+  Object.entries(headers).map(([name, x]) => ({ name, in: "header", required: x.always, description: x.description, schema: x.schema }));
+const outgoing = (summary: string, description: string, headers: Record<string, HeaderSpec>, links: boolean) => ({
+  post: {
+    summary,
+    description: `${description} ${RECEIVER_RULE()}`,
+    parameters: headerParams(headers),
+    requestBody: {
+      required: true,
+      // anyOf: a notice's fields are a run body's too, so a body matches more than one.
+      content: { "application/json": { schema: { anyOf: [runBodySchema({ links }), noticeBodySchema(), testBodySchema()] } } },
     },
+    responses: { "2XX": { description: "Received; no retry" } },
   },
+});
+const NOTIFY_WEBHOOKS = {
+  runNotification: outgoing(
+    "A run finished, stopped, or is waiting on a person, or something did not happen (notify:)",
+    "POSTed to the workspace's notify: url, for the events its `events:` lists.",
+    notifyHeaders(),
+    true,
+  ),
+  subscriptionEvent: outgoing(
+    "An event, to an account's webhook subscription (POST /v1/webhooks)",
+    "POSTed to each enabled subscription whose events take it (and whose workspaces, when it names any, include the event's), always signed with the subscription's secret. The body is notify:'s, without approve and reject links.",
+    subscriptionHeaders(),
+    false,
+  ),
 };
 
 /** The two pots of an account's balance, USD (7 Nov 2026). */
@@ -797,6 +786,8 @@ const IDEMPOTENT_ROUTES = new Set(ROUTES.flatMap((r) => (r.idempotent ?? []).map
 /** Statuses a route answers by design that the general rules above do not
  *  cover — found by the API fuzz (quality/fuzz.sh, 27 Oct 2026). */
 const EXTRA_STATUSES: Record<string, string[]> = {
+  // FOL-683: the account already has the most webhook subscriptions it may.
+  "POST /v1/webhooks": ["409"],
   // FOL-550: stopping when no turn of the shared agent is running.
   "POST /v1/workspaces/{workspace}/shared-agent/stop": ["404", "409"],
   // FOL-690: more turns waiting than the project or the person may have (queue_full); a stale or waiting-blocked publish.

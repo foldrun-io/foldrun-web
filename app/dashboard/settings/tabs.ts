@@ -31,6 +31,7 @@ export const SECTION_TAB: Record<string, SettingsTab | "backups" | "audit"> = {
   "mcp-connections": "api",
   api: "api",
   customers: "api",
+  "webhook-subscriptions": "api",
   secrets: "secrets",
   webhooks: "secrets",
   schedules: "schedules",

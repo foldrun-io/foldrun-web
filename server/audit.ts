@@ -29,6 +29,11 @@ export type AuditAction =
   | "customer.blocked"
   | "customer.unblocked"
   | "customer.limits"
+  // FOL-683: an account webhook subscription made, changed (its secret
+  // rotated), or deleted (app/v1/webhooks).
+  | "webhook.created"
+  | "webhook.updated"
+  | "webhook.deleted"
   | "apikey.require_customer"
   | "account.resumed"
   // The account joined or left the beta (app/v1/account/beta).
