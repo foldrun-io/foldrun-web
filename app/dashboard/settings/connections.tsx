@@ -6,6 +6,7 @@
 // secret under the hood; the type only decides which fields to ask for and
 // how the value is used at run time.
 
+import { connectionSubmitBlocked } from "./connection-submit";
 import { $el, $rich, $t, localized } from "@/i18n";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -880,7 +881,7 @@ export function Connections({
                 <Input value={f.mcp_url ?? ""} onChange={set("mcp_url")} placeholder="https://mcp.example.com/mcp" className={`w-full ${cred}`} autoComplete="off" />
               </Field>
               <p className="text-xs text-fg-muted">
-                {$rich("settings.connections.mcpServerHow", { code: (chunks) => <code className="font-mono">{chunks}</code>, name: name || "NAME" })}
+                {$rich("settings.connections.mcpServerHow", { code: (chunks) => <code className="font-mono">{chunks}</code>, header: `Bearer ${"${"}${name || "NAME"}}` })}
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label={$t("settings.connections.mcpClientIdOptional")}>
@@ -1066,7 +1067,7 @@ export function Connections({
             {savedApp?.device_url && (
               <Button type="button" variant="secondary" disabled={busy || !name} onClick={() => void connectWithCode()}>{$t("settings.connections.connectWithACode")}</Button>
             )}
-            <Button type="submit" form="new-connection" variant="primary" disabled={busy || !name || (oauthBrowser && !savedApp && !newApp)}>
+            <Button type="submit" form="new-connection" variant="primary" disabled={connectionSubmitBlocked({ busy, name, kind, savedApp: !!savedApp, newApp, mcpUrl: f.mcp_url })}>
               {oauthBrowser ? (savedApp ? $t("settings.connections.connect") : $t("settings.connections.saveConnect")) : $t("settings.connections.save")}
             </Button>
           </div>

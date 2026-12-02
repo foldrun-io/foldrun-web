@@ -371,7 +371,7 @@
     "nameItFirst": "اول برای اتصال یک نام بگذارید.",
     "mcpServerOauthSignIn": "سرور MCP — ورود با OAuth",
     "mcpServerUrl": "آدرس سرور MCP",
-    "mcpServerHow": "foldrun روش ورود سرور را پیدا می‌کند، خودش را آنجا ثبت می‌کند و صفحه‌ی تأیید را باز می‌کند. اتصال به سایت همان سرور محدود می‌شود و توکن هیچ‌وقت وارد سندباکس نمی‌شود. در فایل ابزار یا <code>mcpServers:</code> زیر <code>headers:</code> بنویسید <code>Authorization: Bearer ${name}</code>.",
+    "mcpServerHow": "foldrun روش ورود سرور را پیدا می‌کند، خودش را آنجا ثبت می‌کند و صفحه‌ی تأیید را باز می‌کند. اتصال به سایت همان سرور محدود می‌شود و توکن هیچ‌وقت وارد سندباکس نمی‌شود. در فایل ابزار یا <code>mcpServers:</code> زیر <code>headers:</code> بنویسید <code>Authorization: {header}</code>.",
     "mcpClientIdOptional": "شناسه‌ی کلاینت (فقط اگر سرور اجازه‌ی ثبت خودکار نمی‌دهد)",
     "mcpRedirectForApp": "اپ را با این آدرس بازگشت ثبت کنید: <code>{url}</code>"
   },
