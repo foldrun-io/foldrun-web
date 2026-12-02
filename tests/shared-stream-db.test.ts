@@ -378,8 +378,59 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
     } finally {
       await setPaused(tenant, W3, { resume: { by: "test" } });
     }
-    await finishShared(tenant, W3);
+    // Resuming tries it: no read or finish by hand (Codex r3).
     assert.equal((await readSharedAgent(tenant, W3)).busy?.turn, heldTurn);
+    void finishShared;
+
+    // A person whose first account was deleted: their membership became their primary row and kept its id, which
+    // their sign-in carries. They follow the stream like anyone (Codex r3).
+    const { db: pg } = await import("@/platform/db.ts");
+    const moe = await users.createUser(`moe@${tenant}.test`, "a password long enough here 6", tenant, { joining: true, role: "editor" });
+    const moved = `mem-moved-${stamp}`;
+    await pg()!.query(`UPDATE users SET membership_id = $2 WHERE id = $1`, [moe.id, moved]);
+    const moeDash = await users.mintSession({ ...moe, membership: moved }, null, {});
+    const a6 = new AbortController();
+    aborts.push(a6);
+    const moeStream = await open(moeDash.value, a6.signal);
+    assert.equal(moeStream.status, 200);
+    const moeFirst = await frames(moeStream, (all) => all.some((f) => f.event === "state" || f.event === "end"));
+    assert.ok(moeFirst.out.some((f) => f.event === "state"), `moe got: ${JSON.stringify(moeFirst.out).slice(0, 200)}`);
+    assert.ok(!moeFirst.out.some((f) => f.event === "end"), "no end/access for a valid member");
+    a6.abort();
+
+    // Fifty viewers of one project: one access query per period, not one per viewer (Codex r3).
+    setStreamCheckMsForTests(500);
+    const pool = pg()!;
+    const realQuery = pool.query.bind(pool);
+    let accessQueries = 0;
+    (pool as unknown as { query: (...a: unknown[]) => unknown }).query = (...a: unknown[]) => {
+      const text = typeof a[0] === "string" ? a[0] : ((a[0] as { text?: string })?.text ?? "");
+      if (text.includes("FROM sessions s WHERE s.id")) accessQueries++;
+      return (realQuery as (...x: unknown[]) => unknown)(...a);
+    };
+    try {
+      const many: Awaited<ReturnType<typeof frames>>[] = [];
+      for (let i = 0; i < 50; i++) {
+        const sess = await users.mintSession(owner, null, {});
+        const ac = new AbortController();
+        aborts.push(ac);
+        const r = await open(sess.value, ac.signal);
+        assert.equal(r.status, 200);
+        many.push(await frames(r, (all) => all.some((f) => f.event === "state")));
+      }
+      assert.equal(many.filter((m) => m.out.some((f) => f.event === "state")).length, 50);
+      await new Promise((r) => setTimeout(r, 300));
+      accessQueries = 0;
+      const t = Date.now();
+      // Keep the streams read so their checks run, for four periods.
+      await Promise.all(many.map(async (m) => { for (const end = t + 2_000; Date.now() < end; ) await Promise.race([m.reader.read(), new Promise((r) => setTimeout(r, 200))]); }));
+      const periods = (Date.now() - t) / 500;
+      assert.ok(accessQueries <= Math.ceil(periods) + 1, `${accessQueries} access queries in ${periods.toFixed(1)} periods for 50 viewers`);
+      assert.ok(accessQueries >= 1, "still checked");
+    } finally {
+      (pool as unknown as { query: unknown }).query = realQuery;
+      setStreamCheckMsForTests(null);
+    }
   } finally {
     for (const a of aborts) a.abort();
     setStreamCheckMsForTests(null);

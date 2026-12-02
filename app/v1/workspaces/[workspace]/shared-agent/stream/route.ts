@@ -18,7 +18,8 @@
 // Nothing reaches a viewer whose access was last read more than
 // streamCheckMs ago, the first state included: the frame waits for the check
 // (server/shared-access.ts: membership, scope, stay, and the browser session
-// or key itself).
+// or key itself). The project's gate reads all its viewers in one query per
+// period, not one per viewer (Codex r3).
 //
 // One hub per project per process reads the database once per change, not
 // once per viewer (server/shared-live.ts).
@@ -26,7 +27,7 @@
 import { NextRequest } from "next/server";
 import { errorResponse } from "@/server/api";
 import type { Actor } from "@/server/auth";
-import { requireStreamReader, stillReader, streamCheckMs } from "@/server/shared-access";
+import { joinAccess, requireStreamReader, streamCheckMs } from "@/server/shared-access";
 import { projectOf, sharedRefusal } from "@/server/shared-agent";
 import { parseLiveId, sharedHub } from "@/server/shared-live";
 import { SharedAgentUnavailable } from "@/platform/shared-agent";
@@ -70,6 +71,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
       let stopped = false;
       let lastState = "";
       let leave = () => {};
+      // This stream's place at the project's access gate: one batched read for all its viewers per period.
+      const access = joinAccess(tenant, workspace, actor);
       const stop = () => {
         if (stopped) return;
         stopped = true;
@@ -77,6 +80,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
         clearInterval(recheck);
         clearTimeout(cap);
         leave();
+        access.leave();
         try {
           controller.close();
         } catch {
@@ -100,13 +104,13 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
       const confirm = async (): Promise<boolean> => {
         if (Date.now() - checkedAt < streamCheckMs()) return true;
         const first = checkedAt === Number.NEGATIVE_INFINITY;
-        const access = await stillReader(tenant, workspace, actor, first).catch(() => ({ ok: false, at: 0 }));
-        if (!access.ok) {
+        const answer = await access.check(first).catch(() => ({ ok: false, at: 0 }));
+        if (!answer.ok) {
           write(sseFrame("end", JSON.stringify({ reason: "access" })));
           stop();
           return false;
         }
-        checkedAt = access.at;
+        checkedAt = answer.at;
         return true;
       };
       const send = (frame: () => string | null) => {
