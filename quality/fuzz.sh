@@ -11,6 +11,11 @@
 # hosted edge answers them 405; a self-hosted install behind its own proxy
 # should do the same (self-hosting docs).
 #
+# And one more: this stack has no database, so a route that needs it says so
+# with its own 503 ("… need the platform's database — this install has
+# none", session messages). That is the route working; it is counted and
+# shown, not failed.
+#
 #   bash quality/stack.sh up && bash quality/fuzz.sh [max-examples]
 set -euo pipefail
 QUALITY_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -32,12 +37,14 @@ log = open(sys.argv[1]).read()
 if "SUMMARY" not in log:
     print(log[-3000:]); sys.exit("fuzz: Schemathesis did not finish")
 FORBIDDEN = {"TRACE", "TRACK", "CONNECT"}
-server, undocumented, forbidden = collections.Counter(), collections.Counter(), 0
+NO_DATABASE = re.compile(r"\n\[503\][^\n]*\n\s*`[^`]*this install has none")
+server, undocumented, forbidden, nodb = collections.Counter(), collections.Counter(), 0, collections.Counter()
 for case in re.split(r"\n\d+\. Test Case ID: \w+\n", log):
     cu = re.search(r"curl -X (\w+)[^\n]*?'?(http://[^ '\n]+)", case)
     where = (cu.group(1) + " " + re.sub(r"\?.*", "", cu.group(2).split("/", 3)[-1])) if cu else "?"
     if re.search(r"\n\[5\d\d\]", case):
         if cu and cu.group(1) in FORBIDDEN: forbidden += 1
+        elif NO_DATABASE.search(case): nodb[where] += 1
         else: server[where] += 1
     for got, doc in re.findall(r"Received: (\d+)\n\s+Documented: ([^\n]+)", case):
         undocumented[f"{where} → {got} (documented {doc})"] += 1
@@ -47,8 +54,9 @@ for case in re.split(r"\n\d+\. Test Case ID: \w+\n", log):
 # fails (Codex review).
 kinds = dict((k, int(n)) for k, n in re.findall(r"❌ (ST\d+)[^:\n]*: (\d+)", log))
 other = {k: n for k, n in kinds.items() if k not in ("ST101", "ST103")}
-if kinds.get("ST101", 0) > forbidden + sum(server.values()):
-    server["(server errors the per-case parse could not place)"] += kinds["ST101"] - forbidden - sum(server.values())
+placed = forbidden + sum(nodb.values()) + sum(server.values())
+if kinds.get("ST101", 0) > placed:
+    server["(server errors the per-case parse could not place)"] += kinds["ST101"] - placed
 if kinds.get("ST103", 0) and not undocumented:
     undocumented["(undocumented statuses the per-case parse could not place)"] = kinds["ST103"]
 if re.search(r"(?m)^\s*(Errors|Execution errors?):", log): other["errors during the run"] = 1
@@ -56,6 +64,7 @@ ops = re.search(r"Tested: (\d+)", log)
 cases = re.search(r"(\d+) generated", log)
 print(f"fuzz: {ops.group(1) if ops else '?'} operations, {cases.group(1) if cases else '?'} requests; "
       f"{forbidden} answered 500 to a Fetch-forbidden method (Next.js, accepted)")
+for k, n in nodb.most_common(): print(f"NO DATABASE ×{n}  /{k} (503, this stack has none: accepted)")
 for k, n in server.most_common(): print(f"SERVER ERROR ×{n}  /{k}")
 for k, n in undocumented.most_common(): print(f"UNDOCUMENTED ×{n}  /{k}")
 for k, n in other.items(): print(f"FAILURE {k} ×{n} (see quality/.state/fuzz.log)")

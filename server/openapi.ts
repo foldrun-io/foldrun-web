@@ -886,6 +886,9 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "* /v1/workspaces/{workspace}/runs/{runId}/answer": ["409", "413"],
   "* /v1/workspaces/{workspace}/runs/{runId}/archive": ["206", "416"],
   "* /v1/workspaces/{workspace}/runs/{runId}/message": ["409", "413"],
+  // A run with no task on record cannot become an eval case (core's
+  // promote refuses it; the route file shows no 409 itself: nightly fuzz).
+  "* /v1/workspaces/{workspace}/runs/{runId}/promote": ["409"],
   "* /v1/workspaces/{workspace}/sessions/{context}/messages": ["201", "409", "503"],
   "* /v1/workspaces/{workspace}/sessions/{context}/messages/take": ["503"],
   "* /v1/workspaces/{workspace}/sessions/{context}/owner": ["403", "503"],
@@ -1113,14 +1116,24 @@ export function openapiDocument(origin?: string): Schema {
   };
 }
 
+/** One server-sent event, as a client parses it off the stream. */
+const SSE_EVENT: Schema = {
+  type: "object",
+  description: "one server-sent event; `data` is the event's text (JSON for this API's events)",
+  properties: { event: { type: "string" }, data: { type: "string" }, id: { type: "string" }, retry: { type: "integer" } },
+};
+
 /** The success response: JSON by default; a media type, an empty 204 or a
  *  302 redirect where the shape says so. */
 function successOf(shape: Shape | undefined): Record<string, Schema> {
   const status = shape?.status ?? "200";
   if (status === "204") return { "204": { description: "Done — no body", headers: RATE_HEADERS } };
   if (status.startsWith("3")) return { [status]: { description: shape?.media?.description ?? "A redirect", headers: { Location: { schema: { type: "string" } } } } };
+  if (shape?.emptyOk) return { [status]: { description: shape.emptyOk, headers: RATE_HEADERS } };
   if (shape?.media) {
-    const schema = shape.media.schema ?? { type: "string", format: "binary" };
+    // A stream of server-sent events is checked event by event (each
+    // { event, data, id, retry }), not as one binary body (fuzz ST108).
+    const schema = shape.media.schema ?? (shape.media.type === "text/event-stream" ? SSE_EVENT : { type: "string", format: "binary" });
     return { [status]: { description: shape.media.description ?? "OK", headers: RATE_HEADERS, content: { [shape.media.type]: { schema } } } };
   }
   return { [status]: { description: "OK", headers: RATE_HEADERS, content: { "application/json": { schema: shape?.response ?? GENERIC } } } };
