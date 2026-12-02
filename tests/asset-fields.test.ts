@@ -100,3 +100,13 @@ test("an emptied operations: allowlist is kept as [], never removed (FOL-679)", 
   // A file holding `operations: []` can still be edited in the form.
   assert.equal(editableInPlace(out), true);
 });
+
+test("a WebSocket tool's form shows its own fields first, each with its websocket help (FOL-681)", async () => {
+  const { fieldsFor } = await import("../components/asset-fields.ts");
+  const fields = fieldsFor("tools", { transport: "websocket", name: "feed", url: "wss://x.test/s" });
+  const keys = fields.map((f: { key: string }) => f.key);
+  for (const k of ["url", "headers", "query", "protocols", "timeout"]) assert.ok(keys.includes(k), `${k} in ${keys.join(", ")}`);
+  assert.ok(!keys.includes("base") && !keys.includes("operations") && !keys.includes("command"), `no other transport's fields: ${keys.join(", ")}`);
+  const transport = fields.find((f: { key: string }) => f.key === "transport") as { options?: { value: string }[] } | undefined;
+  assert.ok(transport?.options?.some((o) => o.value === "websocket"), "websocket is offered as a transport");
+});

@@ -745,8 +745,9 @@ test("every HTTP tool field the parser reads is documented in the HTTP table", (
     // name is the tool's grant, not a field; resolvedOperations is filled in
     // by the runtime and guide from the tool.md body, never written by an author;
     // graphql is set from a `transport: graphql` file, whose fields have their
-    // own table (the GraphQL section), not the HTTP one.
-    .filter((k) => !["name", "resolvedOperations", "guide", "graphql"].includes(k));
+    // own table (the GraphQL section), not the HTTP one; websocket the same
+    // (the WebSocket section).
+    .filter((k) => !["name", "resolvedOperations", "guide", "graphql", "websocket"].includes(k));
   assert.ok(fields.includes("query") && fields.includes("rate") && fields.includes("timeout"), `expected the api fields, found ${fields.join(", ")}`);
   const doc = read("../foldrun-docs/tools.md");
   // Just the HTTP field table: from the "HTTP — an API as a tool" heading to

@@ -150,6 +150,7 @@
     "tool": "ابزار",
     "toolCallBeforeAToolRuns": "tool.call: پیش از اجرای یک ابزار",
     "toolResultAfterAToolReturns": "tool.result: پس از برگشتن نتیجه یک ابزار",
+    "websocketAWebsocket": "WebSocket: یک سوکت ws:// یا wss://",
     "whereTheWorkHappens": "جایی که کار انجام می‌شود",
     "wordsToFindItBy": "واژه‌هایی برای پیدا کردن آن"
   },
@@ -1783,7 +1784,9 @@
     "saveFirstATestRunsThe": "اول ذخیره کنید؛ تست فایل روی دیسک را اجرا می‌کند، نه متن روی صفحه را",
     "saveFirstTheTestRunsWhat": "اول ذخیره کنید؛ تست همان چیزی را اجرا می‌کند که روی دیسک است.",
     "test": "تست",
-    "unsetSecretTheCallWentOut": "{length, plural, one {سکرت تنظیم‌نشده} other {سکرت‌های تنظیم‌نشده}}: <span>{join}</span>؛ فراخوانی بدون {length, plural, one {آن} other {آن‌ها}} فرستاده شد."
+    "unsetSecrets": "{length, plural, one {سکرت تنظیم‌نشده} other {سکرت‌های تنظیم‌نشده}}: <span>{join}</span>. خط بالا می‌گوید چیزی فرستاده شد یا نه.",
+    "websocketHint": "تست سوکت را باز می‌کند و آنچه سرور در چند ثانیه می‌فرستد را نشان می‌دهد. اگر پیامی بنویسید، یک بار فرستاده می‌شود و نخستین پاسخش نمایش داده می‌شود؛ سکرت‌ها فقط روی wss:// فرستاده می‌شوند.",
+    "websocketMessage": "پیامی که فرستاده می‌شود (اختیاری)"
   },
   "topbar": {
     "accountsYouBelongToAppearHere": "حساب‌هایی که عضو آن‌ها هستید اینجا نمایش داده می‌شوند.",

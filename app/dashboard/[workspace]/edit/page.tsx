@@ -130,7 +130,7 @@ export default async function EditPage({
 
   const sections: ContextSection[] = [];
   let issues: Issue[] = [];
-  let test: { tool: string; transport: "http" | "script" | "mcp" | "graphql" | null; scriptArgs: string[]; graphqlOps?: TestOperation[] } | null = null;
+  let test: { tool: string; transport: "http" | "script" | "mcp" | "graphql" | "websocket" | null; scriptArgs: string[]; graphqlOps?: TestOperation[] } | null = null;
 
   if (selected && content !== null) {
     const agents = listAgents(tenant, workspace);
@@ -160,7 +160,7 @@ export default async function EditPage({
         items: users.map((a) => ({ label: a.name, href: editHref(`agents/${a.name}/agent.md`), meta: a.model })),
         empty: $t("workspace.edit-page.noAgentGrantsYetAddIt", { toolName: String(toolName) }),
       });
-      const transport = (typeof fm.transport === "string" ? fm.transport.toLowerCase() : typeof fm.type === "string" ? fm.type.toLowerCase() : null) as "http" | "script" | "mcp" | "graphql" | null;
+      const transport = (typeof fm.transport === "string" ? fm.transport.toLowerCase() : typeof fm.type === "string" ? fm.type.toLowerCase() : null) as "http" | "script" | "mcp" | "graphql" | "websocket" | null;
       const defined = Object.keys(workspaceTools(tenant, workspace)).includes(toolName);
       if (defined && /(^|\/)tool\.md$|\.md$/.test(selected)) {
         test = {

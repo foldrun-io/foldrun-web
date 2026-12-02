@@ -159,7 +159,7 @@ const Share = obj({
 
 /** core tool-test.ts ToolTestResult (and the web tier's refusal, same shape less ms). */
 const ToolTestResult = obj({
-  ok: bool, transport: str("http | script | mcp (a graphql tool answers http)"),
+  ok: bool, transport: str("http | script | mcp (a graphql or websocket tool answers http)"),
   summary: str("one line, safe to show beside the button"),
   detail: str("the response body, stdout or the server's tool list, cut at 4,000 characters"),
   ms: int,
@@ -437,6 +437,7 @@ export const SHAPES: Record<string, Shape> = {
       path: str("http tool: the path to try, appended to base:"),
       args: { type: "object", additionalProperties: str(), description: "script tool: values for its declared args:; graphql tool: the operation's variables, each read as its declared type" },
       operation: str("graphql tool: which named query to run (a mutation is never run); without it, the first query whose required variables are given, or the schema for a tool with no operations:"),
+      message: str("websocket tool: one message to send once the socket is open; its first reply is shown. Without it the test opens the socket and shows what the server sends in a few seconds"),
     }),
     response: ToolTestResult,
   },

@@ -6,11 +6,11 @@
 // kind with a shape to choose: an API or MCP definition is a lone .md, while
 // a script tool is a folder holding its definition and the code it runs.
 
-import { KINDS, SCRIPT_LANGUAGES, toolStarter, graphqlToolStarter, type Kind, type ScriptLanguage } from "@/lib/kinds";
+import { KINDS, SCRIPT_LANGUAGES, toolStarter, graphqlToolStarter, websocketToolStarter, type Kind, type ScriptLanguage } from "@/lib/kinds";
 import { GALLERY, galleryTemplate } from "@/platform/gallery";
 
 /** The blank shapes offered alongside the gallery entries. */
-const TRANSPORTS = new Set(["http", "script", "mcp", "graphql"]);
+const TRANSPORTS = new Set(["http", "script", "mcp", "graphql", "websocket"]);
 
 export function startingFiles(
   kind: Kind,
@@ -23,6 +23,7 @@ export function startingFiles(
   language?: string,
 ): { file: string; content: string }[] {
   if (kind === "tools" && from === "graphql") return graphqlToolStarter(name);
+  if (kind === "tools" && from === "websocket") return websocketToolStarter(name);
   if (kind === "tools" && from && TRANSPORTS.has(from)) {
     const lang = SCRIPT_LANGUAGES.find((l) => l.value === language)?.value;
     return toolStarter(name, from as "http" | "script" | "mcp", lang as ScriptLanguage | undefined);
@@ -84,6 +85,12 @@ export function startFrom(kind: string) {
             value: "graphql",
             label: "GraphQL API",
             hint: "Call a GraphQL endpoint — named queries as tools, or a read-only query tool and the schema. Credentials resolve server-side.",
+            section: "Start from scratch",
+          },
+          {
+            value: "websocket",
+            label: "WebSocket",
+            hint: "Open a ws:// or wss:// socket for the step — send messages, wait for a matching reply, read what arrived. Credentials resolve server-side.",
             section: "Start from scratch",
           },
         ]
