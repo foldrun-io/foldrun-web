@@ -367,7 +367,13 @@
     "workspace": "{@workspace.Other}",
     "workspaceThatMayUse": "{@workspace.Other} that may use {name}",
     "workspaceThatMayUseIt": "{@workspace.Other} that may use it",
-    "workspaces": "Workspaces:"
+    "workspaces": "Workspaces:",
+    "nameItFirst": "Give the connection a name first.",
+    "mcpServerOauthSignIn": "MCP server — OAuth sign-in",
+    "mcpServerUrl": "MCP server URL",
+    "mcpServerHow": "foldrun finds the server's sign-in, registers itself there and opens its consent page. The connection is bound to the server's site, so the token never enters a sandbox. In a tool file or <code>mcpServers:</code>, write <code>Authorization: Bearer ${name}</code> under <code>headers:</code>.",
+    "mcpClientIdOptional": "Client ID (only if the server lets no app register itself)",
+    "mcpRedirectForApp": "Register the app with this redirect URL: <code>{url}</code>"
   },
   "customers": {
     "anAdminWithEveryWorkspaceChanges": "An admin with every {@workspace.one} changes these.",
