@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { runMoney } from "@/server/run-charges";
 import { requireCaller, errorResponse, requirePermission, refuse } from "@/server/api";
 import { runFor } from "@/server/run-links";
-import { readRunAsync, runFailure } from "@/lib/store";
+import { readRunAsync, runFailure, withStepFailures } from "@/lib/store";
 import { eraseRun } from "@/server/run-erase";
 import { wantsWait, waitAndRespond } from "@/server/wait";
 
@@ -30,7 +30,8 @@ export async function GET(
     // Its money (FOL-157): the charge once the ledger settles it, the
     // list-price estimate until then, and which is final.
     // A caller who may not run things is not handed the link that releases a parked step (run-links.ts).
-    return NextResponse.json({ ...runFor(run, actor), failure: runFailure(run), ...(await runMoney(tenant, run)) });
+    // Each failed step and failed attempt says why in the same fixed kinds (FOL-657).
+    return NextResponse.json({ ...runFor(withStepFailures(run), actor), failure: runFailure(run), ...(await runMoney(tenant, run)) });
   } catch (err) {
     return errorResponse(err);
   }

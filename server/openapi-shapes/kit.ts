@@ -75,6 +75,13 @@ export const Failure = obj({
   host: str("a network refusal's site"),
 });
 
+/** Why one step, or one attempt of it, failed (core store.ts stepFailure,
+ *  FOL-657): the run's Failure without the agent. */
+const StepFailure = (() => {
+  const { agent: _agent, ...props } = (Failure as { properties: Record<string, Schema> }).properties;
+  return obj(props);
+})();
+
 export const Run = obj({
   id: str(), flow: str(), status: str("queued | running | awaiting-approval | completed | failed | stopped"),
   startedAt: str(), finishedAt: str(), test: bool,
@@ -89,7 +96,17 @@ export const Run = obj({
   customer: str("the end customer the run is for (FOL-168), when one was named"),
   request: str("the request id the run was started under (FOL-482), when the client sent one"),
   inputs: { type: "array", items: obj({ path: str("the storage path it was handed"), sha: str("sha256 of the bytes held for the run"), size: { type: "integer" }, mime: str() }), description: "the files the run was handed (FOL-163); the held copy downloads at …/storage/download?path=.foldrun/run-inputs/<runId>/<path>" },
-  steps: { type: "array", items: { ...obj({ tokens: Tokens }), additionalProperties: true } },
+  steps: {
+    type: "array",
+    items: {
+      ...obj({
+        tokens: Tokens,
+        failure: { ...StepFailure, type: "object", description: "on one run (GET …/runs/{runId}), a failed step only: why it failed, in the run's fixed kinds (FOL-657); absent otherwise" },
+        tries: { type: "array", description: "one row per attempt", items: { ...obj({ failure: { ...StepFailure, type: "object", description: "a failed attempt only: why that attempt failed, in the same kinds (FOL-657)" } }), additionalProperties: true } },
+      }),
+      additionalProperties: true,
+    },
+  },
 });
 
 export const EffectiveFlag = obj({
