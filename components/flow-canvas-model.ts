@@ -319,7 +319,7 @@ export function buildCanvas(input: CanvasInput): CanvasLayout {
         model: s.run ? null : (s.model ?? agent?.model ?? null),
         chips: stepChips(s),
         problems,
-        mayAsk: !!agent?.tools.includes("ask"),
+        mayAsk: s.run === undefined && !!agent?.tools.includes("ask"),
         toolCount: agent?.tools.length ?? 0,
         missing,
         fanOut: !!s.each,
@@ -336,6 +336,8 @@ export function buildCanvas(input: CanvasInput): CanvasLayout {
         for (const n of agent.consults) children.push({ kind: "consult", name: n });
       }
       if (s.onFail) children.push({ kind: "rescuer", name: s.onFail });
+      // A command step uses its agent's sandbox, not its team (FOL-667): only a rescuer hangs off it.
+      if (s.run !== undefined) children.splice(0, children.length, ...children.filter((c) => c.kind === "rescuer"));
       if (children.length) {
         y += CHILD_DROP;
         children.forEach((c, k) => {
