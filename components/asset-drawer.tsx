@@ -918,7 +918,7 @@ function TestPane({ item, workspace, tenant, stale }: { item: AssetItem; workspa
     return (
       <div className="space-y-3">
         <p className="text-sm text-fg-muted">{$t("components.asset-drawer.callsTheToolForRealA")}</p>
-        <ToolTest workspace={workspace} tenant={tenant} tool={item.name} transport={item.transport ?? null} scriptArgs={item.scriptArgs ?? []} stale={stale} />
+        <ToolTest workspace={workspace} tenant={tenant} tool={item.name} transport={item.transport ?? null} scriptArgs={item.scriptArgs ?? []} graphqlOps={item.graphqlOps} stale={stale} />
       </div>
     );
   }

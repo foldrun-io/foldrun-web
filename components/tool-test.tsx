@@ -18,6 +18,8 @@ import { Button } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { Callout } from "@foldrun/ui/react/page";
+import { Select } from "@foldrun/ui/react/select";
+import type { TestOperation } from "@/server/graphql-ops";
 
 interface Result {
   ok: boolean;
@@ -37,13 +39,18 @@ export function ToolTest({
   /** script tools get one box per declared arg — a script that needs `--title`
    *  and is called without it hasn't failed, it hasn't been tested. */
   scriptArgs = [],
+  /** graphql tools: the named operations; the test runs one of the queries
+   *  with its variables (never a mutation). Empty or absent: the tool has
+   *  no list, and its test reads the schema. */
+  graphqlOps,
   stale = false,
 }: {
   workspace: string;
   tenant: string;
   tool: string;
-  transport: "http" | "script" | "mcp" | null;
+  transport: "http" | "script" | "mcp" | "graphql" | null;
   scriptArgs?: string[];
+  graphqlOps?: TestOperation[];
   /** The editor above has unsaved changes. A test runs the file on disk, so
    *  without this the loop went: edit, Test, "still broken", five minutes of
    *  staring — because the fix was never saved. */
@@ -53,6 +60,15 @@ export function ToolTest({
   const [busy, setBusy] = useState(false);
   const [probePath, setProbePath] = useState("");
   const [args, setArgs] = useState<Record<string, string>>({});
+  const queries = (graphqlOps ?? []).filter((o) => o.kind === "query");
+  const [operation, setOperation] = useState(queries[0]?.name ?? "");
+  const picked = queries.find((o) => o.name === operation);
+  // Only the picked operation's own variables, and only those typed in: an
+  // empty box is a variable left out, not an empty string.
+  const sentArgs = (): Record<string, string> =>
+    transport === "graphql"
+      ? Object.fromEntries((picked?.variables ?? []).filter((v) => (args[v.name] ?? "") !== "").map((v) => [v.name, args[v.name]]))
+      : args;
 
   const run = async () => {
     setBusy(true);
@@ -61,18 +77,18 @@ export function ToolTest({
       const res = await fetch(`/v1/workspaces/${workspace}/tools/${tool}/test`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
-        body: JSON.stringify({ path: probePath, args }),
+        body: JSON.stringify({ path: probePath, args: sentArgs(), ...(transport === "graphql" && picked ? { operation: picked.name } : {}) }),
       });
       const data = await res.json();
       setResult(
         res.ok
           ? data
-          : { ok: false, transport: transport ?? "http", summary: data.error ?? `${res.status}`, detail: "", ms: 0, missingSecrets: [] },
+          : { ok: false, transport: transport === "graphql" || !transport ? "http" : transport, summary: data.error ?? `${res.status}`, detail: "", ms: 0, missingSecrets: [] },
       );
     } catch (err) {
       setResult({
         ok: false,
-        transport: transport ?? "http",
+        transport: transport === "graphql" || !transport ? "http" : transport,
         summary: err instanceof Error ? err.message : String(err),
         detail: "",
         ms: 0,
@@ -100,6 +116,42 @@ export function ToolTest({
           ))}
         </div>
       )}
+
+      {transport === "graphql" && (graphqlOps?.length ? (
+        queries.length ? (
+          <div className="space-y-3">
+            <Select
+              value={operation}
+              onChange={(e) => setOperation(e.target.value)}
+              aria-label={$t("components.tool-test.graphqlOperation")}
+              className="max-w-[18rem] font-mono text-[13px]"
+            >
+              {queries.map((o) => (
+                <option key={o.name} value={o.name}>{o.name}</option>
+              ))}
+            </Select>
+            {picked && picked.variables.length > 0 && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {picked.variables.map((v) => (
+                  <label key={v.name} className="flex flex-col gap-1.5">
+                    <span className="font-mono text-xs text-fg-muted">${v.name}: {v.type}</span>
+                    <Input
+                      value={args[v.name] ?? ""}
+                      onChange={(e) => setArgs((prev) => ({ ...prev, [v.name]: e.target.value }))}
+                      spellCheck={false}
+                      className="font-mono text-[13px]"
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="text-xs text-fg-muted">{$t("components.tool-test.graphqlNoQuery")}</p>
+        )
+      ) : (
+        <p className="text-xs text-fg-muted">{$t("components.tool-test.graphqlSchemaHint")}</p>
+      ))}
 
       <div className="flex flex-wrap items-center gap-2">
         {transport === "http" && (

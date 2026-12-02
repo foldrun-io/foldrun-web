@@ -19,7 +19,7 @@ async function postOnce(
   try {
     const tenant = (await requirePermission(req, "run:start")).tenant;
     const { workspace, tool } = await ctx.params;
-    const body = (await jsonObject(req, { optional: true })) as { path?: string; args?: Record<string, string> };
+    const body = (await jsonObject(req, { optional: true })) as { path?: string; args?: Record<string, string>; operation?: string };
 
     const def = { ...libraryTools(tenant), ...workspaceTools(tenant, workspace) }[tool];
     if (!def) {
@@ -29,7 +29,12 @@ async function postOnce(
     const refusal = testableHere(tool);
     if (refusal) return NextResponse.json(refusal);
 
-    return NextResponse.json(await testTool(tenant, workspace, def, { path: body.path, args: body.args }));
+    return NextResponse.json(await testTool(tenant, workspace, def, {
+      path: body.path,
+      args: body.args,
+      // graphql: which named query to run (FOL-679); ignored by other tools.
+      ...(typeof body.operation === "string" && body.operation ? { operation: body.operation } : {}),
+    }));
   } catch (err) {
     return errorResponse(err);
   }

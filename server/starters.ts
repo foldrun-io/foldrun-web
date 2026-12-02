@@ -6,11 +6,11 @@
 // kind with a shape to choose: an API or MCP definition is a lone .md, while
 // a script tool is a folder holding its definition and the code it runs.
 
-import { KINDS, SCRIPT_LANGUAGES, toolStarter, type Kind, type ScriptLanguage } from "@/lib/kinds";
+import { KINDS, SCRIPT_LANGUAGES, toolStarter, graphqlToolStarter, type Kind, type ScriptLanguage } from "@/lib/kinds";
 import { GALLERY, galleryTemplate } from "@/platform/gallery";
 
 /** The blank shapes offered alongside the gallery entries. */
-const TRANSPORTS = new Set(["http", "script", "mcp"]);
+const TRANSPORTS = new Set(["http", "script", "mcp", "graphql"]);
 
 export function startingFiles(
   kind: Kind,
@@ -22,6 +22,7 @@ export function startingFiles(
    *  not send it still creates a working tool. */
   language?: string,
 ): { file: string; content: string }[] {
+  if (kind === "tools" && from === "graphql") return graphqlToolStarter(name);
   if (kind === "tools" && from && TRANSPORTS.has(from)) {
     const lang = SCRIPT_LANGUAGES.find((l) => l.value === language)?.value;
     return toolStarter(name, from as "http" | "script" | "mcp", lang as ScriptLanguage | undefined);
@@ -79,6 +80,12 @@ export function startFrom(kind: string) {
             },
           },
           { value: "mcp", label: "MCP server", hint: "Connect an MCP server and let agents call the tools it exposes.", section: "Start from scratch" },
+          {
+            value: "graphql",
+            label: "GraphQL API",
+            hint: "Call a GraphQL endpoint — named queries as tools, or a read-only query tool and the schema. Credentials resolve server-side.",
+            section: "Start from scratch",
+          },
         ]
       : seeds.length
         ? [{ value: "", label: "Blank file", hint: "Start empty and write your own.", section: "Start from scratch" }]

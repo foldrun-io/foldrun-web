@@ -411,7 +411,7 @@ export const SHAPES: Record<string, Shape> = {
         path: str("relative to the kind's folder"), name: str(), description: str(),
         hasScripts: { ...bool, description: "a skill whose folder bundles scripts/" },
         files: arr(str(), "every file of a folder entry, path included; absent for a single file"),
-        transport: str("tools: http | script | mcp"),
+        transport: str("tools: http | script | mcp (a graphql tool is http)"),
         runs: str("a script tool: the file it runs"),
         updatedAt: str(),
       }), "with no ?path"),
@@ -423,7 +423,7 @@ export const SHAPES: Record<string, Shape> = {
     body: obj(
       {
         name: str("kebab-case"),
-        template: str("start from: a gallery entry, or for tools a transport (http | script | mcp); unknown falls back to blank"),
+        template: str("start from: a gallery entry, or for tools a transport (http | script | mcp | graphql); unknown falls back to blank"),
         language: str("a script tool's language: javascript | python | bash"),
       },
       ["name"],
