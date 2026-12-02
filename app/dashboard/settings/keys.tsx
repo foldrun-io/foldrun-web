@@ -201,6 +201,7 @@ export function KeyManager({
   const onPlan = (k: KeyRow) => subscriber && !k.requireCustomer && k.gateway?.credential !== "login";
   // A key set to the plan alone (walletUsd 0) stays so at the gateway.
   const planLine = (k: KeyRow) => (k.gateway?.walletUsd === 0 ? $t("settings.keys.planOnly") : $t("settings.keys.onThePlan"));
+  const planHelp = (k: KeyRow) => (k.gateway?.walletUsd === 0 ? $t("settings.keys.planOnlyHelp") : $t("settings.keys.onThePlanHelp"));
 
   const create = async () => {
     if (busy) return; // one intent, one key: a double-click minted a second,
@@ -508,7 +509,7 @@ export function KeyManager({
                   {/* A coding agent's key: Claude Code (or any tool that takes
                       an Anthropic base URL and key), one kind whatever made
                       it, paid by the plan, then the wallet. No /v1 route. */}
-                  <p>{subscriber ? $t("settings.keys.gatewayKeyOnePlan") : $t("settings.keys.gatewayKeyOneWallet")}</p>
+                  <p>{gatewayLimits ? $t("settings.keys.gatewayKeyOneWallet") : $t("settings.keys.gatewayKeyOnePlan")}</p>
                   {gatewayLimits && (
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field label={$t("settings.keys.spendingLimitUsd")}>
@@ -715,7 +716,7 @@ export function KeyManager({
                         )}
                         {k.purpose === "gateway" && k.gateway && k.gateway.credential !== "login" && (
                           onPlan(k) ? (
-                            <Tooltip label={$t("settings.keys.onThePlanHelp")}>
+                            <Tooltip label={planHelp(k)}>
                               <span>{planLine(k)}</span>
                             </Tooltip>
                           ) : (
@@ -725,7 +726,7 @@ export function KeyManager({
                           )
                         )}
                         {!k.purpose && !k.scope && k.gateway && (
-                          <Tooltip label={onPlan(k) ? $t("settings.keys.onThePlanHelp") : $t("settings.keys.apiKeyModelAccessRow")}>
+                          <Tooltip label={onPlan(k) ? planHelp(k) : $t("settings.keys.apiKeyModelAccessRow")}>
                             <span>{$t("settings.keys.modelsColon", { spend: onPlan(k) ? planLine(k) : gatewaySpend(k.gateway) })}</span>
                           </Tooltip>
                         )}

@@ -84,7 +84,7 @@ test("a gateway key keeps its limits through the table and a rotation, and opens
     assert.equal(login.body.credential, "account", "the one kind, not a login key");
     assert.equal(login.body.walletUsd, null, "the account's own terms");
     assert.equal(login.body.capUsd, null);
-    assert.equal(login.body.plan, undefined, "the plan's size is the bought plan's, not the key's");
+    assert.equal(login.body.plan, "max", "the size it asked for, echoed: the answer keeps a login answer's shape");
     assert.match(String(login.body.note), /no longer a kind of its own/);
     const listed = (await (await keysRoute.GET(new NextRequest("https://app.example.test/v1/keys", { headers: { authorization: `Bearer ${admin}` } }))).json()) as { keys: { id: string; gateway?: Record<string, unknown> }[] };
     const g = listed.keys.find((k) => k.id === login.body.id)!.gateway!;

@@ -335,7 +335,9 @@ async function mintGatewayKey(
   if (minter.workspaces !== null) return refuse("a gateway key spends the whole account's balance — only an admin of every workspace may mint one", 403);
   if (!gatewayOffered()) return refuse("gateway keys are for the hosted platform — the gateway reads its keys from the database", 400);
   if (body.credential !== undefined && body.credential !== "login" && body.credential !== "account") return refuse(`credential must be "account" or left out (one kind of key since 2 Dec 2026: the plan first, then the wallet on the account's terms) — got ${JSON.stringify(body.credential)}`, 400);
-  // An older caller's login key: the same one kind now. What such a request
+  // An older caller's login key: the same one kind now. Its answer keeps
+  // the fields a login answer had (`plan`: the size it asked for, which a
+  // bought plan now decides) so its shape does not change for that caller. What such a request
   // was refused before (a dollar amount on it, a size other than pro or max)
   // is still refused, so what it asks for never widens silently.
   const askedLogin = body.credential === "login";
@@ -362,7 +364,7 @@ async function mintGatewayKey(
     detail: { label: record.label, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, ...(askedLogin ? { asked: "login" } : {}), expiresAt: record.expiresAt ?? null },
   });
   if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, "a new gateway key was created", clientIp(req));
-  return versionedJson(req, { ok: true, key, id: record.id, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, ...(askedLogin ? { note: ONE_KEY_NOTE } : {}), expiresAt: record.expiresAt ?? null, gatewayUrl: gatewayUrl(req) });
+  return versionedJson(req, { ok: true, key, id: record.id, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, ...(askedLogin ? { plan: body.plan === "max" ? "max" : "pro", note: ONE_KEY_NOTE } : {}), expiresAt: record.expiresAt ?? null, gatewayUrl: gatewayUrl(req) });
 }
 
 /** What a request for an old-style login key hears (2 Dec 2026). */

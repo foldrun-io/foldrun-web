@@ -520,6 +520,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       gatewayUrl: { type: ["string", "null"], description: "a gateway key: its ANTHROPIC_BASE_URL" },
       credential: str("a gateway key: account, the one kind (asked for login or not)"),
       note: str("a gateway key asked for with credential login: that it was made as the one kind"),
+      plan: str("a gateway key asked for with credential login: the size it asked for (pro or max); a bought plan sizes the account's share"),
       walletUsd: { type: ["number", "null"], description: "a gateway key's wallet budget, USD; null: the account's own terms" },
       modelAccess: { ...obj({ capUsd: { type: ["number", "null"] }, dailyUsd: { type: ["number", "null"] }, walletUsd: { type: ["number", "null"] } }), description: "an API key made with modelAccess: its limits" },
     }),

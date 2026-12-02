@@ -417,7 +417,7 @@
     "30Days": "30 days",
     "90Days": "90 days",
     "a2aKeyAnOutsideAgent": "A2A key — an outside agent",
-    "aCodingAgentSCreditsOn": "A coding agent's key (Claude Code): it spends the account's credits on foldrun's models through the gateway, up to its own limits, and opens no /v1 route",
+    "aCodingAgentSCreditsOn": "A coding agent's key (Claude Code): it calls the models through the gateway, paid by the plan, then the account's wallet, and opens no other route of the API",
     "aDeployKeyForThePlatform": "A deploy key, for the platform's own git — which went on 17 Oct 2026, so it opens nothing now. Revoke it.",
     "aKeyIsYouOnA": "A key is you, on a machine: the CLI and the HTTP API. It carries a role no higher than yours and opens no {@workspace.one} you cannot.",
     "aNewKeyWithThisLabel": "A new key with this label, role and {@workspace.other} —",
@@ -492,7 +492,7 @@
     "open": "{workspace}: {join} · {maxTasks} open",
     "openTasksAtMost": "Open tasks at most<input></input>",
     "opensA2aOnlyEveryApiRoute": "Opens /a2a only — every /v1 route refuses it.",
-    "opensTheGatewayOnlyEveryApi": "Opens the gateway only — every /v1 route refuses it.",
+    "opensTheGatewayOnlyEveryApi": "Opens the model routes only, never the rest of the API.",
     "opus": "Opus",
     "planNotBilled": "{plan, select, max {Max} other {Pro}} plan · not billed per call",
     "publishedOverA2a": "Published over A2A",
@@ -566,7 +566,8 @@
     "gatewayLimitsOptional": "Both are optional. Each call is held at the most it could cost, so a call that would pass a limit is refused before it is sent.",
     "onThePlan": "your plan, then your wallet",
     "onThePlanHelp": "This account is on its subscription: the key's own calls are paid by the plan, then the wallet, with no dollar limit of its own. A call that names an end customer is held to the key's limits.",
-    "apiKeyModelAccessPlan": "Its model calls are paid by your plan, then your wallet as your account allows, so there is no dollar limit to set."
+    "apiKeyModelAccessPlan": "Its model calls are paid by your plan, then your wallet as your account allows, so there is no dollar limit to set.",
+    "planOnlyHelp": "This account is on its subscription and the key is set to the plan alone: the wallet never pays for its own calls. A call that names an end customer is held to the key's limits."
   },
   "mcp-connections": {
     "access": "Access",
