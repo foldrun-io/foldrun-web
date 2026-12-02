@@ -697,7 +697,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       }),
       compute: obj({
         meters: arr(obj({
-          meter: str("vcpu | ram | disk | storage | network | network_in | network_out | search | browser | warm | code (network is deprecated: both ways in GB of 2^30 bytes at networkUsdPerGb; network_in and network_out are GB of 10^9 bytes received and sent, each at its own price; search, browser and warm are the account's pods, charged for the vCPU and GiB they hold while they live and the bytes they move; warm is the runtime build when a workspace is deployed; code is code_run's sandboxes, its quantity the seconds charged)"),
+          meter: str("vcpu | ram | disk | storage | network | network_in | network_out | search | browser | warm | code (network is deprecated: both ways in GB of 2^30 bytes at networkUsdPerGb; network_in and network_out are GB of 10^9 bytes received and sent, each at its own price; search, browser and warm are the account's pods, charged for the vCPU and GiB they hold while they live; the bytes they move are measured, not charged; warm is the runtime build when a workspace is deployed; code is code_run's sandboxes, its quantity the seconds charged)"),
           quantity: { type: ["number", "null"] }, unit: str(),
           rateCreditsPerUnit: { type: ["number", "null"], description: "credits per unit; null where nothing is priced" },
           credits: { type: "number" },
