@@ -63,7 +63,7 @@ function accountAgentsMd(tenant: string): string {
 import { BetaFeatures } from "./beta";
 import { SettingsAnchor } from "./anchor";
 import { KeyManager, TickButton } from "./keys";
-import { gatewayLoginOffered, gatewayOffered, gatewayUrl, withGatewaySpend } from "@/server/gateway-keys";
+import { gatewayKeysOnPlan, gatewayOffered, gatewayUrl, withGatewaySpend } from "@/server/gateway-keys";
 import { listSecrets } from "@/lib/secrets";
 import { secretHealth, healthKey } from "@/lib/secret-health";
 import { masterKeySource } from "@/lib/secrets";
@@ -492,7 +492,7 @@ async function ApiTab({
           scoped={scope !== null}
           // A gateway key (Claude Code): offered where the door can read it,
           // to an admin of every workspace; the URL it is pointed at.
-          gateway={gatewayOffered() && scope === null ? { url: gatewayUrl({ headers: await headers() }), login: await gatewayLoginOffered(tenant) } : null}
+          gateway={gatewayOffered() && scope === null ? { url: gatewayUrl({ headers: await headers() }), onPlan: await gatewayKeysOnPlan(tenant) } : null}
           // For an A2A key: each workspace's flows, and which are published.
           a2aFlows={Object.fromEntries(workspaces.map((w) => [w, listFlows(tenant, w).map((f) => ({ name: f.name, published: f.a2a?.publish === true }))]))}
         />

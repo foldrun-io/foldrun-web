@@ -6,7 +6,8 @@
 import { databaseEnabled } from "@/platform/db";
 import { dayOf, spentByJob, walletSpentByJob } from "@/platform/model-usage";
 import { chargeMargin } from "@/platform/model-gateway";
-import { loginAllowedFor, providerOfModel } from "@/platform/gateway-door";
+import { providerOfModel } from "@/platform/gateway-door";
+import { onSubscriptionNow, ownModelKeysOn } from "@/platform/model-choice";
 import { billing } from "@/platform/billing";
 import { meterJobOf, modelGrantOf, type GatewayModels } from "@/platform/api-keys-db";
 import { addressFor } from "@/server/iran-front";
@@ -23,12 +24,17 @@ export function gatewayUrl(req?: { headers: Headers }): string | null {
  *  the platform's database. */
 export const gatewayOffered = (): boolean => databaseEnabled();
 
-/** Whether this account may mint a gateway key on the operator's own Claude
- *  login: one the operator allows its model credential (the console's grant
- *  or FOLDRUN_PLATFORM_KEY_ACCOUNTS) — the rule its desks' runs follow. The
- *  gateway's own function, so minting and every call ask the same thing. */
-export async function gatewayLoginOffered(tenant: string): Promise<boolean> {
-  return gatewayOffered() && (await loginAllowedFor(tenant));
+/** Whether this account's gateway keys are paid as its plan's (one key,
+ *  owner 2 Dec 2026): the account is on its Claude subscription, so a key
+ *  that does not serve end customers goes through the login pool with no
+ *  dollar limit of its own — the gateway's own test (gateway-door.ts
+ *  onPlanKey: accountRoute "login", own keys off), with the plan read now.
+ *  An account the operator runs on its own credential is not on it. What
+ *  Settings asks and shows follows it: a subscriber is never asked for a
+ *  dollar amount (subscription LOCK, 26 Nov 2026). */
+export async function gatewayKeysOnPlan(tenant: string): Promise<boolean> {
+  if (!gatewayOffered() || ownModelKeysOn()) return false;
+  return onSubscriptionNow(tenant).catch(() => false);
 }
 
 const TIERS = ["opus", "sonnet", "haiku"] as const;

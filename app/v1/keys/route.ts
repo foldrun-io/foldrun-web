@@ -12,7 +12,7 @@ import { listWorkspaces, listFlows } from "@/lib/store";
 import { isA2aPublished } from "@/lib/a2a-publish";
 import { errorResponse, ApiError, refuse } from "@/server/api";
 import { idempotent } from "@/server/idempotency";
-import { checkModels, gatewayLoginOffered, gatewayOffered, gatewayUrl, withGatewaySpend } from "@/server/gateway-keys";
+import { checkModels, gatewayOffered, gatewayUrl, withGatewaySpend } from "@/server/gateway-keys";
 import { jsonObject } from "@/server/body";
 
 /**
@@ -107,10 +107,11 @@ async function postOnce(req: NextRequest) {
       /** "gateway" keys: the most the key may spend in all, and per UTC day, USD. */
       capUsd?: unknown;
       dailyUsd?: unknown;
-      /** "gateway" keys: "login" for the operator's own Claude login. */
+      /** "gateway" keys: "account" or unsaid, the one kind (2 Dec 2026);
+       *  "login" is read as the same and said so in the answer's `note`. */
       credential?: unknown;
-      /** A login gateway key's size: "pro" (the default) or "max", five
-       *  times its usage limits. */
+      /** With credential "login": "pro" or "max", checked and set aside
+       *  since 2 Dec 2026 (a bought plan sizes the account's share). */
       plan?: unknown;
       /** FOL-168: every run (an API key) or gateway call (a gateway key)
        *  must name an end customer. */
@@ -301,11 +302,22 @@ function usdLimit(v: unknown, name: string): number | null {
 /**
  * Mint a gateway key (10 Nov 2026): what a coding agent such as Claude Code
  * sends to the gateway door as ANTHROPIC_AUTH_TOKEN. It spends the account's
- * balance on the platform's models, so it is an ACCOUNT-wide power: only an
- * admin whose scope is the whole account may mint one (a workspace-scoped
- * admin cannot spend what is not theirs), and it must carry a limit of its
- * own — `capUsd` in all or `dailyUsd` a UTC day, never neither. It opens no
- * /v1 route (resolveTenant), so it cannot read a workspace or mint a key.
+ * plan and balance, so it is an ACCOUNT-wide power: only an admin whose scope
+ * is the whole account may mint one (a workspace-scoped admin cannot spend
+ * what is not theirs). It opens no /v1 route (resolveTenant), so it cannot
+ * read a workspace or mint a key.
+ *
+ * One key (owner, 2 Dec 2026: "one api key to every where disregarding where
+ * it was generated from"): every gateway key is minted as the one kind, the
+ * account credential: the plan pays (the account's Claude subscription where
+ * it has one, at the gateway), then the wallet on the account's terms. The
+ * gateway serves it the same whatever made it (dashboard, `foldrun login`,
+ * the setup script; platform 674603d). `credential: "login"` is still read,
+ * and mints this same kind, saying so in `note`; its `plan` is checked and
+ * set aside (a bought plan sizes the account's share). capUsd and dailyUsd
+ * stay for a key held tighter: they bind a key that serves end customers,
+ * and any key of an account not on a subscription; a subscriber's own key
+ * has no dollar limit at the gateway (subscription LOCK, 26 Nov 2026).
  */
 async function mintGatewayKey(
   req: NextRequest,
@@ -322,56 +334,39 @@ async function mintGatewayKey(
   }
   if (minter.workspaces !== null) return refuse("a gateway key spends the whole account's balance — only an admin of every workspace may mint one", 403);
   if (!gatewayOffered()) return refuse("gateway keys are for the hosted platform — the gateway reads its keys from the database", 400);
-  if (body.credential !== undefined && body.credential !== "login" && body.credential !== "account") return refuse(`credential must be "account" (the plan first, then bought credits only up to its own walletUsd), "login" (the operator's Claude login) or left out (the plan first, then bought credits up to the key's capUsd and dailyUsd alone) — got ${JSON.stringify(body.credential)}`, 400);
-  if (body.walletUsd !== undefined && body.credential !== "account") return refuse("walletUsd is for an account key (credential: account)", 400);
-  if (body.credential === "login") {
-    // The operator's own Claude login (owner, 10 Nov 2026): only for an
-    // account the operator allows its credential — the one its desks run
-    // on — and asked again on every call at the gateway. Not metered, so no
-    // dollar limit could hold it.
-    if (body.capUsd !== undefined || body.dailyUsd !== undefined) return refuse("a login gateway key takes no capUsd or dailyUsd — it is not billed per call, so a dollar limit could not hold it", 400);
-    if (!(await gatewayLoginOffered(tenant))) return refuse("this account has no plan a login gateway key can run on — mint a gateway key on foldrun's models instead (capUsd or dailyUsd)", 403);
-    if (body.plan !== undefined && body.plan !== "pro" && body.plan !== "max") return refuse(`plan must be "pro" or "max" — got ${JSON.stringify(body.plan)}`, 400);
-    const plan = body.plan === "max" ? ("max" as const) : ("pro" as const);
-    const lm = body.models === undefined ? { models: null } : checkModels(body.models, true);
-    if ("error" in lm) return refuse(lm.error, 400);
-    const expiresAt = parseKeyExpiry(body.expires);
-    const { record, key } = await createApiKey(tenant, body.label ?? "", who, undefined, "viewer", null, { personBound: bound(req), expiresAt, ...requireCustomer, gateway: { capUsd: null, dailyUsd: null, credential: "login", ...(plan === "max" ? { plan } : {}), ...(lm.models ? { models: lm.models } : {}) } });
-    await audit("apikey.created", {
-      actor: by,
-      tenant,
-      subject: record.id,
-      detail: { label: record.label, prefix: record.prefix, purpose: "gateway", credential: "login", plan, expiresAt: record.expiresAt ?? null },
-    });
-    if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, "a new gateway key on this account's plan was created", clientIp(req));
-    return NextResponse.json({ ok: true, key, id: record.id, prefix: record.prefix, purpose: "gateway", credential: "login", plan, capUsd: null, dailyUsd: null, expiresAt: record.expiresAt ?? null, gatewayUrl: gatewayUrl(req) });
-  }
+  if (body.credential !== undefined && body.credential !== "login" && body.credential !== "account") return refuse(`credential must be "account" or left out (one kind of key since 2 Dec 2026: the plan first, then the wallet on the account's terms) — got ${JSON.stringify(body.credential)}`, 400);
+  // An older caller's login key: the same one kind now. What such a request
+  // was refused before (a dollar amount on it, a size other than pro or max)
+  // is still refused, so what it asks for never widens silently.
+  const askedLogin = body.credential === "login";
+  if (askedLogin && (body.capUsd !== undefined || body.dailyUsd !== undefined || body.walletUsd !== undefined)) return refuse("credential \"login\" takes no capUsd, dailyUsd or walletUsd — leave credential out for a key with limits of its own", 400);
+  if (askedLogin && body.plan !== undefined && body.plan !== "pro" && body.plan !== "max") return refuse(`plan must be "pro" or "max" — got ${JSON.stringify(body.plan)}`, 400);
   const capUsd = usdLimit(body.capUsd, "capUsd");
   const dailyUsd = usdLimit(body.dailyUsd, "dailyUsd");
   // No limit of its own is the normal key (owner, 28 Nov 2026: "we are selling subscriptions, so why should
   // coding agent and our script set limits"): the plan pays, then the wallet as the account's extra usage
-  // (its switch and cap) allows. capUsd / dailyUsd stay for whoever wants a key held tighter.
-  // An account key (FOL-208): the plan pays while it has room, then bought
-  // credits up to its own wallet budget — 0, the plan alone.
-  const account = body.credential === "account";
-  // Unsaid: no wallet amount of its own — the account's pay-as-you-go rules (28 Nov 2026).
-  const walletUsd = account ? walletBudget(body.walletUsd) : undefined;
+  // (its switch and cap) allows. Unsaid: no wallet amount of its own, the account's pay-as-you-go rules;
+  // 0 the plan alone.
+  const walletUsd = walletBudget(body.walletUsd);
   const m = body.models === undefined ? { models: null } : checkModels(body.models, false);
   if ("error" in m) return refuse(m.error, 400);
   const expiresAt = parseKeyExpiry(body.expires);
   // Its role is the lowest, as an A2A key's: only what keeps it in scope
   // checks (who may see and end it).
-  const kind = account ? { credential: "account" as const, walletUsd: walletUsd ?? null } : {};
+  const kind = { credential: "account" as const, walletUsd };
   const { record, key } = await createApiKey(tenant, body.label ?? "", who, undefined, "viewer", null, { personBound: bound(req), expiresAt, ...requireCustomer, gateway: { capUsd, dailyUsd, ...kind, ...(m.models ? { models: m.models } : {}) } });
   await audit("apikey.created", {
     actor: by,
     tenant,
     subject: record.id,
-    detail: { label: record.label, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, expiresAt: record.expiresAt ?? null },
+    detail: { label: record.label, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, ...(askedLogin ? { asked: "login" } : {}), expiresAt: record.expiresAt ?? null },
   });
-  if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, account ? "a new gateway key on this account's plan and credits was created" : "a new gateway key was created", clientIp(req));
-  return versionedJson(req, { ok: true, key, id: record.id, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, expiresAt: record.expiresAt ?? null, gatewayUrl: gatewayUrl(req) });
+  if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, "a new gateway key was created", clientIp(req));
+  return versionedJson(req, { ok: true, key, id: record.id, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, ...(askedLogin ? { note: ONE_KEY_NOTE } : {}), expiresAt: record.expiresAt ?? null, gatewayUrl: gatewayUrl(req) });
 }
+
+/** What a request for an old-style login key hears (2 Dec 2026). */
+const ONE_KEY_NOTE = "credential \"login\" is no longer a kind of its own: this is the one gateway key every caller gets — the account's plan pays (its Claude subscription, where it has one), then the wallet on the account's terms";
 
 export async function DELETE(req: NextRequest) {
   try {
