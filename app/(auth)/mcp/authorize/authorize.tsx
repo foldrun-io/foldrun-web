@@ -20,6 +20,8 @@ type Ask = {
   resource?: "mcp" | "api";
   /** The REST API's scopes asked that this person's role cannot give. */
   withheld?: string[];
+  /** Each project's rename/delete count as this page saw it; sent back with the yes. */
+  projectStamps?: Record<string, number>;
 };
 
 /** What each REST API scope lets an app do (server/oauth-app-scopes.ts); the scope itself is shown as written. */
@@ -81,7 +83,7 @@ export function McpAuthorize() {
         method: "POST",
         // The account and the person this page named: refused if the browser has since become another.
         headers: { "content-type": "application/json", ...(ask ? { "x-foldrun-account": ask.account, "x-foldrun-as": ask.person.id } : {}) },
-        body: JSON.stringify({ request, decision, access, ...(ask?.resource === "api" ? { scopes } : {}), workspaces: scope === "all" ? null : chosen, ...(ask ? { shown: { role: ask.person.role, workspaces: ask.workspaces, allWorkspaces: ask.allWorkspaces } } : {}) }),
+        body: JSON.stringify({ request, decision, access, ...(ask?.resource === "api" ? { scopes } : {}), workspaces: scope === "all" ? null : chosen, ...(ask ? { shown: { role: ask.person.role, workspaces: ask.workspaces, allWorkspaces: ask.allWorkspaces, ...(ask.projectStamps ? { projectStamps: ask.projectStamps } : {}) } } : {}) }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string; redirect?: string };
       if (body.redirect) {

@@ -398,3 +398,25 @@ test("a token a refresh narrowed to reading acts as a viewer", async () => {
   const whole = await resolveTenant(new NextRequest(`${API}/workspaces/desk/check`, { headers: bearer(t.access_token) }));
   assert.equal(whole.tenant !== null && whole.actor.role, "editor");
 });
+
+test("a project replaced while the consent page was open is refused; another project's rename is not", async () => {
+  workspace("acme", "memo");
+  workspace("acme", "notes");
+  const client = await newClient();
+  const { verifier, challenge } = pkce();
+  const request = requestQuery(client.client_id, challenge);
+  const page = (await (await getAs(authorize.GET, `${ORIGIN}/v1/mcp/oauth/authorize?request=${encodeURIComponent(request)}`, { cookie: ownerCookie })).json()) as { person: { role: string }; workspaces: string[]; allWorkspaces: boolean; projectStamps: Record<string, number> };
+  const shown = { role: page.person.role, workspaces: page.workspaces, allWorkspaces: page.allWorkspaces, projectStamps: page.projectStamps };
+  // memo is deleted and made again under the same name while the page is open.
+  await workspaceRoute.DELETE(new NextRequest(`${API}/workspaces/memo`, { method: "DELETE", headers: { cookie: ownerCookie, origin: ORIGIN, "x-foldrun-confirm": "memo" } }), ctx({ workspace: "memo" }));
+  workspace("acme", "memo");
+  const stale = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", workspaces: ["memo"], shown: { ...shown, workspaces: [...page.workspaces] } }, { cookie: ownerCookie });
+  assert.equal(stale.status, 412);
+  // Only notes was chosen: memo's change does not void it.
+  const fresh = (await (await getAs(authorize.GET, `${ORIGIN}/v1/mcp/oauth/authorize?request=${encodeURIComponent(request)}`, { cookie: ownerCookie })).json()) as { projectStamps: Record<string, number> };
+  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", workspaces: ["notes"], shown: { ...shown, projectStamps: fresh.projectStamps } }, { cookie: ownerCookie });
+  assert.equal(ok.status, 200, await ok.clone().text());
+  const code = new URL(((await ok.json()) as { redirect: string }).redirect).searchParams.get("code")!;
+  const res = await tokenForm({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, client_id: client.client_id, code_verifier: verifier });
+  assert.equal(res.status, 200, await res.clone().text());
+});

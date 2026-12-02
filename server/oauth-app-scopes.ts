@@ -97,6 +97,15 @@ export const APP_ROUTES: ReadonlyArray<readonly [readonly Method[], RegExp, AppS
   [["POST", "PUT", "DELETE"], /^\/v1\/library\/(?!gallery$)[^/]+$/, "workspaces:write"],
 ];
 
+/** A second scope a request needs because of what its query asks (FOL-682,
+ *  Codex): a project check with `online` reaches the network on the
+ *  project's behalf, which its route gates as a write. */
+export function alsoNeeds(method: string, pathname: string, search: URLSearchParams): AppScope | null {
+  const online = search.get("online");
+  if (new RegExp(`^${W}/check$`).test(pathname) && (online === "1" || online === "true")) return "workspaces:write";
+  return null;
+}
+
 /** The scope a request needs, or null when no app may make it. HEAD reads as GET. */
 export function scopeForRoute(method: string, pathname: string): AppScope | null {
   const m = (method.toUpperCase() === "HEAD" ? "GET" : method.toUpperCase()) as Method;

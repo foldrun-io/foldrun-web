@@ -17,7 +17,7 @@ import { verifySession, SESSION_COOKIE, roleOfUser, allowedWorkspaces, standingO
 import { isRole, outranks, can, roleOf, type Role, type Action } from "@/platform/permissions.ts";
 import { supportViewRefusal } from "./view-as.ts";
 import { ACCESS_PREFIX, APP_ACCESS_PREFIX, resolveAccessToken, resourceMatches, resourceKind, issuerOf, apiResourceMetadataUrl, lowerRole, intersectWorkspaces } from "./mcp-oauth.ts";
-import { scopeForRoute, roleAllows, roleCeiling, isAppScope } from "./oauth-app-scopes.ts";
+import { scopeForRoute, alsoNeeds, roleAllows, roleCeiling, isAppScope } from "./oauth-app-scopes.ts";
 import { isMcpInnerCall } from "./mcp-inner.ts";
 import { publicOrigin } from "./auth-flows.ts";
 import { databaseEnabled, type Db } from "@/platform/db.ts";
@@ -913,6 +913,8 @@ async function resolveAppAccessToken(req: NextRequest, presented: string): Promi
   const scope = scopeForRoute(req.method, req.nextUrl.pathname);
   if (!scope) return refused(403, `an OAuth app's token does not open ${req.method.toUpperCase()} ${req.nextUrl.pathname} — this route is a person's own, or an API key's`, "not_open_to_apps", "app_route_closed");
   if (!got.scopes.includes(scope)) return refused(403, `this needs the scope ${scope}, which the app was not given — it can ask the person to connect it again with it`, "insufficient_scope", "app_scope_missing", `, scope="${scope}"`);
+  const second = alsoNeeds(req.method, req.nextUrl.pathname, req.nextUrl.searchParams);
+  if (second && !got.scopes.includes(second)) return refused(403, `this needs the scope ${second} as well, which the app was not given`, "insufficient_scope", "app_scope_missing", `, scope="${second}"`);
   // The person's standing from ONE read (Codex, FOL-682): their stay, role,
   // projects and address together, the stay compared to the one the grant was
   // approved in — never a role from one membership paired with another's projects.

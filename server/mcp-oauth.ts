@@ -142,9 +142,10 @@ interface TokenRecord {
   /** code_used: a second exchange was tried (FOL-682). The exchange that is
    *  still writing its grant reads this after writing it and ends it. */
   replayedAt?: string;
-  /** projects: how many times a project of this account was renamed or deleted (FOL-682).
-   *  code: that count when the person chose the projects. */
-  n?: number;
+  /** projects: per project name, how many times a project of that name was
+   *  renamed or deleted (FOL-682). code: those counts for the projects the
+   *  person chose, as the consent page showed them. */
+  stamps?: Record<string, number>;
   /** access: the scope this token carries, when narrower than its grant's (a refresh that asked for less). */
   scope?: string;
   /** code: what the token request must repeat, and the grant it becomes. */
@@ -579,7 +580,7 @@ export function appGrantFor(asked: readonly string[], chosen: readonly string[] 
 
 /** The person approved: a one-time code for what they chose. `scopes`: for
  *  a REST API request, the app scopes they ticked (null: all asked). */
-export async function issueCode(req: AuthorizeRequest, who: { tenant: string; userId: string; stay: string | null; email: string; role: Role; workspaces: string[] | null; readOnly: boolean; h: string; scopes?: string[] | null }): Promise<string> {
+export async function issueCode(req: AuthorizeRequest, who: { tenant: string; userId: string; stay: string | null; email: string; role: Role; workspaces: string[] | null; readOnly: boolean; h: string; scopes?: string[] | null; stamps?: Record<string, number> }): Promise<string> {
   const code = random(CODE_PREFIX);
   let api: { scopes: AppScope[]; role: Role } | null = null;
   if (req.kind === "api") {
@@ -590,12 +591,14 @@ export async function issueCode(req: AuthorizeRequest, who: { tenant: string; us
     await clients.update(INSTALL, req.client.client_id, (cur) => (cur ? { ...cur, lastApprovedAt: new Date().toISOString() } : null));
   }
   const readOnly = api ? !api.scopes.some(writes) : who.readOnly || !req.scope.includes("mcp:write");
-  // The projects were chosen by name at this count: a rename or delete after
-  // it, before or during the exchange, voids the code (Codex, FOL-682).
-  const n = await projectGeneration(who.tenant);
+  // The projects were chosen by name at these counts (as the consent page
+  // showed them, else now): a rename or delete of one of them after that,
+  // before or during the exchange, voids the code (Codex, FOL-682).
+  const now = who.workspaces ? await projectStamps(who.tenant, who.workspaces) : undefined;
+  const stamps = now && who.stamps ? Object.fromEntries(Object.keys(now).map((w) => [w, who.stamps![w] ?? now[w]])) : now;
   await tokens.put(INSTALL, sha(code), {
     kind: "code",
-    n,
+    ...(stamps ? { stamps } : {}),
     h: who.h,
     tenant: who.tenant,
     clientId: req.client.client_id,
@@ -826,14 +829,17 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     const unchanged = async () =>
       Boolean(approvedAs) && (await fingerprintOf(taken.pending!.userId)) === approvedAs && (await stayOf(taken.tenant, taken.pending!.userId)) === (taken.pending!.stay ?? null);
     if (!(await unchanged())) throw new OAuthError("invalid_grant", "the code is unknown, used or expired");
-    // Projects named at approval that were renamed or deleted before this
-    // exchange are not carried into the grant (FOL-682): their names may be
-    // another project's by now.
-    // The count when the person chose the projects (older codes: now).
-    const generation = taken.n ?? (await projectGeneration(taken.tenant));
-    if (taken.pending.workspaces && (await projectGeneration(taken.tenant)) !== generation) {
-      throw new OAuthError("invalid_grant", "a project this approval names was renamed or deleted — connect the app again");
-    }
+    // A project the person chose that was renamed or deleted since they chose
+    // it (its count moved): the name may be another project's by now. Checked
+    // here and again after the grant is written (FOL-682, Codex).
+    const chosen = taken.pending.workspaces;
+    const movedSince = async () => {
+      if (!chosen) return false;
+      const want = taken.stamps ?? {};
+      const now = await projectStamps(taken.tenant, chosen);
+      return chosen.some((w) => (want[w] ?? 0) !== now[w]);
+    };
+    if (await movedSince()) throw new OAuthError("invalid_grant", "a project this approval names was renamed or deleted — connect the app again");
     const existing = taken.pending.workspaces ? new Set(listWorkspaces(taken.tenant).map((w) => w.name)) : null;
     const workspaces = taken.pending.workspaces && existing ? taken.pending.workspaces.filter((w) => existing.has(w)) : taken.pending.workspaces;
     const grant: GrantRecord = { ...taken.pending, workspaces, id: grantId, tenant: taken.tenant, createdAt: new Date().toISOString() };
@@ -846,7 +852,7 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     }
     // A project renamed or deleted while this exchange ran: the names it
     // checked may be another project's now. The person approves again.
-    if (taken.pending.workspaces && (await projectGeneration(taken.tenant)) !== generation) {
+    if (await movedSince()) {
       await revokeGrant(grant.tenant, grant.id, "a project it names was renamed or deleted during the exchange");
       throw new OAuthError("invalid_grant", "a project this approval names was renamed or deleted — connect the app again");
     }
@@ -1119,6 +1125,15 @@ export async function revokeGrant(tenant: string, id: string, by: string): Promi
   return done;
 }
 
+/** How many times a project of each of these names was renamed or deleted
+ *  (FOL-682): what a consent and an exchange compare, so an approval never
+ *  carries a name over to a project made since. */
+const projectsKey = (tenant: string) => `projects:${tenant}`;
+export async function projectStamps(tenant: string, names: readonly string[]): Promise<Record<string, number>> {
+  const all = (await tokens.get(INSTALL, projectsKey(tenant)))?.stamps ?? {};
+  return Object.fromEntries(names.map((w) => [w, all[w] ?? 0]));
+}
+
 /**
  * A project left (deleted) or took a new name: no connection keeps its old
  * name (FOL-682, the rule FOL-683 set for webhook filters). A grant names its
@@ -1128,19 +1143,12 @@ export async function revokeGrant(tenant: string, id: string, by: string): Promi
  * project (fail closed) and the person connects it again to give the new one.
  * A grant whose list ends up empty opens no project at all. Returns how many changed.
  */
-/** A project of this account is renamed or deleted: an exchange running now
- *  must not carry a name it checked before this into its grant (FOL-682). */
-const projectsKey = (tenant: string) => `projects:${tenant}`;
-async function projectGeneration(tenant: string): Promise<number> {
-  return (await tokens.get(INSTALL, projectsKey(tenant)))?.n ?? 0;
-}
-
 export async function forgetWorkspaceInGrants(tenant: string, name: string): Promise<number> {
   let n = 0;
   // Counted first, then swept: an exchange that read the count before this
   // and writes its grant after the sweep below finds the count moved and ends
   // its grant; one that wrote its grant before the sweep is swept.
-  await tokens.update(INSTALL, projectsKey(tenant), (cur) => ({ kind: "projects", tenant, clientId: "", expiresAt: "9999-12-31T00:00:00.000Z", n: (cur?.n ?? 0) + 1 }));
+  await tokens.update(INSTALL, projectsKey(tenant), (cur) => ({ kind: "projects", tenant, clientId: "", expiresAt: "9999-12-31T00:00:00.000Z", stamps: { ...(cur?.stamps ?? {}), [name]: (cur?.stamps?.[name] ?? 0) + 1 } }));
   // And codes approved for it that no app has exchanged yet (Codex, FOL-682):
   // the exchange would find a project of that name — maybe a new one — and
   // carry it into the grant. The app asks the person again.

@@ -22,7 +22,7 @@ import { ACCOUNT_MOVED } from "@/server/auth";
 import { publicOrigin } from "@/server/auth-flows";
 import { jsonObject } from "@/server/body";
 import { writes } from "@/server/oauth-app-scopes";
-import { appGrantFor, checkAuthorizeRequest, issuerOf, issueCode, OAuthError, redirectWith } from "@/server/mcp-oauth";
+import { appGrantFor, checkAuthorizeRequest, issuerOf, issueCode, OAuthError, projectStamps, redirectWith } from "@/server/mcp-oauth";
 import { allowedWorkspaces, roleOfUser } from "@/server/users";
 import { mustConfirm, unconfirmedError } from "@/server/email-confirmed";
 import { audit } from "@/server/audit";
@@ -77,6 +77,9 @@ export async function GET(req: NextRequest) {
       person: { id: p.user.id, email: p.user.email, role: p.role },
       workspaces: p.workspaces,
       allWorkspaces: p.allowed === null,
+      // Each project's rename/delete count as this page saw it: the POST
+      // hands it back, and a project replaced since is refused (FOL-682).
+      projectStamps: await projectStamps(p.user.tenant, p.workspaces),
     });
   } catch (err) {
     return failure(err, q, origin);
@@ -121,7 +124,7 @@ export async function POST(req: NextRequest) {
     }
     // What the page showed the person they hold (`shown`): a yes is to that,
     // never to a role or projects they were given since (FOL-464, Codex).
-    const shown = (body.shown ?? null) as { role?: unknown; workspaces?: unknown; allWorkspaces?: unknown } | null;
+    const shown = (body.shown ?? null) as { role?: unknown; workspaces?: unknown; allWorkspaces?: unknown; projectStamps?: unknown } | null;
     if (shown && typeof shown === "object") {
       const list = Array.isArray(shown.workspaces) ? shown.workspaces.filter((w): w is string => typeof w === "string") : null;
       const same = (typeof shown.role !== "string" || shown.role === p.role) && (typeof shown.allWorkspaces !== "boolean" || shown.allWorkspaces === (p.allowed === null)) && (!list || (list.length === p.workspaces.length && p.workspaces.every((w) => list.includes(w))));
@@ -135,6 +138,16 @@ export async function POST(req: NextRequest) {
       if (unknown.length) return refuse(`not a workspace you may open: ${unknown.join(", ")}`, 403);
       workspaces = body.workspaces as string[];
     }
+    // A project the page showed that was renamed or deleted since — maybe a
+    // new one under the same name now: the yes was not to that (Codex, FOL-682).
+    let stamps: Record<string, number> | undefined;
+    if (shown && typeof shown === "object" && shown.projectStamps && typeof shown.projectStamps === "object") {
+      const seen = shown.projectStamps as Record<string, unknown>;
+      const names = workspaces ?? p.workspaces;
+      const now = await projectStamps(p.user.tenant, names);
+      if (names.some((w) => typeof seen[w] !== "number" || seen[w] !== now[w])) return refuseWith("a project here was renamed or deleted since this page was drawn — reload it to see what you would be granting", ACCOUNT_MOVED, { code: "account_moved" });
+      stamps = now;
+    }
     // The fingerprint of the password this very session was read with: a reset
     // after it voids the code, even one landing before the code is written (FOL-317).
     // Read again: a database session's row and its user are two reads, and a
@@ -143,7 +156,7 @@ export async function POST(req: NextRequest) {
     // the hash, so this second read sees the session gone or the same hash.
     const again = await sessionUser(req);
     if (!again || again instanceof Response || again.id !== p.user.id || again.hash !== p.user.hash) return refuse("sign in first", 401);
-    const code = await issueCode(r, { tenant: p.user.tenant, userId: p.user.id, stay: p.user.membership ?? null, email: p.user.email, role: p.role, workspaces, readOnly: access === "read", h: hashFingerprint(p.user.hash), scopes: chosen });
+    const code = await issueCode(r, { tenant: p.user.tenant, userId: p.user.id, stay: p.user.membership ?? null, email: p.user.email, role: p.role, workspaces, readOnly: access === "read", h: hashFingerprint(p.user.hash), scopes: chosen, ...(stamps ? { stamps } : {}) });
     // An app for the REST API is audited when its code is exchanged and the
     // grant exists (app.connected, server/mcp-oauth.ts); an AI app as before.
     if (r.kind === "mcp") await audit("mcp.connected", {

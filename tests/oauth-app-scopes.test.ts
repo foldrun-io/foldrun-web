@@ -87,3 +87,10 @@ test("roles: a grant holding only reads is a viewer; a write scope needs an edit
   assert.equal(roleAllows("editor", "storage:write"), true);
   assert.equal(roleAllows("viewer", "account:read"), true);
 });
+
+test("a project check that goes online needs workspaces:write as well", async () => {
+  const { alsoNeeds } = await import("../server/oauth-app-scopes.ts");
+  assert.equal(alsoNeeds("GET", "/v1/workspaces/desk/check", new URLSearchParams("online=1")), "workspaces:write");
+  assert.equal(alsoNeeds("GET", "/v1/workspaces/desk/check", new URLSearchParams("online=true")), "workspaces:write");
+  assert.equal(alsoNeeds("GET", "/v1/workspaces/desk/check", new URLSearchParams("")), null);
+});
