@@ -30,6 +30,19 @@ if (url) {
 const ORIGIN = "http://localhost:3900";
 const W = "desk";
 
+/** One pending read per reader: a read that lost a race to a timer is the next one used, so no chunk is dropped. */
+const pendingReads = new WeakMap<ReadableStreamDefaultReader<Uint8Array>, Promise<ReadableStreamReadResult<Uint8Array>>>();
+async function readOrNull(reader: ReadableStreamDefaultReader<Uint8Array>, ms: number): Promise<ReadableStreamReadResult<Uint8Array> | null> {
+  let p = pendingReads.get(reader);
+  if (!p) {
+    p = reader.read();
+    pendingReads.set(reader, p);
+  }
+  const r = await Promise.race([p, new Promise<null>((res) => setTimeout(() => res(null), ms))]);
+  if (r !== null) pendingReads.delete(reader);
+  return r;
+}
+
 /** SSE frames of a response, as {event, data} (comments skipped), until `stop` says so or the deadline. */
 async function frames(res: Response, stop: (all: { event: string; data: string }[]) => boolean, ms = 15_000) {
   const reader = res.body!.getReader();
@@ -39,7 +52,7 @@ async function frames(res: Response, stop: (all: { event: string; data: string }
   const end = Date.now() + ms;
   let closed = false;
   while (!stop(out) && Date.now() < end) {
-    const r = await Promise.race([reader.read(), new Promise<null>((res) => setTimeout(() => res(null), 250))]);
+    const r = await readOrNull(reader, 250);
     if (r === null) continue;
     if (r.done) {
       closed = true;
@@ -131,7 +144,7 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
       let text = "";
       const end = Date.now() + 5_000;
       while (Date.now() < end) {
-        const r = await Promise.race([before.reader.read(), new Promise<null>((res) => setTimeout(() => res(null), 250))]);
+        const r = await readOrNull(before.reader, 250);
         if (r === null) continue;
         if (r.done) break;
         text += dec.decode(r.value, { stream: true });
@@ -239,7 +252,7 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
     const dec = new TextDecoder();
     let cyText = "";
     for (const end = Date.now() + 4_000; Date.now() < end; ) {
-      const r = await Promise.race([cyFirst.reader.read(), new Promise<null>((res) => setTimeout(() => res(null), 250))]);
+      const r = await readOrNull(cyFirst.reader, 250);
       if (r === null) continue;
       if (r.done) break;
       cyText += dec.decode(r.value, { stream: true });
@@ -277,7 +290,7 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
     const t3 = await reserveSharedTurn(tenant, W, { author: owner.id, prompt: note3, runId: `run-${stamp}-t3` });
     let edText = "";
     for (const end = Date.now() + 2_500; Date.now() < end; ) {
-      const r = await Promise.race([edFirst.reader.read(), new Promise<null>((res) => setTimeout(() => res(null), 250))]);
+      const r = await readOrNull(edFirst.reader, 250);
       if (r === null) continue;
       if (r.done) break;
       edText += dec.decode(r.value, { stream: true });
@@ -318,7 +331,7 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
     const drain = async (reader: ReadableStreamDefaultReader<Uint8Array>, ms: number) => {
       let text = "";
       for (const end = Date.now() + ms; Date.now() < end; ) {
-        const r = await Promise.race([reader.read(), new Promise<null>((res) => setTimeout(() => res(null), 250))]);
+        const r = await readOrNull(reader, 250);
         if (r === null) continue;
         if (r.done) break;
         text += dec.decode(r.value, { stream: true });
@@ -398,17 +411,82 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
     assert.ok(!moeFirst.out.some((f) => f.event === "end"), "no end/access for a valid member");
     a6.abort();
 
-    // Fifty viewers of one project: one access query per period, not one per viewer (Codex r3).
+    // A slow read: a yes that is older than the bound when it arrives is read again, never sent on (Codex r4).
+    {
+      setStreamCheckMsForTests(300);
+      const { setAccessReadHookForTests } = await import("../server/shared-access.ts");
+      const sid = await users.createUser(`sid@${tenant}.test`, "a password long enough here 7", tenant, { joining: true, role: "editor" });
+      const sidDash = await users.mintSession(sid, null, {});
+      const a7 = new AbortController();
+      aborts.push(a7);
+      const sidStream = await open(sidDash.value, a7.signal);
+      assert.equal(sidStream.status, 200);
+      const sidFirst = await frames(sidStream, (all) => all.some((f) => f.event === "state"));
+      assert.ok(sidFirst.out.some((f) => f.event === "state"));
+      // The next read finds the session live, then its answer is held back 500 ms while the session is revoked.
+      let slowed = false;
+      setAccessReadHookForTests(async () => {
+        if (slowed) return;
+        slowed = true;
+        await users.endSession(sid.id, sidDash.sessionId!);
+        await new Promise((r) => setTimeout(r, 500));
+      });
+      try {
+        await new Promise((r) => setTimeout(r, 350));
+        const slowNote = "a prompt sent while the read was slow";
+        const ts = await reserveSharedTurn(tenant, W, { author: owner.id, prompt: slowNote, runId: `run-${stamp}-slow` });
+        let sidText = "";
+        for (const end = Date.now() + 3_000; Date.now() < end; ) {
+          const r = await readOrNull(sidFirst.reader, 250);
+          if (r === null) continue;
+          if (r.done) break;
+          sidText += dec.decode(r.value, { stream: true });
+        }
+        assert.ok(slowed, "the slow read happened");
+        assert.ok(!sidText.includes(ts.turn.id) && !sidText.includes(slowNote), `sent on a stale yes: ${sidText.slice(0, 300)}`);
+        assert.match(sidText, /event: end/);
+        // The read a check itself asks for, slow: live when read, revoked before its answer is used. Not a yes.
+        const sid2 = await users.mintSession(sid, null, {});
+        const sidActor = { kind: "user" as const, id: sid.id, name: sid.email, role: "editor" as const, workspaces: null, credential: { session: sid2.sessionId!, user: sid.id, stay: null } };
+        slowed = false;
+        setAccessReadHookForTests(async () => {
+          if (slowed) return;
+          slowed = true;
+          await users.endSession(sid.id, sid2.sessionId!);
+          await new Promise((r) => setTimeout(r, 500));
+        });
+        const { stillReader } = await import("../server/shared-access.ts");
+        const slowAnswer = await stillReader(tenant, W, sidActor);
+        assert.ok(slowed);
+        assert.equal(slowAnswer.ok, false, "a yes older than the bound when it arrived is read again");
+      } finally {
+        setAccessReadHookForTests(null);
+        a7.abort();
+        setStreamCheckMsForTests(null);
+      }
+    }
+
+    // Fifty viewers joining one after another, counted from the first join (Codex r3, r4): each join reads that
+    // viewer alone (one row), and the periodic check reads everyone once a period — never a full read per join.
     setStreamCheckMsForTests(500);
     const pool = pg()!;
     const realQuery = pool.query.bind(pool);
-    let accessQueries = 0;
+    let ones = 0;
+    let batches = 0;
+    let entries = 0;
     (pool as unknown as { query: (...a: unknown[]) => unknown }).query = (...a: unknown[]) => {
       const text = typeof a[0] === "string" ? a[0] : ((a[0] as { text?: string })?.text ?? "");
-      if (text.includes("FROM sessions s WHERE s.id")) accessQueries++;
+      if (text.includes("FROM sessions s WHERE s.id")) {
+        const ids = (a[1] as unknown[] | undefined)?.[1];
+        const n = Array.isArray(ids) ? ids.length : 1;
+        entries += n;
+        if (text.includes("access:one")) ones++;
+        else batches++;
+      }
       return (realQuery as (...x: unknown[]) => unknown)(...a);
     };
     try {
+      const t = Date.now();
       const many: Awaited<ReturnType<typeof frames>>[] = [];
       for (let i = 0; i < 50; i++) {
         const sess = await users.mintSession(owner, null, {});
@@ -419,14 +497,14 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
         many.push(await frames(r, (all) => all.some((f) => f.event === "state")));
       }
       assert.equal(many.filter((m) => m.out.some((f) => f.event === "state")).length, 50);
-      await new Promise((r) => setTimeout(r, 300));
-      accessQueries = 0;
-      const t = Date.now();
-      // Keep the streams read so their checks run, for four periods.
-      await Promise.all(many.map(async (m) => { for (const end = t + 2_000; Date.now() < end; ) await Promise.race([m.reader.read(), new Promise((r) => setTimeout(r, 200))]); }));
+      // Keep the streams read so their checks run, for four more periods.
+      const t1 = Date.now();
+      await Promise.all(many.map(async (m) => { for (const end = t1 + 2_000; Date.now() < end; ) await readOrNull(m.reader, 200); }));
       const periods = (Date.now() - t) / 500;
-      assert.ok(accessQueries <= Math.ceil(periods) + 1, `${accessQueries} access queries in ${periods.toFixed(1)} periods for 50 viewers`);
-      assert.ok(accessQueries >= 1, "still checked");
+      assert.ok(ones <= 50, `${ones} one-row reads for 50 joins`);
+      assert.ok(batches <= Math.ceil(periods) + 2, `${batches} full reads in ${periods.toFixed(1)} periods`);
+      assert.ok(entries <= 50 + batches * 50, `${entries} viewer rows read`);
+      assert.ok(batches >= 1, "still checked");
     } finally {
       (pool as unknown as { query: unknown }).query = realQuery;
       setStreamCheckMsForTests(null);

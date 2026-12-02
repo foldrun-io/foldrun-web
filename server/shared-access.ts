@@ -13,10 +13,11 @@
 // per-viewer database load): one gate per project per process holds its
 // viewers, and ONE query reads all of them — their rows in the account, their
 // sessions and keys — every streamCheckMs, whether one viewer watches or a
-// thousand. A viewer who joins, or a stream that needs an answer the tick has
-// not read yet, waits for the next batch (coalesced: every viewer waiting
-// then is read by it). An answer is used for at most streamCheckMs from the
-// moment it was read.
+// thousand. A viewer who joins is read alone, in a one-row query (Codex r4:
+// joining never reads everyone); a stream that needs an answer the tick has
+// not read yet waits for the tick's read. An answer is used only while it is
+// younger than streamCheckMs at the moment it is used: a yes that went stale
+// while its read was slow is read again, never sent on.
 
 import type { NextRequest } from "next/server";
 import { requirePerson } from "@/server/api";
@@ -106,18 +107,50 @@ class Gate {
     }
   }
 
-  /** This viewer's answer, read at most streamCheckMs ago (`fresh`: from a batch that starts after this call). */
+  /**
+   * This viewer's answer, read less than streamCheckMs ago at the moment it is
+   * handed out (Codex r4: a yes that went stale while its read was slow is
+   * read again, never used). `fresh` (a stream's first frame): this viewer
+   * alone, read now in a one-row query — joining never reads everyone.
+   */
   async check(k: string, fresh: boolean): Promise<Access> {
-    const hit = this.answers.get(k);
-    if (!fresh && hit && Date.now() - hit.at < checkMs) return hit;
-    // A read already under way (the tick's) answers a stale one, without a second query.
-    if (!fresh && this.running) {
-      await this.running.catch(() => {});
-      const now = this.answers.get(k);
-      if (now && Date.now() - now.at < checkMs) return now;
+    const usable = (a: Access | undefined): a is Access => a !== undefined && Date.now() - a.at < checkMs;
+    if (!fresh) {
+      const hit = this.answers.get(k);
+      if (usable(hit)) return hit;
+      // A read already under way (the tick's) answers a stale one, without a second query.
+      if (this.running) {
+        await this.running.catch(() => {});
+        const now = this.answers.get(k);
+        if (usable(now)) return now;
+      }
     }
-    await this.batch();
-    return this.answers.get(k) ?? { ok: false, at: 0 };
+    for (let tries = 0; tries < 3; tries++) {
+      if (fresh || tries > 0) await this.readOne(k);
+      else await this.batch();
+      const got = this.answers.get(k);
+      // A "no" is final whatever its age; a "yes" only while it is younger than the bound.
+      if (got && !got.ok) return got;
+      if (usable(got)) return got;
+    }
+    return { ok: false, at: 0 };
+  }
+
+  /** One viewer, in a one-row query (a join, or a re-read after a slow answer). */
+  private async readOne(k: string): Promise<void> {
+    const v = this.viewers.get(k);
+    if (!v) return;
+    const at = Date.now();
+    let got: { scope: string[] | null } | null;
+    try {
+      got = (await readAccessMany(this.tenant, [v.actor], "one"))[0] ?? null;
+    } catch {
+      got = null;
+    }
+    if (!this.viewers.has(k)) return;
+    const prev = this.answers.get(k);
+    if (prev && prev.at > at) return; // a later read already answered
+    this.answers.set(k, { ok: got != null && (got.scope === null || got.scope.includes(this.workspace)), at });
   }
 
   /** The next batch: one that starts after this call, shared by every caller until it starts. */
@@ -148,12 +181,14 @@ class Gate {
     this.reschedule();
     let got: ({ scope: string[] | null } | null)[];
     try {
-      got = await readAccessMany(this.tenant, list.map(([, v]) => v.actor));
+      got = await readAccessMany(this.tenant, list.map(([, v]) => v.actor), "batch");
     } catch {
       got = list.map(() => null);
     }
     list.forEach(([k], i) => {
       if (!this.viewers.has(k)) return;
+      const prev = this.answers.get(k);
+      if (prev && prev.at > at) return; // a later one-row read already answered
       const m = got[i];
       this.answers.set(k, { ok: m != null && (m.scope === null || m.scope.includes(this.workspace)), at });
     });
@@ -211,7 +246,19 @@ export async function stillReader(tenant: string, workspace: string, actor: Acto
 }
 
 /** Each viewer's scope in this account when every check holds, else null: one query for all of them. */
-async function readAccessMany(tenant: string, actors: Actor[]): Promise<({ scope: string[] | null } | null)[]> {
+let readHook: (() => Promise<void>) | null = null;
+/** For tests: awaited after each access query returns, before its answer is used (a slow read). */
+export function setAccessReadHookForTests(fn: (() => Promise<void>) | null): void {
+  readHook = fn;
+}
+
+async function readAccessMany(tenant: string, actors: Actor[], kind: "one" | "batch"): Promise<({ scope: string[] | null } | null)[]> {
+  const got = await readAccessRows(tenant, actors, kind);
+  if (readHook) await readHook();
+  return got;
+}
+
+async function readAccessRows(tenant: string, actors: Actor[], kind: "one" | "batch"): Promise<({ scope: string[] | null } | null)[]> {
   const pool = databaseEnabled() ? db() : null;
   batchReads++;
   if (!pool) return Promise.all(actors.map((a) => readAccessFiles(tenant, a, credentialOf(a).key ?? undefined)));
@@ -220,7 +267,7 @@ async function readAccessMany(tenant: string, actors: Actor[]): Promise<({ scope
   // membership) and their credential, all viewers in one statement.
   const rows = (
     await pool.query<{ i: string; owner: boolean; workspaces: string[] | null; stay: string | null; session_live: boolean; key_live: boolean }>(
-      `WITH v AS (
+      `/* access:${kind} */ WITH v AS (
          SELECT * FROM unnest($2::text[], $3::text[], $4::text[]) WITH ORDINALITY AS v(user_id, session_id, key_id, i)
        ), p AS (
          SELECT u.id AS user_id, u.owner, u.workspaces, u.membership_id AS stay, u.email, 0 AS pick FROM users u
