@@ -21,6 +21,7 @@ import { readDoc, UNKNOWN_ACTOR } from "@/lib/okf";
 import { LIBRARY_KINDS, listLibrary, libraryDir } from "@/lib/library";
 import { HooksPanel } from "@/components/hooks-panel";
 import { listWorkspaceHooks, HOOK_SAMPLE } from "@/server/hooks";
+import { graphqlTestOperationsOf, type TestOperation } from "@/server/graphql-ops";
 
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
@@ -61,11 +62,13 @@ interface Entry {
   /** Set for account-library entries — they're edited through a different API. */
   account?: boolean;
   /** Tools only: how it connects, so the row can offer the right test. */
-  transport?: "http" | "script" | "mcp";
+  transport?: "http" | "script" | "mcp" | "graphql";
   /** For a folder tool: every file in it, so the row can edit them all. */
   files?: string[];
   /** Script tools: the names under `args:`, so the test can supply them. */
   scriptArgs?: string[];
+  /** GraphQL tools: the operations the test may run. */
+  graphqlOps?: TestOperation[];
 }
 
 function read(file: string) {
@@ -77,8 +80,8 @@ function read(file: string) {
     // `transport:` is current; `type: http` is the pre-v0.1 spelling, and a
     // file using it still loads, so the badge has to understand both.
     const declared = (get("transport") || get("type")).toLowerCase();
-    const transport = ["http", "script", "mcp"].includes(declared)
-      ? (declared as "http" | "script" | "mcp")
+    const transport = ["http", "script", "mcp", "graphql"].includes(declared)
+      ? (declared as "http" | "script" | "mcp" | "graphql")
       : get("command") || get("url") ? "mcp"
       : get("run") ? "script"
       : get("base") ? "http"
@@ -107,7 +110,7 @@ function folderFiles(dir: string, prefix: string, depth = 0): string[] {
   const out: string[] = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     if (e.isDirectory()) out.push(...folderFiles(path.join(dir, e.name), `${prefix}/${e.name}`, depth + 1));
-    else if (/\.(md|mjs|js|ts|py|sh|rb|json|ya?ml|txt)$/i.test(e.name)) out.push(`${prefix}/${e.name}`);
+    else if (/\.(md|mjs|js|ts|py|sh|rb|json|ya?ml|txt|graphql|gql)$/i.test(e.name)) out.push(`${prefix}/${e.name}`);
   }
   // The definition first: it is what the tool *is*, and what a reader opens
   // the row to check.
@@ -160,6 +163,7 @@ function collect(dir: string, kind: Kind, agents: string[]): Entry[] {
           owner,
           transport: meta.transport,
           scriptArgs: meta.scriptArgs,
+          ...(meta.transport === "graphql" ? { graphqlOps: graphqlTestOperationsOf(manifest) } : {}),
           // Everything else in the folder, so the row can edit the code as
           // well as the definition. A tool is one thing; needing the file
           // tree to reach half of it is what made tools feel file-shaped.
@@ -194,6 +198,7 @@ function collect(dir: string, kind: Kind, agents: string[]): Entry[] {
           owner,
           transport: meta.transport,
           scriptArgs: meta.scriptArgs,
+          ...(kind === "tools" && meta.transport === "graphql" ? { graphqlOps: graphqlTestOperationsOf(full) } : {}),
         });
       }
     }
@@ -211,17 +216,23 @@ function collect(dir: string, kind: Kind, agents: string[]): Entry[] {
 // reader do a join the platform could do for them.
 function collectAccount(tenant: string, kind: Kind): Entry[] {
   if (!LIBRARY_KINDS.includes(kind as never)) return [];
-  return listLibrary(tenant, kind as never).map((e) => ({
-    path: e.path,
-    name: e.name || e.path,
-    description: e.description,
-    owner: null,
-    account: true,
-    // An account tool is the same kind of thing as a workspace one, so it
-    // gets the same badge — without this an inherited tool rendered as a
-    // bare name while the local one beside it said what it was.
-    transport: e.transport,
-  }));
+  return listLibrary(tenant, kind as never).map((e) => {
+    // A GraphQL tool reads as http to the library's list (it is one, to the
+    // runtime); its own file says graphql, and its test needs the operations.
+    const graphqlOps = kind === "tools" && e.transport === "http" ? graphqlTestOperationsOf(path.join(libraryDir(tenant, "tools"), e.path)) : undefined;
+    return {
+      path: e.path,
+      name: e.name || e.path,
+      description: e.description,
+      owner: null,
+      account: true,
+      // An account tool is the same kind of thing as a workspace one, so it
+      // gets the same badge — without this an inherited tool rendered as a
+      // bare name while the local one beside it said what it was.
+      transport: graphqlOps ? "graphql" as const : e.transport,
+      ...(graphqlOps ? { graphqlOps } : {}),
+    };
+  });
 }
 
 // memory/ and knowledge/ are OKF bundles, so a row can say what the spec says
@@ -430,6 +441,7 @@ export default async function ProjectAssetsPage({
       transport: e.transport,
       files: e.files,
       scriptArgs: e.scriptArgs,
+      graphqlOps: e.graphqlOps,
       // The test resolves a tool by name, workspace first.
       overridden: kind === "tools" && e.account ? all.some((x) => !x.account && !x.owner && x.name === e.name) : undefined,
       hook: h ? { on: h.on, tool: h.tool, timeoutSec: h.timeoutSec, error: h.error, shadowed: h.shadowed, sample: h.on ? JSON.stringify(HOOK_SAMPLE[h.on], null, 2) : undefined } : undefined,

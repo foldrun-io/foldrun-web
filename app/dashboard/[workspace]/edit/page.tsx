@@ -30,6 +30,7 @@ import { FileText, LayoutGrid, Library } from "lucide-react";
 import { NewFile } from "./new-file";
 
 import { requestLocale } from "@/server/locale";
+import { graphqlTestOperations, type TestOperation } from "@/server/graphql-ops";
 export const dynamic = "force-dynamic";
 
 const SCOPES: Record<string, { title: string; blurb: string; empty?: string; list?: string }> = localized(() => ({
@@ -129,7 +130,7 @@ export default async function EditPage({
 
   const sections: ContextSection[] = [];
   let issues: Issue[] = [];
-  let test: { tool: string; transport: "http" | "script" | "mcp" | null; scriptArgs: string[] } | null = null;
+  let test: { tool: string; transport: "http" | "script" | "mcp" | "graphql" | null; scriptArgs: string[]; graphqlOps?: TestOperation[] } | null = null;
 
   if (selected && content !== null) {
     const agents = listAgents(tenant, workspace);
@@ -159,10 +160,15 @@ export default async function EditPage({
         items: users.map((a) => ({ label: a.name, href: editHref(`agents/${a.name}/agent.md`), meta: a.model })),
         empty: $t("workspace.edit-page.noAgentGrantsYetAddIt", { toolName: String(toolName) }),
       });
-      const transport = (typeof fm.transport === "string" ? fm.transport : typeof fm.type === "string" ? fm.type : null) as "http" | "script" | "mcp" | null;
+      const transport = (typeof fm.transport === "string" ? fm.transport.toLowerCase() : typeof fm.type === "string" ? fm.type.toLowerCase() : null) as "http" | "script" | "mcp" | "graphql" | null;
       const defined = Object.keys(workspaceTools(tenant, workspace)).includes(toolName);
       if (defined && /(^|\/)tool\.md$|\.md$/.test(selected)) {
-        test = { tool: toolName, transport, scriptArgs: fm.args && typeof fm.args === "object" ? Object.keys(fm.args as object) : [] };
+        test = {
+          tool: toolName,
+          transport,
+          scriptArgs: fm.args && typeof fm.args === "object" ? Object.keys(fm.args as object) : [],
+          ...(transport === "graphql" ? { graphqlOps: graphqlTestOperations(content, path.join(dir, selected)) } : {}),
+        };
       }
     }
     if (kind === "agent") {

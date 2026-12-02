@@ -21,6 +21,7 @@ import { ArrowRight, ChevronRight, PanelRightClose, PanelRightOpen } from "lucid
 import { FileTree } from "./file-tree";
 import { InlineEditor } from "./inline-editor";
 import { ToolTest } from "./tool-test";
+import type { TestOperation } from "@/server/graphql-ops";
 import { Page, Tag, Chip } from "@foldrun/ui/react/page";
 import { Button } from "@foldrun/ui/react/button";
 import { SearchField } from "@foldrun/ui/react/list";
@@ -105,7 +106,7 @@ export function EditorShell({
   lastChange: { by: string; at: string; href: string } | null;
   sections: ContextSection[];
   /** For a workspace tool: the test box's inputs. */
-  test?: { tool: string; transport: "http" | "script" | "mcp" | null; scriptArgs: string[] } | null;
+  test?: { tool: string; transport: "http" | "script" | "mcp" | "graphql" | null; scriptArgs: string[]; graphqlOps?: TestOperation[] } | null;
   now: number;
   treeFooter?: ReactNode;
   emptyEditor?: ReactNode;
@@ -313,7 +314,7 @@ export function EditorShell({
                 <p className="mb-2 flex items-center gap-2 text-[13px] font-medium text-fg">
                   {$t("components.editor-shell.test")}{" "}{dirty && <Chip tone="warn">{$t("components.editor-shell.runsWhatIsSaved")}</Chip>}
                 </p>
-                <ToolTest workspace={workspace} tenant={tenant} tool={test.tool} transport={test.transport} scriptArgs={test.scriptArgs} stale={dirty} />
+                <ToolTest workspace={workspace} tenant={tenant} tool={test.tool} transport={test.transport} scriptArgs={test.scriptArgs} graphqlOps={test.graphqlOps} stale={dirty} />
               </div>
             )}
           </aside>

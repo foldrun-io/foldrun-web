@@ -637,7 +637,12 @@ function SettingsForm({
     );
   }
 
-  const set = (key: string, value: unknown) => onChange(setField(content, key, value));
+  // A GraphQL tool's `operations:` is an allowlist that fails closed even
+  // when empty: emptied, it stays `[]` (no tools), never removed, which would
+  // offer the generic query tool. (An http tool reads `[]` as no list, so
+  // its key is removed as before.)
+  const graphqlTool = String(data.transport ?? "").toLowerCase() === "graphql";
+  const set = (key: string, value: unknown) => onChange(setField(content, key, value, { keepEmptyList: graphqlTool && key === "operations" }));
   const shown = fields.filter((f) => f.primary || setAtOpen.has(f.key));
   const more = fields.filter((f) => !shown.includes(f));
 
@@ -918,7 +923,7 @@ function TestPane({ item, workspace, tenant, stale }: { item: AssetItem; workspa
     return (
       <div className="space-y-3">
         <p className="text-sm text-fg-muted">{$t("components.asset-drawer.callsTheToolForRealA")}</p>
-        <ToolTest workspace={workspace} tenant={tenant} tool={item.name} transport={item.transport ?? null} scriptArgs={item.scriptArgs ?? []} stale={stale} />
+        <ToolTest workspace={workspace} tenant={tenant} tool={item.name} transport={item.transport ?? null} scriptArgs={item.scriptArgs ?? []} graphqlOps={item.graphqlOps} stale={stale} />
       </div>
     );
   }

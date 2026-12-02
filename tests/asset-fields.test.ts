@@ -89,3 +89,14 @@ test("setBody replaces only the prose", () => {
   const out = setBody("---\nname: t\n---\nold\n", "new\n");
   assert.equal(out, "---\nname: t\n---\nnew\n");
 });
+
+test("an emptied operations: allowlist is kept as [], never removed (FOL-679)", () => {
+  const raw = "---\ntransport: graphql\nurl: https://x.test/graphql\noperations:\n  - a.graphql\n---\nbody\n";
+  const out = setField(raw, "operations", [], { keepEmptyList: true });
+  assert.match(out, /^operations: \[\]$/m);
+  assert.doesNotMatch(out, /a\.graphql/);
+  // Without the option an empty value still removes its key, as before.
+  assert.doesNotMatch(setField(raw, "operations", []), /operations/);
+  // A file holding `operations: []` can still be edited in the form.
+  assert.equal(editableInPlace(out), true);
+});

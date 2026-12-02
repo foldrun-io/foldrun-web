@@ -12,9 +12,10 @@ import { $t, localized, localizedList } from "@/i18n";
 import { load, dump, CORE_SCHEMA } from "js-yaml";
 import type { ReactNode } from "react";
 import { FRONTMATTER, type FieldSpec } from "@/lib/frontmatter-fields";
+import type { TestOperation } from "@/server/graphql-ops";
 
 export type AssetKind = "skills" | "memory" | "knowledge" | "tools" | "hooks" | "scripts";
-export type Transport = "http" | "script" | "mcp";
+export type Transport = "http" | "script" | "mcp" | "graphql";
 
 /** One row of an asset list, and everything its drawer needs. */
 export interface AssetItem {
@@ -32,6 +33,9 @@ export interface AssetItem {
   files?: string[];
   /** Script tools: the names under `args:`, so the test can supply them. */
   scriptArgs?: string[];
+  /** GraphQL tools: the named operations the test may run, `[]` for one
+   *  with no list (its test reads the schema). */
+  graphqlOps?: TestOperation[];
   /** A shared tool that this workspace's own tool of the same name hides:
    *  a test by name would run that one instead. */
   overridden?: boolean;
@@ -85,17 +89,20 @@ const isEmpty = (v: unknown) =>
 
 /**
  * Set one top-level key. The key's whole block (its line, and every indented
- * or `- ` line after it) is replaced; an empty value removes it; a new key
+ * or `- ` line after it) is replaced; an empty value removes it (an allowlist
+ * with `keepEmptyList` is written `[]` instead); a new key
  * goes just above the closing `---`. A file with no frontmatter gets one.
  */
-export function setField(raw: string, key: string, value: unknown): string {
+export function setField(raw: string, key: string, value: unknown, opts: { keepEmptyList?: boolean } = {}): string {
   const { front, body } = splitDoc(raw);
   const lines = front ? front.split("\n") : [];
   // The mapping's own indentation (valid YAML may indent every top-level key):
   // the first line that is neither blank nor a comment sets it.
   const first = lines.find((l) => l.trim() && !/^\s*#/.test(l));
   const base = first ? (first.match(/^[ \t]*/)?.[0] ?? "") : "";
-  const yaml = isEmpty(value) ? null : `${key}: ${toYaml(value)}`;
+  // An allowlist emptied stays written as `[]`: removing the key would turn a
+  // fail-closed list into the generic tool (FOL-679, Codex r1).
+  const yaml = isEmpty(value) && !opts.keepEmptyList ? null : `${key}: ${isEmpty(value) ? "[]" : toYaml(value)}`;
   // A value dumped on several lines (a block string) is indented with it.
   const next = yaml ? yaml.split("\n").map((l) => base + l).join("\n") : null;
   if (front === null) return next ? `---\n${next}\n---\n${raw}` : raw;
@@ -144,7 +151,8 @@ export function editableInPlace(raw: string): boolean {
   if (error) return false;
   const want = JSON.stringify(data);
   for (const [k, v] of Object.entries(data)) {
-    const again = readFront(setField(raw, k, v));
+    // An empty list written `[]` stays `[]` (an emptied allowlist, FOL-679).
+    const again = readFront(setField(raw, k, v, { keepEmptyList: Array.isArray(v) && v.length === 0 }));
     if (again.error || JSON.stringify(again.data) !== want) return false;
   }
   // And a key that is not there yet can be added.
@@ -196,6 +204,7 @@ const OPTION_LABEL: Record<string, string> = localized(() => ({
   http: $t("components.asset-fields.httpSomeoneElseSApi"),
   script: $t("components.asset-fields.scriptCodeInYourContainer"),
   mcp: $t("components.asset-fields.mcpAnMcpServer"),
+  graphql: $t("components.asset-fields.graphqlAGraphqlApi"),
   "tool.call": $t("components.asset-fields.toolCallBeforeAToolRuns"),
   "tool.result": $t("components.asset-fields.toolResultAfterAToolReturns"),
   "step.start": $t("components.asset-fields.stepStartWhenAStepStarts"),
@@ -219,17 +228,23 @@ const PLACEHOLDER: Record<string, string> = {
 const humanise = (k: string) => LABEL[k] ?? (k.charAt(0).toUpperCase() + k.slice(1)).replace(/[_-]/g, " ");
 
 /** Which transports a tool field belongs to, from its help line: "http: …",
- *  "http or mcp: …", or "script: …; mcp: …" for a field both read. */
-const SEGMENT = /^(http(?: or mcp)?|script|mcp):\s*/;
+ *  "http or mcp: …", "http, mcp or graphql: …", or "script: …; mcp: …" for a
+ *  field several read. */
+const T = "(?:http|script|mcp|graphql)";
+const SEGMENT = new RegExp(`^(${T}(?:(?:, | or )${T})*):\\s*`);
+const namesIn = (m: string) => m.split(/, | or /) as Transport[];
 function transportsOf(help: string): Transport[] | null {
   const segs = help.split(";").map((x) => x.trim().match(SEGMENT)?.[1]).filter(Boolean) as string[];
   if (!segs.length) return null;
-  return segs.flatMap((m) => (m === "http or mcp" ? (["http", "mcp"] as Transport[]) : [m as Transport]));
+  return segs.flatMap(namesIn);
 }
 /** The help for this transport: the matching segment, prefix dropped. */
 function helpFor(help: string, transport: string): string {
   const segs = help.split(";").map((x) => x.trim());
-  const mine = segs.find((x) => x.startsWith(`${transport}:`) || (x.startsWith($t("components.asset-fields.httpOrMcp")) && (transport === "http" || transport === "mcp")));
+  const mine = segs.find((x) => {
+    const m = x.match(SEGMENT)?.[1];
+    return !!m && namesIn(m).includes(transport as Transport);
+  });
   return (mine ?? segs[0]).replace(SEGMENT, "");
 }
 
@@ -244,6 +259,7 @@ const PRIMARY: Record<string, string[]> = {
   "tools:http": ["base", "methods", "headers"],
   "tools:script": ["run", "interpreter", "args", "secrets"],
   "tools:mcp": ["command", "args", "url", "env"],
+  "tools:graphql": ["url", "headers", "operations", "mutations"],
   hooks: ["on", "tool", "description", "timeout"],
   skills: ["name", "description", "when"],
   docs: ["title", "description", "type", "status", "tags"],
@@ -357,4 +373,4 @@ export const KIND_LABEL: Record<AssetKind, string> = localized(() => ({
   knowledge: $t("components.asset-fields.knowledge"),
   scripts: $t("components.asset-fields.code"),
 }));
-export const TRANSPORT_LABEL: Record<Transport, string> = { http: "API", script: "script", mcp: "MCP" };
+export const TRANSPORT_LABEL: Record<Transport, string> = { http: "API", script: "script", mcp: "MCP", graphql: "GraphQL" };
