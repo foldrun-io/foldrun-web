@@ -481,8 +481,28 @@ export const SHAPES: Record<string, Shape> = {
     }),
   },
   "POST /v1/oauth/clients": {
-    body: obj({ name: str("kebab-case, e.g. google-ads"), config: OAuthClientConfig }, ["name", "config"]),
-    response: obj({ ok: bool, name: str(), public_jwk: { type: "object", additionalProperties: true, description: "private_key_jwt: the public key to register with the provider" } }),
+    body: {
+      ...obj({
+        name: str("kebab-case, e.g. google-ads; with mcp, optional (default mcp-<host>)"),
+        config: OAuthClientConfig,
+        mcp: str("an MCP server's https URL: the app is discovered (RFC 9728), registered (client ID metadata document or RFC 7591) and saved with the server as its resource (RFC 8707)"),
+        client_id: str("with mcp: a client registered by hand, for a server that lets no app register itself"),
+        client_secret: str("with mcp and client_id"),
+        scopes: str("with mcp: instead of the scopes the server names"),
+      }),
+      oneOf: [{ required: ["name", "config"] }, { required: ["mcp"] }],
+    } as Schema,
+    response: obj({
+      ok: bool, name: str(), public_jwk: { type: "object", additionalProperties: true, description: "private_key_jwt: the public key to register with the provider" },
+      resource: str("with mcp: the resource tokens are asked for"), issuer: str("with mcp"), scopes: str("with mcp"),
+      registration: str("with mcp: metadata-document | dynamic | manual"), resource_name: str("with mcp: the server's own name, when it gives one"),
+    }),
+  },
+  "GET /v1/oauth/client-metadata": {
+    response: obj({
+      client_id: str("this document's own URL"), client_name: str(), client_uri: str(), redirect_uris: arr(str(), "this install's OAuth callback only"),
+      grant_types: arr(str()), response_types: arr(str()), token_endpoint_auth_method: str("none"),
+    }),
   },
   "DELETE /v1/oauth/clients": {
     body: obj({ client: str("a saved client's name") }, ["client"]),
