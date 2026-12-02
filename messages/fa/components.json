@@ -943,7 +943,11 @@
     "testRun": "<radioGroupItem></radioGroupItem>اجرای آزمایشی",
     "testRun2": "اجرای آزمایشی",
     "whatThisRunIsForReaches": "این اجرا برای چیست: به‌عنوان وظیفه به اولین مرحله می‌رسد",
-    "writesEvalsInputsMd": "در evals/{flow}-inputs.md نوشته می‌شود"
+    "writesEvalsInputsMd": "در evals/{flow}-inputs.md نوشته می‌شود",
+    "holdToHosts": "هر مرحله فقط به این میزبان‌ها دسترسی داشته باشد",
+    "hostsPlaceholder": "preview-42.example.com, api.example.com",
+    "allowedHosts": "میزبان‌های مجاز",
+    "holdToHostsHelp": "نام دقیق میزبان‌ها. فقط دسترسی‌ای را که network: هر ایجنت می‌دهد محدودتر می‌کند؛ اگر خالی بماند، اجرا به هیچ میزبانی دسترسی ندارد. در این اجرا جستجوی وب، ایجنت‌های بیرونی و مرورگر سرویس‌دهنده در کار نیست."
   },
   "flow-write": {
     "thisFlowChangedSinceYouOpened": "این فلو از وقتی آن را باز کرده‌اید تغییر کرده است؛ صفحه را دوباره بارگذاری کنید"

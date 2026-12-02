@@ -277,6 +277,15 @@ export default async function RunPage({
                   </span>
                 </Tooltip>
               )}
+              {run.allowedHosts && (
+                <Tooltip label={$t("workspace.runs-runId-page.allowedHostsHelp")}>
+                  <span>
+                    <Fact label={$t("workspace.runs-runId-page.allowedHosts")}>
+                      <span className="font-mono">{run.allowedHosts.length ? run.allowedHosts.join(", ") : $t("workspace.runs-runId-page.noHosts")}</span>
+                    </Fact>
+                  </span>
+                </Tooltip>
+              )}
               {run.drivenAt && (
                 <Tooltip label={$t("workspace.runs-runId-page.fromTheRunBeingCreatedTo")}>
                   <span>

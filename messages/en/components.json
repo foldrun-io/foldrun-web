@@ -943,7 +943,11 @@
     "testRun": "<radioGroupItem></radioGroupItem>Test run",
     "testRun2": "Test run",
     "whatThisRunIsForReaches": "What this run is for — reaches the first step as its task",
-    "writesEvalsInputsMd": "Writes evals/{flow}-inputs.md"
+    "writesEvalsInputsMd": "Writes evals/{flow}-inputs.md",
+    "holdToHosts": "Hold every step to these hosts only",
+    "hostsPlaceholder": "preview-42.example.com, api.example.com",
+    "allowedHosts": "Allowed hosts",
+    "holdToHostsHelp": "Exact host names. It only narrows what each agent's network: allows; left empty, the run reaches no host. No web search, outside agents or vendor browser in this run."
   },
   "flow-write": {
     "thisFlowChangedSinceYouOpened": "this flow changed since you opened it — reload"
