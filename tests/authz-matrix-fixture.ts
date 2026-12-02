@@ -18,6 +18,9 @@ process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 process.env.FOLDRUN_API_RATE_LIMIT = "off"; // 3000 calls from one process; the limits have their own tests
 process.env.FOLDRUN_SKIP_BREACH_CHECK = "1";
 process.env.FOLDRUN_OPEN_SIGNUP = "1"; // so the stranger and the operator can each open an account
+// Open sign-up and several accounts are refused when steps run in-process
+// (platform in-process-trust.ts): this install says its steps are isolated.
+process.env.FOLDRUN_RUN_ISOLATION = "container";
 process.env.FOLDRUN_SECRET_KEY = "authz-matrix-install-key";
 process.env.ANTHROPIC_API_KEY = "sk-ant-test-invalid-authz-matrix";
 // FOLDRUN_TEST_DATABASE_URL runs the same matrix with people, keys, sessions and shares in Postgres.
@@ -27,7 +30,7 @@ if (DB) {
   process.env.FOLDRUN_DATABASE_URL = `${u.protocol}//${u.username}@${u.host}${u.pathname}`;
   process.env.FOLDRUN_DATABASE_PASSWORD = u.password;
 }
-for (const k of [...(DB ? [] : ["FOLDRUN_DATABASE_URL"]), "FOLDRUN_DEV_NO_AUTH", "FOLDRUN_REDIS_URL", "FOLDRUN_PUBLIC_URL", "FOLDRUN_SETUP_TOKEN", "FOLDRUN_RUN_ISOLATION", "STRIPE_SECRET_KEY", "FOLDRUN_RESEND_API_KEY"]) delete process.env[k];
+for (const k of [...(DB ? [] : ["FOLDRUN_DATABASE_URL"]), "FOLDRUN_DEV_NO_AUTH", "FOLDRUN_REDIS_URL", "FOLDRUN_PUBLIC_URL", "FOLDRUN_SETUP_TOKEN", "STRIPE_SECRET_KEY", "FOLDRUN_RESEND_API_KEY"]) delete process.env[k];
 
 // FOLDRUN_EDITION=hosted (with the private overlay laid over this tree) runs the hosted edition's routes too.
 if (process.env.FOLDRUN_EDITION === "hosted") (await import("../../foldrun-core/src/platform.ts")).registerPlatform({ edition: () => "hosted" });
