@@ -13,10 +13,11 @@ import crypto from "node:crypto";
 import type { NextRequest } from "next/server";
 import { dataRoot } from "@/lib/paths.ts";
 import { assertSafeName } from "@/lib/store.ts";
-import { verifySession, SESSION_COOKIE, roleOfUser, allowedWorkspaces } from "./users.ts";
+import { verifySession, SESSION_COOKIE, roleOfUser, allowedWorkspaces, standingOf } from "./users.ts";
 import { isRole, outranks, can, roleOf, type Role, type Action } from "@/platform/permissions.ts";
 import { supportViewRefusal } from "./view-as.ts";
-import { ACCESS_PREFIX, resolveAccessToken, resourceMatches, lowerRole, intersectWorkspaces } from "./mcp-oauth.ts";
+import { ACCESS_PREFIX, APP_ACCESS_PREFIX, resolveAccessToken, resourceMatches, resourceKind, issuerOf, apiResourceMetadataUrl, lowerRole, intersectWorkspaces } from "./mcp-oauth.ts";
+import { scopeForRoute, alsoNeeds, roleAllows, roleCeiling, isAppScope } from "./oauth-app-scopes.ts";
 import { isMcpInnerCall } from "./mcp-inner.ts";
 import { publicOrigin } from "./auth-flows.ts";
 import { databaseEnabled, type Db } from "@/platform/db.ts";
@@ -796,11 +797,16 @@ export interface Actor {
   /** An AI app's OAuth connection to /v1/mcp (server/mcp-oauth.ts): which
    *  grant, which app, and whether the person made it read-only. */
   mcp?: { grant: string; client: string; readOnly: boolean };
+  /** FOL-682: an OAuth app's connection to the REST API: which grant, which
+   *  app, and the scopes this token carries (server/oauth-app-scopes.ts). */
+  oauthApp?: { grant: string; client: string; scopes: string[] };
 }
 
 export type AuthResult =
   | { tenant: string; actor: Actor }
-  | { tenant: null; status: number; message: string };
+  /** `code`: a word a program can branch on; `challenge`: the
+   *  WWW-Authenticate an OAuth bearer refusal carries (RFC 6750 §3). */
+  | { tenant: null; status: number; message: string; code?: string; challenge?: string };
 
 /**
  * The key's record — tenant, role, which workspaces it opens and, for a
@@ -854,6 +860,7 @@ async function resolveMcpAccessToken(req: NextRequest, presented: string): Promi
   const got = await resolveAccessToken(presented);
   if (!got.ok) return { tenant: null, status: 401, message: got.message };
   const grant = got.grant;
+  if (grant.api) return { tenant: null, status: 401, message: "invalid access token" };
   if (!resourceMatches(grant.resource, publicOrigin(req))) return { tenant: null, status: 401, message: "this token was issued for another server" };
   const now = await roleOfUser(grant.tenant, grant.userId);
   // (The stay it was approved in is checked with the grant itself: mcp-oauth.ts grantLive.)
@@ -870,6 +877,79 @@ async function resolveMcpAccessToken(req: NextRequest, presented: string): Promi
       role: lowerRole(grant.role, now),
       workspaces: intersectWorkspaces(grant.workspaces, await allowedWorkspaces(grant.tenant, grant.userId)),
       mcp: { grant: grant.id, client: grant.clientName, readOnly: got.readOnly },
+      credential: { grant: grant.id, user: grant.userId, stay: grant.stay ?? null },
+    },
+  };
+}
+
+/**
+ * FOL-682: an OAuth app's access token for the REST API (server/mcp-oauth.ts,
+ * resource `<issuer>/v1`). It opens a route only when
+ * server/oauth-app-scopes.ts names the route and the token holds its scope;
+ * it acts as the person who approved it, at the lower of the grant's role and
+ * theirs now, in the projects both allow — checked here, in the funnel, so a
+ * route's own checks come second and an idempotent replay (which reads only
+ * this funnel) never answers past them. Every refusal carries RFC 6750's
+ * challenge.
+ */
+async function resolveAppAccessToken(req: NextRequest, presented: string): Promise<AuthResult> {
+  const origin = publicOrigin(req);
+  const challenge = (error: string, extra = "") => `Bearer realm="foldrun", error="${error}", resource_metadata="${apiResourceMetadataUrl(origin)}"${extra}`;
+  const invalid = (message: string): AuthResult => {
+    if (!keyRefusalsLogged.has(req)) {
+      keyRefusalsLogged.add(req);
+      opsLog("warn", "auth.refused", { surface: "api", status: 401, reason: "app_token_invalid" });
+    }
+    return { tenant: null, status: 401, message, code: "invalid_token", challenge: challenge("invalid_token") };
+  };
+  const got = await resolveAccessToken(presented);
+  if (!got.ok) return invalid(got.message);
+  const grant = got.grant;
+  if (!grant.api || grant.resource !== issuerOf(origin).api || resourceKind(grant.resource, origin) !== "api") return invalid("this token was issued for another server");
+  const refused = (status: number, message: string, code: string, reason: string, extra = ""): AuthResult => {
+    opsLog("warn", "auth.refused", { surface: "api", status, reason, tenant: grant.tenant, key: `app:${grant.id}` });
+    return { tenant: null, status, message, code, challenge: challenge(code === "insufficient_scope" ? "insufficient_scope" : "invalid_request", extra) };
+  };
+  const scope = scopeForRoute(req.method, req.nextUrl.pathname);
+  if (!scope) return refused(403, `an OAuth app's token does not open ${req.method.toUpperCase()} ${req.nextUrl.pathname} — this route is a person's own, or an API key's`, "not_open_to_apps", "app_route_closed");
+  if (!got.scopes.includes(scope)) return refused(403, `this needs the scope ${scope}, which the app was not given — it can ask the person to connect it again with it`, "insufficient_scope", "app_scope_missing", `, scope="${scope}"`);
+  const second = alsoNeeds(req.method, req.nextUrl.pathname, req.nextUrl.searchParams);
+  if (second && !got.scopes.includes(second)) return refused(403, `this needs the scope ${second} as well, which the app was not given`, "insufficient_scope", "app_scope_missing", `, scope="${second}"`);
+  // The person's standing from ONE read (Codex, FOL-682): their stay, role,
+  // projects and address together, the stay compared to the one the grant was
+  // approved in — never a role from one membership paired with another's projects.
+  const standing = await standingOf(grant.tenant, grant.userId);
+  if (!standing || standing.stay !== (grant.stay ?? null)) return invalid("the person who connected this app is no longer a member of this account");
+  const now = standing.role;
+  // Capped by this token's own scopes too (Codex, FOL-682): a token a refresh
+  // narrowed to reading acts as a viewer, as one issued for reading does.
+  const role = lowerRole(lowerRole(grant.role, now), roleCeiling(got.scopes.filter(isAppScope)));
+  if (!roleAllows(role, scope)) return refused(403, `${scope} needs an editor or above, and the person who connected this app is now ${now}`, "insufficient_scope", "app_role_too_low", `, scope="${scope}"`);
+  const workspaces = intersectWorkspaces(grant.workspaces, now === "owner" ? null : standing.workspaces);
+  const m = req.nextUrl.pathname.match(/^\/v1\/workspaces\/([^/]+)/);
+  if (m && workspaces !== null) {
+    let named: string | null = null;
+    try {
+      named = decodeURIComponent(m[1]);
+    } catch {
+      /* a malformed name is no project of theirs */
+    }
+    if (named === null || !workspaces.includes(named)) return refused(403, "this project is not one the app was given", "out_of_scope", "out_of_scope");
+  }
+  // The person as they are now, by id (Codex, FOL-682): the address they had
+  // when they approved may since be another member's, and routes keyed by
+  // address (the inbox, audit lines) must not read as that member.
+  const person = standing.person;
+  if (!person.email) return invalid("the person who connected this app is gone");
+  return {
+    tenant: grant.tenant,
+    actor: {
+      kind: "key",
+      id: `app:${grant.id}`,
+      name: person.email.toLowerCase(),
+      role,
+      workspaces,
+      oauthApp: { grant: grant.id, client: grant.clientName, scopes: got.scopes },
       credential: { grant: grant.id, user: grant.userId, stay: grant.stay ?? null },
     },
   };
@@ -924,6 +1004,7 @@ async function resolveTenantOnce(req: NextRequest): Promise<AuthResult> {
   if (authz && /^bearer\s/i.test(authz)) {
     const presented = authz.replace(/^bearer\s+/i, "").trim();
     if (presented.startsWith(ACCESS_PREFIX)) return resolveMcpAccessToken(req, presented);
+    if (presented.startsWith(APP_ACCESS_PREFIX)) return resolveAppAccessToken(req, presented);
     const record = await keyByHash(hash(presented));
     if (!record) return keyRefused(req, 401, "invalid API key", "key_unknown");
     if (record.revokedAt) return keyRefused(req, 401, "API key revoked", "key_revoked", record);

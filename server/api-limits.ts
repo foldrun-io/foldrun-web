@@ -29,7 +29,7 @@ import { recordApiCall } from "@/platform/api-usage";
 import { billing } from "@/platform/billing";
 import { adminState } from "@/platform/admin";
 import { apiKeyFor } from "./auth.ts";
-import { ACCESS_PREFIX as MCP_ACCESS_PREFIX, resolveAccessToken } from "./mcp-oauth.ts";
+import { ACCESS_PREFIX as MCP_ACCESS_PREFIX, APP_ACCESS_PREFIX, resolveAccessToken } from "./mcp-oauth.ts";
 import { verifySession, SESSION_COOKIE } from "./users.ts";
 import { supportExempt } from "./view-as.ts";
 import { resolveVersion, deprecationFor, deprecationHeaders, errorShapeFor, RESOLVED_VERSION_HEADER, ERROR_SHAPE_HEADER, CURRENT_API_VERSION, type ErrorShape } from "./api-version.ts";
@@ -116,6 +116,12 @@ async function callerOf(req: NextRequest): Promise<Caller | null> {
       // account, in a bucket of its own, the way a key is.
       const got = await resolveAccessToken(authz!.replace(/^bearer\s+/i, "").trim());
       if (got.ok) caller = { tenant: got.grant.tenant, credential: `key:mcp-${got.grant.id}`, who: `AI app "${got.grant.clientName}" (connection ${got.grant.id})` };
+    } else if (cacheKey.startsWith("b:") && authz!.replace(/^bearer\s+/i, "").trim().startsWith(APP_ACCESS_PREFIX)) {
+      // FOL-682: an OAuth app's token for the REST API — its own bucket, the
+      // account's too. Metering only: the route resolves the token again,
+      // uncached, so a revoked one is refused there at once.
+      const got = await resolveAccessToken(authz!.replace(/^bearer\s+/i, "").trim());
+      if (got.ok) caller = { tenant: got.grant.tenant, credential: `key:app-${got.grant.id}`, who: `app "${got.grant.clientName}" (connection ${got.grant.id})` };
     } else if (cacheKey.startsWith("b:")) {
       const k = await apiKeyFor(authz!.replace(/^bearer\s+/i, "").trim(), req.headers);
       // A deploy key is refused by the route; it still counts against its

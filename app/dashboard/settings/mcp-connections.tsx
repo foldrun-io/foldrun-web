@@ -1,20 +1,23 @@
 "use client";
 
-// Settings → API keys → Connected AI apps: the apps a person signed in to
-// /v1/mcp over OAuth (server/mcp-oauth.ts), with Revoke — which ends every
-// token the connection issued at once.
+// Settings → API keys → Connected apps: the apps a person signed in over
+// OAuth (server/mcp-oauth.ts) — AI apps on /v1/mcp and, since FOL-682, apps
+// on the REST API with the scopes they hold — with Details (GET
+// /v1/mcp/connections/<id>: scopes, projects, who ended it) and Disconnect,
+// which ends every token the connection issued at once.
 
 import { $el, $rich, $t } from "@/i18n";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Cpu, Plug } from "lucide-react";
 import { Button } from "@foldrun/ui/react/button";
-import { IconBox, Field, Callout } from "@foldrun/ui/react/page";
+import { IconBox, Field, Callout, Tag } from "@foldrun/ui/react/page";
 import { LocalTime } from "@/components/local-time";
 import { useConfirm } from "@foldrun/ui/react/confirm";
 import { Email } from "@/components/email";
 import { Input } from "@foldrun/ui/react/input";
 import { Select } from "@foldrun/ui/react/select";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@foldrun/ui/react/dialog";
 
 export interface ConnectionRow {
   id: string;
@@ -27,6 +30,18 @@ export interface ConnectionRow {
   workspaces: string[] | null;
   createdAt: string;
   lastUsedAt: string | null;
+  /** What it signed in to: /v1/mcp, or the REST API (FOL-682). */
+  resource?: "mcp" | "api";
+  /** Its scopes, as the protocol writes them (shown as written). */
+  scopes?: string[];
+}
+
+/** One connection inspected (GET /v1/mcp/connections/<id>). */
+interface ConnectionDetail extends ConnectionRow {
+  clientId: string;
+  role: string;
+  revokedAt: string | null;
+  revokedBy: string | null;
 }
 
 export function McpConnections({ connections, everyone }: { connections: ConnectionRow[]; everyone: boolean }) {
@@ -91,6 +106,18 @@ export function McpConnections({ connections, everyone }: { connections: Connect
     </div>
   ) : null;
 
+  // Details: one connection, read fresh from the API.
+  const [detail, setDetail] = useState<ConnectionDetail | null>(null);
+  async function inspect(c: ConnectionRow) {
+    setError(null);
+    setBusy(`d:${c.id}`);
+    const res = await fetch(`/v1/mcp/connections/${encodeURIComponent(c.id)}`);
+    const j = (await res.json().catch(() => ({}))) as { connection?: ConnectionDetail; error?: string };
+    setBusy(null);
+    if (!res.ok || !j.connection) { setError(j.error ?? $t("settings.mcp-connections.couldNotReadIt")); return; }
+    setDetail(j.connection);
+  }
+
   async function revoke(c: ConnectionRow) {
     const ok = await confirm({ title: $t("settings.mcp-connections.disconnect", { client: String(c.client) }), body: <>{$rich("settings.mcp-connections.everyTokenItHoldsStopsWorking", { email: $el(<Email value={c.person} />) })}</>, confirmLabel: $t("settings.mcp-connections.disconnect2") });
     if (!ok) return;
@@ -106,8 +133,8 @@ export function McpConnections({ connections, everyone }: { connections: Connect
     <div className="mb-6 min-w-0 overflow-hidden rounded-lg border border-line bg-surface">
       {confirmDialog}
       <div className="space-y-1.5 p-5 pb-3 sm:p-6 sm:pb-3">
-        <h2 className="text-lg font-semibold text-fg">{$t("settings.mcp-connections.connectedAiApps")}</h2>
-        <p className="text-sm text-fg-muted">{$t("settings.mcp-connections.appsSignedInToThisAccount")}</p>
+        <h2 className="text-lg font-semibold text-fg">{$t("settings.mcp-connections.connectedApps")}</h2>
+        <p className="text-sm text-fg-muted">{$t("settings.mcp-connections.appsSignedInOverOauth")}</p>
       </div>
       {connections.length === 0 ? (
         <p className="px-5 pb-5 text-sm text-fg-muted sm:px-6">
@@ -119,15 +146,19 @@ export function McpConnections({ connections, everyone }: { connections: Connect
             <li key={c.id} className="flex items-center gap-3 px-5 py-3 text-sm sm:px-6">
               <IconBox className="max-sm:hidden">{c.machine ? <Cpu /> : <Plug />}</IconBox>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium text-fg">
-                  {c.client} <span className="font-normal text-fg-muted">· {c.machine ? $t("settings.mcp-connections.machineClient") : c.redirectHost}</span>
+                <p className="flex min-w-0 items-center gap-2 font-medium text-fg">
+                  <span className="truncate">{c.client} <span className="font-normal text-fg-muted">· {c.machine ? $t("settings.mcp-connections.machineClient") : c.redirectHost}</span></span>
+                  <Tag>{c.resource === "api" ? $t("settings.mcp-connections.restApi") : $t("settings.mcp-connections.mcp")}</Tag>
                 </p>
                 <p className="text-xs text-fg-muted">
-                  {c.access === "read" ? $t("settings.mcp-connections.readOnly") : $t("settings.mcp-connections.readAndAct")} · {c.workspaces ? c.workspaces.join(", ") : $t("settings.mcp-connections.allWorkspace")}
+                  {c.resource === "api" && c.scopes?.length ? <span className="font-mono">{c.scopes.join(" ")}</span> : c.access === "read" ? $t("settings.mcp-connections.readOnly") : $t("settings.mcp-connections.readAndAct")} · {c.workspaces ? c.workspaces.join(", ") : $t("settings.mcp-connections.allWorkspace")}
                   {everyone ? <> · <Email value={c.person} /></> : null}{" "}{$rich("settings.mcp-connections.connected", { localTime: $el(<LocalTime iso={c.createdAt} />) })}
                   {c.lastUsedAt ? <>{" "}{$rich("settings.mcp-connections.lastUsed", { localTime: $el(<LocalTime iso={c.lastUsedAt} />) })}</> : null}
                 </p>
               </div>
+              <Button variant="ghost" disabled={busy === `d:${c.id}`} onClick={() => void inspect(c)}>
+                {$t("settings.mcp-connections.details")}
+              </Button>
               <Button variant="ghost" className="hover:text-danger" disabled={busy === c.id} onClick={() => revoke(c)}>
                 {$t("settings.mcp-connections.disconnect2")}
               </Button>
@@ -137,6 +168,38 @@ export function McpConnections({ connections, everyone }: { connections: Connect
       )}
       {error && <p role="alert" className="px-5 pb-3 text-sm text-danger sm:px-6">{error}</p>}
       {machineForm}
+      <Dialog open={detail !== null} onOpenChange={(o) => !o && setDetail(null)}>
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle>{detail?.client}</DialogTitle>
+          </DialogHeader>
+          {detail && (
+            <DialogBody>
+              <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm">
+                <dt className="text-fg-muted">{$t("settings.mcp-connections.signedInTo")}</dt>
+                <dd>{detail.resource === "api" ? $t("settings.mcp-connections.restApi") : $t("settings.mcp-connections.mcp")}</dd>
+                <dt className="text-fg-muted">{$t("settings.mcp-connections.scopes")}</dt>
+                <dd className="font-mono text-xs">{detail.scopes?.join(" ")}</dd>
+                <dt className="text-fg-muted">{$t("settings.mcp-connections.workspace")}</dt>
+                <dd>{detail.workspaces ? detail.workspaces.join(", ") || $t("settings.mcp-connections.none") : $t("settings.mcp-connections.allWorkspace")}</dd>
+                <dt className="text-fg-muted">{$t("settings.mcp-connections.approvedBy")}</dt>
+                <dd><Email value={detail.person} /></dd>
+                <dt className="text-fg-muted">{$t("settings.mcp-connections.answersGoTo")}</dt>
+                <dd className="font-mono text-xs">{detail.machine ? $t("settings.mcp-connections.machineClient") : detail.redirectHost}</dd>
+                <dt className="text-fg-muted">{$t("settings.mcp-connections.clientIdLabel")}</dt>
+                <dd className="break-all font-mono text-xs">{detail.clientId}</dd>
+                <dt className="text-fg-muted">{$t("settings.mcp-connections.connectedAt")}</dt>
+                <dd><LocalTime iso={detail.createdAt} /></dd>
+                <dt className="text-fg-muted">{$t("settings.mcp-connections.lastUsedAt")}</dt>
+                <dd>{detail.lastUsedAt ? <LocalTime iso={detail.lastUsedAt} /> : $t("settings.mcp-connections.never")}</dd>
+              </dl>
+            </DialogBody>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setDetail(null)}>{$t("settings.mcp-connections.close")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -24,6 +24,7 @@ import { holdingProjectsForSubscriptions, restoreSubscriptionWorkspaces, retarge
 import { deleteWorkspaceSubscriptionDeliveries } from "@/platform/webhook-deliveries";
 import { opsError } from "@/lib/ops-log.ts";
 import { retargetSecretWorkspaces } from "@/lib/secrets";
+import { forgetWorkspaceInGrants } from "@/server/mcp-oauth";
 import { jsonObject, optionalString } from "@/server/body";
 
 /**
@@ -97,6 +98,10 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     // write or a delivery for it waits for the lock and then finds no such
     // project, so nothing is left to be heard by a later project of this
     // name. A delete that fails after puts back exactly what this changed.
+    // Connected apps given this project by name stop naming it (FOL-682), so
+    // a later project of this name is not theirs; again after, for a grant an
+    // approval in flight wrote meanwhile.
+    await forgetWorkspaceInGrants(tenant, workspace);
     await deleteWorkspaceSessionMessages(tenant, workspace, () =>
       holdingProjectsForSubscriptions(tenant, [workspace], async () => {
         const undo = await retargetSubscriptionWorkspaces(tenant, workspace, null);
@@ -117,6 +122,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     // And again: a limit saved while the folder still existed (the secrets
     // route checks the name under the vault lock) is taken off now.
     secretsLetGo(tenant, workspace, null, `${workspace} was deleted`);
+    await forgetWorkspaceInGrants(tenant, workspace);
     await audit("workspace.deleted", { actor: actor.name, tenant, subject: workspace, detail: { workspace } });
     return NextResponse.json({ ok: true });
   } catch (err) {
@@ -200,6 +206,10 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
       // rename. Until the folder moves, runs starting under the old name
       // find those secrets not set: closed, never open.
       secretsLetGo(tenant, workspace, body.name, "Nothing was renamed");
+      // Connected apps given it by name lose it (FOL-682): the old name is
+      // never left granted for whoever takes it next. Fail closed — a rename
+      // that then fails leaves the apps without it; the person reconnects.
+      await forgetWorkspaceInGrants(tenant, workspace);
       const to = body.name;
       try {
         // Its conversations' messages move in the same step as the folder,
@@ -251,6 +261,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
       await moveWorkspaceShares(tenant, workspace, body.name);
       // And again: a limit naming the old name saved while it still existed.
       secretsLetGo(tenant, workspace, body.name, `${workspace} was renamed to ${body.name}`);
+      await forgetWorkspaceInGrants(tenant, workspace);
       renamedTo = body.name;
     }
 

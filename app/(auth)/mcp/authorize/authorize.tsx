@@ -16,6 +16,23 @@ type Ask = {
   person: { id: string; email: string; role: string };
   workspaces: string[];
   allWorkspaces: boolean;
+  /** What the app signs in to: /v1/mcp, or the REST API (FOL-682). */
+  resource?: "mcp" | "api";
+  /** The REST API's scopes asked that this person's role cannot give. */
+  withheld?: string[];
+  /** Each project's rename/delete count as this page saw it; sent back with the yes. */
+  projectStamps?: Record<string, number>;
+};
+
+/** What each REST API scope lets an app do (server/oauth-app-scopes.ts); the scope itself is shown as written. */
+const SCOPE_TEXT: Record<string, () => string> = {
+  "account:read": () => $t("auth.mcp-authorize-authorize.scopeAccountRead"),
+  "workspaces:read": () => $t("auth.mcp-authorize-authorize.scopeWorkspacesRead"),
+  "runs:read": () => $t("auth.mcp-authorize-authorize.scopeRunsRead"),
+  "storage:read": () => $t("auth.mcp-authorize-authorize.scopeStorageRead"),
+  "workspaces:write": () => $t("auth.mcp-authorize-authorize.scopeWorkspacesWrite"),
+  "flows:run": () => $t("auth.mcp-authorize-authorize.scopeFlowsRun"),
+  "storage:write": () => $t("auth.mcp-authorize-authorize.scopeStorageWrite"),
 };
 
 export function McpAuthorize() {
@@ -27,6 +44,8 @@ export function McpAuthorize() {
   const [access, setAccess] = useState<"read" | "write">("write");
   const [scope, setScope] = useState<"all" | "some">("all");
   const [chosen, setChosen] = useState<string[]>([]);
+  // The REST API's scopes this person approves: those asked, less any they untick.
+  const [scopes, setScopes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -50,6 +69,7 @@ export function McpAuthorize() {
           return;
         }
         setAsk(body);
+        if (body.resource === "api") setScopes(body.scopes.filter((s) => !(body.withheld ?? []).includes(s)));
         if (!body.scopes.includes("mcp:write")) setAccess("read");
       })
       .catch(() => setError($t("auth.mcp-authorize-authorize.couldNotReachTheServer")));
@@ -63,7 +83,7 @@ export function McpAuthorize() {
         method: "POST",
         // The account and the person this page named: refused if the browser has since become another.
         headers: { "content-type": "application/json", ...(ask ? { "x-foldrun-account": ask.account, "x-foldrun-as": ask.person.id } : {}) },
-        body: JSON.stringify({ request, decision, access, workspaces: scope === "all" ? null : chosen, ...(ask ? { shown: { role: ask.person.role, workspaces: ask.workspaces, allWorkspaces: ask.allWorkspaces } } : {}) }),
+        body: JSON.stringify({ request, decision, access, ...(ask?.resource === "api" ? { scopes } : {}), workspaces: scope === "all" ? null : chosen, ...(ask ? { shown: { role: ask.person.role, workspaces: ask.workspaces, allWorkspaces: ask.allWorkspaces, ...(ask.projectStamps ? { projectStamps: ask.projectStamps } : {}) } } : {}) }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string; redirect?: string };
       if (body.redirect) {
@@ -87,13 +107,15 @@ export function McpAuthorize() {
   }
   if (!ask) return <p className="text-sm text-fg-muted">…</p>;
 
+  const api = ask.resource === "api";
   const canWrite = ask.scopes.includes("mcp:write");
+  const withheld = ask.withheld ?? [];
   return (
     <>
       <h1 className="mb-1 text-xl font-semibold text-fg">{$t("auth.mcp-authorize-authorize.connect", { name: ask.client.name })}</h1>
       <p className="mb-5 text-sm text-fg-muted">
         {$rich("auth.mcp-authorize-authorize.itAsksToUseFoldrunAccount", { account: ask.account, span: (chunks) => <span className="font-mono">{chunks}</span> })}{" "}
-        <span className="font-medium"><Email value={ask.person.email} /></span>{" "}{$t("auth.mcp-authorize-authorize.yourInboxRunsFlowsAndFiles", { role: ask.person.role, part: canWrite ? $t("auth.mcp-authorize-authorize.andIfYouAllowItTo") : "" })}
+        <span className="font-medium"><Email value={ask.person.email} /></span>{" "}{api ? $t("auth.mcp-authorize-authorize.onTheRestApi", { role: ask.person.role }) : $t("auth.mcp-authorize-authorize.yourInboxRunsFlowsAndFiles", { role: ask.person.role, part: canWrite ? $t("auth.mcp-authorize-authorize.andIfYouAllowItTo") : "" })}
       </p>
 
       <div className="mb-4 rounded-md border border-line bg-sunken p-3 text-sm">
@@ -108,6 +130,24 @@ export function McpAuthorize() {
         )}
       </div>
 
+      {api ? (
+      <fieldset className="mb-4">
+        <legend className="mb-1 text-sm font-medium text-fg-secondary">{$t("auth.mcp-authorize-authorize.whatItMayDo")}</legend>
+        <div className="space-y-1">
+          {ask.scopes.filter((s) => !withheld.includes(s)).map((s) => (
+            <label key={s} className="flex items-start gap-2 text-sm">
+              <Checkbox checked={scopes.includes(s)} onCheckedChange={(checked: boolean) => setScopes(checked ? [...scopes, s] : scopes.filter((x) => x !== s))} />
+              <span><span className="font-mono text-xs">{s}</span> · {SCOPE_TEXT[s]?.() ?? ""}</span>
+            </label>
+          ))}
+        </div>
+        {withheld.length > 0 && (
+          <p className="mt-2 text-xs text-fg-muted">
+            {$t("auth.mcp-authorize-authorize.notYoursToGive", { role: ask.person.role })}{" "}<span className="font-mono">{withheld.join(" ")}</span>
+          </p>
+        )}
+      </fieldset>
+      ) : (
       <fieldset className="mb-4">
         <legend className="mb-1 text-sm font-medium text-fg-secondary">{$t("auth.mcp-authorize-authorize.whatItMayDo")}</legend>
         <RadioGroup value={access} onValueChange={(v) => setAccess(v as typeof access)} className="gap-1">
@@ -119,6 +159,7 @@ export function McpAuthorize() {
         </label>
         </RadioGroup>
       </fieldset>
+      )}
 
       <fieldset className="mb-6">
         <legend className="mb-1 text-sm font-medium text-fg-secondary">{$t("auth.mcp-authorize-authorize.whichWorkspace")}</legend>
@@ -146,7 +187,7 @@ export function McpAuthorize() {
       </fieldset>
 
       <div className="flex gap-2">
-        <button type="button" disabled={busy || (scope === "some" && !chosen.length)} onClick={() => decide("approve")} className={buttonVariants({ variant: "primary" })}>
+        <button type="button" disabled={busy || (scope === "some" && !chosen.length) || (api && !scopes.length)} onClick={() => decide("approve")} className={buttonVariants({ variant: "primary" })}>
           {$t("auth.mcp-authorize-authorize.connect2")}
         </button>
         <button type="button" disabled={busy} onClick={() => decide("deny")} className={buttonVariants({ variant: "secondary" })}>
