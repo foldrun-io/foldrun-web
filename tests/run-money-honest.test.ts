@@ -104,6 +104,7 @@ test("a live build: the estimate counts the fixer's try still waiting on a perso
   // Every finished call the door metered: 1.48 + 0.92 + 3.45 + 1.69 + 8.76 + 3.50.
   near(r.estimatedUsd, 19.8, "the estimate is the door's, the try in flight and the second model counted once");
   assert.equal(r.chargedUsd, null);
+  assert.equal(r.creditsPerUsd, null, "no console rate in this edition: clients show dollars");
   const by = Object.fromEntries(r.steps.map((s: { agent: string; meterId: string; estimatedUsd: number }) => [s.meterId, s.estimatedUsd]));
   near(by["m-fix2"], 8.76, "the fixer's second pass, its try in flight included, by meter though its index moved");
   near(by["m-verify"], 1.69, "the verifier and its second model");

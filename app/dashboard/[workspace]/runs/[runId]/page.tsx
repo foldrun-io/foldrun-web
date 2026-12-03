@@ -207,6 +207,7 @@ export default async function RunPage({
         tenant={tenant}
         initial={withoutPayer(run)}
         stepMoney={charges.stepsOf(run)}
+        creditsPerUsd={creditsRate()}
         outputs={await listRunOutputs(tenant, workspace, run.id).catch((err) => {
           // Storage that cannot be read must not take the run page with it: the trace is still here.
           opsError("run_outputs.list_failed", err, { tenant, workspace, run: run.id });

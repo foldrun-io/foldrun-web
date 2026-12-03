@@ -56,11 +56,14 @@ export function usdShort(n: number): string {
 /** An amount at the console's rate (`billing.credits_per_usd`, as a budget
  *  gate carries it — FOL-669): "240 credits"; no rate, "$2.40". The rate is
  *  never written here. */
-export function moneyAt(usd: number, rate: number | null | undefined): string {
+export function moneyAt(usd: number, rate: number | null | undefined, opts: { dp?: number; tenths?: boolean } = {}): string {
   const r = creditsRateOf(rate);
-  if (r === null) return usdDp(usd, 2);
-  const n = usdToCredits(usd, r);
-  const grouped = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  if (r === null) return usdDp(usd, opts.dp ?? 2);
+  // `tenths` (FOL-660, a step's share of a run): under ten credits keep a
+  // tenth, so a small amount does not read as nothing.
+  const n = opts.tenths && Math.abs(usd * r) < 10 ? Math.round(usd * r * 10) / 10 : usdToCredits(usd, r);
+  const [whole, frac] = String(Math.abs(n)).split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (frac ? `.${frac}` : "");
   return $t("components.money.credits", { amount: `${n < 0 ? "−" : ""}${grouped}`, n: Math.abs(n) });
 }
 

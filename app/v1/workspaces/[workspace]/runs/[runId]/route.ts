@@ -1,3 +1,4 @@
+import { creditsRate } from "@/lib/run-budget";
 import { sharedRunRefusal } from "@/server/shared-agent";
 import { NextRequest, NextResponse } from "next/server";
 import { runMoneyWithSteps } from "@/server/run-charges";
@@ -35,7 +36,9 @@ export async function GET(
     // read: its part of the estimate, and of the charge once settled.
     const { money, steps } = await runMoneyWithSteps(tenant, run);
     const shown = runFor({ ...withStepFailures(run), failure: runFailure(run) }, actor);
-    return NextResponse.json({ ...shown, steps: shown.steps.map((s, i) => ({ ...s, ...(steps[i] ?? {}) })), ...money });
+    // creditsPerUsd: the console's rate, so a client shows these USD amounts
+  // as credits without a rate of its own (FOL-660; null: show dollars).
+  return NextResponse.json({ ...shown, steps: shown.steps.map((s, i) => ({ ...s, ...(steps[i] ?? {}) })), ...money, creditsPerUsd: creditsRate() });
   } catch (err) {
     return errorResponse(err);
   }

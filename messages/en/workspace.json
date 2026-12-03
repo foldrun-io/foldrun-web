@@ -1278,8 +1278,8 @@
     "budgetContinueWithMore": "Continue with more",
     "budgetNotSent": "The answer did not go through. Try again.",
     "budgetRaiseLabelCredits": "Continue with more (credits)",
-    "stepCharged": "charged {usd}",
-    "stepEstimated": "≈ {usd}",
+    "stepCharged": "charged {amount}",
+    "stepEstimated": "≈ {amount}",
     "stepChargedHelp": "What the ledger charged for this step: its model and tool calls and its part of the run's own line. Its tokens at the providers' prices: {cost}",
     "stepEstimatedHelp": "List price so far, not settled yet: every model and tool call this step made through foldrun (each attempt, the one still going included) and its part of the run's compute. Its tokens at the providers' prices: {cost}"
   },

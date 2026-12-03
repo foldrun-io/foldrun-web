@@ -122,6 +122,7 @@ export function LiveRun({
   compactHeader = false,
   page,
   stepMoney,
+  creditsPerUsd = null,
 }: {
   /** On the run's own page: draw the header, the callout and the facts. */
   page?: RunPageHead;
@@ -135,6 +136,9 @@ export function LiveRun({
    *  its charge once the run settled. Index-aligned with the record's steps;
    *  dropped once the live record's steps no longer line up. */
   stepMoney?: StepMoney[];
+  /** The console's credits per dollar (`billing.credits_per_usd`): step
+   *  money shows in credits at it; null shows dollars. */
+  creditsPerUsd?: number | null;
   /** What the run archived from its agents' outputs/ — listed on the server,
    *  because the archive is written when the run finishes and the page is
    *  refreshed once at that moment. */
@@ -1082,7 +1086,7 @@ export function LiveRun({
                     </span>
                   </Tooltip>
                 )}
-                <StepMoneyChip money={moneyOf(i)} costUsd={step.costUsd ?? null} />
+                <StepMoneyChip money={moneyOf(i)} costUsd={step.costUsd ?? null} perUsd={creditsPerUsd} />
               </span>
               <Status outcome={STEP_OUTCOME[shownStatus] ?? "quiet"} label={shownStatus} className="max-sm:hidden" />
               {/* Steps before this one are carried with their results; this
@@ -1670,20 +1674,20 @@ function GateDocument({ workspace, tenant, rel, src }: { workspace: string; tena
  *  settled, else its estimate so far; the providers' price of its tokens in
  *  the tooltip. Without money from the page (an older record), the token
  *  price as before. */
-function StepMoneyChip({ money, costUsd }: { money?: StepMoney; costUsd: number | null }) {
+function StepMoneyChip({ money, costUsd, perUsd }: { money?: StepMoney; costUsd: number | null; perUsd: number | null }) {
   if (!money) return costUsd != null ? <span>{usdDp(costUsd, 4)}</span> : null;
   const cost = costUsd != null ? usdDp(costUsd, 4) : "—";
   if (money.chargedUsd !== null) {
     return (
       <Tooltip label={$t("workspace.live-run.stepChargedHelp", { cost })}>
-        <span>{$t("workspace.live-run.stepCharged", { usd: usdDp(money.chargedUsd, 4) })}</span>
+        <span>{$t("workspace.live-run.stepCharged", { amount: moneyAt(money.chargedUsd, perUsd, { dp: 4, tenths: true }) })}</span>
       </Tooltip>
     );
   }
   if (!(money.estimatedUsd > 0) && costUsd == null) return null;
   return (
     <Tooltip label={$t("workspace.live-run.stepEstimatedHelp", { cost })}>
-      <span>{$t("workspace.live-run.stepEstimated", { usd: usdDp(money.estimatedUsd, 4) })}</span>
+      <span>{$t("workspace.live-run.stepEstimated", { amount: moneyAt(money.estimatedUsd, perUsd, { dp: 4, tenths: true }) })}</span>
     </Tooltip>
   );
 }
