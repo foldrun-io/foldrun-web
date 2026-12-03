@@ -70,3 +70,41 @@ test("an email starts its flow and answers the run's id; the same message id twi
   assert.ok(again.status < 300, String(again.status));
   assert.equal(runsOf("mailed"), 1, "a mail delivered twice starts one run");
 });
+
+// FOL-686 (Codex r6): the trigger gate's claim is shared with webhooks.
+test("a webhook whose start failed after its run was queued: the sender's retry is a duplicate, never a second run", async () => {
+  fs.writeFileSync(path.join(ws, "flows/late.md"), "---\ntrigger: webhook\nidempotency: x-delivery-id\n---\n\n1. [[intake]] — Read the delivery.\n");
+  const pending = path.join(process.env.FOLDRUN_DATA!, "queue", "pending");
+  const moved = `${pending}.moved`;
+  const had = fs.existsSync(pending);
+  if (had) fs.renameSync(pending, moved);
+  fs.mkdirSync(path.dirname(pending), { recursive: true });
+  fs.writeFileSync(pending, "not a folder"); // the queue write fails after the record is written
+  let first: Response;
+  try {
+    first = await post(hooks, "hooks", "late", { event: "opened" }, { "x-delivery-id": "late-1" });
+  } finally {
+    fs.rmSync(pending, { force: true });
+    if (had) fs.renameSync(moved, pending);
+  }
+  assert.ok(first.status >= 500, `the first answer is a failure (${first.status})`);
+  assert.equal(runsOf("late"), 1, "the run record was made (the reconciler lines it up)");
+  const retry = await post(hooks, "hooks", "late", { event: "opened" }, { "x-delivery-id": "late-1" });
+  assert.equal(retry.status, 200);
+  const body = (await retry.json()) as { started: boolean; reason: string };
+  assert.equal(body.started, false);
+  assert.equal(body.reason, "duplicate");
+  assert.equal(runsOf("late"), 1, "no second run on the redelivery");
+});
+
+test("a webhook delivery another request is still starting is not called done: the sender is told to retry", async () => {
+  fs.writeFileSync(path.join(ws, "flows/racing.md"), "---\ntrigger: webhook\nidempotency: x-delivery-id\n---\n\n1. [[intake]] — Read the delivery.\n");
+  const { admitTrigger } = await import("@/platform/trigger-gate");
+  const { readFlow } = await import("@/lib/store");
+  const flow = readFlow("acme", "desk", "racing")!;
+  assert.equal((await admitTrigger("acme", "desk", flow, { deliveryKey: "r-1" })).admit, true); // a start in progress
+  const res = await post(hooks, "hooks", "racing", { event: "opened" }, { "x-delivery-id": "r-1" });
+  assert.equal(res.status, 503);
+  assert.ok(res.headers.get("retry-after"));
+  assert.equal(runsOf("racing"), 0);
+});
