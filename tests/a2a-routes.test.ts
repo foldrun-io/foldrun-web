@@ -33,7 +33,7 @@ type Req = InstanceType<typeof NextRequest>;
 type Handler<P> = (req: Req, ctx: { params: Promise<P> }) => Promise<Response>;
 type Rpc = { jsonrpc: string; id: unknown; result?: any; error?: { code: number; message: string; data?: any[] } }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const keysRoute = (await import("../app/v1/keys/route.ts")) as { POST: (req: Req) => Promise<Response>; GET: (req: Req) => Promise<Response> };
+const keysRoute = (await import("../app/v1/keys/route.ts")) as { POST: (req: Req) => Promise<Response>; GET: (req: Req) => Promise<Response>; DELETE: (req: Req) => Promise<Response> };
 const rotateRoute = (await import("../app/v1/keys/[id]/rotate/route.ts")) as { POST: Handler<{ id: string }> };
 const rpcRoute = (await import("../app/a2a/[tenant]/[workspace]/flows/[flow]/route.ts")) as { POST: Handler<{ tenant: string; workspace: string; flow: string }> };
 const cardRoute = (await import("../app/a2a/[tenant]/[workspace]/flows/[flow]/.well-known/agent-card.json/route.ts")) as { GET: Handler<{ tenant: string; workspace: string; flow: string }> };
@@ -237,8 +237,9 @@ test("the index lists the key's published flows only", async () => {
 test("A2A-Version is required (empty is 0.3); unserved methods answer the spec's errors", async () => {
   assert.equal((await call(a2a, "GetTask", { id: "x" }, {}, {})).body.error!.code, -32009);
   assert.equal((await call(a2a, "GetTask", { id: "x" }, {}, { "a2a-version": "0.3" })).body.error!.code, -32009);
-  assert.equal((await call(a2a, "SendStreamingMessage", {})).body.error!.code, -32004);
-  assert.equal((await call(a2a, "SubscribeToTask", { id: "x" })).body.error!.code, -32004);
+  // Streaming is served (FOL-225): a call it cannot take is a JSON answer, not a stream.
+  assert.equal((await call(a2a, "SendStreamingMessage", {})).body.error!.code, -32602);
+  assert.equal((await call(a2a, "SubscribeToTask", { id: "x" })).body.error!.code, -32001);
   assert.equal((await call(a2a, "CreateTaskPushNotificationConfig", { taskId: "x", url: "https://cb" })).body.error!.code, -32003);
   assert.equal((await call(a2a, "GetExtendedAgentCard", {})).body.error!.code, -32004);
   assert.equal((await call(a2a, "message/send", {})).body.error!.code, -32601, "0.3's method names are not 1.0's");
@@ -677,4 +678,158 @@ test("a published flow with a secret-and-code agent and no accept_risk takes no 
   const served = await send(k.body.key, "do it", { flow: "risky" });
   assert.ok(served.body.result?.task, JSON.stringify(served.body));
   assert.equal(listRunSummaries("acme", "desk").length, before + 1);
+});
+
+// ------------------------------------------------------------ streaming (FOL-225)
+
+/** A streamed call: the SSE events as they come, each one JSON-RPC response. */
+async function openSse(key: string, method: string, params: unknown, flow = "leads") {
+  const rid = ++n;
+  const ctl = new AbortController();
+  const res = await rpcRoute.POST(
+    new NextRequest(`https://app.example.test/a2a/acme/desk/flows/${flow}`, { method: "POST", headers: json(key, { "a2a-version": "1.0", accept: "text/event-stream" }), body: JSON.stringify({ jsonrpc: "2.0", id: rid, method, params }), signal: ctl.signal }),
+    { params: Promise.resolve({ ...at, flow }) },
+  );
+  const reader = res.body!.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  let closed = false;
+  const comments: string[] = [];
+  /** The next event, or null when the stream has closed. */
+  const next = async (ms = 5_000): Promise<Rpc | null> => {
+    const until = Date.now() + ms;
+    for (;;) {
+      const cut = buf.indexOf("\n\n");
+      if (cut >= 0) {
+        const block = buf.slice(0, cut);
+        buf = buf.slice(cut + 2);
+        if (block.startsWith(":")) {
+          comments.push(block);
+          continue;
+        }
+        const data = block.split("\n").filter((l) => l.startsWith("data: ")).map((l) => l.slice(6)).join("\n");
+        return JSON.parse(data) as Rpc;
+      }
+      if (closed) return null;
+      const left = until - Date.now();
+      assert.ok(left > 0, "no event in time");
+      const got = await Promise.race([reader.read(), new Promise<"late">((r) => setTimeout(() => r("late"), left))]);
+      if (got === "late") assert.fail("no event in time");
+      if (got.done) closed = true;
+      else buf += dec.decode(got.value, { stream: true });
+    }
+  };
+  return { res, rid, next, abort: () => ctl.abort(), comments };
+}
+
+test("SendStreamingMessage: the Task first, then the result and COMPLETED, then the stream closes", async () => {
+  const { openStreamsForTests } = await import("../server/a2a-service.ts");
+  const s = await openSse(a2a, "SendStreamingMessage", { message: { messageId: "stream-1", role: "ROLE_USER", parts: [{ text: "stream it" }] } });
+  assert.equal(s.res.status, 200);
+  assert.match(s.res.headers.get("content-type")!, /^text\/event-stream/);
+  assert.equal(s.res.headers.get("a2a-version"), "1.0");
+  const first = (await s.next())!;
+  assert.equal(first.jsonrpc, "2.0");
+  assert.equal(first.id, s.rid, "every event carries the request's id");
+  const task = first.result.task;
+  assert.ok(task, "the first event is the Task (§3.1.2)");
+  assert.equal(task.status.state, "TASK_STATE_SUBMITTED");
+  assert.equal(task.history[0].parts[0].text, "stream it");
+  assert.equal(openStreamsForTests(minted.body.id), 1);
+  const runId = readRunIdOf(task.id);
+  // The run starts: WORKING.
+  const run = readRun("acme", "desk", runId)!;
+  run.status = "running";
+  run.steps[0]!.status = "running";
+  writeRun("acme", "desk", run);
+  const working = (await s.next())!;
+  assert.deepEqual(working.result, { statusUpdate: { taskId: task.id, contextId: task.contextId, status: working.result.statusUpdate.status } });
+  assert.equal(working.result.statusUpdate.status.state, "TASK_STATE_WORKING");
+  finish(runId, "completed", "Two leads.");
+  const art = (await s.next())!;
+  assert.deepEqual(art.result.artifactUpdate, { taskId: task.id, contextId: task.contextId, artifact: { artifactId: `${task.id}:result`, name: "result", parts: [{ text: "Two leads.", mediaType: "text/plain" }] }, append: false, lastChunk: true });
+  const done = (await s.next())!;
+  assert.equal(done.result.statusUpdate.status.state, "TASK_STATE_COMPLETED");
+  assert.equal(await s.next(), null, "the stream closes at the end (§3.1.2)");
+  assert.equal(openStreamsForTests(minted.body.id), 0, "its place is handed back");
+  const all = JSON.stringify([first, working, art, done]);
+  assert.ok(!all.includes(runId), "never the run's id");
+  // The same message again: the same task, and its end at once.
+  const again = await openSse(a2a, "SendStreamingMessage", { message: { messageId: "stream-1", role: "ROLE_USER", parts: [{ text: "stream it" }] } });
+  const replay = (await again.next())!;
+  assert.equal(replay.result.task.id, task.id, "a retry of the same messageId is the same task");
+  assert.equal(replay.result.task.status.state, "TASK_STATE_COMPLETED");
+  assert.equal(await again.next(), null, "an ended task: the Task, then the stream closes");
+});
+
+test("SubscribeToTask: the Task as it stands, then its moves; an ended task is refused; another caller's is not found", async () => {
+  const t = (await send(a2a, "follow me", { flow: "gated" })).body.result.task;
+  const s = await openSse(a2a, "SubscribeToTask", { id: t.id }, "gated");
+  const first = (await s.next())!;
+  assert.equal(first.result.task.id, t.id, "the first event is the Task (§3.1.6)");
+  const runId = readRunIdOf(t.id);
+  const run = readRun("acme", "desk", runId)!;
+  run.status = "awaiting-approval";
+  run.steps[0]!.status = "awaiting-approval";
+  writeRun("acme", "desk", run);
+  const parked = (await s.next())!;
+  assert.equal(parked.result.statusUpdate.status.state, "TASK_STATE_WORKING");
+  assert.deepEqual(parked.result.statusUpdate.status.message.parts, [{ text: "waiting for a person" }], "the gate, said as GetTask says it");
+  const c = await call(a2a, "CancelTask", { id: t.id }, { flow: "gated" });
+  assert.equal(c.body.result.status.state, "TASK_STATE_CANCELED");
+  // The worker ends a stopped run.
+  const stopped = readRun("acme", "desk", runId)!;
+  stopped.status = "failed";
+  stopped.finishedAt = new Date().toISOString();
+  writeRun("acme", "desk", stopped);
+  const ended = (await s.next())!;
+  assert.equal(ended.result.statusUpdate.status.state, "TASK_STATE_CANCELED");
+  assert.equal(await s.next(), null);
+  const late = await call(a2a, "SubscribeToTask", { id: t.id }, { flow: "gated" });
+  assert.equal(late.body.error!.code, -32004, "an ended task: UnsupportedOperationError (§3.1.6)");
+  assert.match(late.headers.get("content-type")!, /application\/json/);
+  assert.equal((await call(second, "SubscribeToTask", { id: t.id }, { flow: "leads" })).body.error!.code, -32001, "another key's task is not found");
+});
+
+test("an open stream ends when its key is revoked: access is checked on every read, not only at the start (Codex review)", async () => {
+  const k = await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads"] });
+  const t = (await send(k.body.key, "revoke me")).body.result.task;
+  const s = await openSse(k.body.key, "SubscribeToTask", { id: t.id });
+  assert.ok((await s.next())!.result.task);
+  const gone = await keysRoute.DELETE(new NextRequest("https://app.example.test/v1/keys", { method: "DELETE", headers: json(admin), body: JSON.stringify({ id: k.body.id }) }));
+  assert.equal(gone.status, 200);
+  const runId = readRunIdOf(t.id);
+  const run = readRun("acme", "desk", runId)!;
+  run.status = "running";
+  run.steps[0]!.status = "running";
+  run.steps[0]!.result = "a result the revoked key must not see";
+  writeRun("acme", "desk", run);
+  const next = (await s.next())!;
+  assert.equal(next.result, undefined, "no task event after the revocation");
+  assert.equal(next.error!.data![0].reason, "UNAUTHENTICATED");
+  assert.equal(await s.next(), null, "and the stream is closed");
+  finish(runId, "completed", "ok");
+});
+
+test("streams per key are capped; a closed connection hands its place back", async () => {
+  const { openStreamsForTests, STREAMS_PER_KEY } = await import("../server/a2a-service.ts");
+  const t = (await send(a2a, "many watchers")).body.result.task;
+  const open = [];
+  for (let i = 0; i < STREAMS_PER_KEY; i++) {
+    const s = await openSse(a2a, "SubscribeToTask", { id: t.id });
+    assert.ok((await s.next())!.result.task);
+    open.push(s);
+  }
+  assert.equal(openStreamsForTests(minted.body.id), STREAMS_PER_KEY);
+  const over = await call(a2a, "SubscribeToTask", { id: t.id });
+  assert.equal(over.body.error!.code, -32000);
+  assert.equal(over.body.error!.data![0].reason, "TOO_MANY_STREAMS");
+  const runsBefore = listRunSummaries("acme", "desk").length;
+  const overSend = await call(a2a, "SendStreamingMessage", { message: { messageId: "over-cap", role: "ROLE_USER", parts: [{ text: "x" }] } });
+  assert.equal(overSend.body.error!.data![0].reason, "TOO_MANY_STREAMS");
+  assert.equal(listRunSummaries("acme", "desk").length, runsBefore, "a refused stream starts nothing");
+  for (const s of open) s.abort();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(openStreamsForTests(minted.body.id), 0);
+  finish(readRunIdOf(t.id), "completed", "ok");
 });

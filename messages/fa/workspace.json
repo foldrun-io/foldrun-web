@@ -1518,6 +1518,8 @@
     "run": "اجرا",
     "starting": "در حال شروع",
     "state": "وضعیت",
+    "streaming": "استریم",
+    "streamingHint": "فراخواننده می‌تواند کار را هنگام اجرا دنبال کند: SendStreamingMessage و SubscribeToTask با رویدادهای سمت سرور (SSE) پاسخ می‌دهند",
     "theCardIsReadableWithoutA": "کارت بدون کلید خوانده می‌شود؛ فراخوانی فلو هرگز بدون کلید ممکن نیست"
   },
   "triggers-filter-test": {

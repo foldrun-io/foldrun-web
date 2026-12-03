@@ -20,7 +20,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { loadFlow } from "@/lib/runner";
-import { listFlows, readRun, workspaceDir, type FlowInfo, type RunRecord } from "@/lib/store";
+import { listFlows, readRun, runStamp, workspaceDir, type FlowInfo, type RunRecord } from "@/lib/store";
+import { runNotifyLive, watchRun } from "@/platform/run-notify";
 import { isA2aPublished, type A2aPublication } from "@/lib/a2a-publish";
 import { admitFlowRun, AdmissionRefused, withAdmissionLock } from "@/platform/flow-admission";
 import { stopRun } from "@/platform/queue";
@@ -69,7 +70,11 @@ import {
   rpcResultBody,
   taskNotFound,
   versionProblem,
+  streamErrorFrame,
+  streamFrame,
+  taskEvents,
   type RpcId,
+  type SendRequest,
   type TaskJson,
 } from "./a2a-protocol.ts";
 
@@ -241,6 +246,11 @@ export async function serveRpc(req: NextRequest, p: { tenant: string; workspace:
     // account's already, so a different one is a mistake, not a switch.
     if (params.tenant !== undefined && params.tenant !== "" && params.tenant !== p.tenant) throw invalidParams("tenant does not match this agent's", "tenant");
     const ctx: Ctx = { target, caller: who.caller, principal: who.caller.grant.principal };
+    // Streamed (FOL-225): an error before the first event is the plain
+    // JSON-RPC answer below; once the stream has begun, every event is one.
+    if (parsed.req.method === "SendStreamingMessage" || parsed.req.method === "SubscribeToTask") {
+      return await openStream(req, ctx, id, parsed.req.method, params);
+    }
     const result = await dispatch(ctx, parsed.req.method, params);
     return NextResponse.json(rpcResultBody(id, result), { headers: HEADERS });
   } catch (err) {
@@ -339,6 +349,15 @@ function notAdmitted(err: unknown): A2aError {
 }
 
 async function sendMessage(ctx: Ctx, params: Record<string, unknown>): Promise<{ task: TaskJson }> {
+  const { task, sent } = await startTask(ctx, params);
+  return { task: sent.returnImmediately ? (await current(task, { historyLength: sent.historyLength, artifacts: "if-any" })).json : await settled(task, sent.historyLength) };
+}
+
+/** SendMessage and SendStreamingMessage alike (§9.4.2: "Same as
+ *  SendMessage"): the message checked, its task claimed (or found, for a
+ *  retry of the same messageId) and its run admitted. The task row as it
+ *  stands; the caller decides how to answer it. */
+async function startTask(ctx: Ctx, params: Record<string, unknown>): Promise<{ task: A2aTask; sent: SendRequest }> {
   const { tenant, workspace, flow, pub } = ctx.target;
   const sent = readSendParams(params, pub);
 
@@ -410,10 +429,7 @@ async function sendMessage(ctx: Ctx, params: Record<string, unknown>): Promise<{
     }
     return { admit: task };
   });
-  if ("answer" in decided) {
-    const t = decided.answer;
-    return { task: sent.returnImmediately ? (await current(t, { historyLength: sent.historyLength, artifacts: "if-any" })).json : await settled(t, sent.historyLength) };
-  }
+  if ("answer" in decided) return { task: decided.answer, sent };
   let task = decided.admit;
 
   // FOL-112: a published flow whose agent holds a secret and can run code
@@ -463,7 +479,7 @@ async function sendMessage(ctx: Ctx, params: Record<string, unknown>): Promise<{
   // Bound here, or already by a recovery that got there first: the row as
   // it stands either way — never set back to SUBMITTED over a later state.
   task = (await bindA2aTaskRun(tenant, task.id, run.id, "TASK_STATE_SUBMITTED", bound)) ?? { ...task, runId: run.id, state: "TASK_STATE_SUBMITTED", updatedAt: bound.toISOString() };
-  return { task: sent.returnImmediately ? (await current(task, { historyLength: sent.historyLength, artifacts: "if-any" })).json : await settled(task, sent.historyLength) };
+  return { task, sent };
 }
 
 async function getTask(ctx: Ctx, params: Record<string, unknown>): Promise<TaskJson> {
@@ -541,6 +557,200 @@ async function cancelTask(ctx: Ctx, params: Record<string, unknown>): Promise<Ta
   return after.json;
 }
 
+// --------------------------------------------------------------- streaming
+
+/** How long one stream stays open. Past it the stream closes without an
+ *  end, and the caller picks the task up again with SubscribeToTask — the
+ *  same cap as the run stream (a proxy, a laptop lid, a lost socket). */
+const STREAM_MAX_MS = () => Math.max(1_000, Math.min(30 * 60_000, Number(process.env.FOLDRUN_A2A_STREAM_MAX_MS ?? 30 * 60_000) || 30 * 60_000));
+/** A comment line this often: every proxy counts a quiet minute as dead. */
+const STREAM_HEARTBEAT_MS = 15_000;
+/** The slowest look at a quiet task: 2 s, or 10 s while a write to its run
+ *  wakes the stream itself (platform run-notify.ts). */
+const STREAM_IDLE_MS = 2_000;
+const STREAM_NOTIFIED_IDLE_MS = 10_000;
+/** Streams one key may hold open at once in this process: a stream is a
+ *  socket and a timer, and SubscribeToTask may be asked again and again. */
+export const STREAMS_PER_KEY = 10;
+const openStreams = new Map<string, number>();
+
+/**
+ * SendStreamingMessage and SubscribeToTask (§3.1.2, §3.1.6, §9.4.2, §9.4.6):
+ * the first event is the Task as it stands; then a TaskArtifactUpdateEvent
+ * with the result when it completes, and a TaskStatusUpdateEvent each time
+ * its state (or the sentence beside it) moves; the stream closes when the
+ * task ends. What each event shows is what GetTask shows — the task's state,
+ * a generic sentence, the answer — never the run's steps, agents or costs.
+ */
+async function openStream(req: NextRequest, ctx: Ctx, id: RpcId, method: "SendStreamingMessage" | "SubscribeToTask", params: Record<string, unknown>): Promise<Response> {
+  // Counted before anything starts, so two at once cannot both pass the
+  // cap; handed back if the stream never opens.
+  const principal = ctx.principal;
+  if ((openStreams.get(principal) ?? 0) >= STREAMS_PER_KEY) {
+    throw new A2aError(RPC.SERVER_ERROR, `this key has ${STREAMS_PER_KEY} streams open, its most — close one, or follow the task with GetTask`, { reason: "TOO_MANY_STREAMS" });
+  }
+  openStreams.set(principal, (openStreams.get(principal) ?? 0) + 1);
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    const left = (openStreams.get(principal) ?? 1) - 1;
+    if (left > 0) openStreams.set(principal, left);
+    else openStreams.delete(principal);
+  };
+  let first: Awaited<ReturnType<typeof current>>;
+  try {
+    let task: A2aTask;
+    let historyLength: number | undefined;
+    if (method === "SendStreamingMessage") {
+      const started = await startTask(ctx, params);
+      task = started.task;
+      historyLength = started.sent.historyLength;
+    } else {
+      if (typeof params.id !== "string" || !params.id) throw invalidParams("id is required", "id");
+      const t = await ownTask(ctx, params.id);
+      if (!t) throw taskNotFound(params.id);
+      const shown = await current(t, { artifacts: "never" });
+      // §3.1.6: a task that has ended has nothing to stream.
+      if (TERMINAL_STATES.has(shown.state)) {
+        throw new A2aError(RPC.UNSUPPORTED_OPERATION, `the task has ended (${shown.state.replace("TASK_STATE_", "").toLowerCase()}) — there is nothing to stream; GetTask has it`);
+      }
+      task = shown.task;
+    }
+    first = await current(task, { historyLength, artifacts: "if-any" });
+  } catch (err) {
+    release();
+    throw err;
+  }
+  const encoder = new TextEncoder();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let beat: ReturnType<typeof setInterval> | undefined;
+  let unwatch: (() => void) | undefined;
+  let stopped = false;
+  let stopStream: () => void = () => {};
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const started = Date.now();
+      let last: TaskJson = first.json;
+      let row: A2aTask = first.task;
+      let lastStamp: string | null = null;
+      let lastRead = Date.now();
+      let wait = POLL_MS();
+      let busy = false;
+      const stop = () => {
+        if (stopped) return;
+        stopped = true;
+        clearTimeout(timer);
+        clearInterval(beat);
+        unwatch?.();
+        unwatch = undefined;
+        req.signal.removeEventListener("abort", stop);
+        release();
+        try {
+          controller.close();
+        } catch {
+          // already closed
+        }
+      };
+      stopStream = stop;
+      const put = (text: string): boolean => {
+        try {
+          controller.enqueue(encoder.encode(text));
+          return true;
+        } catch {
+          stop();
+          return false;
+        }
+      };
+      const idleMax = () => (row.runId && runNotifyLive() ? STREAM_NOTIFIED_IDLE_MS : STREAM_IDLE_MS);
+      const watch = () => {
+        if (stopped || unwatch || !row.runId) return;
+        unwatch = watchRun(row.tenant, row.workspace, row.runId, () => {
+          if (stopped || busy) return;
+          clearTimeout(timer);
+          wait = POLL_MS();
+          timer = setTimeout(look, 0);
+        });
+      };
+      const look = async () => {
+        if (stopped) return;
+        busy = true;
+        try {
+          // Nothing to read while the run's record has not moved (a stat,
+          // or its row's last write) — but every 10 s at least, and always
+          // while the task has no run yet.
+          const stamp = row.runId ? runStamp(row.tenant, row.workspace, row.runId) : null;
+          const due = !row.runId || stamp === null || stamp !== lastStamp || Date.now() - lastRead >= STREAM_NOTIFIED_IDLE_MS;
+          if (due) {
+            lastStamp = stamp;
+            lastRead = Date.now();
+            // Access is what it is now, not what it was when the stream
+            // opened: a key revoked or expired, a flow unpublished or no
+            // longer named by the key, a task gone — the stream ends there
+            // and says nothing more about the task (Codex review, FOL-684).
+            const who = await resolveA2aKey(req);
+            if (stopped) return;
+            if (!who.ok || who.caller.grant.principal !== principal || !reachable(who.caller, ctx.target.tenant, ctx.target.workspace, ctx.target.flow.name)) {
+              put(streamErrorFrame(id, who.ok ? new A2aError(RPC.SERVER_ERROR, "this key may no longer call this agent", { reason: "AGENT_NOT_FOUND" }) : new A2aError(RPC.SERVER_ERROR, who.message, { reason: who.status === 401 ? "UNAUTHENTICATED" : "PERMISSION_DENIED" })));
+              return stop();
+            }
+            const fresh = await ownTask(ctx, row.id);
+            if (stopped) return;
+            if (!fresh) {
+              put(streamErrorFrame(id, taskNotFound(row.id)));
+              return stop();
+            }
+            const shown = await current(fresh, { historyLength: 0, artifacts: "if-any" });
+            if (stopped) return;
+            row = shown.task;
+            watch();
+            const events = taskEvents(last, shown.json);
+            last = shown.json;
+            for (const e of events) if (!put(streamFrame(id, e))) return;
+            wait = events.length ? POLL_MS() : Math.min(wait * 2, idleMax());
+            if (TERMINAL_STATES.has(shown.state)) return stop();
+          } else {
+            wait = Math.min(wait * 2, idleMax());
+          }
+          // Past the cap: closed without an end; SubscribeToTask resumes.
+          if (Date.now() - started > STREAM_MAX_MS()) return stop();
+        } catch (err) {
+          reportError(err);
+          put(streamErrorFrame(id, new A2aError(RPC.INTERNAL_ERROR, "Internal error")));
+          return stop();
+        } finally {
+          busy = false;
+        }
+        if (!stopped) timer = setTimeout(look, wait);
+      };
+
+      if (!put(streamFrame(id, { task: first.json }))) return;
+      // §3.1.2: a task that has already ended closes the stream after it.
+      if (TERMINAL_STATES.has(first.state)) return stop();
+      watch();
+      timer = setTimeout(look, wait);
+      beat = setInterval(() => put(": keepalive\n\n"), STREAM_HEARTBEAT_MS);
+      if (req.signal.aborted) stop();
+      else req.signal.addEventListener("abort", stop);
+    },
+    cancel() {
+      stopStream();
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      ...HEADERS,
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache, no-transform",
+      "x-accel-buffering": "no",
+    },
+  });
+}
+
+/** Open streams of one key in this process — for tests. */
+export const openStreamsForTests = (principal: string): number => openStreams.get(principal) ?? 0;
+
 /** How a run's trail names an A2A caller: its key's label, else its prefix. */
 export function a2aCallerName(c: Pick<A2aCaller, "label" | "prefix">): string {
   const name = (c.label ?? "").trim() || (c.prefix ?? "").trim() || "key";
@@ -566,6 +776,8 @@ export async function workspaceA2a(req: NextRequest, tenant: string, workspace: 
         name: pub.name ?? f.name,
         description: pub.description ?? f.description ?? null,
         hasInputSchema: pub.input !== null,
+        // What the card's capabilities say (FOL-225): SendStreamingMessage and SubscribeToTask are served.
+        streaming: true,
         acceptRisk: pub.acceptRisk ?? [],
         card: urls.card,
         url: urls.endpoint,

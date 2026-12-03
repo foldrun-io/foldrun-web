@@ -19,7 +19,7 @@ import { a2aStateWord } from "@/components/a2a-model";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 
 interface View {
-  flows: { flow: string; published: boolean; publicCard: boolean; name: string; description: string | null; hasInputSchema: boolean; card: string; url: string }[];
+  flows: { flow: string; published: boolean; publicCard: boolean; name: string; description: string | null; hasInputSchema: boolean; streaming?: boolean; card: string; url: string }[];
   keys: { id: string; label: string; prefix: string; flows: string[]; maxTasks: number | null; expiresAt: string | null }[] | null;
   tasks: { id: string; flow: string; state: string; runId: string | null; contextId: string; key: { id: string; label: string | null; prefix: string | null; revoked: boolean }; createdAt: string; updatedAt: string }[];
 }
@@ -86,6 +86,7 @@ export function A2aPanel({ workspace, tenant }: { workspace: string; tenant: str
                   <Chip tone={f.published ? "good" : "default"}>{f.published ? "published" : $t("workspace.triggers-a2a-panel.notPublished")}</Chip>
                   {f.publicCard && <Tooltip label={$t("workspace.triggers-a2a-panel.theCardIsReadableWithoutA")}><span><Chip>{$t("workspace.triggers-a2a-panel.publicCard")}</Chip></span></Tooltip>}
                   {f.hasInputSchema && <Tooltip label={$t("workspace.triggers-a2a-panel.a2aInputTheRequestSData")}><span><Chip>{$t("workspace.triggers-a2a-panel.inputSchema")}</Chip></span></Tooltip>}
+                  {f.published && f.streaming && <Tooltip label={$t("workspace.triggers-a2a-panel.streamingHint")}><span><Chip>{$t("workspace.triggers-a2a-panel.streaming")}</Chip></span></Tooltip>}
                 </p>
                 {f.description && <p className="mt-1 text-sm text-fg-muted">{f.description}</p>}
                 {f.published && (

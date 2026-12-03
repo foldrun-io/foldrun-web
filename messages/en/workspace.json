@@ -1518,6 +1518,8 @@
     "run": "Run",
     "starting": "starting",
     "state": "State",
+    "streaming": "Streams",
+    "streamingHint": "Callers can follow a task as it runs: SendStreamingMessage and SubscribeToTask answer as server-sent events",
     "theCardIsReadableWithoutA": "The card is readable without a key; calling the flow never is"
   },
   "triggers-filter-test": {

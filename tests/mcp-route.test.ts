@@ -133,7 +133,10 @@ test("notifications are accepted with no body; malformed messages are JSON-RPC e
 
 test("tools/list offers every tool, and read-only mode only the ones that read", async () => {
   const all = (await rpc("tools/list")).result.tools as { name: string; annotations: { readOnlyHint: boolean; destructiveHint: boolean }; inputSchema: { type: string } }[];
-  assert.deepEqual(all.map((t) => t.name), MCP_TOOLS.map((t) => t.name));
+  assert.deepEqual(all.slice(0, MCP_TOOLS.length).map((t) => t.name), MCP_TOOLS.map((t) => t.name), "the fixed tools first");
+  assert.ok(all.slice(MCP_TOOLS.length).every((t) => /^(flow|agent)__/.test(t.name)), "then a tool per flow and agent");
+  const fixedOnly = (await rpc("tools/list", undefined, { query: "?targets=0" })).result.tools as { name: string }[];
+  assert.deepEqual(fixedOnly.map((t) => t.name), MCP_TOOLS.map((t) => t.name), "?targets=0: the fixed tools only");
   for (const t of all) assert.equal(t.inputSchema.type, "object");
   assert.equal(all.find((t) => t.name === "stop_run")!.annotations.destructiveHint, true);
   assert.equal(all.find((t) => t.name === "inbox")!.annotations.readOnlyHint, true);
@@ -465,4 +468,141 @@ test("mark_session_messages_read claims the ids, then settles the hold as used; 
   const reader = MCP_TOOLS.find((t) => t.name === "session_messages")!;
   assert.deepEqual(reader.call({ workspace: "desk", context: "me", waiting: true, limit: 20 }).query, { waiting: "1", with: undefined, limit: "20" });
   assert.throws(() => reader.call({ workspace: "desk", context: "me", waiting: true, with: "code-a" }), /one or the other/);
+});
+
+// ---------------------------------------------- a tool per flow and agent (FOL-684)
+
+test("tools/list offers every flow and agent the key may run as a tool, with its input schema", async () => {
+  const ws = path.join(DATA, "acme", "workspaces", "desk");
+  fs.writeFileSync(
+    path.join(ws, "flows/typed.md"),
+    "---\nname: typed\ndescription: Finds leads in a city.\na2a:\n  publish: false\n  input:\n    type: object\n    required: [city]\n    properties:\n      city: { type: string }\n---\n\n1. [[writer]] — find leads\n",
+  );
+  const tools = (await rpc("tools/list")).result.tools as { name: string; description: string; inputSchema: any; annotations: any }[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const names = tools.map((t) => t.name);
+  for (const n of ["flow__desk__weekly", "flow__desk__daily", "flow__desk__typed", "agent__desk__writer", "flow__other__weekly", "agent__other__writer"]) assert.ok(names.includes(n), n);
+  const typed = tools.find((t) => t.name === "flow__desk__typed")!;
+  assert.match(typed.description, /Finds leads in a city\./);
+  assert.deepEqual(typed.inputSchema.required, ["input"]);
+  assert.deepEqual(typed.inputSchema.properties.input.required, ["city"], "the flow's own input schema");
+  assert.equal(typed.annotations.readOnlyHint, false);
+  const agent = tools.find((t) => t.name === "agent__desk__writer")!;
+  assert.deepEqual(agent.inputSchema.required, ["task"]);
+  assert.match(agent.description, /writes/);
+  // Scope and role: what the key may run, and nothing for a viewer or read-only.
+  const narrow = ((await rpc("tools/list", undefined, { key: scoped })).result.tools as { name: string }[]).map((t) => t.name);
+  assert.ok(narrow.includes("flow__desk__weekly") && !narrow.some((n) => n.startsWith("flow__other__")), "a scoped key: its workspaces only");
+  const viewing = ((await rpc("tools/list", undefined, { key: viewer })).result.tools as { name: string }[]).map((t) => t.name);
+  assert.ok(!viewing.some((n) => /^(flow|agent)__/.test(n)), "a viewer may start nothing");
+  const reading = ((await rpc("tools/list", undefined, { query: "?readonly=1" })).result.tools as { name: string }[]).map((t) => t.name);
+  assert.ok(!reading.some((n) => /^(flow|agent)__/.test(n)));
+  const rivals = ((await rpc("tools/list", undefined, { key: rival })).result.tools as { name: string }[]).map((t) => t.name);
+  assert.ok(rivals.includes("flow__desk__weekly") && !rivals.includes("flow__desk__typed"), "another account's own flows");
+  fs.rmSync(path.join(ws, "flows/typed.md"));
+});
+
+test("calling a flow's or an agent's own tool starts its run through the run route", async () => {
+  const ws = path.join(DATA, "acme", "workspaces", "desk");
+  fs.writeFileSync(
+    path.join(ws, "flows/typed.md"),
+    "---\nname: typed\na2a:\n  publish: false\n  input:\n    type: object\n    required: [city]\n    properties:\n      city: { type: string }\n---\n\n1. [[writer]] — find leads\n",
+  );
+  const { readRun } = await import("@/lib/store");
+  const flowRun = await tool("flow__desk__weekly", { task: "this week", test: true });
+  assert.equal(flowRun.isError, false, flowRun.text);
+  const run = readRun("acme", "desk", flowRun.data.runId)!;
+  assert.equal(run.flow, "weekly");
+  assert.equal(run.test, true);
+  assert.match(run.steps[0]!.instruction, /<run_task>\nthis week\n<\/run_task>/);
+
+  const agentRun = await tool("agent__desk__writer", { task: "a haiku", test: true });
+  assert.equal(agentRun.isError, false, agentRun.text);
+  assert.match(readRun("acme", "desk", agentRun.data.runId)!.steps[0]!.instruction, /a haiku/);
+
+  const typed = await tool("flow__desk__typed", { input: { city: "Perth" }, test: true });
+  assert.equal(typed.isError, false, typed.text);
+  assert.match(readRun("acme", "desk", typed.data.runId)!.steps[0]!.instruction, /<input>\n\{\n {2}"city": "Perth"\n\}\n<\/input>/);
+  const wrong = await tool("flow__desk__typed", { input: { town: "Perth" } });
+  assert.equal(wrong.error, undefined, "a tool-execution error, not a protocol one (MCP 2025-11-25)");
+  assert.equal(wrong.isError, true);
+  assert.match(wrong.text, /does not match the flow's input schema/);
+  assert.match((await tool("flow__desk__typed", { task: "no input" })).text, /`input` is required/);
+
+  // The route's checks hold: a viewer is refused there, a scoped key cannot name another workspace's flow.
+  assert.match((await tool("flow__desk__weekly", { test: true }, { key: viewer })).text, /^HTTP 403/);
+  assert.equal((await tool("flow__other__weekly", { test: true }, { key: scoped })).error?.code, -32602, "not a tool for this key");
+  assert.equal((await tool("flow__desk__nope", {})).error?.code, -32602);
+  assert.match((await tool("flow__desk__weekly", { test: true }, { query: "?readonly=1" })).text, /read-only/);
+  fs.rmSync(path.join(ws, "flows/typed.md"));
+});
+
+test("a flow's input schema is the tool's: references still resolve, any JSON its schema allows passes, true and false are honoured (Codex review)", async () => {
+  const ws = path.join(DATA, "acme", "workspaces", "desk");
+  const w = (name: string, input: string) => fs.writeFileSync(path.join(ws, `flows/${name}.md`), `---\nname: ${name}\na2a:\n  publish: false\n  input: ${input}\n---\n\n1. [[writer]] — go\n`);
+  w("ids", '{ "type": "array", "items": { "$ref": "#/$defs/Id" }, "$defs": { "Id": { "type": "integer" } } }');
+  w("anything", "true");
+  w("never", "false");
+  w("maybe", '{ "type": ["string", "null"] }');
+  w("literal", '{ "type": "object", "properties": { "k": { "const": { "$ref": "#/x" } }, "default": { "$ref": "#/$defs/V" }, "r": { "$id": "https://example.test/r", "$ref": "#/$defs/A", "$defs": { "A": { "type": "string" } } } }, "$defs": { "V": { "type": "string" } } }');
+  const tools = (await rpc("tools/list")).result.tools as { name: string; inputSchema: any }[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const ids = tools.find((t) => t.name === "flow__desk__ids")!;
+  assert.equal(ids.inputSchema.properties.input.items.$ref, "#/properties/input/$defs/Id", "a local reference points where the schema now sits");
+  assert.ok(ids.inputSchema.properties.input.$defs.Id);
+  assert.ok(!tools.some((t) => t.name === "flow__desk__never"), "a schema nothing passes is no tool");
+  const lit = tools.find((t) => t.name === "flow__desk__literal")!.inputSchema.properties.input.properties;
+  assert.deepEqual(lit.k.const, { $ref: "#/x" }, "a literal value is data, never rewritten");
+  assert.equal(lit.r.$ref, "#/$defs/A", "under its own $id a pointer resolves against that schema");
+  assert.equal(lit.default.$ref, "#/properties/input/$defs/V", "a property named default is a schema like any other");
+  const any = tools.find((t) => t.name === "flow__desk__anything")!;
+  assert.deepEqual(any.inputSchema.required, [], "input: true takes any value, and none");
+
+  const ok = await tool("flow__desk__ids", { input: [1, 2], test: true });
+  assert.equal(ok.isError, false, ok.text);
+  assert.match((await tool("flow__desk__ids", { input: ["a"], test: true })).text, /does not match the flow's input schema/);
+  const nul = await tool("flow__desk__maybe", { input: null, test: true });
+  assert.equal(nul.isError, false, `null is what its schema allows: ${nul.text}`);
+  const free = await tool("flow__desk__anything", { input: { x: [1, { y: 2 }] }, test: true });
+  assert.equal(free.isError, false, free.text);
+  for (const f of ["ids", "anything", "never", "maybe", "literal"]) fs.rmSync(path.join(ws, `flows/${f}.md`));
+});
+
+test("tools/list pages with a cursor once the tools pass a page", async () => {
+  const { TOOLS_PAGE } = await import("../server/mcp.ts");
+  const ws = path.join(DATA, "acme", "workspaces", "desk");
+  const many = Array.from({ length: TOOLS_PAGE + 5 }, (_, i) => `bulk-${String(i).padStart(3, "0")}`);
+  for (const f of many) fs.writeFileSync(path.join(ws, "flows", `${f}.md`), `---\nname: ${f}\n---\n\n1. [[writer]] — x\n`);
+  try {
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < 10; page++) {
+      const r = (await rpc("tools/list", cursor ? { cursor } : {})).result as { tools: { name: string }[]; nextCursor?: string };
+      seen.push(...r.tools.map((t) => t.name));
+      cursor = r.nextCursor;
+      if (!cursor) break;
+    }
+    assert.equal(cursor, undefined, "the last page has no cursor");
+    assert.equal(new Set(seen).size, seen.length, "no tool twice");
+    for (const f of many) assert.ok(seen.includes(`flow__desk__${f}`), f);
+    assert.equal((await rpc("tools/list", { cursor: "nope" })).error!.code, -32602);
+    // A cursor is bound to the snapshot it was cut from: another listing on
+    // the same key between pages does not move it; an unknown one is refused.
+    const a = (await rpc("tools/list", {})).result as { tools: { name: string }[]; nextCursor: string };
+    fs.writeFileSync(path.join(ws, "flows", "bulk-000a.md"), "---\nname: bulk-000a\n---\n\n1. [[writer]] — x\n");
+    await rpc("tools/list", {});
+    const a2 = (await rpc("tools/list", { cursor: a.nextCursor })).result as { tools: { name: string }[] };
+    assert.ok(!a2.tools.some((t) => a.tools.some((x) => x.name === t.name)), "no tool of page one again");
+    assert.ok(!a2.tools.some((t) => t.name === "flow__desk__bulk-000a"), "page two is the first listing's");
+    fs.rmSync(path.join(ws, "flows", "bulk-000a.md"));
+    // A snapshot this process (and Redis) no longer has is read again, not refused.
+    const unknown = (await rpc("tools/list", { cursor: "t100.0123456789abcdef" })).result as { tools: { name: string }[] };
+    assert.ok(unknown.tools.length > 0);
+    // A later page reuses the first page's read, for that credential alone
+    // (Codex review).
+    const first = (await rpc("tools/list", {})).result as { nextCursor?: string };
+    assert.ok(first.nextCursor);
+    const viewerPage = (await rpc("tools/list", { cursor: first.nextCursor }, { key: viewer })).result as { tools: { name: string }[] };
+    assert.ok(!viewerPage.tools.some((x) => x.name.startsWith("flow__") || x.name.startsWith("agent__")), "another credential never reads this one's snapshot: a viewer gets no run tools");
+  } finally {
+    for (const f of many) fs.rmSync(path.join(ws, "flows", `${f}.md`));
+  }
 });
