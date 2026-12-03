@@ -21,6 +21,8 @@ import { scopeForRoute, alsoNeeds, roleAllows, roleCeiling, isAppScope } from ".
 import { isMcpInnerCall } from "./mcp-inner.ts";
 import { publicOrigin } from "./auth-flows.ts";
 import { databaseEnabled, type Db } from "@/platform/db.ts";
+import { withDataLock, writeFileWhole } from "@/platform/data-lock.ts";
+import { anyAccountRetired, accountNameRetired, installDirError, INSTALL_DIRS, retiredNameError } from "@/platform/retired-names.ts";
 import { hashFingerprint } from "./auth-tokens.ts";
 import {
   insertApiKeyDb,
@@ -206,13 +208,15 @@ function readKeys(): ApiKeyRecord[] {
   return JSON.parse(fs.readFileSync(keysFile(), "utf8"));
 }
 
+/** Only under withDataLock, against a read taken under it (FOL-574): the account delete rewrites this file
+ *  from a process of its own. */
 function writeKeys(keys: ApiKeyRecord[]) {
-  fs.mkdirSync(path.dirname(keysFile()), { recursive: true });
   // 0600 like the vault beside it. These are SHA-256 digests, not keys, so a
   // read does not yield anything usable — but it does yield every tenant name
   // and every key prefix, and there is no reason for it to be world-readable
-  // when secrets.json next to it is not.
-  fs.writeFileSync(keysFile(), JSON.stringify(keys, null, 2), { mode: 0o600 });
+  // when secrets.json next to it is not. Whole, through a temporary file: a
+  // request's lookup never reads half of it.
+  writeFileWhole(keysFile(), JSON.stringify(keys, null, 2));
 }
 
 const hash = (key: string) => crypto.createHash("sha256").update(key).digest("hex");
@@ -225,13 +229,15 @@ export const KEY_PREFIX = { api: "fr_api", gateway: "fr_gw", a2a: "fr_a2a", depl
  *  customer. False when there is no such live key. */
 export async function setRequireCustomer(tenant: string, id: string, on: boolean): Promise<boolean> {
   if (databaseEnabled()) return setRequireCustomerDb(tenant, id, on);
-  const keys = readKeys();
-  const k = keys.find((x) => x.tenant === tenant && x.id === id && !x.revokedAt);
-  if (!k) return false;
-  if (on) k.requireCustomer = true;
-  else delete k.requireCustomer;
-  writeKeys(keys);
-  return true;
+  return withDataLock(() => {
+    const keys = readKeys();
+    const k = keys.find((x) => x.tenant === tenant && x.id === id && !x.revokedAt);
+    if (!k) return false;
+    if (on) k.requireCustomer = true;
+    else delete k.requireCustomer;
+    writeKeys(keys);
+    return true;
+  });
 }
 
 export async function createApiKey(
@@ -260,9 +266,15 @@ export async function createApiKey(
      *  login either finds its session ended, or mints first — before the
      *  reset's cutoff, so the reset's sweep takes the key (Codex, FOL-320). */
     personBound?: PersonBound;
+    /** Minted through the setup door (no person yet): refused unless the install is still unset, checked
+     *  under the lock the write holds (FOL-574, Codex). */
+    setup?: boolean;
   } = {},
 ): Promise<{ record: ApiKeyRecord; key: string }> {
   assertSafeName(tenant, "tenant");
+  // The setup door names its account itself: never a folder the install keeps for itself (FOL-574). Only
+  // there, so an existing account under such a name (with a database) can still rotate its keys (Codex).
+  if (opts.setup && INSTALL_DIRS.has(tenant)) throw installDirError(tenant);
   if (scope) throw new Error("deploy keys went with the platform's own git (17 Oct 2026)");
   if (!isRole(role) || role === "owner") throw new Error("a key can be viewer, editor or admin");
   if (workspaces) for (const w of workspaces) assertSafeName(w, "workspace");
@@ -332,7 +344,13 @@ export async function createApiKey(
   }
   const write = async (on?: Db) => {
     if (databaseEnabled()) await insertApiKeyDb(record as ApiKeyRow, on);
-    else writeKeys([...readKeys(), record]);
+    else
+      await withDataLock(() => {
+        // Never for an account whose name a delete retired (FOL-574): the setup door names its account itself.
+        if (accountNameRetired(tenant)) throw retiredNameError(tenant);
+        if (opts.setup && (anyAccountRetired() || readUsersFileRaw().length > 0)) throw setupClosed();
+        writeKeys([...readKeys(), record]);
+      });
   };
   // A key for a person is written holding the people lock, after looking at
   // them (FOL-317, FOL-320): one whose address is not confirmed makes none,
@@ -370,6 +388,25 @@ export async function createApiKey(
       }
       if (c && !(await credentialStands(tenant, person, c, on))) throw staleCredential();
       await write(on);
+    });
+  } else if (c && "key" in c) {
+    // A key that names no person (`key:<label>`) mints too: the key it came with must still stand when the
+    // new one is written, under the lock the account delete and a revoke take (FOL-574, Codex) — else a
+    // request authorized just before its account was deleted leaves a working key behind it.
+    const { withPeople } = await import("./users.ts");
+    await withPeople(async (_users, t) => {
+      const on = t as Db | undefined;
+      const k = (await keysOf(tenant, on)).find((x) => x.id === c.key);
+      if (!k || k.revokedAt || keyExpired(k)) throw staleCredential();
+      await write(on);
+    });
+  } else if (opts.setup) {
+    // Through the setup door: under the people lock, checked against the people it holds, so a first
+    // sign-up that commits meanwhile shuts it (Codex, FOL-574). Without a database the write rechecks too.
+    const { withPeople } = await import("./users.ts");
+    await withPeople(async (users, t) => {
+      if (users.length > 0 || anyAccountRetired()) throw setupClosed();
+      await write(t as Db | undefined);
     });
   } else await write();
   return { record, key }; // full key is returned exactly once
@@ -412,12 +449,14 @@ export async function listApiKeys(tenant: string, on?: Db): Promise<Omit<ApiKeyR
 
 export async function revokeApiKey(tenant: string, id: string, on?: Db): Promise<boolean> {
   if (databaseEnabled()) return revokeApiKeyDb(tenant, id, on);
-  const keys = readKeys();
-  const key = keys.find((k) => k.id === id && k.tenant === tenant);
-  if (!key) return false;
-  key.revokedAt = new Date().toISOString();
-  writeKeys(keys);
-  return true;
+  return withDataLock(() => {
+    const keys = readKeys();
+    const key = keys.find((k) => k.id === id && k.tenant === tenant);
+    if (!key) return false;
+    key.revokedAt = new Date().toISOString();
+    writeKeys(keys);
+    return true;
+  });
 }
 
 /** Delete a key (17 Nov 2026): revoked at once if it was not already, and
@@ -426,27 +465,31 @@ export async function revokeApiKey(tenant: string, id: string, on?: Db): Promise
  *  this account's or not there. */
 export async function deleteApiKey(tenant: string, id: string): Promise<boolean> {
   if (databaseEnabled()) return deleteApiKeyDb(tenant, id);
-  const keys = readKeys();
-  const kept = keys.filter((k) => !(k.id === id && k.tenant === tenant));
-  if (kept.length === keys.length) return false;
-  writeKeys(kept);
-  return true;
+  return withDataLock(() => {
+    const keys = readKeys();
+    const kept = keys.filter((k) => !(k.id === id && k.tenant === tenant));
+    if (kept.length === keys.length) return false;
+    writeKeys(kept);
+    return true;
+  });
 }
 
 /** A member's address changed: their keys move with them, so a later
  *  removal or downgrade still finds every one (FOL-97). */
 export async function moveKeysToEmail(tenant: string, from: string, to: string, on?: Db): Promise<number> {
   if (databaseEnabled()) return renameKeyOwnerDb(tenant, from, to, on);
-  const keys = readKeys();
-  let n = 0;
-  for (const k of keys) {
-    if (k.tenant === tenant && (k.createdBy ?? "").toLowerCase() === from.toLowerCase()) {
-      k.createdBy = to;
-      n++;
+  return withDataLock(() => {
+    const keys = readKeys();
+    let n = 0;
+    for (const k of keys) {
+      if (k.tenant === tenant && (k.createdBy ?? "").toLowerCase() === from.toLowerCase()) {
+        k.createdBy = to;
+        n++;
+      }
     }
-  }
-  if (n) writeKeys(keys);
-  return n;
+    if (n) writeKeys(keys);
+    return n;
+  });
 }
 
 /**
@@ -503,24 +546,28 @@ export async function revokeCliLoginKeys(tenant: string, email: string, on?: Db)
 /** Bring a key's end forward to `at` — never back. */
 async function shortenExpiry(tenant: string, id: string, at: Date): Promise<boolean> {
   if (databaseEnabled()) return setApiKeyExpiryDb(tenant, id, at);
-  const keys = readKeys();
-  const key = keys.find((k) => k.id === id && k.tenant === tenant);
-  if (!key) return false;
-  if (!key.expiresAt || Date.parse(key.expiresAt) > at.getTime()) key.expiresAt = at.toISOString();
-  writeKeys(keys);
-  return true;
+  return withDataLock(() => {
+    const keys = readKeys();
+    const key = keys.find((k) => k.id === id && k.tenant === tenant);
+    if (!key) return false;
+    if (!key.expiresAt || Date.parse(key.expiresAt) > at.getTime()) key.expiresAt = at.toISOString();
+    writeKeys(keys);
+    return true;
+  });
 }
 
 /** Claim `id` as replaced by `by` — once. False when another rotation got
  *  there first (or the key is gone or revoked). */
 async function markReplaced(tenant: string, id: string, by: string): Promise<boolean> {
   if (databaseEnabled()) return markApiKeyReplacedDb(tenant, id, by);
-  const keys = readKeys();
-  const key = keys.find((k) => k.id === id && k.tenant === tenant);
-  if (!key || key.revokedAt || key.replacedBy) return false;
-  key.replacedBy = by;
-  writeKeys(keys);
-  return true;
+  return withDataLock(() => {
+    const keys = readKeys();
+    const key = keys.find((k) => k.id === id && k.tenant === tenant);
+    if (!key || key.revokedAt || key.replacedBy) return false;
+    key.replacedBy = by;
+    writeKeys(keys);
+    return true;
+  });
 }
 
 /** The 409 for rotating a key a rotation already replaced. Whoever lost the
@@ -640,13 +687,17 @@ async function noteKeyUse(record: ApiKeyRecord, headers: Headers, now = Date.now
   try {
     if (databaseEnabled()) noteKeyTouch(record, ip, now); // written with the other keys' (key-cache.ts)
     else {
-      const keys = readKeys();
-      const key = keys.find((k) => k.id === record.id);
-      if (key) {
-        key.lastUsedAt = new Date(now).toISOString();
-        key.lastIp = ip;
-        writeKeys(keys);
-      }
+      // Read under the lock, as every writer of keys.json is (FOL-574): a whole-file write from a read
+      // taken before an account delete's put its keys back.
+      await withDataLock(() => {
+        const keys = readKeys();
+        const key = keys.find((k) => k.id === record.id);
+        if (key) {
+          key.lastUsedAt = new Date(now).toISOString();
+          key.lastIp = ip;
+          writeKeys(keys);
+        }
+      });
     }
   } catch (err) {
     opsError("keys.last_use_not_recorded", err);
@@ -667,11 +718,13 @@ export async function expiringKeys(before: Date): Promise<ApiKeyRecord[]> {
 
 export async function markExpiryWarned(id: string, at = new Date()): Promise<void> {
   if (databaseEnabled()) return markExpiryWarnedDb(id, at);
-  const keys = readKeys();
-  const key = keys.find((k) => k.id === id);
-  if (!key) return;
-  key.expiryWarnedAt = at.toISOString();
-  writeKeys(keys);
+  return withDataLock(() => {
+    const keys = readKeys();
+    const key = keys.find((k) => k.id === id);
+    if (!key) return;
+    key.expiryWarnedAt = at.toISOString();
+    writeKeys(keys);
+  });
 }
 
 export async function hasActiveKeys(tenant: string): Promise<boolean> {
@@ -1116,4 +1169,20 @@ export async function resolveA2aKey(req: Pick<NextRequest, "headers">): Promise<
   if (record.purpose !== "a2a" || !record.a2a || record.scope) return { ok: false, status: 403, message: "this is not an A2A key — /a2a takes a key minted for A2A (POST /v1/keys { purpose: \"a2a\", workspace, flows })" };
   await noteKeyUse(record, req.headers as Headers);
   return { ok: true, caller: { tenant: record.tenant, keyId: record.id, label: record.label, prefix: record.prefix, grant: { ...record.a2a, principal: record.a2a.principal || record.id } } };
+}
+
+/** The setup door shut while a mint through it waited (someone signed up, or an account was deleted). */
+function setupClosed(): Error {
+  return Object.assign(new Error("this install is already set up — sign in to make keys"), { status: 409 });
+}
+
+/** users.json as it is on disk, read under the people-files lock (no database). */
+function readUsersFileRaw(): unknown[] {
+  try {
+    const v = JSON.parse(fs.readFileSync(path.join(dataRoot(), "users.json"), "utf8"));
+    return Array.isArray(v) ? v : [];
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw err;
+  }
 }

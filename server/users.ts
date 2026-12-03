@@ -15,6 +15,8 @@
 
 import { ensureTenantKey } from "@/platform/tenant-keys.ts";
 import { assertPasswordPolicy } from "@/server/password-policy";
+import { withDataLock } from "@/platform/data-lock.ts";
+import { anyAccountRetired, accountNameRetired, INSTALL_DIRS } from "@/platform/retired-names.ts";
 import { allUsersDb, liveSessionDb, upsertUserDb, setMembershipsDb, importUsersToDatabase, PEOPLE_LOCK } from "@/platform/users-db";
 import { expandPeople, collapsePeople, snapshotPeople, type Stored } from "@/platform/people.ts";
 import { tx, databaseEnabled, users as usersTable, sessions as sessionsTable, loginCodes as loginCodesTable, and, isNull, eq, gt, sql, type Db } from "@/platform/orm";
@@ -212,7 +214,7 @@ export const isUnboundSeal = (sealed: string) => !sealed.startsWith(S2);
 // optimisation for a day this list is long.
 //
 // Every change goes through mutateUsers: one at a time (a Postgres advisory
-// lock, or a queue in this process for the file), against a read taken
+// lock, or for the file the install's people-files lock, data-lock.ts), against a read taken
 // UNDER that lock, writing back only the rows that changed. Before 29 Oct
 // each mutation read everyone, then upserted everyone — so any member's
 // name or timezone write could put back another person's old password,
@@ -236,7 +238,6 @@ const collapseOne = (u: Stored<UserRecord>): Stored<UserRecord> => collapsePeopl
 // The people lock, one number for every web pod and for the platform's account delete (FOL-572: the
 // delete takes it too, so a key minted while an account is deleted is swept or refused).
 const USERS_LOCK = PEOPLE_LOCK;
-let fileQueue: Promise<unknown> = Promise.resolve();
 
 /**
  * The team's invites, as a mutation sees them: under the same lock and in
@@ -346,7 +347,9 @@ async function mutateUsers<T>(fn: (users: UserRecord[], invites: InviteStore, t?
       return value;
     });
   }
-  const run = fileQueue.then(async () => {
+  // Without a database, the install's people-files lock (FOL-574): one for every process on the data folder,
+  // the account delete's included, and the same one keys.json, shares and OAuth codes are written under.
+  return withDataLock(async () => {
     const read = readUsersFile() as Stored<UserRecord>[];
     const before = JSON.stringify(read, null, 2);
     const users = expandPeople(read);
@@ -371,8 +374,6 @@ async function mutateUsers<T>(fn: (users: UserRecord[], invites: InviteStore, t?
     }
     return value;
   });
-  fileQueue = run.catch(() => undefined);
-  return run;
 }
 
 /** The file's people, into the database, once. Idempotent. */
@@ -385,7 +386,8 @@ const scrypt = (password: string, salt: string) =>
   crypto.scryptSync(password, salt, 64).toString("hex");
 
 export async function hasUsers(): Promise<boolean> {
-  return (await readUsers()).length > 0;
+  // An install that has deleted an account was set up, people left or not (FOL-574, no database).
+  return (await readUsers()).length > 0 || anyAccountRetired();
 }
 
 /**
@@ -497,10 +499,11 @@ async function addUser(
   };
   await mutateUsers((users) => {
     user.admission = allowed({
-      usersExist: users.length > 0,
+      usersExist: users.length > 0 || anyAccountRetired(),
       accountExists: users.some((u) => u.tenant === tenant),
       emailTaken: users.some((u) => u.email === normalized),
-      nameTaken: users.some((u) => u.tenant === tenant) || fs.existsSync(accountDir(tenant)),
+      // A name retired by a delete (no database) is never given again (FOL-574, retired-names.ts).
+      nameTaken: users.some((u) => u.tenant === tenant) || fs.existsSync(accountDir(tenant)) || accountNameRetired(tenant) || INSTALL_DIRS.has(tenant),
     });
     users.push(user);
   });
@@ -522,7 +525,7 @@ async function addUser(
  *  proposal, not a reservation: the sign-up that uses it asks the lock again. */
 export async function freeAccountNameFor(wanted: string, email: string): Promise<string | null> {
   const taken = new Set((await readUsers()).map((u) => u.tenant));
-  return suggestAccountName(wanted, email, (n) => !taken.has(n) && !fs.existsSync(accountDir(n)));
+  return suggestAccountName(wanted, email, (n) => !taken.has(n) && !fs.existsSync(accountDir(n)) && !accountNameRetired(n) && !INSTALL_DIRS.has(n));
 }
 
 /** How a sign-up asks to come in: a new account by a named door, or a
