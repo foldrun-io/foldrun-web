@@ -13,6 +13,7 @@
 // personal by default. Which door each account came in by is recorded on
 // its owner (`admission`, core signup.ts).
 
+import { setNewTeamBrand, type Brand } from "@/platform/team-brand";
 import { ensureTenantKey } from "@/platform/tenant-keys.ts";
 import { assertPasswordPolicy } from "@/server/password-policy";
 import { withDataLock } from "@/platform/data-lock.ts";
@@ -469,7 +470,7 @@ async function addUser(
   email: string,
   password: string,
   tenant: string,
-  opts: { joining?: boolean; role?: Role; workspaces?: string[] | null },
+  opts: { joining?: boolean; role?: Role; workspaces?: string[] | null; brand?: Brand },
   decide: () => Promise<(facts: NewUserFacts) => Admission>,
 ): Promise<UserRecord> {
   const normalized = email.trim().toLowerCase();
@@ -497,7 +498,7 @@ async function addUser(
     ...(opts.joining ? { role: opts.role ?? "editor" } : {}),
     ...(opts.joining && opts.workspaces ? { workspaces: opts.workspaces } : {}),
   };
-  await mutateUsers((users) => {
+  await mutateUsers(async (users, _invites, t) => {
     user.admission = allowed({
       usersExist: users.length > 0 || anyAccountRetired(),
       accountExists: users.some((u) => u.tenant === tenant),
@@ -506,6 +507,12 @@ async function addUser(
       nameTaken: users.some((u) => u.tenant === tenant) || fs.existsSync(accountDir(tenant)) || accountNameRetired(tenant) || INSTALL_DIRS.has(tenant),
     });
     users.push(user);
+    // A new team's home brand: the site it signed up on (CloudAgent plan,
+    // owner LOCK 4 Dec 2026), written in this same people write (the users
+    // transaction, or the people-files lock), so the team never exists
+    // without it; a leftover record for the name is replaced. A joiner's
+    // team keeps its own.
+    if (!opts.joining) await setNewTeamBrand(tenant, opts.brand ?? "foldrun", t);
   });
 
   // The account exists the moment its owner does — same lazy scaffold every
@@ -532,7 +539,7 @@ export async function freeAccountNameFor(wanted: string, email: string): Promise
  *  member joining one (server code that already holds the proof — the
  *  public route joins through acceptInvite, which checks the invite). */
 export type CreateUserOpts =
-  | { joining?: false; request: SignupRequest; /** the install's setup token was presented and matched */ setupToken?: boolean }
+  | { joining?: false; request: SignupRequest; /** the install's setup token was presented and matched */ setupToken?: boolean; /** the new team's home brand: the site it signed up on */ brand?: Brand }
   | { joining: true; role?: Role; workspaces?: string[] | null };
 
 /**
@@ -593,8 +600,8 @@ export async function createAccountOwner(email: string, password: string, tenant
  * login or a name that is taken, and it records the `link` door, which earns
  * no trial. Only for a caller that holds a verified link.
  */
-export async function createLinkedAccount(email: string, password: string, tenant: string): Promise<UserRecord> {
-  return addUser(email, password, tenant, {}, async () => (facts) => {
+export async function createLinkedAccount(email: string, password: string, tenant: string, brand?: Brand): Promise<UserRecord> {
+  return addUser(email, password, tenant, { brand }, async () => (facts) => {
     if (facts.emailTaken) throw Object.assign(new Error("an account with that email already exists"), { status: 409 });
     if (facts.nameTaken) throw Object.assign(new Error("that account name is taken"), { status: 409 });
     return "link";

@@ -11,6 +11,7 @@ import { modelGrantOf } from "@/platform/api-keys-db";
 import { gatewayUrl } from "@/server/gateway-keys";
 import { noticeForRequest } from "@/server/iran-front";
 import { ownerOf, findUserById } from "@/server/users";
+import { teamBrand } from "@/platform/team-brand";
 
 export async function GET(req: NextRequest) {
   try {
@@ -24,6 +25,10 @@ export async function GET(req: NextRequest) {
     return versionedJson(req, {
       person: user ? { email: user.email, firstName: user.firstName ?? null, lastName: user.lastName ?? null, timezone: user.timezone ?? null } : null,
       account: tenant,
+      // The team's home brand: the site it signed up on, foldrun or
+      // cloudagent (owner LOCK 4 Dec 2026). koder reads it after sign-in to
+      // follow the right site; every team before CloudAgent is foldrun.
+      brand: await teamBrand(tenant),
       owner: (await ownerOf(tenant))?.email ?? null,
       role: actor.role,
       workspaces: actor.workspaces, // null: all of them

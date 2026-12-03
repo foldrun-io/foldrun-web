@@ -6,6 +6,7 @@
 import type { NextRequest } from "next/server";
 import { mintToken, hashFingerprint, RESET_TTL_MS, VERIFY_TTL_MS } from "@/server/auth-tokens";
 import { emailMovesOf, type UserRecord } from "@/server/users";
+import { brandForHost } from "@/server/locale-host";
 
 /** This install's own address, as the outside world reaches it — each
  *  environment sets FOLDRUN_PUBLIC_URL (dash.foldrun.dev, dash.foldrun.io, a
@@ -13,6 +14,28 @@ import { emailMovesOf, type UserRecord } from "@/server/users";
  *  built from one sent a staging customer to production. */
 export function installOrigin(): string | null {
   return process.env.FOLDRUN_PUBLIC_URL?.trim().replace(/\/+$/, "") || null;
+}
+
+/** CloudAgent's own address on this install (FOLDRUN_CLOUDAGENT_PUBLIC_URL,
+ *  e.g. https://dash.cloudagent.ir, a host also in FOLDRUN_CLOUDAGENT_HOSTS;
+ *  owner LOCK 4 Dec 2026): where links and
+ *  redirects point for a request on one of CloudAgent's hosts
+ *  (FOLDRUN_CLOUDAGENT_HOSTS) and in a CloudAgent team's mail. Null when
+ *  unset or not an http(s) address: everything then goes where it always
+ *  went (FOLDRUN_PUBLIC_URL). */
+export function cloudagentOrigin(): string | null {
+  const v = process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL?.trim();
+  if (!v) return null;
+  try {
+    const u = new URL(v);
+    // Its host must be one of CloudAgent's (FOLDRUN_CLOUDAGENT_HOSTS): a page
+    // there is CloudAgent's, and an address that is not would send CloudAgent
+    // people to a host that reads as foldrun's (Codex). Otherwise: unset.
+    if (brandForHost(u.host) !== "cloudagent") return null;
+    return u.protocol === "https:" || u.protocol === "http:" ? u.origin : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The install's API address (FOLDRUN_PUBLIC_API_URL), else null: an install that
@@ -38,6 +61,14 @@ export function apiOrigin(): string | null {
  *  that is the server's internal one — the confirm-email link landed people
  *  on the server's internal port (18 Oct 2026). */
 export function publicOrigin(req: NextRequest): string {
+  // A request on one of CloudAgent's hosts stays on CloudAgent: its links
+  // and redirects go to CloudAgent's own address when the install names one.
+  // The Host is only believed when it is on the install's own CloudAgent
+  // list, and the address used is the configured one, never the header.
+  if (brandForHost(req.headers.get("host")) === "cloudagent") {
+    const ca = cloudagentOrigin();
+    if (ca) return ca;
+  }
   const own = installOrigin();
   if (own) return own;
   if (process.env.FOLDRUN_TRUST_PROXY === "1") {

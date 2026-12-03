@@ -47,6 +47,7 @@ import { databaseEnabled, tx, users as usersTable, loginCodes, and, eq, lt, sql 
 import { opsError } from "@/lib/ops-log.ts";
 import { installKey } from "../../foldrun-core/src/webhook.ts";
 import { platformSend } from "@/server/email";
+import { teamBrand, BRAND_NAMES, type Brand } from "@/platform/team-brand";
 import { CODE_MS, codeMailText } from "@/server/code-lifetime";
 
 /** How long an emailed code works (code-lifetime.ts, which its mail and page read too). */
@@ -143,12 +144,17 @@ async function markSent(userId: string, binding: string, sent: boolean, now: num
 }
 
 /** Mail it. The code is in the body only, never the subject, never logged. */
-async function mailCode(tenant: string, to: string, code: string): Promise<boolean> {
+async function mailCode(tenant: string, to: string, code: string, brand?: Brand): Promise<boolean> {
+  const b = brand ?? (await teamBrand(tenant));
   const res = await platformSend(
     tenant,
     to,
-    "Your foldrun sign-in code",
-    codeMailText(code),
+    `Your ${BRAND_NAMES[b]} sign-in code`,
+    codeMailText(code, BRAND_NAMES[b]),
+    undefined,
+    "security",
+    undefined,
+    b,
   );
   if (!res.ok) opsError("auth.login_code_not_sent", new Error(res.error));
   return res.ok;
@@ -176,6 +182,8 @@ export async function requestCode(
   now = Date.now(),
   budget?: () => Promise<boolean>,
   unverified?: (user: UnverifiedUser) => Promise<boolean>,
+  /** The page's brand when it is CloudAgent's (server/brand.ts pageBrand); unset: the team's. */
+  brand?: Brand,
 ): Promise<"sent" | "not sent" | "reset sent"> {
   const out = await issueCode(email, challenge, now);
   if ("why" in out) {
@@ -190,7 +198,7 @@ export async function requestCode(
     await markSent(out.user.id, out.binding, false, now);
     return "not sent";
   }
-  const sent = await mailCode(out.user.tenant, out.user.email, out.code);
+  const sent = await mailCode(out.user.tenant, out.user.email, out.code, brand);
   await markSent(out.user.id, out.binding, sent, now);
   return sent ? "sent" : "not sent";
 }

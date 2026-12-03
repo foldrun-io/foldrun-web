@@ -21,13 +21,14 @@
 // the password re-pointed resets at any inbox, and the move's 409 for a
 // taken address was the enumeration oracle the mailed path closed.
 
+import { linkOrigin, mailBrand } from "@/server/brand";
 import { errorResponse, sessionUser, refuse, refuseWith } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { passwordMatches, findUser, findUserById, loginAddress } from "@/server/users";
 import { refuseWhenLimited, clearLimit } from "@/server/limits";
 import { refuseNonText } from "@/server/auth-input";
 import { sendEmailChangeConfirm, sendEmailTakenNotice } from "@/server/email";
-import { emailChangeLink, publicOrigin } from "@/server/auth-flows";
+import { emailChangeLink } from "@/server/auth-flows";
 import { authMail } from "@/server/email";
 import { audit } from "@/server/audit";
 import { jsonObject } from "@/server/body";
@@ -85,9 +86,11 @@ export async function POST(req: NextRequest) {
     const fresh = await findUserById(user.id);
     if (!fresh) return refuse("sign in first", 401);
     const taken = Boolean(await findUser(to));
+    // Asked the same way whether the address is taken or not, so the answer's timing says nothing.
+    const brand = await mailBrand(req, user.tenant);
     const sent = taken
-      ? await sendEmailTakenNotice(user.tenant, to, user.email)
-      : await sendEmailChangeConfirm(user.tenant, to, user.email, emailChangeLink(publicOrigin(req), fresh, to), user.id);
+      ? await sendEmailTakenNotice(user.tenant, to, user.email, brand)
+      : await sendEmailChangeConfirm(user.tenant, to, user.email, emailChangeLink(linkOrigin(req, brand), fresh, to), user.id, brand);
     if (sent.ok) await clearLimit(`email:${user.id}`);
     // Whether the address was taken is not recorded: this log is read back
     // by the account's admins, and it would be the same oracle.

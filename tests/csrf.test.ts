@@ -68,3 +68,27 @@ test("the open writes take JSON only; everything else is not asked (FOL-103)", (
   assert.equal(jsonOnly(at("/v1/unsubscribe", "application/x-www-form-urlencoded")), null, "a real form target");
   assert.equal(jsonOnly(at("/v1/hooks/acme/desk/intake", "text/plain")), null, "hooks take what senders send");
 });
+
+// CloudAgent beside foldrun (owner LOCK 4 Dec 2026): on CloudAgent's hosts a
+// browser write is accepted from CloudAgent's hosts and its public address,
+// never from foldrun's; on foldrun's, never from CloudAgent's. CloudAgent's
+// public address is one of its listed hosts (auth-flows cloudagentOrigin).
+test("a second brand's hosts: each brand's pages write only to its own", () => {
+  const hosts = "dash.cloudagent.test, cloudagent.test";
+  const ca = "https://dash.cloudagent.test";
+  const at = (host: string, origin: string) => req("POST", { cookie: withCookie.cookie, host, origin });
+  assert.equal(crossSiteWrite(at("dash.cloudagent.test", "https://dash.cloudagent.test"), "https://app.foldrun.io", hosts), null, "its own host");
+  assert.equal(crossSiteWrite(at("cloudagent.test", "https://dash.cloudagent.test"), "https://app.foldrun.io", hosts), null, "another of CloudAgent's hosts");
+  assert.equal(crossSiteWrite(at("10.42.0.7:3000", "https://dash.cloudagent.test"), "https://app.foldrun.io", hosts) === null, false, "an internal host is foldrun's, as before: CloudAgent's origin is not its own");
+  // The brand is the Host's, as everywhere else (sign-up, links, the page): a forwarded header moves nothing (Codex r1).
+  assert.ok(crossSiteWrite(req("POST", { cookie: withCookie.cookie, host: "10.42.0.7:3000", "x-forwarded-host": "dash.cloudagent.test", origin: ca }), "https://app.foldrun.io", hosts), "a forwarded CloudAgent host does not make a foldrun request CloudAgent's (Codex r2)");
+  assert.equal(crossSiteWrite(req("POST", { cookie: withCookie.cookie, host: "10.42.0.7:3000", "x-forwarded-host": "app.foldrun.io", origin: "https://app.foldrun.io" }), "https://app.foldrun.io", hosts), null, "a forwarded foldrun host, as before");
+  assert.equal(crossSiteWrite(req("POST", { cookie: withCookie.cookie, host: "localhost:3900", origin: "http://localhost:3900" }), undefined, "localhost"), null, "a CloudAgent host on a port: its own origin");
+  assert.ok(crossSiteWrite(req("POST", { cookie: withCookie.cookie, host: "dash.cloudagent.test", "x-forwarded-host": "app.foldrun.io", origin: "https://app.foldrun.io" }), "https://app.foldrun.io", hosts), "a CloudAgent Host is not made foldrun's by a forwarded one");
+  assert.match(crossSiteWrite(at("dash.cloudagent.test", "https://app.foldrun.io"), "https://app.foldrun.io", hosts) ?? "", /app\.foldrun\.io/, "foldrun's page cannot write to CloudAgent");
+  assert.match(crossSiteWrite(at("app.foldrun.io", ca), "https://app.foldrun.io", hosts) ?? "", /cloudagent/, "CloudAgent's page cannot write to foldrun");
+  assert.ok(crossSiteWrite(at("dash.cloudagent.test", "https://evil.example"), "https://app.foldrun.io", hosts));
+  // Unset: what it always was.
+  assert.equal(crossSiteWrite(at("10.42.0.7:3000", "https://app.foldrun.io"), "https://app.foldrun.io", undefined), null);
+  assert.ok(crossSiteWrite(at("app.foldrun.io", ca), "https://app.foldrun.io", undefined));
+});

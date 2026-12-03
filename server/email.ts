@@ -17,12 +17,21 @@ import { accountMail } from "@/lib/notify";
 import { platform } from "@/lib/platform";
 
 import { sendMail, type MailCategory } from "@/lib/mail";
+import { teamBrand, senderFor, BRAND_NAMES, type Brand } from "@/platform/team-brand";
+export { brandedMail, senderFor } from "@/platform/team-brand";
+
+// Every mail here speaks for a brand (CloudAgent plan, owner LOCK 4 Dec
+// 2026): foldrun, or CloudAgent for a team that signed up on CloudAgent's
+// site. A sender that names no brand is given the team's home brand
+// (platform team-brand.ts), so a CloudAgent team never gets a foldrun mail;
+// a route that knows the page's brand passes it (server/brand.ts mailBrand).
+const brandOf = async (tenant: string, brand: Brand | undefined): Promise<Brand> => brand ?? (await teamBrand(tenant));
 
 /** The sender for sign-in, recovery and security mail: the install's key and
  *  address; the account's own only where the install has none. */
-export function authMail(tenant: string): { key: string; from: string } | null {
+export function authMail(tenant: string, brand: Brand = "foldrun"): { key: string; from: string } | null {
   const key = process.env.FOLDRUN_RESEND_API_KEY?.trim();
-  if (key) return { key, from: platform.setting("FOLDRUN_EMAIL_FROM") || "foldrun <hello@foldrun.io>" };
+  if (key) return { key, from: senderFor(brand) };
   // The hosted platform never hands a member's sign-in mail to an account's
   // provider, even while its own sender is missing (Codex, FOL-317): it fails
   // closed. Only a self-hosted install with no sender uses the account's.
@@ -35,17 +44,20 @@ export async function sendInviteEmail(
   to: string,
   url: string,
   detail: { from: string; role: string; scope: string; expires: Date },
+  brand?: Brand,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const mail = authMail(tenant);
+  const b = await brandOf(tenant, brand);
+  const name = BRAND_NAMES[b];
+  const mail = authMail(tenant, b);
   if (!mail) return { ok: false, error: "the platform has no mail credential (FOLDRUN_RESEND_API_KEY) — copy the link instead" };
   const res = await sendMail({
     tenant,
     mail,
     to,
     category: "invites",
-    subject: `${detail.from} invited you to ${tenant} on foldrun`,
+    subject: `${detail.from} invited you to ${tenant} on ${name}`,
     text:
-      `${detail.from} invited you to join the account "${tenant}" on foldrun as ${detail.role}, with access to ${detail.scope}.\n\n` +
+      `${detail.from} invited you to join the account "${tenant}" on ${name} as ${detail.role}, with access to ${detail.scope}.\n\n` +
       `Accept the invite here (it works once, for this address only, and expires ${detail.expires.toDateString()}):\n${url}\n\n` +
       `If you were not expecting this, ignore it — nothing happens until you accept.\n`,
   });
@@ -66,8 +78,10 @@ export async function platformSend(
   /** The login the mail is about, when it is not the one it is sent to (a
    *  move to a new address is confirmed at the new one). */
   about?: string,
+  /** The brand the mail speaks for; unset: the team's home brand. */
+  brand?: Brand,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const mail = authMail(tenant);
+  const mail = authMail(tenant, await brandOf(tenant, brand));
   if (!mail) return { ok: false, error: "the platform has no mail credential (FOLDRUN_RESEND_API_KEY)" };
   // A login in several accounts (FOL-464) gets its sign-in and recovery mail
   // from the install's own sender or not at all: one account's provider,
@@ -86,22 +100,26 @@ export async function platformSend(
 
 /** The reset link. Says who asked and from where, because the person
  *  reading it may not have — and then the one thing to do is nothing. */
-export function sendResetEmail(tenant: string, to: string, url: string, ip: string | null) {
-  return platformSend(tenant, to, "Reset your foldrun password",
+export async function sendResetEmail(tenant: string, to: string, url: string, ip: string | null, brand?: Brand) {
+  const b = await brandOf(tenant, brand);
+  return platformSend(tenant, to, `Reset your ${BRAND_NAMES[b]} password`,
     `Someone — hopefully you — asked to reset the password for ${to}${ip ? ` (from ${ip})` : ""}.\n\n` +
     `Set a new one here. The link works once and for ${RESET_LIFETIME_TEXT}:\n${url}\n\n` +
-    `If you did not ask, ignore this: your password has not changed and nobody can change it without this link.\n`);
+    `If you did not ask, ignore this: your password has not changed and nobody can change it without this link.\n`,
+    undefined, "security", undefined, b);
 }
 
 /** Someone asked for a sign-in code for an account whose address is not
  *  verified yet (FOL-315). A code cannot be used until it is, so this mails
  *  the reset link instead: setting a password there verifies the address. */
-export function sendUnverifiedCodeEmail(tenant: string, to: string, url: string, ip: string | null) {
-  return platformSend(tenant, to, "Set your foldrun password to sign in",
+export async function sendUnverifiedCodeEmail(tenant: string, to: string, url: string, ip: string | null, brand?: Brand) {
+  const b = await brandOf(tenant, brand);
+  return platformSend(tenant, to, `Set your ${BRAND_NAMES[b]} password to sign in`,
     `Someone — hopefully you — asked for a sign-in code for ${to}${ip ? ` (from ${ip})` : ""}.\n\n` +
     `This address is not confirmed yet, so a code cannot sign you in. Set a password here instead; it also confirms ` +
     `your address, and after that you can sign in with a password or an emailed code. The link works once and for ${RESET_LIFETIME_TEXT}:\n${url}\n\n` +
-    `If you did not ask, ignore this: nothing has changed and nobody can use this link without this email.\n`);
+    `If you did not ask, ignore this: nothing has changed and nobody can use this link without this email.\n`,
+    undefined, "security", undefined, b);
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -138,7 +156,8 @@ function linkEmail(opts: { lead: string; button: string; url: string; after: str
  * credits would be a lie told at the least forgivable moment: the first
  * email we ever send them.
  */
-export function sendVerifyEmail(tenant: string, to: string, url: string, opts?: { trialCredits?: number }) {
+export async function sendVerifyEmail(tenant: string, to: string, url: string, opts?: { trialCredits?: number; brand?: Brand }) {
+  const b = await brandOf(tenant, opts?.brand);
   const trial = opts?.trialCredits;
   // What clicking DOES, rather than what it enables later. The old copy said
   // it "lets you reset your password later and receive notifications" —
@@ -153,7 +172,7 @@ export function sendVerifyEmail(tenant: string, to: string, url: string, opts?: 
   return platformSend(
     tenant,
     to,
-    "Confirm your email for foldrun",
+    `Confirm your email for ${BRAND_NAMES[b]}`,
     `Confirm that ${to} is yours:\n${url}\n\n${why}\n\nThe link is good for ${VERIFY_LIFETIME_TEXT}.\n\n${notYou}\n`,
     linkEmail({
       lead: `Confirm that <strong>${esc(to)}</strong> is yours.`,
@@ -161,6 +180,9 @@ export function sendVerifyEmail(tenant: string, to: string, url: string, opts?: 
       url,
       after: `${esc(why)} The link is good for ${VERIFY_LIFETIME_TEXT}. ${esc(notYou)}`,
     }),
+    "security",
+    undefined,
+    b,
   );
 }
 
@@ -170,19 +192,23 @@ export function sendVerifyEmail(tenant: string, to: string, url: string, opts?: 
  * (`tenant` is the platform's). Says what clicking does and that ignoring it
  * does nothing — the person may not have asked (someone typed their address).
  */
-export function sendSignupLinkEmail(tenant: string, to: string, url: string) {
+export async function sendSignupLinkEmail(tenant: string, to: string, url: string, brand?: Brand) {
+  const b = await brandOf(tenant, brand);
+  const name = BRAND_NAMES[b];
   return platformSend(
     tenant,
     to,
-    "Create your foldrun account",
-    `Someone — probably you — asked for a foldrun account for ${to}.\n\nCreate it here (choose a name and a password; the link is good for ${SIGNUP_LINK_LIFETIME_TEXT}):\n${url}\n\nIf it was not you, ignore this email: no account is made until the link is opened.\n`,
+    `Create your ${name} account`,
+    `Someone — probably you — asked for a ${name} account for ${to}.\n\nCreate it here (choose a name and a password; the link is good for ${SIGNUP_LINK_LIFETIME_TEXT}):\n${url}\n\nIf it was not you, ignore this email: no account is made until the link is opened.\n`,
     linkEmail({
-      lead: `Someone — probably you — asked for a foldrun account for <strong>${esc(to)}</strong>.`,
+      lead: `Someone — probably you — asked for a ${esc(name)} account for <strong>${esc(to)}</strong>.`,
       button: "Create my account",
       url,
       after: `Choose a name and a password and the account is ready. The link is good for ${SIGNUP_LINK_LIFETIME_TEXT}. If it was not you, ignore this email: no account is made until the link is opened.`,
     }),
     "account",
+    undefined,
+    b,
   );
 }
 
@@ -190,11 +216,14 @@ export function sendSignupLinkEmail(tenant: string, to: string, url: string) {
  *  login moved is the one who no longer gets mail at where it moved to. No
  *  link — there is nothing for them to click; if it was not them, they
  *  reply and a human reverses it. */
-export function sendEmailChangedNotice(tenant: string, oldAddress: string, newAddress: string) {
-  return platformSend(tenant, oldAddress, "Your foldrun login address was changed",
-    `The login for your foldrun account "${tenant}" was just changed from ${oldAddress} to ${newAddress}.\n\n` +
+export async function sendEmailChangedNotice(tenant: string, oldAddress: string, newAddress: string, brand?: Brand) {
+  const b = await brandOf(tenant, brand);
+  const name = BRAND_NAMES[b];
+  return platformSend(tenant, oldAddress, `Your ${name} login address was changed`,
+    `The login for your ${name} account "${tenant}" was just changed from ${oldAddress} to ${newAddress}.\n\n` +
     `If that was you, there is nothing to do.\n\n` +
-    `If it was not you, reply to this email straight away and we will reverse it.\n`);
+    `If it was not you, reply to this email straight away and we will reverse it.\n`,
+    undefined, "security", undefined, b);
 }
 
 /**
@@ -202,17 +231,20 @@ export function sendEmailChangedNotice(tenant: string, oldAddress: string, newAd
  * address is free: the link that makes the move (emailChangeLink). Nothing
  * has moved yet, and nothing does unless this inbox clicks.
  */
-export function sendEmailChangeConfirm(tenant: string, to: string, from: string, url: string, about?: string) {
-  const lead = `Someone signed in as ${from} asked to move their foldrun login to ${to}.`;
+export async function sendEmailChangeConfirm(tenant: string, to: string, from: string, url: string, about?: string, brand?: Brand) {
+  const b = await brandOf(tenant, brand);
+  const name = BRAND_NAMES[b];
+  const lead = `Someone signed in as ${from} asked to move their ${name} login to ${to}.`;
   const after = `Nothing changes until you click. The link works once and for ${VERIFY_LIFETIME_TEXT}. If you did not ask for this, ignore it.`;
   return platformSend(
     tenant,
     to,
-    "Confirm your new foldrun login address",
+    `Confirm your new ${name} login address`,
     `${lead}\n\nMove it here:\n${url}\n\n${after}\n`,
     linkEmail({ lead: esc(lead), button: "Move my login here", url, after: esc(after) }),
     "security",
     about,
+    b,
   );
 }
 
@@ -223,10 +255,13 @@ export function sendEmailChangeConfirm(tenant: string, to: string, from: string,
  * either way (30 Oct 2026: the old 409 told any signed-in person which
  * addresses had an account anywhere on the install).
  */
-export function sendEmailTakenNotice(tenant: string, to: string, from: string) {
-  return platformSend(tenant, to, "Your foldrun login address was not changed",
-    `Someone signed in as ${from} asked to move their foldrun login to ${to}, but ${to} already has a foldrun login, so nothing was changed.\n\n` +
-    `If that was you, sign in with ${to} instead, or pick another address. If it was not you, ignore this.\n`);
+export async function sendEmailTakenNotice(tenant: string, to: string, from: string, brand?: Brand) {
+  const b = await brandOf(tenant, brand);
+  const name = BRAND_NAMES[b];
+  return platformSend(tenant, to, `Your ${name} login address was not changed`,
+    `Someone signed in as ${from} asked to move their ${name} login to ${to}, but ${to} already has a ${name} login, so nothing was changed.\n\n` +
+    `If that was you, sign in with ${to} instead, or pick another address. If it was not you, ignore this.\n`,
+    undefined, "security", undefined, b);
 }
 
 /** To the platform's operator: an owner asked to close their account. The account
@@ -268,10 +303,14 @@ export function sendRestoreRequestNotice(
  * when it was not them, which is the point (ASVS 2.2.3). Never awaited by a
  * route: a mail outage must not fail the change it reports.
  */
-export function sendSecurityNotice(tenant: string, to: string, what: string, ip: string | null): void {
-  void platformSend(tenant, to, `foldrun: ${what}`,
-    `${what[0].toUpperCase()}${what.slice(1)} on the foldrun account ${to}${ip ? ` (from ${ip})` : ""}, at ${new Date().toUTCString()}.\n\n` +
-    `If this was you, there is nothing to do.\n` +
-    `If it was not, reset your password now from the sign-in page ("Forgot password"), then check Profile → Sessions and Settings → API keys.\n`)
+export function sendSecurityNotice(tenant: string, to: string, said: string | ((brand: string) => string), ip: string | null, brand?: Brand): void {
+  void brandOf(tenant, brand)
+    .then((b) => ({ b, what: typeof said === "function" ? said(BRAND_NAMES[b]) : said }))
+    .then(({ b, what }) =>
+      platformSend(tenant, to, `${BRAND_NAMES[b]}: ${what}`,
+        `${what[0].toUpperCase()}${what.slice(1)} on the ${BRAND_NAMES[b]} account ${to}${ip ? ` (from ${ip})` : ""}, at ${new Date().toUTCString()}.\n\n` +
+        `If this was you, there is nothing to do.\n` +
+        `If it was not, reset your password now from the sign-in page ("Forgot password"), then check Profile → Sessions and Settings → API keys.\n`,
+        undefined, "security", undefined, b))
     .catch((err) => opsError("email.security_notice_failed", err));
 }

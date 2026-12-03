@@ -10,6 +10,8 @@
 // ask within 30 seconds does not strand the code already mailed. The design
 // is in server/login-codes.ts.
 
+import { originFor, pageBrand } from "@/server/brand";
+import { teamBrand } from "@/platform/team-brand";
 import { NextRequest, NextResponse, after } from "next/server";
 import { rateLimit } from "@/platform/cache";
 import { clientIp } from "@/server/limits";
@@ -67,6 +69,8 @@ export async function POST(req: NextRequest) {
     const ip = clientIp(req);
     const gate = codeGateKey(req);
     const origin = publicOrigin(req);
+    // The page's brand when it is CloudAgent's; else each mail takes its team's (server/brand.ts).
+    const page = pageBrand(req);
     later(async () => {
       // A client the code gate has blocked is mailed nothing; the answer above is the same.
       if (gate && (await codeGateBlocked(gate))) return;
@@ -91,11 +95,12 @@ export async function POST(req: NextRequest) {
           await audit("password.reset_requested", { actor: user.email, tenant: user.tenant, detail: { sent: false, via: "login-code", error: allowed.error } });
           return false;
         }
-        const sent = await sendUnverifiedCodeEmail(user.tenant, user.email, resetLink(origin, user), ip);
+        const brand = page ?? (await teamBrand(user.tenant));
+        const sent = await sendUnverifiedCodeEmail(user.tenant, user.email, resetLink(originFor(origin, brand), user), ip, brand);
         await audit("password.reset_requested", { actor: user.email, tenant: user.tenant, detail: { sent: sent.ok, via: "login-code", ...(sent.ok ? {} : { error: sent.error }) } });
         return sent.ok;
       };
-      await requestCode(email, challenge, Date.now(), async () => (await rateLimit("login-code:sends", INSTALL.limit, INSTALL.windowSec)).allowed, unverified);
+      await requestCode(email, challenge, Date.now(), async () => (await rateLimit("login-code:sends", INSTALL.limit, INSTALL.windowSec)).allowed, unverified, page);
     });
     const res = NextResponse.json({ ok: true });
     res.cookies.set(CHALLENGE_COOKIE, challenge, {

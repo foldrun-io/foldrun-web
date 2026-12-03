@@ -11,8 +11,8 @@ export const CODE_MS = 5 * 60_000;
 /** "5 minutes" for the code's own lifetime. */
 export const CODE_LIFETIME_TEXT = lifetimeText(CODE_MS);
 
-/** The sign-in code mail's body. */
-export const codeMailText = (code: string): string =>
-  `Your foldrun sign-in code is ${code}\n\n` +
+/** The sign-in code mail's body; `brand` is the name it speaks for (foldrun, or CloudAgent). */
+export const codeMailText = (code: string, brand = "foldrun"): string =>
+  `Your ${brand} sign-in code is ${code}\n\n` +
   `It works for ${CODE_LIFETIME_TEXT}, once, in the browser where you asked for it.\n` +
   `If you did not ask for it, ignore this email: nobody can sign in with it without being in that browser.\n`;

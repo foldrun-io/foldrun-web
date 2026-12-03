@@ -12,6 +12,7 @@
 // waiting for its second factor was bound to the old password and must
 // start again (app/v1/auth/mfa/verify).
 
+import { pageBrand } from "@/server/brand";
 import { NextRequest, NextResponse } from "next/server";
 import { readToken, hashFingerprint } from "@/server/auth-tokens";
 import { findUserById, redeemReset, mintSession, sessionCookieOptions, SESSION_COOKIE } from "@/server/users";
@@ -57,7 +58,7 @@ export async function POST(req: NextRequest) {
       await grantTrialIfEarned(done).catch((err) => opsLog("warn", "auth.reset_trial_not_granted", { error: err instanceof Error ? err.message : String(err) }));
     }
     await audit("password.reset", { actor: user.email, tenant: user.tenant });
-    sendSecurityNotice(user.tenant, user.email, "your password was reset", clientIp(req));
+    sendSecurityNotice(user.tenant, user.email, "your password was reset", clientIp(req), pageBrand(req));
     // Read again, not the snapshot: a second factor turned on meanwhile is still owed.
     const fresh = (await findUserById(user.id)) ?? done;
     if (fresh.mfaSecret) return NextResponse.json({ ok: true, account: user.tenant, signIn: true });

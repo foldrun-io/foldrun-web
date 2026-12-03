@@ -351,6 +351,7 @@ export const SHAPES: Record<string, Shape> = {
   "GET /v1/me": {
     response: obj({
       account: str(),
+      brand: str("the team's home brand, the site it signed up on: foldrun | cloudagent. Every team made before CloudAgent is foldrun"),
       owner: nstr("the account owner's email"),
       role: str("owner | admin | editor | viewer"),
       workspaces: { type: ["array", "null"], items: str(), description: "the workspaces the caller may open; null for all" },
