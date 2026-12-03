@@ -156,10 +156,10 @@
     "wordsToFindItBy": "words to find it by"
   },
   "assistant": {
-    "answersFromTheFoldrunDocsNothing": "Answers from the foldrun docs. Nothing is saved until you press Save.",
+    "answersFromTheFoldrunDocsNothing": "Answers from the {brand} docs. Nothing is saved until you press Save.",
     "askAi": "Ask AI",
-    "askHowFoldrunWorksOrDescribe": "Ask how foldrun works, or describe what you want built. I read the docs and this {@workspace.one}'s files, propose agents, flows, tools and skills as diffs, and check them before you save.",
-    "askHowFoldrunWorksOrHave": "Ask how foldrun works, or have agents, flows, tools and skills written",
+    "askHowFoldrunWorksOrDescribe": "Ask how {brand} works, or describe what you want built. I read the docs and this {@workspace.one}'s files, propose agents, flows, tools and skills as diffs, and check them before you save.",
+    "askHowFoldrunWorksOrHave": "Ask how {brand} works, or have agents, flows, tools and skills written",
     "askHowSomethingWorksOrDescribe": "Ask how something works, or describe an agent, flow, tool or skill…",
     "assistant": "Assistant",
     "assistantIn": "Assistant<span>in</span>",
@@ -1190,7 +1190,7 @@
   "mobile-nav": {
     "askAi": "Ask AI",
     "find": "Find",
-    "foldrun": "foldrun {version}",
+    "foldrun": "{brand} {version}",
     "hide": "Hide",
     "hideSidebar": "Hide sidebar",
     "menu": "Menu",
@@ -1412,7 +1412,7 @@
     "about": "For a few minutes, keep what the model asked your tools to do on each call: the tool and its input, with secrets masked. Never your prompts, the model's replies or what a tool returned. Off by itself after 30 minutes; only account admins see it.",
     "start": "Start for 30 minutes",
     "startTitle": "Trace tool calls?",
-    "startBody": "For the next 30 minutes foldrun keeps each tool call the model makes on this account: its name and its input (for example a page address or a tab id), with secrets masked. It keeps no prompt, no reply text and no tool result. Only admins of this account can read it, and it is deleted after a day.",
+    "startBody": "For the next 30 minutes {brand} keeps each tool call the model makes on this account: its name and its input (for example a page address or a tab id), with secrets masked. It keeps no prompt, no reply text and no tool result. Only admins of this account can read it, and it is deleted after a day.",
     "stop": "Stop",
     "forget": "Stop and delete what it kept",
     "onUntil": "The trace is on until {v0} UTC.",
@@ -1853,7 +1853,7 @@
   "usage-format": {
     "browserPods": "Browser pods",
     "codeSandboxes": "Code sandboxes",
-    "foldrunSModels": "foldrun's models",
+    "foldrunSModels": "{brand}'s models",
     "gbMonth": "GB-month",
     "networkIn": "Traffic in",
     "networkOut": "Traffic out",
@@ -1890,9 +1890,9 @@
     "sentAgain": "Sent again."
   },
   "version": {
-    "aNewVersionOfFoldrunIs": "A new version of foldrun is out — <span>{newer}</span>. <link>What's new</link>",
+    "aNewVersionOfFoldrunIs": "A new version of {brand} is out — <span>{newer}</span>. <link>What's new</link>",
     "dismiss": "Dismiss",
-    "foldrun": "foldrun {version}",
+    "foldrun": "{brand} {version}",
     "reload": "Reload",
     "whatSNewInThisVersion": "What's new in this version"
   },
@@ -1918,7 +1918,7 @@
     "aRealPipelineSafeToPlay": "A real pipeline, safe to play in: extract leads from a knowledge file, enrich and verify them in parallel, stop for your approval, then a pretend CRM import that sends nothing anywhere. Capped at $5 a month.",
     "aWorkspaceFlowOrAgentExported": "A {@workspace.one}, flow or agent exported as a .zip.",
     "aWorkspaceHoldsOneDeskS": "A {@workspace.one} holds its own agents, flows, secrets and runs. You name it; it starts empty.",
-    "aZipExportedFromFoldrunA": "A .zip exported from foldrun — a whole {@workspace.one}, one flow or one agent. You see what it would add before anything is written.",
+    "aZipExportedFromFoldrunA": "A .zip exported from {brand} — a whole {@workspace.one}, one flow or one agent. You see what it would add before anything is written.",
     "account": "Account",
     "addASecret": "Add a secret",
     "addYourModelKey": "Add your model key",
@@ -1979,7 +1979,7 @@
     "useTheCli": "Use the CLI",
     "whatDoYouWantToStart": "What do you want to start with?",
     "whatNext": "What next",
-    "withThisMachineSFoldrunSign": "With this machine's foldrun sign-in",
+    "withThisMachineSFoldrunSign": "With this machine's {brand} sign-in",
     "writeAFlow": "Write a flow",
     "writeYourOwnAgentsAndFlows": "Write your own agents and flows from scratch.",
     "youHaveAWorkspace": "You have a {@workspace.one}"
@@ -2055,14 +2055,14 @@
     "noKeyAskAdmin": "This account has no model key yet, so runs can't start. Ask an admin to add one, then run it again.",
     "noCredit": "This account has no credit left. Add credit, then run it again.",
     "addCredit": "Add credit",
-    "offline": "foldrun could not be reached. Check your connection and try again.",
+    "offline": "{brand} could not be reached. Check your connection and try again.",
     "signedOut": "You've been signed out. Sign in again, then run it.",
     "signIn": "Sign in",
     "notAllowed": "Your role can't start runs here. Ask an admin to make you an editor.",
     "gone": "This flow no longer exists. Pick another from the flows list.",
     "alreadyRunning": "This flow is already running. Open it from Runs, or wait for it to finish.",
     "tooMany": "Too many runs are starting at once. Wait a minute and try again.",
-    "ours": "foldrun couldn't start the run. Try again in a minute; if it keeps failing, write to hello@foldrun.io.",
+    "ours": "{brand} couldn't start the run. Try again in a minute; if it keeps failing, write to hello@foldrun.io.",
     "other": "The run didn't start. Try again; if it keeps failing, write to hello@foldrun.io."
   },
   "shared-agent-composer": {

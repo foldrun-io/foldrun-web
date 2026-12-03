@@ -5,7 +5,7 @@
     "added": "Added:",
     "andTheAgentToLetIt": "), and the agent's web: block names no actions. Write <code>web: '{'actions: [search, …]'}'</code> to let it search through the egress proxy.",
     "anyPublicSite": "any public site",
-    "browsingIsHeldToThisList2": "Browsing is held to this list through foldrun's vendor door: <code>{browseVendor}</code>'s browser runs on the vendor's machines, and the session it starts has foldrun's door as its only proxy. A site one of its secrets is bound to is refused there (a vendor's browser cannot trust foldrun's certificate); use foldrun's own browser for those.",
+    "browsingIsHeldToThisList2": "Browsing is held to this list through {brand}'s vendor door: <code>{browseVendor}</code>'s browser runs on the vendor's machines, and the session it starts has {brand}'s door as its only proxy. A site one of its secrets is bound to is refused there (a vendor's browser cannot trust {brand}'s certificate); use {brand}'s own browser for those.",
     "browsingIsHeldToThisList3": "Browsing is held to this list: the browser runs inside the step's sandbox, whose network reaches only the egress proxy. {part}",
     "cancel": "Cancel",
     "change": "Change",
@@ -27,7 +27,7 @@
     "setOnThisAgent": "set on this agent",
     "sitesToAdd": "Sites to add",
     "theTrustedListSitesNpmPypi": "The trusted list — {trustedCount} sites (npm, PyPI, GitHub, Debian, cloud SDKs, …)",
-    "thisAgentBrowsesWithWhichBrowses": "This agent browses with <code>{browseVendor}</code>, which browses from its own network, so this list cannot hold it: its steps are refused before they connect. Drop <code>browse: {browseVendor}</code> to use foldrun's own browser, which is held to the list.",
+    "thisAgentBrowsesWithWhichBrowses": "This agent browses with <code>{browseVendor}</code>, which browses from its own network, so this list cannot hold it: its steps are refused before they connect. Drop <code>browse: {browseVendor}</code> to use {brand}'s own browser, which is held to the list.",
     "thisAgentMayBrowseAndHere": "This agent may browse, and here a browsing step is not held to this list: its browser and its other programs reach sites directly. Browsing is held where the platform confines it and the list is enforced; until then, to keep it inside the list, give it <code>web: '{'actions: [search, fetch]'}'</code>.",
     "trusted": "trusted",
     "webSearchGoesThroughTheEgress": "Web search goes through the egress proxy: the account's search engine answers from a fixed set of engines",
@@ -1283,7 +1283,7 @@
     "stepCharged": "charged {amount}",
     "stepEstimated": "≈ {amount}",
     "stepChargedHelp": "What the ledger charged for this step: its model and tool calls and its part of the run's own line. Its tokens at the providers' prices: {cost}",
-    "stepEstimatedHelp": "List price so far, not settled yet: every model and tool call this step made through foldrun (each attempt, the one still going included) and its part of the run's compute. Its tokens at the providers' prices: {cost}"
+    "stepEstimatedHelp": "List price so far, not settled yet: every model and tool call this step made through {brand} (each attempt, the one still going included) and its part of the run's compute. Its tokens at the providers' prices: {cost}"
   },
   "observe-page": {
     "30Days": "30 days",

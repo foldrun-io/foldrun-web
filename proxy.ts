@@ -21,7 +21,7 @@ import { errorBody } from "@/server/error-shape";
 import { versionHeaders } from "@/server/release";
 import { storeOrigin } from "@/lib/storage";
 import { unsafeApiPath } from "@/server/raw-path";
-import { LOCALE_COOKIE, localeForHost, offersPersian } from "@/server/locale-host";
+import { LOCALE_COOKIE, brandForHost, localeForHost, offersPersian } from "@/server/locale-host";
 
 /** X-Foldrun-Version (and X-Foldrun-Api, X-Foldrun-Cli) on a response, so any
  *  client — the CLI's update notice, a script, a support ticket's curl -i —
@@ -132,6 +132,8 @@ function forward(req: NextRequest, nonce: string, from: Headers = req.headers): 
   // switch is drawn from this, so an English site never shows one.
   if (offersPersian(req.headers.get("host"))) h.set("x-foldrun-locale-choice", "1");
   else h.delete("x-foldrun-locale-choice");
+  // The brand this host shows (foldrun or CloudAgent), written here too.
+  h.set("x-foldrun-brand", brandForHost(req.headers.get("host")));
   return h;
 }
 
@@ -224,6 +226,11 @@ export async function proxy(incoming: NextRequest) {
     // logic, but the same security headers as the dashboard. Until 27 Oct
     // 2026 they got none — the quality stack's ZAP scan found a frameable
     // sign-in page with no CSP, nosniff or Permissions-Policy.
+    // CloudAgent's tab icon: Next lets app/icon.svg win over any icon a
+    // page names, so the brand's own is swapped in here, by host.
+    if (req.nextUrl.pathname === "/icon.svg" && brandForHost(req.headers.get("host")) === "cloudagent") {
+      return harden(NextResponse.rewrite(new URL("/brand/cloudagent/icon.svg", req.url)), req, nonce);
+    }
     return harden(NextResponse.next({ request: { headers: forward(req, nonce) } }), req, nonce);
   }
   if (req.nextUrl.pathname.startsWith("/v1/")) {

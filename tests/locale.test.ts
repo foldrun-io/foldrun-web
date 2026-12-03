@@ -15,9 +15,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { $t, MESSAGES, currentDir, currentLocale, expandTerms, localized, localizedList } from "@/i18n";
+import { $t, MESSAGES, brandName, currentBrand, currentDir, currentLocale, expandTerms, localized, localizedList } from "@/i18n";
 import { CATALOG_FA, TERMS_FA } from "@/i18n/persian";
-import { localeForHost, offersPersian } from "@/server/locale-host";
+import { brandForHost, localeForHost, offersPersian } from "@/server/locale-host";
 import { parse, TYPE, type MessageFormatElement } from "@formatjs/icu-messageformat-parser";
 const ROOT = path.resolve(import.meta.dirname, "..");
 import { importTimeCalls, pagesNotAwaiting } from "../scripts/i18n-import-time.mjs";
@@ -232,4 +232,61 @@ test("the language follows the host's name, and the choice only on a Persian hos
   assert.equal(offersPersian(null, fa), false);
   assert.equal(localeForHost("dash.foldrun.ir", undefined, ""), "en");
   assert.equal(localeForHost("dash.foldrun.ir", undefined, undefined), "en");
+});
+
+// Two brands on one platform (owner LOCK, 4 Dec 2026): CloudAgent on the
+// hosts listed in FOLDRUN_CLOUDAGENT_HOSTS, Persian first with English by
+// choice; foldrun everywhere else, exactly as before.
+test("the brand follows the host's name, and CloudAgent's hosts are Persian first", () => {
+  const ca = "dash.cloudagent.ir, dash.cloudagent.dev";
+  assert.equal(brandForHost("dash.cloudagent.ir", ca), "cloudagent");
+  assert.equal(brandForHost("DASH.CloudAgent.IR.:443", ca), "cloudagent");
+  assert.equal(brandForHost("dash.foldrun.io", ca), "foldrun");
+  assert.equal(brandForHost("evil.dash.cloudagent.ir", ca), "foldrun");
+  assert.equal(brandForHost("dash.cloudagent.ir", ""), "foldrun");
+  assert.equal(brandForHost(null, ca), "foldrun");
+  // Persian on CloudAgent with no Persian host list at all; English by choice.
+  assert.equal(offersPersian("dash.cloudagent.ir", "", ca), true);
+  assert.equal(localeForHost("dash.cloudagent.ir", undefined, "", ca), "fa");
+  assert.equal(localeForHost("dash.cloudagent.ir", "en", "", ca), "en");
+  // foldrun.io stays English only, whatever CloudAgent lists.
+  assert.equal(offersPersian("dash.foldrun.io", "", ca), false);
+  assert.equal(localeForHost("dash.foldrun.io", "fa", "", ca), "en");
+});
+
+/** The browser's side of currentBrand(): `<html data-brand>`. */
+function asBrand<T>(lang: string, brand: string | undefined, run: () => T): T {
+  const g = globalThis as { document?: unknown };
+  g.document = { documentElement: { lang, dataset: brand ? { brand } : {} } };
+  try {
+    return run();
+  } finally {
+    delete g.document;
+  }
+}
+
+test("{brand} in a sentence is the page's brand, in its language; foldrun's pages read as before", () => {
+  const key = "welcome.page.welcomeToFoldrun";
+  assert.equal(currentBrand(), "foldrun");
+  assert.equal($t(key), "Welcome to foldrun");
+  asBrand("en", undefined, () => assert.equal($t(key), "Welcome to foldrun"));
+  asBrand("en", "cloudagent", () => {
+    assert.equal(brandName(), "CloudAgent");
+    assert.equal($t(key), "Welcome to CloudAgent");
+  });
+  asBrand("fa", "cloudagent", () => assert.equal(brandName(), "\u06A9\u0644\u0627\u0648\u062F\u0627\u06CC\u062C\u0646\u062A"));
+  // A value the caller names is never replaced by the brand.
+  asBrand("en", "cloudagent", () => assert.equal($t("components.version.foldrun", { version: "1" }), "CloudAgent 1"));
+});
+
+test("no language file writes a brand's name where {brand} belongs", () => {
+  // The bare product name, outside code, commands and addresses, is {brand}
+  // (scripts: the sweep of 4 Dec 2026). CloudAgent's name is never written.
+  for (const dir of ["en", "fa"]) {
+    for (const f of fs.readdirSync(path.join(ROOT, "messages", dir)).filter((n) => n.endsWith(".json"))) {
+      const text = fs.readFileSync(path.join(ROOT, "messages", dir, f), "utf8");
+      assert.doesNotMatch(text, /cloudagent|\u06A9\u0644\u0627\u0648\u062F\u0627\u06CC\u062C\u0646\u062A/i, `${dir}/${f} names CloudAgent: write {brand}`);
+    }
+  }
+  assert.match(String(($t as unknown as object) && MESSAGES.welcome.page.welcomeToFoldrun), /\{brand\}/);
 });

@@ -5,6 +5,6 @@
     "httpsThisInstall": "https://'<'this install's address'>'",
     "skipSetup": "Skip setup",
     "welcome": "Welcome",
-    "welcomeToFoldrun": "Welcome to foldrun"
+    "welcomeToFoldrun": "Welcome to {brand}"
   }
 }

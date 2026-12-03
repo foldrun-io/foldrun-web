@@ -19,7 +19,7 @@
     "also": "همچنین",
     "checkIsFreeAndCatchesA": "<code>check</code> رایگان است و مشکل فلو را همان موقع که تغییرات را push می‌کنید پیدا می‌کند، پیش از اینکه فلو طبق زمان‌بندی ساعت ۳ بامداد اجرا شود. بعد از هر ویرایش، مثل typecheck آن را اجرا کنید.",
     "docs": "مستندات",
-    "howFoldrunReadsYourFiles": "foldrun فایل‌های شما را چطور می‌خواند",
+    "howFoldrunReadsYourFiles": "{brand} فایل‌های شما را چطور می‌خواند",
     "theLoop": "چرخه کار",
     "theWholeGrammarOnOnePage": "کل دستور زبان در یک صفحه: هر فیلدی که یک ایجنت یا فلو می‌تواند داشته باشد، و کار هر کدام. صفحه‌ای که هنگام ویرایش باز نگه می‌دارید.",
     "usingClaudeCode": "از Claude Code استفاده می‌کنید؟"

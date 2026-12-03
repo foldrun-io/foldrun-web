@@ -18,7 +18,7 @@
     "deskPlatform": "{deskFailures} project · {platformFailures} platform",
     "desks": "Projects",
     "desksWorstFirst": "Projects, worst first",
-    "diagnosticsAbout": "How your model calls through foldrun went: speed, failures, and what the model asked tools to do. Counts only; what was said or done is never shown.",
+    "diagnosticsAbout": "How your model calls through {brand} went: speed, failures, and what the model asked tools to do. Counts only; what was said or done is never shown.",
     "diagnosticsByClient": "By client",
     "diagnosticsByModel": "By model",
     "diagnosticsCalls": "Calls",
