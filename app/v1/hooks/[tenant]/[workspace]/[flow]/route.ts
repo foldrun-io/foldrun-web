@@ -31,14 +31,15 @@
 import { busyDelivery, errorResponse, refuse } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { loadFlow } from "@/lib/runner";
-import { enqueueFlowRun, runOfFailedStart } from "@/platform/queue";
+import { enqueueFlowRun } from "@/platform/queue";
+import { startDelivery } from "@/platform/trigger-gate";
 import { webhookToken, recordDelivery } from "@/lib/webhook";
 import { clientIp, refuseWhenLimited, sameToken, BAD_CALLBACK_TOKENS } from "@/server/limits";
 import { verifyWebhookSignature, withTask, deliveryKey, webhookDeliveryFile, WEBHOOK_DELIVERY_FILE, lowerHeaders, publicUrl, senderHeaders, doorSecrets } from "@/lib/triggers";
 import { runDoorHooks, doorRequest, DOOR_LIMITS, type DoorResponse } from "@/lib/door";
 import { resolveHooks } from "@/lib/hooks";
 import { libraryDir } from "@/lib/library";
-import { workspaceDir } from "@/lib/store";
+import { readRun, workspaceDir } from "@/lib/store";
 import { holdRunInputBytes, releaseRunInputs } from "@/lib/storage";
 import { newRunId } from "@/lib/runner";
 import { platform } from "@/lib/platform";
@@ -217,13 +218,6 @@ async function handle(req: NextRequest, ctx: Ctx) {
       // no filter matches). Only parsed when the flow has a filter.
       ...(flow.filter != null ? { fields: webhookFilterPayload(full) } : {}),
     });
-    if (!gate.admit && gate.reason === "in-progress") {
-      // The same delivery is still being started by another request: not
-      // handled yet, so the sender retries it later — the claim is taken
-      // over if that start died before making a run (FOL-686).
-      log("dropped", { detail: `${gate.reason}: ${gate.detail}`, bytes: raw.length });
-      return NextResponse.json({ ok: false, started: false, reason: gate.reason, detail: gate.detail }, { status: 503, headers: { "retry-after": "30" } });
-    }
     if (!gate.admit) {
       log("dropped", { detail: `${gate.reason}: ${gate.detail}`, bytes: raw.length });
       // The sender still hears the reply its hook chose: it expects that
@@ -232,35 +226,53 @@ async function handle(req: NextRequest, ctx: Ctx) {
       return NextResponse.json({ ok: true, started: false, reason: gate.reason, detail: gate.detail });
     }
 
-    let run;
     // delivery: file — the request held for the run before it is queued,
     // under the id it will have; let go again when it does not start.
-    // With an idempotency key the claim names the run's id first (FOL-686).
-    const runId = flow.delivery === "file" ? (gate.claim ?? newRunId()) : null;
+    const make = async (runId: string | null) => {
+      try {
+        const inputs = runId && flow.delivery === "file"
+          ? [await holdRunInputBytes(tenant, workspace, runId, WEBHOOK_DELIVERY_FILE, webhookDeliveryFile({ method: req.method, url: req.url, headers: req.headers.entries(), body: bytes, token: expected }))]
+          : null;
+        return await enqueueFlowRun(
+          tenant, workspace, withTask(flow.steps, "webhook_payload", task), flow.name,
+          undefined, [], null,
+          { ...(runId ? { id: runId } : {}), ...(inputs ? { inputs } : {}), ...(gate.request ? { request: gate.request } : {}) },
+        );
+      } catch (err) {
+        // Only when no run kept the bytes: a run that exists owns them.
+        if (runId && flow.delivery === "file" && !readRun(tenant, workspace, runId)) await releaseRunInputs(tenant, workspace, runId).catch(() => {});
+        throw err;
+      }
+    };
+    let run;
     try {
-      const inputs = runId
-        ? [await holdRunInputBytes(tenant, workspace, runId, WEBHOOK_DELIVERY_FILE, webhookDeliveryFile({ method: req.method, url: req.url, headers: req.headers.entries(), body: bytes, token: expected }))]
-        : null;
-      run = await enqueueFlowRun(
-        tenant, workspace, withTask(flow.steps, "webhook_payload", task), flow.name,
-        undefined, [], null, runId && inputs ? { id: runId, inputs } : gate.claim ? { id: gate.claim } : {},
-      );
+      if (gate.request) {
+        // idempotency: — at most one run per delivery, whichever copy of it
+        // gets here first (the run is the claim, FOL-686).
+        const r = await startDelivery(tenant, workspace, flow, gate.request, (id) => make(id));
+        if ("pending" in r) {
+          log("dropped", { detail: "in-progress: this delivery is still being started", bytes: raw.length });
+          return NextResponse.json({ ok: false, started: false, reason: "in-progress", detail: "this delivery is still being started — try again shortly" }, { status: 503, headers: { "retry-after": "30" } });
+        }
+        if (!("made" in r)) {
+          const runId = "replayed" in r ? r.replayed.id : r.gone;
+          const detail = `already handled this ${flow.idempotency} (run ${runId}) — no run started`;
+          log("dropped", { detail: `duplicate: ${detail}`, bytes: raw.length });
+          if (door?.respond) return doorReply(door.respond);
+          return NextResponse.json({ ok: true, started: false, reason: "duplicate", detail, runId });
+        }
+        run = r.made;
+      } else {
+        run = await make(flow.delivery === "file" ? newRunId() : null);
+      }
     } catch (err) {
-      const madeRunId = runOfFailedStart(err);
-      // The held request is the run's own once the run exists.
-      if (runId && !madeRunId) await releaseRunInputs(tenant, workspace, runId).catch(() => {});
-      // The gate recorded this delivery as handled and started the throttle
-      // window. Neither is true if the run could not start — undo them, so
-      // the sender's retry is a fresh event and not a "duplicate" of nothing.
+      // The gate started the throttle window. Not true if the run could not
+      // start — undo it, so the sender's retry is a fresh event.
       await platform.rollbackTrigger(tenant, workspace, flow, {
         deliveryKey: deliveryKey(flow.idempotency, (n) => req.headers.get(n), full),
         reason: err instanceof Error ? err.message : String(err),
         // The account's waiting cap is logged as queue-full (FOL-100).
         code: refusalCode(err),
-        // A run made before the failure keeps the delivery handled: the
-        // sender's retry is a duplicate, never a second run (FOL-686).
-        ...(madeRunId ? { runId: madeRunId } : {}),
-        ...(gate.claim ? { claim: gate.claim } : {}),
       });
       // Too many runs waiting: a 503 the sender retries, written down here.
       const busy = busyDelivery(err);
@@ -270,7 +282,6 @@ async function handle(req: NextRequest, ctx: Ctx) {
       }
       throw err;
     }
-    await platform.settleTrigger?.(tenant, workspace, flow, { deliveryKey: deliveryKey(flow.idempotency, (n) => req.headers.get(n), full), runId: run.id, ...(gate.claim ? { claim: gate.claim } : {}) });
     log("accepted", { runId: run.id, bytes: raw.length, ...(flow.signature ? { detail: verdict.reason } : door ? { detail: "delivery hooks: start" } : {}) });
     if (door?.respond) return doorReply(door.respond);
     return NextResponse.json({ ok: true, runId: run.id });

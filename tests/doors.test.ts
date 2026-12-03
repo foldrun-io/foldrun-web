@@ -71,8 +71,8 @@ test("an email starts its flow and answers the run's id; the same message id twi
   assert.equal(runsOf("mailed"), 1, "a mail delivered twice starts one run");
 });
 
-// FOL-686 (Codex r6): the trigger gate's claim is shared with webhooks.
-test("a webhook whose start failed after its run was queued: the sender's retry is a duplicate, never a second run", async () => {
+// FOL-686 (Codex r6–r8): a keyed delivery's run is its claim.
+test("a webhook whose start failed after its record was written leaves no run: the retry starts one, and only one", async () => {
   fs.writeFileSync(path.join(ws, "flows/late.md"), "---\ntrigger: webhook\nidempotency: x-delivery-id\n---\n\n1. [[intake]] — Read the delivery.\n");
   const pending = path.join(process.env.FOLDRUN_DATA!, "queue", "pending");
   const moved = `${pending}.moved`;
@@ -88,23 +88,21 @@ test("a webhook whose start failed after its run was queued: the sender's retry 
     if (had) fs.renameSync(moved, pending);
   }
   assert.ok(first.status >= 500, `the first answer is a failure (${first.status})`);
-  assert.equal(runsOf("late"), 1, "the run record was made (the reconciler lines it up)");
+  assert.equal(runsOf("late"), 0, "the record went with the failed start: no queued run without a job");
   const retry = await post(hooks, "hooks", "late", { event: "opened" }, { "x-delivery-id": "late-1" });
   assert.equal(retry.status, 200);
-  const body = (await retry.json()) as { started: boolean; reason: string };
-  assert.equal(body.started, false);
+  assert.ok(((await retry.json()) as { runId?: string }).runId);
+  assert.equal(runsOf("late"), 1);
+  const again = await post(hooks, "hooks", "late", { event: "opened" }, { "x-delivery-id": "late-1" });
+  const body = (await again.json()) as { started: boolean; reason: string; detail: string };
   assert.equal(body.reason, "duplicate");
-  assert.equal(runsOf("late"), 1, "no second run on the redelivery");
+  assert.match(body.detail, /\(run run-/, "the answer names the run the delivery made");
+  assert.equal(runsOf("late"), 1, "never a second run");
 });
 
-test("a webhook delivery another request is still starting is not called done: the sender is told to retry", async () => {
+test("copies of one webhook delivery at once make one run", async () => {
   fs.writeFileSync(path.join(ws, "flows/racing.md"), "---\ntrigger: webhook\nidempotency: x-delivery-id\n---\n\n1. [[intake]] — Read the delivery.\n");
-  const { admitTrigger } = await import("@/platform/trigger-gate");
-  const { readFlow } = await import("@/lib/store");
-  const flow = readFlow("acme", "desk", "racing")!;
-  assert.equal((await admitTrigger("acme", "desk", flow, { deliveryKey: "r-1" })).admit, true); // a start in progress
-  const res = await post(hooks, "hooks", "racing", { event: "opened" }, { "x-delivery-id": "r-1" });
-  assert.equal(res.status, 503);
-  assert.ok(res.headers.get("retry-after"));
-  assert.equal(runsOf("racing"), 0);
+  const answers = await Promise.all([1, 2, 3].map(() => post(hooks, "hooks", "racing", { event: "opened" }, { "x-delivery-id": "r-1" })));
+  assert.ok(answers.every((a) => a.status === 200));
+  assert.equal(runsOf("racing"), 1);
 });
