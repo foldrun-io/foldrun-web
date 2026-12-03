@@ -99,7 +99,7 @@ if (!url) {
     const { sealBurst } = await import("@/platform/flow-state.ts");
     const { startOnce } = await import("@/platform/run-requests.ts");
     const mk = (id: string, request: string) => enqueueFlowRun(TENANT, "desk", bf.steps, bf.name, undefined, ["debounced"], null, { id, request });
-    const taken = (await sealBurst(TENANT, "desk", "burst", b.pending))!;
+    const taken = (await sealBurst(TENANT, "desk", "burst", b.pending, t0 + 600_000))!;
     assert.equal(taken.count, 6);
     await startOnce(TENANT, "desk", `brst.${taken.id}`, { flow: "burst", contextId: null, test: false, customer: null }, (id) => mk(id, `brst.${taken.id}`));
     // b7 arrives meanwhile: a burst of its own.
@@ -131,6 +131,27 @@ if (!url) {
     await reserveRequest(TENANT, "desk", deliveryRequest("held", "r1"), "run-never-written", { flow: "held", contextId: null, test: false, customer: null });
     const g = await admitTrigger(TENANT, "desk", hf, { deliveryKey: "r1", body: "r1" });
     assert.equal(g.admit === false && g.reason, "debounced");
+    // Fired: the dead reservation now names the burst's run, so a redelivery is a duplicate (Codex r12).
+    const { dueDebounced, fireBurst } = await import("@/platform/trigger-gate.ts");
+    const later = Date.now() + 10 * 60_000;
+    for (const d of (await dueDebounced(later)).filter((x) => x.tenant === TENANT && x.flow === "held")) {
+      assert.equal(await fireBurst(d, (id, request) => enqueueFlowRun(TENANT, "desk", hf.steps, hf.name, undefined, ["debounced"], null, { id, request }), later), "made");
+    }
+    const again = await admitTrigger(TENANT, "desk", hf, { deliveryKey: "r1", body: "r1" });
+    assert.equal(again.admit === false && again.reason, "duplicate");
+  });
+
+  await t.test("a made delivery is also claimed as the gate before FOL-686 claimed it (a pod on the old version answers duplicate)", async () => {
+    const crypto = await import("node:crypto");
+    const { cacheClient } = await import("@/platform/cache.ts");
+    const gate = await admitTrigger(TENANT, "desk", flow, { deliveryKey: "legacy-1" });
+    assert.ok(gate.admit);
+    const r = await startDelivery(TENANT, "desk", flow, gate.request!, make(gate.request!), "legacy-1");
+    assert.ok("made" in r);
+    const h = crypto.createHash("sha256").update(`${TENANT}/desk/${flow.name}/legacy-1`).digest("hex").slice(0, 32);
+    const c = await cacheClient();
+    assert.ok(c, "Redis");
+    assert.equal(await c!.set(`idem:${h}`, "", "PX", 60_000, "NX"), null, "the old pod's SET NX finds it taken");
   });
 
   await t.test("two keyed deliveries at once under a throttle make one run", async () => {

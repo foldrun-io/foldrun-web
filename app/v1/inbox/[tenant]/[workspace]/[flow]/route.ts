@@ -70,8 +70,9 @@ export async function POST(
     // A mail provider that retries a delivery, or a thread that arrives
     // twice, is one message. `idempotency: body:message_id` is the usual
     // shape here; a plain header works too.
+    const key = deliveryKey(flow.idempotency, (n) => req.headers.get(n), raw);
     const gate = await platform.admitTrigger(tenant, workspace, flow, {
-      deliveryKey: deliveryKey(flow.idempotency, (n) => req.headers.get(n), raw),
+      deliveryKey: key,
       body: task,
       tag: "email",
       // What `filter:` reads: the message as normalised, not the provider's shape.
@@ -86,7 +87,7 @@ export async function POST(
       const make = (id?: string) => enqueueFlowRun(tenant, workspace, withTask(flow.steps, "email", task), flow.name, flow.model, ["email"], null, id && gate.request ? { id, request: gate.request } : {});
       if (gate.request) {
         // idempotency: — at most one run per message (the run is the claim, FOL-686).
-        const r = await startDelivery(tenant, workspace, flow, gate.request, (id) => make(id));
+        const r = await startDelivery(tenant, workspace, flow, gate.request, (id) => make(id), key);
         if ("pending" in r) {
           log("dropped", { detail: "in-progress: this message is still being started", bytes: raw.length });
           return NextResponse.json({ ok: false, started: false, reason: "in-progress", detail: "this message is still being started — try again shortly" }, { status: 503, headers: { "retry-after": "30" } });

@@ -210,8 +210,9 @@ async function handle(req: NextRequest, ctx: Ctx) {
     // understood, and the flow's own file says one run is enough. Anything
     // else and a sender with retries would hammer the hook forever trying
     // to deliver a duplicate we deliberately ignored.
+    const key = deliveryKey(flow.idempotency, (n) => req.headers.get(n), full);
     const gate = await platform.admitTrigger(tenant, workspace, flow, {
-      deliveryKey: deliveryKey(flow.idempotency, (n) => req.headers.get(n), full),
+      deliveryKey: key,
       body: raw,
       tag: "webhook_payload",
       // What `filter:` reads: the body as JSON (null when it is not, which
@@ -249,7 +250,7 @@ async function handle(req: NextRequest, ctx: Ctx) {
       if (gate.request) {
         // idempotency: — at most one run per delivery, whichever copy of it
         // gets here first (the run is the claim, FOL-686).
-        const r = await startDelivery(tenant, workspace, flow, gate.request, (id) => make(id));
+        const r = await startDelivery(tenant, workspace, flow, gate.request, (id) => make(id), key);
         if ("pending" in r) {
           log("dropped", { detail: "in-progress: this delivery is still being started", bytes: raw.length });
           return NextResponse.json({ ok: false, started: false, reason: "in-progress", detail: "this delivery is still being started — try again shortly" }, { status: 503, headers: { "retry-after": "30" } });
