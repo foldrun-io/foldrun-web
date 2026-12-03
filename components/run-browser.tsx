@@ -8,7 +8,7 @@
 
 import { $t } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LIVE_POLL_MS, REWIND_FRAMES, frameAge, mediaFiles, mediaKind, recordingLabel } from "@/components/run-browser-model";
+import { REWIND_FRAMES, frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "@/components/run-browser-model";
 import { useViewerTime } from "@/components/viewer-time";
 import { Slider } from "@foldrun/ui/react/slider";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
@@ -19,6 +19,7 @@ interface Frame {
   at: string;
   ended: boolean;
   engine: string;
+  digest: string;
 }
 type File = { agent: string; path: string };
 type Shown = { kind: "live" } | { kind: "file"; file: File };
@@ -32,41 +33,67 @@ function RecTime({ at }: { at: Date }) {
   return text ? <span className="block text-[9px] tabular-nums text-fg-subtle">{text}</span> : null;
 }
 
-/** Frames of the step's browser while it runs: newest last, a minute kept. */
+/** Frames of the step's browser while it runs: newest last, a minute kept.
+ *  While the step runs they are pushed by GET …/live/stream (FOL-659), not
+ *  polled: each new frame arrives inline once, an `end` marks the browser
+ *  closed, `done` the run over; the browser's EventSource reconnects by itself
+ *  with its Last-Event-ID. A step that is not running reads its last frame
+ *  once (GET …/live?agent=) and keeps nothing open. */
 function useLiveFrames(workspace: string, runId: string, agent: string, active: boolean) {
   const [frames, setFrames] = useState<Frame[]>([]);
   const kept = useRef<Frame[]>([]);
   useEffect(() => {
+    const base = `/v1/workspaces/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(runId)}/live`;
     let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const tick = async () => {
-      try {
-        const r = await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(runId)}/live?agent=${encodeURIComponent(agent)}`, { cache: "no-store" });
-        if (r.status === 200) {
+    const keep = (next: Frame[]) => {
+      while (next.length > REWIND_FRAMES) URL.revokeObjectURL(next.shift()!.src);
+      kept.current = next;
+      setFrames(next);
+    };
+    /** A frame unless it is the one shown already: the same picture, address and state. */
+    const add = (f: Omit<Frame, "src">, bytes: Blob) => {
+      const last = kept.current[kept.current.length - 1];
+      // The same picture: by its bytes on the stream, by its time when the one read follows the stream.
+      if (last && (last.digest === f.digest || last.at === f.at) && last.url === f.url && last.ended === f.ended) return;
+      keep([...kept.current, { ...f, src: URL.createObjectURL(bytes) }]);
+    };
+    if (!active) {
+      void (async () => {
+        try {
+          const r = await fetch(`${base}?agent=${encodeURIComponent(agent)}`, { cache: "no-store" });
+          if (r.status !== 200 || stopped) return;
+          const blob = await r.blob();
+          if (stopped) return;
+          let url = r.headers.get("x-live-url") ?? "";
+          try { url = decodeURIComponent(url); } catch { /* as sent */ }
           const at = r.headers.get("x-live-at") ?? "";
-          const last = kept.current[kept.current.length - 1];
-          const ended = r.headers.get("x-live-ended") === "1";
-          if (!last || last.at !== at || last.ended !== ended) {
-            const blob = await r.blob();
-            if (stopped) return;
-            let url = r.headers.get("x-live-url") ?? "";
-            try { url = decodeURIComponent(url); } catch { /* as sent */ }
-            const next = [...kept.current, { src: URL.createObjectURL(blob), url, at, ended, engine: r.headers.get("x-live-engine") ?? "" }];
-            while (next.length > REWIND_FRAMES) URL.revokeObjectURL(next.shift()!.src);
-            kept.current = next;
-            setFrames(next);
-          }
+          add({ url, at, ended: r.headers.get("x-live-ended") === "1", engine: r.headers.get("x-live-engine") ?? "", digest: `at:${at}` }, blob);
+        } catch {
+          // nothing to show
         }
-      } catch {
-        // a dropped poll is the next poll's job
-      }
-      if (!stopped && active) timer = setTimeout(tick, LIVE_POLL_MS);
-    };
-    tick();
-    return () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
-    };
+      })();
+      return () => { stopped = true; };
+    }
+    const source = new EventSource(`${base}/stream?agent=${encodeURIComponent(agent)}`);
+    source.addEventListener("frame", (e) => {
+      const f = liveFrameOf((e as MessageEvent<string>).data);
+      if (!f) return;
+      const { bytes, ...rest } = f;
+      add(rest, new Blob([bytes], { type: "image/jpeg" }));
+    });
+    source.addEventListener("end", (e) => {
+      const last = kept.current[kept.current.length - 1];
+      let at = last?.at ?? "";
+      try {
+        const d = JSON.parse((e as MessageEvent<string>).data) as { at?: unknown };
+        if (typeof d.at === "string") at = d.at;
+      } catch { /* keep the frame's time */ }
+      // The end's time, as GET …/live?agent= then gives it: the one read after the stream is the same frame.
+      if (last && !last.ended) keep([...kept.current.slice(0, -1), { ...last, ended: true, at }]);
+    });
+    // The run is over (or this page may no longer read it): nothing more comes, and no reconnect.
+    source.addEventListener("done", () => source.close());
+    return () => { stopped = true; source.close(); };
   }, [workspace, runId, agent, active]);
   useEffect(() => () => kept.current.forEach((f) => URL.revokeObjectURL(f.src)), []);
   return frames;

@@ -25,9 +25,26 @@ export function frameAge(atIso: string, now: number): string {
   return $t("components.run-browser-model.minAgo", { m: String(m) });
 }
 
-/** How often the page asks for a new frame while the step runs. The tool
- *  sends at most three a second, and only when the page changes. */
-export const LIVE_POLL_MS = 700;
+/** One `frame` event of GET …/live/stream, read for the page: null when it
+ *  is not one (or its picture was too large to ride inline). */
+export function liveFrameOf(data: string): { bytes: Uint8Array<ArrayBuffer>; url: string; at: string; ended: boolean; engine: string; digest: string } | null {
+  let d: { jpeg?: unknown; url?: unknown; at?: unknown; ended?: unknown; engine?: unknown; digest?: unknown };
+  try {
+    d = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (typeof d.jpeg !== "string" || typeof d.at !== "string" || typeof d.digest !== "string") return null;
+  let bin: string;
+  try {
+    bin = atob(d.jpeg);
+  } catch {
+    return null;
+  }
+  const bytes = new Uint8Array(new ArrayBuffer(bin.length));
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return { bytes, url: typeof d.url === "string" ? d.url : "", at: d.at, ended: d.ended === true, engine: typeof d.engine === "string" ? d.engine : "", digest: d.digest };
+}
 
 /** A recording's label from the name web's browse action gives it,
  *  `outputs/video/<yyyymmdd>-<hhmmssmmm>-<host>.webm`: the site and the
