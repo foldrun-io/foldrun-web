@@ -71,7 +71,9 @@ export default async function RunPage({
   const at = all.findIndex((r) => r.id === run.id);
   const newer = at > 0 ? all[at - 1] : null;
   const older = at >= 0 && at < all.length - 1 ? all[at + 1] : null;
-  const charges = await runCharges(tenant);
+  // With this run's own calls at the door (FOL-660): its estimate counts every
+  // call as it ends; the history strip's summaries stay on their own figures.
+  const charges = await runCharges(tenant, { calls: [run] });
   const same = all.filter((r) => r.flow === run.flow).slice(0, 40).reverse().map((r) => runLite({ ...r, workspace }, charges));
 
   // A run an outside agent started: "A2A · <key label>" (1 Nov 2026).
@@ -204,6 +206,7 @@ export default async function RunPage({
         workspace={workspace}
         tenant={tenant}
         initial={withoutPayer(run)}
+        stepMoney={charges.stepsOf(run)}
         outputs={await listRunOutputs(tenant, workspace, run.id).catch((err) => {
           // Storage that cannot be read must not take the run page with it: the trace is still here.
           opsError("run_outputs.list_failed", err, { tenant, workspace, run: run.id });

@@ -10,11 +10,11 @@
 // paid by the plan's credit and so not in usd): both are what the run cost.
 
 import { opsError } from "@/lib/ops-log.ts";
-import { readLedger, attributeToAgents } from "@/platform/ledger";
+import { readLedger, attributeToAgents, attributeToSteps, splitMicro } from "@/platform/ledger";
 import { billing } from "@/platform/billing";
-import { runsWithUnsettledCalls } from "@/platform/model-usage";
+import { runCallRows, runsWithUnsettledCalls, type RunCallMoney } from "@/platform/model-usage";
 import { platform } from "@/lib/platform";
-import type { RunRecord } from "@/lib/store";
+import { runListMeter, type RunRecord } from "@/lib/store";
 
 /** A run's own line must be this old before it reads as final: its calls
  *  were all opened before the run ended, so by then every one of them is in
@@ -39,11 +39,26 @@ export interface RunCharges {
   unsplit: Map<string, number>;
   /** Runs with their own line that still have a model call to settle. */
   pending: Set<string>;
+  /** FOL-660: runId → its finished calls at the door (model_usage), for
+   *  the runs `runCharges` was asked to read them for, and could. */
+  calls: Map<string, RunCallMoney[]>;
+  /** The door's rows for exactly this record object, or undefined: rows are
+   *  used only with the full record they were read for, never a summary of
+   *  the same run (which lacks whose key each step ran on). */
+  callsOf(r: RunRecord): RunCallMoney[] | undefined;
+  /** FOL-660: runId → its own kind "run" line (wallet + plan), and its
+   *  "usage" lines each with the settlement key that names its calls. */
+  ownLine: Map<string, number>;
+  usageLines: Map<string, { key: string | null; wallet: number; plan: number }[]>;
   /** One run's whole charge split by agent: settled, or its estimate split
    *  the way the ledger will (observe.ts reads it). */
   agentsOf(r: RunRecord): Record<string, number>;
-  /** One run's list price until it settles, its gateway tokens included. */
+  /** One run's list price until it settles, its gateway tokens included:
+   *  read from the door's own rows when they were read for it (FOL-660),
+   *  else from what its steps reported. */
   estimate(r: RunRecord): number;
+  /** FOL-660: each step's money, index-aligned with r.steps (stepMoney). */
+  stepsOf(r: RunRecord): StepMoney[];
   /** One run's money and whether it is final, as runCharge / runSettled. */
   chargeOf(r: RunRecord): { usd: number; settled: boolean };
 }
@@ -57,6 +72,73 @@ export function gatewayTokenCost(s: RunRecord["steps"][number]): number {
   const tries = s.tries ?? [];
   if (tries.some((t) => t.supply || t.meteredAtDoor)) return tries.reduce((n, t) => n + (t.meteredAtDoor || t.supply === "foldrun" ? pos(t.costUsd) : 0), 0);
   return s.meteredAtDoor || s.supply === "foldrun" ? pos(s.costUsd) : 0;
+}
+
+/** One step's money (FOL-660): its part of the run's estimate, and of its
+ *  charge once settled (null until then). */
+export interface StepMoney {
+  estimatedUsd: number;
+  chargedUsd: number | null;
+}
+
+/** What one finished door call is charged: its cost at the margin it was
+ *  held at, or for a row from before margins were kept, the margin now. */
+function rowCharge(r: Pick<RunCallMoney, "costUsd" | "margin">): number {
+  return r.margin !== null ? r.costUsd * r.margin : billing().modelChargeOf?.(r.costUsd) ?? r.costUsd;
+}
+
+/** The run's own line at list price, priced on the meter settlement
+ *  charges (core runListMeter, platform settle.ts): compute, traffic, and
+ *  tokens of any attempt the door did not meter. No waiver: a list price. */
+function runLineList(r: RunRecord): number {
+  return billing().price(runListMeter(r), null, r.pricing ?? null).totalUsd;
+}
+
+/** Each row's step position, by the step's meter id (FOL-660). A meter id
+ *  two steps carry (a copied record) names no step; a row with none (a
+ *  row from before, a call outside a step) names none either. */
+function rowSteps(r: RunRecord, rows: RunCallMoney[]): (number | null)[] {
+  const at = new Map<string, number | null>();
+  r.steps.forEach((s, i) => {
+    if (!s.meterId) return;
+    at.set(s.meterId, at.has(s.meterId) ? null : i);
+  });
+  return rows.map((x) => (x.meter ? at.get(x.meter) ?? null : null));
+}
+
+/** The door's part of a run's money, per step and in all (FOL-660), in
+ *  whole micro-dollars so the steps never sum past the run (Codex r3).
+ *  A step the door named on its rows (`meter`) is its rows: every finished
+ *  call of every attempt, the one in flight included, each at the margin it
+ *  was held at — distinct calls add, none is counted twice. A step with no
+ *  named row (a run from before the door named steps, or a step that made
+ *  no door call) is what it reported at its attempts' ends. Rows naming no
+ *  step add only what those steps' reports do not already hold; that part
+ *  is tied to no step (`unattributed`). A call still streaming is in
+ *  neither: what is shown counts what has ended. */
+function doorParts(r: RunRecord, rows: RunCallMoney[]): { perStep: number[]; total: number } {
+  const steps = r.steps ?? [];
+  const where = rowSteps(r, rows);
+  const fromRows = steps.map(() => 0);
+  const named = steps.map(() => false);
+  let unnamed = 0;
+  rows.forEach((x, j) => {
+    const i = where[j];
+    if (i !== null && i !== undefined) {
+      fromRows[i] += rowCharge(x);
+      named[i] = true;
+    } else unnamed += rowCharge(x);
+  });
+  const raw = steps.map((s, i) => {
+    if (named[i]) return fromRows[i];
+    const g = s.carriedFrom ? 0 : gatewayTokenCost(s);
+    return g > 0 ? billing().modelChargeOf?.(g) ?? g : 0;
+  });
+  const reportedUnnamed = raw.reduce((n, v, i) => n + (named[i] ? 0 : v), 0);
+  const unattributed = Math.max(0, unnamed - reportedUnnamed);
+  const total = r6(raw.reduce((a, b) => a + b, 0) + unattributed);
+  const parts = splitMicro(total, [...raw, unattributed]);
+  return { perStep: parts.slice(0, steps.length), total };
 }
 
 /** What the gateway's tokens will be charged at: the price list × the margin. */
@@ -90,9 +172,15 @@ function splitByAgent(r: RunRecord, charge: number, gateway: number): Record<str
   return out;
 }
 
-export async function runCharges(tenant: string): Promise<RunCharges> {
+/** `opts.calls`: the runs whose door calls to read (FOL-660), each a FULL
+ *  record — never a list's summary, which drops the fields that say whose
+ *  key a step ran on, so its meter would count the door's tokens again. */
+export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } = {}): Promise<RunCharges> {
   const usd = new Map<string, number>(), covered = new Map<string, number>(), unsplit = new Map<string, number>(), usage = new Map<string, number>();
   const agents = new Map<string, Record<string, number>>();
+  const calls = new Map<string, RunCallMoney[]>();
+  const ownLine = new Map<string, number>();
+  const usageLines = new Map<string, { key: string | null; wallet: number; plan: number }[]>();
   let pending = new Set<string>();
   const add = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
   try {
@@ -107,6 +195,7 @@ export async function runCharges(tenant: string): Promise<RunCharges> {
       if (typeof e.runId !== "string") continue;
       const wallet = pos(-e.usd), plan = pos(e.split?.coveredUsd);
       if (e.kind === "run") {
+        add(ownLine, e.runId, wallet + plan);
         add(usd, e.runId, wallet + plan);
         add(covered, e.runId, plan);
         // The ledger split the wallet part by agent; a line without a split leaves it all to be split at read.
@@ -117,6 +206,9 @@ export async function runCharges(tenant: string): Promise<RunCharges> {
         const u = lines.get(e.runId) ?? { wallet: 0, plan: 0 };
         u.wallet += wallet; u.plan += plan;
         lines.set(e.runId, u);
+        const per = usageLines.get(e.runId) ?? [];
+        per.push({ key: typeof e.key === "string" ? e.key : null, wallet, plan });
+        usageLines.set(e.runId, per);
       }
     }
     // Model lines count once the run has its own line: before that the run
@@ -134,9 +226,33 @@ export async function runCharges(tenant: string): Promise<RunCharges> {
     opsError("billing.run_charges_failed", err, { tenant });
     usd.clear();
   }
-  const estimate = (r: RunRecord) => r6(platform.runSpend(r) + gatewayCharge(r));
+  // The door's own rows for the runs asked about (FOL-660): what it
+  // metered call by call, every attempt's, the one still going included.
+  // A store that cannot be read leaves the run on its steps' own figures.
+  if (opts.calls?.length) {
+    try {
+      const want = opts.calls.map((r) => r.id);
+      for (const id of want) calls.set(id, []);
+      for (const row of await runCallRows(tenant, want)) calls.get(row.runId)?.push(row);
+    } catch (err) {
+      opsError("billing.run_calls_failed", err, { tenant });
+      calls.clear();
+    }
+  }
+  // With the door's rows: the run line at list price plus every finished
+  // call at its own charge — a second model's spend is one of those rows,
+  // so sideCostUsd is not added again. Without them: what it was before.
+  const full = new WeakSet<object>(opts.calls ?? []);
+  const callsOf = (r: RunRecord) => (full.has(r) ? calls.get(r.id) : undefined);
+  const estimate = (r: RunRecord) => {
+    const rows = callsOf(r);
+    if (!rows) return r6(platform.runSpend(r) + gatewayCharge(r));
+    // Each half in whole micro-dollars, as the steps split them.
+    return r6(r6(runLineList(r)) + doorParts(r, rows).total);
+  };
+  const stepsOf = (r: RunRecord): StepMoney[] => stepMoneyOf(r, out);
   const out: RunCharges = {
-    usd, covered, agents, usage, unsplit, pending, estimate,
+    usd, covered, agents, usage, unsplit, pending, calls, callsOf, ownLine, usageLines, estimate, stepsOf,
     agentsOf: (r) => {
       // Until it settles, the figure runCharge shows, split the way the ledger will.
       if (!runSettled(r, out)) return splitByAgent(r, runCharge(r, out), gatewayCharge(r));
@@ -152,6 +268,57 @@ export async function runCharges(tenant: string): Promise<RunCharges> {
   return out;
 }
 
+/** Each step's money (FOL-660), index-aligned with r.steps.
+ *
+ *  Estimate: the step's door calls (doorParts: its finished rows, or what
+ *  it reported when the door named none of them to it), plus its
+ *  part of the run line's list price by the ledger's step weights.
+ *  Charge (settled runs only): its part of each posted line — a usage
+ *  line's wallet part over all that line's uncovered calls and its plan
+ *  part over all its covered calls (two denominators: a waived line gives
+ *  0, a mixed line gives each kind its whole part), and the run line by the
+ *  step weights. A call tied to no step keeps its share off every step, so
+ *  the steps sum to the run's charge less that. Without the door's rows,
+ *  the steps' own reported gateway tokens stand in for the estimate; the
+ *  usage lines are then tied to no step (which step made a waived or a
+ *  tool-only call is not known), only the run line is split (Codex r3). */
+export function stepMoneyOf(r: RunRecord, charges: RunCharges): StepMoney[] {
+  const steps = r.steps ?? [];
+  const rows = charges.callsOf(r);
+  const est = steps.map(() => 0);
+  const charged = steps.map(() => 0);
+  const settled = runSettled(r, charges);
+  if (rows) {
+    const where = rowSteps(r, rows);
+    attributeToSteps(steps, runLineList(r), r.pricing ?? null).forEach((n, i) => (est[i] += n));
+    doorParts(r, rows).perStep.forEach((n, i) => (est[i] += n));
+    if (settled) {
+      attributeToSteps(steps, charges.ownLine.get(r.id) ?? 0, r.pricing ?? null).forEach((n, i) => (charged[i] += n));
+      for (const line of charges.usageLines.get(r.id) ?? []) {
+        if (!line.key) continue;
+        const mine = rows.map((x, j) => ({ x, i: where[j] })).filter((p) => p.x.settledKey === line.key);
+        for (const [part, kind] of [[line.wallet, false], [line.plan, true]] as const) {
+          const group = mine.filter((p) => p.x.covered === kind);
+          splitMicro(part, group.map((p) => rowCharge(p.x))).forEach((n, k) => {
+            const i = group[k].i;
+            if (i !== null && i !== undefined) charged[i] += n;
+          });
+        }
+      }
+    }
+  } else {
+    // The steps' own figures: the run's estimate without the door's rows.
+    attributeToSteps(steps, platform.runSpend(r), r.pricing ?? null).forEach((n, i) => (est[i] += n));
+    // The run's gateway charge, priced once on the total as the run's figure
+    // is, then split by each step's reported tokens (Codex r4).
+    splitMicro(gatewayCharge(r), steps.map((s) => (s.carriedFrom ? 0 : gatewayTokenCost(s)))).forEach((n, i) => (est[i] += n));
+    if (settled) {
+      attributeToSteps(steps, charges.ownLine.get(r.id) ?? 0, r.pricing ?? null).forEach((n, i) => (charged[i] += n));
+    }
+  }
+  return steps.map((_, i) => ({ estimatedUsd: r6(est[i]), chargedUsd: settled ? r6(charged[i]) : null }));
+}
+
 /** Whether a run's charge is final: its own line is written and none of
  *  its model calls is left to settle (FOL-635). A line under a minute old
  *  is not final yet (FINAL_AFTER_MS). */
@@ -164,8 +331,8 @@ export function runSettled(r: { id: string }, charges?: RunCharges): boolean {
  *  calls within minutes, and an hourly pass retries one that failed to),
  *  what it costs at the list price meanwhile, which of the two is final, and
  *  how much of the charge a plan's credit paid (FOL-635). */
-export async function runMoney(tenant: string, r: RunRecord): Promise<{ chargedUsd: number | null; coveredUsd: number | null; estimatedUsd: number; settled: boolean }> {
-  const charges = await runCharges(tenant);
+export async function runMoney(tenant: string, r: RunRecord, charges?: RunCharges): Promise<{ chargedUsd: number | null; coveredUsd: number | null; estimatedUsd: number; settled: boolean }> {
+  charges ??= await runCharges(tenant, { calls: [r] });
   const settled = runSettled(r, charges);
   return {
     chargedUsd: settled ? charges.usd.get(r.id) ?? null : null,
@@ -173,6 +340,13 @@ export async function runMoney(tenant: string, r: RunRecord): Promise<{ chargedU
     estimatedUsd: charges.estimate(r),
     settled,
   };
+}
+
+/** One run's money and each step's (FOL-658), from one read of the ledger
+ *  and the door's rows: the run route answers both. */
+export async function runMoneyWithSteps(tenant: string, r: RunRecord): Promise<{ money: Awaited<ReturnType<typeof runMoney>>; steps: StepMoney[] }> {
+  const charges = await runCharges(tenant, { calls: [r] });
+  return { money: await runMoney(tenant, r, charges), steps: charges.stepsOf(r) };
 }
 
 /** A run's money: charged once settled; until then its list price, or what

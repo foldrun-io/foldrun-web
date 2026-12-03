@@ -202,7 +202,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       properties: {
         ...(Run as { properties: Record<string, unknown> }).properties,
         chargedUsd: { type: ["number", "null"], description: "what the account was charged for it (the ledger's line, USD); null until the run settles — the worker settles it as it ends, an hourly pass retries one that failed to" },
-        estimatedUsd: { type: "number", description: "what it costs at foldrun's list price — the figure until it settles" },
+        estimatedUsd: { type: "number", description: "what it costs at foldrun's list price so far — the run's own line on the console's prices (compute, traffic) plus every model and tool call foldrun's door has finished for it, each attempt's and the one still going included; a call still streaming is not in it yet. The figure until it settles" },
         coveredUsd: { type: ["number", "null"], description: "the part of chargedUsd a plan's credit paid (the rest came from the wallet); null until the run settles" },
         settled: { type: "boolean", description: "chargedUsd is final: the run's own line and its model calls' lines are written" },
         // With wait=true the body is the waited verdict instead (server/wait.ts),
