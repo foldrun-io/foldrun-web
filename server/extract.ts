@@ -37,11 +37,16 @@ export const credentialOf = (actor: Actor) => `${actor.kind}:${actor.id}`;
  *  review: a key held to the plan, or to a budget, is held to it here too). */
 export async function chargeFor(tenant: string, actor: Actor): Promise<ExtractCharge> {
   const payer = await payerOf(tenant, actor);
-  // Only where extraction is charged: elsewhere (billing off, local no-auth's dev key) who pays is not looked up.
-  if (actor.kind === "key" && extractPriced()) {
+  // Local no-auth's synthetic key (server/auth.ts, `next dev` only) has no record: the account pays.
+  const devKey = process.env.FOLDRUN_DEV_NO_AUTH === "1" && actor.kind === "key" && actor.id === "dev";
+  if (actor.kind === "key" && !devKey) {
     const key = (await listApiKeys(tenant)).find((k) => k.id === actor.id);
-    // Gone since it was checked (revoked mid-upload): refused, never charged without its limits (Codex review).
-    if (!key) throw new ApiError("this key was revoked", 401);
+    // Gone since it was checked (revoked mid-upload): where extraction is charged, refused — never charged
+    // without its limits (Codex review); where it is not, nothing is charged to anyone.
+    if (!key) {
+      if (extractPriced()) throw new ApiError("this key was revoked", 401);
+      return { who: { tenant, kind: "coding", job: `api:${credentialOf(actor)}`, ...(payer ? { payer } : {}) } };
+    }
     const grant = modelGrantOf(key);
     if (grant) return { who: await toolPayerOfKey({ tenant, keyId: actor.id, grant, ...(key.requireCustomer ? { requireCustomer: true } : {}), ...(payer ? { payer } : {}) }) };
   }
