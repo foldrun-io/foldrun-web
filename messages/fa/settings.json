@@ -856,7 +856,7 @@
   },
   "webhook-subscriptions": {
     "title": "اشتراک‌های وب‌هوک",
-    "description": "وب‌هوک‌های خود حساب: {brand} رویدادهایی را که هر کدام فهرست کرده، از همه {@workspace.other} یا آن‌هایی که نام می‌برید، با کلید امضای خودش (Standard Webhooks) POST می‌کند. همان {brand} webhooks subscriptions و /v1/webhooks.",
+    "description": "وب‌هوک‌های خود حساب: {brand} رویدادهایی را که هر کدام فهرست کرده، از همه {@workspace.other} یا آن‌هایی که نام می‌برید، با کلید امضای خودش (Standard Webhooks) POST می‌کند. همان foldrun webhooks subscriptions و /v1/webhooks.",
     "refused": "رد شد (HTTP {status})",
     "subscribed": "{id} ساخته شد.",
     "testAccepted": "آزمایش برای {id} فرستاده شد: پذیرفته شد.",

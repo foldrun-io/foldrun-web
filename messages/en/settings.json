@@ -856,7 +856,7 @@
   },
   "webhook-subscriptions": {
     "title": "Webhook subscriptions",
-    "description": "Your account's own webhooks: {brand} POSTs the events each lists, from every {@workspace.one} or the ones you name, signed with its own secret (Standard Webhooks). The same as {brand} webhooks subscriptions and /v1/webhooks.",
+    "description": "Your account's own webhooks: {brand} POSTs the events each lists, from every {@workspace.one} or the ones you name, signed with its own secret (Standard Webhooks). The same as foldrun webhooks subscriptions and /v1/webhooks.",
     "refused": "Refused (HTTP {status})",
     "subscribed": "{id} subscribed.",
     "testAccepted": "Test sent to {id}: accepted.",

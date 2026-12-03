@@ -141,15 +141,18 @@ export function localizedList<T extends readonly unknown[]>(build: () => T): T {
 }
 
 function standIn<T extends object>(shape: T, build: () => T): T {
-  const made = new Map<Locale, T>();
+  // One table per brand and language: a sentence may name {brand}, so a
+  // CloudAgent page must never read a table built for foldrun's (Codex).
+  const made = new Map<string, T>();
   const now = (): T => {
     const locale = currentLocale();
-    let value = made.get(locale);
+    const key = `${currentBrand()}:${locale}`;
+    let value = made.get(key);
     if (value) return value;
     value = build();
     // Persian words not handed over yet: the table is English for now, so it
     // is not kept as the Persian one.
-    if (locale !== "fa" || PERSIAN) made.set(locale, value);
+    if (locale !== "fa" || PERSIAN) made.set(key, value);
     return value;
   };
   return new Proxy(shape, {

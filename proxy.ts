@@ -132,8 +132,6 @@ function forward(req: NextRequest, nonce: string, from: Headers = req.headers): 
   // switch is drawn from this, so an English site never shows one.
   if (offersPersian(req.headers.get("host"))) h.set("x-foldrun-locale-choice", "1");
   else h.delete("x-foldrun-locale-choice");
-  // The brand this host shows (foldrun or CloudAgent), written here too.
-  h.set("x-foldrun-brand", brandForHost(req.headers.get("host")));
   return h;
 }
 

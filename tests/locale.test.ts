@@ -279,6 +279,13 @@ test("{brand} in a sentence is the page's brand, in its language; foldrun's page
   asBrand("en", "cloudagent", () => assert.equal($t("components.version.foldrun", { version: "1" }), "CloudAgent 1"));
 });
 
+test("a word table is built per brand: a CloudAgent page never reads foldrun's, nor the reverse", () => {
+  const table = localized(() => ({ name: $t("components.usage-format.foldrunSModels") }));
+  asBrand("en", "cloudagent", () => assert.equal(table.name, "CloudAgent's models"));
+  asBrand("en", undefined, () => assert.equal(table.name, "foldrun's models"));
+  asBrand("en", "cloudagent", () => assert.equal(table.name, "CloudAgent's models"));
+});
+
 test("no language file writes a brand's name where {brand} belongs", () => {
   // The bare product name, outside code, commands and addresses, is {brand}
   // (scripts: the sweep of 4 Dec 2026). CloudAgent's name is never written.

@@ -53,7 +53,7 @@ export default async function RootLayout({
       data-theme={theme}
       className={`${sans.variable} ${mono.variable} ${persian.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col"><PageLocale locale={locale} choice={choice} brand={brand}><DirectionProvider dir={currentDir()}>{children}</DirectionProvider></PageLocale></body>
+      <body className="min-h-full flex flex-col"><PageLocale locale={locale} choice={choice} {...(brand === "cloudagent" ? { brand } : {})}><DirectionProvider dir={currentDir()}>{children}</DirectionProvider></PageLocale></body>
     </html>
   );
 }
