@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { ApiError, actorOf, errorResponse, refuse, requirePermission } from "@/server/api";
 import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
-import { answerFor, credentialOf, waitSeconds } from "@/server/extract";
+import { answerFor, chargeFor, credentialOf, waitSeconds } from "@/server/extract";
 import { getFile, readFileBytes, requireWorkspace } from "@/lib/storage";
 import { extractMaxBytes, parseExtractOptions, startExtractJob, waitForJob } from "@/platform/extract";
 
@@ -53,6 +53,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       actor: credentialOf(actor),
       bytes,
       options: { ...options },
+      charge: await chargeFor(tenant, actor),
       ...(write ? { write: { path: `${record.path}.txt`, by: await writer(req) } } : {}),
     });
     return answerFor(await waitForJob(tenant, job.id, wait, req.signal), (j) => ({ wrote: j.wrote }));

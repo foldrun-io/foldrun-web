@@ -165,8 +165,9 @@ const PricingCatalogueSchema: Schema = obj({
   meters: arr(obj({ meter: str("vcpu | ram | disk | storage | network | network_in | network_out (network is deprecated: the dearer way; network_in and network_out are per GB of 10^9 bytes received and sent)"), unit: str(), usd: { type: "number" }, over: str("what the rate applies over, when it is not every unit") })),
   tools: arr(obj({
     tool: str("web_search | web_fetch | web_browse | extract | docs"), unit: str("call, browser-minute, page, …"), usd: { type: "number", description: "USD per unit, the console's pricing.tool_*" },
-    minimum: str("the least charged, e.g. 1 minute"), charged: { type: "boolean", description: "false: listed, not charged yet" },
-  }), "the platform tools' prices; a failed call is free"),
+    minimum: str("the least charged, e.g. 1 minute"), charged: { type: "boolean", description: "deprecated: false was extract's before it was charged (FOL-569); no longer written" },
+    forSale: { type: "boolean", description: "false: the operator has set no price for this unit, so it is not sold (usd is 0); absent: on sale at usd" },
+  }), "the platform tools' prices; a failed call is free; extract is charged per page, scanned page and minute of audio or video it read"),
   example: obj({ name: str(), vcpu: { type: "number" }, memGiB: { type: "number" }, creditsPerHour: { type: "number" } }),
   models: obj({
     margin: { type: "number" }, providers: arr(str()), soon: arr(str(), "providers on their way"),

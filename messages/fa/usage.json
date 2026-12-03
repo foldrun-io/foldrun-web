@@ -166,6 +166,12 @@
     "overPromptCache": "پرامپت بیش از {tokens} توکن: ورودی {input}، خروجی {output}، خواندن از کش {cacheRead}",
     "planCreditLeft": "اعتبار پلن باقی‌مانده",
     "planCreditOfSpent": "از {credit} · {spent} خرج شده",
-    "planCreditEnds": "اعتبار استفاده‌نشده تمام می‌شود در"
+    "planCreditEnds": "اعتبار استفاده‌نشده تمام می‌شود در",
+    "platformTools": "ابزارهای پلتفرم",
+    "tool": "ابزار",
+    "notForSale": "برای فروش نیست",
+    "perToolUnit": "هر {unit}",
+    "atLeast": "دست‌کم {minimum}",
+    "platformToolsNote": "فراخوانی ناموفق رایگان است؛ خواندن دوبارهٔ یک فایل هم رایگان است، چون متنش نگه داشته می‌شود. Extract برای صفحه‌ها و دقیقه‌هایی که خوانده هزینه می‌گیرد."
   }
 }

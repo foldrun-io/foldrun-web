@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { ApiError, errorResponse, refuse, requirePermission } from "@/server/api";
 import { idempotent } from "@/server/idempotency";
 import { bodyCut } from "@/server/body-limit";
-import { answerFor, credentialOf, waitSeconds } from "@/server/extract";
+import { answerFor, chargeFor, credentialOf, waitSeconds } from "@/server/extract";
 import { extractMaxBytes, parseExtractOptions, startExtractJob, waitForJob } from "@/platform/extract";
 
 // A file to text (12 Nov 2026; foldrun-docs extract.md).
@@ -17,7 +17,9 @@ import { extractMaxBytes, parseExtractOptions, startExtractJob, waitForJob } fro
 // not stored; the text is kept as this account's artifact, so the same file
 // again comes back at once (`cached: true`). Starting one takes what
 // starting a run takes (run:start). A file in a workspace's storage is
-// …/storage/extract, which also writes `<file>.txt` beside it.
+// …/storage/extract, which also writes `<file>.txt` beside it. Charged per
+// page, scanned page and minute of audio or video read (FOL-569), from the
+// plan's credit, then the wallet; a failed or cached read is free.
 
 const tooBig = (max: number) => refuse(`text is extracted from files of at most ${Math.round(max / 1024 / 1024)} MB`, 413);
 
@@ -32,7 +34,7 @@ async function postOnce(req: NextRequest) {
     if (bytes.length > extractMaxBytes()) return tooBig(extractMaxBytes());
     const cut = bodyCut(req.headers.get("content-length"), bytes.length);
     if (cut) return refuse(cut.error, cut.status);
-    const job = await startExtractJob({ tenant, workspace: null, actor: credentialOf(actor), bytes, options: { ...options } });
+    const job = await startExtractJob({ tenant, workspace: null, actor: credentialOf(actor), bytes, options: { ...options }, charge: await chargeFor(tenant, actor) });
     return answerFor(await waitForJob(tenant, job.id, wait, req.signal));
   } catch (err) {
     return errorResponse(err);

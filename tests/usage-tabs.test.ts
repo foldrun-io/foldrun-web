@@ -78,6 +78,20 @@ test("Rates shows the rates, the subscription's sizes (price and model allowance
   assert.doesNotMatch(tabs, /catalogue\.plans/, "the old platform plans are not shown (27 Nov 2026)");
 });
 
+test("Rates lists the platform tools at the console's prices, extract by page, scanned page and media minute; a unit unpriced reads not for sale (FOL-569)", async () => {
+  const tabs = read("app/dashboard/usage/tabs.tsx");
+  assert.match(tabs, /"Platform tools"/);
+  assert.match(tabs, /catalogue\.tools/);
+  assert.match(tabs, /t\.forSale === false/);
+  assert.match(tabs, /Not for sale/);
+  assert.match(tabs, /toolUnitLabel\(t\.unit\)/);
+  assert.match(tabs, /t\.usd \/ catalogue\.creditUsd/, "in credits at the catalogue's credit");
+  const { toolUnitLabel } = await import("../components/value-labels.ts");
+  assert.equal(toolUnitLabel("minute of audio or video"), "minute of audio or video");
+  assert.equal(toolUnitLabel("scanned page"), "scanned page (read by OCR)");
+  assert.equal(toolUnitLabel("parsec"), "parsec", "a unit the page does not know yet, as sent");
+});
+
 test("the credits block shows both parts of one wallet: plan credits first, on anything, tokens included (FOL-384)", () => {
   const tabs = read("app/dashboard/usage/tabs.tsx");
   assert.match(tabs, /label="Plan credits"/);
