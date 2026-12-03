@@ -29,7 +29,7 @@ const AutoTopUp = obj(
   {
     enabled: bool,
     thresholdUsd: { ...num, description: "refill when the balance falls below this; above 0" },
-    amountUsd: { ...num, description: "what one refill charges, 5–500" },
+    amountUsd: { ...num, description: "what one refill charges: at least the least top-up (topUp.minUsd on GET), at most topUp.maxUsd when set" },
   },
   ["thresholdUsd", "amountUsd"],
 );
@@ -348,6 +348,11 @@ export const SHAPES: Record<string, Shape> = {
       autoTopUp: nullable(AutoTopUp),
       email: { type: ["string", "null"], description: "where low-balance warnings go" },
       tomanTopUp: { ...obj({ url: str("foldrun.ir's charge page with this account filled in") }), type: ["object", "null"], description: "paying in Toman at foldrun.ir; null where it cannot sell now" },
+      topUp: obj({
+        minUsd: { ...num, description: "the least card top-up or auto top-up refill (a console setting; $5 by default)" },
+        maxUsd: { type: ["number", "null"], description: "the most one card top-up may be; null: any amount (up to what Stripe takes in one payment)" },
+        amounts: arr(num, "the quick amounts the billing page offers, in dollars"),
+      }),
     }),
   },
   ...PARTNER_TOPUPS,
