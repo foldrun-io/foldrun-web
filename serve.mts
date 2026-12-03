@@ -17,6 +17,7 @@
 import http from "node:http";
 import next from "next";
 import { createRunSocketDoor } from "./server/run-socket.ts";
+import { SERVER_TIMEOUTS, drainMs } from "./server/serve-config.ts";
 
 const port = Number(process.env.PORT || 3900);
 if (!Number.isInteger(port) || port <= 0 || port > 65535) {
@@ -25,10 +26,7 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
 }
 
 const server = http.createServer();
-// The timeouts `next start` runs with: it sets none of its own (keepAliveTimeout
-// only under --keepAliveTimeout, which the images never passed), so Node's
-// defaults. Written out so a Node upgrade that moves them shows up here.
-const SERVER_TIMEOUTS = { keepAliveTimeout: 5_000, headersTimeout: 60_000, requestTimeout: 300_000 } as const;
+// The timeouts `next start` ran with (server/serve-config.ts).
 server.keepAliveTimeout = SERVER_TIMEOUTS.keepAliveTimeout;
 server.headersTimeout = SERVER_TIMEOUTS.headersTimeout;
 server.requestTimeout = SERVER_TIMEOUTS.requestTimeout;
@@ -39,7 +37,13 @@ const door = createRunSocketDoor({ upstream: { host: "127.0.0.1", port } });
 
 server.on("request", (req, res) => {
   void handle(req, res).catch(() => {
-    if (!res.headersSent) res.statusCode = 500;
+    // Part of the answer already sent: cut it, so the client sees a broken
+    // transfer rather than a short body that looks complete (Codex, FOL-687).
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    res.statusCode = 500;
     res.end();
   });
 });
@@ -71,10 +75,10 @@ server.listen(port);
 
 // A rolling deploy: tell every socket to reconnect (1001), stop taking new
 // connections, let the requests in flight finish (as `next start` does), then
-// close Next. A request still open after DRAIN_MS (a run's event stream never
-// ends on its own) is cut, and the process leaves before the pod's grace (30 s,
-// Kubernetes' default; the web pod sets none) runs out and SIGKILL lands.
-const DRAIN_MS = Number(process.env.FOLDRUN_DRAIN_MS) > 0 ? Number(process.env.FOLDRUN_DRAIN_MS) : 25_000;
+// close Next. A request still open after the drain window (a run's event
+// stream never ends on its own) is cut, and the process leaves before the
+// pod's grace runs out and SIGKILL lands (server/serve-config.ts).
+const DRAIN_MS = drainMs(process.env.FOLDRUN_DRAIN_MS);
 let stopping = false;
 const stop = (signal: NodeJS.Signals) => {
   if (stopping) return;
