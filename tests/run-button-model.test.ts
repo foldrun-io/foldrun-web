@@ -18,3 +18,17 @@ test("a task is sent trimmed, a blank one is not, test only when asked; a starte
   assert.equal(runPageOf(ep, undefined, "default"), null);
   assert.equal(runPageOf("/v1/other", "run-abc", "default"), null);
 });
+
+test("FOL-703: a held agent run sends allowedHosts split on commas and spaces; an empty box is []; no box, no field", () => {
+  assert.deepEqual(runBodyOf("x", false, "a.example.com, b.example.com c.example.com"), { task: "x", allowedHosts: ["a.example.com", "b.example.com", "c.example.com"] });
+  assert.deepEqual(runBodyOf("x", false, "  "), { task: "x", allowedHosts: [] });
+  assert.equal("allowedHosts" in runBodyOf("x", false), false);
+});
+
+test("FOL-703: sameHosts compares as the platform keeps a list; not a list is no", async () => {
+  const { sameHosts } = await import("../components/run-button-model.ts");
+  assert.equal(sameHosts(["a.example.com"], ["A.example.com."]), true);
+  assert.equal(sameHosts([], []), true);
+  assert.equal(sameHosts(["wide.example.com"], []), false);
+  assert.equal(sameHosts(undefined, []), false);
+});

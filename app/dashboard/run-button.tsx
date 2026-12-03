@@ -12,7 +12,7 @@ import { Checkbox } from "@foldrun/ui/react/choice";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { Textarea } from "@foldrun/ui/react/input";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@foldrun/ui/react/dialog";
-import { runBodyOf, runPageOf } from "@/components/run-button-model";
+import { runBodyOf, runPageOf, sameHosts } from "@/components/run-button-model";
 
 // Run trigger with an optional task prompt — click Run to reveal the task
 // input, submit to start. `withTask={false}` keeps the old one-click behavior.
@@ -39,6 +39,10 @@ export function RunButton({
   // alone. Off by default and reset after each start, so a live run is
   // always a deliberate choice of the moment, never a remembered one.
   const [testRun, setTestRun] = useState(false);
+  // FOL-703: in the dialog (an agent's run), hold the run to these hosts.
+  // On with an empty box: no host. Reset after each start, as the test box is.
+  const [holdHosts, setHoldHosts] = useState(false);
+  const [hosts, setHosts] = useState("");
   // The run just started, until its page opens: the button stays down, so a
   // second click cannot start a second run.
   const [started, setStarted] = useState<string | null>(null);
@@ -61,17 +65,36 @@ export function RunButton({
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
-        body: JSON.stringify(runBodyOf(task, testRun)),
+        body: JSON.stringify(runBodyOf(task, testRun, dialog && holdHosts ? hosts : undefined)),
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         setRefused(refusalOf({ status: res.status, text: body.error, tenant, supply }));
         return;
       }
-      const answer = (await res.json().catch(() => ({}))) as { runId?: string };
+      const answer = (await res.json().catch(() => ({}))) as { runId?: string; allowedHosts?: unknown };
+      // FOL-703: a held start must come back held. An older copy of the API
+      // in a rollout may take it and ignore the list: that run is stopped,
+      // and a stop that is not confirmed says so with the run to open.
+      if (dialog && holdHosts) {
+        if (!answer.runId) {
+          setRefused({ text: $t("dashboard.run-button.heldRunUnconfirmed") });
+          return;
+        }
+        if (!sameHosts(answer.allowedHosts, runBodyOf(task, testRun, hosts).allowedHosts ?? [])) {
+          const stopped = await fetch(`${endpoint.replace(/\/agents\/[^/]+\/run$/, "")}/runs/${encodeURIComponent(answer.runId)}/stop`, { method: "POST", headers: { "x-foldrun-tenant": tenant } })
+            .then((r) => r.ok)
+            .catch(() => false);
+          const page = runPageOf(endpoint, answer.runId, tenant);
+          setRefused(stopped ? { text: $t("dashboard.run-button.heldRunUnheld") } : { text: $t("dashboard.run-button.heldRunNotStopped"), ...(page ? { fix: { label: $t("dashboard.run-button.openRun"), href: page } } : {}) });
+          return;
+        }
+      }
       setOpen(false);
       setTask("");
       setTestRun(false);
+      setHoldHosts(false);
+      setHosts("");
       const page = runPageOf(endpoint, answer.runId, tenant);
       if (page) {
         setStarted(answer.runId as string);
@@ -128,6 +151,22 @@ export function RunButton({
                     {$rich("dashboard.run-button.testRun", { checkbox: $el(<Checkbox checked={testRun} onCheckedChange={(checked: boolean) => setTestRun(checked)} />) })}
                   </label>
                 </Tooltip>
+                <label className="mt-3 flex items-center gap-1.5 text-xs text-fg-tertiary">
+                  <Checkbox checked={holdHosts} onCheckedChange={(c: boolean) => setHoldHosts(c === true)} />
+                  {$t("components.flow-run-with.holdToHosts")}
+                </label>
+                {holdHosts && (
+                  <>
+                    <Input
+                      value={hosts}
+                      onChange={(e) => setHosts(e.target.value)}
+                      placeholder={$t("components.flow-run-with.hostsPlaceholder")}
+                      aria-label={$t("components.flow-run-with.allowedHosts")}
+                      className="mt-1 w-full font-mono text-xs"
+                    />
+                    <p className="mt-1 text-[11px] text-fg-subtle">{$t("components.flow-run-with.holdToHostsHelp")}</p>
+                  </>
+                )}
                 {refusal && <div className="mt-3">{refusal}</div>}
               </DialogBody>
               <DialogFooter>

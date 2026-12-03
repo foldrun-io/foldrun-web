@@ -16,6 +16,8 @@ import { asRunMessage, claimedRunOf, claimSessionMessages, freeSessionMessages, 
 import crypto from "node:crypto";
 import { inputsFromBody, missingText } from "@/server/run-inputs";
 import { customerProblem } from "@/lib/customer";
+import { normalRunHosts, runHostsProblem } from "@/lib/network";
+import { setting } from "@/platform/settings";
 import { assertCustomerNamed } from "@/server/customer-required";
 import { MissingInput } from "@/lib/storage";
 
@@ -54,8 +56,15 @@ async function postOnce(
       }
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
     }
-    // FOL-695: a run held to its hosts is started as a flow run for now.
-    if (body.allowedHosts !== undefined) throw new ApiError("allowedHosts is taken on flow runs (POST …/flows/<flow>/run) only, for now — nothing was started", 400);
+    // FOL-703 (FOL-695 on agent runs): the hosts the run's step is held to.
+    // [] is a list (no host); null is not "no list" — a caller that meant one
+    // gets a 400, never an open run.
+    let allowedHosts: string[] | undefined;
+    if (body.allowedHosts !== undefined) {
+      const problem = runHostsProblem(body.allowedHosts);
+      if (problem) throw new ApiError(problem, 400);
+      allowedHosts = normalRunHosts(body.allowedHosts as string[]);
+    }
     const task = typeof body.task === "string" ? body.task : "";
     const test = typeof body.test === "boolean" ? body.test : undefined;
     let snapshot: string | undefined;
@@ -108,12 +117,26 @@ async function postOnce(
     }
     // What the caller must name holds for a retry too, before any answer.
     assertCustomerNamed(actor, customer);
+    // FOL-703: a request id's row does not keep a host list, so a start
+    // recovered under it ("reserved, not made") could not tell whether the
+    // first try was held (Codex r1). Not taken together for now: a held start
+    // that retries sends an Idempotency-Key, whose replay compares the body.
+    if (allowedHosts !== undefined && request) {
+      throw new ApiError("allowedHosts and request can't be combined yet — retry a held start with an Idempotency-Key header instead; nothing was started", 400);
+    }
 
     /** Make the run: everything a new start checks, then the queue. `id` is
      *  the run id its request row names (FOL-482), when there is one. */
     const create = async (id: string | undefined): Promise<Admitted> => {
       if (!fs.existsSync(path.join(workspaceDir(tenant, workspace), "agents", agent, "agent.md"))) {
         return { refusal: refuse(`agent ${agent} not found`, 404) };
+      }
+      // The operator's switch (admin console): off, no held run is made — a
+      // worker from before held runs would run it unheld (FOL-695). Asked
+      // only where a run is made, so a replay is still answered; the queue
+      // refuses it as well.
+      if (allowedHosts !== undefined && setting("runs.held_hosts") !== true) {
+        return { refusal: refuseWith("allowedHosts: this install has not turned on runs held to their own hosts (admin console → Runs held to their own hosts) — nothing was started", 409, { code: "held_runs_off" }) };
       }
       // A folder to work on (Part B3): only where a step runs in a sandbox that
       // can hold one, and only this workspace's own — then pinned to the run
@@ -160,7 +183,7 @@ async function postOnce(
           undefined,
           [],
           null,
-          { test, ...(request ? { request } : {}), ...(id ? { id } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: runContext(context, undefined, compact), input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
+          { test, ...(request ? { request } : {}), ...(id ? { id } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: runContext(context, undefined, compact), input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
         );
         return { run, left, replayed: false };
       } catch (err) {
@@ -293,6 +316,10 @@ async function postOnce(
       ...(left.length ? { left } : {}),
       // A compaction turn says so on every answer, waited or not: a client tells an older platform by its absence.
       ...(run.context?.compaction === true ? { compact: true } : {}),
+      // FOL-703: the hosts it is held to, on every answer shape: a client
+      // that sent a list and reads none back is talking to a platform that
+      // did not hold it.
+      ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}),
     };
     if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor, receipt);
     return NextResponse.json({ ok: true, runId: run.id, test: run.test === true, ...(run.snapshot ? { snapshot: run.snapshot.id } : {}), ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...receipt });
