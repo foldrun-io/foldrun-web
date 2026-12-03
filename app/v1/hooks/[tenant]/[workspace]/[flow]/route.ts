@@ -32,7 +32,7 @@ import { busyDelivery, errorResponse, refuse } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { loadFlow } from "@/lib/runner";
 import { enqueueFlowRun } from "@/platform/queue";
-import { startDelivery } from "@/platform/trigger-gate";
+import { startDelivery, TriggerRefused } from "@/platform/trigger-gate";
 import { webhookToken, recordDelivery } from "@/lib/webhook";
 import { clientIp, refuseWhenLimited, sameToken, BAD_CALLBACK_TOKENS } from "@/server/limits";
 import { verifyWebhookSignature, withTask, deliveryKey, webhookDeliveryFile, WEBHOOK_DELIVERY_FILE, lowerHeaders, publicUrl, senderHeaders, doorSecrets } from "@/lib/triggers";
@@ -266,6 +266,13 @@ async function handle(req: NextRequest, ctx: Ctx) {
         run = await make(flow.delivery === "file" ? newRunId() : null);
       }
     } catch (err) {
+      // Throttled at the start (a keyed delivery, under the flow's lock): the
+      // sender hears it as any gate refusal, and nothing was made.
+      if (err instanceof TriggerRefused) {
+        log("dropped", { detail: `${err.reason}: ${err.detail}`, bytes: raw.length });
+        if (door?.respond) return doorReply(door.respond);
+        return NextResponse.json({ ok: true, started: false, reason: err.reason, detail: err.detail });
+      }
       // The gate started the throttle window. Not true if the run could not
       // start — undo it, so the sender's retry is a fresh event.
       await platform.rollbackTrigger(tenant, workspace, flow, {

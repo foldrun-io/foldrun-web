@@ -80,5 +80,39 @@ if (!url) {
     deleteRun(TENANT, "desk", id);
     assert.equal(await deliver("c-1"), "duplicate", "its run was made, then deleted: never made again");
   });
+
+  await t.test("bursts on Postgres: events at once all counted with their keys; a grown burst is not taken; a redelivery after it fired is a duplicate", async () => {
+    fs.writeFileSync(path.join(ws, "flows/burst.md"), "---\ntrigger: webhook\nidempotency: x-delivery-id\ndebounce: 2m\n---\n\n1. [[intake]] — Read.\n");
+    const bf = readFlow(TENANT, "desk", "burst")!;
+    const { heldBursts, takeBurst } = await import("@/platform/flow-state.ts");
+    const { dueDebounced } = await import("@/platform/trigger-gate.ts");
+    const t0 = Date.now();
+    await Promise.all(["b1", "b2", "b3", "b4", "b5"].map((k, i) => admitTrigger(TENANT, "desk", bf, { deliveryKey: k, body: k, now: t0 + i })));
+    const b = (await heldBursts()).find((x) => x.tenant === TENANT && x.flow === "burst")!;
+    assert.equal(b.pending.count, 5);
+    assert.equal(b.pending.keys!.length, 5);
+    const dup = await admitTrigger(TENANT, "desk", bf, { deliveryKey: "b3", body: "b3" });
+    assert.equal(dup.admit === false && dup.reason, "duplicate");
+    await admitTrigger(TENANT, "desk", bf, { deliveryKey: "b6", body: "b6", now: t0 + 10 });
+    assert.equal(await takeBurst(TENANT, "desk", "burst", b.pending, t0 + 600_000), false, "it grew since it was read");
+    const due = (await dueDebounced(t0 + 600_000)).filter((d) => d.tenant === TENANT);
+    assert.equal(due.length, 1);
+    assert.equal(due[0].count, 6);
+    const late = await admitTrigger(TENANT, "desk", bf, { deliveryKey: "b2", body: "b2" });
+    assert.equal(late.admit === false && late.reason, "duplicate");
+  });
+
+  await t.test("two keyed deliveries at once under a throttle make one run", async () => {
+    fs.writeFileSync(path.join(ws, "flows/slow.md"), "---\ntrigger: webhook\nidempotency: x-delivery-id\nthrottle: 10m\n---\n\n1. [[intake]] — Read.\n");
+    const sf = readFlow(TENANT, "desk", "slow")!;
+    const go = async (key: string) => {
+      const gate = await admitTrigger(TENANT, "desk", sf, { deliveryKey: key });
+      if (!gate.admit) return gate.reason;
+      return Object.keys(await startDelivery(TENANT, "desk", sf, gate.request!, (id) => enqueueFlowRun(TENANT, "desk", sf.steps, sf.name, undefined, [], null, { id, request: gate.request! })))[0];
+    };
+    const all = await Promise.allSettled([go("s1"), go("s2"), go("s3")]);
+    assert.equal(all.filter((r) => r.status === "fulfilled" && r.value === "made").length, 1, JSON.stringify(all.map((r) => (r.status === "fulfilled" ? r.value : (r.reason as Error).message))));
+    assert.equal(listRunSummaries(TENANT, "desk").filter((r) => r.flow === "slow").length, 1);
+  });
   });
 }

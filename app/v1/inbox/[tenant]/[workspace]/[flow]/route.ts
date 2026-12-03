@@ -12,7 +12,7 @@ import { busyDelivery, errorResponse, refuse } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { loadFlow } from "@/lib/runner";
 import { enqueueFlowRun } from "@/platform/queue";
-import { startDelivery } from "@/platform/trigger-gate";
+import { startDelivery, TriggerRefused } from "@/platform/trigger-gate";
 import { webhookToken, recordDelivery } from "@/lib/webhook";
 import { clientIp, refuseWhenLimited, sameToken, BAD_CALLBACK_TOKENS } from "@/server/limits";
 import { normaliseInboundEmail, emailTask, withTask, deliveryKey } from "@/lib/triggers";
@@ -100,6 +100,12 @@ export async function POST(
         run = r.made;
       } else run = await make();
     } catch (err) {
+      // Throttled at the start (a keyed delivery, under the flow's lock): the
+      // sender hears it as any gate refusal, and nothing was made.
+      if (err instanceof TriggerRefused) {
+        log("dropped", { detail: `${err.reason}: ${err.detail}`, bytes: raw.length });
+        return NextResponse.json({ ok: true, started: false, reason: err.reason, detail: err.detail });
+      }
       await platform.rollbackTrigger(tenant, workspace, flow, {
         deliveryKey: deliveryKey(flow.idempotency, (n) => req.headers.get(n), raw),
         reason: err instanceof Error ? err.message : String(err),
