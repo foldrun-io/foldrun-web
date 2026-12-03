@@ -110,6 +110,29 @@ test("a run archived on the volume before the switch is served beside it", async
   assert.equal(await (await fetchOutput(VOLUME, "old.md")).text(), "from the volume");
 });
 
+test("FOL-552: an agent named as its folder may be (_reviewer, a space, non-ASCII, a leading dot) is listed by /files and downloaded by its href; a path is refused", async () => {
+  const RUN = "run-edge-names";
+  const agents = ["_reviewer", "code reviewer", "résumé", ".hidden", "a&b=c"];
+  for (const agent of agents) {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-out-"));
+    fs.writeFileSync(path.join(d, "snapshot.patch"), `patch of ${agent}`);
+    const r = await publishRunOutputs(backend, TENANT, WS, RUN, agent, d);
+    assert.equal(r.record?.agent, agent);
+  }
+  fs.writeFileSync(path.join(ws, "runs", `${RUN}.json`), JSON.stringify({ id: RUN, flow: "adhoc:_reviewer", status: "completed", startedAt: new Date().toISOString(), steps: [] }));
+  const body = (await (await list(RUN)).json()) as { files: { agent: string; path: string; href: string }[] };
+  assert.deepEqual(body.files.map((f) => f.agent).sort(), [...agents].sort());
+  for (const f of body.files) {
+    const res = await archive.GET(new NextRequest(`http://localhost${f.href}`, { headers }), ctx(RUN));
+    assert.equal(res.status, 200, f.agent);
+    assert.equal(await res.text(), `patch of ${f.agent}`);
+  }
+  for (const bad of ["..", ".", "../_reviewer", "a/b", ""]) {
+    const res = await archive.GET(new NextRequest(`http://localhost/v1/workspaces/${WS}/runs/${RUN}/archive?agent=${encodeURIComponent(bad)}&path=snapshot.patch`, { headers }), ctx(RUN));
+    assert.equal(res.status, 404, JSON.stringify(bad));
+  }
+});
+
 test("a store whose blob is gone answers an error, never an empty file", async () => {
   const { blobObjectKey, sha256Hex } = await import("@/lib/manifest");
   const sweeper = backend.blobs as unknown as { delete(key: string): Promise<void> };
