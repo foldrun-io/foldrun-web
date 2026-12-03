@@ -77,6 +77,8 @@ export async function POST(
       tag: "email",
       // What `filter:` reads: the message as normalised, not the provider's shape.
       fields: { from: mail.from, to: mail.to, subject: mail.subject, text: mail.text },
+      // A throttled flow's window starts with its run, below (FOL-729).
+      startsThroughGate: true,
     });
     if (!gate.admit) {
       log("dropped", { detail: `${gate.reason}: ${gate.detail}`, bytes: raw.length });

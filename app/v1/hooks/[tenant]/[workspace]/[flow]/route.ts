@@ -215,6 +215,8 @@ async function handle(req: NextRequest, ctx: Ctx) {
       deliveryKey: key,
       body: raw,
       tag: "webhook_payload",
+      // A throttled flow's window starts with its run, below (FOL-729).
+      startsThroughGate: true,
       // What `filter:` reads: the body as JSON (null when it is not, which
       // no filter matches). Only parsed when the flow has a filter.
       ...(flow.filter != null ? { fields: webhookFilterPayload(full) } : {}),
