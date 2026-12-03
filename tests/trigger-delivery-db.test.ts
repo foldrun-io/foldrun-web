@@ -11,6 +11,8 @@ import os from "node:os";
 import path from "node:path";
 
 const url = process.env.FOLDRUN_TEST_DATABASE_URL;
+// CI gives a Valkey as FOLDRUN_TEST_REDIS_URL; it becomes this file's cache.
+if (process.env.FOLDRUN_TEST_REDIS_URL) process.env.FOLDRUN_REDIS_URL = process.env.FOLDRUN_TEST_REDIS_URL;
 const skip = url ? false : "set FOLDRUN_TEST_DATABASE_URL to run against Postgres";
 process.env.FOLDRUN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-trigger-delivery-db-"));
 process.env.FOLDRUN_DISABLE_WORKER = "1";
@@ -116,7 +118,9 @@ if (!url) {
     assert.equal(g.admit === false && g.reason, "quarantined");
   });
 
-  await t.test("a made delivery is also claimed as the gate before FOL-686 claimed it (a pod on the old version answers duplicate)", async () => {
+  // The old pod's gate lives in Redis: without one (web CI's database job has
+  // Postgres only) there is no old gate to agree with, so nothing to prove.
+  await t.test("a made delivery is also claimed as the gate before FOL-686 claimed it (a pod on the old version answers duplicate)", { skip: process.env.FOLDRUN_REDIS_URL ? false : "needs FOLDRUN_TEST_REDIS_URL: the old gate is a Redis key" }, async () => {
     const crypto = await import("node:crypto");
     const { cacheClient } = await import("@/platform/cache.ts");
     const gate = await admitTrigger(TENANT, "desk", flow, { deliveryKey: "legacy-1" });
@@ -142,4 +146,7 @@ if (!url) {
     assert.equal(listRunSummaries(TENANT, "desk").filter((r) => r.flow === "slow").length, 1);
   });
   });
+  // An open Redis client keeps the file from ending (as platform #129 found).
+  const { cache } = await import("@/platform/cache.ts");
+  cache()?.disconnect();
 }
