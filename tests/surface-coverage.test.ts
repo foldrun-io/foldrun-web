@@ -201,6 +201,8 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   // FOL-683: account webhook subscriptions.
   "GET /v1/webhooks": SERVER("settings/page.tsx (API → Webhook subscriptions) → listSubscriptions, withEndpoint"),
   "GET /v1/webhooks/[id]": SERVER("settings/page.tsx (API → Webhook subscriptions) lists each in full; one by id is the CLI's (`foldrun webhooks subscriptions show`)"),
+  // FOL-687: the run socket is a program's channel; the dashboard's run page follows a run over the SSE stream it already reads.
+  "GET /v1/workspaces/[workspace]/socket": "a WebSocket for programs (a key or token, never the cookie); the run page follows the same events over …/runs/[runId]/stream, and the CLI's `logs --follow --ws` opens it",
   "GET /v1/asyncapi.json": "a machine-readable document for code generators and `foldrun api spec --asyncapi`; the docs link it",
   "GET /v1/workspaces/[workspace]/agents": SERVER("[workspace] pages → listAgents"),
   "POST /v1/workspaces/[workspace]/assets": SEEN("components/create.tsx (New asset)"),

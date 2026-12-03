@@ -21,8 +21,9 @@ test("the official parser validates it with no errors or warnings", async () => 
   assert.deepEqual(problems.map((d) => `${d.path.join(".")}: ${d.message}`), []);
   assert.ok(document, "a document came back");
   assert.equal(document!.version(), "3.0.0");
-  assert.deepEqual(document!.channels().all().map((c) => c.id()).sort(), ["notify", "subscription"]);
-  assert.equal(document!.operations().all().every((o) => o.action() === "send"), true);
+  assert.deepEqual(document!.channels().all().map((c) => c.id()).sort(), ["notify", "socket", "subscription"]);
+  // foldrun sends every webhook; on the run socket it also receives the client's frames.
+  assert.deepEqual(document!.operations().all().filter((o) => o.action() === "receive").map((o) => o.id()), ["receiveSocketRequest"]);
 });
 
 test("a broken document is refused by the same check (the test can fail)", async () => {
@@ -41,7 +42,9 @@ test("every event in core's list is a message on both channels", () => {
 
 test("each message fixes its own event in X-Foldrun-Event, so two events with one body stay two contracts", () => {
   const messages = (doc.components as { messages: Record<string, { name: string; headers: { allOf: { properties?: Record<string, { const?: string }> }[] } }> }).messages;
-  for (const m of Object.values(messages)) {
+  // The webhook messages; the run socket's frames have no headers of their own.
+  for (const [k, m] of Object.entries(messages)) {
+    if (k.startsWith("socket.")) continue;
     assert.equal(m.headers.allOf[1].properties?.["X-Foldrun-Event"]?.const, m.name);
   }
 });
@@ -64,4 +67,19 @@ test("OpenAPI's webhooks are built from the same description", () => {
   const subHeaders = o.webhooks.subscriptionEvent.post.parameters.map((p) => p.name).sort();
   const schemas = (doc.components as { schemas: Record<string, { properties: Record<string, unknown> }> }).schemas;
   assert.deepEqual(subHeaders, Object.keys(schemas.subscriptionHeaders.properties).sort());
+});
+
+test("the run socket (FOL-687): every op the door takes is a client message, with its route; the server frames the door sends are there", async () => {
+  const { SOCKET_OPS, SOCKET_PROTOCOL } = await import("../server/run-socket-spec.ts");
+  const ch = (doc.channels as Record<string, { address: string; messages: Record<string, unknown>; bindings: { ws: { headers: { required: string[] } } } }>).socket;
+  assert.equal(ch.address, "/v1/workspaces/{workspace}/socket");
+  assert.deepEqual(ch.bindings.ws.headers.required, ["Sec-WebSocket-Protocol"]);
+  const names = Object.keys(ch.messages);
+  for (const op of Object.keys(SOCKET_OPS)) assert.ok(names.includes(`socket.client.${op}`), op);
+  // The frame types the door writes, read from its source: none undocumented.
+  const door = fs.readFileSync(path.join(import.meta.dirname, "../server/run-socket.ts"), "utf8");
+  const sent = new Set([...door.matchAll(/send\(\{ type: "([a-z]+)"/g)].map((m) => m[1]));
+  for (const t of sent) assert.ok(names.includes(`socket.server.${t}`), `the door sends ${t}`);
+  assert.ok(sent.has("reply") && sent.has("event") && sent.has("end"));
+  assert.match(JSON.stringify((doc.servers as Record<string, unknown>).foldrun), new RegExp(SOCKET_PROTOCOL.replaceAll(".", "\\.")));
 });

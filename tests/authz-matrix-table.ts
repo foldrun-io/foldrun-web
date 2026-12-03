@@ -307,6 +307,8 @@ export const TABLE: Row[] = [
   ["POST", "/v1/workspaces/{workspace}/runs/{runId}/rerun", "editor"],
   ["POST", "/v1/workspaces/{workspace}/runs/{runId}/stop", "editor"],
   ["GET", "/v1/workspaces/{workspace}/runs/{runId}/stream", "viewer"],
+  // FOL-687: the run socket. A plain GET answers 426 (open a WebSocket) to a caller who may; a key or token only, never the cookie.
+  ["GET", "/v1/workspaces/{workspace}/socket", "viewer keyOnly", { ok: [426] }],
   ["GET", "/v1/workspaces/{workspace}/runs/{runId}/trace", "viewer"],
   ["GET", "/v1/workspaces/{workspace}/runtimes", "viewer"],
   ["GET", "/v1/workspaces/{workspace}/shares", "viewer"],
