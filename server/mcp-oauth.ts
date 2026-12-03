@@ -32,6 +32,7 @@ import { dataRoot } from "@/lib/paths.ts";
 import { accountDir, listWorkspaces } from "@/lib/store.ts";
 import { keyedStore } from "@/platform/keyed-store.ts";
 import { databaseEnabled, type Db } from "@/platform/db.ts";
+import { whileAccountLive } from "@/platform/retired-names.ts";
 import { and, eq } from "@/platform/orm";
 import { mcpOauthClients, mcpOauthGrants, mcpOauthTokens } from "@/platform/schema.ts";
 import { fetchPublic } from "@/platform/ssrf.ts";
@@ -596,29 +597,35 @@ export async function issueCode(req: AuthorizeRequest, who: { tenant: string; us
   // before or during the exchange, voids the code (Codex, FOL-682).
   const now = who.workspaces ? await projectStamps(who.tenant, who.workspaces) : undefined;
   const stamps = now && who.stamps ? Object.fromEntries(Object.keys(now).map((w) => [w, Object.hasOwn(who.stamps!, w) && typeof who.stamps![w] === "number" ? who.stamps![w] : now[w]])) : now;
-  await tokens.put(INSTALL, sha(code), {
-    kind: "code",
-    ...(stamps ? { stamps } : {}),
-    h: who.h,
-    tenant: who.tenant,
-    clientId: req.client.client_id,
-    expiresAt: iso(CODE_SECONDS),
-    redirectUri: req.redirectUri,
-    codeChallenge: req.codeChallenge,
-    pending: {
-      userId: who.userId,
-      ...(who.stay ? { stay: who.stay } : {}),
-      email: who.email,
+  // Without a database, only while the account is there (FOL-574, Codex): a consent that lands after its
+  // account was deleted writes no code (and no person's address) back into the install's file.
+  await whileAccountLive(who.tenant, () =>
+    tokens.put(INSTALL, sha(code), {
+      kind: "code",
+      ...(stamps ? { stamps } : {}),
+      h: who.h,
+      tenant: who.tenant,
       clientId: req.client.client_id,
-      clientName: req.client.client_name,
-      redirectHost: new URL(req.redirectUri).host,
-      role: api ? api.role : who.role,
-      workspaces: who.workspaces,
-      readOnly,
-      scope: api ? api.scopes.join(" ") : readOnly ? "mcp:read" : "mcp:read mcp:write",
-      resource: req.resource,
-      ...(api ? { api: true as const } : {}),
-    },
+      expiresAt: iso(CODE_SECONDS),
+      redirectUri: req.redirectUri,
+      codeChallenge: req.codeChallenge,
+      pending: {
+        userId: who.userId,
+        ...(who.stay ? { stay: who.stay } : {}),
+        email: who.email,
+        clientId: req.client.client_id,
+        clientName: req.client.client_name,
+        redirectHost: new URL(req.redirectUri).host,
+        role: api ? api.role : who.role,
+        workspaces: who.workspaces,
+        readOnly,
+        scope: api ? api.scopes.join(" ") : readOnly ? "mcp:read" : "mcp:read mcp:write",
+        resource: req.resource,
+        ...(api ? { api: true as const } : {}),
+      },
+    }),
+  ).catch((err: Error & { status?: number }) => {
+    throw err.status === 404 ? new OAuthError("access_denied", "this account no longer exists") : err;
   });
   return code;
 }
@@ -846,7 +853,11 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     const existing = taken.pending.workspaces ? new Set(listWorkspaces(taken.tenant).map((w) => w.name)) : null;
     const workspaces = taken.pending.workspaces && existing ? taken.pending.workspaces.filter((w) => existing.has(w)) : taken.pending.workspaces;
     const grant: GrantRecord = { ...taken.pending, workspaces, id: grantId, tenant: taken.tenant, createdAt: new Date().toISOString() };
-    await grants.put(grant.tenant, grant.id, grant);
+    // Without a database, only while the account is there (FOL-574, Codex): an exchange that lands after
+    // its account was deleted does not make its folder again with the person's grant in it.
+    await whileAccountLive(grant.tenant, () => grants.put(grant.tenant, grant.id, grant)).catch((err: Error & { status?: number }) => {
+      throw err.status === 404 ? new OAuthError("invalid_grant", "the code is unknown, used or expired") : err;
+    });
     // A replay that came while the grant was being written stamped the code:
     // end the grant here (a replay after this read finds the grant and ends it).
     if ((await tokens.get(INSTALL, key))?.replayedAt) {
@@ -958,12 +969,17 @@ export async function registerMachineClient(input: {
     createdAt: new Date().toISOString(),
     machine: true,
   };
-  await clients.put(INSTALL, client_id, {
-    client_id, client_name: name, redirect_uris: [], token_endpoint_auth_method: input.auth,
-    ...(secret ? { secretHash: sha(secret) } : {}), ...keys,
-    createdAt: grant.createdAt, kind: "machine", tenant: input.tenant, grantId: grant.id,
-  });
-  await grants.put(input.tenant, grant.id, grant);
+  const write = async () => {
+    await clients.put(INSTALL, client_id, {
+      client_id, client_name: name, redirect_uris: [], token_endpoint_auth_method: input.auth,
+      ...(secret ? { secretHash: sha(secret) } : {}), ...keys,
+      createdAt: grant.createdAt, kind: "machine", tenant: input.tenant, grantId: grant.id,
+    });
+    await grants.put(input.tenant, grant.id, grant);
+  };
+  // Without a database, both records in one hold of the lock the account delete takes, and only while the
+  // account is there (FOL-574, Codex): a registration authorized before a delete puts nothing back after it.
+  await whileAccountLive(input.tenant, write);
   await audit("mcp.connected", { actor: input.email, tenant: input.tenant, subject: name, detail: { grant: grant.id, machine: true, role: input.role, access: input.readOnly ? "read" : "write", workspaces: input.workspaces } }).catch(() => undefined);
   return { client_id, ...(secret ? { client_secret: secret } : {}), grant: grant.id, token_endpoint_auth_method: input.auth };
 }

@@ -3,7 +3,7 @@ import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { createApiKey, listApiKeys, revokeApiKey, resolveTenant, parseKeyExpiry, type Actor, type ModelGrantInput, type PersonBound } from "@/server/auth";
 import { audit } from "@/server/audit";
-import { hasUsers, setupTokenRequired, setupTokenMatches } from "@/server/users";
+import { hasUsers, setupTokenMatches } from "@/server/users";
 import { sendSecurityNotice } from "@/server/email";
 import { clientIp } from "@/server/limits";
 import { can, isRole, type Role } from "@/platform/permissions";
@@ -33,6 +33,9 @@ import { jsonObject } from "@/server/body";
 /** Each request's caller, for createApiKey's personBound (FOL-320): the session that authenticated it. */
 const BOUND = new WeakMap<NextRequest, PersonBound>();
 const bound = (req: NextRequest) => BOUND.get(req) ?? {};
+/** Requests let in by the setup door: their mint rechecks it under the write's lock (FOL-574). */
+const SETUP = new WeakSet<NextRequest>();
+const setup = (req: NextRequest) => (SETUP.has(req) ? { setup: true } : {});
 
 async function authorize(req: NextRequest, claimed: () => Promise<string | undefined>): Promise<{ tenant: string; minter: Pick<Actor, "role" | "workspaces">; who?: string; by: string }> {
   const auth = await resolveTenant(req);
@@ -53,9 +56,12 @@ async function authorize(req: NextRequest, claimed: () => Promise<string | undef
     // Before the first signup, the setup token guards this door exactly as
     // it guards signup: without it, anyone who reached a fresh self-hosted
     // install minted an owner key there and never needed to sign up at all.
-    if (process.env.FOLDRUN_DEV_NO_AUTH !== "1" && (await setupTokenRequired()) && !setupTokenMatches(req.headers.get("x-foldrun-setup-token"))) {
+    // The token is asked for whenever the install has one, not on a second look at whether it is set up,
+    // which an account delete in between could turn (Codex, FOL-574).
+    if (process.env.FOLDRUN_DEV_NO_AUTH !== "1" && process.env.FOLDRUN_SETUP_TOKEN && !setupTokenMatches(req.headers.get("x-foldrun-setup-token"))) {
       throw new ApiError("this install is waiting for its first sign-up — use the link the installer printed (or send its setup token as X-Foldrun-Setup-Token)", 401);
     }
+    if (process.env.FOLDRUN_DEV_NO_AUTH !== "1") SETUP.add(req);
     return { tenant: (await claimed()) ?? "default", minter: { role: "owner", workspaces: null }, by: "setup" };
   }
   throw new ApiError(auth.status === 401 && auth.message !== "invalid API key" ? auth.message : "key management requires a valid key for this workspace", 401);
@@ -153,7 +159,7 @@ async function postOnce(req: NextRequest) {
     const grant = withinMinter(minter, { role, workspaces: asked });
     // Checked before anything is made: a refusal mints nothing.
     const modelAccess = body.modelAccess === undefined ? null : modelAccessOf(body.modelAccess, minter);
-    const { record, key } = await createApiKey(tenant, body.label ?? "", who, undefined, grant.role, grant.workspaces, { personBound: bound(req), expiresAt, ...requireCustomer, ...(modelAccess ? { models: modelAccess } : {}) });
+    const { record, key } = await createApiKey(tenant, body.label ?? "", who, undefined, grant.role, grant.workspaces, { personBound: bound(req), ...setup(req), expiresAt, ...requireCustomer, ...(modelAccess ? { models: modelAccess } : {}) });
     // Read the caller again once the key exists: a demotion whose sweep ran
     // between the first read and the insert would miss this key, and the
     // secret below would outlive the standing that gave it (Codex review,
@@ -233,7 +239,7 @@ async function mintA2aKey(
   const maxTasks = body.maxTasks === undefined ? A2A_DEFAULT_TASKS : Number(body.maxTasks);
   if (!Number.isInteger(maxTasks) || maxTasks < 1 || maxTasks > A2A_MAX_TASKS) return refuse(`maxTasks must be a whole number from 1 to ${A2A_MAX_TASKS}`, 400);
   const expiresAt = parseKeyExpiry(body.expires);
-  const { record, key } = await createApiKey(tenant, body.label ?? "", who, undefined, grant.role, grant.workspaces, { personBound: bound(req), expiresAt, a2a: { workspace, flows, maxTasks } });
+  const { record, key } = await createApiKey(tenant, body.label ?? "", who, undefined, grant.role, grant.workspaces, { personBound: bound(req), ...setup(req), expiresAt, a2a: { workspace, flows, maxTasks } });
   await audit("apikey.created", {
     actor: by,
     tenant,
@@ -356,7 +362,7 @@ async function mintGatewayKey(
   // Its role is the lowest, as an A2A key's: only what keeps it in scope
   // checks (who may see and end it).
   const kind = { credential: "account" as const, walletUsd };
-  const { record, key } = await createApiKey(tenant, body.label ?? "", who, undefined, "viewer", null, { personBound: bound(req), expiresAt, ...requireCustomer, gateway: { capUsd, dailyUsd, ...kind, ...(m.models ? { models: m.models } : {}) } });
+  const { record, key } = await createApiKey(tenant, body.label ?? "", who, undefined, "viewer", null, { personBound: bound(req), ...setup(req), expiresAt, ...requireCustomer, gateway: { capUsd, dailyUsd, ...kind, ...(m.models ? { models: m.models } : {}) } });
   await audit("apikey.created", {
     actor: by,
     tenant,
