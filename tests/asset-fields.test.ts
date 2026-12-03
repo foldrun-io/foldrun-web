@@ -110,3 +110,19 @@ test("a WebSocket tool's form shows its own fields first, each with its websocke
   const transport = fields.find((f: { key: string }) => f.key === "transport") as { options?: { value: string }[] } | undefined;
   assert.ok(transport?.options?.some((o) => o.value === "websocket"), "websocket is offered as a transport");
 });
+
+test("a gRPC tool's form: its own fields, the metadata headers, and methods: help in its own words (FOL-680)", async () => {
+  const { fieldsFor } = await import("../components/asset-fields.ts");
+  const fields = fieldsFor("tools", { transport: "grpc", target: "a.example:443", proto: ["a.proto"] });
+  const keys = fields.map((f) => f.key);
+  for (const k of ["target", "proto", "reflection", "services", "plaintext", "max_messages", "headers", "methods", "rate", "timeout"]) assert.ok(keys.includes(k), k);
+  for (const k of ["base", "url", "operations", "run", "command"]) assert.ok(!keys.includes(k), `${k} is not a gRPC tool's`);
+  assert.deepEqual(fields.filter((f) => f.primary).map((f) => f.key).sort(), ["description", "headers", "methods", "name", "proto", "target", "transport"]);
+  assert.match(fields.find((f) => f.key === "methods")!.help, /Service\/Method/);
+  // An HTTP tool keeps its own: no gRPC field shows there.
+  const http = fieldsFor("tools", { transport: "http", base: "https://x" }).map((f) => f.key);
+  assert.ok(!http.includes("target") && !http.includes("proto"));
+  // An emptied methods: list is kept as [] like a GraphQL operations: list.
+  const raw = "---\ntransport: grpc\ntarget: a:1\nmethods:\n  - S/M\n---\n";
+  assert.match(setField(raw, "methods", [], { keepEmptyList: true }), /^methods: \[\]$/m);
+});

@@ -22,6 +22,7 @@ import { LIBRARY_KINDS, listLibrary, libraryDir } from "@/lib/library";
 import { HooksPanel } from "@/components/hooks-panel";
 import { listWorkspaceHooks, HOOK_SAMPLE } from "@/server/hooks";
 import { graphqlTestOperationsOf, type TestOperation } from "@/server/graphql-ops";
+import { grpcTestOperationsOf } from "@/server/grpc-ops";
 
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
@@ -62,12 +63,13 @@ interface Entry {
   /** Set for account-library entries — they're edited through a different API. */
   account?: boolean;
   /** Tools only: how it connects, so the row can offer the right test. */
-  transport?: "http" | "script" | "mcp" | "graphql" | "websocket";
+  transport?: "http" | "script" | "mcp" | "graphql" | "websocket" | "grpc";
   /** For a folder tool: every file in it, so the row can edit them all. */
   files?: string[];
   /** Script tools: the names under `args:`, so the test can supply them. */
   scriptArgs?: string[];
-  /** GraphQL tools: the operations the test may run. */
+  /** GraphQL tools: the operations the test may run; gRPC tools: their
+   *  methods, in the same shape (grpc-ops.ts). */
   graphqlOps?: TestOperation[];
 }
 
@@ -80,8 +82,8 @@ function read(file: string) {
     // `transport:` is current; `type: http` is the pre-v0.1 spelling, and a
     // file using it still loads, so the badge has to understand both.
     const declared = (get("transport") || get("type")).toLowerCase();
-    const transport = ["http", "script", "mcp", "graphql", "websocket"].includes(declared)
-      ? (declared as "http" | "script" | "mcp" | "graphql" | "websocket")
+    const transport = ["http", "script", "mcp", "graphql", "websocket", "grpc"].includes(declared)
+      ? (declared as "http" | "script" | "mcp" | "graphql" | "websocket" | "grpc")
       : get("command") || get("url") ? "mcp"
       : get("run") ? "script"
       : get("base") ? "http"
@@ -110,7 +112,7 @@ function folderFiles(dir: string, prefix: string, depth = 0): string[] {
   const out: string[] = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     if (e.isDirectory()) out.push(...folderFiles(path.join(dir, e.name), `${prefix}/${e.name}`, depth + 1));
-    else if (/\.(md|mjs|js|ts|py|sh|rb|json|ya?ml|txt|graphql|gql)$/i.test(e.name)) out.push(`${prefix}/${e.name}`);
+    else if (/\.(md|mjs|js|ts|py|sh|rb|json|ya?ml|txt|graphql|gql|proto)$/i.test(e.name)) out.push(`${prefix}/${e.name}`);
   }
   // The definition first: it is what the tool *is*, and what a reader opens
   // the row to check.
@@ -164,6 +166,7 @@ function collect(dir: string, kind: Kind, agents: string[]): Entry[] {
           transport: meta.transport,
           scriptArgs: meta.scriptArgs,
           ...(meta.transport === "graphql" ? { graphqlOps: graphqlTestOperationsOf(manifest) } : {}),
+          ...(meta.transport === "grpc" ? { graphqlOps: grpcTestOperationsOf(manifest) } : {}),
           // Everything else in the folder, so the row can edit the code as
           // well as the definition. A tool is one thing; needing the file
           // tree to reach half of it is what made tools feel file-shaped.
@@ -199,6 +202,7 @@ function collect(dir: string, kind: Kind, agents: string[]): Entry[] {
           transport: meta.transport,
           scriptArgs: meta.scriptArgs,
           ...(kind === "tools" && meta.transport === "graphql" ? { graphqlOps: graphqlTestOperationsOf(full) } : {}),
+          ...(kind === "tools" && meta.transport === "grpc" ? { graphqlOps: grpcTestOperationsOf(full) } : {}),
         });
       }
     }
@@ -222,6 +226,8 @@ function collectAccount(tenant: string, kind: Kind): Entry[] {
     const graphqlOps = kind === "tools" && e.transport === "http" ? graphqlTestOperationsOf(path.join(libraryDir(tenant, "tools"), e.path)) : undefined;
     // A WebSocket tool is one too (FOL-681): its file says so.
     const websocket = kind === "tools" && e.transport === "http" && !graphqlOps && read(path.join(libraryDir(tenant, "tools"), e.path))?.transport === "websocket";
+    // A gRPC tool likewise (FOL-680).
+    const grpcOps = kind === "tools" && e.transport === "http" && !graphqlOps ? grpcTestOperationsOf(path.join(libraryDir(tenant, "tools"), e.path)) : undefined;
     return {
       path: e.path,
       name: e.name || e.path,
@@ -231,8 +237,8 @@ function collectAccount(tenant: string, kind: Kind): Entry[] {
       // An account tool is the same kind of thing as a workspace one, so it
       // gets the same badge — without this an inherited tool rendered as a
       // bare name while the local one beside it said what it was.
-      transport: graphqlOps ? "graphql" as const : websocket ? "websocket" as const : e.transport,
-      ...(graphqlOps ? { graphqlOps } : {}),
+      transport: graphqlOps ? "graphql" as const : websocket ? "websocket" as const : grpcOps ? "grpc" as const : e.transport,
+      ...(graphqlOps ? { graphqlOps } : grpcOps ? { graphqlOps: grpcOps } : {}),
     };
   });
 }

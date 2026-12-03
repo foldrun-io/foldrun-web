@@ -43,14 +43,15 @@ export function ToolTest({
    *  socket, sends it if one is typed, and shows what comes back. */
   /** graphql tools: the named operations; the test runs one of the queries
    *  with its variables (never a mutation). Empty or absent: the tool has
-   *  no list, and its test reads the schema. */
+   *  no list, and its test reads the schema. grpc tools: their methods in
+   *  the same shape (grpc-ops.ts), reads as "query"; empty: reflection. */
   graphqlOps,
   stale = false,
 }: {
   workspace: string;
   tenant: string;
   tool: string;
-  transport: "http" | "script" | "mcp" | "graphql" | "websocket" | null;
+  transport: "http" | "script" | "mcp" | "graphql" | "websocket" | "grpc" | null;
   scriptArgs?: string[];
   graphqlOps?: TestOperation[];
   /** The editor above has unsaved changes. A test runs the file on disk, so
@@ -64,12 +65,15 @@ export function ToolTest({
   const [args, setArgs] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const queries = (graphqlOps ?? []).filter((o) => o.kind === "query");
-  const [operation, setOperation] = useState(queries[0]?.name ?? "");
+  const grpc = transport === "grpc";
+  // A gRPC test needs no method (it checks the server answers), so none is
+  // picked until someone picks one.
+  const [operation, setOperation] = useState(grpc ? "" : queries[0]?.name ?? "");
   const picked = queries.find((o) => o.name === operation);
   // Only the picked operation's own variables, and only those typed in: an
   // empty box is a variable left out, not an empty string.
   const sentArgs = (): Record<string, string> =>
-    transport === "graphql"
+    transport === "graphql" || grpc
       ? Object.fromEntries((picked?.variables ?? []).filter((v) => (args[v.name] ?? "") !== "").map((v) => [v.name, args[v.name]]))
       : args;
 
@@ -83,7 +87,7 @@ export function ToolTest({
         body: JSON.stringify({
           path: probePath,
           args: sentArgs(),
-          ...(transport === "graphql" && picked ? { operation: picked.name } : {}),
+          ...((transport === "graphql" || grpc) && picked ? { operation: picked.name } : {}),
           // An empty box sends nothing: the test only listens.
           ...(transport === "websocket" && message !== "" ? { message } : {}),
         }),
@@ -92,12 +96,12 @@ export function ToolTest({
       setResult(
         res.ok
           ? data
-          : { ok: false, transport: transport === "graphql" || transport === "websocket" || !transport ? "http" : transport, summary: data.error ?? `${res.status}`, detail: "", ms: 0, missingSecrets: [] },
+          : { ok: false, transport: transport === "graphql" || transport === "websocket" || grpc || !transport ? "http" : transport, summary: data.error ?? `${res.status}`, detail: "", ms: 0, missingSecrets: [] },
       );
     } catch (err) {
       setResult({
         ok: false,
-        transport: transport === "graphql" || transport === "websocket" || !transport ? "http" : transport,
+        transport: transport === "graphql" || transport === "websocket" || grpc || !transport ? "http" : transport,
         summary: err instanceof Error ? err.message : String(err),
         detail: "",
         ms: 0,
@@ -175,6 +179,48 @@ export function ToolTest({
           <p className="text-xs text-fg-muted">{$t("components.tool-test.websocketHint")}</p>
         </div>
       )}
+      {grpc && (graphqlOps?.length ? (
+        <div className="space-y-3">
+          {queries.length ? (
+            <>
+              <Select
+                value={operation}
+                onChange={(e) => setOperation(e.target.value)}
+                aria-label={$t("components.tool-test.grpcMethod")}
+                className="max-w-[22rem] font-mono text-[13px]"
+              >
+                <option value="">{$t("components.tool-test.grpcNoMethod")}</option>
+                {queries.map((o) => (
+                  <option key={o.name} value={o.name}>{o.name}</option>
+                ))}
+              </Select>
+              {picked ? (
+                picked.variables.length > 0 && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {picked.variables.map((v) => (
+                      <label key={v.name} className="flex flex-col gap-1.5">
+                        <span className="font-mono text-xs text-fg-muted">{v.name}: {v.type}</span>
+                        <Input
+                          value={args[v.name] ?? ""}
+                          onChange={(e) => setArgs((prev) => ({ ...prev, [v.name]: e.target.value }))}
+                          spellCheck={false}
+                          className="font-mono text-[13px]"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                )
+              ) : (
+                <p className="text-xs text-fg-muted">{$t("components.tool-test.grpcHealthHint")}</p>
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-fg-muted">{$t("components.tool-test.grpcNoRead")}</p>
+          )}
+        </div>
+      ) : (
+        <p className="text-xs text-fg-muted">{$t("components.tool-test.grpcReflectionHint")}</p>
+      ))}
 
       <div className="flex flex-wrap items-center gap-2">
         {transport === "http" && (

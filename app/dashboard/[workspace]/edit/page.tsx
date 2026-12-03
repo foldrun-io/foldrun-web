@@ -31,6 +31,7 @@ import { NewFile } from "./new-file";
 
 import { requestLocale } from "@/server/locale";
 import { graphqlTestOperations, type TestOperation } from "@/server/graphql-ops";
+import { grpcTestOperations } from "@/server/grpc-ops";
 export const dynamic = "force-dynamic";
 
 const SCOPES: Record<string, { title: string; blurb: string; empty?: string; list?: string }> = localized(() => ({
@@ -130,7 +131,7 @@ export default async function EditPage({
 
   const sections: ContextSection[] = [];
   let issues: Issue[] = [];
-  let test: { tool: string; transport: "http" | "script" | "mcp" | "graphql" | "websocket" | null; scriptArgs: string[]; graphqlOps?: TestOperation[] } | null = null;
+  let test: { tool: string; transport: "http" | "script" | "mcp" | "graphql" | "websocket" | "grpc" | null; scriptArgs: string[]; graphqlOps?: TestOperation[] } | null = null;
 
   if (selected && content !== null) {
     const agents = listAgents(tenant, workspace);
@@ -160,7 +161,7 @@ export default async function EditPage({
         items: users.map((a) => ({ label: a.name, href: editHref(`agents/${a.name}/agent.md`), meta: a.model })),
         empty: $t("workspace.edit-page.noAgentGrantsYetAddIt", { toolName: String(toolName) }),
       });
-      const transport = (typeof fm.transport === "string" ? fm.transport.toLowerCase() : typeof fm.type === "string" ? fm.type.toLowerCase() : null) as "http" | "script" | "mcp" | "graphql" | "websocket" | null;
+      const transport = (typeof fm.transport === "string" ? fm.transport.toLowerCase() : typeof fm.type === "string" ? fm.type.toLowerCase() : null) as "http" | "script" | "mcp" | "graphql" | "websocket" | "grpc" | null;
       const defined = Object.keys(workspaceTools(tenant, workspace)).includes(toolName);
       if (defined && /(^|\/)tool\.md$|\.md$/.test(selected)) {
         test = {
@@ -168,6 +169,8 @@ export default async function EditPage({
           transport,
           scriptArgs: fm.args && typeof fm.args === "object" ? Object.keys(fm.args as object) : [],
           ...(transport === "graphql" ? { graphqlOps: graphqlTestOperations(content, path.join(dir, selected)) } : {}),
+          // A gRPC tool's methods ride the same field, in the Test box's shape (grpc-ops.ts).
+          ...(transport === "grpc" ? { graphqlOps: grpcTestOperations(content, path.join(dir, selected)) } : {}),
         };
       }
     }

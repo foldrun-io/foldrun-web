@@ -15,7 +15,7 @@ import { FRONTMATTER, type FieldSpec } from "@/lib/frontmatter-fields";
 import type { TestOperation } from "@/server/graphql-ops";
 
 export type AssetKind = "skills" | "memory" | "knowledge" | "tools" | "hooks" | "scripts";
-export type Transport = "http" | "script" | "mcp" | "graphql" | "websocket";
+export type Transport = "http" | "script" | "mcp" | "graphql" | "websocket" | "grpc";
 
 /** One row of an asset list, and everything its drawer needs. */
 export interface AssetItem {
@@ -34,7 +34,8 @@ export interface AssetItem {
   /** Script tools: the names under `args:`, so the test can supply them. */
   scriptArgs?: string[];
   /** GraphQL tools: the named operations the test may run, `[]` for one
-   *  with no list (its test reads the schema). */
+   *  with no list (its test reads the schema). gRPC tools: their methods
+   *  in the same shape (grpc-ops.ts), `[]` for one read by reflection. */
   graphqlOps?: TestOperation[];
   /** A shared tool that this workspace's own tool of the same name hides:
    *  a test by name would run that one instead. */
@@ -206,6 +207,7 @@ const OPTION_LABEL: Record<string, string> = localized(() => ({
   mcp: $t("components.asset-fields.mcpAnMcpServer"),
   graphql: $t("components.asset-fields.graphqlAGraphqlApi"),
   websocket: $t("components.asset-fields.websocketAWebsocket"),
+  grpc: $t("components.asset-fields.grpcAGrpcService"),
   "tool.call": $t("components.asset-fields.toolCallBeforeAToolRuns"),
   "tool.result": $t("components.asset-fields.toolResultAfterAToolReturns"),
   "step.start": $t("components.asset-fields.stepStartWhenAStepStarts"),
@@ -222,6 +224,8 @@ const PLACEHOLDER: Record<string, string> = {
   command: "npx",
   run: "run.py",
   methods: "GET",
+  target: "api.example.com:443",
+  proto: "service.proto",
   args: "-y",
   stale_after: "YYYY-MM-DD",
 };
@@ -231,7 +235,7 @@ const humanise = (k: string) => LABEL[k] ?? (k.charAt(0).toUpperCase() + k.slice
 /** Which transports a tool field belongs to, from its help line: "http: …",
  *  "http or mcp: …", "http, mcp or graphql: …", or "script: …; mcp: …" for a
  *  field several read. */
-const T = "(?:http|script|mcp|graphql|websocket)";
+const T = "(?:http|script|mcp|graphql|websocket|grpc)";
 const SEGMENT = new RegExp(`^(${T}(?:(?:, | or )${T})*):\\s*`);
 const namesIn = (m: string) => m.split(/, | or /) as Transport[];
 function transportsOf(help: string): Transport[] | null {
@@ -262,6 +266,7 @@ const PRIMARY: Record<string, string[]> = {
   "tools:mcp": ["command", "args", "url", "env"],
   "tools:graphql": ["url", "headers", "operations", "mutations"],
   "tools:websocket": ["url", "headers", "query", "protocols", "timeout"],
+  "tools:grpc": ["target", "proto", "headers", "methods"],
   hooks: ["on", "tool", "description", "timeout"],
   skills: ["name", "description", "when"],
   docs: ["title", "description", "type", "status", "tags"],
@@ -375,4 +380,4 @@ export const KIND_LABEL: Record<AssetKind, string> = localized(() => ({
   knowledge: $t("components.asset-fields.knowledge"),
   scripts: $t("components.asset-fields.code"),
 }));
-export const TRANSPORT_LABEL: Record<Transport, string> = { http: "API", script: "script", mcp: "MCP", graphql: "GraphQL", websocket: "WebSocket" };
+export const TRANSPORT_LABEL: Record<Transport, string> = { http: "API", script: "script", mcp: "MCP", graphql: "GraphQL", websocket: "WebSocket", grpc: "gRPC" };

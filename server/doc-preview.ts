@@ -210,7 +210,7 @@ const CODE: Record<string, string> = {
   ".py": "python", ".rb": "ruby", ".go": "go", ".rs": "rust", ".java": "java", ".kt": "kotlin", ".swift": "swift",
   ".c": "c", ".h": "c", ".cpp": "cpp", ".cs": "csharp", ".php": "php", ".sh": "shell", ".bash": "shell", ".zsh": "shell",
   ".sql": "sql", ".css": "css", ".scss": "scss", ".yaml": "yaml", ".yml": "yaml", ".toml": "toml", ".ini": "ini",
-  ".xml": "xml", ".env": "dotenv", ".dockerfile": "dockerfile", ".graphql": "graphql", ".r": "r", ".lua": "lua",
+  ".xml": "xml", ".env": "dotenv", ".dockerfile": "dockerfile", ".graphql": "graphql", ".proto": "protobuf", ".r": "r", ".lua": "lua",
 };
 
 function hexDump(buf: Buffer): string {
