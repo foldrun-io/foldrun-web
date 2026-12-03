@@ -52,7 +52,11 @@ done < <(grep '/$' "$tmp/names" || true)
 while read -r n; do
   base=${n##*/}
   for ext in "" .ts .tsx .js .mjs; do
-    hit=$(find "$tmp/app" -path '*/node_modules' -prune -o -type f -name "${base%.ts*}$ext" -print 2>/dev/null | grep -v -e /tests/ -e billing-hosted -e billing-slots -e billing-notices | head -3 || true)
+    # Only platform and web: foldrun-admin lays its private files over those
+    # two, never over core, so a core file that shares a private name is
+    # public (3 Dec 2026: core's src/credits.ts, the credit/dollar display
+    # helpers of FOL-669, matched platform's private credits.ts).
+    hit=$(find "$tmp/app/foldrun-platform" "$tmp/app/foldrun-web" -path '*/node_modules' -prune -o -type f -name "${base%.ts*}$ext" -print 2>/dev/null | grep -v -e /tests/ -e billing-hosted -e billing-slots -e billing-notices | head -3 || true)
     [ -n "$hit" ] && { echo "LEAK $n → $hit"; found=1; }
   done
 done < <(grep -v -e '^billing-hosted' -e 'test.ts$' -e '/$' "$tmp/names")
