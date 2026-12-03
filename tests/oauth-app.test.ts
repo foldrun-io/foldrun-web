@@ -56,6 +56,7 @@ const runsRoute = await mod("../app/v1/workspaces/[workspace]/runs/route.ts");
 const storageRoute = await mod("../app/v1/workspaces/[workspace]/storage/route.ts");
 const flowRun = await mod("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts");
 const keysRoute = await mod("../app/v1/keys/route.ts");
+const socketRoute = await mod("../app/v1/workspaces/[workspace]/socket/route.ts");
 const teamRoute = await mod("../app/v1/team/route.ts");
 const sessionsRoute = await mod("../app/v1/auth/sessions/route.ts");
 const mfaSetup = await mod("../app/v1/auth/mfa/setup/route.ts");
@@ -442,4 +443,20 @@ test("a code issued before stamps existed, for a project named constructor, stil
   await oauth._dropCodeStampsForTests(code);
   const res = await tokenForm({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, client_id: client.client_id, code_verifier: verifier });
   assert.equal(res.status, 200, await res.clone().text());
+});
+
+test("the run socket (FOL-687): an app's token with runs:read opens it (426, upgrade), without it or outside its projects it does not", async () => {
+  const open = (t: string, ws = "desk") => getAs(socketRoute.GET, `${API}/workspaces/${ws}/socket`, bearer(t), { workspace: ws });
+  const t = await connect({ scope: "runs:read flows:run", workspaces: ["desk"] });
+  const ok = await open(t.access_token);
+  assert.equal(ok.status, 426, await ok.clone().text());
+  assert.equal(ok.headers.get("upgrade"), "websocket");
+  const other = await open(t.access_token, "other");
+  assert.equal(other.status, 403);
+  assert.equal((await errorOf(other)).code, "out_of_scope");
+  const noRuns = await connect({ scope: "workspaces:read" });
+  const refused = await open(noRuns.access_token);
+  assert.equal(refused.status, 403);
+  assert.equal((await errorOf(refused)).code, "insufficient_scope");
+  assert.match(refused.headers.get("www-authenticate") ?? "", /scope="runs:read"/);
 });

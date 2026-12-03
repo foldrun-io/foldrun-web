@@ -77,6 +77,10 @@ export const APP_ROUTES: ReadonlyArray<readonly [readonly Method[], RegExp, AppS
   [["POST"], new RegExp(`^${W}/runs/${NAME}/promote$`), "workspaces:write"],
   [["POST"], new RegExp(`^${W}/(flows|agents)/${NAME}/run$`), "flows:run"],
   [["GET"], new RegExp(`^${W}/evals/${NAME}/(run|compare)$`), "runs:read"],
+  // The run socket (FOL-687): opening it reads runs; each frame is then the
+  // REST route it names, checked against this table on its own (a start or
+  // an approve needs flows:run, a get runs:read).
+  [["GET"], new RegExp(`^${W}/socket$`), "runs:read"],
   [["POST"], new RegExp(`^${W}/evals/${NAME}/(run|compare|grade|improve)$`), "flows:run"],
 
   // ---- storage

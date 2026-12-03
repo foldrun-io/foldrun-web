@@ -63,4 +63,5 @@ WORKDIR /app/foldrun-web
 # (root:docker on the host), and the /data volume is root-owned. The socket
 # makes it root-equivalent anyway; the step containers are the sandbox.
 USER root
-CMD ["./node_modules/.bin/next", "start", "-p", "3900"]
+# serve.mts: Next plus the run socket (FOL-687); `next start` cannot take a WebSocket upgrade.
+CMD ["node", "--experimental-strip-types", "--no-warnings", "serve.mts"]

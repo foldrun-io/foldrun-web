@@ -296,6 +296,10 @@ export const SHAPES: Record<string, Shape> = {
         "Server-sent events, each with an `id:` (the cursor: each step's event count): `run` carries the whole run record (JSON) each time it changes, first at once — or, with ?delta=1, after the first one `delta` carries what changed (the run's fields; steps by index with their new events and `from`); `done` carries { status, chargedUsd, estimatedUsd, settled } when the run is over (usually not settled yet — GET …/runs/{runId} has the charge once it is), and the stream ends. A `: keepalive` comment every 15 s; after 30 minutes the stream closes without `done` and a client reconnects.",
     },
   },
+  "GET /v1/workspaces/{workspace}/socket": {
+    noResponse:
+      "no 2xx: a WebSocket handshake is answered 101 Switching Protocols (subprotocol foldrun.runs.v1; the frames are the `socket` channel of /v1/asyncapi.json), and a plain GET by a caller who may open it 426 Upgrade Required with { protocol, credential, ops, limits, asyncapi } beside the error",
+  },
   "POST /v1/workspaces/{workspace}/runs/bulk": {
     body: obj(
       {
