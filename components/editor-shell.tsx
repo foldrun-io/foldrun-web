@@ -106,7 +106,7 @@ export function EditorShell({
   lastChange: { by: string; at: string; href: string } | null;
   sections: ContextSection[];
   /** For a workspace tool: the test box's inputs. */
-  test?: { tool: string; transport: "http" | "script" | "mcp" | "graphql" | "websocket" | null; scriptArgs: string[]; graphqlOps?: TestOperation[] } | null;
+  test?: { tool: string; transport: "http" | "script" | "mcp" | "graphql" | "websocket" | "grpc" | null; scriptArgs: string[]; graphqlOps?: TestOperation[] } | null;
   now: number;
   treeFooter?: ReactNode;
   emptyEditor?: ReactNode;

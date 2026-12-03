@@ -32,7 +32,8 @@ async function postOnce(
     return NextResponse.json(await testTool(tenant, workspace, def, {
       path: body.path,
       args: body.args,
-      // graphql: which named query to run (FOL-679); ignored by other tools.
+      // graphql: which named query to run (FOL-679); grpc: which method, a
+      // read only (FOL-680); ignored by other tools.
       ...(typeof body.operation === "string" && body.operation ? { operation: body.operation } : {}),
       // websocket: one message to send once the socket is open (FOL-681);
       // without it the test only listens. Ignored by other tools.
