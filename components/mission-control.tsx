@@ -19,7 +19,8 @@ import { OUTCOME, type Outcome } from "@/components/outcome-model";
 import { runHref } from "@/components/run-href";
 import { fmtSpan, type AttentionItem, type Heartbeat, type NowItem } from "@/components/mission-model";
 import { type Alert } from "@/components/overview-model";
-import { creditsShort } from "@/components/money";
+import { moneyShortAt } from "@/components/money";
+import { creditsRate } from "@/lib/run-budget";
 import { IssueActions } from "@/components/issue-actions";
 import { issueDoctor } from "@/lib/issues";
 import { WithEmails } from "@/components/email";
@@ -86,7 +87,7 @@ export function StatusStrip({ facts, now }: { facts: StatusFacts; now: number })
         value={f.next ? <span className="truncate text-lg">{f.next.flow}</span> : <span className="text-base font-normal text-fg-subtle">{$t("components.mission-control.nothingScheduled")}</span>}
         sub={f.next ? `${fmtIn(Math.max(0, Date.parse(f.next.at) - now))}${f.next.workspace ? ` · ${f.next.workspace}` : ""}` : undefined}
       />
-      <Stat href={f.links.spend} icon={<Coins />} label={$t("components.mission-control.spendToday")} value={creditsShort(f.spendDayUsd)} sub={$t("components.mission-control.in7Days", { v0: String(creditsShort(f.spend7dUsd)) })} />
+      <Stat href={f.links.spend} icon={<Coins />} label={$t("components.mission-control.spendToday")} value={moneyShortAt(f.spendDayUsd, creditsRate())} sub={$t("components.mission-control.in7Days", { v0: String(moneyShortAt(f.spend7dUsd, creditsRate())) })} />
     </StatGrid>
   );
 }
@@ -110,10 +111,10 @@ export function SpendPanel({
   balanceHref?: string;
 }) {
   const rows: UsageRow[] = [
-    { key: "day", label: $t("components.mission-control.spentToday"), used: 0, limit: null, shown: creditsShort(dayUsd), href },
-    { key: "week", label: $t("components.mission-control.spentIn7Days"), used: 0, limit: null, shown: creditsShort(weekUsd), href },
-    ...(budget ? [{ key: "budget", label: $t("components.mission-control.budget", { label: String(budget.label) }), used: budget.spentUsd, limit: budget.limitUsd, shown: `${creditsShort(budget.spentUsd)} / ${creditsShort(budget.limitUsd)}`, href }] : []),
-    ...(balanceUsd !== undefined && balanceUsd !== null ? [{ key: "balance", label: $t("components.mission-control.balance"), used: balanceUsd <= 0 ? 1 : 0, limit: 1, shown: creditsShort(balanceUsd), href: balanceHref ?? href }] : []),
+    { key: "day", label: $t("components.mission-control.spentToday"), used: 0, limit: null, shown: moneyShortAt(dayUsd, creditsRate()), href },
+    { key: "week", label: $t("components.mission-control.spentIn7Days"), used: 0, limit: null, shown: moneyShortAt(weekUsd, creditsRate()), href },
+    ...(budget ? [{ key: "budget", label: $t("components.mission-control.budget", { label: String(budget.label) }), used: budget.spentUsd, limit: budget.limitUsd, shown: `${moneyShortAt(budget.spentUsd, creditsRate())} / ${moneyShortAt(budget.limitUsd, creditsRate())}`, href }] : []),
+    ...(balanceUsd !== undefined && balanceUsd !== null ? [{ key: "balance", label: $t("components.mission-control.balance"), used: balanceUsd <= 0 ? 1 : 0, limit: 1, shown: moneyShortAt(balanceUsd, creditsRate()), href: balanceHref ?? href }] : []),
   ];
   return (
     <Panel title={$t("components.mission-control.usage")} actions={<PanelLink href={href}>{$t("components.mission-control.usage")}</PanelLink>} flush>

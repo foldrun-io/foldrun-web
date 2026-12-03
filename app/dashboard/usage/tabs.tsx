@@ -8,7 +8,8 @@ import { Callout, Chip, EmptyState, SectionTitle, Stat, StatGrid } from "@foldru
 import { DataTable } from "@foldrun/ui/react/table";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { LocalTime } from "@/components/local-time";
-import { credits, usd, usdExact } from "@/components/money";
+import { moneyAt, usd, usdExact } from "@/components/money";
+import { creditsRate } from "@/lib/run-budget";
 import { METER_NAMES, SUPPLY_NAMES, allowanceLine, fmtCredits, fmtQuantity, fmtTokens, rateUnit } from "@/components/usage-format";
 import type { UsageBreakdowns } from "@/platform/usage-breakdown";
 import type { MeterRates, PricingCatalogue } from "@/platform/billing";
@@ -42,13 +43,13 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
         ) : (
           <Stat
             label={$t("usage.tabs.planCredits")}
-            value={credits(c.pots.planUsd)}
+            value={moneyAt(c.pots.planUsd, creditsRate())}
             sub={plan ? String(plan.name) : $t("usage.tabs.noPlan")}
           />
         )}
         <Stat
           label={$t("usage.tabs.boughtCredits")}
-          value={credits(c.pots.boughtUsd)}
+          value={moneyAt(c.pots.boughtUsd, creditsRate())}
           sub={c.boughtOldestExpiresAt ? <>{$rich("usage.tabs.theOldestExpires", { localTime: $el(<LocalTime iso={c.boughtOldestExpiresAt} />) })}</> : $t("usage.tabs.topUpsLast12Months")}
         />
         <Stat

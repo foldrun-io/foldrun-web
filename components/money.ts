@@ -53,15 +53,6 @@ export function usdShort(n: number): string {
 
 // ---------------------------------------------------------------- credits
 
-/** One credit is one cent — plans.ts is the authority; this is the
- *  renderer. "12,340 credits". */
-export function credits(usd: number): string {
-  const n = Math.round(usd / 0.01);
-  const sign = n < 0 ? "−" : "";
-  const grouped = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return $t("components.money.credits", { amount: `${sign}${grouped}`, n: Math.abs(n) });
-}
-
 /** An amount at the console's rate (`billing.credits_per_usd`, as a budget
  *  gate carries it — FOL-669): "240 credits"; no rate, "$2.40". The rate is
  *  never written here. */
@@ -73,13 +64,16 @@ export function moneyAt(usd: number, rate: number | null | undefined): string {
   return $t("components.money.credits", { amount: `${n < 0 ? "−" : ""}${grouped}`, n: Math.abs(n) });
 }
 
-/** Short, for chrome: "12.3k credits", "840 credits". */
-export function creditsShort(usd: number): string {
-  const n = Math.round(usd / 0.01);
+/** Short, for chrome, at the console's rate: "12.3k credits", "840
+ *  credits"; no rate, "$142". */
+export function moneyShortAt(usd: number, rate: number | null | undefined): string {
+  const r = creditsRateOf(rate);
+  if (r === null) return usd < 0 ? `−${usdShort(-usd)}` : usdShort(usd);
+  const n = usdToCredits(usd, r);
   const sign = n < 0 ? "−" : "";
   const a = Math.abs(n);
   if (a >= 10_000) return $t("components.money.kCredits", { sign: String(sign), v1: String((a / 1000).toFixed(1)) });
-  return `${sign}${String(a).replace(/\B(?=(\d{3})+(?!\d))/g, ",")} credits`;
+  return $t("components.money.credits", { amount: `${sign}${String(a).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`, n: a });
 }
 
 // ---------------------------------------------------------------- counts

@@ -4,7 +4,7 @@
 
 import { $t } from "@/i18n";
 import type { RunRecord } from "@/lib/store";
-import { creditsShort, usdDp } from "@/components/money";
+import { moneyShortAt, usdDp } from "@/components/money";
 
 const display = (r: Pick<RunRecord, "status" | "stopRequested">) =>
   r.status === "failed" && r.stopRequested ? "stopped" : r.status;
@@ -58,6 +58,8 @@ export interface AlertInput {
   wallet?: Alert | null;
   nearCap: { workspace: string; spent: number; budget: number; /** "$60/day" — the cap as written, with its period. */ label?: string }[];
   qs: string;
+  /** The console's credits rate (billing.credits_per_usd); null shows dollars. */
+  creditsPerUsd?: number | null;
 }
 
 /** What deserves the top of the page, worst first. Empty means all clear. */
@@ -84,7 +86,7 @@ export function alertsFor(a: AlertInput): Alert[] {
   for (const c of a.nearCap) {
     out.push({
       level: c.spent >= c.budget ? "error" : "warn",
-      text: $t("components.overview-model.isAtOfItsBudget", { workspace: String(c.workspace), v1: String(creditsShort(c.spent)), v2: String(creditsShort(c.budget)), v3: String(c.label ? $t("components.overview-model.writtenAs", { label: String(c.label) }) : $t("components.overview-model.thisMonth")) }),
+      text: $t("components.overview-model.isAtOfItsBudget", { workspace: String(c.workspace), v1: String(moneyShortAt(c.spent, a.creditsPerUsd)), v2: String(moneyShortAt(c.budget, a.creditsPerUsd)), v3: String(c.label ? $t("components.overview-model.writtenAs", { label: String(c.label) }) : $t("components.overview-model.thisMonth")) }),
       href: `/dashboard/${c.workspace}/settings${q ? `${q}&` : "?"}tab=policies#budget`,
     });
   }

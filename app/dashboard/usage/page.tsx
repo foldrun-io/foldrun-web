@@ -13,7 +13,8 @@ import { fmtTokens, periodQuery } from "@/components/usage-format";
 import { CreditsBlock, TokensTab, ComputeTab, RatesTab } from "./tabs";
 import { accountUsage, spendHistory, type UsageBucket, type SpendSeries } from "@/platform/usage";
 import { LocalTime } from "@/components/local-time";
-import { credits, usdExact } from "@/components/money";
+import { moneyAt, usdExact } from "@/components/money";
+import { creditsRate } from "@/lib/run-budget";
 import { DataTable } from "@foldrun/ui/react/table";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { Sparkbars } from "@foldrun/ui/react/chart";
@@ -62,13 +63,13 @@ function bucketCells(b: UsageBucket) {
     </Tooltip>,
     fmtMins(b.computeSecs),
     <Tooltip key="m" label={$t("usage.page.providerCost", { v0: String(usdExact(b.modelUsd)), v1: String(usdExact(b.tokenCostUsd)) })}>
-      <span>{b.modelUsd > 0 ? credits(b.modelUsd) : dim}</span>
+      <span>{b.modelUsd > 0 ? moneyAt(b.modelUsd, creditsRate()) : dim}</span>
     </Tooltip>,
     <Tooltip key="p" label={$t("usage.page.cpuSAndGibSReserved", { v0: String(usdExact(b.platformUsd)), v1: String(fmtMins(b.cpuSecs)), v2: String(fmtMins(b.gibSecs)) })}>
-      <span>{b.platformUsd > 0 ? credits(b.platformUsd) : dim}</span>
+      <span>{b.platformUsd > 0 ? moneyAt(b.platformUsd, creditsRate()) : dim}</span>
     </Tooltip>,
     <Tooltip key="t" label={$t("usage.page.atTodaySRates", { v0: String(usdExact(b.listUsd)) })}>
-      <span className="font-medium">{credits(b.listUsd)}</span>
+      <span className="font-medium">{moneyAt(b.listUsd, creditsRate())}</span>
     </Tooltip>,
   ];
 }
@@ -100,7 +101,7 @@ function SpendTable({ title, rows, unit }: { title: string; rows: SpendSeries[];
             height={24}
             max={max}
             className="w-28"
-            bars={s.periods.map((p) => ({ key: p.period, value: p.usd, title: `${p.period}: ${credits(p.usd)}${p.runs ? $t("usage.page.overRuns", { runs: String(p.runs) }) : ""}` }))}
+            bars={s.periods.map((p) => ({ key: p.period, value: p.usd, title: `${p.period}: ${moneyAt(p.usd, creditsRate())}${p.runs ? $t("usage.page.overRuns", { runs: String(p.runs) }) : ""}` }))}
           />,
           s.change === null ? (
             <span key="c" className="text-fg-subtle">—</span>
@@ -110,7 +111,7 @@ function SpendTable({ title, rows, unit }: { title: string; rows: SpendSeries[];
               {Math.round(s.change * 100)}%
             </span>
           ),
-          <span key="u" className="font-medium">{credits(s.totalUsd)}</span>,
+          <span key="u" className="font-medium">{moneyAt(s.totalUsd, creditsRate())}</span>,
         ],
       }))}
     />
@@ -231,12 +232,12 @@ export default async function UsagePage({
         <Stat label={$t("usage.page.tokensInOut")} value={`${fmtTokens(u.totals.inputTokens)} / ${fmtTokens(u.totals.outputTokens)}`} />
         <Stat label={$t("usage.page.cacheHitRate")} value={fmtHit(u.totals) ?? "—"} />
         <Stat label={$t("usage.page.sandboxTime2")} value={fmtMins(u.totals.computeSecs)} />
-        <Stat label={$t("usage.page.models")} value={credits(u.totals.modelUsd)} />
-        <Stat label={$t("usage.page.platform")} value={credits(u.totals.platformUsd)} />
+        <Stat label={$t("usage.page.models")} value={moneyAt(u.totals.modelUsd, creditsRate())} />
+        <Stat label={$t("usage.page.platform")} value={moneyAt(u.totals.platformUsd, creditsRate())} />
         <Stat label={$t("usage.page.storage")} value={fmtBytes(u.totals.storageBytes)} />
         {/* The wallet is the whole account's: not shown to a member limited
             to some workspaces (ledger: null, 30 Oct 2026). */}
-        <Stat label={$t("usage.page.balanceInCredits")} value={u.ledger ? credits(u.ledger.balanceUsd) : "—"} />
+        <Stat label={$t("usage.page.balanceInCredits")} value={u.ledger ? moneyAt(u.ledger.balanceUsd, creditsRate()) : "—"} />
       </StatGrid>
 
       {/* What each desk and each agent costs, and whether that is moving.
@@ -249,7 +250,7 @@ export default async function UsagePage({
             description={
               <>
                 {$t("usage.page.chargedSpendFromTheLedgerLast", { length: history.periods.length, bucket: history.bucket })}
-                {history.unattributedUsd > 0 ? $t("usage.page.fromBeforeChargesRecordedWhichFlow", { v0: String(credits(history.unattributedUsd)) }) : ""}
+                {history.unattributedUsd > 0 ? $t("usage.page.fromBeforeChargesRecordedWhichFlow", { v0: String(moneyAt(history.unattributedUsd, creditsRate())) }) : ""}
               </>
             }
           />
@@ -264,17 +265,17 @@ export default async function UsagePage({
                 <div className="flex items-center gap-2">
                   <span className="size-2 rounded-full bg-fg" aria-hidden />
                   <dt className="text-fg-muted">{$t("usage.page.models")}</dt>
-                  <dd className="tabular-nums font-medium text-fg">{credits(history.modelUsd)}</dd>
+                  <dd className="tabular-nums font-medium text-fg">{moneyAt(history.modelUsd, creditsRate())}</dd>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="size-2 rounded-full bg-success" aria-hidden />
                   <dt className="text-fg-muted">{$t("usage.page.platform")}</dt>
-                  <dd className="tabular-nums font-medium text-fg">{credits(history.platformUsd)}</dd>
+                  <dd className="tabular-nums font-medium text-fg">{moneyAt(history.platformUsd, creditsRate())}</dd>
                 </div>
                 {history.unsplitUsd > 0 && (
                   <div className="flex items-center gap-2">
                     <dt className="text-fg-subtle">{$t("usage.page.beforeTheSplitWasRecorded")}</dt>
-                    <dd className="tabular-nums text-fg-muted">{credits(history.unsplitUsd)}</dd>
+                    <dd className="tabular-nums text-fg-muted">{moneyAt(history.unsplitUsd, creditsRate())}</dd>
                   </div>
                 )}
               </dl>
@@ -294,7 +295,7 @@ export default async function UsagePage({
             columns={[{ label: $t("usage.page.member") }, { label: $t("usage.page.total"), align: "end" }, { label: $t("usage.page.coveredByPlan"), align: "end" }, { label: $t("usage.page.paidFromWallet"), align: "end" }]}
             rows={memberRows.map((m) => ({
               key: m.member ?? "none",
-              cells: [m.member ? (memberNames.get(m.member) ?? m.member) : $t("usage.page.unattributedMember"), credits(m.usd), credits(m.coveredUsd), credits(m.walletUsd)],
+              cells: [m.member ? (memberNames.get(m.member) ?? m.member) : $t("usage.page.unattributedMember"), moneyAt(m.usd, creditsRate()), moneyAt(m.coveredUsd, creditsRate()), moneyAt(m.walletUsd, creditsRate())],
             }))}
           />
         </section>
@@ -316,7 +317,7 @@ export default async function UsagePage({
           title={ws.workspace}
           meta={
             <span className="text-xs tabular-nums text-fg-muted">
-              {$t("usage.page.runSourceFilesRunHistory", { runs: ws.runs, credits: credits(ws.listUsd), fmtBytes: fmtBytes(ws.storage.sourceBytes), fmtBytes2: fmtBytes(ws.storage.filesBytes), fmtBytes3: fmtBytes(ws.storage.runsBytes) })}
+              {$t("usage.page.runSourceFilesRunHistory", { runs: ws.runs, credits: moneyAt(ws.listUsd, creditsRate()), fmtBytes: fmtBytes(ws.storage.sourceBytes), fmtBytes2: fmtBytes(ws.storage.filesBytes), fmtBytes3: fmtBytes(ws.storage.runsBytes) })}
             </span>
           }
           bodyClassName="border-t border-line p-3"
