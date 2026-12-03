@@ -5,7 +5,7 @@ import { freshen } from "@/server/fresh";
 import { opsLog, opsError, errorFields } from "@/lib/ops-log.ts";
 import { errorBody } from "./error-shape.ts";
 import { platform } from "@/lib/platform";
-import { NextResponse, type NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { resolveTenant, sessionOf, listApiKeys, accountMoved, ACCOUNT_MOVED, type Actor } from "./auth.ts";
 import { isOwner, verifySession, findMember, roleOfUser, allowedWorkspaces, SESSION_COOKIE, type UserRecord } from "./users.ts";
 import { lowerRole, intersectWorkspaces, ACCESS_PREFIX, APP_ACCESS_PREFIX } from "./mcp-oauth.ts";
@@ -100,6 +100,26 @@ export async function requireCaller(req: NextRequest): Promise<{ tenant: string;
   assertScope(req, auth.actor);
   await freshen(req, auth.tenant);
   return { tenant: auth.tenant, actor: auth.actor };
+}
+
+/**
+ * For an answer that lasts (a stream): does the request's credential still let
+ * it read here, asked now? resolveTenant keeps its first answer for the life of
+ * the request (FOL-476), so a copy of the request is resolved afresh: a key
+ * revoked or expired, a session signed out, a member removed or narrowed to
+ * other projects, all answer null. Nothing is synced (no freshen): it is a
+ * check, not a read of the project.
+ */
+export async function callerStill(req: NextRequest, tenant: string): Promise<Actor | null> {
+  const again = new NextRequest(req.url, { headers: req.headers });
+  const auth = await resolveTenant(again);
+  if (auth.tenant === null || auth.tenant !== tenant) return null;
+  try {
+    assertScope(again, auth.actor);
+  } catch {
+    return null;
+  }
+  return auth.actor;
 }
 
 /**

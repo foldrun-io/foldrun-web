@@ -49,7 +49,8 @@ export function StepOptionsEditor({
   agentTools?: string[];
 }) {
   const router = useRouter();
-  const [model, setModel] = useState(step.model ?? "");
+  // A list (FOL-661) is shown and saved as written, so saving another option keeps it.
+  const [model, setModel] = useState(step.models?.length ? `[${step.models.join(", ")}]` : (step.model ?? ""));
   const [effort, setEffort] = useState(step.effort ?? "");
   const [maxOut, setMaxOut] = useState(step.maxOutputTokens != null ? String(step.maxOutputTokens) : "");
   const [retry, setRetry] = useState(step.retry != null ? String(step.retry) : "");

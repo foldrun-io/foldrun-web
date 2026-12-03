@@ -2,7 +2,7 @@
 // frame is, and the byte ranges a video element needs to seek.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { frameAge, mediaFiles, mediaKind, recordingLabel } from "../components/run-browser-model.ts";
+import { frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "../components/run-browser-model.ts";
 import { byteRange } from "../server/byte-range.ts";
 
 test("a recording plays, a picture shows, anything else stays a link", () => {
@@ -44,4 +44,17 @@ test("a recording is labelled by the site and moment in its name; other names ke
   assert.equal(l.at!.toISOString(), "2026-09-29T01:55:17.814Z");
   assert.deepEqual(recordingLabel("video/page.webm"), { site: "page", at: null });
   assert.deepEqual(recordingLabel("outputs/demo.mp4"), { site: "demo", at: null });
+});
+
+test("a frame event of the live stream becomes the picture's bytes; anything else is dropped (FOL-659)", () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 1, 2, 0xff, 0xd9]);
+  const f = liveFrameOf(JSON.stringify({ agent: "scout", at: "2026-12-04T00:00:00Z", url: "https://example.com/", engine: "chromium", ended: false, digest: "0123456789abcdef", size: 6, jpeg: jpeg.toString("base64") }));
+  assert.ok(f);
+  assert.deepEqual(Buffer.from(f.bytes), jpeg);
+  assert.equal(f.url, "https://example.com/");
+  assert.equal(f.digest, "0123456789abcdef");
+  assert.equal(f.ended, false);
+  assert.equal(liveFrameOf("not json"), null);
+  assert.equal(liveFrameOf(JSON.stringify({ at: "x", digest: "y", jpeg: null })), null, "too large to ride inline");
+  assert.equal(liveFrameOf(JSON.stringify({ at: "x", digest: "y", jpeg: "%%%" })), null);
 });

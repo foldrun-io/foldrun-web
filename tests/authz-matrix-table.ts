@@ -286,6 +286,8 @@ export const TABLE: Row[] = [
   ["GET", "/v1/workspaces/{workspace}/runs/{runId}/compare", "viewer", { ok: [404] }],
   ["GET", "/v1/workspaces/{workspace}/runs/{runId}/files", "viewer"],
   ["GET", "/v1/workspaces/{workspace}/runs/{runId}/live", "viewer"],
+  // FOL-659: the live view as SSE, as …/live; the matrix's run is over with nothing held, so 204.
+  ["GET", "/v1/workspaces/{workspace}/runs/{runId}/live/stream", "viewer", { ok: [200, 204] }],
   ["POST", "/v1/workspaces/{workspace}/runs/{runId}/message", "editor"],
   // Session messages: Postgres only — 503 where the matrix runs without one.
   ["GET", "/v1/workspaces/{workspace}/sessions", "viewer"],
