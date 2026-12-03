@@ -54,31 +54,42 @@ test("a gateway key keeps its limits through the table and a rotation, and opens
   assert.equal(unlimited.status, 200, JSON.stringify(unlimited.body));
   assert.equal(unlimited.body.capUsd, null);
   assert.equal(unlimited.body.dailyUsd, null);
-  assert.equal(unlimited.body.credential, undefined, "not an account key: no wallet budget of its own");
+  // One kind of key (owner, 2 Dec 2026): unsaid is the account credential, the account's own terms.
+  assert.equal(unlimited.body.credential, "account");
+  assert.equal(unlimited.body.walletUsd, null);
+  assert.equal(unlimited.body.note, undefined, "nothing to explain: it asked for no other kind");
+  const planOnly = await post({ purpose: "gateway", label: "plan only", walletUsd: 0 });
+  assert.equal(planOnly.status, 200, JSON.stringify(planOnly.body));
+  assert.equal(planOnly.body.walletUsd, 0, "a wallet budget no longer needs credential: account");
   const list = (await (await keysRoute.GET(new NextRequest("https://app.example.test/v1/keys", { headers: { authorization: `Bearer ${admin}` } }))).json()) as { keys: { id: string; gateway?: { spentUsd: number; todayUsd: number } }[]; gatewayUrl: string };
   assert.equal(list.gatewayUrl, "https://gateway.example.test");
-  assert.deepEqual(list.keys.find((k) => k.id === ok.body.id)!.gateway, { capUsd: 12.35, dailyUsd: 3, spentUsd: 0, todayUsd: 0 });
+  const listedOk = list.keys.find((k) => k.id === ok.body.id)!.gateway as Record<string, unknown>;
+  assert.equal(listedOk.capUsd, 12.35);
+  assert.equal(listedOk.dailyUsd, 3);
+  assert.equal(listedOk.credential, "account", "a key with limits is the one kind too");
+  assert.equal(listedOk.spentUsd, 0);
 
-  // On the operator's Claude login: only for an account the operator allows
-  // its credential (FOLDRUN_PLATFORM_KEY_ACCOUNTS here), and with no limit.
+  // An older caller asking for a login key (one key, owner 2 Dec 2026): the
+  // one kind is made, for any account, and the answer says so; what such a
+  // request was refused before is still refused.
   const prevAllowed = process.env.FOLDRUN_PLATFORM_KEY_ACCOUNTS;
   process.env.FOLDRUN_PLATFORM_KEY_ACCOUNTS = "someone-else";
   try {
-    const refused = await post({ purpose: "gateway", credential: "login" });
-    assert.equal(refused.status, 403, JSON.stringify(refused.body));
-    assert.match(refused.body.error, /no plan a login gateway key can run on/);
-    process.env.FOLDRUN_PLATFORM_KEY_ACCOUNTS = tenant;
-    assert.equal((await post({ purpose: "gateway", credential: "login", capUsd: 5 })).status, 400, "a login key takes no dollar limit");
+    assert.equal((await post({ purpose: "gateway", credential: "login", capUsd: 5 })).status, 400, "a login request takes no dollar limit");
+    assert.equal((await post({ purpose: "gateway", credential: "login", walletUsd: 5 })).status, 400, "nor a wallet budget");
     assert.equal((await post({ purpose: "gateway", credential: "other" })).status, 400);
-    const login = await post({ purpose: "gateway", credential: "login", label: "mine" });
-    assert.equal(login.status, 200, JSON.stringify(login.body));
-    assert.equal(login.body.credential, "login");
-    assert.equal(login.body.plan, "pro", "unsaid: pro");
     assert.equal((await post({ purpose: "gateway", credential: "login", plan: "ultra" })).status, 400, "pro or max");
-    const big = await post({ purpose: "gateway", credential: "login", plan: "max", label: "big" });
-    assert.equal(big.body.plan, "max");
+    const login = await post({ purpose: "gateway", credential: "login", plan: "max", label: "mine" });
+    assert.equal(login.status, 200, JSON.stringify(login.body));
+    assert.equal(login.body.credential, "account", "the one kind, not a login key");
+    assert.equal(login.body.walletUsd, null, "the account's own terms");
+    assert.equal(login.body.capUsd, null);
+    assert.equal(login.body.plan, "max", "the size it asked for, echoed: the answer keeps a login answer's shape");
+    assert.match(String(login.body.note), /no longer a kind of its own/);
     const listed = (await (await keysRoute.GET(new NextRequest("https://app.example.test/v1/keys", { headers: { authorization: `Bearer ${admin}` } }))).json()) as { keys: { id: string; gateway?: Record<string, unknown> }[] };
-    assert.deepEqual(listed.keys.find((k) => k.id === login.body.id)!.gateway, { capUsd: null, dailyUsd: null, credential: "login" }, "no spend: not metered");
+    const g = listed.keys.find((k) => k.id === login.body.id)!.gateway!;
+    assert.equal(g.credential, "account");
+    assert.equal(g.plan, undefined);
   } finally {
     if (prevAllowed === undefined) delete process.env.FOLDRUN_PLATFORM_KEY_ACCOUNTS;
     else process.env.FOLDRUN_PLATFORM_KEY_ACCOUNTS = prevAllowed;

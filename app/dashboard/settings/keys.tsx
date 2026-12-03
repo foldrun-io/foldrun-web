@@ -131,7 +131,7 @@ export function KeyManager({
   /** Gateway keys, where offered (an admin of every workspace, on the
    *  hosted platform): the URL a coding agent is pointed at, or null when
    *  none is set yet. */
-  gateway?: { url: string | null; login?: boolean } | null;
+  gateway?: { url: string | null; onPlan?: boolean } | null;
 }) {
   // Expired, expiring soon, last used: told against the page's clock at
   // first (the server's HTML and the hydrating render agree), then the
@@ -170,26 +170,42 @@ export function KeyManager({
   // tasks it may have open — instead of a role and workspaces.
   const [kind, setKind] = useState<Kind>("api");
   const [createdKind, setCreatedKind] = useState<Kind>("api");
-  // A gateway key (10 Nov 2026): what it may spend, in all and per day.
-  const [capUsd, setCapUsd] = useState("20");
+  // A gateway key: one kind (owner, 2 Dec 2026: "one api key to every where
+  // disregarding where it was generated from"), paid by the plan, then the
+  // wallet on the account's terms. Limits of its own are optional, and only
+  // asked where they bind: an account not on its subscription, or a key that
+  // serves end customers. A subscriber is never asked for a dollar amount
+  // (subscription LOCK, 26 Nov 2026).
+  const [capUsd, setCapUsd] = useState("");
   const [dailyUsd, setDailyUsd] = useState("");
-  // Where a gateway key's calls run: foldrun's models (billed, with limits)
-  // or, for the operator's own accounts, the operator's Claude login.
-  const [runsOn, setRunsOn] = useState<"models" | "login" | "account">("models");
-  const [walletUsd, setWalletUsd] = useState("0");
-  const [plan, setPlan] = useState<"pro" | "max">("pro");
-  const onLogin = kind === "gateway" && runsOn === "login" && gateway?.login === true;
+  const subscriber = gateway?.onPlan === true;
+  const gatewayLimits = !subscriber || requireCust;
+  // The same for an API key that may also call the models (`foldrun login`'s kind).
+  const apiLimits = !subscriber || requireCust;
   const [a2aWs, setA2aWs] = useState<string>(workspaces[0] ?? "");
   const [a2aChosen, setA2aChosen] = useState<string[]>([]);
   const [maxTasks, setMaxTasks] = useState("10");
   // One key (22 Nov 2026): an API key that may also call foldrun's models —
   // offered where gateway keys are (an admin of every workspace, hosted).
   const [apiModels, setApiModels] = useState(false);
-  const [apiDaily, setApiDaily] = useState("100");
-  const [apiWallet, setApiWallet] = useState("0");
+  const [apiDaily, setApiDaily] = useState("");
+  const [apiWallet, setApiWallet] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  // One key (2 Dec 2026): on an account on its subscription, a key that does
+  // not serve end customers is paid as the plan's at the gateway, with no
+  // dollar limit of its own, so a limit written on it before is not shown
+  // as if it held (platform 674603d, onPlanKey).
+  const onPlan = (k: KeyRow) => subscriber && !k.requireCustomer && k.gateway?.credential !== "login";
+  // A key set to the plan alone (walletUsd 0) stays so at the gateway.
+  const planLine = (k: KeyRow) => {
+    const line = k.gateway?.walletUsd === 0 ? $t("settings.keys.planOnly") : $t("settings.keys.onThePlan");
+    // What the key has already spent stays shown: subscribing hides the ceilings, not the money (Codex, 3 Dec 2026).
+    return k.gateway?.spentUsd ? $t("settings.keys.planLineSpent", { line, spent: usd(k.gateway.spentUsd) }) : line;
+  };
+  const planHelp = (k: KeyRow) => (k.gateway?.walletUsd === 0 ? $t("settings.keys.planOnlyHelp") : $t("settings.keys.onThePlanHelp"));
 
   const create = async () => {
     if (busy) return; // one intent, one key: a double-click minted a second,
@@ -204,10 +220,8 @@ export function KeyManager({
           kind === "a2a"
             ? { tenant, label, expires, purpose: "a2a", workspace: a2aWs, flows: a2aChosen, maxTasks: Number(maxTasks) }
             : kind === "gateway"
-              ? onLogin
-                ? { tenant, label, expires, purpose: "gateway", credential: "login", plan, ...(requireCust ? { requireCustomer: true } : {}) }
-                : { tenant, label, expires, purpose: "gateway", ...(runsOn === "account" ? { credential: "account", ...(walletUsd.trim() ? { walletUsd: Number(walletUsd) } : {}) } : {}), ...(capUsd.trim() ? { capUsd: Number(capUsd) } : {}), ...(dailyUsd.trim() ? { dailyUsd: Number(dailyUsd) } : {}), ...(requireCust ? { requireCustomer: true } : {}) }
-              : { tenant, label, role, expires, ...(narrow ? { workspaces: chosen } : {}), ...(requireCust ? { requireCustomer: true } : {}), ...(gateway && apiModels ? { modelAccess: { ...(apiDaily.trim() ? { dailyUsd: Number(apiDaily) } : {}), ...(apiWallet.trim() ? { walletUsd: Number(apiWallet) } : {}) } } : {}) },
+              ? { tenant, label, expires, purpose: "gateway", credential: "account", ...(gatewayLimits && capUsd.trim() ? { capUsd: Number(capUsd) } : {}), ...(gatewayLimits && dailyUsd.trim() ? { dailyUsd: Number(dailyUsd) } : {}), ...(requireCust ? { requireCustomer: true } : {}) }
+              : { tenant, label, role, expires, ...(narrow ? { workspaces: chosen } : {}), ...(requireCust ? { requireCustomer: true } : {}), ...(gateway && apiModels ? { modelAccess: apiLimits ? { ...(apiDaily.trim() ? { dailyUsd: Number(apiDaily) } : {}), ...(apiWallet.trim() ? { walletUsd: Number(apiWallet) } : {}) } : {} } : {}) },
         ),
       });
       const data = await res.json();
@@ -497,46 +511,20 @@ export function KeyManager({
               {kind === "gateway" && gateway && (
                 <div className="space-y-3 rounded-md border border-line bg-sunken p-4 text-sm text-fg-muted">
                   {/* A coding agent's key: Claude Code (or any tool that takes
-                      an Anthropic base URL and key) spends the account's
-                      credits on foldrun's models through the
-                      gateway, up to the limits set here. No /v1 route. */}
-                  <Field label={$t("settings.keys.runsOn")}>
-                    <Select value={runsOn} onChange={(e) => setRunsOn(e.target.value as "models" | "login" | "account")} className="w-full max-w-md" aria-label={$t("settings.keys.whatTheKeySCallsRun")}>
-                      <option value="models">{$t("settings.keys.foldrunSModelsBilledWithLimits")}</option>
-                      <option value="account">{$t("settings.keys.thePlanFirstThenBoughtCredits")}</option>
-                      {gateway.login && <option value="login">{$t("settings.keys.thisAccountSPlanNotBilled")}</option>}
-                    </Select>
-                  </Field>
-                  {onLogin && (
-                    <Field label={$t("settings.keys.size")}>
-                      <Select value={plan} onChange={(e) => setPlan(e.target.value as "pro" | "max")} className="w-full max-w-md" aria-label={$t("settings.keys.theKeySSize")}>
-                        <option value="pro">{$t("settings.keys.pro")}</option>
-                        <option value="max">{$t("settings.keys.maxFiveTimesProSUsage")}</option>
-                      </Select>
-                    </Field>
-                  )}
-                  {onLogin ? (
-                    <p>{$t("settings.keys.claudeCodeRunsOnThisAccount")}</p>
-                  ) : (
-                    <p>{$t("settings.keys.aGatewayKeyLetsClaudeCode")}</p>
-                  )}
-                  {!onLogin && (
+                      an Anthropic base URL and key), one kind whatever made
+                      it, paid by the plan, then the wallet. No /v1 route. */}
+                  <p>{gatewayLimits ? $t("settings.keys.gatewayKeyOneWallet") : $t("settings.keys.gatewayKeyOnePlan")}</p>
+                  {gatewayLimits && (
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field label={$t("settings.keys.spendingLimitUsd")}>
-                      <Input type="number" min={0.01} step={0.01} value={capUsd} onChange={(e) => setCapUsd(e.target.value)} placeholder="none" className="w-full" aria-label={$t("settings.keys.theMostTheKeyMaySpend")} />
+                      <Input type="number" min={0.01} step={0.01} value={capUsd} onChange={(e) => setCapUsd(e.target.value)} placeholder={$t("settings.keys.limitNone")} className="w-full" aria-label={$t("settings.keys.theMostTheKeyMaySpend")} />
                     </Field>
                     <Field label={$t("settings.keys.dailyLimitUsdUtcDay")}>
-                      <Input type="number" min={0.01} step={0.01} value={dailyUsd} onChange={(e) => setDailyUsd(e.target.value)} placeholder="none" className="w-full" aria-label={$t("settings.keys.theMostTheKeyMaySpend2")} />
+                      <Input type="number" min={0.01} step={0.01} value={dailyUsd} onChange={(e) => setDailyUsd(e.target.value)} placeholder={$t("settings.keys.limitNone")} className="w-full" aria-label={$t("settings.keys.theMostTheKeyMaySpend2")} />
                     </Field>
                   </div>
                   )}
-                  {!onLogin && runsOn === "account" && (
-                    <Field label={$t("settings.keys.walletBudgetUsd")}>
-                      <Input type="number" min={0} step={0.01} value={walletUsd} onChange={(e) => setWalletUsd(e.target.value)} className="w-full max-w-xs" aria-label={$t("settings.keys.theMostBoughtCreditsMayPay")} />
-                    </Field>
-                  )}
-                  {!onLogin && runsOn === "account" && <p>{$t("settings.keys.accountKeyHelp")}</p>}
-                  {!onLogin && <p>{$t("settings.keys.setAtLeastOneEachCall")}</p>}
+                  {gatewayLimits && <p>{$t("settings.keys.gatewayLimitsOptional")}</p>}
                 </div>
               )}
 
@@ -586,7 +574,8 @@ export function KeyManager({
                       </label>
                       {apiModels && (
                         <div className="mt-2 space-y-2">
-                          <p>{$t("settings.keys.apiKeyModelAccessHelp")}</p>
+                          <p>{apiLimits ? $t("settings.keys.apiKeyModelAccessHelp") : $t("settings.keys.apiKeyModelAccessPlan")}</p>
+                          {apiLimits && (
                           <div className="flex flex-wrap items-center gap-4">
                             <label className="inline-flex items-center gap-2">
                               {$rich("settings.keys.apiKeyModelDaily", { input: $el(<Input type="number" min={0.01} step="0.01" value={apiDaily} onChange={(e) => setApiDaily(e.target.value)} className="w-24" />) })}
@@ -595,6 +584,7 @@ export function KeyManager({
                               {$rich("settings.keys.apiKeyModelWallet", { input: $el(<Input type="number" min={0} step="0.01" value={apiWallet} onChange={(e) => setApiWallet(e.target.value)} className="w-24" />) })}
                             </label>
                           </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -729,13 +719,19 @@ export function KeyManager({
                           </Tooltip>
                         )}
                         {k.purpose === "gateway" && k.gateway && k.gateway.credential !== "login" && (
-                          <Tooltip label={$t("settings.keys.whatItHasSpentAgainstIts")}>
-                            <span>{gatewaySpend(k.gateway)}</span>
-                          </Tooltip>
+                          onPlan(k) ? (
+                            <Tooltip label={planHelp(k)}>
+                              <span>{planLine(k)}</span>
+                            </Tooltip>
+                          ) : (
+                            <Tooltip label={$t("settings.keys.whatItHasSpentAgainstIts")}>
+                              <span>{gatewaySpend(k.gateway)}</span>
+                            </Tooltip>
+                          )
                         )}
                         {!k.purpose && !k.scope && k.gateway && (
-                          <Tooltip label={$t("settings.keys.apiKeyModelAccessRow")}>
-                            <span>{$t("settings.keys.modelsColon", { spend: gatewaySpend(k.gateway) })}</span>
+                          <Tooltip label={onPlan(k) ? planHelp(k) : $t("settings.keys.apiKeyModelAccessRow")}>
+                            <span>{$t("settings.keys.modelsColon", { spend: onPlan(k) ? planLine(k) : gatewaySpend(k.gateway) })}</span>
                           </Tooltip>
                         )}
                         {!k.scope && k.purpose !== "a2a" && k.purpose !== "gateway" && (
