@@ -12,7 +12,7 @@
 import { NextResponse } from "next/server";
 import { ApiError, errorResponse, payerOf } from "./api.ts";
 import { scopeAllows } from "@/platform/scope.ts";
-import { ExtractError, type ExtractCharge, type ExtractJob } from "@/platform/extract.ts";
+import { ExtractError, extractPriced, type ExtractCharge, type ExtractJob } from "@/platform/extract.ts";
 import { listApiKeys, type Actor } from "./auth.ts";
 import { modelGrantOf } from "@/platform/api-keys-db.ts";
 import { toolPayerOfKey } from "@/platform/gateway-door.ts";
@@ -37,7 +37,8 @@ export const credentialOf = (actor: Actor) => `${actor.kind}:${actor.id}`;
  *  review: a key held to the plan, or to a budget, is held to it here too). */
 export async function chargeFor(tenant: string, actor: Actor): Promise<ExtractCharge> {
   const payer = await payerOf(tenant, actor);
-  if (actor.kind === "key") {
+  // Only where extraction is charged: elsewhere (billing off, local no-auth's dev key) who pays is not looked up.
+  if (actor.kind === "key" && extractPriced()) {
     const key = (await listApiKeys(tenant)).find((k) => k.id === actor.id);
     // Gone since it was checked (revoked mid-upload): refused, never charged without its limits (Codex review).
     if (!key) throw new ApiError("this key was revoked", 401);
