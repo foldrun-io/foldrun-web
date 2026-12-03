@@ -33,7 +33,7 @@
     "foldersAreAgentsAFlowIs": "پوشه‌ها ایجنت‌اند، فلو فهرستی شماره‌دار از لینک‌هاست، و هر قابلیت فایلی است که ایجنت در frontmatter خود نام می‌برد. این صفحه کل دستور زبان است.",
     "holdBeforeThisStepRunsS": "پیش از اجرای این مرحله صبر می‌کند (s/m/h/d، حداکثر 30d)؛ اجرا در صف منتظر می‌ماند، نه در یک پردازه",
     "holdUntilSomethingPostsTheRun": "صبر می‌کند تا چیزی به URL رویداد اجرا POST کند (این URL در ردگیری مرحله آمده است)؛ بدنه درخواست به مرحله می‌رسد و یک نفر همچنان می‌تواند از همین‌جا آن را آزاد کند",
-    "howFoldrunReadsYourFiles": "foldrun فایل‌های شما را چطور می‌خواند",
+    "howFoldrunReadsYourFiles": "{brand} فایل‌های شما را چطور می‌خواند",
     "howManyCallsTheStepMay": "تعداد فراخوانی‌هایی که مرحله مجاز است، به تفکیک ابزار یا در مجموع؛ کلید به کلید جای limits: ایجنت را می‌گیرد",
     "howManyModelTurnsTheStep": "تعداد نوبت‌های مدل که مرحله پیش از متوقف شدن می‌تواند داشته باشد",
     "httpToolsDeclareAUrlAnd": "ابزارهای <code>http</code> یک URL و هدرهایی را تعریف می‌کنند (با جای‌نگهدارهای <code>$'{'SECRET'}'</code>)؛ ابزارهای <code>mcp</code> به یک سرور MCP اشاره می‌کنند. اسکریپت‌ها درون سندباکس اجرا کار می‌کنند و <code>FOLDRUN_RUN_ID</code>، <code>FOLDRUN_AGENT</code> و <code>FOLDRUN_DATE</code> را در محیط خود دارند تا منشأ هر چیز را ثبت کنند.",

@@ -33,7 +33,7 @@
     "foldersAreAgentsAFlowIs": "Folders are agents, a flow is a numbered list of links, and every capability is a file the agent names in its frontmatter. This page is the whole grammar.",
     "holdBeforeThisStepRunsS": "hold before this step runs (s/m/h/d, max 30d) — the run parks in the queue, not in a process",
     "holdUntilSomethingPostsTheRun": "hold until something POSTs the run's event URL (printed in the step's trace) — the body reaches the step; a person can still release it here",
-    "howFoldrunReadsYourFiles": "How foldrun reads your files",
+    "howFoldrunReadsYourFiles": "How {brand} reads your files",
     "howManyCallsTheStepMay": "how many calls the step may make, per tool or in all — over the agent's limits:, key by key",
     "howManyModelTurnsTheStep": "how many model turns the step may take before it is stopped",
     "httpToolsDeclareAUrlAnd": "<code>http</code> tools declare a URL and headers (with <code>$'{'SECRET'}'</code> placeholders); <code>mcp</code> tools point at an MCP server. Scripts run inside the run’s sandbox with <code>FOLDRUN_RUN_ID</code>, <code>FOLDRUN_AGENT</code> and <code>FOLDRUN_DATE</code> in their environment for stamping provenance.",

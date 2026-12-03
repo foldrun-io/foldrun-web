@@ -11,6 +11,11 @@ export type Locale = "en" | "fa";
 
 export const LocaleContext = createContext<Locale>("en");
 
+/** The page's brand, for client components while the server renders them
+ *  (in the browser, `<html data-brand>`). */
+export type Brand = "foldrun" | "cloudagent";
+export const BrandContext = createContext<Brand>("foldrun");
+
 /** True on a host that offers both languages: the switch is drawn from it. */
 export const LocaleChoiceContext = createContext(false);
 

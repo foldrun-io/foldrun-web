@@ -11,13 +11,14 @@
 //   StatusFooter a quiet line under every page: the platform's status and
 //                the version.
 
-import { $t } from "@/i18n";
+import { $t, brandName } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useState, type ReactNode } from "react";
 import { Menu as MenuIcon, PanelLeft, Search, Sparkles } from "lucide-react";
 import { openAssistant } from "./assistant";
 import { useCan } from "./role";
-import { FoldrunMark, NavList, setSidebarHidden, useNav, useSidebarHidden } from "./sidebar";
+import { NavList, setSidebarHidden, useNav, useSidebarHidden } from "./sidebar";
+import { BrandMark } from "./brand-mark";
 import { Sheet, SheetContent, SheetTitle } from "@foldrun/ui/react/dialog";
 import { AccountSwitcher, WorkspaceSwitcher } from "./topbar";
 import { InboxLink } from "./inbox-link";
@@ -54,8 +55,8 @@ export function ShellBar({ actions }: { actions?: ReactNode }) {
 export function PhoneHeader() {
   return (
     <header className="sticky top-0 z-30 grid h-14 grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center gap-2 border-b border-line bg-surface/90 px-3 backdrop-blur md:hidden">
-      <Link href="/dashboard" aria-label="foldrun" className="justify-self-start rounded-md p-1">
-        <FoldrunMark />
+      <Link href="/dashboard" aria-label={brandName()} className="justify-self-start rounded-md p-1">
+        <BrandMark />
       </Link>
       <div className="flex min-w-0 justify-center">
         <div className="max-w-full">

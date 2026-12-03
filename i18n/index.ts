@@ -25,9 +25,9 @@ import type { ReactNode } from "react";
 import { createTranslator } from "use-intl/core";
 import { CATALOG } from "@/messages/en";
 import TERMS from "@/messages/en/terms.json" with { type: "json" };
-import { LocaleContext, type Locale } from "./locale-context";
+import { BrandContext, LocaleContext, type Brand, type Locale } from "./locale-context";
 
-export type { Locale };
+export type { Brand, Locale };
 
 // ---- which language this call is in ---------------------------------------
 //
@@ -56,11 +56,45 @@ const RSC = typeof (React as { createContext?: unknown }).createContext !== "fun
 
 const RENDER_STATE = (React as unknown as Record<string, { H?: unknown } | undefined>).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
 
-const requestStore = React.cache((): { locale?: Locale } => ({}));
+const requestStore = React.cache((): { locale?: Locale; brand?: Brand } => ({}));
 
 /** server/locale.ts only: this request's language. */
 export function setRequestLocale(locale: Locale): void {
   requestStore().locale = locale;
+}
+
+/** server/locale.ts only: this request's brand. */
+export function setRequestBrand(brand: Brand): void {
+  requestStore().brand = brand;
+}
+
+/** The brand of this page (foldrun, or CloudAgent on its hosts), found the
+ *  same way as its language: the request on the server, `<html data-brand>`
+ *  in the browser (written only on CloudAgent's hosts), the context the root
+ *  layout provides while the server renders a client component. */
+export function currentBrand(): Brand {
+  if (RSC) return requestStore().brand ?? "foldrun";
+  if (typeof document !== "undefined") return document.documentElement.dataset?.brand === "cloudagent" ? "cloudagent" : "foldrun";
+  if (RENDER_STATE && RENDER_STATE.H === null) return "foldrun";
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    return React.use(BrandContext);
+  } catch {
+    return "foldrun";
+  }
+}
+
+// The brands' names, in the language of the page. A name is not a sentence:
+// it is kept here, never in a language file, and a sentence names it as
+// {brand} (owner, 2 Dec 2026: "no brand name is written in a language file").
+const BRAND_NAMES: Record<Brand, Record<Locale, string>> = {
+  foldrun: { en: "foldrun", fa: "foldrun" },
+  cloudagent: { en: "CloudAgent", fa: "\u06A9\u0644\u0627\u0648\u062F\u0627\u06CC\u062C\u0646\u062A" },
+};
+
+/** This page's brand name: what `{brand}` becomes in a sentence. */
+export function brandName(): string {
+  return BRAND_NAMES[currentBrand()][currentLocale()];
 }
 
 export function currentLocale(): Locale {
@@ -107,15 +141,18 @@ export function localizedList<T extends readonly unknown[]>(build: () => T): T {
 }
 
 function standIn<T extends object>(shape: T, build: () => T): T {
-  const made = new Map<Locale, T>();
+  // One table per brand and language: a sentence may name {brand}, so a
+  // CloudAgent page must never read a table built for foldrun's (Codex).
+  const made = new Map<string, T>();
   const now = (): T => {
     const locale = currentLocale();
-    let value = made.get(locale);
+    const key = `${currentBrand()}:${locale}`;
+    let value = made.get(key);
     if (value) return value;
     value = build();
     // Persian words not handed over yet: the table is English for now, so it
     // is not kept as the Persian one.
-    if (locale !== "fa" || PERSIAN) made.set(locale, value);
+    if (locale !== "fa" || PERSIAN) made.set(key, value);
     return value;
   };
   return new Proxy(shape, {
@@ -219,7 +256,7 @@ type Values = Record<string, string | number | Date>;
 
 /** One sentence of the dashboard, by key. */
 export function $t(key: string, values?: Values): string {
-  return (translatorFor(key) as unknown as (k: string, v?: Values) => string)(key, values);
+  return (translatorFor(key) as unknown as (k: string, v?: Values) => string)(key, { brand: brandName(), ...values });
 }
 
 type RichValues = Record<string, string | number | Date | ((chunks: ReactNode) => ReactNode)>;
@@ -227,7 +264,7 @@ type RichValues = Record<string, string | number | Date | ((chunks: ReactNode) =
 /** One sentence with markup in it: each <tag> in the message is drawn by the
  *  function of the same name (use-intl keys the elements). */
 export function $rich(key: string, values: RichValues): ReactNode {
-  return (translatorFor(key).rich as unknown as (k: string, v: RichValues) => ReactNode)(key, values);
+  return (translatorFor(key).rich as unknown as (k: string, v: RichValues) => ReactNode)(key, { brand: brandName(), ...values });
 }
 
 /** An element placed inside a sentence as-is: `<localTime></localTime>` in the

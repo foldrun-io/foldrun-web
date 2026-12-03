@@ -17,6 +17,8 @@ for (const [locale, messages] of [["en", en], ["fa", fa]] as const) {
     const text = String((t as unknown as { rich: (k: string, v: object) => unknown }).rich("mcpServerHow", {
       code: (chunks: unknown[]) => `[${chunks.join("")}]`,
       header: "Bearer ${TRACKER}",
+      // $t adds the page's brand to every sentence (i18n/index.ts).
+      brand: "foldrun",
     }) as unknown as string[] | string);
     assert.match(Array.isArray(text) ? text.join("") : text, /\[Authorization: Bearer \$\{TRACKER\}\]/);
   });

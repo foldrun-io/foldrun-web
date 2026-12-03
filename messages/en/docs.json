@@ -19,7 +19,7 @@
     "also": "Also",
     "checkIsFreeAndCatchesA": "<code>check</code> is free and catches a broken flow at push time rather than at 3am when its schedule fires. Run it after edits, the way you would run a typecheck.",
     "docs": "Docs",
-    "howFoldrunReadsYourFiles": "How foldrun reads your files",
+    "howFoldrunReadsYourFiles": "How {brand} reads your files",
     "theLoop": "The loop",
     "theWholeGrammarOnOnePage": "The whole grammar on one page — every field an agent or a flow can carry, and what each one does. The page to keep open while editing.",
     "usingClaudeCode": "Using Claude Code?"

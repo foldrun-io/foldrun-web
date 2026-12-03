@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Vazirmatn } from "next/font/google";
 import "./globals.css";
 import { requestTheme } from "@/server/theme";
-import { $t, currentDir } from "@/i18n";
+import { $t, brandName, currentDir } from "@/i18n";
 import { PageLocale } from "@/i18n/persian-provider";
 import { DirectionProvider } from "@foldrun/ui/react/direction";
-import { requestLocale, requestLocaleChoice } from "@/server/locale";
+import { requestBrand, requestLocale, requestLocaleChoice } from "@/server/locale";
 
 const sans = Geist({
   variable: "--font-sans-ui",
@@ -30,7 +30,7 @@ const persian = Vazirmatn({
 // browser tab full of tabs, so it names the product, not the argument for it.
 export async function generateMetadata(): Promise<Metadata> {
   await requestLocale();
-  return { title: "foldrun", description: $t("app.layout.agentsAreJustFoldersWriteThem") };
+  return { title: brandName(), description: $t("app.layout.agentsAreJustFoldersWriteThem") };
 }
 
 export default async function RootLayout({
@@ -44,14 +44,16 @@ export default async function RootLayout({
   const theme = await requestTheme();
   const locale = await requestLocale();
   const choice = await requestLocaleChoice();
+  const brand = await requestBrand();
   return (
     <html
       lang={locale}
+      data-brand={brand === "cloudagent" ? brand : undefined}
       dir={currentDir()}
       data-theme={theme}
       className={`${sans.variable} ${mono.variable} ${persian.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col"><PageLocale locale={locale} choice={choice}><DirectionProvider dir={currentDir()}>{children}</DirectionProvider></PageLocale></body>
+      <body className="min-h-full flex flex-col"><PageLocale locale={locale} choice={choice} {...(brand === "cloudagent" ? { brand } : {})}><DirectionProvider dir={currentDir()}>{children}</DirectionProvider></PageLocale></body>
     </html>
   );
 }

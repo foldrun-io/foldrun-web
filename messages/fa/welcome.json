@@ -5,6 +5,6 @@
     "httpsThisInstall": "https://'<'نشانی این نصب'>'",
     "skipSetup": "رد کردن راه‌اندازی",
     "welcome": "خوش آمدید",
-    "welcomeToFoldrun": "به foldrun خوش آمدید"
+    "welcomeToFoldrun": "به {brand} خوش آمدید"
   }
 }
