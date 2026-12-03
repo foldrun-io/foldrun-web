@@ -29,7 +29,7 @@ const AutoTopUp = obj(
   {
     enabled: bool,
     thresholdUsd: { ...num, description: "refill when the balance falls below this; above 0" },
-    amountUsd: { ...num, description: "what one refill charges, 5–500" },
+    amountUsd: { ...num, description: "what one refill charges: at least the least top-up (topUp.minUsd on GET), at most topUp.maxUsd when set" },
   },
   ["thresholdUsd", "amountUsd"],
 );
