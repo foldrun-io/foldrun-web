@@ -12,6 +12,7 @@ import {
 } from "@/lib/secrets";
 import { secretHealth, forgetSecretHealth, healthKey } from "@/lib/secret-health";
 import { rememberConnection } from "@/platform/oauth-connections";
+import { whileAccountLive } from "@/platform/retired-names.ts";
 import { idempotent } from "@/server/idempotency";
 import fs from "node:fs";
 import { workspaceDir } from "@/lib/store";
@@ -101,7 +102,7 @@ async function putOnce(req: NextRequest) {
     const limit = body.workspaces !== undefined ? { workspaces: body.workspaces as string[] | null, exists: workspaceExists(tenant) } : {};
     // An oauth2 secret being replaced (a reconnect from the CLI, a rotation):
     // its old grant is revoked at the provider once the new value is in.
-    const before = oauthBefore(tenant, body.name, scope);
+    let before!: ReturnType<typeof oauthBefore>;
     // oauth2.generate_key: a private_key_jwt recipe with no key gets one
     // (EC P-256); its public JWK comes back for the provider to register.
     let publicJwk: Record<string, unknown> | undefined;
@@ -118,28 +119,39 @@ async function putOnce(req: NextRequest) {
       }
       body.oauth2 = recipe;
     }
-    if (body.oauth2) {
-      setOAuth2Secret(tenant, body.name, body.oauth2, scope, limit);
-      if (body.oauth2.grant_type !== "client_credentials") {
-        await rememberConnection(tenant, body.name, scope, { ...body.oauth2, scopes: body.scopes }, {
-          refreshExpiresIn: body.refresh_token_expires_in,
-          // The account's saved OAuth apps are every workspace's: a caller
-          // scoped to some workspaces may not save or change one directly
-          // (POST /v1/oauth/clients), so not through a recipe either.
-          keepSavedClients: actor.workspaces !== null,
-        });
-      }
+    if (!body.oauth2 && !body.service_account && !body.ssh && !body.api && !body.client_cert && !body.identity && !body.token_exchange && typeof body.file !== "string" && !(typeof body.value === "string" && body.value !== "")) {
+      return refuse("expected a value, oauth2, service_account, ssh, api, client_cert, identity, token_exchange, or file", 400);
     }
-    else if (body.service_account) setServiceAccountSecret(tenant, body.name, body.service_account, scope, limit);
-    else if (body.ssh) setSshSecret(tenant, body.name, body.ssh, scope, limit);
-    else if (body.api) setApiSecret(tenant, body.name, body.api, scope, limit);
-    else if (body.client_cert) setClientCertSecret(tenant, body.name, body.client_cert, scope, limit);
-    else if (body.identity) setIdentitySecret(tenant, body.name, body.identity, scope, limit);
-    else if (body.token_exchange) setTokenExchangeSecret(tenant, body.name, body.token_exchange, scope, limit);
-    else if (typeof body.file === "string") setFileSecret(tenant, body.name, body.file, scope, limit);
-    else if (typeof body.value === "string" && body.value !== "") setSecret(tenant, body.name, body.value, scope, undefined, limit);
-    else return refuse("expected a value, oauth2, service_account, ssh, api, client_cert, identity, token_exchange, or file", 400);
-    const sites = body.sites !== undefined ? setSecretSites(tenant, body.name, body.sites, scope) : undefined;
+    // Without a database, the vault write, its saved app and its sites in one hold, and only while the
+    // account is there (FOL-574, Codex): a request authorized before a delete stores nothing after it. The
+    // grant it replaces is read in the same hold, so two writes at once each revoke what they replaced.
+    const name: string = body.name;
+    let sites: ReturnType<typeof setSecretSites> | undefined;
+    await whileAccountLive(tenant, async () => {
+      before = oauthBefore(tenant, name, scope);
+      if (body.oauth2) {
+        setOAuth2Secret(tenant, name, body.oauth2, scope, limit);
+        if (body.oauth2.grant_type !== "client_credentials") {
+          await rememberConnection(tenant, name, scope, { ...body.oauth2, scopes: body.scopes }, {
+            refreshExpiresIn: body.refresh_token_expires_in,
+            // The account's saved OAuth apps are every workspace's: a caller
+            // scoped to some workspaces may not save or change one directly
+            // (POST /v1/oauth/clients), so not through a recipe either.
+            keepSavedClients: actor.workspaces !== null,
+          });
+        }
+      }
+      else if (body.service_account) setServiceAccountSecret(tenant, name, body.service_account, scope, limit);
+      else if (body.ssh) setSshSecret(tenant, name, body.ssh, scope, limit);
+      else if (body.api) setApiSecret(tenant, name, body.api, scope, limit);
+      else if (body.client_cert) setClientCertSecret(tenant, name, body.client_cert, scope, limit);
+      else if (body.identity) setIdentitySecret(tenant, name, body.identity, scope, limit);
+      else if (body.token_exchange) setTokenExchangeSecret(tenant, name, body.token_exchange, scope, limit);
+      else if (typeof body.file === "string") setFileSecret(tenant, name, body.file, scope, limit);
+      else if (typeof body.value === "string" && body.value !== "") setSecret(tenant, name, body.value, scope, undefined, limit);
+      else throw new Error("unreachable: checked above");
+      sites = body.sites !== undefined ? setSecretSites(tenant, name, body.sites, scope) : undefined;
+    });
     // A rotation is a new credential under an old name. Carrying the old
     // one's refusals forward would show a freshly-fixed key as still broken,
     // which is the moment someone stops trusting the indicator.
