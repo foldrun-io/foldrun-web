@@ -508,7 +508,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         ...obj({
           dailyUsd: { type: "number", description: "the most its model calls may spend per UTC day, USD" },
           capUsd: { type: "number", description: "the most its model calls may spend in all, USD" },
-          walletUsd: { type: ["number", "null"], description: "the most bought credits may pay for its model calls, USD; 0 (the plan only) to 100000; null or unsaid: the account's own terms" },
+          walletUsd: { type: ["number", "null"], description: "the most bought credits may pay for its model calls, USD; 0 (the plan only) to 100000; null or unsaid: the account's own terms. On an account on its plan, only 0 binds the subscriber's own calls; a positive amount binds calls for end customers" },
         }),
         description: "an API key (no purpose) that may also call foldrun's models with the same secret — the plan pays first, then the account's own terms (dailyUsd, capUsd and walletUsd are optional limits of its own). Only an admin of every workspace, on the hosted platform",
       },
