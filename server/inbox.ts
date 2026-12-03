@@ -175,7 +175,7 @@ export async function inboxFor(
       kind: "approval",
       bucket,
       why: b
-        ? startedByMe ? "your run reached its budget — continue or stop it" : mineByList ? "you are an approver" : bucket === "mine" ? "you own the flow" : "waiting on anyone who may approve"
+        ? startedByMe ? (canDecide ? "your run reached its budget — continue or stop it" : "your run reached its budget — an approver of the flow decides") : mineByList ? "you are an approver" : bucket === "mine" ? "you own the flow" : "waiting on anyone who may approve"
         : startedByMe ? "your run — someone else decides its gate" : mineByList ? "you are an approver" : bucket === "mine" ? "you own the flow" : "waiting on anyone who may approve",
       workspace: g.workspace,
       title: b ? `${g.flow} — spent ${formatMoney(b.spentUsd, b.creditsPerUsd)} of its ${formatMoney(b.ceilingUsd, b.creditsPerUsd)} budget` : `${g.flow} — ${g.agent} waits for approval`,

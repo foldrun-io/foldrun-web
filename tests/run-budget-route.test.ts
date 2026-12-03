@@ -142,3 +142,10 @@ test("a gate opened with the console's credits rate carries it to the approvals 
   assert.equal((await decide(runId, { decision: "reject", gate })).status, 200);
   assert.match(readRun("acme", "desk", runId)!.steps[1].events.at(-1)!.text, /^over budget — 240 credits spent of the run's 200 credits budget/);
 });
+
+test("the OpenAPI document lists budget on a flow start: what the CLI asks before it sends one (FOL-669)", async () => {
+  const { openapiDocument } = await import("../server/openapi.ts");
+  const doc = openapiDocument() as { paths: Record<string, { post?: { requestBody?: { content?: Record<string, { schema?: { properties?: Record<string, unknown> } }> } } }> };
+  const props = doc.paths["/v1/workspaces/{workspace}/flows/{flow}/run"]?.post?.requestBody?.content?.["application/json"]?.schema?.properties;
+  assert.ok(props && "budget" in props, "the CLI refuses --budget on a platform whose document has no budget here");
+});

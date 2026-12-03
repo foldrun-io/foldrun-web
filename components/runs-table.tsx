@@ -118,7 +118,7 @@ export function RunsTable({
             <th className={TH}>{$t("components.runs-table.status")}</th>
             <th className={cn(TH, "max-sm:hidden")}>{$t("components.runs-table.started")}</th>
             <th className={cn(TH, "max-md:hidden")}>{$t("components.runs-table.duration")}</th>
-            <th className={cn(TH, "text-end max-md:hidden")}>{money ? $t("components.runs-table.credits") : $t("components.runs-table.cost")}</th>
+            <th className={cn(TH, "text-end max-md:hidden")}>{money && creditsRate() !== null ? $t("components.runs-table.credits") : $t("components.runs-table.cost")}</th>
             <th className="w-px px-3" aria-label={$t("components.runs-table.actions")} />
           </tr>
         </thead>
