@@ -13,6 +13,7 @@ import Link from "@foldrun/ui/react/link";
 import { Page, PageHeader, Panel, SectionTitle, IconBox } from "@foldrun/ui/react/page";
 import { BookOpen, FileText, Bot } from "lucide-react";
 import { docsDir, groupedDocs, docTitle, docSummary } from "@/docs-index";
+import { brandProse } from "@/components/brand-prose";
 
 import { requestLocale } from "@/server/locale";
 // Per request, not prerendered (28 Oct 2026): the enforced CSP's nonce is
@@ -26,7 +27,7 @@ export default async function DocsPage() {
   const groups = groupedDocs().map((g) => ({
     ...g,
     docs: g.slugs.map((slug) => {
-      const raw = fs.readFileSync(path.join(docsDir(), `${slug}.md`), "utf8");
+      const raw = brandProse(fs.readFileSync(path.join(docsDir(), `${slug}.md`), "utf8"));
       return { slug, title: docTitle(raw, slug), summary: docSummary(raw) };
     }),
   }));

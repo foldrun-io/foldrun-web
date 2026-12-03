@@ -10,6 +10,7 @@ import path from "node:path";
 import { notFound } from "next/navigation";
 import { Page, PageHeader, Card } from "@foldrun/ui/react/page";
 import { Markdown } from "@/components/markdown";
+import { brandProse } from "@/components/brand-prose";
 import { allDocs, docsDir, docTitle, docSummary } from "@/docs-index";
 
 import { requestLocale } from "@/server/locale";
@@ -25,7 +26,8 @@ export default async function DocPage({ params }: { params: Promise<{ doc: strin
   // crafted `doc` cannot walk out of docs/.
   if (!allDocs().includes(doc)) notFound();
 
-  const raw = fs.readFileSync(path.join(docsDir(), `${doc}.md`), "utf8");
+  // On CloudAgent's hosts the product's name in prose is the brand's.
+  const raw = brandProse(fs.readFileSync(path.join(docsDir(), `${doc}.md`), "utf8"));
   // The H1 becomes the page title, so rendering it again would show it twice.
   const body = raw.replace(/^#\s+.+$/m, "").trimStart();
 
