@@ -24,6 +24,9 @@ export interface PendingGate {
   /** When this gate started waiting — the last event's time, which is the
    *  "waiting for an answer" line the runner writes when it parks. */
   waitingSince: string;
+  /** FOL-669: the run's budget holds this gate — one entry for the group it
+   *  holds. Answered with POST …/runs/<id>/approve {decision, gate, raise?}. */
+  budget?: { gate: string; spentUsd: number; ceilingUsd: number; steps: number; creditsPerUsd?: number };
 }
 
 /** A question an agent asked mid-step (tools: [ask]) — its sandbox is live
@@ -49,8 +52,29 @@ export async function pendingForPeople(tenant: string, scope: string[] | null): 
     for (const r of listAllRunSummaries(tenant)) {
       if (!r.awaitingApproval) continue;
       if (!scopeAllows(actor.workspaces, r.workspace)) continue;
+      const budgetGates = new Set<string>();
       r.steps.forEach((s, i) => {
         if (s.status !== "awaiting-approval") return;
+        // FOL-669: a budget gate is one question for its whole group, a
+        // person's whatever the steps also say (wait: event included).
+        const bg = s.budgetGate && !s.budgetGate.answeredAt ? s.budgetGate : null;
+        if (bg) {
+          if (budgetGates.has(bg.id)) return;
+          budgetGates.add(bg.id);
+          approvals.push({
+            workspace: r.workspace,
+            runId: r.id,
+            flow: r.flow,
+            step: i,
+            agent: s.agent,
+            question: s.instruction || "",
+            asked: false,
+            startedAt: r.startedAt,
+            waitingSince: s.waitingSince ?? r.startedAt,
+            budget: { gate: bg.id, spentUsd: bg.spentUsd, ceilingUsd: bg.ceilingUsd, steps: bg.steps, ...(bg.creditsPerUsd ? { creditsPerUsd: bg.creditsPerUsd } : {}) },
+          });
+          return;
+        }
         // wait: event steps park with the same status but wait on a webhook,
         // not a person; a banner asking someone to approve them would be
         // asking for a thing no button can do.

@@ -98,6 +98,10 @@ export const Run = obj({
   input: { ...obj({ text: str(), data: { description: "an A2A message's JSON part" } }), description: "on a run with a context: what it was asked, as given" },
   customer: str("the end customer the run is for (FOL-168), when one was named"),
   allowedHosts: { type: "array", items: str(), description: "the hosts every step of the run is held to (FOL-695), when the run was started with a list; [] is none" },
+  budgetUsd: { type: ["number", "null"], description: "the run's budget now, USD (FOL-669): the flow's budget: or the start's, raised by any answer at a budget gate; null: none" },
+  budgetFrom: { type: "string", enum: ["flow", "run"], description: "where budgetUsd came from: the flow's budget:, or the start's own budget" },
+  budgetAsked: { type: ["number", "null"], description: "what the start asked for as its budget, never moved by a raise" },
+  budgetStop: { ...obj({ at: str(), by: str(), spentUsd: { type: "number" }, ceilingUsd: { type: "number" } }), description: "a person (or approve_within:) stopped the run at a budget gate" },
   request: str("the request id the run was started under (FOL-482), when the client sent one"),
   inputs: { type: "array", items: obj({ path: str("the storage path it was handed"), sha: str("sha256 of the bytes held for the run"), size: { type: "integer" }, mime: str() }), description: "the files the run was handed (FOL-163); the held copy downloads at …/storage/download?path=.foldrun/run-inputs/<runId>/<path>" },
   steps: {

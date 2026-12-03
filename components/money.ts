@@ -1,3 +1,4 @@
+import { creditsRateOf, usdToCredits } from "@/lib/credits";
 import { $t } from "@/i18n";
 // Dollars, formatted one way everywhere.
 //
@@ -59,6 +60,17 @@ export function credits(usd: number): string {
   const sign = n < 0 ? "−" : "";
   const grouped = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return $t("components.money.credits", { amount: `${sign}${grouped}`, n: Math.abs(n) });
+}
+
+/** An amount at the console's rate (`billing.credits_per_usd`, as a budget
+ *  gate carries it — FOL-669): "240 credits"; no rate, "$2.40". The rate is
+ *  never written here. */
+export function moneyAt(usd: number, rate: number | null | undefined): string {
+  const r = creditsRateOf(rate);
+  if (r === null) return usdDp(usd, 2);
+  const n = usdToCredits(usd, r);
+  const grouped = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return $t("components.money.credits", { amount: `${n < 0 ? "−" : ""}${grouped}`, n: Math.abs(n) });
 }
 
 /** Short, for chrome: "12.3k credits", "840 credits". */

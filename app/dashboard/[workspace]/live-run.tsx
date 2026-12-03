@@ -48,12 +48,13 @@ import { PageHeader, SummaryCard, SectionTitle, Tag, EmptyState, Callout } from 
 import { Status, StatusDot } from "@/components/status";
 import { Button } from "@foldrun/ui/react/button";
 import { Menu, MenuTrigger, MenuContent, MenuItem, MenuSeparator } from "@foldrun/ui/react/menu";
-import { Textarea, inputBase } from "@foldrun/ui/react/input";
+import { Input, Textarea, inputBase } from "@foldrun/ui/react/input";
 import { cn } from "@foldrun/ui/react/cn";
 import { AlertTriangle, ChevronRight, CircleHelp, Code2, Ellipsis, FlaskConical, Hand, Pencil, RotateCcw, Square, Trash2, Webhook, XCircle } from "lucide-react";
 import { Disclosure } from "@foldrun/ui/react/disclosure";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
-import { usdDp } from "@/components/money";
+import { moneyAt, usdDp } from "@/components/money";
+import { creditsRateOf, creditsToUsd } from "@/lib/credits";
 const testRunHint = () => $t("workspace.live-run.aTestRunEveryStepRan");
 // Mirrored from store.ts#runVerdict, for the same reason.
 const runVerdict = (r: Pick<RunRecord, "verdict" | "summary">) => {
@@ -466,6 +467,30 @@ export function LiveRun({
     }
   };
 
+  // FOL-669: a budget gate is answered by naming it — continue once, with
+  // more (raise, USD), or stop. One answer for every step the gate holds.
+  const [raises, setRaises] = useState<Record<string, string>>({});
+  const [budgetError, setBudgetError] = useState<string | null>(null);
+  const decideBudget = async (decision: "approve" | "reject", gate: string, step: number, raise?: number) => {
+    setBusy(true);
+    setBudgetError(null);
+    try {
+      const res = await fetch(`/v1/workspaces/${workspace}/runs/${run.id}/approve`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        body: JSON.stringify({ decision, gate, ...(raise !== undefined ? { raise } : {}) }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setBudgetError(typeof body?.error === "string" ? body.error : $t("workspace.live-run.budgetNotSent"));
+        return;
+      }
+      announceDecision(run.id, step);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const decide = async (decision: "approve" | "reject", step: number) => {
     setBusy(true);
     try {
@@ -495,7 +520,10 @@ export function LiveRun({
   const outcome = outcomeOf(runDisplayStatus(run), run.status === "completed" ? runVerdict(run) : null);
   const failedAt = run.steps.findIndex((st) => st.status === "failed");
   // What waits on a person right now: a gate, an event, a question.
-  const gates = run.steps.flatMap((st, i) => (st.status === "awaiting-approval" ? [{ st, i }] : []));
+  // A budget gate (FOL-669) is one callout for the group it holds.
+  const gates = run.steps.flatMap((st, i) =>
+    st.status === "awaiting-approval" && !(st.budgetGate && !st.budgetGate.answeredAt && run.steps.findIndex((o) => o.status === "awaiting-approval" && o.budgetGate?.id === st.budgetGate!.id) !== i) ? [{ st, i }] : [],
+  );
   const asks = run.steps.flatMap((st, i) =>
     st.status === "running" ? (st.questions ?? []).filter((q) => q.answer === undefined && !q.unanswered).map((q) => ({ q, i, agent: st.agent })) : [],
   );
@@ -672,7 +700,11 @@ export function LiveRun({
             </Callout>
           ) : null}
           {gates.map(({ st, i }) =>
-            st.waitFor === "event" ? (
+            st.budgetGate && !st.budgetGate.answeredAt ? (
+              <Callout size="lg" role="alert" key={`g${i}`} tone="warning" icon={<Hand />} title={$t("workspace.live-run.budgetGateTitle", { spent: moneyAt(st.budgetGate.spentUsd, st.budgetGate.creditsPerUsd), budget: moneyAt(st.budgetGate.ceilingUsd, st.budgetGate.creditsPerUsd) })} actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{$t("workspace.live-run.reviewAndDecide")}</Button>}>
+                <p className="text-fg-secondary">{$t("workspace.live-run.budgetGateBody", { steps: st.budgetGate.steps })}</p>
+              </Callout>
+            ) : st.waitFor === "event" ? (
               <Callout size="lg" role="status" key={`g${i}`} tone="info" icon={<Webhook />} title={$t("workspace.live-run.stepIsWaitingForAnExternal", { v0: String(i + 1), agent: String(st.agent) })} actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{$t("workspace.live-run.releaseOrReject")}</Button>}>
                 <p className="text-fg-secondary">{$t("workspace.live-run.whateverPostsItsEventUrlReleases")}</p>
               </Callout>
@@ -1055,10 +1087,55 @@ export function LiveRun({
           )}
           {/* A `wait: event` step waits on the outside world, not a person:
               its own box, with the URL that releases it and a payload. */}
-          {step.status === "awaiting-approval" && step.waitFor === "event" && (
+          {step.status === "awaiting-approval" && step.waitFor === "event" && !(step.budgetGate && !step.budgetGate.answeredAt) && (
             <EventWaitBox workspace={workspace} tenant={tenant} runId={run.id} index={i} step={step} />
           )}
-          {step.status === "awaiting-approval" && step.waitFor !== "event" && (
+          {step.status === "awaiting-approval" && step.budgetGate && !step.budgetGate.answeredAt && (() => {
+            const g = step.budgetGate;
+            const typed = raises[g.id] ?? "";
+            // Typed in credits at the gate's rate (USD with none); the API takes USD.
+            const rate = creditsRateOf(g.creditsPerUsd);
+            const typedNumber = Number(typed);
+            const amount = rate !== null ? creditsToUsd(typedNumber, rate) : typedNumber;
+            const valid = typed.trim() !== "" && Number.isFinite(amount) && amount >= 0.01;
+            const next = valid ? Math.round((Math.max(g.spentUsd, g.ceilingUsd) + amount) * 100) / 100 : null;
+            return (
+              <Callout tone="warning" className="mb-4 p-3 sm:p-4" bodyClassName="space-y-3">
+                <span className="flex items-center gap-2 text-sm font-medium text-fg">
+                  <Hand className="size-4 shrink-0 text-warning" aria-hidden />
+                  {$t("workspace.live-run.budgetGateTitle", { spent: moneyAt(g.spentUsd, g.creditsPerUsd), budget: moneyAt(g.ceilingUsd, g.creditsPerUsd) })}
+                </span>
+                <span className="block text-[13px] text-fg-secondary">{$t("workspace.live-run.budgetGateExplain", { steps: g.steps })}</span>
+                <label className="flex flex-wrap items-center gap-2 text-[13px] text-fg-secondary">
+                  {rate !== null ? $t("workspace.live-run.budgetRaiseLabelCredits") : $t("workspace.live-run.budgetRaiseLabel")}
+                  <Input
+                    type="number"
+                    min={rate !== null ? "1" : "0.01"}
+                    step={rate !== null ? "1" : "0.01"}
+                    inputMode="decimal"
+                    value={typed}
+                    onChange={(e) => setRaises((r) => ({ ...r, [g.id]: e.target.value }))}
+                    className="w-28"
+                    aria-label={rate !== null ? $t("workspace.live-run.budgetRaiseLabelCredits") : $t("workspace.live-run.budgetRaiseLabel")}
+                  />
+                  {next !== null && <span className="text-fg-muted">{$t("workspace.live-run.budgetRaiseResult", { budget: moneyAt(next, g.creditsPerUsd) })}</span>}
+                </label>
+                {budgetError && <span className="block text-[13px] text-danger" role="alert">{budgetError}</span>}
+                <span className="flex flex-wrap items-center justify-end gap-2">
+                  <Button size="md" variant="danger-outline" onClick={() => decideBudget("reject", g.id, i)} disabled={busy}>
+                    {$t("workspace.live-run.budgetStop")}
+                  </Button>
+                  <Button size="md" variant="secondary" onClick={() => decideBudget("approve", g.id, i)} disabled={busy}>
+                    {$t("workspace.live-run.budgetContinueOnce")}
+                  </Button>
+                  <Button size="md" variant="primary" onClick={() => decideBudget("approve", g.id, i, amount)} disabled={busy || !valid}>
+                    {$t("workspace.live-run.budgetContinueWithMore")}
+                  </Button>
+                </span>
+              </Callout>
+            );
+          })()}
+          {step.status === "awaiting-approval" && step.waitFor !== "event" && !(step.budgetGate && !step.budgetGate.answeredAt) && (
             <Callout tone="warning" className="mb-4 p-3 sm:p-4" bodyClassName="space-y-3">
               <span className="flex items-center gap-2 text-sm font-medium text-fg">
                 <Hand className="size-4 shrink-0 text-warning" aria-hidden />

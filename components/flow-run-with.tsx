@@ -50,6 +50,8 @@ export function FlowRunWith({ workspace, tenant, flow }: { workspace: string; te
   // FOL-695: hold every step to these hosts. On with an empty box: no host.
   const [holdHosts, setHoldHosts] = useState(false);
   const [hosts, setHosts] = useState("");
+  // FOL-669: this run's own budget, USD; empty is the flow's budget:.
+  const [budget, setBudget] = useState("");
 
   // The sets, read fresh each time the menu or the panel opens and after a
   // save: someone may have edited evals/ since.
@@ -97,7 +99,7 @@ export function FlowRunWith({ workspace, tenant, flow }: { workspace: string; te
       const res = await fetch(`/v1/workspaces/${workspace}/flows/${encodeURIComponent(flow)}/run`, {
         method: "POST",
         headers: { ...headers, "content-type": "application/json" },
-        body: JSON.stringify({ ...(task.trim() ? { task: task.trim() } : {}), test: !live, ...(files.length ? { inputs: files } : {}), ...(holdHosts ? { allowedHosts: hosts.split(/[\s,]+/).filter(Boolean) } : {}) }),
+        body: JSON.stringify({ ...(task.trim() ? { task: task.trim() } : {}), test: !live, ...(files.length ? { inputs: files } : {}), ...(holdHosts ? { allowedHosts: hosts.split(/[\s,]+/).filter(Boolean) } : {}), ...(budget.trim() ? { budget: Number(budget) } : {}) }),
       });
       const body = (await res.json().catch(() => ({}))) as { runId?: string; test?: boolean; error?: string };
       if (!res.ok || !body.runId) {
@@ -276,6 +278,22 @@ export function FlowRunWith({ workspace, tenant, flow }: { workspace: string; te
               <p className="mt-1 text-[11px] text-fg-subtle">{$t("components.flow-run-with.holdToHostsHelp")}</p>
             </>
           )}
+
+          <label className="mt-3 block text-xs font-medium text-fg-muted" htmlFor={`budget-${flow}`}>
+            {$t("components.flow-run-with.budget")}
+          </label>
+          <Input
+            id={`budget-${flow}`}
+            type="number"
+            min="0.01"
+            step="0.01"
+            inputMode="decimal"
+            value={budget}
+            onChange={(e) => { setBudget(e.target.value); setStarted(null); }}
+            placeholder={$t("components.flow-run-with.budgetPlaceholder")}
+            className="mt-1 w-32 text-xs"
+          />
+          <p className="mt-1 text-[11px] text-fg-subtle">{$t("components.flow-run-with.budgetHelp")}</p>
 
           <div className="mt-2 flex items-center gap-3 text-xs text-fg-secondary">
             <RadioGroup aria-label={$t("components.flow-run-with.kindOfRun")} value={live ? "live" : "test"} onValueChange={(v) => setLive(v === "live")} className="flex items-center gap-3">

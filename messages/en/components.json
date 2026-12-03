@@ -949,7 +949,10 @@
     "holdToHosts": "Hold every step to these hosts only",
     "hostsPlaceholder": "preview-42.example.com, api.example.com",
     "allowedHosts": "Allowed hosts",
-    "holdToHostsHelp": "Exact host names. It only narrows what each agent's network: allows; left empty, the run reaches no host. No web search, outside agents or vendor browser in this run."
+    "holdToHostsHelp": "Exact host names. It only narrows what each agent's network: allows; left empty, the run reaches no host. No web search, outside agents or vendor browser in this run.",
+    "budget": "Budget for this run (USD)",
+    "budgetPlaceholder": "the flow's",
+    "budgetHelp": "Once the run has spent it, it asks before it starts the next step: continue once, with more, or stop. Empty: the flow's budget:."
   },
   "flow-write": {
     "thisFlowChangedSinceYouOpened": "this flow changed since you opened it — reload"
@@ -1466,7 +1469,10 @@
     "justNow": "just now",
     "reject": "Reject",
     "review": "Review →",
-    "youCannotAnswerItNeedsPermission": "you cannot answer — it needs permission to start runs"
+    "youCannotAnswerItNeedsPermission": "you cannot answer — it needs permission to start runs",
+    "budgetSpent": "Spent {spent} of its {budget} budget — continue before {steps, plural, one {its next step} other {its next # steps}}?",
+    "budgetContinueOnce": "Continue once",
+    "budgetStop": "Stop the run"
   },
   "role": {
     "aHigherRole": "a higher role",

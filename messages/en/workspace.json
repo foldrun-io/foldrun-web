@@ -1267,7 +1267,17 @@
     "working": "working…",
     "writeThisRunSTaskAnd": "Write this run's task and conclusion into evals/ as a regression case",
     "writeThisRunSTaskInto": "Write this run's task into evals/ with what it should have done, so the fix stays fixed",
-    "yourAnswerItReachesTheStep": "Your answer — it reaches the step as its instruction"
+    "yourAnswerItReachesTheStep": "Your answer — it reaches the step as its instruction",
+    "budgetGateTitle": "The run has spent {spent} of its {budget} budget",
+    "budgetGateBody": "It asks before it starts {steps, plural, one {its next step} other {its next # steps}}: continue once, continue with more, or stop.",
+    "budgetGateExplain": "A step already started always finishes. Continue once lets {steps, plural, one {this step} other {these # steps}} run and asks again before the next group if the run is still over; continue with more raises the budget from what has been spent; stop ends the run here.",
+    "budgetRaiseLabel": "Continue with more (USD)",
+    "budgetRaiseResult": "the budget becomes {budget}",
+    "budgetStop": "Stop the run",
+    "budgetContinueOnce": "Continue once",
+    "budgetContinueWithMore": "Continue with more",
+    "budgetNotSent": "The answer did not go through. Try again.",
+    "budgetRaiseLabelCredits": "Continue with more (credits)"
   },
   "observe-page": {
     "30Days": "30 days",

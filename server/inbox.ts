@@ -27,6 +27,7 @@
 // An item's id names its occurrence, so a thing that happens again is new:
 // an issue's id carries when it was last seen, a gate its step.
 
+import { formatMoney } from "@/lib/credits";
 import { listFlows, listAgents, listAllRunSummaries, listWorkspaces, runVerdict, mayApprove, type FlowInfo } from "@/lib/store";
 import { scopeAllows } from "@/platform/scope";
 import { can, type Role } from "@/platform/permissions";
@@ -165,15 +166,23 @@ export async function inboxFor(
     const canDecide = (!opts.role || can(opts.role as Role, "run:start")) && mayApprove(flow, { email: person, role: opts.role ?? null });
     if (!startedByMe && !canDecide) continue;
     const bucket: InboxBucket = startedByMe ? "started" : mineByList || same(flow?.owner, person) ? "mine" : "team";
+    // FOL-669: a budget gate is its own opening (its id in the item's, so
+    // dismissing it never hides the ordinary gate that may follow), and the
+    // starter may answer it: it is their own cap.
+    const b = g.budget;
     items.push({
-      id: `gate:${g.workspace}/${g.runId}/${g.step}`,
+      id: b ? `gate:${g.workspace}/${g.runId}/${g.step}/${b.gate}` : `gate:${g.workspace}/${g.runId}/${g.step}`,
       kind: "approval",
       bucket,
-      why: startedByMe ? "your run — someone else decides its gate" : mineByList ? "you are an approver" : bucket === "mine" ? "you own the flow" : "waiting on anyone who may approve",
+      why: b
+        ? startedByMe ? "your run reached its budget — continue or stop it" : mineByList ? "you are an approver" : bucket === "mine" ? "you own the flow" : "waiting on anyone who may approve"
+        : startedByMe ? "your run — someone else decides its gate" : mineByList ? "you are an approver" : bucket === "mine" ? "you own the flow" : "waiting on anyone who may approve",
       workspace: g.workspace,
-      title: `${g.flow} — ${g.agent} waits for approval`,
+      title: b ? `${g.flow} — spent ${formatMoney(b.spentUsd, b.creditsPerUsd)} of its ${formatMoney(b.ceilingUsd, b.creditsPerUsd)} budget` : `${g.flow} — ${g.agent} waits for approval`,
       subject: `${g.flow} — ${g.agent}`,
-      detail: g.question.split("\n")[0].slice(0, 240),
+      detail: b
+        ? `it asks before it starts ${b.steps === 1 ? "its next step" : `its next ${b.steps} steps`}: continue once, with more, or stop`
+        : g.question.split("\n")[0].slice(0, 240),
       at: g.waitingSince,
       href: runHref(g.workspace, g.runId, tenant),
     });

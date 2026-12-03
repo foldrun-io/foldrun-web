@@ -2,6 +2,7 @@ import { contextIdProblem, runContext } from "@/lib/conversation";
 import { inputsFromBody, missingText } from "@/server/run-inputs";
 import { customerProblem } from "@/lib/customer";
 import { normalRunHosts, runHostsProblem } from "@/lib/network";
+import { budgetAmountProblem, toCents } from "@/lib/run-budget";
 import { readRun } from "@/lib/store";
 import { setting } from "@/platform/settings";
 import { assertCustomerNamed } from "@/server/customer-required";
@@ -50,6 +51,9 @@ async function postOnce(
     let customer: string | undefined;
     // FOL-695: the hosts every step of the run is held to. [] is a list.
     let allowedHosts: string[] | undefined;
+    // FOL-669: this run's own budget, over the flow's: an amount in USD, or
+    // null for none. Absent: the flow's budget:.
+    let budget: number | null | undefined;
     // A caller's own key for this request. A retried start call — a dropped
     // response, a proxy timeout, a CI step that ran twice — otherwise starts
     // a second run and bills for it, and nobody notices until the invoice.
@@ -81,6 +85,11 @@ async function postOnce(
         // The operator's switch (admin console): off, no held run is taken —
         // a worker from before held runs would run it unheld (Codex r3).
         if (setting("runs.held_hosts") !== true) return refuseWith("allowedHosts: this install has not turned on runs held to their own hosts (admin console → Runs held to their own hosts) — nothing was started", 409, { code: "held_runs_off" });
+      }
+      if (body?.budget !== undefined) {
+        const problem = budgetAmountProblem(body.budget, "budget", true);
+        if (problem) return refuse(`${problem} — nothing was started`, 400);
+        budget = body.budget === null ? null : toCents(body.budget as number);
       }
       if (typeof body?.task === "string") task = body.task.trim();
       if (Array.isArray(body?.tags)) tags = body.tags.map(String);
@@ -146,6 +155,10 @@ async function postOnce(
         const same = (a: string[] | undefined, b: string[] | undefined) => (a === undefined) === (b === undefined) && JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
         if (!already && allowedHosts !== undefined) return refuse(`this idempotency-key is starting a run of ${flow.name} already — retry in a moment`, 409);
         if (earlier && !same(earlier.allowedHosts, allowedHosts)) return refuse(`this idempotency-key already started a run of ${flow.name} with other allowedHosts — use a new key for a different list`, 409);
+        // FOL-669: compared with what the first start ASKED (budgetAsked:
+        // absent, null or an amount), never with the budget a raise moved since.
+        if (!already && budget !== undefined) return refuse(`this idempotency-key is starting a run of ${flow.name} already — retry in a moment`, 409);
+        if (earlier && (earlier.budgetFrom === "run" ? earlier.budgetAsked : undefined) !== budget) return refuse(`this idempotency-key already started a run of ${flow.name} with another budget — use a new key for a different budget`, 409);
       }
       if (already !== null) {
         return NextResponse.json({
@@ -167,7 +180,7 @@ async function postOnce(
     if (from > 1) {
       let run;
       try {
-        run = await admitFlowRun({ tenant, workspace, flow, from, startedBy: actor.kind === "user" ? actor.name : null, test, ...(fresh ? { fresh: true } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(allowedHosts ? { allowedHosts } : {}) });
+        run = await admitFlowRun({ tenant, workspace, flow, from, startedBy: actor.kind === "user" ? actor.name : null, test, ...(fresh ? { fresh: true } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(budget !== undefined ? { budget } : {}) });
       } catch (err) {
         if (idempotencyKey) await releaseRequestKey(tenant, workspace, `run:${flow.name}`, idempotencyKey);
         if (err instanceof AdmissionRefused && err.code === "overlap") return overlapRefusal(err);
@@ -175,7 +188,7 @@ async function postOnce(
       }
       if (idempotencyKey) await noteRequestRun(tenant, workspace, `run:${flow.name}`, idempotencyKey, run.id);
       if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor, run.allowedHosts ? { allowedHosts: run.allowedHosts } : {});
-      return NextResponse.json({ ok: true, runId: run.id, steps: run.steps.length, from, test: run.test === true, ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}) });
+      return NextResponse.json({ ok: true, runId: run.id, steps: run.steps.length, from, test: run.test === true, ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}), ...(run.budgetFrom === "run" ? { budget: run.budgetUsd ?? null } : {}) });
     }
     const steps = task
       ? flow.steps.map((s, i) =>
@@ -201,6 +214,7 @@ async function postOnce(
         ...(customer ? { customer } : {}),
         ...(payer ? { payer } : {}),
         ...(allowedHosts ? { allowedHosts } : {}),
+        ...(budget !== undefined ? { budget } : {}),
       });
     } catch (err) {
       // The claim was taken before the run existed, so two retries could not
@@ -216,7 +230,7 @@ async function postOnce(
     if (idempotencyKey) await noteRequestRun(tenant, workspace, `run:${flow.name}`, idempotencyKey, run.id);
     // ?wait=true turns this into a request/response call — see server/wait.ts.
     if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor, run.allowedHosts ? { allowedHosts: run.allowedHosts } : {});
-    return NextResponse.json({ ok: true, runId: run.id, steps: run.steps.length, test: run.test === true, ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}) });
+    return NextResponse.json({ ok: true, runId: run.id, steps: run.steps.length, test: run.test === true, ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}), ...(run.budgetFrom === "run" ? { budget: run.budgetUsd ?? null } : {}) });
   } catch (err) {
     return errorResponse(err);
   }
