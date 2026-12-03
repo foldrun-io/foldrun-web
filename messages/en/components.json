@@ -150,6 +150,7 @@
     "tool": "Tool",
     "toolCallBeforeAToolRuns": "tool.call — before a tool runs",
     "toolResultAfterAToolReturns": "tool.result — after a tool returns",
+    "websocketAWebsocket": "WebSocket — a ws:// or wss:// socket",
     "whereTheWorkHappens": "where the work happens",
     "wordsToFindItBy": "words to find it by"
   },
@@ -1784,7 +1785,9 @@
     "saveFirstATestRunsThe": "Save first — a test runs the file on disk, not the text on screen",
     "saveFirstTheTestRunsWhat": "Save first — the test runs what is on disk.",
     "test": "Test",
-    "unsetSecretTheCallWentOut": "Unset secret{length, plural, one {} other {s}}: <span>{join}</span> — the call went out without {length, plural, one {it} other {them}}."
+    "unsetSecrets": "Unset secret{length, plural, one {} other {s}}: <span>{join}</span>. The line above says whether anything was sent.",
+    "websocketHint": "The test opens the socket and shows what the server sends in a few seconds. A typed message is sent once, and its first reply shown; a secret goes only over wss://.",
+    "websocketMessage": "Message to send (optional)"
   },
   "topbar": {
     "accountsYouBelongToAppearHere": "Accounts you belong to appear here.",

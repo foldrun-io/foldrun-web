@@ -173,7 +173,7 @@ export const SHAPES: Record<string, Shape> = {
         kind: str("agents | evals | flows | tools | hooks | knowledge | memory | skills | scripts"),
         name: str(),
         agent: str("create it inside this agent's folder, for a kind that may live there"),
-        template: str("start from: a tool transport (http | script | mcp | graphql) or a gallery entry"),
+        template: str("start from: a tool transport (http | script | mcp | graphql | websocket) or a gallery entry"),
         language: str("a script tool's language"),
       },
       ["kind", "name"],

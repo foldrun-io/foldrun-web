@@ -39,6 +39,8 @@ export function ToolTest({
   /** script tools get one box per declared arg — a script that needs `--title`
    *  and is called without it hasn't failed, it hasn't been tested. */
   scriptArgs = [],
+  /** websocket tools (FOL-681) get one message box: the test opens the
+   *  socket, sends it if one is typed, and shows what comes back. */
   /** graphql tools: the named operations; the test runs one of the queries
    *  with its variables (never a mutation). Empty or absent: the tool has
    *  no list, and its test reads the schema. */
@@ -48,7 +50,7 @@ export function ToolTest({
   workspace: string;
   tenant: string;
   tool: string;
-  transport: "http" | "script" | "mcp" | "graphql" | null;
+  transport: "http" | "script" | "mcp" | "graphql" | "websocket" | null;
   scriptArgs?: string[];
   graphqlOps?: TestOperation[];
   /** The editor above has unsaved changes. A test runs the file on disk, so
@@ -60,6 +62,7 @@ export function ToolTest({
   const [busy, setBusy] = useState(false);
   const [probePath, setProbePath] = useState("");
   const [args, setArgs] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState("");
   const queries = (graphqlOps ?? []).filter((o) => o.kind === "query");
   const [operation, setOperation] = useState(queries[0]?.name ?? "");
   const picked = queries.find((o) => o.name === operation);
@@ -77,18 +80,24 @@ export function ToolTest({
       const res = await fetch(`/v1/workspaces/${workspace}/tools/${tool}/test`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
-        body: JSON.stringify({ path: probePath, args: sentArgs(), ...(transport === "graphql" && picked ? { operation: picked.name } : {}) }),
+        body: JSON.stringify({
+          path: probePath,
+          args: sentArgs(),
+          ...(transport === "graphql" && picked ? { operation: picked.name } : {}),
+          // An empty box sends nothing: the test only listens.
+          ...(transport === "websocket" && message !== "" ? { message } : {}),
+        }),
       });
       const data = await res.json();
       setResult(
         res.ok
           ? data
-          : { ok: false, transport: transport === "graphql" || !transport ? "http" : transport, summary: data.error ?? `${res.status}`, detail: "", ms: 0, missingSecrets: [] },
+          : { ok: false, transport: transport === "graphql" || transport === "websocket" || !transport ? "http" : transport, summary: data.error ?? `${res.status}`, detail: "", ms: 0, missingSecrets: [] },
       );
     } catch (err) {
       setResult({
         ok: false,
-        transport: transport === "graphql" || !transport ? "http" : transport,
+        transport: transport === "graphql" || transport === "websocket" || !transport ? "http" : transport,
         summary: err instanceof Error ? err.message : String(err),
         detail: "",
         ms: 0,
@@ -153,6 +162,20 @@ export function ToolTest({
         <p className="text-xs text-fg-muted">{$t("components.tool-test.graphqlSchemaHint")}</p>
       ))}
 
+      {transport === "websocket" && (
+        <div className="space-y-1.5">
+          <Input
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder={$t("components.tool-test.websocketMessage")}
+            aria-label={$t("components.tool-test.websocketMessage")}
+            spellCheck={false}
+            className="font-mono text-[13px]"
+          />
+          <p className="text-xs text-fg-muted">{$t("components.tool-test.websocketHint")}</p>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         {transport === "http" && (
           <Input
@@ -193,7 +216,7 @@ export function ToolTest({
 
       {result?.missingSecrets.length ? (
         <Callout tone="warning" className="px-3 py-2 text-xs">
-          {$rich("components.tool-test.unsetSecretTheCallWentOut", { length: result.missingSecrets.length, join: result.missingSecrets.join(", "), span: (chunks) => <span className="font-mono">{chunks}</span> })}
+          {$rich("components.tool-test.unsetSecrets", { length: result.missingSecrets.length, join: result.missingSecrets.join(", "), span: (chunks) => <span className="font-mono">{chunks}</span> })}
         </Callout>
       ) : null}
 

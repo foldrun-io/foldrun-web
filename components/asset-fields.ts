@@ -15,7 +15,7 @@ import { FRONTMATTER, type FieldSpec } from "@/lib/frontmatter-fields";
 import type { TestOperation } from "@/server/graphql-ops";
 
 export type AssetKind = "skills" | "memory" | "knowledge" | "tools" | "hooks" | "scripts";
-export type Transport = "http" | "script" | "mcp" | "graphql";
+export type Transport = "http" | "script" | "mcp" | "graphql" | "websocket";
 
 /** One row of an asset list, and everything its drawer needs. */
 export interface AssetItem {
@@ -205,6 +205,7 @@ const OPTION_LABEL: Record<string, string> = localized(() => ({
   script: $t("components.asset-fields.scriptCodeInYourContainer"),
   mcp: $t("components.asset-fields.mcpAnMcpServer"),
   graphql: $t("components.asset-fields.graphqlAGraphqlApi"),
+  websocket: $t("components.asset-fields.websocketAWebsocket"),
   "tool.call": $t("components.asset-fields.toolCallBeforeAToolRuns"),
   "tool.result": $t("components.asset-fields.toolResultAfterAToolReturns"),
   "step.start": $t("components.asset-fields.stepStartWhenAStepStarts"),
@@ -230,7 +231,7 @@ const humanise = (k: string) => LABEL[k] ?? (k.charAt(0).toUpperCase() + k.slice
 /** Which transports a tool field belongs to, from its help line: "http: …",
  *  "http or mcp: …", "http, mcp or graphql: …", or "script: …; mcp: …" for a
  *  field several read. */
-const T = "(?:http|script|mcp|graphql)";
+const T = "(?:http|script|mcp|graphql|websocket)";
 const SEGMENT = new RegExp(`^(${T}(?:(?:, | or )${T})*):\\s*`);
 const namesIn = (m: string) => m.split(/, | or /) as Transport[];
 function transportsOf(help: string): Transport[] | null {
@@ -260,6 +261,7 @@ const PRIMARY: Record<string, string[]> = {
   "tools:script": ["run", "interpreter", "args", "secrets"],
   "tools:mcp": ["command", "args", "url", "env"],
   "tools:graphql": ["url", "headers", "operations", "mutations"],
+  "tools:websocket": ["url", "headers", "query", "protocols", "timeout"],
   hooks: ["on", "tool", "description", "timeout"],
   skills: ["name", "description", "when"],
   docs: ["title", "description", "type", "status", "tags"],
@@ -373,4 +375,4 @@ export const KIND_LABEL: Record<AssetKind, string> = localized(() => ({
   knowledge: $t("components.asset-fields.knowledge"),
   scripts: $t("components.asset-fields.code"),
 }));
-export const TRANSPORT_LABEL: Record<Transport, string> = { http: "API", script: "script", mcp: "MCP", graphql: "GraphQL" };
+export const TRANSPORT_LABEL: Record<Transport, string> = { http: "API", script: "script", mcp: "MCP", graphql: "GraphQL", websocket: "WebSocket" };

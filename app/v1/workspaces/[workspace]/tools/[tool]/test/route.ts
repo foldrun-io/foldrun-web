@@ -19,7 +19,7 @@ async function postOnce(
   try {
     const tenant = (await requirePermission(req, "run:start")).tenant;
     const { workspace, tool } = await ctx.params;
-    const body = (await jsonObject(req, { optional: true })) as { path?: string; args?: Record<string, string>; operation?: string };
+    const body = (await jsonObject(req, { optional: true })) as { path?: string; args?: Record<string, string>; operation?: string; message?: string };
 
     const def = { ...libraryTools(tenant), ...workspaceTools(tenant, workspace) }[tool];
     if (!def) {
@@ -34,6 +34,9 @@ async function postOnce(
       args: body.args,
       // graphql: which named query to run (FOL-679); ignored by other tools.
       ...(typeof body.operation === "string" && body.operation ? { operation: body.operation } : {}),
+      // websocket: one message to send once the socket is open (FOL-681);
+      // without it the test only listens. Ignored by other tools.
+      ...(typeof body.message === "string" ? { message: body.message } : {}),
     }));
   } catch (err) {
     return errorResponse(err);

@@ -62,7 +62,7 @@ interface Entry {
   /** Set for account-library entries — they're edited through a different API. */
   account?: boolean;
   /** Tools only: how it connects, so the row can offer the right test. */
-  transport?: "http" | "script" | "mcp" | "graphql";
+  transport?: "http" | "script" | "mcp" | "graphql" | "websocket";
   /** For a folder tool: every file in it, so the row can edit them all. */
   files?: string[];
   /** Script tools: the names under `args:`, so the test can supply them. */
@@ -80,8 +80,8 @@ function read(file: string) {
     // `transport:` is current; `type: http` is the pre-v0.1 spelling, and a
     // file using it still loads, so the badge has to understand both.
     const declared = (get("transport") || get("type")).toLowerCase();
-    const transport = ["http", "script", "mcp", "graphql"].includes(declared)
-      ? (declared as "http" | "script" | "mcp" | "graphql")
+    const transport = ["http", "script", "mcp", "graphql", "websocket"].includes(declared)
+      ? (declared as "http" | "script" | "mcp" | "graphql" | "websocket")
       : get("command") || get("url") ? "mcp"
       : get("run") ? "script"
       : get("base") ? "http"
@@ -220,6 +220,8 @@ function collectAccount(tenant: string, kind: Kind): Entry[] {
     // A GraphQL tool reads as http to the library's list (it is one, to the
     // runtime); its own file says graphql, and its test needs the operations.
     const graphqlOps = kind === "tools" && e.transport === "http" ? graphqlTestOperationsOf(path.join(libraryDir(tenant, "tools"), e.path)) : undefined;
+    // A WebSocket tool is one too (FOL-681): its file says so.
+    const websocket = kind === "tools" && e.transport === "http" && !graphqlOps && read(path.join(libraryDir(tenant, "tools"), e.path))?.transport === "websocket";
     return {
       path: e.path,
       name: e.name || e.path,
@@ -229,7 +231,7 @@ function collectAccount(tenant: string, kind: Kind): Entry[] {
       // An account tool is the same kind of thing as a workspace one, so it
       // gets the same badge — without this an inherited tool rendered as a
       // bare name while the local one beside it said what it was.
-      transport: graphqlOps ? "graphql" as const : e.transport,
+      transport: graphqlOps ? "graphql" as const : websocket ? "websocket" as const : e.transport,
       ...(graphqlOps ? { graphqlOps } : {}),
     };
   });
