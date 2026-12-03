@@ -15,6 +15,7 @@ import { intParam } from "@/server/query";
 import { summariseTriggers, readTriggerEvents } from "@/lib/trigger-log";
 import { readDeliveries } from "@/lib/webhook";
 import { workspaceDir } from "@/lib/store";
+import { readSocketStates } from "@/platform/socket-triggers";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
       // is whether a request reached us and was authentic, before any flow
       // rule got a say. A bad token never becomes a trigger event at all.
       deliveries: readDeliveries(tenant, workspace, 50),
+      // trigger: websocket (FOL-686): each held connection, as its holder
+      // last wrote it — connected, reconnecting (and when), refused (why).
+      sockets: await readSocketStates(tenant, workspace),
     });
   } catch (err) {
     return errorResponse(err);

@@ -995,7 +995,9 @@
     "whenAWatchedPageChanges": "When a watched page changes",
     "whenAnEmailArrives": "When an email arrives",
     "whenChanges": "When {url} changes",
-    "whenItsWebhookUrlIsCalled": "When its webhook URL is called"
+    "whenItsWebhookUrlIsCalled": "When its webhook URL is called",
+    "whenAMessageArrivesOn": "When a message arrives on {url}",
+    "whenAMessageArrives": "When a message arrives on a held connection"
   },
   "graph-flow-panel": {
     "addStep": "Add step",
@@ -1659,5 +1661,16 @@
   "shared-agent-panel": {
     "title": "Shared session",
     "description": "One coding agent this {@workspace.one}'s editors take turns with, in the cloud, on shared code. Every member sees every turn. To let someone in, run foldrun sessions share with their email."
+  },
+  "triggers-socket-state": {
+    "since": "Since",
+    "nextTry": "Next try",
+    "messages": "Messages",
+    "messagesRuns": "{messages, plural, one {# message} other {# messages}}, {started, plural, one {# run started} other {# runs started}}",
+    "lastEventId": "Last event id",
+    "lastError": "Last error",
+    "stale": "Not updated for a few minutes: the platform copy holding it may have stopped. It is opened again within a minute by the next one.",
+    "heldConnections": "Held connections",
+    "heldConnectionsHint": "trigger: websocket flows: the connection the platform keeps open for each, as it last saw it."
   }
 }

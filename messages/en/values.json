@@ -178,5 +178,18 @@
     "alert": "a threshold in alerts: was crossed",
     "provider": "a model provider the account uses is not answering",
     "paused": "a flow paused itself: its work is done"
+  },
+  "socketState": {
+    "connecting": "Connecting",
+    "connected": "Connected",
+    "reconnecting": "Reconnecting",
+    "refused": "Refused",
+    "closed": "Closed"
+  },
+  "socketReason": {
+    "not-priced": "Not for sale on this platform yet",
+    "no-funds": "The account cannot pay for it now",
+    "config": "The flow's fields cannot be opened",
+    "secret": "A secret cannot be filled"
   }
 }

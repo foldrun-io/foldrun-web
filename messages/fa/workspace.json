@@ -995,7 +995,9 @@
     "whenAWatchedPageChanges": "وقتی یک صفحه زیر نظر تغییر کند",
     "whenAnEmailArrives": "وقتی ایمیلی برسد",
     "whenChanges": "وقتی {url} تغییر کند",
-    "whenItsWebhookUrlIsCalled": "وقتی URL وب‌هوک آن فراخوانی شود"
+    "whenItsWebhookUrlIsCalled": "وقتی URL وب‌هوک آن فراخوانی شود",
+    "whenAMessageArrivesOn": "وقتی پیامی روی {url} برسد",
+    "whenAMessageArrives": "وقتی پیامی روی یک اتصال باز برسد"
   },
   "graph-flow-panel": {
     "addStep": "افزودن مرحله",
@@ -1659,5 +1661,16 @@
   "shared-agent-panel": {
     "title": "جلسه‌ی مشترک",
     "description": "یک ایجنت کدنویسی که ویرایشگرهای این {@workspace.one} به نوبت با آن روی کد مشترک در کلاد کار می‌کنند. همه‌ی اعضا همه‌ی نوبت‌ها را می‌بینند. برای راه دادن کسی، foldrun sessions share را با ایمیلش اجرا کنید."
+  },
+  "triggers-socket-state": {
+    "since": "از",
+    "nextTry": "تلاش بعدی",
+    "messages": "پیام‌ها",
+    "messagesRuns": "{messages, plural, one {# پیام} other {# پیام}}، {started, plural, one {# اجرا شروع شد} other {# اجرا شروع شد}}",
+    "lastEventId": "شناسه آخرین رویداد",
+    "lastError": "آخرین خطا",
+    "stale": "چند دقیقه است به‌روز نشده: نسخه‌ای از پلتفرم که آن را نگه می‌داشت شاید متوقف شده باشد. نسخه بعدی ظرف یک دقیقه دوباره بازش می‌کند.",
+    "heldConnections": "اتصال‌های باز",
+    "heldConnectionsHint": "فلوهای trigger: websocket: اتصالی که پلتفرم برای هر کدام باز نگه می‌دارد، همان‌طور که آخرین بار دیده شد."
   }
 }

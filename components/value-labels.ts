@@ -26,6 +26,10 @@ export const FILE_CHANGE_LABEL: Readonly<Record<string, string>> = localized(() 
 
 export const LINK_STATE_LABEL: Readonly<Record<string, string>> = localized(() => ({ "live": $t("values.linkState.live"), "reconnecting": $t("values.linkState.reconnecting"), "connecting": $t("values.linkState.connecting"), "closed": $t("values.linkState.closed"), "last": $t("values.linkState.last") }));
 
+/** A held trigger connection's state (FOL-686), and why one was refused. */
+export const SOCKET_STATE_LABEL: Readonly<Record<string, string>> = localized(() => ({ "connecting": $t("values.socketState.connecting"), "connected": $t("values.socketState.connected"), "reconnecting": $t("values.socketState.reconnecting"), "refused": $t("values.socketState.refused"), "closed": $t("values.socketState.closed") }));
+export const SOCKET_REASON_LABEL: Readonly<Record<string, string>> = localized(() => ({ "not-priced": $t("values.socketReason.not-priced"), "no-funds": $t("values.socketReason.no-funds"), "config": $t("values.socketReason.config"), "secret": $t("values.socketReason.secret") }));
+
 export const WEBHOOK_OUTCOME_LABEL: Readonly<Record<string, string>> = localized(() => ({ "error": $t("values.webhookOutcome.error"), "accepted": $t("values.webhookOutcome.accepted"), "invalid-token": $t("values.webhookOutcome.invalidToken"), "invalid-signature": $t("values.webhookOutcome.invalidSignature"), "not-webhook": $t("values.webhookOutcome.notWebhook"), "no-flow": $t("values.webhookOutcome.noFlow"), "dropped": $t("values.webhookOutcome.dropped"), "hook-refused": $t("values.webhookOutcome.hookRefused"), "answered": $t("values.webhookOutcome.answered") }));
 
 /** What each webhook event means (FOL-683), core's names in the reader's language. */

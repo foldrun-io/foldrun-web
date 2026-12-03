@@ -35,12 +35,14 @@ import { PageTabs } from "@foldrun/ui/react/page-tabs";
 import { TableCard, Table, THead, TBody, TR, TH, TD } from "@foldrun/ui/react/table";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
-import { CalendarClock, Clock3, Eye, FileJson, FolderInput, Hand, Link2, Mail, Webhook, Zap } from "lucide-react";
+import { CalendarClock, Clock3, Eye, FileJson, FolderInput, Hand, Link2, Mail, Radio, Webhook, Zap } from "lucide-react";
 import { triggerLine } from "../flows/trigger-line";
 import { WebhookDeliveries } from "./webhook-deliveries";
 import { FilterTest } from "./filter-test";
 import { A2aPanel } from "./a2a-panel";
 import { HashTab } from "./hash-tab";
+import { SocketStateView } from "./socket-state";
+import { readSocketStates } from "@/platform/socket-triggers";
 
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
@@ -82,6 +84,7 @@ const ICON: Record<string, React.ReactNode> = {
   flow: <Link2 />,
   once: <CalendarClock />,
   manual: <Hand />,
+  websocket: <Radio />,
 };
 const iconOf = (trigger: string) => ICON[trigger] ?? <Zap />;
 
@@ -105,6 +108,8 @@ export default async function TriggersPage({
   const summary = summariseTriggers(tenant, workspace, sinceMs);
   const events = readTriggerEvents(tenant, workspace, 200).filter((e) => new Date(e.t).getTime() >= sinceMs);
   const deliveries = readDeliveries(tenant, workspace, 50);
+  // trigger: websocket (FOL-686): each held connection as its holder last wrote it.
+  const sockets = await readSocketStates(tenant, workspace);
   const refused = deliveries.filter((d) => d.outcome !== "accepted" && d.outcome !== "dropped");
   let flows: FlowInfo[] = [];
   try {
@@ -270,6 +275,17 @@ export default async function TriggersPage({
               />
             }
           />
+          {sockets.length > 0 && (
+            <Panel title={$t("workspace.triggers-socket-state.heldConnections")} description={$t("workspace.triggers-socket-state.heldConnectionsHint")} flush>
+              <PanelList>
+                {sockets.map((s) => (
+                  <li key={s.flow} className="px-5 py-3">
+                    <SocketStateView state={s} showFlow />
+                  </li>
+                ))}
+              </PanelList>
+            </Panel>
+          )}
           {dropped.length > 0 && (
             <Panel title={$t("workspace.triggers-page.heldBackAndWhy")} description={$t("workspace.triggers-page.eachReasonIsAKeyIn")} flush>
               <PanelList>
