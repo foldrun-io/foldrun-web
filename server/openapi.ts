@@ -851,6 +851,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "GET /v1/workspaces/{workspace}/hooks/{flow}": ["409"],
   // No frame from the agent's browser yet: nothing to show.
   "GET /v1/workspaces/{workspace}/runs/{runId}/live": ["204"],
+  // The run is over and its browser left nothing to show (FOL-659).
+  "GET /v1/workspaces/{workspace}/runs/{runId}/live/stream": ["204"],
   // The run has already ended.
   "POST /v1/workspaces/{workspace}/runs/{runId}/stop": ["409"],
   // A mail that cannot be unsubscribed from (409); a spent token (410).
