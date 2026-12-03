@@ -81,11 +81,11 @@ if (!url) {
     assert.equal(await deliver("c-1"), "duplicate", "its run was made, then deleted: never made again");
   });
 
-  await t.test("bursts on Postgres: events at once all counted with their keys; a grown burst is not taken; a redelivery after it fired is a duplicate", async () => {
+  await t.test("bursts on Postgres: events at once all counted with their keys; a burst fired once, keeping what came after; copies and redeliveries are duplicates", async () => {
     fs.writeFileSync(path.join(ws, "flows/burst.md"), "---\ntrigger: webhook\nidempotency: x-delivery-id\ndebounce: 2m\n---\n\n1. [[intake]] — Read.\n");
     const bf = readFlow(TENANT, "desk", "burst")!;
     const { heldBursts, takeBurst } = await import("@/platform/flow-state.ts");
-    const { dueDebounced } = await import("@/platform/trigger-gate.ts");
+    const { dueDebounced, fireBurst } = await import("@/platform/trigger-gate.ts");
     const t0 = Date.now();
     await Promise.all(["b1", "b2", "b3", "b4", "b5"].map((k, i) => admitTrigger(TENANT, "desk", bf, { deliveryKey: k, body: k, now: t0 + i })));
     const b = (await heldBursts()).find((x) => x.tenant === TENANT && x.flow === "burst")!;
@@ -94,12 +94,23 @@ if (!url) {
     const dup = await admitTrigger(TENANT, "desk", bf, { deliveryKey: "b3", body: "b3" });
     assert.equal(dup.admit === false && dup.reason, "duplicate");
     await admitTrigger(TENANT, "desk", bf, { deliveryKey: "b6", body: "b6", now: t0 + 10 });
-    assert.equal(await takeBurst(TENANT, "desk", "burst", b.pending, t0 + 600_000), false, "it grew since it was read");
+    // Fired as the scheduler does: made under the burst's own request id,
+    // its deliveries answered by that run, then taken — keeping b6, which
+    // came after the read, as a burst of its own.
+    const made = await fireBurst({ ...b, body: b.pending.body, tag: b.pending.tag, count: b.pending.count }, (id, request) => enqueueFlowRun(TENANT, "desk", bf.steps, bf.name, undefined, ["debounced"], null, { id, request }), t0 + 600_000);
+    assert.equal(made, "made");
+    assert.equal(await fireBurst({ ...b, body: b.pending.body, tag: b.pending.tag, count: b.pending.count }, async () => assert.fail("made twice"), t0 + 600_000), "replayed", "a tick that stopped before the take makes nothing more");
+    assert.equal(await takeBurst(TENANT, "desk", "burst", b.pending, t0 + 600_000), false, "taken");
     const due = (await dueDebounced(t0 + 600_000)).filter((d) => d.tenant === TENANT);
     assert.equal(due.length, 1);
-    assert.equal(due[0].count, 6);
+    assert.equal(due[0].count, 1, "b6 alone");
     const late = await admitTrigger(TENANT, "desk", bf, { deliveryKey: "b2", body: "b2" });
     assert.equal(late.admit === false && late.reason, "duplicate");
+    assert.equal(listRunSummaries(TENANT, "desk").filter((r) => r.flow === "burst").length, 1);
+    // Copies of one delivery at once: one fold.
+    const copies = await Promise.all([1, 2, 3].map(() => admitTrigger(TENANT, "desk", bf, { deliveryKey: "b7", body: "b7" })));
+    assert.equal(copies.filter((c) => c.admit === false && c.reason === "debounced").length, 1);
+    assert.equal((await dueDebounced(t0 + 6_000_000)).find((d) => d.tenant === TENANT)!.count, 2);
   });
 
   await t.test("two keyed deliveries at once under a throttle make one run", async () => {
