@@ -85,6 +85,7 @@ next-env.d.ts
 /tests/stripe.test.ts
 /tests/support-view.test.ts
 /tests/admin-api-contract.test.ts
+/tests/account-delete-op.test.ts
 /tests/admin-op.ts
 /tests/admin-run-health.test.ts
 /tests/admin-ops-logs.test.ts

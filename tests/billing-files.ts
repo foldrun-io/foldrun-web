@@ -190,6 +190,7 @@ export const BILLING_TESTS = [
   "stripe.test.ts",
   "support-view.test.ts",
   "admin-api-contract.test.ts",
+  "account-delete-op.test.ts",
   "admin-op.ts",
   "admin-run-health.test.ts",
   "admin-ops-logs.test.ts",
