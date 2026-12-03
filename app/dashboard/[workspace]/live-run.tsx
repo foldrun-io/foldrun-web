@@ -15,7 +15,7 @@ import { FAILURE_KIND_LABEL, LINK_STATE_LABEL, labelOf } from "@/components/valu
 import { attemptFailure, stepFailure } from "@/lib/failure";
 import { $el, $rich, $t } from "@/i18n";
 import { OperatorPanel } from "@/components/operator-panel";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { announceDecision } from "@/components/pending-approvals";
 import type { RunRecord } from "@/lib/store";
@@ -55,6 +55,7 @@ import { Disclosure } from "@foldrun/ui/react/disclosure";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { moneyAt, usdDp } from "@/components/money";
 import { creditsRateOf, creditsToUsd } from "@/lib/credits";
+import type { StepMoney } from "@/server/run-charges";
 const testRunHint = () => $t("workspace.live-run.aTestRunEveryStepRan");
 // Mirrored from store.ts#runVerdict, for the same reason.
 const runVerdict = (r: Pick<RunRecord, "verdict" | "summary">) => {
@@ -120,6 +121,8 @@ export function LiveRun({
   outputs = [],
   compactHeader = false,
   page,
+  stepMoney,
+  creditsPerUsd = null,
 }: {
   /** On the run's own page: draw the header, the callout and the facts. */
   page?: RunPageHead;
@@ -129,6 +132,13 @@ export function LiveRun({
   workspace: string;
   tenant: string;
   initial: RunRecord;
+  /** Each step's money as the page was drawn (FOL-658): its estimate, and
+   *  its charge once the run settled. Index-aligned with the record's steps;
+   *  dropped once the live record's steps no longer line up. */
+  stepMoney?: StepMoney[];
+  /** The console's credits per dollar (`billing.credits_per_usd`): step
+   *  money shows in credits at it; null shows dollars. */
+  creditsPerUsd?: number | null;
   /** What the run archived from its agents' outputs/ — listed on the server,
    *  because the archive is written when the run finishes and the page is
    *  refreshed once at that moment. */
@@ -229,6 +239,107 @@ export function LiveRun({
   // the run is over, and any other close (its 30-minute cap, a proxy, a
   // laptop lid) is the browser's cue to reconnect on its own.
   const subscribe = !isRunTerminal(initial.status);
+
+  // Each step's money (FOL-658): the page's, then read again from the run's
+  // detail while the live record moves (a retry's calls end mid-attempt
+  // with nothing else on the step changing — Codex r4): one read at a
+  // time, at most every 5 s, a trailing read for what changed meanwhile,
+  // nothing applied after unmount. A finished run's page already holds
+  // its final money and reads nothing (Codex r5).
+  type Money = { steps: StepMoney[]; meters: (string | undefined)[] };
+  const drawnMoney = (): Money | undefined => (stepMoney ? { steps: stepMoney, meters: initial.steps.map((s) => s.meterId) } : undefined);
+  const [money, setMoney] = useState<Money | undefined>(drawnMoney);
+  const [seenMoney, setSeenMoney] = useState(stepMoney);
+  if (stepMoney !== seenMoney) {
+    setSeenMoney(stepMoney);
+    setMoney(drawnMoney());
+  }
+  const moneyKey = `${run.status}|${run.steps.map((s) => `${s.meterId}:${s.status}:${s.attempts ?? 0}:${s.events?.length ?? 0}`).join(",")}`;
+  const moneyOn = !!stepMoney && subscribe;
+  const moneyRead = useRef<{ key: string; timer: ReturnType<typeof setTimeout> | null; busy: boolean; again: boolean; abort: AbortController | null; alive: boolean; gen: number; on: boolean }>({ key: moneyKey, timer: null, busy: false, again: false, abort: null, alive: true, gen: 0, on: moneyOn });
+  // A new page snapshot outranks any read started or queued before it, and
+  // a run whose reads have turned off reads nothing more (Codex r6, r7):
+  // in the commit itself (a layout effect), so no older answer slips in.
+  // One read of the run's detail, for the generation it started in; a
+  // superseded one changes nothing when it ends (Codex r8).
+  const readMoney = async () => {
+    const m = moneyRead.current;
+    m.timer = null;
+    if (!m.on || !m.alive) return;
+    const gen = m.gen;
+    const abort = new AbortController();
+    m.busy = true;
+    m.again = false;
+    m.abort = abort;
+    try {
+      const res = await fetch(`/v1/workspaces/${workspace}/runs/${initial.id}`, { signal: abort.signal });
+      if (!res.ok) return;
+      const fresh = (await res.json()) as { steps: { meterId?: string; estimatedUsd?: number; chargedUsd?: number | null }[] };
+      if (!m.alive || gen !== m.gen || !fresh.steps.every((s) => typeof s.estimatedUsd === "number")) return;
+      setMoney({ steps: fresh.steps.map((s) => ({ estimatedUsd: s.estimatedUsd ?? 0, chargedUsd: s.chargedUsd ?? null })), meters: fresh.steps.map((s) => s.meterId) });
+    } catch {
+      // aborted, or a missed read: the money shown stays; the next change reads again
+    } finally {
+      if (gen === m.gen) {
+        m.busy = false;
+        m.abort = null;
+        if (m.alive && m.on && m.again && !m.timer) m.timer = setTimeout(readMoney, 5000);
+      }
+    }
+  };
+  // A new page snapshot, or reads turning on or off, starts a new
+  // generation in the commit itself (a layout effect, Codex r7): any read
+  // in flight is aborted and its answer dropped, nothing queued survives,
+  // and while the run is live one fresh read is queued — the snapshot may
+  // be a step behind the stream (Codex r8).
+  useLayoutEffect(() => {
+    const m = moneyRead.current;
+    m.gen += 1;
+    m.on = moneyOn;
+    m.abort?.abort();
+    m.abort = null;
+    m.busy = false;
+    m.again = false;
+    if (m.timer) clearTimeout(m.timer);
+    m.timer = moneyOn ? setTimeout(readMoney, 5000) : null;
+    // readMoney reads only refs and stable values; the run's id and
+    // workspace do not change under one LiveRun.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepMoney, moneyOn]);
+  useEffect(() => {
+    const m = moneyRead.current;
+    m.alive = true;
+    return () => {
+      m.alive = false;
+      m.gen += 1;
+      if (m.timer) clearTimeout(m.timer);
+      m.timer = null;
+      m.abort?.abort();
+      m.abort = null;
+      m.busy = false;
+    };
+  }, []);
+  useEffect(() => {
+    const m = moneyRead.current;
+    if (!moneyOn || m.key === moneyKey) return;
+    m.key = moneyKey;
+    if (m.busy) m.again = true;
+    else if (!m.timer) m.timer = setTimeout(readMoney, 5000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moneyKey, moneyOn]);
+  /** A step's money: by its meter id when that names one step on both
+   *  sides, else by position only while the two layouts are the same. */
+  const moneyOf = (i: number): StepMoney | undefined => {
+    if (!money) return undefined;
+    const id = run.steps[i]?.meterId;
+    if (id) {
+      const at = money.meters.indexOf(id);
+      if (at >= 0 && money.meters.lastIndexOf(id) === at && run.steps.filter((s) => s.meterId === id).length === 1) return money.steps[at];
+    }
+    const same = money.meters.length === run.steps.length && run.steps.every((s, k) => s.meterId === money.meters[k]);
+    return same && !id ? money.steps[i] : undefined;
+  };
+
   useEffect(() => {
     if (!subscribe) return;
     const source = new EventSource(
@@ -975,7 +1086,7 @@ export function LiveRun({
                     </span>
                   </Tooltip>
                 )}
-                {step.costUsd != null && <span>{usdDp(step.costUsd, 4)}</span>}
+                <StepMoneyChip money={moneyOf(i)} costUsd={step.costUsd ?? null} perUsd={creditsPerUsd} />
               </span>
               <Status outcome={STEP_OUTCOME[shownStatus] ?? "quiet"} label={shownStatus} className="max-sm:hidden" />
               {/* Steps before this one are carried with their results; this
@@ -1556,5 +1667,27 @@ function GateDocument({ workspace, tenant, rel, src }: { workspace: string; tena
         </div>
       )}
     </div>
+  );
+}
+
+/** A step's money in its header (FOL-658): what it was charged once the run
+ *  settled, else its estimate so far; the providers' price of its tokens in
+ *  the tooltip. Without money from the page (an older record), the token
+ *  price as before. */
+function StepMoneyChip({ money, costUsd, perUsd }: { money?: StepMoney; costUsd: number | null; perUsd: number | null }) {
+  if (!money) return costUsd != null ? <span>{usdDp(costUsd, 4)}</span> : null;
+  const cost = costUsd != null ? usdDp(costUsd, 4) : "—";
+  if (money.chargedUsd !== null) {
+    return (
+      <Tooltip label={$t("workspace.live-run.stepChargedHelp", { cost })}>
+        <span>{$t("workspace.live-run.stepCharged", { amount: moneyAt(money.chargedUsd, perUsd, { dp: 4, tenths: true }) })}</span>
+      </Tooltip>
+    );
+  }
+  if (!(money.estimatedUsd > 0) && costUsd == null) return null;
+  return (
+    <Tooltip label={$t("workspace.live-run.stepEstimatedHelp", { cost })}>
+      <span>{$t("workspace.live-run.stepEstimated", { amount: moneyAt(money.estimatedUsd, perUsd, { dp: 4, tenths: true }) })}</span>
+    </Tooltip>
   );
 }

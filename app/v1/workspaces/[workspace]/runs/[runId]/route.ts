@@ -1,6 +1,7 @@
+import { creditsRate } from "@/lib/run-budget";
 import { sharedRunRefusal } from "@/server/shared-agent";
 import { NextRequest, NextResponse } from "next/server";
-import { runMoney } from "@/server/run-charges";
+import { runMoneyWithSteps } from "@/server/run-charges";
 import { requireCaller, errorResponse, requirePermission, refuse } from "@/server/api";
 import { runFor } from "@/server/run-links";
 import { readRunAsync, runFailure, withStepFailures } from "@/lib/store";
@@ -31,7 +32,13 @@ export async function GET(
     // list-price estimate until then, and which is final.
     // A caller who may not run things is not handed the link that releases a parked step (run-links.ts).
     // Each failed step and failed attempt says why in the same fixed kinds (FOL-657).
-    return NextResponse.json({ ...runFor({ ...withStepFailures(run), failure: runFailure(run) }, actor), ...(await runMoney(tenant, run)) });
+    // Each step's money too (FOL-658), merged into the steps this caller may
+    // read: its part of the estimate, and of the charge once settled.
+    const { money, steps } = await runMoneyWithSteps(tenant, run);
+    const shown = runFor({ ...withStepFailures(run), failure: runFailure(run) }, actor);
+    // creditsPerUsd: the console's rate, so a client shows these USD amounts
+  // as credits without a rate of its own (FOL-660; null: show dollars).
+  return NextResponse.json({ ...shown, steps: shown.steps.map((s, i) => ({ ...s, ...(steps[i] ?? {}) })), ...money, creditsPerUsd: creditsRate() });
   } catch (err) {
     return errorResponse(err);
   }

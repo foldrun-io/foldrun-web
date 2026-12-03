@@ -57,3 +57,10 @@ test("a negative that rounds to zero has no minus sign", () => {
   assert.equal(usd(-0), "$0.00");
   assert.equal(usd(-0.005), "−$0.01");
 });
+
+test("moneyAt with tenths and dp: a step's share in credits at the console's rate, a tenth kept under ten; dollars without one (FOL-660)", () => {
+  assert.equal(moneyAt(11.56, 100, { dp: 4, tenths: true }), "1,156 credits");
+  assert.equal(moneyAt(0.004, 100, { dp: 4, tenths: true }), "0.4 credits");
+  assert.equal(moneyAt(0.004, 100), "0 credits", "without tenths, whole credits as before");
+  assert.equal(moneyAt(8.76, null, { dp: 4, tenths: true }), "$8.7600");
+});
