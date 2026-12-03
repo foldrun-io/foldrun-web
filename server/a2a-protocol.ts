@@ -10,9 +10,11 @@
 // (§3.6 — an empty one means 0.3, which is not served here).
 //
 // What is served: published flows; text and JSON in; the run's result (text,
-// and JSON when its last step answers `output: json`) out. No files either
-// way, no streaming, no push notifications, no extended card — each asked
-// for is answered with the error the spec names for it.
+// and JSON when its last step answers `output: json`) out, by SendMessage or
+// streamed (SendStreamingMessage, SubscribeToTask: §3.1.2, §3.1.6, §9.4.2 —
+// FOL-225, 3 Dec 2026). No files either way, no push notifications, no
+// extended card — each asked for is answered with the error the spec names
+// for it.
 
 import crypto from "node:crypto";
 import type { RunRecord } from "@/lib/store";
@@ -158,8 +160,6 @@ export function versionProblem(header: string | null, query: string | null): A2a
 
 /** Methods the spec defines that this agent does not serve, and the error each gets. */
 export const UNSERVED_METHODS: Record<string, () => A2aError> = {
-  SendStreamingMessage: () => new A2aError(RPC.UNSUPPORTED_OPERATION, "Streaming is not supported by this agent (capabilities.streaming is false) — use SendMessage and GetTask"),
-  SubscribeToTask: () => new A2aError(RPC.UNSUPPORTED_OPERATION, "Streaming is not supported by this agent (capabilities.streaming is false) — poll with GetTask"),
   CreateTaskPushNotificationConfig: () => new A2aError(RPC.PUSH_NOTIFICATION_NOT_SUPPORTED, "Push notifications are not supported by this agent"),
   GetTaskPushNotificationConfig: () => new A2aError(RPC.PUSH_NOTIFICATION_NOT_SUPPORTED, "Push notifications are not supported by this agent"),
   ListTaskPushNotificationConfigs: () => new A2aError(RPC.PUSH_NOTIFICATION_NOT_SUPPORTED, "Push notifications are not supported by this agent"),
@@ -487,6 +487,53 @@ export function readPageToken(v: unknown): { updatedAt: string; id: string } | u
 
 export { type StoredTaskState };
 
+// --------------------------------------------------------------- streaming
+
+/** One StreamResponse (§3.2.3), as the JSON-RPC response an SSE event
+ *  carries (§9.4.2): the request's id on every event, exactly one of task,
+ *  statusUpdate or artifactUpdate in `result`. */
+export function streamFrame(id: RpcId, result: { task: TaskJson } | { statusUpdate: StatusUpdate } | { artifactUpdate: ArtifactUpdate }): string {
+  return `data: ${JSON.stringify(rpcResultBody(id, result))}\n\n`;
+}
+
+/** An error inside a stream that has already begun: the same JSON-RPC error
+ *  object, as the stream's last event. */
+export function streamErrorFrame(id: RpcId, err: A2aError): string {
+  return `data: ${JSON.stringify(rpcErrorBody(id, err))}\n\n`;
+}
+
+/** TaskStatusUpdateEvent (§4.2.1): no `final` in 1.0 — the stream closes. */
+export interface StatusUpdate {
+  taskId: string;
+  contextId: string;
+  status: TaskJson["status"];
+}
+
+/** TaskArtifactUpdateEvent (§4.2.2): the whole result, in one chunk. */
+export interface ArtifactUpdate {
+  taskId: string;
+  contextId: string;
+  artifact: NonNullable<TaskJson["artifacts"]>[number];
+  append: false;
+  lastChunk: true;
+}
+
+/** What a stream tells a caller between two looks at a task: nothing, when
+ *  neither its state nor its sentence moved; else the result (once, on
+ *  completion) and then the status. Only what GetTask would show — never a
+ *  step, an agent or a cost. */
+export function taskEvents(prev: TaskJson | null, next: TaskJson): ({ statusUpdate: StatusUpdate } | { artifactUpdate: ArtifactUpdate })[] {
+  const said = (t: TaskJson) => `${t.status.state}\u0000${JSON.stringify(t.status.message?.parts ?? null)}`;
+  if (prev && said(prev) === said(next)) return [];
+  const out: ({ statusUpdate: StatusUpdate } | { artifactUpdate: ArtifactUpdate })[] = [];
+  const shown = new Set((prev?.artifacts ?? []).map((a) => a.artifactId));
+  for (const artifact of next.artifacts ?? []) {
+    if (!shown.has(artifact.artifactId)) out.push({ artifactUpdate: { taskId: next.id, contextId: next.contextId, artifact, append: false, lastChunk: true } });
+  }
+  out.push({ statusUpdate: { taskId: next.id, contextId: next.contextId, status: next.status } });
+  return out;
+}
+
 // ----------------------------------------------------------------- the card
 
 export interface CardInput {
@@ -521,7 +568,7 @@ export function agentCard(c: CardInput): Record<string, unknown> {
     description,
     supportedInterfaces: [{ url: endpoint, protocolBinding: "JSONRPC", protocolVersion: A2A_PROTOCOL_VERSION }],
     version: c.version,
-    capabilities: { streaming: false, pushNotifications: false, extendedAgentCard: false },
+    capabilities: { streaming: true, pushNotifications: false, extendedAgentCard: false },
     securitySchemes: {
       bearer: { httpAuthSecurityScheme: { scheme: "Bearer", description: "An A2A key for this flow, minted by an admin of the workspace (fr_a2a_…)" } },
     },

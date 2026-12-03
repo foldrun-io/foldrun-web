@@ -11,7 +11,10 @@
 // cannot drive it with a signed-in person's browser. The credential is checked
 // here first, and then again by every route a tool calls. A 401 says where to
 // sign in (RFC 9728), which is how claude.ai finds the OAuth flow.
-// `?readonly=1` offers only the tools that read.
+// `?readonly=1` offers only the tools that read. tools/list also offers a
+// tool per flow and agent the key may run (flow__<ws>__<flow>,
+// agent__<ws>__<agent>, with its input schema; paged by cursor);
+// `?targets=0` leaves them out.
 
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";

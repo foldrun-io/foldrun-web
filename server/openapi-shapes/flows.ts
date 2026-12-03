@@ -149,6 +149,7 @@ export const SHAPES: Record<string, Shape> = {
         flow: str(), published: bool, publicCard: bool,
         name: str("the agent card's name"), description: nullable(str()),
         hasInputSchema: { ...bool, description: "the flow's a2a: input: — a JSON Schema the request's data part must match" },
+        streaming: { ...bool, description: "the card's capabilities.streaming: SendStreamingMessage and SubscribeToTask answer as server-sent events" },
         card: str("the agent card's URL"), url: str("the A2A JSON-RPC endpoint"),
         acceptRisk: arr(str(), "the flow's a2a: accept_risk — agents an admin accepted holding a secret while they can run code"),
       }), "every flow whose frontmatter says a2a:, published or not"),

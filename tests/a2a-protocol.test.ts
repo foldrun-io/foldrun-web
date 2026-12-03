@@ -60,8 +60,8 @@ test("errors carry google.rpc.ErrorInfo: A2A's reason in a2a-protocol.org, foldr
     [P.RPC.TASK_NOT_FOUND, P.RPC.TASK_NOT_CANCELABLE, P.RPC.PUSH_NOTIFICATION_NOT_SUPPORTED, P.RPC.UNSUPPORTED_OPERATION, P.RPC.CONTENT_TYPE_NOT_SUPPORTED, P.RPC.VERSION_NOT_SUPPORTED],
     [-32001, -32002, -32003, -32004, -32005, -32009],
   );
-  assert.equal(P.UNSERVED_METHODS.SendStreamingMessage!().code, -32004);
-  assert.equal(P.UNSERVED_METHODS.SubscribeToTask!().code, -32004);
+  // Streaming is served (FOL-225): neither method is in the unserved list.
+  assert.ok(!("SendStreamingMessage" in P.UNSERVED_METHODS) && !("SubscribeToTask" in P.UNSERVED_METHODS));
   assert.equal(P.UNSERVED_METHODS.GetExtendedAgentCard!().code, -32004);
   for (const m of ["CreateTaskPushNotificationConfig", "GetTaskPushNotificationConfig", "ListTaskPushNotificationConfigs", "DeleteTaskPushNotificationConfig"]) {
     assert.equal(P.UNSERVED_METHODS[m]!().code, -32003, m);
@@ -201,7 +201,7 @@ test("the agent card: 1.0's shape, one JSON-RPC interface, bearer, nothing gener
   assert.equal(card.description, "Finds three leads.");
   assert.deepEqual(card.supportedInterfaces, [{ url: "https://app.example.test/a2a/acme/desk/flows/leads", protocolBinding: "JSONRPC", protocolVersion: "1.0" }]);
   assert.equal(card.version, "abc123");
-  assert.deepEqual(card.capabilities, { streaming: false, pushNotifications: false, extendedAgentCard: false });
+  assert.deepEqual(card.capabilities, { streaming: true, pushNotifications: false, extendedAgentCard: false });
   assert.deepEqual(card.securitySchemes, { bearer: { httpAuthSecurityScheme: { scheme: "Bearer", description: card.securitySchemes.bearer.httpAuthSecurityScheme.description } } });
   assert.deepEqual(card.securityRequirements, [{ schemes: { bearer: { list: [] } } }]);
   assert.ok(card.defaultInputModes.length && card.defaultOutputModes.length);
@@ -212,4 +212,20 @@ test("the agent card: 1.0's shape, one JSON-RPC interface, bearer, nothing gener
   assert.ok(!JSON.stringify(card).includes("CRM_TOKEN"), "the authored description wins over the flow's own");
   for (const k of ["name", "description", "supportedInterfaces", "version", "capabilities", "defaultInputModes", "defaultOutputModes", "skills"]) assert.ok(k in card, `${k} is REQUIRED`);
   assert.deepEqual(P.a2aUrls("https://h", "a b", "w", "f").card, "https://h/a2a/a%20b/w/flows/f/.well-known/agent-card.json");
+});
+
+test("taskEvents: nothing when nothing moved; the result before COMPLETED; a new sentence is a move (FOL-225)", () => {
+  const base = { id: "t1", contextId: "c1", status: { state: "TASK_STATE_WORKING" as const, timestamp: "2026-12-03T00:00:00.000Z" } };
+  assert.deepEqual(P.taskEvents(base, { ...base, status: { ...base.status, timestamp: "2026-12-03T00:00:05.000Z" } }), [], "a newer timestamp alone is not a move");
+  const waiting = { ...base, status: { ...base.status, message: { messageId: "m", role: "ROLE_AGENT" as const, parts: [{ text: "waiting for a person" }] } } };
+  assert.equal(P.taskEvents(base, waiting).length, 1);
+  const artifact = { artifactId: "t1:result", name: "result", parts: [{ text: "done", mediaType: "text/plain" }] };
+  const done = { ...base, status: { state: "TASK_STATE_COMPLETED" as const, timestamp: base.status.timestamp }, artifacts: [artifact] };
+  const ev = P.taskEvents(waiting, done);
+  assert.deepEqual(ev.map((e) => Object.keys(e)[0]), ["artifactUpdate", "statusUpdate"]);
+  assert.deepEqual(ev[0], { artifactUpdate: { taskId: "t1", contextId: "c1", artifact, append: false, lastChunk: true } });
+  assert.ok(!("final" in (ev[1] as { statusUpdate: object }).statusUpdate), "1.0 has no final field");
+  const frame = P.streamFrame(7, ev[1]!);
+  assert.match(frame, /^data: \{"jsonrpc":"2\.0","id":7,"result":\{"statusUpdate":/);
+  assert.ok(frame.endsWith("\n\n"));
 });

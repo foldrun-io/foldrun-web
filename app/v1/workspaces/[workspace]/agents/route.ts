@@ -4,7 +4,7 @@ import { requireWorkspace } from "@/lib/storage";
 import { assertMayChangeWorkspacePolicy, auditPolicyEvents } from "@/server/workspace-policy";
 import fs from "node:fs";
 import path from "node:path";
-import { workspaceDir, assertSafeName, writeWorkspaceFile, AGENT_TEMPLATE } from "@/lib/store";
+import { workspaceDir, assertSafeName, writeWorkspaceFile, AGENT_TEMPLATE, listAgents } from "@/lib/store";
 import { newAgentFile } from "@/lib/flow-patterns";
 import { idempotent } from "@/server/idempotency";
 import { agentsWithActivity } from "@/server/agent-activity";
@@ -21,7 +21,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // A name with no workspace is a 404 as on its siblings (vocabulary, runtimes,
     // proposals, storage), not an empty list that reads as "nothing here".
     requireWorkspace(tenant, workspace);
-    return NextResponse.json({ agents: agentsWithActivity(tenant, workspace) });
+    // `?activity=0`: the agents alone, without reading the run history for
+    // when each last ran (MCP's tool discovery, FOL-684).
+    const lite = req.nextUrl.searchParams.get("activity") === "0";
+    return NextResponse.json({ agents: lite ? listAgents(tenant, workspace) : agentsWithActivity(tenant, workspace) });
   } catch (err) {
     return errorResponse(err);
   }

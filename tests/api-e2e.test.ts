@@ -441,6 +441,94 @@ test("waiting on a run that fails answers 200, ok false, with the failure (FOL-1
   assert.equal(missing.status, 404);
 });
 
+// ── the doors that reach an agent (FOL-684) ──────────────────────────────────
+
+/** Server-sent events off a real response, each `data:` block parsed. */
+async function* sseEvents(res: Response): AsyncGenerator<{ id: unknown; result?: Record<string, any>; error?: { code: number } }> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const reader = res.body!.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    let cut: number;
+    while ((cut = buf.indexOf("\n\n")) >= 0) {
+      const block = buf.slice(0, cut);
+      buf = buf.slice(cut + 2);
+      const data = block.split("\n").filter((l) => l.startsWith("data: ")).map((l) => l.slice(6)).join("\n");
+      if (data) yield JSON.parse(data);
+    }
+    const got = await reader.read();
+    if (got.done) return;
+    buf += dec.decode(got.value, { stream: true });
+  }
+}
+
+test("A2A SendStreamingMessage follows a real run to its end, over a real socket (FOL-225)", opts, async () => {
+  // A published flow whose agent is gone after the deploy: the run is real
+  // and ends at once with no model call, as FOL-106's case does.
+  const deployed = await api("/v1/workspaces/streamed/deploy", {
+    method: "POST",
+    body: JSON.stringify({
+      files: [
+        { path: "AGENTS.md", content: "---\nname: streamed\n---\n\nA desk.\n" },
+        { path: "agents/writer/agent.md", content: "---\nname: writer\n---\n\nWrite.\n" },
+        { path: "flows/go.md", content: "---\nname: go\ntrigger: manual\na2a:\n  publish: true\n---\n\n1. [[writer]] — go\n" },
+      ],
+    }),
+  });
+  assert.equal(deployed.status, 200, JSON.stringify(await deployed.json()));
+  const minted = await api("/v1/keys", { method: "POST", body: JSON.stringify({ label: "e2e partner", purpose: "a2a", workspace: "streamed", flows: ["go"] }) });
+  const mintedBody = await minted.json();
+  assert.equal(minted.status, 200, JSON.stringify(mintedBody));
+  fs.rmSync(path.join(data, "store/default/workspaces/streamed/agents/writer"), { recursive: true, force: true });
+
+  const card = await fetch(`${base}/a2a/default/streamed/flows/go/.well-known/agent-card.json`, { headers: { authorization: `Bearer ${mintedBody.key}` } });
+  assert.equal(card.status, 200);
+  assert.equal((await card.json()).capabilities.streaming, true, "the card says it streams");
+
+  const res = await fetch(`${base}/a2a/default/streamed/flows/go`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${mintedBody.key}`, "content-type": "application/json", accept: "text/event-stream", "a2a-version": "1.0" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: "s1", method: "SendStreamingMessage", params: { message: { messageId: "e2e-stream-1", role: "ROLE_USER", parts: [{ text: "go" }] } } }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") ?? "", /^text\/event-stream/);
+  const events = [];
+  for await (const e of sseEvents(res)) events.push(e);
+  assert.ok(events.length >= 2, JSON.stringify(events));
+  assert.ok(events.every((e) => e.id === "s1"), "every event carries the request's id");
+  const task = events[0]!.result!.task;
+  assert.ok(task?.id, "the Task comes first");
+  const last = events[events.length - 1]!.result!.statusUpdate;
+  assert.equal(last?.taskId, task.id);
+  assert.equal(last.status.state, "TASK_STATE_FAILED", "the run's real end, then the socket closes");
+  const got = await (await fetch(`${base}/a2a/default/streamed/flows/go`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${mintedBody.key}`, "content-type": "application/json", "a2a-version": "1.0" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "GetTask", params: { id: task.id } }),
+  })).json();
+  assert.equal(got.result.status.state, "TASK_STATE_FAILED", "GetTask agrees with the stream");
+});
+
+test("MCP: tools/list offers a flow and an agent as tools with their schemas, and calling one starts its run (FOL-684)", opts, async () => {
+  const mcp = async (method: string, params: unknown) =>
+    (await (await api("/v1/mcp", { method: "POST", headers: { accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) })).json());
+  const list = await mcp("tools/list", {});
+  const tools = list.result.tools as { name: string; inputSchema: { type: string; required?: string[]; properties: Record<string, unknown> } }[];
+  const flow = tools.find((t) => t.name === "flow__hello__note");
+  const agent = tools.find((t) => t.name === "agent__hello__notetaker");
+  assert.ok(flow && agent, tools.map((t) => t.name).join(", "));
+  assert.equal(flow.inputSchema.type, "object");
+  assert.ok("task" in flow.inputSchema.properties);
+  assert.deepEqual(agent.inputSchema.required, ["task"]);
+  const called = await mcp("tools/call", { name: "agent__hello__notetaker", arguments: { task: "nothing, abandoned deliberately", test: true } });
+  assert.equal(called.result.isError, false, JSON.stringify(called));
+  const { runId } = JSON.parse(called.result.content[0].text);
+  assert.match(runId, /^run-/);
+  const run = await (await api(`/v1/workspaces/hello/runs/${runId}`)).json();
+  assert.equal(run.runId ?? run.id, runId);
+});
+
 test("a bad workspace name is refused rather than reaching the filesystem", opts, async () => {
   const res = await api("/v1/workspaces/..%2F..%2Fetc/deploy", {
     method: "POST",
