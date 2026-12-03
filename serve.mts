@@ -25,6 +25,13 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
 }
 
 const server = http.createServer();
+// The timeouts `next start` runs with: it sets none of its own (keepAliveTimeout
+// only under --keepAliveTimeout, which the images never passed), so Node's
+// defaults. Written out so a Node upgrade that moves them shows up here.
+const SERVER_TIMEOUTS = { keepAliveTimeout: 5_000, headersTimeout: 60_000, requestTimeout: 300_000 } as const;
+server.keepAliveTimeout = SERVER_TIMEOUTS.keepAliveTimeout;
+server.headersTimeout = SERVER_TIMEOUTS.headersTimeout;
+server.requestTimeout = SERVER_TIMEOUTS.requestTimeout;
 const app = next({ dev: false, dir: import.meta.dirname, hostname: "localhost", port, httpServer: server });
 const handle = app.getRequestHandler();
 // The door reaches this server's own routes on loopback.
@@ -63,15 +70,18 @@ await app.prepare();
 server.listen(port);
 
 // A rolling deploy: tell every socket to reconnect (1001), stop taking new
-// requests, and leave once the open ones finish — at most 10 s, as `next
-// start` gives itself before Kubernetes' grace runs out.
+// connections, let the requests in flight finish (as `next start` does), then
+// close Next. A request still open after DRAIN_MS (a run's event stream never
+// ends on its own) is cut, and the process leaves before the pod's grace (30 s,
+// Kubernetes' default; the web pod sets none) runs out and SIGKILL lands.
+const DRAIN_MS = Number(process.env.FOLDRUN_DRAIN_MS) > 0 ? Number(process.env.FOLDRUN_DRAIN_MS) : 25_000;
 let stopping = false;
 const stop = (signal: NodeJS.Signals) => {
   if (stopping) return;
   stopping = true;
   door.closeAll();
   const code = signal === "SIGINT" ? 130 : 143;
-  const timer = setTimeout(() => process.exit(code), 10_000);
+  const timer = setTimeout(() => process.exit(code), DRAIN_MS);
   timer.unref();
   server.close(() => {
     void app

@@ -14,6 +14,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -31,6 +32,9 @@ let token = "";
 let data = "";
 let log = "";
 let coldStart = 0;
+/** The drain window on SIGTERM in the drain test (serve.mts: 25 s in a pod). */
+const DRAIN_MS = 3_000;
+const SETUP = "socket-e2e-setup-token-0123456789abcdef";
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -83,7 +87,7 @@ async function open(ws = "desk", headers: Record<string, string> = { authorizati
 }
 
 /** The handshake's HTTP refusal, when it is one. */
-function refused(headers: Record<string, string>, ws = "desk"): Promise<number> {
+function refused_(headers: Record<string, string>, ws = "desk"): Promise<number> {
   return new Promise((resolve, reject) => {
     const sock = new WebSocket(`ws://127.0.0.1:${port}/v1/workspaces/${ws}/socket`, ["foldrun.runs.v1"], { headers });
     sock.once("unexpected-response", (_q, res) => { resolve(res.statusCode ?? 0); res.resume(); });
@@ -92,38 +96,42 @@ function refused(headers: Record<string, string>, ws = "desk"): Promise<number> 
   });
 }
 
+/** serve.mts on a free port with its own store, as the image starts it; resolves once it accepts connections. */
+async function startServer(store: string, extraEnv: Record<string, string> = {}): Promise<{ proc: ChildProcess; port: number }> {
+  const p = await freePort();
+  const proc = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "serve.mts"], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(p), FOLDRUN_DATA: store, FOLDRUN_DISABLE_SCHEDULER: "1", FOLDRUN_IN_PROCESS_ACK: "1", FOLDRUN_DEV_NO_AUTH: "", FOLDRUN_SKIP_BREACH_CHECK: "1", ...extraEnv },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  proc.stdout?.on("data", (d) => (log += d));
+  proc.stderr?.on("data", (d) => (log += d));
+  const deadline = Date.now() + 60_000;
+  for (;;) {
+    // A bare TCP connect, no HTTP request: the first request the server sees is the test's own.
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const c = net.connect(p, "127.0.0.1", () => { c.destroy(); resolve(); });
+        c.once("error", reject);
+      });
+      return { proc, port: p };
+    } catch {
+      if (proc.exitCode !== null) throw new Error(`the server exited: ${log.slice(-2000)}`);
+      if (Date.now() > deadline) throw new Error("the server never came up");
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+}
+
 before(async () => {
   if (!enabled) return;
   if (!fs.existsSync(path.join(ROOT, ".next"))) throw new Error("the dashboard is not built — run `npx next build` first");
   data = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-socket-"));
   token = writeKey(path.join(data, "store"));
-  port = await freePort();
+  ({ proc: server, port } = await startServer(path.join(data, "store")));
   base = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "serve.mts"], {
-    cwd: ROOT,
-    env: { ...process.env, PORT: String(port), FOLDRUN_DATA: path.join(data, "store"), FOLDRUN_DISABLE_SCHEDULER: "1", FOLDRUN_IN_PROCESS_ACK: "1", FOLDRUN_DEV_NO_AUTH: "", FOLDRUN_SKIP_BREACH_CHECK: "1" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  server.stdout?.on("data", (d) => (log += d));
-  server.stderr?.on("data", (d) => (log += d));
-  const deadline = Date.now() + 60_000;
-  for (;;) {
-    // A bare TCP connect, no HTTP request: the first request this server sees is the
-    // handshake below (Node passes an upgrade on only to a server with a listener then).
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const c = net.connect(port, "127.0.0.1", () => { c.destroy(); resolve(); });
-        c.once("error", reject);
-      });
-      break;
-    } catch {
-      if (server.exitCode !== null) throw new Error(`the server exited: ${log.slice(-2000)}`);
-      if (Date.now() > deadline) throw new Error("the server never came up");
-      await new Promise((r) => setTimeout(r, 250));
-    }
-  }
   // The very first request: a handshake (the project is not there yet, so the door refuses it 404).
-  coldStart = await refused({ authorization: `Bearer ${token}` });
+  coldStart = await refused_({ authorization: `Bearer ${token}` });
   const deployed = await api("/v1/workspaces/desk/deploy", {
     method: "POST",
     body: JSON.stringify({
@@ -159,10 +167,10 @@ test("a handshake as the server's very first request reaches the door; a plain G
   const how = typeof body.error === "object" ? body.error : body;
   assert.equal(how.protocol, "foldrun.runs.v1");
   assert.equal(how.asyncapi, "/v1/asyncapi.json");
-  assert.equal(await refused({}), 401);
-  assert.equal(await refused({ cookie: "foldrun_session=anything" }), 401);
-  assert.equal(await refused({ authorization: "Bearer mda_not_a_key" }), 401);
-  assert.equal(await refused({ authorization: `Bearer ${token}` }, "no-such-project"), 404);
+  assert.equal(await refused_({}), 401);
+  assert.equal(await refused_({ cookie: "foldrun_session=anything" }), 401);
+  assert.equal(await refused_({ authorization: "Bearer mda_not_a_key" }), 401);
+  assert.equal(await refused_({ authorization: `Bearer ${token}` }, "no-such-project"), 404);
   // The AsyncAPI document carries the socket's channel.
   const doc = await (await fetch(`${base}/v1/asyncapi.json`)).json();
   assert.equal(doc.channels.socket.address, "/v1/workspaces/{workspace}/socket");
@@ -242,6 +250,128 @@ test("the CLI's --ws follows a run over this socket (foldrun logs --follow --ws)
   const out = r.stdout + r.stderr;
   assert.match(out, /failed/, out);
   assert.doesNotMatch(out, /did not open a WebSocket|socket → HTTP/, out);
+});
+
+
+/** An OAuth app connected the way FOL-682 does it, over the server's own routes: a person approves, the app exchanges. */
+async function appToken(cookie: string, scope: string, workspaces: string[]): Promise<string> {
+  const reg = await fetch(`${base}/v1/mcp/oauth/register`, { method: "POST", headers: { "content-type": "application/json", origin: base }, body: JSON.stringify({ client_name: "Socket App", redirect_uris: ["https://app.thirdparty.example/cb"], token_endpoint_auth_method: "none" }) });
+  assert.equal(reg.status, 201, await reg.clone().text());
+  const { client_id } = (await reg.json()) as { client_id: string };
+  // The REST API's resource as this server names it (RFC 9728 discovery): its public origin, not the socket's address.
+  const prm = (await (await fetch(`${base}/.well-known/oauth-protected-resource/v1`)).json()) as { resource: string };
+  const verifier = crypto.randomBytes(48).toString("base64url");
+  const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+  const request = new URLSearchParams({ response_type: "code", client_id, redirect_uri: "https://app.thirdparty.example/cb", code_challenge: challenge, code_challenge_method: "S256", state: "s1", scope, resource: prm.resource }).toString();
+  const ok = await fetch(`${base}/v1/mcp/oauth/authorize`, { method: "POST", headers: { "content-type": "application/json", origin: base, cookie }, body: JSON.stringify({ request, decision: "approve", scopes: null, workspaces }) });
+  const body = (await ok.json()) as { redirect?: string; error?: unknown };
+  assert.ok(body.redirect, JSON.stringify(body));
+  const code = new URL(body.redirect!).searchParams.get("code")!;
+  const tok = await fetch(`${base}/v1/mcp/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: "https://app.thirdparty.example/cb", client_id, code_verifier: verifier, resource: prm.resource }).toString() });
+  assert.equal(tok.status, 200, await tok.clone().text());
+  const t = ((await tok.json()) as { access_token: string }).access_token;
+  assert.match(t, /^fapp_at_/);
+  return t;
+}
+
+test("an OAuth app's token (FOL-682) opens the socket with runs:read; each frame then needs its own route's scope", opts, async () => {
+  // A server of its own: its first person signs up with the setup token (an account of their own, which the
+  // in-process install above, holding the key's projects, would not take as a second).
+  const store = path.join(data, "app-store");
+  const own = await startServer(store, { FOLDRUN_SETUP_TOKEN: SETUP });
+  const saved = { port, base };
+  port = own.port;
+  base = `http://127.0.0.1:${own.port}`;
+  try {
+    const signup = await fetch(`${base}/v1/auth/signup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "app-owner@socket.test", password: "Correct-Horse-Battery-77", account: "sockapp", setup: SETUP }) });
+    assert.equal(signup.status, 200, await signup.clone().text());
+    const cookie = signup.headers.getSetCookie().find((c) => c.startsWith("foldrun_session="))!.split(";")[0];
+    for (const name of ["apps", "apps-other"]) {
+      const dir = path.join(store, `sockapp/workspaces/${name}`);
+      fs.mkdirSync(path.join(dir, "flows"), { recursive: true });
+      fs.writeFileSync(path.join(dir, "AGENTS.md"), `---\nname: ${name}\n---\n`);
+    }
+
+    const reader = await appToken(cookie, "runs:read", ["apps"]);
+    const s = await open("apps", { authorization: `Bearer ${reader}` });
+    assert.equal((await s.next((f) => f.type === "hello")).workspace, "apps");
+    // A write frame needs flows:run, which this token lacks: the route's own 403, over the socket.
+    s.send({ type: "approve", id: "a1", run: "run-none", body: { decision: "approve" } });
+    const refused = await s.reply("a1");
+    assert.equal(refused.status, 403, JSON.stringify(refused));
+    // A read frame passes its scope (and finds no such run).
+    s.send({ type: "get", id: "g1", run: "run-none" });
+    assert.equal((await s.reply("g1")).status, 404);
+    s.sock.close();
+    assert.equal(await refused_({ authorization: `Bearer ${reader}` }, "apps-other"), 403, "a project the app was not given");
+
+    const runner = await appToken(cookie, "runs:read flows:run", ["apps"]);
+    const r = await open("apps", { authorization: `Bearer ${runner}` });
+    r.send({ type: "approve", id: "a2", run: "run-none", body: { decision: "approve" } });
+    assert.equal((await r.reply("a2")).status, 404, "with flows:run the approve reaches its route");
+    r.sock.close();
+    const noRuns = await appToken(cookie, "workspaces:read", ["apps"]);
+    assert.equal(await refused_({ authorization: `Bearer ${noRuns}` }, "apps"), 403, "no runs:read: the handshake is refused");
+  } finally {
+    ({ port, base } = saved);
+    await new Promise<void>((resolve) => {
+      const t = setTimeout(() => { own.proc.kill("SIGKILL"); resolve(); }, 12_000);
+      own.proc.once("exit", () => { clearTimeout(t); resolve(); });
+      own.proc.kill("SIGTERM");
+    });
+  }
+});
+
+test("SIGTERM, as a web pod (FOLDRUN_ROLE=web): sockets close with 1001, the request in flight is drained (not cut), no new connection, exit 143 after the drain window", opts, async () => {
+  // A server of its own, started as the web Deployment runs it: no worker in the process, so serve.mts alone
+  // answers the signal. (With FOLDRUN_ROLE=all the platform worker's own SIGTERM handler ends the process
+  // once its runs are handed back, as it did under `next start`.)
+  const store = path.join(data, "drain-store");
+  const key = writeKey(store);
+  const runsDir = path.join(store, "default/workspaces/desk/runs");
+  fs.mkdirSync(runsDir, { recursive: true });
+  fs.writeFileSync(path.join(store, "default/workspaces/desk/AGENTS.md"), "---\nname: desk\n---\n");
+  // A parked run: its event stream stays open, a request in flight that never ends on its own.
+  const runId = "run-socket-e2e-drain";
+  fs.writeFileSync(path.join(runsDir, `${runId}.json`), JSON.stringify({ id: runId, flow: "go", status: "awaiting-approval", startedAt: new Date().toISOString(), finishedAt: null, steps: [{ agent: "writer", instruction: "w", group: 1, optional: false, approve: true, status: "awaiting-approval", events: [], result: null, costUsd: 0 }] }));
+  const own = await startServer(store, { FOLDRUN_ROLE: "web", FOLDRUN_DRAIN_MS: String(DRAIN_MS) });
+  try {
+    // The timeouts `next start` ran with (Node's own: keep-alive 5 s), on the wire.
+    const agent = new http.Agent({ keepAlive: true });
+    const hz = await new Promise<http.IncomingMessage>((resolve, reject) => http.get({ host: "127.0.0.1", port: own.port, path: "/v1/healthz", agent }, resolve).once("error", reject));
+    hz.resume();
+    assert.equal(hz.statusCode, 200);
+    assert.equal(hz.headers["keep-alive"], "timeout=5");
+    agent.destroy();
+    const stream = await new Promise<http.IncomingMessage>((resolve, reject) => {
+      http.get({ host: "127.0.0.1", port: own.port, path: `/v1/workspaces/desk/runs/${runId}/stream`, headers: { authorization: `Bearer ${key}`, accept: "text/event-stream" } }, resolve).once("error", reject);
+    });
+    assert.equal(stream.statusCode, 200);
+    let streamEnded = 0;
+    stream.on("data", () => {});
+    stream.once("close", () => (streamEnded = Date.now()));
+    const sock = new WebSocket(`ws://127.0.0.1:${own.port}/v1/workspaces/desk/socket`, ["foldrun.runs.v1"], { headers: { authorization: `Bearer ${key}` } });
+    await new Promise<void>((resolve, reject) => { sock.once("message", () => resolve()); sock.once("error", reject); });
+    const closed = new Promise<number>((resolve) => sock.once("close", (code) => resolve(code)));
+    const exited = new Promise<number | null>((resolve) => own.proc.once("exit", (code) => resolve(code)));
+    const killedAt = Date.now();
+    own.proc.kill("SIGTERM");
+    assert.equal(await closed, 1001);
+    await new Promise((r) => setTimeout(r, 800));
+    assert.equal(streamEnded, 0, `the stream in flight is drained, not cut at the signal (ended after ${streamEnded - killedAt} ms)`);
+    const refused = await new Promise<boolean>((resolve) => {
+      const c = net.connect(own.port, "127.0.0.1", () => { c.destroy(); resolve(false); });
+      c.once("error", () => resolve(true));
+    });
+    assert.ok(refused, "no new connection once stopping");
+    assert.equal(await exited, 143);
+    const took = Date.now() - killedAt;
+    assert.ok(took >= DRAIN_MS - 200 && took < DRAIN_MS + 5_000, `left after ${took} ms (drain ${DRAIN_MS})`);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(streamEnded > 0, "the stream ends when the process leaves");
+  } finally {
+    if (own.proc.exitCode === null && own.proc.signalCode === null) own.proc.kill("SIGKILL");
+  }
 });
 
 test("SIGTERM closes open sockets with 1001 (reconnect), as a rolling deploy does", opts, async () => {
