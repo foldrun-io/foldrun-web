@@ -29,6 +29,8 @@ export function triggerLine(f: TriggerFacts): string {
       return f.path ? $t("workspace.flows-trigger-line.whenAFileLandsInStorage", { path: String(f.path) }) : $t("workspace.flows-trigger-line.whenAFileLandsInStorage2");
     case "watch":
       return f.url ? $t("workspace.flows-trigger-line.whenChanges", { url: String(f.url) }) : $t("workspace.flows-trigger-line.whenAWatchedPageChanges");
+    case "websocket":
+      return f.url ? $t("workspace.flows-trigger-line.whenAMessageArrivesOn", { url: shownUrl(f.url) }) : $t("workspace.flows-trigger-line.whenAMessageArrives");
     case "flow":
       return f.after ? $t("workspace.flows-trigger-line.afterFlowEnds", { after: String(f.after), on: !f.on ? "any" : f.on }) : $t("workspace.flows-trigger-line.afterAnotherFlow");
     case "once":
@@ -39,6 +41,16 @@ export function triggerLine(f: TriggerFacts): string {
       return $t("workspace.flows-trigger-line.runByHand");
     default:
       return f.trigger;
+  }
+}
+
+/** scheme, host and path: a socket's query may carry a key. */
+function shownUrl(raw: string): string {
+  try {
+    const u = new URL(raw);
+    return `${u.protocol}//${u.host}${u.pathname}`;
+  } catch {
+    return raw.replace(/[?#].*$/, "");
   }
 }
 

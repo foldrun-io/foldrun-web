@@ -12,6 +12,7 @@ import { busyDelivery, errorResponse, refuse } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { loadFlow } from "@/lib/runner";
 import { enqueueFlowRun } from "@/platform/queue";
+import { startDelivery, TriggerRefused } from "@/platform/trigger-gate";
 import { webhookToken, recordDelivery } from "@/lib/webhook";
 import { clientIp, refuseWhenLimited, sameToken, BAD_CALLBACK_TOKENS } from "@/server/limits";
 import { normaliseInboundEmail, emailTask, withTask, deliveryKey } from "@/lib/triggers";
@@ -69,8 +70,9 @@ export async function POST(
     // A mail provider that retries a delivery, or a thread that arrives
     // twice, is one message. `idempotency: body:message_id` is the usual
     // shape here; a plain header works too.
+    const key = deliveryKey(flow.idempotency, (n) => req.headers.get(n), raw);
     const gate = await platform.admitTrigger(tenant, workspace, flow, {
-      deliveryKey: deliveryKey(flow.idempotency, (n) => req.headers.get(n), raw),
+      deliveryKey: key,
       body: task,
       tag: "email",
       // What `filter:` reads: the message as normalised, not the provider's shape.
@@ -82,8 +84,29 @@ export async function POST(
     }
     let run;
     try {
-      run = await enqueueFlowRun(tenant, workspace, withTask(flow.steps, "email", task), flow.name, flow.model, ["email"]);
+      const make = (id?: string) => enqueueFlowRun(tenant, workspace, withTask(flow.steps, "email", task), flow.name, flow.model, ["email"], null, id && gate.request ? { id, request: gate.request } : {});
+      if (gate.request) {
+        // idempotency: — at most one run per message (the run is the claim, FOL-686).
+        const r = await startDelivery(tenant, workspace, flow, gate.request, (id) => make(id), key);
+        if ("pending" in r) {
+          log("dropped", { detail: "in-progress: this message is still being started", bytes: raw.length });
+          return NextResponse.json({ ok: false, started: false, reason: "in-progress", detail: "this message is still being started — try again shortly" }, { status: 503, headers: { "retry-after": "30" } });
+        }
+        if (!("made" in r)) {
+          const runId = "replayed" in r ? r.replayed.id : r.gone;
+          const detail = `already handled this ${flow.idempotency} (run ${runId}) — no run started`;
+          log("dropped", { detail: `duplicate: ${detail}`, bytes: raw.length });
+          return NextResponse.json({ ok: true, started: false, reason: "duplicate", detail, runId });
+        }
+        run = r.made;
+      } else run = await make();
     } catch (err) {
+      // Throttled at the start (a keyed delivery, under the flow's lock): the
+      // sender hears it as any gate refusal, and nothing was made.
+      if (err instanceof TriggerRefused) {
+        log("dropped", { detail: `${err.reason}: ${err.detail}`, bytes: raw.length });
+        return NextResponse.json({ ok: true, started: false, reason: err.reason, detail: err.detail });
+      }
       await platform.rollbackTrigger(tenant, workspace, flow, {
         deliveryKey: deliveryKey(flow.idempotency, (n) => req.headers.get(n), raw),
         reason: err instanceof Error ? err.message : String(err),

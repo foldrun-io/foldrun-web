@@ -53,6 +53,8 @@ import { FlowView } from "./flow-view";
 import { TriggerEditor } from "./trigger-editor";
 import { FlowHashRedirect, FlowMoreMenu } from "./flow-actions";
 import { triggerLine, triggerWord } from "./trigger-line";
+import { SocketStateView } from "../triggers/socket-state";
+import { readSocketStates } from "@/platform/socket-triggers";
 
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
@@ -156,6 +158,8 @@ export default async function FlowsPage({
         </Page>
       );
     }
+    // trigger: websocket (FOL-686): the connection the platform holds for it.
+    const socket = f.trigger === "websocket" && tab === "settings" ? ((await readSocketStates(tenant, workspace)).find((x) => x.flow === f.name) ?? null) : null;
     {
       const held = computeHeld(tenant, [workspace]);
       const warnings = warningsFor(f);
@@ -362,8 +366,9 @@ export default async function FlowsPage({
                     {$rich("workspace.flows-page.keptAsTriggerInFile", { f: triggerLine(f), scheduled: f.schedule ? "yes" : "no", schedule: f.schedule ?? "", span: (chunks) => <span className="font-mono">{chunks}</span> })}
                   </>
                 }
-                hint={f.trigger === "webhook" || f.trigger === "email" || f.trigger === "storage" ? <Link href={`/dashboard/${workspace}/triggers${qs}`} className="text-link hover:underline">{$t("workspace.flows-page.whatFiredAndWhatWasHeld")}</Link> : $t("workspace.flows-page.savedToTheFlowFileAt")}
+                hint={f.trigger === "webhook" || f.trigger === "email" || f.trigger === "storage" || f.trigger === "websocket" ? <Link href={`/dashboard/${workspace}/triggers${qs}`} className="text-link hover:underline">{$t("workspace.flows-page.whatFiredAndWhatWasHeld")}</Link> : $t("workspace.flows-page.savedToTheFlowFileAt")}
               >
+                {socket && <div className="mb-4"><SocketStateView state={socket} /></div>}
                 <TriggerEditor workspace={workspace} flow={f.name} trigger={f.trigger ?? "manual"} schedule={f.schedule} timezone={f.timezone} />
               </SettingsCard>
               <SettingsCard

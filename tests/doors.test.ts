@@ -70,3 +70,39 @@ test("an email starts its flow and answers the run's id; the same message id twi
   assert.ok(again.status < 300, String(again.status));
   assert.equal(runsOf("mailed"), 1, "a mail delivered twice starts one run");
 });
+
+// FOL-686 (Codex r6–r8): a keyed delivery's run is its claim.
+test("a webhook whose start failed after its record was written leaves no run: the retry starts one, and only one", async () => {
+  fs.writeFileSync(path.join(ws, "flows/late.md"), "---\ntrigger: webhook\nidempotency: x-delivery-id\n---\n\n1. [[intake]] — Read the delivery.\n");
+  const pending = path.join(process.env.FOLDRUN_DATA!, "queue", "pending");
+  const moved = `${pending}.moved`;
+  const had = fs.existsSync(pending);
+  if (had) fs.renameSync(pending, moved);
+  fs.mkdirSync(path.dirname(pending), { recursive: true });
+  fs.writeFileSync(pending, "not a folder"); // the queue write fails after the record is written
+  let first: Response;
+  try {
+    first = await post(hooks, "hooks", "late", { event: "opened" }, { "x-delivery-id": "late-1" });
+  } finally {
+    fs.rmSync(pending, { force: true });
+    if (had) fs.renameSync(moved, pending);
+  }
+  assert.ok(first.status >= 500, `the first answer is a failure (${first.status})`);
+  assert.equal(runsOf("late"), 0, "the record went with the failed start: no queued run without a job");
+  const retry = await post(hooks, "hooks", "late", { event: "opened" }, { "x-delivery-id": "late-1" });
+  assert.equal(retry.status, 200);
+  assert.ok(((await retry.json()) as { runId?: string }).runId);
+  assert.equal(runsOf("late"), 1);
+  const again = await post(hooks, "hooks", "late", { event: "opened" }, { "x-delivery-id": "late-1" });
+  const body = (await again.json()) as { started: boolean; reason: string; detail: string };
+  assert.equal(body.reason, "duplicate");
+  assert.match(body.detail, /\(run run-/, "the answer names the run the delivery made");
+  assert.equal(runsOf("late"), 1, "never a second run");
+});
+
+test("copies of one webhook delivery at once make one run", async () => {
+  fs.writeFileSync(path.join(ws, "flows/racing.md"), "---\ntrigger: webhook\nidempotency: x-delivery-id\n---\n\n1. [[intake]] — Read the delivery.\n");
+  const answers = await Promise.all([1, 2, 3].map(() => post(hooks, "hooks", "racing", { event: "opened" }, { "x-delivery-id": "r-1" })));
+  assert.ok(answers.every((a) => a.status === 200));
+  assert.equal(runsOf("racing"), 1);
+});
