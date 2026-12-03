@@ -45,7 +45,8 @@ export async function chargeFor(tenant: string, actor: Actor): Promise<ExtractCh
     // without its limits (Codex review); where it is not, nothing is charged to anyone.
     if (!key) {
       if (extractPriced()) throw new ApiError("this key was revoked", 401);
-      return { who: { tenant, kind: "coding", job: `api:${credentialOf(actor)}`, ...(payer ? { payer } : {}) } };
+      // Decided now: free, even if prices are set before the work is admitted (Codex review).
+      return { free: "the key was revoked while extraction was not charged" };
     }
     const grant = modelGrantOf(key);
     if (grant) return { who: await toolPayerOfKey({ tenant, keyId: actor.id, grant, ...(key.requireCustomer ? { requireCustomer: true } : {}), ...(payer ? { payer } : {}) }) };
