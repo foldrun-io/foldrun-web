@@ -2,7 +2,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { usd, signedUsd, credits } from "../components/money.ts";
+import { usd, signedUsd, moneyAt, moneyShortAt } from "../components/money.ts";
 
 test("usd carries the minus itself", () => {
   assert.equal(usd(-0.42), "−$0.42");
@@ -27,10 +27,20 @@ test("signedUsd never doubles the sign, and never credits a zero", () => {
   assert.equal(signedUsd(1234.5), "+$1,234.50");
 });
 
-test("credits round to whole cents and keep one sign", () => {
-  assert.equal(credits(1), "100 credits");
-  assert.equal(credits(0.01), "1 credit");
-  assert.equal(credits(-3.65), "−365 credits");
+test("credits come from the console's rate, never a rate written in the code (FOL-669)", () => {
+  // At the rate the console sets (billing.credits_per_usd).
+  assert.equal(moneyAt(1, 100), "100 credits");
+  assert.equal(moneyAt(0.01, 100), "1 credit");
+  assert.equal(moneyAt(-3.65, 100), "−365 credits");
+  // Another rate changes every figure: nothing assumes one cent.
+  assert.equal(moneyAt(1, 50), "50 credits");
+  assert.equal(moneyShortAt(250, 100), "25.0k credits");
+  assert.equal(moneyShortAt(8.4, 100), "840 credits");
+  assert.equal(moneyShortAt(12.3, 1000), "12.3k credits");
+  // No rate set: dollars, not credits at a guessed rate.
+  assert.equal(moneyAt(2.4, null), "$2.40");
+  assert.equal(moneyShortAt(142, null), "$142");
+  assert.equal(moneyShortAt(-1.5, undefined), "−$1.50");
 });
 
 test("usdDp: the decimals change, the sign and commas do not (what one run cost has four)", async () => {

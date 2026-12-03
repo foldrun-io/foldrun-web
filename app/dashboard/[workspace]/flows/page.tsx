@@ -35,7 +35,8 @@ import { flowStrips, fmtSpan } from "@/components/mission-model";
 import { flowRows, fmtIn, type NextFire } from "@/components/workspace-overview-model";
 import { liteRun, type AgentTeam } from "@/components/flow-canvas-model";
 import { anchorId } from "@/components/collapse-model";
-import { creditsShort, usdDp } from "@/components/money";
+import { moneyShortAt, usdDp } from "@/components/money";
+import { creditsRate } from "@/lib/run-budget";
 import { nowMs } from "@/components/overview-model";
 import { OUTCOME } from "@/components/outcome-model";
 import { runLite } from "@/server/run-lite";
@@ -336,7 +337,7 @@ export default async function FlowsPage({
                             <p className="mt-0.5 truncate font-mono text-xs text-fg-muted">{r.id}</p>
                           </div>
                           <span className="hidden w-16 shrink-0 text-end text-sm tabular-nums text-fg-muted sm:block">{ms != null ? fmtSpan(ms) : "—"}</span>
-                          <span className="hidden w-20 shrink-0 text-end text-sm tabular-nums text-fg-muted md:block">{r.costUsd ? creditsShort(r.costUsd) : "—"}</span>
+                          <span className="hidden w-20 shrink-0 text-end text-sm tabular-nums text-fg-muted md:block">{r.costUsd ? moneyShortAt(r.costUsd, creditsRate()) : "—"}</span>
                           <LocalTime iso={r.startedAt} options={{ day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }} className="w-28 shrink-0 text-end text-sm tabular-nums text-fg-muted" />
                         </li>
                       );

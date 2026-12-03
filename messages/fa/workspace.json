@@ -1267,7 +1267,17 @@
     "working": "در حال کار…",
     "writeThisRunSTaskAnd": "کار و نتیجه این اجرا را به‌عنوان یک مورد رگرسیون در evals/ می‌نویسد",
     "writeThisRunSTaskInto": "کار این اجرا را همراه با آنچه باید انجام می‌داد در evals/ می‌نویسد تا اصلاح پابرجا بماند",
-    "yourAnswerItReachesTheStep": "پاسخ شما؛ به‌عنوان دستور به مرحله می‌رسد"
+    "yourAnswerItReachesTheStep": "پاسخ شما؛ به‌عنوان دستور به مرحله می‌رسد",
+    "budgetGateTitle": "این اجرا {spent} از بودجهٔ {budget} خود را خرج کرده است",
+    "budgetGateBody": "پیش از شروع {steps, plural, one {گام بعدی} other {# گام بعدی}} می‌پرسد: یک بار ادامه، ادامه با بودجهٔ بیشتر، یا توقف.",
+    "budgetGateExplain": "گامی که شروع شده همیشه تمام می‌شود. «یک بار ادامه» اجازه می‌دهد {steps, plural, one {این گام} other {این # گام}} اجرا شود و اگر اجرا هنوز بیش از بودجه باشد، پیش از گروه بعدی دوباره می‌پرسد؛ «ادامه با بودجهٔ بیشتر» بودجه را از مبلغ خرج‌شده بالا می‌برد؛ «توقف» اجرا را همین‌جا تمام می‌کند.",
+    "budgetRaiseLabel": "ادامه با بودجهٔ بیشتر (دلار)",
+    "budgetRaiseResult": "بودجه {budget} می‌شود",
+    "budgetStop": "توقف اجرا",
+    "budgetContinueOnce": "یک بار ادامه",
+    "budgetContinueWithMore": "ادامه با بودجهٔ بیشتر",
+    "budgetNotSent": "پاسخ فرستاده نشد. دوباره امتحان کنید.",
+    "budgetRaiseLabelCredits": "ادامه با بودجهٔ بیشتر (اعتبار)"
   },
   "observe-page": {
     "30Days": "۳۰ روز",

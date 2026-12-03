@@ -23,7 +23,8 @@ import { accountIssues } from "@/server/issues";
 import { flowRows, agentRows, fmtIn, type NextFire } from "@/components/workspace-overview-model";
 import { parseCron, nextFire, upcomingRuns } from "@/platform/scheduler";
 import { fmtAgo, nowMs } from "@/components/overview-model";
-import { creditsShort } from "@/components/money";
+import { moneyShortAt } from "@/components/money";
+import { creditsRate } from "@/lib/run-budget";
 import { runLite } from "@/server/run-lite";
 import { runCharges, runCharge, agentCharge } from "@/server/run-charges";
 import { AutoRefresh, RunButton } from "../run-button";
@@ -119,7 +120,7 @@ export default async function ProjectPage({
         status: last ? <Status outcome={last.outcome} /> : <span className="text-fg-muted">{$t("workspace.page.neverRan")}</span>,
         runs: beat ? <Cells beat={beat} n={12} tenant={tenant} /> : undefined,
         next: f.nextFireAt ? fmtIn(Date.parse(f.nextFireAt) - now) : undefined,
-        spend: `${f.runs7d} · ${creditsShort(f.spend7d)}`,
+        spend: `${f.runs7d} · ${moneyShortAt(f.spend7d, creditsRate())}`,
       },
       action: <RunButton endpoint={`/v1/workspaces/${workspace}/flows/${f.name}/run`} tenant={tenant} label={$t("workspace.page.run")} />,
       card: (
@@ -130,7 +131,7 @@ export default async function ProjectPage({
           sub={when}
           status={f.live > 0 ? "busy" : outcomeRing(last?.outcome)}
           statusLabel={f.live > 0 ? `${f.live} running` : last ? OUTCOME[last.outcome].hint : $t("workspace.page.neverRan2")}
-          lines={[lastLine, ...(nextLine ? [nextLine] : []), <><BarChart3 /><span className="truncate">{$t("workspace.page.runIn7Days", { runs7d: f.runs7d, creditsShort: creditsShort(f.spend7d) })}</span></>]}
+          lines={[lastLine, ...(nextLine ? [nextLine] : []), <><BarChart3 /><span className="truncate">{$t("workspace.page.runIn7Days", { runs7d: f.runs7d, creditsShort: moneyShortAt(f.spend7d, creditsRate()) })}</span></>]}
         />
       ),
     };

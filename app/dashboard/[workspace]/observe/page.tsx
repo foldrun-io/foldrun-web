@@ -15,7 +15,8 @@
 
 import { $el, $rich, $t, localizedList } from "@/i18n";
 import { Spread, ms, num, chars, WorkspaceToolsTable } from "@/components/observe-tools";
-import { creditsShort } from "@/components/money";
+import { moneyShortAt } from "@/components/money";
+import { creditsRate } from "@/lib/run-budget";
 import { runCharges } from "@/server/run-charges";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
@@ -45,7 +46,7 @@ const secs = (v: number | null) => (v === null ? "—" : v >= 100 ? `${Math.roun
 const fine = (v: number | null) => ms(v === null ? null : v * 1000);
 // Credits charged (FOL-54): the ledger's figure, list price for a run not
 // settled yet. Token cost is not the bill.
-const usd = (v: number) => creditsShort(v);
+const usd = (v: number) => moneyShortAt(v, creditsRate());
 const count = (v: number | null) => (v === null ? "—" : String(Math.round(v)));
 
 /** A short commit: a git sha, or a revision id (r-…) when it was edited here. */

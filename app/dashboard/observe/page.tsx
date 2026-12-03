@@ -10,7 +10,8 @@
 import { $t, localizedList } from "@/i18n";
 import { AccountToolsTable } from "@/components/observe-tools";
 import { cachedAccountInsights } from "@/server/insights";
-import { creditsShort } from "@/components/money";
+import { moneyShortAt } from "@/components/money";
+import { creditsRate } from "@/lib/run-budget";
 import Link from "@foldrun/ui/react/link";
 import { viewerScope } from "@/server/users";
 import { accountObservation } from "@/server/account-observe";
@@ -36,7 +37,7 @@ const WINDOWS = localizedList(() => [
 
 // Credits charged (FOL-54): the ledger's figure, list price for a run not
 // settled yet — what the account pays, never token cost.
-const money = (v: number) => creditsShort(v);
+const money = (v: number) => moneyShortAt(v, creditsRate());
 const pctOf = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 const secs = (v: number | null) => (v === null ? "—" : fmtSpan(v * 1000));
 const none = <span className="text-fg-subtle">—</span>;
@@ -215,7 +216,7 @@ export default async function AccountObservePage({ searchParams }: { searchParam
                     <span className="font-medium text-fg">{i.title}</span>
                     <Tag>{i.workspace}</Tag>
                     <span className="ms-auto shrink-0 text-[13px] tabular-nums text-fg-muted">
-                      {i.credits !== null && i.credits > 0 ? $t("observe.page.about", { v0: String(creditsShort(i.credits / 100)) }) : ""}
+                      {i.credits !== null && i.credits > 0 ? $t("observe.page.about", { v0: String(moneyShortAt(i.credits / 100, creditsRate())) }) : ""}
                       {$t("observe.page.step", { steps: i.steps })}
                     </span>
                   </div>

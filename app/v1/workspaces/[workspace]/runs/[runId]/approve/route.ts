@@ -32,6 +32,8 @@ async function postOnce(
       note?: string;
       step?: number;
       payload?: unknown;
+      gate?: unknown;
+      raise?: unknown;
     };
     // Only the two words the docs name. Until 30 Oct 2026 anything but the
     // exact "reject" approved — `"deny"`, `"REJECT"`, a typo'd key — so a
@@ -44,6 +46,17 @@ async function postOnce(
       throw new ApiError("step must be a step's index, a whole number from 0", 400);
     }
     const decision: "approve" | "reject" = body.decision === "reject" ? "reject" : "approve";
+    // FOL-669: a budget gate is answered by naming it; raise continues with
+    // more. Checked again, with the gate, in core's decision.
+    if (body.gate !== undefined && !(typeof body.gate === "string" && /^[\w-]{1,80}$/.test(body.gate))) {
+      throw new ApiError("gate is a budget gate's id, as the run's step or the inbox gives it", 400);
+    }
+    if (body.raise !== undefined && (typeof body.raise !== "number" || !Number.isFinite(body.raise))) {
+      throw new ApiError("raise is an amount in USD", 400);
+    }
+    if (body.payload !== undefined && (body.gate !== undefined || body.raise !== undefined)) {
+      throw new ApiError("a payload releases a wait: event step — it does not answer a budget gate", 400);
+    }
 
     if (body.payload !== undefined) {
       if (decision !== "approve") throw new ApiError("a payload releases a wait: event step — it cannot go with a reject", 400);
@@ -71,6 +84,10 @@ async function postOnce(
       note: body.note,
       reason: body.reason,
       step: body.step,
+      ...(body.gate !== undefined ? { gate: body.gate as string } : {}),
+      ...(body.raise !== undefined ? { raise: body.raise as number } : {}),
+      // Who answered a budget gate, by name, for its record.
+      who: actor.name,
       by: "by a human",
       // Who is deciding, so the flow's `approvers:` and the rule against
       // approving your own run have someone to check. A key is a caller,

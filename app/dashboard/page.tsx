@@ -42,7 +42,8 @@ import { Boxes, CircleDashed, Clock3, ListChecks, Plus } from "lucide-react";
 import { Avatar } from "@/components/avatar";
 import { OUTCOME } from "@/components/outcome-model";
 import { fmtIn } from "@/components/workspace-overview-model";
-import { creditsShort } from "@/components/money";
+import { moneyShortAt } from "@/components/money";
+import { creditsRate } from "@/lib/run-budget";
 import { Page, ResourceCard, EmptyState } from "@foldrun/ui/react/page";
 import { SplitOverview } from "@foldrun/ui/react/overview";
 import { Status, StatusDot } from "@/components/status";
@@ -83,6 +84,7 @@ export default async function Dashboard({
     wallet: wallet?.alert ?? null,
     nearCap,
     qs: tenant !== "default" ? `tenant=${tenant}` : "",
+    creditsPerUsd: creditsRate(),
   });
 
   // Every run reduced once, read four ways.
@@ -154,7 +156,7 @@ export default async function Dashboard({
         status: <Status outcome={last?.outcome ?? "quiet"} label={last ? undefined : $t("dashboard.page.noRuns")} />,
         runs: <Cells beat={d.beat} n={12} tenant={tenant} />,
         next: d.next ? `${d.next.flow} ${fmtIn(Math.max(0, Date.parse(d.next.at) - now))}` : undefined,
-        spend: creditsShort(d.beat.spend7dUsd),
+        spend: moneyShortAt(d.beat.spend7dUsd, creditsRate()),
       },
       card: (
         <ResourceCard

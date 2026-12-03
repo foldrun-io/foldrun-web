@@ -16,6 +16,7 @@
 // in the same frame; the refetch confirms it against the step's own status,
 // so the gate cannot come back while the worker is still picking the run up.
 
+import { moneyAt } from "@/components/money";
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useSearchParams } from "next/navigation";
@@ -45,6 +46,8 @@ interface Gate {
   asked: boolean;
   startedAt: string;
   waitingSince: string;
+  /** FOL-669: the run's budget holds this gate — answered by naming it. */
+  budget?: { gate: string; spentUsd: number; ceilingUsd: number; steps: number; creditsPerUsd?: number };
 }
 
 // Every 20 s while the tab is looked at; every 60 s while it is not. A
@@ -136,7 +139,8 @@ export function PendingApprovals() {
       const res = await fetch(`/v1/workspaces/${g.workspace}/runs/${g.runId}/approve`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": account },
-        body: JSON.stringify({ decision, step: g.step }),
+        // A budget gate is answered by naming it (FOL-669): continue once, or stop.
+        body: JSON.stringify(g.budget ? { decision, gate: g.budget.gate } : { decision, step: g.step }),
       });
       // 409 is "already decided" — by the run page, an email link, someone
       // else. Either way the gate is gone, and that is what the banner shows.
@@ -250,17 +254,23 @@ export function PendingApprovals() {
                   {g.workspace} · {g.flow}
                 </Link>
                 <Tag mono className="h-5">{g.agent}</Tag>
-                <Tooltip label={g.question}>
+                {g.budget ? (
                   <span className="min-w-0 flex-1 truncate text-fg-secondary">
-                    {g.asked ? g.question : $t("components.pending-approvals.approve", { question: String(g.question) })}
+                    {$t("components.pending-approvals.budgetSpent", { spent: moneyAt(g.budget.spentUsd, g.budget.creditsPerUsd), budget: moneyAt(g.budget.ceilingUsd, g.budget.creditsPerUsd), steps: g.budget.steps })}
                   </span>
-                </Tooltip>
+                ) : (
+                  <Tooltip label={g.question}>
+                    <span className="min-w-0 flex-1 truncate text-fg-secondary">
+                      {g.asked ? g.question : $t("components.pending-approvals.approve", { question: String(g.question) })}
+                    </span>
+                  </Tooltip>
+                )}
                 <span className="text-xs text-fg-muted">{waitedFor(g.waitingSince)}</span>
                 <Button size="xs" variant="primary" disabled={busy.has(key(g))} onClick={() => decide(g, "approve")}>
-                  {$t("components.pending-approvals.approve2")}
+                  {g.budget ? $t("components.pending-approvals.budgetContinueOnce") : $t("components.pending-approvals.approve2")}
                 </Button>
                 <Button size="xs" variant="danger-outline" disabled={busy.has(key(g))} onClick={() => decide(g, "reject")}>
-                  {$t("components.pending-approvals.reject")}
+                  {g.budget ? $t("components.pending-approvals.budgetStop") : $t("components.pending-approvals.reject")}
                 </Button>
                 <Link
                   href={`/dashboard/${g.workspace}/runs/${g.runId}${tenantParam.replace("&", "?")}`}

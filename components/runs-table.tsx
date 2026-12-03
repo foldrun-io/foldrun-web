@@ -10,7 +10,8 @@
 
 import { TARGET_KIND_LABEL, labelOf } from "@/components/value-labels";
 import { $t, localized } from "@/i18n";
-import { creditsShort } from "@/components/money";
+import { moneyShortAt } from "@/components/money";
+import { creditsRate } from "@/lib/run-budget";
 import Link from "@foldrun/ui/react/link";
 import { paginate, PAGE_SIZE } from "@foldrun/ui/react/paging";
 import { runCost, runDisplayStatus, runDurationSecs, runFailure, runVerdict, type RunRecord } from "@/lib/store";
@@ -56,7 +57,7 @@ export function RunStats({ runs, chargedUsd }: { runs: RunRow[]; chargedUsd?: nu
     ...(t.bad > 0 ? [{ label: $t("components.runs-table.problemFound"), value: bad(t.bad) }] : []),
     { label: $t("components.runs-table.typicalDuration"), value: typical === null ? "—" : `${typical.toFixed(1)}s` },
     chargedUsd !== undefined
-      ? { label: $t("components.runs-table.charged"), value: creditsShort(chargedUsd) }
+      ? { label: $t("components.runs-table.charged"), value: moneyShortAt(chargedUsd, creditsRate()) }
       : { label: $t("components.runs-table.totalSpend"), value: `$${runs.reduce((s, r) => s + runCost(r), 0).toFixed(4)}` },
     { label: $t("components.runs-table.runningNow"), value: runs.filter((r) => r.status === "running").length },
   ];
@@ -117,7 +118,7 @@ export function RunsTable({
             <th className={TH}>{$t("components.runs-table.status")}</th>
             <th className={cn(TH, "max-sm:hidden")}>{$t("components.runs-table.started")}</th>
             <th className={cn(TH, "max-md:hidden")}>{$t("components.runs-table.duration")}</th>
-            <th className={cn(TH, "text-end max-md:hidden")}>{money ? $t("components.runs-table.credits") : $t("components.runs-table.cost")}</th>
+            <th className={cn(TH, "text-end max-md:hidden")}>{money && creditsRate() !== null ? $t("components.runs-table.credits") : $t("components.runs-table.cost")}</th>
             <th className="w-px px-3" aria-label={$t("components.runs-table.actions")} />
           </tr>
         </thead>
@@ -245,7 +246,7 @@ export function RunsTable({
                     <Tooltip label={money[r.id].charged ? $t("components.runs-table.charged") : $t("components.runs-table.estimatedListPriceUntilTheRun")}>
                       <span>
                         {money[r.id].charged ? "" : "~"}
-                        {creditsShort(money[r.id].usd).replace(/ credits?$/, "")}
+                        {moneyShortAt(money[r.id].usd, creditsRate()).replace(/ credits?$/, "")}
                       </span>
                     </Tooltip>
                   ) : (

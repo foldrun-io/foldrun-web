@@ -42,6 +42,7 @@ import { noticeForRequest } from "@/server/iran-front";
 
 
 import { requestLocale } from "@/server/locale";
+import { creditsRate } from "@/lib/run-budget";
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   await requestLocale();
   // Read once, here, for every page below: the zone this person chose, or null
@@ -118,7 +119,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
                   <NewMenu />
                 </Suspense>
                 <Suspense>
-                  <BalancePill tenant={tenant} />
+                  <BalancePill tenant={tenant} creditsPerUsd={creditsRate()} />
                 </Suspense>
               </>
             }
