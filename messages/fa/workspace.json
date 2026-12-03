@@ -1186,6 +1186,7 @@
     "notInTheFileStoreYet": "هنوز در محل نگه‌داری فایل نیست",
     "notKept": "نگه داشته نشد:",
     "notRunAgain": "(دوباره اجرا نشد)",
+    "reusedAnswer": "پاسخ اجرای {run}، گام {step} دوباره به کار رفت؛ چیزی اجرا نشد و هزینه‌ای نداشت",
     "notYetRun": "هنوز اجرا نشده",
     "nothingFirstGroup": "هیچ؛ گروه اول است",
     "nothingNoEarlierStepProducedA": "هیچ؛ هیچ مرحله قبلی نتیجه‌ای نداده است",

@@ -39,6 +39,8 @@ async function postOnce(
     // { test: true } makes this a test run — see runs.md "Test runs". Left
     // out, the platform decides (a preview workspace's runs are tests).
     let test: boolean | undefined;
+    // FOL-668: { fresh: true } runs every reuse: step, looking nothing up; its answers are still kept.
+    let fresh = false;
     // FOL-162: a conversation this run is a turn of — its first step reads
     // the earlier runs of the same context (conversation.ts).
     let context: string | undefined;
@@ -86,6 +88,10 @@ async function postOnce(
       // it are recorded as skipped, not invented.
       if (body?.from !== undefined) from = Number(body.from);
       if (typeof body?.test === "boolean") test = body.test;
+      if (body?.fresh !== undefined && body?.fresh !== null) {
+        if (typeof body.fresh !== "boolean") return refuse("fresh: true or false", 400);
+        fresh = body.fresh;
+      }
       if (body?.context !== undefined && body?.context !== null) {
         const problem = contextIdProblem(body.context);
         if (problem) return refuse(problem, 400);
@@ -161,7 +167,7 @@ async function postOnce(
     if (from > 1) {
       let run;
       try {
-        run = await admitFlowRun({ tenant, workspace, flow, from, startedBy: actor.kind === "user" ? actor.name : null, test, ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(allowedHosts ? { allowedHosts } : {}) });
+        run = await admitFlowRun({ tenant, workspace, flow, from, startedBy: actor.kind === "user" ? actor.name : null, test, ...(fresh ? { fresh: true } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(allowedHosts ? { allowedHosts } : {}) });
       } catch (err) {
         if (idempotencyKey) await releaseRequestKey(tenant, workspace, `run:${flow.name}`, idempotencyKey);
         if (err instanceof AdmissionRefused && err.code === "overlap") return overlapRefusal(err);
@@ -189,6 +195,7 @@ async function postOnce(
         // the whole account.
         startedBy: actor.kind === "user" ? actor.name : null,
         test,
+        ...(fresh ? { fresh: true } : {}),
         ...(context ? { conversation: { context: runContext(context), input: { text: task } } } : {}),
         ...(inputs ? { inputs } : {}),
         ...(customer ? { customer } : {}),

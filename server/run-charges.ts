@@ -61,7 +61,7 @@ export function gatewayTokenCost(s: RunRecord["steps"][number]): number {
 
 /** What the gateway's tokens will be charged at: the price list × the margin. */
 function gatewayCharge(r: RunRecord): number {
-  const cost = (r.steps ?? []).reduce((n, s) => n + (s.carriedFrom ? 0 : gatewayTokenCost(s)), 0);
+  const cost = (r.steps ?? []).reduce((n, s) => n + (s.carriedFrom || s.reusedFrom ? 0 : gatewayTokenCost(s)), 0);
   if (!(cost > 0)) return 0;
   return billing().modelChargeOf?.(cost) ?? cost;
 }
@@ -73,7 +73,7 @@ function splitByAgent(r: RunRecord, charge: number, gateway: number): Record<str
   const add = (k: string, n: number) => { if (n !== 0) out[k] = (out[k] ?? 0) + n; };
   const steps = r.steps ?? [];
   const byAgent = new Map<string, number>();
-  for (const s of steps) if (!s.carriedFrom) byAgent.set(s.agent, (byAgent.get(s.agent) ?? 0) + gatewayTokenCost(s));
+  for (const s of steps) if (!s.carriedFrom && !s.reusedFrom) byAgent.set(s.agent, (byAgent.get(s.agent) ?? 0) + gatewayTokenCost(s));
   const tokens = [...byAgent.values()].reduce((a, b) => a + b, 0);
   const g = Math.min(charge, gateway);
   if (g > 0 && tokens > 0) for (const [a, n] of byAgent) if (n > 0) add(a, (g * n) / tokens);

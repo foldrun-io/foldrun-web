@@ -51,6 +51,8 @@ export interface StepIn {
   /** The run this step actually executed in, when it was carried into a
    *  re-run rather than run again. */
   carriedFrom: string | null;
+  /** FOL-668: a reuse: step answered from an earlier run's kept answer (1-based step number). */
+  reusedFrom: { run: string; step: number } | null;
 }
 
 interface Group {
@@ -104,6 +106,7 @@ export function stepInputs(steps: StepRecord[], index: number): StepIn {
     ask: step.ask ?? null,
     note: step.approvalNote ?? null,
     carriedFrom: step.carriedFrom ?? null,
+    reusedFrom: step.reusedFrom ? { run: step.reusedFrom.run, step: step.reusedFrom.step + 1 } : null,
   };
 }
 

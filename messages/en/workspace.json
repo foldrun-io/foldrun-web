@@ -1186,6 +1186,7 @@
     "notInTheFileStoreYet": "not in the file store yet",
     "notKept": "Not kept:",
     "notRunAgain": "— not run again",
+    "reusedAnswer": "reused the answer of run {run}, step {step} — nothing was run, nothing charged",
     "notYetRun": "not yet run",
     "nothingFirstGroup": "nothing — first group",
     "nothingNoEarlierStepProducedA": "nothing — no earlier step produced a result",
