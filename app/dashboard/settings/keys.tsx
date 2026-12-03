@@ -176,7 +176,7 @@ export function KeyManager({
   // asked where they bind: an account not on its subscription, or a key that
   // serves end customers. A subscriber is never asked for a dollar amount
   // (subscription LOCK, 26 Nov 2026).
-  const [capUsd, setCapUsd] = useState("20");
+  const [capUsd, setCapUsd] = useState("");
   const [dailyUsd, setDailyUsd] = useState("");
   const subscriber = gateway?.onPlan === true;
   const gatewayLimits = !subscriber || requireCust;
@@ -188,8 +188,8 @@ export function KeyManager({
   // One key (22 Nov 2026): an API key that may also call foldrun's models —
   // offered where gateway keys are (an admin of every workspace, hosted).
   const [apiModels, setApiModels] = useState(false);
-  const [apiDaily, setApiDaily] = useState("100");
-  const [apiWallet, setApiWallet] = useState("0");
+  const [apiDaily, setApiDaily] = useState("");
+  const [apiWallet, setApiWallet] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -200,7 +200,11 @@ export function KeyManager({
   // as if it held (platform 674603d, onPlanKey).
   const onPlan = (k: KeyRow) => subscriber && !k.requireCustomer && k.gateway?.credential !== "login";
   // A key set to the plan alone (walletUsd 0) stays so at the gateway.
-  const planLine = (k: KeyRow) => (k.gateway?.walletUsd === 0 ? $t("settings.keys.planOnly") : $t("settings.keys.onThePlan"));
+  const planLine = (k: KeyRow) => {
+    const line = k.gateway?.walletUsd === 0 ? $t("settings.keys.planOnly") : $t("settings.keys.onThePlan");
+    // What the key has already spent stays shown: subscribing hides the ceilings, not the money (Codex, 3 Dec 2026).
+    return k.gateway?.spentUsd ? $t("settings.keys.planLineSpent", { line, spent: usd(k.gateway.spentUsd) }) : line;
+  };
   const planHelp = (k: KeyRow) => (k.gateway?.walletUsd === 0 ? $t("settings.keys.planOnlyHelp") : $t("settings.keys.onThePlanHelp"));
 
   const create = async () => {

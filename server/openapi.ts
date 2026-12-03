@@ -500,7 +500,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       dailyUsd: { type: "number", description: "purpose: gateway — optional: the most the key may spend per UTC day, USD; bound as capUsd is" },
       requireCustomer: bool,
       credential: str("purpose: gateway — one kind of key since 2 Dec 2026: account or absent mint it (the plan pays while it has room, then bought credits on the account's terms, or up to walletUsd); login is read as the same kind (it takes no capUsd, dailyUsd or walletUsd) and the answer says so in note"),
-      walletUsd: { type: ["number", "null"], description: "purpose: gateway — the most bought credits may pay for this key's calls, USD, 0 (the plan only) to 100000; null or unsaid: the account's own terms" },
+      walletUsd: { type: ["number", "null"], description: "purpose: gateway — the most bought credits may pay for this key's calls, USD, 0 (the plan only) to 100000; null or unsaid: the account's own terms. On an account on its plan, only 0 binds the subscriber's own calls; a positive amount binds calls for end customers" },
       models: { ...obj({ opus: str(), sonnet: str(), haiku: str() }), description: "purpose: gateway — which model each Claude Code tier runs on with this key, e.g. { sonnet: openai/gpt-6 }" },
       flows: arr(str(), "purpose: a2a — the flows it may call (each must also be published with a2a:)"),
       maxTasks: { ...int, description: "purpose: a2a — its tasks open at once, 1–100 (default 10)" },
