@@ -122,3 +122,27 @@ test("a booked step execution's line is charged to the step and agent that ran i
   assert.ok(Math.abs((steps[0].chargedUsd ?? 0) - 0.07) < 1e-9, `step 1 carries its booked line (${steps[0].chargedUsd})`);
   assert.ok(Math.abs((steps[1].chargedUsd ?? 0) - 0.03) < 1e-9, `step 2 the run's own line (${steps[1].chargedUsd})`);
 });
+
+// Codex on B3b-4a r1: a loop step booked once and run again is weighed on the
+// final line by what that line charges of it; a pot line's plan part is covered.
+test("a step booked for one execution and charged on the final line for another is weighed by its unbooked rows; pot lines' plan draw is covered", async () => {
+  const RUN6 = "run-money-6";
+  const row = (execution: string, costUsd: number) => ({ n: 1, status: "completed", costUsd, tokens: null, computeSecs: 0, startedAt: "", finishedAt: "", execution });
+  fs.writeFileSync(path.join(ws, "runs", `${RUN6}.json`), JSON.stringify({ id: RUN6, flow: "f", status: "completed", startedAt: "2026-11-11T00:00:00Z", finishedAt: ago(10 * 60_000), steps: [
+    { agent: "a", status: "completed", costUsd: 10, computeSecs: 0, executionId: "x-a2", executionsHere: ["x-a1", "x-a2"], tries: [row("x-a1", 9), row("x-a2", 1)], events: [], result: "ok" },
+    { agent: "b", status: "completed", costUsd: 1, computeSecs: 0, executionId: "x-b", executionsHere: ["x-b"], tries: [row("x-b", 1)], events: [], result: "ok" },
+  ] }));
+  appendLedgerFile(T, [
+    { t: ago(9 * 60_000), kind: "adjustment", reason: "usage", usd: -9, runId: RUN6, key: `run:${RUN6}:exec:x-a1`, agents: { a: 9 }, draw: { plan: 9, bought: 0 } } as never,
+    { t: ago(5 * 60_000), kind: "run", usd: -2, runId: RUN6, key: `run:${RUN6}`, agents: { a: 1, b: 1 }, draw: { plan: 1.5, bought: 0.5 }, runTotalUsd: 11 } as never,
+  ]);
+  const r = await getRun(RUN6);
+  assert.equal(r.chargedUsd, 11);
+  assert.equal(r.coveredUsd, 10.5, "the plan's draw on both lines");
+  const { runCharges } = await import("@/server/run-charges");
+  const charges = await runCharges(T);
+  const rec = JSON.parse(fs.readFileSync(path.join(ws, "runs", `${RUN6}.json`), "utf8"));
+  const steps = charges.stepsOf(rec);
+  assert.ok(Math.abs((steps[0].chargedUsd ?? 0) - 10) < 1e-9, `step 1: its booked 9 and half the final line (${steps[0].chargedUsd})`);
+  assert.ok(Math.abs((steps[1].chargedUsd ?? 0) - 1) < 1e-9, `step 2: the other half (${steps[1].chargedUsd})`);
+});

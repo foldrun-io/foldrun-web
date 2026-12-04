@@ -54,7 +54,7 @@ export interface RunCharges {
    *  credit booked on lines of their own (`run:<id>:exec:<executionId>`),
    *  each with its charge and the agent its line names — the run's money,
    *  as its own line is, never a model call's. */
-  execLines: Map<string, { execution: string; usd: number; agents: Record<string, number> }[]>;
+  execLines: Map<string, { execution: string; usd: number; plan: number; agents: Record<string, number> }[]>;
   /** One run's whole charge split by agent: settled, or its estimate split
    *  the way the ledger will (observe.ts reads it). */
   agentsOf(r: RunRecord): Record<string, number>;
@@ -186,7 +186,7 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
   const calls = new Map<string, RunCallMoney[]>();
   const ownLine = new Map<string, number>();
   const usageLines = new Map<string, { key: string | null; wallet: number; plan: number }[]>();
-  const execLines = new Map<string, { execution: string; usd: number; agents: Record<string, number> }[]>();
+  const execLines = new Map<string, { execution: string; usd: number; plan: number; agents: Record<string, number> }[]>();
   let pending = new Set<string>();
   const add = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
   try {
@@ -199,7 +199,10 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
     const lines = new Map<string, { wallet: number; plan: number }>();
     for (const e of await readLedger(tenant)) {
       if (typeof e.runId !== "string") continue;
-      const wallet = pos(-e.usd), plan = pos(e.split?.coveredUsd);
+      // A line on the plan pot (FOL-713) says what it drew: its plan part is
+      // inside its charge (usd), never beside it as a covered part is.
+      const potPlan = e.split?.coveredUsd === undefined && e.draw ? pos(e.draw.plan) : 0;
+      const wallet = pos(-e.usd) - potPlan, plan = pos(e.split?.coveredUsd) + potPlan;
       if (e.kind === "run") {
         add(ownLine, e.runId, wallet + plan);
         add(usd, e.runId, wallet + plan);
@@ -212,7 +215,7 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
         // A step execution a boundary booked before the run's own line
         // (FOL-713 B3b-4): the run's own money, by the agent its line names.
         const per = execLines.get(e.runId) ?? [];
-        per.push({ execution: e.key.slice(`run:${e.runId}:exec:`.length), usd: wallet + plan, agents: { ...(e.agents ?? {}) } });
+        per.push({ execution: e.key.slice(`run:${e.runId}:exec:`.length), usd: wallet + plan, plan, agents: { ...(e.agents ?? {}) } });
         execLines.set(e.runId, per);
       } else if (e.kind === "adjustment" && e.reason === "usage") {
         const u = lines.get(e.runId) ?? { wallet: 0, plan: 0 };
@@ -235,7 +238,10 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
     // that the run reads at its estimate, which holds their work).
     for (const [id, xs] of execLines) {
       if (!usd.has(id)) continue;
-      for (const x of xs) add(usd, id, x.usd);
+      for (const x of xs) {
+        add(usd, id, x.usd);
+        add(covered, id, x.plan);
+      }
     }
     for (const m of [usd, covered, unsplit, usage]) for (const [id, n] of m) m.set(id, r6(n));
     pending = new Set([...before, ...young, ...(await runsWithUnsettledCalls(tenant))]);
@@ -314,7 +320,18 @@ export function stepMoneyOf(r: RunRecord, charges: RunCharges): StepMoney[] {
   const booked = charges.execLines.get(r.id) ?? [];
   const bookedIds = new Set(booked.map((x) => x.execution));
   const ranHere = (s: RunRecord["steps"][number]) => (s.executionsHere?.length ? s.executionsHere : s.executionId ? [s.executionId] : []);
-  const ownSteps = steps.map((s) => (bookedIds.size && ranHere(s).length && ranHere(s).every((x) => bookedIds.has(x)) ? { ...s, status: "skipped" as const } : s));
+  // Each step weighed by what the final line charges of it: its rows of
+  // executions no boundary booked (a loop step may have both; Codex on
+  // B3b-4a, r1). A step with no tagged rows weighs as before.
+  const ownSteps = steps.map((s) => {
+    if (!bookedIds.size) return s;
+    const tagged = (s.tries ?? []).some((t) => t.execution);
+    if (!tagged) return ranHere(s).length && ranHere(s).every((x) => bookedIds.has(x)) ? { ...s, status: "skipped" as const } : s;
+    const left = (s.tries ?? []).filter((t) => !t.execution || !bookedIds.has(t.execution));
+    if (!left.length) return { ...s, status: "skipped" as const };
+    const sum = (k: "costUsd" | "computeSecs") => left.reduce((n, t) => n + (t[k] ?? 0), 0);
+    return { ...s, tries: left, costUsd: sum("costUsd"), computeSecs: sum("computeSecs") };
+  });
   const chargeBooked = () => {
     for (const x of booked) {
       const i = steps.findIndex((s) => !s.subagentOf && ranHere(s).includes(x.execution));
