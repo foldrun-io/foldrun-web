@@ -328,10 +328,13 @@ export function stepMoneyOf(r: RunRecord, charges: RunCharges): StepMoney[] {
     if (!bookedIds.size) return s;
     const tagged = (s.tries ?? []).some((t) => t.execution);
     if (!tagged) return ranHere(s).length && ranHere(s).every((x) => bookedIds.has(x)) ? { ...s, status: "skipped" as const } : s;
-    const left = (s.tries ?? []).filter((t) => !t.execution || !bookedIds.has(t.execution));
+    // This run's own rows (a carried step that ran again here has its
+    // source run's beside them) of executions not booked: fresh work here.
+    const here = ranHere(s);
+    const left = (s.tries ?? []).filter((t) => (s.carriedFrom ? !!t.execution && here.includes(t.execution) : !t.execution || here.includes(t.execution) || !here.length) && !(t.execution && bookedIds.has(t.execution)));
     if (!left.length) return { ...s, status: "skipped" as const };
     const sum = (k: "costUsd" | "computeSecs") => left.reduce((n, t) => n + (t[k] ?? 0), 0);
-    return { ...s, tries: left, costUsd: sum("costUsd"), computeSecs: sum("computeSecs") };
+    return { ...s, carriedFrom: undefined, tries: left, costUsd: sum("costUsd"), computeSecs: sum("computeSecs") };
   });
   const chargeBooked = () => {
     for (const x of booked) {

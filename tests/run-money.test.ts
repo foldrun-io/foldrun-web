@@ -148,3 +148,23 @@ test("a step booked for one execution and charged on the final line for another 
   assert.ok(Math.abs((steps[0].chargedUsd ?? 0) - 10) < 1e-9, `step 1: its booked 9 and half the final line (${steps[0].chargedUsd})`);
   assert.ok(Math.abs((steps[1].chargedUsd ?? 0) - 1) < 1e-9, `step 2: the other half (${steps[1].chargedUsd})`);
 });
+
+// Codex on B3b-4a r3: a carried step that ran again here is weighed by its own fresh, unbooked rows.
+test("a carried step that ran again here takes its part of the final line by its own unbooked rows", async () => {
+  const RUN7 = "run-money-7";
+  const row = (execution: string, costUsd: number) => ({ n: 1, status: "completed", costUsd, tokens: null, computeSecs: 0, startedAt: "", finishedAt: "", execution });
+  fs.writeFileSync(path.join(ws, "runs", `${RUN7}.json`), JSON.stringify({ id: RUN7, flow: "f", status: "completed", startedAt: "2026-11-11T00:00:00Z", finishedAt: ago(10 * 60_000), steps: [
+    { agent: "a", status: "completed", costUsd: 15, computeSecs: 0, carriedFrom: "run-src", executionRun: RUN7, executionId: "x-a2", executionsHere: ["x-a1", "x-a2"], tries: [row("x-src", 5), row("x-a1", 9), row("x-a2", 1)], events: [], result: "ok" },
+    { agent: "b", status: "completed", costUsd: 1, computeSecs: 0, executionId: "x-b", executionsHere: ["x-b"], tries: [row("x-b", 1)], events: [], result: "ok" },
+  ] }));
+  appendLedgerFile(T, [
+    { t: ago(9 * 60_000), kind: "adjustment", reason: "usage", usd: -9, runId: RUN7, key: `run:${RUN7}:exec:x-a1`, agents: { a: 9 } } as never,
+    { t: ago(5 * 60_000), kind: "run", usd: -2, runId: RUN7, key: `run:${RUN7}`, agents: { a: 1, b: 1 }, runTotalUsd: 11 } as never,
+  ]);
+  const { runCharges } = await import("@/server/run-charges");
+  const charges = await runCharges(T);
+  const rec = JSON.parse(fs.readFileSync(path.join(ws, "runs", `${RUN7}.json`), "utf8"));
+  const steps = charges.stepsOf(rec);
+  assert.ok(Math.abs((steps[0].chargedUsd ?? 0) - 10) < 1e-9, `step 1: 9 booked + 1 of the final line (${steps[0].chargedUsd})`);
+  assert.ok(Math.abs((steps[1].chargedUsd ?? 0) - 1) < 1e-9, `step 2 (${steps[1].chargedUsd})`);
+});
