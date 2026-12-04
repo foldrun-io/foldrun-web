@@ -1257,8 +1257,17 @@
       "knowledge": "What you tell the agents",
       "memory": "What past runs learned",
       "state": "What runs carry to the next",
-      "storage": "Files runs read and write"
-    }
+      "storage": "Files runs read and write",
+      "triggers": "Schedule, webhook, email…",
+      "deliveries": "Requests that reached us",
+      "a2a": "Flows outside agents call",
+      "webhooks": "notify: sent, with retries"
+    },
+    "sectionIn": "In",
+    "sectionOut": "Out",
+    "deliveries": "Deliveries",
+    "a2a": "A2A",
+    "webhooks": "Webhooks"
   },
   "new-menu": {
     "aProcedureAnyAgentCanFollow": "A procedure any agent can follow",

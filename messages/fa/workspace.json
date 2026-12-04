@@ -1558,7 +1558,6 @@
     "atTheHookAndInboxUrls": "در URLهای هوک و صندوق ورودی",
     "becameRuns": "به اجرا تبدیل شد",
     "change": "تغییر",
-    "deliveries": "تحویل‌ها",
     "detail": "جزئیات",
     "didNotMatchTheFilter": "با فیلتر جور نبود",
     "duplicateDelivery": "تحویل تکراری",
@@ -1591,7 +1590,6 @@
     "nothingHasTriedToStartA": "در این بازه هیچ درخواستی برای شروع فلو ثبت نشده است",
     "of": "{started} از {fired}",
     "ofBecameRuns": "{started} از {fired} به اجرا تبدیل شد",
-    "outbound": "خروجی",
     "outboundWebhookDeliveries": "تحویل‌های وب‌هوک خروجی",
     "outcome": "نتیجه",
     "pausedByAPerson": "یک نفر متوقفش کرده",
@@ -1612,7 +1610,10 @@
     "whatStartsEachFlowOnIts": "راه‌اندازهای خودکار هر فلو، زمان هر تلاش برای شروع فلو و نتیجهٔ آن را اینجا می‌بینید.",
     "when": "زمان",
     "window": "بازه",
-    "workIsDonePaused": "کار تمام شده، متوقف است"
+    "workIsDonePaused": "کار تمام شده، متوقف است",
+    "deliveriesBlurb": "تازه‌ترین ۵۰ رکورد تحویل برای آدرس‌های وب‌هوک و صندوق این {@workspace.one} (ردهای پشت‌سرهم یک ردیف‌اند): رسید یا نه، معتبر بود یا نه، و فیلتر کدام فلو آن را گرفت.",
+    "outboundBlurb": "هر وب‌هوک notify: که این {@workspace.one} فرستاد، هر تلاش، و فرستادن دوباره.",
+    "a2aBlurb": "فلوهایی که ایجنت‌های بیرونی می‌توانند با A2A صدا بزنند، کلیدهایی که اجازه دارند، و تازه‌ترین کارها."
   },
   "triggers-webhook-deliveries": {
     "aWorkspaceWhoseNotifyIsA": "هر {@workspace.one} که notify: آن یک url باشد همه را اینجا ثبت می‌کند: شکست‌ها، درخواست‌های تأیید و آزمایش‌ها.",

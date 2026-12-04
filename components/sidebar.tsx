@@ -12,8 +12,8 @@ import Link from "@foldrun/ui/react/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import {
-  Activity, AlertCircle, BarChart3, BookOpen, Bookmark, Bot, Boxes, Brain, ChevronLeft, ChevronRight, CreditCard, FlaskConical, FolderTree, HardDrive, History, Inbox,
-  KeyRound, LayoutGrid, Library, Play, Settings, Share2, ShieldCheck, Sparkles, Webhook, Workflow, Wrench, Zap,
+  Activity, AlertCircle, ArrowDownToLine, ArrowUpFromLine, BarChart3, BookOpen, Bookmark, Bot, Boxes, Brain, ChevronLeft, ChevronRight, CreditCard, FlaskConical, FolderTree, HardDrive, History, Inbox,
+  KeyRound, LayoutGrid, Library, Network, Play, Settings, Share2, ShieldCheck, Sparkles, Webhook, Workflow, Wrench, Zap,
   type LucideIcon,
 } from "lucide-react";
 import { FindTrigger } from "./find";
@@ -55,6 +55,9 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   knowledge: BookOpen,
   memory: Brain,
   state: Bookmark,
+  deliveries: ArrowDownToLine,
+  a2a: Network,
+  outbound: ArrowUpFromLine,
 };
 
 // Hidden or not is a preference of this browser, read as an external store
