@@ -90,6 +90,8 @@ async function usedOf(tenant: string, viewer: LimitsViewer, owned: string[] | nu
     api_rate: null,
     // Slice 8: what is stored is on the Usage page, past the figure charged.
     storage_gb: null,
+    // Slice 7: a switch on the plan; nothing to count.
+    fable_models: null,
   };
 }
 
