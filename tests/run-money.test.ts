@@ -129,8 +129,8 @@ test("a step booked for one execution and charged on the final line for another 
   const RUN6 = "run-money-6";
   const row = (execution: string, costUsd: number) => ({ n: 1, status: "completed", costUsd, tokens: null, computeSecs: 0, startedAt: "", finishedAt: "", execution });
   fs.writeFileSync(path.join(ws, "runs", `${RUN6}.json`), JSON.stringify({ id: RUN6, flow: "f", status: "completed", startedAt: "2026-11-11T00:00:00Z", finishedAt: ago(10 * 60_000), steps: [
-    { agent: "a", status: "completed", costUsd: 10, computeSecs: 0, executionId: "x-a2", executionsHere: ["x-a1", "x-a2"], tries: [row("x-a1", 9), row("x-a2", 1)], events: [], result: "ok" },
-    { agent: "b", status: "completed", costUsd: 1, computeSecs: 0, executionId: "x-b", executionsHere: ["x-b"], tries: [row("x-b", 1)], events: [], result: "ok" },
+    { agent: "a", status: "completed", costUsd: 10, computeSecs: 0, executionRun: RUN6, executionId: "x-a2", executionsHere: ["x-a1", "x-a2"], tries: [row("x-a1", 9), row("x-a2", 1)], events: [], result: "ok" },
+    { agent: "b", status: "completed", costUsd: 1, computeSecs: 0, executionRun: RUN6, executionId: "x-b", executionsHere: ["x-b"], tries: [row("x-b", 1)], events: [], result: "ok" },
   ] }));
   appendLedgerFile(T, [
     { t: ago(9 * 60_000), kind: "adjustment", reason: "usage", usd: -9, runId: RUN6, key: `run:${RUN6}:exec:x-a1`, agents: { a: 9 }, draw: { plan: 9, bought: 0 } } as never,
@@ -155,7 +155,7 @@ test("a carried step that ran again here takes its part of the final line by its
   const row = (execution: string, costUsd: number) => ({ n: 1, status: "completed", costUsd, tokens: null, computeSecs: 0, startedAt: "", finishedAt: "", execution });
   fs.writeFileSync(path.join(ws, "runs", `${RUN7}.json`), JSON.stringify({ id: RUN7, flow: "f", status: "completed", startedAt: "2026-11-11T00:00:00Z", finishedAt: ago(10 * 60_000), steps: [
     { agent: "a", status: "completed", costUsd: 15, computeSecs: 0, carriedFrom: "run-src", executionRun: RUN7, executionId: "x-a2", executionsHere: ["x-a1", "x-a2"], tries: [row("x-src", 5), row("x-a1", 9), row("x-a2", 1)], events: [], result: "ok" },
-    { agent: "b", status: "completed", costUsd: 1, computeSecs: 0, executionId: "x-b", executionsHere: ["x-b"], tries: [row("x-b", 1)], events: [], result: "ok" },
+    { agent: "b", status: "completed", costUsd: 1, computeSecs: 0, executionRun: RUN7, executionId: "x-b", executionsHere: ["x-b"], tries: [row("x-b", 1)], events: [], result: "ok" },
   ] }));
   appendLedgerFile(T, [
     { t: ago(9 * 60_000), kind: "adjustment", reason: "usage", usd: -9, runId: RUN7, key: `run:${RUN7}:exec:x-a1`, agents: { a: 9 } } as never,
@@ -167,4 +167,25 @@ test("a carried step that ran again here takes its part of the final line by its
   const steps = charges.stepsOf(rec);
   assert.ok(Math.abs((steps[0].chargedUsd ?? 0) - 10) < 1e-9, `step 1: 9 booked + 1 of the final line (${steps[0].chargedUsd})`);
   assert.ok(Math.abs((steps[1].chargedUsd ?? 0) - 1) < 1e-9, `step 2 (${steps[1].chargedUsd})`);
+});
+
+// Codex on B3b-4a r4: ownership by executionRun, with or without bookings.
+test("a carried step untouched here takes nothing of the final line; one that ran again here takes its share", async () => {
+  const row = (execution: string, costUsd: number) => ({ n: 1, status: "completed", costUsd, tokens: null, computeSecs: 0, startedAt: "", finishedAt: "", execution });
+  const mk = (id: string, again: boolean) => {
+    fs.writeFileSync(path.join(ws, "runs", `${id}.json`), JSON.stringify({ id, flow: "f", status: "completed", startedAt: "2026-11-11T00:00:00Z", finishedAt: ago(10 * 60_000), steps: [
+      again
+        ? { agent: "a", status: "completed", costUsd: 10, computeSecs: 0, carriedFrom: "src", executionRun: id, executionId: "x-a", executionsHere: ["x-a"], tries: [row("x-src", 9), row("x-a", 1)], events: [], result: "ok" }
+        : { agent: "a", status: "completed", costUsd: 9, computeSecs: 0, carriedFrom: "src", executionRun: "src", executionId: "x-src", executionsHere: ["x-src"], tries: [row("x-src", 9)], events: [], result: "ok" },
+      { agent: "b", status: "completed", costUsd: 1, computeSecs: 0, executionRun: id, executionId: "x-b", executionsHere: ["x-b"], tries: [row("x-b", 1)], events: [], result: "ok" },
+    ] }));
+    appendLedgerFile(T, [{ t: ago(5 * 60_000), kind: "run", usd: again ? -2 : -1, runId: id, key: `run:${id}` } as never]);
+  };
+  mk("run-money-8", false);
+  mk("run-money-9", true);
+  const { runCharges } = await import("@/server/run-charges");
+  const charges = await runCharges(T);
+  const get = (id: string) => charges.stepsOf(JSON.parse(fs.readFileSync(path.join(ws, "runs", `${id}.json`), "utf8"))).map((x) => x.chargedUsd);
+  assert.deepEqual(get("run-money-8"), [0, 1], "the untouched carried step ran elsewhere");
+  assert.deepEqual(get("run-money-9"), [1, 1], "the step that ran again here takes its share");
 });

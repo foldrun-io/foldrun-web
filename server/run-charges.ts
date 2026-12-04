@@ -325,13 +325,12 @@ export function stepMoneyOf(r: RunRecord, charges: RunCharges): StepMoney[] {
   // executions no boundary booked (a loop step may have both; Codex on
   // B3b-4a, r1). A step with no tagged rows weighs as before.
   const ownSteps = steps.map((s) => {
-    if (!bookedIds.size) return s;
     const tagged = (s.tries ?? []).some((t) => t.execution);
-    if (!tagged) return ranHere(s).length && ranHere(s).every((x) => bookedIds.has(x)) ? { ...s, status: "skipped" as const } : s;
-    // This run's own rows (a carried step that ran again here has its
-    // source run's beside them) of executions not booked: fresh work here.
-    const here = ranHere(s);
-    const left = (s.tries ?? []).filter((t) => (s.carriedFrom ? !!t.execution && here.includes(t.execution) : !t.execution || here.includes(t.execution) || !here.length) && !(t.execution && bookedIds.has(t.execution)));
+    if (!tagged) return bookedIds.size && ranHere(s).length && ranHere(s).every((x) => bookedIds.has(x)) ? { ...s, status: "skipped" as const } : s;
+    // This run's own executions only (a carried step keeps its source run's
+    // ids until it runs again here: executionRun says whose they are).
+    const here = s.executionRun === r.id ? ranHere(s) : [];
+    const left = (s.tries ?? []).filter((t) => !!t.execution && here.includes(t.execution) && !bookedIds.has(t.execution));
     if (!left.length) return { ...s, status: "skipped" as const };
     const sum = (k: "costUsd" | "computeSecs") => left.reduce((n, t) => n + (t[k] ?? 0), 0);
     return { ...s, carriedFrom: undefined, tries: left, costUsd: sum("costUsd"), computeSecs: sum("computeSecs") };
