@@ -164,3 +164,15 @@ test("30 reports a person an hour, across their keys; the 31st is a 429 with Ret
   for (let i = 0; i < 30; i++) assert.equal((await post(i % 2 ? dan1 : dan2, { kind: "bug", text: `d${i}`, client })).status, 201, `ownerless ${i}`);
   assert.equal((await post(dan1, { kind: "bug", text: "over", client })).status, 429);
 });
+
+test("a damaged store is a 500 that no Idempotency-Key keeps: repaired, the same retry is taken", async () => {
+  const f = path.join(DATA, ".feedback.json");
+  const kept = fs.readFileSync(f, "utf8");
+  fs.writeFileSync(f, "{not json");
+  const body = { kind: "bug", text: "while broken", client };
+  const broken = await post(benKey, body, { "idempotency-key": "repair" });
+  assert.equal(broken.status, 500);
+  fs.writeFileSync(f, kept);
+  const again = await post(benKey, body, { "idempotency-key": "repair" });
+  assert.equal(again.status, 201);
+});
