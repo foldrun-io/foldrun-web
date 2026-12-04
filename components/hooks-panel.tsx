@@ -1,4 +1,4 @@
-// Below the hook rows on Tools & hooks → Hooks: what the rows cannot say.
+// Below the hook rows on the Hooks page: what the rows cannot say.
 // Which event each hook listens for, who turns it on, a Test box — and what
 // the hooks stopped or changed lately, read off the runs' own trails, where
 // every line a hook wrote carries a `hook` record (core store.ts RunEvent.hook).

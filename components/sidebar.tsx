@@ -12,8 +12,8 @@ import Link from "@foldrun/ui/react/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import {
-  Activity, AlertCircle, BarChart3, Bot, Boxes, ChevronLeft, ChevronRight, CreditCard, FlaskConical, FolderTree, HardDrive, History, Inbox,
-  KeyRound, LayoutGrid, Library, Play, Settings, Share2, ShieldCheck, Workflow, Wrench, Zap,
+  Activity, AlertCircle, BarChart3, BookOpen, Bookmark, Bot, Boxes, Brain, ChevronLeft, ChevronRight, CreditCard, FlaskConical, FolderTree, HardDrive, History, Inbox,
+  KeyRound, LayoutGrid, Library, Play, Settings, Share2, ShieldCheck, Sparkles, Webhook, Workflow, Wrench, Zap,
   type LucideIcon,
 } from "lucide-react";
 import { FindTrigger } from "./find";
@@ -50,6 +50,11 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   usage: BarChart3,
   billing: CreditCard,
   keys: KeyRound,
+  hooks: Webhook,
+  skills: Sparkles,
+  knowledge: BookOpen,
+  memory: Brain,
+  state: Bookmark,
 };
 
 // Hidden or not is a preference of this browser, read as an external store
@@ -115,21 +120,31 @@ export function NavList({ nav, onPick }: { nav: Nav; onPick?: () => void }) {
         </Link>
       )}
       {nav.sections.map((sec, si) => (
-        <ul key={si} className={cn("space-y-0.5", si > 0 && "mt-2 border-t border-line pt-2")}>
+        <div key={si} className={cn(si > 0 && "mt-2 border-t border-line pt-2")}>
+          {sec.title && <p className="flex h-8 items-center px-2.5 text-xs font-medium text-fg-muted">{sec.title}</p>}
+          <ul className="space-y-0.5" aria-label={sec.title}>
           {sec.items.map((it) => {
             const Icon = NAV_ICONS[it.icon];
             return (
               <li key={it.name}>
-                <Link href={it.href} onClick={onPick} aria-current={it.on ? "page" : undefined} className={rowClass(it.on)}>
-                  <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
-                  <span className="min-w-0 truncate">{it.name}</span>
+                <Link href={it.href} onClick={onPick} aria-current={it.on ? "page" : undefined} className={cn(rowClass(it.on), it.description && "h-auto items-start py-2")}>
+                  <Icon className={cn("size-4 shrink-0", it.description && "mt-0.5")} strokeWidth={1.75} aria-hidden />
+                  {it.description ? (
+                    <span className="min-w-0">
+                      <span className="block truncate">{it.name}</span>
+                      <span className="block text-xs leading-4 text-fg-muted">{it.description}</span>
+                    </span>
+                  ) : (
+                    <span className="min-w-0 truncate">{it.name}</span>
+                  )}
                   {!!it.badge && <Count tone="warn" className="ms-auto min-w-0 text-[11px] leading-4">{it.badge > 99 ? "99+" : it.badge}</Count>}
                   {it.more && !it.badge && <ChevronRight className="ms-auto size-4 shrink-0 text-fg-subtle" aria-hidden />}
                 </Link>
               </li>
             );
           })}
-        </ul>
+          </ul>
+        </div>
       ))}
     </>
   );

@@ -178,7 +178,6 @@
     "staleSince": "کهنه از {staleAfter}",
     "thisRunsInsteadOfThe": "این به‌جای نسخه {scopeOf} از {name} اجرا می‌شود.",
     "thisWorkspaceS": "این {@workspace.one}",
-    "toolsHooks": "ابزارها و هوک‌ها",
     "turnedOnFor": "فعال برای",
     "type": "نوع",
     "usedBy": "استفاده‌شده در",

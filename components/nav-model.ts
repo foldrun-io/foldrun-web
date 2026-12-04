@@ -5,10 +5,10 @@
 // the account's doors; inside a workspace it becomes that workspace's own
 // list, with a way back to all workspaces at the top — the way a cloudhost
 // project page puts the project's sections in the sidebar. Sections are
-// separated by a hairline, not headed: the doors say what they are.
-// Every existing URL is kept; doors that merged (Files: the editor and its
-// knowledge/memory/skills/state scopes; Tools & hooks) carry tabs that link
-// to the same URLs as before.
+// separated by a hairline and, after the first, carry a title as cloudhost's
+// do (Compute, Messaging). Inside a project every kind an agent uses has its
+// own door (owner, 4 Dec 2026): Tools, Hooks, Skills under Capabilities;
+// Knowledge, Memory, State, Storage under Data; Files is the whole tree.
 
 import { $t } from "@/i18n";
 import { kindsAt } from "@/lib/kinds";
@@ -24,7 +24,8 @@ export function workspaceOf(pathname: string): string | null {
 
 export type NavIcon =
   | "overview" | "runs" | "observe" | "flows" | "agents" | "evals" | "triggers" | "files" | "tools" | "storage"
-  | "checks" | "graph" | "history" | "settings" | "workspaces" | "inbox" | "issues" | "library" | "usage" | "billing" | "keys";
+  | "checks" | "graph" | "history" | "settings" | "workspaces" | "inbox" | "issues" | "library" | "usage" | "billing" | "keys"
+  | "hooks" | "skills" | "knowledge" | "memory" | "state";
 
 export type NavItem = {
   name: string;
@@ -35,8 +36,10 @@ export type NavItem = {
   more?: boolean;
   /** A count in a small amber pill. */
   badge?: number;
+  /** One line under the name, as cloudhost's Queues and Events carry. */
+  description?: string;
 };
-export type NavSection = { items: NavItem[] };
+export type NavSection = { title?: string; items: NavItem[] };
 export type Nav = {
   /** Inside a workspace: the way back to every workspace. */
   back?: { label: string; href: string };
@@ -53,14 +56,25 @@ export const NOUN_ORDER = kindsAt("account").filter((k) => k !== "scripts");
 
 const withCurrent = (nav: Omit<Nav, "current">): Nav => ({ ...nav, current: nav.sections.flatMap((s) => s.items).find((i) => i.on) });
 
+/** The kinds the cards page (/assets?kind=) lists, and the scopes that have a sidebar door of their own. */
+const ASSET_KINDS: string[] = kindsAt("workspace").filter((k) => k !== "agents" && k !== "flows" && k !== "evals"); // as app/dashboard/[workspace]/assets/page.tsx
+const DOOR_SCOPES = ["tools", "hooks", "skills", "knowledge", "memory", "state"];
+
 export function workspaceNav(workspace: string, pathname: string, params: URLSearchParams, tenant: string): Nav {
   const first = tenant !== "default" ? `?tenant=${tenant}` : "";
   const amp = tenant !== "default" ? `&tenant=${tenant}` : "";
   const base = `/dashboard/${workspace}`;
-  const kind = params.get("kind");
+  // A repeated parameter reaches the page as a list, which it treats as none; read it the same way.
+  const one = (k: string) => (params.getAll(k).length === 1 ? params.get(k) : null);
+  const kind = one("kind");
   const at = (p: string) => pathname === `${base}${p}` || pathname.startsWith(`${base}${p}/`);
-  const filesOn = pathname === `${base}/edit` || (at("/assets") && (kind === "knowledge" || kind === "memory" || kind === "skills"));
-  const toolsOn = at("/assets") && (kind === "tools" || kind === "hooks" || !kind);
+  const scope = one("scope") ?? "";
+  // The cards page shows Skills for a missing or unknown kind; light the door it shows.
+  const cards = at("/assets") ? (ASSET_KINDS.includes(kind ?? "") ? kind : "skills") : null;
+  // A kind opens as its scoped tree (/edit?scope=) or as cards (/assets?kind=); both light its door.
+  const kindOn = (k: string) => (pathname === `${base}/edit` && scope === k) || cards === k;
+  // Files is the whole tree: lit on the editor unless a kind's own door is.
+  const filesOn = pathname === `${base}/edit` && !DOOR_SCOPES.includes(scope);
   return withCurrent({
     back: { label: $t("components.nav-model.allWorkspace"), href: `/dashboard${first}` },
     sections: [
@@ -72,6 +86,7 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
         ],
       },
       {
+        title: $t("components.nav-model.sectionBuild"),
         items: [
           { name: $t("components.nav-model.flows"), href: `${base}/flows${first}`, icon: "flows", on: at("/flows") },
           { name: $t("components.nav-model.agents"), href: `${base}/agents${first}`, icon: "agents", on: at("/agents") },
@@ -80,14 +95,26 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
         ],
       },
       {
+        title: $t("components.nav-model.sectionCapabilities"),
         items: [
-          { name: $t("components.nav-model.files"), href: `${base}/edit${first}`, icon: "files", on: filesOn, more: true },
-          { name: $t("components.nav-model.toolsHooks"), href: `${base}/assets?kind=tools${amp}`, icon: "tools", on: toolsOn },
-          { name: $t("components.nav-model.storage"), href: `${base}/storage${first}`, icon: "storage", on: at("/storage") },
+          { name: $t("components.nav-model.tools"), description: $t("components.nav-model.about.tools"), href: `${base}/assets?kind=tools${amp}`, icon: "tools", on: kindOn("tools") },
+          { name: $t("components.nav-model.hooks"), description: $t("components.nav-model.about.hooks"), href: `${base}/assets?kind=hooks${amp}`, icon: "hooks", on: kindOn("hooks") },
+          { name: $t("components.nav-model.skills"), description: $t("components.nav-model.about.skills"), href: `${base}/edit?scope=skills${amp}`, icon: "skills", on: kindOn("skills") },
         ],
       },
       {
+        title: $t("components.nav-model.sectionData"),
         items: [
+          { name: $t("components.nav-model.knowledge"), description: $t("components.nav-model.about.knowledge"), href: `${base}/edit?scope=knowledge${amp}`, icon: "knowledge", on: kindOn("knowledge") },
+          { name: $t("components.nav-model.memory"), description: $t("components.nav-model.about.memory"), href: `${base}/edit?scope=memory${amp}`, icon: "memory", on: kindOn("memory") },
+          { name: $t("components.nav-model.state"), description: $t("components.nav-model.about.state"), href: `${base}/edit?scope=state${amp}`, icon: "state", on: kindOn("state") },
+          { name: $t("components.nav-model.storage"), description: $t("components.nav-model.about.storage"), href: `${base}/storage${first}`, icon: "storage", on: at("/storage") },
+        ],
+      },
+      {
+        title: $t("components.nav-model.sectionProject"),
+        items: [
+          { name: $t("components.nav-model.files"), href: `${base}/edit${first}`, icon: "files", on: filesOn },
           { name: $t("components.nav-model.checks"), href: `${base}/checks${first}`, icon: "checks", on: at("/checks") },
           { name: $t("components.nav-model.graph"), href: `${base}/graph${first}`, icon: "graph", on: at("/graph") },
           { name: $t("components.nav-model.history"), href: `${base}/history${first}`, icon: "history", on: at("/history") },
@@ -147,30 +174,6 @@ export function pageTitle(pathname: string): string | null {
   return (
     ({ docs: $t("components.nav-model.docs"), help: $t("components.nav-model.help"), welcome: $t("components.nav-model.getStarted"), "whats-new": $t("components.nav-model.whatSNew"), profile: $t("components.nav-model.profile"), connect: $t("components.nav-model.connect"), wallet: $t("components.nav-model.wallet"), limits: $t("components.nav-model.limits"), billing: $t("components.nav-model.billing"), settings: $t("components.nav-model.settings") } as Record<string, string>)[seg] ?? null
   );
-}
-
-/** The tabs of the merged Files door, in noun order, then the whole tree. */
-export function filesTabs(workspace: string, tenant: string) {
-  const t = tenant !== "default" ? `&tenant=${tenant}` : "";
-  const first = tenant !== "default" ? `?tenant=${tenant}` : "";
-  const base = `/dashboard/${workspace}/edit`;
-  return [
-    { label: $t("components.nav-model.allFiles"), href: `${base}${first}` },
-    { label: $t("components.nav-model.knowledge"), href: `${base}?scope=knowledge${t}` },
-    { label: $t("components.nav-model.memory"), href: `${base}?scope=memory${t}` },
-    { label: $t("components.nav-model.skills"), href: `${base}?scope=skills${t}` },
-    { label: $t("components.nav-model.state"), href: `${base}?scope=state${t}` },
-  ];
-}
-
-/** The tabs of the Tools & hooks door. */
-export function toolsTabs(workspace: string, tenant: string) {
-  const t = tenant !== "default" ? `&tenant=${tenant}` : "";
-  const base = `/dashboard/${workspace}/assets`;
-  return [
-    { label: $t("components.nav-model.tools"), href: `${base}?kind=tools${t}` },
-    { label: $t("components.nav-model.hooks"), href: `${base}?kind=hooks${t}` },
-  ];
 }
 
 /** The tabs of the account's shared Library, in noun order, then its files. */

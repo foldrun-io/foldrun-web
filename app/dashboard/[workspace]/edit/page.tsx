@@ -23,9 +23,7 @@ import { EditorShell, type ContextSection, type Issue } from "@/components/edito
 import { kindOf, chipsFor, secretRefs, crumbs, DOC_FOR, type FileKind } from "@/components/editor-context-model";
 import { nowMs } from "@/components/overview-model";
 import { EmptyState, PageHeader } from "@foldrun/ui/react/page";
-import { PageTabs } from "@foldrun/ui/react/page-tabs";
 import { buttonVariants } from "@foldrun/ui/react/button";
-import { filesTabs } from "@/components/nav-model";
 import { FileText, LayoutGrid, Library } from "lucide-react";
 import { NewFile } from "./new-file";
 
@@ -292,7 +290,6 @@ export default async function EditPage({
             }
             className="mb-6"
           />
-          <PageTabs tabs={filesTabs(workspace, tenant)} />
         </>
       }
       treeFooter={scope ? (scope.list ? <NewFile workspace={workspace} tenant={tenant} scope={scope.dir} /> : undefined) : <NewFile workspace={workspace} tenant={tenant} />}
