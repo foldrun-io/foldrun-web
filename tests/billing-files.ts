@@ -195,6 +195,7 @@ export const BILLING_TESTS = [
   "admin-op.ts",
   "admin-run-health.test.ts",
   "admin-ops-logs.test.ts",
+  "feedback-ops.test.ts",
   "billing-labels.test.ts",
 ];
 
