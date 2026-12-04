@@ -32,23 +32,23 @@ fs.mkdirSync(path.join(ws, "agents/writer"), { recursive: true });
 fs.mkdirSync(path.join(ws, "flows"), { recursive: true });
 fs.writeFileSync(path.join(ws, "AGENTS.md"), `---\nname: ${WS}\n---\n`);
 fs.writeFileSync(path.join(ws, "agents/writer/agent.md"), "---\nname: writer\ndescription: writes\n---\n\nWrite.\n");
-fs.writeFileSync(path.join(ws, "flows/screen.md"), "---\nname: screen\noverlap: queue\n---\n\n1. [[writer]] — score it\n");
+fs.writeFileSync(path.join(ws, "flows/screen.md"), "---\nname: screen\noverlap: queue\n---\n\n1. [[writer]] — score it\n2. [[writer]] — rank it\n");
 const { key } = await createApiKey(TENANT, "test", "owner@acme.test", undefined, "admin");
 
 const runsOnDisk = () => (fs.existsSync(path.join(ws, "runs")) ? fs.readdirSync(path.join(ws, "runs")).filter((f) => /^run-[^.]+\.json$/.test(f)) : []);
 
-function start(idem: string) {
+function start(idem: string, from?: number) {
   return flowRun.POST(
     new NextRequest(`http://localhost/v1/workspaces/${WS}/flows/screen/run`, {
       method: "POST",
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "idempotency-key": idem },
-      body: JSON.stringify({ task: "applicant 7" }),
+      body: JSON.stringify(from ? { from } : { task: "applicant 7" }),
     }),
     { params: Promise.resolve({ workspace: WS, flow: "screen" }) },
   );
 }
 
-test("a start whose queue write cannot be confirmed keeps its key on the run it left: the retry is a duplicate, not a second run (FOL-729)", async () => {
+async function lostThenRetried(idem: string, from?: number) {
   const rename = fs.renameSync;
   const readdir = fs.readdirSync;
   let failRename = true;
@@ -70,17 +70,24 @@ test("a start whose queue write cannot be confirmed keeps its key on the run it 
     return (readdir as (...a: unknown[]) => unknown)(p, ...rest);
   }) as typeof fs.readdirSync;
   try {
-    const first = await start("lost-1");
+    const first = await start(idem, from);
     assert.ok(first.status >= 400, `the start failed: ${first.status} ${await first.clone().text()}`);
   } finally {
     (fs as { renameSync: unknown }).renameSync = rename;
     (fs as { readdirSync: unknown }).readdirSync = readdir;
   }
-  const left = runsOnDisk();
+  const left = runsOnDisk().filter((r) => !seen.has(r));
   assert.equal(left.length, 1, "its record is left for the reconciler");
-  const again = await start("lost-1");
+  const again = await start(idem, from);
   const body = (await again.json()) as { reason?: string; runId?: string };
   assert.equal(body.reason, "duplicate", JSON.stringify(body));
   assert.equal(body.runId, left[0]!.replace(/\.json$/, ""));
-  assert.equal(runsOnDisk().length, 1, "one run");
-});
+  assert.equal(runsOnDisk().filter((r) => !seen.has(r)).length, 1, "one run");
+  for (const r of runsOnDisk()) seen.add(r);
+}
+
+const seen = new Set<string>();
+
+test("a start whose queue write cannot be confirmed keeps its key on the run it left: the retry is a duplicate, not a second run (FOL-729)", () => lostThenRetried("lost-1"));
+
+test("so does a start from a later step (FOL-729, Codex r1)", () => lostThenRetried("lost-2", 2));
