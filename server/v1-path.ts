@@ -30,3 +30,16 @@ export const V1_MODEL_ROUTES: readonly string[] = [
 //  29 Nov 2026: no platform name in an API path), so nginx answers an old
 //  caller with where the route went, never this app.
 export const V1_GATEWAY_PREFIXES: readonly string[] = ["/v1/messages", "/v1/models", "/v1/usage", "/v1/transcribe", "/v1/browse", "/v1/review", "/v1/docs", "/v1/code", "/v1/foldrun"];
+
+/** The gateway's direct tool routes on the API host (FOL-520), by method AND path: nginx sends exactly these to the
+ *  gateway (its `$fr_tool_upstream` map) and every other method or path under the same names to this app — so
+ *  `/v1/search`, `/v1/fetch` and `/v1/debate` are neither model routes nor gateway names above, and the old
+ *  `GET /v1/search?q=` still answers here, where it moved. `{id}` is a call id, `[A-Za-z0-9_-]{1,64}` at nginx. */
+export const V1_TOOL_ROUTES: readonly (readonly ["POST" | "GET", string])[] = [
+  ["POST", "/v1/search"],
+  ["POST", "/v1/fetch"],
+  ["POST", "/v1/debate"],
+  ["GET", "/v1/search/{id}"],
+  ["GET", "/v1/fetch/{id}"],
+  ["GET", "/v1/debate/{id}"],
+];

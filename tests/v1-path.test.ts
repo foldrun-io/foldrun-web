@@ -18,7 +18,7 @@ delete process.env.FOLDRUN_DATABASE_URL;
 
 const { NextRequest } = await import("next/server");
 const { proxy } = await import("../proxy.ts");
-const { V1_MODEL_ROUTES, V1_GATEWAY_PREFIXES } = await import("../server/v1-path.ts");
+const { V1_MODEL_ROUTES, V1_GATEWAY_PREFIXES, V1_TOOL_ROUTES } = await import("../server/v1-path.ts");
 const { ROUTES } = await import("../server/openapi-routes.ts");
 
 const under = (p: string, prefix: string) => p === prefix || p.startsWith(`${prefix}/`);
@@ -35,6 +35,15 @@ test("no route takes a name the gateway answers on the API host", () => {
     assert.ok(!V1_GATEWAY_PREFIXES.some((p) => under(r.path, p)), `${r.path} is under the gateway's ${V1_GATEWAY_PREFIXES.find((p) => under(r.path, p))}`);
   }
   assert.ok(ROUTES.some((r) => r.path === "/v1/account/usage"), "the account's usage is /v1/account/usage");
+});
+
+test("no route takes a method and path the gateway's direct tool routes answer (FOL-520): nginx picks the upstream by both", () => {
+  for (const [method, p] of V1_TOOL_ROUTES) {
+    const shape = new RegExp(`^${p.replace("{id}", "[^/]+")}$`);
+    for (const r of ROUTES) assert.ok(!(shape.test(r.path) && r.methods.includes(method)), `${method} ${r.path} is the gateway's`);
+    const name = p.split("/")[2]!;
+    assert.ok(!V1_MODEL_ROUTES.includes(`/v1/${name}`) && !V1_GATEWAY_PREFIXES.includes(`/v1/${name}`), `/v1/${name} is routed by method, never a whole gateway name`);
+  }
 });
 
 const call = (host: string, pathname: string, init: { method?: string; headers?: Record<string, string> } = {}) =>
