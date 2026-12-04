@@ -330,7 +330,8 @@ export function stepMoneyOf(r: RunRecord, charges: RunCharges): StepMoney[] {
     // This run's own executions only (a carried step keeps its source run's
     // ids until it runs again here: executionRun says whose they are).
     const here = s.executionRun === r.id ? ranHere(s) : [];
-    const left = (s.tries ?? []).filter((t) => !!t.execution && here.includes(t.execution) && !bookedIds.has(t.execution));
+    // (A row from before the field, on a step not carried: this run's work.)
+    const left = (s.tries ?? []).filter((t) => (t.execution ? here.includes(t.execution) && !bookedIds.has(t.execution) : !s.carriedFrom));
     if (!left.length) return { ...s, status: "skipped" as const };
     const sum = (k: "costUsd" | "computeSecs") => left.reduce((n, t) => n + (t[k] ?? 0), 0);
     return { ...s, carriedFrom: undefined, tries: left, costUsd: sum("costUsd"), computeSecs: sum("computeSecs") };
