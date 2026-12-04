@@ -210,7 +210,8 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
         // The ledger split the wallet part by agent; a line without a split leaves it all to be split at read.
         if (e.agents) agents.set(e.runId, e.agents);
         if (!((Date.parse(e.t) || 0) <= firstRead - FINAL_AFTER_MS)) young.add(e.runId);
-        add(unsplit, e.runId, plan + (e.agents ? 0 : wallet));
+        // A pot line's agents split its whole charge, plan draw included.
+        add(unsplit, e.runId, (e.agents ? 0 : wallet) + (e.agents && potPlan > 0 ? plan - potPlan : plan));
       } else if (e.kind === "adjustment" && e.reason === "usage" && typeof e.key === "string" && e.key.startsWith(`run:${e.runId}:exec:`)) {
         // A step execution a boundary booked before the run's own line
         // (FOL-713 B3b-4): the run's own money, by the agent its line names.

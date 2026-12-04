@@ -143,6 +143,8 @@ test("a step booked for one execution and charged on the final line for another 
   const charges = await runCharges(T);
   const rec = JSON.parse(fs.readFileSync(path.join(ws, "runs", `${RUN6}.json`), "utf8"));
   const steps = charges.stepsOf(rec);
+  const { agentCharge } = await import("@/server/run-charges");
+  assert.ok(Math.abs(agentCharge(rec, "a", charges) + agentCharge(rec, "b", charges) - 11) < 1e-9, `the agents' parts are the charge (${agentCharge(rec, "a", charges)} + ${agentCharge(rec, "b", charges)})`);
   assert.ok(Math.abs((steps[0].chargedUsd ?? 0) - 10) < 1e-9, `step 1: its booked 9 and half the final line (${steps[0].chargedUsd})`);
   assert.ok(Math.abs((steps[1].chargedUsd ?? 0) - 1) < 1e-9, `step 2: the other half (${steps[1].chargedUsd})`);
 });
