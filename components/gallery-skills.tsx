@@ -33,13 +33,14 @@ export const galleryLine = (name: string): string | undefined => ABOUT[name];
  *  else it is the team's own. */
 export function galleryCopies(
   drift: ReadonlyMap<string, { status: "current" | "differs" } | null>,
-  team: readonly { path: string; name: string }[],
+  team: readonly { path: string; name: string; description: string }[],
 ): Record<string, "current" | "differs" | null> {
   return Object.fromEntries(
     GALLERY.filter((g) => g.kind === "skills").map((g) => {
       const same = drift.get(g.file)?.status;
       if (same) return [g.name, same];
-      return [g.name, team.some((e) => e.name === g.name) ? "differs" : null];
+      // Only a skill the runner finds (a description to pick it by) takes over.
+      return [g.name, team.some((e) => e.name === g.name && e.description.trim() !== "") ? "differs" : null];
     }),
   );
 }

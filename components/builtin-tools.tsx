@@ -37,7 +37,10 @@ export function BuiltInTools({ agents }: { agents: { name: string; tools: string
     // Only a bare name that grants ([[bash]] is the agent's own tool, {code:
     // ask} asks first); a retired name (files, bash) grants its successor.
     const names = [grant, ...Object.entries(RETIRED_TOOLS).filter(([, now]) => now === grant).map(([old]) => old)];
-    const by = agents.filter((a) => (a.builtinTools ?? a.tools).some((t) => names.includes(t))).map((a) => a.name);
+    // web, docs and video are tool files (the gallery's unless the team has
+    // its own), so [[docs]] reaches the same tool as docs.
+    const fileTool = grant === "web" || grant === "docs" || grant === "video";
+    const by = agents.filter((a) => (fileTool ? a.tools : (a.builtinTools ?? a.tools)).some((t) => names.includes(t))).map((a) => a.name);
     return {
       key: grant,
       cells: [
