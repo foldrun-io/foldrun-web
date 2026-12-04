@@ -1558,7 +1558,6 @@
     "atTheHookAndInboxUrls": "At the hook and inbox URLs",
     "becameRuns": "Became runs",
     "change": "Change",
-    "deliveries": "Deliveries",
     "detail": "Detail",
     "didNotMatchTheFilter": "did not match the filter",
     "duplicateDelivery": "duplicate delivery",
@@ -1591,7 +1590,6 @@
     "nothingHasTriedToStartA": "Nothing has tried to start a flow in this window",
     "of": "{started} of {fired}",
     "ofBecameRuns": "{started} of {fired} became runs",
-    "outbound": "Outbound",
     "outboundWebhookDeliveries": "Outbound webhook deliveries",
     "outcome": "Outcome",
     "pausedByAPerson": "paused by a person",
@@ -1612,7 +1610,10 @@
     "whatStartsEachFlowOnIts": "What starts each flow on its own, every time something tried, and what became of it.",
     "when": "When",
     "window": "Window",
-    "workIsDonePaused": "work is done, paused"
+    "workIsDonePaused": "work is done, paused",
+    "deliveriesBlurb": "The newest 50 delivery records for this {@workspace.one}'s webhook and inbox URLs (repeated refusals share a row): did it arrive, was it authentic, and did a flow's filter take it.",
+    "outboundBlurb": "Every notify: webhook this {@workspace.one} sent, each attempt, and sending one again.",
+    "a2aBlurb": "The flows outside agents may call over A2A, the keys that may call them, and the newest tasks."
   },
   "triggers-webhook-deliveries": {
     "aWorkspaceWhoseNotifyIsA": "A {@workspace.one} whose notify: is a url records every one here — failures, approval requests, tests.",

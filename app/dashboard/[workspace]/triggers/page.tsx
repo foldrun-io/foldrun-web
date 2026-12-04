@@ -10,12 +10,13 @@
 // behaviour; none of it visible elsewhere. The fix, when there is one, is
 // always a key in the flow file, so every reason names the key that decided.
 //
-// Tabs (`?tab=`): the triggers themselves, with what each fired and ran in
-// the window (`?since=` days); every decision, newest first; the deliveries
-// at the hook and inbox URLs (did the request reach us and was it authentic
-// — a bad token never gets as far as a flow rule) with the filter tester;
-// the notify: webhooks this workspace sent; and the flows outside agents
-// call over A2A.
+// Parts (`?tab=`), each its own sidebar door (owner, 4 Dec 2026): under In,
+// Triggers — the triggers themselves, with what each fired and ran in the
+// window (`?since=` days), and their Activity, every decision, newest first —
+// Deliveries, the requests at the hook and inbox URLs (did it reach us, was
+// it authentic — a bad token never gets as far as a flow rule) with the
+// filter tester, and A2A, the flows outside agents call; under Out, Webhooks
+// (`tab=outbound`), the notify: webhooks this workspace sent.
 
 import { WEBHOOK_OUTCOME_LABEL, labelOf } from "@/components/value-labels";
 import { $rich, $t, localized, localizedList } from "@/i18n";
@@ -41,6 +42,7 @@ import { WebhookDeliveries } from "./webhook-deliveries";
 import { FilterTest } from "./filter-test";
 import { A2aPanel } from "./a2a-panel";
 import { HashTab } from "./hash-tab";
+import { triggersSection } from "@/components/nav-model";
 import { SocketStateView } from "./socket-state";
 import { readSocketStates } from "@/platform/socket-triggers";
 
@@ -99,7 +101,11 @@ export default async function TriggersPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", since, tab = "triggers" } = await searchParams;
+  const { tenant = "default", since, tab: rawTab } = await searchParams;
+  // Deliveries, A2A and Webhooks (outbound) have their own sidebar doors and
+  // headings; Triggers keeps its list and Activity as tabs. One reading, the nav's.
+  const section = triggersSection(typeof rawTab === "string" ? rawTab : null);
+  const tab = section === "triggers" ? (rawTab === "activity" ? "activity" : "triggers") : section;
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   const days = Math.min(Math.max(Number(since) || 7, 1), 365);
@@ -209,10 +215,22 @@ export default async function TriggersPage({
     <Page>
       <HashTab tab={tab} />
       <PageHeader
-        title={$t("workspace.triggers-page.triggers")}
-        description={$t("workspace.triggers-page.whatStartsEachFlowOnIts")}
+        title={
+          section === "deliveries" ? $t("components.nav-model.deliveries")
+          : section === "a2a" ? $t("components.nav-model.a2a")
+          : section === "outbound" ? $t("components.nav-model.webhooks")
+          : $t("workspace.triggers-page.triggers")
+        }
+        description={
+          section === "deliveries" ? $t("workspace.triggers-page.deliveriesBlurb")
+          : section === "a2a" ? $t("workspace.triggers-page.a2aBlurb")
+          : section === "outbound" ? $t("workspace.triggers-page.outboundBlurb")
+          : $t("workspace.triggers-page.whatStartsEachFlowOnIts")
+        }
+        className={section === "triggers" ? undefined : "mb-6"}
         actions={
-          <>
+          // The window filters triggers and their activity only; the other parts list the newest.
+          section !== "triggers" ? undefined : <>
             <div role="group" aria-label={$t("workspace.triggers-page.window")} className="inline-flex h-8 items-center gap-0.5 rounded-md border border-line bg-sunken p-0.5">
               {WINDOWS.map((w) => (
                 <Link
@@ -233,6 +251,8 @@ export default async function TriggersPage({
         }
       />
 
+      {section === "triggers" && (
+        <>
       <StatGrid className="mb-8 grid-cols-3 md:grid-cols-3 xl:grid-cols-3">
         <Stat label={$t("workspace.triggers-page.triggersFired")} value={fired} sub={$t("workspace.triggers-page.inWindow", { window: WINDOWS.find((w) => w.days === days)?.label ?? $t("workspace.triggers-page.nDays", { n: days }) })} />
         <Stat label={$t("workspace.triggers-page.becameRuns")} value={started} />
@@ -243,11 +263,10 @@ export default async function TriggersPage({
         tabs={[
           { label: $t("workspace.triggers-page.triggers"), href: tabHref("triggers"), active: tab === "triggers", badge: listed.length || undefined },
           { label: $t("workspace.triggers-page.activity"), href: tabHref("activity"), active: tab === "activity", badge: events.length || undefined },
-          { label: $t("workspace.triggers-page.deliveries"), href: tabHref("deliveries"), active: tab === "deliveries", badge: refused.length || undefined },
-          { label: $t("workspace.triggers-page.outbound"), href: tabHref("outbound"), active: tab === "outbound" },
-          { label: "A2A", href: tabHref("a2a"), active: tab === "a2a" },
         ]}
       />
+        </>
+      )}
 
       {tab === "triggers" && (
         <div className="space-y-8">

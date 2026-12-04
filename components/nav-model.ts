@@ -25,7 +25,7 @@ export function workspaceOf(pathname: string): string | null {
 export type NavIcon =
   | "overview" | "runs" | "observe" | "flows" | "agents" | "evals" | "triggers" | "files" | "tools" | "storage"
   | "checks" | "graph" | "history" | "settings" | "workspaces" | "inbox" | "issues" | "library" | "usage" | "billing" | "keys"
-  | "hooks" | "skills" | "knowledge" | "memory" | "state";
+  | "hooks" | "skills" | "knowledge" | "memory" | "state" | "deliveries" | "a2a" | "outbound";
 
 export type NavItem = {
   name: string;
@@ -60,6 +60,12 @@ const withCurrent = (nav: Omit<Nav, "current">): Nav => ({ ...nav, current: nav.
 const ASSET_KINDS: string[] = kindsAt("workspace").filter((k) => k !== "agents" && k !== "flows" && k !== "evals"); // as app/dashboard/[workspace]/assets/page.tsx
 const DOOR_SCOPES = ["tools", "hooks", "skills", "knowledge", "memory", "state"];
 
+/** Which door a Triggers page tab belongs to: Deliveries, A2A and Webhooks
+ *  have their own; Triggers holds its list and its Activity. Shared with the page. */
+export function triggersSection(tab: string | null | undefined): "triggers" | "deliveries" | "a2a" | "outbound" {
+  return tab === "deliveries" || tab === "a2a" || tab === "outbound" ? tab : "triggers";
+}
+
 export function workspaceNav(workspace: string, pathname: string, params: URLSearchParams, tenant: string): Nav {
   const first = tenant !== "default" ? `?tenant=${tenant}` : "";
   const amp = tenant !== "default" ? `&tenant=${tenant}` : "";
@@ -73,6 +79,14 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
   const cards = at("/assets") ? (ASSET_KINDS.includes(kind ?? "") ? kind : "skills") : null;
   // A kind opens as its scoped tree (/edit?scope=) or as cards (/assets?kind=); both light its door.
   const kindOn = (k: string) => (pathname === `${base}/edit` && scope === k) || cards === k;
+  // The Triggers page holds the ways in and out by ?tab=; each has its own door.
+  const trigTab = at("/triggers") ? triggersSection(one("tab")) : null;
+  // Moving between the Triggers page's doors keeps the chosen window (?since=).
+  const since = trigTab && one("since") ? `since=${encodeURIComponent(one("since")!)}` : "";
+  const trig = (tab: string | null) => {
+    const q = [tab ? `tab=${tab}` : "", since, tenant !== "default" ? `tenant=${tenant}` : ""].filter(Boolean).join("&");
+    return `${base}/triggers${q ? `?${q}` : ""}`;
+  };
   // Files is the whole tree: lit on the editor unless a kind's own door is.
   const filesOn = pathname === `${base}/edit` && !DOOR_SCOPES.includes(scope);
   return withCurrent({
@@ -91,7 +105,6 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
           { name: $t("components.nav-model.flows"), href: `${base}/flows${first}`, icon: "flows", on: at("/flows") },
           { name: $t("components.nav-model.agents"), href: `${base}/agents${first}`, icon: "agents", on: at("/agents") },
           { name: $t("components.nav-model.evals"), href: `${base}/evals${first}`, icon: "evals", on: at("/evals") },
-          { name: $t("components.nav-model.triggers"), href: `${base}/triggers${first}`, icon: "triggers", on: at("/triggers") },
         ],
       },
       {
@@ -109,6 +122,20 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
           { name: $t("components.nav-model.memory"), description: $t("components.nav-model.about.memory"), href: `${base}/edit?scope=memory${amp}`, icon: "memory", on: kindOn("memory") },
           { name: $t("components.nav-model.state"), description: $t("components.nav-model.about.state"), href: `${base}/edit?scope=state${amp}`, icon: "state", on: kindOn("state") },
           { name: $t("components.nav-model.storage"), description: $t("components.nav-model.about.storage"), href: `${base}/storage${first}`, icon: "storage", on: at("/storage") },
+        ],
+      },
+      {
+        title: $t("components.nav-model.sectionIn"),
+        items: [
+          { name: $t("components.nav-model.triggers"), description: $t("components.nav-model.about.triggers"), href: trig(null), icon: "triggers", on: trigTab === "triggers" },
+          { name: $t("components.nav-model.deliveries"), description: $t("components.nav-model.about.deliveries"), href: trig("deliveries"), icon: "deliveries", on: trigTab === "deliveries" },
+          { name: $t("components.nav-model.a2a"), description: $t("components.nav-model.about.a2a"), href: trig("a2a"), icon: "a2a", on: trigTab === "a2a" },
+        ],
+      },
+      {
+        title: $t("components.nav-model.sectionOut"),
+        items: [
+          { name: $t("components.nav-model.webhooks"), description: $t("components.nav-model.about.webhooks"), href: trig("outbound"), icon: "outbound", on: trigTab === "outbound" },
         ],
       },
       {

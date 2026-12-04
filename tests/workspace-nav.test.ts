@@ -34,7 +34,29 @@ test("a repeated scope or kind is no scope or kind, as the page reads it", () =>
 test("the sections after the first carry a title", () => {
   const nav = workspaceNav("w", "/dashboard/w", new URLSearchParams(), "default");
   assert.equal(nav.sections[0].title, undefined);
-  assert.deepEqual(nav.sections.slice(1, 4).map((s) => s.title), ["Build", "Capabilities", "Data"]);
+  assert.deepEqual(nav.sections.slice(1, 6).map((s) => s.title), ["Build", "Capabilities", "Data", "In", "Out"]);
   // The last is the product's noun for a project ({@workspace.One}), resolved.
-  assert.match(nav.sections[4].title ?? "", /^[^{}]+$/);
+  assert.match(nav.sections[6].title ?? "", /^[^{}]+$/);
+});
+
+test("the Triggers page's parts each light their own door, In or Out", () => {
+  assert.deepEqual(current("/dashboard/w/triggers"), ["triggers"]);
+  assert.deepEqual(current("/dashboard/w/triggers", "tab=activity"), ["triggers"]);
+  assert.deepEqual(current("/dashboard/w/triggers", "tab=deliveries"), ["deliveries"]);
+  assert.deepEqual(current("/dashboard/w/triggers", "tab=a2a"), ["a2a"]);
+  assert.deepEqual(current("/dashboard/w/triggers", "tab=outbound"), ["outbound"]);
+  // A repeated or unknown tab is the page's own fallback: Triggers.
+  assert.deepEqual(current("/dashboard/w/triggers", "tab=a2a&tab=outbound"), ["triggers"]);
+  assert.deepEqual(current("/dashboard/w/triggers", "tab=nope"), ["triggers"]);
+});
+
+test("moving between the Triggers page's doors keeps the chosen window", () => {
+  const items = workspaceNav("w", "/dashboard/w/triggers", new URLSearchParams("tab=activity&since=30"), "acme").sections.flatMap((s) => s.items);
+  const href = (icon: string) => items.find((i) => i.icon === icon)?.href;
+  assert.equal(href("triggers"), "/dashboard/w/triggers?since=30&tenant=acme");
+  assert.equal(href("deliveries"), "/dashboard/w/triggers?tab=deliveries&since=30&tenant=acme");
+  assert.equal(href("outbound"), "/dashboard/w/triggers?tab=outbound&since=30&tenant=acme");
+  // Elsewhere there is no window to keep.
+  const away = workspaceNav("w", "/dashboard/w/runs", new URLSearchParams("since=30"), "default").sections.flatMap((s) => s.items);
+  assert.equal(away.find((i) => i.icon === "a2a")?.href, "/dashboard/w/triggers?tab=a2a");
 });
