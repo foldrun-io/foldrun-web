@@ -25,7 +25,7 @@ export interface LimitRow {
   /** Past it, new work waits for room; nothing is refused (slice 2). */
   waits?: true;
   /** What an amount is measured in (slice 3; slice 4's run length in minutes). */
-  unit?: "vCPU" | "GiB" | "minutes";
+  unit?: "vCPU" | "GiB" | "minutes" | "×";
 }
 
 export interface LimitsBody {
@@ -86,6 +86,8 @@ async function usedOf(tenant: string, viewer: LimitsViewer, owned: string[] | nu
     // Slice 4: a run's own length is on its run page; the lane is a setting.
     run_minutes: null,
     fast_lane: null,
+    // Slice 5: a rate, not a count; Settings → API shows the minute's numbers.
+    api_rate: null,
   };
 }
 

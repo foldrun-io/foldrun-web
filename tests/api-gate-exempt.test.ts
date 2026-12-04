@@ -43,3 +43,15 @@ test("signing out works when the account's write bucket is spent", async () => {
   assert.ok((await apiGate(req("POST", "/v1/workspaces/w/deploy", cookie))).refuse, "the account's writes are spent");
   assert.equal((await apiGate(req("POST", "/v1/auth/logout", cookie))).refuse, undefined, "sign-out is not refused");
 });
+
+test("plan limits' API rate (FOL-713 step 6, slice 5): the base times the plan's multiple; none, the size's tier as before", async () => {
+  const { rateOf, limitsFor } = await import("../server/api-limits.ts");
+  assert.deepEqual(rateOf("pro", 3), { read: TIERS.none.read * 3, write: TIERS.none.write * 3 });
+  assert.deepEqual(rateOf("max", 10), { read: TIERS.none.read * 10, write: TIERS.none.write * 10 });
+  assert.deepEqual(rateOf("pro", null), TIERS.pro, "limits off: the size's own tier");
+  assert.deepEqual(rateOf("none", 1.5), { read: Math.floor(TIERS.none.read * 1.5), write: Math.floor(TIERS.none.write * 1.5) });
+  const l = limitsFor("pro", 3);
+  assert.equal(l.multiple, 3);
+  assert.equal(l.perAccount.read, TIERS.none.read * 3 * ACCOUNT_MULTIPLE);
+  assert.equal("multiple" in limitsFor("pro"), false, "added only while plan limits hold");
+});

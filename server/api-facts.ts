@@ -50,7 +50,7 @@ export async function apiFactsFor(tenant: string, scope: readonly string[] | nul
       supported,
       supportMonths: VERSION_SUPPORT_MONTHS,
     },
-    limits: limitsFor(profile.tier),
+    limits: limitsFor(profile.tier, profile.multiple),
     // Where programs call (the one API: keys, the CLI, Claude Code) and
     // where people sign in; null where the install has no address of its
     // own for it (21 Nov 2026). /v1/version answers the same pair, open.

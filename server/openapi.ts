@@ -33,7 +33,7 @@ const PlanLimitsView: Schema = obj({
   plan: { type: ["string", "null"], description: "wallet, starter, pro or max; null when exempt or no plans are sold" },
   exempt: { type: "boolean", description: "limits are on and this account is not held to them" },
   problem: { type: "string", description: "why limits read off on this server although switched on" },
-  limits: { type: "array", items: obj({ name: str("teams_owned | members | projects | api_keys | scheduled_flows | schedule_min_minutes | a2a_publish | runs_at_once | koder_sessions_at_once | browsers_at_once | compute_vcpu | compute_memory_gib | sandbox_vcpu | sandbox_memory_gib | run_minutes | fast_lane"), kind: str("count | minutes | switch | amount"), unit: str("vCPU | GiB | minutes, for an amount"), per: str("person | account"), waits: { type: "boolean", description: "true: past this limit new work waits for room, nothing is refused (runs, cloud koder sessions and cloud browsers at once)" }, allowed: LimitFigure, used: { type: ["integer", "null"], description: "what is held now, whole (an amount rounded up); null for a caller held to some projects" }, usedAmount: { type: ["number", "null"], description: "an amount's exact value (vCPU or GiB, may be fractional); only on kind amount" } }) },
+  limits: { type: "array", items: obj({ name: str("teams_owned | members | projects | api_keys | scheduled_flows | schedule_min_minutes | a2a_publish | runs_at_once | koder_sessions_at_once | browsers_at_once | compute_vcpu | compute_memory_gib | sandbox_vcpu | sandbox_memory_gib | run_minutes | fast_lane | api_rate"), kind: str("count | minutes | switch | amount"), unit: str("vCPU | GiB | minutes | ×, for an amount"), per: str("person | account"), waits: { type: "boolean", description: "true: past this limit new work waits for room, nothing is refused (runs, cloud koder sessions and cloud browsers at once)" }, allowed: LimitFigure, used: { type: ["integer", "null"], description: "what is held now, whole (an amount rounded up); null for a caller held to some projects" }, usedAmount: { type: ["number", "null"], description: "an amount's exact value (vCPU or GiB, may be fractional); only on kind amount" } }) },
   plans: { type: ["object", "null"], description: "every plan's figures: { wallet, starter, pro, max } → { <limit>: figure }" },
   forSale: { type: "array", items: { type: "string" } },
 });
@@ -79,7 +79,7 @@ export const isOpen = (p: string, method?: string) => OPEN.some((r) => r.test(p)
 /** GET /v1/account/api (server/api-facts.ts apiFactsFor). */
 const AccountApi = obj({
   version: obj({ current: str(), pinned: { type: ["string", "null"] }, effective: str(), supported: { type: "array", items: str() }, supportMonths: int }),
-  limits: obj({ plan: str(), windowSeconds: int, perCredential: obj({ read: int, write: int }), perAccount: obj({ read: int, write: int }) }),
+  limits: obj({ plan: str(), windowSeconds: int, perCredential: obj({ read: int, write: int }), perAccount: obj({ read: int, write: int }), multiple: { type: "number", description: "the plan's API rate, times the base, while plan limits hold the account; absent otherwise" } }),
   urls: obj({ api: { type: ["string", "null"], description: "where programs call: keys, the CLI, Claude Code (FOLDRUN_PUBLIC_API_URL); null: the dashboard's address answers them" }, app: { type: ["string", "null"], description: "the dashboard's address (FOLDRUN_PUBLIC_URL)" } }),
   usage: {
     ...obj({
