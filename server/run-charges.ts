@@ -14,7 +14,7 @@ import { readLedger, attributeToAgents, attributeToSteps, splitMicro } from "@/p
 import { billing } from "@/platform/billing";
 import { runCallRows, runsWithUnsettledCalls, type RunCallMoney } from "@/platform/model-usage";
 import { platform } from "@/lib/platform";
-import { runListMeter, type RunRecord } from "@/lib/store";
+import { executionTries, runListMeter, type RunRecord } from "@/lib/store";
 
 /** A run's own line must be this old before it reads as final: its calls
  *  were all opened before the run ended, so by then every one of them is in
@@ -324,7 +324,10 @@ export function stepMoneyOf(r: RunRecord, charges: RunCharges): StepMoney[] {
   // Each step weighed by what the final line charges of it: its rows of
   // executions no boundary booked (a loop step may have both; Codex on
   // B3b-4a, r1). A step with no tagged rows weighs as before.
-  const ownSteps = steps.map((s) => {
+  const ownSteps = steps.map((s0) => {
+    // Its rows and any go a dead worker saved but never wrote as one (FOL-713 B3b-4).
+    const s = { ...s0, tries: executionTries(s0) };
+    if (s.tries.length !== (s0.tries ?? []).length && s.status !== "completed" && s.status !== "failed") s.status = "failed";
     const tagged = (s.tries ?? []).some((t) => t.execution);
     if (!tagged) return bookedIds.size && ranHere(s).length && ranHere(s).every((x) => bookedIds.has(x)) ? { ...s, status: "skipped" as const } : s;
     // This run's own executions only (a carried step keeps its source run's
