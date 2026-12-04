@@ -23,6 +23,7 @@
 // another site cannot post one of them at all, Origin or no Origin.
 
 import { SESSION_COOKIE } from "./users.ts";
+import { brandForHost } from "./locale-host.ts";
 
 const WRITES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 /** Writes open to anyone (no credential yet), and the one that approves a
@@ -52,11 +53,28 @@ export function jsonOnly(req: { method: string; headers: Headers; url?: string }
 }
 
 /** The request's own origin(s), as hosts: FOLDRUN_PUBLIC_URL when set, and
- *  the host the request arrived on — a LAN install has only the latter. */
-function ownHosts(headers: Headers, publicUrl: string | undefined): string[] {
+ *  the host the request arrived on — a LAN install has only the latter.
+ *
+ *  A request whose Host is one of CloudAgent's (FOLDRUN_CLOUDAGENT_HOSTS;
+ *  owner LOCK 4 Dec 2026) is CloudAgent's, read from the Host itself as the
+ *  page's brand, sign-up and links read it (server/brand.ts): its own are
+ *  CloudAgent's hosts alone (its public address must be one of them) — never
+ *  foldrun's FOLDRUN_PUBLIC_URL nor a forwarded host — so a
+ *  page of one brand cannot write to the other with a person's session. */
+function ownHosts(headers: Headers, publicUrl: string | undefined, cloudagentHosts: string | undefined): string[] {
   const hosts: string[] = [];
+  const own = headers.get("host")?.trim().toLowerCase();
+  if (brandForHost(own, cloudagentHosts) === "cloudagent") {
+    // The Host itself, port and all (a local CloudAgent host on :3900), then
+    // the brand's other hosts (its public address is one of them).
+    if (own) hosts.push(own);
+    for (const h of (cloudagentHosts ?? "").split(",")) if (h.trim()) hosts.push(h.trim().toLowerCase().replace(/\.$/, ""));
+    return hosts;
+  }
+  // A foldrun request: as always, except that a forwarded CloudAgent host
+  // does not make a CloudAgent page its own (the request is foldrun's).
   const forwarded = headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const host = forwarded || headers.get("host")?.trim();
+  const host = (forwarded && brandForHost(forwarded, cloudagentHosts) !== "cloudagent" ? forwarded : null) || headers.get("host")?.trim();
   if (host) hosts.push(host.toLowerCase());
   if (publicUrl) {
     try {
@@ -75,6 +93,7 @@ function ownHosts(headers: Headers, publicUrl: string | undefined): string[] {
 export function crossSiteWrite(
   req: { method: string; headers: Headers; url?: string },
   publicUrl = process.env.FOLDRUN_PUBLIC_URL,
+  cloudagentHosts = process.env.FOLDRUN_CLOUDAGENT_HOSTS,
 ): string | null {
   if (!WRITES.has(req.method.toUpperCase())) return null;
   const authz = req.headers.get("authorization") ?? "";
@@ -102,6 +121,6 @@ export function crossSiteWrite(
   } catch {
     return "this request's Origin header is not a URL";
   }
-  if (ownHosts(req.headers, publicUrl).includes(host)) return null;
+  if (ownHosts(req.headers, publicUrl, cloudagentHosts).includes(host)) return null;
   return `this request came from ${origin}, which is not this install's origin`;
 }

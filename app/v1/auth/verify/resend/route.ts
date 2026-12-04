@@ -1,10 +1,11 @@
 // Send the verification link again, to the signed-in person, at most a few
 // times an hour.
 
+import { linkOrigin, mailBrand } from "@/server/brand";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession, errorResponse, ApiError } from "@/server/api";
 import { rateLimit } from "@/platform/cache";
-import { verifyLink, publicOrigin } from "@/server/auth-flows";
+import { verifyLink } from "@/server/auth-flows";
 import { sendVerifyEmail } from "@/server/email";
 import { isOwner, accountAdmission } from "@/server/users";
 import { trialEligible } from "@/platform/signup";
@@ -20,7 +21,8 @@ export async function POST(req: NextRequest) {
     // Same rule as the first send: the trial line goes only to someone whose
     // confirmation will actually grant it.
     const trialCredits = platform.edition() === "hosted" && (await isOwner(me.tenant, me.id)) && trialEligible(await accountAdmission(me.tenant)) ? billing().trialCredits() : undefined;
-    const sent = await sendVerifyEmail(me.tenant, me.email, verifyLink(publicOrigin(req), me), { trialCredits });
+    const brand = await mailBrand(req, me.tenant);
+    const sent = await sendVerifyEmail(me.tenant, me.email, verifyLink(linkOrigin(req, brand), me), { trialCredits, brand });
     if (!sent.ok) throw new ApiError(sent.error, 502);
     return NextResponse.json({ ok: true });
   } catch (err) {

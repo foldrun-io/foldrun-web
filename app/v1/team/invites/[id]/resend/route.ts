@@ -5,12 +5,12 @@
 // A person (signed in, or their own `foldrun login` key) who could make
 // that invite: it mails someone in their name.
 
+import { linkOrigin, mailBrand } from "@/server/brand";
 import { NextRequest, NextResponse } from "next/server";
 import { requirePerson, errorResponse, ApiError, viaDetail } from "@/server/api";
 import { reachableInvite, assertDashboardSession } from "@/server/invite-reach";
 import { countResend, ONE_MAILBOX } from "@/server/invite-limits";
 import { sendInviteEmail } from "@/server/email";
-import { publicOrigin } from "@/server/auth-flows";
 import { describeScope } from "@/platform/scope";
 import { audit } from "@/server/audit";
 
@@ -24,7 +24,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     // An invite from before 28 Nov 2026 may hold more than one mailbox in its address.
     if (!ONE_MAILBOX.test(invite.email)) throw new ApiError("that invite's address is not one mailbox — revoke it and make a new one", 400);
     await countResend(tenant, actor.id, invite.id, invite.email);
-    const sent = await sendInviteEmail(tenant, invite.email, `${publicOrigin(req)}${invite.mailPath}`, { from: invite.invitedBy, role: invite.role, scope: describeScope(invite.workspaces), expires: new Date(invite.expiresAt) });
+    const brand = await mailBrand(req, tenant);
+    const sent = await sendInviteEmail(tenant, invite.email, `${linkOrigin(req, brand)}${invite.mailPath}`, { from: invite.invitedBy, role: invite.role, scope: describeScope(invite.workspaces), expires: new Date(invite.expiresAt) }, brand);
     await audit("member.invite_resent", { actor: actor.name, tenant, subject: invite.email, detail: { inviteId: invite.id, sent: sent.ok, ...viaDetail(actor) } });
     return NextResponse.json({ ok: true, id: invite.id, sent: sent.ok, sendError: sent.ok ? null : sent.error });
   } catch (err) {

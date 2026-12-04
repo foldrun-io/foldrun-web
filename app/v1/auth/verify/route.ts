@@ -10,6 +10,7 @@
 // the address and posts the token when the person presses Confirm. A GET here
 // (links mailed before) only sends the browser to that page.
 
+import { pageBrand } from "@/server/brand";
 import { opsLog } from "@/lib/ops-log.ts";
 import { NextRequest, NextResponse } from "next/server";
 import { readToken, hashFingerprint } from "@/server/auth-tokens";
@@ -69,7 +70,7 @@ async function moveLogin(req: NextRequest, claims: Record<string, string>) {
   }
   const ended = await endSessions(user.id, sessionIdOf(req.cookies.get(SESSION_COOKIE)?.value) ?? undefined);
   await audit("email.changed", { actor: moved.from, tenant: user.tenant, subject: user.id, detail: { from: moved.from, to: moved.to, otherSessionsEnded: ended } });
-  void sendEmailChangedNotice(user.tenant, moved.from, moved.to).then((r) => {
+  void sendEmailChangedNotice(user.tenant, moved.from, moved.to, pageBrand(req)).then((r) => {
     if (!r.ok) opsLog("warn", "auth.email_change_notice_not_sent");
   });
   return verified(req, { ...user, email: moved.to });

@@ -1,0 +1,197 @@
+// Teams carry a home brand (CloudAgent plan, owner LOCK 4 Dec 2026;
+// foldrun-infra docs/cloudagent-koder-plan.md): a team made on one of
+// CloudAgent's hosts is CloudAgent's, its mail says CloudAgent and its links
+// go to CloudAgent's address; /v1/me names the brand for koder. With the
+// CloudAgent settings unset nothing of foldrun's changes. File-mode store.
+//
+//   node --import ./tests/register.mjs --experimental-test-module-mocks --test tests/cloudagent-team.test.ts
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+process.env.FOLDRUN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-cloudagent-team-"));
+process.env.FOLDRUN_SKIP_BREACH_CHECK = "1";
+process.env.FOLDRUN_OPEN_SIGNUP = "1";
+process.env.FOLDRUN_RESEND_API_KEY = "re_test_cloudagent";
+delete process.env.FOLDRUN_DATABASE_URL;
+delete process.env.FOLDRUN_DEV_NO_AUTH;
+delete process.env.FOLDRUN_SETUP_TOKEN;
+delete process.env.FOLDRUN_EMAIL_FROM;
+delete process.env.FOLDRUN_CLOUDAGENT_EMAIL_FROM;
+delete process.env.FOLDRUN_TRUST_PROXY;
+
+const FOLDRUN = "https://dash.foldrun.test";
+const CLOUDAGENT = "https://dash.cloudagent.test";
+const on = () => {
+  process.env.FOLDRUN_PUBLIC_URL = FOLDRUN;
+  process.env.FOLDRUN_CLOUDAGENT_HOSTS = "dash.cloudagent.test, cloudagent.test";
+  process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = CLOUDAGENT;
+};
+const off = () => {
+  process.env.FOLDRUN_PUBLIC_URL = FOLDRUN;
+  delete process.env.FOLDRUN_CLOUDAGENT_HOSTS;
+  delete process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
+};
+on();
+
+/** Resend, captured. */
+type Mail = { from: string; to: string[]; subject: string; text: string; html: string };
+const mails: Mail[] = [];
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  if (String(input).startsWith("https://api.resend.com/")) {
+    const b = JSON.parse(String(init?.body ?? "{}")) as Mail;
+    mails.push({ from: b.from, to: [b.to].flat(), subject: b.subject, text: b.text, html: b.html ?? "" });
+    return new Response(JSON.stringify({ id: `m_${mails.length}` }), { status: 200, headers: { "content-type": "application/json" } });
+  }
+  return realFetch(input, init);
+}) as typeof fetch;
+
+const { NextRequest } = await import("next/server");
+const signup = await import("../app/v1/auth/signup/route.ts");
+const me = (await import("../app/v1/me/route.ts")) as { GET: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
+const forgot = await import("../app/v1/auth/forgot/route.ts");
+const { teamBrand, setNewTeamBrand } = await import("../../foldrun-platform/src/team-brand.ts");
+const { createApiKey } = await import("../server/auth.ts");
+const { findUser, setEmailVerified } = await import("../server/users.ts");
+const confirm = async (email: string) => setEmailVerified((await findUser(email))!.id);
+const { sendResetEmail, sendSecurityNotice } = await import("../server/email.ts");
+const { expiryNotice } = await import("../server/key-expiry.ts");
+
+const PW = "a long and unusual passphrase 42!";
+let ip = 0;
+const post = (url: string, body: unknown) =>
+  new NextRequest(url, {
+    method: "POST",
+    body: JSON.stringify(body),
+    headers: { "content-type": "application/json", host: new URL(url).host, "x-forwarded-for": `10.9.${Math.floor(++ip / 250)}.${ip % 250}` },
+  });
+
+/** The mail to `to` whose subject matches, once it has gone (sends are not awaited by the routes). */
+async function mailTo(to: string, subject: RegExp): Promise<Mail> {
+  for (let i = 0; i < 200; i++) {
+    const m = mails.find((x) => x.to.includes(to) && subject.test(x.subject));
+    if (m) return m;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error(`no mail to ${to} matching ${subject}`);
+}
+
+const brandFile = () => path.join(process.env.FOLDRUN_DATA!, ".team-brands.json");
+
+test("a team made on a CloudAgent host is CloudAgent's: its mail, its links, /v1/me", async () => {
+  on();
+  const res = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "ali@example.com", password: PW, account: "ca-team" }));
+  assert.equal(res.status, 200);
+  assert.equal(await teamBrand("ca-team"), "cloudagent");
+  const m = await mailTo("ali@example.com", /Confirm your email/);
+  assert.equal(m.subject, "Confirm your email for CloudAgent");
+  assert.equal(m.from, "CloudAgent <hello@foldrun.io>", "foldrun's address, named CloudAgent, while CloudAgent has no sender of its own");
+  assert.ok(m.text.includes(`${CLOUDAGENT}/verify?token=`), "the link goes to CloudAgent's address");
+  assert.doesNotMatch(`${m.subject}\n${m.text}\n${m.html}`, /foldrun\.test|foldrun /i, "no foldrun in a CloudAgent team's mail");
+
+  await confirm("ali@example.com");
+  const { key } = await createApiKey("ca-team", "probe", "ali@example.com", undefined, "viewer");
+  const who = await (await me.GET(new NextRequest(`${FOLDRUN}/v1/me`, { headers: { authorization: `Bearer ${key}` } }))).json();
+  assert.equal(who.brand, "cloudagent", "the team's brand, whatever host the CLI asks");
+});
+
+test("a team made on foldrun's host records nothing and reads foldrun", async () => {
+  on();
+  const before = fs.existsSync(brandFile()) ? fs.readFileSync(brandFile(), "utf8") : null;
+  const res = await signup.POST(post(`${FOLDRUN}/v1/auth/signup`, { email: "jane@example.com", password: PW, account: "fr-team" }));
+  assert.equal(res.status, 200);
+  assert.equal(await teamBrand("fr-team"), "foldrun");
+  assert.equal(fs.existsSync(brandFile()) ? fs.readFileSync(brandFile(), "utf8") : null, before, "no record written for foldrun");
+  const m = await mailTo("jane@example.com", /Confirm your email/);
+  assert.equal(m.subject, "Confirm your email for foldrun");
+  assert.equal(m.from, "foldrun <hello@foldrun.io>");
+  assert.ok(m.text.includes(`${FOLDRUN}/verify?token=`));
+  await confirm("jane@example.com");
+  const { key } = await createApiKey("fr-team", "probe", "jane@example.com", undefined, "viewer");
+  const who = await (await me.GET(new NextRequest(`${FOLDRUN}/v1/me`, { headers: { authorization: `Bearer ${key}` } }))).json();
+  assert.equal(who.brand, "foldrun");
+});
+
+test("a reset for a CloudAgent team is CloudAgent's, even asked on foldrun's host", async () => {
+  on();
+  const res = await forgot.POST(post(`${FOLDRUN}/v1/auth/forgot`, { email: "ali@example.com" }));
+  assert.equal(res.status, 200);
+  const m = await mailTo("ali@example.com", /password/);
+  assert.equal(m.subject, "Reset your CloudAgent password");
+  assert.equal(m.from, "CloudAgent <hello@foldrun.io>");
+  assert.ok(m.text.includes(`${CLOUDAGENT}/reset?token=`), m.text);
+});
+
+test("a reset asked on CloudAgent's host is CloudAgent's, and ends there, for a foldrun team too", async () => {
+  on();
+  const res = await forgot.POST(post(`${CLOUDAGENT}/v1/auth/forgot`, { email: "jane@example.com" }));
+  assert.equal(res.status, 200);
+  const m = await mailTo("jane@example.com", /password/);
+  assert.equal(m.subject, "Reset your CloudAgent password");
+  assert.ok(m.text.includes(`${CLOUDAGENT}/reset?token=`));
+});
+
+test("CloudAgent's own sender, once the install names one; foldrun's stays its own", async () => {
+  on();
+  process.env.FOLDRUN_CLOUDAGENT_EMAIL_FROM = "CloudAgent <hello@cloudagent.test>";
+  try {
+    await sendResetEmail("ca-team", "x1@example.com", `${CLOUDAGENT}/reset?token=t`, null);
+    assert.equal((await mailTo("x1@example.com", /password/)).from, "CloudAgent <hello@cloudagent.test>");
+    await sendResetEmail("fr-team", "x2@example.com", `${FOLDRUN}/reset?token=t`, null);
+    assert.equal((await mailTo("x2@example.com", /password/)).from, "foldrun <hello@foldrun.io>");
+  } finally {
+    delete process.env.FOLDRUN_CLOUDAGENT_EMAIL_FROM;
+  }
+  sendSecurityNotice("ca-team", "x3@example.com", "your password was changed", null);
+  const n = await mailTo("x3@example.com", /password was changed/);
+  assert.equal(n.subject, "CloudAgent: your password was changed");
+  assert.match(n.text, /on the CloudAgent account/);
+  sendSecurityNotice("ca-team", "x4@example.com", (name) => `a new API key that may also call ${name}'s models was created`, null);
+  assert.equal((await mailTo("x4@example.com", /new API key/)).subject, "CloudAgent: a new API key that may also call CloudAgent's models was created");
+  sendSecurityNotice("fr-team", "x5@example.com", (name) => `a new API key that may also call ${name}'s models was created`, null);
+  assert.equal((await mailTo("x5@example.com", /new API key/)).subject, "foldrun: a new API key that may also call foldrun's models was created", "foldrun's words as they were");
+});
+
+test("a notice on a timer speaks for the team: a CloudAgent key's warning", () => {
+  on();
+  const k = { label: "ci", prefix: "fr_abc", expiresAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), tenant: "ca-team" };
+  const n = expiryNotice(k, CLOUDAGENT, "cloudagent");
+  assert.match(n.subject, /^Your CloudAgent API key "ci"/);
+  assert.ok(n.text.includes(`${CLOUDAGENT}/dashboard/settings`));
+  assert.deepEqual(expiryNotice(k, FOLDRUN), expiryNotice(k, FOLDRUN, "foldrun"), "foldrun's is what it was");
+  assert.match(expiryNotice(k, FOLDRUN).subject, /^Your foldrun API key/);
+});
+
+test("with the CloudAgent settings unset, every host is foldrun's: no brand recorded, foldrun's mail and links", async () => {
+  off();
+  const res = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "sam@example.com", password: PW, account: "unset-team" }));
+  assert.equal(res.status, 200);
+  assert.equal(await teamBrand("unset-team"), "foldrun");
+  const m = await mailTo("sam@example.com", /Confirm your email/);
+  assert.equal(m.subject, "Confirm your email for foldrun");
+  assert.equal(m.from, "foldrun <hello@foldrun.io>");
+  assert.ok(m.text.includes(`${FOLDRUN}/verify?token=`), "FOLDRUN_PUBLIC_URL, as always");
+  // A team recorded as CloudAgent keeps its brand's name, but with no CloudAgent address its links stay on the install's.
+  const resets = () => mails.filter((x) => x.to.includes("ali@example.com") && /password/.test(x.subject));
+  const had = resets().length;
+  await forgot.POST(post(`${FOLDRUN}/v1/auth/forgot`, { email: "ali@example.com" }));
+  for (let i = 0; i < 200 && resets().length === had; i++) await new Promise((r) => setTimeout(r, 10));
+  const last = resets().at(-1)!;
+  assert.equal(resets().length, had + 1);
+  assert.equal(last.subject, "Reset your CloudAgent password");
+  assert.ok(last.text.includes(`${FOLDRUN}/reset?token=`), "no CloudAgent address set: the install's");
+  on();
+});
+
+test("a team made again under a deleted CloudAgent team's name starts as its new site", async () => {
+  on();
+  // A leftover record (a delete that could not clear it) for a name nobody holds now.
+  await setNewTeamBrand("left-over", "cloudagent");
+  const res = await signup.POST(post(`${FOLDRUN}/v1/auth/signup`, { email: "lee@example.com", password: PW, account: "left-over" }));
+  assert.equal(res.status, 200);
+  assert.equal(await teamBrand("left-over"), "foldrun");
+});

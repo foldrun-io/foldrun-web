@@ -1,6 +1,7 @@
 // Exchange a password for a session cookie. One generic refusal for a wrong
 // password and an unknown email — the difference is nobody's business.
 
+import { pageBrand } from "@/server/brand";
 import { opsError, opsLog } from "@/lib/ops-log.ts";
 import { NextRequest, NextResponse } from "next/server";
 import { clientIp, tooManyAttempts } from "@/server/limits";
@@ -108,7 +109,7 @@ export async function POST(req: NextRequest) {
           const who = await findUser(email);
           if (!who) return;
           await audit("login.throttled", { actor: who.email, tenant: who.tenant, detail: { after: PER_ACCOUNT_ALL_CALLERS.limit } });
-          sendSecurityNotice(who.tenant, who.email, `${PER_ACCOUNT_ALL_CALLERS.limit} sign-ins with a wrong password were tried in a quarter hour from several addresses, so password sign-in is paused for up to fifteen minutes`, ip);
+          sendSecurityNotice(who.tenant, who.email, `${PER_ACCOUNT_ALL_CALLERS.limit} sign-ins with a wrong password were tried in a quarter hour from several addresses, so password sign-in is paused for up to fifteen minutes`, ip, pageBrand(req));
         })().catch((err) => opsError("auth.throttle_notice_failed", err));
       }
       return refuse("wrong email or password", 401);

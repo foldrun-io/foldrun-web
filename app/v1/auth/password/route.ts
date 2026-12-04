@@ -7,6 +7,7 @@
 // the reset flow already did this; a change from inside the account did
 // not, so the person who prompted the change stayed signed in.
 
+import { pageBrand } from "@/server/brand";
 import { errorResponse, sessionUser, refuse } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { changePassword, sessionIdOf, SESSION_COOKIE, endSessions } from "@/server/users";
@@ -42,7 +43,7 @@ export async function POST(req: NextRequest) {
     // All but this one — the browser that asked keeps its session.
     const ended = await endSessions(user.id, sessionIdOf(cookie) ?? undefined);
     await audit("password.changed", { actor: user.email, tenant: user.tenant, detail: { otherSessionsEnded: ended, cliKeysEnded: cliKeysEnded.length } });
-    sendSecurityNotice(user.tenant, user.email, "your password was changed", clientIp(req));
+    sendSecurityNotice(user.tenant, user.email, "your password was changed", clientIp(req), pageBrand(req));
     return NextResponse.json({
       ok: true,
       otherSessionsEnded: ended,

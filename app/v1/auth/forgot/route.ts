@@ -4,6 +4,8 @@
 // install-wide on the mail it sends — each caller to a share of it. If there is an account, a reset link goes to it; if the platform
 // cannot send mail, foldrun's hosted operator can hand the link over instead.
 
+import { originFor, pageBrand } from "@/server/brand";
+import { teamBrand } from "@/platform/team-brand";
 import { opsError } from "@/lib/ops-log.ts";
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit } from "@/platform/cache";
@@ -49,7 +51,8 @@ export async function POST(req: NextRequest) {
       // account made the answer's timing say which addresses do — and the
       // install's hourly cap (FOL-101) is counted in the same background
       // step, so it cannot say it either.
-      const link = resetLink(publicOrigin(req), user);
+      const origin = publicOrigin(req);
+      const page = pageBrand(req);
       void (async () => {
         // Silent, like every send limit: a refusal here would say the address has an account.
         const allowed = await resetSendAllowed(user.email, ip);
@@ -57,7 +60,9 @@ export async function POST(req: NextRequest) {
           await audit("password.reset_requested", { actor: user.email, tenant: user.tenant, detail: { sent: false, error: allowed.error } });
           return;
         }
-        const sent = await sendResetEmail(user.tenant, user.email, link, ip);
+        // The brand is looked up here, after the answer, like the send: it is a read only a real account costs.
+        const brand = page ?? (await teamBrand(user.tenant));
+        const sent = await sendResetEmail(user.tenant, user.email, resetLink(originFor(origin, brand), user), ip, brand);
         await audit("password.reset_requested", { actor: user.email, tenant: user.tenant, detail: { sent: sent.ok, ...(sent.ok ? {} : { error: sent.error }) } });
       })().catch((err) => opsError("auth.reset_mail_failed", err));
     }

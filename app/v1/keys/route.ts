@@ -1,4 +1,5 @@
 import { walletAmount } from "@/server/gateway-keys";
+import { pageBrand } from "@/server/brand";
 import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { createApiKey, listApiKeys, revokeApiKey, resolveTenant, parseKeyExpiry, type Actor, type ModelGrantInput, type PersonBound } from "@/server/auth";
@@ -178,7 +179,7 @@ async function postOnce(req: NextRequest) {
       subject: record.id,
       detail: { label: record.label, prefix: record.prefix, role: record.role, workspaces: record.workspaces ?? null, expiresAt: record.expiresAt ?? null, ...access },
     });
-    if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, modelAccess ? "a new API key that may also call foldrun's models was created" : "a new API key was created", clientIp(req));
+    if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, modelAccess ? (name) => `a new API key that may also call ${name}'s models was created` : "a new API key was created", clientIp(req), pageBrand(req));
     return versionedJson(req, { ok: true, key, id: record.id, prefix: record.prefix, role: record.role, workspaces: record.workspaces ?? null, expiresAt: record.expiresAt ?? null, ...access, ...(modelAccess ? { gatewayUrl: gatewayUrl(req) } : {}) });
   } catch (err) {
     return errorResponse(err);
@@ -246,7 +247,7 @@ async function mintA2aKey(
     subject: record.id,
     detail: { label: record.label, prefix: record.prefix, purpose: "a2a", workspace, flows, maxTasks, expiresAt: record.expiresAt ?? null },
   });
-  if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, "a new A2A key was created", clientIp(req));
+  if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, "a new A2A key was created", clientIp(req), pageBrand(req));
   return NextResponse.json({
     ok: true,
     key,
@@ -369,7 +370,7 @@ async function mintGatewayKey(
     subject: record.id,
     detail: { label: record.label, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, ...(askedLogin ? { asked: "login" } : {}), expiresAt: record.expiresAt ?? null },
   });
-  if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, "a new gateway key was created", clientIp(req));
+  if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, "a new gateway key was created", clientIp(req), pageBrand(req));
   return versionedJson(req, { ok: true, key, id: record.id, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, ...(askedLogin ? { plan: body.plan === "max" ? "max" : "pro", note: ONE_KEY_NOTE } : {}), expiresAt: record.expiresAt ?? null, gatewayUrl: gatewayUrl(req) });
 }
 

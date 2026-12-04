@@ -2,6 +2,7 @@
 // stolen session must not be enough to remove the thing that makes a stolen
 // password not enough.
 
+import { pageBrand } from "@/server/brand";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession, errorResponse, ApiError } from "@/server/api";
 import { verifyPassword, openString, mfaBinding, setMfa, consumeBackupCode } from "@/server/users";
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
     await clearLimit(`mfa-disable:${me.id}`);
     await setMfa(me.id, null);
     await audit("mfa.disabled", { actor: me.email, tenant: me.tenant });
-    sendSecurityNotice(me.tenant, me.email, "two-step sign-in was turned off", clientIp(req));
+    sendSecurityNotice(me.tenant, me.email, "two-step sign-in was turned off", clientIp(req), pageBrand(req));
     return NextResponse.json({ ok: true });
   } catch (err) {
     return errorResponse(err);

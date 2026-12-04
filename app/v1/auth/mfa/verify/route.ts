@@ -11,6 +11,7 @@
 // characters, nothing to grind), the pause lifts by itself, and the mail
 // says to reset the password — whoever typed the codes had it.
 
+import { pageBrand } from "@/server/brand";
 import { NextRequest, NextResponse } from "next/server";
 import { readToken, hashFingerprint } from "@/server/auth-tokens";
 import { findUserById, openString, mfaBinding, rebindMfa, consumeBackupCode, mintSession, sessionCookieOptions, SESSION_COOKIE } from "@/server/users";
@@ -60,7 +61,7 @@ export async function POST(req: NextRequest) {
       else if (streak.remaining === 0) {
         // The tenth wrong one: say so once, to the address the account has.
         await audit("mfa.locked", { actor: user.email, tenant: user.tenant, detail: { after: MFA_PAUSE.after } });
-        sendSecurityNotice(user.tenant, user.email, `${MFA_PAUSE.after} wrong two-step codes in a row were entered after your password, so codes from the app are paused for up to a day (a backup code still signs in)`, clientIp(req));
+        sendSecurityNotice(user.tenant, user.email, `${MFA_PAUSE.after} wrong two-step codes in a row were entered after your password, so codes from the app are paused for up to a day (a backup code still signs in)`, clientIp(req), pageBrand(req));
       }
     } else if (await consumeBackupCode(user.id, hashBackup(code))) how = "backup";
     if (!how) {
