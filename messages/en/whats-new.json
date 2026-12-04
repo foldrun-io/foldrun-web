@@ -13,7 +13,7 @@
     "noReleaseNotesOnThisInstall": "No release notes on this install",
     "nothingHasChangedInAWay": "Nothing has changed in a way existing code would break on since {version}, and nothing is deprecated.",
     "other": "Other",
-    "pinAVersionInSettingsApi": "Pin a version in <link>Settings → API keys → API</link> · each one works for at least {supportMonths} months after the next · <link2>how versions work</link2>",
+    "pinAVersionInSettingsApi": "Pin a version in <link>API keys → API</link> · each one works for at least {supportMonths} months after the next · <link2>how versions work</link2>",
     "running": "running",
     "since": "· since <a>{previous}</a>",
     "since2": "<span>{route}</span> — since {deprecatedAt}",

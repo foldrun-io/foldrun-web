@@ -7,29 +7,39 @@ import { accountNav } from "../components/nav-model.ts";
 const items = (nav: ReturnType<typeof accountNav>) => nav.sections.flatMap((s) => s.items);
 const find = (nav: ReturnType<typeof accountNav>, name: string) => items(nav).find((i) => i.name === name);
 
-test("the sidebar lists Usage, Settings and API keys; Billing only on the hosted edition", () => {
+test("the sidebar ends with the team's Usage and Settings; Billing only on the hosted edition", () => {
   const community = accountNav("/dashboard", "default");
-  assert.deepEqual(items(community).map((i) => i.name).slice(-3), ["Usage", "Settings", "API keys"]);
+  assert.deepEqual(items(community).map((i) => i.name).slice(-2), ["Usage", "Settings"]);
   assert.equal(find(community, "Billing"), undefined, "a community install has no Billing page");
   const hosted = accountNav("/dashboard", "default", { hosted: true });
-  assert.deepEqual(items(hosted).map((i) => i.name).slice(-4), ["Usage", "Billing", "Settings", "API keys"]);
+  assert.deepEqual(items(hosted).map((i) => i.name).slice(-3), ["Usage", "Billing", "Settings"]);
   assert.equal(find(hosted, "Billing")?.href, "/dashboard/billing");
 });
 
-test("API keys opens Settings on its API keys tab, and keeps the account in the link", () => {
-  assert.equal(find(accountNav("/dashboard", "default"), "API keys")?.href, "/dashboard/settings?tab=api#api-keys");
-  assert.equal(find(accountNav("/dashboard", "acme"), "API keys")?.href, "/dashboard/settings?tab=api&tenant=acme#api-keys");
-  assert.equal(find(accountNav("/dashboard", "acme"), "Settings")?.href, "/dashboard/settings?tenant=acme");
+// The team's ways in and out (owner, 4 Dec 2026): In — API keys, MCP,
+// Connected apps; Out — Webhooks. Each keeps its Settings address.
+test("In and Out list the team's doors, each on its Settings address, keeping the team in the link", () => {
+  const nav = accountNav("/dashboard", "acme");
+  const section = (title: string) => nav.sections.find((s) => s.title === title)?.items.map((i) => [i.name, i.href]);
+  assert.deepEqual(section("In"), [
+    ["API keys", "/dashboard/settings?tab=api&tenant=acme"],
+    ["MCP", "/dashboard/settings?tab=mcp&tenant=acme"],
+    ["Connected apps", "/dashboard/settings?tab=apps&tenant=acme"],
+  ]);
+  assert.deepEqual(section("Out"), [["Webhooks", "/dashboard/settings?tab=subscriptions&tenant=acme"]]);
+  assert.equal(find(nav, "Settings")?.href, "/dashboard/settings?tenant=acme");
 });
 
-test("on Settings exactly one of Settings and API keys is current", () => {
-  const general = accountNav("/dashboard/settings", "default", { params: new URLSearchParams("tab=general") });
-  assert.equal(find(general, "Settings")?.on, true);
-  assert.equal(find(general, "API keys")?.on, false);
-  const keys = accountNav("/dashboard/settings", "default", { params: new URLSearchParams("tab=api") });
-  assert.equal(find(keys, "Settings")?.on, false);
-  assert.equal(find(keys, "API keys")?.on, true);
-  assert.equal(keys.current?.name, "API keys");
+test("on Settings' address exactly one door is current: the part shown, else Settings", () => {
+  const on = (q: string) => items(accountNav("/dashboard/settings", "default", { params: new URLSearchParams(q) })).filter((i) => i.on).map((i) => i.name);
+  assert.deepEqual(on(""), ["Settings"]);
+  assert.deepEqual(on("tab=secrets"), ["Settings"]);
+  assert.deepEqual(on("tab=api"), ["API keys"]);
+  assert.deepEqual(on("tab=mcp"), ["MCP"]);
+  assert.deepEqual(on("tab=apps"), ["Connected apps"]);
+  assert.deepEqual(on("tab=subscriptions"), ["Webhooks"]);
+  // A repeated tab is none, as the page reads it: Settings, General.
+  assert.deepEqual(on("tab=api&tab=mcp"), ["Settings"]);
 });
 
 test("Billing is current on the billing and wallet pages", () => {
@@ -42,4 +52,20 @@ test("Diagnostics is left out of the menu for a member limited to some projects 
   assert.ok(find(accountNav("/dashboard", "default"), "Diagnostics"));
   assert.ok(find(accountNav("/dashboard", "default", { accountWide: true }), "Diagnostics"));
   assert.equal(find(accountNav("/dashboard", "default", { accountWide: false }), "Diagnostics"), undefined);
+});
+
+test("an old Settings anchor leads to the door its section now lives on", async () => {
+  const { settingsHref } = await import("../app/dashboard/settings/tabs.ts");
+  assert.equal(settingsHref("api-keys"), "/dashboard/settings?tab=api#api-keys");
+  assert.equal(settingsHref("mcp"), "/dashboard/settings?tab=mcp#mcp");
+  assert.equal(settingsHref("mcp-connections", "acme"), "/dashboard/settings?tenant=acme&tab=apps#mcp-connections");
+  assert.equal(settingsHref("webhook-subscriptions"), "/dashboard/settings?tab=subscriptions#webhook-subscriptions");
+  assert.equal(settingsHref("customers"), "/dashboard/settings?tab=api#customers");
+});
+
+test("Out (team webhooks) is offered only to an admin over every project", () => {
+  const titles = (c: Parameters<typeof accountNav>[2]) => accountNav("/dashboard", "default", c).sections.map((s) => s.title);
+  assert.ok(titles({}).includes("Out"));
+  assert.ok(!titles({ manages: false }).includes("Out"));
+  assert.ok(!titles({ accountWide: false }).includes("Out"));
 });

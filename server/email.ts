@@ -310,7 +310,7 @@ export function sendSecurityNotice(tenant: string, to: string, said: string | ((
       platformSend(tenant, to, `${BRAND_NAMES[b]}: ${what}`,
         `${what[0].toUpperCase()}${what.slice(1)} on the ${BRAND_NAMES[b]} account ${to}${ip ? ` (from ${ip})` : ""}, at ${new Date().toUTCString()}.\n\n` +
         `If this was you, there is nothing to do.\n` +
-        `If it was not, reset your password now from the sign-in page ("Forgot password"), then check Profile → Sessions and Settings → API keys.\n`,
+        `If it was not, reset your password now from the sign-in page ("Forgot password"), then check Profile → Sessions and API keys.\n`,
         undefined, "security", undefined, b))
     .catch((err) => opsError("email.security_notice_failed", err));
 }

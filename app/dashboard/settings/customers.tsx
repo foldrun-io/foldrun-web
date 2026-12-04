@@ -1,6 +1,6 @@
 "use client";
 
-// Settings → API keys → Customers (FOL-168): an account's own end users — the
+// API keys → Customers (FOL-168): an account's own end users — the
 // opaque id a partner gives runs and gateway calls. The limits each one is
 // held to, and the block list. Reading is everyone's; changing is an admin's
 // over every workspace (the routes refuse anyone else).

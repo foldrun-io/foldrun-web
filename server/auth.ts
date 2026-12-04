@@ -1076,7 +1076,7 @@ async function resolveTenantOnce(req: NextRequest): Promise<AuthResult> {
     if (record.revokedAt) return keyRefused(req, 401, "API key revoked", "key_revoked", record);
     if (keyExpired(record)) {
       if (record.origin === "cli-login") return keyRefused(req, 401, `this machine's sign-in ended on ${record.expiresAt!.slice(0, 10)} — run \`foldrun login\` to sign in again (the CLI renews it while it is in use)`, "signin_expired", record);
-      return keyRefused(req, 401, `API key expired on ${record.expiresAt!.slice(0, 10)} — mint a new one on Settings → API keys (or \`foldrun keys create\`); rotate a key before it ends to keep its role and scope`, "key_expired", record);
+      return keyRefused(req, 401, `API key expired on ${record.expiresAt!.slice(0, 10)} — mint a new one on the API keys page (or \`foldrun keys create\`); rotate a key before it ends to keep its role and scope`, "key_expired", record);
     }
     // A deploy key opened the platform's own git and nothing else; with that
     // git gone it opens nothing.

@@ -74,7 +74,7 @@ export function rateOf(tier: TierName, multiple: number | null = null): Tier {
   return { read: of(TIERS.none.read), write: of(TIERS.none.write) };
 }
 
-/** What Settings → API keys → API and GET /v1/account/api show. `multiple`:
+/** What API keys → API and GET /v1/account/api show. `multiple`:
  *  the plan's API rate while plan limits hold the account (null: none). */
 export function limitsFor(tier: TierName, multiple: number | null = null) {
   const t = rateOf(tier, multiple);
@@ -280,7 +280,7 @@ export async function apiGate(req: NextRequest): Promise<Gate> {
   const dep = deprecationFor(req.method, req.nextUrl.pathname);
   if (dep) Object.assign(headers, deprecationHeaders(dep));
   // Who meets which version, and who still calls a route on its way out —
-  // what Settings → API keys → API shows and the sunset warnings are sent from
+  // what API keys → API shows and the sunset warnings are sent from
   // (platform api-usage.ts). Counted in memory; never waits, never throws.
   if (caller) recordApiCall({ tenant: caller.tenant, version: version.version, ...(dep ? { route: dep.route, credential: caller.who } : {}) });
   // A route that moved, past its sunset: where it went, never a bare 404.

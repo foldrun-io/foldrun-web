@@ -12,6 +12,7 @@
 
 import { $t } from "@/i18n";
 import { kindsAt } from "@/lib/kinds";
+import { isDoorTab } from "@/app/dashboard/settings/tabs";
 
 /** Path segments directly under /dashboard that are account-level, not a workspace. */
 export const ACCOUNT_SEGMENTS = new Set(["", "runs", "storage", "settings", "profile", "library", "graph", "observe", "diagnostics", "issues", "inbox", "usage", "wallet", "billing", "help", "docs", "whats-new", "connect", "limits", "welcome"]);
@@ -25,7 +26,7 @@ export function workspaceOf(pathname: string): string | null {
 export type NavIcon =
   | "overview" | "runs" | "observe" | "flows" | "agents" | "evals" | "triggers" | "files" | "tools" | "storage"
   | "checks" | "graph" | "history" | "settings" | "workspaces" | "inbox" | "issues" | "library" | "usage" | "billing" | "keys"
-  | "hooks" | "skills" | "knowledge" | "memory" | "state" | "deliveries" | "a2a" | "outbound";
+  | "hooks" | "skills" | "knowledge" | "memory" | "state" | "deliveries" | "a2a" | "outbound" | "mcp" | "apps";
 
 export type NavItem = {
   name: string;
@@ -153,12 +154,15 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
 }
 
 /** `hosted`: the hosted edition, which has Billing (a community install has Usage only, as the user menu shows).
- *  `params`: the page's query, to tell Settings' API keys tab from the rest of Settings. */
-export function accountNav(pathname: string, tenant: string, counts: { inbox?: number; hosted?: boolean; params?: URLSearchParams; accountWide?: boolean } = {}): Nav {
+ *  `params`: the page's query, to tell the In and Out doors on Settings' address from Settings itself. */
+export function accountNav(pathname: string, tenant: string, counts: { inbox?: number; hosted?: boolean; params?: URLSearchParams; accountWide?: boolean; manages?: boolean } = {}): Nav {
   const first = tenant !== "default" ? `?tenant=${tenant}` : "";
   const amp = tenant !== "default" ? `&tenant=${tenant}` : "";
   const at = (p: string) => pathname === `/dashboard${p}` || pathname.startsWith(`/dashboard${p}/`);
-  const onKeys = counts.params?.get("tab") === "api";
+  // Which Settings part this is: a repeated ?tab= is none, as the page reads it.
+  const tabs = counts.params?.getAll("tab") ?? [];
+  const settingsTab = pathname === "/dashboard/settings" && tabs.length === 1 ? tabs[0] : null;
+  const settingsDoor = (tab: string) => `/dashboard/settings?tab=${tab}${amp}`;
   return withCurrent({
     sections: [
       {
@@ -179,16 +183,33 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
           { name: $t("components.nav-model.graph"), href: `/dashboard/graph${first}`, icon: "graph", on: at("/graph") },
         ],
       },
-      // Usage, Billing, Settings and its API keys tab are in the sidebar too
-      // (30 Nov 2026, UX audit): a new user looks here for them first, and
-      // the user menu alone hid the key and the money pages. The user menu
-      // keeps its own links to the same pages.
+      // The team's ways in and out (owner, 4 Dec 2026), as a project's are:
+      // each a door of its own, on its old Settings address.
       {
+        title: $t("components.nav-model.sectionIn"),
+        items: [
+          { name: $t("components.nav-model.apiKeys"), description: $t("components.nav-model.about.apiKeys"), href: settingsDoor("api"), icon: "keys", on: settingsTab === "api" },
+          { name: $t("components.nav-model.mcp"), description: $t("components.nav-model.about.mcp"), href: settingsDoor("mcp"), icon: "mcp", on: settingsTab === "mcp" },
+          { name: $t("components.nav-model.connectedApps"), description: $t("components.nav-model.about.connectedApps"), href: settingsDoor("apps"), icon: "apps", on: settingsTab === "apps" },
+        ],
+      },
+      // Webhook subscriptions are an admin's over every project (as /v1/webhooks
+      // refuses anyone else): no Out door for someone who could only read a refusal.
+      ...(counts.accountWide === false || counts.manages === false ? [] : [{
+        title: $t("components.nav-model.sectionOut"),
+        items: [
+          { name: $t("components.nav-model.webhooks"), description: $t("components.nav-model.about.teamWebhooks"), href: settingsDoor("subscriptions"), icon: "outbound" as const, on: settingsTab === "subscriptions" },
+        ],
+      }]),
+      // Usage, Billing and Settings are in the sidebar too (30 Nov 2026, UX
+      // audit): a new user looks here for them first. The user menu keeps
+      // its own links to the same pages.
+      {
+        title: $t("components.nav-model.sectionTeam"),
         items: [
           { name: $t("components.nav-model.usage"), href: `/dashboard/usage${first}`, icon: "usage", on: at("/usage") || at("/limits") },
           ...(counts.hosted ? [{ name: $t("components.nav-model.billing"), href: `/dashboard/billing${first}`, icon: "billing" as const, on: at("/billing") || at("/wallet") }] : []),
-          { name: $t("components.nav-model.settings"), href: `/dashboard/settings${first}`, icon: "settings", on: at("/settings") && !onKeys },
-          { name: $t("components.nav-model.apiKeys"), href: `/dashboard/settings?tab=api${amp}#api-keys`, icon: "keys", on: at("/settings") && onKeys },
+          { name: $t("components.nav-model.settings"), href: `/dashboard/settings${first}`, icon: "settings", on: at("/settings") && !isDoorTab(settingsTab) },
         ],
       },
     ],
@@ -199,7 +220,7 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
 export function pageTitle(pathname: string): string | null {
   const seg = pathname.split("/")[2] ?? "";
   return (
-    ({ docs: $t("components.nav-model.docs"), help: $t("components.nav-model.help"), welcome: $t("components.nav-model.getStarted"), "whats-new": $t("components.nav-model.whatSNew"), profile: $t("components.nav-model.profile"), connect: $t("components.nav-model.connect"), wallet: $t("components.nav-model.wallet"), limits: $t("components.nav-model.limits"), billing: $t("components.nav-model.billing"), settings: $t("components.nav-model.settings") } as Record<string, string>)[seg] ?? null
+    ({ docs: $t("components.nav-model.docs"), help: $t("components.nav-model.help"), welcome: $t("components.nav-model.getStarted"), "whats-new": $t("components.nav-model.whatSNew"), profile: $t("components.nav-model.profile"), connect: $t("components.nav-model.connect"), wallet: $t("components.nav-model.wallet"), limits: $t("components.nav-model.limits"), billing: $t("components.nav-model.billing") } as Record<string, string>)[seg] ?? null
   );
 }
 

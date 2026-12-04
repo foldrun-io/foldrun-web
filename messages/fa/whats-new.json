@@ -13,7 +13,7 @@
     "noReleaseNotesOnThisInstall": "این نصب یادداشت انتشار ندارد",
     "nothingHasChangedInAWay": "از {version} تاکنون هیچ تغییری که کد موجود را از کار بیندازد رخ نداده و چیزی هم منسوخ نشده است.",
     "other": "سایر",
-    "pinAVersionInSettingsApi": "در <link>تنظیمات ← کلیدهای API ← API</link> یک نسخه را ثابت کنید · هر نسخه دست‌کم {supportMonths} ماه پس از نسخه بعدی کار می‌کند · <link2>نسخه‌ها چگونه کار می‌کنند</link2>",
+    "pinAVersionInSettingsApi": "در <link>کلیدهای API ← API</link> یک نسخه را ثابت کنید · هر نسخه دست‌کم {supportMonths} ماه پس از نسخه بعدی کار می‌کند · <link2>نسخه‌ها چگونه کار می‌کنند</link2>",
     "running": "در حال اجرا",
     "since": "· از <a>{previous}</a>",
     "since2": "<span>{route}</span>، از {deprecatedAt}",

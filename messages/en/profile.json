@@ -81,7 +81,7 @@
     "security": "Security",
     "signedInOn": "Signed in on",
     "team": "Team",
-    "thisInstallIsRunningWithAuthentication": "This install is running with authentication off (<code>FOLDRUN_DEV_NO_AUTH=1</code>), so there is no profile to show. Account keys and secrets are on <link>Settings</link>.",
+    "thisInstallIsRunningWithAuthentication": "This install is running with authentication off (<code>FOLDRUN_DEV_NO_AUTH=1</code>), so there is no profile to show. Account keys are on <link>API keys</link>, secrets on <link2>Settings</link2>.",
     "timezone": "Timezone",
     "twoFactorAuthentication": "Two-factor authentication",
     "whatMailYouGetRunAlerts": "What mail you get. Run alerts and approval requests can be set per {@workspace.one}; security, invites, billing failures and account notices are always sent.",

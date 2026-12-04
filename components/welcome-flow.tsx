@@ -294,7 +294,7 @@ function StartStep(p: WelcomeProps & { kicker: string; done: boolean; next: () =
               ]}
             />
             <div className="flex flex-wrap gap-2">
-              <Link href={`/dashboard/settings?${p.qs ? `${p.qs.slice(1)}&` : ""}tab=api#mcp`} className={buttonVariants({ size: "md" })}>
+              <Link href={`/dashboard/settings?${p.qs ? `${p.qs.slice(1)}&` : ""}tab=api`} className={buttonVariants({ size: "md" })}>
                 <KeyRound aria-hidden />
                 {$t("components.welcome-flow.keysAndConnections")}
               </Link>

@@ -10,7 +10,7 @@
   },
   "a2a-publish": {
     "a2aInTheFlow": "a2a: in the flow",
-    "aPublishedFlowCanBeCalled": "A published flow can be called by an outside agent over A2A 1.0 — only with an A2A key that names it (Settings → API keys). A person still approves every gate.",
+    "aPublishedFlowCanBeCalled": "A published flow can be called by an outside agent over A2A 1.0 — only with an A2A key that names it (API keys). A person still approves every gate.",
     "aSecretAndCanRunCode": "{length, plural, one {This agent holds} other {These agents hold}} a secret and can run code (Bash), so a caller can ask for the secret in the answer. Take Bash or the secret away from {length, plural, one {it} other {them}} (or bind the secret to its sites), or accept the risk — until then the flow is not published and takes no new tasks.",
     "acceptForHolds": "Accept for <span>{agent}</span> — holds <span>{join}{value}</span>",
     "acceptTheRiskForEachAgent": "Accept the risk for each agent above, or take Bash or the secret away from it",
@@ -1261,13 +1261,20 @@
       "triggers": "Schedule, webhook, email…",
       "deliveries": "Requests that reached us",
       "a2a": "Flows outside agents call",
-      "webhooks": "notify: sent, with retries"
+      "webhooks": "notify: sent, with retries",
+      "apiKeys": "Call {brand} from your code",
+      "mcp": "Claude, Cursor, any AI app",
+      "connectedApps": "Apps signed in with OAuth",
+      "teamWebhooks": "{@account.One} events to your URL"
     },
     "sectionIn": "In",
     "sectionOut": "Out",
     "deliveries": "Deliveries",
     "a2a": "A2A",
-    "webhooks": "Webhooks"
+    "webhooks": "Webhooks",
+    "mcp": "MCP",
+    "connectedApps": "Connected apps",
+    "sectionTeam": "{@account.One}"
   },
   "new-menu": {
     "aProcedureAnyAgentCanFollow": "A procedure any agent can follow",
@@ -1970,7 +1977,7 @@
     "install": "Install",
     "inviteATeammate": "Invite a teammate",
     "itsOwnAgentsFlowsSecretsAnd": "Its own agents, flows, secrets and runs. Starts blank: import agents from another {@workspace.one}, or create them.",
-    "keysAndConnections": "Keys and connections",
+    "keysAndConnections": "API keys",
     "makeAnAccountFolder": "Make an account folder",
     "makeItRunOnItsOwn": "Make it run on its own",
     "mcpDocs": "MCP docs",

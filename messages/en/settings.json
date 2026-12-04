@@ -685,7 +685,7 @@
     "about": "About",
     "account": "· account <span>{tenant}</span>",
     "accountPicture": "Account picture",
-    "accountWhoYouAreKeysSecrets": "Account <span>{tenant}</span> — who you are, keys, secrets, and everything that starts a run without a person.",
+    "accountWhoYouAreKeysSecrets": "Account <span>{tenant}</span> — who you are, models, secrets, and everything that starts a run without a person.",
     "addTriggerScheduleAndSchedule0": "Add <code>trigger: schedule</code> and <code>schedule: \"0 8 * * MON\"</code> to a flow's frontmatter.",
     "alsoGovernanceTheAccountBudgetBilling": "Also governance: the account budget (Billing), roles and keys (Team, API keys), and each agent's own owner.",
     "anAdminSavesChangesYoursWould": "An admin saves changes; yours would be refused.",
@@ -759,7 +759,11 @@
     "whatTheAgentsMayReachAnd": "What the agents may reach and call. In AGENTS.md: guardrail: — limits, network and hooks every agent here starts from.",
     "whoAnswersForTheAgentsWhat": "Who answers for the agents, what they may run at once, and what a deploy refuses. In AGENTS.md: governance:.",
     "yourOwnGateway": "Your own gateway",
-    "yourOwnNamePasswordAndSessions": "Your own name, password and sessions are on your profile."
+    "yourOwnNamePasswordAndSessions": "Your own name, password and sessions are on your profile.",
+    "doorApi": "Keys that call {brand} from your code, how to use one, how fast this {@account.one} may call, and your own customers.",
+    "doorMcp": "Connect Claude, Cursor or any AI app to this {@account.one} over MCP.",
+    "doorApps": "The apps signed in over OAuth, on MCP or the REST API. Revoke one here.",
+    "doorSubscriptions": "This {@account.one}'s own events, sent to a URL of yours, signed, with retries."
   },
   "provider-check": {
     "checkNow": "Check now",
@@ -785,7 +789,6 @@
     "signOut": "Sign out"
   },
   "tabs": {
-    "apiKeys": "API keys",
     "auditLog": "Audit log",
     "backups": "Backups",
     "general": "General",

@@ -15,7 +15,7 @@ import { PendingApprovals } from "@/components/pending-approvals";
 import { ViewerTimeZoneProvider } from "@/components/viewer-time";
 import { RoleProvider } from "@/components/role";
 import { RunSupplyProvider } from "@/components/run-supply";
-import { verifySession, SESSION_COOKIE, roleOfUser, viewerScope } from "@/server/users";
+import { verifySession, SESSION_COOKIE, roleOfUser, viewerScope, seesTokens as sessionSeesTokens } from "@/server/users";
 import { ShellDataProvider } from "@/components/topbar";
 import { BalancePill, LowBalanceBanner, SupportBanner } from "@/components/billing-slots";
 import { Find } from "@/components/find";
@@ -56,6 +56,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const role = session ? ((await roleOfUser(session.tenant, session.id)) ?? "viewer") : "owner";
   // Limited to some projects: the menu leaves out the account-wide pages (FOL-650).
   const accountWide = (await viewerScope()) === null;
+  // A support view or an unconfirmed person reads no team-wide secrets: the
+  // Webhooks door (subscriptions carry signing secrets) stays out of their menu.
+  const seesTokens = sessionSeesTokens(session);
   // The switchers at the top left take the session's account as a first
   // paint and ask the API for the rest on every navigation — listing every
   // workspace's agents and flows here cost every page a walk of the disk.
@@ -96,7 +99,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <VersionProvider version={version}>
     <EditionProvider edition={edition}>
-    <RoleProvider role={role} accountWide={accountWide}>
+    <RoleProvider role={role} accountWide={accountWide} seesTokens={seesTokens}>
     <RunSupplyProvider supply={noModelKey ? { kind: needsPlan ? "plan" : "key", mayAddKey: can(role, "secrets:write") } : null}>
     <ViewerTimeZoneProvider timezone={session?.timezone ?? null}>
     {session && !session.viewAs && <AccountGuard account={tenant} as={session.id} />}

@@ -685,7 +685,7 @@
     "about": "درباره",
     "account": "· حساب <span>{tenant}</span>",
     "accountPicture": "تصویر حساب",
-    "accountWhoYouAreKeysSecrets": "حساب <span>{tenant}</span>: مشخصات شما، کلیدها، سکرت‌ها و هر چیزی که بدون حضور یک نفر اجرایی را شروع می‌کند.",
+    "accountWhoYouAreKeysSecrets": "حساب <span>{tenant}</span>: مشخصات شما، مدل‌ها، سکرت‌ها و هر چیزی که بدون حضور یک نفر اجرایی را شروع می‌کند.",
     "addTriggerScheduleAndSchedule0": "<code>trigger: schedule</code> و <code>schedule: \"0 8 * * MON\"</code> را به frontmatter یک فلو اضافه کنید.",
     "alsoGovernanceTheAccountBudgetBilling": "این‌ها هم بخشی از حاکمیت هستند: بودجه حساب (مالی)، نقش‌ها و کلیدها (تیم، کلیدهای API) و مالک هر ایجنت.",
     "anAdminSavesChangesYoursWould": "تغییرات را ادمین ذخیره می‌کند؛ تغییرات شما رد می‌شود.",
@@ -759,7 +759,11 @@
     "whatTheAgentsMayReachAnd": "ایجنت‌ها به چه چیزی می‌توانند دسترسی داشته باشند و چه چیزی را فراخوانی کنند. در AGENTS.md: guardrail:، یعنی محدودیت‌ها، شبکه و هوک‌هایی که هر ایجنت اینجا با آن‌ها شروع می‌کند.",
     "whoAnswersForTheAgentsWhat": "چه کسی پاسخ‌گوی ایجنت‌هاست، چه چیزهایی را می‌توانند هم‌زمان اجرا کنند و استقرار چه چیزی را رد می‌کند. در AGENTS.md: governance:.",
     "yourOwnGateway": "گیت‌وی خودتان",
-    "yourOwnNamePasswordAndSessions": "نام، رمز عبور و نشست‌های خود شما در پروفایلتان است."
+    "yourOwnNamePasswordAndSessions": "نام، رمز عبور و نشست‌های خود شما در پروفایلتان است.",
+    "doorApi": "کلیدهایی که از کد شما {brand} را صدا می‌زنند، طرز استفاده، سرعت مجاز این {@account.one} و مشتری‌های خودتان.",
+    "doorMcp": "Claude، Cursor یا هر اپ هوش مصنوعی را با MCP به این {@account.one} وصل کنید.",
+    "doorApps": "اپ‌هایی که با OAuth روی MCP یا REST API وارد شده‌اند. اینجا لغوشان کنید.",
+    "doorSubscriptions": "رویدادهای خود این {@account.one}، فرستاده به آدرس شما، امضاشده، با تلاش دوباره."
   },
   "provider-check": {
     "checkNow": "بررسی فوری",
@@ -785,7 +789,6 @@
     "signOut": "خروج"
   },
   "tabs": {
-    "apiKeys": "کلیدهای API",
     "auditLog": "لاگ ممیزی",
     "backups": "پشتیبان‌ها",
     "general": "عمومی",
