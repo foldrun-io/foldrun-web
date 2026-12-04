@@ -191,5 +191,12 @@
     "no-funds": "The account cannot pay for it now",
     "config": "The flow's fields cannot be opened",
     "secret": "A secret cannot be filled"
+  },
+  "toolUnit": {
+    "call": "call",
+    "browserMinute": "browser-minute",
+    "page": "page",
+    "scannedPage": "scanned page (read by OCR)",
+    "mediaMinute": "minute of audio or video"
   }
 }

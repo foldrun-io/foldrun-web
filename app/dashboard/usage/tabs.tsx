@@ -8,6 +8,7 @@ import { Callout, Chip, EmptyState, SectionTitle, Stat, StatGrid } from "@foldru
 import { DataTable } from "@foldrun/ui/react/table";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { LocalTime } from "@/components/local-time";
+import { toolUnitLabel } from "@/components/value-labels";
 import { moneyAt, usd, usdExact } from "@/components/money";
 import { creditsRate } from "@/lib/run-budget";
 import { METER_NAMES, SUPPLY_NAMES, allowanceLine, fmtCredits, fmtQuantity, fmtTokens, rateUnit } from "@/components/usage-format";
@@ -245,6 +246,32 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
         <p className="mt-3 max-w-3xl px-1 text-sm leading-relaxed text-fg-muted">
           {$t("usage.tabs.aDefaultStepVcpuGibCosts", { vcpu: String(catalogue.example.vcpu), memGiB: String(catalogue.example.memGiB), fmtCredits: fmtCredits(catalogue.example.creditsPerHour) })}
         </p>
+      )}
+      {catalogue && (catalogue.tools ?? []).length > 0 && (
+        <div className="mt-4">
+          {/* The platform tools at the console's prices (FOL-569: extract per page, scanned page and minute read). */}
+          <DataTable
+            title={$t("usage.tabs.platformTools")}
+            minWidth="min-w-[520px]"
+            columns={[{ label: $t("usage.tabs.tool") }, { label: $t("usage.tabs.rate"), align: "end" }, { label: $t("usage.tabs.inCredits"), align: "end" }]}
+            rows={(catalogue.tools ?? []).map((t) => ({
+              key: `${t.tool}:${t.unit}`,
+              cells: [
+                t.title ?? t.tool,
+                t.forSale === false ? (
+                  <span key="r" className="text-fg-subtle">{$t("usage.tabs.notForSale")}</span>
+                ) : (
+                  <span key="r">
+                    {usdExact(t.usd)} <span className="text-fg-subtle">{$t("usage.tabs.perToolUnit", { unit: toolUnitLabel(t.unit) })}</span>
+                    {t.minimum && <span className="block text-xs text-fg-subtle">{$t("usage.tabs.atLeast", { minimum: t.minimum })}</span>}
+                  </span>
+                ),
+                t.forSale === false ? dim : fmtCredits(t.usd / catalogue.creditUsd),
+              ],
+            }))}
+          />
+          <p className="mt-2 max-w-3xl px-1 text-sm leading-relaxed text-fg-muted">{$t("usage.tabs.platformToolsNote")}</p>
+        </div>
       )}
       {catalogue && catalogue.models.prices.length > 0 && (
         <div className="mt-4">

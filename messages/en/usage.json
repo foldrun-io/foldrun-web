@@ -166,6 +166,12 @@
     "overPromptCache": "a prompt over {tokens} tokens: {input} in, {output} out, {cacheRead} cache read",
     "planCreditLeft": "Plan credit left",
     "planCreditOfSpent": "of {credit} · {spent} spent",
-    "planCreditEnds": "unused credit ends"
+    "planCreditEnds": "unused credit ends",
+    "platformTools": "Platform tools",
+    "tool": "Tool",
+    "notForSale": "Not for sale",
+    "perToolUnit": "per {unit}",
+    "atLeast": "at least {minimum}",
+    "platformToolsNote": "A failed call is free, and so is a file read again: its text is kept. Extract is charged for the pages and minutes it read."
   }
 }

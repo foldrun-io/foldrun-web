@@ -49,3 +49,9 @@ export const TREND_LABEL: Readonly<Record<string, string>> = localized(() => ({ 
 export const LINK_KIND_LABEL: Readonly<Record<string, string>> = localized(() => ({ "consult": $t("values.linkKind.consult"), "sub-agent": $t("values.linkKind.subAgent") }));
 
 export const FAILURE_KIND_LABEL: Readonly<Record<string, string>> = localized(() => ({ "memory": $t("values.failureKind.memory"), "cpu": $t("values.failureKind.cpu"), "disk": $t("values.failureKind.disk"), "timeout": $t("values.failureKind.timeout"), "network": $t("values.failureKind.network"), "security": $t("values.failureKind.security"), "budget": $t("values.failureKind.budget"), "check": $t("values.failureKind.check"), "model": $t("values.failureKind.model"), "credential": $t("values.failureKind.credential"), "stopped": $t("values.failureKind.stopped"), "code": $t("values.failureKind.code"), "platform": $t("values.failureKind.platform"), "other": $t("values.failureKind.other") }));
+
+/** A platform tool's unit as the price catalogue names it, spaces as hyphens (toolUnitKey; FOL-569: extract's page,
+ *  scanned page and minute of audio or video). */
+export const TOOL_UNIT_LABEL: Readonly<Record<string, string>> = localized(() => ({ "call": $t("values.toolUnit.call"), "browser-minute": $t("values.toolUnit.browserMinute"), "page": $t("values.toolUnit.page"), "scanned-page": $t("values.toolUnit.scannedPage"), "minute-of-audio-or-video": $t("values.toolUnit.mediaMinute") }));
+/** A catalogue unit's words in the reader's language; one not known yet, as the server sent it. */
+export const toolUnitLabel = (unit: string): string => TOOL_UNIT_LABEL[unit.trim().replace(/\s+/g, "-")] ?? unit;

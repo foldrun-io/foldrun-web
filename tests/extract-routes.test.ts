@@ -27,6 +27,8 @@ process.env.FOLDRUN_EXTRACT_ACCOUNT_CAP = "50";
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const extract = await import("@/platform/extract");
+// Read as an install that does not charge extraction; FOL-569's charging is the last test.
+extract.setExtractPricesForTests(() => null);
 const storage = await import("@/lib/storage");
 type Req = InstanceType<typeof NextRequest>;
 type Ctx<P> = { params: Promise<P> };
@@ -233,5 +235,42 @@ test("past the account's jobs in flight: 429 with Retry-After", async () => {
     release?.();
     hold = null;
     process.env.FOLDRUN_EXTRACT_ACCOUNT_CAP = "50";
+  }
+});
+
+test("FOL-569: an extraction is charged to the account as the caller's job (the person behind it named), at the parser's bound held and its count settled; not priced is a 503 not_priced", async () => {
+  const holds: { who: unknown; usd: number; settled: number[] }[] = [];
+  extract.setExtractHoldForTests(async (who, _provider, usd) => {
+    const h = { who, usd, settled: [] as number[] };
+    holds.push(h);
+    return { ok: true, holdId: "h", touch: async () => {}, settle: async (n) => void h.settled.push(n) };
+  });
+  extract.setExtractFetchForTests(async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/probe") return Response.json({ kind: "image", bound: { pages: 1, scanned_pages: 1, seconds: 0 } });
+    return Response.json({ kind: "image", format: "png", text: "charged text", engine: "tesseract", ocr_pages: [1], needs_speech: false, truncated: false, warnings: [], billed: { pages: 1, scanned_pages: 1, seconds: 0 } });
+  });
+  try {
+    extract.setExtractPricesForTests(() => ({ pageUsd: 0.001, scannedPageUsd: 0.003, mediaMinuteUsd: 0.006 }));
+    const bytes = Buffer.from(`charged-${crypto.randomBytes(8).toString("hex")}`);
+    const res = await post.POST(new NextRequest("http://localhost/v1/extract?name=a.png&wait=10", { method: "POST", headers: { authorization: `Bearer ${editor}`, "content-length": String(bytes.length) }, body: bytes }));
+    assert.equal(res.status, 200, await res.clone().text());
+    const body = (await res.json()) as { text: string; charge: { usd: number; scannedPages: number } };
+    assert.equal(body.text, "charged text");
+    assert.deepEqual([body.charge.usd, body.charge.scannedPages], [0.003, 1]);
+    const who = holds[0]!.who as { tenant: string; kind: string; job: string };
+    assert.deepEqual([who.tenant, who.kind], [TENANT, "coding"]);
+    assert.match(who.job, /^api:key:/, "one job per credential");
+    assert.deepEqual(holds[0]!.settled, [0.003]);
+    // Nothing priced: not for sale.
+    extract.setExtractPricesForTests(() => ({ pageUsd: null, scannedPageUsd: null, mediaMinuteUsd: null }));
+    const other = Buffer.from(`unpriced-${crypto.randomBytes(8).toString("hex")}`);
+    const no = await post.POST(new NextRequest("http://localhost/v1/extract?name=b.png&wait=10", { method: "POST", headers: { authorization: `Bearer ${editor}`, "content-length": String(other.length) }, body: other }));
+    assert.equal(no.status, 503);
+    assert.equal(((await no.json()) as { code: string }).code, "not_priced");
+  } finally {
+    extract.setExtractPricesForTests(() => null);
+    extract.setExtractHoldForTests(null);
+    extract.setExtractFetchForTests(null);
   }
 });
