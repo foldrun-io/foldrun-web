@@ -8,20 +8,23 @@
 //   GET  ?limit= (1–100, default 20) → { feedback: [{ id, kind, text, client, status, receivedAt }] }, newest first:
 //        what the caller sent, never anyone else's, and without the context they sent with it.
 //
-// Any signed-in caller of any role: a session, a `foldrun login` key, a key a person made (theirs), an AI app's
-// connection. A support view is not the person who sent it: refused. Free: nothing here is metered.
+// Any signed-in caller of any role. Whose list a report joins: a session's person; a `foldrun login` key's person (only
+// while they are a member whose stay began before the key, as FOL-595's payer is read, so an address given to someone
+// else later never inherits it); a grant that names its person, that person; any other key (made by hand, CI) is its
+// own sender.
+// A support view is not the person who sent it: refused. Free: nothing here is metered.
 
 import { NextRequest, NextResponse } from "next/server";
 import { ApiError, errorResponse, requireCaller } from "@/server/api";
 import type { Actor } from "@/server/auth";
-import { findMember } from "@/server/users";
-import { idempotent } from "@/server/idempotency";
+import { idempotent, NO_REPLAY_HEADER } from "@/server/idempotency";
 import { refuseWhenLimited } from "@/server/limits";
 import { opsLog } from "@/lib/ops-log.ts";
+import { memberIdOf } from "@/platform/member-payer";
 import { addFeedback, feedbackInput, FeedbackError, listOwnFeedback, type FeedbackSender } from "@/platform/feedback";
 
-/** Reports one person may send an hour. */
-export const FEEDBACK_PER_HOUR = 30;
+/** Reports one person may send an hour, whichever team they send from. */
+const FEEDBACK_PER_HOUR = 30;
 /** The most a body may be: the limits of every field together, with room for JSON's quoting. */
 const BODY_MAX = 64 * 1024;
 
@@ -29,18 +32,23 @@ const BODY_MAX = 64 * 1024;
 async function senderOf(tenant: string, actor: Actor): Promise<FeedbackSender> {
   if (actor.readOnly) throw new ApiError("a support view is not the person who sends feedback — sign in as yourself", 403);
   if (actor.kind === "user") return { tenant, userId: actor.id, person: actor.name, actor: `user:${actor.id}` };
-  const credential = actor.credential as { user?: string } | undefined;
   const email = actor.name.includes("@") ? actor.name.trim().toLowerCase() : null;
-  // An AI app's connection names its person; a key names the address that made it.
-  const userId = credential?.user ?? (email ? ((await findMember(tenant, { email }))?.id ?? null) : null);
+  const grantUser = (actor.credential as { user?: string } | undefined)?.user ?? null;
+  const userId = grantUser ?? (actor.origin === "cli-login" && email ? await memberIdOf(tenant, email, actor.keyCreatedAt) : null);
   return { tenant, userId, person: email, actor: `key:${actor.id}` };
 }
 
+/** A declared length past the limit, refused before anything reads the body (the Idempotency-Key's hash included). */
+const declaredTooBig = (req: NextRequest) => {
+  const n = Number(req.headers.get("content-length"));
+  return Number.isFinite(n) && n > BODY_MAX;
+};
+const tooBig = () => new ApiError(`a report is at most ${BODY_MAX} bytes`, 413);
+
 async function readBody(req: NextRequest): Promise<unknown> {
-  const declared = Number(req.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > BODY_MAX) throw new ApiError(`a report is at most ${BODY_MAX} bytes`, 413);
+  if (declaredTooBig(req)) throw tooBig();
   const text = await req.text();
-  if (Buffer.byteLength(text, "utf8") > BODY_MAX) throw new ApiError(`a report is at most ${BODY_MAX} bytes`, 413);
+  if (Buffer.byteLength(text, "utf8") > BODY_MAX) throw tooBig();
   try {
     return JSON.parse(text);
   } catch {
@@ -59,9 +67,14 @@ async function postOnce(req: NextRequest): Promise<Response> {
       if (err instanceof FeedbackError) throw new ApiError(err.message, err.status);
       throw err;
     }
-    // Counted after the body is read as a report: a client's malformed body is its bug, not a report it sent.
-    const limited = await refuseWhenLimited(`feedback:${tenant}:${from.userId ? `user:${from.userId}` : from.actor}`, FEEDBACK_PER_HOUR, 3600);
-    if (limited) return limited;
+    // Counted after the body is read as a report: a client's malformed body is its bug, not a report it sent. A person
+    // is counted by their id alone (one person in three teams has one hour); a key with no person by itself.
+    const limited = await refuseWhenLimited(from.userId ? `feedback:user:${from.userId}` : `feedback:${tenant}:${from.actor}`, FEEDBACK_PER_HOUR, 3600);
+    if (limited) {
+      // Never kept under the Idempotency-Key: the same report retried after Retry-After is taken then.
+      limited.headers.set(NO_REPLAY_HEADER, "1");
+      return limited;
+    }
     const rec = await addFeedback(from, input);
     // The ops log takes only its closed set of fields (ids, words, numbers): the console's Logs page shows a crash
     // as a warning; the report itself is in the console's Feedback page.
@@ -73,6 +86,7 @@ async function postOnce(req: NextRequest): Promise<Response> {
 }
 
 export async function POST(req: NextRequest) {
+  if (declaredTooBig(req)) return errorResponse(tooBig());
   return idempotent(req, () => postOnce(req));
 }
 

@@ -29,11 +29,14 @@ const { getFeedback } = await import("@/platform/feedback");
 
 const owner = await createUser("ana@acme.test", PW, "acme", { request: "free" });
 const ben = await createUser("ben@acme.test", PW, "acme", { joining: true, role: "viewer" });
-const { key: anaKey } = await createApiKey("acme", "ana's laptop", "ana@acme.test", undefined, "admin");
-const { key: anaKey2 } = await createApiKey("acme", "ana's ci", "ana@acme.test", undefined, "viewer");
-const { key: benKey } = await createApiKey("acme", "ben's laptop", "ben@acme.test", undefined, "viewer");
+// `foldrun login` keys: their person's. A key made by hand (CI) is its own sender.
+const cli = { origin: "cli-login" as const };
+const { key: anaKey } = await createApiKey("acme", "ana's laptop", "ana@acme.test", undefined, "admin", null, cli);
+const { key: anaKey2 } = await createApiKey("acme", "ana's desktop", "ana@acme.test", undefined, "viewer", null, cli);
+const { key: anaCi } = await createApiKey("acme", "ana's ci", "ana@acme.test", undefined, "viewer");
+const { key: benKey } = await createApiKey("acme", "ben's laptop", "ben@acme.test", undefined, "viewer", null, cli);
 await createUser("cat@other.test", PW, "other", { request: "free" });
-const { key: catKey } = await createApiKey("other", "cat", "cat@other.test", undefined, "admin");
+const { key: catKey } = await createApiKey("other", "cat", "cat@other.test", undefined, "admin", null, cli);
 
 const client = { name: "koder", version: "41.6.0", os: "darwin", runtime: "node 26" };
 let n = 0;
@@ -92,6 +95,11 @@ test("a bad body is a 400, a context past 16 KiB a 413", async () => {
   assert.equal(big.status, 413);
   const huge = await post(anaKey, { kind: "crash", client, context: { stack: "s".repeat(70_000) } });
   assert.equal(huge.status, 413);
+  // A declared length past 64 KiB is refused before the body is read, with or without an Idempotency-Key.
+  const declared = await route.POST(new NextRequest("http://localhost/v1/feedback", { method: "POST", headers: { authorization: `Bearer ${anaKey}`, "content-type": "application/json", "content-length": "70000", "idempotency-key": "big" }, body: "{}" }));
+  assert.equal(declared.status, 413);
+  // What Postgres could not hold is a 400, not a 500.
+  assert.equal((await post(anaKey, { kind: "bug", text: "a\u0000b", client })).status, 400);
 });
 
 test("GET lists only the caller's own (by person across their keys), newest first, without context; limit is checked", async () => {
@@ -108,6 +116,10 @@ test("GET lists only the caller's own (by person across their keys), newest firs
   assert.ok(!bens.some((f) => f.id === a.id || f.id === b.id));
   assert.deepEqual(((await (await list(catKey)).json()) as { feedback: unknown[] }).feedback, []);
   assert.equal(((await (await list(anaKey, "?limit=1")).json()) as { feedback: unknown[] }).feedback.length, 1);
+  // A key made by hand lists what it sent, not its maker's (and its maker's list does not hold it).
+  const ci = (await (await post(anaCi, { kind: "bug", text: "from a pipeline", client })).json()) as { id: string };
+  assert.deepEqual(((await (await list(anaCi)).json()) as { feedback: { id: string }[] }).feedback.map((f) => f.id), [ci.id]);
+  assert.ok(!((await (await list(anaKey)).json()) as { feedback: { id: string }[] }).feedback.some((f) => f.id === ci.id));
   for (const q of ["?limit=0", "?limit=101", "?limit=x", "?limit=1.5"]) assert.equal((await list(anaKey, q)).status, 400, q);
   // Her browser session is the same person: the same list.
   const cookie = `${SESSION_COOKIE}=${(await mintSession(owner)).value}`;
@@ -129,10 +141,15 @@ test("an Idempotency-Key replays the first answer instead of a second report", a
 test("30 reports a person an hour, across their keys; the 31st is a 429 with Retry-After; another person is their own count", async () => {
   const { key: danKey } = await createApiKey("other", "dan", "dan@other.test", undefined, "admin");
   // cat sent 1 above: 29 more fit, on either of cat's keys.
-  const { key: catKey2 } = await createApiKey("other", "cat 2", "cat@other.test", undefined, "viewer");
+  const { key: catKey2 } = await createApiKey("other", "cat 2", "cat@other.test", undefined, "viewer", null, cli);
   for (let i = 0; i < 29; i++) assert.equal((await post(i % 2 ? catKey : catKey2, { kind: "bug", text: `n${i}`, client })).status, 201, `report ${i}`);
-  const refused = await post(catKey2, { kind: "bug", text: "one too many", client });
+  const refused = await post(catKey2, { kind: "bug", text: "one too many", client }, { "idempotency-key": "late" });
   assert.equal(refused.status, 429);
   assert.ok(Number(refused.headers.get("retry-after")) > 0);
+  // The refusal is not kept under its Idempotency-Key: the same retry is asked again (a replay has no Retry-After).
+  const retried = await post(catKey2, { kind: "bug", text: "one too many", client }, { "idempotency-key": "late" });
+  assert.equal(retried.status, 429);
+  assert.equal(retried.headers.get("idempotent-replayed"), null);
+  assert.ok(Number(retried.headers.get("retry-after")) > 0);
   assert.equal((await post(danKey, { kind: "bug", text: "mine", client })).status, 201);
 });
