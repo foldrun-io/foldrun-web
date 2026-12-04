@@ -161,6 +161,15 @@ test("Persian replaces only sentences English has, with the same values", () => 
   }
 });
 
+test("every English sentence has its Persian one", () => {
+  // CloudAgent's pages are Persian first (owner, 4 Dec 2026: "make sure all
+  // language things are in language files"), so a sentence added in English
+  // is added in messages/fa in the same change; English stays the fallback.
+  const persian = new Set(leaves(MESSAGES_FA).map(([k]) => k));
+  const missing = leaves(MESSAGES as unknown as Tree).map(([k]) => k).filter((k) => !persian.has(k));
+  assert.deepEqual(missing, [], `add these to messages/fa: ${missing.join(", ")}`);
+});
+
 test("Persian's sentences are in no English page's download", () => {
   // i18n/index.ts is in every browser bundle; only these may bring
   // the Persian catalog (see i18n/persian.ts).
