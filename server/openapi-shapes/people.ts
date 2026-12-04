@@ -1,4 +1,4 @@
-// OpenAPI request/response schemas: /v1/auth/*, /v1/cli/*, /v1/me*, /v1/team*, /v1/unsubscribe, /v1/support/*, /v1/avatars/*.
+// OpenAPI request/response schemas: /v1/auth/*, /v1/cli/*, /v1/me*, /v1/feedback, /v1/team*, /v1/unsubscribe, /v1/support/*, /v1/avatars/*.
 // Written from what each handler validates and answers (30 Oct 2026).
 
 import { type Shape, type Schema, obj, str, bool, int, arr, OK, Notice } from "./kit.ts";
@@ -452,6 +452,30 @@ export const SHAPES: Record<string, Shape> = {
       role: str("the role you joined with"),
       workspaces: { type: ["array", "null"], items: str(), description: "null for every workspace" },
     }),
+  },
+  "POST /v1/feedback": {
+    body: obj({
+      kind: { type: "string", enum: ["feedback", "bug", "crash"] },
+      text: str("what the person says, at most 4,000 characters; required for feedback and bug, optional for crash"),
+      client: obj({ name: str("at most 40 characters, e.g. koder"), version: str("at most 40 characters"), os: str("at most 80 characters"), runtime: str("at most 80 characters") }, ["name", "version"]),
+      context: { type: "object", additionalProperties: true, description: "free-form JSON (timings, an error message, a stack, the turn's steps), at most 16,384 bytes serialized: 413 past it" },
+      requestId: str("the request-id of a call the report is about, at most 128 characters"),
+    }, ["kind", "client"]),
+    status: "201",
+    response: obj({ id: str("the report's id (fb_…)"), receivedAt: str("ISO 8601") }, ["id", "receivedAt"]),
+  },
+  "GET /v1/feedback": {
+    query: [{ name: "limit", description: "how many, 1–100 (default 20)" }],
+    response: obj({
+      feedback: arr(obj({
+        id: str(),
+        kind: str("feedback | bug | crash"),
+        text: nstr(),
+        client: obj({ name: str(), version: str(), os: str(), runtime: str() }, ["name", "version"]),
+        status: str("new | seen | closed: how the foldrun team has it"),
+        receivedAt: str("ISO 8601"),
+      }, ["id", "kind", "text", "client", "status", "receivedAt"]), "what you sent, newest first, without its context"),
+    }, ["feedback"]),
   },
   "GET /v1/me/notifications": { response: MailPreferences },
   "PATCH /v1/me/notifications": {

@@ -877,6 +877,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "POST /v1/workspaces/{workspace}/evals/{evalName}/run": ["202", "409"],
   // A flow of that name already exists (FOL-199, hosted fuzz).
   "POST /v1/workspaces/{workspace}/flows": ["409"],
+  // A report whose context is past 16 KiB, or a body past 64 KiB (4 Dec 2026).
+  "POST /v1/feedback": ["413"],
   // A mail that cannot be turned off, with the reason (FOL-199, hosted fuzz).
   "PATCH /v1/me/notifications": ["409"],
   // Every status a route file returns on purpose, from the sweep
