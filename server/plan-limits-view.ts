@@ -2,6 +2,8 @@
 // shows (FOL-713 step 6): one reader for both, so they never disagree.
 
 import { listApiKeys } from "@/server/auth";
+import { databaseEnabled } from "@/platform/db";
+import { liveKeyCountDb } from "@/platform/api-keys-db";
 import { accountsOwnedBy, listMembers } from "@/server/users";
 import { projectNames } from "@/server/workspace-cap";
 import { flowCounts } from "@/server/workspace-policy";
@@ -48,12 +50,13 @@ async function usedOf(tenant: string, viewer: LimitsViewer, owned: string[] | nu
     for (let id = k.replacedBy, n = 0; id && n < 64; n++) {
       const r = byId.get(id);
       if (!r) return false;
-      if (!r.revokedAt) return true;
+      if (live(r)) return true;
       id = r.replacedBy;
     }
     return false;
   };
-  const liveKeys = wide ? all.filter((k) => live(k) && k.origin !== "cli-login" && !liveLater(k)).length : null;
+  // With a database, the very count admission uses (Codex code r4 #2).
+  const liveKeys = !wide ? null : databaseEnabled() ? await liveKeyCountDb(tenant) : all.filter((k) => live(k) && k.origin !== "cli-login" && !liveLater(k)).length;
   return {
     teams_owned: owned ? owned.length : null,
     members: wide ? (await listMembers(tenant)).length : null,
