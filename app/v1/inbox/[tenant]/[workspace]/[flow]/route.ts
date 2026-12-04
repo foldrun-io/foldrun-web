@@ -77,6 +77,8 @@ export async function POST(
       tag: "email",
       // What `filter:` reads: the message as normalised, not the provider's shape.
       fields: { from: mail.from, to: mail.to, subject: mail.subject, text: mail.text },
+      // A throttled flow's window starts with its run, below (FOL-729).
+      startsThroughGate: true,
     });
     if (!gate.admit) {
       log("dropped", { detail: `${gate.reason}: ${gate.detail}`, bytes: raw.length });
@@ -112,6 +114,8 @@ export async function POST(
         reason: err instanceof Error ? err.message : String(err),
         // The account's waiting cap is logged as queue-full (FOL-100).
         code: refusalCode(err),
+        // The window this admission started, and no other (FOL-729).
+        ...(gate.admit && gate.window ? { window: gate.window } : {}),
       });
       // Too many runs waiting: a 503 the sender retries, written down here.
       const busy = busyDelivery(err);

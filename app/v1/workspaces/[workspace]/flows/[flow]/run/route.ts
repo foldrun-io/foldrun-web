@@ -14,6 +14,7 @@ import { admitFlowRun, AdmissionRefused } from "@/platform/flow-admission";
 import { claimRequestKey, noteRequestRun, releaseRequestKey } from "@/platform/trigger-gate";
 import { wantsWait, waitAndRespond } from "@/server/wait";
 import { idempotent } from "@/server/idempotency";
+import { runLeftBy } from "@/platform/queue";
 
 /** overlap: skip's answer, as it always was: 409 with the live run's id. */
 function overlapRefusal(err: AdmissionRefused) {
@@ -182,7 +183,7 @@ async function postOnce(
       try {
         run = await admitFlowRun({ tenant, workspace, flow, from, startedBy: actor.kind === "user" ? actor.name : null, test, ...(fresh ? { fresh: true } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(budget !== undefined ? { budget } : {}) });
       } catch (err) {
-        if (idempotencyKey) await releaseRequestKey(tenant, workspace, `run:${flow.name}`, idempotencyKey);
+        if (idempotencyKey) await giveBackKey(tenant, workspace, flow.name, idempotencyKey, err);
         if (err instanceof AdmissionRefused && err.code === "overlap") return overlapRefusal(err);
         throw err;
       }
@@ -220,8 +221,10 @@ async function postOnce(
       // The claim was taken before the run existed, so two retries could not
       // both win. A start that then failed — over budget, out of funds, a
       // live run under overlap: skip — must hand it back, or every retry for
-      // a day is told "duplicate" with no run behind it.
-      if (idempotencyKey) await releaseRequestKey(tenant, workspace, `run:${flow.name}`, idempotencyKey);
+      // a day is told "duplicate" with no run behind it. A start whose queue
+      // write could not be confirmed left its run for the reconciler: the key
+      // stays on that run, or the retry starts a second (FOL-729).
+      if (idempotencyKey) await giveBackKey(tenant, workspace, flow.name, idempotencyKey, err);
       if (err instanceof AdmissionRefused && err.code === "overlap") return overlapRefusal(err);
       // An input deleted between the check and the hold: the run was undone.
       if (err instanceof MissingInput) return refuse(missingText(workspace, err.path), 404);
@@ -234,6 +237,13 @@ async function postOnce(
   } catch (err) {
     return errorResponse(err);
   }
+}
+
+/** A failed start hands its key back, unless it left a run behind (FOL-729). */
+async function giveBackKey(tenant: string, workspace: string, flow: string, key: string, err: unknown): Promise<void> {
+  const left = runLeftBy(err);
+  if (left) await noteRequestRun(tenant, workspace, `run:${flow}`, key, left);
+  else await releaseRequestKey(tenant, workspace, `run:${flow}`, key);
 }
 
 /** At most once per Idempotency-Key — server/idempotency.ts. */
