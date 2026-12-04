@@ -161,6 +161,12 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
   const tabs = counts.params?.getAll("tab") ?? [];
   const settingsTab = pathname === "/dashboard/settings" && tabs.length === 1 ? tabs[0] : null;
   const settingsDoor = (tab: string) => `/dashboard/settings?tab=${tab}${amp}`;
+  // The shared kinds' pages: the list (/library) and one file (/library/edit),
+  // each by ?kind=; a repeated kind is none, as the page reads it.
+  const kinds = counts.params?.getAll("kind") ?? [];
+  const libKind = (pathname === "/dashboard/library" || pathname === "/dashboard/library/edit") && kinds.length <= 1 ? (kinds[0] ?? (pathname === "/dashboard/library" ? "skills" : null)) : null;
+  const lib = (k: string) => `/dashboard/library?kind=${k}${amp}`;
+  const libOn = (k: string) => libKind === k;
   return withCurrent({
     sections: [
       {
@@ -174,11 +180,22 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
           ...(counts.accountWide === false ? [] : [{ name: $t("components.nav-model.diagnostics"), href: `/dashboard/diagnostics${first}`, icon: "observe" as const, on: at("/diagnostics") }]),
         ],
       },
+      // The team's shared kinds, a door each, as a project's are (owner,
+      // 4 Dec 2026): no Library page with tabs. Every project reads them.
       {
+        title: $t("components.nav-model.sectionCapabilities"),
         items: [
-          { name: $t("components.nav-model.library"), href: `/dashboard/library?kind=tools${amp}`, icon: "library", on: at("/library"), more: true },
+          { name: $t("components.nav-model.tools"), href: lib("tools"), icon: "tools", on: libOn("tools") },
+          { name: $t("components.nav-model.hooks"), href: lib("hooks"), icon: "hooks", on: libOn("hooks") },
+          { name: $t("components.nav-model.skills"), href: lib("skills"), icon: "skills", on: libOn("skills") },
+        ],
+      },
+      {
+        title: $t("components.nav-model.sectionData"),
+        items: [
+          { name: $t("components.nav-model.knowledge"), href: lib("knowledge"), icon: "knowledge", on: libOn("knowledge") },
+          { name: $t("components.nav-model.memory"), href: lib("memory"), icon: "memory", on: libOn("memory") },
           { name: $t("components.nav-model.storage"), href: `/dashboard/storage${first}`, icon: "storage", on: at("/storage") },
-          { name: $t("components.nav-model.graph"), href: `/dashboard/graph${first}`, icon: "graph", on: at("/graph") },
         ],
       },
       // The team's ways in and out (owner, 4 Dec 2026), as a project's are:
@@ -205,6 +222,8 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
       {
         title: $t("components.nav-model.sectionTeam"),
         items: [
+          { name: $t("components.nav-model.files"), href: `/dashboard/library/files${first}`, icon: "files", on: at("/library/files") },
+          { name: $t("components.nav-model.graph"), href: `/dashboard/graph${first}`, icon: "graph", on: at("/graph") },
           { name: $t("components.nav-model.usage"), href: `/dashboard/usage${first}`, icon: "usage", on: at("/usage") || at("/limits") },
           ...(counts.hosted ? [{ name: $t("components.nav-model.billing"), href: `/dashboard/billing${first}`, icon: "billing" as const, on: at("/billing") || at("/wallet") }] : []),
           { name: $t("components.nav-model.settings"), href: `/dashboard/settings${first}`, icon: "settings", on: at("/settings") && !isDoorTab(settingsTab) },
@@ -222,12 +241,3 @@ export function pageTitle(pathname: string): string | null {
   );
 }
 
-/** The tabs of the account's shared Library, in noun order, then its files. */
-export function libraryTabs(tenant: string) {
-  const t = tenant !== "default" ? `&tenant=${tenant}` : "";
-  const first = tenant !== "default" ? `?tenant=${tenant}` : "";
-  return [
-    ...NOUN_ORDER.map((k) => ({ label: k[0].toUpperCase() + k.slice(1), href: `/dashboard/library?kind=${k}${t}` })),
-    { label: $t("components.nav-model.files"), href: `/dashboard/library/files${first}` },
-  ];
-}

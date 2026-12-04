@@ -13,9 +13,7 @@ import {
   type LibraryUse,
 } from "@/lib/library";
 import { Page, PageHeader, EmptyState, Tag, Chip, Panel } from "@foldrun/ui/react/page";
-import { PageTabs } from "@foldrun/ui/react/page-tabs";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
-import { libraryTabs } from "@/components/nav-model";
 import { BookOpen, Brain, FileCode, Sparkles, Webhook, Wrench } from "lucide-react";
 import { CreateButton } from "@/components/create";
 import { startFrom } from "@/server/starters";
@@ -26,6 +24,9 @@ import { AssetBrowser } from "@/components/asset-drawer";
 import { assetOpenId, type AssetItem } from "@/components/asset-fields";
 
 import { requestLocale } from "@/server/locale";
+
+// The page is named for its kind, as its sidebar door is (no tabs, owner 4 Dec 2026).
+const KIND_TITLE = (k: string) => ({ tools: $t("components.nav-model.tools"), hooks: $t("components.nav-model.hooks"), skills: $t("components.nav-model.skills"), knowledge: $t("components.nav-model.knowledge"), memory: $t("components.nav-model.memory") } as Record<string, string>)[k] ?? k;
 export const dynamic = "force-dynamic";
 
 /**
@@ -204,7 +205,7 @@ export default async function LibraryPage({
   return (
     <Page>
       <PageHeader
-        title={$t("library.page.library")}
+        title={KIND_TITLE(kind)}
         description={BLURB[kind]}
         actions={
           <CreateButton
@@ -219,7 +220,6 @@ export default async function LibraryPage({
         }
         className="mb-6"
       />
-      <PageTabs tabs={libraryTabs(tenant)} />
 
       <AssetBrowser items={items} workspace="" tenant={tenant}>
         <ResourceList

@@ -69,3 +69,14 @@ test("Out (team webhooks) is offered only to an admin over every project", () =>
   assert.ok(!titles({ manages: false }).includes("Out"));
   assert.ok(!titles({ accountWide: false }).includes("Out"));
 });
+
+test("the team's shared kinds are a door each, lit by ?kind=", () => {
+  const doors = (path: string, q = "") => accountNav(path, "default", { params: new URLSearchParams(q) }).sections.flatMap((s) => s.items);
+  const on = (path: string, q = "") => doors(path, q).filter((d) => d.on).map((d) => d.name);
+  assert.deepEqual(on("/dashboard/library", "kind=hooks"), ["Hooks"]);
+  assert.deepEqual(on("/dashboard/library"), ["Skills"]);
+  assert.deepEqual(on("/dashboard/library/edit", "kind=memory"), ["Memory"]);
+  assert.deepEqual(on("/dashboard/library/files"), ["Files"]);
+  assert.deepEqual(on("/dashboard/library", "kind=tools&kind=hooks"), []);
+  assert.ok(!doors("/dashboard").some((d) => d.name === "Library"));
+});

@@ -12,11 +12,12 @@ import { EditorShell, type ContextSection } from "@/components/editor-shell";
 import { kindOf, chipsFor, secretRefs, DOC_FOR, type FileKind } from "@/components/editor-context-model";
 import { nowMs } from "@/components/overview-model";
 import { EmptyState, PageHeader } from "@foldrun/ui/react/page";
-import { PageTabs } from "@foldrun/ui/react/page-tabs";
-import { libraryTabs } from "@/components/nav-model";
 import { FileText } from "lucide-react";
 
 import { requestLocale } from "@/server/locale";
+
+// The page is named for its kind, as its sidebar door is (no tabs, owner 4 Dec 2026).
+const KIND_TITLE = (k: string) => ({ tools: $t("components.nav-model.tools"), hooks: $t("components.nav-model.hooks"), skills: $t("components.nav-model.skills"), knowledge: $t("components.nav-model.knowledge"), memory: $t("components.nav-model.memory") } as Record<string, string>)[k] ?? k;
 export const dynamic = "force-dynamic";
 
 const KIND_OF_SHELF: Record<string, FileKind> = { tools: "tool", skills: "skill", knowledge: "knowledge", memory: "memory", scripts: "script" };
@@ -112,12 +113,11 @@ export default async function LibraryEditPage({
       header={
         <>
           <PageHeader
-            title={$t("library.edit-page.library")}
+            title={KIND_TITLE(kind)}
             description={$t("library.edit-page.sharedWithEveryWorkspaceInThis")}
             back={{ href: `/dashboard/library?kind=${kind}${rest}`, label: $t("library.edit-page.backToTheShelf") }}
             className="mb-6"
           />
-          <PageTabs tabs={libraryTabs(tenant).map((t) => ({ ...t, active: t.href.includes(`kind=${kind}`) && !t.href.includes("/files") }))} />
         </>
       }
       emptyEditor={<EmptyState bare icon={<FileText />} title={$t("library.edit-page.nothingHereYet")} description={$t("library.edit-page.addASharedToolSkillKnowledge")} />}
