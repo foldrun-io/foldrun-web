@@ -132,7 +132,7 @@ const FoldrunModels = obj({
       inputPerMTok: num, outputPerMTok: num, cacheReadPerMTok: nullable(num), cacheWritePerMTok: nullable(num),
       over: obj({ overPromptTokens: { ...num, description: "the line: a call whose prompt (input, cache read and cache write tokens) is over it is priced on these, output too" }, inputPerMTok: num, outputPerMTok: num, cacheReadPerMTok: nullable(num), cacheWritePerMTok: nullable(num) }, ["overPromptTokens", "inputPerMTok", "outputPerMTok", "cacheReadPerMTok", "cacheWritePerMTok"]),
       available: { ...bool, description: "its provider can be had on this platform now" },
-      covered: { ...bool, description: "this account's subscription pays for it now on its cloud steps: a live plan, its provider in plans.auto_providers (or Claude on the subscription's logins), and not a model the plan leaves out (Fable on Pro); the gateway still decides each call" },
+      covered: { ...bool, description: "this account's subscription pays for it now on its cloud steps: a live plan, its provider in plans.auto_providers (or Claude on the subscription's logins), and not a model the plan leaves out (Fable on a plan whose fable_models is off); the gateway still decides each call" },
       api: {
         type: "object",
         description: "the same through foldrun's API with an account key (foldrun code on a computer, your own programs): the provider's key, and plan cover by plans.auto_providers",
