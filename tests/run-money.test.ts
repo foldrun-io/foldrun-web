@@ -95,3 +95,30 @@ test("a run line under a minute old is not final yet", async () => {
   assert.equal(r.settled, false);
   assert.equal(r.chargedUsd, null);
 });
+
+// FOL-713 B3b-4 (amendment 27c): a step execution a change of the plan's
+// credit booked on its own line (`run:<id>:exec:<executionId>`) is the run's
+// own money, by the step and agent that ran it — never a model call's line
+// split by gateway tokens, never left to no step.
+test("a booked step execution's line is charged to the step and agent that ran it", async () => {
+  const RUN5 = "run-money-5";
+  fs.writeFileSync(path.join(ws, "runs", `${RUN5}.json`), JSON.stringify({ id: RUN5, flow: "f", status: "completed", startedAt: "2026-11-11T00:00:00Z", finishedAt: ago(10 * 60_000), steps: [
+    { agent: "a", status: "completed", costUsd: 0.01, computeSecs: 10, executionId: "x-a", executionsHere: ["x-a"], events: [], result: "ok" },
+    { agent: "b", status: "completed", costUsd: 0.01, computeSecs: 10, executionId: "x-b", executionsHere: ["x-b"], events: [], result: "ok" },
+  ] }));
+  appendLedgerFile(T, [
+    { t: ago(9 * 60_000), kind: "adjustment", reason: "usage", usd: -0.07, runId: RUN5, key: `run:${RUN5}:exec:x-a`, agents: { a: 0.07 } } as never,
+    { t: ago(5 * 60_000), kind: "run", usd: -0.03, runId: RUN5, key: `run:${RUN5}`, agents: { b: 0.03 }, runTotalUsd: 0.1 } as never,
+  ]);
+  const r = await getRun(RUN5);
+  assert.equal(r.settled, true);
+  assert.equal(r.chargedUsd, 0.1, "the booked line and the final line");
+  const { runCharges, agentCharge } = await import("@/server/run-charges");
+  const charges = await runCharges(T);
+  const rec = JSON.parse(fs.readFileSync(path.join(ws, "runs", `${RUN5}.json`), "utf8"));
+  assert.ok(Math.abs(agentCharge(rec, "a", charges) - 0.07) < 1e-9, `a ran the booked execution (${agentCharge(rec, "a", charges)})`);
+  assert.ok(Math.abs(agentCharge(rec, "b", charges) - 0.03) < 1e-9, `b is the final line's (${agentCharge(rec, "b", charges)})`);
+  const steps = charges.stepsOf(rec);
+  assert.ok(Math.abs((steps[0].chargedUsd ?? 0) - 0.07) < 1e-9, `step 1 carries its booked line (${steps[0].chargedUsd})`);
+  assert.ok(Math.abs((steps[1].chargedUsd ?? 0) - 0.03) < 1e-9, `step 2 the run's own line (${steps[1].chargedUsd})`);
+});
