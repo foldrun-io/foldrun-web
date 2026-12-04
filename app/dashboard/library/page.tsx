@@ -234,7 +234,7 @@ export default async function LibraryPage({
           empty={<EmptyState icon={<Icon />} title={$t("library.page.noSharedYet", { kind: String(kind) })} description={BLURB[kind]} />}
         />
       </AssetBrowser>
-      {kind === "skills" && <GallerySkills copies={galleryCopies(drift)} />}
+      {kind === "skills" && <GallerySkills copies={galleryCopies(drift, entries)} />}
 
       <Panel title={$t("library.page.howAgentsReachThese")} className="mt-10" bodyClassName="p-0">
         <pre className="overflow-x-auto bg-sunken p-4 font-mono text-xs leading-relaxed text-fg-secondary">

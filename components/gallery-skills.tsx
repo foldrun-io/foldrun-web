@@ -27,10 +27,21 @@ const ABOUT = localized(() => ({
 /** A gallery skill's line in the page's language, by its name. */
 export const galleryLine = (name: string): string | undefined => ABOUT[name];
 
-/** Each gallery skill's team copy, from the drift the page already worked
- *  out per library file: matches, differs, or none. */
-export function galleryCopies(drift: ReadonlyMap<string, { status: "current" | "differs" } | null>): Record<string, "current" | "differs" | null> {
-  return Object.fromEntries(GALLERY.filter((g) => g.kind === "skills").map((g) => [g.name, drift.get(g.file)?.status ?? null]));
+/** Each gallery skill's team copy. The runner picks skills by name, so a
+ *  team skill named like a gallery one wins wherever it lives: at the
+ *  gallery's own path the drift says whether it still matches; anywhere
+ *  else it is the team's own. */
+export function galleryCopies(
+  drift: ReadonlyMap<string, { status: "current" | "differs" } | null>,
+  team: readonly { path: string; name: string }[],
+): Record<string, "current" | "differs" | null> {
+  return Object.fromEntries(
+    GALLERY.filter((g) => g.kind === "skills").map((g) => {
+      const same = drift.get(g.file)?.status;
+      if (same) return [g.name, same];
+      return [g.name, team.some((e) => e.name === g.name) ? "differs" : null];
+    }),
+  );
 }
 
 export function GallerySkills({ copies }: { copies: Record<string, "current" | "differs" | null> }) {
