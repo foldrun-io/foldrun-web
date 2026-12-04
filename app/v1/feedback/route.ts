@@ -6,13 +6,13 @@
 //        text is required for feedback and bug (≤ 4,000 characters), optional for a crash; context is free-form JSON,
 //        at most 16 KiB serialized (413 past it); 30 reports per person an hour (429 with Retry-After).
 //   GET  ?limit= (1–100, default 20) → { feedback: [{ id, kind, text, client, status, receivedAt }] }, newest first:
-//        what the caller sent, never anyone else's, and without the context they sent with it.
+//        what the calling credential sent, never anyone else's, and without the context it sent.
 //
-// Any signed-in caller of any role. Whose list a report joins: a session's person; a `foldrun login` key's person (only
-// while they are a member whose stay began before the key, as FOL-595's payer is read, so an address given to someone
-// else later never inherits it); a grant that names its person, that person; any other key (made by hand, CI) is its
-// own sender.
-// A support view is not the person who sent it: refused. Free: nothing here is metered.
+// Any signed-in caller of any role. GET lists what the CALLING CREDENTIAL sent: a person's sessions together, each key by
+// itself — never by an address or a person read from one, since an address moves between people and a credential's id
+// does not. The person behind a key (its maker, while a member) is recorded for the operator and decides the hour:
+// 30 a person, across their keys and teams; keys with no person share 30 a team. A support view is not the person who
+// sent it: refused. Free: nothing here is metered.
 
 import { NextRequest, NextResponse } from "next/server";
 import { ApiError, errorResponse, requireCaller } from "@/server/api";
@@ -28,13 +28,15 @@ const FEEDBACK_PER_HOUR = 30;
 /** The most a body may be: the limits of every field together, with room for JSON's quoting. */
 const BODY_MAX = 64 * 1024;
 
-/** Who is sending, or reading what they sent: the person when the credential names one, and the credential. */
+/** Who is sending, or reading what they sent: the credential, and the person behind it as best known now. */
 async function senderOf(tenant: string, actor: Actor): Promise<FeedbackSender> {
   if (actor.readOnly) throw new ApiError("a support view is not the person who sends feedback — sign in as yourself", 403);
   if (actor.kind === "user") return { tenant, userId: actor.id, person: actor.name, actor: `user:${actor.id}` };
   const email = actor.name.includes("@") ? actor.name.trim().toLowerCase() : null;
   const grantUser = (actor.credential as { user?: string } | undefined)?.user ?? null;
-  const userId = grantUser ?? (actor.origin === "cli-login" && email ? await memberIdOf(tenant, email, actor.keyCreatedAt) : null);
+  // A `foldrun login` key's maker only while their stay began before the key (as FOL-595's payer is read); a key made
+  // by hand names its maker's address. Attribution for the operator and the hour only: it never decides what is read.
+  const userId = grantUser ?? (email ? await memberIdOf(tenant, email, actor.keyCreatedAt) : null);
   return { tenant, userId, person: email, actor: `key:${actor.id}` };
 }
 
@@ -68,11 +70,12 @@ async function postOnce(req: NextRequest): Promise<Response> {
       throw err;
     }
     // Counted after the body is read as a report: a client's malformed body is its bug, not a report it sent. A person
-    // is counted by their id alone (one person in three teams has one hour); a key with no person by itself.
-    const limited = await refuseWhenLimited(from.userId ? `feedback:user:${from.userId}` : `feedback:${tenant}:${from.actor}`, FEEDBACK_PER_HOUR, 3600);
+    // is counted by their id alone (one person in three teams, or with five keys, has one hour); keys with no person
+    // behind them share one hour per team.
+    const limited = await refuseWhenLimited(from.userId ? `feedback:user:${from.userId}` : `feedback:${tenant}:keys`, FEEDBACK_PER_HOUR, 3600);
     if (limited) {
       // Never kept under the Idempotency-Key: the same report retried after Retry-After is taken then.
-      limited.headers.set(NO_REPLAY_HEADER, "1");
+      if (req.headers.get("idempotency-key")?.trim()) limited.headers.set(NO_REPLAY_HEADER, "1");
       return limited;
     }
     const rec = await addFeedback(from, input);
@@ -96,8 +99,8 @@ export async function GET(req: NextRequest) {
     const raw = req.nextUrl.searchParams.get("limit");
     const limit = raw === null || raw === "" ? 20 : Number(raw);
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new ApiError("limit is a whole number from 1 to 100", 400);
-    const from = await senderOf(tenant, actor);
-    return NextResponse.json({ feedback: await listOwnFeedback(from, limit) });
+    if (actor.readOnly) throw new ApiError("a support view is not the person who sent feedback — sign in as yourself", 403);
+    return NextResponse.json({ feedback: await listOwnFeedback({ tenant, actor: `${actor.kind}:${actor.id}` }, limit) });
   } catch (err) {
     return errorResponse(err);
   }
