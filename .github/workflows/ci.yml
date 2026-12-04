@@ -96,6 +96,15 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U foldrun -d foldrun"
           --health-interval 2s --health-timeout 5s --health-retries 30
+      # What FOLDRUN_TEST_REDIS_URL points at: a test that needs the shared
+      # cache (the FOL-686 trigger gate's old Redis key) maps it to
+      # FOLDRUN_REDIS_URL for its own file only.
+      valkey:
+        image: valkey/valkey:8-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc
+        ports: ["56379:6379"]
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       # foldrun-infra and foldrun-site stay private; the consistency checks
       # that read them run only on a trusted run (a push here, or a pull
@@ -185,6 +194,7 @@ jobs:
           # pull request the private two are not here and their checks skip.
           FOLDRUN_REQUIRE_SIBLINGS: ${{ steps.app.outputs.token != '' && '1' || '' }}
           FOLDRUN_TEST_DATABASE_URL: postgres://foldrun:test@127.0.0.1:55432/foldrun
+          FOLDRUN_TEST_REDIS_URL: redis://127.0.0.1:56379
 
   # A push to main whose checks passed deploys staging (15 Nov 2026): the dev
   # pipeline in foldrun-infra (dev-deploy.yml) waits for this sibling-push;
