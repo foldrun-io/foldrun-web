@@ -14,7 +14,7 @@ import { readLedger, attributeToAgents, attributeToSteps, splitMicro } from "@/p
 import { billing } from "@/platform/billing";
 import { runCallRows, runsWithUnsettledCalls, type RunCallMoney } from "@/platform/model-usage";
 import { platform } from "@/lib/platform";
-import { runListMeter, type RunRecord } from "@/lib/store";
+import { executionTries, runListMeter, type RunRecord } from "@/lib/store";
 
 /** A run's own line must be this old before it reads as final: its calls
  *  were all opened before the run ended, so by then every one of them is in
@@ -50,6 +50,11 @@ export interface RunCharges {
    *  "usage" lines each with the settlement key that names its calls. */
   ownLine: Map<string, number>;
   usageLines: Map<string, { key: string | null; wallet: number; plan: number }[]>;
+  /** FOL-713 B3b-4: runId → the step executions a change of the plan's
+   *  credit booked on lines of their own (`run:<id>:exec:<executionId>`),
+   *  each with its charge and the agent its line names — the run's money,
+   *  as its own line is, never a model call's. */
+  execLines: Map<string, { execution: string; usd: number; plan: number; agents: Record<string, number> }[]>;
   /** One run's whole charge split by agent: settled, or its estimate split
    *  the way the ledger will (observe.ts reads it). */
   agentsOf(r: RunRecord): Record<string, number>;
@@ -181,6 +186,7 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
   const calls = new Map<string, RunCallMoney[]>();
   const ownLine = new Map<string, number>();
   const usageLines = new Map<string, { key: string | null; wallet: number; plan: number }[]>();
+  const execLines = new Map<string, { execution: string; usd: number; plan: number; agents: Record<string, number> }[]>();
   let pending = new Set<string>();
   const add = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
   try {
@@ -193,7 +199,10 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
     const lines = new Map<string, { wallet: number; plan: number }>();
     for (const e of await readLedger(tenant)) {
       if (typeof e.runId !== "string") continue;
-      const wallet = pos(-e.usd), plan = pos(e.split?.coveredUsd);
+      // A line on the plan pot (FOL-713) says what it drew: its plan part is
+      // inside its charge (usd), never beside it as a covered part is.
+      const potPlan = e.split?.coveredUsd === undefined && e.draw ? pos(e.draw.plan) : 0;
+      const wallet = pos(-e.usd) - potPlan, plan = pos(e.split?.coveredUsd) + potPlan;
       if (e.kind === "run") {
         add(ownLine, e.runId, wallet + plan);
         add(usd, e.runId, wallet + plan);
@@ -201,7 +210,14 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
         // The ledger split the wallet part by agent; a line without a split leaves it all to be split at read.
         if (e.agents) agents.set(e.runId, e.agents);
         if (!((Date.parse(e.t) || 0) <= firstRead - FINAL_AFTER_MS)) young.add(e.runId);
-        add(unsplit, e.runId, plan + (e.agents ? 0 : wallet));
+        // A pot line's agents split its whole charge, plan draw included.
+        add(unsplit, e.runId, (e.agents ? 0 : wallet) + (e.agents && potPlan > 0 ? plan - potPlan : plan));
+      } else if (e.kind === "adjustment" && e.reason === "usage" && typeof e.key === "string" && e.key.startsWith(`run:${e.runId}:exec:`)) {
+        // A step execution a boundary booked before the run's own line
+        // (FOL-713 B3b-4): the run's own money, by the agent its line names.
+        const per = execLines.get(e.runId) ?? [];
+        per.push({ execution: e.key.slice(`run:${e.runId}:exec:`.length), usd: wallet + plan, plan, agents: { ...(e.agents ?? {}) } });
+        execLines.set(e.runId, per);
       } else if (e.kind === "adjustment" && e.reason === "usage") {
         const u = lines.get(e.runId) ?? { wallet: 0, plan: 0 };
         u.wallet += wallet; u.plan += plan;
@@ -218,6 +234,15 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
       add(usd, id, u.wallet + u.plan);
       add(covered, id, u.plan);
       add(usage, id, u.wallet + u.plan);
+    }
+    // Booked executions count once the run has its own line too (before
+    // that the run reads at its estimate, which holds their work).
+    for (const [id, xs] of execLines) {
+      if (!usd.has(id)) continue;
+      for (const x of xs) {
+        add(usd, id, x.usd);
+        add(covered, id, x.plan);
+      }
     }
     for (const m of [usd, covered, unsplit, usage]) for (const [id, n] of m) m.set(id, r6(n));
     pending = new Set([...before, ...young, ...(await runsWithUnsettledCalls(tenant))]);
@@ -252,13 +277,15 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
   };
   const stepsOf = (r: RunRecord): StepMoney[] => stepMoneyOf(r, out);
   const out: RunCharges = {
-    usd, covered, agents, usage, unsplit, pending, calls, callsOf, ownLine, usageLines, estimate, stepsOf,
+    usd, covered, agents, usage, unsplit, pending, calls, callsOf, ownLine, usageLines, execLines, estimate, stepsOf,
     agentsOf: (r) => {
       // Until it settles, the figure runCharge shows, split the way the ledger will.
       if (!runSettled(r, out)) return splitByAgent(r, runCharge(r, out), gatewayCharge(r));
       // The ledger's split of the run line, then the model lines by who made
       // the calls (their actual amount, not an estimate), then the rest.
       const split = { ...(agents.get(r.id) ?? {}) };
+      // Each booked execution to the agent its line names (FOL-713 B3b-4).
+      for (const x of execLines.get(r.id) ?? []) for (const [a, n] of Object.entries(x.agents)) split[a] = r6((split[a] ?? 0) + n);
       const models = usage.get(r.id) ?? 0, rest = unsplit.get(r.id) ?? 0;
       if (models + rest > 0) for (const [a, n] of Object.entries(splitByAgent(r, models + rest, models))) split[a] = (split[a] ?? 0) + n;
       return split;
@@ -288,12 +315,44 @@ export function stepMoneyOf(r: RunRecord, charges: RunCharges): StepMoney[] {
   const est = steps.map(() => 0);
   const charged = steps.map(() => 0);
   const settled = runSettled(r, charges);
+  // FOL-713 B3b-4: a booked execution's line goes to the step that ran it;
+  // the run's own line is split over the steps it still charges (a step
+  // whose every execution here was booked is charged on those lines alone).
+  const booked = charges.execLines.get(r.id) ?? [];
+  const bookedIds = new Set(booked.map((x) => x.execution));
+  const ranHere = (s: RunRecord["steps"][number]) => (s.executionsHere?.length ? s.executionsHere : s.executionId ? [s.executionId] : []);
+  // Each step weighed by what the final line charges of it: its rows of
+  // executions no boundary booked (a loop step may have both; Codex on
+  // B3b-4a, r1). A step with no tagged rows weighs as before.
+  const ownSteps = steps.map((s0) => {
+    // Its rows and any go a dead worker saved but never wrote as one (FOL-713 B3b-4).
+    const s = { ...s0, tries: executionTries(s0) };
+    // A step that ran (its rows, or saved goes) weighs whatever its status now (a later loop cycle skipped it).
+    if (s.tries.length && s.status !== "completed" && s.status !== "failed") s.status = "failed";
+    const tagged = (s.tries ?? []).some((t) => t.execution);
+    if (!tagged) return bookedIds.size && ranHere(s).length && ranHere(s).every((x) => bookedIds.has(x)) ? { ...s, status: "skipped" as const } : s;
+    // This run's own executions only (a carried step keeps its source run's
+    // ids until it runs again here: executionRun says whose they are).
+    const here = s.executionRun === r.id ? ranHere(s) : [];
+    // (A row from before the field, on a step not carried: this run's work.)
+    const left = (s.tries ?? []).filter((t) => (t.execution ? here.includes(t.execution) && !bookedIds.has(t.execution) : !s.carriedFrom));
+    if (!left.length) return { ...s, status: "skipped" as const };
+    const sum = (k: "costUsd" | "computeSecs") => left.reduce((n, t) => n + (t[k] ?? 0), 0);
+    return { ...s, carriedFrom: undefined, tries: left, costUsd: sum("costUsd"), computeSecs: sum("computeSecs") };
+  });
+  const chargeBooked = () => {
+    for (const x of booked) {
+      const i = steps.findIndex((s) => !s.subagentOf && ranHere(s).includes(x.execution));
+      if (i >= 0) charged[i] += x.usd;
+    }
+  };
   if (rows) {
     const where = rowSteps(r, rows);
     attributeToSteps(steps, runLineList(r), r.pricing ?? null).forEach((n, i) => (est[i] += n));
     doorParts(r, rows).perStep.forEach((n, i) => (est[i] += n));
     if (settled) {
-      attributeToSteps(steps, charges.ownLine.get(r.id) ?? 0, r.pricing ?? null).forEach((n, i) => (charged[i] += n));
+      attributeToSteps(ownSteps, charges.ownLine.get(r.id) ?? 0, r.pricing ?? null).forEach((n, i) => (charged[i] += n));
+      chargeBooked();
       for (const line of charges.usageLines.get(r.id) ?? []) {
         if (!line.key) continue;
         const mine = rows.map((x, j) => ({ x, i: where[j] })).filter((p) => p.x.settledKey === line.key);
@@ -313,7 +372,8 @@ export function stepMoneyOf(r: RunRecord, charges: RunCharges): StepMoney[] {
     // is, then split by each step's reported tokens (Codex r4).
     splitMicro(gatewayCharge(r), steps.map((s) => (s.carriedFrom ? 0 : gatewayTokenCost(s)))).forEach((n, i) => (est[i] += n));
     if (settled) {
-      attributeToSteps(steps, charges.ownLine.get(r.id) ?? 0, r.pricing ?? null).forEach((n, i) => (charged[i] += n));
+      attributeToSteps(ownSteps, charges.ownLine.get(r.id) ?? 0, r.pricing ?? null).forEach((n, i) => (charged[i] += n));
+      chargeBooked();
     }
   }
   return steps.map((_, i) => ({ estimatedUsd: r6(est[i]), chargedUsd: settled ? r6(charged[i]) : null }));

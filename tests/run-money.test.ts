@@ -95,3 +95,97 @@ test("a run line under a minute old is not final yet", async () => {
   assert.equal(r.settled, false);
   assert.equal(r.chargedUsd, null);
 });
+
+// FOL-713 B3b-4 (amendment 27c): a step execution a change of the plan's
+// credit booked on its own line (`run:<id>:exec:<executionId>`) is the run's
+// own money, by the step and agent that ran it — never a model call's line
+// split by gateway tokens, never left to no step.
+test("a booked step execution's line is charged to the step and agent that ran it", async () => {
+  const RUN5 = "run-money-5";
+  fs.writeFileSync(path.join(ws, "runs", `${RUN5}.json`), JSON.stringify({ id: RUN5, flow: "f", status: "completed", startedAt: "2026-11-11T00:00:00Z", finishedAt: ago(10 * 60_000), steps: [
+    { agent: "a", status: "completed", costUsd: 0.01, computeSecs: 10, executionId: "x-a", executionsHere: ["x-a"], events: [], result: "ok" },
+    { agent: "b", status: "completed", costUsd: 0.01, computeSecs: 10, executionId: "x-b", executionsHere: ["x-b"], events: [], result: "ok" },
+  ] }));
+  appendLedgerFile(T, [
+    { t: ago(9 * 60_000), kind: "adjustment", reason: "usage", usd: -0.07, runId: RUN5, key: `run:${RUN5}:exec:x-a`, agents: { a: 0.07 } } as never,
+    { t: ago(5 * 60_000), kind: "run", usd: -0.03, runId: RUN5, key: `run:${RUN5}`, agents: { b: 0.03 }, runTotalUsd: 0.1 } as never,
+  ]);
+  const r = await getRun(RUN5);
+  assert.equal(r.settled, true);
+  assert.equal(r.chargedUsd, 0.1, "the booked line and the final line");
+  const { runCharges, agentCharge } = await import("@/server/run-charges");
+  const charges = await runCharges(T);
+  const rec = JSON.parse(fs.readFileSync(path.join(ws, "runs", `${RUN5}.json`), "utf8"));
+  assert.ok(Math.abs(agentCharge(rec, "a", charges) - 0.07) < 1e-9, `a ran the booked execution (${agentCharge(rec, "a", charges)})`);
+  assert.ok(Math.abs(agentCharge(rec, "b", charges) - 0.03) < 1e-9, `b is the final line's (${agentCharge(rec, "b", charges)})`);
+  const steps = charges.stepsOf(rec);
+  assert.ok(Math.abs((steps[0].chargedUsd ?? 0) - 0.07) < 1e-9, `step 1 carries its booked line (${steps[0].chargedUsd})`);
+  assert.ok(Math.abs((steps[1].chargedUsd ?? 0) - 0.03) < 1e-9, `step 2 the run's own line (${steps[1].chargedUsd})`);
+});
+
+// Codex on B3b-4a r1: a loop step booked once and run again is weighed on the
+// final line by what that line charges of it; a pot line's plan part is covered.
+test("a step booked for one execution and charged on the final line for another is weighed by its unbooked rows; pot lines' plan draw is covered", async () => {
+  const RUN6 = "run-money-6";
+  const row = (execution: string, costUsd: number) => ({ n: 1, status: "completed", costUsd, tokens: null, computeSecs: 0, startedAt: "", finishedAt: "", execution });
+  fs.writeFileSync(path.join(ws, "runs", `${RUN6}.json`), JSON.stringify({ id: RUN6, flow: "f", status: "completed", startedAt: "2026-11-11T00:00:00Z", finishedAt: ago(10 * 60_000), steps: [
+    { agent: "a", status: "completed", costUsd: 10, computeSecs: 0, executionRun: RUN6, executionId: "x-a2", executionsHere: ["x-a1", "x-a2"], tries: [row("x-a1", 9), row("x-a2", 1)], events: [], result: "ok" },
+    { agent: "b", status: "completed", costUsd: 1, computeSecs: 0, executionRun: RUN6, executionId: "x-b", executionsHere: ["x-b"], tries: [row("x-b", 1)], events: [], result: "ok" },
+  ] }));
+  appendLedgerFile(T, [
+    { t: ago(9 * 60_000), kind: "adjustment", reason: "usage", usd: -9, runId: RUN6, key: `run:${RUN6}:exec:x-a1`, agents: { a: 9 }, draw: { plan: 9, bought: 0 } } as never,
+    { t: ago(5 * 60_000), kind: "run", usd: -2, runId: RUN6, key: `run:${RUN6}`, agents: { a: 1, b: 1 }, draw: { plan: 1.5, bought: 0.5 }, runTotalUsd: 11 } as never,
+  ]);
+  const r = await getRun(RUN6);
+  assert.equal(r.chargedUsd, 11);
+  assert.equal(r.coveredUsd, 10.5, "the plan's draw on both lines");
+  const { runCharges } = await import("@/server/run-charges");
+  const charges = await runCharges(T);
+  const rec = JSON.parse(fs.readFileSync(path.join(ws, "runs", `${RUN6}.json`), "utf8"));
+  const steps = charges.stepsOf(rec);
+  const { agentCharge } = await import("@/server/run-charges");
+  assert.ok(Math.abs(agentCharge(rec, "a", charges) + agentCharge(rec, "b", charges) - 11) < 1e-9, `the agents' parts are the charge (${agentCharge(rec, "a", charges)} + ${agentCharge(rec, "b", charges)})`);
+  assert.ok(Math.abs((steps[0].chargedUsd ?? 0) - 10) < 1e-9, `step 1: its booked 9 and half the final line (${steps[0].chargedUsd})`);
+  assert.ok(Math.abs((steps[1].chargedUsd ?? 0) - 1) < 1e-9, `step 2: the other half (${steps[1].chargedUsd})`);
+});
+
+// Codex on B3b-4a r3: a carried step that ran again here is weighed by its own fresh, unbooked rows.
+test("a carried step that ran again here takes its part of the final line by its own unbooked rows", async () => {
+  const RUN7 = "run-money-7";
+  const row = (execution: string, costUsd: number) => ({ n: 1, status: "completed", costUsd, tokens: null, computeSecs: 0, startedAt: "", finishedAt: "", execution });
+  fs.writeFileSync(path.join(ws, "runs", `${RUN7}.json`), JSON.stringify({ id: RUN7, flow: "f", status: "completed", startedAt: "2026-11-11T00:00:00Z", finishedAt: ago(10 * 60_000), steps: [
+    { agent: "a", status: "completed", costUsd: 15, computeSecs: 0, carriedFrom: "run-src", executionRun: RUN7, executionId: "x-a2", executionsHere: ["x-a1", "x-a2"], tries: [row("x-src", 5), row("x-a1", 9), row("x-a2", 1)], events: [], result: "ok" },
+    { agent: "b", status: "completed", costUsd: 1, computeSecs: 0, executionRun: RUN7, executionId: "x-b", executionsHere: ["x-b"], tries: [row("x-b", 1)], events: [], result: "ok" },
+  ] }));
+  appendLedgerFile(T, [
+    { t: ago(9 * 60_000), kind: "adjustment", reason: "usage", usd: -9, runId: RUN7, key: `run:${RUN7}:exec:x-a1`, agents: { a: 9 } } as never,
+    { t: ago(5 * 60_000), kind: "run", usd: -2, runId: RUN7, key: `run:${RUN7}`, agents: { a: 1, b: 1 }, runTotalUsd: 11 } as never,
+  ]);
+  const { runCharges } = await import("@/server/run-charges");
+  const charges = await runCharges(T);
+  const rec = JSON.parse(fs.readFileSync(path.join(ws, "runs", `${RUN7}.json`), "utf8"));
+  const steps = charges.stepsOf(rec);
+  assert.ok(Math.abs((steps[0].chargedUsd ?? 0) - 10) < 1e-9, `step 1: 9 booked + 1 of the final line (${steps[0].chargedUsd})`);
+  assert.ok(Math.abs((steps[1].chargedUsd ?? 0) - 1) < 1e-9, `step 2 (${steps[1].chargedUsd})`);
+});
+
+// Codex on B3b-4a r4: ownership by executionRun, with or without bookings.
+test("a carried step untouched here takes nothing of the final line; one that ran again here takes its share", async () => {
+  const row = (execution: string, costUsd: number) => ({ n: 1, status: "completed", costUsd, tokens: null, computeSecs: 0, startedAt: "", finishedAt: "", execution });
+  const mk = (id: string, again: boolean) => {
+    fs.writeFileSync(path.join(ws, "runs", `${id}.json`), JSON.stringify({ id, flow: "f", status: "completed", startedAt: "2026-11-11T00:00:00Z", finishedAt: ago(10 * 60_000), steps: [
+      again
+        ? { agent: "a", status: "completed", costUsd: 10, computeSecs: 0, carriedFrom: "src", executionRun: id, executionId: "x-a", executionsHere: ["x-a"], tries: [row("x-src", 9), row("x-a", 1)], events: [], result: "ok" }
+        : { agent: "a", status: "completed", costUsd: 9, computeSecs: 0, carriedFrom: "src", executionRun: "src", executionId: "x-src", executionsHere: ["x-src"], tries: [row("x-src", 9)], events: [], result: "ok" },
+      { agent: "b", status: "completed", costUsd: 1, computeSecs: 0, executionRun: id, executionId: "x-b", executionsHere: ["x-b"], tries: [row("x-b", 1)], events: [], result: "ok" },
+    ] }));
+    appendLedgerFile(T, [{ t: ago(5 * 60_000), kind: "run", usd: again ? -2 : -1, runId: id, key: `run:${id}` } as never]);
+  };
+  mk("run-money-8", false);
+  mk("run-money-9", true);
+  const { runCharges } = await import("@/server/run-charges");
+  const charges = await runCharges(T);
+  const get = (id: string) => charges.stepsOf(JSON.parse(fs.readFileSync(path.join(ws, "runs", `${id}.json`), "utf8"))).map((x) => x.chargedUsd);
+  assert.deepEqual(get("run-money-8"), [0, 1], "the untouched carried step ran elsewhere");
+  assert.deepEqual(get("run-money-9"), [1, 1], "the step that ran again here takes its share");
+});
