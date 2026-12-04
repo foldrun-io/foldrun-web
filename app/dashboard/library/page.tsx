@@ -18,6 +18,7 @@ import { BookOpen, Brain, FileCode, Sparkles, Webhook, Wrench } from "lucide-rea
 import { CreateButton } from "@/components/create";
 import { startFrom } from "@/server/starters";
 import { galleryDrift } from "@/platform/gallery";
+import { GallerySkills } from "@/components/gallery-skills";
 import { GalleryDrift } from "./gallery-drift";
 import { AssetMenu } from "../[workspace]/assets/asset-row";
 import { AssetBrowser } from "@/components/asset-drawer";
@@ -234,6 +235,7 @@ export default async function LibraryPage({
           empty={<EmptyState icon={<Icon />} title={$t("library.page.noSharedYet", { kind: String(kind) })} description={BLURB[kind]} />}
         />
       </AssetBrowser>
+      {kind === "skills" && <GallerySkills read={(rel) => (libraryFileExists(tenant, "skills", rel) ? readLibraryFile(tenant, "skills", rel) : null)} />}
 
       <Panel title={$t("library.page.howAgentsReachThese")} className="mt-10" bodyClassName="p-0">
         <pre className="overflow-x-auto bg-sunken p-4 font-mono text-xs leading-relaxed text-fg-secondary">

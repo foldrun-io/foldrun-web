@@ -2120,5 +2120,15 @@
       "debate": "Argue an idea with another provider's model (needs second_model:)",
       "review": "Another provider's model reviews the code (needs second_model:)"
     }
+  },
+  "gallery-skills": {
+    "title": "From the gallery",
+    "blurb": "Skills {brand} ships. Name one in an agent's skills: and it works, with nothing to install. New → Start from a template makes your own copy to change.",
+    "search": "Search gallery skills…",
+    "skill": "Skill",
+    "yourCopy": "Your copy",
+    "asShipped": "None: used as shipped",
+    "copyCurrent": "Matches the gallery",
+    "copyDiffers": "Differs from the gallery"
   }
 }
