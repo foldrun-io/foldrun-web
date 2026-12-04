@@ -1626,8 +1626,9 @@ export async function transferOwnership(tenant: string, toId: string, actorId: s
   for (let attempt = 0; ; attempt++) {
     const owned = ownedBy(await readUsers(), toId).filter((a) => a !== tenant);
     const answers = await Promise.all([tenant, ...owned].map((a) => enforcedLimits(a, { fresh: true })));
-    const lead = answers.find((a): a is PlanLimitsAnswer => a !== null) ?? null;
     const allowed = largestCount(answers.map((a) => (a ? a.table[a.tier].teams_owned : null)));
+    // The refusal speaks for the plan that gives the largest figure (Codex code r1 #11).
+    const lead = answers.find((a): a is PlanLimitsAnswer => a !== null && a.table[a.tier].teams_owned === allowed) ?? answers.find((a): a is PlanLimitsAnswer => a !== null) ?? null;
     const retry = await mutateUsers((users) => {
       const now = ownedBy(users, toId).filter((a) => a !== tenant);
       if (now.length !== owned.length || now.some((a) => !owned.includes(a))) {
@@ -1646,9 +1647,9 @@ export async function transferOwnership(tenant: string, toId: string, actorId: s
   }
 }
 
-/** How many accounts this person owns now (GET /v1/account/limits). */
-export async function accountsOwnedBy(personId: string): Promise<number> {
-  return ownedBy(await readUsers(), personId).length;
+/** The accounts this person owns now (GET /v1/account/limits). */
+export async function accountsOwnedBy(personId: string): Promise<string[]> {
+  return ownedBy(await readUsers(), personId);
 }
 
 /** The accounts this person owns, by the ownership rule (an owner flag, else

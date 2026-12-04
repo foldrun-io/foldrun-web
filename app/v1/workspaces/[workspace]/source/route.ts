@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { flushRevisions, readWorkspaceFileVia } from "@/lib/workspace-revisions";
-import { requireTenant, errorResponse, actorOf, requirePermission, refuse, refuseWith } from "@/server/api";
+import { requireTenant, errorResponse, actorOf, requirePermission, refuse, refuseWith, ApiError } from "@/server/api";
 import { requireWorkspace } from "@/lib/storage";
 import { jsonObject } from "@/server/body";
 import { createHash } from "node:crypto";
@@ -129,16 +129,22 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
     const by = await actorOf(req);
     let policyEvents: ReturnType<typeof assertMayChangeWorkspacePolicy> = [];
     if (dest !== null) {
-      let content: string | null = null;
-      try {
-        content = readWorkspaceFile(tenant, workspace, body.from);
-      } catch {
-        content = null; // nothing there: the rename says so itself
-      }
+      const readFrom = (): string | null => {
+        try {
+          return readWorkspaceFile(tenant, workspace, body.from);
+        } catch {
+          return null; // nothing there: the rename says so itself
+        }
+      };
+      // The plan's schedules and A2A (FOL-713 step 6) on what is there now;
+      // an await, so the bytes are read again below and must be the same.
+      const planned = readFrom();
+      if (planned !== null) await assertPlanLimitsOnWrite(tenant, workspace, [{ path: dest, content: planned }], "merge", { removed: [body.from] });
+      const content = readFrom();
+      if (content !== planned) throw new ApiError(`${body.from} changed while the move was being checked — nothing was moved; try again`, 409);
       // The source goes as the destination arrives: moving AGENTS.md (its
       // hooks:, its network:) or an agent file away changes what the agents
       // behind a published flow may reach as surely as a write (FOL-112).
-      if (content !== null) await assertPlanLimitsOnWrite(tenant, workspace, [{ path: dest, content }], "merge", { removed: [body.from] });
       if (content !== null) policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [{ path: dest, content }], "merge", { removed: [body.from] });
     }
     renameWorkspaceFile(tenant, workspace, body.from, body.to, { by });

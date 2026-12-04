@@ -16,7 +16,7 @@ import { platform } from "@/lib/platform";
 import { billing } from "@/platform/billing";
 import { settingText } from "@/platform/settings";
 import { databaseEnabled, db, withNamedLock } from "@/platform/db";
-import { assertCountRoom, enforcedLimits, limitsSwitchedOn } from "@/platform/plan-limits";
+import { PlanLimitRefused, allowedOf, countHasRoom, enforcedLimits, limitsSwitchedOn } from "@/platform/plan-limits";
 
 /** How many workspaces the account may have, or null for no limit. */
 export function workspaceCap(plan: { name?: string; workspaces?: number } | null, fallback: number): number | null {
@@ -69,7 +69,11 @@ export async function withProjectLock<T>(tenant: string, fn: (room: { names: Set
   if (!limits) return fn({ names: new Set(), assertRoom: () => {} });
   const go = async () => {
     const names = await projectNames(tenant);
-    return fn({ names, assertRoom: () => assertCountRoom(limits, "projects", names.size) });
+    // No count in the refusal: a member held to some projects may make one,
+    // and is not shown how many the account holds (Codex code r1 #12).
+    return fn({ names, assertRoom: () => {
+      if (!countHasRoom(allowedOf(limits, "projects"), names.size)) throw new PlanLimitRefused(limits, "projects", null, { needed: names.size + 1 });
+    } });
   };
   return databaseEnabled() ? withNamedLock(`plan:projects:${tenant}`, go, 30_000) : go();
 }

@@ -166,13 +166,16 @@ export async function POST(req: NextRequest) {
     // Joiners land in whatever their team already has.
     // Looked at and made under the plan's project lock (FOL-713 step 6), so a
     // joiner landing in a team with none cannot race a create to its last slot.
-    const workspace = await withProjectLock(user.tenant, (room) => {
-      const first = listWorkspaces(user.tenant)[0]?.name ?? [...room.names][0] ?? null;
-      if (first) return first;
-      room.assertRoom();
+    // The person exists already: nothing here may fail the sign-up (Codex
+    // code r1 #4). A team with a project takes no lock; an empty one makes
+    // its first under the lock, and if the lock cannot be had, as before.
+    const makeHome = () => {
       saveWorkspace(user.tenant, "home", templateFiles("home"));
       return "home";
-    });
+    };
+    const workspace =
+      listWorkspaces(user.tenant)[0]?.name ??
+      (await withProjectLock(user.tenant, (room) => listWorkspaces(user.tenant)[0]?.name ?? [...room.names][0] ?? makeHome()).catch(() => listWorkspaces(user.tenant)[0]?.name ?? makeHome()));
 
     const session = await mintSession(user, req.headers.get('user-agent'));
     const res = NextResponse.json({ ok: true, tenant: user.tenant, workspace });

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertPlanLimitsOnWrite } from "@/server/workspace-policy";
-import { requireCaller, errorResponse, requirePermission, refuse, refuseWith } from "@/server/api";
+import { requireCaller, errorResponse, requirePermission, refuse, refuseWith, ApiError } from "@/server/api";
 import { scopeAllows } from "@/platform/scope";
 import fs from "node:fs";
 import path from "node:path";
@@ -119,7 +119,14 @@ async function postOnce(req: NextRequest) {
       });
     } else {
       const files = body.files;
-      await withProjectRoom(tenant, body.name, () => saveWorkspace(tenant, body.name!, files));
+      const name = body.name;
+      // Decided again under the project lock: a create of the same name that
+      // landed while this one waited is not overwritten without the deploy's
+      // checks (Codex code r1 #1).
+      await withProjectRoom(tenant, name, () => {
+        if (fs.existsSync(workspaceDir(tenant, name))) throw new ApiError(`a workspace called ${name} was made a moment ago — deploy to it instead; nothing was changed`, 409);
+        saveWorkspace(tenant, name, files);
+      });
     }
     const agents = listAgents(tenant, body.name);
     const flows = listFlows(tenant, body.name);

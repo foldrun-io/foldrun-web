@@ -567,7 +567,7 @@ export async function assertPlanLimitsOnWrite(
   if (!newly.length) return;
   const total = scheduledElsewhere(tenant, workspace) + [...after.values()].filter((t) => scheduleOf(t)).length;
   const allowed = allowedOf(limits, "scheduled_flows");
-  if (!countHasRoom(allowed, total, 0)) {
-    throw new PlanLimitRefused(limits, "scheduled_flows", total - newly.length, { needed: total });
-  }
+  // No count in the refusal: it is the whole account's, which a member held
+  // to some projects is not shown (GET /v1/account/limits; Codex code r1 #12).
+  if (!countHasRoom(allowed, total, 0)) throw new PlanLimitRefused(limits, "scheduled_flows", null, { needed: total });
 }

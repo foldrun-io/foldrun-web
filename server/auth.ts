@@ -349,7 +349,7 @@ export async function createApiKey(
   // before any lock (a plan fact), counted with the insert under the
   // account's advisory lock. A `foldrun login` key and a rotation are never
   // refused (api-keys-db.ts liveKeyCountDb).
-  const limits = databaseEnabled() && opts.origin !== "cli-login" && !opts.replaces && !opts.setup ? await enforcedLimits(tenant, { fresh: true }) : null;
+  const limits = databaseEnabled() && opts.origin !== "cli-login" && !opts.replaces ? await enforcedLimits(tenant, { fresh: true }) : null;
   const room = limits ? (live: number) => assertCountRoom(limits, "api_keys", live) : undefined;
   const write = async (on?: Db) => {
     if (databaseEnabled()) await insertApiKeyDb(record as ApiKeyRow, on, room);
