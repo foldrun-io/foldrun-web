@@ -18,8 +18,10 @@ export interface LimitRow {
   per: "person" | "account";
   /** The account's figure; null: not set (limits off). */
   allowed: PlanLimitValue;
-  /** What it holds now; null where the caller may not see the whole account. */
+  /** What it holds now, a whole number (an amount rounded up); null where the caller may not see the whole account. */
   used: number | null;
+  /** An amount's exact value (vCPU or GiB may be fractional); `used` beside it stays whole for callers that read it as one. */
+  usedAmount?: number | null;
   /** Past it, new work waits for room; nothing is refused (slice 2). */
   waits?: true;
   /** What an amount is measured in (slice 3). */
@@ -110,7 +112,7 @@ export async function limitsBody(tenant: string, viewer: LimitsViewer): Promise<
     plan: view.exempt ? null : view.tier,
     ...(view.exempt && view.on ? { exempt: true as const } : {}),
     ...(view.problem ? { problem: view.problem } : {}),
-    limits: PLAN_LIMITS.map((d) => ({ name: d.name, kind: d.kind, per: d.per, allowed: !on ? null : d.name === "teams_owned" ? teams : allowedOf(view, d.name), used: used[d.name], ...(d.waits ? { waits: true as const } : {}), ...(d.unit ? { unit: d.unit } : {}) })),
+    limits: PLAN_LIMITS.map((d) => ({ name: d.name, kind: d.kind, per: d.per, allowed: !on ? null : d.name === "teams_owned" ? teams : allowedOf(view, d.name), used: d.kind === "amount" && used[d.name] !== null ? Math.ceil((used[d.name] as number) - 1e-9) : used[d.name], ...(d.kind === "amount" ? { usedAmount: used[d.name] } : {}), ...(d.waits ? { waits: true as const } : {}), ...(d.unit ? { unit: d.unit } : {}) })),
     plans,
     forSale: view.forSale,
   };
@@ -120,5 +122,5 @@ export async function limitsBody(tenant: string, viewer: LimitsViewer): Promise<
 export function overLimit(r: LimitRow): boolean {
   if (r.used === null || r.allowed === null || r.allowed === "unlimited") return false;
   if (r.kind === "switch") return r.allowed === false && r.used > 0;
-  return (r.kind === "count" || r.kind === "amount") && typeof r.allowed === "number" && r.used > r.allowed;
+  return (r.kind === "count" || r.kind === "amount") && typeof r.allowed === "number" && (r.kind === "amount" ? (r.usedAmount ?? r.used) : r.used) > r.allowed;
 }
