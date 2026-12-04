@@ -17,6 +17,17 @@ const SessionMessageShape = obj({
   usedLocally: bool,
   usedAt: str("when that run took it"),
   direction: str("in ?with=: in, sent to this conversation by the other; out, sent by this one to the other"),
+  fromPlace: { type: "string", enum: ["cloud", "local"], description: "where the sender runs, stamped by the platform: cloud (a session's cloud turn, or a cloud job) or local (sent with a person's key — from their own computer or app); absent on a message from before the stamp" },
+  outside: { ...bool, description: "true when the sender had taken in outside content, or did not say: such a message is never shown unasked" },
+  reply: { ...bool, description: "true: an answer the platform sent back for a session's cloud turn (FOL-466) — never answered in turn" },
+  sameOwner: { ...bool, description: "on a conversation's own list: true when it came from a session of this session's own owner; from another person's session, its words count as outside for whoever reads them (FOL-466)" },
+});
+
+/** One grant a koder session holds (FOL-466). */
+const TrustGrantShape = obj({
+  direction: { type: "string", enum: ["in", "out"], description: "in: this session takes with's messages unasked; out: this session may write to with unasked" },
+  with: str("the other session"),
+  grantedAt: str("when it was granted"),
 });
 
 const SharedTurnShape = obj({
@@ -155,6 +166,7 @@ export const SHAPES: Record<string, Shape> = {
       {
         text: str("the message, at most 4000 characters, trimmed"),
         from: str("the sender's own conversation, when sent from one (a context id)"),
+        outside: { ...bool, description: "with from: what the sending client reports of its conversation — false only when it took in nothing from outside its owner's own files and sessions. Reported, not verified; left out, the message counts as outside and is never shown unasked (FOL-466)" },
       },
       ["text"],
     ),
@@ -241,6 +253,27 @@ export const SHAPES: Record<string, Shape> = {
   "POST /v1/workspaces/{workspace}/sessions/{context}/owner": {
     noBody: "the session is named in the path and its owner is the person signed in; nothing to choose",
     response: obj({ ok: bool, context: str(), created: { ...bool, description: "true when this call registered it; false when its owner only renewed it" } }),
+  },
+  // FOL-466: what a session's owner allowed, kept on the platform (messaging plan, designs 3 and 4).
+  "GET /v1/workspaces/{workspace}/sessions/{context}/trust": {
+    response: obj({ context: str(), grants: arr(TrustGrantShape, "the grants this session holds now, newest first") }),
+  },
+  "POST /v1/workspaces/{workspace}/sessions/{context}/trust": {
+    body: obj(
+      {
+        with: str("another session of the project (a context id)"),
+        direction: { type: "string", enum: ["in", "out", "both"], description: "in: this session takes its messages without asking; out: this session may write to it unasked (its cloud turn's session_send, and the answer sent back); both (the default)" },
+      },
+      ["with"],
+    ),
+    response: obj({ ok: bool, context: str(), grants: arr(TrustGrantShape) }),
+  },
+  "DELETE /v1/workspaces/{workspace}/sessions/{context}/trust": {
+    query: [
+      { name: "with", description: "the other session whose grant is revoked" },
+      { name: "direction", description: "in | out | both (the default)" },
+    ],
+    response: obj({ ok: bool, context: str(), revoked: int, grants: arr(TrustGrantShape) }),
   },
   "POST /v1/workspaces/{workspace}/sessions/{context}/messages/take": {
     body: obj({

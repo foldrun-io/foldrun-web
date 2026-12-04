@@ -304,6 +304,10 @@ export const TABLE: Row[] = [
   ["GET", "/v1/workspaces/{workspace}/shared-agent/stream", "viewer person", { ok: [200, 503] }],
   ["GET", "/v1/workspaces/{workspace}/sessions/{context}/owner", "viewer", { ok: [200, 503] }],
   ["POST", "/v1/workspaces/{workspace}/sessions/{context}/owner", "editor", { ok: [200, 201, 403, 503] }],
+  // FOL-466: a session's grants are its owner's alone, as the person signed in (403 for anyone else, 409 unregistered).
+  ["GET", "/v1/workspaces/{workspace}/sessions/{context}/trust", "viewer", { ok: [200, 403, 409, 503] }],
+  ["POST", "/v1/workspaces/{workspace}/sessions/{context}/trust", "editor", { ok: [200, 400, 403, 409, 503] }],
+  ["DELETE", "/v1/workspaces/{workspace}/sessions/{context}/trust", "editor", { ok: [200, 400, 403, 409, 503] }],
   ["POST", "/v1/workspaces/{workspace}/sessions/{context}/messages", "editor", { ok: [201, 400, 409, 503] }],
   ["POST", "/v1/workspaces/{workspace}/runs/{runId}/promote", "editor"],
   ["POST", "/v1/workspaces/{workspace}/runs/{runId}/rerun", "editor"],

@@ -10,6 +10,7 @@
 import { sharedRunRefusal } from "@/server/shared-agent";
 import { NextRequest, NextResponse } from "next/server";
 import { actorOf, errorResponse, requirePermission, refuse, refuseWith } from "@/server/api";
+import { sessionTurnRefusal } from "@/server/session-turn-guard";
 import { readRun } from "@/lib/store";
 import { MESSAGE_MAX, postMessage } from "@/platform/operator-store";
 import { idempotent } from "@/server/idempotency";
@@ -18,7 +19,7 @@ import { jsonObject } from "@/server/body";
 async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: string; runId: string }> }) {
   try {
     const { workspace, runId } = await ctx.params;
-    const tenant = (await requirePermission(req, "run:start")).tenant;
+    const { tenant, actor } = await requirePermission(req, "run:start");
     const body = (await jsonObject(req, { optional: true })) as { text?: unknown; step?: unknown };
     const text = typeof body.text === "string" ? body.text.trim() : "";
     if (!text) return refuse("expected { text, step? }", 400);
@@ -27,6 +28,9 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     if (!run) return refuse("run not found", 404);
     const shared = await sharedRunRefusal(req, run, { write: true });
     if (shared) return shared;
+    // A koder session's own cloud turn (FOL-466): only its owner speaks to it as the person.
+    const notOwner = await sessionTurnRefusal(tenant, actor, run);
+    if (notOwner) return notOwner;
     if (run.status !== "running") {
       return refuse(`the run is ${run.status} — only a running step can be written to`, 409);
     }

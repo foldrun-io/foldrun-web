@@ -7,6 +7,7 @@
 // refused (409): an answer there would reach no one.
 
 import { sharedRunRefusal } from "@/server/shared-agent";
+import { sessionTurnRefusal } from "@/server/session-turn-guard";
 import { NextRequest, NextResponse } from "next/server";
 import { actorOf, errorResponse, requirePermission, refuse, refuseWith } from "@/server/api";
 import { readRun } from "@/lib/store";
@@ -17,7 +18,7 @@ import { jsonObject } from "@/server/body";
 async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: string; runId: string }> }) {
   try {
     const { workspace, runId } = await ctx.params;
-    const tenant = (await requirePermission(req, "run:start")).tenant;
+    const { tenant, actor } = await requirePermission(req, "run:start");
     const body = (await jsonObject(req, { optional: true })) as { question?: unknown; answer?: unknown };
     const id = typeof body.question === "string" ? body.question : "";
     const answer = typeof body.answer === "string" ? body.answer.trim() : "";
@@ -27,6 +28,9 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     if (!run) return refuse("run not found", 404);
     const shared = await sharedRunRefusal(req, run, { write: true });
     if (shared) return shared;
+    // A koder session's own cloud turn (FOL-466): only its owner answers what it asks the person.
+    const notOwner = await sessionTurnRefusal(tenant, actor, run);
+    if (notOwner) return notOwner;
     const q = await getQuestion(tenant, runId, id);
     if (!q) return refuse("no such question on this run — it may have expired", 404);
     if (q.answer === undefined) {
