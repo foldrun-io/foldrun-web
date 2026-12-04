@@ -8,7 +8,7 @@
 import { $t, localized } from "@/i18n";
 import { Tag } from "@foldrun/ui/react/page";
 import { DataTable, type DataRow } from "@foldrun/ui/react/table";
-import { GALLERY, galleryDrift } from "@/platform/gallery";
+import { GALLERY } from "@/platform/gallery";
 
 const ABOUT = localized(() => ({
   "modern-website": $t("components.gallery-skills.about.modern-website"),
@@ -27,9 +27,10 @@ const ABOUT = localized(() => ({
 /** A gallery skill's line in the page's language, by its name. */
 export const galleryLine = (name: string): string | undefined => ABOUT[name];
 
-/** Each gallery skill's team copy: matches, differs, or none. */
-export function galleryCopies(read: (rel: string) => string | null): Record<string, "current" | "differs" | null> {
-  return Object.fromEntries(GALLERY.filter((g) => g.kind === "skills").map((g) => [g.name, galleryDrift(g.file, read, "skills")?.status ?? null]));
+/** Each gallery skill's team copy, from the drift the page already worked
+ *  out per library file: matches, differs, or none. */
+export function galleryCopies(drift: ReadonlyMap<string, { status: "current" | "differs" } | null>): Record<string, "current" | "differs" | null> {
+  return Object.fromEntries(GALLERY.filter((g) => g.kind === "skills").map((g) => [g.name, drift.get(g.file)?.status ?? null]));
 }
 
 export function GallerySkills({ copies }: { copies: Record<string, "current" | "differs" | null> }) {

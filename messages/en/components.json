@@ -2098,7 +2098,7 @@
   },
   "builtin-tools": {
     "title": "Built in",
-    "blurb": "Granted by name in tools:, with nothing to install. Every project has them.",
+    "blurb": "Granted by name in tools:, with nothing to install. Every {@workspace.one} has them.",
     "tool": "Tool",
     "grantedTo": "Granted to",
     "noAgentYet": "No agent yet",
@@ -2115,12 +2115,12 @@
       "text": "An image, scanned PDF, office file, audio or video as text",
       "install": "Install apt, pip or npm packages mid-step; every agent has it",
       "search": "Ranked full-text search over knowledge, memory, state and storage",
-      "history": "What this project's earlier runs concluded, and what their steps said",
-      "desks": "The same, for every other project in the team",
+      "history": "What this {@workspace.one}'s earlier runs concluded, and what their steps said",
+      "desks": "The same, for every other {@workspace.one} in the {@account.one}",
       "debate": "Argue an idea with another provider's model (needs second_model:)",
       "review": "Another provider's model reviews the code (needs second_model:)"
     },
-    "everyAgent": "Every agent"
+    "everyAgent": "Every agent, unless disallowedTools: or plan mode takes it away"
   },
   "gallery-skills": {
     "title": "From the gallery",

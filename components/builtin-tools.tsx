@@ -6,7 +6,7 @@
 import { $t, localized } from "@/i18n";
 import { DataTable, type DataRow } from "@foldrun/ui/react/table";
 import { BUILT_IN_TOOLS } from "@/lib/completions";
-import { RETIRED_TOOLS } from "@/lib/tool-names";
+import { RETIRED_TOOLS, PLATFORM_GROUPS, TOOL_MAP } from "@/lib/tool-names";
 
 const ABOUT = localized(() => ({
   read: $t("components.builtin-tools.about.read"),
@@ -35,9 +35,10 @@ export function builtInLine(grant: string): string {
 export function BuiltInTools({ agents }: { agents: { name: string; tools: string[]; ownTools?: string[] }[] }) {
   const rows: DataRow[] = BUILT_IN_TOOLS.map((grant) => {
     // A retired name (files, bash) still grants its successor (write, code);
-    // an agent's own tool that happens to share the name is not this grant.
+    // an agent's own [[search]] that shares a platform name is not this grant
+    // (web, docs and video are tool files, gallery or own: always counted).
     const names = [grant, ...Object.entries(RETIRED_TOOLS).filter(([, now]) => now === grant).map(([old]) => old)];
-    const by = agents.filter((a) => a.tools.some((t) => names.includes(t)) && !(a.ownTools ?? []).includes(grant)).map((a) => a.name);
+    const by = agents.filter((a) => a.tools.some((t) => names.includes(t)) && !((PLATFORM_GROUPS.has(grant) || grant in TOOL_MAP) && (a.ownTools ?? []).includes(grant))).map((a) => a.name);
     return {
       key: grant,
       cells: [
