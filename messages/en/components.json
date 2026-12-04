@@ -2094,5 +2094,31 @@
     "waitsFor": "waits for <who></who>'s turn",
     "takeBack": "Take back",
     "toolFailed": "{title} failed"
+  },
+  "builtin-tools": {
+    "title": "Built in",
+    "blurb": "Granted by name in tools:, with nothing to install. Every project has them.",
+    "search": "Search built-in tools…",
+    "tool": "Tool",
+    "grantedTo": "Granted to",
+    "noAgentYet": "No agent yet",
+    "about": {
+      "read": "Read, Glob and Grep: may look, never write",
+      "write": "Read, Write, Edit, Glob and Grep",
+      "code": "Bash: runs anything in the sandbox",
+      "web": "Search, fetch and browse the web",
+      "docs": "A library's current docs and code examples, pinned to a version",
+      "video": "Motion graphics and video from React code",
+      "ask": "Ask the person running it mid-step, and wait for the answer",
+      "peers": "See the colleagues running beside it, and message one",
+      "symbols": "Where a name is defined and every use of it, by a language server",
+      "text": "An image, scanned PDF, office file, audio or video as text",
+      "install": "Install apt, pip or npm packages mid-step; every agent has it",
+      "search": "Ranked full-text search over knowledge, memory, state and storage",
+      "history": "What this project's earlier runs concluded, and what their steps said",
+      "desks": "The same, for every other project in the team",
+      "debate": "Argue an idea with another provider's model (needs second_model:)",
+      "review": "Another provider's model reviews the code (needs second_model:)"
+    }
   }
 }
