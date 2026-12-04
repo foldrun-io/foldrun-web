@@ -8,6 +8,7 @@ import { accountsOwnedBy, listMembers } from "@/server/users";
 import { projectNames } from "@/server/workspace-cap";
 import { flowCounts } from "@/server/workspace-policy";
 import { runningWorkCounts } from "@/platform/queue";
+import { computeInUse } from "@/platform/limits";
 import { runningBrowseCount } from "@/platform/browse-jobs";
 import { PLAN_LIMITS, PLAN_TIERS, allowedOf, largestCount, planLimitsView, type PlanLimitKind, type PlanLimitName, type PlanLimitValue, type PlanTier } from "@/platform/plan-limits";
 
@@ -21,6 +22,8 @@ export interface LimitRow {
   used: number | null;
   /** Past it, new work waits for room; nothing is refused (slice 2). */
   waits?: true;
+  /** What an amount is measured in (slice 3). */
+  unit?: "vCPU" | "GiB";
 }
 
 export interface LimitsBody {
@@ -61,6 +64,7 @@ async function usedOf(tenant: string, viewer: LimitsViewer, owned: string[] | nu
   };
   // With a database, the very count admission uses (Codex code r4 #2).
   const work = wide ? await runningWorkCounts(tenant) : null;
+  const held = wide ? computeInUse(tenant) : null;
   const liveKeys = !wide ? null : databaseEnabled() ? await liveKeyCountDb(tenant) : all.filter((k) => live(k) && k.origin !== "cli-login" && !liveLater(k)).length;
   return {
     teams_owned: owned ? owned.length : null,
@@ -73,6 +77,10 @@ async function usedOf(tenant: string, viewer: LimitsViewer, owned: string[] | nu
     runs_at_once: work ? work.runs : null,
     koder_sessions_at_once: work ? work.codeTurns : null,
     browsers_at_once: wide ? await runningBrowseCount(tenant) : null,
+    compute_vcpu: held ? held.vcpu : null,
+    compute_memory_gib: held ? held.memGiB : null,
+    sandbox_vcpu: null,
+    sandbox_memory_gib: null,
   };
 }
 
@@ -102,7 +110,7 @@ export async function limitsBody(tenant: string, viewer: LimitsViewer): Promise<
     plan: view.exempt ? null : view.tier,
     ...(view.exempt && view.on ? { exempt: true as const } : {}),
     ...(view.problem ? { problem: view.problem } : {}),
-    limits: PLAN_LIMITS.map((d) => ({ name: d.name, kind: d.kind, per: d.per, allowed: !on ? null : d.name === "teams_owned" ? teams : allowedOf(view, d.name), used: used[d.name], ...(d.waits ? { waits: true as const } : {}) })),
+    limits: PLAN_LIMITS.map((d) => ({ name: d.name, kind: d.kind, per: d.per, allowed: !on ? null : d.name === "teams_owned" ? teams : allowedOf(view, d.name), used: used[d.name], ...(d.waits ? { waits: true as const } : {}), ...(d.unit ? { unit: d.unit } : {}) })),
     plans,
     forSale: view.forSale,
   };
@@ -112,5 +120,5 @@ export async function limitsBody(tenant: string, viewer: LimitsViewer): Promise<
 export function overLimit(r: LimitRow): boolean {
   if (r.used === null || r.allowed === null || r.allowed === "unlimited") return false;
   if (r.kind === "switch") return r.allowed === false && r.used > 0;
-  return r.kind === "count" && typeof r.allowed === "number" && r.used > r.allowed;
+  return (r.kind === "count" || r.kind === "amount") && typeof r.allowed === "number" && r.used > r.allowed;
 }
