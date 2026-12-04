@@ -120,7 +120,9 @@ export async function limitsBody(tenant: string, viewer: LimitsViewer): Promise<
   // credit read: the live plan's figure (billing().fableIncluded), not the
   // column a plan renewing in its grace holds the other limits to — it
   // gives no allowance in those days (Codex s7 r1 #5).
-  const fable = on ? ((await billing().fableIncluded?.(tenant)) ?? allowedOf(view, "fable_models")) : null;
+  // An overlay without the hook (mid-rollout) is read as the gateway reads
+  // it: left out (Codex s7 r2 #3).
+  const fable = on ? (billing().fableIncluded ? await billing().fableIncluded!(tenant) : false) : null;
   const plans = Object.fromEntries(PLAN_TIERS.map((t) => [t, Object.fromEntries(PLAN_LIMITS.map((d) => [d.name, view.on ? view.table[t][d.name] : null]))])) as LimitsBody["plans"];
   return {
     on,
