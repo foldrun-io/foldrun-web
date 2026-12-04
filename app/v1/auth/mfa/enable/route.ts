@@ -3,6 +3,7 @@
 // sealed, with eight backup codes returned exactly once — and every other
 // session of the person ends (`otherSessionsEnded`).
 
+import { pageBrand } from "@/server/brand";
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession, errorResponse, ApiError } from "@/server/api";
 import { readToken } from "@/server/auth-tokens";
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
     // This browser keeps its own.
     const ended = await endSessions(me.id, sessionIdOf(req.cookies.get(SESSION_COOKIE)?.value) ?? undefined);
     await audit("mfa.enabled", { actor: me.email, tenant: me.tenant, detail: { otherSessionsEnded: ended, cliKeysEnded: cliKeysEnded.length } });
-    sendSecurityNotice(me.tenant, me.email, "two-step sign-in was turned on", clientIp(req));
+    sendSecurityNotice(me.tenant, me.email, "two-step sign-in was turned on", clientIp(req), pageBrand(req));
     return NextResponse.json({ ok: true, backup, otherSessionsEnded: ended });
   } catch (err) {
     return errorResponse(err);

@@ -21,6 +21,9 @@
 // marks make it once even if two replicas both ran). Required mail, the
 // `account` category: a thing the account relies on is about to stop.
 
+import { teamBrand, BRAND_NAMES, type Brand } from "@/platform/team-brand";
+import { brandOrigin } from "@/server/brand";
+import { brandedMail } from "@/server/email";
 import { opsError } from "@/lib/ops-log.ts";
 import { platformMail } from "@/lib/notify";
 import { sendMail } from "@/lib/mail";
@@ -36,10 +39,10 @@ export const STEPS = [
   { step: "7d", days: 7 },
 ] as const;
 
-type Send = (tenant: string, to: string, subject: string, text: string) => Promise<boolean>;
+type Send = (tenant: string, to: string, subject: string, text: string, brand?: Brand) => Promise<boolean>;
 
-const resend: Send = async (tenant, to, subject, text) => {
-  const mail = platformMail(tenant);
+const resend: Send = async (tenant, to, subject, text, brand = "foldrun") => {
+  const mail = brandedMail(platformMail(tenant), brand);
   if (!mail) return false;
   return (await sendMail({ tenant, mail, to, subject, text, category: "account" })).ok;
 };
@@ -61,6 +64,7 @@ export function deprecationNotice(
   use: AccountUsage["deprecated"][number],
   now: number,
   origin = installOrigin(),
+  brand: Brand = "foldrun",
 ) {
   const left = d.sunsetAt ? Math.ceil((Date.parse(d.sunsetAt) - now) / DAY) : null;
   const when = d.sunsetAt ? `stops answering on ${date(d.sunsetAt)}${left !== null ? ` — in ${left} day${left === 1 ? "" : "s"}` : ""}` : "will be switched off; the date is not set yet";
@@ -69,7 +73,7 @@ export function deprecationNotice(
     .map((c) => `  - ${c.credential || "an unknown caller"}: ${c.requests} request${c.requests === 1 ? "" : "s"}, last ${date(c.lastSeen)}`)
     .join("\n");
   return {
-    subject: d.sunsetAt ? `foldrun API: ${d.route} stops working ${date(d.sunsetAt)}` : `foldrun API: ${d.route} is deprecated`,
+    subject: d.sunsetAt ? `${BRAND_NAMES[brand]} API: ${d.route} stops working ${date(d.sunsetAt)}` : `${BRAND_NAMES[brand]} API: ${d.route} is deprecated`,
     text:
       `The account "${tenant}" still calls ${d.route}, which was deprecated on ${date(d.deprecatedAt)} and ${when}.\n\n` +
       `In the last 30 days it was called ${use.requests} time${use.requests === 1 ? "" : "s"}, by:\n${callers}\n\n` +
@@ -97,8 +101,9 @@ export async function warnDeprecatedCallers(now = Date.now(), send: Send = resen
       if (!owed.length) continue;
       const owner = await ownerOf(tenant);
       if (!owner?.email) continue;
-      const { subject, text } = deprecationNotice(tenant, d, use, now);
-      if (await send(tenant, owner.email, subject, text)) {
+      const brand = await teamBrand(tenant);
+      const { subject, text } = deprecationNotice(tenant, d, use, now, brandOrigin(brand), brand);
+      if (await send(tenant, owner.email, subject, text, brand)) {
         // The most urgent step went out; the earlier ones it covers are spent too.
         await markNoticesSent(tenant, d.route, owed, new Date(now));
         sent++;

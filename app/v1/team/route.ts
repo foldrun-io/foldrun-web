@@ -4,6 +4,7 @@
 // GET/DELETE /v1/team/invites. A newer invite to the same address revokes
 // the older ones still pending.
 
+import { mailBrand, originFor } from "@/server/brand";
 import { NextRequest, NextResponse } from "next/server";
 import { requireCaller, requirePerson, errorResponse, ApiError, viaDetail } from "@/server/api";
 import { listMembers, mintInvite, findMember } from "@/server/users";
@@ -75,7 +76,9 @@ async function postOnce(req: NextRequest) {
     const origin = publicOrigin(req);
     let sent: { ok: true } | { ok: false; error: string } | null = null;
     if (email && body.send !== false) {
-      sent = await sendInviteEmail(tenant, email, `${origin}/signup?invite=${encodeURIComponent(invite.mailToken)}`, { from: actor.name, role, scope: describeScope(workspaces), expires: invite.expires });
+      // The team's brand (CloudAgent's page asks as CloudAgent): its name in the mail, its address in the link.
+      const brand = await mailBrand(req, tenant);
+      sent = await sendInviteEmail(tenant, email, `${originFor(origin, brand)}/signup?invite=${encodeURIComponent(invite.mailToken)}`, { from: actor.name, role, scope: describeScope(workspaces), expires: invite.expires }, brand);
     }
     if (invite.superseded.length) {
       await audit("member.invite_revoked", { actor: actor.name, tenant, subject: email, detail: { invites: invite.superseded, reason: "superseded by a newer invite to the same address", ...viaDetail(actor) } });

@@ -5,6 +5,7 @@
 // not built yet (Part B, FOL-125): a body naming a plan is refused rather
 // than quietly given a free account.
 
+import { hostBrand, mailBrand, originFor } from "@/server/brand";
 import { opsLog } from "@/lib/ops-log.ts";
 import { sendVerifyEmail } from "@/server/email";
 import { billing } from "@/platform/billing";
@@ -95,7 +96,7 @@ export async function POST(req: NextRequest) {
       const link = readSignupLink(body.link);
       if (!link) return refuse("that sign-up link is no longer valid — ask for a new one where you got it", 400);
       if ((body.email ?? "").trim().toLowerCase() !== link.email) return refuse(`this link is for ${link.email} — sign up with that address`, 400);
-      const user = await createLinkedAccount(link.email, body.password ?? "", body.account ?? "").catch(async (err) => {
+      const user = await createLinkedAccount(link.email, body.password ?? "", body.account ?? "", hostBrand(req)).catch(async (err) => {
         throw (await nameTakenAnswer(err, body.account ?? "", link.email)) ?? err;
       });
       await setEmailVerified(user.id);
@@ -131,7 +132,7 @@ export async function POST(req: NextRequest) {
       assertSignupAllowed({ joining: false, request: "free", modes: signupModesNow(await hasUsers()), accountExists: false, emailTaken: false, nameTaken: false });
     }
     const joined = invited ? await acceptInvite(body.invite!, body.email ?? "", body.password ?? "") : null;
-    const user = joined ? joined.user : await createUser(body.email ?? "", body.password ?? "", body.account ?? "", { request: "free", setupToken: setupOk }).catch(async (err) => {
+    const user = joined ? joined.user : await createUser(body.email ?? "", body.password ?? "", body.account ?? "", { request: "free", setupToken: setupOk, brand: hostBrand(req) }).catch(async (err) => {
       throw (await nameTakenAnswer(err, body.account ?? "", body.email ?? "")) ?? err;
     });
     // The first line of an account's log, or the line where a person joined it.
@@ -148,9 +149,14 @@ export async function POST(req: NextRequest) {
     const trialCredits = !joined && platform.edition() === "hosted" && trialEligible(user.admission) ? billing().trialCredits() : undefined;
     // Not after the mailed invite link: it already proved the address.
     if (!joined?.mailed) {
-      void sendVerifyEmail(user.tenant, user.email, verifyLink(publicOrigin(req), user), { trialCredits }).then((r) => {
-        if (!r.ok) opsLog("warn", "auth.verification_mail_not_sent");
-      });
+      // A new team's brand is this page's; a joiner hears from the team they joined.
+      const origin = publicOrigin(req);
+      void mailBrand(req, user.tenant)
+        .then((brand) => sendVerifyEmail(user.tenant, user.email, verifyLink(originFor(origin, brand), user), { trialCredits, brand }))
+        .then((r) => {
+          if (!r.ok) opsLog("warn", "auth.verification_mail_not_sent");
+        })
+        .catch(() => opsLog("warn", "auth.verification_mail_not_sent"));
     }
     if (joined) void tellInviter(joined.invite, "accepted");
 

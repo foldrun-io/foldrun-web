@@ -8,6 +8,9 @@
 // two replicas do not both mail; the per-key `expiryWarnedAt` mark is what
 // makes it once even if they did.
 
+import { teamBrand, BRAND_NAMES, type Brand } from "@/platform/team-brand";
+import { brandOrigin } from "@/server/brand";
+import { brandedMail } from "@/server/email";
 import { platformMail } from "@/lib/notify";
 import { sendMail } from "@/lib/mail";
 import { expiringKeys, markExpiryWarned, type ApiKeyRecord } from "./auth.ts";
@@ -16,20 +19,20 @@ import { installOrigin } from "@/server/auth-flows";
 
 export const WARN_BEFORE_MS = 7 * 86_400_000;
 
-type Send = (tenant: string, to: string, subject: string, text: string) => Promise<boolean>;
+type Send = (tenant: string, to: string, subject: string, text: string, brand?: Brand) => Promise<boolean>;
 
 // Through core's sendMail as `security` mail: a key about to stop working is
 // the account's safety, so it is always sent — a preference cannot turn it off.
-const resend: Send = async (tenant, to, subject, text) => {
-  const mail = platformMail(tenant);
+const resend: Send = async (tenant, to, subject, text, brand = "foldrun") => {
+  const mail = brandedMail(platformMail(tenant), brand);
   if (!mail) return false;
   return (await sendMail({ tenant, mail, to, subject, text, category: "security" })).ok;
 };
 
-export function expiryNotice(k: Pick<ApiKeyRecord, "label" | "prefix" | "expiresAt" | "tenant">, origin = installOrigin()) {
+export function expiryNotice(k: Pick<ApiKeyRecord, "label" | "prefix" | "expiresAt" | "tenant">, origin = installOrigin(), brand: Brand = "foldrun") {
   const day = new Date(k.expiresAt!).toUTCString().slice(0, 16);
   return {
-    subject: `Your foldrun API key "${k.label}" expires ${day}`,
+    subject: `Your ${BRAND_NAMES[brand]} API key "${k.label}" expires ${day}`,
     text:
       `The API key "${k.label}" (${k.prefix}…) on the account "${k.tenant}" stops working on ${day}.\n\n` +
       `Anything that uses it — a CI job, a script, a laptop — will be refused from then on. ` +
@@ -51,8 +54,10 @@ export async function warnExpiringKeys(now = Date.now(), send: Send = resend): P
     if (!k.expiresAt || Date.parse(k.expiresAt) <= now) continue; // already over: nothing to warn about
     const owner = await ownerOf(k.tenant);
     if (!owner?.email) continue;
-    const { subject, text } = expiryNotice(k);
-    if (await send(k.tenant, owner.email, subject, text)) {
+    // The team's home brand: its name in the mail, its address in the link.
+    const brand = await teamBrand(k.tenant);
+    const { subject, text } = expiryNotice(k, brandOrigin(brand), brand);
+    if (await send(k.tenant, owner.email, subject, text, brand)) {
       await markExpiryWarned(k.id, new Date(now));
       sent++;
     }
