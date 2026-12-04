@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse, payerOf, requirePermission, ApiError, refuse, refuseWith } from "@/server/api";
+import { cliLoginPerson, errorResponse, payerOf, requirePermission, ApiError, refuse, refuseWith } from "@/server/api";
 import fs from "node:fs";
 import path from "node:path";
 import { workspaceDir, isOneSegment, readRun, type RunRecord } from "@/lib/store";
@@ -13,6 +13,8 @@ import { idempotent, NO_REPLAY_HEADER } from "@/server/idempotency";
 import { getSnapshot, SnapshotRefused } from "@/platform/snapshots";
 import { contextIdProblem, conversationSummariesSupported, CONVERSATION_SUMMARIES_NEED_DATABASE, messagesBlock, runContext, SESSION_MESSAGE_LIMITS, type SessionMessage } from "@/lib/conversation";
 import { asRunMessage, claimedRunOf, claimSessionMessages, freeSessionMessages, SessionMessagesUnavailable } from "@/platform/session-messages";
+import { admissionProblem, admitSessionTurn, dropSessionTurn, sessionTurnOf, SessionBusy, SessionMoved } from "@/platform/session-turns";
+import { sessionOwner } from "@/platform/code-sessions";
 import crypto from "node:crypto";
 import { inputsFromBody, missingText } from "@/server/run-inputs";
 import { customerProblem } from "@/lib/customer";
@@ -101,6 +103,29 @@ async function postOnce(
       if (body.messages.length > SESSION_MESSAGE_LIMITS.perTurn) throw new ApiError(`messages: at most ${SESSION_MESSAGE_LIMITS.perTurn} in one turn`, 400);
       messageIds = body.messages as string[];
     }
+    // FOL-466 (messaging plan design 5, 7): this turn is the session's own cloud turn — `context` is a koder session the
+    // caller owns. Admitted, the run gets session_send and the session's trusted messages mid-turn, and with
+    // `replies: "platform"` its answer goes back to the trusted senders from the platform. `outside`: what the client
+    // reports of the conversation so far (false only when it read nothing from outside; left out counts as outside).
+    let session = false;
+    let replies: "platform" | null = null;
+    let startOutside: boolean | null = null;
+    if (body.session !== undefined && body.session !== null) {
+      if (typeof body.session !== "boolean") throw new ApiError("session: true to start this turn as the session's own (its owner only)", 400);
+      session = body.session;
+    }
+    if (body.replies !== undefined && body.replies !== null) {
+      if (body.replies !== "platform") throw new ApiError('replies: "platform" — the platform sends the turn\'s answer back to the trusted senders', 400);
+      if (!session) throw new ApiError("replies: only with session: true", 400);
+      replies = "platform";
+    }
+    if (body.outside !== undefined && body.outside !== null) {
+      if (typeof body.outside !== "boolean") throw new ApiError("outside: true or false — whether the conversation took in content from outside", 400);
+      if (!session) throw new ApiError("outside: only with session: true", 400);
+      startOutside = body.outside;
+    }
+    if (session && !context) throw new ApiError("session: only a turn of a conversation — give its `context`", 400);
+    if (session && compact) throw new ApiError("session: a compaction turn is not a session's turn — it holds no tools", 400);
     // FOL-168: which of the partner's own users this run is for.
     let customer: string | undefined;
     if (body.customer !== undefined && body.customer !== null) {
@@ -146,6 +171,22 @@ async function postOnce(
         if (!(await getSnapshot(tenant, workspace, snapshot))) return { refusal: refuse(`no snapshot ${snapshot.slice(0, 12)}… in ${workspace} — send the folder again (foldrun snapshot push)`, 404) };
       }
       const inputs = inputsFromBody(tenant, workspace, rawInputs);
+      // FOL-466: admitted only for the session's own owner, never a test. Checked where a run is made; the row is
+      // written under the run's id before the run is queued, so its lease never reads before it exists.
+      let admit: { owner: string; ownerName: string } | null = null;
+      const person = session || (messageIds?.length && context) ? (actor.kind === "user" ? actor : await cliLoginPerson(tenant, actor)) : null;
+      if (session && context) {
+        const problem = await admissionProblem({ tenant, workspace, context, person: person?.id ?? null, test: test === true });
+        if (problem) return { refusal: refuse(problem.message, problem.status) };
+        admit = { owner: person!.id, ownerName: person!.name };
+      }
+      // A registered session's waiting messages are its owner's to put in a turn (design 1), and never in a test run,
+      // which takes nothing a real turn would (design 4): a refusal here claims nothing, so they wait for that turn.
+      if (messageIds?.length && context) {
+        if (test === true) return { refusal: refuse("messages: a test run takes no session message — they wait for a real turn; nothing was started", 400) };
+        const owner = await sessionOwner(tenant, workspace, context);
+        if (owner !== null && owner !== person?.id) return { refusal: refuse(`messages: ${context} belongs to someone else — only its owner includes its messages in a turn; nothing was started`, 403) };
+      }
       if (messageIds?.length && !context) return { refusal: refuse("messages: only a turn of a conversation includes them — give its `context`", 400) };
       // Claimed for this turn before it is made, under a token: a message is
       // taken by one turn only. All or nothing — a turn never runs with fewer
@@ -174,6 +215,33 @@ async function postOnce(
       // unattributed work. Read here, where a run is made, never for a
       // replay. startedBy stays null on this route, as it always was.
       const payer = await payerOf(tenant, actor);
+      // The run's id first when the turn is admitted, so its admission is written before the run can start.
+      const runId = id ?? (admit ? newRunId() : undefined);
+      if (admit && context && runId) {
+        // One live turn per session (design 5): an earlier admitted turn still going refuses this one.
+        try {
+          await admitSessionTurn({ tenant, workspace, runId, context, owner: admit.owner, ownerName: admit.ownerName, replies, startOutside }, (other) => {
+            const r = readRun(tenant, workspace, other);
+            return r ? r.status !== "completed" && r.status !== "failed" : null;
+          });
+        } catch (err) {
+          // Nothing is started: the messages this start claimed wait again at once, not after the claim lapses.
+          if (claim) await freeSessionMessages(tenant, claim.token).catch(() => {});
+          if (err instanceof SessionBusy) return { refusal: refuseWith(err.message, 409, { code: "session_busy", runId: err.runId }) };
+          if (err instanceof SessionMoved) return { refusal: refuseWith(err.message, 409, { code: "session_moved" }) };
+          throw err;
+        }
+      } else if (runId && id) {
+        // A start recovered under its request id is made as asked now: an admission an earlier, interrupted attempt
+        // wrote for this run id never carries over to a start that did not ask for one, or a caller who is not its owner.
+        // If it cannot be removed, nothing is started: the run would otherwise take the session's messages.
+        try {
+          await dropSessionTurn(tenant, runId);
+        } catch (err) {
+          if (claim) await freeSessionMessages(tenant, claim.token).catch(() => {});
+          throw err;
+        }
+      }
       try {
         const run = await enqueueFlowRun(
           tenant,
@@ -183,10 +251,12 @@ async function postOnce(
           undefined,
           [],
           null,
-          { test, ...(request ? { request } : {}), ...(id ? { id } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: runContext(context, undefined, compact), input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
+          { test, ...(request ? { request } : {}), ...(runId ? { id: runId } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: { ...runContext(context, undefined, compact), ...(admit ? { session: true as const } : {}) }, input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
         );
         return { run, left, replayed: false };
       } catch (err) {
+        // Not made: its admission goes with it (a run that exists keeps it).
+        if (admit && runId && !readRun(tenant, workspace, runId)) await dropSessionTurn(tenant, runId).catch(() => {});
         // Bound inside the queue before the run is queued. Freed again only
         // when no run holds them — never when it was queued and something
         // after failed, so a retry cannot hand them to a second turn.
@@ -308,6 +378,11 @@ async function postOnce(
     }
     if ("refusal" in admitted) return admitted.refusal;
     const { run, left, replayed } = admitted;
+    // FOL-466: whether this run is the session's admitted turn, and who answers its senders — on every answer shape,
+    // replayed too, so a client never answers them itself as well as the platform.
+    // A lookup that fails is an error, never an answer without `session`: the client would then answer the senders
+    // itself while the platform does too. Its retry under the same request id is answered from the same run.
+    const turn = run.context?.session === true ? await sessionTurnOf(tenant, run.id) : null;
     // What the answer says, the same whether the run was made now or found.
     const receipt = {
       ...(run.request ? { request: run.request } : {}),
@@ -320,6 +395,7 @@ async function postOnce(
       // that sent a list and reads none back is talking to a platform that
       // did not hold it.
       ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}),
+      ...(turn ? { session: { turn: true, replies: turn.replies } } : {}),
     };
     if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor, receipt);
     return NextResponse.json({ ok: true, runId: run.id, test: run.test === true, ...(run.snapshot ? { snapshot: run.snapshot.id } : {}), ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...receipt });

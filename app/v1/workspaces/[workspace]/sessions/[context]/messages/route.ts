@@ -55,7 +55,12 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     const sent = req.nextUrl.searchParams.get("sent");
     if (sent === "1" || sent === "true") return NextResponse.json({ context, sent: true, messages: await listSentSessionMessages(tenant, workspace, context, { limit }) });
     const messages = await listSessionMessages(tenant, workspace, context, { waiting: waiting === "1" || waiting === "true", limit });
-    return NextResponse.json({ context, messages });
+    // FOL-466 (design 4): whether each came from a session of this session's own owner. Material from another person's
+    // session counts as outside for whoever reads it, whatever its sender reported: a client marks its conversation so.
+    const receiver = await sessionOwner(tenant, workspace, context);
+    const owners = new Map<string, string | null>();
+    for (const m of messages) if (m.fromContext && !owners.has(m.fromContext)) owners.set(m.fromContext, await sessionOwner(tenant, workspace, m.fromContext));
+    return NextResponse.json({ context, messages: messages.map((m) => ({ ...m, sameOwner: receiver !== null && !!m.fromContext && owners.get(m.fromContext) === receiver })) });
   } catch (err) {
     return known(err) ?? errorResponse(err);
   }
@@ -68,7 +73,7 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
     requireWorkspace(tenant, workspace);
     const problem = contextIdProblem(context);
     if (problem) return refuse(problem, 400);
-    const body = (await jsonObject(req, { optional: true })) as { text?: unknown; from?: unknown };
+    const body = (await jsonObject(req, { optional: true })) as { text?: unknown; from?: unknown; outside?: unknown };
     const textProblem = messageTextProblem(body.text);
     if (textProblem) return refuse(textProblem, 400);
     let fromContext: string | undefined;
@@ -77,13 +82,21 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
       if (fromProblem) return refuse(`from: ${fromProblem}`, 400);
       fromContext = body.from as string;
     }
+    // FOL-466 (design 4): what the sending client reports of its conversation — false only when it took in nothing from
+    // outside its owner's own files and sessions. Reported, never verified: left out, it counts as outside.
+    if (body.outside !== undefined && body.outside !== null && typeof body.outside !== "boolean") return refuse("outside: true or false — whether the sending conversation took in content from outside", 400);
+    if (body.outside === false && !fromContext) return refuse("outside: only with from — a message sent from no session counts as outside", 400);
     // Speaking as a session that has an owner is the owner's alone (messaging plan, design 1). An id nobody registered
     // is a legacy id: it keeps today's behaviour, for now.
+    // A clean report is kept only from a session its sender owns: an id nobody registered proves nothing about who sent
+    // it, so a later registration never makes an earlier message eligible for unasked delivery (FOL-466, Codex).
+    let ownSession = false;
     if (fromContext) {
       const owner = await sessionOwner(tenant, workspace, fromContext);
       if (owner) {
         const person = actor.kind === "user" ? actor.id : (await cliLoginPerson(tenant, actor))?.id;
         if (person !== owner) return refuse(`from: session ${fromContext} belongs to someone else`, 403);
+        ownSession = true;
       }
     }
     const message = await sendSessionMessage({
@@ -95,6 +108,7 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
       fromContext,
       // Sent with a person's or key's credential: it proves who called, not which computer.
       fromPlace: "local",
+      ...(body.outside === false && ownSession ? { outside: false } : {}),
       text: (body.text as string).trim(),
       stillThere: () => fs.existsSync(workspaceDir(tenant, workspace)),
     });

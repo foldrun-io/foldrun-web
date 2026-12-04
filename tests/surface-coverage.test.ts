@@ -101,6 +101,10 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   // A session is registered when it is made, by foldrun code as the person signed in (messaging plan, design 1).
   "POST /v1/workspaces/[workspace]/sessions/[context]/owner": "registered by foldrun code when it makes a conversation; the dashboard makes none",
   "GET /v1/workspaces/[workspace]/sessions/[context]/owner": "asked by scripts and foldrun code; the dashboard shows no ownership yet",
+  // FOL-466: what a koder session's owner allowed is set where the session runs (koder's /sessions trust).
+  "GET /v1/workspaces/[workspace]/sessions/[context]/trust": "a koder session's grants, listed by koder's /sessions trust; the dashboard shows no session ownership yet",
+  "POST /v1/workspaces/[workspace]/sessions/[context]/trust": "granted from koder (/sessions trust <id>) by the session's owner; the dashboard has no session to grant from",
+  "DELETE /v1/workspaces/[workspace]/sessions/[context]/trust": "revoked from koder (/sessions untrust <id>) by the session's owner; the dashboard has no session to revoke from",
   "POST /v1/workspaces/[workspace]/sessions/[context]/messages/take": "a turn on a person's own computer (foldrun code) marks the messages it carried used; the dashboard makes no such turn",
   "GET /v1/workspaces/[workspace]/sessions": SERVER("[workspace]/runs/page.tsx → listSessions (the Conversations panel)"),
   "POST /v1/billing/partner/plans/offer": CALLBACK + "foldrun.ir's signed storefront calls (coding plans); people buy at foldrun.ir",
