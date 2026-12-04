@@ -1199,6 +1199,10 @@ test("the grouping lives in one place, not once per surface", { skip: needsSite 
   assert.match(shared, /export const GROUPS/, "the shared index defines the grouping");
 
   for (const { rel, src } of [...siteSources(), ...sourcesOf("foldrun-docs")]) {
+    // A GROUPS made from the index's own (the CloudAgent build brands its titles:
+    // `GROUPS = INDEX_GROUPS.map(branded)`) is still the one grouping, not a second.
+    const derived = /import\s*\{[^}]*\bGROUPS as (\w+)[^}]*\}\s*from\s*["'][^"']*\/index(\.ts)?["']/.exec(src);
+    if (derived && new RegExp(`const GROUPS\\s*(:[^=]+)?=\\s*${derived[1]}\\.map\\(`).test(src)) continue;
     assert.ok(
       !/const GROUPS\s*[:=]/.test(src),
       `${rel} defines its own GROUPS — import it from the docs index instead`,

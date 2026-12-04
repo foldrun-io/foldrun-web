@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireCaller, errorResponse, requirePermission, refuse, refuseWith } from "@/server/api";
+import { assertPlanLimitsOnWrite } from "@/server/workspace-policy";
+import { requireCaller, errorResponse, requirePermission, refuse, refuseWith, ApiError } from "@/server/api";
 import { scopeAllows } from "@/platform/scope";
 import fs from "node:fs";
 import path from "node:path";
@@ -7,7 +8,7 @@ import { listWorkspaces, saveWorkspace, listAgents, listFlows, templateFiles, bl
 import { avatarUrl } from "@/platform/avatars";
 import { demoWorkspaceFiles, DEMO_WORKSPACE } from "@/platform/demo-workspace";
 import { idempotent } from "@/server/idempotency";
-import { workspaceCapRefusal } from "@/server/workspace-cap";
+import { withProjectLock, workspaceCapRefusal } from "@/server/workspace-cap";
 import { deployWorkspace } from "@/lib/deploy";
 import { audit } from "@/server/audit";
 import { jsonObject } from "@/server/body";
@@ -65,28 +66,41 @@ async function postOnce(req: NextRequest) {
     // import and a deploy to a new name make (server/workspace-cap.ts).
     const overCap = await workspaceCapRefusal(tenant, body.name);
     if (overCap) return refuse(overCap, 402);
+    // The plan's schedules and A2A (FOL-713 step 6), as every other door
+    // that writes flow files asks: these files are the project's whole tree
+    // on either branch below (Codex r1 #5).
+    await assertPlanLimitsOnWrite(tenant, body.name, body.files, "replace");
     if (body.ifAbsent === true) {
       // Claimed atomically: a folder made without `recursive` fails when it
       // is there, so two creates of one name cannot both win — listing first
       // and posting after could (the assistant's Create workspace sends this).
       const dir = workspaceDir(tenant, body.name);
-      fs.mkdirSync(path.dirname(dir), { recursive: true });
-      try {
-        fs.mkdirSync(dir);
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "EEXIST") {
-          return refuse(`a workspace called ${body.name} exists — nothing was changed`, 409);
+      const files = body.files;
+      const name = body.name;
+      // Under the plan's project count (FOL-713 step 6). A project of this
+      // name committed on another pod, not yet mirrored here, is taken too
+      // (Codex code r3 #1).
+      const taken = await withProjectLock(tenant, (room) => {
+        if (room.names.has(name)) return true;
+        fs.mkdirSync(path.dirname(dir), { recursive: true });
+        try {
+          fs.mkdirSync(dir);
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code === "EEXIST") return true;
+          throw err;
         }
-        throw err;
-      }
-      try {
-        saveWorkspace(tenant, body.name, body.files);
-      } catch (err) {
-        // The name was claimed for this create alone: a save that failed
-        // gives it back, or the empty folder would block it for good.
-        fs.rmSync(dir, { recursive: true, force: true });
-        throw err;
-      }
+        try {
+          room.assertRoom();
+          saveWorkspace(tenant, body.name!, files);
+        } catch (err) {
+          // The name was claimed for this create alone: a save that failed
+          // gives it back, or the empty folder would block it for good.
+          fs.rmSync(dir, { recursive: true, force: true });
+          throw err;
+        }
+        return false;
+      });
+      if (taken) return refuse(`a workspace called ${body.name} exists — nothing was changed`, 409);
     } else if (fs.existsSync(workspaceDir(tenant, body.name))) {
       // Over a workspace that exists, this POST is a deploy, so it takes the
       // deploy's gate (30 Oct 2026): the checks a deploy refuses on, the
@@ -109,7 +123,17 @@ async function postOnce(req: NextRequest) {
         detail: { workspace: body.name, commit: null, added: result.added.length, updated: result.updated.length, removed: result.removed.length },
       });
     } else {
-      saveWorkspace(tenant, body.name, body.files);
+      const files = body.files;
+      const name = body.name;
+      // Decided again under the project lock: a create of the same name that
+      // landed while this one waited is not overwritten without the deploy's
+      // checks (Codex code r1 #1).
+      await withProjectLock(tenant, (room) => {
+        // Made a moment ago, here or on another pod (its head committed).
+        if (fs.existsSync(workspaceDir(tenant, name)) || room.names.has(name)) throw new ApiError(`a workspace called ${name} was made a moment ago — deploy to it instead; nothing was changed`, 409);
+        room.assertRoom();
+        saveWorkspace(tenant, name, files);
+      });
     }
     const agents = listAgents(tenant, body.name);
     const flows = listFlows(tenant, body.name);

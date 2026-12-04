@@ -132,6 +132,7 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "GET /v1/account/backups": SERVER("settings/backups/page.tsx → listBackups, backupPolicy"),
   "GET /v1/account/backups/requests": SERVER("settings/backups/page.tsx → listRestoreRequests"),
   "GET /v1/account/flags": SERVER("settings/page.tsx → effectiveFlags"),
+  "GET /v1/account/limits": SERVER("billing/plans/limits-card.tsx (hosted) → limitsBody, the reader the route answers with"),
   "GET /v1/account/beta": SERVER("settings/page.tsx → betaProgram + effectiveFlags (the Beta features card)"),
   "GET /v1/account/model": SERVER("settings/page.tsx and model-key.tsx → describeAccountModel"),
   "PUT /v1/account/model": SEEN("settings/model-key.tsx passes the method in"),

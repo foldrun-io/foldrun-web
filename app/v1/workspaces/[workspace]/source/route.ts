@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { flushRevisions, readWorkspaceFileVia } from "@/lib/workspace-revisions";
-import { requireTenant, errorResponse, actorOf, requirePermission, refuse, refuseWith } from "@/server/api";
+import { requireTenant, errorResponse, actorOf, requirePermission, refuse, refuseWith, ApiError } from "@/server/api";
 import { requireWorkspace } from "@/lib/storage";
 import { jsonObject } from "@/server/body";
 import { createHash } from "node:crypto";
 import { readWorkspaceFile, writeWorkspaceFile, deleteWorkspacePath, listWorkspaceFiles, renameWorkspaceFile, assertEditablePath } from "@/lib/store";
 import { saveCheck } from "@/server/checks";
-import { assertMayChangeWorkspacePolicy, auditPolicyEvents } from "@/server/workspace-policy";
+import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";
 
 /** The bytes a reader saw, as a short name: what `ifMatch` on a write
  *  compares against, so a restore or a save from a stale page is refused
@@ -54,6 +54,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
     const by = await actorOf(req);
     // AGENTS.md's policy keys (budget, notify, network_enforce…) are an
     // admin's on this path too — server/workspace-policy.ts (30 Oct 2026).
+    await assertPlanLimitsOnWrite(tenant, workspace, [{ path: body.path, content: body.content }], "merge");
     const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [{ path: body.path, content: body.content }], "merge");
     // ifMatch: the sha256 GET answered when the caller read the file. Checked
     // and written with nothing in between (both synchronous), so a change
@@ -128,12 +129,19 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
     const by = await actorOf(req);
     let policyEvents: ReturnType<typeof assertMayChangeWorkspacePolicy> = [];
     if (dest !== null) {
-      let content: string | null = null;
-      try {
-        content = readWorkspaceFile(tenant, workspace, body.from);
-      } catch {
-        content = null; // nothing there: the rename says so itself
-      }
+      const readFrom = (): string | null => {
+        try {
+          return readWorkspaceFile(tenant, workspace, body.from);
+        } catch {
+          return null; // nothing there: the rename says so itself
+        }
+      };
+      // The plan's schedules and A2A (FOL-713 step 6) on what is there now;
+      // an await, so the bytes are read again below and must be the same.
+      const planned = readFrom();
+      if (planned !== null) await assertPlanLimitsOnWrite(tenant, workspace, [{ path: dest, content: planned }], "merge", { removed: [body.from] });
+      const content = readFrom();
+      if (content !== planned) throw new ApiError(`${body.from} changed while the move was being checked — nothing was moved; try again`, 409);
       // The source goes as the destination arrives: moving AGENTS.md (its
       // hooks:, its network:) or an agent file away changes what the agents
       // behind a published flow may reach as surely as a write (FOL-112).
@@ -163,6 +171,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     const by = await actorOf(req);
     // Removing a file can widen too: AGENTS.md's hooks: or network:, or an
     // agent file that leaves its Claude Code twin in use (FOL-112).
+    await assertPlanLimitsOnWrite(tenant, workspace, [], "merge", { removed: [body.path] });
     const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [], "merge", { removed: [body.path] });
     deleteWorkspacePath(tenant, workspace, body.path, { by });
     await auditPolicyEvents(policyEvents, actor.name, tenant);

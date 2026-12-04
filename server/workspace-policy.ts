@@ -19,7 +19,7 @@ import { opsLog } from "@/lib/ops-log.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { configMatter } from "@/lib/matter";
-import { accountDir, workspaceDir } from "@/lib/store";
+import { accountDir, listWorkspaces, workspaceDir } from "@/lib/store";
 import { libraryDir } from "@/lib/library";
 import { readAgentsMdKeys } from "@/lib/agents-md";
 import { secretSites } from "@/lib/secrets";
@@ -32,6 +32,8 @@ import { guardsUntrustedUrls } from "@/lib/platform";
 import { schemaKindOf } from "@/lib/frontmatter-fields";
 import { readRemotes } from "@/lib/a2a-remotes";
 import { ApiError } from "./api.ts";
+import { PlanLimitRefused, assertSwitch, cronShortestGapMinutes, enforcedLimits, minScheduleMinutes, allowedOf, countHasRoom } from "@/platform/plan-limits";
+import { parseCron } from "@/lib/cron";
 import type { Actor } from "./auth.ts";
 
 /** The keys PATCH /v1/workspaces/<ws> writes, all behind workspace:manage —
@@ -433,4 +435,139 @@ export function assertRemoteCardsAllowed(tenant: string, workspace: string, file
     `this platform does not call private or internal addresses — remotes: ${refused.join("; ")}. Point card: at the remote agent's public https address`,
     400,
   );
+}
+
+// ── plan limits on a write: schedules and A2A (FOL-713 step 6) ──────────────
+
+/** A flow's schedule as the scheduler reads it: its cron when `trigger:
+ *  schedule` names one, else null. */
+function scheduleOf(text: string | null): string | null {
+  const k = keysOf(text);
+  return k.trigger === "schedule" && typeof k.schedule === "string" && k.schedule.trim() ? k.schedule.trim() : null;
+}
+const publishes = (text: string | null): boolean => {
+  const a = keysOf(text).a2a;
+  return Boolean(a && typeof a === "object" && (a as { publish?: unknown }).publish === true);
+};
+
+/** The account's scheduled flows and the ones published over A2A, on this
+ *  pod's copy (GET /v1/account/limits). */
+export function flowCounts(tenant: string): { scheduled: number; published: number } {
+  let scheduled = 0;
+  let published = 0;
+  for (const w of listWorkspaces(tenant)) {
+    const dir = path.join(workspaceDir(tenant, w.name), "flows");
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(dir).filter((f) => f.endsWith(".md"));
+    } catch {
+      continue;
+    }
+    for (const f of names) {
+      let text: string | null = null;
+      try {
+        text = fs.readFileSync(path.join(dir, f), "utf8");
+      } catch {
+        continue;
+      }
+      if (scheduleOf(text)) scheduled++;
+      if (publishes(text)) published++;
+    }
+  }
+  return { scheduled, published };
+}
+
+/** The scheduled flows of the account's other projects, on this pod's copy. */
+function scheduledElsewhere(tenant: string, workspace: string): number {
+  let n = 0;
+  for (const w of listWorkspaces(tenant)) {
+    if (w.name === workspace) continue;
+    const dir = path.join(workspaceDir(tenant, w.name), "flows");
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(dir).filter((f) => f.endsWith(".md"));
+    } catch {
+      continue;
+    }
+    for (const f of names) {
+      try {
+        if (scheduleOf(fs.readFileSync(path.join(dir, f), "utf8"))) n++;
+      } catch {
+        // unreadable: not a schedule the scheduler could read either
+      }
+    }
+  }
+  return n;
+}
+
+/**
+ * Refuse (402 plan_limit) a write that would, under the account's plan:
+ * add a scheduled flow past its count, give a flow a schedule closer than
+ * its shortest gap, or publish a flow over A2A on a plan without it. Every
+ * door that writes flow files asks, after assertMayChangeWorkspacePolicy, with
+ * the same files and mode. A flow already scheduled may be edited while it
+ * keeps within the gap, and nothing that only removes or unpublishes is
+ * ever refused (a downgrade must not stop a person tidying up). The
+ * scheduler holds the same limits when it fires (scheduler.ts).
+ */
+export async function assertPlanLimitsOnWrite(
+  tenant: string,
+  workspace: string,
+  files: { path: string; content: string }[],
+  mode: "replace" | "merge",
+  opts: { removed?: string[] } = {},
+): Promise<void> {
+  const shipped = shippedMap(files);
+  const removed = opts.removed ?? [];
+  // Nothing about flows changes: no plan is read.
+  if (mode === "merge" && ![...shipped.keys()].some((rel) => FLOW_FILE.test(rel))) return;
+  const limits = await enforcedLimits(tenant, { fresh: true });
+  if (!limits) return;
+  const dir = workspaceDir(tenant, workspace);
+  const onDisk = new Map<string, string>();
+  try {
+    for (const f of fs.readdirSync(path.join(dir, "flows"))) {
+      if (!f.endsWith(".md")) continue;
+      try {
+        onDisk.set(`flows/${f}`, fs.readFileSync(path.join(dir, "flows", f), "utf8"));
+      } catch {
+        // unreadable now: read as absent
+      }
+    }
+  } catch {
+    // no flows folder yet
+  }
+  const after = new Map<string, string>();
+  if (mode === "merge") for (const [rel, text] of onDisk) if (!removed.some((r) => isUnder(rel, r))) after.set(rel, text);
+  for (const [rel, text] of shipped) if (FLOW_FILE.test(rel)) after.set(rel, text);
+
+  // A2A: a flow that publishes now and did not before.
+  for (const [rel, text] of after) if (publishes(text) && !publishes(onDisk.get(rel) ?? null)) assertSwitch(limits, "a2a_publish");
+
+  // The shortest gap: every schedule this write adds or changes.
+  const min = minScheduleMinutes(limits);
+  const newly: string[] = [];
+  for (const [rel, text] of after) {
+    const cron = scheduleOf(text);
+    if (!cron) continue;
+    const was = scheduleOf(onDisk.get(rel) ?? null);
+    if (!was) newly.push(rel);
+    if (min !== null && cron !== was) {
+      const parsed = parseCron(cron);
+      const gap = parsed ? cronShortestGapMinutes(parsed) : Infinity;
+      if (gap < min) {
+        throw new PlanLimitRefused(limits, "schedule_min_minutes", null, {
+          needed: gap,
+          what: `${rel} runs "${cron}", ${gap} minute${gap === 1 ? "" : "s"} apart at its closest, and this plan runs a schedule at most every ${min} minutes`,
+        });
+      }
+    }
+  }
+  // The count: only when this write adds a schedule.
+  if (!newly.length) return;
+  const total = scheduledElsewhere(tenant, workspace) + [...after.values()].filter((t) => scheduleOf(t)).length;
+  const allowed = allowedOf(limits, "scheduled_flows");
+  // No count in the refusal: it is the whole account's, which a member held
+  // to some projects is not shown (GET /v1/account/limits; Codex code r1 #12).
+  if (!countHasRoom(allowed, total, 0)) throw new PlanLimitRefused(limits, "scheduled_flows", null, { needed: total });
 }

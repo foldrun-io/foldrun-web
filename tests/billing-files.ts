@@ -176,6 +176,7 @@ export const BILLING_TESTS = [
   "partner-topups-routes.test.ts",
   "partner-signups-route.test.ts",
   "coding-plan-routes.test.ts",
+  "plan-limits-routes.test.ts",
   "billing-invoices.test.ts",
   "admin-export.test.ts",
   "billing-admin.test.ts",

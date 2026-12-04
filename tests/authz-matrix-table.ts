@@ -53,6 +53,7 @@ export const TABLE: Row[] = [
   ["POST", "/v1/account/close", "hosted owner ownerOnly"],
   ["GET", "/v1/account/export", "owner"],
   ["GET", "/v1/account/flags", "viewer"],
+  ["GET", "/v1/account/limits", "viewer"],
   ["GET", "/v1/account/jobs", "viewer"],
   ["GET", "/v1/account/beta", "viewer"],
   ["PUT", "/v1/account/beta", "admin wide"],

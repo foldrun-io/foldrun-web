@@ -5,8 +5,8 @@ import { requirePermission, errorResponse, reportError, actorOf, refuse } from "
 import { audit } from "@/server/audit";
 import { readPackage, planImport, applyImport, PackageError } from "@/lib/package";
 import { idempotent } from "@/server/idempotency";
-import { workspaceCapRefusal } from "@/server/workspace-cap";
-import { assertMayChangeWorkspacePolicy, auditPolicyEvents } from "@/server/workspace-policy";
+import { withProjectRoom, workspaceCapRefusal } from "@/server/workspace-cap";
+import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";
 
 // Import a package (what …/export downloads) into this workspace — or, for
 // a workspace package, make this workspace from it. The body is the .zip.
@@ -47,11 +47,16 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // (server/workspace-policy.ts, 30 Oct 2026); a new workspace's published
     // flows meet the published-flow checks too (FOL-112).
     const written = new Set([...plan.added, ...(flag("overwrite") ? plan.overwritten : [])]);
-    const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, pkg.files.filter((f) => written.has(f.path)), "merge");
+    await assertPlanLimitsOnWrite(tenant, workspace, pkg.files.filter((f) => written.has(f.path)), "merge");
     // `expect`: the permission and plan checks above were for this answer to
     // "is it new?" — if that changed since, applyImport refuses.
     const started = new Date().toISOString();
-    const result = applyImport(tenant, workspace, pkg, { overwrite: flag("overwrite"), expect: plan.creates ? "create" : "merge", ...(by ? { by } : {}) });
+    // Under the plan's project count when it makes the project (FOL-713 step
+    // 6), with the policy check and the write one synchronous step inside it.
+    const { policyEvents, result } = await withProjectRoom(tenant, workspace, () => {
+      const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, pkg.files.filter((f) => written.has(f.path)), "merge");
+      return { policyEvents, result: applyImport(tenant, workspace, pkg, { overwrite: flag("overwrite"), expect: plan.creates ? "create" : "merge", ...(by ? { by } : {}) }) };
+    });
     await auditPolicyEvents(policyEvents, actor.name, tenant);
     await audit("workspace.imported", {
       actor: actor.name,

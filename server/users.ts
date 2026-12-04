@@ -43,6 +43,7 @@ import { anyWayIn, assertSignupAllowed, SIGNUP_REQUESTS, type Admission, type Si
 import { signupModesNow } from "./signup";
 import { assertPeopleChange, runsIsolated } from "@/platform/in-process-trust.ts";
 import { suggestAccountName } from "./account-names.ts";
+import { assertCountRoom, enforcedLimits, largestCount, PlanLimitRefused, type PlanLimitsAnswer } from "@/platform/plan-limits.ts";
 import {
   assertCanChangeRole,
   assertCanRemoveMember,
@@ -498,7 +499,10 @@ async function addUser(
     ...(opts.joining ? { role: opts.role ?? "editor" } : {}),
     ...(opts.joining && opts.workspaces ? { workspaces: opts.workspaces } : {}),
   };
+  const seatLimits = opts.joining ? await enforcedLimits(tenant, { fresh: true }) : null;
   await mutateUsers(async (users, _invites, t) => {
+    // A member joining by server code holds a seat like any other (FOL-713 step 6).
+    if (seatLimits) assertCountRoom(seatLimits, "members", membersIn(users, tenant));
     user.admission = allowed({
       usersExist: users.length > 0 || anyAccountRetired(),
       accountExists: users.some((u) => u.tenant === tenant),
@@ -859,6 +863,9 @@ export async function mintInvite(
   const expires = new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000);
   const email = opts.email ? opts.email.trim().toLowerCase() : null;
   const workspaces = opts.workspaces ? [...new Set(opts.workspaces)] : null;
+  // The plan's members (FOL-713 step 6): read before the people lock (a plan
+  // fact), counted under it with the pending invites this one leaves.
+  const limits = await enforcedLimits(tenant, { fresh: true });
   const superseded = await mutateUsers(async (users, invites) => {
     // FOL-317: an invite lets someone in; a maker whose address is not
     // confirmed makes none (a key acting for them included).
@@ -884,6 +891,13 @@ export async function mintInvite(
         makerRole !== null && withinScope(r.workspaces, makerScope) && (r.role !== "admin" || can(makerRole, "admins:manage"));
       const older = (await invites.ofTenant(tenant)).filter((r) => r.email === email && inviteStatus(r) === "pending" && mayRevoke(r));
       gone = await invites.revoke(older.map((r) => r.id), opts.by.email, "superseded by a newer invite to the same address");
+    }
+    // An invite that could not be accepted is not sent: the members and the
+    // invites still pending after this one's own supersession, plus this one
+    // (Codex r1 #16: a resend at the last seat replaces the old and passes).
+    if (limits) {
+      const pending = (await invites.ofTenant(tenant)).filter((r) => inviteStatus(r) === "pending").length;
+      assertCountRoom(limits, "members", membersIn(users, tenant) + pending);
     }
     await invites.add({
       id,
@@ -984,6 +998,7 @@ export async function declineInvite(inviteId: string, userId: string, from?: Ans
  *  own CLI key, the inbox): an invite addressed to them only. An open link
  *  is joined with the link, which is its one secret. */
 export async function joinById(inviteId: string, userId: string, from?: AnsweredFrom): Promise<{ user: UserRecord; invite: InviteRow }> {
+  const seats = await seatLimitsFor(inviteId);
   return mutateUsers(async (users, invites, t) => {
     await assertStillThem(users, t, userId, from);
     const person = users.find((u) => u.id === userId && !u.joined) ?? users.find((u) => u.id === userId);
@@ -991,7 +1006,7 @@ export async function joinById(inviteId: string, userId: string, from?: Answered
     // Theirs, or the one sentence a dead link gets: an id that is another
     // person's invite must not answer with the address it was sent to.
     if (!person || !row || !row.email || row.email !== person.email.toLowerCase() || inviteStatus(row) !== "pending") throw invalidInvite();
-    return joinIn(users, invites, t, inviteId, userId);
+    return joinIn(users, invites, t, inviteId, userId, seats);
   });
 }
 
@@ -1115,11 +1130,40 @@ export async function accountsOf(userId: string): Promise<{ tenant: string; role
 export async function joinAccount(token: string, userId: string): Promise<{ user: UserRecord; invite: InviteRow }> {
   const parsed = parseInviteToken(token);
   if (!parsed) throw invalidInvite();
-  return mutateUsers((users, invites, t) => joinIn(users, invites, t, parsed.id, userId));
+  const seats = await seatLimitsFor(parsed.id);
+  return mutateUsers((users, invites, t) => joinIn(users, invites, t, parsed.id, userId, seats));
+}
+
+/** The people one account holds now. */
+const membersIn = (users: readonly UserRecord[], tenant: string): number => users.filter((u) => u.tenant === tenant).length;
+
+/** The plan limits of the account an invite is for, read before the people
+ *  lock (FOL-713 step 6): an invite's account never changes, so the read
+ *  names the account it was for and the lock checks it is the same. Null:
+ *  no such invite (the claim under the lock refuses it) or nothing limits. */
+async function seatLimitsFor(inviteId: string): Promise<{ tenant: string; limits: PlanLimitsAnswer } | null> {
+  const row = databaseEnabled() ? await inviteByIdDb(inviteId) : readInvitesFile().find((r) => r.id === inviteId) ?? null;
+  if (!row) return null;
+  const limits = await enforcedLimits(row.tenant, { fresh: true });
+  return limits ? { tenant: row.tenant, limits } : null;
+}
+
+/** Under the people lock: the account the invite joins has a seat. */
+function assertSeat(users: readonly UserRecord[], tenant: string, seats: { tenant: string; limits: PlanLimitsAnswer } | null): void {
+  if (!seats) return;
+  if (seats.tenant !== tenant) throw Object.assign(new Error("the invite changed while the request was on its way — try again"), { status: 409 });
+  assertCountRoom(seats.limits, "members", membersIn(users, tenant));
 }
 
 /** joinAccount's work, inside a people lock the caller holds. */
-async function joinIn(users: UserRecord[], invites: InviteStore, t: UsersTx | undefined, inviteId: string, userId: string): Promise<{ user: UserRecord; invite: InviteRow }> {
+async function joinIn(
+  users: UserRecord[],
+  invites: InviteStore,
+  t: UsersTx | undefined,
+  inviteId: string,
+  userId: string,
+  seats: { tenant: string; limits: PlanLimitsAnswer } | null,
+): Promise<{ user: UserRecord; invite: InviteRow }> {
   const person = users.find((u) => u.id === userId && !u.joined);
   if (!person) throw signInFirst();
   const row = await invites.claim(inviteId, userId);
@@ -1140,6 +1184,8 @@ async function joinIn(users: UserRecord[], invites: InviteStore, t: UsersTx | un
   if (users.some((u) => u.id === userId && u.tenant === row.tenant)) {
     throw Object.assign(new Error(`you are already in ${row.tenant}`), { status: 409 });
   }
+  // The plan's members (FOL-713 step 6): a seat, counted under this lock.
+  assertSeat(users, row.tenant, seats);
   // What was mailed to recover or sign in to this login BEFORE it opened
   // another account is spent here, under the lock a reset takes: a reset
   // link names the count it was made at (auth-flows.ts resetLink), and
@@ -1200,6 +1246,7 @@ export async function moveSession(
   if (!from || from.kind === "s1" || from.audience || !from.expires) throw signInFirst();
   const parsed = "invite" in target ? parseInviteToken(target.invite) : null;
   if ("invite" in target && !parsed) throw invalidInvite();
+  const seats = parsed ? await seatLimitsFor(parsed.id) : null;
   return mutateUsers(async (users, invites, t) => {
     // Who the session knew, still: in that account, in that stay, with that password.
     const src = users.find((u) => u.id === me.id && u.tenant === me.tenant && (u.membership ?? null) === (me.membership ?? null));
@@ -1215,7 +1262,7 @@ export async function moveSession(
     }
     let to: UserRecord | undefined;
     let invite: InviteRow | undefined;
-    if (parsed) ({ user: to, invite } = await joinIn(users, invites, t, parsed.id, me.id));
+    if (parsed) ({ user: to, invite } = await joinIn(users, invites, t, parsed.id, me.id, seats));
     // Never "no such account": one they are not in and one that does not exist read the same.
     else to = users.find((u) => u.id === me.id && u.tenant === (target as { account: string }).account);
     if (!to) throw Object.assign(new Error("you are not in that account"), { status: 404 });
@@ -1274,6 +1321,7 @@ export async function acceptInvite(
     owner: false,
     admission: "invite",
   };
+  const seats = await seatLimitsFor(parsed.id);
   const invite = await mutateUsers(async (users, invites) => {
     const row = await invites.claim(parsed.id, user.id);
     if (!row || !isRole(row.role) || row.role === "owner") throw invalidInvite();
@@ -1289,6 +1337,7 @@ export async function acceptInvite(
       emailTaken: users.some((u) => u.email === normalized),
       nameTaken: true,
     });
+    assertSeat(users, row.tenant, seats);
     user.tenant = row.tenant;
     user.role = row.role;
     if (row.workspaces) user.workspaces = row.workspaces;
@@ -1570,8 +1619,48 @@ export async function setMemberRole(tenant: string, id: string, role: Role, acto
  * keep running the account, they just stop being the one who pays for it.
  */
 export async function transferOwnership(tenant: string, toId: string, actorId: string): Promise<void> {
-  return mutateUsers((users) => {
-  assertCanTransfer(users, tenant, toId, actorId); // throws with a status
+  // The plan's accounts owned (FOL-713 step 6): a person's, so the largest
+  // figure among the accounts they would own decides. The plans are read
+  // before the people lock for the accounts they own then; under the lock
+  // that set is read again, and a change reads the plans again (Codex r1 #13).
+  for (let attempt = 0; ; attempt++) {
+    const owned = ownedBy(await readUsers(), toId).filter((a) => a !== tenant);
+    const answers = await Promise.all([tenant, ...owned].map((a) => enforcedLimits(a, { fresh: true })));
+    const allowed = largestCount(answers.map((a) => (a ? a.table[a.tier].teams_owned : null)));
+    // The refusal speaks for the plan that gives the largest figure (Codex code r1 #11).
+    const lead = answers.find((a): a is PlanLimitsAnswer => a !== null && a.table[a.tier].teams_owned === allowed) ?? answers.find((a): a is PlanLimitsAnswer => a !== null) ?? null;
+    const retry = await mutateUsers((users) => {
+      const now = ownedBy(users, toId).filter((a) => a !== tenant);
+      if (now.length !== owned.length || now.some((a) => !owned.includes(a))) {
+        if (attempt < 2) return true;
+        throw Object.assign(new Error("the accounts this person owns changed while the request was on its way — try again"), { status: 409 });
+      }
+      assertCanTransfer(users, tenant, toId, actorId); // throws with a status
+      // Every account involved is exempt (or limits off): nothing to count.
+      if (lead && allowed !== null && allowed !== "unlimited" && typeof allowed === "number" && now.length + 1 > allowed) {
+        throw new PlanLimitRefused(lead, "teams_owned", now.length, { allowed, needed: now.length + 1, what: `they already own ${now.length} account${now.length === 1 ? "" : "s"}, and their largest plan lets one person own ${allowed}` });
+      }
+      transferIn(users, tenant, toId, actorId);
+      return false;
+    });
+    if (!retry) return;
+  }
+}
+
+/** The accounts this person owns now (GET /v1/account/limits). */
+export async function accountsOwnedBy(personId: string): Promise<string[]> {
+  return ownedBy(await readUsers(), personId);
+}
+
+/** The accounts this person owns, by the ownership rule (an owner flag, else
+ *  the earliest member of a legacy account). */
+function ownedBy(users: readonly UserRecord[], personId: string): string[] {
+  const tenants = [...new Set(users.filter((u) => u.id === personId).map((u) => u.tenant))];
+  return tenants.filter((t) => ownerOfMembers(users as UserRecord[], t)?.id === personId);
+}
+
+/** The transfer itself, under the people lock, once it may happen. */
+function transferIn(users: UserRecord[], tenant: string, toId: string, actorId: string): void {
   for (const u of users) {
     if (u.tenant !== tenant) continue;
     if (u.id === toId) {
@@ -1582,7 +1671,6 @@ export async function transferOwnership(tenant: string, toId: string, actorId: s
       u.role = "admin";
     }
   }
-  });
 }
 
 /**

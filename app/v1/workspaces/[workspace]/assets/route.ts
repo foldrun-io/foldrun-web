@@ -7,7 +7,7 @@ import { assertSafeName, workspaceDir, writeWorkspaceFile } from "@/lib/store";
 import { KINDS, type Kind } from "@/lib/kinds";
 import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
-import { assertMayChangeWorkspacePolicy, auditPolicyEvents } from "@/server/workspace-policy";
+import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";
 
 // Create any workspace document — at workspace scope, or inside one agent.
 //
@@ -76,6 +76,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // The same check PUT /source and POST /agents make (FOL-237): a new agent
     // or tool a published flow already names is new behaviour behind it, and
     // an editor may not add it.
+    await assertPlanLimitsOnWrite(tenant, workspace, starters.map((f) => ({ path: prefix + f.file, content: f.content })), "merge");
     const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, starters.map((f) => ({ path: prefix + f.file, content: f.content })), "merge");
     for (const f of starters) writeWorkspaceFile(tenant, workspace, prefix + f.file, f.content, { by });
     await auditPolicyEvents(policyEvents, actor.name, tenant);

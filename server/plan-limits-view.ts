@@ -1,0 +1,108 @@
+// What GET /v1/account/limits answers, and what the dashboard's Plan page
+// shows (FOL-713 step 6): one reader for both, so they never disagree.
+
+import { listApiKeys } from "@/server/auth";
+import { databaseEnabled } from "@/platform/db";
+import { liveKeyCountDb } from "@/platform/api-keys-db";
+import { accountsOwnedBy, listMembers } from "@/server/users";
+import { projectNames } from "@/server/workspace-cap";
+import { flowCounts } from "@/server/workspace-policy";
+import { PLAN_LIMITS, PLAN_TIERS, allowedOf, largestCount, planLimitsView, type PlanLimitKind, type PlanLimitName, type PlanLimitValue, type PlanTier } from "@/platform/plan-limits";
+
+export interface LimitRow {
+  name: PlanLimitName;
+  kind: PlanLimitKind;
+  per: "person" | "account";
+  /** The account's figure; null: not set (limits off). */
+  allowed: PlanLimitValue;
+  /** What it holds now; null where the caller may not see the whole account. */
+  used: number | null;
+}
+
+export interface LimitsBody {
+  on: boolean;
+  plan: PlanTier | null;
+  exempt?: true;
+  problem?: string;
+  limits: LimitRow[];
+  plans: Record<PlanTier, Record<PlanLimitName, PlanLimitValue>> | null;
+  forSale: string[];
+}
+
+/** Who is asking: a person (their own accounts owned) or a key, and the
+ *  projects they may open (null: all, so the account's counts too). */
+export interface LimitsViewer {
+  kind: "user" | "key";
+  id: string;
+  workspaces: string[] | null;
+}
+
+async function usedOf(tenant: string, viewer: LimitsViewer, owned: string[] | null): Promise<Record<PlanLimitName, number | null>> {
+  const wide = viewer.workspaces === null;
+  const flows = wide ? flowCounts(tenant) : null;
+  const now = Date.now();
+  const all = wide ? await listApiKeys(tenant) : [];
+  const live = (k: (typeof all)[number]) => !k.revokedAt && !(k.expiresAt && Date.parse(k.expiresAt) <= now);
+  // As the plan counts them (api-keys-db.ts liveKeyCountDb): a rotation's
+  // predecessor counts only once its replacement is gone.
+  const byId = new Map(all.map((k) => [k.id, k]));
+  const liveLater = (k: (typeof all)[number]): boolean => {
+    for (let id = k.replacedBy, n = 0; id && n < 64; n++) {
+      const r = byId.get(id);
+      if (!r) return false;
+      if (live(r)) return true;
+      id = r.replacedBy;
+    }
+    return false;
+  };
+  // With a database, the very count admission uses (Codex code r4 #2).
+  const liveKeys = !wide ? null : databaseEnabled() ? await liveKeyCountDb(tenant) : all.filter((k) => live(k) && k.origin !== "cli-login" && !liveLater(k)).length;
+  return {
+    teams_owned: owned ? owned.length : null,
+    members: wide ? (await listMembers(tenant)).length : null,
+    projects: wide ? (await projectNames(tenant)).size : null,
+    api_keys: liveKeys,
+    scheduled_flows: flows ? flows.scheduled : null,
+    schedule_min_minutes: null,
+    a2a_publish: flows ? flows.published : null,
+  };
+}
+
+/** The account's limits as every surface shows them. */
+export async function limitsBody(tenant: string, viewer: LimitsViewer): Promise<LimitsBody> {
+  const view = await planLimitsView(tenant);
+  if (!view) return { on: false, plan: null, limits: [], plans: null, forSale: [] };
+  // A person (a `foldrun login` key arrives as one: the route resolves it
+  // with cliLoginPerson, its stay checked; Codex code r2 #8).
+  const owned = viewer.kind === "user" ? await accountsOwnedBy(viewer.id) : null;
+  const used = await usedOf(tenant, viewer, owned);
+  const on = view.on && !view.exempt;
+  // A person's accounts owned: the largest figure among the plans of the
+  // accounts they OWN decides, as a transfer reads it (Codex code r1 #11, r2
+  // #5); with none owned, this account's. A plan that cannot be read fails
+  // the answer (503), never a smaller figure (r2 #6).
+  const teamsAllowed = async (): Promise<PlanLimitValue> => {
+    if (!on) return null;
+    if (!owned || !owned.length) return allowedOf(view, "teams_owned");
+    const answers = await Promise.all(owned.map((a) => (a === tenant ? Promise.resolve(view) : planLimitsView(a))));
+    return largestCount(answers.map((o) => (o && o.on && !o.exempt ? o.table[o.tier].teams_owned : null)));
+  };
+  const teams = await teamsAllowed();
+  const plans = Object.fromEntries(PLAN_TIERS.map((t) => [t, Object.fromEntries(PLAN_LIMITS.map((d) => [d.name, view.on ? view.table[t][d.name] : null]))])) as LimitsBody["plans"];
+  return {
+    on,
+    plan: view.exempt ? null : view.tier,
+    ...(view.exempt && view.on ? { exempt: true as const } : {}),
+    ...(view.problem ? { problem: view.problem } : {}),
+    limits: PLAN_LIMITS.map((d) => ({ name: d.name, kind: d.kind, per: d.per, allowed: !on ? null : d.name === "teams_owned" ? teams : allowedOf(view, d.name), used: used[d.name] })),
+    plans,
+    forSale: view.forSale,
+  };
+}
+
+/** Is a row over its figure (an account that moved down)? */
+export function overLimit(r: LimitRow): boolean {
+  if (r.used === null || r.allowed === null || r.allowed === "unlimited") return false;
+  if (r.kind === "switch") return r.allowed === false && r.used > 0;
+  return r.kind === "count" && typeof r.allowed === "number" && r.used > r.allowed;
+}
