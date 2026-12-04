@@ -12,3 +12,11 @@ for (const lang of ["en", "fa"]) {
     assert.deepEqual(Object.keys(about).filter((g) => !BUILT_IN_TOOLS.includes(g)), [], "a line for a tool core no longer grants");
   });
 }
+
+for (const lang of ["en", "fa"]) {
+  test(`every gallery skill has its line (${lang})`, async () => {
+    const { GALLERY } = await import("../../foldrun-platform/src/gallery.ts");
+    const about = JSON.parse(fs.readFileSync(new URL(`../messages/${lang}/components.json`, import.meta.url), "utf8"))["gallery-skills"].about;
+    assert.deepEqual(GALLERY.filter((g) => g.kind === "skills" && !about[g.name]).map((g) => g.name), []);
+  });
+}

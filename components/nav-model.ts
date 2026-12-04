@@ -13,6 +13,7 @@
 import { $t } from "@/i18n";
 import { kindsAt } from "@/lib/kinds";
 import { isDoorTab } from "@/app/dashboard/settings/tabs";
+import type { LibraryKind } from "@/lib/library";
 
 /** Path segments directly under /dashboard that are account-level, not a workspace. */
 export const ACCOUNT_SEGMENTS = new Set(["", "runs", "storage", "settings", "profile", "library", "graph", "observe", "diagnostics", "issues", "inbox", "usage", "wallet", "billing", "help", "docs", "whats-new", "connect", "limits", "welcome"]);
@@ -164,7 +165,10 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
   // The shared kinds' pages: the list (/library) and one file (/library/edit),
   // each by ?kind=; a repeated kind is none, as the page reads it.
   const kinds = counts.params?.getAll("kind") ?? [];
-  const libKind = (pathname === "/dashboard/library" || pathname === "/dashboard/library/edit") && kinds.length <= 1 ? (kinds[0] ?? (pathname === "/dashboard/library" ? "skills" : null)) : null;
+  // The list page shows Skills for a missing, unknown or repeated kind; the
+  // file page refuses those, so it lights nothing.
+  const listed = (kindsAt("account") as readonly string[]).includes(kinds[0] ?? "") && kinds.length === 1 ? kinds[0]! : null;
+  const libKind = pathname === "/dashboard/library" ? (listed ?? "skills") : pathname === "/dashboard/library/edit" ? listed : null;
   const lib = (k: string) => `/dashboard/library?kind=${k}${amp}`;
   const libOn = (k: string) => libKind === k;
   return withCurrent({
@@ -231,6 +235,19 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
       },
     ],
   });
+}
+
+/** A shared kind's page title, the same word as its sidebar door. */
+export function libraryKindTitle(kind: LibraryKind): string {
+  const titles: Record<LibraryKind, string> = {
+    tools: $t("components.nav-model.tools"),
+    hooks: $t("components.nav-model.hooks"),
+    skills: $t("components.nav-model.skills"),
+    knowledge: $t("components.nav-model.knowledge"),
+    memory: $t("components.nav-model.memory"),
+    scripts: $t("components.nav-model.scripts"),
+  };
+  return titles[kind];
 }
 
 /** Pages that are not in the sidebar but have a name for the bar. */

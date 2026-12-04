@@ -1,3 +1,4 @@
+import { libraryKindTitle } from "@/components/nav-model";
 import { $rich, $t, localized } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
@@ -18,7 +19,7 @@ import { BookOpen, Brain, FileCode, Sparkles, Webhook, Wrench } from "lucide-rea
 import { CreateButton } from "@/components/create";
 import { startFrom } from "@/server/starters";
 import { galleryDrift } from "@/platform/gallery";
-import { GallerySkills } from "@/components/gallery-skills";
+import { GallerySkills, galleryCopies } from "@/components/gallery-skills";
 import { GalleryDrift } from "./gallery-drift";
 import { AssetMenu } from "../[workspace]/assets/asset-row";
 import { AssetBrowser } from "@/components/asset-drawer";
@@ -26,8 +27,6 @@ import { assetOpenId, type AssetItem } from "@/components/asset-fields";
 
 import { requestLocale } from "@/server/locale";
 
-// The page is named for its kind, as its sidebar door is (no tabs, owner 4 Dec 2026).
-const KIND_TITLE = (k: string) => ({ tools: $t("components.nav-model.tools"), hooks: $t("components.nav-model.hooks"), skills: $t("components.nav-model.skills"), knowledge: $t("components.nav-model.knowledge"), memory: $t("components.nav-model.memory") } as Record<string, string>)[k] ?? k;
 export const dynamic = "force-dynamic";
 
 /**
@@ -206,7 +205,7 @@ export default async function LibraryPage({
   return (
     <Page>
       <PageHeader
-        title={KIND_TITLE(kind)}
+        title={libraryKindTitle(kind)}
         description={BLURB[kind]}
         actions={
           <CreateButton
@@ -235,7 +234,7 @@ export default async function LibraryPage({
           empty={<EmptyState icon={<Icon />} title={$t("library.page.noSharedYet", { kind: String(kind) })} description={BLURB[kind]} />}
         />
       </AssetBrowser>
-      {kind === "skills" && <GallerySkills read={(rel) => (libraryFileExists(tenant, "skills", rel) ? readLibraryFile(tenant, "skills", rel) : null)} />}
+      {kind === "skills" && <GallerySkills copies={galleryCopies((rel) => (libraryFileExists(tenant, "skills", rel) ? readLibraryFile(tenant, "skills", rel) : null))} />}
 
       <Panel title={$t("library.page.howAgentsReachThese")} className="mt-10" bodyClassName="p-0">
         <pre className="overflow-x-auto bg-sunken p-4 font-mono text-xs leading-relaxed text-fg-secondary">

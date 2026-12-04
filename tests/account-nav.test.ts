@@ -77,6 +77,11 @@ test("the team's shared kinds are a door each, lit by ?kind=", () => {
   assert.deepEqual(on("/dashboard/library"), ["Skills"]);
   assert.deepEqual(on("/dashboard/library/edit", "kind=memory"), ["Memory"]);
   assert.deepEqual(on("/dashboard/library/files"), ["Files"]);
-  assert.deepEqual(on("/dashboard/library", "kind=tools&kind=hooks"), []);
   assert.ok(!doors("/dashboard").some((d) => d.name === "Library"));
+});
+
+test("an unknown or repeated kind on the list page lights Skills, which it shows", () => {
+  const on = (q: string) => accountNav("/dashboard/library", "default", { params: new URLSearchParams(q) }).sections.flatMap((s) => s.items).filter((d) => d.on).map((d) => d.name);
+  assert.deepEqual(on("kind=nope"), ["Skills"]);
+  assert.deepEqual(on("kind=tools&kind=hooks"), ["Skills"]);
 });

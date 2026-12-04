@@ -4,8 +4,7 @@
 // the message files', and "Granted to" reads each agent's tools: as written.
 
 import { $t, localized } from "@/i18n";
-import { Cpu } from "lucide-react";
-import { ResourceList, type Row } from "@foldrun/ui/react/list";
+import { DataTable, type DataRow } from "@foldrun/ui/react/table";
 import { BUILT_IN_TOOLS } from "@/lib/completions";
 import { RETIRED_TOOLS } from "@/lib/tool-names";
 
@@ -33,31 +32,31 @@ export function builtInLine(grant: string): string {
   return ABOUT[grant] ?? "";
 }
 
-export function BuiltInTools({ agents }: { agents: { name: string; tools: string[] }[] }) {
-  const rows: Row[] = BUILT_IN_TOOLS.map((grant) => {
-    // A retired name (files, bash) still grants its successor (write, code).
+export function BuiltInTools({ agents }: { agents: { name: string; tools: string[]; ownTools?: string[] }[] }) {
+  const rows: DataRow[] = BUILT_IN_TOOLS.map((grant) => {
+    // A retired name (files, bash) still grants its successor (write, code);
+    // an agent's own tool that happens to share the name is not this grant.
     const names = [grant, ...Object.entries(RETIRED_TOOLS).filter(([, now]) => now === grant).map(([old]) => old)];
-    const by = agents.filter((a) => a.tools.some((t) => names.includes(t))).map((a) => a.name);
+    const by = agents.filter((a) => a.tools.some((t) => names.includes(t)) && !(a.ownTools ?? []).includes(grant)).map((a) => a.name);
     return {
       key: grant,
-      search: `${grant} ${builtInLine(grant)} ${by.join(" ")}`,
-      icon: <Cpu />,
-      name: <code className="font-mono text-sm">{grant}</code>,
-      sub: builtInLine(grant),
-      cells: { used: by.length ? by.join(", ") : <span className="text-fg-subtle">{$t("components.builtin-tools.noAgentYet")}</span> },
+      cells: [
+        <div key="n" className="min-w-0">
+          <code className="font-mono text-sm text-fg">{grant}</code>
+          <p className="mt-0.5 text-xs text-fg-muted">{builtInLine(grant)}</p>
+        </div>,
+        // install is every agent's unless disallowedTools takes it away.
+        grant === "install" ? <span key="u">{$t("components.builtin-tools.everyAgent")}</span>
+        : by.length ? <span key="u">{by.join(", ")}</span>
+        : <span key="u" className="text-fg-subtle">{$t("components.builtin-tools.noAgentYet")}</span>,
+      ],
     };
   });
   return (
     <section className="mt-10">
       <h2 className="text-base font-semibold text-fg">{$t("components.builtin-tools.title")}</h2>
       <p className="mb-4 mt-1 text-sm text-fg-muted">{$t("components.builtin-tools.blurb")}</p>
-      <ResourceList
-        id="builtin-tools"
-        search={$t("components.builtin-tools.search")}
-        nameHeader={$t("components.builtin-tools.tool")}
-        columns={[{ key: "used", header: $t("components.builtin-tools.grantedTo"), hide: "md" }]}
-        rows={rows}
-      />
+      <DataTable columns={[{ label: $t("components.builtin-tools.tool") }, { label: $t("components.builtin-tools.grantedTo"), width: "w-56" }]} rows={rows} />
     </section>
   );
 }
