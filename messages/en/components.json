@@ -1212,7 +1212,6 @@
   "nav-model": {
     "agents": "Agents",
     "apiKeys": "API keys",
-    "allFiles": "All files",
     "allWorkspace": "All {@workspace.other}",
     "billing": "Billing",
     "checks": "Checks",
@@ -1241,13 +1240,25 @@
     "state": "State",
     "storage": "Storage",
     "tools": "Tools",
-    "toolsHooks": "Tools & hooks",
     "triggers": "Triggers",
     "usage": "Usage",
     "wallet": "Wallet",
     "whatSNew": "What's new",
     "workspace": "{@workspace.Other}",
-    "diagnostics": "Diagnostics"
+    "diagnostics": "Diagnostics",
+    "sectionBuild": "Build",
+    "sectionCapabilities": "Capabilities",
+    "sectionData": "Data",
+    "sectionProject": "{@workspace.One}",
+    "about": {
+      "tools": "APIs, scripts, MCP servers",
+      "hooks": "Your code at every tool call",
+      "skills": "Procedures an agent follows",
+      "knowledge": "What you tell the agents",
+      "memory": "What past runs learned",
+      "state": "What runs carry to the next",
+      "storage": "Files runs read and write"
+    }
   },
   "new-menu": {
     "aProcedureAnyAgentCanFollow": "A procedure any agent can follow",

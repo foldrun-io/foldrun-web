@@ -178,7 +178,6 @@
     "staleSince": "stale since {staleAfter}",
     "thisRunsInsteadOfThe": "This runs instead of the {scopeOf} {name}.",
     "thisWorkspaceS": "this {@workspace.one}'s",
-    "toolsHooks": "Tools & hooks",
     "turnedOnFor": "Turned on for",
     "type": "Type",
     "usedBy": "Used by",

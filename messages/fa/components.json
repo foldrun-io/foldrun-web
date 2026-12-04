@@ -1211,7 +1211,6 @@
   },
   "nav-model": {
     "agents": "ایجنت‌ها",
-    "allFiles": "همه فایل‌ها",
     "allWorkspace": "همه {@workspace.other}",
     "billing": "مالی",
     "checks": "بررسی‌ها",
@@ -1240,13 +1239,25 @@
     "state": "وضعیت",
     "storage": "فضای ذخیره‌سازی",
     "tools": "ابزارها",
-    "toolsHooks": "ابزارها و هوک‌ها",
     "triggers": "راه‌اندازها",
     "usage": "مصرف",
     "wallet": "کیف پول",
     "whatSNew": "تازه‌ها",
     "workspace": "{@workspace.Other}",
-    "diagnostics": "عیب‌یابی"
+    "diagnostics": "عیب‌یابی",
+    "sectionBuild": "ساخت",
+    "sectionCapabilities": "توانایی‌ها",
+    "sectionData": "داده‌ها",
+    "sectionProject": "{@workspace.One}",
+    "about": {
+      "tools": "APIها، اسکریپت‌ها، سرورهای MCP",
+      "hooks": "کد شما در هر فراخوانی ابزار",
+      "skills": "روال‌هایی که ایجنت دنبال می‌کند",
+      "knowledge": "آنچه به ایجنت‌ها می‌گویید",
+      "memory": "آنچه اجراهای قبلی یاد گرفته‌اند",
+      "state": "آنچه هر اجرا به اجرای بعد می‌سپارد",
+      "storage": "فایل‌هایی که اجراها می‌خوانند و می‌نویسند"
+    }
   },
   "new-menu": {
     "aProcedureAnyAgentCanFollow": "روالی که هر ایجنت می‌تواند دنبال کند",

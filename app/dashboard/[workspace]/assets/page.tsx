@@ -5,10 +5,8 @@ import { notFound } from "next/navigation";
 import { workspaceDir, listAgents, type AgentInfo } from "@/lib/store";
 import Link from "@foldrun/ui/react/link";
 import { Page, PageHeader, EmptyState, Tag, Chip } from "@foldrun/ui/react/page";
-import { PageTabs } from "@foldrun/ui/react/page-tabs";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
-import { toolsTabs, filesTabs } from "@/components/nav-model";
 import { BookOpen, Brain, FileCode, FolderTree, Sparkles, Webhook, Wrench } from "lucide-react";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
 import { CreateButton } from "@/components/create";
@@ -43,10 +41,16 @@ const BLURB: Record<Kind, string> = localized(() => ({
   scripts: $t("workspace.assets-page.codeThatScriptToolsRunReferenced"),
 }));
 
-const PAGE_TITLE: Partial<Record<Kind, string>> = localized(() => ({ scripts: $t("workspace.assets-page.code") }));
+const PAGE_TITLE: Partial<Record<Kind, string>> = localized(() => ({
+  scripts: $t("workspace.assets-page.code"),
+  tools: $t("components.nav-model.tools"),
+  hooks: $t("components.nav-model.hooks"),
+  skills: $t("components.nav-model.skills"),
+  knowledge: $t("components.nav-model.knowledge"),
+  memory: $t("components.nav-model.memory"),
+}));
 
-// The header's one line, where the page has tabs: short, the rest is in the
-// empty state and the docs.
+// The header's one line: short, the rest is in the empty state and the docs.
 const LINE: Partial<Record<Kind, string>> = localized(() => ({
   tools: $t("workspace.assets-page.whatAnAgentHereCanDo2"),
   hooks: $t("workspace.assets-page.yourOwnCodeAtEveryTool2"),
@@ -428,10 +432,8 @@ export default async function ProjectAssetsPage({
   const hookOn = new Map(hooks.map((h) => [`${h.scope}:${h.name}`, h.onFor]));
 
   const Icon = KIND_ICON[kind];
-  // Tools and hooks are one door with two tabs; knowledge, memory and skills
-  // open here as cards from the Files door, so they carry its tabs.
-  const door = kind === "tools" || kind === "hooks" ? toolsTabs(workspace, tenant) : kind === "scripts" ? null : filesTabs(workspace, tenant).map((t) => ({ ...t, active: t.href.includes(`scope=${kind}`) }));
-  const title = kind === "tools" || kind === "hooks" ? $t("workspace.assets-page.toolsHooks") : PAGE_TITLE[kind] ?? kind[0].toUpperCase() + kind.slice(1);
+  // Each kind has its own door in the sidebar (owner, 4 Dec 2026): no tabs here.
+  const title = PAGE_TITLE[kind] ?? kind[0].toUpperCase() + kind.slice(1);
 
   const reach = new Map(all.map((e) => [e.path, reachOf(e, kind, agentInfo, all, hookOn)]));
   const scopeLabel = (e: Entry) => (e.account ? $t("workspace.assets-page.shared") : e.owner ? e.owner : $t("workspace.assets-page.workspace"));
@@ -494,9 +496,7 @@ export default async function ProjectAssetsPage({
             />
           </>
         }
-        className={door ? "mb-6" : undefined}
       />
-      {door && <PageTabs tabs={door} />}
 
       <AssetBrowser items={items} workspace={workspace} tenant={tenant}>
         <ResourceList
