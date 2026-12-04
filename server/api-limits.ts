@@ -27,6 +27,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { rateLimit } from "@/platform/cache";
 import { recordApiCall } from "@/platform/api-usage";
 import { billing } from "@/platform/billing";
+import { planApiRate } from "@/platform/plan-limits";
 import { adminState } from "@/platform/admin";
 import { apiKeyFor } from "./auth.ts";
 import { ACCESS_PREFIX as MCP_ACCESS_PREFIX, APP_ACCESS_PREFIX, resolveAccessToken } from "./mcp-oauth.ts";
@@ -63,14 +64,26 @@ export function tierOf(planId: string | null | undefined): TierName {
   return planId && planId in TIERS ? (planId as TierName) : "none";
 }
 
-/** What Settings → API keys → API and GET /v1/account/api show. */
-export function limitsFor(tier: TierName) {
-  const t = TIERS[tier];
+/** The per-credential rates that hold an account: with plan limits on
+ *  (FOL-713 step 6, slice 5), the base (`none`, the no-plan figure) times
+ *  the plan's API rate; otherwise its size's tier, as before. */
+export function rateOf(tier: TierName, multiple: number | null = null): Tier {
+  if (multiple === null) return TIERS[tier];
+  // Floored past float noise: 300 × 1.13 is 338.99999999999994, meant 339.
+  const of = (base: number) => Math.max(1, Math.floor(base * multiple + 1e-9));
+  return { read: of(TIERS.none.read), write: of(TIERS.none.write) };
+}
+
+/** What Settings → API keys → API and GET /v1/account/api show. `multiple`:
+ *  the plan's API rate while plan limits hold the account (null: none). */
+export function limitsFor(tier: TierName, multiple: number | null = null) {
+  const t = rateOf(tier, multiple);
   return {
     plan: tier,
     windowSeconds: WINDOW_SEC,
     perCredential: { read: t.read, write: t.write },
     perAccount: { read: t.read * ACCOUNT_MULTIPLE, write: t.write * ACCOUNT_MULTIPLE },
+    ...(multiple !== null ? { multiple } : {}),
   };
 }
 
@@ -148,8 +161,12 @@ const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 interface Profile {
   tier: TierName;
   pin: string | null;
+  /** The plan's API rate while plan limits hold the account (slice 5). */
+  multiple: number | null;
 }
 const PROFILE_TTL_MS = 30_000;
+/** When each account's plan was last read fresh for a refusal (slice 5). */
+const freshReadAt = new Map<string, number>();
 const profileCache = new Map<string, { p: Profile; until: number }>();
 
 export async function accountProfile(tenant: string): Promise<Profile> {
@@ -165,7 +182,11 @@ export async function accountProfile(tenant: string): Promise<Profile> {
   try {
     pin = (await adminState(tenant)).apiVersion ?? null;
   } catch {}
-  const p = { tier, pin };
+  // Never throws: a plan that cannot be read leaves the tier's rate. Its
+  // column names the plan (a plan renewing in its grace keeps its own).
+  const rate = await planApiRate(tenant);
+  if (rate) tier = rate.tier === "wallet" ? "none" : rate.tier;
+  const p = { tier, pin, multiple: rate?.multiple ?? null };
   profileCache.set(tenant, { p, until: now + PROFILE_TTL_MS });
   return p;
 }
@@ -286,7 +307,7 @@ export async function apiGate(req: NextRequest): Promise<Gate> {
 async function overLimit(req: NextRequest, caller: Caller | null, profile: Profile | null, headers: Record<string, string>): Promise<{ message: string; retryAfter: number } | null> {
   if (!caller || !profile || !limitingOn() || unmetered(req.method, req.nextUrl.pathname)) return null;
   const kind = isRead(req.method) ? "r" : "w";
-  const tier = TIERS[profile.tier];
+  const tier = rateOf(profile.tier, profile.multiple);
   const perCred = kind === "r" ? tier.read : tier.write;
   const perAccount = perCred * ACCOUNT_MULTIPLE;
   const [mine, theirs] = await Promise.all([
@@ -299,6 +320,20 @@ async function overLimit(req: NextRequest, caller: Caller | null, profile: Profi
   headers["x-ratelimit-remaining"] = String(tight.v.remaining);
   headers["x-ratelimit-reset"] = String(Math.floor(Date.now() / 1000) + tight.v.retryAfter);
   if (mine.allowed && theirs.allowed) return null;
+  // About to refuse on a figure up to 30 s old: a plan bought since (a
+  // larger API rate) is read fresh first, and this request let through.
+  // At most once in 10 s per account: a client hammering at its limit must
+  // not turn every refusal into a plan read.
+  const lastFresh = freshReadAt.get(caller.tenant) ?? 0;
+  if ((profile.multiple !== null || billing().enabled()) && Date.now() - lastFresh > 10_000) {
+    freshReadAt.set(caller.tenant, Date.now());
+    if (freshReadAt.size > 5_000) freshReadAt.clear();
+    const now = await planApiRate(caller.tenant, { fresh: true });
+    if (now && now.multiple > (profile.multiple ?? 0) && rateOf(now.tier === "wallet" ? "none" : now.tier, now.multiple)[kind === "r" ? "read" : "write"] > perCred) {
+      profileCache.set(caller.tenant, { p: { ...profile, tier: now.tier === "wallet" ? "none" : now.tier, multiple: now.multiple }, until: Date.now() + PROFILE_TTL_MS });
+      return null;
+    }
+  }
   const retry = Math.max(!mine.allowed ? mine.retryAfter : 0, !theirs.allowed ? theirs.retryAfter : 0);
   const which = !mine.allowed ? (caller.credential.startsWith("key:") ? "this API key" : "you") : "this account";
   headers["retry-after"] = String(retry);
@@ -328,4 +363,5 @@ export async function a2aGate(req: NextRequest): Promise<{ headers: Record<strin
 export function resetApiGateCaches(): void {
   callerCache.clear();
   profileCache.clear();
+  freshReadAt.clear();
 }
