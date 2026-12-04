@@ -16,8 +16,8 @@ import { errorResponse, requirePermission, refuse, refuseWith } from "@/server/a
 import { audit } from "@/server/audit";
 import { deployPathProblems, deployWorkspace, planDeploy } from "@/lib/deploy";
 import { workspaceDir, type DeployFile } from "@/lib/store";
-import { workspaceCapRefusal } from "@/server/workspace-cap";
-import { assertMayChangeWorkspacePolicy, auditPolicyEvents } from "@/server/workspace-policy";
+import { withProjectRoom, workspaceCapRefusal } from "@/server/workspace-cap";
+import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";
 import fs from "node:fs";
 import { idempotent } from "@/server/idempotency";
 
@@ -97,6 +97,7 @@ async function postOnce(
       // A new workspace too: the real deploy checks its files the same way.
       let policy: { status: number; code?: string; error: string } | undefined;
       try {
+        await assertPlanLimitsOnWrite(tenant, workspace, files, "replace");
         assertMayChangeWorkspacePolicy(actor, tenant, workspace, files, "replace");
       } catch (err) {
         const e = err as { status?: unknown; code?: unknown; message?: unknown };
@@ -122,12 +123,24 @@ async function postOnce(
     // that makes the workspace already needed workspace:manage above, and
     // still meets the published-flow checks (FOL-112): a new workspace's
     // published flow with a secret-and-code agent needs accept_risk too.
-    const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, files, "replace");
+    // The plan's schedules and A2A (FOL-713 step 6) are asked first: an
+    // await, so it cannot sit between the policy check and the write.
+    await assertPlanLimitsOnWrite(tenant, workspace, files, "replace");
 
-    const result = deployWorkspace(tenant, workspace, files, {
-      commit,
-      force: body.force === true,
-      expectRemoved,
+    // A deploy that makes the project does it under the plan's project count
+    // (FOL-713 step 6); to one that exists, withProjectRoom never refuses.
+    // The policy check and the write are one synchronous step inside it, so
+    // nothing lands between them (FOL-112).
+    const { policyEvents, result } = await withProjectRoom(tenant, workspace, () => {
+      const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, files, "replace");
+      return {
+        policyEvents,
+        result: deployWorkspace(tenant, workspace, files, {
+          commit,
+          force: body.force === true,
+          expectRemoved,
+        }),
+      };
     });
     // Every deploy is evaluated, and the score is stamped with the commit
     // when there is one and the saved revision otherwise — so Observe can say

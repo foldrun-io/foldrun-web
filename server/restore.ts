@@ -21,7 +21,7 @@ import { workspaceDir } from "@/lib/store";
 import { asRestoreOf, flushRevisions } from "@/lib/workspace-revisions";
 import { ApiError } from "./api.ts";
 import type { Actor } from "./auth.ts";
-import { assertMayChangeWorkspacePolicy, type PolicyEvent } from "./workspace-policy.ts";
+import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, type PolicyEvent } from "./workspace-policy.ts";
 
 export interface RestoreFile {
   path: string;
@@ -119,6 +119,10 @@ export async function applyRestore(
   const plan = await planRestore(tenant, workspace, to, { diffs: false });
   if (plan.noop) return { applied: false, plan, main: plan.from };
   const tree = await treeOf(tenant, workspace, plan.to.id);
+  // An older tree may bring back schedules or a publication the plan no
+  // longer allows (FOL-713 step 6): asked whoever restores, before the
+  // policy check (an await must not sit between that check and the write).
+  await assertPlanLimitsOnWrite(tenant, workspace, tree, "replace");
   // A restore is a deploy of an older tree: going back to before an admin
   // set a budget or network_enforce changes those keys, so it needs what
   // changing them needs (server/workspace-policy.ts, 30 Oct 2026).

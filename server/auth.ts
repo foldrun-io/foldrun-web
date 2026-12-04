@@ -45,6 +45,7 @@ import {
 } from "@/platform/api-keys-db.ts";
 
 import { cachedKeyByHash, noteKeyTouch } from "@/platform/key-cache.ts";
+import { enforcedLimits, assertCountRoom } from "@/platform/plan-limits.ts";
 
 export type { A2aGrant, GatewayGrant } from "@/platform/api-keys-db.ts";
 
@@ -269,6 +270,8 @@ export async function createApiKey(
     /** Minted through the setup door (no person yet): refused unless the install is still unset, checked
      *  under the lock the write holds (FOL-574, Codex). */
     setup?: boolean;
+    /** A rotation: the new key replaces one, so the plan's key count is not asked (FOL-713 step 6). */
+    replaces?: boolean;
   } = {},
 ): Promise<{ record: ApiKeyRecord; key: string }> {
   assertSafeName(tenant, "tenant");
@@ -342,8 +345,14 @@ export async function createApiKey(
       ...(opts.gateway.models ? { models: opts.gateway.models } : {}),
     };
   }
+  // The plan's API keys (FOL-713 step 6, platform plan-limits.ts): read
+  // before any lock (a plan fact), counted with the insert under the
+  // account's advisory lock. A `foldrun login` key and a rotation are never
+  // refused (api-keys-db.ts liveKeyCountDb).
+  const limits = databaseEnabled() && opts.origin !== "cli-login" && !opts.replaces && !opts.setup ? await enforcedLimits(tenant, { fresh: true }) : null;
+  const room = limits ? (live: number) => assertCountRoom(limits, "api_keys", live) : undefined;
   const write = async (on?: Db) => {
-    if (databaseEnabled()) await insertApiKeyDb(record as ApiKeyRow, on);
+    if (databaseEnabled()) await insertApiKeyDb(record as ApiKeyRow, on, room);
     else
       await withDataLock(() => {
         // Never for an account whose name a delete retired (FOL-574): the setup door names its account itself.
@@ -620,6 +629,10 @@ export async function rotateApiKey(
     // key, another member — the new key is an ordinary one, or a key made by
     // hand could turn itself into a person by rotating theirs.
     origin: opts.keepCliLogin === false ? undefined : old.origin,
+    // A rotation keeps the plan's key count as it was, so it is not asked —
+    // unless a `foldrun login` key (never counted) becomes an ordinary one,
+    // which adds one to the count (Codex r2 #6).
+    replaces: old.origin !== "cli-login",
     ...(opts.personBound ? { personBound: opts.personBound } : {}),
     // FOL-168: a key that required a customer still does (Codex review).
     ...(old.requireCustomer ? { requireCustomer: true } : {}),

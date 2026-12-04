@@ -6,7 +6,7 @@ import { jsonObject } from "@/server/body";
 import { createHash } from "node:crypto";
 import { readWorkspaceFile, writeWorkspaceFile, deleteWorkspacePath, listWorkspaceFiles, renameWorkspaceFile, assertEditablePath } from "@/lib/store";
 import { saveCheck } from "@/server/checks";
-import { assertMayChangeWorkspacePolicy, auditPolicyEvents } from "@/server/workspace-policy";
+import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";
 
 /** The bytes a reader saw, as a short name: what `ifMatch` on a write
  *  compares against, so a restore or a save from a stale page is refused
@@ -54,6 +54,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
     const by = await actorOf(req);
     // AGENTS.md's policy keys (budget, notify, network_enforce…) are an
     // admin's on this path too — server/workspace-policy.ts (30 Oct 2026).
+    await assertPlanLimitsOnWrite(tenant, workspace, [{ path: body.path, content: body.content }], "merge");
     const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [{ path: body.path, content: body.content }], "merge");
     // ifMatch: the sha256 GET answered when the caller read the file. Checked
     // and written with nothing in between (both synchronous), so a change
@@ -137,6 +138,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
       // The source goes as the destination arrives: moving AGENTS.md (its
       // hooks:, its network:) or an agent file away changes what the agents
       // behind a published flow may reach as surely as a write (FOL-112).
+      if (content !== null) await assertPlanLimitsOnWrite(tenant, workspace, [{ path: dest, content }], "merge", { removed: [body.from] });
       if (content !== null) policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [{ path: dest, content }], "merge", { removed: [body.from] });
     }
     renameWorkspaceFile(tenant, workspace, body.from, body.to, { by });
@@ -163,6 +165,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     const by = await actorOf(req);
     // Removing a file can widen too: AGENTS.md's hooks: or network:, or an
     // agent file that leaves its Claude Code twin in use (FOL-112).
+    await assertPlanLimitsOnWrite(tenant, workspace, [], "merge", { removed: [body.path] });
     const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [], "merge", { removed: [body.path] });
     deleteWorkspacePath(tenant, workspace, body.path, { by });
     await auditPolicyEvents(policyEvents, actor.name, tenant);

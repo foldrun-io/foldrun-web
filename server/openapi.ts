@@ -25,6 +25,19 @@ const waitVerdict = {
   failure: { ...Failure, type: ["object", "null"] }, costUsd: { type: "number" }, timedOut: bool, awaitingApproval: bool,
 };
 
+/** A plan limit's figure: a whole number, "unlimited", a switch, or null (not set). */
+const LimitFigure: Schema = { description: "a count (a whole number or \"unlimited\"), minutes, or a switch; null while plan limits are off" };
+/** The plan's limits (app/v1/account/limits, FOL-713 step 6). */
+const PlanLimitsView: Schema = obj({
+  on: { type: "boolean", description: "plan limits are enforced for this account" },
+  plan: { type: ["string", "null"], description: "wallet, starter, pro or max; null when exempt or no plans are sold" },
+  exempt: { type: "boolean", description: "limits are on and this account is not held to them" },
+  problem: { type: "string", description: "why limits read off on this server although switched on" },
+  limits: { type: "array", items: obj({ name: str("teams_owned | members | projects | api_keys | scheduled_flows | schedule_min_minutes | a2a_publish"), kind: str("count | minutes | switch"), per: str("person | account"), allowed: LimitFigure, used: { type: ["integer", "null"], description: "what is held now; null for a caller held to some projects" } }) },
+  plans: { type: ["object", "null"], description: "every plan's figures: { wallet, starter, pro, max } → { <limit>: figure }" },
+  forSale: { type: "array", items: { type: "string" } },
+});
+
 /** The account's beta and its beta flags (app/v1/account/beta). */
 const BetaView = obj({
   beta: { type: "boolean", description: "whether the account is in the beta" },
@@ -746,6 +759,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     response: { ...AccountApi, description: "the same as GET, as the whole account sees it (only a caller who holds every workspace may PATCH)" },
   },
   "GET /v1/account/flags": { response: obj({ flags: { type: "array", items: EffectiveFlag } }) },
+  "GET /v1/account/limits": { response: PlanLimitsView },
   "GET /v1/account/beta": { response: BetaView },
   "PUT /v1/account/beta": { body: obj({ beta: { type: "boolean", description: "true joins the beta, false leaves it" } }, ["beta"]), response: { ...BetaView, properties: { ...(BetaView.properties as Record<string, Schema>), changed: bool } } },
 };

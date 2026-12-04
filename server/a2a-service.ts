@@ -14,6 +14,7 @@
 // question to a person stays with the workspace's people: the task shows
 // WORKING, "waiting for a person", and no A2A call can decide either.
 
+import { allowedOf, enforcedLimits } from "@/platform/plan-limits";
 import { runContext } from "@/lib/conversation";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -448,6 +449,21 @@ async function startTask(ctx: Ctx, params: Record<string, unknown>): Promise<{ t
     await dropA2aTask(tenant, task.id).catch(() => {});
     opsLog("warn", "a2a.exposure_refused", { tenant, workspace, flow: flow.name, agent: exposed[0]!.agent, count: exposed.length });
     throw new A2aError(RPC.SERVER_ERROR, "this agent is not taking tasks until its owner reviews what it may share — try again later", { reason: "NOT_SERVING" });
+  }
+
+  // The owner's plan (FOL-713 step 6): a plan without A2A publishing starts
+  // no new task. Asked here, where a NEW task is admitted, never on a retry
+  // of a messageId that already has one (answered above); tasks running
+  // finish and cards stay readable. The caller hears no plan, count or
+  // address: those are the owner's (Codex r1 #10).
+  const limits = await enforcedLimits(tenant, { fresh: true }).catch(async (err) => {
+    await dropA2aTask(tenant, task.id).catch(() => {});
+    throw err;
+  });
+  if (limits && allowedOf(limits, "a2a_publish") === false) {
+    await dropA2aTask(tenant, task.id).catch(() => {});
+    opsLog("info", "a2a.plan_refused", { tenant, workspace, flow: flow.name, plan: limits.tier });
+    throw new A2aError(RPC.SERVER_ERROR, "this agent is not taking new tasks now — its owner's account does not serve agents over A2A", { reason: "NOT_SERVING" });
   }
 
   const steps = flow.steps.map((s, i) => (i === 0 ? { ...s, instruction: `${s.instruction}\n\n${requestInstruction(sent)}` } : s));

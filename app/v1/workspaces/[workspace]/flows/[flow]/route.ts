@@ -27,7 +27,7 @@ import { patchFrontmatter } from "@/lib/agents-md";
 import { computePatch } from "@/components/defaults-model";
 import { a2aPatch } from "@/components/a2a-model";
 import { jsonObject } from "@/server/body";
-import { assertMayChangeWorkspacePolicy, auditPolicyEvents } from "@/server/workspace-policy";
+import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";
 
 /** A plain JSON object — what an edit, a trigger or step options must be. */
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -41,6 +41,7 @@ async function saveFlow(req: NextRequest, tenant: string, workspace: string, fil
   // other door into the file (server/workspace-policy.ts).
   const { actor } = await requirePermission(req, "workspace:write");
   const by = await actorOf(req);
+  await assertPlanLimitsOnWrite(tenant, workspace, [{ path: rel, content }], "merge");
   const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [{ path: rel, content }], "merge");
   writeWorkspaceFile(tenant, workspace, rel, content, { by, message });
   await auditPolicyEvents(policyEvents, actor.name, tenant);

@@ -10,10 +10,13 @@
 // the `self-hosted` edition has no workspace cap however
 // FOLDRUN_PLAN_WORKSPACES is set, because there is no plan.
 
-import { listWorkspaces } from "@/lib/store";
+import fs from "node:fs";
+import { listWorkspaces, workspaceDir } from "@/lib/store";
 import { platform } from "@/lib/platform";
 import { billing } from "@/platform/billing";
 import { settingText } from "@/platform/settings";
+import { databaseEnabled, db, withNamedLock } from "@/platform/db";
+import { assertCountRoom, enforcedLimits, limitsSwitchedOn } from "@/platform/plan-limits";
 
 /** How many workspaces the account may have, or null for no limit. */
 export function workspaceCap(plan: { name?: string; workspaces?: number } | null, fallback: number): number | null {
@@ -25,6 +28,9 @@ export function workspaceCap(plan: { name?: string; workspaces?: number } | null
  *  count, or null when it may be made (or already exists). */
 export async function workspaceCapRefusal(tenant: string, name: string): Promise<string | null> {
   if (platform.edition() !== "hosted") return null;
+  // Plan limits on (FOL-713 step 6): the plan's `projects` replaces this
+  // count, checked under a lock by withProjectRoom where the project is made.
+  if (await limitsSwitchedOn(tenant)) return null;
   // A NAMED plan with no workspace count (Pro, Scale) has none: the count is
   // left out of its levers, and `?? default` read that as "no plan" and
   // capped every unlimited plan at the install-wide default (14 Nov 2026:
@@ -35,4 +41,48 @@ export async function workspaceCapRefusal(tenant: string, name: string): Promise
   const existing = listWorkspaces(tenant);
   if (existing.some((w) => w.name === name) || existing.length < cap) return null;
   return `this plan includes ${cap} workspace${cap === 1 ? "" : "s"} — delete one or upgrade`;
+}
+
+/**
+ * Make a project only while the plan has room for it (FOL-713 step 6): the
+ * account's projects are counted and `make` runs under one lock per account
+ * (install-wide with a database), so two creates at the last slot cannot
+ * both land. A name that exists already is never refused (a deploy to
+ * project N must not become an outage when the plan shrinks), and with plan
+ * limits off, or no plans, `make` just runs. `make` is the synchronous write
+ * that makes the folder (saveWorkspace, deployWorkspace, applyImport).
+ */
+export async function withProjectRoom<T>(tenant: string, name: string, make: () => T | Promise<T>): Promise<T> {
+  return withProjectLock(tenant, async (room) => {
+    // A project another pod made and committed is not new either: counting
+    // it as one would refuse its own name at the last slot (Codex r2 #3).
+    if (!fs.existsSync(workspaceDir(tenant, name)) && !room.names.has(name)) room.assertRoom();
+    return make();
+  });
+}
+
+/** The project lock itself, for a caller that decides inside it whether it
+ *  makes a project at all (sign-up's first `home`): `names` the account's
+ *  projects now, `assertRoom` throws plan_limit when one more is too many. */
+export async function withProjectLock<T>(tenant: string, fn: (room: { names: Set<string>; assertRoom: () => void }) => T | Promise<T>): Promise<T> {
+  const limits = platform.edition() === "hosted" ? await enforcedLimits(tenant, { fresh: true }) : null;
+  if (!limits) return fn({ names: new Set(), assertRoom: () => {} });
+  const go = async () => {
+    const names = await projectNames(tenant);
+    return fn({ names, assertRoom: () => assertCountRoom(limits, "projects", names.size) });
+  };
+  return databaseEnabled() ? withNamedLock(`plan:projects:${tenant}`, go, 30_000) : go();
+}
+
+/** The account's projects as a plan counts them: this pod's folders, and
+ *  every project whose source head the database holds, so one another pod
+ *  made and committed counts before this pod mirrors it (Codex r1 #3). */
+export async function projectNames(tenant: string): Promise<Set<string>> {
+  const names = new Set(listWorkspaces(tenant).map((w) => w.name));
+  const pool = databaseEnabled() ? db() : null;
+  if (pool) {
+    const r = await pool.query<{ workspace: string }>("SELECT DISTINCT workspace FROM workspace_heads WHERE tenant = $1 AND scope = 'workspace'", [tenant]);
+    for (const row of r.rows) names.add(row.workspace);
+  }
+  return names;
 }

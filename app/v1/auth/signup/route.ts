@@ -5,6 +5,7 @@
 // not built yet (Part B, FOL-125): a body naming a plan is refused rather
 // than quietly given a free account.
 
+import { withProjectLock } from "@/server/workspace-cap";
 import { hostBrand, mailBrand, originFor } from "@/server/brand";
 import { opsLog } from "@/lib/ops-log.ts";
 import { sendVerifyEmail } from "@/server/email";
@@ -163,11 +164,15 @@ export async function POST(req: NextRequest) {
     // A brand-new account gets a working workspace so the first thing its
     // owner sees is the product, not an empty list with a create button.
     // Joiners land in whatever their team already has.
-    let workspace: string | null = listWorkspaces(user.tenant)[0]?.name ?? null;
-    if (!workspace) {
+    // Looked at and made under the plan's project lock (FOL-713 step 6), so a
+    // joiner landing in a team with none cannot race a create to its last slot.
+    const workspace = await withProjectLock(user.tenant, (room) => {
+      const first = listWorkspaces(user.tenant)[0]?.name ?? [...room.names][0] ?? null;
+      if (first) return first;
+      room.assertRoom();
       saveWorkspace(user.tenant, "home", templateFiles("home"));
-      workspace = "home";
-    }
+      return "home";
+    });
 
     const session = await mintSession(user, req.headers.get('user-agent'));
     const res = NextResponse.json({ ok: true, tenant: user.tenant, workspace });
