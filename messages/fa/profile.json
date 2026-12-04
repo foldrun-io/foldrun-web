@@ -81,7 +81,7 @@
     "security": "امنیت",
     "signedInOn": "دستگاه‌های واردشده",
     "team": "تیم",
-    "thisInstallIsRunningWithAuthentication": "این نصب با احراز هویت خاموش اجرا می‌شود (<code>FOLDRUN_DEV_NO_AUTH=1</code>)، پس پروفایلی برای نمایش نیست. کلیدها و سکرت‌های حساب در <link>تنظیمات</link> هستند.",
+    "thisInstallIsRunningWithAuthentication": "این نصب با احراز هویت خاموش اجرا می‌شود (<code>FOLDRUN_DEV_NO_AUTH=1</code>)، پس پروفایلی برای نمایش نیست. کلیدهای حساب در <link>کلیدهای API</link> و سکرت‌ها در <link2>تنظیمات</link2> هستند.",
     "timezone": "منطقه زمانی",
     "twoFactorAuthentication": "ورود دومرحله‌ای",
     "whatMailYouGetRunAlerts": "چه ایمیل‌هایی دریافت می‌کنید. هشدارهای اجرا و درخواست‌های تأیید را می‌توان برای هر {@workspace.one} جدا تنظیم کرد؛ ایمیل‌های امنیتی، دعوت‌ها، خطاهای پرداخت و اطلاعیه‌های حساب همیشه ارسال می‌شوند.",

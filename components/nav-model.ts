@@ -12,6 +12,8 @@
 
 import { $t } from "@/i18n";
 import { kindsAt } from "@/lib/kinds";
+import { isDoorTab } from "@/app/dashboard/settings/tabs";
+import type { LibraryKind } from "@/lib/library";
 
 /** Path segments directly under /dashboard that are account-level, not a workspace. */
 export const ACCOUNT_SEGMENTS = new Set(["", "runs", "storage", "settings", "profile", "library", "graph", "observe", "diagnostics", "issues", "inbox", "usage", "wallet", "billing", "help", "docs", "whats-new", "connect", "limits", "welcome"]);
@@ -25,7 +27,7 @@ export function workspaceOf(pathname: string): string | null {
 export type NavIcon =
   | "overview" | "runs" | "observe" | "flows" | "agents" | "evals" | "triggers" | "files" | "tools" | "storage"
   | "checks" | "graph" | "history" | "settings" | "workspaces" | "inbox" | "issues" | "library" | "usage" | "billing" | "keys"
-  | "hooks" | "skills" | "knowledge" | "memory" | "state" | "deliveries" | "a2a" | "outbound";
+  | "hooks" | "skills" | "knowledge" | "memory" | "state" | "deliveries" | "a2a" | "outbound" | "mcp" | "apps";
 
 export type NavItem = {
   name: string;
@@ -36,8 +38,6 @@ export type NavItem = {
   more?: boolean;
   /** A count in a small amber pill. */
   badge?: number;
-  /** One line under the name, as cloudhost's Queues and Events carry. */
-  description?: string;
 };
 export type NavSection = { title?: string; items: NavItem[] };
 export type Nav = {
@@ -110,32 +110,32 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
       {
         title: $t("components.nav-model.sectionCapabilities"),
         items: [
-          { name: $t("components.nav-model.tools"), description: $t("components.nav-model.about.tools"), href: `${base}/assets?kind=tools${amp}`, icon: "tools", on: kindOn("tools") },
-          { name: $t("components.nav-model.hooks"), description: $t("components.nav-model.about.hooks"), href: `${base}/assets?kind=hooks${amp}`, icon: "hooks", on: kindOn("hooks") },
-          { name: $t("components.nav-model.skills"), description: $t("components.nav-model.about.skills"), href: `${base}/edit?scope=skills${amp}`, icon: "skills", on: kindOn("skills") },
+          { name: $t("components.nav-model.tools"), href: `${base}/assets?kind=tools${amp}`, icon: "tools", on: kindOn("tools") },
+          { name: $t("components.nav-model.hooks"), href: `${base}/assets?kind=hooks${amp}`, icon: "hooks", on: kindOn("hooks") },
+          { name: $t("components.nav-model.skills"), href: `${base}/edit?scope=skills${amp}`, icon: "skills", on: kindOn("skills") },
         ],
       },
       {
         title: $t("components.nav-model.sectionData"),
         items: [
-          { name: $t("components.nav-model.knowledge"), description: $t("components.nav-model.about.knowledge"), href: `${base}/edit?scope=knowledge${amp}`, icon: "knowledge", on: kindOn("knowledge") },
-          { name: $t("components.nav-model.memory"), description: $t("components.nav-model.about.memory"), href: `${base}/edit?scope=memory${amp}`, icon: "memory", on: kindOn("memory") },
-          { name: $t("components.nav-model.state"), description: $t("components.nav-model.about.state"), href: `${base}/edit?scope=state${amp}`, icon: "state", on: kindOn("state") },
-          { name: $t("components.nav-model.storage"), description: $t("components.nav-model.about.storage"), href: `${base}/storage${first}`, icon: "storage", on: at("/storage") },
+          { name: $t("components.nav-model.knowledge"), href: `${base}/edit?scope=knowledge${amp}`, icon: "knowledge", on: kindOn("knowledge") },
+          { name: $t("components.nav-model.memory"), href: `${base}/edit?scope=memory${amp}`, icon: "memory", on: kindOn("memory") },
+          { name: $t("components.nav-model.state"), href: `${base}/edit?scope=state${amp}`, icon: "state", on: kindOn("state") },
+          { name: $t("components.nav-model.storage"), href: `${base}/storage${first}`, icon: "storage", on: at("/storage") },
         ],
       },
       {
         title: $t("components.nav-model.sectionIn"),
         items: [
-          { name: $t("components.nav-model.triggers"), description: $t("components.nav-model.about.triggers"), href: trig(null), icon: "triggers", on: trigTab === "triggers" },
-          { name: $t("components.nav-model.deliveries"), description: $t("components.nav-model.about.deliveries"), href: trig("deliveries"), icon: "deliveries", on: trigTab === "deliveries" },
-          { name: $t("components.nav-model.a2a"), description: $t("components.nav-model.about.a2a"), href: trig("a2a"), icon: "a2a", on: trigTab === "a2a" },
+          { name: $t("components.nav-model.triggers"), href: trig(null), icon: "triggers", on: trigTab === "triggers" },
+          { name: $t("components.nav-model.deliveries"), href: trig("deliveries"), icon: "deliveries", on: trigTab === "deliveries" },
+          { name: $t("components.nav-model.a2a"), href: trig("a2a"), icon: "a2a", on: trigTab === "a2a" },
         ],
       },
       {
         title: $t("components.nav-model.sectionOut"),
         items: [
-          { name: $t("components.nav-model.webhooks"), description: $t("components.nav-model.about.webhooks"), href: trig("outbound"), icon: "outbound", on: trigTab === "outbound" },
+          { name: $t("components.nav-model.webhooks"), href: trig("outbound"), icon: "outbound", on: trigTab === "outbound" },
         ],
       },
       {
@@ -153,12 +153,24 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
 }
 
 /** `hosted`: the hosted edition, which has Billing (a community install has Usage only, as the user menu shows).
- *  `params`: the page's query, to tell Settings' API keys tab from the rest of Settings. */
-export function accountNav(pathname: string, tenant: string, counts: { inbox?: number; hosted?: boolean; params?: URLSearchParams; accountWide?: boolean } = {}): Nav {
+ *  `params`: the page's query, to tell the In and Out doors on Settings' address from Settings itself. */
+export function accountNav(pathname: string, tenant: string, counts: { inbox?: number; hosted?: boolean; params?: URLSearchParams; accountWide?: boolean; manages?: boolean } = {}): Nav {
   const first = tenant !== "default" ? `?tenant=${tenant}` : "";
   const amp = tenant !== "default" ? `&tenant=${tenant}` : "";
   const at = (p: string) => pathname === `/dashboard${p}` || pathname.startsWith(`/dashboard${p}/`);
-  const onKeys = counts.params?.get("tab") === "api";
+  // Which Settings part this is: a repeated ?tab= is none, as the page reads it.
+  const tabs = counts.params?.getAll("tab") ?? [];
+  const settingsTab = pathname === "/dashboard/settings" && tabs.length === 1 ? tabs[0] : null;
+  const settingsDoor = (tab: string) => `/dashboard/settings?tab=${tab}${amp}`;
+  // The shared kinds' pages: the list (/library) and one file (/library/edit),
+  // each by ?kind=; a repeated kind is none, as the page reads it.
+  const kinds = counts.params?.getAll("kind") ?? [];
+  // The list page shows Skills for a missing, unknown or repeated kind; the
+  // file page refuses those, so it lights nothing.
+  const listed = (kindsAt("account") as readonly string[]).includes(kinds[0] ?? "") && kinds.length === 1 ? kinds[0]! : null;
+  const libKind = pathname === "/dashboard/library" ? (listed ?? "skills") : pathname === "/dashboard/library/edit" ? listed : null;
+  const lib = (k: string) => `/dashboard/library?kind=${k}${amp}`;
+  const libOn = (k: string) => libKind === k;
   return withCurrent({
     sections: [
       {
@@ -172,43 +184,77 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
           ...(counts.accountWide === false ? [] : [{ name: $t("components.nav-model.diagnostics"), href: `/dashboard/diagnostics${first}`, icon: "observe" as const, on: at("/diagnostics") }]),
         ],
       },
+      // The team's shared kinds, a door each, as a project's are (owner,
+      // 4 Dec 2026): no Library page with tabs. Every project reads them.
       {
+        title: $t("components.nav-model.sectionCapabilities"),
         items: [
-          { name: $t("components.nav-model.library"), href: `/dashboard/library?kind=tools${amp}`, icon: "library", on: at("/library"), more: true },
-          { name: $t("components.nav-model.storage"), href: `/dashboard/storage${first}`, icon: "storage", on: at("/storage") },
-          { name: $t("components.nav-model.graph"), href: `/dashboard/graph${first}`, icon: "graph", on: at("/graph") },
+          { name: $t("components.nav-model.tools"), href: lib("tools"), icon: "tools", on: libOn("tools") },
+          { name: $t("components.nav-model.hooks"), href: lib("hooks"), icon: "hooks", on: libOn("hooks") },
+          { name: $t("components.nav-model.skills"), href: lib("skills"), icon: "skills", on: libOn("skills") },
         ],
       },
-      // Usage, Billing, Settings and its API keys tab are in the sidebar too
-      // (30 Nov 2026, UX audit): a new user looks here for them first, and
-      // the user menu alone hid the key and the money pages. The user menu
-      // keeps its own links to the same pages.
       {
+        title: $t("components.nav-model.sectionData"),
         items: [
+          { name: $t("components.nav-model.knowledge"), href: lib("knowledge"), icon: "knowledge", on: libOn("knowledge") },
+          { name: $t("components.nav-model.memory"), href: lib("memory"), icon: "memory", on: libOn("memory") },
+          { name: $t("components.nav-model.storage"), href: `/dashboard/storage${first}`, icon: "storage", on: at("/storage") },
+        ],
+      },
+      // The team's ways in and out (owner, 4 Dec 2026), as a project's are:
+      // each a door of its own, on its old Settings address.
+      {
+        title: $t("components.nav-model.sectionIn"),
+        items: [
+          { name: $t("components.nav-model.apiKeys"), href: settingsDoor("api"), icon: "keys", on: settingsTab === "api" },
+          { name: $t("components.nav-model.mcp"), href: settingsDoor("mcp"), icon: "mcp", on: settingsTab === "mcp" },
+          { name: $t("components.nav-model.connectedApps"), href: settingsDoor("apps"), icon: "apps", on: settingsTab === "apps" },
+        ],
+      },
+      // Webhook subscriptions are an admin's over every project (as /v1/webhooks
+      // refuses anyone else): no Out door for someone who could only read a refusal.
+      ...(counts.accountWide === false || counts.manages === false ? [] : [{
+        title: $t("components.nav-model.sectionOut"),
+        items: [
+          { name: $t("components.nav-model.webhooks"), href: settingsDoor("subscriptions"), icon: "outbound" as const, on: settingsTab === "subscriptions" },
+        ],
+      }]),
+      // Usage, Billing and Settings are in the sidebar too (30 Nov 2026, UX
+      // audit): a new user looks here for them first. The user menu keeps
+      // its own links to the same pages.
+      {
+        title: $t("components.nav-model.sectionTeam"),
+        items: [
+          { name: $t("components.nav-model.files"), href: `/dashboard/library/files${first}`, icon: "files", on: at("/library/files") },
+          { name: $t("components.nav-model.graph"), href: `/dashboard/graph${first}`, icon: "graph", on: at("/graph") },
           { name: $t("components.nav-model.usage"), href: `/dashboard/usage${first}`, icon: "usage", on: at("/usage") || at("/limits") },
           ...(counts.hosted ? [{ name: $t("components.nav-model.billing"), href: `/dashboard/billing${first}`, icon: "billing" as const, on: at("/billing") || at("/wallet") }] : []),
-          { name: $t("components.nav-model.settings"), href: `/dashboard/settings${first}`, icon: "settings", on: at("/settings") && !onKeys },
-          { name: $t("components.nav-model.apiKeys"), href: `/dashboard/settings?tab=api${amp}#api-keys`, icon: "keys", on: at("/settings") && onKeys },
+          { name: $t("components.nav-model.settings"), href: `/dashboard/settings${first}`, icon: "settings", on: at("/settings") && !isDoorTab(settingsTab) },
         ],
       },
     ],
   });
 }
 
+/** A shared kind's page title, the same word as its sidebar door. */
+export function libraryKindTitle(kind: LibraryKind): string {
+  const titles: Record<LibraryKind, string> = {
+    tools: $t("components.nav-model.tools"),
+    hooks: $t("components.nav-model.hooks"),
+    skills: $t("components.nav-model.skills"),
+    knowledge: $t("components.nav-model.knowledge"),
+    memory: $t("components.nav-model.memory"),
+    scripts: $t("components.nav-model.scripts"),
+  };
+  return titles[kind];
+}
+
 /** Pages that are not in the sidebar but have a name for the bar. */
 export function pageTitle(pathname: string): string | null {
   const seg = pathname.split("/")[2] ?? "";
   return (
-    ({ docs: $t("components.nav-model.docs"), help: $t("components.nav-model.help"), welcome: $t("components.nav-model.getStarted"), "whats-new": $t("components.nav-model.whatSNew"), profile: $t("components.nav-model.profile"), connect: $t("components.nav-model.connect"), wallet: $t("components.nav-model.wallet"), limits: $t("components.nav-model.limits"), billing: $t("components.nav-model.billing"), settings: $t("components.nav-model.settings") } as Record<string, string>)[seg] ?? null
+    ({ docs: $t("components.nav-model.docs"), help: $t("components.nav-model.help"), welcome: $t("components.nav-model.getStarted"), "whats-new": $t("components.nav-model.whatSNew"), profile: $t("components.nav-model.profile"), connect: $t("components.nav-model.connect"), wallet: $t("components.nav-model.wallet"), limits: $t("components.nav-model.limits"), billing: $t("components.nav-model.billing") } as Record<string, string>)[seg] ?? null
   );
 }
 
-/** The tabs of the account's shared Library, in noun order, then its files. */
-export function libraryTabs(tenant: string) {
-  const t = tenant !== "default" ? `&tenant=${tenant}` : "";
-  const first = tenant !== "default" ? `?tenant=${tenant}` : "";
-  return [
-    ...NOUN_ORDER.map((k) => ({ label: k[0].toUpperCase() + k.slice(1), href: `/dashboard/library?kind=${k}${t}` })),
-    { label: $t("components.nav-model.files"), href: `/dashboard/library/files${first}` },
-  ];
-}

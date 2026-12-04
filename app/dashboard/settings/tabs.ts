@@ -6,7 +6,14 @@
 import { $t } from "@/i18n";
 import type { PageTab } from "@foldrun/ui/react/page-tabs";
 
-export type SettingsTab = "general" | "team" | "policies" | "models" | "api" | "secrets" | "schedules" | "security";
+export type SettingsTab = "general" | "team" | "policies" | "models" | "api" | "mcp" | "apps" | "subscriptions" | "secrets" | "schedules" | "security";
+
+/** The parts of Settings that are doors of their own in the team's sidebar
+ *  (owner, 4 Dec 2026: In — API keys, MCP, Connected apps; Out — Webhooks).
+ *  They keep their Settings address, so old links still land, but are not
+ *  Settings tabs: each opens under its own heading. */
+export const DOOR_TABS = ["api", "mcp", "apps", "subscriptions"] as const;
+export const isDoorTab = (t: string | null | undefined): boolean => (DOOR_TABS as readonly string[]).includes(t ?? "");
 
 /** Which tab each old section anchor is on. */
 export const SECTION_TAB: Record<string, SettingsTab | "backups" | "audit"> = {
@@ -27,11 +34,11 @@ export const SECTION_TAB: Record<string, SettingsTab | "backups" | "audit"> = {
   provider: "models",
   "model-key": "models",
   "api-keys": "api",
-  mcp: "api",
-  "mcp-connections": "api",
+  mcp: "mcp",
+  "mcp-connections": "apps",
   api: "api",
   customers: "api",
-  "webhook-subscriptions": "api",
+  "webhook-subscriptions": "subscriptions",
   secrets: "secrets",
   webhooks: "secrets",
   schedules: "schedules",
@@ -66,7 +73,6 @@ export function settingsTabs(tenant: string, opts: { team: boolean; active: Sett
     ...(opts.team ? [tab("team", $t("settings.tabs.team"))] : []),
     tab("policies", $t("settings.tabs.policies")),
     tab("models", $t("settings.tabs.models")),
-    tab("api", $t("settings.tabs.apiKeys")),
     tab("secrets", $t("settings.tabs.secrets")),
     tab("schedules", $t("settings.tabs.schedules")),
     tab("security", $t("settings.tabs.security")),
@@ -75,4 +81,4 @@ export function settingsTabs(tenant: string, opts: { team: boolean; active: Sett
   ];
 }
 
-export const SETTINGS_TABS: SettingsTab[] = ["general", "team", "policies", "models", "api", "secrets", "schedules", "security"];
+export const SETTINGS_TABS: SettingsTab[] = ["general", "team", "policies", "models", "api", "mcp", "apps", "subscriptions", "secrets", "schedules", "security"];

@@ -1,3 +1,4 @@
 {
-  "workspace": { "one": "project", "other": "projects", "One": "Project", "Other": "Projects" }
+  "workspace": { "one": "project", "other": "projects", "One": "Project", "Other": "Projects" },
+  "account": { "one": "team", "other": "teams", "One": "Team", "Other": "Teams" }
 }

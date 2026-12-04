@@ -18,17 +18,24 @@ const RoleContext = createContext<Role>("owner");
 // Whether the person may see every project (scope null). Account-wide pages
 // (Diagnostics, FOL-650) are left out of the menu for a member limited to some.
 const AccountWideContext = createContext<boolean>(true);
+// Whether this session may read team-wide tokens (not a support view, not
+// waiting to confirm): the same rule as viewerSeesTokens on the server.
+const SeesTokensContext = createContext<boolean>(true);
 
-export function RoleProvider({ role, accountWide = true, children }: { role: Role; accountWide?: boolean; children: ReactNode }) {
+export function RoleProvider({ role, accountWide = true, seesTokens = true, children }: { role: Role; accountWide?: boolean; seesTokens?: boolean; children: ReactNode }) {
   return (
     <RoleContext.Provider value={role}>
-      <AccountWideContext.Provider value={accountWide}>{children}</AccountWideContext.Provider>
+      <AccountWideContext.Provider value={accountWide}><SeesTokensContext.Provider value={seesTokens}>{children}</SeesTokensContext.Provider></AccountWideContext.Provider>
     </RoleContext.Provider>
   );
 }
 
 export function useAccountWide(): boolean {
   return useContext(AccountWideContext);
+}
+
+export function useSeesTokens(): boolean {
+  return useContext(SeesTokensContext);
 }
 
 export function useRole(): Role {

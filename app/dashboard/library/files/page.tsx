@@ -19,8 +19,6 @@ import { CodeView } from "@/components/code-view";
 import { kindOf, crumbs } from "@/components/editor-context-model";
 import { nowMs } from "@/components/overview-model";
 import { Card, EmptyState, PageHeader } from "@foldrun/ui/react/page";
-import { PageTabs } from "@foldrun/ui/react/page-tabs";
-import { libraryTabs } from "@/components/nav-model";
 import { FileText, Lock } from "lucide-react";
 
 import { requestLocale } from "@/server/locale";
@@ -138,7 +136,7 @@ export default async function AccountFilesPage({
       header={
         <>
           <PageHeader
-            title={$t("library.files-page.library")}
+            title={$t("components.nav-model.files")}
             description={
               <>
                 {$rich("library.files-page.theWholeAccountAsOneTree", { length: String(files.length), link: (chunks) => <Link href={`/dashboard/library${qs}`} className="text-link hover:underline">{chunks}</Link> })}
@@ -146,7 +144,6 @@ export default async function AccountFilesPage({
             }
             className="mb-6"
           />
-          <PageTabs tabs={libraryTabs(tenant)} />
         </>
       }
       emptyEditor={<EmptyState bare icon={<FileText />} title={$t("library.files-page.nothingHereYet")} description={$t("library.files-page.createAWorkspaceOrAddA")} />}

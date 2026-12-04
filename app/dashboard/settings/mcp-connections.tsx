@@ -1,6 +1,6 @@
 "use client";
 
-// Settings → API keys → Connected apps: the apps a person signed in over
+// Connected apps: the apps a person signed in over
 // OAuth (server/mcp-oauth.ts) — AI apps on /v1/mcp and, since FOL-682, apps
 // on the REST API with the scopes they hold — with Details (GET
 // /v1/mcp/connections/<id>: scopes, projects, who ended it) and Disconnect,

@@ -129,7 +129,7 @@ export function asyncapiDocument(origin?: string): Json {
     },
     components: {
       securitySchemes: {
-        bearer: { type: "http", scheme: "bearer", description: "A foldrun API key (Settings → API keys), or an OAuth app's access token where the REST API takes one." },
+        bearer: { type: "http", scheme: "bearer", description: "A foldrun API key (the API keys page), or an OAuth app's access token where the REST API takes one." },
       },
       schemas: {
         notifyHeaders: headersSchema(notifyHeaders()),

@@ -29,7 +29,7 @@ import { SettingsShell, SettingsSection, StatusRow } from "@/components/settings
 import { SettingsCard, EmptyState, Chip, Tag, Callout } from "@foldrun/ui/react/page";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { CalendarClock, ScrollText, Webhook } from "lucide-react";
-import { settingsTabs, SETTINGS_TABS, type SettingsTab } from "./tabs";
+import { settingsTabs, SETTINGS_TABS, DOOR_TABS, isDoorTab, type SettingsTab } from "./tabs";
 import { CustomersCard } from "./customers";
 import { WebhookSubscriptionsCard } from "./webhook-subscriptions";
 import { listSubscriptions, MAX_SUBSCRIPTIONS } from "@/platform/webhook-subscriptions";
@@ -180,23 +180,30 @@ export default async function SettingsPage({
       </Callout>
     ) : undefined;
 
+  // API keys, MCP, Connected apps and Webhooks are the team sidebar's doors:
+  // each opens under its own heading, without Settings' tabs.
+  const door = isDoorTab(tab) ? (tab as "api" | "mcp" | "apps" | "subscriptions") : null;
+  const DOOR_TITLE = { api: $t("components.nav-model.apiKeys"), mcp: $t("components.nav-model.mcp"), apps: $t("components.nav-model.connectedApps"), subscriptions: $t("components.nav-model.webhooks") };
+  const DOOR_BLURB = { api: $t("settings.page.doorApi"), mcp: $t("settings.page.doorMcp"), apps: $t("settings.page.doorApps"), subscriptions: $t("settings.page.doorSubscriptions") };
   return (
     <SettingsShell
-      title={$t("settings.page.settings")}
+      title={door ? DOOR_TITLE[door] : $t("settings.page.settings")}
       subtitle={
+        door ? DOOR_BLURB[door] : (
         <>
           {$rich("settings.page.accountWhoYouAreKeysSecrets", { tenant: tenant, span: (chunks) => <span className="font-mono text-fg-secondary">{chunks}</span> })}
         </>
+        )
       }
-      tabs={tabs}
+      tabs={door ? undefined : tabs}
       above={connectedNote}
     >
-      <SettingsAnchor tenant={tenant} current={tab} tabs={tabs.map((t) => new URL(t.href, "http://x").searchParams.get("tab") ?? "general")} />
+      <SettingsAnchor tenant={tenant} current={tab} tabs={[...tabs.map((t) => new URL(t.href, "http://x").searchParams.get("tab") ?? "general"), ...DOOR_TABS]} />
       {tab === "general" && (await GeneralTab({ tenant, qs, session, isOwner }))}
       {tab === "team" && session && (await TeamTab({ session, role, scope, workspaces: visibleWorkspaces.map((w) => w.name) }))}
       {tab === "policies" && (await PoliciesTab({ tenant, scope, defaults, managesWorkspaces }))}
       {tab === "models" && (await ModelsTab({ tenant, qs, scope, role, fm }))}
-      {tab === "api" && (await ApiTab({ tenant, qs, scope, role, workspaces: visibleWorkspaces.map((w) => w.name) }))}
+      {door && (await ApiTab({ part: door, tenant, qs, scope, role, workspaces: visibleWorkspaces.map((w) => w.name) }))}
       {tab === "secrets" && (await SecretsTab({ tenant, scope, role, managesWorkspaces, workspaces: visibleWorkspaces.map((w) => w.name) }))}
       {tab === "schedules" && <SchedulesTab tenant={tenant} qs={qs} amp={amp} workspaces={visibleWorkspaces.map((w) => w.name)} />}
       {tab === "security" && <SecurityTab tenant={tenant} qs={qs} />}
@@ -460,26 +467,38 @@ async function ModelsTab({
 
 /** API keys, connecting an AI app over MCP, and the API's version and limits. */
 async function ApiTab({
+  part,
   tenant,
   qs,
   scope,
   role,
   workspaces,
 }: {
+  /** Which door: API keys (keys, using one, the API, customers), MCP, Connected apps, Webhooks. */
+  part: "api" | "mcp" | "apps" | "subscriptions";
   tenant: string;
   qs: string;
   scope: Awaited<ReturnType<typeof viewerScope>>;
   role: Awaited<ReturnType<typeof viewerRole>>;
   workspaces: string[];
 }) {
-  const keys = await withGatewaySpend(await listApiKeys(tenant));
-  // Connected apps (OAuth, /v1/mcp and the REST API): an admin sees every one, anyone else their own.
-  const seesAllConnections = role === null || can(role, "keys:manage");
-  // Their own by user id, never by address (FOL-682): an address can move.
-  const me = (await viewerIdentity())?.id ?? null;
-  const connections = (await listGrants(tenant)).filter((g) => seesAllConnections || (me !== null && g.userId === me)).map(connectionView);
-  const apiFacts = await apiFactsFor(tenant, scope, { headers: await headers() });
   const origin = installOrigin() ?? $t("settings.page.httpsThisInstall");
+  if (part === "mcp") return <McpSection origin={origin} qs={qs} />;
+  if (part === "apps") {
+    // Connected apps (OAuth, /v1/mcp and the REST API): an admin sees every one, anyone else their own.
+    const seesAllConnections = role === null || can(role, "keys:manage");
+    // Their own by user id, never by address (FOL-682): an address can move.
+    const me = (await viewerIdentity())?.id ?? null;
+    const connections = (await listGrants(tenant)).filter((g) => seesAllConnections || (me !== null && g.userId === me)).map(connectionView);
+    return (
+      <SettingsSection id="mcp-connections">
+        <McpConnections connections={connections} everyone={seesAllConnections} />
+      </SettingsSection>
+    );
+  }
+  if (part === "subscriptions") return <SubscriptionsSection tenant={tenant} scope={scope} role={role} />;
+  const keys = await withGatewaySpend(await listApiKeys(tenant));
+  const apiFacts = await apiFactsFor(tenant, scope, { headers: await headers() });
   return (
     <>
       {/* KeyManager carries its own create card and list. */}
@@ -515,45 +534,6 @@ curl -X POST "$FOLDRUN_URL/v1/workspaces/my-workspace/agents/writer/run?wait=tru
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection id="mcp">
-        <SettingsCard
-          title={$t("settings.page.connectAnAiAppMcp")}
-          description={
-            <>
-              {$rich("settings.page.claudeCodeClaudeDesktopCursorAnd", { span: (chunks) => <span className="font-mono">{chunks}</span> })}
-            </>
-          }
-          hint={
-            <Link href={`/dashboard/docs/mcp${qs}`} className="text-link hover:underline">
-              {$t("settings.page.mcpDocs")}
-            </Link>
-          }
-        >
-          <div className="space-y-3">
-            <CopyField value={`${origin}/v1/mcp`} />
-            <pre className="overflow-x-auto rounded-md border border-line bg-sunken p-3 font-mono text-xs leading-relaxed text-fg-secondary">
-              {`# with this machine's foldrun sign-in — no key to paste
-claude mcp add foldrun -- foldrun mcp
-codex mcp add foldrun -- foldrun mcp
-
-# straight to the platform, with a key from above
-claude mcp add --transport http foldrun ${origin}/v1/mcp \\
-  --header "Authorization: Bearer fr_api_..."
-
-# Claude Desktop, Cursor: in the app's MCP settings
-{ "mcpServers": { "foldrun": { "command": "foldrun", "args": ["mcp"] } } }`}
-            </pre>
-            <p className="text-sm text-fg-muted">
-              {$t("settings.page.claudeAiAndOtherAppsThat")}
-            </p>
-          </div>
-        </SettingsCard>
-      </SettingsSection>
-
-      <SettingsSection id="mcp-connections">
-        <McpConnections connections={connections} everyone={seesAllConnections} />
-      </SettingsSection>
-
       <SettingsSection id="api" title="API" description={$t("settings.page.howFastThisAccountMayCall")}>
         <ApiSettings facts={apiFacts} qs={qs} />
       </SettingsSection>
@@ -576,6 +556,64 @@ claude mcp add --transport http foldrun ${origin}/v1/mcp \\
         )}
       </SettingsSection>
 
+    </>
+  );
+}
+
+/** MCP: connect an AI app (Claude, Cursor…) to this team. */
+function McpSection({ origin, qs }: { origin: string; qs: string }) {
+  return (
+    <>
+      <SettingsSection id="mcp">
+        <SettingsCard
+          title={$t("settings.page.connectAnAiAppMcp")}
+          description={
+            <>
+              {$rich("settings.page.claudeCodeClaudeDesktopCursorAnd", { span: (chunks) => <span className="font-mono">{chunks}</span> })}
+            </>
+          }
+          hint={
+            <Link href={`/dashboard/docs/mcp${qs}`} className="text-link hover:underline">
+              {$t("settings.page.mcpDocs")}
+            </Link>
+          }
+        >
+          <div className="space-y-3">
+            <CopyField value={`${origin}/v1/mcp`} />
+            <pre className="overflow-x-auto rounded-md border border-line bg-sunken p-3 font-mono text-xs leading-relaxed text-fg-secondary">
+              {`# with this machine's foldrun sign-in — no key to paste
+claude mcp add foldrun -- foldrun mcp
+codex mcp add foldrun -- foldrun mcp
+
+# straight to the platform, with a key from the API keys page
+claude mcp add --transport http foldrun ${origin}/v1/mcp \\
+  --header "Authorization: Bearer fr_api_..."
+
+# Claude Desktop, Cursor: in the app's MCP settings
+{ "mcpServers": { "foldrun": { "command": "foldrun", "args": ["mcp"] } } }`}
+            </pre>
+            <p className="text-sm text-fg-muted">
+              {$t("settings.page.claudeAiAndOtherAppsThat")}
+            </p>
+          </div>
+        </SettingsCard>
+      </SettingsSection>
+    </>
+  );
+}
+
+/** Webhooks: the team's own events, sent to a URL of yours (FOL-683). */
+async function SubscriptionsSection({
+  tenant,
+  scope,
+  role,
+}: {
+  tenant: string;
+  scope: Awaited<ReturnType<typeof viewerScope>>;
+  role: Awaited<ReturnType<typeof viewerRole>>;
+}) {
+  return (
+    <>
       <SettingsSection id="webhook-subscriptions">
         {/* The account's webhook subscriptions (FOL-683): an admin over every
             project only, as /v1/webhooks refuses anyone else — every read is

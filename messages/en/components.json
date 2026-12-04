@@ -10,7 +10,7 @@
   },
   "a2a-publish": {
     "a2aInTheFlow": "a2a: in the flow",
-    "aPublishedFlowCanBeCalled": "A published flow can be called by an outside agent over A2A 1.0 — only with an A2A key that names it (Settings → API keys). A person still approves every gate.",
+    "aPublishedFlowCanBeCalled": "A published flow can be called by an outside agent over A2A 1.0 — only with an A2A key that names it (API keys). A person still approves every gate.",
     "aSecretAndCanRunCode": "{length, plural, one {This agent holds} other {These agents hold}} a secret and can run code (Bash), so a caller can ask for the secret in the answer. Take Bash or the secret away from {length, plural, one {it} other {them}} (or bind the secret to its sites), or accept the risk — until then the flow is not published and takes no new tasks.",
     "acceptForHolds": "Accept for <span>{agent}</span> — holds <span>{join}{value}</span>",
     "acceptTheRiskForEachAgent": "Accept the risk for each agent above, or take Bash or the secret away from it",
@@ -1228,7 +1228,6 @@
     "inbox": "Inbox",
     "issues": "Issues",
     "knowledge": "Knowledge",
-    "library": "Library",
     "limits": "Limits",
     "memory": "Memory",
     "observe": "Observe",
@@ -1250,24 +1249,15 @@
     "sectionCapabilities": "Capabilities",
     "sectionData": "Data",
     "sectionProject": "{@workspace.One}",
-    "about": {
-      "tools": "APIs, scripts, MCP servers",
-      "hooks": "Your code at every tool call",
-      "skills": "Procedures an agent follows",
-      "knowledge": "What you tell the agents",
-      "memory": "What past runs learned",
-      "state": "What runs carry to the next",
-      "storage": "Files runs read and write",
-      "triggers": "Schedule, webhook, email…",
-      "deliveries": "Requests that reached us",
-      "a2a": "Flows outside agents call",
-      "webhooks": "notify: sent, with retries"
-    },
     "sectionIn": "In",
     "sectionOut": "Out",
     "deliveries": "Deliveries",
     "a2a": "A2A",
-    "webhooks": "Webhooks"
+    "webhooks": "Webhooks",
+    "mcp": "MCP",
+    "connectedApps": "Connected apps",
+    "sectionTeam": "{@account.One}",
+    "scripts": "Scripts"
   },
   "new-menu": {
     "aProcedureAnyAgentCanFollow": "A procedure any agent can follow",
@@ -1970,7 +1960,7 @@
     "install": "Install",
     "inviteATeammate": "Invite a teammate",
     "itsOwnAgentsFlowsSecretsAnd": "Its own agents, flows, secrets and runs. Starts blank: import agents from another {@workspace.one}, or create them.",
-    "keysAndConnections": "Keys and connections",
+    "keysAndConnections": "API keys",
     "makeAnAccountFolder": "Make an account folder",
     "makeItRunOnItsOwn": "Make it run on its own",
     "mcpDocs": "MCP docs",
@@ -2105,5 +2095,53 @@
     "waitsFor": "waits for <who></who>'s turn",
     "takeBack": "Take back",
     "toolFailed": "{title} failed"
+  },
+  "builtin-tools": {
+    "title": "Built in",
+    "blurb": "Granted by name in tools:, with nothing to install. Every {@workspace.one} has them.",
+    "tool": "Tool",
+    "grantedTo": "Granted to",
+    "noAgentYet": "No agent yet",
+    "about": {
+      "read": "Read, Glob and Grep: may look, never write",
+      "write": "Read, Write, Edit, Glob and Grep",
+      "code": "Bash: runs anything in the sandbox",
+      "web": "Search, fetch and browse the web",
+      "docs": "A library's current docs and code examples, pinned to a version",
+      "video": "Motion graphics and video from React code",
+      "ask": "Ask the person running it mid-step, and wait for the answer",
+      "peers": "See the colleagues running beside it, and message one",
+      "symbols": "Where a name is defined and every use of it, by a language server",
+      "text": "An image, scanned PDF, office file, audio or video as text",
+      "install": "Install apt, pip or npm packages mid-step; every agent has it",
+      "search": "Ranked full-text search over knowledge, memory, state and storage",
+      "history": "What this {@workspace.one}'s earlier runs concluded, and what their steps said",
+      "desks": "The same, for every other {@workspace.one} in the {@account.one}",
+      "debate": "Argue an idea with another provider's model (needs second_model:)",
+      "review": "Another provider's model reviews the code (needs second_model:)"
+    },
+    "everyAgent": "Every agent, unless disallowedTools: or plan mode takes it away"
+  },
+  "gallery-skills": {
+    "title": "From the gallery",
+    "blurb": "Skills {brand} ships. Name one in an agent's skills: and it works, with nothing to install. New → Start from a template makes your own copy to change.",
+    "skill": "Skill",
+    "yourCopy": "Your copy",
+    "asShipped": "None: used as shipped",
+    "copyCurrent": "Matches the gallery",
+    "copyDiffers": "Differs from the gallery",
+    "about": {
+      "modern-website": "Build a modern, high-end website or web app: Astro or Next.js, design, motion and launch checks",
+      "motion-video": "Motion graphics and short videos as React code with Remotion, in Persian or English",
+      "cloudhost-deploy": "Deploy a website or app to cloudhost through its MCP tools, previews first",
+      "xlsx": "Make or edit Excel spreadsheets with live formulas, formats and styled tables",
+      "docx": "Make or edit Word documents, keeping someone else's formatting",
+      "pptx": "Make or edit PowerPoint decks: one grid, text that fits, native charts, speaker notes",
+      "pdf": "Make PDFs from HTML; merge, split and fill forms; read text and tables",
+      "data-analysis": "Analyse CSV and Excel data with pandas and chart it with matplotlib",
+      "skill-creator": "Write or improve a skill, and prove it with an eval",
+      "mcp-builder": "Build an MCP server with the official TypeScript or Python SDK",
+      "webapp-testing": "Test a web app in a real browser with Playwright"
+    }
   }
 }

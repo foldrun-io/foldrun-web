@@ -49,7 +49,7 @@ export default async function ProfilePage({
           title={$t("profile.page.noOneIsSignedIn")}
           description={
             <>
-              {$rich("profile.page.thisInstallIsRunningWithAuthentication", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code>, link: (chunks) => <Link href={`/dashboard/settings${qs}`} className="font-medium text-link hover:underline">{chunks}</Link> })}
+              {$rich("profile.page.thisInstallIsRunningWithAuthentication", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code>, link: (chunks) => <Link href={`/dashboard/settings?tab=api${qs ? `&${qs.slice(1)}` : ""}`} className="font-medium text-link hover:underline">{chunks}</Link>, link2: (chunks) => <Link href={`/dashboard/settings${qs}`} className="font-medium text-link hover:underline">{chunks}</Link> })}
             </>
           }
         />

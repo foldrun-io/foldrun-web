@@ -829,7 +829,7 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     // Lost the race to another exchange of the same code: that is a replay too.
     if (!spent) await replayed();
     const held = Object.values(await grants.all(taken.tenant)).filter((g) => !g.revokedAt).length;
-    if (held >= MAX_GRANTS) throw new OAuthError("access_denied", `this account holds ${MAX_GRANTS} connected apps — revoke one in Settings → API keys → Connected apps`);
+    if (held >= MAX_GRANTS) throw new OAuthError("access_denied", `this account holds ${MAX_GRANTS} connected apps — revoke one in Connected apps`);
     // A password reset between approval and exchange voids the code: it was
     // approved by whoever held the old password (FOL-317). Checked before the
     // grant is written and again after, so a reset landing in between still
@@ -918,7 +918,7 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
   }
   if (type === "client_credentials") {
     // A machine client's standing grant (part G): no person, no refresh token.
-    if (client.kind !== "machine" || !client.tenant || !client.grantId) throw new OAuthError("unauthorized_client", "client credentials are for machine clients an admin registers in Settings → API keys");
+    if (client.kind !== "machine" || !client.tenant || !client.grantId) throw new OAuthError("unauthorized_client", "client credentials are for machine clients an admin registers on the Connected apps page");
     const grant = await grants.get(client.tenant, client.grantId);
     if (!grant || !(await grantLive(grant))) throw new OAuthError("invalid_client", "this machine client was disconnected", 401);
     assertResource(form, kindOf(grant), origin);

@@ -18,6 +18,7 @@ import { assetOpenId, type AssetItem } from "@/components/asset-fields";
 import { readDoc, UNKNOWN_ACTOR } from "@/lib/okf";
 import { LIBRARY_KINDS, listLibrary, libraryDir } from "@/lib/library";
 import { HooksPanel } from "@/components/hooks-panel";
+import { BuiltInTools } from "@/components/builtin-tools";
 import { listWorkspaceHooks, HOOK_SAMPLE } from "@/server/hooks";
 import { graphqlTestOperationsOf, type TestOperation } from "@/server/graphql-ops";
 import { grpcTestOperationsOf } from "@/server/grpc-ops";
@@ -512,6 +513,7 @@ export default async function ProjectAssetsPage({
           empty={<EmptyState icon={<Icon />} title={$t("workspace.assets-page.noInThisWorkspaceYet", { kind: String(kind) })} description={BLURB[kind]} />}
         />
       </AssetBrowser>
+      {kind === "tools" && <BuiltInTools agents={agentInfo} />}
       {kind === "hooks" && <HooksPanel tenant={tenant} workspace={workspace} />}
     </Page>
   );

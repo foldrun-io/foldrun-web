@@ -1,6 +1,6 @@
 "use client";
 
-// Settings → API keys → Webhook subscriptions (FOL-683): the account's own
+// Webhooks (Out) (FOL-683): the account's own
 // webhooks — where foldrun POSTs the events each lists, from every project
 // or the ones named, signed with a secret shown once. The same routes as
 // `foldrun webhooks subscriptions` (/v1/webhooks); rendered only for an admin

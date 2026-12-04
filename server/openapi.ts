@@ -1044,7 +1044,7 @@ export function openapiDocument(origin?: string): Schema {
       title: "foldrun API",
       version: CURRENT_API_VERSION,
       description:
-        "Every route is /v1/<route>, on the API host. Authenticate with `Authorization: Bearer <key>` (Settings → API keys). " +
+        "Every route is /v1/<route>, on the API host. Authenticate with `Authorization: Bearer <key>` (the API keys page). " +
         "Pin a version with `Foldrun-Version: YYYY-MM-DD`. Writes that start work accept `Idempotency-Key`. " +
         "See docs/api-usage.md for rate limits, errors and pagination.",
     },
@@ -1054,7 +1054,7 @@ export function openapiDocument(origin?: string): Schema {
     webhooks: NOTIFY_WEBHOOKS,
     components: {
       securitySchemes: {
-        bearer: { type: "http", scheme: "bearer", description: "An API key from Settings → API keys (fr_api_…; fr_gw_… for the gateway, fr_a2a_… for A2A)" },
+        bearer: { type: "http", scheme: "bearer", description: "An API key from the API keys page (fr_api_…; fr_gw_… for the gateway, fr_a2a_… for A2A)" },
         session: { type: "apiKey", in: "cookie", name: "foldrun_session", description: "A signed-in browser's session cookie. The few routes that are a browser session's alone (moving the session to another account) take it and refuse a key" },
         metricsToken: { type: "http", scheme: "bearer", description: "The install's Prometheus scrape token (FOLDRUN_METRICS_TOKEN) — not an API key; only GET /v1/metrics takes it" },
       },
