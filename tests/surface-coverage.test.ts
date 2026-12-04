@@ -19,6 +19,10 @@ const CALLBACK = "called by something else holding its own proof, not by a perso
 
 /** Operations the CLI does not call, and why. */
 const NOT_IN_CLI: Record<string, string> = {
+  // Feedback (4 Dec 2026): koder sends reports and lists the person's own; the CLI half lands in a follow-up. Take
+  // these out in the same change as the CLI's call.
+  "POST /v1/feedback": "koder sends it; CLI lands in a follow-up",
+  "GET /v1/feedback": "koder sends it; CLI lands in a follow-up",
   // FOL-690: koder's shared mode and `foldrun sessions shared send|watch` follow it through sharedStream(url, flags)(path, …)
   // in commands.mjs, a curried call this scan cannot evaluate. Take it out if the CLI calls it through remoteFetch.
   "GET /v1/workspaces/[workspace]/sessions/[context]/owner": "whether a session is registered: scripts ask it; foldrun code registers with POST and needs no read",
@@ -90,6 +94,9 @@ const SEEN = (where: string) => `reached by a call the scanner cannot evaluate: 
 
 /** Operations the dashboard does not call through /v1, and why. */
 const NOT_IN_DASHBOARD: Record<string, string> = {
+  // Feedback (4 Dec 2026): reports come from koder; the foldrun team reads them in the operator console.
+  "POST /v1/feedback": "koder sends feedback, bug and crash reports from the terminal; the dashboard has nothing to report from",
+  "GET /v1/feedback": "what a person sent from koder, listed by koder; the foldrun team reads every report in the operator console",
   // FOL-550: the Runs page renders the shared session on the server, from the same function the route answers with.
   "GET /v1/workspaces/[workspace]/shared-agent": "the Runs page renders the shared session on the server (components/shared-agent-panel.tsx, currentShared), the view this route answers",
   "POST /v1/workspaces/[workspace]/shared-agent/revision": "publishing a person's own folder as the next revision is the CLI's (`foldrun sessions shared pull` / `publish`); the dashboard downloads the code",
