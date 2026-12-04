@@ -283,6 +283,8 @@ async function handle(req: NextRequest, ctx: Ctx) {
         reason: err instanceof Error ? err.message : String(err),
         // The account's waiting cap is logged as queue-full (FOL-100).
         code: refusalCode(err),
+        // The window this admission started, and no other (FOL-729).
+        ...(gate.admit && gate.window ? { window: gate.window } : {}),
       });
       // Too many runs waiting: a 503 the sender retries, written down here.
       const busy = busyDelivery(err);
