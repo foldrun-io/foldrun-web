@@ -188,7 +188,7 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "GET /v1/oauth/client-metadata": CALLBACK + "an authorization server reading foldrun's client ID metadata document when a person connects an MCP server (FOL-677)",
   "POST /v1/mcp/oauth/token": CALLBACK + "an AI app trading its code or refresh token for tokens",
   "POST /v1/mcp/oauth/revoke": CALLBACK + "an AI app handing back its own token (RFC 7009); people end a connection with DELETE /v1/mcp/connections/[id]",
-  "POST /v1/mcp": "an MCP client's endpoint (Claude, Cursor, Codex), opened by a key and never a session; Settings → API keys shows how to connect one",
+  "POST /v1/mcp": "an MCP client's endpoint (Claude, Cursor, Codex), opened by a key and never a session; the MCP page (In) shows how to connect one",
   "GET /v1/me/onboarding": SERVER("dashboard/page.tsx → onboardingFor"),
   "GET /v1/oauth/callback": CALLBACK + "an OAuth provider's redirect",
   "GET /v1/oauth/clients": SERVER("settings/page.tsx → listOAuthClients"),

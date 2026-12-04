@@ -135,16 +135,9 @@ export function NavList({ nav, onPick }: { nav: Nav; onPick?: () => void }) {
             const Icon = NAV_ICONS[it.icon];
             return (
               <li key={it.name}>
-                <Link href={it.href} onClick={onPick} aria-current={it.on ? "page" : undefined} className={cn(rowClass(it.on), it.description && "h-auto items-start py-2")}>
-                  <Icon className={cn("size-4 shrink-0", it.description && "mt-0.5")} strokeWidth={1.75} aria-hidden />
-                  {it.description ? (
-                    <span className="min-w-0">
-                      <span className="block truncate">{it.name}</span>
-                      <span className="block text-xs leading-4 text-fg-muted">{it.description}</span>
-                    </span>
-                  ) : (
-                    <span className="min-w-0 truncate">{it.name}</span>
-                  )}
+                <Link href={it.href} onClick={onPick} aria-current={it.on ? "page" : undefined} className={rowClass(it.on)}>
+                  <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+                  <span className="min-w-0 truncate">{it.name}</span>
                   {!!it.badge && <Count tone="warn" className="ms-auto min-w-0 text-[11px] leading-4">{it.badge > 99 ? "99+" : it.badge}</Count>}
                   {it.more && !it.badge && <ChevronRight className="ms-auto size-4 shrink-0 text-fg-subtle" aria-hidden />}
                 </Link>

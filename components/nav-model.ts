@@ -37,8 +37,6 @@ export type NavItem = {
   more?: boolean;
   /** A count in a small amber pill. */
   badge?: number;
-  /** One line under the name, as cloudhost's Queues and Events carry. */
-  description?: string;
 };
 export type NavSection = { title?: string; items: NavItem[] };
 export type Nav = {
@@ -111,32 +109,32 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
       {
         title: $t("components.nav-model.sectionCapabilities"),
         items: [
-          { name: $t("components.nav-model.tools"), description: $t("components.nav-model.about.tools"), href: `${base}/assets?kind=tools${amp}`, icon: "tools", on: kindOn("tools") },
-          { name: $t("components.nav-model.hooks"), description: $t("components.nav-model.about.hooks"), href: `${base}/assets?kind=hooks${amp}`, icon: "hooks", on: kindOn("hooks") },
-          { name: $t("components.nav-model.skills"), description: $t("components.nav-model.about.skills"), href: `${base}/edit?scope=skills${amp}`, icon: "skills", on: kindOn("skills") },
+          { name: $t("components.nav-model.tools"), href: `${base}/assets?kind=tools${amp}`, icon: "tools", on: kindOn("tools") },
+          { name: $t("components.nav-model.hooks"), href: `${base}/assets?kind=hooks${amp}`, icon: "hooks", on: kindOn("hooks") },
+          { name: $t("components.nav-model.skills"), href: `${base}/edit?scope=skills${amp}`, icon: "skills", on: kindOn("skills") },
         ],
       },
       {
         title: $t("components.nav-model.sectionData"),
         items: [
-          { name: $t("components.nav-model.knowledge"), description: $t("components.nav-model.about.knowledge"), href: `${base}/edit?scope=knowledge${amp}`, icon: "knowledge", on: kindOn("knowledge") },
-          { name: $t("components.nav-model.memory"), description: $t("components.nav-model.about.memory"), href: `${base}/edit?scope=memory${amp}`, icon: "memory", on: kindOn("memory") },
-          { name: $t("components.nav-model.state"), description: $t("components.nav-model.about.state"), href: `${base}/edit?scope=state${amp}`, icon: "state", on: kindOn("state") },
-          { name: $t("components.nav-model.storage"), description: $t("components.nav-model.about.storage"), href: `${base}/storage${first}`, icon: "storage", on: at("/storage") },
+          { name: $t("components.nav-model.knowledge"), href: `${base}/edit?scope=knowledge${amp}`, icon: "knowledge", on: kindOn("knowledge") },
+          { name: $t("components.nav-model.memory"), href: `${base}/edit?scope=memory${amp}`, icon: "memory", on: kindOn("memory") },
+          { name: $t("components.nav-model.state"), href: `${base}/edit?scope=state${amp}`, icon: "state", on: kindOn("state") },
+          { name: $t("components.nav-model.storage"), href: `${base}/storage${first}`, icon: "storage", on: at("/storage") },
         ],
       },
       {
         title: $t("components.nav-model.sectionIn"),
         items: [
-          { name: $t("components.nav-model.triggers"), description: $t("components.nav-model.about.triggers"), href: trig(null), icon: "triggers", on: trigTab === "triggers" },
-          { name: $t("components.nav-model.deliveries"), description: $t("components.nav-model.about.deliveries"), href: trig("deliveries"), icon: "deliveries", on: trigTab === "deliveries" },
-          { name: $t("components.nav-model.a2a"), description: $t("components.nav-model.about.a2a"), href: trig("a2a"), icon: "a2a", on: trigTab === "a2a" },
+          { name: $t("components.nav-model.triggers"), href: trig(null), icon: "triggers", on: trigTab === "triggers" },
+          { name: $t("components.nav-model.deliveries"), href: trig("deliveries"), icon: "deliveries", on: trigTab === "deliveries" },
+          { name: $t("components.nav-model.a2a"), href: trig("a2a"), icon: "a2a", on: trigTab === "a2a" },
         ],
       },
       {
         title: $t("components.nav-model.sectionOut"),
         items: [
-          { name: $t("components.nav-model.webhooks"), description: $t("components.nav-model.about.webhooks"), href: trig("outbound"), icon: "outbound", on: trigTab === "outbound" },
+          { name: $t("components.nav-model.webhooks"), href: trig("outbound"), icon: "outbound", on: trigTab === "outbound" },
         ],
       },
       {
@@ -188,9 +186,9 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
       {
         title: $t("components.nav-model.sectionIn"),
         items: [
-          { name: $t("components.nav-model.apiKeys"), description: $t("components.nav-model.about.apiKeys"), href: settingsDoor("api"), icon: "keys", on: settingsTab === "api" },
-          { name: $t("components.nav-model.mcp"), description: $t("components.nav-model.about.mcp"), href: settingsDoor("mcp"), icon: "mcp", on: settingsTab === "mcp" },
-          { name: $t("components.nav-model.connectedApps"), description: $t("components.nav-model.about.connectedApps"), href: settingsDoor("apps"), icon: "apps", on: settingsTab === "apps" },
+          { name: $t("components.nav-model.apiKeys"), href: settingsDoor("api"), icon: "keys", on: settingsTab === "api" },
+          { name: $t("components.nav-model.mcp"), href: settingsDoor("mcp"), icon: "mcp", on: settingsTab === "mcp" },
+          { name: $t("components.nav-model.connectedApps"), href: settingsDoor("apps"), icon: "apps", on: settingsTab === "apps" },
         ],
       },
       // Webhook subscriptions are an admin's over every project (as /v1/webhooks
@@ -198,7 +196,7 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
       ...(counts.accountWide === false || counts.manages === false ? [] : [{
         title: $t("components.nav-model.sectionOut"),
         items: [
-          { name: $t("components.nav-model.webhooks"), description: $t("components.nav-model.about.teamWebhooks"), href: settingsDoor("subscriptions"), icon: "outbound" as const, on: settingsTab === "subscriptions" },
+          { name: $t("components.nav-model.webhooks"), href: settingsDoor("subscriptions"), icon: "outbound" as const, on: settingsTab === "subscriptions" },
         ],
       }]),
       // Usage, Billing and Settings are in the sidebar too (30 Nov 2026, UX
