@@ -327,7 +327,8 @@ export function stepMoneyOf(r: RunRecord, charges: RunCharges): StepMoney[] {
   const ownSteps = steps.map((s0) => {
     // Its rows and any go a dead worker saved but never wrote as one (FOL-713 B3b-4).
     const s = { ...s0, tries: executionTries(s0) };
-    if (s.tries.length !== (s0.tries ?? []).length && s.status !== "completed" && s.status !== "failed") s.status = "failed";
+    // A step that ran (its rows, or saved goes) weighs whatever its status now (a later loop cycle skipped it).
+    if (s.tries.length && s.status !== "completed" && s.status !== "failed") s.status = "failed";
     const tagged = (s.tries ?? []).some((t) => t.execution);
     if (!tagged) return bookedIds.size && ranHere(s).length && ranHere(s).every((x) => bookedIds.has(x)) ? { ...s, status: "skipped" as const } : s;
     // This run's own executions only (a carried step keeps its source run's
