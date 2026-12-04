@@ -43,7 +43,17 @@ async function usedOf(tenant: string, viewer: LimitsViewer, owned: string[] | nu
   const live = (k: (typeof all)[number]) => !k.revokedAt && !(k.expiresAt && Date.parse(k.expiresAt) <= now);
   // As the plan counts them (api-keys-db.ts liveKeyCountDb): a rotation's
   // predecessor counts only once its replacement is gone.
-  const liveKeys = wide ? all.filter((k) => live(k) && k.origin !== "cli-login" && !(k.replacedBy && all.some((r) => r.id === k.replacedBy && !r.revokedAt))).length : null;
+  const byId = new Map(all.map((k) => [k.id, k]));
+  const liveLater = (k: (typeof all)[number]): boolean => {
+    for (let id = k.replacedBy, n = 0; id && n < 64; n++) {
+      const r = byId.get(id);
+      if (!r) return false;
+      if (!r.revokedAt) return true;
+      id = r.replacedBy;
+    }
+    return false;
+  };
+  const liveKeys = wide ? all.filter((k) => live(k) && k.origin !== "cli-login" && !liveLater(k)).length : null;
   return {
     teams_owned: owned ? owned.length : null,
     members: wide ? (await listMembers(tenant)).length : null,

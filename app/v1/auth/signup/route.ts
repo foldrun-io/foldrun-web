@@ -102,9 +102,9 @@ export async function POST(req: NextRequest) {
       });
       await setEmailVerified(user.id);
       await audit("account.created", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { admission: "link", from: link.from } });
-      saveWorkspace(user.tenant, "home", templateFiles("home"));
+      const workspace = await landingProject(user.tenant);
       const session = await mintSession(user, req.headers.get("user-agent"));
-      const res = NextResponse.json({ ok: true, tenant: user.tenant, workspace: "home", ...(link.next ? { next: link.next } : {}) });
+      const res = NextResponse.json({ ok: true, tenant: user.tenant, workspace, ...(link.next ? { next: link.next } : {}) });
       res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));
       return res;
     }
@@ -166,23 +166,7 @@ export async function POST(req: NextRequest) {
     // Joiners land in whatever their team already has.
     // Looked at and made under the plan's project lock (FOL-713 step 6), so a
     // joiner landing in a team with none cannot race a create to its last slot.
-    // The person exists already: nothing here may fail the sign-up (Codex
-    // code r1 #4, r2 #3). A team with a project takes no lock; an empty one
-    // makes its first under the lock, within the plan; if that cannot be
-    // done now, the sign-up still stands and the person lands with none.
-    let workspace: string | null = listWorkspaces(user.tenant)[0]?.name ?? null;
-    if (!workspace) {
-      workspace = await withProjectLock(user.tenant, (room) => {
-        const first = listWorkspaces(user.tenant)[0]?.name ?? [...room.names][0];
-        if (first) return first;
-        room.assertRoom();
-        saveWorkspace(user.tenant, "home", templateFiles("home"));
-        return "home";
-      }).catch((err) => {
-        opsError("auth.signup_home_not_made", err, { tenant: user.tenant }, "warn");
-        return null;
-      });
-    }
+    const workspace = await landingProject(user.tenant);
 
     const session = await mintSession(user, req.headers.get('user-agent'));
     const res = NextResponse.json({ ok: true, tenant: user.tenant, workspace });
@@ -192,5 +176,26 @@ export async function POST(req: NextRequest) {
     // A refusal already shaped (nameTakenAnswer), thrown out of a .catch.
     if (err instanceof Response) return err as NextResponse;
     return errorResponse(err);
+  }
+}
+
+/** The project a new member lands in (FOL-713 step 6): the team's first, or
+ *  a `home` made under the plan's project lock when it has none. The person
+ *  exists already, so nothing here may fail the sign-up (Codex code r1 #4,
+ *  r2 #3, r3 #3): if it cannot be done now, they land with none. */
+async function landingProject(tenant: string): Promise<string | null> {
+  try {
+    const first = listWorkspaces(tenant)[0]?.name;
+    if (first) return first;
+    return await withProjectLock(tenant, (room) => {
+      const now = listWorkspaces(tenant)[0]?.name ?? [...room.names][0];
+      if (now) return now;
+      room.assertRoom();
+      saveWorkspace(tenant, "home", templateFiles("home"));
+      return "home";
+    });
+  } catch (err) {
+    opsError("auth.signup_home_not_made", err, { tenant }, "warn");
+    return null;
   }
 }

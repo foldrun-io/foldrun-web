@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
     // A `foldrun login` key is its person, as team and profile routes read
     // it (its stay in the account checked); any other key names nobody.
     const person = actor.kind === "key" ? await cliLoginPerson(tenant, actor) : null;
-    return NextResponse.json(await limitsBody(tenant, person ? { kind: "user", id: person.id, workspaces: actor.workspaces } : actor));
+    return NextResponse.json(await limitsBody(tenant, person ?? actor));
   } catch (err) {
     return errorResponse(err);
   }

@@ -8,7 +8,7 @@ import { listWorkspaces, saveWorkspace, listAgents, listFlows, templateFiles, bl
 import { avatarUrl } from "@/platform/avatars";
 import { demoWorkspaceFiles, DEMO_WORKSPACE } from "@/platform/demo-workspace";
 import { idempotent } from "@/server/idempotency";
-import { withProjectLock, withProjectRoom, workspaceCapRefusal } from "@/server/workspace-cap";
+import { withProjectLock, workspaceCapRefusal } from "@/server/workspace-cap";
 import { deployWorkspace } from "@/lib/deploy";
 import { audit } from "@/server/audit";
 import { jsonObject } from "@/server/body";
@@ -76,8 +76,12 @@ async function postOnce(req: NextRequest) {
       // and posting after could (the assistant's Create workspace sends this).
       const dir = workspaceDir(tenant, body.name);
       const files = body.files;
-      // Under the plan's project count (FOL-713 step 6, withProjectRoom).
-      const taken = await withProjectRoom(tenant, body.name, () => {
+      const name = body.name;
+      // Under the plan's project count (FOL-713 step 6). A project of this
+      // name committed on another pod, not yet mirrored here, is taken too
+      // (Codex code r3 #1).
+      const taken = await withProjectLock(tenant, (room) => {
+        if (room.names.has(name)) return true;
         fs.mkdirSync(path.dirname(dir), { recursive: true });
         try {
           fs.mkdirSync(dir);
@@ -86,6 +90,7 @@ async function postOnce(req: NextRequest) {
           throw err;
         }
         try {
+          room.assertRoom();
           saveWorkspace(tenant, body.name!, files);
         } catch (err) {
           // The name was claimed for this create alone: a save that failed
