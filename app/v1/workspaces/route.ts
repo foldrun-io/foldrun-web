@@ -8,7 +8,7 @@ import { listWorkspaces, saveWorkspace, listAgents, listFlows, templateFiles, bl
 import { avatarUrl } from "@/platform/avatars";
 import { demoWorkspaceFiles, DEMO_WORKSPACE } from "@/platform/demo-workspace";
 import { idempotent } from "@/server/idempotency";
-import { withProjectRoom, workspaceCapRefusal } from "@/server/workspace-cap";
+import { withProjectLock, withProjectRoom, workspaceCapRefusal } from "@/server/workspace-cap";
 import { deployWorkspace } from "@/lib/deploy";
 import { audit } from "@/server/audit";
 import { jsonObject } from "@/server/body";
@@ -123,8 +123,10 @@ async function postOnce(req: NextRequest) {
       // Decided again under the project lock: a create of the same name that
       // landed while this one waited is not overwritten without the deploy's
       // checks (Codex code r1 #1).
-      await withProjectRoom(tenant, name, () => {
-        if (fs.existsSync(workspaceDir(tenant, name))) throw new ApiError(`a workspace called ${name} was made a moment ago — deploy to it instead; nothing was changed`, 409);
+      await withProjectLock(tenant, (room) => {
+        // Made a moment ago, here or on another pod (its head committed).
+        if (fs.existsSync(workspaceDir(tenant, name)) || room.names.has(name)) throw new ApiError(`a workspace called ${name} was made a moment ago — deploy to it instead; nothing was changed`, 409);
+        room.assertRoom();
         saveWorkspace(tenant, name, files);
       });
     }

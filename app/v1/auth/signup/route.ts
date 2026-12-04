@@ -7,7 +7,7 @@
 
 import { withProjectLock } from "@/server/workspace-cap";
 import { hostBrand, mailBrand, originFor } from "@/server/brand";
-import { opsLog } from "@/lib/ops-log.ts";
+import { opsError, opsLog } from "@/lib/ops-log.ts";
 import { sendVerifyEmail } from "@/server/email";
 import { billing } from "@/platform/billing";
 import { platform } from "@/lib/platform";
@@ -167,15 +167,22 @@ export async function POST(req: NextRequest) {
     // Looked at and made under the plan's project lock (FOL-713 step 6), so a
     // joiner landing in a team with none cannot race a create to its last slot.
     // The person exists already: nothing here may fail the sign-up (Codex
-    // code r1 #4). A team with a project takes no lock; an empty one makes
-    // its first under the lock, and if the lock cannot be had, as before.
-    const makeHome = () => {
-      saveWorkspace(user.tenant, "home", templateFiles("home"));
-      return "home";
-    };
-    const workspace =
-      listWorkspaces(user.tenant)[0]?.name ??
-      (await withProjectLock(user.tenant, (room) => listWorkspaces(user.tenant)[0]?.name ?? [...room.names][0] ?? makeHome()).catch(() => listWorkspaces(user.tenant)[0]?.name ?? makeHome()));
+    // code r1 #4, r2 #3). A team with a project takes no lock; an empty one
+    // makes its first under the lock, within the plan; if that cannot be
+    // done now, the sign-up still stands and the person lands with none.
+    let workspace: string | null = listWorkspaces(user.tenant)[0]?.name ?? null;
+    if (!workspace) {
+      workspace = await withProjectLock(user.tenant, (room) => {
+        const first = listWorkspaces(user.tenant)[0]?.name ?? [...room.names][0];
+        if (first) return first;
+        room.assertRoom();
+        saveWorkspace(user.tenant, "home", templateFiles("home"));
+        return "home";
+      }).catch((err) => {
+        opsError("auth.signup_home_not_made", err, { tenant: user.tenant }, "warn");
+        return null;
+      });
+    }
 
     const session = await mintSession(user, req.headers.get('user-agent'));
     const res = NextResponse.json({ ok: true, tenant: user.tenant, workspace });

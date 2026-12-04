@@ -15,7 +15,7 @@
 // `used` for accounts owned is the signed-in person's own.
 
 import { NextRequest, NextResponse } from "next/server";
-import { requireCaller, errorResponse } from "@/server/api";
+import { requireCaller, errorResponse, cliLoginPerson } from "@/server/api";
 import { limitsBody } from "@/server/plan-limits-view";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +23,10 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const { tenant, actor } = await requireCaller(req);
-    return NextResponse.json(await limitsBody(tenant, actor));
+    // A `foldrun login` key is its person, as team and profile routes read
+    // it (its stay in the account checked); any other key names nobody.
+    const person = actor.kind === "key" ? await cliLoginPerson(tenant, actor) : null;
+    return NextResponse.json(await limitsBody(tenant, person ? { kind: "user", id: person.id, workspaces: actor.workspaces } : actor));
   } catch (err) {
     return errorResponse(err);
   }

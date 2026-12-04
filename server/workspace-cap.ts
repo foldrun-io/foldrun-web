@@ -85,7 +85,9 @@ export async function projectNames(tenant: string): Promise<Set<string>> {
   const names = new Set(listWorkspaces(tenant).map((w) => w.name));
   const pool = databaseEnabled() ? db() : null;
   if (pool) {
-    const r = await pool.query<{ workspace: string }>("SELECT DISTINCT workspace FROM workspace_heads WHERE tenant = $1 AND scope = 'workspace'", [tenant]);
+    // Not the account's shelf ("@library", core data-import.ts SHELF): it is
+    // kept as a head of its own and is no project (Codex code r2 #1).
+    const r = await pool.query<{ workspace: string }>("SELECT DISTINCT workspace FROM workspace_heads WHERE tenant = $1 AND scope = 'workspace' AND workspace NOT LIKE '@%'", [tenant]);
     for (const row of r.rows) names.add(row.workspace);
   }
   return names;
