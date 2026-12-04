@@ -7,6 +7,8 @@ import { liveKeyCountDb } from "@/platform/api-keys-db";
 import { accountsOwnedBy, listMembers } from "@/server/users";
 import { projectNames } from "@/server/workspace-cap";
 import { flowCounts } from "@/server/workspace-policy";
+import { runningWorkCounts } from "@/platform/queue";
+import { runningBrowseCount } from "@/platform/browse-jobs";
 import { PLAN_LIMITS, PLAN_TIERS, allowedOf, largestCount, planLimitsView, type PlanLimitKind, type PlanLimitName, type PlanLimitValue, type PlanTier } from "@/platform/plan-limits";
 
 export interface LimitRow {
@@ -17,6 +19,8 @@ export interface LimitRow {
   allowed: PlanLimitValue;
   /** What it holds now; null where the caller may not see the whole account. */
   used: number | null;
+  /** Past it, new work waits for room; nothing is refused (slice 2). */
+  waits?: true;
 }
 
 export interface LimitsBody {
@@ -56,6 +60,7 @@ async function usedOf(tenant: string, viewer: LimitsViewer, owned: string[] | nu
     return false;
   };
   // With a database, the very count admission uses (Codex code r4 #2).
+  const work = wide ? await runningWorkCounts(tenant) : null;
   const liveKeys = !wide ? null : databaseEnabled() ? await liveKeyCountDb(tenant) : all.filter((k) => live(k) && k.origin !== "cli-login" && !liveLater(k)).length;
   return {
     teams_owned: owned ? owned.length : null,
@@ -65,6 +70,9 @@ async function usedOf(tenant: string, viewer: LimitsViewer, owned: string[] | nu
     scheduled_flows: flows ? flows.scheduled : null,
     schedule_min_minutes: null,
     a2a_publish: flows ? flows.published : null,
+    runs_at_once: work ? work.runs : null,
+    koder_sessions_at_once: work ? work.codeTurns : null,
+    browsers_at_once: wide ? await runningBrowseCount(tenant) : null,
   };
 }
 
@@ -94,7 +102,7 @@ export async function limitsBody(tenant: string, viewer: LimitsViewer): Promise<
     plan: view.exempt ? null : view.tier,
     ...(view.exempt && view.on ? { exempt: true as const } : {}),
     ...(view.problem ? { problem: view.problem } : {}),
-    limits: PLAN_LIMITS.map((d) => ({ name: d.name, kind: d.kind, per: d.per, allowed: !on ? null : d.name === "teams_owned" ? teams : allowedOf(view, d.name), used: used[d.name] })),
+    limits: PLAN_LIMITS.map((d) => ({ name: d.name, kind: d.kind, per: d.per, allowed: !on ? null : d.name === "teams_owned" ? teams : allowedOf(view, d.name), used: used[d.name], ...(d.waits ? { waits: true as const } : {}) })),
     plans,
     forSale: view.forSale,
   };
