@@ -81,9 +81,9 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     // name left there would hand those secrets to the next workspace given
     // it. Before anything is deleted, so a vault that cannot be updated
     // stops the delete instead of leaving the grant behind.
-    // Its runs' end customers recorded first (plan limits slice 1b): a
-    // project's delete never takes the only trace of an id the plan's
-    // import may still need. A failure stops the delete here.
+    // Its runs' end customers recorded before anything goes (plan limits
+    // slice 1b); read again under the lock below, where a rename cannot
+    // move another project under this name in between.
     await captureProjectRuns(tenant, workspace);
     secretsLetGo(tenant, workspace, null, "Nothing was deleted");
     // What it published and stored goes with it (30 Oct 2026). The store and
@@ -111,6 +111,10 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
       holdingProjectsForSubscriptions(tenant, [workspace], async () => {
         const undo = await retargetSubscriptionWorkspaces(tenant, workspace, null);
         try {
+          // Its runs' end customers recorded first (plan limits slice 1b),
+          // under the lock a rename takes too, so what is read is what is
+          // deleted (Codex s1b d8 P1 #2). A failure stops the delete here.
+          await captureProjectRuns(tenant, workspace);
           await deleteWorkspaceSubscriptionDeliveries(tenant, workspace);
           await deleteWorkspaceAsync(tenant, workspace);
         } catch (err) {

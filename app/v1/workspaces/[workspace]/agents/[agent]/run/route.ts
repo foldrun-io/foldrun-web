@@ -257,7 +257,7 @@ async function postOnce(
           undefined,
           [],
           null,
-          { test, ...(request ? { request } : {}), ...(runId ? { id: runId } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: { ...runContext(context, undefined, compact), ...(admit ? { session: true as const } : {}) }, input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
+          { test, ...(request ? { request } : {}), ...(runId ? { id: runId } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: { ...runContext(context, undefined, compact), ...(admit ? { session: true as const } : {}) }, input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer, authorizedAt } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
         );
         return { run, left, replayed: false };
       } catch (err) {

@@ -277,7 +277,22 @@ export async function queryAudit(f: AuditQuery): Promise<{ entries: AuditEntry[]
     const more = entries.length === limit && i >= 0;
     return { entries, next: more ? entries[entries.length - 1].id : null };
   }
-  const where = [eq(auditLog.tenant, f.tenant), sql`${auditLog.action} NOT LIKE 'operator.%'`];
+  const where = [
+    eq(auditLog.tenant, f.tenant),
+    sql`${auditLog.action} NOT LIKE 'operator.%'`,
+    // An account is read only in its own lifetime: with a database a name can
+    // be given again, and what an earlier account of that name did — its end
+    // customers' ids, who added or forgot them, everything else — is not the
+    // new account's to read (plan limits slice 1b, Codex s1b d6 #3). The
+    // operator's evidence stays in the table.
+    // The lifetime starts after the last delete's audit entry and after the
+    // end of that delete (its tracking mark, written once its people are
+    // gone), so nothing the old account's people wrote while it ran is read
+    // (Codex s1b d7 #2).
+    sql`${auditLog.at} > GREATEST(
+      COALESCE((SELECT max(d.at) FROM audit_log d WHERE d.tenant = ${f.tenant} AND d.action = 'tenant.deleted'), '-infinity'::timestamptz),
+      COALESCE((SELECT (m.data->>'at')::timestamptz FROM customer_tracking m WHERE m.key = ${"deleted:" + f.tenant}), '-infinity'::timestamptz))`,
+  ];
   if (f.since) where.push(gte(auditLog.at, f.since));
   if (f.until) where.push(lte(auditLog.at, f.until));
   if (f.action) {

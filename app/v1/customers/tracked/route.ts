@@ -30,9 +30,10 @@ async function admin(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
+    const authorizedAt = Date.now();
     const { tenant } = await admin(req);
     const limit = intParam(req.nextUrl.searchParams.get("limit"), 100, 1, 500);
-    const page = await listTrackedCustomers(tenant, { limit, cursor: req.nextUrl.searchParams.get("cursor") });
+    const page = await listTrackedCustomers(tenant, { limit, cursor: req.nextUrl.searchParams.get("cursor"), authorizedAt });
     const limits = await enforcedLimits(tenant);
     return NextResponse.json({ ...page, count: await trackedCount(tenant), allowed: limits ? allowedOf(limits, "end_customers") : null, ...(await customerTrackingStatus(tenant)) });
   } catch (err) {

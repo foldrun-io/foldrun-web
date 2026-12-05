@@ -72,6 +72,8 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // Each action takes its single route's permission: stop and rerun
     // run:start, delete workspace:manage (as DELETE …/runs/<id>) — erasing a
     // trail is an admin's, not whoever may start runs.
+    // When this request was let in (plan limits slice 1b).
+    const authorizedAt = Date.now();
     const { tenant, actor } = await requirePermission(req, body.action === "delete" ? "workspace:manage" : "run:start");
 
     if (body.action !== "stop" && body.action !== "rerun" && body.action !== "delete") {
@@ -129,7 +131,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
           // DELETE …/runs/<id>'s own erase: stopped first when still going.
           done.push((await eraseRun(tenant, workspace, run.id)) ? { runId: run.id, ok: true } : { runId: run.id, ok: false, error: "run not found" });
         } else {
-          const fresh = await rerunFrom(tenant, workspace, run.id, { step: body.from ?? 1 }, actor.kind === "user" ? actor.name : null, payer ? { payer } : {});
+          const fresh = await rerunFrom(tenant, workspace, run.id, { step: body.from ?? 1 }, actor.kind === "user" ? actor.name : null, { authorizedAt, ...(payer ? { payer } : {}) });
           done.push({ runId: run.id, ok: true, newRunId: fresh.id });
         }
       } catch (err) {
