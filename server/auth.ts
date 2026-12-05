@@ -109,7 +109,7 @@ export interface ApiKeyRecord {
   /** "cli-login" when `foldrun login` minted it (FOL-71): it lives
    *  CLI_KEY_DAYS, the CLI rotates it itself before it ends, and no expiry
    *  mail is sent for it. Absent on every key a person minted. */
-  origin?: "cli-login";
+  origin?: "cli-login" | "cli-minted";
   /**
    * "a2a": an outside agent's key (1 Nov 2026). It opens
    * /a2a/<account>/<workspace>/… only — the flows its grant names, each
@@ -577,10 +577,13 @@ export async function revokeKeysBeyond(
  * a password change and turning on a second factor each mean the old sign-in
  * is suspect; the keys that sign-in approved (`/v1/cli/authorize`) renew
  * themselves and would otherwise outlive all three. Keys made by hand, for CI
- * or for an app are not theirs to lose here: only origin "cli-login".
+ * or for an app are not theirs to lose here: only origin "cli-login", and
+ * "cli-minted" — a key one of those made (an admin sign-in has keys:manage and
+ * a key never expires), which would otherwise outlive the very change meant
+ * to end what a stolen sign-in could do (FOL-237).
  */
 export async function revokeCliLoginKeys(tenant: string, email: string, on?: Db): Promise<string[]> {
-  const mine = (await listApiKeys(tenant, on)).filter((k) => !k.revokedAt && k.origin === "cli-login" && (k.createdBy ?? "").toLowerCase() === email.toLowerCase());
+  const mine = (await listApiKeys(tenant, on)).filter((k) => !k.revokedAt && (k.origin === "cli-login" || k.origin === "cli-minted") && (k.createdBy ?? "").toLowerCase() === email.toLowerCase());
   const revoked: string[] = [];
   for (const k of mine) if (await revokeApiKey(tenant, k.id, on)) revoked.push(k.id);
   return revoked;
@@ -662,7 +665,7 @@ export async function rotateApiKey(
     // renewing itself, or them signed in. Rotated by anyone else — an admin
     // key, another member — the new key is an ordinary one, or a key made by
     // hand could turn itself into a person by rotating theirs.
-    origin: opts.keepCliLogin === false ? undefined : old.origin,
+    origin: old.origin === "cli-minted" ? old.origin : opts.keepCliLogin === false ? undefined : old.origin,
     // A rotation keeps the plan's key count as it was, so it is not asked —
     // unless a `foldrun login` key (never counted) becomes an ordinary one,
     // which adds one to the count (Codex r2 #6).
@@ -887,7 +890,7 @@ export interface Actor {
    *  person (requirePerson with cliLogin, personOf) — never as the owner:
    *  the mail sender is the owner's session alone (actsForOwner); absent for
    *  every other key. */
-  origin?: "cli-login";
+  origin?: "cli-login" | "cli-minted";
   /** For a key: when it was made (its record's createdAt). What FOL-595's
    *  payer lookup compares with its maker's stay in the account. */
   keyCreatedAt?: string;
@@ -1130,7 +1133,7 @@ async function resolveTenantOnce(req: NextRequest): Promise<AuthResult> {
       // when a signed-in person minted it (the CLI's `foldrun login` key,
       // every key from the Settings page), else the key by its label — a
       // history of "api-key" said nothing about who changed the file.
-      actor: { kind: "key", id: record.id, name: record.createdBy ?? `key:${record.label || record.prefix}`, role: record.role ?? "admin", workspaces: record.workspaces ?? null, ...(record.origin === "cli-login" ? { origin: "cli-login" as const, keyCreatedAt: record.createdAt } : {}), ...(record.requireCustomer ? { requireCustomer: true } : {}), credential: { key: record.id } },
+      actor: { kind: "key", id: record.id, name: record.createdBy ?? `key:${record.label || record.prefix}`, role: record.role ?? "admin", workspaces: record.workspaces ?? null, ...(record.origin === "cli-login" ? { origin: "cli-login" as const, keyCreatedAt: record.createdAt } : {}), ...(record.origin === "cli-minted" ? { origin: "cli-minted" as const } : {}), ...(record.requireCustomer ? { requireCustomer: true } : {}), credential: { key: record.id } },
     };
   }
   // The dashboard's own fetches carry no Bearer key — they carry the session

@@ -483,7 +483,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
           lastUsedAt: { type: ["string", "null"] }, lastIp: { type: ["string", "null"], description: "coarse: an IPv4 /24 or IPv6 /48" },
           expiryWarnedAt: { type: ["string", "null"] },
           replacedBy: { type: ["string", "null"], description: "the key that replaced it in a rotation" },
-          origin: str("cli-login when `foldrun login` minted it; absent otherwise"),
+          origin: str("cli-login when `foldrun login` minted it; cli-minted when a key from one made it (a password or factor change ends both); absent otherwise"),
           purpose: str("a2a for an outside agent's key (it opens /a2a only); gateway for a coding agent's key (it opens the gateway only); absent for an API key"),
           gateway: {
             ...obj({
