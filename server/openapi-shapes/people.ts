@@ -364,7 +364,7 @@ export const SHAPES: Record<string, Shape> = {
         createdBy: nstr("kind key: who minted it"),
         createdAt: nstr("kind key"),
         expiresAt: nstr("kind key: when it stops working; null for never"),
-        origin: nstr("kind key: cli-login for a key `foldrun login` minted, else null"),
+        origin: nstr("kind key: cli-login for a key `foldrun login` minted, cli-minted for one it made, else null"),
         modelAccess: {
           ...obj({ capUsd: { type: ["number", "null"] }, dailyUsd: { type: ["number", "null"] }, walletUsd: { type: ["number", "null"] } }),
           type: ["object", "null"],

@@ -39,7 +39,7 @@ interface KeyRow {
   /** The id of the key that replaced it in a rotation. */
   replacedBy?: string | null;
   /** "cli-login" for a key `foldrun login` minted: it renews itself. */
-  origin?: "cli-login";
+  origin?: "cli-login" | "cli-minted";
   /** FOL-168: its runs and gateway calls must name an end customer. */
   requireCustomer?: boolean;
   /** "a2a": an outside agent's key — it opens /a2a only, for `a2a.flows`. */

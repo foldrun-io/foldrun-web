@@ -93,3 +93,36 @@ test("the apps a person connected end with the same changes; another person's st
   assert.equal(await standing(c), false, "a password reset does");
   assert.equal(await standing(theirs), true);
 });
+
+test("a key a login key minted — and one that key minted — ends with the same changes; a key made by hand does not (FOL-237)", async () => {
+  const { NextRequest } = await import("next/server");
+  const keysRoute = await import("../app/v1/keys/route.ts");
+  const mint = async (bearer: string, label: string, role: string) => {
+    const res = await keysRoute.POST(new NextRequest("http://x/v1/keys", { method: "POST", headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" }, body: JSON.stringify({ label, role }) }));
+    assert.equal(res.status, 200, await res.clone().text());
+    return (await res.json()) as { key: string; id: string };
+  };
+  const me = (await findUserById(owner.id))!;
+  const cli = await createApiKey(tenant, "cli · desk", me.email, undefined, "admin", null, { origin: "cli-login", expiresAt: new Date(Date.now() + 86_400_000) });
+  const child = await mint(cli.key, "made by the login key", "admin");
+  const grandchild = await mint(child.key, "made by that key", "editor");
+  const byHand = await manual();
+  const origins = Object.fromEntries((await listApiKeys(tenant)).map((k) => [k.id, k.origin ?? null]));
+  assert.equal(origins[child.id], "cli-minted");
+  assert.equal(origins[grandchild.id], "cli-minted", "the mark follows a descendant");
+  assert.equal(origins[byHand.record.id], null, "a key made by hand carries no mark");
+
+  const rotated = await (await import("../app/v1/keys/[id]/rotate/route.ts")).POST(
+    new NextRequest(`http://x/v1/keys/${grandchild.id}/rotate`, { method: "POST", headers: { authorization: `Bearer ${child.key}`, "content-type": "application/json" }, body: "{}" }),
+    { params: Promise.resolve({ id: grandchild.id }) },
+  );
+  assert.equal(rotated.status, 200, await rotated.clone().text());
+  const next = ((await rotated.json()) as { id: string }).id;
+  assert.equal((await listApiKeys(tenant)).find((k) => k.id === next)?.origin, "cli-minted", "a rotation keeps the mark");
+
+  const { cliKeysEnded } = await changePassword(owner.id, "a fifth long and unusual passphrase 46!", "a sixth long and unusual passphrase 47!");
+  assert.deepEqual(new Set(cliKeysEnded), new Set([cli.record.id, child.id, next]), "the login key, what it made and what that made");
+  assert.equal(await live(child.id), false);
+  assert.equal(await live(next), false);
+  assert.equal(await live(byHand.record.id), true, "a key made by hand stays");
+});
