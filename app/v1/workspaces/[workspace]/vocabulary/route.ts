@@ -41,6 +41,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // not an empty answer that reads as "nothing here".
     requireWorkspace(tenant, workspace);
     const dir = workspaceDir(tenant, workspace);
+    // The account library is shared by every workspace: a caller scoped to
+    // some of them is not listed its tools, scripts, skills or types — the
+    // library routes need every workspace (requireAccountWide), and so does
+    // this (FOL-237), as for the account's secrets below.
+    const wide = actor.workspaces === null;
     const agents = listAgents(tenant, workspace).map((a) => a.name);
 
     // What [[ ]] can reach beyond agents and flows. Names are what a person
@@ -62,7 +67,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
 
     // Skills from every scope, deduped — the same set an agent would see.
     const skills = new Set<string>();
-    for (const base of [dir, libraryDir(tenant)]) {
+    for (const base of wide ? [dir, libraryDir(tenant)] : [dir]) {
       for (const s of discoverSkills(base)) skills.add(s.name);
     }
     // The platform's gallery skills: in every account, granted by name.
@@ -75,7 +80,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // Every `type:` already in this workspace's OKF bundles, at any scope.
     const types = new Set<string>();
     for (const kind of ["knowledge", "memory"]) {
-      for (const base of [dir, libraryDir(tenant)]) {
+      for (const base of wide ? [dir, libraryDir(tenant)] : [dir]) {
         for (const doc of readBundle(path.join(base, kind))) {
           if (doc.type) types.add(doc.type);
         }
@@ -93,7 +98,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
       skills: [...skills].sort(),
       tools: [
         ...new Set([
-          ...Object.keys(libraryTools(tenant)),
+          ...(wide ? Object.keys(libraryTools(tenant)) : []),
           ...Object.keys(workspaceTools(tenant, workspace)),
         ]),
       ].sort(),
@@ -102,7 +107,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
       secrets: listSecrets(tenant, workspace).filter((s) => actor.workspaces === null || s.scope === "workspace").map((s) => s.name),
       scripts: [
         ...listScripts(path.join(dir, "scripts"), "workspace/scripts/"),
-        ...listScripts(libraryDir(tenant, "scripts"), "account/scripts/"),
+        ...(wide ? listScripts(libraryDir(tenant, "scripts"), "account/scripts/") : []),
         ...agents.flatMap((a) => listScripts(path.join(dir, "agents", a, "scripts"), "scripts/")),
       ].sort(),
       types: [...types].sort(),

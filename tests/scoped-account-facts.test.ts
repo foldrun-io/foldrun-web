@@ -7,7 +7,10 @@
 //  - GET /v1/me/onboarding: no other workspace's name;
 //  - GET /v1/account/usage: not the wallet's ledger or the waivers;
 //  - GET /v1/workspaces/<ws>/vocabulary: the workspace's secret names, not
-//    the account's (as GET /v1/secrets lists them).
+//    the account's (as GET /v1/secrets lists them); and the names of the
+//    account library's scripts, skills and types, likewise (FOL-237);
+//  - GET /v1/workspaces/<ws>/hooks: the library's hooks only when one is
+//    turned on for that workspace (FOL-237).
 // A caller with every workspace reads all of it, as before.
 //
 //   node --import ./tests/register.mjs --test tests/scoped-account-facts.test.ts
@@ -131,6 +134,34 @@ test("GET …/vocabulary: the account's secret names only to a caller with every
     JSON.parse(await text(await vocabularyRoute.GET(call(key, "/v1/workspaces/mine/vocabulary"), { params: Promise.resolve({ workspace: "mine" }) }))) as { secrets: string[] };
   assert.deepEqual((await vocab(everyWs)).secrets.sort(), ["DESK_TOKEN", "STRIPE_LIVE_KEY"]);
   assert.deepEqual((await vocab(oneWs)).secrets, ["DESK_TOKEN"]);
+});
+
+test("GET …/vocabulary and …/hooks: the account library's names only to a caller with every workspace (FOL-237)", async () => {
+  const lib = path.join(DATA, "acme", "library");
+  fs.mkdirSync(path.join(lib, "scripts"), { recursive: true });
+  fs.writeFileSync(path.join(lib, "scripts", "library-only.sh"), "echo hi\n");
+  fs.mkdirSync(path.join(lib, "skills", "lib-skill"), { recursive: true });
+  fs.writeFileSync(path.join(lib, "skills", "lib-skill", "SKILL.md"), "---\nname: lib-skill\ndescription: x\n---\nbody\n");
+  for (const [root, name] of [[lib, "lib-hook-unused"], [lib, "lib-hook-used"], [path.join(DATA, "acme", "workspaces", "mine"), "own-hook"]] as const) {
+    fs.mkdirSync(path.join(root, "hooks", name), { recursive: true });
+    fs.writeFileSync(path.join(root, "hooks", name, "hook.md"), `---\nname: ${name}\non: pre-tool\n---\n`);
+    fs.writeFileSync(path.join(root, "hooks", name, "run.mjs"), "process.stdout.write('{}')\n");
+  }
+  fs.writeFileSync(path.join(DATA, "acme", "workspaces", "mine", "AGENTS.md"), "---\nname: mine\nhooks: [lib-hook-used]\n---\n");
+  const vocab = async (key: string) =>
+    JSON.parse(await text(await vocabularyRoute.GET(call(key, "/v1/workspaces/mine/vocabulary"), { params: Promise.resolve({ workspace: "mine" }) }))) as { scripts: string[]; skills: string[] };
+  const wide = await vocab(everyWs);
+  assert.ok(wide.scripts.includes("account/scripts/library-only.sh"));
+  assert.ok(wide.skills.includes("lib-skill"));
+  const narrow = await vocab(oneWs);
+  assert.ok(!narrow.scripts.some((x) => x.startsWith("account/")), "no library script");
+  assert.ok(!narrow.skills.includes("lib-skill"), "no library skill");
+
+  const hooksRoute = await import("../app/v1/workspaces/[workspace]/hooks/route.ts");
+  const hooks = async (key: string) =>
+    (JSON.parse(await text(await hooksRoute.GET(call(key, "/v1/workspaces/mine/hooks"), { params: Promise.resolve({ workspace: "mine" }) }))) as { hooks: { name: string }[] }).hooks.map((h) => h.name).sort();
+  assert.deepEqual(await hooks(everyWs), ["lib-hook-unused", "lib-hook-used", "own-hook"]);
+  assert.deepEqual(await hooks(oneWs), ["lib-hook-used", "own-hook"]);
 });
 
 // Not a scope read, but the same review (30 Oct 2026): erasing a run's

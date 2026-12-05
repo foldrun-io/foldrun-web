@@ -6,7 +6,7 @@
 // rewrite and failure a hook wrote into this workspace's runs, newest first.
 
 import { NextRequest, NextResponse } from "next/server";
-import { requireTenant, errorResponse, ApiError } from "@/server/api";
+import { requireCaller, errorResponse, ApiError } from "@/server/api";
 import fs from "node:fs";
 import { listRuns, workspaceDir } from "@/lib/store";
 import { listWorkspaceHooks } from "@/server/hooks";
@@ -16,13 +16,16 @@ import { intParam } from "@/server/query";
 export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
   try {
     const { workspace } = await ctx.params;
-    const tenant = await requireTenant(req);
+    const { tenant, actor } = await requireCaller(req);
     if (!fs.existsSync(workspaceDir(tenant, workspace))) throw new ApiError(`no workspace "${workspace}"`, 404);
     // How many runs to read back through, newest first: 1..500, 50 unasked.
     const runs = intParam(req.nextUrl.searchParams.get("runs"), 50, 1, 500);
     const all = req.nextUrl.searchParams.get("all") === "1";
     return NextResponse.json({
-      hooks: listWorkspaceHooks(tenant, workspace),
+      // The account library's hooks are every workspace's: a caller scoped to
+      // some workspaces sees the ones this workspace's runs use (turned on
+      // here), not the rest of the library (FOL-237).
+      hooks: listWorkspaceHooks(tenant, workspace).filter((h) => actor.workspaces === null || h.scope === "workspace" || h.onFor.length > 0),
       recent: hookActivity(listRuns(tenant, workspace).slice(0, runs), { limit: 200, loud: !all }),
     });
   } catch (err) {
