@@ -8,6 +8,7 @@ import { readRun } from "@/lib/store";
 
 import { sharedRunRefusal } from "@/server/shared-agent";
 import { NextRequest, NextResponse } from "next/server";
+import { admit, type Permit } from "@/platform/admission";
 import { errorResponse, payerOf, requirePermission, ApiError, refuse } from "@/server/api";
 import { rerunFrom } from "@/platform/queue";
 import { wantsWait, waitAndRespond } from "@/server/wait";
@@ -18,11 +19,13 @@ async function postOnce(
   req: NextRequest,
   ctx: { params: Promise<{ workspace: string; runId: string }> },
 ) {
+  let permit: Permit | undefined;
   try {
     const { workspace, runId } = await ctx.params;
     const { tenant, actor } = await requirePermission(req, "run:start");
     const sharedNo = await sharedRunRefusal(req, readRun(tenant, workspace, runId), { write: true });
     if (sharedNo) return sharedNo;
+    permit = await admit("run_start", tenant);
     const body = (await jsonObject(req, { optional: true })) as { agent?: string; step?: number; instruction?: string };
     if (!body.agent && typeof body.step !== "number") {
       return refuse("expected { agent } or { step } — where to re-run from", 400);
@@ -32,10 +35,13 @@ async function postOnce(
     // run's payer (a person, or their own `foldrun login` key; else none).
     const payer = await payerOf(tenant, actor);
     const run = await rerunFrom(tenant, workspace, runId, { agent: body.agent, step: body.step }, actor.kind === "user" ? actor.name : null, { instruction: body.instruction, ...(payer ? { payer } : {}) });
+    await permit?.release();
     if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor);
     return NextResponse.json({ ok: true, runId: run.id, from: runId, steps: run.steps.length });
   } catch (err) {
     return errorResponse(err);
+  } finally {
+    await permit?.release();
   }
 }
 

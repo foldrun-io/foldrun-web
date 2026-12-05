@@ -1108,10 +1108,11 @@ export function openapiDocument(origin?: string): Schema {
         LegacyError: obj(
           {
             error: str(),
-            code: str("Where a caller can act on it: `unknown_api_version` (this server does not answer that Foldrun-Version), `bad_api_version` (not a YYYY-MM-DD date), or `waiting_cap` (409: the account already has its most runs waiting for their turn — nothing was started)"),
+            code: str("Where a caller can act on it: `unknown_api_version` (this server does not answer that Foldrun-Version), `bad_api_version` (not a YYYY-MM-DD date), `waiting_cap` (409: the account already has its most runs waiting for their turn — nothing was started), `busy_account` (429: the account already has its limit of deploys, run starts or uploads in progress) or `busy_install` (503: the whole install is at its cap) — the last two start nothing, say when to come back in Retry-After and `retry_after`, and may be sent again as they were"),
             known: { type: "array", items: { type: "string" }, description: "With an API-version refusal: the versions this server answers" },
             limit: { type: "integer", description: "With `waiting_cap`: the most runs this account may have waiting at once" },
             waiting: { type: "integer", description: "With `waiting_cap`: how many are waiting now" },
+            retry_after: { type: "integer", description: "With `busy_account` or `busy_install`: seconds to wait before sending the request again (also the Retry-After header)" },
           },
           ["error"],
         ),

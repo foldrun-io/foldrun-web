@@ -2143,5 +2143,8 @@
       "mcp-builder": "ساخت سرور MCP با SDK رسمی TypeScript یا Python",
       "webapp-testing": "آزمودن وب‌اپ در مرورگر واقعی با Playwright"
     }
+  },
+  "busy-retry": {
+    "foldrunIsBusyTryingAgain": "{brand} همین حالا شلوغ است — خودکار دوباره تلاش می‌کند…"
   }
 }

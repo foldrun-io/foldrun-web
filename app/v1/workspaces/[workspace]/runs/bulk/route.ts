@@ -34,6 +34,7 @@
 // than treated as "everything".
 
 import { NextRequest, NextResponse } from "next/server";
+import { admit, type Permit } from "@/platform/admission";
 import { errorResponse, payerOf, reportError, requirePermission, refuse, refuseWith } from "@/server/api";
 import { mayStopRun, SHARED_STOP_REFUSED } from "@/server/shared-agent";
 import { rerunFrom, stopRun } from "@/platform/queue";
@@ -64,6 +65,7 @@ interface BulkBody {
 }
 
 async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
+  let permit: Permit | undefined;
   try {
     const { workspace } = await ctx.params;
     const body = (await jsonObject(req, { optional: true })) as BulkBody;
@@ -76,6 +78,8 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       return refuse('expected { action: "stop" | "rerun" | "delete" }', 400);
     }
     if (body.action === "delete" && body.from !== undefined) return refuse("from is rerun's; a delete takes the whole run", 400);
+    // One permit for the whole rerun, however many runs it restarts; a stop or a delete starts nothing.
+    if (body.action === "rerun" && body.dryRun !== true) permit = await admit("run_start", tenant);
     if (body.from !== undefined && !(Number.isInteger(body.from) && body.from >= 1)) {
       return refuse("from is a step's number in the trace, a whole number from 1", 400);
     }
@@ -147,6 +151,8 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     });
   } catch (err) {
     return errorResponse(err);
+  } finally {
+    await permit?.release();
   }
 }
 
