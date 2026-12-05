@@ -204,6 +204,7 @@ export default async function LibraryPage({
 
   return (
     <Page>
+      <AssetBrowser items={items} workspace="" tenant={tenant} backLabel={libraryKindTitle(kind)}>
       <PageHeader
         title={libraryKindTitle(kind)}
         description={BLURB[kind]}
@@ -221,7 +222,6 @@ export default async function LibraryPage({
         className="mb-6"
       />
 
-      <AssetBrowser items={items} workspace="" tenant={tenant}>
         <ResourceList
           id={`library-${kind}`}
           search={$t("library.page.searchShared", { kind: String(kind) })}
@@ -233,7 +233,6 @@ export default async function LibraryPage({
           rows={rows}
           empty={<EmptyState icon={<Icon />} title={$t("library.page.noSharedYet", { kind: String(kind) })} description={BLURB[kind]} />}
         />
-      </AssetBrowser>
       {kind === "skills" && <GallerySkills copies={galleryCopies(drift, entries)} />}
 
       <Panel title={$t("library.page.howAgentsReachThese")} className="mt-10" bodyClassName="p-0">
@@ -245,6 +244,7 @@ tools: [google-ads]      # a library tool becomes a callable tool
 agent's own  →  the workspace's  →  this shared layer   (nearest wins)`}
         </pre>
       </Panel>
+      </AssetBrowser>
     </Page>
   );
 }

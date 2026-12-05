@@ -114,7 +114,12 @@
     "whatTheAgentReadsAboutThis": "توضیحاتی که ایجنت درباره این ابزار می‌خواند، در قالب markdown.",
     "workspace": "{@workspace.One}",
     "yes": "بله",
-    "yourEditsToHaveNotBeen": "ویرایش‌های شما در {name} ذخیره نشده است."
+    "yourEditsToHaveNotBeen": "ویرایش‌های شما در {name} ذخیره نشده است.",
+    "history": "تاریخچه",
+    "stateRows": "{total, plural, one {# ردیف} other {# ردیف}}",
+    "stateRowsShown": "{shown} ردیف اول از {total} ردیف؛ کل فایل در «ویرایش» است",
+    "stateEmpty": "این فایل خالی است. اجراها آن را می‌نویسند، یا «ویرایش» را بزنید و خودتان بنویسید.",
+    "stateNotJson": "این فایل JSON معتبر نیست. «ویرایش» را بزنید تا متن را ببینید و درست کنید."
   },
   "asset-fields": {
     "allowMayRunInATest": "allow: در اجرای آزمایشی می‌تواند اجرا شود",
@@ -153,7 +158,8 @@
     "toolResultAfterAToolReturns": "tool.result: پس از برگشتن نتیجه یک ابزار",
     "websocketAWebsocket": "WebSocket: یک سوکت ws:// یا wss://",
     "whereTheWorkHappens": "جایی که کار انجام می‌شود",
-    "wordsToFindItBy": "واژه‌هایی برای پیدا کردن آن"
+    "wordsToFindItBy": "واژه‌هایی برای پیدا کردن آن",
+    "stateFile": "فایل وضعیت"
   },
   "assistant": {
     "answersFromTheFoldrunDocsNothing": "پاسخ‌ها از مستندات {brand} است. تا «ذخیره» را نزنید چیزی ذخیره نمی‌شود.",
@@ -1277,7 +1283,14 @@
     "testsForAnAgent": "آزمون‌هایی برای یک ایجنت",
     "tool": "ابزار",
     "workspace": "{@workspace.One}",
-    "yourCodeAtEveryToolCall": "کد شما در هر فراخوانی ابزار"
+    "yourCodeAtEveryToolCall": "کد شما در هر فراخوانی ابزار",
+    "skill": "مهارت",
+    "knowledge": "سند دانش",
+    "memory": "حافظه",
+    "state": "فایل وضعیت",
+    "referenceAgentsRead": "مرجعی که ایجنت‌ها می‌خوانند",
+    "whatAgentsRemember": "آنچه ایجنت‌ها میان اجراها به یاد می‌سپارند",
+    "whatRunsCarry": "فایلی که اجراها می‌خوانند و می‌نویسند"
   },
   "onboarding-card": {
     "doIt": "انجام",

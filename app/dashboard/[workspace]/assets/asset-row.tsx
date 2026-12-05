@@ -36,7 +36,8 @@ export function useAssetActions(item: Pick<AssetItem, "path" | "name" | "kind" |
 
   // Not a hook: a hook is a folder whose run.mjs must move with it.
   // `foldrun hook add --library`.
-  const canPromote = kind !== "hooks" && !account && Boolean(workspace);
+  // Nor state: the shared library holds no state; a run's state is its own project's.
+  const canPromote = kind !== "hooks" && kind !== "state" && !account && Boolean(workspace);
 
   // Promote to the account scope. Without this, "this turned out to be useful
   // everywhere" means copying the file by hand and deleting the original.

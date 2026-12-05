@@ -1,15 +1,14 @@
-import { $rich, $t, localized } from "@/i18n";
+import { $rich, $t, localized, localizedList } from "@/i18n";
 import fs from "node:fs";
 import path from "node:path";
 import { notFound } from "next/navigation";
-import { workspaceDir, listAgents, type AgentInfo } from "@/lib/store";
+import { workspaceDir, listAgents, isEditablePath, type AgentInfo } from "@/lib/store";
 import Link from "@foldrun/ui/react/link";
 import { Page, PageHeader, EmptyState, Tag, Chip } from "@foldrun/ui/react/page";
-import { buttonVariants } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
-import { BookOpen, Brain, FileCode, FolderTree, Sparkles, Webhook, Wrench } from "lucide-react";
+import { BookOpen, Bookmark, Brain, FileCode, Sparkles, Webhook, Wrench } from "lucide-react";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
-import { CreateButton } from "@/components/create";
+import { CreateButton, CreateStateButton } from "@/components/create";
 import { kindsAt } from "@/lib/kinds";
 import { startFrom } from "@/server/starters";
 import { AssetMenu } from "./asset-row";
@@ -28,7 +27,10 @@ export const dynamic = "force-dynamic";
 
 // The nouns this page lists. Derived, not retyped — a hand-kept copy is how
 // a new kind gets a menu entry and no page, or a page and no menu entry.
-const KINDS = kindsAt("workspace").filter((k) => k !== "agents" && k !== "flows" && k !== "evals");
+// And `state`: the files runs carry between them. Not a core kind (no frontmatter, no
+// scopes), but a thing of the project all the same, with a list, a page and a create
+// button like the rest (owner, 5 Dec 2026).
+const KINDS = [...kindsAt("workspace").filter((k) => k !== "agents" && k !== "flows" && k !== "evals"), "state" as const];
 type Kind = (typeof KINDS)[number];
 
 // See the note on the account library's BLURB: a tool is the capability, a
@@ -40,6 +42,7 @@ const BLURB: Record<Kind, string> = localized(() => ({
   tools: $t("workspace.assets-page.whatAnAgentHereCanDo"),
   hooks: $t("workspace.assets-page.yourOwnCodeAtEveryTool"),
   scripts: $t("workspace.assets-page.codeThatScriptToolsRunReferenced"),
+  state: $t("workspace.assets-page.stateBlurb"),
 }));
 
 const PAGE_TITLE: Partial<Record<Kind, string>> = localized(() => ({
@@ -49,6 +52,7 @@ const PAGE_TITLE: Partial<Record<Kind, string>> = localized(() => ({
   skills: $t("components.nav-model.skills"),
   knowledge: $t("components.nav-model.knowledge"),
   memory: $t("components.nav-model.memory"),
+  state: $t("components.nav-model.state"),
 }));
 
 // The header's one line: short, the rest is in the empty state and the docs.
@@ -58,7 +62,15 @@ const LINE: Partial<Record<Kind, string>> = localized(() => ({
   knowledge: $t("workspace.assets-page.referenceMaterialYouGiveAgentsThey"),
   memory: $t("workspace.assets-page.whatAgentsInThisWorkspaceHave2"),
   skills: $t("workspace.assets-page.proceduresEveryAgentHereCanLoad"),
+  state: $t("workspace.assets-page.stateLine"),
 }));
+
+// The formats a new state file starts in; the create route holds the same list.
+const STATE_FORMATS = localizedList(() => [
+  { value: "json", label: "JSON", hint: $t("workspace.assets-page.stateJsonHint") },
+  { value: "csv", label: "CSV", hint: $t("workspace.assets-page.stateCsvHint") },
+  { value: "txt", label: $t("workspace.assets-page.stateText"), hint: $t("workspace.assets-page.stateTextHint") },
+]);
 
 interface Entry {
   path: string; // relative to the workspace root, or to the library kind dir
@@ -125,12 +137,47 @@ function folderFiles(dir: string, prefix: string, depth = 0): string[] {
   return out.sort((a, b) => manifest(b) - manifest(a));
 }
 
+function humanSize(n: number) {
+  return n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`;
+}
+
 // Collect a kind at workspace scope and from every agent, so one page answers
 // "what skills/memory/tools exist anywhere in this workspace?".
 function collect(dir: string, kind: Kind, agents: string[]): Entry[] {
   const out: Entry[] = [];
 
   const isBundle = kind === "memory" || kind === "knowledge";
+
+  // State: every file under state/, by its path there; its format and size say what it is.
+  if (kind === "state") {
+    const walk = (within: string, depth: number) => {
+      const root = path.join(dir, "state", within);
+      // No symlink is followed, state/ itself included: the source API would refuse what it points at.
+      let entries: fs.Dirent[];
+      try {
+        if (fs.lstatSync(root).isSymbolicLink() || depth > 32) return;
+        entries = fs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+      } catch {
+        return; // gone, or a run is rewriting it: what is left still lists
+      }
+      for (const entry of entries) {
+        const rel = within ? `${within}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) walk(rel, depth + 1);
+        // Only what the source API opens: a row that always fails to open is no row.
+        else if (entry.isFile() && isEditablePath(`state/${rel}`)) {
+          let st: fs.Stats;
+          try {
+            st = fs.statSync(path.join(root, entry.name));
+          } catch {
+            continue;
+          }
+          out.push({ path: `state/${rel}`, name: rel, description: $t("workspace.assets-page.stateFileLine", { size: humanSize(st.size), at: st.mtime.toISOString().slice(0, 16).replace("T", " ") }), owner: null });
+        }
+      }
+    };
+    walk("", 0);
+    return out;
+  }
 
   // `within` is the path inside the bundle. OKF makes that path the concept's
   // identity — the spec's own example is `sales/tables/orders.md` — so a
@@ -282,7 +329,7 @@ function okfBadges(dir: string, rel: string, kind: Kind, account = false) {
   );
 }
 
-const KIND_ICON = { tools: Wrench, hooks: Webhook, skills: Sparkles, memory: Brain, knowledge: BookOpen, scripts: FileCode } as const;
+const KIND_ICON = { tools: Wrench, hooks: Webhook, skills: Sparkles, memory: Brain, knowledge: BookOpen, scripts: FileCode, state: Bookmark } as const;
 
 /** Who in this workspace uses one entry: agent names, or a phrase for "all". */
 interface Reach {
@@ -318,6 +365,7 @@ function reachOf(e: Entry, kind: Kind, agents: AgentInfo[], all: Entry[], hookOn
     }
     case "memory":
     case "knowledge":
+    case "state":
       return { ...base, agents: null };
     default:
       return { ...base, agents: [] };
@@ -438,7 +486,9 @@ export default async function ProjectAssetsPage({
 
   const reach = new Map(all.map((e) => [e.path, reachOf(e, kind, agentInfo, all, hookOn)]));
   const scopeLabel = (e: Entry) => (e.account ? $t("workspace.assets-page.shared") : e.owner ? e.owner : $t("workspace.assets-page.workspace"));
-  const badgesOf = (e: Entry) => okfBadges(dir, e.path, kind, e.account) ?? (e.transport ? <Tag>{e.transport === "http" ? "API" : e.transport}</Tag> : null);
+  const badgesOf = (e: Entry) =>
+    kind === "state" ? <Tag>{/\.([^./]+)$/.exec(e.path)?.[1].toUpperCase() ?? $t("workspace.assets-page.file")}</Tag>
+    : okfBadges(dir, e.path, kind, e.account) ?? (e.transport ? <Tag>{e.transport === "http" ? "API" : e.transport}</Tag> : null);
 
   const items: AssetItem[] = all.map((e) => {
     const h = kind === "hooks" ? hookBy.get(`${e.account ? "account" : "workspace"}:${e.name}`) : undefined;
@@ -478,43 +528,48 @@ export default async function ProjectAssetsPage({
 
   return (
     <Page>
+      <AssetBrowser items={items} workspace={workspace} tenant={tenant} backLabel={title}>
       <PageHeader
         title={title}
         description={LINE[kind] ?? BLURB[kind]}
         actions={
           <>
-            {kind !== "tools" && kind !== "hooks" && kind !== "scripts" && (
-              <Link href={`/dashboard/${workspace}/edit?scope=${kind}${qs.replace("?", "&")}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
-                <FolderTree />{" "}{$t("workspace.assets-page.viewAsFiles")}
-              </Link>
+            {kind === "state" ? (
+              <CreateStateButton
+                tenant={tenant}
+                workspace={workspace}
+                noun={$t("workspace.assets-page.stateNoun")}
+                hint={$t("workspace.assets-page.stateHint")}
+                formats={STATE_FORMATS.map((f) => ({ value: f.value, label: f.label, hint: f.hint }))}
+              />
+            ) : (
+              <CreateButton
+                kind={kind}
+                tenant={tenant}
+                workspace={workspace}
+                agents={agents}
+                variants={startFrom(kind)}
+              />
             )}
-            <CreateButton
-              kind={kind}
-              tenant={tenant}
-              workspace={workspace}
-              agents={agents}
-              variants={startFrom(kind)}
-            />
           </>
         }
       />
 
-      <AssetBrowser items={items} workspace={workspace} tenant={tenant}>
         <ResourceList
           id={`assets-${kind}`}
-          search={$t("workspace.assets-page.search", { kind: String(kind) })}
-          nameHeader={kind === "memory" || kind === "knowledge" ? $t("workspace.assets-page.document") : kind === "scripts" ? $t("workspace.assets-page.file") : kind[0].toUpperCase() + kind.slice(1, -1)}
+          search={$t("workspace.assets-page.search", { kind: title.toLowerCase() })}
+          nameHeader={kind === "memory" || kind === "knowledge" ? $t("workspace.assets-page.document") : kind === "scripts" || kind === "state" ? $t("workspace.assets-page.file") : kind[0].toUpperCase() + kind.slice(1, -1)}
           columns={[
             { key: "type", header: $t("workspace.assets-page.type"), hide: "lg" },
             { key: "scope", header: $t("workspace.assets-page.scope"), hide: "sm" },
             { key: "used", header: kind === "tools" ? $t("workspace.assets-page.usedBy") : kind === "hooks" ? $t("workspace.assets-page.turnedOnFor") : $t("workspace.assets-page.reaches"), hide: "md" },
           ]}
           rows={rows}
-          empty={<EmptyState icon={<Icon />} title={$t("workspace.assets-page.noInThisWorkspaceYet", { kind: String(kind) })} description={BLURB[kind]} />}
+          empty={<EmptyState icon={<Icon />} title={$t("workspace.assets-page.noInThisWorkspaceYet", { kind: title.toLowerCase() })} description={BLURB[kind]} />}
         />
-      </AssetBrowser>
       {kind === "tools" && <BuiltInTools agents={agentInfo} />}
       {kind === "hooks" && <HooksPanel tenant={tenant} workspace={workspace} />}
+      </AssetBrowser>
     </Page>
   );
 }

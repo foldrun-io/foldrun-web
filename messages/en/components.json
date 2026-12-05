@@ -114,7 +114,12 @@
     "whatTheAgentReadsAboutThis": "What the agent reads about this tool, in markdown.",
     "workspace": "{@workspace.One}",
     "yes": "Yes",
-    "yourEditsToHaveNotBeen": "Your edits to {name} have not been saved."
+    "yourEditsToHaveNotBeen": "Your edits to {name} have not been saved.",
+    "history": "History",
+    "stateRows": "{total, plural, one {# row} other {# rows}}",
+    "stateRowsShown": "First {shown} of {total} rows — the whole file is in Edit",
+    "stateEmpty": "This file is empty. Runs write it, or press Edit to write it yourself.",
+    "stateNotJson": "This file is not valid JSON. Press Edit to see and fix the text."
   },
   "asset-fields": {
     "allowMayRunInATest": "allow — may run in a test run",
@@ -153,7 +158,8 @@
     "toolResultAfterAToolReturns": "tool.result — after a tool returns",
     "websocketAWebsocket": "WebSocket — a ws:// or wss:// socket",
     "whereTheWorkHappens": "where the work happens",
-    "wordsToFindItBy": "words to find it by"
+    "wordsToFindItBy": "words to find it by",
+    "stateFile": "State file"
   },
   "assistant": {
     "answersFromTheFoldrunDocsNothing": "Answers from the {brand} docs. Nothing is saved until you press Save.",
@@ -1277,7 +1283,14 @@
     "testsForAnAgent": "Tests for an agent",
     "tool": "Tool",
     "workspace": "{@workspace.One}",
-    "yourCodeAtEveryToolCall": "Your code at every tool call"
+    "yourCodeAtEveryToolCall": "Your code at every tool call",
+    "skill": "Skill",
+    "knowledge": "Knowledge doc",
+    "memory": "Memory",
+    "state": "State file",
+    "referenceAgentsRead": "Reference material agents read",
+    "whatAgentsRemember": "What agents remember between runs",
+    "whatRunsCarry": "A file runs read and write"
   },
   "onboarding-card": {
     "doIt": "Do it",

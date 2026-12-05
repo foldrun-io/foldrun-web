@@ -109,7 +109,8 @@ test("noun order is the same in the library, the asset pages and the navigation"
   // The assets page derives its list from KINDS rather than restating it, so
   // the order under test is the table's own.
   const page = read("app/dashboard/[workspace]/assets/page.tsx");
-  assert.match(page, /const KINDS = kindsAt\("workspace"\)/,
+  // (then `state`, a dashboard entity after the kinds: not a noun of the table).
+  assert.match(page, /const KINDS = \[\.\.\.kindsAt\("workspace"\)/,
     "the assets page has gone back to hand-listing its nouns");
   const assetKinds = kindsAt("workspace").filter(
     (k) => k !== "agents" && k !== "flows" && k !== "evals",
