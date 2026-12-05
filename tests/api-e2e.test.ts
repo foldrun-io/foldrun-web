@@ -146,6 +146,14 @@ before(async () => {
       // Steps run in-process here and the team test invites an editor: the
       // operator's acknowledgment (platform in-process-trust.ts).
       FOLDRUN_IN_PROCESS_ACK: "1",
+      // This install holds more than one account (the key's `default`, then the
+      // founder's acme-e2e, then a second sign-up): an in-process worker refuses a
+      // second account whatever the acknowledgment says (platform in-process-trust.ts,
+      // 2 Dec 2026), so the server is told its steps are isolated, as platform's
+      // worker-entry tests do. Every 409 needs_isolation from test 16 on was this.
+      // So a real agent step (the opt-in FOLDRUN_E2E=1 test) runs in a container: that
+      // run needs Docker as well as a model login (Codex).
+      FOLDRUN_RUN_ISOLATION: "container",
       // Explicitly NOT set: the point is to test the server refusing.
       FOLDRUN_DEV_NO_AUTH: "",
       // The install's first account needs this (self-hosting installer).
