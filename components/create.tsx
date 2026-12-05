@@ -29,6 +29,7 @@
 import { $t } from "@/i18n";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
+import Link from "@foldrun/ui/react/link";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { Input, labelClass } from "@foldrun/ui/react/input";
@@ -490,5 +491,18 @@ export function CreateStateButton({ tenant, workspace, noun, hint, formats }: { 
       options={[{ where: "workspace", label: scopeLabel("workspace"), target: { endpoint: `/v1/workspaces/${workspace}/assets`, body: { kind: "state" } } }]}
       variants={{ key: "template", choices: formats }}
     />
+  );
+}
+
+/** The empty list's way to the first one: a link that opens the header's
+ *  create dialog (?create=). Hidden for a viewer, as the dialog is: a button
+ *  that opens nothing is worse than none. */
+export function CreateFirstLink({ href, label }: { href: string; label: string }) {
+  const mayWrite = useCan("workspace:write");
+  if (!mayWrite) return null;
+  return (
+    <Link href={href} className={buttonVariants({ variant: "secondary", size: "md" })}>
+      {label}
+    </Link>
   );
 }

@@ -32,7 +32,6 @@ import {
   FileCode,
   FileText,
   MoreHorizontal,
-  Pencil,
   Play,
   Plus,
   Sparkles,
@@ -54,7 +53,6 @@ import { InlineEditor } from "@/components/inline-editor";
 import { ToolTest } from "@/components/tool-test";
 import { HookTest } from "@/components/hook-test";
 import { Markdown } from "@/components/markdown";
-import { HistoryPanel } from "@/components/history-panel";
 import { useAssetActions, AssetMenuItems } from "@/app/dashboard/[workspace]/assets/asset-row";
 import {
   KIND_LABEL,
@@ -80,20 +78,16 @@ import { Combobox } from "@foldrun/ui/react/combobox";
 
 const KIND_ICON: Record<string, LucideIcon> = { tools: Wrench, hooks: Webhook, skills: Sparkles, memory: Brain, knowledge: BookOpen, scripts: FileCode, state: Bookmark };
 
-type TabId = "overview" | "test" | "source" | "usage" | "history";
-const TAB_LABEL: Record<TabId, string> = localized(() => ({ overview: $t("components.asset-drawer.overview"), test: $t("components.asset-drawer.test"), source: $t("components.asset-drawer.source"), usage: $t("components.asset-drawer.usedBy"), history: $t("components.asset-drawer.history") }));
+type TabId = "overview" | "test" | "source" | "usage";
+const TAB_LABEL: Record<TabId, string> = localized(() => ({ overview: $t("components.asset-drawer.overview"), test: $t("components.asset-drawer.test"), source: $t("components.asset-drawer.source"), usage: $t("components.asset-drawer.usedBy") }));
 
-/** Whether the project's history records this file: a project file the source API writes (not hooks/, not the shared library). */
-const hasHistory = (item: AssetItem, workspace: string) => Boolean(workspace) && !item.account && item.kind !== "hooks";
-
-function tabsOf(item: AssetItem, workspace: string): TabId[] {
-  const history: TabId[] = hasHistory(item, workspace) ? ["history"] : [];
-  // A script's Source editor keeps its own history.
+function tabsOf(item: AssetItem): TabId[] {
   if (item.kind === "scripts") return ["source", "usage"];
-  // A state file has no frontmatter to make a form of: its page reads it (a table, a tree) and edits the text.
-  if (item.kind === "state") return ["overview", ...history];
-  if (item.kind === "tools" || item.kind === "hooks") return ["overview", "test", "source", "usage", ...history];
-  return ["overview", "source", "usage", ...history];
+  // A document or a state file is one page, as a flow is: what it says on top, the
+  // file below in the editor (Edit/Read, Save, History). No Source tab: it is the editor.
+  if (item.kind === "state") return ["overview"];
+  if (item.kind === "tools" || item.kind === "hooks") return ["overview", "test", "source", "usage"];
+  return ["overview", "usage"];
 }
 
 /** Whether Test can run from here, or only explain where to test it. */
@@ -134,7 +128,7 @@ export function AssetBrowser({
   const params = useSearchParams();
   const openPath = params.get("open");
   const item = openPath ? (items.find((i) => assetOpenId(i) === openPath) ?? null) : null;
-  const tabs = item ? tabsOf(item, workspace) : [];
+  const tabs = item ? tabsOf(item) : [];
   const asked = params.get("tab") as TabId | null;
   const tab: TabId = asked && tabs.includes(asked) ? asked : (tabs[0] ?? "overview");
   // Whether this drawer was opened by a click here: then closing is Back, so
@@ -317,7 +311,6 @@ function AssetDetail({
   const [formVersion, setFormVersion] = useState(0);
   const [sourceDirty, setSourceDirty] = useState(false);
   const [visitedSource, setVisitedSource] = useState(tab === "source");
-  const [editing, setEditing] = useState(false);
   const [state, setState] = useState<{ kind: "saving" | "saved" } | { kind: "error"; text: string; refused: boolean } | null>(null);
 
   // Once opened, Source stays mounted (hidden) so its unsaved text survives
@@ -418,7 +411,7 @@ function AssetDetail({
   const scope = item.account ? $t("components.asset-drawer.shared") : item.owner ? $t("components.asset-drawer.agent", { owner: String(item.owner) }) : $t("components.asset-drawer.workspace");
   const kindLabel = item.kind === "tools" && item.transport ? `${KIND_LABEL.tools} · ${TRANSPORT_LABEL[item.transport]}` : KIND_LABEL[item.kind];
   const prose = isProse(item);
-  const showFooter = tab === "overview" && item.kind !== "scripts" && !loadError && (!prose || editing || dirty);
+  const showFooter = tab === "overview" && item.kind !== "scripts" && !loadError && !prose; // a document's Save is its editor's
 
   return (
     <div className="flex flex-1 flex-col">
@@ -448,11 +441,6 @@ function AssetDetail({
               <Play />{" "}{$t("components.asset-drawer.test")}
             </Button>
           )}
-          {prose && tab === "overview" && (
-            <Button variant="secondary" size="sm" onClick={() => setEditing((v) => !v)} aria-pressed={editing}>
-              {editing ? <BookOpen /> : <Pencil />} {editing ? $t("components.asset-drawer.read") : $t("components.asset-drawer.edit")}
-            </Button>
-          )}
           <Menu>
             <MenuTrigger asChild>
               <Button variant="ghost" size="icon-sm" aria-label={$t("components.asset-drawer.moreFor", { name: String(item.name) })}>
@@ -469,37 +457,40 @@ function AssetDetail({
             </span>
           )}
         </div>
-        <PageTabs className="-mx-2 mb-0 mt-3 border-b-0 px-0 sm:-mx-2 sm:px-0" tabs={tabs.map((t) => ({ key: t, label: TAB_LABEL[t] }))} value={tab} onChange={setTab} />
+        {tabs.length > 1 && (<PageTabs className="-mx-2 mb-0 mt-3 border-b-0 px-0 sm:-mx-2 sm:px-0" tabs={tabs.map((t) => ({ key: t, label: TAB_LABEL[t] }))} value={tab} onChange={setTab} />)}
       </header>
 
       <div className="min-h-0 flex-1 px-5 py-5 sm:px-6">
-        {tab === "overview" &&
-          (loadError ? (
+        {/* Kept mounted while another tab shows: an unsaved draft in the editor survives a look at Used by. */}
+        <div hidden={tab !== "overview"}>
+        {(loadError ? (
             item.kind === "hooks" ? <HookFacts item={item} why={loadError} /> : <Callout tone="warning" role="status" className="mb-4 text-[13px]">{loadError}</Callout>
           ) : content === null ? (
             <OverviewSkeleton />
           ) : (
             <>
-              {sourceDirty && (
+              {sourceDirty && !prose && (
                 <Callout tone="warning" role="status" className="mb-4 text-[13px]">{$t("components.asset-drawer.sourceHasUnsavedChangesSaveOr")}</Callout>
               )}
               {item.notice && <div className="mb-4">{item.notice}</div>}
-              {item.kind === "state" ? (
-                editing ? (
-                  <Textarea
-                    aria-label={item.name}
-                    value={content}
-                    onChange={(e) => edit(e.target.value)}
-                    readOnly={!mayWrite}
-                    spellCheck={false}
-                    rows={Math.min(40, Math.max(12, content.split("\n").length + 2))}
-                    className="w-full font-mono text-xs"
+              {prose ? (
+                <div className="space-y-6">
+                  {/* What it says, as the flow's board does for a flow. */}
+                  <section className="rounded-xl border border-line bg-surface p-5">
+                    {item.kind === "state" ? <StateView path={item.path} content={content} /> : <ReadingView item={item} content={content} />}
+                  </section>
+                  {/* The file itself, in the flow page's editor: Edit/Read, line numbers, Save, History. */}
+                  <InlineEditor
+                    workspace={item.account ? undefined : workspace}
+                    tenant={tenant}
+                    path={item.path}
+                    libraryKind={item.account ? item.kind : undefined}
+                    initialContent={content}
+                    rows={18}
+                    onDirtyChange={setSourceDirty}
+                    onSaved={() => setOverviewVersion((v) => v + 1)}
                   />
-                ) : (
-                  <StateView path={item.path} content={content} />
-                )
-              ) : prose && !editing ? (
-                <ReadingView item={item} content={content} />
+                </div>
               ) : (
                 <fieldset disabled={sourceDirty || !mayWrite} className="min-w-0 space-y-6 disabled:opacity-70">
                   <SettingsForm key={formVersion} item={item} content={content} onChange={edit} workspace={workspace} tenant={tenant} />
@@ -510,6 +501,7 @@ function AssetDetail({
               )}
             </>
           ))}
+        </div>
 
         {tab === "test" && <TestPane item={item} workspace={workspace} tenant={tenant} stale={dirty || sourceDirty} />}
 
@@ -539,23 +531,6 @@ function AssetDetail({
 
         {tab === "usage" && (item.usedBy ?? <p className="text-sm text-fg-muted">{$t("components.asset-drawer.nothingRecordsWhoUsesThis")}</p>)}
 
-        {tab === "history" && (
-          <HistoryPanel
-            workspace={workspace}
-            tenant={tenant}
-            path={item.path}
-            onUse={async (text) => {
-              // A past version comes back into the editor, unsaved: Save makes it current. Unsaved
-              // edits (here or in Source) are asked about first, never dropped.
-              if ((dirty || sourceDirty) && !(await ask({ title: $t("components.asset-drawer.discardUnsavedChanges"), body: $t("components.asset-drawer.yourEditsToHaveNotBeen", { name: String(item.name) }), confirmLabel: $t("components.asset-drawer.discard") }))) return;
-              if (sourceDirty) setSourceVersion((v) => v + 1);
-              edit(text);
-              setFormVersion((v) => v + 1);
-              setEditing(true);
-              setTab("overview");
-            }}
-          />
-        )}
       </div>
 
       {showFooter && (

@@ -19,6 +19,7 @@ import { useCan } from "@/components/role";
 import { SmartTextarea } from "@/components/smart-textarea";
 import { CodeEditor, isCodePath } from "@/components/code-editor";
 import { HistoryPanel } from "@/components/history-panel";
+import { useConfirm } from "@foldrun/ui/react/confirm";
 import { Markdown, Frontmatter } from "@/components/markdown";
 import { useHydrated } from "@/components/browser-value";
 
@@ -132,6 +133,7 @@ export function InlineEditor({
   // Past versions of this file. Workspace files only for now: the library
   // records history too, but its panel needs a route of its own.
   const [showHistory, setShowHistory] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
 
   // Tools are structured config, not prose — fields beat both raw text and a
   // rendered preview, because there is nothing to render but a key/value block.
@@ -388,9 +390,10 @@ export function InlineEditor({
           <CodeEditor
             path={path}
             value={content}
-            onChange={setContent}
-            onSave={() => dirty && void save()}
+            onChange={(v) => mayWrite && setContent(v)}
+            onSave={() => mayWrite && dirty && void save()}
             rows={rows}
+            readOnly={!mayWrite}
           />
         ) : (
           <SmartTextarea
@@ -399,8 +402,8 @@ export function InlineEditor({
             tenant={tenant}
             path={path}
             value={content}
-            onChange={setContent}
-            onSave={() => dirty && void save()}
+            onChange={(v) => mayWrite && setContent(v)}
+            onSave={() => mayWrite && dirty && void save()}
             rows={rows}
           />
         )}
@@ -480,19 +483,24 @@ export function InlineEditor({
           workspace={workspace}
           tenant={tenant}
           path={path}
-          onUse={(text) => {
+          onUse={async (text) => {
+            // An older version over unsaved edits loses them: ask first.
+            if (dirty && !(await confirm({ title: $t("components.inline-editor.replaceUnsavedTitle"), body: $t("components.inline-editor.replaceUnsavedBody"), confirmLabel: $t("components.inline-editor.replaceUnsavedConfirm") }))) return;
             setContent(text);
             setStatus(null);
           }}
         />
       )}
+      {confirmDialog}
       {/* ⌘S and the suggestions are invisible until someone tries them, so the
           hint is not decoration. Editing an account file additionally changes
           every workspace at once, and nothing else here says so — the path
           looks the same as a local one. */}
       {!toolbarTarget && (
       <p className="mt-1.5 text-xs text-fg-subtle">
-        {isCodePath(path)
+        {/^(workspace\/)?state\//.test(path)
+          ? $t("components.inline-editor.sSavesTabIndents")
+          : isCodePath(path)
           ? $t("components.inline-editor.sSavesTabIndentsTestRuns")
           : $t("components.inline-editor.sSavesSuggestionsAppearAsYou")}
         {libraryKind && $t("components.inline-editor.sharedWithEveryWorkspace")}

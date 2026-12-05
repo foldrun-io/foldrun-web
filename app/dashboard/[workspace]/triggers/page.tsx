@@ -41,6 +41,7 @@ import { triggerLine } from "../flows/trigger-line";
 import { WebhookDeliveries } from "./webhook-deliveries";
 import { FilterTest } from "./filter-test";
 import { A2aPanel } from "./a2a-panel";
+import { NewForFlow, NewWebhookLink, type FlowChoice } from "./new-for-flow";
 import { HashTab } from "./hash-tab";
 import { triggersSection } from "@/components/nav-model";
 import { SocketStateView } from "./socket-state";
@@ -125,6 +126,8 @@ export default async function TriggersPage({
   }
   // Flows that say which deliveries are theirs (`filter:`), for the Test box.
   const filtered = flows.filter((f) => f.filter != null).map((f) => ({ name: f.name, trigger: f.trigger, filter: f.filter }));
+  // What the In and Out doors' create dialogs offer: each flow, as its trigger and A2A editors read it.
+  const flowChoices: FlowChoice[] = flows.map((f) => ({ name: f.name, trigger: f.trigger ?? "manual", schedule: f.schedule, timezone: f.timezone, a2a: (f.a2a ?? null) as FlowChoice["a2a"] }));
 
   const qs = tenant !== "default" ? `?tenant=${tenant}` : "";
   const tenantParam = tenant !== "default" ? `&tenant=${tenant}` : "";
@@ -229,8 +232,15 @@ export default async function TriggersPage({
         }
         className={section === "triggers" ? undefined : "mb-6"}
         actions={
+          // Each door's create button (owner, 5 Dec 2026). Deliveries is a log: none.
+          section === "a2a" ? <NewForFlow what="a2a" workspace={workspace} tenant={tenant} flows={flowChoices} />
+          : section === "outbound" ? (
+            // A project's outgoing webhook is one setting, edited where its test and its
+            // inherited value are: the project settings page, section #observability.
+            <NewWebhookLink href={`/dashboard/${workspace}/settings${qs}#observability`} />
+          )
           // The window filters triggers and their activity only; the other parts list the newest.
-          section !== "triggers" ? undefined : <>
+          : section !== "triggers" ? undefined : <>
             <div role="group" aria-label={$t("workspace.triggers-page.window")} className="inline-flex h-8 items-center gap-0.5 rounded-md border border-line bg-sunken p-0.5">
               {WINDOWS.map((w) => (
                 <Link
@@ -247,6 +257,7 @@ export default async function TriggersPage({
               <FileJson aria-hidden />
               {$t("workspace.triggers-page.asJson")}
             </Link>
+            <NewForFlow what="trigger" workspace={workspace} tenant={tenant} flows={flowChoices} />
           </>
         }
       />

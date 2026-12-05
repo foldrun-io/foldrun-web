@@ -35,9 +35,19 @@ const TONE: Record<string, "good" | "bad" | "warn" | "info" | "default"> = {
   TASK_STATE_AUTH_REQUIRED: "warn",
 };
 
+/** Fired on window when a flow's A2A card was saved elsewhere on the page. */
+export const A2A_CHANGED = "foldrun:a2a-changed";
+
 export function A2aPanel({ workspace, tenant }: { workspace: string; tenant: string }) {
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The door's "Publish a flow" dialog says when it saved: read the list again.
+  const [seen, setSeen] = useState(0);
+  useEffect(() => {
+    const again = () => setSeen((n) => n + 1);
+    window.addEventListener(A2A_CHANGED, again);
+    return () => window.removeEventListener(A2A_CHANGED, again);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -46,12 +56,15 @@ export function A2aPanel({ workspace, tenant }: { workspace: string; tenant: str
       const body = res ? await res.json().catch(() => ({})) : {};
       if (!live) return;
       if (!res || !res.ok) setError((body as { error?: string }).error ?? `HTTP ${res?.status ?? "—"}`);
-      else setView(body as View);
+      else {
+        setError(null);
+        setView(body as View);
+      }
     })();
     return () => {
       live = false;
     };
-  }, [workspace, tenant]);
+  }, [workspace, tenant, seen]);
 
   if (error) return <p role="alert" className="text-sm text-danger">{error}</p>;
   if (!view) return <p className="text-sm text-fg-subtle">{$t("workspace.triggers-a2a-panel.loading")}</p>;

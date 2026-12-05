@@ -104,12 +104,15 @@ export function CodeEditor({
   onChange,
   onSave,
   rows = 16,
+  readOnly = false,
 }: {
   path: string;
   value: string;
   onChange: (next: string) => void;
   onSave?: () => void;
   rows?: number;
+  /** A viewer's copy: shown, selectable, not typed into. */
+  readOnly?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -126,6 +129,8 @@ export function CodeEditor({
       doc: value,
       extensions: [
         basicSetup,
+        EditorState.readOnly.of(readOnly),
+        EditorView.editable.of(!readOnly),
         keymap.of([
           indentWithTab,
           {

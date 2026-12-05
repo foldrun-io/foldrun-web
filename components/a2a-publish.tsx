@@ -14,7 +14,7 @@
 // `a2a: accept_risk: [<agent>]`.
 
 import { $rich, $t, $el } from "@/i18n";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Input, Textarea, labelClass } from "@foldrun/ui/react/input";
 import { cn } from "@foldrun/ui/react/cn";
@@ -42,10 +42,19 @@ interface Where {
   url: string;
 }
 
-export function A2aPublish({ workspace, tenant, flow, initial }: { workspace: string; tenant: string; flow: string; initial: Published | null }) {
+export type { Published as A2aPublished };
+
+export function A2aPublish({ workspace, tenant, flow, initial, startOpen = false }: { workspace: string; tenant: string; flow: string; initial: Published | null; /** Open on mount: the A2A door's "Publish a flow" picked this flow. */ startOpen?: boolean }) {
   const router = useRouter();
   const mayManage = useCan("workspace:manage");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
+  // Opened from the start, the card's address is read once, as a click on the button would.
+  const [startedOpen] = useState(startOpen);
+  useEffect(() => {
+    if (startedOpen) void locate();
+    // locate is this render's; reading once on mount is the point.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startedOpen]);
   const [form, setForm] = useState<A2aForm>(a2aFormOf(initial));
   const [saved, setSaved] = useState<A2aForm>(a2aFormOf(initial));
   const [where, setWhere] = useState<Where | null>(null);
@@ -76,6 +85,8 @@ export function A2aPublish({ workspace, tenant, flow, initial }: { workspace: st
       setSaved(next);
       await locate();
       router.refresh();
+      // A client list on the page (the A2A door) keeps its own copy: tell it.
+      window.dispatchEvent(new Event("foldrun:a2a-changed"));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

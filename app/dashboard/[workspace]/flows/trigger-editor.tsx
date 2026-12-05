@@ -72,8 +72,11 @@ export function TriggerEditor({
   timezone,
   startOpen = false,
   onClose,
+  tenant,
 }: {
   workspace: string;
+  /** The team the flow is in, when it is not the signed-in default. */
+  tenant?: string;
   flow: string;
   trigger: string;
   schedule?: string | null;
@@ -120,7 +123,7 @@ export function TriggerEditor({
     setError(null);
     const res = await fetch(`/v1/workspaces/${workspace}/flows/${flow}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(tenant && tenant !== "default" ? { "x-foldrun-tenant": tenant } : {}) },
       body: JSON.stringify({
         trigger: {
           trigger: kind,
