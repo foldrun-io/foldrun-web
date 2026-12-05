@@ -238,7 +238,7 @@ export default async function TriggersPage({
           : section === "outbound" ? (
             // A project's outgoing webhook is one setting, edited where its test and its
             // inherited value are: the project settings page, section #observability.
-            <NewWebhookLink href={`/dashboard/${workspace}/settings${qs}#observability`} />
+            <NewWebhookLink href={`/dashboard/${workspace}/settings${qs ? `${qs}&` : "?"}tab=policies&add=webhook#observability`} />
           )
           // The window filters triggers and their activity only; the other parts list the newest.
           : section !== "triggers" ? undefined : <>

@@ -282,6 +282,7 @@
     "reference": "مرجع",
     "referenceMaterialYouGiveAgentsSpecs": "مطالب مرجعی که به ایجنت‌ها می‌دهید: مشخصات، تعرفه‌ها، راهنماها. ایجنت‌ها آن را می‌خوانند و هرگز بازنویسی نمی‌کنند.",
     "secrets": "سکرت‌ها",
+    "accountFiles": "{tenant} · حساب",
     "sharedFiles": "فایل‌های مشترک",
     "skills": "مهارت‌ها",
     "state": "وضعیت",

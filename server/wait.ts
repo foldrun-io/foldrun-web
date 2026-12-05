@@ -11,6 +11,7 @@ import { runFor } from "./run-links.ts";
 import type { Actor } from "@/server/auth";
 import { waitForRun, runResult } from "@/lib/runner";
 import { attemptFailure, runCost, runFailure, stepFailure, type RunRecord } from "@/lib/store";
+import { personStopped } from "@/lib/failure";
 
 /** Long enough for a real multi-step flow, short enough to not hold forever. */
 const DEFAULT_TIMEOUT_S = 300;
@@ -71,10 +72,10 @@ export async function waitAndRespond(
       status: s.status,
       skipReason: s.skipReason ?? null,
       // Why this step failed, in the run's fixed kinds (FOL-657); null otherwise.
-      failure: stepFailure(s),
+      failure: stepFailure(s, { stopped: personStopped(run) }),
       // And each try: one that failed before a later one succeeded says why
       // here too, without a second read of the run.
-      ...(s.tries?.length ? { tries: s.tries.map((t, i) => ({ n: i + 1, status: t.status, failure: attemptFailure(s, i) })) } : {}),
+      ...(s.tries?.length ? { tries: s.tries.map((t, i) => ({ n: i + 1, status: t.status, failure: attemptFailure(s, i, { stopped: personStopped(run) }) })) } : {}),
     })),
   }, actor);
 

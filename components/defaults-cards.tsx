@@ -522,10 +522,14 @@ export function NotifyCard({
   inherited,
   scopeNote,
   testWorkspace,
+  startAdding = false,
 }: {
   endpoint: string;
   tenant: string;
   initial: Notify | null;
+  /** Arrived from the Out door's New webhook: the card opens with its fields
+   *  shown and the URL box focused. Nothing is saved until Save. */
+  startAdding?: boolean;
   inherited?: Notify | null;
   scopeNote?: string;
   /** When given, the card offers to send one real message here and report
@@ -543,6 +547,11 @@ export function NotifyCard({
   );
   const v = form.value;
   const set = (p: Partial<typeof v>) => form.setValue({ ...v, ...p });
+  // Once, on arrival from New webhook: show the fields of a card that has none yet.
+  useEffect(() => {
+    if (startAdding && !form.value.enabled) form.setValue({ ...form.value, enabled: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const toggleEvent = (e: string) => set({ events: v.events.includes(e) ? v.events.filter((x) => x !== e) : [...v.events, e] });
   const inheritedLine = inherited ? [inherited.email, inherited.url, inherited.hidden ? $t("components.defaults-cards.aWebhook") : null].filter(Boolean).join(" and ") : null;
 
@@ -567,7 +576,7 @@ export function NotifyCard({
             <Input type="email" value={v.email ?? ""} onChange={(e) => set({ email: e.target.value })} placeholder="ops@example.com" className="w-full max-w-sm" />
           </Field>
           <Field label={$t("components.defaults-cards.webhookUrl")} hint={$t("components.defaults-cards.slackDiscordNtfyAnyRelayA")}>
-            <Input value={v.url ?? ""} onChange={(e) => set({ url: e.target.value })} placeholder="${SLACK_WEBHOOK_URL}" className="w-full font-mono" />
+            <Input value={v.url ?? ""} onChange={(e) => set({ url: e.target.value })} placeholder="${SLACK_WEBHOOK_URL}" className="w-full font-mono" autoFocus={startAdding} />
           </Field>
           <fieldset>
             <legend className="block text-sm font-medium text-fg">{$t("components.defaults-cards.notifyWhen")}</legend>

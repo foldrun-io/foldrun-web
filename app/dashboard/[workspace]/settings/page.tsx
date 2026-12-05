@@ -50,11 +50,11 @@ export default async function WorkspaceSettingsPage({
   searchParams,
 }: {
   params: Promise<{ workspace: string }>;
-  searchParams: Promise<{ tenant?: string; tab?: string }>;
+  searchParams: Promise<{ tenant?: string; tab?: string; add?: string }>;
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", tab: tabParam } = await searchParams;
+  const { tenant = "default", tab: tabParam, add } = await searchParams;
   const tab: Tab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : "general";
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
@@ -238,6 +238,7 @@ export default async function WorkspaceSettingsPage({
               endpoint={endpoint}
               tenant={tenant}
               testWorkspace={workspace}
+              startAdding={add === "webhook"}
               initial={own.notify}
               inherited={inherited.notify}
               scopeNote={$t("workspace.settings-page.aWorkspaceSNotifyReplacesThe")}
