@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { admit, type Permit } from "@/platform/admission";
+import { admit as admitAtDoor, type Permit } from "@/platform/admission";
 import { cliLoginPerson, errorResponse, payerOf, requirePermission, ApiError, refuse, refuseWith } from "@/server/api";
 import fs from "node:fs";
 import path from "node:path";
@@ -157,7 +157,7 @@ async function postOnce(
     const create = async (id: string | undefined): Promise<Admitted> => {
       // FOL-477: a new start takes a permit at the door; a replayed request id
       // never reaches here, so a retry of a start that was made is never turned away.
-      permit = await admit("run_start", tenant);
+      permit = await admitAtDoor("run_start", tenant);
       if (!fs.existsSync(path.join(workspaceDir(tenant, workspace), "agents", agent, "agent.md"))) {
         return { refusal: refuse(`agent ${agent} not found`, 404) };
       }
