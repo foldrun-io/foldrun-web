@@ -73,6 +73,8 @@ export function EditorShell({
   test,
   now,
   treeFooter,
+  treeFolders,
+  secondTree,
   emptyEditor,
   viewer,
   treeReadOnly = false,
@@ -109,6 +111,11 @@ export function EditorShell({
   test?: { tool: string; transport: "http" | "script" | "mcp" | "graphql" | "websocket" | "grpc" | null; scriptArgs: string[]; graphqlOps?: TestOperation[] } | null;
   now: number;
   treeFooter?: ReactNode;
+  /** Folders the tree shows even when empty. */
+  treeFolders?: string[];
+  /** A second, read-only tree under the first, in the same column (the
+   *  account's files under a project's), searched by the same box. */
+  secondTree?: { files: string[]; folders?: string[]; linkBase: string; rootName: string };
   emptyEditor?: ReactNode;
 }) {
   const router = useRouter();
@@ -179,8 +186,14 @@ export function EditorShell({
               tenant={tenant}
               readOnly={treeReadOnly || !workspace}
               filter={filter}
+              folders={treeFolders}
             />
-            {filter.trim() && files.filter((f) => f.toLowerCase().includes(filter.trim().toLowerCase())).length === 0 && (
+            {secondTree && (
+              <div className="mt-3 border-t border-line pt-2">
+                <FileTree files={secondTree.files} folders={secondTree.folders} linkBase={secondTree.linkBase} linkSuffix={linkSuffix} rootName={secondTree.rootName} readOnly filter={filter} />
+              </div>
+            )}
+            {filter.trim() && [...files, ...(secondTree?.files ?? [])].filter((f) => f.toLowerCase().includes(filter.trim().toLowerCase())).length === 0 && (
               <p className="px-2 py-4 text-center text-xs text-fg-muted">{$t("components.editor-shell.noFileMatches", { filter: filter })}</p>
             )}
           </div>

@@ -252,7 +252,7 @@ function Node({
       <div
         style={{ paddingInlineStart: indent + 6 }}
         onDragOver={(e) => {
-          if (!e.dataTransfer.types.includes("text/foldrun-path")) return;
+          if (!canEdit || !e.dataTransfer.types.includes("text/foldrun-path")) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = "move";
           setDropTarget(node.id);
@@ -261,7 +261,7 @@ function Node({
         onDrop={(e) => {
           const from = e.dataTransfer.getData("text/foldrun-path");
           setDropTarget(null);
-          if (from) move(from, node.id);
+          if (from && canEdit) move(from, node.id);
         }}
         className={`group flex min-h-7 items-center gap-1 rounded-md pe-1 text-[13px] text-fg-secondary hover:bg-muted ${
           dropTarget === node.id ? "bg-muted-strong/80 ring-1 ring-inset ring-line-strong" : ""
@@ -276,7 +276,7 @@ function Node({
           {open ? <FolderOpen aria-hidden className="size-3.5 shrink-0 text-fg-muted" /> : <Folder aria-hidden className="size-3.5 shrink-0 text-fg-muted" />}
           <span className="truncate text-fg">{node.name}</span>
         </button>
-        <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+        {canEdit && <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
           <Tooltip label={$t("components.file-tree.newFile")}>
             <button
               type="button"
@@ -315,7 +315,7 @@ function Node({
               </button>
             </Tooltip>
           )}
-        </span>
+        </span>}
       </div>
 
       {open && (
@@ -445,8 +445,12 @@ export function FileTree({
   workspace,
   tenant,
   filter = "",
+  folders = [],
 }: {
   files: string[];
+  /** Folders shown even with nothing in them yet (a project's kinds: tools/,
+   *  hooks/, state/ …), so the tree shows where each kind goes. */
+  folders?: string[];
   /** Narrow the tree to paths matching this; every folder left is open. */
   filter?: string;
   selected?: string;
@@ -475,7 +479,7 @@ export function FileTree({
   const [error, setError] = useState<string | null>(null);
 
   const narrowed = useMemo(() => (filter.trim() ? files.filter((f) => matchesQuery(f, filter)) : files), [files, filter]);
-  const root = useMemo(() => buildTree(narrowed, filter.trim() ? [] : pendingFolders), [narrowed, pendingFolders, filter]);
+  const root = useMemo(() => buildTree(narrowed, filter.trim() ? [] : [...folders, ...pendingFolders]), [narrowed, pendingFolders, filter, folders]);
 
   // Collapsed by default. Every top-level folder used to open on mount, which
   // put the whole workspace on screen at once — nine directories of agents,

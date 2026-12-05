@@ -12,9 +12,10 @@ import { notFound } from "next/navigation";
 import matter, { configMatter } from "@/lib/matter";
 import { schemaKindOf } from "@/lib/frontmatter-fields";
 import {
-  workspaceDir, readWorkspaceFile, listWorkspaceFiles, WORKSPACE_DIRS, listAgents, listFlows, listRuns, runDisplayStatus, workspaceTools,
+  workspaceDir, readWorkspaceFile, listWorkspaceFiles, listAccountFiles, WORKSPACE_DIRS, listAgents, listFlows, listRuns, runDisplayStatus, workspaceTools,
 } from "@/lib/store";
 import { listSecrets } from "@/lib/secrets";
+import { LIBRARY_KINDS } from "@/lib/library";
 import { listRevisions } from "@/lib/history";
 import { deployIssues } from "@/lib/deploy";
 import { checkTree } from "@/lib/workspace-check";
@@ -107,6 +108,10 @@ export default async function EditPage({
   const inScope = (f: string) =>
     !!scope && (f.startsWith(`${scope.dir}/`) || (AGENT_SCOPED.has(scope.dir) && new RegExp($t("workspace.edit-page.agents", { dir: String(scope.dir) })).test(f)));
   const files = scope ? all.filter(inScope) : all;
+  // The account's own files under the project's (owner, 6 Dec 2026: "we need to see the project and account
+  // filesystem"): its AGENTS.md and the shared library. Other projects stay on their own Files pages.
+  // Only these two: the account folder also holds the platform's own records (grants, logs), never shown here.
+  const accountFiles = scope ? [] : listAccountFiles(tenant).filter((f) => f === "AGENTS.md" || f.startsWith("library/"));
   const selected =
     filePath && files.includes(filePath)
       ? filePath
@@ -291,6 +296,12 @@ export default async function EditPage({
             className="mb-6"
           />
         </>
+      }
+      treeFolders={scope ? undefined : [...WORKSPACE_DIRS]}
+      secondTree={
+        scope
+          ? undefined
+          : { files: accountFiles, folders: LIBRARY_KINDS.map((k) => `library/${k}`), linkBase: "/dashboard/library/files", rootName: $t("workspace.edit-page.accountFiles", { tenant }) }
       }
       treeFooter={scope ? (scope.list ? <NewFile workspace={workspace} tenant={tenant} scope={scope.dir} /> : undefined) : <NewFile workspace={workspace} tenant={tenant} />}
       emptyEditor={

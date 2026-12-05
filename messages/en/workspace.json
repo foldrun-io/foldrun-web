@@ -282,6 +282,7 @@
     "reference": "Reference",
     "referenceMaterialYouGiveAgentsSpecs": "Reference material you give agents — specs, price lists, guidelines. Agents read it and never rewrite it.",
     "secrets": "Secrets",
+    "accountFiles": "{tenant} · account",
     "sharedFiles": "Shared files",
     "skills": "Skills",
     "state": "State",
