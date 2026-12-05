@@ -10,7 +10,8 @@ import { sharedRunRefusal } from "@/server/shared-agent";
 import { runMoney } from "@/server/run-charges";
 import { cursorOf, parseCursor, deltaSince } from "@/server/run-delta";
 import { NextRequest } from "next/server";
-import { requireCaller, errorResponse, refuse } from "@/server/api";
+import { requireCaller, callerStill, errorResponse, refuse } from "@/server/api";
+import { liveAccessMs } from "@/server/live-stream";
 import { runTextFor } from "@/server/run-links";
 import { readRun, runFilePath, runStamp, readRunText } from "@/lib/store";
 import { records } from "@/lib/records";
@@ -81,6 +82,7 @@ export async function GET(
   const encoder = new TextEncoder();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let beat: ReturnType<typeof setInterval> | undefined;
+  let recheck: ReturnType<typeof setInterval> | undefined;
   let unwatch: (() => void) | undefined;
 
   const stream = new ReadableStream({
@@ -104,6 +106,7 @@ export async function GET(
         stopped = true;
         clearTimeout(timer);
         clearInterval(beat);
+        clearInterval(recheck);
         unwatch?.();
         try {
           controller.close();
@@ -243,12 +246,31 @@ export async function GET(
         }
       }, HEARTBEAT_MS);
 
+      // The caller as it is now (FOL-237): a key revoked or expired, a member
+      // removed or narrowed, a session signed out ends an open stream within
+      // one period, not at the 30-minute cap. It closes without `done` (that
+      // means the run finished); the browser's reconnect is refused afresh.
+      let checking = false;
+      recheck = setInterval(() => {
+        if (checking || stopped) return;
+        checking = true;
+        void callerStill(req, tenant)
+          .then((still) => {
+            if (!still) stop();
+          })
+          .catch(() => stop())
+          .finally(() => {
+            checking = false;
+          });
+      }, liveAccessMs());
+      recheck.unref?.();
       if (req.signal.aborted) stop();
       req.signal.addEventListener("abort", stop);
     },
     cancel() {
       clearTimeout(timer);
       clearInterval(beat);
+      clearInterval(recheck);
       unwatch?.();
     },
   });

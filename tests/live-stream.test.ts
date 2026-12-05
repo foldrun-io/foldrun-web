@@ -204,6 +204,35 @@ test("a key revoked while its stream is open ends the stream with done { reason:
   }
 });
 
+test("a key revoked while a run's own stream is open ends that stream too (FOL-237)", async () => {
+  setLiveAccessMsForTests(200);
+  const abort = new AbortController();
+  try {
+    const RUN = "run-stream-revoked";
+    writeRun(RUN, "running");
+    const { key: k } = await createApiKey(TENANT, "stream-key", "admin@acme.test", undefined, "viewer");
+    const runStream = await import("../app/v1/workspaces/[workspace]/runs/[runId]/stream/route.ts");
+    const res = await runStream.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs/${RUN}/stream`, { headers: { authorization: `Bearer ${k}` }, signal: abort.signal }), { params: Promise.resolve({ workspace: WS, runId: RUN }) });
+    assert.equal(res.status, 200);
+    const reader = res.body!.getReader();
+    let closed = false;
+    void (async () => {
+      for (;;) {
+        const { done } = await reader.read().catch(() => ({ done: true }));
+        if (done) return void (closed = true);
+      }
+    })();
+    await sleep(600);
+    assert.equal(closed, false, "a live key keeps its stream");
+    const rec = (await listApiKeys(TENANT)).find((x) => x.label === "stream-key")!;
+    assert.ok(await revokeApiKey(TENANT, rec.id));
+    await until(() => closed);
+  } finally {
+    abort.abort();
+    setLiveAccessMsForTests(null);
+  }
+});
+
 test("a browser that opens again on the same picture is sent again as open (Codex r1)", async () => {
   const RUN = "run-live-5";
   writeRun(RUN, "running");
