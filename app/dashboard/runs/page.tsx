@@ -33,6 +33,7 @@ import { RunsSelection } from "@/components/runs-bulk";
 import { filterByQuery } from "@foldrun/ui/react/list-search-model";
 
 import { requestLocale } from "@/server/locale";
+import { listText } from "@/components/list-text";
 export const dynamic = "force-dynamic";
 
 export default async function RunsPage({
@@ -159,14 +160,14 @@ export default async function RunsPage({
           emptyDescription={$t("runs.page.nothingMatchesTheseFiltersClearOne")}
         />
       </RunsSelection>
-      <Pager
+      <Pager text={listText()}
         base={`/dashboard/runs${filterQs ? `?${filterQs}` : ""}`}
         page={page}
         pages={pages}
         total={runs.length}
         pageSize={RUNS_PAGE_SIZE}
         tenantParam={tenantParam}
-        labels={["Newer runs", "Older runs"]}
+        labels={[$t("components.list-text.newerRuns"), $t("components.list-text.olderRuns")]}
       />
     </Page>
   );

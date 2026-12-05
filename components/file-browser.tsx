@@ -71,6 +71,7 @@ import { relFor, uploadFile } from "@/components/upload";
 import { useFilePicker } from "@foldrun/ui/react/file-button";
 import { useCopyFallback } from "@foldrun/ui/react/prompt";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
+import { listText } from "@/components/list-text";
 
 const KIND_ICON: Record<FileKind, typeof FileIcon> = {
   image: FileImage,
@@ -725,7 +726,7 @@ export function FileBrowser({
           </table>
         </div>
       )}
-      {files.length > PAGE && <Pager page={shownOffset / PAGE + 1} pages={Math.ceil(files.length / PAGE)} total={files.length} pageSize={PAGE} onPage={(n) => setOffset((n - 1) * PAGE)} />}
+      {files.length > PAGE && <Pager text={listText()} page={shownOffset / PAGE + 1} pages={Math.ceil(files.length / PAGE)} total={files.length} pageSize={PAGE} onPage={(n) => setOffset((n - 1) * PAGE)} />}
 
       {/* The preview: the file as itself, and what is known about it. */}
       {current && (

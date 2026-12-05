@@ -22,6 +22,7 @@ import { grantSearchText } from "@/components/tool-title";
 import { agentToolEntries } from "@/server/agent-tools";
 
 import { requestLocale } from "@/server/locale";
+import { listNoMatch, listText } from "@/components/list-text";
 export const dynamic = "force-dynamic";
 
 export default async function AgentsPage({
@@ -110,6 +111,8 @@ export default async function AgentsPage({
         }
       />
       <ResourceList
+          text={listText()}
+          noMatch={listNoMatch()}
         id="agents"
         search={$t("workspace.agents-page.searchAgents")}
         nameHeader="Agent"

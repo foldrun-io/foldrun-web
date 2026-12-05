@@ -17,6 +17,7 @@ import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { usePaged } from "@foldrun/ui/react/list";
 import { Pager } from "@foldrun/ui/react/pager";
 import { PAGE_SIZE } from "@foldrun/ui/react/paging";
+import { listText, newerOlder } from "@/components/list-text";
 
 interface Summary {
   id: string;
@@ -126,7 +127,7 @@ export function HistoryPanel({
         })}
       </ul>
       <div className="px-2 pb-2">
-        <Pager page={paged.page} pages={paged.pages} total={paged.total} pageSize={PAGE_SIZE} onPage={paged.setPage} labels={["Newer", "Older"]} />
+        <Pager text={listText()} page={paged.page} pages={paged.pages} total={paged.total} pageSize={PAGE_SIZE} onPage={paged.setPage} labels={newerOlder()} />
       </div>
 
       {open && (
