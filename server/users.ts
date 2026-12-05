@@ -1608,6 +1608,28 @@ export async function setMemberScope(tenant: string, id: string, workspaces: str
 
 
 /**
+ * A project was deleted (`to` null) or renamed (FOL-237): its name leaves every
+ * member's scope that names it — and the pending invites that name it are
+ * revoked, since an invite carries its scope as text — so a project made later
+ * under that name is not theirs. On a rename the member follows. A member who
+ * had only this project is left with an EMPTY list ("no projects"), never
+ * null, which is every project. Returns the members changed and invites revoked.
+ */
+export async function retargetMemberWorkspaces(tenant: string, from: string, to: string | null, by = "system"): Promise<{ members: string[]; invites: string[] }> {
+  return mutateUsers(async (users, invites) => {
+    const members: string[] = [];
+    for (const u of users) {
+      if (u.tenant !== tenant || !Array.isArray(u.workspaces) || !u.workspaces.includes(from)) continue;
+      u.workspaces = to === null ? u.workspaces.filter((w) => w !== from) : u.workspaces.map((w) => (w === from ? to : w));
+      members.push(u.id);
+    }
+    const pending = (await invites.ofTenant(tenant)).filter((r) => inviteStatus(r) === "pending" && Array.isArray(r.workspaces) && r.workspaces.includes(from));
+    const gone = await invites.revoke(pending.map((r) => r.id), by, to === null ? "a project it named was deleted" : "a project it named was renamed");
+    return { members, invites: gone.map((r) => r.id) };
+  });
+}
+
+/**
  * The core rules (permissions.ts) read the actor's role from the members.
  * A `foldrun login` key acts at the lower of its own role and that one —
  * an owner's key is an admin — so its ceiling is checked here as well, in

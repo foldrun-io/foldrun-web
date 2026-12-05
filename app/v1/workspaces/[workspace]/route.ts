@@ -26,6 +26,8 @@ import { deleteWorkspaceSubscriptionDeliveries } from "@/platform/webhook-delive
 import { opsError } from "@/lib/ops-log.ts";
 import { retargetSecretWorkspaces } from "@/lib/secrets";
 import { forgetWorkspaceInGrants } from "@/server/mcp-oauth";
+import { retargetKeyWorkspaces } from "@/server/auth";
+import { retargetMemberWorkspaces } from "@/server/users";
 import { jsonObject, optionalString } from "@/server/body";
 
 /**
@@ -107,6 +109,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     // a later project of this name is not theirs; again after, for a grant an
     // approval in flight wrote meanwhile.
     await forgetWorkspaceInGrants(tenant, workspace);
+    await forgetWorkspaceInPeopleAndKeys(tenant, workspace, null, actor.name);
     await deleteWorkspaceSessionMessages(tenant, workspace, () =>
       holdingProjectsForSubscriptions(tenant, [workspace], async () => {
         const undo = await retargetSubscriptionWorkspaces(tenant, workspace, null);
@@ -132,6 +135,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     // route checks the name under the vault lock) is taken off now.
     secretsLetGo(tenant, workspace, null, `${workspace} was deleted`);
     await forgetWorkspaceInGrants(tenant, workspace);
+    await forgetWorkspaceInPeopleAndKeys(tenant, workspace, null, actor.name);
     await audit("workspace.deleted", { actor: actor.name, tenant, subject: workspace, detail: { workspace } });
     return NextResponse.json({ ok: true });
   } catch (err) {
@@ -271,6 +275,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
       // And again: a limit naming the old name saved while it still existed.
       secretsLetGo(tenant, workspace, body.name, `${workspace} was renamed to ${body.name}`);
       await forgetWorkspaceInGrants(tenant, workspace);
+      await forgetWorkspaceInPeopleAndKeys(tenant, workspace, body.name, actor.name);
       renamedTo = body.name;
     }
 
@@ -285,4 +290,13 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
   } catch (err) {
     return errorResponse(err);
   }
+}
+
+/** Keys and members that name a project by name stop naming it (FOL-237), as
+ *  connected apps and webhook subscriptions do: after a delete a new project
+ *  of that name is nobody's but its maker's. On a rename they follow the new
+ *  name. Fails loud, as a delete's other sweeps do: the person tries again. */
+async function forgetWorkspaceInPeopleAndKeys(tenant: string, workspace: string, to: string | null, by: string): Promise<void> {
+  await retargetKeyWorkspaces(tenant, workspace, to);
+  await retargetMemberWorkspaces(tenant, workspace, to, by);
 }

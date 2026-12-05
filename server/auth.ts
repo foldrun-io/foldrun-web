@@ -39,6 +39,7 @@ import {
   markApiKeyReplacedDb,
   modelGrantOf,
   patchGatewayGrantDb,
+  retargetKeyWorkspacesDb,
   type ApiKeyRow,
   type A2aGrant,
   type GatewayGrant,
@@ -523,6 +524,39 @@ export function keyBeyond(k: Pick<ApiKeyRecord, "role" | "workspaces" | "gateway
   // Narrowed to some workspaces: a key for all of them, or for one not
   // among them, reaches too far.
   return !k.workspaces || k.workspaces.some((w) => !now.workspaces!.includes(w));
+}
+
+/**
+ * A project was deleted (`to` null) or renamed (FOL-237): its name leaves every
+ * key of the account that names it, so a project made later under that name is
+ * not theirs; on a rename the key follows. A key that named only this project
+ * ends with an EMPTY list, which opens nothing — never null, which is every
+ * project. An A2A key's one project is revoked on a delete and moved on a
+ * rename. Returns the keys changed.
+ */
+export async function retargetKeyWorkspaces(tenant: string, from: string, to: string | null): Promise<string[]> {
+  if (databaseEnabled()) return retargetKeyWorkspacesDb(tenant, from, to);
+  return withDataLock(() => {
+    const keys = readKeys();
+    const changed: string[] = [];
+    for (const k of keys) {
+      if (k.tenant !== tenant) continue;
+      let touched = false;
+      if (Array.isArray(k.workspaces) && k.workspaces.includes(from)) {
+        k.workspaces = to === null ? k.workspaces.filter((w) => w !== from) : k.workspaces.map((w) => (w === from ? to : w));
+        touched = true;
+      }
+      if (k.purpose === "a2a" && k.a2a?.workspace === from) {
+        if (to === null) {
+          if (!k.revokedAt) k.revokedAt = new Date().toISOString();
+        } else k.a2a = { ...k.a2a, workspace: to };
+        touched = true;
+      }
+      if (touched) changed.push(k.id);
+    }
+    if (changed.length) writeKeys(keys);
+    return changed;
+  });
 }
 
 export async function revokeKeysBeyond(
