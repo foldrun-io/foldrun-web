@@ -87,6 +87,12 @@ export async function register() {
     const { startHostedServices } = await import("@/server/hosted-services.ts");
     await startHostedServices();
 
+    // Run starts that name an end customer record it here (plan limits
+    // slice 1b): the role's beat, and a long silence of it resets the
+    // tracking marker (foldrun-platform tracked-customers.ts).
+    const { startCustomerBeats } = await import("@/platform/tracked-customers.ts");
+    if (roleOf() === "web" || roleOf() === "all") startCustomerBeats(roleOf());
+
     // `web` serves and runs nothing. `worker` should not be a Next.js server
     // at all any more (foldrun-platform/src/worker.ts), but a worker started
     // from this image still works: the loops are the same. `all` is the

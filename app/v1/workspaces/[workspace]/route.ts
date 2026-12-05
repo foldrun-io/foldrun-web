@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { captureProjectRuns } from "@/platform/tracked-customers";
 import { requireTenant, errorResponse, requirePermission, actorOf, ApiError, refuse, assertWorkspaceScope } from "@/server/api";
 import { audit } from "@/server/audit";
 import fs from "node:fs";
@@ -80,6 +81,10 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     // name left there would hand those secrets to the next workspace given
     // it. Before anything is deleted, so a vault that cannot be updated
     // stops the delete instead of leaving the grant behind.
+    // Its runs' end customers recorded first (plan limits slice 1b): a
+    // project's delete never takes the only trace of an id the plan's
+    // import may still need. A failure stops the delete here.
+    await captureProjectRuns(tenant, workspace);
     secretsLetGo(tenant, workspace, null, "Nothing was deleted");
     // What it published and stored goes with it (30 Oct 2026). The store and
     // the share rows are kept by name beside the folder, so a delete used to

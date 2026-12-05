@@ -31,6 +31,9 @@ import { buttonVariants } from "@foldrun/ui/react/button";
 import { CalendarClock, ScrollText, Webhook } from "lucide-react";
 import { settingsTabs, SETTINGS_TABS, DOOR_TABS, isDoorTab, type SettingsTab } from "./tabs";
 import { CustomersCard } from "./customers";
+import { TrackedCustomersCard } from "./tracked-customers";
+import { customerTrackingStatus, listTrackedCustomers, trackedCount } from "@/platform/tracked-customers";
+import { allowedOf, enforcedLimits } from "@/platform/plan-limits";
 import { WebhookSubscriptionsCard } from "./webhook-subscriptions";
 import { listSubscriptions, MAX_SUBSCRIPTIONS } from "@/platform/webhook-subscriptions";
 import { withEndpoint } from "@/server/webhook-subscriptions";
@@ -543,6 +546,7 @@ curl -X POST "$FOLDRUN_URL/v1/workspaces/my-workspace/agents/writer/run?wait=tru
             spend. Not for a member limited to some projects (FOL-649, FOL-650),
             as GET /v1/customers and /v1/customers/usage refuse them. */}
         {scope === null ? (
+          <>
           <CustomersCard
             tenant={tenant}
             limits={await customerLimits(tenant)}
@@ -551,6 +555,10 @@ curl -X POST "$FOLDRUN_URL/v1/workspaces/my-workspace/agents/writer/run?wait=tru
             spend={await spendByCustomer(tenant, 7, chargeMargin())}
             canManage={role === null || can(role, "workspace:manage")}
           />
+          {/* The end customers the plan counts (plan limits slice 1b): an
+              admin's over every project alone, as the routes are. */}
+          {(role === null || can(role, "workspace:manage")) && (await trackedCustomersProps(tenant))}
+          </>
         ) : (
           <SettingsCard title={$t("settings.customers.customers")} description={$t("settings.customers.customersNeedEveryWorkspace")} />
         )}
@@ -839,4 +847,13 @@ function SecurityTab({ tenant, qs }: { tenant: string; qs: string }) {
       />
     </SettingsSection>
   );
+}
+
+/** The tracked end customers card, read on the server (GET /v1/customers/tracked's own readers). */
+async function trackedCustomersProps(tenant: string) {
+  const page = await listTrackedCustomers(tenant, { limit: 50 });
+  const limits = await enforcedLimits(tenant).catch(() => null);
+  const status = await customerTrackingStatus(tenant);
+  const count = await trackedCount(tenant);
+  return <TrackedCustomersCard tenant={tenant} customers={page.customers} next={page.next} count={count} allowed={limits ? allowedOf(limits, "end_customers") : null} phase={status.phase} />;
 }

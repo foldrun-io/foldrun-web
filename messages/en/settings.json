@@ -900,5 +900,31 @@
     "note": "Note",
     "add": "Add subscription",
     "needsAdmin": "Webhook subscriptions hear events from every {@workspace.one}: an admin with access to every {@workspace.one} manages them."
+  },
+  "tracked": {
+    "add": "Add",
+    "addHintEnforced": "An id you add counts like a new customer: past your plan's figure it is refused.",
+    "addHintRecordOnly": "While customers are only being recorded, every id you add is kept, whatever your plan includes.",
+    "addLabel": "End customer ids to add",
+    "addPlaceholder": "One id per line, e.g. cust_8f2a",
+    "addedSummary": "{added, number} added, {already, number} already recorded.",
+    "count": "{count, number} recorded · your plan includes {figure}",
+    "descriptionEnforced": "Every end customer your runs and gateway calls name is recorded here. A new one past your plan's figure is refused; one already here never is. Forget one you no longer serve to free its place.",
+    "descriptionRecordOnly": "Every end customer your runs and gateway calls name is recorded here. For now none is refused: register the customers you already serve, even ones that have not called lately, and they are never refused later.",
+    "forget": "Forget",
+    "forgetBody": "Its place in your plan's count is freed. Its usage, runs and any block stay. If it is named again it counts as a new customer.",
+    "forgetTitle": "Forget {id}?",
+    "forgotten": "{id} is forgotten.",
+    "more": "Show more",
+    "none": "No end customer has been named yet.",
+    "notSet": "not set",
+    "refused": "refused ({status})",
+    "refusedSome": "{n, number} refused by your plan's figure, first {first}: {why}",
+    "title": "End customers the plan counts",
+    "unlimited": "any number",
+    "viaAdmin": "added by hand",
+    "viaGateway": "a gateway call",
+    "viaImport": "found in past use",
+    "viaRun": "a run"
   }
 }

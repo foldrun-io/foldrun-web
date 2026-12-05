@@ -33,6 +33,8 @@ export type AuditAction =
   // FOL-168: an end customer blocked or unblocked; the customer limits changed.
   | "customer.blocked"
   | "customer.unblocked"
+  | "customer.tracked_added"
+  | "customer.forgotten"
   | "customer.limits"
   // FOL-683: an account webhook subscription made, changed (its secret
   // rotated), or deleted (app/v1/webhooks).

@@ -37,6 +37,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, payerOf, reportError, requirePermission, refuse, refuseWith } from "@/server/api";
 import { mayStopRun, SHARED_STOP_REFUSED } from "@/server/shared-agent";
 import { rerunFrom, stopRun } from "@/platform/queue";
+import { PlanLimitRefused } from "@/platform/plan-limits";
+import { captureBeforePrune } from "@/platform/tracked-customers";
 import { deleteRun, listRunSummaries, readRun, runDisplayStatus } from "@/lib/store";
 import { eraseRun } from "@/server/run-erase";
 import { idempotent } from "@/server/idempotency";
@@ -98,7 +100,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const matched = select(tenant, workspace, body);
     // A filter deletes finished runs in shares; ids alone go run by run below.
     const idsOnly = (body.runIds?.length ?? 0) > 0 && !(body.status?.length) && !body.flow && !body.since && !body.until;
-    if (body.action === "delete" && !idsOnly) return deleteMatched(tenant, workspace, matched, body.dryRun === true);
+    if (body.action === "delete" && !idsOnly) return await deleteMatched(tenant, workspace, matched, body.dryRun === true);
     if (matched.length > MAX) {
       return refuseWith(`${matched.length} runs match, which is more than the ${MAX} one call will touch — narrow the filter (a tighter since/until is usually what is meant)`, 422, { matched: matched.length });
     }
@@ -110,7 +112,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // finished a second ago must not abort the other thirty: a partial
     // result that says which is far more useful than an error that says
     // nothing was done.
-    const done: { runId: string; ok: boolean; newRunId?: string; error?: string }[] = [];
+    const done: { runId: string; ok: boolean; newRunId?: string; error?: string; code?: string; planLimit?: unknown }[] = [];
     // FOL-595: who asks for the re-runs pays for them (rerun/route.ts).
     const payer = body.action === "rerun" ? await payerOf(tenant, actor) : null;
     for (const run of matched) {
@@ -125,7 +127,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
           done.push({ runId: run.id, ok: true });
         } else if (body.action === "delete") {
           // DELETE …/runs/<id>'s own erase: stopped first when still going.
-          done.push(eraseRun(tenant, workspace, run.id) ? { runId: run.id, ok: true } : { runId: run.id, ok: false, error: "run not found" });
+          done.push((await eraseRun(tenant, workspace, run.id)) ? { runId: run.id, ok: true } : { runId: run.id, ok: false, error: "run not found" });
         } else {
           const fresh = await rerunFrom(tenant, workspace, run.id, { step: body.from ?? 1 }, actor.kind === "user" ? actor.name : null, payer ? { payer } : {});
           done.push({ runId: run.id, ok: true, newRunId: fresh.id });
@@ -134,7 +136,10 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
         // The same scrub one run's error gets: a refusal's sentence, but a
         // TypeError or an fs fault (with its server path) is logged and
         // answered as "something went wrong on our side" (30 Oct 2026).
-        done.push({ runId: run.id, ok: false, error: reportError(err).message });
+        // A plan limit (an end customer new past the plan's figure, plan
+        // limits slice 1b) says which, per item, as one run's refusal does.
+        const pl = err instanceof PlanLimitRefused ? { code: err.code, planLimit: err.planLimit } : {};
+        done.push({ runId: run.id, ok: false, error: reportError(err).message, ...pl });
       }
     }
     return NextResponse.json({
@@ -144,7 +149,11 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       succeeded: done.filter((d) => d.ok).length,
       failed: done.filter((d) => !d.ok).length,
       runs: done,
-    });
+      // A plan's refusal is true only now (an upgrade, a forget, an add lifts
+      // it): an answer with nothing started is never replayed (Codex s1b d5 #7).
+    // Only when nothing was started: a retry of a mixed answer must replay
+    // the runs it made, never make them twice (Codex s1b d6 #5).
+    }, done.some((d) => d.code === "plan_limit") && !done.some((d) => d.ok) ? { headers: { "x-foldrun-no-replay": "1" } } : undefined);
   } catch (err) {
     return errorResponse(err);
   }
@@ -152,7 +161,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
 
 /** Delete (FOL-124): the first MAX of the finished runs matched, each read
  *  again first — one that is live after all is skipped, never stopped. */
-function deleteMatched(tenant: string, workspace: string, matched: { id: string; status?: string }[], dryRun: boolean) {
+async function deleteMatched(tenant: string, workspace: string, matched: { id: string; status?: string }[], dryRun: boolean) {
   const finished = matched.filter((r) => r.status === undefined || r.status === "completed" || r.status === "failed");
   const share = finished.slice(0, MAX);
   const remaining = finished.length - share.length;
@@ -169,6 +178,8 @@ function deleteMatched(tenant: string, workspace: string, matched: { id: string;
         done.push({ runId: r.id, ok: false, error: `${run.status} — only a finished run is deleted here; stop it first` });
         continue;
       }
+      // Its end customer recorded first (plan limits slice 1b).
+      if (run.customer) await captureBeforePrune(null, [{ tenant, customer: run.customer, at: run.startedAt ?? new Date().toISOString() }]);
       deleteRun(tenant, workspace, r.id);
       done.push({ runId: r.id, ok: true });
     } catch (err) {

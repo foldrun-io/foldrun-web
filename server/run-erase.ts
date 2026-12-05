@@ -11,11 +11,15 @@
 
 import { deleteRun, readRun } from "@/lib/store";
 import { stopRun } from "@/platform/queue";
+import { captureBeforePrune } from "@/platform/tracked-customers";
 
-/** Erase one run; false when there is no such run. */
-export function eraseRun(tenant: string, workspace: string, runId: string): boolean {
+/** Erase one run; false when there is no such run. Its end customer is
+ *  recorded first (plan limits slice 1b: no delete takes the only trace of
+ *  an id the plan's import may still need); a failure there erases nothing. */
+export async function eraseRun(tenant: string, workspace: string, runId: string): Promise<boolean> {
   const run = readRun(tenant, workspace, runId);
   if (!run) return false;
+  if (run.customer) await captureBeforePrune(null, [{ tenant, customer: run.customer, at: run.startedAt ?? new Date().toISOString() }]);
   if (run.status !== "completed" && run.status !== "failed") stopRun(tenant, workspace, runId);
   deleteRun(tenant, workspace, runId);
   return true;
