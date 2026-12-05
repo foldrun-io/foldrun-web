@@ -27,6 +27,8 @@ async function postOnce(
 ) {
   try {
     const { workspace, flow: flowName } = await ctx.params;
+    // When this request was let in (plan limits slice 1b: an account deleted after it never takes its customer).
+    const authorizedAt = Date.now();
     const { tenant, actor } = await requirePermission(req, "run:start");
     const flow = loadFlow(tenant, workspace, flowName);
     if (!flow) return refuse(`flow ${flowName} not found`, 404);
@@ -181,7 +183,7 @@ async function postOnce(
     if (from > 1) {
       let run;
       try {
-        run = await admitFlowRun({ tenant, workspace, flow, from, startedBy: actor.kind === "user" ? actor.name : null, test, ...(fresh ? { fresh: true } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(budget !== undefined ? { budget } : {}) });
+        run = await admitFlowRun({ tenant, workspace, flow, from, startedBy: actor.kind === "user" ? actor.name : null, test, ...(fresh ? { fresh: true } : {}), ...(customer ? { customer, authorizedAt } : {}), ...(payer ? { payer } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(budget !== undefined ? { budget } : {}) });
       } catch (err) {
         if (idempotencyKey) await giveBackKey(tenant, workspace, flow.name, idempotencyKey, err);
         if (err instanceof AdmissionRefused && err.code === "overlap") return overlapRefusal(err);
@@ -212,7 +214,7 @@ async function postOnce(
         ...(fresh ? { fresh: true } : {}),
         ...(context ? { conversation: { context: runContext(context), input: { text: task } } } : {}),
         ...(inputs ? { inputs } : {}),
-        ...(customer ? { customer } : {}),
+        ...(customer ? { customer, authorizedAt } : {}),
         ...(payer ? { payer } : {}),
         ...(allowedHosts ? { allowedHosts } : {}),
         ...(budget !== undefined ? { budget } : {}),

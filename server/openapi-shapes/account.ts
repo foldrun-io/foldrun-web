@@ -207,6 +207,27 @@ export const SHAPES: Record<string, Shape> = {
     query: [{ name: "days", description: "UTC days back, today included; 1–90, default 7" }],
     response: obj({ days: int, customers: arr(obj({ customer: str(), chargedUsd: { type: "number" }, todayUsd: { type: "number" }, calls: int }), "newest-spending first, at most 500 — calls on foldrun's models that named a customer, charged") }),
   },
+  "GET /v1/customers/tracked": {
+    query: [{ name: "limit", description: "1–500, default 100" }, { name: "cursor", description: "the next value of the page before" }],
+    response: obj({
+      customers: arr(obj({ customer: str(), firstSeenAt: str(), via: str("run, gateway, import or admin"), addedBy: nullable(str()) }), "the end customers the plan counts, newest first"),
+      count: int,
+      allowed: { description: "the plan's figure: a whole number, \"unlimited\", or null when not set" },
+      phase: str("record-only or enforced"),
+      recordingFrom: nullable(str()),
+      enforcedFrom: nullable(str()),
+      reset: bool,
+      next: nullable(str("the cursor of the next page")),
+    }),
+  },
+  "POST /v1/customers/tracked": {
+    body: { ...obj({ customers: arr(str(), "1–1000 end customer ids") }), description: "add ids by hand: while ids are only recorded, every one; after that, as the plan allows. An admin over every project" },
+    response: obj({ results: arr(obj({ customer: str(), result: str("added, already or refused"), planLimit: { description: "with refused: the plan limit, as a 402 says it" } })) }),
+  },
+  "POST /v1/customers/tracked/forget": {
+    body: { ...obj({ customers: arr(str(), "1–1000 end customer ids") }), description: "forget ids: each frees its place in the plan's count; nothing else is deleted. An admin over every project" },
+    response: obj({ results: arr(obj({ customer: str(), result: str("forgotten or not_tracked") })) }),
+  },
   "PUT /v1/customers/{customer}/block": {
     body: obj({ reason: str("why, kept on the block and the audit log") }),
     response: obj({ ok: bool, customer: str(), blocked: bool }),

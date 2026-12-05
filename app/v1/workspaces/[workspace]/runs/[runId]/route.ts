@@ -59,7 +59,7 @@ export async function DELETE(
     // started that sent mail or made a bad change (30 Oct 2026).
     const tenant = (await requirePermission(req, "workspace:manage")).tenant;
     // The same erase POST …/runs/bulk { action: "delete" } does (run-erase.ts).
-    if (!eraseRun(tenant, workspace, runId)) return refuse("run not found", 404);
+    if (!(await eraseRun(tenant, workspace, runId))) return refuse("run not found", 404);
     return NextResponse.json({ ok: true, deleted: runId });
   } catch (err) {
     return errorResponse(err);

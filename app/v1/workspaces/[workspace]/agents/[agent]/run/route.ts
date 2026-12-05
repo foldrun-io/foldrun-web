@@ -21,6 +21,7 @@ import { customerProblem } from "@/lib/customer";
 import { normalRunHosts, runHostsProblem } from "@/lib/network";
 import { setting } from "@/platform/settings";
 import { assertCustomerNamed } from "@/server/customer-required";
+import { admitCustomerNamed } from "@/platform/customers";
 import { MissingInput } from "@/lib/storage";
 
 /** What admitting one start came to: a refusal to answer as it is, a run made
@@ -33,6 +34,8 @@ async function postOnce(
 ) {
   try {
     const { workspace, agent } = await ctx.params;
+    // When this request was let in (plan limits slice 1b: a delete after it never takes its customer).
+    const authorizedAt = Date.now();
     const { tenant, actor } = await requirePermission(req, "run:start");
     // The name is one folder under agents/, never a path (30 Oct 2026): Next
     // decodes %2F in a segment, and `..%2F..%2F<tenant>%2F…` ran another
@@ -142,6 +145,9 @@ async function postOnce(
     }
     // What the caller must name holds for a retry too, before any answer.
     assertCustomerNamed(actor, customer);
+    // Recorded (or, a new end customer past the plan, refused) before a
+    // request id can answer with a run it made (plan limits slice 1b).
+    if (customer) await admitCustomerNamed(tenant, customer, authorizedAt);
     // FOL-703: a request id's row does not keep a host list, so a start
     // recovered under it ("reserved, not made") could not tell whether the
     // first try was held (Codex r1). Not taken together for now: a held start
@@ -251,7 +257,7 @@ async function postOnce(
           undefined,
           [],
           null,
-          { test, ...(request ? { request } : {}), ...(runId ? { id: runId } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: { ...runContext(context, undefined, compact), ...(admit ? { session: true as const } : {}) }, input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
+          { test, ...(request ? { request } : {}), ...(runId ? { id: runId } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: { ...runContext(context, undefined, compact), ...(admit ? { session: true as const } : {}) }, input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer, authorizedAt } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
         );
         return { run, left, replayed: false };
       } catch (err) {

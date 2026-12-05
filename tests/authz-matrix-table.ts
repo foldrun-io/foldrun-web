@@ -77,6 +77,10 @@ export const TABLE: Row[] = [
   ["PUT", "/v1/customers/{customer}/block", "admin wide"],
   ["DELETE", "/v1/customers/{customer}/block", "admin wide"],
   ["GET", "/v1/customers/usage", "viewer wide"],
+  // Plan limits slice 1b: the end customers the plan counts — an admin's over every project alone (list, add, forget).
+  ["GET", "/v1/customers/tracked", "admin wide"],
+  ["POST", "/v1/customers/tracked", "admin wide", { body: { customers: ["c-matrix"] } }],
+  ["POST", "/v1/customers/tracked/forget", "admin wide", { body: { customers: ["c-matrix"] } }],
   // FOL-683: the account's webhook subscriptions — the account's wiring, read and changed by an admin over every workspace.
   ["GET", "/v1/webhooks", "admin wide"],
   ["POST", "/v1/webhooks", "admin wide"],

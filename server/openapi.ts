@@ -804,6 +804,8 @@ const IDEMPOTENT_ROUTES = new Set(ROUTES.flatMap((r) => (r.idempotent ?? []).map
 /** Statuses a route answers by design that the general rules above do not
  *  cover — found by the API fuzz (quality/fuzz.sh, 27 Oct 2026). */
 const EXTRA_STATUSES: Record<string, string[]> = {
+  // Plan limits slice 1b: every id an add named was refused by the plan's figure.
+  "POST /v1/customers/tracked": ["402"],
   // FOL-683: the account already has the most webhook subscriptions it may.
   "POST /v1/webhooks": ["409"],
   // FOL-550: stopping when no turn of the shared agent is running.

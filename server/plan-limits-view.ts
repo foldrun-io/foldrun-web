@@ -10,6 +10,7 @@ import { flowCounts } from "@/server/workspace-policy";
 import { runningWorkCounts } from "@/platform/queue";
 import { computeInUse } from "@/platform/limits";
 import { runningBrowseCount } from "@/platform/browse-jobs";
+import { customerTrackingStatus, trackedCount } from "@/platform/tracked-customers";
 import { billing } from "@/platform/billing";
 import { PLAN_LIMITS, PLAN_TIERS, allowedOf, largestCount, planLimitsView, type PlanLimitKind, type PlanLimitName, type PlanLimitValue, type PlanTier } from "@/platform/plan-limits";
 
@@ -26,7 +27,16 @@ export interface LimitRow {
   /** Past it, new work waits for room; nothing is refused (slice 2). */
   waits?: true;
   /** What an amount is measured in (slice 3; slice 4's run length in minutes). */
-  unit?: "vCPU" | "GiB" | "minutes" | "×" | "GB";
+  unit?: "vCPU" | "GiB" | "minutes" | "×" | "GB" | "days";
+  /** Shown only, never enforced (slice 6, owner 5 Dec 2026): what the plan
+   *  keeps at least. */
+  display?: true;
+  /** End customers (slice 1b): recorded only, or refused past the figure
+   *  for a NEW id; since when; and whether a missing beat reset the marker. */
+  phase?: "record-only" | "enforced";
+  recordingFrom?: string | null;
+  enforcedFrom?: string | null;
+  reset?: true;
 }
 
 export interface LimitsBody {
@@ -93,6 +103,11 @@ async function usedOf(tenant: string, viewer: LimitsViewer, owned: string[] | nu
     storage_gb: null,
     // Slice 7: a switch on the plan; nothing to count.
     fable_models: null,
+    // Slice 1b: the live tracked ids, the account's whole count.
+    end_customers: wide ? await trackedCount(tenant) : null,
+    // Slice 6: shown only, nothing to count.
+    history_days: null,
+    audit_days: null,
   };
 }
 
@@ -123,13 +138,27 @@ export async function limitsBody(tenant: string, viewer: LimitsViewer): Promise<
   // An overlay without the hook (mid-rollout) is read as the gateway reads
   // it: left out (Codex s7 r2 #3).
   const fable = on ? (billing().fableIncluded ? await billing().fableIncluded!(tenant) : false) : null;
+  // End customers (slice 1b): where tracking stands, said beside the row.
+  const status = await customerTrackingStatus(tenant);
+  const customersRow = { phase: on ? status.phase : ("record-only" as const), recordingFrom: status.recordingFrom, enforcedFrom: on ? status.enforcedFrom : null, ...(status.reset ? { reset: true as const } : {}) };
   const plans = Object.fromEntries(PLAN_TIERS.map((t) => [t, Object.fromEntries(PLAN_LIMITS.map((d) => [d.name, view.on ? view.table[t][d.name] : null]))])) as LimitsBody["plans"];
   return {
     on,
     plan: view.exempt ? null : view.tier,
     ...(view.exempt && view.on ? { exempt: true as const } : {}),
     ...(view.problem ? { problem: view.problem } : {}),
-    limits: PLAN_LIMITS.map((d) => ({ name: d.name, kind: d.kind, per: d.per, allowed: !on ? null : d.name === "teams_owned" ? teams : d.name === "fable_models" ? fable : allowedOf(view, d.name), used: d.kind === "amount" && used[d.name] !== null ? Math.ceil((used[d.name] as number) - 1e-9) : used[d.name], ...(d.kind === "amount" ? { usedAmount: used[d.name] } : {}), ...(d.waits ? { waits: true as const } : {}), ...(d.unit ? { unit: d.unit } : {}) })),
+    limits: PLAN_LIMITS.map((d) => ({
+      name: d.name,
+      kind: d.kind,
+      per: d.per,
+      allowed: !on ? null : d.name === "teams_owned" ? teams : d.name === "fable_models" ? fable : allowedOf(view, d.name),
+      used: d.kind === "amount" && used[d.name] !== null ? Math.ceil((used[d.name] as number) - 1e-9) : used[d.name],
+      ...(d.kind === "amount" ? { usedAmount: used[d.name] } : {}),
+      ...(d.waits ? { waits: true as const } : {}),
+      ...(d.unit ? { unit: d.unit } : {}),
+      ...(d.display ? { display: true as const } : {}),
+      ...(d.name === "end_customers" ? customersRow : {}),
+    })),
     plans,
     forSale: view.forSale,
   };
