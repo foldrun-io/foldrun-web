@@ -26,6 +26,7 @@ import { listProposals, settleProposal, unreviewedGrades, type Proposal } from "
 
 import { requestLocale } from "@/server/locale";
 import { usdDp } from "@/components/money";
+import { listNoMatch, listText } from "@/components/list-text";
 export const dynamic = "force-dynamic";
 
 const pct = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%`);
@@ -235,6 +236,8 @@ export default async function EvalsPage({
         />
       ) : (
         <ResourceList
+          text={listText()}
+          noMatch={listNoMatch()}
           id="evals"
           search={$t("workspace.evals-page.searchEvals")}
           nameHeader="Eval"

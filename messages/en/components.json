@@ -2157,5 +2157,41 @@
       "mcp-builder": "Build an MCP server with the official TypeScript or Python SDK",
       "webapp-testing": "Test a web app in a real browser with Playwright"
     }
+  },
+  "list-text": {
+    "range": "{from}–{to} of {total}",
+    "total": "{total} total",
+    "page": "Page {page} of {pages}",
+    "previous": "Previous page",
+    "next": "Next page",
+    "newer": "Newer",
+    "older": "Older",
+    "clear": "Clear",
+    "view": "View",
+    "table": "Table",
+    "cards": "Cards",
+    "newerRuns": "Newer runs",
+    "olderRuns": "Older runs",
+    "noMatch": "Nothing matches."
+  },
+  "kind-words": {
+    "agentsOne": "agent",
+    "agentsHint": "Someone who does one job. Its instructions are the body of the file.",
+    "evalsOne": "eval",
+    "evalsHint": "Cases an agent must pass. Run them after every edit to its prompt.",
+    "flowsOne": "flow",
+    "flowsHint": "An ordered list of agents. Same number means they run in parallel.",
+    "toolsOne": "tool",
+    "toolsHint": "Something an agent can call. Pick a type, name it, and the files are written for you.",
+    "hooksOne": "hook",
+    "hooksHint": "Your code at every tool call, step start or step end — on every model. Folder: hook.md and run.mjs.",
+    "knowledgeOne": "knowledge doc",
+    "knowledgeHint": "Reference material, given not learned. Agents read it, never write it.",
+    "memoryOne": "memory",
+    "memoryHint": "One durable fact, learned. Agents write here themselves.",
+    "skillsOne": "skill",
+    "skillsHint": "A procedure an agent loads when it needs it. Folder, not one file.",
+    "scriptsOne": "script",
+    "scriptsHint": "Code an agent runs through a tool. Deterministic work belongs here."
   }
 }

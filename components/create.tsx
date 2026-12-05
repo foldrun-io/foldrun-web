@@ -35,6 +35,7 @@ import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { Input, labelClass } from "@foldrun/ui/react/input";
 import { Select } from "@foldrun/ui/react/select";
 import { KINDS, type Kind } from "@/lib/kinds";
+import { kindHint, kindOne } from "@/components/kind-words";
 import { useCan } from "@/components/role";
 import { createdHref } from "@/components/create-model";
 import { Dialog, DialogContent, DialogTitle } from "@foldrun/ui/react/dialog";
@@ -461,8 +462,8 @@ export function CreateButton({
   return (
     <CreateForm
       autoOpen={autoOpen}
-      noun={meta.one}
-      hint={meta.hint}
+      noun={kindOne(kind)}
+      hint={kindHint(kind)}
       placeholder={meta.placeholder}
       tenant={tenant}
       label={label}

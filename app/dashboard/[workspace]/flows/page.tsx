@@ -57,6 +57,7 @@ import { SocketStateView } from "../triggers/socket-state";
 import { readSocketStates } from "@/platform/socket-triggers";
 
 import { requestLocale } from "@/server/locale";
+import { listNoMatch, listText } from "@/components/list-text";
 export const dynamic = "force-dynamic";
 
 export default async function FlowsPage({
@@ -513,6 +514,8 @@ export default async function FlowsPage({
         }
       />
       <ResourceList
+          text={listText()}
+          noMatch={listNoMatch()}
         id="flows"
         search={$t("workspace.flows-page.searchFlows")}
         nameHeader="Flow"

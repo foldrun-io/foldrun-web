@@ -198,12 +198,7 @@
     "stateText": "Text",
     "stateTextHint": "Plain text",
     "size": "Size",
-    "changed": "Changed",
-    "nounTool": "tool",
-    "nounHook": "hook",
-    "nounKnowledge": "knowledge doc",
-    "nounMemory": "memory",
-    "nounSkill": "skill"
+    "changed": "Changed"
   },
   "checks-checks-panel": {
     "aDeployGoesAhead": "A deploy goes ahead",

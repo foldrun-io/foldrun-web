@@ -30,6 +30,7 @@ import { viewerIdentity, viewerRole } from "@/server/users";
 import { listSessions } from "@/lib/conversation";
 
 import { requestLocale } from "@/server/locale";
+import { listText } from "@/components/list-text";
 export const dynamic = "force-dynamic";
 
 export default async function WorkspaceRunsPage({
@@ -158,14 +159,14 @@ export default async function WorkspaceRunsPage({
           emptyDescription={$t("workspace.runs-page.nothingInMatchesRunAnAgent", { workspace: String(workspace) })}
         />
       </RunsSelection>
-      <Pager
+      <Pager text={listText()}
         base={`/dashboard/${workspace}/runs${pagerQs ? `?${pagerQs}` : ""}`}
         page={page}
         pages={pages}
         total={runs.length}
         pageSize={RUNS_PAGE_SIZE}
         tenantParam={tenantParam}
-        labels={["Newer runs", "Older runs"]}
+        labels={[$t("components.list-text.newerRuns"), $t("components.list-text.olderRuns")]}
       />
     </Page>
   );

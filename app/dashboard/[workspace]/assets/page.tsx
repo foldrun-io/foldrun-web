@@ -1,4 +1,4 @@
-import { $rich, $t, localized, localizedList } from "@/i18n";
+import { $rich, $t, currentLocale, localized, localizedList } from "@/i18n";
 import fs from "node:fs";
 import path from "node:path";
 import { notFound } from "next/navigation";
@@ -8,9 +8,10 @@ import { Page, PageHeader, EmptyState, Tag, Chip } from "@foldrun/ui/react/page"
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { BookOpen, Bookmark, Brain, FileCode, Sparkles, Webhook, Wrench } from "lucide-react";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
+import { kindOne } from "@/components/kind-words";
 import { CreateButton, CreateFirstLink, CreateStateButton } from "@/components/create";
 import { LocalTime } from "@/components/local-time";
-import { kindsAt, KINDS as KIND_TABLE } from "@/lib/kinds";
+import { kindsAt } from "@/lib/kinds";
 import { startFrom } from "@/server/starters";
 import { AssetMenu } from "./asset-row";
 import { AssetBrowser } from "@/components/asset-drawer";
@@ -24,6 +25,8 @@ import { graphqlTestOperationsOf, type TestOperation } from "@/server/graphql-op
 import { grpcTestOperationsOf } from "@/server/grpc-ops";
 
 import { requestLocale } from "@/server/locale";
+import { listNoMatch, listText } from "@/components/list-text";
+
 export const dynamic = "force-dynamic";
 
 // The nouns this page lists. Derived, not retyped — a hand-kept copy is how
@@ -34,16 +37,7 @@ export const dynamic = "force-dynamic";
 const KINDS = [...kindsAt("workspace").filter((k) => k !== "agents" && k !== "flows" && k !== "evals"), "state" as const];
 type Kind = (typeof KINDS)[number];
 /** What one of a kind is called, as the create dialog names it. */
-const KIND_NOUN = (k: Exclude<Kind, "state">): string => {
-  const said: Partial<Record<Kind, string>> = {
-    tools: $t("workspace.assets-page.nounTool"),
-    hooks: $t("workspace.assets-page.nounHook"),
-    knowledge: $t("workspace.assets-page.nounKnowledge"),
-    memory: $t("workspace.assets-page.nounMemory"),
-    skills: $t("workspace.assets-page.nounSkill"),
-  };
-  return said[k] ?? KIND_TABLE[k].one;
-};
+const KIND_NOUN = (k: Exclude<Kind, "state">): string => kindOne(k);
 
 // See the note on the account library's BLURB: a tool is the capability, a
 // script is material one kind of tool points at.
@@ -152,8 +146,20 @@ function folderFiles(dir: string, prefix: string, depth = 0): string[] {
   return out.sort((a, b) => manifest(b) - manifest(a));
 }
 
+// One formatter per language and precision: a big state tree formats every file.
+const FORMATS = new Map<string, Intl.NumberFormat>();
+function numberFormat(locale: string, digits: number): Intl.NumberFormat {
+  const key = `${locale}:${digits}`;
+  let f = FORMATS.get(key);
+  if (!f) FORMATS.set(key, (f = new Intl.NumberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits })));
+  return f;
+}
+const PERSIAN_UTC = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { timeZone: "UTC", dateStyle: "short", timeStyle: "short" });
+
 function humanSize(n: number) {
-  return n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`;
+  // Digits in the page's language (Persian on a Persian page); units as written.
+  const num = (v: number, digits = 0) => numberFormat(currentLocale() === "fa" ? "fa-IR" : "en", digits).format(v);
+  return n < 1024 ? `${num(n)} B` : n < 1024 ** 2 ? `${num(n / 1024, 1)} KB` : `${num(n / 1024 ** 2, 1)} MB`;
 }
 
 // Collect a kind at workspace scope and from every agent, so one page answers
@@ -186,7 +192,7 @@ function collect(dir: string, kind: Kind, agents: string[]): Entry[] {
           } catch {
             continue;
           }
-          out.push({ path: `state/${rel}`, name: rel, description: $t("workspace.assets-page.stateFileLine", { size: humanSize(st.size), at: st.mtime.toISOString().slice(0, 16).replace("T", " ") }), owner: null, size: st.size, changed: st.mtime.toISOString() });
+          out.push({ path: `state/${rel}`, name: rel, description: $t("workspace.assets-page.stateFileLine", { size: humanSize(st.size), at: currentLocale() === "fa" ? PERSIAN_UTC.format(st.mtime) : st.mtime.toISOString().slice(0, 16).replace("T", " ") }), owner: null, size: st.size, changed: st.mtime.toISOString() });
         }
       }
     };
@@ -583,6 +589,8 @@ export default async function ProjectAssetsPage({
       />
 
         <ResourceList
+          text={listText()}
+          noMatch={listNoMatch()}
           id={`assets-${kind}`}
           search={$t("workspace.assets-page.search", { kind: title.toLowerCase() })}
           nameHeader={kind === "memory" || kind === "knowledge" ? $t("workspace.assets-page.document") : kind === "scripts" || kind === "state" ? $t("workspace.assets-page.file") : kind[0].toUpperCase() + kind.slice(1, -1)}

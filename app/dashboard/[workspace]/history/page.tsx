@@ -21,6 +21,7 @@ import { filterByQuery } from "@foldrun/ui/react/list-search-model";
 import { HistoryList } from "./history-list";
 
 import { requestLocale } from "@/server/locale";
+import { listText, newerOlder } from "@/components/list-text";
 export const dynamic = "force-dynamic";
 
 export default async function HistoryPage({
@@ -65,7 +66,7 @@ export default async function HistoryPage({
           <HistoryList workspace={workspace} tenant={tenant} revisions={rows} page={page} />
         </div>
       )}
-      <Pager base={`/dashboard/${workspace}/history${q ? `?q=${encodeURIComponent(q)}` : ""}`} page={page} pages={pages} total={total} pageSize={PAGE_SIZE} tenantParam={qs.replace("?", "&")} labels={["Newer", "Older"]} />
+      <Pager text={listText()} base={`/dashboard/${workspace}/history${q ? `?q=${encodeURIComponent(q)}` : ""}`} page={page} pages={pages} total={total} pageSize={PAGE_SIZE} tenantParam={qs.replace("?", "&")} labels={newerOlder()} />
     </Page>
   );
 }

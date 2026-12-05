@@ -48,6 +48,7 @@ import { SocketStateView } from "./socket-state";
 import { readSocketStates } from "@/platform/socket-triggers";
 
 import { requestLocale } from "@/server/locale";
+import { listNoMatch, listText } from "@/components/list-text";
 export const dynamic = "force-dynamic";
 
 const WINDOWS = localizedList(() => [
@@ -282,6 +283,8 @@ export default async function TriggersPage({
       {tab === "triggers" && (
         <div className="space-y-8">
           <ResourceList
+          text={listText()}
+          noMatch={listNoMatch()}
             id="triggers"
             search={$t("workspace.triggers-page.searchTriggers")}
             nameHeader="Flow"

@@ -198,12 +198,7 @@
     "stateText": "متن",
     "stateTextHint": "متن ساده",
     "size": "اندازه",
-    "changed": "تغییر",
-    "nounTool": "ابزار",
-    "nounHook": "هوک",
-    "nounKnowledge": "سند دانش",
-    "nounMemory": "حافظه",
-    "nounSkill": "مهارت"
+    "changed": "تغییر"
   },
   "checks-checks-panel": {
     "aDeployGoesAhead": "استقرار ادامه پیدا می‌کند",

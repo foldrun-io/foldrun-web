@@ -39,6 +39,7 @@ import { DeleteButton } from "../../../manage";
 
 import { requestLocale } from "@/server/locale";
 import { usdDp } from "@/components/money";
+import { listText, newerOlder } from "@/components/list-text";
 export const dynamic = "force-dynamic";
 
 const money = (n: number) => usdDp(n, n < 0.01 ? 4 : 2);
@@ -232,7 +233,7 @@ export default async function AgentPage({
                 ))}
               </ul>
             </div>
-            <Pager base={base} page={activity.page} pages={activity.pages} total={activity.total} pageSize={PAGE_SIZE} tenantParam={`&tab=activity${amp}`} labels={["Newer", "Older"]} />
+            <Pager text={listText()} base={base} page={activity.page} pages={activity.pages} total={activity.total} pageSize={PAGE_SIZE} tenantParam={`&tab=activity${amp}`} labels={newerOlder()} />
           </>
         ))}
 

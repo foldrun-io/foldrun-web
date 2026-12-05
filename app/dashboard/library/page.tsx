@@ -26,6 +26,7 @@ import { AssetBrowser } from "@/components/asset-drawer";
 import { assetOpenId, type AssetItem } from "@/components/asset-fields";
 
 import { requestLocale } from "@/server/locale";
+import { listNoMatch, listText } from "@/components/list-text";
 
 export const dynamic = "force-dynamic";
 
@@ -223,6 +224,8 @@ export default async function LibraryPage({
       />
 
         <ResourceList
+          text={listText()}
+          noMatch={listNoMatch()}
           id={`library-${kind}`}
           search={$t("library.page.searchShared", { kind: String(kind) })}
           nameHeader={kind === "memory" || kind === "knowledge" ? $t("library.page.document") : kind[0].toUpperCase() + kind.slice(1, -1)}

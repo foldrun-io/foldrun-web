@@ -18,6 +18,7 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import { useBrowserValue, useHydrated } from "./browser-value";
+import { currentLocale } from "@/i18n";
 
 const ViewerTimeZone = createContext<string | null>(null);
 
@@ -72,7 +73,9 @@ export function useViewerTime(iso: string, opts?: Intl.DateTimeFormatOptions): s
   const timeZone = useViewerTimeZone();
   if (!useHydrated()) return "";
   try {
-    return new Date(iso).toLocaleString(undefined, { ...opts, timeZone });
+    // A Persian page reads the Persian calendar in Persian digits; any other
+    // page keeps the browser's own way of writing a date.
+    return new Date(iso).toLocaleString(currentLocale() === "fa" ? "fa-IR-u-ca-persian" : undefined, { ...opts, timeZone });
   } catch {
     return new Date(iso).toLocaleString();
   }
