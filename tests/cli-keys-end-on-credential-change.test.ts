@@ -2,7 +2,8 @@
 // end the person's `foldrun login` keys (FOL-237): a key a stolen session
 // approved renews itself and would outlive all three. Keys made by hand (CI,
 // an app) and other people's login keys are left alone, and turning the
-// factor off ends nothing.
+// factor off ends nothing. The apps they connected (OAuth grants) go with
+// the same three changes.
 //
 //   node --import ./tests/register.mjs --test tests/cli-keys-end-on-credential-change.test.ts
 import test from "node:test";
@@ -66,4 +67,29 @@ test("a password reset ends them", async () => {
   assert.equal(await live(k.cli), false);
   assert.equal(await live(k.ci), true);
   assert.equal(await live(k.theirs), true);
+});
+
+test("the apps a person connected end with the same changes; another person's stay", async () => {
+  const { registerMachineClient, listGrants } = await import("../server/mcp-oauth.ts");
+  const connect = async (userId: string, email: string) =>
+    (await registerMachineClient({ tenant, userId, stay: null, email, origin: "https://app.example.test", name: "job", role: "viewer", workspaces: null, readOnly: true, auth: "client_secret_post" })).grant;
+  const standing = async (id: string) => !(await listGrants(tenant, { all: true })).find((g) => g.id === id)?.revokedAt;
+  const theirs = await connect(other.id, other.email);
+
+  const a = await connect(owner.id, owner.email);
+  await changePassword(owner.id, "a third long and unusual passphrase 44!", "a fourth long and unusual passphrase 45!");
+  assert.equal(await standing(a), false, "a password change ends their connected apps");
+  assert.equal(await standing(theirs), true, "another person's app stays");
+
+  const b = await connect(owner.id, owner.email);
+  await setMfa(owner.id, null);
+  assert.equal(await standing(b), true, "turning the factor off ends nothing");
+  await setMfa(owner.id, { secret: "JBSWY3DPEHPK3PXP", backupHashes: ["a", "b"] });
+  assert.equal(await standing(b), false, "turning it on does");
+
+  const c = await connect(owner.id, owner.email);
+  const me = (await findUserById(owner.id))!;
+  assert.ok(await redeemReset({ u: me.id, h: hashFingerprint(me.hash), e: me.email, g: String(me.recoveryGen ?? 0) }, "a fifth long and unusual passphrase 46!"));
+  assert.equal(await standing(c), false, "a password reset does");
+  assert.equal(await standing(theirs), true);
 });
