@@ -1,10 +1,12 @@
 "use client";
 
-// The detail drawer for one tool, hook, skill, memory or knowledge file.
+// The page of one tool, hook, skill, memory or knowledge file.
 //
 // A list row used to expand into the raw file — frontmatter and all — with a
-// Save button under it: a developer's editor jammed into a list. Now the row
-// is a link and the drawer opens beside the list (cloudhost/Vercel style):
+// Save button under it: a developer's editor jammed into a list. Then it was a
+// drawer beside the list. Now, as a flow and an agent do, each one has its own
+// page in place of the list (owner, 5 Dec 2026: "list page each has its
+// internal page"), with a reading view and an editor:
 //
 //   Overview  what it is, its settings as a form built from the frontmatter
 //             schema (or, for prose, a reading view with an Edit toggle)
@@ -12,15 +14,19 @@
 //   Source    the whole file (and a folder's other files) for power users
 //   Used by   who uses it, where it is overridden
 //
-// The URL carries it (`?open=<path>&tab=<tab>`), so a drawer can be linked,
-// and Back closes it. Opening is a history push the router hears without a
-// server round trip, so the drawer is instant.
+//   History   every saved version, and "use this version"
+//
+// The URL carries it (`?open=<path>&tab=<tab>`), so a page can be linked,
+// and Back returns to the list. Opening is a history push the router hears
+// without a server round trip, so the page is instant.
 
 import { $rich, $t, localized } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  ArrowLeft,
   BookOpen,
+  Bookmark,
   Brain,
   Check,
   FileCode,
@@ -35,7 +41,6 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@foldrun/ui/react/dialog";
 import { Button } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { IconBox, Tag, Callout } from "@foldrun/ui/react/page";
@@ -49,6 +54,7 @@ import { InlineEditor } from "@/components/inline-editor";
 import { ToolTest } from "@/components/tool-test";
 import { HookTest } from "@/components/hook-test";
 import { Markdown } from "@/components/markdown";
+import { HistoryPanel } from "@/components/history-panel";
 import { useAssetActions, AssetMenuItems } from "@/app/dashboard/[workspace]/assets/asset-row";
 import {
   KIND_LABEL,
@@ -72,15 +78,22 @@ import { dump } from "js-yaml";
 import { Disclosure } from "@foldrun/ui/react/disclosure";
 import { Combobox } from "@foldrun/ui/react/combobox";
 
-const KIND_ICON: Record<string, LucideIcon> = { tools: Wrench, hooks: Webhook, skills: Sparkles, memory: Brain, knowledge: BookOpen, scripts: FileCode };
+const KIND_ICON: Record<string, LucideIcon> = { tools: Wrench, hooks: Webhook, skills: Sparkles, memory: Brain, knowledge: BookOpen, scripts: FileCode, state: Bookmark };
 
-type TabId = "overview" | "test" | "source" | "usage";
-const TAB_LABEL: Record<TabId, string> = localized(() => ({ overview: $t("components.asset-drawer.overview"), test: $t("components.asset-drawer.test"), source: $t("components.asset-drawer.source"), usage: $t("components.asset-drawer.usedBy") }));
+type TabId = "overview" | "test" | "source" | "usage" | "history";
+const TAB_LABEL: Record<TabId, string> = localized(() => ({ overview: $t("components.asset-drawer.overview"), test: $t("components.asset-drawer.test"), source: $t("components.asset-drawer.source"), usage: $t("components.asset-drawer.usedBy"), history: $t("components.asset-drawer.history") }));
 
-function tabsOf(item: AssetItem): TabId[] {
+/** Whether the project's history records this file: a project file the source API writes (not hooks/, not the shared library). */
+const hasHistory = (item: AssetItem, workspace: string) => Boolean(workspace) && !item.account && item.kind !== "hooks";
+
+function tabsOf(item: AssetItem, workspace: string): TabId[] {
+  const history: TabId[] = hasHistory(item, workspace) ? ["history"] : [];
+  // A script's Source editor keeps its own history.
   if (item.kind === "scripts") return ["source", "usage"];
-  if (item.kind === "tools" || item.kind === "hooks") return ["overview", "test", "source", "usage"];
-  return ["overview", "source", "usage"];
+  // A state file has no frontmatter to make a form of: its page reads it (a table, a tree) and edits the text.
+  if (item.kind === "state") return ["overview", ...history];
+  if (item.kind === "tools" || item.kind === "hooks") return ["overview", "test", "source", "usage", ...history];
+  return ["overview", "source", "usage", ...history];
 }
 
 /** Whether Test can run from here, or only explain where to test it. */
@@ -91,32 +104,37 @@ function testable(item: AssetItem, workspace: string): boolean {
   return item.kind === "hooks" && Boolean(h && !h.error && !h.shadowed && h.on && h.sample);
 }
 
-const isProse = (item: AssetItem) => item.kind === "skills" || item.kind === "memory" || item.kind === "knowledge";
+/** Opens in a reading view with an Edit toggle, rather than as a settings form. */
+const isProse = (item: AssetItem) => item.kind === "skills" || item.kind === "memory" || item.kind === "knowledge" || item.kind === "state";
 
 /** What closing asks first, set by the open drawer. */
 type Guard = { mayClose: () => Promise<boolean>; asking: () => boolean; dirty: () => boolean };
 
 /**
- * Wraps a list of asset rows and owns the drawer. Any link inside whose URL
- * names `open=` (the rows, the row menus) opens the drawer in place instead
- * of navigating; a modified click still opens a new tab with the drawer open.
+ * Wraps a list page (its header and rows) and owns the item page. Any link
+ * inside whose URL names `open=` (the rows, the row menus) shows that item's
+ * page in place of the list instead of navigating; a modified click still
+ * opens a new tab on the item's page.
  */
 export function AssetBrowser({
   items,
   workspace,
   tenant,
+  backLabel,
   children,
 }: {
   items: AssetItem[];
   /** Empty for the account library. */
   workspace: string;
   tenant: string;
+  /** The way back to the list, e.g. "All skills". */
+  backLabel: string;
   children: ReactNode;
 }) {
   const params = useSearchParams();
   const openPath = params.get("open");
   const item = openPath ? (items.find((i) => assetOpenId(i) === openPath) ?? null) : null;
-  const tabs = item ? tabsOf(item) : [];
+  const tabs = item ? tabsOf(item, workspace) : [];
   const asked = params.get("tab") as TabId | null;
   const tab: TabId = asked && tabs.includes(asked) ? asked : (tabs[0] ?? "overview");
   // Whether this drawer was opened by a click here: then closing is Back, so
@@ -192,42 +210,55 @@ export function AssetBrowser({
     const path = url.searchParams.get("open");
     if (!path || url.pathname !== window.location.pathname) return;
     e.preventDefault();
-    open(path);
+    // Opening another item replaces this page: unsaved edits are asked about first.
+    void (async () => {
+      if (guard.current && !(await guard.current.mayClose())) return;
+      open(path);
+    })();
   };
+
+  // The page sits in the dashboard, not over it: the sidebar and the top bar stay
+  // clickable. A link away from unsaved edits asks first, as Back does.
+  const router = useRouter();
+  const isOpen = Boolean(item);
+  useEffect(() => {
+    if (!isOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || (a.target && a.target !== "_self") || !guard.current?.dirty()) return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      // Another item on this page: the list's own handler asks.
+      if (url.pathname === window.location.pathname && url.searchParams.get("open")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void guard.current.mayClose().then((ok) => ok && router.push(`${url.pathname}${url.search}${url.hash}`));
+    };
+    document.addEventListener("click", onDocClick, true);
+    return () => document.removeEventListener("click", onDocClick, true);
+  }, [isOpen, router]);
 
   return (
     <div onClickCapture={onClickCapture}>
-      {children}
-      {/* Deferred: asked from inside an Escape keydown, the confirm's own
-          Escape listener would hear the same key and cancel at once. */}
-      <Sheet open={Boolean(item)} onOpenChange={(o) => !o && setTimeout(() => void requestClose(), 0)}>
-        {item && (
-          <SheetContent
-            side="end"
-            aria-describedby={undefined}
-            className="w-screen max-w-none max-sm:border-s-0 sm:w-[40rem] sm:max-w-[calc(100vw-3rem)]"
-            onEscapeKeyDown={(e) => guard.current?.asking() && e.preventDefault()}
-            // Focus the drawer itself, not its first button: a ring on Test
-            // reads as "this was chosen for you".
-            onOpenAutoFocus={(e) => {
-              e.preventDefault();
-              (e.target as HTMLElement | null)?.focus?.();
-            }}
-          >
-            <AssetDetail
-              key={item.path}
-              item={item}
-              workspace={workspace}
-              tenant={tenant}
-              tab={tab}
-              tabs={tabs}
-              setTab={setTab}
-              guardRef={guard}
-              onGone={close}
-            />
-          </SheetContent>
-        )}
-      </Sheet>
+      {item ? (
+        <div className="flex min-h-[calc(100dvh-12rem)] flex-col rounded-xl border border-line bg-surface">
+          <AssetDetail
+            key={item.path}
+            item={item}
+            workspace={workspace}
+            tenant={tenant}
+            tab={tab}
+            tabs={tabs}
+            setTab={setTab}
+            guardRef={guard}
+            onGone={close}
+            back={{ label: backLabel, go: () => void requestClose() }}
+          />
+        </div>
+      ) : (
+        children
+      )}
     </div>
   );
 }
@@ -241,6 +272,7 @@ function AssetDetail({
   setTab,
   guardRef,
   onGone,
+  back,
 }: {
   item: AssetItem;
   workspace: string;
@@ -250,6 +282,7 @@ function AssetDetail({
   setTab: (t: TabId) => void;
   guardRef: React.RefObject<Guard | null>;
   onGone: () => void;
+  back: { label: string; go: () => void };
 }) {
   const router = useRouter();
   const mayWrite = useCan("workspace:write");
@@ -388,15 +421,18 @@ function AssetDetail({
   const showFooter = tab === "overview" && item.kind !== "scripts" && !loadError && (!prose || editing || dirty);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex flex-1 flex-col">
       {actions.confirmDialog}
-      <header className="border-b border-line px-5 pt-5 sm:px-6">
-        <div className="flex items-start gap-3 pe-8">
+      <header className="border-b border-line px-5 pt-4 sm:px-6">
+        <Button variant="ghost" size="sm" className="-ms-2 mb-3" onClick={back.go}>
+          <ArrowLeft />{" "}{back.label}
+        </Button>
+        <div className="flex items-start gap-3">
           <IconBox>
             <Icon />
           </IconBox>
           <div className="min-w-0 flex-1">
-            <SheetTitle className="truncate text-lg">{item.name}</SheetTitle>
+            <h1 className="truncate text-lg font-semibold text-fg">{item.name}</h1>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               <Tag>{kindLabel}</Tag>
               <Tag>{scope}</Tag>
@@ -405,7 +441,7 @@ function AssetDetail({
             </div>
           </div>
         </div>
-        <SheetDescription className="mt-3 line-clamp-2">{item.description || $t("components.asset-drawer.noDescriptionYet")}</SheetDescription>
+        <p className="mt-3 line-clamp-2 text-sm text-fg-muted">{item.description || $t("components.asset-drawer.noDescriptionYet")}</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {tabs.includes("test") && tab !== "test" && testable(item, workspace) && (
             <Button variant="secondary" size="sm" onClick={() => setTab("test")}>
@@ -436,7 +472,7 @@ function AssetDetail({
         <PageTabs className="-mx-2 mb-0 mt-3 border-b-0 px-0 sm:-mx-2 sm:px-0" tabs={tabs.map((t) => ({ key: t, label: TAB_LABEL[t] }))} value={tab} onChange={setTab} />
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+      <div className="min-h-0 flex-1 px-5 py-5 sm:px-6">
         {tab === "overview" &&
           (loadError ? (
             item.kind === "hooks" ? <HookFacts item={item} why={loadError} /> : <Callout tone="warning" role="status" className="mb-4 text-[13px]">{loadError}</Callout>
@@ -448,7 +484,21 @@ function AssetDetail({
                 <Callout tone="warning" role="status" className="mb-4 text-[13px]">{$t("components.asset-drawer.sourceHasUnsavedChangesSaveOr")}</Callout>
               )}
               {item.notice && <div className="mb-4">{item.notice}</div>}
-              {prose && !editing ? (
+              {item.kind === "state" ? (
+                editing ? (
+                  <Textarea
+                    aria-label={item.name}
+                    value={content}
+                    onChange={(e) => edit(e.target.value)}
+                    readOnly={!mayWrite}
+                    spellCheck={false}
+                    rows={Math.min(40, Math.max(12, content.split("\n").length + 2))}
+                    className="w-full font-mono text-xs"
+                  />
+                ) : (
+                  <StateView path={item.path} content={content} />
+                )
+              ) : prose && !editing ? (
                 <ReadingView item={item} content={content} />
               ) : (
                 <fieldset disabled={sourceDirty || !mayWrite} className="min-w-0 space-y-6 disabled:opacity-70">
@@ -488,10 +538,28 @@ function AssetDetail({
         )}
 
         {tab === "usage" && (item.usedBy ?? <p className="text-sm text-fg-muted">{$t("components.asset-drawer.nothingRecordsWhoUsesThis")}</p>)}
+
+        {tab === "history" && (
+          <HistoryPanel
+            workspace={workspace}
+            tenant={tenant}
+            path={item.path}
+            onUse={async (text) => {
+              // A past version comes back into the editor, unsaved: Save makes it current. Unsaved
+              // edits (here or in Source) are asked about first, never dropped.
+              if ((dirty || sourceDirty) && !(await ask({ title: $t("components.asset-drawer.discardUnsavedChanges"), body: $t("components.asset-drawer.yourEditsToHaveNotBeen", { name: String(item.name) }), confirmLabel: $t("components.asset-drawer.discard") }))) return;
+              if (sourceDirty) setSourceVersion((v) => v + 1);
+              edit(text);
+              setFormVersion((v) => v + 1);
+              setEditing(true);
+              setTab("overview");
+            }}
+          />
+        )}
       </div>
 
       {showFooter && (
-        <footer className="flex flex-wrap items-center gap-2 border-t border-line bg-sunken px-5 py-3 sm:px-6">
+        <footer className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-line bg-sunken px-5 py-3 sm:px-6">
           <div className="min-w-0 flex-1 text-xs">
             {state?.kind === "error" ? (
               <span className="flex flex-wrap items-center gap-2 text-danger">
@@ -540,6 +608,104 @@ function AssetDetail({
       )}
     </div>
   );
+}
+
+/** CSV/TSV rows: quoted fields may hold the separator, a doubled quote is one. */
+function parseDelimited(text: string, sep: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"' && cell === "") quoted = true;
+    else if (ch === sep) { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = "";
+    } else cell += ch;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+/** At most this many rows drawn; the rest is one line saying how many. */
+const STATE_ROWS = 500;
+/** A list of records wider than this reads as JSON text, not a table. */
+const STATE_COLS = 40;
+
+function StateTable({ head, rows, total = rows.length }: { head: string[]; rows: string[][]; total?: number }) {
+  return (
+    <div className="space-y-2">
+      <div className="overflow-x-auto rounded-lg border border-line">
+        <table className="w-full text-start text-xs">
+          <thead className="bg-sunken text-fg-muted">
+            <tr>{head.map((h, i) => <th key={i} scope="col" className="whitespace-nowrap px-3 py-2 text-start font-medium">{h}</th>)}</tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.slice(0, STATE_ROWS).map((r, i) => (
+              <tr key={i}>{head.map((_, j) => <td key={j} className="max-w-[24rem] truncate px-3 py-1.5 font-mono text-fg-secondary">{r[j] ?? ""}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-fg-muted">
+        {total > STATE_ROWS ? $t("components.asset-drawer.stateRowsShown", { shown: STATE_ROWS, total }) : $t("components.asset-drawer.stateRows", { total })}
+      </p>
+    </div>
+  );
+}
+
+/** A state file read the way its format reads: a table for CSV and for a JSON list of records, the tree for other JSON, text for the rest. */
+function StateView({ path, content }: { path: string; content: string }) {
+  if (!content.trim()) return <p className="text-sm text-fg-muted">{$t("components.asset-drawer.stateEmpty")}</p>;
+  const ext = path.split(".").pop()?.toLowerCase() ?? "";
+  const cell = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+  if (ext === "csv" || ext === "tsv") {
+    const [head = [], ...rows] = parseDelimited(content, ext === "tsv" ? "\t" : ",");
+    // Too wide for a table: the text, whole, rather than a table missing columns.
+    if (head.length <= STATE_COLS) return <StateTable head={head} rows={rows.slice(0, STATE_ROWS)} total={rows.length} />;
+  }
+  if (ext === "json" || ext === "jsonl") {
+    let value: unknown;
+    try {
+      value = ext === "jsonl" ? content.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l)) : JSON.parse(content);
+    } catch {
+      value = undefined;
+    }
+    if (value === undefined) return <Callout tone="warning" role="status" className="text-[13px]">{$t("components.asset-drawer.stateNotJson")}</Callout>;
+    if (Array.isArray(value) && value.length > 0 && value.every((r) => r && typeof r === "object" && !Array.isArray(r))) {
+      // Columns from the rows drawn only, at most STATE_COLS of them: wide or sparse records read as the tree.
+      const shown = value.slice(0, STATE_ROWS) as Record<string, unknown>[];
+      const head = [...new Set(shown.flatMap((r) => Object.keys(r)))];
+      if (head.length <= STATE_COLS) {
+        const rows = shown.map((r) => head.map((h) => cell(r[h])));
+        return <StateTable head={head} rows={rows} total={value.length} />;
+      }
+    }
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const entries = Object.entries(value as Record<string, unknown>);
+      return (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 rounded-lg border border-line bg-sunken px-4 py-3 text-sm">
+          {entries.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="font-mono text-xs text-fg-muted">{k}</dt>
+              <dd className="min-w-0">
+                {v !== null && typeof v === "object" ? <pre className="overflow-x-auto font-mono text-xs text-fg">{JSON.stringify(v, null, 2)}</pre> : <span className="break-words font-mono text-xs text-fg">{cell(v)}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      );
+    }
+    return <pre className="overflow-x-auto rounded-lg border border-line bg-sunken p-4 font-mono text-xs text-fg">{JSON.stringify(value, null, 2)}</pre>;
+  }
+  if (ext === "md") return <article className="text-[15px] leading-relaxed text-fg-secondary"><Markdown text={content} /></article>;
+  return <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg border border-line bg-sunken p-4 font-mono text-xs text-fg">{content}</pre>;
 }
 
 function OverviewSkeleton() {

@@ -11,8 +11,15 @@ test("each kind's editor scope and cards light only its own door", () => {
   for (const k of ["tools", "hooks", "skills", "knowledge", "memory", "state"] as const) {
     assert.deepEqual(current("/dashboard/w/edit", `scope=${k}`), [k], `edit?scope=${k}`);
   }
-  for (const k of ["tools", "hooks", "skills", "knowledge", "memory"] as const) {
+  for (const k of ["tools", "hooks", "skills", "knowledge", "memory", "state"] as const) {
     assert.deepEqual(current("/dashboard/w/assets", `kind=${k}`), [k], `assets?kind=${k}`);
+  }
+});
+
+test("every kind's door opens its list page, not the file tree (owner, 5 Dec 2026)", () => {
+  const items = workspaceNav("w", "/dashboard/w", new URLSearchParams(), "default").sections.flatMap((s) => s.items);
+  for (const k of ["tools", "hooks", "skills", "knowledge", "memory", "state"]) {
+    assert.equal(items.find((i) => i.icon === k)?.href, `/dashboard/w/assets?kind=${k}`, k);
   }
 });
 
@@ -23,7 +30,7 @@ test("Files is the whole tree: lit on the editor with no kind's scope", () => {
 
 test("the cards page with no or an unknown kind shows Skills, and lights Skills", () => {
   assert.deepEqual(current("/dashboard/w/assets"), ["skills"]);
-  assert.deepEqual(current("/dashboard/w/assets", "kind=state"), ["skills"]);
+  assert.deepEqual(current("/dashboard/w/assets", "kind=nope"), ["skills"]);
 });
 
 test("a repeated scope or kind is no scope or kind, as the page reads it", () => {

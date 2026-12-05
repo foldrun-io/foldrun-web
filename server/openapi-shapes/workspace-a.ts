@@ -170,15 +170,18 @@ export const SHAPES: Record<string, Shape> = {
   "POST /v1/workspaces/{workspace}/assets": {
     body: obj(
       {
-        kind: str("agents | evals | flows | tools | hooks | knowledge | memory | skills | scripts"),
+        kind: str("agents | evals | flows | tools | hooks | knowledge | memory | skills | scripts | state"),
         name: str(),
         agent: str("create it inside this agent's folder, for a kind that may live there"),
-        template: str("start from: a tool transport (http | script | mcp | graphql | websocket | grpc) or a gallery entry"),
+        template: str("start from: a tool transport (http | script | mcp | graphql | websocket | grpc) or a gallery entry; for state, the format (json | csv | txt | md)"),
         language: str("a script tool's language"),
       },
       ["kind", "name"],
     ),
-    response: obj({ ok: bool, path: str("the document's main file"), type: nullable(str("its document type, when the kind has one")) }),
+    response: obj({
+      ok: bool, path: str("the document's main file"), type: nullable(str("its document type, when the kind has one")),
+      dashboard: str("the new thing's page on the dashboard; absent for agents, flows and evals"),
+    }),
   },
   "POST /v1/workspaces/{workspace}/assistant": {
     body: obj(

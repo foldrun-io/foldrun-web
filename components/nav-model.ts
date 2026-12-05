@@ -57,7 +57,7 @@ export const NOUN_ORDER = kindsAt("account").filter((k) => k !== "scripts");
 const withCurrent = (nav: Omit<Nav, "current">): Nav => ({ ...nav, current: nav.sections.flatMap((s) => s.items).find((i) => i.on) });
 
 /** The kinds the cards page (/assets?kind=) lists, and the scopes that have a sidebar door of their own. */
-const ASSET_KINDS: string[] = kindsAt("workspace").filter((k) => k !== "agents" && k !== "flows" && k !== "evals"); // as app/dashboard/[workspace]/assets/page.tsx
+const ASSET_KINDS: string[] = [...kindsAt("workspace").filter((k) => k !== "agents" && k !== "flows" && k !== "evals"), "state"]; // as app/dashboard/[workspace]/assets/page.tsx
 const DOOR_SCOPES = ["tools", "hooks", "skills", "knowledge", "memory", "state"];
 
 /** Which door a Triggers page tab belongs to: Deliveries, A2A and Webhooks
@@ -112,15 +112,15 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
         items: [
           { name: $t("components.nav-model.tools"), href: `${base}/assets?kind=tools${amp}`, icon: "tools", on: kindOn("tools") },
           { name: $t("components.nav-model.hooks"), href: `${base}/assets?kind=hooks${amp}`, icon: "hooks", on: kindOn("hooks") },
-          { name: $t("components.nav-model.skills"), href: `${base}/edit?scope=skills${amp}`, icon: "skills", on: kindOn("skills") },
+          { name: $t("components.nav-model.skills"), href: `${base}/assets?kind=skills${amp}`, icon: "skills", on: kindOn("skills") },
         ],
       },
       {
         title: $t("components.nav-model.sectionData"),
         items: [
-          { name: $t("components.nav-model.knowledge"), href: `${base}/edit?scope=knowledge${amp}`, icon: "knowledge", on: kindOn("knowledge") },
-          { name: $t("components.nav-model.memory"), href: `${base}/edit?scope=memory${amp}`, icon: "memory", on: kindOn("memory") },
-          { name: $t("components.nav-model.state"), href: `${base}/edit?scope=state${amp}`, icon: "state", on: kindOn("state") },
+          { name: $t("components.nav-model.knowledge"), href: `${base}/assets?kind=knowledge${amp}`, icon: "knowledge", on: kindOn("knowledge") },
+          { name: $t("components.nav-model.memory"), href: `${base}/assets?kind=memory${amp}`, icon: "memory", on: kindOn("memory") },
+          { name: $t("components.nav-model.state"), href: `${base}/assets?kind=state${amp}`, icon: "state", on: kindOn("state") },
           { name: $t("components.nav-model.storage"), href: `${base}/storage${first}`, icon: "storage", on: at("/storage") },
         ],
       },

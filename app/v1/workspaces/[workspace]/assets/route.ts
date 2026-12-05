@@ -21,6 +21,16 @@ import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEve
 // on which button made it, and nothing but care kept the two in step. The
 // server owns every template now, all of them from KINDS.
 
+/** A new state file's first content, by format. */
+// The formats the source API reads and writes (core's SCRIPT_EXT), so every one offered can be opened and saved.
+const STATE_START: Record<string, string> = { json: "{}\n", csv: "", txt: "", md: "" };
+
+/** The new thing's own page on the dashboard, so the create dialog opens it. */
+function pageOf(workspace: string, tenant: string, kind: string, rel: string) {
+  const q = new URLSearchParams({ kind, open: rel, ...(tenant !== "default" ? { tenant } : {}) });
+  return `/dashboard/${encodeURIComponent(workspace)}/assets?${q}`;
+}
+
 async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
   try {
     const { tenant, actor } = await requirePermission(req, "workspace:write");
@@ -33,6 +43,33 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       /** Which language, when the shape is a script tool. */
       language?: string;
     };
+
+    // A state file (state/<name>.<format>) is what runs carry between them, not a kind of
+    // document: no frontmatter, a format instead of a template (owner, 5 Dec 2026: every
+    // data door has a create button).
+    if (body.kind === "state") {
+      if (typeof body.name !== "string" || !body.name) return refuse("expected { name } as a string", 400);
+      assertSafeName(body.name, "state file");
+      if (body.agent !== undefined) return refuse("a state file belongs to the project, not to one agent", 400);
+      const format = body.template ?? "json";
+      if (typeof format !== "string" || !Object.hasOwn(STATE_START, format)) return refuse(`expected template to be one of ${Object.keys(STATE_START).join(", ")}`, 400);
+      const rel = `state/${body.name}.${format}`;
+      const files = [{ path: rel, content: STATE_START[format] }];
+      await assertPlanLimitsOnWrite(tenant, workspace, files, "merge");
+      const by = await actorOf(req);
+      // Claimed with an exclusive create first: a file a run (or another server) made is
+      // refused, never replaced by an empty one. Then written through the store, as a revision.
+      const full = path.join(workspaceDir(tenant, workspace), rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      try {
+        fs.closeSync(fs.openSync(full, "wx"));
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "EEXIST") return refuse(`${rel} already exists — pick another name`, 409);
+        throw err;
+      }
+      writeWorkspaceFile(tenant, workspace, rel, files[0].content, { by });
+      return NextResponse.json({ ok: true, path: rel, type: "state", dashboard: pageOf(workspace, tenant, "state", rel) });
+    }
 
     const kind = body.kind as Kind | undefined;
     if (!kind || !(kind in KINDS)) {
@@ -80,7 +117,9 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, starters.map((f) => ({ path: prefix + f.file, content: f.content })), "merge");
     for (const f of starters) writeWorkspaceFile(tenant, workspace, prefix + f.file, f.content, { by });
     await auditPolicyEvents(policyEvents, actor.name, tenant);
-    return NextResponse.json({ ok: true, path: rel, type: meta.docType });
+    // Agents, flows and evals have pages of their own; the link is for the kinds the assets page shows.
+    const page = kind === "agents" || kind === "flows" || kind === "evals" ? {} : { dashboard: pageOf(workspace, tenant, kind, rel) };
+    return NextResponse.json({ ok: true, path: rel, type: meta.docType, ...page });
   } catch (err) {
     return errorResponse(err);
   }

@@ -14,7 +14,8 @@ import type { ReactNode } from "react";
 import { FRONTMATTER, type FieldSpec } from "@/lib/frontmatter-fields";
 import type { TestOperation } from "@/server/graphql-ops";
 
-export type AssetKind = "skills" | "memory" | "knowledge" | "tools" | "hooks" | "scripts";
+/** The project's kinds, and `state`: the files runs carry between them (a dashboard entity, not a core kind). */
+export type AssetKind = "skills" | "memory" | "knowledge" | "tools" | "hooks" | "scripts" | "state";
 export type Transport = "http" | "script" | "mcp" | "graphql" | "websocket" | "grpc";
 
 /** One row of an asset list, and everything its drawer needs. */
@@ -379,5 +380,6 @@ export const KIND_LABEL: Record<AssetKind, string> = localized(() => ({
   memory: $t("components.asset-fields.memory"),
   knowledge: $t("components.asset-fields.knowledge"),
   scripts: $t("components.asset-fields.code"),
+  state: $t("components.asset-fields.stateFile"),
 }));
 export const TRANSPORT_LABEL: Record<Transport, string> = { http: "API", script: "script", mcp: "MCP", graphql: "GraphQL", websocket: "WebSocket", grpc: "gRPC" };

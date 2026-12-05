@@ -474,3 +474,21 @@ export function CreateButton({
     />
   );
 }
+
+/** CreateForm for a state file (state/<name>.<format>): hidden for a viewer, as CreateButton is. */
+export function CreateStateButton({ tenant, workspace, noun, hint, formats }: { tenant: string; workspace: string; noun: string; hint: string; formats: VariantChoice[] }) {
+  const mayWrite = useCan("workspace:write");
+  const autoOpen = useSearchParams().get("create") === "state";
+  if (!mayWrite) return null;
+  return (
+    <CreateForm
+      autoOpen={autoOpen}
+      noun={noun}
+      hint={hint}
+      placeholder="cursor"
+      tenant={tenant}
+      options={[{ where: "workspace", label: scopeLabel("workspace"), target: { endpoint: `/v1/workspaces/${workspace}/assets`, body: { kind: "state" } } }]}
+      variants={{ key: "template", choices: formats }}
+    />
+  );
+}

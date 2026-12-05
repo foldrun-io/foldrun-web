@@ -9,7 +9,7 @@
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Bot, Boxes, FlaskConical, Plus, Webhook, Workflow, Wrench, BookOpen } from "lucide-react";
+import { Bookmark, Bot, Boxes, Brain, FlaskConical, Plus, Sparkles, Webhook, Workflow, Wrench, BookOpen } from "lucide-react";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@foldrun/ui/react/menu";
 import { Button } from "@foldrun/ui/react/button";
 import { workspaceOf } from "./nav-model";
@@ -32,6 +32,10 @@ export function NewMenu() {
         { name: $t("components.new-menu.eval"), hint: $t("components.new-menu.testsForAnAgent"), href: `${base}/evals?create=evals${t}`, icon: FlaskConical },
         { name: $t("components.new-menu.tool"), hint: $t("components.new-menu.codeAnAgentCanCall"), href: `${base}/assets?kind=tools&create=tools${t}`, icon: Wrench },
         { name: $t("components.new-menu.hook"), hint: $t("components.new-menu.yourCodeAtEveryToolCall"), href: `${base}/assets?kind=hooks&create=hooks${t}`, icon: Webhook },
+        { name: $t("components.new-menu.skill"), hint: $t("components.new-menu.aProcedureAnyAgentCanFollow"), href: `${base}/assets?kind=skills&create=skills${t}`, icon: Sparkles },
+        { name: $t("components.new-menu.knowledge"), hint: $t("components.new-menu.referenceAgentsRead"), href: `${base}/assets?kind=knowledge&create=knowledge${t}`, icon: BookOpen },
+        { name: $t("components.new-menu.memory"), hint: $t("components.new-menu.whatAgentsRemember"), href: `${base}/assets?kind=memory&create=memory${t}`, icon: Brain },
+        { name: $t("components.new-menu.state"), hint: $t("components.new-menu.whatRunsCarry"), href: `${base}/assets?kind=state&create=state${t}`, icon: Bookmark },
       ]
     : [
         { name: $t("components.new-menu.sharedTool"), hint: $t("components.new-menu.forEveryWorkspace"), href: `/dashboard/library?kind=tools&create=tools${t}`, icon: Wrench },
