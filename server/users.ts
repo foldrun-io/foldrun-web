@@ -657,6 +657,28 @@ async function endCliLoginKeys(users: readonly UserRecord[], userId: string, t?:
   return ended;
 }
 
+/**
+ * The apps the person connected (an AI app on /v1/mcp, an OAuth app on the
+ * REST API), in every account they are in, ended with the same changes as
+ * their `foldrun login` keys: an approval made by a stolen session holds a
+ * refresh token that slides for as long as it is used. Run after the change
+ * is written, as a member's removal does; a failure is logged, never the
+ * answer to a change that happened.
+ */
+async function endOAuthGrants(tenants: readonly string[], userId: string, by: string): Promise<void> {
+  try {
+    const { listGrants, revokeGrant } = await import("./mcp-oauth.ts");
+    for (const tenant of new Set(tenants)) {
+      for (const g of await listGrants(tenant)) if (g.userId === userId) await revokeGrant(tenant, g.id, by);
+    }
+  } catch (err) {
+    const { opsError } = await import("@/lib/ops-log.ts");
+    opsError("users.grants_sweep_failed", err, { user: userId });
+  }
+}
+
+const tenantsOf = (users: readonly UserRecord[], userId: string): string[] => users.filter((u) => u.id === userId).map((u) => u.tenant);
+
 export async function changePassword(userId: string, current: string, next: string): Promise<{ cliKeysEnded: string[] }> {
   const known = await findUserById(userId);
   if (!known) throw new Error("no such user");
@@ -666,7 +688,8 @@ export async function changePassword(userId: string, current: string, next: stri
   // did not, and rainbow work done against the old salt still applies.
   const salt = crypto.randomBytes(16).toString("hex");
   const hash = scrypt(next, salt);
-  return mutateUsers(async (users, _invites, t) => {
+  let tenants: string[] = [];
+  const done = await mutateUsers(async (users, _invites, t) => {
     const user = users.find((u) => u.id === userId);
     if (!user) throw new Error("no such user");
     const presented = Buffer.from(scrypt(current, user.salt), "hex");
@@ -676,8 +699,11 @@ export async function changePassword(userId: string, current: string, next: stri
     }
     user.salt = salt;
     user.hash = hash;
+    tenants = tenantsOf(users, userId);
     return { cliKeysEnded: await endCliLoginKeys(users, userId, t) };
   });
+  await endOAuthGrants(tenants, userId, "password-changed");
+  return done;
 }
 
 // ---------- sessions ----------
@@ -1812,7 +1838,8 @@ export async function redeemReset(claims: { u: string; h: string; e: string; g?:
   await assertPasswordPolicy(next, known.email);
   const salt = crypto.randomBytes(16).toString("hex");
   const hash = scrypt(next, salt);
-  return mutateUsers(async (users, _invites, t) => {
+  let tenants: string[] = [];
+  const done = await mutateUsers(async (users, _invites, t) => {
     const user = users.find((u) => u.id === claims.u);
     if (!user || hashFingerprint(user.hash) !== claims.h || user.email !== claims.e) return null;
     // Mailed before the login opened another account (joinIn): spent.
@@ -1831,8 +1858,11 @@ export async function redeemReset(claims: { u: string; h: string; e: string; g?:
     // The terminal sign-ins too: a session ended above, but a key `foldrun
     // login` minted would still work and renew itself (FOL-237).
     await endCliLoginKeys(users, user.id, t);
+    tenants = tenantsOf(users, user.id);
     return { ...user, confirmedNow, resetAt };
   });
+  if (done) await endOAuthGrants(tenants, claims.u, "password-reset");
+  return done;
 }
 
 export async function findUserById(id: string): Promise<UserRecord | null> {
@@ -1934,7 +1964,8 @@ export async function setEmailVerified(userId: string): Promise<void> {
 
 /** Turn the second factor on (sealed secret + hashed backup codes) or off (null). */
 export async function setMfa(userId: string, mfa: { secret: string; backupHashes: string[] } | null): Promise<{ cliKeysEnded: string[] }> {
-  return mutateUsers(async (users, _invites, t) => {
+  let tenants: string[] = [];
+  const done = await mutateUsers(async (users, _invites, t) => {
   const user = users.find((u) => u.id === userId);
   if (!user) throw new Error("no such user");
   if (mfa) {
@@ -1943,11 +1974,14 @@ export async function setMfa(userId: string, mfa: { secret: string; backupHashes
     user.mfaEnabledAt = new Date().toISOString();
     // Turning the factor on is a reaction to a feared sign-in: so are the
     // keys it approved (FOL-237). Turning it off ends nothing.
+    tenants = tenantsOf(users, userId);
     return { cliKeysEnded: await endCliLoginKeys(users, userId, t) };
   }
   delete user.mfaSecret; delete user.mfaBackup; delete user.mfaEnabledAt;
   return { cliKeysEnded: [] };
   });
+  await endOAuthGrants(tenants, userId, "mfa-enabled");
+  return done;
 }
 
 /** A second factor still sealed the old, unbound way: seal it bound to its
