@@ -8,8 +8,9 @@ import { Page, PageHeader, EmptyState, Tag, Chip } from "@foldrun/ui/react/page"
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { BookOpen, Bookmark, Brain, FileCode, Sparkles, Webhook, Wrench } from "lucide-react";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
-import { CreateButton, CreateStateButton } from "@/components/create";
-import { kindsAt } from "@/lib/kinds";
+import { CreateButton, CreateFirstLink, CreateStateButton } from "@/components/create";
+import { LocalTime } from "@/components/local-time";
+import { kindsAt, KINDS as KIND_TABLE } from "@/lib/kinds";
 import { startFrom } from "@/server/starters";
 import { AssetMenu } from "./asset-row";
 import { AssetBrowser } from "@/components/asset-drawer";
@@ -32,6 +33,17 @@ export const dynamic = "force-dynamic";
 // button like the rest (owner, 5 Dec 2026).
 const KINDS = [...kindsAt("workspace").filter((k) => k !== "agents" && k !== "flows" && k !== "evals"), "state" as const];
 type Kind = (typeof KINDS)[number];
+/** What one of a kind is called, as the create dialog names it. */
+const KIND_NOUN = (k: Exclude<Kind, "state">): string => {
+  const said: Partial<Record<Kind, string>> = {
+    tools: $t("workspace.assets-page.nounTool"),
+    hooks: $t("workspace.assets-page.nounHook"),
+    knowledge: $t("workspace.assets-page.nounKnowledge"),
+    memory: $t("workspace.assets-page.nounMemory"),
+    skills: $t("workspace.assets-page.nounSkill"),
+  };
+  return said[k] ?? KIND_TABLE[k].one;
+};
 
 // See the note on the account library's BLURB: a tool is the capability, a
 // script is material one kind of tool points at.
@@ -85,6 +97,9 @@ interface Entry {
   files?: string[];
   /** Script tools: the names under `args:`, so the test can supply them. */
   scriptArgs?: string[];
+  /** State files: bytes and last change, for the list's own columns. */
+  size?: number;
+  changed?: string;
   /** GraphQL tools: the operations the test may run; gRPC tools: their
    *  methods, in the same shape (grpc-ops.ts). */
   graphqlOps?: TestOperation[];
@@ -171,7 +186,7 @@ function collect(dir: string, kind: Kind, agents: string[]): Entry[] {
           } catch {
             continue;
           }
-          out.push({ path: `state/${rel}`, name: rel, description: $t("workspace.assets-page.stateFileLine", { size: humanSize(st.size), at: st.mtime.toISOString().slice(0, 16).replace("T", " ") }), owner: null });
+          out.push({ path: `state/${rel}`, name: rel, description: $t("workspace.assets-page.stateFileLine", { size: humanSize(st.size), at: st.mtime.toISOString().slice(0, 16).replace("T", " ") }), owner: null, size: st.size, changed: st.mtime.toISOString() });
         }
       }
     };
@@ -517,8 +532,20 @@ export default async function ProjectAssetsPage({
     href: `/dashboard/${workspace}/assets?kind=${kind}${qs.replace("?", "&")}&open=${encodeURIComponent(assetOpenId(e))}`,
     icon: <Icon />,
     name: e.name,
-    sub: e.description || $t("workspace.assets-page.noDescription"),
-    cells: {
+    // A state file's line is where agents find it; its size and change have columns.
+    sub: kind === "state" ? (
+      <>
+        <span className="font-mono">{`workspace/${e.path}`}</span>
+        {/* Size and date stay readable on a phone, where their columns are hidden. */}
+        {e.size !== undefined && <span className="md:hidden"> · {humanSize(e.size)}</span>}
+        {e.changed && <span className="sm:hidden"> · <LocalTime iso={e.changed} /></span>}
+      </>
+    ) : e.description || $t("workspace.assets-page.noDescription"),
+    cells: kind === "state" ? {
+      type: badgesOf(e),
+      size: <span className="tabular-nums text-fg-secondary">{humanSize(e.size ?? 0)}</span>,
+      changed: e.changed ? <LocalTime iso={e.changed} className="text-fg-secondary" /> : null,
+    } : {
       type: badgesOf(e),
       scope: e.account ? <Tag>{scopeLabel(e)}</Tag> : <span className="text-fg-secondary">{scopeLabel(e)}</span>,
       used: <ReachLine r={reach.get(e.path)!} kind={kind} />,
@@ -559,13 +586,31 @@ export default async function ProjectAssetsPage({
           id={`assets-${kind}`}
           search={$t("workspace.assets-page.search", { kind: title.toLowerCase() })}
           nameHeader={kind === "memory" || kind === "knowledge" ? $t("workspace.assets-page.document") : kind === "scripts" || kind === "state" ? $t("workspace.assets-page.file") : kind[0].toUpperCase() + kind.slice(1, -1)}
-          columns={[
+          columns={kind === "state" ? [
+            { key: "type", header: $t("workspace.assets-page.type"), hide: "sm" },
+            { key: "size", header: $t("workspace.assets-page.size"), hide: "md" },
+            { key: "changed", header: $t("workspace.assets-page.changed"), hide: "sm" },
+          ] : [
             { key: "type", header: $t("workspace.assets-page.type"), hide: "lg" },
             { key: "scope", header: $t("workspace.assets-page.scope"), hide: "sm" },
             { key: "used", header: kind === "tools" ? $t("workspace.assets-page.usedBy") : kind === "hooks" ? $t("workspace.assets-page.turnedOnFor") : $t("workspace.assets-page.reaches"), hide: "md" },
           ]}
           rows={rows}
-          empty={<EmptyState icon={<Icon />} title={$t("workspace.assets-page.noInThisWorkspaceYet", { kind: title.toLowerCase() })} description={BLURB[kind]} />}
+          empty={
+            <EmptyState
+              icon={<Icon />}
+              title={$t("workspace.assets-page.noInThisWorkspaceYet", { kind: title.toLowerCase() })}
+              description={BLURB[kind]}
+              // The way to the first one, where the page says there is none: the header's
+              // create dialog, opened by ?create=; hidden for a viewer.
+              action={kind !== "scripts" && (
+                <CreateFirstLink
+                  href={`/dashboard/${workspace}/assets?kind=${kind}&create=${kind}${qs.replace("?", "&")}`}
+                  label={$t("components.create.new", { noun: kind === "state" ? $t("workspace.assets-page.stateNoun") : KIND_NOUN(kind) })}
+                />
+              )}
+            />
+          }
         />
       {kind === "tools" && <BuiltInTools agents={agentInfo} />}
       {kind === "hooks" && <HooksPanel tenant={tenant} workspace={workspace} />}

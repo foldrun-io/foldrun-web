@@ -91,6 +91,7 @@ next-env.d.ts
 /tests/admin-run-health.test.ts
 /tests/admin-ops-logs.test.ts
 /tests/feedback-ops.test.ts
+/tests/machine-key-check.test.ts
 /.foldrun-admin-laid
 
 # The quality stack: its secrets and its reports (quality/run.sh)

@@ -61,7 +61,6 @@
     "couldNotLoadThisFile": "این فایل بارگذاری نشد ({status})",
     "discard": "دور ریختن",
     "discardUnsavedChanges": "تغییرات ذخیره‌نشده دور ریخته شود؟",
-    "edit": "ویرایش",
     "editedInSource": "، در «سورس» ویرایش می‌شود.",
     "failed": "ناموفق ({status})",
     "guide": "راهنما",
@@ -82,7 +81,6 @@
     "optionalShowHide": "{length} مورد اختیاری · <span>نمایش</span><span2>پنهان</span2>",
     "overview": "نمای کلی",
     "overviewHasUnsavedChangesSaveOr": "«نمای کلی» تغییرات ذخیره‌نشده دارد. پیش از ویرایش فایل، آن‌ها را ذخیره کنید یا دور بریزید.",
-    "read": "خواندن",
     "remove": "حذف",
     "sSaves": "با ⌘S ذخیره می‌شود.",
     "save": "ذخیره",
@@ -115,11 +113,10 @@
     "workspace": "{@workspace.One}",
     "yes": "بله",
     "yourEditsToHaveNotBeen": "ویرایش‌های شما در {name} ذخیره نشده است.",
-    "history": "تاریخچه",
     "stateRows": "{total, plural, one {# ردیف} other {# ردیف}}",
-    "stateRowsShown": "{shown} ردیف اول از {total} ردیف؛ کل فایل در «ویرایش» است",
-    "stateEmpty": "این فایل خالی است. اجراها آن را می‌نویسند، یا «ویرایش» را بزنید و خودتان بنویسید.",
-    "stateNotJson": "این فایل JSON معتبر نیست. «ویرایش» را بزنید تا متن را ببینید و درست کنید."
+    "stateRowsShown": "{shown} ردیف اول از {total} — کل فایل در ویرایشگر پایین است",
+    "stateEmpty": "این فایل خالی است. اجراها آن را می‌نویسند، یا خودتان در ویرایشگر پایین بنویسید.",
+    "stateNotJson": "این فایل JSON معتبر نیست. ویرایشگر پایین متن را برای اصلاح نشان می‌دهد."
   },
   "asset-fields": {
     "allowMayRunInATest": "allow: در اجرای آزمایشی می‌تواند اجرا شود",
@@ -1112,7 +1109,11 @@
     "theDefinitionForThisProgram": "تعریف این برنامه: ",
     "theProgramThisToolRuns": "برنامه‌ای که این ابزار اجرا می‌کند: ",
     "unsaved": "ذخیره‌نشده",
-    "yourRoleIsViewerSavingNeeds": "نقش شما بیننده است؛ ذخیره به نقش ویرایشگر یا بالاتر نیاز دارد"
+    "yourRoleIsViewerSavingNeeds": "نقش شما بیننده است؛ ذخیره به نقش ویرایشگر یا بالاتر نیاز دارد",
+    "sSavesTabIndents": "⌘S ذخیره می‌کند · Tab تورفتگی می‌دهد",
+    "replaceUnsavedTitle": "ویرایش‌های ذخیره‌نشده جایگزین شوند؟",
+    "replaceUnsavedBody": "نسخه قدیمی‌تر جای چیزهایی را می‌گیرد که از آخرین ذخیره نوشته‌اید. تا Save را نزنید چیزی ذخیره نمی‌شود.",
+    "replaceUnsavedConfirm": "از این نسخه استفاده کن"
   },
   "issue-actions": {
     "aPlatformIssueIsTheAccount": "مشکل پلتفرم به حساب مربوط است؛ اقدام روی آن به دسترسی به همه {@workspace.one}‌ها نیاز دارد",

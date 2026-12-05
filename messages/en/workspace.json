@@ -196,7 +196,14 @@
     "stateJsonHint": "One value: settings, a cursor, counters",
     "stateCsvHint": "A table, one row per line",
     "stateText": "Text",
-    "stateTextHint": "Plain text"
+    "stateTextHint": "Plain text",
+    "size": "Size",
+    "changed": "Changed",
+    "nounTool": "tool",
+    "nounHook": "hook",
+    "nounKnowledge": "knowledge doc",
+    "nounMemory": "memory",
+    "nounSkill": "skill"
   },
   "checks-checks-panel": {
     "aDeployGoesAhead": "A deploy goes ahead",
@@ -1680,5 +1687,17 @@
     "stale": "Not updated for a few minutes: the platform copy holding it may have stopped. It is opened again within a minute by the next one.",
     "heldConnections": "Held connections",
     "heldConnectionsHint": "trigger: websocket flows: the connection the platform keeps open for each, as it last saw it."
+  },
+  "triggers-new-for-flow": {
+    "newTrigger": "New trigger",
+    "publishAFlow": "Publish a flow",
+    "triggerHint": "A trigger belongs to a flow: pick the flow, then say how it starts.",
+    "a2aHint": "Let outside agents call one of this {@workspace.one}'s flows over A2A: pick the flow, then publish it.",
+    "noFlowYet": "This {@workspace.one} has no flow yet. Make one under Flows first.",
+    "flow": "Flow",
+    "pickAFlow": "Pick a flow…",
+    "newWebhook": "New webhook",
+    "otherKind": "This flow starts with trigger: {kind}, which is set in its file. Open the flow to change it.",
+    "openFlow": "Open the flow"
   }
 }

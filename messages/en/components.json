@@ -61,7 +61,6 @@
     "couldNotLoadThisFile": "could not load this file ({status})",
     "discard": "Discard",
     "discardUnsavedChanges": "Discard unsaved changes?",
-    "edit": "Edit",
     "editedInSource": " — edited in Source.",
     "failed": "failed ({status})",
     "guide": "Guide",
@@ -82,7 +81,6 @@
     "optionalShowHide": "{length} optional · <span>show</span><span2>hide</span2>",
     "overview": "Overview",
     "overviewHasUnsavedChangesSaveOr": "Overview has unsaved changes. Save or discard them before editing the file.",
-    "read": "Read",
     "remove": "Remove",
     "sSaves": "⌘S saves.",
     "save": "Save",
@@ -115,11 +113,10 @@
     "workspace": "{@workspace.One}",
     "yes": "Yes",
     "yourEditsToHaveNotBeen": "Your edits to {name} have not been saved.",
-    "history": "History",
     "stateRows": "{total, plural, one {# row} other {# rows}}",
-    "stateRowsShown": "First {shown} of {total} rows — the whole file is in Edit",
-    "stateEmpty": "This file is empty. Runs write it, or press Edit to write it yourself.",
-    "stateNotJson": "This file is not valid JSON. Press Edit to see and fix the text."
+    "stateRowsShown": "First {shown} of {total} rows — the whole file is in the editor below",
+    "stateEmpty": "This file is empty. Runs write it, or write it yourself in the editor below.",
+    "stateNotJson": "This file is not valid JSON. The editor below shows the text to fix."
   },
   "asset-fields": {
     "allowMayRunInATest": "allow — may run in a test run",
@@ -1112,7 +1109,11 @@
     "theDefinitionForThisProgram": "The definition for this program: ",
     "theProgramThisToolRuns": "The program this tool runs: ",
     "unsaved": "unsaved",
-    "yourRoleIsViewerSavingNeeds": "Your role is viewer — saving needs editor or above"
+    "yourRoleIsViewerSavingNeeds": "Your role is viewer — saving needs editor or above",
+    "sSavesTabIndents": "⌘S saves · Tab indents",
+    "replaceUnsavedTitle": "Replace your unsaved edits?",
+    "replaceUnsavedBody": "The older version takes the place of what you typed since the last save. Nothing is saved until you press Save.",
+    "replaceUnsavedConfirm": "Use this version"
   },
   "issue-actions": {
     "aPlatformIssueIsTheAccount": "A platform issue is the account's — acting on it needs access to every {@workspace.one}",
