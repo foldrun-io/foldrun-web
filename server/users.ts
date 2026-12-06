@@ -589,8 +589,10 @@ export async function createUser(email: string, password: string, tenant: string
  * lock; the signup gate is not asked, so nothing that answers a request
  * from the public may call this.
  */
-export async function createAccountOwner(email: string, password: string, tenant: string, allowed: (facts: NewUserFacts) => void): Promise<UserRecord> {
-  return addUser(email, password, tenant, {}, async () => (facts) => {
+export async function createAccountOwner(email: string, password: string, tenant: string, allowed: (facts: NewUserFacts) => void, brand?: Brand): Promise<UserRecord> {
+  // `brand`: the new team's home brand, written in the same transaction as
+  // its owner (6 Dec 2026: a team an operator makes on CloudAgent's console).
+  return addUser(email, password, tenant, brand ? { brand } : {}, async () => (facts) => {
     allowed(facts);
     return "operator";
   });
