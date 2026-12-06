@@ -122,7 +122,8 @@ export async function POST(req: NextRequest) {
     // The first account of an install that set a setup token: only with it.
     // Checked before anything about the address, like the open-signup gate.
     const setupOk = setupTokenMatches(body.setup);
-    if (!invited && (await setupTokenRequired()) && !setupOk) {
+    // Not where the first account cannot be made anyway (CloudAgent's host while paused): the door's own refusal says closed.
+    if (!invited && !(hostBrand(req) === "cloudagent" && cloudagentSignupPaused()) && (await setupTokenRequired()) && !setupOk) {
       return refuse("this install's first account needs its setup link — open the one the installer printed (…/signup?setup=…), or ask whoever runs this install for it", 403);
     }
     // A closed install refuses a stranger here, before the password's breach

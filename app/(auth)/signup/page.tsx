@@ -86,12 +86,15 @@ export default async function SignupPage({
   const invited = invite ? await peekInvite(invite) : null;
   // The doors as this server runs them — the same resolver the POST and
   // GET /v1/signup use (server/signup.ts).
+  const modes = signupModesNow(await hasUsers(), await requestBrand());
   const state = signupPageState({
     inviteGiven: Boolean(invite),
     inviteValid: Boolean(invited),
-    setupRequired: !invited && (await setupTokenRequired()),
+    // No setup link to ask for where the first account cannot be made
+    // (CloudAgent's host while paused, Codex r2): the page says closed.
+    setupRequired: !invited && modes.bootstrap && (await setupTokenRequired()),
     setupGiven: Boolean(setup),
-    modes: signupModesNow(await hasUsers(), await requestBrand()),
+    modes,
   });
 
   // A valid invite is its own permission: someone on the team sent it, so

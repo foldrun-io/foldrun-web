@@ -36,8 +36,8 @@ function inputs(): { hosted: boolean; freeSetting: boolean; offer: SignupOffer |
 /** Every door, effectively, on this pod now. `usersExist` decides the
  *  bootstrap door: pass what the caller read (inside the users lock when it
  *  admits; a plain read when it only decides what to show). */
-export function signupModesNow(usersExist: boolean, brand: Brand = "foldrun"): SignupModes {
-  const modes = signupModes({ ...inputs(), usersExist });
+export function signupModesNow(usersExist: boolean, brand: Brand = "foldrun", read = inputs()): SignupModes {
+  const modes = signupModes({ ...read, usersExist });
   // A pause on CloudAgent's hosts (signup.cloudagent_paused, the runbook's
   // rollback, 7 Dec 2026): no stranger's door there, the free one nor the
   // paid one, nor an empty install's first account (Codex r1: that one is
@@ -64,7 +64,8 @@ export interface PublicSignup {
  */
 export function publicSignup(brand: Brand = "foldrun"): PublicSignup {
   const i = inputs();
-  const m = signupModesNow(true, brand);
+  // One read of the offer for both the modes and the plans (Codex r2).
+  const m = signupModesNow(true, brand, i);
   const plans = m.paid && i.offer ? i.offer.plans : [];
   return {
     free: m.free,
