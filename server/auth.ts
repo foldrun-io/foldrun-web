@@ -7,6 +7,7 @@
 // falls back to the x-foldrun-tenant header, which is what `next dev` sets.
 
 import { opsError, opsLog } from "@/lib/ops-log.ts";
+import { noteTenant } from "./access-log.ts";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -1083,6 +1084,8 @@ export function resolveTenant(req: NextRequest): Promise<AuthResult> {
   let got = callers.get(req);
   if (!got) {
     got = resolveTenantOnce(req);
+    // The access line (FOL-760) names the account the caller turned out to be.
+    void got.then((a) => noteTenant(a.tenant), () => {});
     callers.set(req, got);
     got.catch(() => callers.delete(req));
   }
