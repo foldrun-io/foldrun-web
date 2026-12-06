@@ -532,7 +532,7 @@ async function ApiTab({
 export ${w.env}_URL=${origin}
 
 # deploy a folder of markdown — checked before it goes live
-${w.cli} deploy ./my-workspace --to my-workspace${w.env === "FOLDRUN" ? "" : ` --url "$${w.env}_URL"`}
+${w.env === "FOLDRUN" ? "" : `${w.cli} login --url "$${w.env}_URL"   # once: deploy uses this sign-in\n`}${w.cli} deploy ./my-workspace --to my-workspace${w.env === "FOLDRUN" ? "" : ` --url "$${w.env}_URL"`}
 
 # call an agent and wait for the answer
 curl -X POST "$${w.env}_URL/v1/workspaces/my-workspace/agents/writer/run?wait=true" \\

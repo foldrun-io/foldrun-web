@@ -230,3 +230,16 @@ test("a notice's command stays `foldrun …` in the API (the CLI's allowlist) an
   assert.equal(noticeCommand("foldrun doctor", "cloudagent"), "koder doctor");
   assert.equal(noticeCommand("foldrun login", "foldrun"), "foldrun login");
 });
+
+test("CloudAgent with no site names no installer (it would be foldrun's npm package) (Codex r6)", async () => {
+  const { brandWordsOf } = await import("@/server/locale");
+  const was = process.env.FOLDRUN_CLOUDAGENT_SITE_URL;
+  delete process.env.FOLDRUN_CLOUDAGENT_SITE_URL;
+  try {
+    const w = brandWordsOf("cloudagent");
+    assert.equal(w.install, "");
+    assert.doesNotMatch(JSON.stringify(w), /foldrun/i);
+  } finally {
+    if (was !== undefined) process.env.FOLDRUN_CLOUDAGENT_SITE_URL = was;
+  }
+});

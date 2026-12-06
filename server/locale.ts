@@ -38,7 +38,10 @@ export const requestLocale = cache(async (): Promise<Locale> => {
  *  CLI's word, support, install, hosts from the console settings). */
 export function brandWordsOf(brand: Brand): BrandWords {
   const f = brandFacts(brand);
-  return { cli: f.cli, coder: f.coder, env: f.env, support: f.support, install: f.install, api: f.api, site: f.site, docs: f.docs, status: f.status };
+  // CloudAgent with no site set has no installer of its own: none is shown
+  // (brandFacts falls back to foldrun's npm package, which names foldrun).
+  const install = brand === "cloudagent" && !f.site ? "" : f.install;
+  return { cli: f.cli, coder: f.coder, env: f.env, support: f.support, install, api: f.api, site: f.site, docs: f.docs, status: f.status };
 }
 
 /** This request's brand (after requestLocale has run). */

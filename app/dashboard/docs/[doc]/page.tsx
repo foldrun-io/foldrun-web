@@ -24,8 +24,10 @@ export default async function DocPage({ params }: { params: Promise<{ doc: strin
   const { doc } = await params;
   // The slug indexes a known list and is never joined from the request, so a
   // crafted `doc` cannot walk out of docs/.
+  // CloudAgent's docs site may hold pages this copy lacks (brands/cloudagent/):
+  // a plain slug goes there first; the file list guards only what is read here.
+  if (/^[a-z0-9][a-z0-9-]*$/.test(doc)) await sendToBrandDocs(doc);
   if (!allDocs().includes(doc)) notFound();
-  await sendToBrandDocs(doc);
 
   const raw = fs.readFileSync(path.join(docsDir(), `${doc}.md`), "utf8");
   // The H1 becomes the page title, so rendering it again would show it twice.

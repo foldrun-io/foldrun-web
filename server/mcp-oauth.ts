@@ -42,6 +42,7 @@ import { ASSERTION_TYPE, ASSERTION_ALGS, verifyClientAssertion, type Jwk } from 
 import { APP_SCOPE_LIST, isAppScope, roleAllows, roleCeiling, writes, type AppScope } from "./oauth-app-scopes.ts";
 import { apiOrigin } from "./auth-flows.ts";
 import { configuredBrandApi } from "./brand.ts";
+import { brandForHost } from "./locale-host.ts";
 import { BRAND_NAMES, type Brand } from "@/platform/team-brand";
 
 export const SCOPES = ["mcp:read", "mcp:write"] as const;
@@ -231,7 +232,9 @@ export function resourceKind(asked: string, origin: string): ResourceKind | null
   const apiHost = apiOrigin();
   if (apiHost && same(`${apiHost}/v1`)) return "api";
   // CloudAgent's own API address names the same API (server/brand.ts).
-  const brandApi = configuredBrandApi("cloudagent");
+  // Only at CloudAgent's own issuer: a token from foldrun's issuer would name
+  // foldrun's /v1 and CloudAgent's API would refuse it (Codex r6).
+  const brandApi = brandForHost(new URL(origin).host) === "cloudagent" ? configuredBrandApi("cloudagent") : null;
   if (brandApi && same(`${brandApi}/v1`)) return "api";
   return null;
 }

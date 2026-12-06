@@ -162,7 +162,7 @@ export function brandDocsUrl(url: string): string {
  *  of an environment name a snippet shows), {support}, {install}. */
 function brandValues(): Record<string, string> {
   const w = brandWords();
-  return { brand: brandName(), cli: w.cli, coder: w.coder, env: w.env, support: w.support, install: w.install };
+  return { brand: brandName(), cli: w.cli, coder: w.coder, env: w.env, support: w.support, install: w.install, installer: w.install ? "set" : "none" };
 }
 
 /** This page's brand name: what `{brand}` becomes in a sentence. */
