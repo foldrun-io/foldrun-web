@@ -11,7 +11,6 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const webRoot = path.join(here, "..");
@@ -71,8 +70,8 @@ export const openapiPath = (p) => p.replace(/\[(?:\.\.\.)?([a-zA-Z]+)\]/g, "{$1}
 
 // foldrun-docs's own function, beside api.md: with no docs checkout there is
 // no api.md either.
-const docsModule = path.join(webRoot, "../foldrun-docs/customer-docs.mjs");
-const { withoutBrandMarks } = fs.existsSync(docsModule) ? await import(pathToFileURL(docsModule).href) : {};
+const docsModule = new URL("../../foldrun-docs/customer-docs.mjs", import.meta.url);
+const { withoutBrandMarks } = fs.existsSync(docsModule) ? await import(docsModule.href) : {};
 
 /** The row's third cell in api.md, by route shape. */
 export function summaries(apiMd) {
