@@ -38,7 +38,9 @@ export function discoveryBrand(req: { headers: Headers }): Brand {
  *  (FOLDRUN_CLOUDAGENT_HOSTS), as FOLDRUN_CLOUDAGENT_PUBLIC_URL is held: a
  *  request there is CloudAgent's in every check (brand, issuer, notices). */
 export function configuredBrandApi(brand: Brand): string | null {
-  if (brand !== "cloudagent") return null;
+  // Only beside CloudAgent's own dashboard address: that is its OAuth issuer,
+  // so discovery and token checks agree (Codex r8; a partial setup has none).
+  if (brand !== "cloudagent" || !cloudagentOrigin()) return null;
   const api = brandFacts(brand).api;
   if (!api) return null;
   try {

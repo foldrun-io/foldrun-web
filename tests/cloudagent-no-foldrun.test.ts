@@ -181,13 +181,17 @@ test("discovery on CloudAgent's API host answers CloudAgent's pair; the gateway 
   assert.equal(discoveryBrand(req("api.foldrun.example")), "foldrun");
   const wasPub = process.env.FOLDRUN_PUBLIC_URL;
   const wasApi = process.env.FOLDRUN_CLOUDAGENT_API_URL;
+  const wasCa = process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
   process.env.FOLDRUN_PUBLIC_URL = "https://one.foldrun.example";
+  process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.example";
   try {
     assert.equal(brandAddress("https://one.foldrun.example/gateway", "cloudagent", "gateway"), "https://api.cloudagent.example/gateway");
     delete process.env.FOLDRUN_CLOUDAGENT_API_URL;
     assert.equal(brandAddress("https://one.foldrun.example/gateway", "cloudagent", "gateway"), "https://one.foldrun.example/gateway", "no API address set: the working gateway URL");
   } finally {
     process.env.FOLDRUN_CLOUDAGENT_API_URL = wasApi;
+    if (wasCa === undefined) delete process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
+    else process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = wasCa;
     if (wasPub === undefined) delete process.env.FOLDRUN_PUBLIC_URL;
     else process.env.FOLDRUN_PUBLIC_URL = wasPub;
   }
@@ -197,8 +201,11 @@ test("an address keeps its parsed path when moved, whatever its spelling (Codex 
   const { brandAddress } = await import("@/server/brand");
   const was = process.env.FOLDRUN_PUBLIC_URL;
   process.env.FOLDRUN_PUBLIC_URL = "https://api.foldrun.example";
+  process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.example";
   try {
     assert.equal(brandAddress("https://api.foldrun.example:443/gateway", "cloudagent", "gateway"), "https://api.cloudagent.example/gateway");
+    delete process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
+    assert.equal(brandAddress("https://api.foldrun.example/gateway", "cloudagent", "gateway"), "https://api.foldrun.example/gateway", "no CloudAgent dashboard (issuer): no API alias (Codex r8)");
   } finally {
     if (was === undefined) delete process.env.FOLDRUN_PUBLIC_URL;
     else process.env.FOLDRUN_PUBLIC_URL = was;
