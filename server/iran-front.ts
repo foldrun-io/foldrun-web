@@ -16,8 +16,7 @@
 // network-front.ts), FOLDRUN_IRAN_API_URL their fallback: moving to a new
 // front when one is blocked is one change, no deploy.
 
-import { brandForHost } from "./locale-host.ts";
-import { brandFacts } from "@/platform/team-brand";
+import { brandFacts, type Brand } from "@/platform/team-brand";
 import { FRONT_HEADER, fromIranHeaders, iranFrontUrl, iranFronts, noticeFor, type Notice } from "@/platform/network-front";
 
 export { FRONT_HEADER, iranFrontUrl, iranFronts, type Notice };
@@ -45,8 +44,12 @@ export function frontsFor(req: { headers: Headers } | undefined): string[] {
 
 /** The operator's notice for this caller (FOL-402), or null. */
 export function noticeForRequest(req: { headers: Headers } | undefined): Notice | null {
-  const n = req ? noticeFor(req.headers) : null;
-  // The fixed command in the CLI's word of the host asked (`koder` on CloudAgent's).
-  if (!n || !req || !n.command || brandForHost(req.headers.get("host")) !== "cloudagent") return n;
-  return { ...n, command: n.command.replace(/^foldrun /, `${brandFacts("cloudagent").cli} `) };
+  // The API answers the command as the CLI reads it (its allowlist is
+  // `foldrun …`); a CloudAgent page shows it in its own word (noticeCommand).
+  return req ? noticeFor(req.headers) : null;
+}
+
+/** A notice's fixed command as a page of this brand shows it: `koder …` on CloudAgent's. */
+export function noticeCommand(command: string, brand: Brand): string {
+  return brand === "cloudagent" ? command.replace(/^foldrun /, `${brandFacts(brand).cli} `) : command;
 }

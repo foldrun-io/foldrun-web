@@ -569,8 +569,7 @@
     "planLineSpent": "{line} · {spent} spent",
     "onThePlanHelp": "This account is on its subscription: the key's own calls are paid by the plan, then the wallet, with no dollar limit of its own. A call that names an end customer is held to the key's limits.",
     "apiKeyModelAccessPlan": "Its model calls are paid by your plan, then your wallet as your account allows, so there is no dollar limit to set.",
-    "planOnlyHelp": "This account is on its subscription and the key is set to the plan alone: the wallet never pays for its own calls. A call that names an end customer is held to the key's limits.",
-    "passItAsToken": "{cli} deploy --url \"${env}_URL\" --token \"${env}_TOKEN\""
+    "planOnlyHelp": "This account is on its subscription and the key is set to the plan alone: the wallet never pays for its own calls. A call that names an end customer is held to the key's limits."
   },
   "mcp-connections": {
     "access": "Access",

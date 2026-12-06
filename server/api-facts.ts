@@ -58,7 +58,7 @@ export async function apiFactsFor(tenant: string, scope: readonly string[] | nul
     // where people sign in; null where the install has no address of its
     // own for it (21 Nov 2026). /v1/version answers the same pair, open.
     // On CloudAgent's hosts its own addresses (server/brand.ts brandAddress).
-    urls: { api: brandAddress(addressFor(req, apiOrigin()), req ? discoveryBrand(req) : "foldrun", "api"), app: brandAddress(installOrigin(), req ? discoveryBrand(req) : "foldrun", "app") },
+    urls: { api: addressFor(req, brandAddress(apiOrigin(), req ? discoveryBrand(req) : "foldrun", "api")), app: brandAddress(installOrigin(), req ? discoveryBrand(req) : "foldrun", "app") },
     ...(scope === null ? { usage: await apiUsageFacts(tenant, DEPRECATIONS, req ? discoveryBrand(req) : "foldrun") } : { usage: null, usageHidden: true as const }),
   };
 }

@@ -38,7 +38,7 @@ import { AssistantDock } from "@/components/assistant";
 import { accountModelSupply } from "@/server/account-model";
 import { onSubscriptionNow, ownModelKeysOn } from "@/platform/model-choice";
 import { can } from "@/platform/permissions";
-import { noticeForRequest } from "@/server/iran-front";
+import { noticeCommand, noticeForRequest } from "@/server/iran-front";
 
 
 import { requestBrand, requestLocale } from "@/server/locale";
@@ -149,7 +149,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <Banner tone="warning" title={$t("dashboard.layout.networkNotice")}>
             {notice.message}
             {notice.action === "restart_claude_code" && <span className="ms-1">{$t("dashboard.layout.networkNoticeRestart")}</span>}
-            {notice.command && <span className="ms-1">{$rich("dashboard.layout.networkNoticeRun", { cmd: $el(<code className="font-mono">{notice.command}</code>) })}</span>}
+            {notice.command && <span className="ms-1">{$rich("dashboard.layout.networkNoticeRun", { cmd: $el(<code className="font-mono">{noticeCommand(notice.command, await requestBrand())}</code>) })}</span>}
           </Banner>
         )}
         {needsPlan && (

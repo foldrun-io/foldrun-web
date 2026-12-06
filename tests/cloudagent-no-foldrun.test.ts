@@ -224,3 +224,9 @@ test("discovery names CloudAgent's set address when the install has none; origin
     }
   }
 });
+
+test("a notice's command stays `foldrun …` in the API (the CLI's allowlist) and reads koder on CloudAgent's page (Codex r5)", async () => {
+  const { noticeCommand } = await import("@/server/iran-front");
+  assert.equal(noticeCommand("foldrun doctor", "cloudagent"), "koder doctor");
+  assert.equal(noticeCommand("foldrun login", "foldrun"), "foldrun login");
+});
