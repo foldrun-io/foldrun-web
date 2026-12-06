@@ -103,6 +103,7 @@ export const TABLE: Row[] = [
   ["GET", "/v1/account/usage/budget", "viewer"],
   ["GET", "/v1/account/usage/compute", "viewer"],
   ["GET", "/v1/account/usage/history", "viewer"],
+  ["GET", "/v1/account/usage/calls", "viewer wide", { q: "ids=mu_0123456789abcdef01", ok: [200] }],
   ["GET", "/v1/account/usage/members", "viewer"],
   ["GET", "/v1/account/diagnostics", "viewer wide"],
   ["GET", "/v1/account/diagnostics/calls", "viewer wide"],
