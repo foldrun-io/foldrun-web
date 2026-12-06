@@ -25,10 +25,10 @@ type Props = {
   qs: string;
 };
 
+// A team tool's row opens nothing: the library editor lists every project that
+// uses it, which a member limited to some projects may not see.
 const fileHref = (project: string, file: string, qs: string) =>
-  file.startsWith("library/")
-    ? `/dashboard/library/edit?kind=tools&path=${encodeURIComponent(file.slice("library/tools/".length))}${qs}`
-    : `/dashboard/${encodeURIComponent(project)}/edit?path=${encodeURIComponent(file)}${qs}`;
+  file.startsWith("library/") ? undefined : `/dashboard/${encodeURIComponent(project)}/edit?path=${encodeURIComponent(file)}${qs}`;
 
 function Agents({ agents }: { agents: string[] }) {
   if (!agents.length) return <span className="text-fg-tertiary">{$t("components.connections-view.noAgent")}</span>;

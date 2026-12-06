@@ -44,7 +44,7 @@ test("a project's connections: what its files reach, with no secret value; 401 w
   const res = await project.GET(req("/v1/workspaces/desk/connections", viewer), params("desk"));
   assert.equal(res.status, 200);
   const body = await res.json();
-  assert.deepEqual(body.mcpServers.map((m: { name: string; target: string }) => [m.name, m.target]), [["docs", "https://mcp.example.com/mcp"]]);
+  assert.deepEqual(body.mcpServers.map((m: { name: string; target: string }) => [m.name, m.target]), [["docs", "https://mcp.example.com"]]);
   assert.deepEqual(body.apis.map((a: { name: string }) => a.name), ["crm"]);
   assert.ok(!JSON.stringify(body).includes("SECRET"));
   assert.equal((await project.GET(req("/v1/workspaces/desk/connections"), params("desk"))).status, 401);

@@ -54,6 +54,8 @@ export const TABLE: Row[] = [
   ["GET", "/v1/account/export", "owner"],
   ["GET", "/v1/account/flags", "viewer"],
   ["GET", "/v1/account/limits", "viewer"],
+  ["GET", "/v1/account/connections", "viewer"],
+  ["GET", "/v1/account/ways-in", "viewer"],
   ["GET", "/v1/account/jobs", "viewer"],
   ["GET", "/v1/account/beta", "viewer"],
   ["PUT", "/v1/account/beta", "admin wide"],
@@ -345,6 +347,7 @@ export const TABLE: Row[] = [
   ["POST", "/v1/workspaces/{workspace}/tools/{tool}/test", "editor"],
   ["GET", "/v1/workspaces/{workspace}/triggers", "viewer"],
   ["GET", "/v1/workspaces/{workspace}/vocabulary", "viewer"],
+  ["GET", "/v1/workspaces/{workspace}/connections", "viewer"],
 ];
 
 /** The hosted edition's own routes (private foldrun-admin overlay: wallet, plans, card, partner top-ups, support views). Their rows count only when the files are laid over this tree (`bash foldrun-admin/overlay.sh`) and the run says FOLDRUN_EDITION=hosted; in the public tree they are not there and are skipped. */

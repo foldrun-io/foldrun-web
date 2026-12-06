@@ -93,7 +93,8 @@ export function waysIn(origin: string, tenant: string, workspaces: string[] | nu
     projects: listWorkspaces(tenant)
       .filter((w) => workspaces === null || workspaces.includes(w.name))
       .map((w) => {
-        const flows = listFlows(tenant, w.name);
+        // A flow's name as a string only: parseFlow keeps whatever YAML `name:` holds.
+        const flows = listFlows(tenant, w.name).filter((f) => typeof f.name === "string" && f.name);
         return {
           project: w.name,
           socket: `${api.replace(/^http/, "ws")}/v1/workspaces/${encodeURIComponent(w.name)}/socket`,
