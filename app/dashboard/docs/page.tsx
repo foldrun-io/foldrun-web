@@ -12,7 +12,7 @@ import path from "node:path";
 import Link from "@foldrun/ui/react/link";
 import { Page, PageHeader, Panel, SectionTitle, IconBox } from "@foldrun/ui/react/page";
 import { BookOpen, FileText, Bot } from "lucide-react";
-import { docsDir, groupedDocs, docTitle, docSummary } from "@/docs-index";
+import { docsDir, groupedDocs, docTitle, docSummary, withoutBrandMarks } from "@/docs-index";
 
 import { requestLocale } from "@/server/locale";
 import { sendToBrandDocs } from "@/server/brand";
@@ -28,7 +28,7 @@ export default async function DocsPage() {
   const groups = groupedDocs().map((g) => ({
     ...g,
     docs: g.slugs.map((slug) => {
-      const raw = fs.readFileSync(path.join(docsDir(), `${slug}.md`), "utf8");
+      const raw = withoutBrandMarks(fs.readFileSync(path.join(docsDir(), `${slug}.md`), "utf8"));
       return { slug, title: docTitle(raw, slug), summary: docSummary(raw) };
     }),
   }));

@@ -27,7 +27,8 @@ export function workspaceOf(pathname: string): string | null {
 export type NavIcon =
   | "overview" | "runs" | "observe" | "flows" | "agents" | "evals" | "triggers" | "files" | "tools" | "storage"
   | "checks" | "graph" | "history" | "settings" | "workspaces" | "inbox" | "issues" | "library" | "usage" | "billing" | "keys"
-  | "hooks" | "skills" | "knowledge" | "memory" | "state" | "deliveries" | "a2a" | "outbound" | "mcp" | "apps";
+  | "hooks" | "skills" | "knowledge" | "memory" | "state" | "deliveries" | "a2a" | "outbound" | "mcp" | "apps"
+  | "waysIn" | "remotes" | "servers" | "services";
 
 export type NavItem = {
   name: string;
@@ -66,6 +67,14 @@ export function triggersSection(tab: string | null | undefined): "triggers" | "d
   return tab === "deliveries" || tab === "a2a" || tab === "outbound" ? tab : "triggers";
 }
 
+/** The In/Out doors read from a project's files (owner, 6 Dec 2026): the
+ *  Connections page's parts by ?tab=; a missing or unknown tab is Ways in. */
+export const CONNECTION_TABS = ["in", "remotes", "mcp", "services"] as const;
+export type ConnectionTab = (typeof CONNECTION_TABS)[number];
+export function connectionsTab(tab: string | null | undefined): ConnectionTab {
+  return (CONNECTION_TABS as readonly string[]).includes(tab ?? "") ? (tab as ConnectionTab) : "in";
+}
+
 export function workspaceNav(workspace: string, pathname: string, params: URLSearchParams, tenant: string): Nav {
   const first = tenant !== "default" ? `?tenant=${tenant}` : "";
   const amp = tenant !== "default" ? `&tenant=${tenant}` : "";
@@ -87,6 +96,8 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
     const q = [tab ? `tab=${tab}` : "", since, tenant !== "default" ? `tenant=${tenant}` : ""].filter(Boolean).join("&");
     return `${base}/triggers${q ? `?${q}` : ""}`;
   };
+  const connTab = at("/connections") ? connectionsTab(one("tab")) : null;
+  const conn = (tab: ConnectionTab) => `${base}/connections?tab=${tab}${amp}`;
   // Files is the whole tree: lit on the editor unless a kind's own door is.
   const filesOn = pathname === `${base}/edit` && !DOOR_SCOPES.includes(scope);
   return withCurrent({
@@ -130,12 +141,16 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
           { name: $t("components.nav-model.triggers"), href: trig(null), icon: "triggers", on: trigTab === "triggers" },
           { name: $t("components.nav-model.deliveries"), href: trig("deliveries"), icon: "deliveries", on: trigTab === "deliveries" },
           { name: $t("components.nav-model.a2a"), href: trig("a2a"), icon: "a2a", on: trigTab === "a2a" },
+          { name: $t("components.nav-model.waysIn"), href: conn("in"), icon: "waysIn", on: connTab === "in" },
         ],
       },
       {
         title: $t("components.nav-model.sectionOut"),
         items: [
           { name: $t("components.nav-model.webhooks"), href: trig("outbound"), icon: "outbound", on: trigTab === "outbound" },
+          { name: $t("components.nav-model.remoteAgents"), href: conn("remotes"), icon: "remotes", on: connTab === "remotes" },
+          { name: $t("components.nav-model.mcpServers"), href: conn("mcp"), icon: "servers", on: connTab === "mcp" },
+          { name: $t("components.nav-model.apisServices"), href: conn("services"), icon: "services", on: connTab === "services" },
         ],
       },
       {
@@ -171,6 +186,10 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
   const libKind = pathname === "/dashboard/library" ? (listed ?? "skills") : pathname === "/dashboard/library/edit" ? listed : null;
   const lib = (k: string) => `/dashboard/library?kind=${k}${amp}`;
   const libOn = (k: string) => libKind === k;
+  // The team's In/Out doors read from every project's files: under library/,
+  // as State is, so no project named "connections" loses its address.
+  const tconnTab = pathname === "/dashboard/library/connections" ? connectionsTab(counts.params?.getAll("tab").length === 1 ? counts.params.get("tab") : null) : null;
+  const tconn = (tab: ConnectionTab) => `/dashboard/library/connections?tab=${tab}${amp}`;
   return withCurrent({
     sections: [
       {
@@ -213,16 +232,21 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
           { name: $t("components.nav-model.apiKeys"), href: settingsDoor("api"), icon: "keys", on: settingsTab === "api" },
           { name: $t("components.nav-model.mcp"), href: settingsDoor("mcp"), icon: "mcp", on: settingsTab === "mcp" },
           { name: $t("components.nav-model.connectedApps"), href: settingsDoor("apps"), icon: "apps", on: settingsTab === "apps" },
+          { name: $t("components.nav-model.waysIn"), href: tconn("in"), icon: "waysIn", on: tconnTab === "in" },
         ],
       },
       // Webhook subscriptions are an admin's over every project (as /v1/webhooks
-      // refuses anyone else): no Out door for someone who could only read a refusal.
-      ...(counts.accountWide === false || counts.manages === false ? [] : [{
+      // refuses anyone else): no Webhooks door for someone who could only read
+      // a refusal. The doors read from the files are every member's.
+      {
         title: $t("components.nav-model.sectionOut"),
         items: [
-          { name: $t("components.nav-model.webhooks"), href: settingsDoor("subscriptions"), icon: "outbound" as const, on: settingsTab === "subscriptions" },
+          ...(counts.accountWide === false || counts.manages === false ? [] : [{ name: $t("components.nav-model.webhooks"), href: settingsDoor("subscriptions"), icon: "outbound" as const, on: settingsTab === "subscriptions" }]),
+          { name: $t("components.nav-model.remoteAgents"), href: tconn("remotes"), icon: "remotes" as const, on: tconnTab === "remotes" },
+          { name: $t("components.nav-model.mcpServers"), href: tconn("mcp"), icon: "servers" as const, on: tconnTab === "mcp" },
+          { name: $t("components.nav-model.apisServices"), href: tconn("services"), icon: "services" as const, on: tconnTab === "services" },
         ],
-      }]),
+      },
       // Usage, Billing and Settings are in the sidebar too (30 Nov 2026, UX
       // audit): a new user looks here for them first. The user menu keeps
       // its own links to the same pages.

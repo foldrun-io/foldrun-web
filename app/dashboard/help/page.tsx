@@ -12,6 +12,7 @@ import { WithEmails } from "@/components/email";
 import { Page, PageHeader, Panel } from "@foldrun/ui/react/page";
 import { ChevronRight } from "lucide-react";
 import { designNotes, docsDir, noteTitle, noteSummary } from "./design-notes";
+import { withoutBrandMarks } from "@/docs-index";
 
 import { requestBrand, requestLocale } from "@/server/locale";
 // Per request, not prerendered (28 Oct 2026): the enforced CSP's nonce is
@@ -55,7 +56,7 @@ export default async function HelpPage() {
   // Read per request — the notes ship in the image and change with a deploy.
   // The design notes are foldrun's own papers: not on CloudAgent's pages.
   const notes = ((await requestBrand()) === "cloudagent" ? [] : designNotes()).map((slug) => {
-    const raw = fs.readFileSync(path.join(docsDir(), `${slug}.md`), "utf8");
+    const raw = withoutBrandMarks(fs.readFileSync(path.join(docsDir(), `${slug}.md`), "utf8"));
     return { slug, title: noteTitle(raw, slug), summary: noteSummary(raw) };
   });
 

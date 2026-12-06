@@ -1,0 +1,34 @@
+// The team's In/Out doors read from every project's files (owner, 6 Dec
+// 2026), each row naming its project; only the projects the viewer may see.
+// Under library/, as State is: a project may be named "connections".
+
+import { headers } from "next/headers";
+import { listWorkspaces } from "@/lib/store";
+import { scopeAllows } from "@/platform/scope";
+import { viewerScope } from "@/server/users";
+import { requestLocale } from "@/server/locale";
+import { installOrigin } from "@/server/auth-flows";
+import { teamConnections, waysIn } from "@/server/connections";
+import { connectionsTab } from "@/components/nav-model";
+import { ConnectionsView } from "@/components/connections-view";
+
+export const dynamic = "force-dynamic";
+
+export default async function TeamConnectionsPage({ searchParams }: { searchParams: Promise<{ tenant?: string; tab?: string | string[] }> }) {
+  await requestLocale();
+  const { tenant = "default", tab } = await searchParams;
+  const qs = tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : "";
+  const scope = await viewerScope();
+  const projects = listWorkspaces(tenant).filter((w) => scopeAllows(scope, w.name)).map((w) => w.name);
+  const host = (await headers()).get("host");
+  const origin = installOrigin() ?? `${host && /^(localhost|127\.|\[::1\])/.test(host) ? "http" : "https"}://${host ?? "localhost"}`;
+  return (
+    <ConnectionsView
+      tab={connectionsTab(typeof tab === "string" ? tab : null)}
+      project={null}
+      data={await teamConnections(tenant, projects)}
+      ways={waysIn(origin, tenant, projects)}
+      qs={qs}
+    />
+  );
+}

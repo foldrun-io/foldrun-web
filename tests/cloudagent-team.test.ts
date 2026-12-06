@@ -195,3 +195,13 @@ test("a team made again under a deleted CloudAgent team's name starts as its new
   assert.equal(res.status, 200);
   assert.equal(await teamBrand("left-over"), "foldrun");
 });
+
+test("an owner made by trusted server code takes its team's brand in the same write (6 Dec 2026)", async () => {
+  const { createAccountOwner } = await import("../server/users.ts");
+  const { teamBrand } = await import("@/platform/team-brand");
+  const ok = () => {};
+  await createAccountOwner("owner@made-ca.test", "correct horse battery staple 9", "made-ca", ok, "cloudagent");
+  assert.equal(await teamBrand("made-ca"), "cloudagent");
+  await createAccountOwner("owner@made-fr.test", "correct horse battery staple 9", "made-fr", ok);
+  assert.equal(await teamBrand("made-fr"), "foldrun", "unsaid: foldrun's, as before");
+});
