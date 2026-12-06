@@ -9,18 +9,21 @@ import { adminState } from "@/platform/admin";
 import { apiUsageFor } from "@/platform/api-usage";
 import { accountProfile, limitsFor } from "./api-limits.ts";
 import { apiOrigin, installOrigin } from "./auth-flows.ts";
+import { brandAddress, discoveryBrand } from "./brand.ts";
+import { brandDocsLink, type Brand } from "@/platform/team-brand";
 import { addressFor } from "./iran-front.ts";
 import { CURRENT_API_VERSION, DEPRECATIONS, VERSION_SUPPORT_MONTHS, releasedVersions, type Deprecation } from "./api-version.ts";
 
 /** The last 30 days, with each deprecated route's dates beside its use. */
-export async function apiUsageFacts(tenant: string, deprecations: Deprecation[] = DEPRECATIONS) {
+export async function apiUsageFacts(tenant: string, deprecations: Deprecation[] = DEPRECATIONS, brand: Brand = "foldrun") {
   try {
     const usage = await apiUsageFor(tenant, 30);
     return {
       ...usage,
       deprecated: usage.deprecated.map((d) => {
         const dep = deprecations.find((x) => x.route === d.route);
-        return { ...d, deprecatedAt: dep?.deprecatedAt ?? null, sunsetAt: dep?.sunsetAt ?? null, link: dep?.link ?? null };
+        // The replacement's docs on the brand's own docs site (CloudAgent's, or none).
+        return { ...d, deprecatedAt: dep?.deprecatedAt ?? null, sunsetAt: dep?.sunsetAt ?? null, link: dep?.link ? brandDocsLink(dep.link, brand) : null };
       }),
     };
   } catch (err) {
@@ -54,7 +57,8 @@ export async function apiFactsFor(tenant: string, scope: readonly string[] | nul
     // Where programs call (the one API: keys, the CLI, Claude Code) and
     // where people sign in; null where the install has no address of its
     // own for it (21 Nov 2026). /v1/version answers the same pair, open.
-    urls: { api: addressFor(req, apiOrigin()), app: installOrigin() },
-    ...(scope === null ? { usage: await apiUsageFacts(tenant) } : { usage: null, usageHidden: true as const }),
+    // On CloudAgent's hosts its own addresses (server/brand.ts brandAddress).
+    urls: { api: addressFor(req, brandAddress(apiOrigin(), req ? discoveryBrand(req) : "foldrun", "api")), app: brandAddress(installOrigin(), req ? discoveryBrand(req) : "foldrun", "app") },
+    ...(scope === null ? { usage: await apiUsageFacts(tenant, DEPRECATIONS, req ? discoveryBrand(req) : "foldrun") } : { usage: null, usageHidden: true as const }),
   };
 }

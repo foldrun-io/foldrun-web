@@ -38,13 +38,14 @@
     "yourUseLast30Days": "Your use, last 30 days",
     "apiAddress": "API address",
     "apiAddressHelp": "Where programs call {brand}: API keys, the CLI and Claude Code, for the platform and for models alike. Sign-in, invitations and approvals stay on the dashboard.",
-    "apiAddressThisSite": "This site's own address"
+    "apiAddressThisSite": "This site's own address",
+    "apiKeyRequestsWithoutAVersion": "API-key requests that name no API version are answered as <span>{effective}</span>"
   },
   "audit-page": {
     "account": "{v0} (account) · {v1}",
     "action": "Action",
     "allTime": "All time",
-    "alsoOnTheApiGetApi": "Also on the API (<code>GET /v1/audit</code>) and the CLI (<code>foldrun audit --since 7d --csv</code>). Secrets are recorded by name — a value never reaches this log.",
+    "alsoOnTheApiGetApi": "Also on the API (<code>GET /v1/audit</code>) and the CLI (<code>{cli} audit --since 7d --csv</code>). Secrets are recorded by name — a value never reaches this log.",
     "any": "Any",
     "auditLog": "Audit log",
     "auditLogSettings": "Audit log · Settings",
@@ -474,7 +475,7 @@
     "lastUsed": "Last used",
     "limitToSomeTerm": "<checkbox></checkbox>Limit to some {@workspace.other}",
     "mintedBeforeRolesExistedActsAs": "Minted before roles existed — acts as admin",
-    "mintedByFoldrunLoginOnThat": "Minted by foldrun login on that machine. It lasts 90 days and the CLI renews it while the machine is in use; revoke it to sign that machine out.",
+    "mintedByFoldrunLoginOnThat": "Minted by {cli} login on that machine. It lasts 90 days and the CLI renews it while the machine is in use; revoke it to sign that machine out.",
     "modelFor": "Model for {v0}",
     "models": "Models",
     "name": "Name",
@@ -526,7 +527,7 @@
     "theWorkspaceWhoseFlowsTheA2a": "The {@workspace.one} whose flows the A2A key may call",
     "thisKeyRunsOnThePlan": " — this key runs on the plan, so Claude models only.",
     "ticking": "Ticking…",
-    "toSeeTheKeySInput": "To see the key's spend under Claude Code's input box, add this to ~/.claude/settings.json (foldrun CLI 20.11 or later):",
+    "toSeeTheKeySInput": "To see the key's spend under Claude Code's input box, add this to ~/.claude/settings.json ({cli} CLI {cli, select, foldrun {20.11} other {49.2}} or later):",
     "whatClaudeCodeSTiersRun": "What Claude Code's tiers run on with this key: picking one in /model sends it here",
     "whatHappensToTheOldKey": "What happens to the old key",
     "whatItHasSpentAgainstIts": "What it has spent against its limits; calls in flight count at their estimate",
@@ -534,7 +535,7 @@
     "whatThisKeyMayDo": "What this key may do",
     "whenTheKeyExpires": "When the key expires",
     "whichModelClaudeCodeSTiers": "Which model Claude Code's tiers run on with this key. Leave one empty to run it as Claude Code names it. A model is written as <span>openai/gpt-6</span>, <span>deepseek/deepseek-v4</span>, <span>zai/glm-5.3</span>, <span>qwen/qwen3.8-max</span> or <span>gemini/…</span> (also <span>kimi/</span>, <span>minimax/</span>, <span>mimo/</span>)",
-    "withoutTheFoldrunCliUseThis": "Without the foldrun CLI, use this command instead:",
+    "withoutTheFoldrunCliUseThis": "Without the {cli} CLI, use this command instead:",
     "workspace": "{@workspace.One}",
     "delete": "Delete",
     "deleteThisKey": "Delete this key?",
@@ -550,7 +551,7 @@
     "changeWalletBudget": "change",
     "walletBudgetPlanOnly": "{amount} (the plan alone pays)",
     "apiKeyModelAccess": "Also let it call {brand}'s models",
-    "apiKeyModelAccessHelp": "The same key then works at the API's /v1/messages and for foldrun code on a machine: the plan pays first, then bought credits up to the budget below, never more than the daily limit in all. Its role and {@workspace.other} still decide what it reaches on the platform.",
+    "apiKeyModelAccessHelp": "The same key then works at the API's /v1/messages and for {coder} on a machine: the plan pays first, then bought credits up to the budget below, never more than the daily limit in all. Its role and {@workspace.other} still decide what it reaches on the platform.",
     "apiKeyModelDaily": "At most $ <input></input> a day",
     "apiKeyModelWallet": "Bought credits it may spend, in all: $ <input></input>",
     "apiKeyModelAccessRow": "This API key may also call {brand}'s models, within these limits",
@@ -568,7 +569,8 @@
     "planLineSpent": "{line} · {spent} spent",
     "onThePlanHelp": "This account is on its subscription: the key's own calls are paid by the plan, then the wallet, with no dollar limit of its own. A call that names an end customer is held to the key's limits.",
     "apiKeyModelAccessPlan": "Its model calls are paid by your plan, then your wallet as your account allows, so there is no dollar limit to set.",
-    "planOnlyHelp": "This account is on its subscription and the key is set to the plan alone: the wallet never pays for its own calls. A call that names an end customer is held to the key's limits."
+    "planOnlyHelp": "This account is on its subscription and the key is set to the plan alone: the wallet never pays for its own calls. A call that names an end customer is held to the key's limits.",
+    "passItAsToken": "Then: {cli} deploy --url {url} --token \"${env}_TOKEN\""
   },
   "mcp-connections": {
     "access": "Access",
@@ -672,7 +674,7 @@
     "ownKeysOff": "Bringing your own model key is turned off on this platform: every model call runs on the platform's models.",
     "removeUnusedKey": "Remove the stored key {v0} (it is not used)",
     "proxyModels": "Models behind {brand}'s proxy",
-    "proxyModelsHelp": "Any of these runs an agent: put its name in <code>model:</code>, or pick it with <code>/model</code> in foldrun code. Locally and in the cloud alike.",
+    "proxyModelsHelp": "Any of these runs an agent: put its name in <code>model:</code>, or pick it with <code>/model</code> in {coder}. Locally and in the cloud alike.",
     "provider2": "Provider",
     "coveredByPlan": "In your plan",
     "payAsYouGo": "Pay as you go",
@@ -698,7 +700,7 @@
     "connectFailed": "Connect failed",
     "connected": "Connected",
     "dangerZone": "Danger zone",
-    "eachAgentSOwnLimitsNetwork": "Each agent's own limits, network and hooks are on its page; foldrun check --security lists what reaches too far.",
+    "eachAgentSOwnLimitsNetwork": "Each agent's own limits, network and hooks are on its page; {cli} check --security lists what reaches too far.",
     "evaluation": "Evaluation",
     "everyApiRequestNeedsAKey": "Every API request needs a key",
     "everyCronInEveryWorkspaceWith": "Every cron in every {@workspace.one}, with its next two fires. The scheduler checks every 30 seconds.",
@@ -763,7 +765,8 @@
     "doorApi": "Keys that call {brand} from your code, how to use one, how fast this {@account.one} may call, and your own customers.",
     "doorMcp": "Connect Claude, Cursor or any AI app to this {@account.one} over MCP.",
     "doorApps": "The apps signed in over OAuth, on MCP or the REST API. Revoke one here.",
-    "doorSubscriptions": "This {@account.one}'s own events, sent to a URL of yours, signed, with retries."
+    "doorSubscriptions": "This {@account.one}'s own events, sent to a URL of yours, signed, with retries.",
+    "mcpSignInComment": "# with this machine's {cli} sign-in — no key to paste"
   },
   "provider-check": {
     "checkNow": "Check now",
@@ -859,7 +862,7 @@
   },
   "webhook-subscriptions": {
     "title": "Webhook subscriptions",
-    "description": "Your account's own webhooks: {brand} POSTs the events each lists, from every {@workspace.one} or the ones you name, signed with its own secret (Standard Webhooks). The same as foldrun webhooks subscriptions and /v1/webhooks.",
+    "description": "Your account's own webhooks: {brand} POSTs the events each lists, from every {@workspace.one} or the ones you name, signed with its own secret (Standard Webhooks). The same as {cli} webhooks subscriptions and /v1/webhooks.",
     "refused": "Refused (HTTP {status})",
     "subscribed": "{id} subscribed.",
     "testAccepted": "Test sent to {id}: accepted.",

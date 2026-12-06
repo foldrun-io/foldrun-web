@@ -13,6 +13,7 @@ import { Markdown } from "@/components/markdown";
 import { allDocs, docsDir, docTitle, docSummary, withoutBrandMarks } from "@/docs-index";
 
 import { requestLocale } from "@/server/locale";
+import { sendToBrandDocs } from "@/server/brand";
 // Per request, not prerendered (28 Oct 2026): the enforced CSP's nonce is
 // minted per request, and a static page cannot carry one. The markdown ships
 // in the image beside the app for this (foldrun-infra Dockerfile).
@@ -23,6 +24,9 @@ export default async function DocPage({ params }: { params: Promise<{ doc: strin
   const { doc } = await params;
   // The slug indexes a known list and is never joined from the request, so a
   // crafted `doc` cannot walk out of docs/.
+  // CloudAgent's docs site may hold pages this copy lacks (brands/cloudagent/):
+  // a plain slug goes there first; the file list guards only what is read here.
+  if (/^[a-z0-9][a-z0-9-]*$/.test(doc)) await sendToBrandDocs(doc);
   if (!allDocs().includes(doc)) notFound();
 
   const raw = withoutBrandMarks(fs.readFileSync(path.join(docsDir(), `${doc}.md`), "utf8"));

@@ -19,6 +19,7 @@ import { versionInfo } from "@/server/release";
 import { apiOrigin, installOrigin } from "@/server/auth-flows";
 import { addressFor, frontsFor, noticeForRequest } from "@/server/iran-front";
 import { gatewayUrl } from "@/server/gateway-keys";
+import { brandAddress, discoveryBrand } from "@/server/brand";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,9 @@ export async function GET(req: NextRequest) {
   // against, and Claude Code's status line moves its settings to. `gateway`
   // is where a key's model calls go (ANTHROPIC_BASE_URL), for this caller.
   const fronts = frontsFor(req);
-  const urls = { api: addressFor(req, apiOrigin()), app: installOrigin(), gateway: gatewayUrl(req), ...(fronts.length ? { fronts } : {}) };
+  // On CloudAgent's hosts its own addresses (server/brand.ts brandAddress).
+  const brand = discoveryBrand(req);
+  const urls = { api: addressFor(req, brandAddress(apiOrigin(), brand, "api")), app: brandAddress(installOrigin(), brand, "app"), gateway: brandAddress(gatewayUrl(req), brand, "gateway"), ...(fronts.length ? { fronts } : {}) };
   const notice = noticeForRequest(req);
   // Every route is under /v1, at urls.api for programs (23 Nov 2026,
   // server/v1-path.ts): nothing to discover but the addresses.

@@ -276,7 +276,8 @@ function StartStep(p: WelcomeProps & { kicker: string; done: boolean; next: () =
                 { label: $t("components.welcome-flow.signThisMachineIn"), value: p.cliLogin },
                 { label: $t("components.welcome-flow.makeAnAccountFolder"), value: $t("components.welcome-flow.foldrunInitMyAccount") },
                 { label: $t("components.welcome-flow.pushItHere"), value: $t("components.welcome-flow.cdMyAccountFoldrunDeploy") },
-              ]}
+                // No installer of the brand's own (CloudAgent with no site): no blank step.
+              ].filter((it) => it.value.trim() !== "")}
             />
             <Link href={`/dashboard/docs/getting-started${p.qs}`} className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
               <BookOpen className="size-4" aria-hidden />

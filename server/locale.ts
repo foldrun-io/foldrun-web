@@ -5,9 +5,11 @@
 // that header once per render and hands it to `$t` (i18n/index.ts). The root
 // layout and every page await it before they write a word.
 
+import { cloudagentOrigin, configuredBrandApi } from "./auth-flows.ts";
 import { cache } from "react";
 import { headers } from "next/headers";
-import { setRequestBrand, setRequestLocale, type Brand, type Locale } from "@/i18n";
+import { setRequestBrand, setRequestBrandWords, setRequestLocale, type Brand, type BrandWords, type Locale } from "@/i18n";
+import { brandFacts } from "@/platform/team-brand";
 import { brandForHost } from "@/server/locale-host";
 // Server components read Persian from here: this file is never in a browser bundle.
 import "@/i18n/persian";
@@ -29,8 +31,21 @@ export const requestLocale = cache(async (): Promise<Locale> => {
   }
   setRequestLocale(locale);
   setRequestBrand(brand);
+  if (brand === "cloudagent") setRequestBrandWords(brandWordsOf(brand));
   return locale;
 });
+
+/** A brand's words for its pages (platform team-brand.ts brandFacts: the
+ *  CLI's word, support, install, hosts from the console settings). */
+export function brandWordsOf(brand: Brand): BrandWords {
+  const f = brandFacts(brand);
+  // CloudAgent with no site set has no installer of its own: none is shown
+  // (brandFacts falls back to foldrun's npm package, which names foldrun).
+  // Likewise its support contact: an unset one falls back to foldrun's address.
+  const install = brand === "cloudagent" && (!f.site || /foldrun/i.test(f.install)) ? "" : f.install;
+  const support = brand === "cloudagent" && /foldrun/i.test(f.support) ? "" : f.support;
+  return { cli: f.cli, coder: f.coder, env: f.env, support, install, api: brand === "cloudagent" ? (configuredBrandApi(brand) ?? cloudagentOrigin()) : f.api, site: f.site, docs: f.docs, status: f.status, app: brand === "cloudagent" ? cloudagentOrigin() : null };
+}
 
 /** This request's brand (after requestLocale has run). */
 export const requestBrand = cache(async (): Promise<Brand> => {

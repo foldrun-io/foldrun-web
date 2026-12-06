@@ -25,9 +25,9 @@ import type { ReactNode } from "react";
 import { createTranslator } from "use-intl/core";
 import { CATALOG } from "@/messages/en";
 import TERMS from "@/messages/en/terms.json" with { type: "json" };
-import { BrandContext, LocaleContext, type Brand, type Locale } from "./locale-context";
+import { BrandContext, BrandWordsContext, LocaleContext, type Brand, type BrandWords, type Locale } from "./locale-context";
 
-export type { Brand, Locale };
+export type { Brand, BrandWords, Locale };
 
 // ---- which language this call is in ---------------------------------------
 //
@@ -56,7 +56,7 @@ const RSC = typeof (React as { createContext?: unknown }).createContext !== "fun
 
 const RENDER_STATE = (React as unknown as Record<string, { H?: unknown } | undefined>).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
 
-const requestStore = React.cache((): { locale?: Locale; brand?: Brand } => ({}));
+const requestStore = React.cache((): { locale?: Locale; brand?: Brand; words?: BrandWords } => ({}));
 
 /** server/locale.ts only: this request's language. */
 export function setRequestLocale(locale: Locale): void {
@@ -91,6 +91,85 @@ const BRAND_NAMES: Record<Brand, Record<Locale, string>> = {
   foldrun: { en: "foldrun", fa: "foldrun" },
   cloudagent: { en: "CloudAgent", fa: "\u06A9\u0644\u0627\u0648\u062F\u0627\u06CC\u062C\u0646\u062A" },
 };
+
+/** foldrun's words, fixed: exactly what its pages always said (platform
+ *  team-brand.ts brandFacts("foldrun"); tests/cloudagent-no-foldrun.test.ts
+ *  holds the two the same). */
+export const FOLDRUN_WORDS: BrandWords = {
+  cli: "foldrun",
+  coder: "foldrun code",
+  env: "FOLDRUN",
+  support: "hello@foldrun.io",
+  install: "npm i -g foldrun",
+  api: null,
+  site: "https://foldrun.io",
+  docs: "https://docs.foldrun.io",
+  status: null,
+};
+
+/** server/locale.ts only: this request's brand words (CloudAgent's settings). */
+export function setRequestBrandWords(words: BrandWords): void {
+  requestStore().words = words;
+}
+
+/** The words and links of this page's brand: foldrun's fixed ones, or
+ *  CloudAgent's from the server (the request on the server, `<html
+ *  data-brand-facts>` in the browser, the root layout's context while the
+ *  server renders a client component). CloudAgent's words never fall back
+ *  to foldrun's CLI: a CloudAgent page with none found says `koder`. */
+export function brandWords(): BrandWords {
+  if (currentBrand() !== "cloudagent") return FOLDRUN_WORDS;
+  let words: BrandWords | null | undefined;
+  if (RSC) words = requestStore().words;
+  else if (typeof document !== "undefined") {
+    try {
+      words = JSON.parse(document.documentElement.dataset?.brandFacts ?? "null") as BrandWords | null;
+    } catch {
+      words = null;
+    }
+  } else if (!(RENDER_STATE && RENDER_STATE.H === null)) {
+    try {
+      // eslint-disable-next-line react-hooks/rules-of-hooks
+      words = React.use(BrandWordsContext);
+    } catch {
+      words = null;
+    }
+  }
+  // No facts sent: nothing of foldrun's (no installer, no support address).
+  return words ?? { ...FOLDRUN_WORDS, cli: "koder", coder: "koder", env: "KODER", install: "", support: "", site: null, docs: null };
+}
+
+/** A docs page's address for this page's brand: foldrun's docs site as
+ *  always; on CloudAgent its docs setting (Persian at the root, English
+ *  under /en/, as docs.cloudagent.ir is built), else the dashboard's own
+ *  docs page, never foldrun's site. `slug` may carry a #section. */
+export function docsHref(slug: string): string {
+  if (currentBrand() !== "cloudagent") return `https://docs.foldrun.io/${slug}`;
+  const docs = brandWords().docs;
+  if (!docs) return `/dashboard/docs/${slug}`;
+  return currentLocale() === "fa" ? `${docs}/${slug}` : `${docs}/en/${slug}`;
+}
+
+/** A link that may point at foldrun's docs, for this page's brand (a
+ *  deprecation's "what replaces it"): docsHref for a docs page, anything
+ *  else as it is. */
+export function brandDocsUrl(url: string): string {
+  const docs = "https://docs.foldrun.io/";
+  if (url.startsWith(docs)) return docsHref(url.slice(docs.length));
+  // A link the API already moved to CloudAgent's docs root (Persian there):
+  // the page's own language.
+  const own = currentBrand() === "cloudagent" ? brandWords().docs : null;
+  if (own && url.startsWith(`${own}/`) && !url.startsWith(`${own}/en/`)) return docsHref(url.slice(own.length + 1));
+  return url;
+}
+
+/** The values every sentence may name: {brand}, {cli} (the command a
+ *  person types), {coder} (the coding agent's command), {env} (the prefix
+ *  of an environment name a snippet shows), {support}, {install}. */
+function brandValues(): Record<string, string> {
+  const w = brandWords();
+  return { brand: brandName(), cli: w.cli, coder: w.coder, env: w.env, support: w.support, install: w.install, installer: w.install ? "set" : "none", supporter: w.support ? "set" : "none", loginUrl: w.app ? ` --url ${w.app}` : "" };
+}
 
 /** This page's brand name: what `{brand}` becomes in a sentence. */
 export function brandName(): string {
@@ -256,7 +335,7 @@ type Values = Record<string, string | number | Date>;
 
 /** One sentence of the dashboard, by key. */
 export function $t(key: string, values?: Values): string {
-  return (translatorFor(key) as unknown as (k: string, v?: Values) => string)(key, { brand: brandName(), ...values });
+  return (translatorFor(key) as unknown as (k: string, v?: Values) => string)(key, { ...brandValues(), ...values });
 }
 
 type RichValues = Record<string, string | number | Date | ((chunks: ReactNode) => ReactNode)>;
@@ -264,7 +343,7 @@ type RichValues = Record<string, string | number | Date | ((chunks: ReactNode) =
 /** One sentence with markup in it: each <tag> in the message is drawn by the
  *  function of the same name (use-intl keys the elements). */
 export function $rich(key: string, values: RichValues): ReactNode {
-  return (translatorFor(key).rich as unknown as (k: string, v: RichValues) => ReactNode)(key, { brand: brandName(), ...values });
+  return (translatorFor(key).rich as unknown as (k: string, v: RichValues) => ReactNode)(key, { ...brandValues(), ...values });
 }
 
 /** An element placed inside a sentence as-is: `<localTime></localTime>` in the

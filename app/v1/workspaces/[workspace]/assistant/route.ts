@@ -24,6 +24,7 @@ import fs from "node:fs";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, requirePermission, refuse } from "@/server/api";
 import { parseAssistantRequest } from "@/server/assistant";
+import { pageBrand } from "@/server/brand";
 import { enqueueAssistantJob, followJob, newJobId, ownerOf, runInline, type AssistantJob, type JobEvent } from "@/platform/assistant/jobs";
 import { isConversationId } from "@/platform/assistant/conversations";
 import { workspaceDir } from "@/lib/store";
@@ -56,7 +57,10 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
     } catch {
       return refuse("the body is not JSON", 400);
     }
-    const request = parseAssistantRequest(body);
+    // The brand of the page that asked, from its host (never the body): the
+    // assistant on CloudAgent's dashboard speaks as CloudAgent for any team.
+    // Elsewhere (a shared API front) unset: the engine takes the team's brand.
+    const request = { ...parseAssistantRequest(body), brand: pageBrand(req) };
     const asked = (body ?? {}) as { conversation?: unknown };
     if (asked.conversation !== undefined && asked.conversation !== null && (typeof asked.conversation !== "string" || !isConversationId(asked.conversation))) {
       return refuse("conversation is the id GET /v1/assistant/conversations returned", 400);

@@ -4,7 +4,7 @@
 // the editor. "Security only" is the CLI's --security; the command line
 // under the list is how to get the same answer in a terminal or CI.
 
-import { $rich, $t, $el } from "@/i18n";
+import { $rich, $t, $el, brandWords } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useCallback, useEffect, useState } from "react";
 import { LocalTime } from "@/components/local-time";
@@ -242,7 +242,7 @@ export function ChecksPanel({ workspace, tenantQuery, canOnline = true }: { work
       <p className="px-1 text-[13px] text-fg-muted">
         {$t("workspace.checks-checks-panel.theSameAnswerInATerminal")}{" "}
         <code className="rounded bg-muted px-1 font-mono text-[0.92em] text-fg">
-          foldrun check --to {workspace}
+          {brandWords().cli} check --to {workspace}
           {security ? " --security" : ""}
           {online ? " --online" : ""}
         </code>

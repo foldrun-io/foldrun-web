@@ -16,6 +16,8 @@
 // network-front.ts), FOLDRUN_IRAN_API_URL their fallback: moving to a new
 // front when one is blocked is one change, no deploy.
 
+import { brandFacts, type Brand } from "@/platform/team-brand";
+import { brandForHost } from "./locale-host.ts";
 import { FRONT_HEADER, fromIranHeaders, iranFrontUrl, iranFronts, noticeFor, type Notice } from "@/platform/network-front";
 
 export { FRONT_HEADER, iranFrontUrl, iranFronts, type Notice };
@@ -31,6 +33,9 @@ export function fromIran(req: { headers: Headers }): boolean {
  *  none: the front stands in for an address, never invents one. */
 export function addressFor(req: { headers: Headers } | undefined, base: string | null): string | null {
   if (!base || !req) return base;
+  // The fronts forward to foldrun's API host (its Host, its issuer): a
+  // CloudAgent host is given its own direct addresses until it has a front.
+  if (onCloudAgent(req)) return base;
   const front = iranFrontUrl();
   return front && fromIran(req) ? front : base;
 }
@@ -38,10 +43,19 @@ export function addressFor(req: { headers: Headers } | undefined, base: string |
 /** Every front, for a caller in Iran only (doctor's probes, the CLI's route
  *  switch): to anyone else, none — the fronts are not advertised. */
 export function frontsFor(req: { headers: Headers } | undefined): string[] {
-  return req && fromIran(req) ? iranFronts() : [];
+  return req && fromIran(req) && !onCloudAgent(req) ? iranFronts() : [];
 }
 
 /** The operator's notice for this caller (FOL-402), or null. */
 export function noticeForRequest(req: { headers: Headers } | undefined): Notice | null {
+  // The API answers the command as the CLI reads it (its allowlist is
+  // `foldrun …`); a CloudAgent page shows it in its own word (noticeCommand).
   return req ? noticeFor(req.headers) : null;
+}
+
+const onCloudAgent = (req: { headers: Headers }) => brandForHost(req.headers.get("host")) === "cloudagent";
+
+/** A notice's fixed command as a page of this brand shows it: `koder …` on CloudAgent's. */
+export function noticeCommand(command: string, brand: Brand): string {
+  return brand === "cloudagent" ? command.replace(/^foldrun /, `${brandFacts(brand).cli} `) : command;
 }

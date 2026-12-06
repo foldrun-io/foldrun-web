@@ -19,6 +19,8 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { resolveTenant } from "@/server/auth";
+import { BRAND_NAMES } from "@/platform/team-brand";
+import { hostBrand } from "@/server/brand";
 import { publicOrigin } from "@/server/auth-flows";
 import { handleMessage, MCP_VERSIONS, rpcRefusal } from "@/server/mcp";
 import { resourceMetadataUrl, SCOPES } from "@/server/mcp-oauth";
@@ -27,7 +29,7 @@ export const dynamic = "force-dynamic";
 
 /** RFC 9728 §5.1: where an app finds how to sign in — claude.ai starts its OAuth flow from this. */
 const challenge = (req: NextRequest, error?: string) => ({
-  "www-authenticate": `Bearer realm="foldrun", resource_metadata="${resourceMetadataUrl(publicOrigin(req))}", scope="${SCOPES.join(" ")}"${error ? `, error="${error}"` : ""}`,
+  "www-authenticate": `Bearer realm="${BRAND_NAMES[hostBrand(req)]}", resource_metadata="${resourceMetadataUrl(publicOrigin(req))}", scope="${SCOPES.join(" ")}"${error ? `, error="${error}"` : ""}`,
 });
 
 export async function POST(req: NextRequest) {
@@ -38,7 +40,7 @@ export async function POST(req: NextRequest) {
     return rpcRefusal(403, `requests from ${origin} are refused — an MCP client connects without an Origin header`);
   }
   if (!/^bearer\s+\S/i.test(req.headers.get("authorization") ?? "")) {
-    return rpcRefusal(401, "sign in: connect with OAuth (claude.ai does this for you), or send an API key — Authorization: Bearer <key> from the API keys page, or `foldrun mcp` with this machine's sign-in", challenge(req));
+    return rpcRefusal(401, `sign in: connect with OAuth (claude.ai does this for you), or send an API key — Authorization: Bearer <key> from the API keys page, or \`${hostBrand(req) === "cloudagent" ? "koder" : "foldrun"} mcp\` with this machine's sign-in`, challenge(req));
   }
   const auth = await resolveTenant(req);
   if (auth.tenant === null) return rpcRefusal(auth.status, auth.message, auth.status === 401 ? challenge(req, "invalid_token") : {});

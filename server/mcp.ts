@@ -26,6 +26,8 @@
 // without listing first. Each is run_flow or run_agent with the target
 // filled in: the same route, the same checks.
 
+import { BRAND_NAMES } from "@/platform/team-brand";
+import { brandForHost } from "./locale-host.ts";
 import { cache } from "@/platform/cache";
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
@@ -878,6 +880,9 @@ async function callRoute(req: NextRequest, name: string, c: Call): Promise<{ isE
     const v = req.headers.get(h);
     if (v !== null) headers.set(h, h === "idempotency-key" && c.keySuffix ? `${v.slice(0, 200)}${c.keySuffix}` : v);
   }
+  // The brand a route answers for is the caller's host's (CloudAgent's or foldrun's).
+  const host = req.headers.get("host");
+  if (host) headers.set("host", host);
   if (c.body) headers.set("content-type", "application/json");
   // The mark that lets an AI app's OAuth token through to this one route.
   headers.set(MCP_INNER_HEADER, mcpInnerSecret());
@@ -941,8 +946,9 @@ export async function handleMessage(req: NextRequest, msg: unknown, readOnly: bo
         return rpcResult(id, {
           protocolVersion: negotiate(params.protocolVersion),
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "foldrun", title: "foldrun", version: versionInfo().version },
-          instructions: MCP_INSTRUCTIONS + (readOnly ? " This connection is read-only: the tools that act are not offered." : ""),
+          // name stays the protocol id; the title and prose follow the host's brand.
+          serverInfo: { name: "foldrun", title: BRAND_NAMES[brandForHost(req.headers.get("host"))], version: versionInfo().version },
+          instructions: (brandForHost(req.headers.get("host")) === "cloudagent" ? MCP_INSTRUCTIONS.replace(/^foldrun /, "CloudAgent ") : MCP_INSTRUCTIONS) + (readOnly ? " This connection is read-only: the tools that act are not offered." : ""),
         });
       case "ping":
         return rpcResult(id, {});

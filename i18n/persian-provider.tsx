@@ -8,7 +8,7 @@
 // is sent every file a layout names, whichever branch it renders.
 
 import { use, type ReactNode } from "react";
-import { BrandContext, LocaleChoiceContext, LocaleContext, type Brand, type Locale } from "./locale-context";
+import { BrandContext, BrandWordsContext, LocaleChoiceContext, LocaleContext, type Brand, type BrandWords, type Locale } from "./locale-context";
 
 let persian: Promise<unknown> | null = null;
 let ready = false;
@@ -26,7 +26,7 @@ function Persian({ children }: { children: ReactNode }) {
   return <LocaleContext value="fa">{children}</LocaleContext>;
 }
 
-export function PageLocale({ locale, choice = false, brand = "foldrun", children }: { locale: Locale; choice?: boolean; brand?: Brand; children: ReactNode }) {
+export function PageLocale({ locale, choice = false, brand = "foldrun", words = null, children }: { locale: Locale; choice?: boolean; brand?: Brand; words?: BrandWords | null; children: ReactNode }) {
   const page = locale === "fa" ? <Persian>{children}</Persian> : <LocaleContext value="en">{children}</LocaleContext>;
-  return <BrandContext value={brand}><LocaleChoiceContext value={choice}>{page}</LocaleChoiceContext></BrandContext>;
+  return <BrandContext value={brand}><BrandWordsContext value={words}><LocaleChoiceContext value={choice}>{page}</LocaleChoiceContext></BrandWordsContext></BrandContext>;
 }

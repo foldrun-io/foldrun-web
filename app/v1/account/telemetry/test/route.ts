@@ -11,6 +11,8 @@ import { requirePermission, assertWorkspaceScope, errorResponse, ApiError } from
 import { telemetryConfig, sendTrace } from "@/platform/otel-export";
 import type { RunRecord } from "@/lib/store";
 import { jsonObject } from "@/server/body";
+import { hostBrand } from "@/server/brand";
+import { brandFacts } from "@/platform/team-brand";
 
 export async function POST(req: NextRequest) {
   try {
@@ -25,7 +27,8 @@ export async function POST(req: NextRequest) {
     const at = (s: number) => new Date(now - 4000 + s * 1000).toISOString();
     const run = {
       id: `test-${now.toString(36)}`,
-      flow: "foldrun-telemetry-test",
+      // Named with the CLI word of the page that asked (`koder` on CloudAgent), as the page says it.
+      flow: `${brandFacts(hostBrand(req)).cli}-telemetry-test`,
       status: "completed",
       startedAt: at(0),
       finishedAt: at(3),

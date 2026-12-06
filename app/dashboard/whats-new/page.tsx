@@ -5,12 +5,12 @@
 // the API's own changelog: its dated versions, what each one broke, and the
 // routes on their way out, from server/api-version.ts.
 
-import { $rich, $t, localizedList } from "@/i18n";
+import { $rich, $t, brandDocsUrl, currentBrand, localizedList } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { Page, PageHeader, Card, Chip, EmptyState, Panel } from "@foldrun/ui/react/page";
 import { Sparkles } from "lucide-react";
 import { releases, versionInfo, type Release, type NoteLine } from "@/server/release";
-import { ComponentTable, VersionFacts } from "@/components/version-table";
+import { ComponentTable, VersionFacts, componentName } from "@/components/version-table";
 import { apiChangelog, type ApiChangelog } from "@/server/api-version";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 
@@ -33,7 +33,7 @@ const day = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 
 function Line({ n }: { n: NoteLine }) {
   return (
     <li className="flex gap-2 py-0.5 text-sm text-fg-secondary">
-      <Tooltip label={`foldrun-${n.repo} ${n.sha}`}>
+      <Tooltip label={`${componentName(n.repo)} ${n.sha}`}>
         <span className="mt-0.5 w-16 shrink-0 truncate font-mono text-xs text-fg-subtle">
           {n.repo}
         </span>
@@ -43,8 +43,19 @@ function Line({ n }: { n: NoteLine }) {
   );
 }
 
-function ReleaseCard({ r, current }: { r: Release; current: boolean }) {
+/** On CloudAgent's pages a release line that names foldrun is left out:
+ *  the lines are commit subjects, written in foldrun's own repositories,
+ *  and nothing on CloudAgent says foldrun (owner, 6 Dec 2026). */
+function shownOnBrand(r: Release): Release {
+  if (currentBrand() !== "cloudagent" || !r.notes) return r;
+  const notes = Object.fromEntries(Object.entries(r.notes).map(([k, lines]) => [k, (lines as NoteLine[]).filter((n) => !/foldrun/i.test(n.subject))])) as unknown as typeof r.notes;
+  return { ...r, notes };
+}
+
+function ReleaseCard({ r: release, current }: { r: Release; current: boolean }) {
+  const r = shownOnBrand(release);
   const count = r.notes ? GROUPS.reduce((s, g) => s + r.notes![g.key].length, 0) : 0;
+  const was = release.notes ? GROUPS.reduce((s, g) => s + release.notes![g.key].length, 0) : 0;
   return (
     <Card className="scroll-mt-20 p-5" id={r.version}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -59,6 +70,9 @@ function ReleaseCard({ r, current }: { r: Release; current: boolean }) {
       </div>
       {!r.notes ? (
         <p className="mt-3 text-sm text-fg-muted">{r.previous ? $t("whats-new.page.noNotesForThisReleaseThe") : $t("whats-new.page.theFirstReleaseOnRecord")}</p>
+      ) : count === 0 && was > 0 ? (
+        // Every line was left out on this brand: the release did change things.
+        <p className="mt-3 text-sm text-fg-muted">{$t("whats-new.page.onlyInternalChanges")}</p>
       ) : count === 0 ? (
         <p className="mt-3 text-sm text-fg-muted">{$t("whats-new.page.noChangesSinceTheSameCode", { previous: r.previous ?? "" })}</p>
       ) : (
@@ -126,7 +140,7 @@ function ApiCard({ api }: { api: ApiChangelog }) {
                     {d.link && (
                       <>
                         {" "}
-                        · <a href={d.link} className="text-link hover:underline">{$t("whats-new.page.whatReplacesIt")}</a>
+                        · <a href={brandDocsUrl(d.link)} className="text-link hover:underline">{$t("whats-new.page.whatReplacesIt")}</a>
                       </>
                     )}
                   </li>

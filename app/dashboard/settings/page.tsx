@@ -1,5 +1,5 @@
 import { WEBHOOK_EVENT_LABEL, WEBHOOK_OUTCOME_LABEL, labelOf } from "@/components/value-labels";
-import { $rich, $t, localized } from "@/i18n";
+import { $rich, $t, brandWords, localized } from "@/i18n";
 import { scopeAllows } from "@/platform/scope";
 import { platform } from "@/lib/platform";
 import Link from "@foldrun/ui/react/link";
@@ -91,10 +91,11 @@ import { foldrunModelsView, ownModelKeysOn } from "@/platform/model-choice";
 import { ProviderCheck } from "./provider-check";
 import { Email } from "@/components/email";
 import { nowMs } from "@/components/overview-model";
-import { installOrigin } from "@/server/auth-flows";
+import { cloudagentOrigin, installOrigin } from "@/server/auth-flows";
 import { settingText } from "@/platform/settings";
 
-import { requestLocale } from "@/server/locale";
+import { requestBrand, requestLocale } from "@/server/locale";
+import { brandAddress, brandApiOrigin } from "@/server/brand";
 export const dynamic = "force-dynamic";
 
 /**
@@ -283,7 +284,7 @@ async function GeneralTab({ tenant, qs, session, isOwner }: { tenant: string; qs
       </SettingsSection>
 
       <SettingsSection id="beta">
-        <SettingsCard title={$t("settings.page.betaFeatures")} description={$t("settings.page.getNewFeaturesBeforeTheyReach")} hint={<code className="font-mono text-xs">foldrun account beta on</code>}>
+        <SettingsCard title={$t("settings.page.betaFeatures")} description={$t("settings.page.getNewFeaturesBeforeTheyReach")} hint={<code className="font-mono text-xs">{brandWords().cli} account beta on</code>}>
           <BetaFeatures
             initial={await betaProgram(tenant)}
             flags={flags.filter((f) => f.beta).map(({ name, description, on, source }) => ({ name, description, on, source }))}
@@ -293,7 +294,7 @@ async function GeneralTab({ tenant, qs, session, isOwner }: { tenant: string; qs
       </SettingsSection>
 
       <SettingsSection id="flags">
-        <SettingsCard title={$t("settings.page.featureFlags")} description={$t("settings.page.featuresThePlatformTurnsOnAccount")} hint={<code className="font-mono text-xs">foldrun flags</code>} flush>
+        <SettingsCard title={$t("settings.page.featureFlags")} description={$t("settings.page.featuresThePlatformTurnsOnAccount")} hint={<code className="font-mono text-xs">{brandWords().cli} flags</code>} flush>
           <ul className="divide-y divide-line">
             {flags.map((f) => (
               <li key={f.name} className="flex flex-wrap items-start justify-between gap-3 px-5 py-3 sm:px-6">
@@ -485,8 +486,12 @@ async function ApiTab({
   role: Awaited<ReturnType<typeof viewerRole>>;
   workspaces: string[];
 }) {
-  const origin = installOrigin() ?? $t("settings.page.httpsThisInstall");
-  if (part === "mcp") return <McpSection origin={origin} qs={qs} />;
+  // CloudAgent's pages name CloudAgent's API address (server/brand.ts).
+  const origin = brandApiOrigin(await requestBrand()) ?? installOrigin() ?? $t("settings.page.httpsThisInstall");
+  // The CLI's word and environment names of this page's brand (`koder`, KODER_ on CloudAgent).
+  const w = brandWords();
+  // MCP is connected on the dashboard's own address (OAuth discovery names it): CloudAgent's, on its pages.
+  if (part === "mcp") return <McpSection origin={(await requestBrand()) === "cloudagent" ? (cloudagentOrigin() ?? installOrigin() ?? $t("settings.page.httpsThisInstall")) : origin} qs={qs} />;
   if (part === "apps") {
     // Connected apps (OAuth, /v1/mcp and the REST API): an admin sees every one, anyone else their own.
     const seesAllConnections = role === null || can(role, "keys:manage");
@@ -514,7 +519,7 @@ async function ApiTab({
           scoped={scope !== null}
           // A gateway key (Claude Code): offered where the door can read it,
           // to an admin of every workspace; the URL it is pointed at.
-          gateway={gatewayOffered() && scope === null ? { url: gatewayUrl({ headers: await headers() }), onPlan: await gatewayKeysOnPlan(tenant) } : null}
+          gateway={gatewayOffered() && scope === null ? { url: brandAddress(gatewayUrl({ headers: await headers() }), await requestBrand(), "gateway"), onPlan: await gatewayKeysOnPlan(tenant) } : null}
           // For an A2A key: each workspace's flows, and which are published.
           a2aFlows={Object.fromEntries(workspaces.map((w) => [w, listFlows(tenant, w).map((f) => ({ name: f.name, published: f.a2a?.publish === true }))]))}
         />
@@ -523,15 +528,15 @@ async function ApiTab({
       <SettingsSection id="using-a-key">
         <SettingsCard title={$t("settings.page.usingAKey")} description={$t("settings.page.setItInTheShellThen")} flush>
           <pre className="overflow-x-auto bg-sunken px-5 py-4 font-mono text-xs leading-relaxed text-fg-secondary sm:px-6">
-            {`export FOLDRUN_TOKEN=fr_api_...
-export FOLDRUN_URL=${origin}
+            {`export ${w.env}_TOKEN=fr_api_...
+export ${w.env}_URL=${origin}
 
 # deploy a folder of markdown — checked before it goes live
-foldrun deploy ./my-workspace --to my-workspace
+${w.cli} deploy ./my-workspace --to my-workspace${w.env === "FOLDRUN" ? "" : ` --url "$${w.env}_URL" --token "$${w.env}_TOKEN"`}
 
 # call an agent and wait for the answer
-curl -X POST "$FOLDRUN_URL/v1/workspaces/my-workspace/agents/writer/run?wait=true" \\
-  -H "Authorization: Bearer $FOLDRUN_TOKEN" \\
+curl -X POST "$${w.env}_URL/v1/workspaces/my-workspace/agents/writer/run?wait=true" \\
+  -H "Authorization: Bearer $${w.env}_TOKEN" \\
   -d '{"task":"draft a reply"}'`}
           </pre>
         </SettingsCard>
@@ -570,6 +575,7 @@ curl -X POST "$FOLDRUN_URL/v1/workspaces/my-workspace/agents/writer/run?wait=tru
 
 /** MCP: connect an AI app (Claude, Cursor…) to this team. */
 function McpSection({ origin, qs }: { origin: string; qs: string }) {
+  const w = brandWords();
   return (
     <>
       <SettingsSection id="mcp">
@@ -589,16 +595,16 @@ function McpSection({ origin, qs }: { origin: string; qs: string }) {
           <div className="space-y-3">
             <CopyField value={`${origin}/v1/mcp`} />
             <pre className="overflow-x-auto rounded-md border border-line bg-sunken p-3 font-mono text-xs leading-relaxed text-fg-secondary">
-              {`# with this machine's foldrun sign-in — no key to paste
-claude mcp add foldrun -- foldrun mcp
-codex mcp add foldrun -- foldrun mcp
+              {`${$t("settings.page.mcpSignInComment", { cli: w.cli })}
+claude mcp add ${w.cli} -- ${w.cli} mcp
+codex mcp add ${w.cli} -- ${w.cli} mcp
 
 # straight to the platform, with a key from the API keys page
-claude mcp add --transport http foldrun ${origin}/v1/mcp \\
+claude mcp add --transport http ${w.cli} ${origin}/v1/mcp \\
   --header "Authorization: Bearer fr_api_..."
 
 # Claude Desktop, Cursor: in the app's MCP settings
-{ "mcpServers": { "foldrun": { "command": "foldrun", "args": ["mcp"] } } }`}
+{ "mcpServers": { "${w.cli}": { "command": "${w.cli}", "args": ["mcp"] } } }`}
             </pre>
             <p className="text-sm text-fg-muted">
               {$t("settings.page.claudeAiAndOtherAppsThat")}

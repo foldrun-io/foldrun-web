@@ -41,6 +41,9 @@ import { audit } from "./audit.ts";
 import { ASSERTION_TYPE, ASSERTION_ALGS, verifyClientAssertion, type Jwk } from "@/lib/oauth-assertion.ts";
 import { APP_SCOPE_LIST, isAppScope, roleAllows, roleCeiling, writes, type AppScope } from "./oauth-app-scopes.ts";
 import { apiOrigin } from "./auth-flows.ts";
+import { configuredBrandApi } from "./brand.ts";
+import { brandForHost } from "./locale-host.ts";
+import { BRAND_NAMES, type Brand } from "@/platform/team-brand";
 
 export const SCOPES = ["mcp:read", "mcp:write"] as const;
 export type Scope = (typeof SCOPES)[number];
@@ -228,6 +231,11 @@ export function resourceKind(asked: string, origin: string): ResourceKind | null
   if (same(api)) return "api";
   const apiHost = apiOrigin();
   if (apiHost && same(`${apiHost}/v1`)) return "api";
+  // CloudAgent's own API address names the same API (server/brand.ts).
+  // Only at CloudAgent's own issuer: a token from foldrun's issuer would name
+  // foldrun's /v1 and CloudAgent's API would refuse it (Codex r6).
+  const brandApi = brandForHost(new URL(origin).host) === "cloudagent" ? configuredBrandApi("cloudagent") : null;
+  if (brandApi && same(`${brandApi}/v1`)) return "api";
   return null;
 }
 
@@ -247,31 +255,40 @@ function assertResource(form: URLSearchParams, kind: ResourceKind, origin: strin
 const kindOf = (g: { api?: true }): ResourceKind => (g.api ? "api" : "mcp");
 
 /** RFC 9728 for the REST API (FOL-682). */
-export function apiResourceMetadata(origin: string) {
+export function apiResourceMetadata(origin: string, brand: Brand = "foldrun", host?: string | null) {
   const { issuer, api } = issuerOf(origin);
+  // Asked on CloudAgent's own API host: that host's /v1 is the resource
+  // (discovery names it, resourceKind accepts it); the issuer stays its dashboard.
+  const brandApi = configuredBrandApi(brand);
+  const onBrandApi = !!brandApi && !!host && new URL(brandApi).host.toLowerCase() === host.toLowerCase().replace(/\.?(:443)?$/, "");
   return {
-    resource: api,
+    resource: onBrandApi ? `${brandApi}/v1` : api,
     authorization_servers: [issuer],
     scopes_supported: [...APP_SCOPE_LIST],
     bearer_methods_supported: ["header"],
-    resource_name: "foldrun API",
+    resource_name: `${BRAND_NAMES[brand]} API`,
     resource_documentation: `${issuer}/dashboard/docs/api`,
   };
 }
 
-export const apiResourceMetadataUrl = (origin: string) => `${issuerOf(origin).issuer}/.well-known/oauth-protected-resource/v1`;
+export const apiResourceMetadataUrl = (origin: string, host?: string | null) => {
+  // On CloudAgent's own API host: that host's metadata, which names its /v1.
+  const brandApi = configuredBrandApi("cloudagent");
+  if (brandApi && host && new URL(brandApi).host.toLowerCase() === host.toLowerCase().replace(/\.?(:443)?$/, "")) return `${brandApi}/.well-known/oauth-protected-resource/v1`;
+  return `${issuerOf(origin).issuer}/.well-known/oauth-protected-resource/v1`;
+};
 
 export const resourceMetadataUrl = (origin: string) => `${issuerOf(origin).issuer}/.well-known/oauth-protected-resource/v1/mcp`;
 
 /** RFC 9728 — what /v1/mcp is, and who signs in for it. */
-export function protectedResourceMetadata(origin: string) {
+export function protectedResourceMetadata(origin: string, brand: Brand = "foldrun") {
   const { issuer, resource } = issuerOf(origin);
   return {
     resource,
     authorization_servers: [issuer],
     scopes_supported: [...SCOPES],
     bearer_methods_supported: ["header"],
-    resource_name: "foldrun",
+    resource_name: BRAND_NAMES[brand],
     resource_documentation: `${issuer}/dashboard/docs/mcp`,
   };
 }

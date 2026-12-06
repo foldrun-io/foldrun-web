@@ -7,13 +7,14 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { publicOrigin } from "@/server/auth-flows";
+import { hostBrand } from "@/server/brand";
 import { apiResourceMetadata } from "@/server/mcp-oauth";
 import { OPEN_CORS, preflight } from "@/server/mcp-oauth-http";
 
 export const dynamic = "force-dynamic";
 
 export function GET(req: NextRequest) {
-  return NextResponse.json(apiResourceMetadata(publicOrigin(req)), { headers: { ...OPEN_CORS, "cache-control": "public, max-age=300" } });
+  return NextResponse.json(apiResourceMetadata(publicOrigin(req), hostBrand(req), req.headers.get("host")), { headers: { ...OPEN_CORS, "cache-control": "public, max-age=300" } });
 }
 
 export const OPTIONS = preflight;

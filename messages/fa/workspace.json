@@ -228,11 +228,11 @@
   "checks-page": {
     "checks": "بررسی‌ها",
     "everyRule": "همه قاعده‌ها",
-    "whatFoldrunCheckSaysAboutThis": "آنچه foldrun check درباره نسخه مستقرشده این {@workspace.one} می‌گوید: آنچه استقرار رد می‌کند، آنچه درباره‌اش هشدار می‌دهد و قاعده‌های امنیتی. آفلاین است و هیچ مدلی فراخوانی نمی‌شود."
+    "whatFoldrunCheckSaysAboutThis": "آنچه {cli} check درباره نسخه مستقرشده این {@workspace.one} می‌گوید: آنچه استقرار رد می‌کند، آنچه درباره‌اش هشدار می‌دهد و قاعده‌های امنیتی. آفلاین است و هیچ مدلی فراخوانی نمی‌شود."
   },
   "conversations-panel": {
     "title": "گفت‌وگوها",
-    "description": "نوبت‌هایی که به یک گفت‌وگو تعلق دارند (foldrun code در ابر، یا اجرایی که با یک context شروع شده)، به ترتیب آخرین استفاده. برای دیدن نوبت‌های هر گفت‌وگو آن را باز کنید.",
+    "description": "نوبت‌هایی که به یک گفت‌وگو تعلق دارند ({coder} در ابر، یا اجرایی که با یک context شروع شده)، به ترتیب آخرین استفاده. برای دیدن نوبت‌های هر گفت‌وگو آن را باز کنید.",
     "conversation": "گفت‌وگو",
     "turns": "نوبت‌ها",
     "turnsAtLeast": "{n}+",
@@ -268,7 +268,7 @@
     "noAgentLoads": "هیچ ایجنتی {skillName} را بارگذاری نمی‌کند.",
     "noFileSelected": "فایلی انتخاب نشده است",
     "noFlowStepsThisAgentYet": "هنوز هیچ فلویی مرحله‌ای با این ایجنت ندارد.",
-    "noHooksInThisWorkspaceYet": "هنوز هوکی در این {@workspace.one} نیست؛ با foldrun hook add '<'name'>' --on tool.call یکی ساخته می‌شود.",
+    "noHooksInThisWorkspaceYet": "هنوز هوکی در این {@workspace.one} نیست؛ با {cli} hook add '<'name'>' --on tool.call یکی ساخته می‌شود.",
     "noMessage": "(بدون پیام)",
     "noSavedVersionsYet": "هنوز نسخه ذخیره‌شده‌ای وجود ندارد.",
     "noSkillsInThisWorkspaceYet": "هنوز مهارتی در این {@workspace.one} نیست.",
@@ -866,7 +866,7 @@
     "allRunsOf": "همه اجراهای {name}",
     "basicFlow": "فلوی ساده",
     "changesTakeEffectOnTheNext": "تغییرها از اجرای بعدی اعمال می‌شوند.",
-    "checkFindings": "{kind, select, problem {{n, plural, one {# مشکل} other {# مشکل}}} other {{n, plural, one {# هشدار} other {# هشدار}}}} از foldrun check؛ هر کدام روی مرحله مربوط به خودش هم نشان داده می‌شود.",
+    "checkFindings": "{kind, select, problem {{n, plural, one {# مشکل} other {# مشکل}}} other {{n, plural, one {# هشدار} other {# هشدار}}}} از {cli} check؛ هر کدام روی مرحله مربوط به خودش هم نشان داده می‌شود.",
     "checks": "بررسی‌ها",
     "debate": "مناظره",
     "definition": "تعریف",
@@ -1671,7 +1671,7 @@
   },
   "shared-agent-panel": {
     "title": "جلسه‌ی مشترک",
-    "description": "یک ایجنت کدنویسی که ویرایشگرهای این {@workspace.one} به نوبت با آن روی کد مشترک در کلاد کار می‌کنند. همه‌ی اعضا همه‌ی نوبت‌ها را می‌بینند. برای راه دادن کسی، foldrun sessions share را با ایمیلش اجرا کنید."
+    "description": "یک ایجنت کدنویسی که ویرایشگرهای این {@workspace.one} به نوبت با آن روی کد مشترک در کلاد کار می‌کنند. همه‌ی اعضا همه‌ی نوبت‌ها را می‌بینند. برای راه دادن کسی، {cli} sessions share را با ایمیلش اجرا کنید."
   },
   "triggers-socket-state": {
     "since": "از",

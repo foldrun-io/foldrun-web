@@ -21,7 +21,7 @@
 // marks make it once even if two replicas both ran). Required mail, the
 // `account` category: a thing the account relies on is about to stop.
 
-import { teamBrand, BRAND_NAMES, type Brand } from "@/platform/team-brand";
+import { teamBrand, brandDocsLink, brandFacts, BRAND_NAMES, type Brand } from "@/platform/team-brand";
 import { brandOrigin } from "@/server/brand";
 import { brandedMail } from "@/server/email";
 import { opsError } from "@/lib/ops-log.ts";
@@ -44,7 +44,7 @@ type Send = (tenant: string, to: string, subject: string, text: string, brand?: 
 const resend: Send = async (tenant, to, subject, text, brand = "foldrun") => {
   const mail = brandedMail(platformMail(tenant), brand);
   if (!mail) return false;
-  return (await sendMail({ tenant, mail, to, subject, text, category: "account" })).ok;
+  return (await sendMail({ tenant, mail, face: null, to, subject, text, category: "account" })).ok; // branded above
 };
 
 const DAY = 86_400_000;
@@ -66,6 +66,8 @@ export function deprecationNotice(
   origin = installOrigin(),
   brand: Brand = "foldrun",
 ) {
+  // The brand's own docs and CLI (CloudAgent: its docs setting, `koder`).
+  const link = d.link ? brandDocsLink(d.link, brand) : null;
   const left = d.sunsetAt ? Math.ceil((Date.parse(d.sunsetAt) - now) / DAY) : null;
   const when = d.sunsetAt ? `stops answering on ${date(d.sunsetAt)}${left !== null ? ` — in ${left} day${left === 1 ? "" : "s"}` : ""}` : "will be switched off; the date is not set yet";
   const callers = use.callers
@@ -77,10 +79,10 @@ export function deprecationNotice(
     text:
       `The account "${tenant}" still calls ${d.route}, which was deprecated on ${date(d.deprecatedAt)} and ${when}.\n\n` +
       `In the last 30 days it was called ${use.requests} time${use.requests === 1 ? "" : "s"}, by:\n${callers}\n\n` +
-      (d.link ? `What replaces it: ${d.link}\n\n` : "") +
+      (link ? `What replaces it: ${link}\n\n` : "") +
       `Every response from it carries Deprecation and Sunset headers. Your use of the API, and of this route, is in\n` +
       `  ${origin ? `${origin}/dashboard/settings?tab=api#api` : "API keys → API, on the dashboard"}\n` +
-      `  foldrun api version\n\n` +
+      `  ${brandFacts(brand).cli} api version\n\n` +
       `Once nothing calls it, there is nothing more to do; these warnings stop.\n`,
   };
 }

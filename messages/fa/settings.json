@@ -38,13 +38,14 @@
     "yourUseLast30Days": "مصرف شما در ۳۰ روز گذشته",
     "apiAddress": "نشانی API",
     "apiAddressHelp": "جایی که برنامه‌ها {brand} را فراخوانی می‌کنند: کلیدهای API، CLI و Claude Code، هم برای پلتفرم و هم برای مدل‌ها. ورود، دعوت‌ها و تأییدها در داشبورد می‌مانند.",
-    "apiAddressThisSite": "نشانی خود همین سایت"
+    "apiAddressThisSite": "نشانی خود همین سایت",
+    "apiKeyRequestsWithoutAVersion": "درخواست‌های کلید API که نسخه API را نام نمی‌برند با این نسخه پاسخ می‌گیرند: <span>{effective}</span>"
   },
   "audit-page": {
     "account": "{v0} (حساب) · {v1}",
     "action": "عملیات",
     "allTime": "همه زمان‌ها",
-    "alsoOnTheApiGetApi": "در API (<code>GET /v1/audit</code>) و CLI (<code>foldrun audit --since 7d --csv</code>) هم هست. سکرت‌ها با نام ثبت می‌شوند؛ مقدار هیچ‌وقت به این لاگ نمی‌رسد.",
+    "alsoOnTheApiGetApi": "در API (<code>GET /v1/audit</code>) و CLI (<code>{cli} audit --since 7d --csv</code>) هم هست. سکرت‌ها با نام ثبت می‌شوند؛ مقدار هیچ‌وقت به این لاگ نمی‌رسد.",
     "any": "هر کدام",
     "auditLog": "لاگ ممیزی",
     "auditLogSettings": "لاگ ممیزی · تنظیمات",
@@ -474,7 +475,7 @@
     "lastUsed": "آخرین استفاده",
     "limitToSomeTerm": "<checkbox></checkbox>محدود به بعضی از {@workspace.other}",
     "mintedBeforeRolesExistedActsAs": "پیش از وجود نقش‌ها ساخته شده: مثل ادمین عمل می‌کند",
-    "mintedByFoldrunLoginOnThat": "با foldrun login روی همان دستگاه ساخته شده است. ۹۰ روز اعتبار دارد و تا وقتی از دستگاه استفاده می‌شود، CLI آن را تمدید می‌کند. برای خارج کردن دستگاه از حساب، کلید را لغو کنید.",
+    "mintedByFoldrunLoginOnThat": "با {cli} login روی همان دستگاه ساخته شده است. ۹۰ روز اعتبار دارد و تا وقتی از دستگاه استفاده می‌شود، CLI آن را تمدید می‌کند. برای خارج کردن دستگاه از حساب، کلید را لغو کنید.",
     "modelFor": "مدل برای {v0}",
     "models": "مدل‌ها",
     "name": "نام",
@@ -526,7 +527,7 @@
     "theWorkspaceWhoseFlowsTheA2a": "کلید A2A فلوهای کدام {@workspace.one} را می‌تواند فراخوانی کند",
     "thisKeyRunsOnThePlan": "؛ این کلید از پلن استفاده می‌کند و فقط به مدل‌های Claude دسترسی دارد.",
     "ticking": "در حال اجرا…",
-    "toSeeTheKeySInput": "برای دیدن هزینه کلید زیر کادر ورودی Claude Code، این را به ~/.claude/settings.json اضافه کنید (foldrun CLI نسخه 20.11 یا بالاتر):",
+    "toSeeTheKeySInput": "برای دیدن هزینه کلید زیر کادر ورودی Claude Code، این را به ~/.claude/settings.json اضافه کنید ({cli} CLI نسخه {cli, select, foldrun {20.11} other {49.2}} یا بالاتر):",
     "whatClaudeCodeSTiersRun": "رده‌های Claude Code با این کلید روی چه مدلی اجرا می‌شوند: انتخاب هر کدام در /model آن را به اینجا می‌فرستد",
     "whatHappensToTheOldKey": "کلید قبلی چه می‌شود",
     "whatItHasSpentAgainstIts": "آنچه در برابر محدودیت‌هایش خرج کرده است؛ فراخوانی‌های در جریان با برآوردشان حساب می‌شوند",
@@ -534,7 +535,7 @@
     "whatThisKeyMayDo": "این کلید چه کاری می‌تواند بکند",
     "whenTheKeyExpires": "کلید چه زمانی منقضی می‌شود",
     "whichModelClaudeCodeSTiers": "هر رده Claude Code با این کلید روی کدام مدل اجرا می‌شود. هر کدام را خالی بگذارید تا با همان نامی که Claude Code می‌دهد اجرا شود. مدل به این شکل نوشته می‌شود: <span>openai/gpt-6</span>، <span>deepseek/deepseek-v4</span>، <span>zai/glm-5.3</span>، <span>qwen/qwen3.8-max</span> یا <span>gemini/…</span> (همچنین <span>kimi/</span>، <span>minimax/</span>، <span>mimo/</span>)",
-    "withoutTheFoldrunCliUseThis": "بدون foldrun CLI، به‌جایش از این فرمان استفاده کنید:",
+    "withoutTheFoldrunCliUseThis": "بدون {cli} CLI، به‌جایش از این فرمان استفاده کنید:",
     "workspace": "{@workspace.One}",
     "delete": "حذف",
     "deleteThisKey": "این کلید حذف شود؟",
@@ -550,7 +551,7 @@
     "changeWalletBudget": "تغییر",
     "walletBudgetPlanOnly": "{amount} (فقط از سهمیه پلن پرداخت می‌شود)",
     "apiKeyModelAccess": "اجازه فراخوانی مدل‌های {brand} را هم داشته باشد",
-    "apiKeyModelAccessHelp": "با این گزینه می‌توانید از همین کلید برای مسیر /v1/messages در API و برای foldrun code روی دستگاه استفاده کنید. هزینه ابتدا از سهمیه پلن و سپس تا سقف بودجه زیر از اعتبار خریداری‌شده پرداخت می‌شود. مجموع هزینه از سقف روزانه بیشتر نمی‌شود. نقش کلید و {@workspace.other} مجاز آن همچنان دسترسی‌اش به پلتفرم را تعیین می‌کنند.",
+    "apiKeyModelAccessHelp": "با این گزینه می‌توانید از همین کلید برای مسیر /v1/messages در API و برای {coder} روی دستگاه استفاده کنید. هزینه ابتدا از سهمیه پلن و سپس تا سقف بودجه زیر از اعتبار خریداری‌شده پرداخت می‌شود. مجموع هزینه از سقف روزانه بیشتر نمی‌شود. نقش کلید و {@workspace.other} مجاز آن همچنان دسترسی‌اش به پلتفرم را تعیین می‌کنند.",
     "apiKeyModelDaily": "حداکثر <input></input> دلار در روز",
     "apiKeyModelWallet": "اعتبار خریداری‌شده‌ای که در مجموع می‌تواند خرج کند: <input></input> دلار",
     "apiKeyModelAccessRow": "این کلید API می‌تواند در چارچوب این محدودیت‌ها مدل‌های {brand} را هم فراخوانی کند",
@@ -568,7 +569,8 @@
     "planLineSpent": "{line} · {spent} هزینه شده",
     "onThePlanHelp": "این حساب اشتراک فعال دارد؛ هزینه فراخوانی‌های خود این کلید ابتدا از پلن و سپس از کیف پول پرداخت می‌شود و سقف دلاری جداگانه‌ای ندارد. فراخوانی‌ای که مشتری نهایی را نام ببرد تابع سقف‌های همین کلید است.",
     "apiKeyModelAccessPlan": "هزینه فراخوانی مدل‌ها ابتدا از پلن شما و سپس طبق تنظیمات حساب از کیف پول پرداخت می‌شود؛ بنابراین لازم نیست سقف دلاری تعیین کنید.",
-    "planOnlyHelp": "این حساب اشتراک فعال دارد و این کلید فقط با پلن کار می‌کند؛ هزینه فراخوانی‌های خود آن هرگز از کیف پول پرداخت نمی‌شود. فراخوانی‌ای که مشتری نهایی را نام ببرد تابع سقف‌های همین کلید است."
+    "planOnlyHelp": "این حساب اشتراک فعال دارد و این کلید فقط با پلن کار می‌کند؛ هزینه فراخوانی‌های خود آن هرگز از کیف پول پرداخت نمی‌شود. فراخوانی‌ای که مشتری نهایی را نام ببرد تابع سقف‌های همین کلید است.",
+    "passItAsToken": "سپس: {cli} deploy --url {url} --token \"${env}_TOKEN\""
   },
   "mcp-connections": {
     "access": "دسترسی",
@@ -672,7 +674,7 @@
     "ownKeysOff": "استفاده از کلید مدل شخصی در این پلتفرم خاموش است: همه فراخوانی‌های مدل با مدل‌های پلتفرم اجرا می‌شوند.",
     "removeUnusedKey": "حذف کلید ذخیره‌شده {v0} (استفاده نمی‌شود)",
     "proxyModels": "مدل‌های پشت پروکسی {brand}",
-    "proxyModelsHelp": "هرکدام از این‌ها می‌تواند یک ایجنت را اجرا کند: نامش را در <code>model:</code> بنویسید یا در foldrun code با <code>/model</code> انتخابش کنید. روی دستگاه خودتان و در ابر یکسان است.",
+    "proxyModelsHelp": "هرکدام از این‌ها می‌تواند یک ایجنت را اجرا کند: نامش را در <code>model:</code> بنویسید یا در {coder} با <code>/model</code> انتخابش کنید. روی دستگاه خودتان و در ابر یکسان است.",
     "provider2": "ارائه‌دهنده",
     "coveredByPlan": "تحت پوشش پلن شما",
     "payAsYouGo": "پرداخت به‌ازای مصرف",
@@ -698,7 +700,7 @@
     "connectFailed": "اتصال ناموفق بود",
     "connected": "متصل",
     "dangerZone": "منطقه خطر",
-    "eachAgentSOwnLimitsNetwork": "محدودیت‌ها، شبکه و هوک‌های هر ایجنت در صفحه خودش است؛ foldrun check --security مواردی را که دسترسی بیش از حد دارند فهرست می‌کند.",
+    "eachAgentSOwnLimitsNetwork": "محدودیت‌ها، شبکه و هوک‌های هر ایجنت در صفحه خودش است؛ {cli} check --security مواردی را که دسترسی بیش از حد دارند فهرست می‌کند.",
     "evaluation": "ارزیابی",
     "everyApiRequestNeedsAKey": "هر درخواست API به کلید نیاز دارد",
     "everyCronInEveryWorkspaceWith": "همه زمان‌بندی‌های cron در هر {@workspace.one}، همراه با زمان دو اجرای بعدی هرکدام. زمان‌بند هر ۳۰ ثانیه آن‌ها را بررسی می‌کند.",
@@ -763,7 +765,8 @@
     "doorApi": "کلیدهایی که از کد شما {brand} را صدا می‌زنند، طرز استفاده، سرعت مجاز این {@account.one} و مشتری‌های خودتان.",
     "doorMcp": "Claude، Cursor یا هر اپ هوش مصنوعی را با MCP به این {@account.one} وصل کنید.",
     "doorApps": "اپ‌هایی که با OAuth روی MCP یا REST API وارد شده‌اند. اینجا لغوشان کنید.",
-    "doorSubscriptions": "رویدادهای خود این {@account.one}، فرستاده به آدرس شما، امضاشده، با تلاش دوباره."
+    "doorSubscriptions": "رویدادهای خود این {@account.one}، فرستاده به آدرس شما، امضاشده، با تلاش دوباره.",
+    "mcpSignInComment": "# با ورود {cli} همین رایانه — بی‌نیاز از چسباندن کلید"
   },
   "provider-check": {
     "checkNow": "بررسی فوری",
@@ -859,7 +862,7 @@
   },
   "webhook-subscriptions": {
     "title": "اشتراک‌های وب‌هوک",
-    "description": "وب‌هوک‌های خود حساب: {brand} رویدادهایی را که هر کدام فهرست کرده، از همه {@workspace.other} یا آن‌هایی که نام می‌برید، با کلید امضای خودش (Standard Webhooks) POST می‌کند. همان foldrun webhooks subscriptions و /v1/webhooks.",
+    "description": "وب‌هوک‌های خود حساب: {brand} رویدادهایی را که هر کدام فهرست کرده، از همه {@workspace.other} یا آن‌هایی که نام می‌برید، با کلید امضای خودش (Standard Webhooks) POST می‌کند. همان {cli} webhooks subscriptions و /v1/webhooks.",
     "refused": "رد شد (HTTP {status})",
     "subscribed": "{id} ساخته شد.",
     "testAccepted": "آزمایش برای {id} فرستاده شد: پذیرفته شد.",

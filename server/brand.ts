@@ -11,9 +11,12 @@
 // every link is the one it always was.
 
 import type { NextRequest } from "next/server";
-import { teamBrand, BRAND_NAMES, type Brand } from "@/platform/team-brand";
+import { teamBrand, brandFacts, BRAND_NAMES, type Brand } from "@/platform/team-brand";
 import { brandForHost } from "@/server/locale-host";
-import { cloudagentOrigin, installOrigin, publicOrigin } from "@/server/auth-flows";
+import { requestBrand } from "@/server/locale";
+import { docsHref } from "@/i18n";
+import { redirect } from "next/navigation";
+import { apiOrigin, cloudagentOrigin, configuredBrandApi, installOrigin, publicOrigin } from "@/server/auth-flows";
 
 export type { Brand };
 
@@ -22,6 +25,16 @@ export type { Brand };
 export function hostBrand(req: { headers: Headers }): Brand {
   return brandForHost(req.headers.get("host"));
 }
+
+/** The brand discovery answers for (/v1/version, the API facts, a key's
+ *  gateway): the host's own. CloudAgent's API address counts only when its
+ *  host is one of CloudAgent's (configuredBrandApi), so its dashboard and
+ *  API hosts answer the same pair and sign in with the same issuer. */
+export function discoveryBrand(req: { headers: Headers }): Brand {
+  return hostBrand(req);
+}
+
+export { configuredBrandApi } from "@/server/auth-flows";
 
 /** The brand of a mail a request causes, about a team. */
 export async function mailBrand(req: { headers: Headers }, tenant: string): Promise<Brand> {
@@ -54,4 +67,66 @@ export const brandMailName = (brand: Brand): string => BRAND_NAMES[brand];
  *  else undefined, which the mail reads as "the team's home brand". */
 export function pageBrand(req: { headers: Headers }): Brand | undefined {
   return hostBrand(req) === "cloudagent" ? "cloudagent" : undefined;
+}
+
+/** The API address a page or snippet of this brand names (owner, 6 Dec
+ *  2026: nothing on CloudAgent names a foldrun host): CloudAgent's API
+ *  setting (FOLDRUN_CLOUDAGENT_API_URL), else CloudAgent's own address,
+ *  which serves /v1 too; null for foldrun or when neither is set, and the
+ *  caller says what it always said. */
+export function brandApiOrigin(brand: Brand): string | null {
+  if (brand !== "cloudagent") return null;
+  return configuredBrandApi(brand) ?? cloudagentOrigin();
+}
+
+/** On CloudAgent's pages, the dashboard's own copy of foldrun's docs (its
+ *  docs pages, the API reference, the design notes) gives way to
+ *  CloudAgent's docs site where the install names one (its docs setting):
+ *  they are foldrun's words. Call after requestLocale; never returns then. */
+export async function sendToBrandDocs(slug: string): Promise<void> {
+  if ((await requestBrand()) !== "cloudagent" || !brandFacts("cloudagent").docs) return;
+  redirect(docsHref(slug));
+}
+
+/** An address the install answers, as a request on a brand's host is told
+ *  it, by what it is for: on CloudAgent's hosts an address on one of the
+ *  install's own origins (its API or its dashboard; they may be one) moves
+ *  to CloudAgent's address for that purpose — `api` its API address, `app`
+ *  its dashboard — path kept. Any other address (an Iran front, a separate
+ *  gateway host, unset) is as it was; foldrun: always as it was. */
+export function brandAddress(url: string | null, brand: Brand, purpose: "api" | "app" | "gateway"): string | null {
+  if (brand !== "cloudagent") return url;
+  // The model gateway moves only to a configured CloudAgent API address (its
+  // path, /gateway/…, kept): the dashboard root does not serve it.
+  const to = purpose === "gateway" ? configuredBrandApi(brand) : purpose === "api" ? brandApiOrigin(brand) : cloudagentOrigin();
+  // No address of the install's own: CloudAgent's for the purpose, where it
+  // has one (a gateway not offered stays unoffered).
+  if (!url) return purpose === "gateway" ? null : to;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return url;
+  }
+  const originOf = (o: string | null) => {
+    try {
+      return o ? new URL(o).origin : null;
+    } catch {
+      return null;
+    }
+  };
+  const ours = [originOf(apiOrigin()), originOf(installOrigin())].filter((o): o is string => !!o);
+  if (!ours.includes(u.origin)) return url;
+  // The parsed path, not the spelling (`:443` or a case change would shift a slice).
+  let path = u.pathname === "/" && !url.endsWith("/") ? "" : u.pathname;
+  // The dashboard host's /gateway prefix is its ingress's (stripped there);
+  // the API host serves the model routes at its root.
+  // By where it lands: CloudAgent's dashboard serves the gateway under
+  // /gateway (its ingress strips it), an API host of its own at its root.
+  if (purpose === "gateway" && to) {
+    path = path.replace(/^\/gateway(?=\/|$)/, "");
+    if (new URL(to).host === new URL(cloudagentOrigin() ?? "http://none").host) path = `/gateway${path}`;
+  }
+  const rest = path + u.search + u.hash;
+  return to ? to + rest : url;
 }
