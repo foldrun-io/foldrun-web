@@ -3,7 +3,7 @@
 // run label. No React, no fetch — tests/a2a-model.test.ts reads it, and the
 // flow PATCH route merges an `a2a` edit with the same a2aPatch.
 
-import { $t } from "@/i18n";
+import { $t, brandWords } from "@/i18n";
 import { a2aPublishProblems } from "@/lib/a2a-publish";
 
 /** The `a2a:` keys a PATCH may set, as the file spells them. */
@@ -100,8 +100,13 @@ const sq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
  * answer: A2A 1.0 JSON-RPC, the A2A-Version header, the A2A key from an
  * environment variable (never written into the page).
  */
+/** The variable a new key is exported as on this page's brand: `KODER_TOKEN` on CloudAgent. */
+export function keyEnvName(kind: string): string {
+  return `${brandWords().env}_${kind === "a2a" ? "A2A_KEY" : "TOKEN"}`;
+}
+
 export function a2aCurl(endpoint: string, opts: { text?: string; keyEnv?: string; messageId?: string } = {}): string {
-  const env = opts.keyEnv ?? "FOLDRUN_A2A_KEY";
+  const env = opts.keyEnv ?? `${brandWords().env}_A2A_KEY`;
   const body = {
     jsonrpc: "2.0",
     id: 1,

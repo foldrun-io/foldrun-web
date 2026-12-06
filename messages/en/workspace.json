@@ -228,11 +228,11 @@
   "checks-page": {
     "checks": "Checks",
     "everyRule": "Every rule",
-    "whatFoldrunCheckSaysAboutThis": "What foldrun check says about this {@workspace.one} as deployed: what a deploy refuses, what it warns about, and the security rules. Offline; no model is called."
+    "whatFoldrunCheckSaysAboutThis": "What {cli} check says about this {@workspace.one} as deployed: what a deploy refuses, what it warns about, and the security rules. Offline; no model is called."
   },
   "conversations-panel": {
     "title": "Conversations",
-    "description": "Turns that belong to one conversation (foldrun code in the cloud, or a run started with a context), most recently used first. Open one to see its turns.",
+    "description": "Turns that belong to one conversation ({coder} in the cloud, or a run started with a context), most recently used first. Open one to see its turns.",
     "conversation": "Conversation",
     "turns": "Turns",
     "turnsAtLeast": "{n}+",
@@ -268,7 +268,7 @@
     "noAgentLoads": "No agent loads {skillName}.",
     "noFileSelected": "No file selected",
     "noFlowStepsThisAgentYet": "No flow steps this agent yet.",
-    "noHooksInThisWorkspaceYet": "No hooks in this {@workspace.one} yet — foldrun hook add '<'name'>' --on tool.call makes one.",
+    "noHooksInThisWorkspaceYet": "No hooks in this {@workspace.one} yet — {cli} hook add '<'name'>' --on tool.call makes one.",
     "noMessage": "(no message)",
     "noSavedVersionsYet": "No saved versions yet.",
     "noSkillsInThisWorkspaceYet": "No skills in this {@workspace.one} yet.",
@@ -866,7 +866,7 @@
     "allRunsOf": "All runs of {name}",
     "basicFlow": "Basic flow",
     "changesTakeEffectOnTheNext": "Changes take effect on the next run.",
-    "checkFindings": "{kind, select, problem {{n, plural, one {# problem} other {# problems}}} other {{n, plural, one {# warning} other {# warnings}}}} from foldrun check — each is also drawn on the step it is about.",
+    "checkFindings": "{kind, select, problem {{n, plural, one {# problem} other {# problems}}} other {{n, plural, one {# warning} other {# warnings}}}} from {cli} check — each is also drawn on the step it is about.",
     "checks": "Checks",
     "debate": "Debate",
     "definition": "Definition",
@@ -1671,7 +1671,7 @@
   },
   "shared-agent-panel": {
     "title": "Shared session",
-    "description": "One coding agent this {@workspace.one}'s editors take turns with, in the cloud, on shared code. Every member sees every turn. To let someone in, run foldrun sessions share with their email."
+    "description": "One coding agent this {@workspace.one}'s editors take turns with, in the cloud, on shared code. Every member sees every turn. To let someone in, run {cli} sessions share with their email."
   },
   "triggers-socket-state": {
     "since": "Since",

@@ -12,6 +12,7 @@ import { gatewayUrl } from "@/server/gateway-keys";
 import { noticeForRequest } from "@/server/iran-front";
 import { ownerOf, findUserById } from "@/server/users";
 import { teamBrand } from "@/platform/team-brand";
+import { brandAddress, hostBrand } from "@/server/brand";
 
 export async function GET(req: NextRequest) {
   try {
@@ -54,7 +55,7 @@ export async function GET(req: NextRequest) {
             },
       // Where model calls go (the gateway's base, for ANTHROPIC_BASE_URL);
       // null where this install has none.
-      modelsUrl: gatewayUrl(req),
+      modelsUrl: brandAddress(gatewayUrl(req), hostBrand(req)),
       // The operator's notice, to a caller in Iran (FOL-402): what `foldrun
       // whoami`, login and koder show. Absent for everyone else.
       ...(() => {

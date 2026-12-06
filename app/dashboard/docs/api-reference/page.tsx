@@ -11,6 +11,7 @@ import { openapiDocument } from "@/server/openapi";
 import { Disclosure } from "@foldrun/ui/react/disclosure";
 
 import { requestLocale } from "@/server/locale";
+import { sendToBrandDocs } from "@/server/brand";
 // Per request, not prerendered (28 Oct 2026): the enforced CSP's nonce is
 // minted per request, and a static page cannot carry one. The markdown ships
 // in the image beside the app for this (foldrun-infra Dockerfile).
@@ -39,6 +40,7 @@ const GENERIC_DESC = GENERIC.description;
 
 export default async function ApiReference() {
   await requestLocale();
+  await sendToBrandDocs("api");
   const doc = openapiDocument() as { info: { version: string; description: string }; paths: Record<string, Record<string, Op>> };
   const byTag = new Map<string, { path: string; method: string; op: Op }[]>();
   for (const [p, item] of Object.entries(doc.paths)) {

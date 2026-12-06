@@ -11,9 +11,12 @@
 // every link is the one it always was.
 
 import type { NextRequest } from "next/server";
-import { teamBrand, BRAND_NAMES, type Brand } from "@/platform/team-brand";
+import { teamBrand, brandFacts, BRAND_NAMES, type Brand } from "@/platform/team-brand";
 import { brandForHost } from "@/server/locale-host";
-import { cloudagentOrigin, installOrigin, publicOrigin } from "@/server/auth-flows";
+import { requestBrand } from "@/server/locale";
+import { docsHref } from "@/i18n";
+import { redirect } from "next/navigation";
+import { apiOrigin, cloudagentOrigin, installOrigin, publicOrigin } from "@/server/auth-flows";
 
 export type { Brand };
 
@@ -54,4 +57,47 @@ export const brandMailName = (brand: Brand): string => BRAND_NAMES[brand];
  *  else undefined, which the mail reads as "the team's home brand". */
 export function pageBrand(req: { headers: Headers }): Brand | undefined {
   return hostBrand(req) === "cloudagent" ? "cloudagent" : undefined;
+}
+
+/** The API address a page or snippet of this brand names (owner, 6 Dec
+ *  2026: nothing on CloudAgent names a foldrun host): CloudAgent's API
+ *  setting (FOLDRUN_CLOUDAGENT_API_URL), else CloudAgent's own address,
+ *  which serves /v1 too; null for foldrun or when neither is set, and the
+ *  caller says what it always said. */
+export function brandApiOrigin(brand: Brand): string | null {
+  if (brand !== "cloudagent") return null;
+  return brandFacts(brand).api ?? cloudagentOrigin();
+}
+
+/** On CloudAgent's pages, the dashboard's own copy of foldrun's docs (its
+ *  docs pages, the API reference, the design notes) gives way to
+ *  CloudAgent's docs site where the install names one (its docs setting):
+ *  they are foldrun's words. Call after requestLocale; never returns then. */
+export async function sendToBrandDocs(slug: string): Promise<void> {
+  if ((await requestBrand()) !== "cloudagent" || !brandFacts("cloudagent").docs) return;
+  redirect(docsHref(slug));
+}
+
+/** An address the install answers (its API, its own dashboard, the model
+ *  gateway), as a request on a brand's host is told it: on CloudAgent's
+ *  hosts an address on the install's API origin moves to CloudAgent's API
+ *  address and one on the install's own origin to CloudAgent's, path kept;
+ *  any other address (an Iran front, an unset one) is as it was. foldrun:
+ *  always as it was. */
+export function brandAddress(url: string | null, brand: Brand): string | null {
+  if (!url || brand !== "cloudagent") return url;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return url;
+  }
+  const rest = url.slice(u.origin.length);
+  const api = apiOrigin();
+  const own = installOrigin();
+  const caApi = brandApiOrigin(brand);
+  const caOwn = cloudagentOrigin();
+  if (api && u.origin === api && caApi) return caApi + rest;
+  if (own && u.origin === own && caOwn) return caOwn + rest;
+  return url;
 }

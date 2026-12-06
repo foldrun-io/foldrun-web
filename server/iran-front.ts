@@ -16,6 +16,8 @@
 // network-front.ts), FOLDRUN_IRAN_API_URL their fallback: moving to a new
 // front when one is blocked is one change, no deploy.
 
+import { brandForHost } from "./locale-host.ts";
+import { brandFacts } from "@/platform/team-brand";
 import { FRONT_HEADER, fromIranHeaders, iranFrontUrl, iranFronts, noticeFor, type Notice } from "@/platform/network-front";
 
 export { FRONT_HEADER, iranFrontUrl, iranFronts, type Notice };
@@ -43,5 +45,8 @@ export function frontsFor(req: { headers: Headers } | undefined): string[] {
 
 /** The operator's notice for this caller (FOL-402), or null. */
 export function noticeForRequest(req: { headers: Headers } | undefined): Notice | null {
-  return req ? noticeFor(req.headers) : null;
+  const n = req ? noticeFor(req.headers) : null;
+  // The fixed command in the CLI's word of the host asked (`koder` on CloudAgent's).
+  if (!n || !req || !n.command || brandForHost(req.headers.get("host")) !== "cloudagent") return n;
+  return { ...n, command: n.command.replace(/^foldrun /, `${brandFacts("cloudagent").cli} `) };
 }

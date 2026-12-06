@@ -1,0 +1,155 @@
+// Nothing a CloudAgent team sees says foldrun (owner, 6 Dec 2026: slice A of
+// foldrun-infra docs/cloudagent-koder-plan.md). Every sentence of the
+// dashboard, in English and Persian, is drawn as a CloudAgent page draws it
+// (its brand, its words from the console settings), and the mails the web
+// sends a CloudAgent team are built for it; none may hold "foldrun" in any
+// case, outside the protocol and self-host names listed below with why.
+//
+//   node --import ./tests/register.mjs --test tests/cloudagent-no-foldrun.test.ts
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parse, TYPE, type MessageFormatElement } from "@formatjs/icu-messageformat-parser";
+
+process.env.FOLDRUN_CLOUDAGENT_HOSTS = "dash.cloudagent.example";
+process.env.FOLDRUN_CLOUDAGENT_SITE_URL = "https://cloudagent.example";
+process.env.FOLDRUN_CLOUDAGENT_DOCS_URL = "https://docs.cloudagent.example";
+process.env.FOLDRUN_CLOUDAGENT_SUPPORT_URL = "https://cloudagent.example/contact";
+process.env.FOLDRUN_CLOUDAGENT_API_URL = "https://api.cloudagent.example";
+process.env.FOLDRUN_CLOUDAGENT_STATUS_URL = "https://cloudagent.example/status";
+
+const { $t, $rich, MESSAGES, FOLDRUN_WORDS, docsHref, brandDocsUrl } = await import("@/i18n");
+await import("@/i18n/persian");
+const { brandWordsOf } = await import("@/server/locale");
+const { brandFacts } = await import("@/platform/team-brand");
+const { deprecationNotice } = await import("@/server/api-deprecations");
+const { expiryNotice } = await import("@/server/key-expiry");
+const { componentName } = await import("@/components/version-table");
+
+/** Names that are foldrun's protocol or a self-hosted install's own
+ *  settings: what a program sends or an operator sets, spelled as the
+ *  platform reads it. Each is a known gap for CloudAgent (aliases in core
+ *  are their own work), not a word of the dashboard. */
+const ALLOWED: [RegExp, string][] = [
+  [/x-foldrun-(customer|tenant)/gi, "request headers the API reads (alias needed in core)"],
+  [/X-Foldrun-Delivery/g, "the webhook delivery header (alias needed in core)"],
+  [/\$?FOLDRUN_(REPLY_FILE|RUN_ID|DATE|AGENT)/g, "sandbox environment a step's script reads (alias needed in core)"],
+  [/foldrun-ignore/g, "the checks' accept comment core reads (alias needed in core)"],
+  [/FOLDRUN_(DEV_NO_AUTH|SECRET_KEY|OPEN_SIGNUP|SETUP_TOKEN|OIDC_ISSUER)/g, "a self-hosted install's own settings: shown only on an install without the hosted database or auth"],
+];
+
+/** Keys a CloudAgent page never draws: the page picks another sentence there. */
+const NOT_ON_CLOUDAGENT = new Map<string, string>([
+  ["settings.api-settings.apiKeyRequestsWithoutAFoldrun", "CloudAgent's page uses apiKeyRequestsWithoutAVersion"],
+  ["billing.page.payingWithAnIranianCardTop", "foldrun.ir's Toman top-up is not offered on CloudAgent's billing page"],
+]);
+
+const WORDS = brandWordsOf("cloudagent");
+
+function asCloudAgent<T>(lang: "en" | "fa", run: () => T): T {
+  const g = globalThis as { document?: unknown };
+  const was = g.document;
+  g.document = { documentElement: { lang, dataset: { brand: "cloudagent", brandFacts: JSON.stringify(WORDS) } } };
+  try {
+    return run();
+  } finally {
+    g.document = was;
+  }
+}
+
+function keysOf(t: Record<string, unknown>, at = ""): [string, string][] {
+  return Object.entries(t).flatMap(([k, v]) => (typeof v === "string" ? [[at + k, v] as [string, string]] : keysOf(v as Record<string, unknown>, `${at}${k}.`)));
+}
+
+/** A value for every argument and tag of one sentence; the brand's own
+ *  ({brand}, {cli}, …) are left to $t. */
+function valuesFor(message: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const brandKeys = new Set(["brand", "cli", "coder", "env", "support", "install"]);
+  const walk = (els: MessageFormatElement[]) => {
+    for (const e of els) {
+      if (e.type === TYPE.tag) {
+        out[e.value] = (chunks: unknown) => (Array.isArray(chunks) ? chunks.join("") : String(chunks ?? ""));
+        walk(e.children);
+      } else if (e.type === TYPE.plural) {
+        out[e.value] = 1;
+        for (const o of Object.values(e.options)) walk(o.value);
+      } else if (e.type === TYPE.select) {
+        if (!brandKeys.has(e.value)) out[e.value] = "other";
+        for (const o of Object.values(e.options)) walk(o.value);
+      } else if (e.type === TYPE.number) out[e.value] = 1;
+      else if (e.type === TYPE.date || e.type === TYPE.time) out[e.value] = new Date(0);
+      else if (e.type === TYPE.argument && !brandKeys.has(e.value)) out[e.value] = "x";
+    }
+  };
+  try {
+    walk(parse(message, { ignoreTag: false }));
+  } catch {
+    /* a sentence the parser cannot read is drawn with no values */
+  }
+  return out;
+}
+
+const flat = (node: unknown): string => (Array.isArray(node) ? node.map(flat).join("") : node === null || node === undefined ? "" : typeof node === "object" ? flat((node as { props?: { children?: unknown } }).props?.children) : String(node));
+
+function leaks(text: string): string | null {
+  let rest = text;
+  for (const [re] of ALLOWED) rest = rest.replace(re, "");
+  return /foldrun/i.test(rest) ? text : null;
+}
+
+for (const lang of ["en", "fa"] as const) {
+  test(`every dashboard sentence on CloudAgent (${lang}) is free of foldrun`, () => {
+    const found: string[] = [];
+    asCloudAgent(lang, () => {
+      for (const [key, message] of keysOf(MESSAGES as unknown as Record<string, unknown>)) {
+        if (NOT_ON_CLOUDAGENT.has(key)) continue;
+        const values = valuesFor(message);
+        let text: string;
+        try {
+          text = flat($rich(key, values as Parameters<typeof $rich>[1]));
+        } catch {
+          text = $t(key, values as Parameters<typeof $t>[1]);
+        }
+        const bad = leaks(text);
+        if (bad) found.push(`${key}: ${bad.slice(0, 160)}`);
+      }
+    });
+    assert.deepEqual(found, []);
+    // Not vacuous: the CLI word is CloudAgent's in the sentences that name it.
+    asCloudAgent(lang, () => assert.match($t("components.onboarding-model.foldrunDeploy"), /^koder deploy$/));
+  });
+}
+
+test("CloudAgent's words come from its settings; foldrun's are the platform's own", () => {
+  assert.equal(WORDS.cli, "koder");
+  assert.equal(WORDS.env, "KODER");
+  assert.equal(WORDS.support, "https://cloudagent.example/contact");
+  assert.equal(WORDS.install, "curl -fsSL https://cloudagent.example/install.sh | bash");
+  const f = brandFacts("foldrun");
+  for (const k of Object.keys(FOLDRUN_WORDS) as (keyof typeof FOLDRUN_WORDS)[]) assert.equal(FOLDRUN_WORDS[k], f[k], `FOLDRUN_WORDS.${k} is brandFacts("foldrun").${k}`);
+});
+
+test("docs links on CloudAgent go to its docs, never foldrun's", () => {
+  asCloudAgent("fa", () => assert.equal(docsHref("checks"), "https://docs.cloudagent.example/checks"));
+  asCloudAgent("en", () => {
+    assert.equal(docsHref("checks"), "https://docs.cloudagent.example/en/checks");
+    assert.doesNotMatch(brandDocsUrl("https://docs.foldrun.io/api#versions"), /foldrun/i);
+    assert.equal(componentName("core"), "core", "the short name, not the repository foldrun-core");
+  });
+});
+
+test("the mails the web sends a CloudAgent team are free of foldrun", () => {
+  const d = deprecationNotice(
+    "catest",
+    { route: "GET /v1/old", deprecatedAt: "2026-11-01", sunsetAt: "2027-01-01", link: "https://docs.foldrun.io/api#versions" },
+    { route: "GET /v1/old", requests: 3, callers: [{ credential: "key fr_abc", requests: 3, lastSeen: "2026-12-01" }] } as never,
+    Date.parse("2026-12-06"),
+    "https://dash.cloudagent.example",
+    "cloudagent",
+  );
+  const e = expiryNotice({ label: "ci", prefix: "fr_abc", expiresAt: "2026-12-10T00:00:00Z", tenant: "catest" }, "https://dash.cloudagent.example", "cloudagent");
+  for (const m of [d, e]) {
+    assert.doesNotMatch(m.subject, /foldrun/i);
+    assert.doesNotMatch(m.text, /foldrun/i);
+  }
+});

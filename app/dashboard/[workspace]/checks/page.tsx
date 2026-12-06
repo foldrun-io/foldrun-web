@@ -6,7 +6,7 @@
 // The page frames it; the panel asks GET …/check, the same answer a CI job
 // gets, so the dashboard and the API cannot disagree about a finding.
 
-import { $t } from "@/i18n";
+import { $t, docsHref } from "@/i18n";
 import fs from "node:fs";
 import Link from "@foldrun/ui/react/link";
 import { notFound } from "next/navigation";
@@ -43,7 +43,7 @@ export default async function ChecksPage({
         title={$t("workspace.checks-page.checks")}
         description={$t("workspace.checks-page.whatFoldrunCheckSaysAboutThis")}
         actions={
-          <Link href="https://docs.foldrun.io/checks" className={buttonVariants({ variant: "secondary", size: "md" })}>
+          <Link href={docsHref("checks")} className={buttonVariants({ variant: "secondary", size: "md" })}>
             <BookOpen aria-hidden />
             {$t("workspace.checks-page.everyRule")}
           </Link>

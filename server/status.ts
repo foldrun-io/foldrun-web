@@ -8,6 +8,7 @@
 // can use: a level per component, a sentence, and what the operator posted.
 
 import { NextResponse, type NextRequest } from "next/server";
+import { brandFacts, type Brand } from "@/platform/team-brand";
 
 /** The origins allowed to read the open status routes from a browser. */
 export function statusOrigins(): string[] {
@@ -19,6 +20,12 @@ export function statusOrigins(): string[] {
 /** The public status page, for the dashboard's links. */
 export function statusPageUrl(): string {
   return process.env.FOLDRUN_STATUS_PAGE_URL || "https://foldrun.io/status/";
+}
+
+/** The status page a page of this brand links to: foldrun's as always;
+ *  CloudAgent's own setting, or none (null: no link on CloudAgent's pages). */
+export function brandStatusPageUrl(brand: Brand): string | null {
+  return brand === "cloudagent" ? brandFacts(brand).status : statusPageUrl();
 }
 
 /** CORS for an open GET: the allowed origin echoed, never `*` with

@@ -13,6 +13,7 @@ import { Markdown } from "@/components/markdown";
 import { allDocs, docsDir, docTitle, docSummary } from "@/docs-index";
 
 import { requestLocale } from "@/server/locale";
+import { sendToBrandDocs } from "@/server/brand";
 // Per request, not prerendered (28 Oct 2026): the enforced CSP's nonce is
 // minted per request, and a static page cannot carry one. The markdown ships
 // in the image beside the app for this (foldrun-infra Dockerfile).
@@ -24,6 +25,7 @@ export default async function DocPage({ params }: { params: Promise<{ doc: strin
   // The slug indexes a known list and is never joined from the request, so a
   // crafted `doc` cannot walk out of docs/.
   if (!allDocs().includes(doc)) notFound();
+  await sendToBrandDocs(doc);
 
   const raw = fs.readFileSync(path.join(docsDir(), `${doc}.md`), "utf8");
   // The H1 becomes the page title, so rendering it again would show it twice.

@@ -8,7 +8,7 @@
 // two replicas do not both mail; the per-key `expiryWarnedAt` mark is what
 // makes it once even if they did.
 
-import { teamBrand, BRAND_NAMES, type Brand } from "@/platform/team-brand";
+import { teamBrand, brandFacts, BRAND_NAMES, type Brand } from "@/platform/team-brand";
 import { brandOrigin } from "@/server/brand";
 import { brandedMail } from "@/server/email";
 import { platformMail } from "@/lib/notify";
@@ -38,7 +38,7 @@ export function expiryNotice(k: Pick<ApiKeyRecord, "label" | "prefix" | "expires
       `Anything that uses it — a CI job, a script, a laptop — will be refused from then on. ` +
       `Rotate it to get a new key with the same role and workspaces, and keep the old one working for an hour or a day while you swap it in:\n\n` +
       `  ${origin ? `${origin}/dashboard/settings?tab=api#api-keys` : "API keys, on the dashboard"}\n` +
-      `  foldrun keys rotate <id> --grace 24h\n\n` +
+      `  ${brandFacts(brand).cli} keys rotate <id> --grace 24h\n\n` +
       `If nothing uses it any more, let it lapse — there is nothing to do.\n`,
   };
 }

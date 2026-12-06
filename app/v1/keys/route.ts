@@ -1,5 +1,5 @@
 import { walletAmount } from "@/server/gateway-keys";
-import { pageBrand } from "@/server/brand";
+import { brandAddress, hostBrand, pageBrand } from "@/server/brand";
 import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { createApiKey, listApiKeys, revokeApiKey, resolveTenant, parseKeyExpiry, type Actor, type ModelGrantInput, type PersonBound } from "@/server/auth";
@@ -80,7 +80,7 @@ export async function GET(req: NextRequest) {
     // A scoped admin sees the keys it could have minted, not the account's.
     // A gateway key carries what it has spent; `gatewayUrl` is where a coding
     // agent points ANTHROPIC_BASE_URL (null where this install has none).
-    return versionedJson(req, { keys: await withGatewaySpend((await listApiKeys(tenant)).filter((k) => keyWithin(minter, k))), gatewayUrl: gatewayUrl(req) });
+    return versionedJson(req, { keys: await withGatewaySpend((await listApiKeys(tenant)).filter((k) => keyWithin(minter, k))), gatewayUrl: brandAddress(gatewayUrl(req), hostBrand(req)) });
   } catch (err) {
     return errorResponse(err);
   }
@@ -186,7 +186,7 @@ async function postOnce(req: NextRequest) {
       detail: { label: record.label, prefix: record.prefix, role: record.role, workspaces: record.workspaces ?? null, expiresAt: record.expiresAt ?? null, ...access },
     });
     if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, modelAccess ? (name) => `a new API key that may also call ${name}'s models was created` : "a new API key was created", clientIp(req), pageBrand(req));
-    return versionedJson(req, { ok: true, key, id: record.id, prefix: record.prefix, role: record.role, workspaces: record.workspaces ?? null, expiresAt: record.expiresAt ?? null, ...access, ...(modelAccess ? { gatewayUrl: gatewayUrl(req) } : {}) });
+    return versionedJson(req, { ok: true, key, id: record.id, prefix: record.prefix, role: record.role, workspaces: record.workspaces ?? null, expiresAt: record.expiresAt ?? null, ...access, ...(modelAccess ? { gatewayUrl: brandAddress(gatewayUrl(req), hostBrand(req)) } : {}) });
   } catch (err) {
     return errorResponse(err);
   }
@@ -377,7 +377,7 @@ async function mintGatewayKey(
     detail: { label: record.label, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, ...(askedLogin ? { asked: "login" } : {}), expiresAt: record.expiresAt ?? null },
   });
   if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, "a new gateway key was created", clientIp(req), pageBrand(req));
-  return versionedJson(req, { ok: true, key, id: record.id, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, ...(askedLogin ? { plan: body.plan === "max" ? "max" : "pro", note: ONE_KEY_NOTE } : {}), expiresAt: record.expiresAt ?? null, gatewayUrl: gatewayUrl(req) });
+  return versionedJson(req, { ok: true, key, id: record.id, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, ...(askedLogin ? { plan: body.plan === "max" ? "max" : "pro", note: ONE_KEY_NOTE } : {}), expiresAt: record.expiresAt ?? null, gatewayUrl: brandAddress(gatewayUrl(req), hostBrand(req)) });
 }
 
 /** What a request for an old-style login key hears (2 Dec 2026). */

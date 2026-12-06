@@ -33,7 +33,7 @@ import { avatarUrl } from "@/platform/avatars";
 import { VersionProvider, UpdateToast } from "@/components/version";
 import { versionInfo } from "@/server/release";
 import { StatusBanner } from "@/components/status-banner";
-import { statusPageUrl } from "@/server/status";
+import { brandStatusPageUrl } from "@/server/status";
 import { AssistantDock } from "@/components/assistant";
 import { accountModelSupply } from "@/server/account-model";
 import { onSubscriptionNow, ownModelKeysOn } from "@/platform/model-choice";
@@ -41,7 +41,7 @@ import { can } from "@/platform/permissions";
 import { noticeForRequest } from "@/server/iran-front";
 
 
-import { requestLocale } from "@/server/locale";
+import { requestBrand, requestLocale } from "@/server/locale";
 import { creditsRate } from "@/lib/run-budget";
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   await requestLocale();
@@ -144,7 +144,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         )}
         {/* An incident or maintenance the operator posted: on every page
             while it is live, gone when it is resolved. */}
-        <StatusBanner statusPage={statusPageUrl()} />
+        <StatusBanner statusPage={brandStatusPageUrl(await requestBrand())} />
         {notice && (
           <Banner tone="warning" title={$t("dashboard.layout.networkNotice")}>
             {notice.message}
@@ -176,7 +176,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         {/* overflow-x-clip: the page body must never scroll sideways. */}
         <main id="main" className="min-w-0 flex-1 overflow-x-clip pb-28 md:pb-16">{children}</main>
         <Suspense>
-          <StatusFooter statusPage={edition === "hosted" ? statusPageUrl() : null} />
+          <StatusFooter statusPage={edition === "hosted" ? brandStatusPageUrl(await requestBrand()) : null} />
         </Suspense>
       </div>
       <Suspense>

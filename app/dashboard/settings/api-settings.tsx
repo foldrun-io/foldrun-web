@@ -1,6 +1,6 @@
 "use client";
 
-import { $rich, $t } from "@/i18n";
+import { $rich, $t, currentBrand } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -133,7 +133,11 @@ export function ApiSettings({ facts, qs }: { facts: ApiFacts; qs: string }) {
         title={$t("settings.api-settings.apiVersion")}
         description={
           <>
-            {$rich("settings.api-settings.apiKeyRequestsWithoutAFoldrun", { code: (chunks) => <code className="font-mono">{chunks}</code>, effective: version.effective, span: (chunks) => <span className="font-mono text-fg">{chunks}</span> })}
+            {/* The version header is foldrun's protocol name: CloudAgent's pages
+                do not show it (plan §4; the API answers without it). */}
+            {currentBrand() === "cloudagent"
+              ? $rich("settings.api-settings.apiKeyRequestsWithoutAVersion", { effective: version.effective, span: (chunks) => <span className="font-mono text-fg">{chunks}</span> })
+              : $rich("settings.api-settings.apiKeyRequestsWithoutAFoldrun", { code: (chunks) => <code className="font-mono">{chunks}</code>, effective: version.effective, span: (chunks) => <span className="font-mono text-fg">{chunks}</span> })}
             {version.pinned ? $t("settings.api-settings.pinnedMark") : $t("settings.api-settings.currentMark")}{$t("settings.api-settings.theDashboardAlwaysUsesTheCurrent", { supportMonths: String(version.supportMonths) })}
           </>
         }

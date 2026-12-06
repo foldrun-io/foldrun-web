@@ -1,7 +1,8 @@
 "use client";
 
 import { labelOf, ROLE_LABEL } from "@/components/value-labels";
-import { $el, $rich, $t, localized, localizedList } from "@/i18n";
+import { $el, $rich, $t, brandWords, localized, localizedList } from "@/i18n";
+import { keyEnvName } from "@/components/a2a-model";
 import { useRouter } from "next/navigation";
 import { LocalTime } from "@/components/local-time";
 import { WithEmails } from "@/components/email";
@@ -73,8 +74,8 @@ const usd = (n: number | null | undefined) => usdDp(n ?? 0, 2);
 // curl form reads the same two settings the key was set with.
 // Configuration a person copies: code, the same in every language.
 // (Joined from its words so the text scanner does not take a command for a sentence.)
-const STATUS_LINE_COMMAND = ["foldrun", "gateway", "status-line"].join(" ");
-const STATUS_LINE_SETTING = `"statusLine": { "type": "command", "command": "${STATUS_LINE_COMMAND}" }`;
+// The page's own CLI word (`koder` on CloudAgent's pages): read when drawn, never at import.
+const statusLineSetting = () => `"statusLine": { "type": "command", "command": "${[brandWords().cli, "gateway", "status-line"].join(" ")}" }`;
 const STATUS_LINE_CURL = `curl -s -m 3 -H "authorization: Bearer $ANTHROPIC_AUTH_TOKEN" "$ANTHROPIC_BASE_URL/v1/usage?format=line"`;
 
 /** A gateway key's limits and spend, in one line. */
@@ -632,14 +633,14 @@ export function KeyManager({
             </pre>
           ) : (
             <p className="mt-2 font-mono text-xs leading-relaxed text-fg-secondary">
-              {$t("settings.keys.export")}{" "}{createdKind === "a2a" ? "FOLDRUN_A2A_KEY" : "FOLDRUN_TOKEN"}={created.slice(0, 12)}…
+              {$t("settings.keys.export")}{" "}{keyEnvName(createdKind)}={created.slice(0, 12)}…
             </p>
           )}
           {createdKind === "gateway" && <p className="mt-1 text-xs text-fg-secondary">{$t("settings.keys.setBothThenRunClaudeIt")}</p>}
           {createdKind === "gateway" && (
             <>
               <p className="mt-3 text-xs text-fg-secondary">{$t("settings.keys.toSeeTheKeySInput")}</p>
-              <pre className="mt-1 overflow-x-auto font-mono text-xs leading-relaxed text-fg-secondary">{STATUS_LINE_SETTING}</pre>
+              <pre className="mt-1 overflow-x-auto font-mono text-xs leading-relaxed text-fg-secondary">{statusLineSetting()}</pre>
               <p className="mt-1 text-xs text-fg-secondary">{$t("settings.keys.withoutTheFoldrunCliUseThis")}</p>
               <pre className="mt-1 overflow-x-auto font-mono text-xs leading-relaxed text-fg-secondary">{STATUS_LINE_CURL}</pre>
             </>

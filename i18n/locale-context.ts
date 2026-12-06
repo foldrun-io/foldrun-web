@@ -16,6 +16,23 @@ export const LocaleContext = createContext<Locale>("en");
 export type Brand = "foldrun" | "cloudagent";
 export const BrandContext = createContext<Brand>("foldrun");
 
+/** A brand's words and links a sentence may name (platform team-brand.ts
+ *  brandFacts: the CLI's word, support, install, hosts). Only CloudAgent's
+ *  pages carry them (the server's settings, written into `<html
+ *  data-brand-facts>` for the browser); foldrun's are fixed (i18n/index.ts). */
+export interface BrandWords {
+  cli: string;
+  coder: string;
+  env: string;
+  support: string;
+  install: string;
+  api: string | null;
+  site: string | null;
+  docs: string | null;
+  status: string | null;
+}
+export const BrandWordsContext = createContext<BrandWords | null>(null);
+
 /** True on a host that offers both languages: the switch is drawn from it. */
 export const LocaleChoiceContext = createContext(false);
 

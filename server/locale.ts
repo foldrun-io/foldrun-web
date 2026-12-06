@@ -7,7 +7,8 @@
 
 import { cache } from "react";
 import { headers } from "next/headers";
-import { setRequestBrand, setRequestLocale, type Brand, type Locale } from "@/i18n";
+import { setRequestBrand, setRequestBrandWords, setRequestLocale, type Brand, type BrandWords, type Locale } from "@/i18n";
+import { brandFacts } from "@/platform/team-brand";
 import { brandForHost } from "@/server/locale-host";
 // Server components read Persian from here: this file is never in a browser bundle.
 import "@/i18n/persian";
@@ -29,8 +30,16 @@ export const requestLocale = cache(async (): Promise<Locale> => {
   }
   setRequestLocale(locale);
   setRequestBrand(brand);
+  if (brand === "cloudagent") setRequestBrandWords(brandWordsOf(brand));
   return locale;
 });
+
+/** A brand's words for its pages (platform team-brand.ts brandFacts: the
+ *  CLI's word, support, install, hosts from the console settings). */
+export function brandWordsOf(brand: Brand): BrandWords {
+  const f = brandFacts(brand);
+  return { cli: f.cli, coder: f.coder, env: f.env, support: f.support, install: f.install, api: f.api, site: f.site, docs: f.docs, status: f.status };
+}
 
 /** This request's brand (after requestLocale has run). */
 export const requestBrand = cache(async (): Promise<Brand> => {

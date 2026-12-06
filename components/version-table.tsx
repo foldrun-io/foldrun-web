@@ -1,7 +1,7 @@
 // The version and the commits behind it, as a table. One rendering for
 // Settings → About and What's new, so the two cannot disagree about what a component is called or where its sha links.
 
-import { $rich, $t, localized } from "@/i18n";
+import { $rich, $t, currentBrand, localized } from "@/i18n";
 import type { VersionInfo } from "@/server/release";
 
 const REPO_OF: Record<string, string> = {
@@ -12,6 +12,11 @@ const REPO_OF: Record<string, string> = {
   infra: "foldrun-infra",
   cli: "foldrun-cli",
 };
+
+/** A component's name as this page's brand shows it: the repository on
+ *  foldrun's pages, the part alone on CloudAgent's (whose repositories are
+ *  foldrun's). */
+export const componentName = (name: string): string => (currentBrand() === "cloudagent" ? name : REPO_OF[name] ?? name);
 
 const WHAT: Record<string, string> = localized(() => ({
   core: $t("components.version-table.theRuntimeTheFormatTheEngine"),
@@ -35,7 +40,7 @@ export function VersionFacts({ info }: { info: VersionInfo }) {
       <dd className="break-all font-mono text-xs text-fg-tertiary">{info.build ?? "—"}</dd>
       {info.packages.core && (
         <>
-          <dt className="text-fg-muted">@foldrun/core</dt>
+          <dt className="text-fg-muted">{currentBrand() === "cloudagent" ? $t("components.version-table.corePackage") : "@foldrun/core"}</dt>
           <dd className="font-mono text-fg">{info.packages.core}</dd>
         </>
       )}
@@ -43,7 +48,7 @@ export function VersionFacts({ info }: { info: VersionInfo }) {
         <>
           <dt className="text-fg-muted">{$t("components.version-table.cli")}</dt>
           <dd className="font-mono text-fg">
-            {$rich("components.version-table.foldrunNpmIGFoldrunLatest", { cli: info.packages.cli, span: (chunks) => <span className="font-sans text-xs text-fg-muted">{chunks}</span> })}
+            {$rich("components.version-table.foldrunNpmIGFoldrunLatest", { version: info.packages.cli, span: (chunks) => <span className="font-sans text-xs text-fg-muted">{chunks}</span> })}
           </dd>
         </>
       )}
@@ -74,7 +79,7 @@ export function ComponentTable({ info }: { info: VersionInfo }) {
         <tbody>
           {rows.map(([name, sha]) => (
             <tr key={name} className="border-b border-line-faint last:border-0">
-              <td className="py-2 pe-4 font-mono text-xs text-fg">{REPO_OF[name] ?? name}</td>
+              <td className="py-2 pe-4 font-mono text-xs text-fg">{componentName(name)}</td>
               <td className="py-2 pe-4 font-mono text-xs text-fg-secondary">{sha ?? <span className="text-fg-subtle">—</span>}</td>
               <td className="py-2 text-xs text-fg-muted">{WHAT[name] ?? ""}</td>
             </tr>

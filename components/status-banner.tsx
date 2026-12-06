@@ -21,7 +21,7 @@ interface Incident {
   updates: { at: string; status: string; body: string }[];
 }
 
-export function StatusBanner({ statusPage }: { statusPage: string }) {
+export function StatusBanner({ statusPage }: { statusPage: string | null }) {
   const [live, setLive] = useState<Incident[]>([]);
   useEffect(() => {
     let alive = true;
@@ -56,9 +56,9 @@ export function StatusBanner({ statusPage }: { statusPage: string }) {
           >
             <span className="font-medium">{i.kind === "maintenance" ? $t("components.status-banner.maintenance") : red ? $t("components.status-banner.outage") : $t("components.status-banner.incident")}: {i.title}</span>
             {last && <> — {last.body}</>}{" "}
-            <a href={statusPage} target="_blank" rel="noreferrer" className="whitespace-nowrap underline">
+            {statusPage && <a href={statusPage} target="_blank" rel="noreferrer" className="whitespace-nowrap underline">
               {$t("components.status-banner.statusPage")}
-            </a>
+            </a>}
           </div>
         );
       })}
