@@ -23,6 +23,7 @@
     "thisInstallRunsAVersionIs": "این نصب نسخه <span>{version}</span> را اجرا می‌کند. هر نسخه یک استقرار است: تاریخ انتشار و شمارنده همان روز. <link>نسخه‌ها چگونه کار می‌کنند</link>.",
     "thisVersion": "این نسخه",
     "whatReplacesIt": "جایگزین آن",
-    "whatSNew": "تازه‌ها"
+    "whatSNew": "تازه‌ها",
+    "onlyInternalChanges": "فقط تغییرات داخلی؛ موردی برای نمایش اینجا نیست."
   }
 }

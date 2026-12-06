@@ -23,6 +23,7 @@
     "thisInstallRunsAVersionIs": "This install runs <span>{version}</span>. A version is a deploy: the date it went out and that day's counter. <link>How versions work</link>.",
     "thisVersion": "This version",
     "whatReplacesIt": "what replaces it",
-    "whatSNew": "What's new"
+    "whatSNew": "What's new",
+    "onlyInternalChanges": "Internal changes only: nothing to list here."
   }
 }

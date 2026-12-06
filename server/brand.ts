@@ -78,13 +78,13 @@ export async function sendToBrandDocs(slug: string): Promise<void> {
   redirect(docsHref(slug));
 }
 
-/** An address the install answers (its API, its own dashboard, the model
- *  gateway), as a request on a brand's host is told it: on CloudAgent's
- *  hosts an address on the install's API origin moves to CloudAgent's API
- *  address and one on the install's own origin to CloudAgent's, path kept;
- *  any other address (an Iran front, an unset one) is as it was. foldrun:
- *  always as it was. */
-export function brandAddress(url: string | null, brand: Brand): string | null {
+/** An address the install answers, as a request on a brand's host is told
+ *  it, by what it is for: on CloudAgent's hosts an address on one of the
+ *  install's own origins (its API or its dashboard; they may be one) moves
+ *  to CloudAgent's address for that purpose — `api` its API address, `app`
+ *  its dashboard — path kept. Any other address (an Iran front, a separate
+ *  gateway host, unset) is as it was; foldrun: always as it was. */
+export function brandAddress(url: string | null, brand: Brand, purpose: "api" | "app"): string | null {
   if (!url || brand !== "cloudagent") return url;
   let u: URL;
   try {
@@ -92,12 +92,8 @@ export function brandAddress(url: string | null, brand: Brand): string | null {
   } catch {
     return url;
   }
-  const rest = url.slice(u.origin.length);
-  const api = apiOrigin();
-  const own = installOrigin();
-  const caApi = brandApiOrigin(brand);
-  const caOwn = cloudagentOrigin();
-  if (api && u.origin === api && caApi) return caApi + rest;
-  if (own && u.origin === own && caOwn) return caOwn + rest;
-  return url;
+  const ours = [apiOrigin(), installOrigin()].filter((o): o is string => !!o);
+  if (!ours.includes(u.origin)) return url;
+  const to = purpose === "api" ? brandApiOrigin(brand) : cloudagentOrigin();
+  return to ? to + url.slice(u.origin.length) : url;
 }

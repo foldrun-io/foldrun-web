@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
   const fronts = frontsFor(req);
   // On CloudAgent's hosts its own addresses (server/brand.ts brandAddress).
   const brand = hostBrand(req);
-  const urls = { api: brandAddress(addressFor(req, apiOrigin()), brand), app: brandAddress(installOrigin(), brand), gateway: brandAddress(gatewayUrl(req), brand), ...(fronts.length ? { fronts } : {}) };
+  const urls = { api: brandAddress(addressFor(req, apiOrigin()), brand, "api"), app: brandAddress(installOrigin(), brand, "app"), gateway: brandAddress(gatewayUrl(req), brand, "api"), ...(fronts.length ? { fronts } : {}) };
   const notice = noticeForRequest(req);
   // Every route is under /v1, at urls.api for programs (23 Nov 2026,
   // server/v1-path.ts): nothing to discover but the addresses.

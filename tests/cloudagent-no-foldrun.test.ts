@@ -153,3 +153,22 @@ test("the mails the web sends a CloudAgent team are free of foldrun", () => {
     assert.doesNotMatch(m.text, /foldrun/i);
   }
 });
+
+test("an address is moved by what it is for: CloudAgent's API or its dashboard, even when the install's are one origin (Codex)", async () => {
+  const was = { pub: process.env.FOLDRUN_PUBLIC_URL, api: process.env.FOLDRUN_PUBLIC_API_URL, ca: process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL };
+  process.env.FOLDRUN_PUBLIC_URL = "https://one.foldrun.example";
+  process.env.FOLDRUN_PUBLIC_API_URL = "https://one.foldrun.example";
+  process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.example";
+  try {
+    const { brandAddress } = await import("@/server/brand");
+    assert.equal(brandAddress("https://one.foldrun.example/v1", "cloudagent", "api"), "https://api.cloudagent.example/v1");
+    assert.equal(brandAddress("https://one.foldrun.example", "cloudagent", "app"), "https://dash.cloudagent.example");
+    assert.equal(brandAddress("https://front.example", "cloudagent", "api"), "https://front.example", "an Iran front is kept");
+    assert.equal(brandAddress("https://one.foldrun.example", "foldrun", "app"), "https://one.foldrun.example");
+  } finally {
+    for (const [k, v] of [["FOLDRUN_PUBLIC_URL", was.pub], ["FOLDRUN_PUBLIC_API_URL", was.api], ["FOLDRUN_CLOUDAGENT_PUBLIC_URL", was.ca]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});

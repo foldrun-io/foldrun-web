@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
             },
       // Where model calls go (the gateway's base, for ANTHROPIC_BASE_URL);
       // null where this install has none.
-      modelsUrl: brandAddress(gatewayUrl(req), hostBrand(req)),
+      modelsUrl: brandAddress(gatewayUrl(req), hostBrand(req), "api"),
       // The operator's notice, to a caller in Iran (FOL-402): what `foldrun
       // whoami`, login and koder show. Absent for everyone else.
       ...(() => {

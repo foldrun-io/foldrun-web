@@ -22,14 +22,14 @@ import { listWorkspaces, listFlows, listRuns, runFailure } from "@/lib/store";
 import { scopeAllows } from "@/platform/scope";
 import { can } from "@/platform/permissions";
 import { DEMO_WORKSPACE } from "@/platform/demo-workspace";
-import { installOrigin } from "@/server/auth-flows";
+import { cloudagentOrigin, installOrigin } from "@/server/auth-flows";
 import { describeAccountModelNow, modelPresetChoices } from "@/server/account-model";
 import { foldrunModelsView, ownModelKeysOn } from "@/platform/model-choice";
 import { ModelKey } from "../settings/model-key";
 import { Page, PageHeader } from "@foldrun/ui/react/page";
 import { buttonVariants } from "@foldrun/ui/react/button";
 
-import { requestLocale } from "@/server/locale";
+import { requestBrand, requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
 export async function generateMetadata() {
   await requestLocale();
@@ -88,7 +88,8 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
   ) : null;
 
   const host = (await headers()).get("host");
-  const origin = installOrigin() ?? (host ? `${/^(localhost|127\.|\[::1\])/.test(host) ? "http" : "https"}://${host}` : $t("welcome.page.httpsThisInstall"));
+  // CloudAgent's own dashboard on its pages: sign-in and MCP go to the brand the person is on.
+  const origin = ((await requestBrand()) === "cloudagent" ? cloudagentOrigin() : null) ?? installOrigin() ?? (host ? `${/^(localhost|127\.|\[::1\])/.test(host) ? "http" : "https"}://${host}` : $t("welcome.page.httpsThisInstall"));
 
   return (
     <Page>

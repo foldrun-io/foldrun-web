@@ -91,7 +91,7 @@ import { foldrunModelsView, ownModelKeysOn } from "@/platform/model-choice";
 import { ProviderCheck } from "./provider-check";
 import { Email } from "@/components/email";
 import { nowMs } from "@/components/overview-model";
-import { installOrigin } from "@/server/auth-flows";
+import { cloudagentOrigin, installOrigin } from "@/server/auth-flows";
 import { settingText } from "@/platform/settings";
 
 import { requestBrand, requestLocale } from "@/server/locale";
@@ -490,7 +490,8 @@ async function ApiTab({
   const origin = brandApiOrigin(await requestBrand()) ?? installOrigin() ?? $t("settings.page.httpsThisInstall");
   // The CLI's word and environment names of this page's brand (`koder`, KODER_ on CloudAgent).
   const w = brandWords();
-  if (part === "mcp") return <McpSection origin={origin} qs={qs} />;
+  // MCP is connected on the dashboard's own address (OAuth discovery names it): CloudAgent's, on its pages.
+  if (part === "mcp") return <McpSection origin={(await requestBrand()) === "cloudagent" ? (cloudagentOrigin() ?? origin) : origin} qs={qs} />;
   if (part === "apps") {
     // Connected apps (OAuth, /v1/mcp and the REST API): an admin sees every one, anyone else their own.
     const seesAllConnections = role === null || can(role, "keys:manage");
@@ -518,7 +519,7 @@ async function ApiTab({
           scoped={scope !== null}
           // A gateway key (Claude Code): offered where the door can read it,
           // to an admin of every workspace; the URL it is pointed at.
-          gateway={gatewayOffered() && scope === null ? { url: brandAddress(gatewayUrl({ headers: await headers() }), await requestBrand()), onPlan: await gatewayKeysOnPlan(tenant) } : null}
+          gateway={gatewayOffered() && scope === null ? { url: brandAddress(gatewayUrl({ headers: await headers() }), await requestBrand(), "api"), onPlan: await gatewayKeysOnPlan(tenant) } : null}
           // For an A2A key: each workspace's flows, and which are published.
           a2aFlows={Object.fromEntries(workspaces.map((w) => [w, listFlows(tenant, w).map((f) => ({ name: f.name, published: f.a2a?.publish === true }))]))}
         />
@@ -531,7 +532,7 @@ async function ApiTab({
 export ${w.env}_URL=${origin}
 
 # deploy a folder of markdown — checked before it goes live
-${w.cli} deploy ./my-workspace --to my-workspace
+${w.cli} deploy ./my-workspace --to my-workspace${w.env === "FOLDRUN" ? "" : ` --url "$${w.env}_URL" --token "$${w.env}_TOKEN"`}
 
 # call an agent and wait for the answer
 curl -X POST "$${w.env}_URL/v1/workspaces/my-workspace/agents/writer/run?wait=true" \\

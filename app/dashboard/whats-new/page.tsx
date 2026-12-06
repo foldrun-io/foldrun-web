@@ -55,6 +55,7 @@ function shownOnBrand(r: Release): Release {
 function ReleaseCard({ r: release, current }: { r: Release; current: boolean }) {
   const r = shownOnBrand(release);
   const count = r.notes ? GROUPS.reduce((s, g) => s + r.notes![g.key].length, 0) : 0;
+  const was = release.notes ? GROUPS.reduce((s, g) => s + release.notes![g.key].length, 0) : 0;
   return (
     <Card className="scroll-mt-20 p-5" id={r.version}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -69,6 +70,9 @@ function ReleaseCard({ r: release, current }: { r: Release; current: boolean }) 
       </div>
       {!r.notes ? (
         <p className="mt-3 text-sm text-fg-muted">{r.previous ? $t("whats-new.page.noNotesForThisReleaseThe") : $t("whats-new.page.theFirstReleaseOnRecord")}</p>
+      ) : count === 0 && was > 0 ? (
+        // Every line was left out on this brand: the release did change things.
+        <p className="mt-3 text-sm text-fg-muted">{$t("whats-new.page.onlyInternalChanges")}</p>
       ) : count === 0 ? (
         <p className="mt-3 text-sm text-fg-muted">{$t("whats-new.page.noChangesSinceTheSameCode", { previous: r.previous ?? "" })}</p>
       ) : (
