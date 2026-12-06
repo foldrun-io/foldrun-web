@@ -199,6 +199,9 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
         items: [
           { name: $t("components.nav-model.knowledge"), href: lib("knowledge"), icon: "knowledge", on: libOn("knowledge") },
           { name: $t("components.nav-model.memory"), href: lib("memory"), icon: "memory", on: libOn("memory") },
+          // Every project's state/ in one list, as Storage is (owner, 6 Dec 2026): not a shared kind, so its own page,
+          // under library/ so no project named "state" loses its address (Codex).
+          { name: $t("components.nav-model.state"), href: `/dashboard/library/state${first}`, icon: "state", on: at("/library/state") },
           { name: $t("components.nav-model.storage"), href: `/dashboard/storage${first}`, icon: "storage", on: at("/storage") },
         ],
       },
