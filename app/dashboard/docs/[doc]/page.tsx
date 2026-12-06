@@ -10,7 +10,7 @@ import path from "node:path";
 import { notFound } from "next/navigation";
 import { Page, PageHeader, Card } from "@foldrun/ui/react/page";
 import { Markdown } from "@/components/markdown";
-import { allDocs, docsDir, docTitle, docSummary } from "@/docs-index";
+import { allDocs, docsDir, docTitle, docSummary, withoutBrandMarks } from "@/docs-index";
 
 import { requestLocale } from "@/server/locale";
 // Per request, not prerendered (28 Oct 2026): the enforced CSP's nonce is
@@ -25,7 +25,7 @@ export default async function DocPage({ params }: { params: Promise<{ doc: strin
   // crafted `doc` cannot walk out of docs/.
   if (!allDocs().includes(doc)) notFound();
 
-  const raw = fs.readFileSync(path.join(docsDir(), `${doc}.md`), "utf8");
+  const raw = withoutBrandMarks(fs.readFileSync(path.join(docsDir(), `${doc}.md`), "utf8"));
   // The H1 becomes the page title, so rendering it again would show it twice.
   const body = raw.replace(/^#\s+.+$/m, "").trimStart();
 

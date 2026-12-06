@@ -68,8 +68,17 @@ export const PRIVATE_ROUTE = /^\/v1\/support(\/|$)/;
 /** `[workspace]` → `{workspace}`, `[...path]` → `{path}`. */
 export const openapiPath = (p) => p.replace(/\[(?:\.\.\.)?([a-zA-Z]+)\]/g, "{$1}");
 
+// foldrun-docs's own function, beside api.md: with no docs checkout there is
+// no api.md either.
+const docsModule = new URL("../../foldrun-docs/customer-docs.mjs", import.meta.url);
+const { withoutBrandMarks } = fs.existsSync(docsModule) ? await import(docsModule.href) : {};
+
 /** The row's third cell in api.md, by route shape. */
 export function summaries(apiMd) {
+  // The docs' brand marks (HTML comments for docs.cloudagent.ir) are no part
+  // of a route's description, however the text was handed in.
+  if (withoutBrandMarks) apiMd = withoutBrandMarks(apiMd);
+  else if (/<!--\s*(?:brand:|\/brand)/.test(apiMd)) throw new Error("gen-openapi: api.md carries brand marks and foldrun-docs/customer-docs.mjs is not beside it to take them out");
   const rows = new Map();
   for (const line of apiMd.split("\n")) {
     if (!line.startsWith("|")) continue;
@@ -99,6 +108,8 @@ export function collect(root = webRoot, apiMd = readApiMd(root)) {
 
 function readApiMd(root) {
   try {
+    // The docs' brand marks (HTML comments for docs.cloudagent.ir) are not
+    // part of any route's description.
     return fs.readFileSync(path.join(root, "../foldrun-docs/api.md"), "utf8");
   } catch {
     return "";
