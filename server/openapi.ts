@@ -731,6 +731,24 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       },
     }),
   },
+  "GET /v1/account/usage/calls": {
+    response: obj({
+      calls: {
+        type: "array",
+        description: "this account's calls among the ids asked for",
+        items: obj({
+          id: { ...str(), description: "the call id, the reply's foldrun-call-id header" },
+          provider: str(),
+          model: str(),
+          status: { type: "string", enum: ["open", "closed", "estimated"] },
+          tokens: obj({ input: int, output: int, cacheRead: int, cacheWrite: int }),
+          listUsd: { type: "number", description: "the provider's list price for these tokens" },
+          chargedUsd: { type: "number", description: "what the account is charged: the list price times the margin it was held at" },
+          createdAt: str(),
+        }),
+      },
+    }),
+  },
   "GET /v1/account/usage/rates": {
     response: obj({
       rates: { ...nullable(MeterRatesSchema), description: "what the account is charged now; null where nothing is billed" },
