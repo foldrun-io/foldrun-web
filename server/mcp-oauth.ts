@@ -42,6 +42,7 @@ import { ASSERTION_TYPE, ASSERTION_ALGS, verifyClientAssertion, type Jwk } from 
 import { APP_SCOPE_LIST, isAppScope, roleAllows, roleCeiling, writes, type AppScope } from "./oauth-app-scopes.ts";
 import { apiOrigin } from "./auth-flows.ts";
 import { brandApiOrigin } from "./brand.ts";
+import { BRAND_NAMES, type Brand } from "@/platform/team-brand";
 
 export const SCOPES = ["mcp:read", "mcp:write"] as const;
 export type Scope = (typeof SCOPES)[number];
@@ -251,14 +252,14 @@ function assertResource(form: URLSearchParams, kind: ResourceKind, origin: strin
 const kindOf = (g: { api?: true }): ResourceKind => (g.api ? "api" : "mcp");
 
 /** RFC 9728 for the REST API (FOL-682). */
-export function apiResourceMetadata(origin: string) {
+export function apiResourceMetadata(origin: string, brand: Brand = "foldrun") {
   const { issuer, api } = issuerOf(origin);
   return {
     resource: api,
     authorization_servers: [issuer],
     scopes_supported: [...APP_SCOPE_LIST],
     bearer_methods_supported: ["header"],
-    resource_name: "foldrun API",
+    resource_name: `${BRAND_NAMES[brand]} API`,
     resource_documentation: `${issuer}/dashboard/docs/api`,
   };
 }
@@ -268,14 +269,14 @@ export const apiResourceMetadataUrl = (origin: string) => `${issuerOf(origin).is
 export const resourceMetadataUrl = (origin: string) => `${issuerOf(origin).issuer}/.well-known/oauth-protected-resource/v1/mcp`;
 
 /** RFC 9728 — what /v1/mcp is, and who signs in for it. */
-export function protectedResourceMetadata(origin: string) {
+export function protectedResourceMetadata(origin: string, brand: Brand = "foldrun") {
   const { issuer, resource } = issuerOf(origin);
   return {
     resource,
     authorization_servers: [issuer],
     scopes_supported: [...SCOPES],
     bearer_methods_supported: ["header"],
-    resource_name: "foldrun",
+    resource_name: BRAND_NAMES[brand],
     resource_documentation: `${issuer}/dashboard/docs/mcp`,
   };
 }
