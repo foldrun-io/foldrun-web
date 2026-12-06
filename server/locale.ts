@@ -5,7 +5,7 @@
 // that header once per render and hands it to `$t` (i18n/index.ts). The root
 // layout and every page await it before they write a word.
 
-import { cloudagentOrigin } from "./auth-flows.ts";
+import { cloudagentOrigin, configuredBrandApi } from "./auth-flows.ts";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { setRequestBrand, setRequestBrandWords, setRequestLocale, type Brand, type BrandWords, type Locale } from "@/i18n";
@@ -44,7 +44,7 @@ export function brandWordsOf(brand: Brand): BrandWords {
   // Likewise its support contact: an unset one falls back to foldrun's address.
   const install = brand === "cloudagent" && (!f.site || /foldrun/i.test(f.install)) ? "" : f.install;
   const support = brand === "cloudagent" && /foldrun/i.test(f.support) ? "" : f.support;
-  return { cli: f.cli, coder: f.coder, env: f.env, support, install, api: f.api, site: f.site, docs: f.docs, status: f.status, app: brand === "cloudagent" ? cloudagentOrigin() : null };
+  return { cli: f.cli, coder: f.coder, env: f.env, support, install, api: brand === "cloudagent" ? (configuredBrandApi(brand) ?? cloudagentOrigin()) : f.api, site: f.site, docs: f.docs, status: f.status, app: brand === "cloudagent" ? cloudagentOrigin() : null };
 }
 
 /** This request's brand (after requestLocale has run). */

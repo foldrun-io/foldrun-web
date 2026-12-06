@@ -280,3 +280,18 @@ test("CloudAgent's onboarding login names its dashboard; discovery on a CloudAge
   assert.equal(addressFor(ca, "https://api.cloudagent.example"), "https://api.cloudagent.example");
   assert.deepEqual(frontsFor(ca), []);
 });
+
+test("the API challenge on CloudAgent's API host points at that host's metadata; words carry the validated API (Codex r10)", async () => {
+  const { apiResourceMetadataUrl } = await import("@/server/mcp-oauth");
+  const { brandWordsOf } = await import("@/server/locale");
+  const was = process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
+  process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.example";
+  try {
+    assert.equal(apiResourceMetadataUrl("https://dash.cloudagent.example", "api.cloudagent.example"), "https://api.cloudagent.example/.well-known/oauth-protected-resource/v1");
+    assert.equal(apiResourceMetadataUrl("https://dash.cloudagent.example", "dash.cloudagent.example"), "https://dash.cloudagent.example/.well-known/oauth-protected-resource/v1");
+    assert.equal(brandWordsOf("cloudagent").api, "https://api.cloudagent.example");
+  } finally {
+    if (was === undefined) delete process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
+    else process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = was;
+  }
+});

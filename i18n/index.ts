@@ -135,7 +135,8 @@ export function brandWords(): BrandWords {
       words = null;
     }
   }
-  return words ?? { ...FOLDRUN_WORDS, cli: "koder", coder: "koder", env: "KODER", site: null, docs: null };
+  // No facts sent: nothing of foldrun's (no installer, no support address).
+  return words ?? { ...FOLDRUN_WORDS, cli: "koder", coder: "koder", env: "KODER", install: "", support: "", site: null, docs: null };
 }
 
 /** A docs page's address for this page's brand: foldrun's docs site as

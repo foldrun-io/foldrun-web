@@ -16,7 +16,7 @@ import { brandForHost } from "@/server/locale-host";
 import { requestBrand } from "@/server/locale";
 import { docsHref } from "@/i18n";
 import { redirect } from "next/navigation";
-import { apiOrigin, cloudagentOrigin, installOrigin, publicOrigin } from "@/server/auth-flows";
+import { apiOrigin, cloudagentOrigin, configuredBrandApi, installOrigin, publicOrigin } from "@/server/auth-flows";
 
 export type { Brand };
 
@@ -34,21 +34,7 @@ export function discoveryBrand(req: { headers: Headers }): Brand {
   return hostBrand(req);
 }
 
-/** CloudAgent's API setting, only when its host is one of CloudAgent's
- *  (FOLDRUN_CLOUDAGENT_HOSTS), as FOLDRUN_CLOUDAGENT_PUBLIC_URL is held: a
- *  request there is CloudAgent's in every check (brand, issuer, notices). */
-export function configuredBrandApi(brand: Brand): string | null {
-  // Only beside CloudAgent's own dashboard address: that is its OAuth issuer,
-  // so discovery and token checks agree (Codex r8; a partial setup has none).
-  if (brand !== "cloudagent" || !cloudagentOrigin()) return null;
-  const api = brandFacts(brand).api;
-  if (!api) return null;
-  try {
-    return brandForHost(new URL(api).host) === "cloudagent" ? api : null;
-  } catch {
-    return null;
-  }
-}
+export { configuredBrandApi } from "@/server/auth-flows";
 
 /** The brand of a mail a request causes, about a team. */
 export async function mailBrand(req: { headers: Headers }, tenant: string): Promise<Brand> {

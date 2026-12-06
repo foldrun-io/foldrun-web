@@ -271,7 +271,12 @@ export function apiResourceMetadata(origin: string, brand: Brand = "foldrun", ho
   };
 }
 
-export const apiResourceMetadataUrl = (origin: string) => `${issuerOf(origin).issuer}/.well-known/oauth-protected-resource/v1`;
+export const apiResourceMetadataUrl = (origin: string, host?: string | null) => {
+  // On CloudAgent's own API host: that host's metadata, which names its /v1.
+  const brandApi = configuredBrandApi("cloudagent");
+  if (brandApi && host && new URL(brandApi).host.toLowerCase() === host.toLowerCase().replace(/\.?(:443)?$/, "")) return `${brandApi}/.well-known/oauth-protected-resource/v1`;
+  return `${issuerOf(origin).issuer}/.well-known/oauth-protected-resource/v1`;
+};
 
 export const resourceMetadataUrl = (origin: string) => `${issuerOf(origin).issuer}/.well-known/oauth-protected-resource/v1/mcp`;
 

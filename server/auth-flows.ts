@@ -7,6 +7,7 @@ import type { NextRequest } from "next/server";
 import { mintToken, hashFingerprint, RESET_TTL_MS, VERIFY_TTL_MS } from "@/server/auth-tokens";
 import { emailMovesOf, type UserRecord } from "@/server/users";
 import { brandForHost } from "@/server/locale-host";
+import { brandFacts } from "@/platform/team-brand";
 
 /** This install's own address, as the outside world reaches it — each
  *  environment sets FOLDRUN_PUBLIC_URL (dash.foldrun.dev, dash.foldrun.io, a
@@ -33,6 +34,22 @@ export function cloudagentOrigin(): string | null {
     // people to a host that reads as foldrun's (Codex). Otherwise: unset.
     if (brandForHost(u.host) !== "cloudagent") return null;
     return u.protocol === "https:" || u.protocol === "http:" ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/** CloudAgent's API setting, only when its host is one of CloudAgent's
+ *  (FOLDRUN_CLOUDAGENT_HOSTS), as FOLDRUN_CLOUDAGENT_PUBLIC_URL is held: a
+ *  request there is CloudAgent's in every check (brand, issuer, notices). */
+export function configuredBrandApi(brand: "foldrun" | "cloudagent"): string | null {
+  // Only beside CloudAgent's own dashboard address: that is its OAuth issuer,
+  // so discovery and token checks agree (Codex r8; a partial setup has none).
+  if (brand !== "cloudagent" || !cloudagentOrigin()) return null;
+  const api = brandFacts(brand).api;
+  if (!api) return null;
+  try {
+    return brandForHost(new URL(api).host) === "cloudagent" ? api : null;
   } catch {
     return null;
   }

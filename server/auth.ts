@@ -16,6 +16,7 @@ import { assertSafeName } from "@/lib/store.ts";
 import { verifySession, SESSION_COOKIE, roleOfUser, allowedWorkspaces, standingOf } from "./users.ts";
 import { isRole, outranks, can, roleOf, type Role, type Action } from "@/platform/permissions.ts";
 import { supportViewRefusal } from "./view-as.ts";
+import { brandForHost } from "./locale-host.ts";
 import { ACCESS_PREFIX, APP_ACCESS_PREFIX, resolveAccessToken, resourceMatches, resourceKind, issuerOf, apiResourceMetadataUrl, lowerRole, intersectWorkspaces } from "./mcp-oauth.ts";
 import { scopeForRoute, alsoNeeds, roleAllows, roleCeiling, isAppScope } from "./oauth-app-scopes.ts";
 import { isMcpInnerCall } from "./mcp-inner.ts";
@@ -997,7 +998,7 @@ async function resolveMcpAccessToken(req: NextRequest, presented: string): Promi
  */
 async function resolveAppAccessToken(req: NextRequest, presented: string): Promise<AuthResult> {
   const origin = publicOrigin(req);
-  const challenge = (error: string, extra = "") => `Bearer realm="foldrun", error="${error}", resource_metadata="${apiResourceMetadataUrl(origin)}"${extra}`;
+  const challenge = (error: string, extra = "") => `Bearer realm="${brandForHost(req.headers.get("host")) === "cloudagent" ? "CloudAgent" : "foldrun"}", error="${error}", resource_metadata="${apiResourceMetadataUrl(origin, req.headers.get("host"))}"${extra}`;
   const invalid = (message: string): AuthResult => {
     if (!keyRefusalsLogged.has(req)) {
       keyRefusalsLogged.add(req);
