@@ -94,10 +94,10 @@ test("telemetry: an https collector and secret-named headers are kept; a written
 });
 
 test("the four jobs' new defaults: owner, alerts as written, judge — read, patched, refused when wrong", () => {
-  const d = defaultsOf({ owner: " ops@acme.io ", alerts: { failure_rate: "30%", new_host: true, min_runs: 5 }, judge: { model: "max" } });
+  const d = defaultsOf({ owner: " ops@acme.io ", alerts: { failure_rate: "30%", new_host: true, min_runs: 5 }, judge: { model: "opus" } });
   assert.equal(d.owner, "ops@acme.io");
   assert.deepEqual(d.alerts, { failure_rate: "30%", min_runs: 5, new_host: true });
-  assert.deepEqual(d.judge, { model: "max" });
+  assert.deepEqual(d.judge, { model: "opus" });
   assert.deepEqual(defaultsPatch({ owner: "" }), { keys: { owner: null } });
   assert.deepEqual(defaultsPatch({ alerts: { failure_rate: "30%", stale_days: "" } }), { keys: { alerts: { failure_rate: "30%" } } }, "blank thresholds are left out");
   // A workspace's own alerts: false turns off what the account has on, {}
@@ -108,6 +108,8 @@ test("the four jobs' new defaults: owner, alerts as written, judge — read, pat
   assert.deepEqual(defaultsOf({ alerts: {} }).alerts, {}, "an empty block reads as empty, not as unset");
   assert.equal(defaultsOf({}).alerts, null);
   assert.match((defaultsPatch({ alerts: { cost_spike: 1 } }) as { error: string }).error, /cost_spike 1 — a number, at least 1.5/);
-  assert.deepEqual(defaultsPatch({ judge: { model: "fast", effort: "" } }), { keys: { judge: { model: "fast" } } });
+  assert.deepEqual(defaultsPatch({ judge: { model: "haiku", effort: "" } }), { keys: { judge: { model: "haiku" } } });
+  // FOL-753: an old tier word is refused, with the family to write.
+  assert.match((defaultsPatch({ judge: { model: "fast" } }) as { error: string }).error, /`haiku`/);
   assert.match((defaultsPatch({ judge: { temperature: 1 } }) as { error: string }).error, /temperature — not a key/);
 });

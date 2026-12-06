@@ -98,7 +98,7 @@ name: <name>             # same as the file name
 trigger: manual          # manual | schedule | webhook
 schedule: "0 9 * * 1"    # cron, only when trigger: schedule
 timezone: Australia/Sydney
-model: default           # fast | default | max — a default for every step
+model: sonnet            # fable | opus | sonnet | haiku (the latest), opus-5.5 pins — a default for every step
 effort: low              # low | medium | high
 overlap: skip            # skip | queue
 ---
@@ -119,7 +119,7 @@ Options, indented three spaces under a step, one per line:
   verify: judge: <claim in English> | verify: contains: <text>
   verify: not-contains: <text> | verify: matches: <regex> | verify: file: <path>
   verify: <shell command>   (a bare verify is a SHELL COMMAND, never a sentence)
-  model: fast|default|max | effort: low|medium|high
+  model: haiku|sonnet|opus|fable | effort: low|medium|high
   loop: 3 / until: <condition> (max 5) | each: lines | each: items | max: 10
   output: json | on-fail: [[agent]] | delegate: [[a]], [[b]]
 
@@ -129,7 +129,7 @@ system prompt — what the role is for, what it must not do, what good looks lik
 ---
 name: <name>             # same as the folder name
 description: One line on what it does.
-model: default           # fast | default | max
+model: sonnet            # fable | opus | sonnet | haiku (the latest), opus-5.5 pins
 tools: [web]             # only what it needs; omit for none
 ---
 
@@ -313,7 +313,7 @@ const modelCompleter: Completer = async ({ system, prompt, maxOutputTokens, tena
     const q = query({
       prompt,
       options: {
-        model: resolveModel("default"),
+        model: resolveModel(),
         systemPrompt: system,
         tools: [],
         allowedTools: [],
@@ -349,7 +349,7 @@ name: ${name}
 trigger: schedule
 schedule: "0 8 * * 1"
 timezone: Australia/Sydney
-model: default
+model: sonnet
 overlap: skip
 ---
 
@@ -364,7 +364,7 @@ overlap: skip
 ---
 name: fact-checker
 description: Checks each claim in a list of findings against the source it cites.
-model: fast
+model: haiku
 tools: [web]
 ---
 

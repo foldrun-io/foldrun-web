@@ -72,13 +72,13 @@ function templateFor(rel: string): string {
     return `---\ntype: Reference\nname: ${base}\ndescription: Reference material agents look up. Given, not learned.\nstatus: stable\n---\n\nThe reference content. Agents read this and never rewrite it.\n`;
   }
   if (rel.startsWith("evals/")) {
-    return `---\nname: ${base}\nagent: agent-name\nmodel: fast\n---\n\n## it does the thing\ntask: Ask it to do the thing.\nexpect:\n  - contains: text the answer must include\n  - judge: the answer actually does what was asked\n`;
+    return `---\nname: ${base}\nagent: agent-name\nmodel: haiku\n---\n\n## it does the thing\ntask: Ask it to do the thing.\nexpect:\n  - contains: text the answer must include\n  - judge: the answer actually does what was asked\n`;
   }
   if (rel.startsWith("tools/")) {
     return `---\nname: ${base}\ntype: http\nbase: https://api.example.com/v1\ndescription: What this API is for, and when to call it.\nmethods: [GET]\n---\n\nAgents grant it with tools: [${base}]\n`;
   }
   if (/agent\.md$/.test(rel)) {
-    return `---\nname: ${rel.split("/")[1] ?? base}\ndescription: What this agent does.\nmodel: default\ntools:\n  - files\n---\n\nInstructions for this agent.\n`;
+    return `---\nname: ${rel.split("/")[1] ?? base}\ndescription: What this agent does.\nmodel: sonnet\ntools:\n  - files\n---\n\nInstructions for this agent.\n`;
   }
   if (rel.startsWith("flows/")) {
     return `---\nname: ${base}\ntrigger: manual\n---\n\n1. [[agent-name]] — describe this step\n`;

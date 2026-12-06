@@ -1665,8 +1665,8 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
                     fields: [
                       { name: "name", label: $t("workspace.flows-flow-canvas.nameLowerCaseDigitsDashes"), type: "text", required: true, placeholder: "researcher" },
                       { name: "description", label: $t("workspace.flows-flow-canvas.whatItIsForOtherAgents"), type: "text", required: true },
-                      { name: "model", label: $t("workspace.flows-flow-canvas.model"), type: "select", required: true, initial: "default", options: [
-                        { value: "fast", label: "fast" }, { value: "default", label: "default" }, { value: "max", label: "max" },
+                      { name: "model", label: $t("workspace.flows-flow-canvas.model"), type: "select", required: true, initial: "sonnet", options: [
+                        { value: "haiku", label: "haiku" }, { value: "sonnet", label: "sonnet" }, { value: "opus", label: "opus" }, { value: "fable", label: "fable" },
                       ] },
                     ],
                   });
