@@ -40,8 +40,10 @@ export function brandWordsOf(brand: Brand): BrandWords {
   const f = brandFacts(brand);
   // CloudAgent with no site set has no installer of its own: none is shown
   // (brandFacts falls back to foldrun's npm package, which names foldrun).
-  const install = brand === "cloudagent" && !f.site ? "" : f.install;
-  return { cli: f.cli, coder: f.coder, env: f.env, support: f.support, install, api: f.api, site: f.site, docs: f.docs, status: f.status };
+  // Likewise its support contact: an unset one falls back to foldrun's address.
+  const install = brand === "cloudagent" && (!f.site || /foldrun/i.test(f.install)) ? "" : f.install;
+  const support = brand === "cloudagent" && /foldrun/i.test(f.support) ? "" : f.support;
+  return { cli: f.cli, coder: f.coder, env: f.env, support, install, api: f.api, site: f.site, docs: f.docs, status: f.status };
 }
 
 /** This request's brand (after requestLocale has run). */

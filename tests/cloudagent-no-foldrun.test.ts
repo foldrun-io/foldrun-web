@@ -243,3 +243,16 @@ test("CloudAgent with no site names no installer (it would be foldrun's npm pack
     if (was !== undefined) process.env.FOLDRUN_CLOUDAGENT_SITE_URL = was;
   }
 });
+
+test("CloudAgent with no support contact set names none (it would be foldrun's address) (Codex r7)", async () => {
+  const { brandWordsOf } = await import("@/server/locale");
+  const was = process.env.FOLDRUN_CLOUDAGENT_SUPPORT_URL;
+  delete process.env.FOLDRUN_CLOUDAGENT_SUPPORT_URL;
+  try {
+    const w = brandWordsOf("cloudagent");
+    assert.equal(w.support, "");
+    assert.doesNotMatch(JSON.stringify(w), /foldrun/i);
+  } finally {
+    if (was !== undefined) process.env.FOLDRUN_CLOUDAGENT_SUPPORT_URL = was;
+  }
+});

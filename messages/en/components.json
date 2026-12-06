@@ -2085,8 +2085,8 @@
     "gone": "This flow no longer exists. Pick another from the flows list.",
     "alreadyRunning": "This flow is already running. Open it from Runs, or wait for it to finish.",
     "tooMany": "Too many runs are starting at once. Wait a minute and try again.",
-    "ours": "{brand} couldn't start the run. Try again in a minute; if it keeps failing, write to {support}.",
-    "other": "The run didn't start. Try again; if it keeps failing, write to {support}."
+    "ours": "{supporter, select, none {{brand} couldn't start the run. Try again in a minute; if it keeps failing, contact us.} other {{brand} couldn't start the run. Try again in a minute; if it keeps failing, write to {support}.}}",
+    "other": "{supporter, select, none {The run didn't start. Try again; if it keeps failing, contact us.} other {The run didn't start. Try again; if it keeps failing, write to {support}.}}"
   },
   "shared-agent-composer": {
     "placeholder": "What should the shared agent do next?",
