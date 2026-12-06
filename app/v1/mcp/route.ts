@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
     return rpcRefusal(403, `requests from ${origin} are refused — an MCP client connects without an Origin header`);
   }
   if (!/^bearer\s+\S/i.test(req.headers.get("authorization") ?? "")) {
-    return rpcRefusal(401, "sign in: connect with OAuth (claude.ai does this for you), or send an API key — Authorization: Bearer <key> from the API keys page, or `foldrun mcp` with this machine's sign-in", challenge(req));
+    return rpcRefusal(401, `sign in: connect with OAuth (claude.ai does this for you), or send an API key — Authorization: Bearer <key> from the API keys page, or \`${hostBrand(req) === "cloudagent" ? "koder" : "foldrun"} mcp\` with this machine's sign-in`, challenge(req));
   }
   const auth = await resolveTenant(req);
   if (auth.tenant === null) return rpcRefusal(auth.status, auth.message, auth.status === 401 ? challenge(req, "invalid_token") : {});
