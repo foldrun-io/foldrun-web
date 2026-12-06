@@ -26,6 +26,20 @@ export function hostBrand(req: { headers: Headers }): Brand {
   return brandForHost(req.headers.get("host"));
 }
 
+/** hostBrand, and CloudAgent too on its configured API address's host:
+ *  discovery (/v1/version, the API facts) answers the same pair on CloudAgent's
+ *  dashboard and API hosts, so the CLI may move a credential between them. */
+export function discoveryBrand(req: { headers: Headers }): Brand {
+  if (hostBrand(req) === "cloudagent") return "cloudagent";
+  const api = brandFacts("cloudagent").api;
+  const host = req.headers.get("host")?.toLowerCase().replace(/\.?(:443)?$/, "");
+  try {
+    return api && host && new URL(api).host.toLowerCase() === host ? "cloudagent" : "foldrun";
+  } catch {
+    return "foldrun";
+  }
+}
+
 /** The brand of a mail a request causes, about a team. */
 export async function mailBrand(req: { headers: Headers }, tenant: string): Promise<Brand> {
   return pageBrand(req) ?? teamBrand(tenant);
@@ -84,7 +98,7 @@ export async function sendToBrandDocs(slug: string): Promise<void> {
  *  to CloudAgent's address for that purpose — `api` its API address, `app`
  *  its dashboard — path kept. Any other address (an Iran front, a separate
  *  gateway host, unset) is as it was; foldrun: always as it was. */
-export function brandAddress(url: string | null, brand: Brand, purpose: "api" | "app"): string | null {
+export function brandAddress(url: string | null, brand: Brand, purpose: "api" | "app" | "gateway"): string | null {
   if (!url || brand !== "cloudagent") return url;
   let u: URL;
   try {
@@ -94,6 +108,8 @@ export function brandAddress(url: string | null, brand: Brand, purpose: "api" | 
   }
   const ours = [apiOrigin(), installOrigin()].filter((o): o is string => !!o);
   if (!ours.includes(u.origin)) return url;
-  const to = purpose === "api" ? brandApiOrigin(brand) : cloudagentOrigin();
+  // The model gateway moves only to a configured CloudAgent API address (its
+  // path, /gateway/…, kept): the dashboard root does not serve it.
+  const to = purpose === "gateway" ? brandFacts(brand).api : purpose === "api" ? brandApiOrigin(brand) : cloudagentOrigin();
   return to ? to + url.slice(u.origin.length) : url;
 }

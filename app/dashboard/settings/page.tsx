@@ -491,7 +491,7 @@ async function ApiTab({
   // The CLI's word and environment names of this page's brand (`koder`, KODER_ on CloudAgent).
   const w = brandWords();
   // MCP is connected on the dashboard's own address (OAuth discovery names it): CloudAgent's, on its pages.
-  if (part === "mcp") return <McpSection origin={(await requestBrand()) === "cloudagent" ? (cloudagentOrigin() ?? origin) : origin} qs={qs} />;
+  if (part === "mcp") return <McpSection origin={(await requestBrand()) === "cloudagent" ? (cloudagentOrigin() ?? installOrigin() ?? $t("settings.page.httpsThisInstall")) : origin} qs={qs} />;
   if (part === "apps") {
     // Connected apps (OAuth, /v1/mcp and the REST API): an admin sees every one, anyone else their own.
     const seesAllConnections = role === null || can(role, "keys:manage");
@@ -519,7 +519,7 @@ async function ApiTab({
           scoped={scope !== null}
           // A gateway key (Claude Code): offered where the door can read it,
           // to an admin of every workspace; the URL it is pointed at.
-          gateway={gatewayOffered() && scope === null ? { url: brandAddress(gatewayUrl({ headers: await headers() }), await requestBrand(), "api"), onPlan: await gatewayKeysOnPlan(tenant) } : null}
+          gateway={gatewayOffered() && scope === null ? { url: brandAddress(gatewayUrl({ headers: await headers() }), await requestBrand(), "gateway"), onPlan: await gatewayKeysOnPlan(tenant) } : null}
           // For an A2A key: each workspace's flows, and which are published.
           a2aFlows={Object.fromEntries(workspaces.map((w) => [w, listFlows(tenant, w).map((f) => ({ name: f.name, published: f.a2a?.publish === true }))]))}
         />

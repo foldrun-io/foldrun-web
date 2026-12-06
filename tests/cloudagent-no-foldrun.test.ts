@@ -172,3 +172,23 @@ test("an address is moved by what it is for: CloudAgent's API or its dashboard, 
     }
   }
 });
+
+test("discovery on CloudAgent's API host answers CloudAgent's pair; the gateway moves only to a set API address (Codex r2)", async () => {
+  const { brandAddress, discoveryBrand } = await import("@/server/brand");
+  const req = (host: string) => ({ headers: new Headers({ host }) });
+  assert.equal(discoveryBrand(req("api.cloudagent.example")), "cloudagent");
+  assert.equal(discoveryBrand(req("dash.cloudagent.example")), "cloudagent");
+  assert.equal(discoveryBrand(req("api.foldrun.example")), "foldrun");
+  const wasPub = process.env.FOLDRUN_PUBLIC_URL;
+  const wasApi = process.env.FOLDRUN_CLOUDAGENT_API_URL;
+  process.env.FOLDRUN_PUBLIC_URL = "https://one.foldrun.example";
+  try {
+    assert.equal(brandAddress("https://one.foldrun.example/gateway", "cloudagent", "gateway"), "https://api.cloudagent.example/gateway");
+    delete process.env.FOLDRUN_CLOUDAGENT_API_URL;
+    assert.equal(brandAddress("https://one.foldrun.example/gateway", "cloudagent", "gateway"), "https://one.foldrun.example/gateway", "no API address set: the working gateway URL");
+  } finally {
+    process.env.FOLDRUN_CLOUDAGENT_API_URL = wasApi;
+    if (wasPub === undefined) delete process.env.FOLDRUN_PUBLIC_URL;
+    else process.env.FOLDRUN_PUBLIC_URL = wasPub;
+  }
+});

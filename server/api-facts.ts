@@ -9,7 +9,7 @@ import { adminState } from "@/platform/admin";
 import { apiUsageFor } from "@/platform/api-usage";
 import { accountProfile, limitsFor } from "./api-limits.ts";
 import { apiOrigin, installOrigin } from "./auth-flows.ts";
-import { brandAddress, hostBrand } from "./brand.ts";
+import { brandAddress, discoveryBrand } from "./brand.ts";
 import { addressFor } from "./iran-front.ts";
 import { CURRENT_API_VERSION, DEPRECATIONS, VERSION_SUPPORT_MONTHS, releasedVersions, type Deprecation } from "./api-version.ts";
 
@@ -56,7 +56,7 @@ export async function apiFactsFor(tenant: string, scope: readonly string[] | nul
     // where people sign in; null where the install has no address of its
     // own for it (21 Nov 2026). /v1/version answers the same pair, open.
     // On CloudAgent's hosts its own addresses (server/brand.ts brandAddress).
-    urls: { api: brandAddress(addressFor(req, apiOrigin()), req ? hostBrand(req) : "foldrun", "api"), app: brandAddress(installOrigin(), req ? hostBrand(req) : "foldrun", "app") },
+    urls: { api: brandAddress(addressFor(req, apiOrigin()), req ? discoveryBrand(req) : "foldrun", "api"), app: brandAddress(installOrigin(), req ? discoveryBrand(req) : "foldrun", "app") },
     ...(scope === null ? { usage: await apiUsageFacts(tenant) } : { usage: null, usageHidden: true as const }),
   };
 }

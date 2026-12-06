@@ -1,7 +1,7 @@
 "use client";
 
 import { labelOf, ROLE_LABEL } from "@/components/value-labels";
-import { $el, $rich, $t, brandWords, localized, localizedList } from "@/i18n";
+import { $el, $rich, $t, brandWords, currentBrand, localized, localizedList } from "@/i18n";
 import { keyEnvName } from "@/components/a2a-model";
 import { useRouter } from "next/navigation";
 import { LocalTime } from "@/components/local-time";
@@ -636,6 +636,8 @@ export function KeyManager({
               {$t("settings.keys.export")}{" "}{keyEnvName(createdKind)}={created.slice(0, 12)}…
             </p>
           )}
+          {/* The CLI reads FOLDRUN_TOKEN itself: on CloudAgent the variable is handed over as --token. */}
+          {createdKind === "api" && currentBrand() === "cloudagent" && <p className="mt-1 font-mono text-xs text-fg-secondary">{$t("settings.keys.passItAsToken")}</p>}
           {createdKind === "gateway" && <p className="mt-1 text-xs text-fg-secondary">{$t("settings.keys.setBothThenRunClaudeIt")}</p>}
           {createdKind === "gateway" && (
             <>
