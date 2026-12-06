@@ -11,6 +11,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const webRoot = path.join(here, "..");
@@ -97,22 +98,17 @@ export function collect(root = webRoot, apiMd = readApiMd(root)) {
   });
 }
 
-/** foldrun-docs customer-docs.mjs withoutBrandMarks, kept here so this script
- *  runs where only api.md is beside it. tests/docs-brand-marks.test.ts keeps
- *  the two the same. */
-export function withoutMarks(text) {
-  return text
-    .replace(/(?<=^|\n)<!--\s*brand:\s*foldrun\s*-->\r?\n\r?\n/g, "")
-    .replace(/\r?\n\r?\n<!--\s*\/brand\s*-->/g, "")
-    .replace(/<!--\s*brand:\s*(?:foldrun|keep)\s*-->/g, "")
-    .replace(/(?:\r?\n)+<!--\s*brand:\s*cloudagent\s*\r?\n[\s\S]*?\r?\n-->/g, "");
-}
+// foldrun-docs's own function, beside api.md: with no docs checkout there is
+// no api.md either.
+const docsModule = path.join(webRoot, "../foldrun-docs/customer-docs.mjs");
+const { withoutBrandMarks } = fs.existsSync(docsModule) ? await import(pathToFileURL(docsModule).href) : {};
 
 function readApiMd(root) {
   try {
     // The docs' brand marks (HTML comments for docs.cloudagent.ir) are not
     // part of any route's description.
-    return withoutMarks(fs.readFileSync(path.join(root, "../foldrun-docs/api.md"), "utf8"));
+    const text = fs.readFileSync(path.join(root, "../foldrun-docs/api.md"), "utf8");
+    return withoutBrandMarks ? withoutBrandMarks(text) : text;
   } catch {
     return "";
   }

@@ -9,7 +9,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { docsDir, withoutBrandMarks } from "@/docs-index";
-import { withoutMarks } from "../scripts/gen-openapi.mjs";
 
 test("no doc the dashboard shows keeps a brand mark", () => {
   for (const name of fs.readdirSync(docsDir()).filter((n) => n.endsWith(".md"))) {
@@ -30,8 +29,8 @@ test("every page that reads a doc raw takes the marks out", () => {
   }
 });
 
-test("the OpenAPI route summaries read api.md without its marks, as the docs do", () => {
-  const api = fs.readFileSync(path.join(docsDir(), "api.md"), "utf8");
-  assert.equal(withoutMarks(api), withoutBrandMarks(api));
-  assert.equal(withoutMarks(api.replace(/\n/g, "\r\n")), withoutBrandMarks(api.replace(/\n/g, "\r\n")));
+test("the OpenAPI route summaries read api.md through the docs' withoutBrandMarks", () => {
+  const src = fs.readFileSync("scripts/gen-openapi.mjs", "utf8");
+  assert.match(src, /withoutBrandMarks\(text\)/);
+  assert.doesNotMatch(src, /readFileSync\(path\.join\(root, "\.\.\/foldrun-docs\/api\.md"\), "utf8"\)\);/);
 });
