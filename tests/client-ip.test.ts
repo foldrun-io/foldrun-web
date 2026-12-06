@@ -66,3 +66,38 @@ test("1 still reads the forwarded address, as before", () => {
     assert.equal(clientIp(req({ "x-real-ip": "198.51.100.2" })), "198.51.100.2");
   });
 });
+
+// CloudAgent's names (runbook step 8b, 7 Dec 2026): Arvan → Cloudflare →
+// the cloudagent-edge Worker, so cf-connecting-ip is Arvan's server. The
+// Worker writes the visitor (Arvan's ar-real-ip, believed only from Arvan's
+// ranges) into x-cloudagent-client-ip and drops any a caller sent. Believed
+// only on a host the install lists as CloudAgent's, beside the edge stamp.
+test("a CloudAgent host with the stamp: the visitor from x-cloudagent-client-ip, not Arvan's server", async () => {
+  const { edgeClientIp } = await import("@/server/limits");
+  const was = process.env.FOLDRUN_CLOUDAGENT_HOSTS;
+  process.env.FOLDRUN_CLOUDAGENT_HOSTS = "dash.cloudagent.example,api.cloudagent.example";
+  try {
+    withEnv({ FOLDRUN_TRUST_PROXY: "cloudflare", FOLDRUN_EDGE_SECRET: SECRET }, () => {
+      const stamped = (host: string, extra: Record<string, string> = {}) => req({ host, "cf-connecting-ip": "185.143.233.1", "x-foldrun-edge": SECRET, ...extra });
+      for (const read of [clientIp, edgeClientIp]) {
+        assert.equal(read(stamped("dash.cloudagent.example", { "x-cloudagent-client-ip": "5.160.1.2" })), "5.160.1.2");
+        assert.equal(read(stamped("API.cloudagent.example:443", { "x-cloudagent-client-ip": " 2a01:5ec0::1 " })), "2a01:5ec0::1");
+        // No visitor handed on (straight at Cloudflare, not through Arvan): Cloudflare's own.
+        assert.equal(read(stamped("dash.cloudagent.example")), "185.143.233.1");
+        // Not an address: Cloudflare's own, never the text.
+        assert.equal(read(stamped("dash.cloudagent.example", { "x-cloudagent-client-ip": "5.160.1.2, 1.1.1.1" })), "185.143.233.1");
+        // foldrun's hosts never read it: no Worker there drops a caller's.
+        assert.equal(read(stamped("dash.foldrun.example", { "x-cloudagent-client-ip": "5.160.1.2" })), "185.143.233.1");
+        // Without the stamp: nothing at all, as before.
+        assert.equal(read(req({ host: "dash.cloudagent.example", "cf-connecting-ip": "185.143.233.1", "x-cloudagent-client-ip": "5.160.1.2" })), null);
+      }
+    });
+    // FOLDRUN_TRUST_PROXY=1 or unset: the header means nothing.
+    withEnv({ FOLDRUN_TRUST_PROXY: undefined, FOLDRUN_EDGE_SECRET: SECRET }, () => {
+      assert.equal(clientIp(req({ host: "dash.cloudagent.example", "x-cloudagent-client-ip": "5.160.1.2", "x-foldrun-edge": SECRET })), null);
+    });
+  } finally {
+    if (was === undefined) delete process.env.FOLDRUN_CLOUDAGENT_HOSTS;
+    else process.env.FOLDRUN_CLOUDAGENT_HOSTS = was;
+  }
+});

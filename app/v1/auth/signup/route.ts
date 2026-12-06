@@ -16,7 +16,7 @@ import { errorResponse, refuse, refuseWith } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { clientIp, tooManyAttempts } from "@/server/limits";
 import { acceptInvite, createLinkedAccount, createUser, freeAccountNameFor, hasUsers, setEmailVerified, mintSession, sessionCookieOptions, SESSION_COOKIE, setupTokenRequired, setupTokenMatches } from "@/server/users";
-import { signupModesNow } from "@/server/signup";
+import { cloudagentSignupPaused, signupModesNow } from "@/server/signup";
 import { refuseNonText } from "@/server/auth-input";
 import { assertSignupAllowed, trialEligible } from "@/platform/signup";
 import { tellInviter } from "@/server/invite-notices";
@@ -96,6 +96,10 @@ export async function POST(req: NextRequest) {
     if (typeof body.link === "string" && body.link !== "") {
       const link = readSignupLink(body.link);
       if (!link) return refuse("that sign-up link is no longer valid — ask for a new one where you got it", 400);
+      // A link makes a new team too: none on CloudAgent's hosts while its sign-up is paused.
+      if (hostBrand(req) === "cloudagent" && cloudagentSignupPaused()) {
+        assertSignupAllowed({ joining: false, request: "free", modes: { bootstrap: false, free: false, paid: false }, accountExists: false, emailTaken: false, nameTaken: false });
+      }
       if ((body.email ?? "").trim().toLowerCase() !== link.email) return refuse(`this link is for ${link.email} — sign up with that address`, 400);
       const user = await createLinkedAccount(link.email, body.password ?? "", body.account ?? "", hostBrand(req)).catch(async (err) => {
         throw (await nameTakenAnswer(err, body.account ?? "", link.email)) ?? err;
@@ -130,7 +134,7 @@ export async function POST(req: NextRequest) {
     // Asked of the door this request asks for (free: there is no other yet)
     // with nothing about the address — the lock asks again, with it.
     if (!invited) {
-      assertSignupAllowed({ joining: false, request: "free", modes: signupModesNow(await hasUsers()), accountExists: false, emailTaken: false, nameTaken: false });
+      assertSignupAllowed({ joining: false, request: "free", modes: signupModesNow(await hasUsers(), hostBrand(req)), accountExists: false, emailTaken: false, nameTaken: false });
     }
     const joined = invited ? await acceptInvite(body.invite!, body.email ?? "", body.password ?? "") : null;
     const user = joined ? joined.user : await createUser(body.email ?? "", body.password ?? "", body.account ?? "", { request: "free", setupToken: setupOk, brand: hostBrand(req) }).catch(async (err) => {

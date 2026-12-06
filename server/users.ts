@@ -569,7 +569,7 @@ export async function createUser(email: string, password: string, tenant: string
     // is possible at all is decided BEFORE anything specific to this address,
     // so a closed install refuses every address with the same sentence instead
     // of confirming which ones are registered.
-    const modes = signupModesNow(facts.usersExist);
+    const modes = signupModesNow(facts.usersExist, (opts as { brand?: Brand }).brand ?? "foldrun");
     const admission = assertSignupAllowed({ joining, request, modes, ...facts });
     // The first account of an install with a setup token is its installer's:
     // the route checked the token before the lock, and the lock checks the

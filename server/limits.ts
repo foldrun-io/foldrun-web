@@ -11,6 +11,7 @@ import net from "node:net";
 import { NextResponse, type NextRequest } from "next/server";
 import { rateLimit, rateLimitReset } from "@/platform/cache";
 import { refuseWith } from "./api.ts";
+import { brandForHost } from "./locale-host.ts";
 
 /** Refuse when a key has been hit too often in a window; else null. */
 export async function refuseWhenLimited(key: string, limit: number, windowSec: number): Promise<NextResponse | null> {
@@ -59,7 +60,7 @@ export function clientIp(req: Pick<NextRequest, "headers">): string | null {
   if (process.env.FOLDRUN_TRUST_PROXY === "cloudflare") {
     const secret = process.env.FOLDRUN_EDGE_SECRET ?? "";
     if (!sameSecret(req.headers.get("x-foldrun-edge"), secret)) return null;
-    return req.headers.get("cf-connecting-ip")?.trim() || null;
+    return cloudagentVisitor(req) ?? (req.headers.get("cf-connecting-ip")?.trim() || null);
   }
   if (process.env.FOLDRUN_TRUST_PROXY === "1") {
     // First hop is the client; the rest are proxies appending themselves.
@@ -82,7 +83,30 @@ export function clientIp(req: Pick<NextRequest, "headers">): string | null {
 export function edgeClientIp(req: Pick<NextRequest, "headers">): string | null {
   if (process.env.FOLDRUN_TRUST_PROXY !== "cloudflare") return null;
   if (!sameSecret(req.headers.get("x-foldrun-edge"), process.env.FOLDRUN_EDGE_SECRET ?? "")) return null;
+  const visitor = cloudagentVisitor(req);
+  if (visitor) return visitor;
   const ip = req.headers.get("cf-connecting-ip")?.trim() ?? "";
+  return net.isIP(ip) ? ip : null;
+}
+
+/** The header CloudAgent's edge Worker hands the visitor on in. */
+export const CLOUDAGENT_CLIENT_IP = "x-cloudagent-client-ip";
+
+/**
+ * The visitor on one of CloudAgent's names, or null (runbook step 8b, foldrun-infra
+ * docs/cloudagent-koder-plan.md; 7 Dec 2026). There a request travels Arvan →
+ * Cloudflare → the cloudagent-edge Worker, so cf-connecting-ip is Arvan's
+ * server and every Iranian visitor behind one Arvan exit would count as one.
+ * The Worker writes the visitor Arvan saw (ar-real-ip, believed only when
+ * cf-connecting-ip is in Arvan's published ranges) into this header and drops
+ * any a caller sent. Read ONLY after the edge stamp was checked, and only on a
+ * host the install lists as CloudAgent's (FOLDRUN_CLOUDAGENT_HOSTS): on
+ * foldrun's names no Worker drops a caller's copy. Anything not an address:
+ * null, and the caller falls back to cf-connecting-ip.
+ */
+function cloudagentVisitor(req: Pick<NextRequest, "headers">): string | null {
+  if (brandForHost(req.headers.get("host")) !== "cloudagent") return null;
+  const ip = req.headers.get(CLOUDAGENT_CLIENT_IP)?.trim() ?? "";
   return net.isIP(ip) ? ip : null;
 }
 

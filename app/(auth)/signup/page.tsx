@@ -13,7 +13,7 @@ import { AuthForm } from "../auth-form";
 import { Email } from "@/components/email";
 import { AuthCard } from "../brand";
 
-import { requestLocale } from "@/server/locale";
+import { requestBrand, requestLocale } from "@/server/locale";
 export async function generateMetadata() {
   await requestLocale();
   return { title: $t("auth.signup-page.createAccount") };
@@ -86,7 +86,7 @@ export default async function SignupPage({
     inviteValid: Boolean(invited),
     setupRequired: !invited && (await setupTokenRequired()),
     setupGiven: Boolean(setup),
-    modes: signupModesNow(await hasUsers()),
+    modes: signupModesNow(await hasUsers(), await requestBrand()),
   });
 
   // A valid invite is its own permission: someone on the team sent it, so
@@ -222,7 +222,10 @@ export default async function SignupPage({
         center
         title={$t("auth.signup-page.newAccountRegistrationIsClosed")}
         hint={
-          platform.edition() === "hosted" ? (
+          // CloudAgent's pages name no foldrun address (owner, 6 Dec 2026).
+          (await requestBrand()) === "cloudagent" ? (
+            <>{$t("auth.signup-page.noNewAccountsHereNow")}</>
+          ) : platform.edition() === "hosted" ? (
             <>
               {$rich("auth.signup-page.contactToAskForAnAccount", { email: $el(<Email value={SIGNUP_CONTACT} />) })}
             </>
