@@ -242,7 +242,7 @@ export const SHAPES: Record<string, Shape> = {
     body: obj(
       {
         configs: arr(
-          obj({ model: str("a tier (fast, default, max) or a model id"), effort: nullable(str("low | medium | high | xhigh | max")), agent: nullable(str("flow evals: only this agent's steps take the model")) }, ["model"]),
+          obj({ model: str("a model family (haiku, sonnet, opus, fable), a pinned version or a model id"), effort: nullable(str("low | medium | high | xhigh | max")), agent: nullable(str("flow evals: only this agent's steps take the model")) }, ["model"]),
           "two to four settings, each different",
         ),
         repeat: { ...int, description: "1–5, default 1" },

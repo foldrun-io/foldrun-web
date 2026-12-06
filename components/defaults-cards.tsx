@@ -333,6 +333,9 @@ export function OwnerCard({ endpoint, tenant, initial, inherited }: { endpoint: 
   );
 }
 
+/** The model families a judge may grade with, each its latest (FOL-753). */
+const JUDGE_FAMILIES = ["haiku", "sonnet", "opus", "fable"];
+
 const ALERT_FIELDS: { key: Exclude<keyof Alerts, "new_host">; label: string; placeholder: string; help: string }[] = localizedList(() => [
   { key: "failure_rate", label: $t("components.defaults-cards.failureRate"), placeholder: "30%", help: $t("components.defaults-cards.ofTheRunsThatFinishedIn") },
   { key: "min_runs", label: $t("components.defaults-cards.onceAtLeast"), placeholder: "5", help: $t("components.defaults-cards.runsHaveFinished") },
@@ -432,12 +435,11 @@ export function JudgeCard({ endpoint, tenant, initial, inherited }: { endpoint: 
       <div className="flex flex-wrap gap-4">
         <Field label={$t("components.defaults-cards.judgesGradeWith")} hint={form.value.model ? $t("components.defaults-cards.everyJudgeInAnEvalAnd") : $t("components.defaults-cards.unset", { from: String(from) })}>
           <Select value={form.value.model} onChange={(e) => form.setValue({ ...form.value, model: e.target.value })} className="max-w-[12rem]">
-            <option value="">{inherited?.model ? $t("components.defaults-cards.theAccountS3", { model: String(inherited.model) }) : $t("components.defaults-cards.fastDefault")}</option>
-            <option value="fast">{$t("components.defaults-cards.fast")}</option>
-            <option value="default">{$t("components.defaults-cards.default")}</option>
-            <option value="max">max</option>
-            {/* An alias or a model id written in AGENTS.md is shown as itself, so a save keeps it. */}
-            {form.value.model && !["fast", "default", "max"].includes(form.value.model) && <option value={form.value.model}>{form.value.model}</option>}
+            <option value="">{inherited?.model ? $t("components.defaults-cards.theAccountS3", { model: String(inherited.model) }) : $t("components.defaults-cards.haikuDefault")}</option>
+            {/* Each family's latest (FOL-753), written as in the file. */}
+            {JUDGE_FAMILIES.map((f) => <option key={f} value={f}>{f}</option>)}
+            {/* A pinned version or a model id written in AGENTS.md is shown as itself, so a save keeps it. */}
+            {form.value.model && !JUDGE_FAMILIES.includes(form.value.model) && <option value={form.value.model}>{form.value.model}</option>}
           </Select>
         </Field>
         <Field label={$t("components.defaults-cards.effort")} hint={$t("components.defaults-cards.howLongAJudgeThinks")}>
