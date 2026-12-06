@@ -53,6 +53,8 @@ export async function sendInviteEmail(
   const res = await sendMail({
     tenant,
     mail,
+    // Branded here already (sender and words): no second brand read that could drop it.
+    face: null,
     to,
     category: "invites",
     subject: `${detail.from} invited you to ${tenant} on ${name}`,
@@ -93,7 +95,8 @@ export async function platformSend(
     const person = about ? { id: about } : await findUser(to);
     if (person && (await accountsOf(person.id)).length > 1) return { ok: false, error: "the platform has no mail credential (FOLDRUN_RESEND_API_KEY)" };
   }
-  const res = await sendMail({ tenant, mail, to, subject, text, html, category });
+  // Branded here already (sender and words): no second brand read that could drop a reset.
+  const res = await sendMail({ tenant, mail, face: null, to, subject, text, html, category });
   if (!res.ok) return { ok: false, error: res.status ? `the mail service refused it (HTTP ${res.status})` : res.error ?? "not sent" };
   return { ok: true };
 }

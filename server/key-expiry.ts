@@ -26,7 +26,7 @@ type Send = (tenant: string, to: string, subject: string, text: string, brand?: 
 const resend: Send = async (tenant, to, subject, text, brand = "foldrun") => {
   const mail = brandedMail(platformMail(tenant), brand);
   if (!mail) return false;
-  return (await sendMail({ tenant, mail, to, subject, text, category: "security" })).ok;
+  return (await sendMail({ tenant, mail, face: null, to, subject, text, category: "security" })).ok; // branded above
 };
 
 export function expiryNotice(k: Pick<ApiKeyRecord, "label" | "prefix" | "expiresAt" | "tenant">, origin = installOrigin(), brand: Brand = "foldrun") {
