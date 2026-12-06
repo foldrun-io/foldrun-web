@@ -29,8 +29,10 @@ test("every page that reads a doc raw takes the marks out", () => {
   }
 });
 
-test("the OpenAPI route summaries read api.md through the docs' withoutBrandMarks", () => {
-  const src = fs.readFileSync("scripts/gen-openapi.mjs", "utf8");
-  assert.match(src, /withoutBrandMarks\(text\)/);
-  assert.doesNotMatch(src, /readFileSync\(path\.join\(root, "\.\.\/foldrun-docs\/api\.md"\), "utf8"\)\);/);
+test("an OpenAPI route summary never carries a brand mark, however api.md is handed in", async () => {
+  const { summaries } = await import("../scripts/gen-openapi.mjs");
+  const md = "| `/v1/me` | GET | who is calling: `brand` (`foldrun`<!-- brand: keep --> or `cloudagent`) and more |\n";
+  const [[, summary]] = [...summaries(md)];
+  assert.doesNotMatch(summary, /<!--/);
+  assert.match(summary, /foldrun or cloudagent\) and more/);
 });
