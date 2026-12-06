@@ -628,7 +628,7 @@
     "cacheWrite": "نوشتن در کش",
     "cachedIn": "ورودی کش‌شده",
     "chargedFromYourCreditBalanceCalls": "از موجودی اعتبار شما کسر می‌شود؛ وقتی به صفر برسد فراخوانی‌ها متوقف می‌شوند.",
-    "claudeOnYourClaudeCodePlan": "Claude با پلن Claude Code شما · مصرف آن مانند مصرف خود Claude Code در سهمیه ماهانه و هفتگی پلن حساب می‌شود",
+    "claudeOnYourClaudeCodePlan": "Claude با پلن Claude Code شما · مصرف آن مانند مصرف خود Claude Code در سهمیه ماهانه پلن حساب می‌شود",
     "claudeSubscription": "اشتراک Claude",
     "customEndpoint": "Endpoint سفارشی…",
     "everyStepRunsOnThisKey2": "همه مرحله‌ها با این کلید اجرا می‌شوند، مگر اینکه یک ایجنت، {@workspace.one} یا AGENTS.md حساب <code>provider:</code> خودش را تعیین کند. از یک <strong>کلید API</strong> ارائه‌دهنده خود، یا توکن ورود Claude خودتان استفاده کنید.",

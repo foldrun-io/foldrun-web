@@ -38,8 +38,8 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
         ) : bars ? (
           <Stat
             label={$t("usage.tabs.planAllowance")}
-            value={bars.weekPct === null ? $t("usage.tabs.noLimitThisWeek") : $t("usage.tabs.usedThisWeek", { pct: bars.weekPct })}
-            sub={<>{bars.monthPct === null ? $t("usage.tabs.noLimitThisMonth") : $t("usage.tabs.usedThisMonth", { pct: bars.monthPct })}{bars.weekResetsAt && <> · {$t("usage.tabs.theWeekResets")} <LocalTime iso={bars.weekResetsAt} /></>}</>}
+            value={bars.monthPct === null ? $t("usage.tabs.noLimitThisMonth") : $t("usage.tabs.usedThisMonth", { pct: bars.monthPct })}
+            sub={bars.monthResetsAt ? <>{$rich("usage.tabs.theMonthResets", { localTime: $el(<LocalTime iso={bars.monthResetsAt} />) })}</> : undefined}
           />
         ) : (
           <Stat
@@ -229,13 +229,12 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
           <DataTable
             title={$t("usage.tabs.subscriptionSizes")}
             minWidth="min-w-[560px]"
-            columns={[{ label: $t("usage.tabs.plan") }, { label: $t("usage.tabs.price"), align: "end" }, { label: $t("usage.tabs.modelAWeek"), align: "end" }, { label: $t("usage.tabs.modelAMonth"), align: "end" }]}
+            columns={[{ label: $t("usage.tabs.plan") }, { label: $t("usage.tabs.price"), align: "end" }, { label: $t("usage.tabs.modelAMonth"), align: "end" }]}
             rows={(catalogue.subscriptions ?? []).map((p) => ({
               key: p.id,
               cells: [
                 <span key="n" className="font-medium">{p.name}{p.id === planId && <Chip tone="good" className="ms-2">{$t("usage.tabs.yours")}</Chip>}</span>,
                 $t("usage.tabs.per30Days", { usd: usd(p.priceUsd) }),
-                p.model.weekUsd === null ? $t("usage.tabs.notLimited") : usd(p.model.weekUsd),
                 p.model.monthUsd === null ? $t("usage.tabs.notLimited") : usd(p.model.monthUsd),
               ],
             }))}

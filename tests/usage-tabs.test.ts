@@ -72,7 +72,8 @@ test("Rates shows the rates, the subscription's sizes (price and model allowance
   assert.match(tabs, /title="What you are charged"/);
   assert.match(tabs, /title="The subscription"/);
   assert.match(tabs, /catalogue\.subscriptions/, "the sizes come from the catalogue, every figure the console's");
-  assert.match(tabs, /Model usage a week/);
+  assert.match(tabs, /Model usage a month/);
+  assert.doesNotMatch(tabs, /Model usage a week/, "no weekly allowance (FOL-752)");
   assert.match(tabs, /Nothing is billed here/);
   assert.doesNotMatch(tabs, /runs at once|concurrency/i, "runs at once is not sold");
   assert.doesNotMatch(tabs, /catalogue\.plans/, "the old platform plans are not shown (27 Nov 2026)");
@@ -106,8 +107,11 @@ test("a subscriber's plan tile is the plan's allowance, not an old grant's 0 (30
     { name: "month" as const, usedPct: 3, resetsAt: "2026-12-15T00:00:00.000Z" },
     { name: "week" as const, usedPct: 12, resetsAt: "2026-12-07T00:00:00.000Z" },
   ], storageGb: 25, extraUsage: false, room: true, freeAt: null };
-  assert.deepEqual(allowanceLine(bars), { weekPct: 12, monthPct: 3, weekResetsAt: "2026-12-07T00:00:00.000Z" });
-  assert.deepEqual(allowanceLine({ ...bars, windows: bars.windows.map((w) => ({ ...w, usedPct: null })) }), { weekPct: null, monthPct: null, weekResetsAt: "2026-12-07T00:00:00.000Z" }, "counted, not limited");
+  // The month alone: a plan has no weekly limit (FOL-752).
+  const month = bars.windows.find((w) => w.name === "month")!;
+  assert.deepEqual(allowanceLine(bars), { monthPct: 3, monthResetsAt: month.resetsAt });
+  assert.deepEqual(allowanceLine({ ...bars, windows: bars.windows.map((w) => ({ ...w, usedPct: null })) }), { monthPct: null, monthResetsAt: month.resetsAt }, "counted, not limited");
+  assert.equal(allowanceLine({ windows: bars.windows.filter((w) => w.name === "week") }), null, "a week alone is not shown");
   assert.equal(allowanceLine(null), null, "no live plan");
   assert.equal(allowanceLine(undefined), null, "a build that does not give it");
   assert.equal(allowanceLine({ windows: [] }), null);

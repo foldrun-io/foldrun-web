@@ -51,11 +51,11 @@ export function periodQuery(tenant: string, tab: string, from?: string, to?: str
 }
 
 /** The plan tile's figures from the allowance the account sees: the percent
- *  used in each window (null: counted, not limited) and when the week resets.
- *  Null with no allowance, or none of the two windows. */
-export function allowanceLine(a: { windows: { name: string; usedPct: number | null; resetsAt: string }[] } | null | undefined): { weekPct: number | null; monthPct: number | null; weekResetsAt: string | null } | null {
-  const week = a?.windows.find((w) => w.name === "week");
+ *  of the month used (null: counted, not limited) and when the month resets.
+ *  A plan has no weekly limit (owner, 6 Dec 2026; FOL-752): the week window,
+ *  still counted, is not shown. Null with no allowance or no month window. */
+export function allowanceLine(a: { windows: { name: string; usedPct: number | null; resetsAt: string }[] } | null | undefined): { monthPct: number | null; monthResetsAt: string | null } | null {
   const month = a?.windows.find((w) => w.name === "month");
-  if (!week && !month) return null;
-  return { weekPct: week?.usedPct ?? null, monthPct: month?.usedPct ?? null, weekResetsAt: week?.resetsAt ?? null };
+  if (!month) return null;
+  return { monthPct: month.usedPct ?? null, monthResetsAt: month.resetsAt ?? null };
 }
