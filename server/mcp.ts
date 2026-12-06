@@ -880,6 +880,9 @@ async function callRoute(req: NextRequest, name: string, c: Call): Promise<{ isE
     const v = req.headers.get(h);
     if (v !== null) headers.set(h, h === "idempotency-key" && c.keySuffix ? `${v.slice(0, 200)}${c.keySuffix}` : v);
   }
+  // The brand a route answers for is the caller's host's (CloudAgent's or foldrun's).
+  const host = req.headers.get("host");
+  if (host) headers.set("host", host);
   if (c.body) headers.set("content-type", "application/json");
   // The mark that lets an AI app's OAuth token through to this one route.
   headers.set(MCP_INNER_HEADER, mcpInnerSecret());

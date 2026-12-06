@@ -276,9 +276,19 @@ test("CloudAgent's onboarding login names its dashboard; discovery on a CloudAge
     if (was === undefined) delete process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
     else process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = was;
   }
-  const ca = { headers: new Headers({ host: "dash.cloudagent.example", "cf-ipcountry": "IR" }) };
-  assert.equal(addressFor(ca, "https://api.cloudagent.example"), "https://api.cloudagent.example");
-  assert.deepEqual(frontsFor(ca), []);
+  const wasFront = process.env.FOLDRUN_IRAN_API_URL;
+  process.env.FOLDRUN_IRAN_API_URL = "https://abc123.cloudfront.net";
+  try {
+    const fr = { headers: new Headers({ host: "api.foldrun.example", "x-foldrun-front": "ir" }) };
+    assert.equal(addressFor(fr, "https://api.foldrun.example"), "https://abc123.cloudfront.net", "control: a foldrun host in Iran gets the front");
+    assert.deepEqual(frontsFor(fr), ["https://abc123.cloudfront.net"]);
+    const ca = { headers: new Headers({ host: "dash.cloudagent.example", "x-foldrun-front": "ir" }) };
+    assert.equal(addressFor(ca, "https://api.cloudagent.example"), "https://api.cloudagent.example");
+    assert.deepEqual(frontsFor(ca), []);
+  } finally {
+    if (wasFront === undefined) delete process.env.FOLDRUN_IRAN_API_URL;
+    else process.env.FOLDRUN_IRAN_API_URL = wasFront;
+  }
 });
 
 test("the API challenge on CloudAgent's API host points at that host's metadata; words carry the validated API (Codex r10)", async () => {
@@ -319,6 +329,22 @@ test("the gateway keeps /gateway when CloudAgent's API is its dashboard's own ho
   process.env.FOLDRUN_CLOUDAGENT_API_URL = "https://dash.cloudagent.example";
   try {
     assert.equal(brandAddress("https://one.foldrun.example/gateway", "cloudagent", "gateway"), "https://dash.cloudagent.example/gateway");
+  } finally {
+    for (const [k, v] of [["FOLDRUN_PUBLIC_URL", was.pub], ["FOLDRUN_CLOUDAGENT_API_URL", was.api], ["FOLDRUN_CLOUDAGENT_PUBLIC_URL", was.ca]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
+
+test("a root gateway moved to CloudAgent's dashboard gains /gateway (Codex r13)", async () => {
+  const { brandAddress } = await import("@/server/brand");
+  const was = { pub: process.env.FOLDRUN_PUBLIC_URL, api: process.env.FOLDRUN_CLOUDAGENT_API_URL, ca: process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL };
+  process.env.FOLDRUN_PUBLIC_URL = "https://one.foldrun.example";
+  process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.example";
+  process.env.FOLDRUN_CLOUDAGENT_API_URL = "https://dash.cloudagent.example";
+  try {
+    assert.equal(brandAddress("https://one.foldrun.example", "cloudagent", "gateway"), "https://dash.cloudagent.example/gateway");
   } finally {
     for (const [k, v] of [["FOLDRUN_PUBLIC_URL", was.pub], ["FOLDRUN_CLOUDAGENT_API_URL", was.api], ["FOLDRUN_CLOUDAGENT_PUBLIC_URL", was.ca]] as const) {
       if (v === undefined) delete process.env[k];
