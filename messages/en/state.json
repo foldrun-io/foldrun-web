@@ -1,13 +1,13 @@
 {
   "page": {
     "state": "State",
-    "line": "What every project's runs carry from one to the next: cursors, seen lists, tables. Open a file to read or fix it in its project.",
+    "line": "What the runs of every {@workspace.one} carry from one to the next: cursors, seen lists, tables. Open a file to read or fix it in its {@workspace.one}.",
     "search": "Search state files",
     "file": "File",
     "project": "{@workspace.One}",
     "size": "Size",
     "changed": "Changed",
     "none": "No state files yet",
-    "noneHint": "Runs write files under state/ in their project as they go; they show here, every project together."
+    "noneHint": "Runs write files under state/ in their {@workspace.one} as they go; they show here, every {@workspace.one} together."
   }
 }

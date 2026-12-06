@@ -3,7 +3,8 @@
 // is not a shared kind — runs write it inside their own project, and a run
 // reads only its own — so this page is a view of the projects, like the
 // team's Storage: a row opens the file on its project's State page, where it
-// is read, fixed and made.
+// is read, fixed and made. Under library/, not its own top segment: a project
+// may be named "state" (Codex).
 
 import { $t } from "@/i18n";
 import { Database } from "lucide-react";
@@ -41,6 +42,7 @@ export default async function TeamStatePage({ searchParams }: { searchParams: Pr
           {/* Project, size and date stay readable on a phone, where their columns are hidden. */}
           <span className="sm:hidden"> · {ws}</span>
           <span className="md:hidden"> · {humanSize(f.size)}</span>
+          <span className="sm:hidden"> · <LocalTime iso={f.changed} /></span>
         </>
       ),
       cells: {

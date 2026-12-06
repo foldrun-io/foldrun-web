@@ -22,7 +22,7 @@ let scope: string[] | null = null;
 mock.module(new URL("../server/users.ts", import.meta.url).href, { namedExports: { viewerScope: async () => scope } });
 const { workspaceDir } = await import("@/lib/store");
 const { listStateFiles } = await import("../server/state-files.ts");
-const page = (await import("../app/dashboard/state/page.tsx")) as unknown as { default: (p: { searchParams: Promise<{ tenant?: string }> }) => Promise<unknown> };
+const page = (await import("../app/dashboard/library/state/page.tsx")) as unknown as { default: (p: { searchParams: Promise<{ tenant?: string }> }) => Promise<unknown> };
 
 const put = (ws: string, rel: string, body: string) => {
   const f = path.join(workspaceDir("acme", ws), rel);

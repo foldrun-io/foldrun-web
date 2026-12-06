@@ -16,7 +16,7 @@ import { isDoorTab } from "@/app/dashboard/settings/tabs";
 import type { LibraryKind } from "@/lib/library";
 
 /** Path segments directly under /dashboard that are account-level, not a workspace. */
-export const ACCOUNT_SEGMENTS = new Set(["", "runs", "state", "storage", "settings", "profile", "library", "graph", "observe", "diagnostics", "issues", "inbox", "usage", "wallet", "billing", "help", "docs", "whats-new", "connect", "limits", "welcome"]);
+export const ACCOUNT_SEGMENTS = new Set(["", "runs", "storage", "settings", "profile", "library", "graph", "observe", "diagnostics", "issues", "inbox", "usage", "wallet", "billing", "help", "docs", "whats-new", "connect", "limits", "welcome"]);
 
 /** The workspace a dashboard path is inside, or null on an account page. */
 export function workspaceOf(pathname: string): string | null {
@@ -199,8 +199,9 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
         items: [
           { name: $t("components.nav-model.knowledge"), href: lib("knowledge"), icon: "knowledge", on: libOn("knowledge") },
           { name: $t("components.nav-model.memory"), href: lib("memory"), icon: "memory", on: libOn("memory") },
-          // Every project's state/ in one list, as Storage is (owner, 6 Dec 2026): not a shared kind, so its own page.
-          { name: $t("components.nav-model.state"), href: `/dashboard/state${first}`, icon: "state", on: at("/state") },
+          // Every project's state/ in one list, as Storage is (owner, 6 Dec 2026): not a shared kind, so its own page,
+          // under library/ so no project named "state" loses its address (Codex).
+          { name: $t("components.nav-model.state"), href: `/dashboard/library/state${first}`, icon: "state", on: at("/library/state") },
           { name: $t("components.nav-model.storage"), href: `/dashboard/storage${first}`, icon: "storage", on: at("/storage") },
         ],
       },
