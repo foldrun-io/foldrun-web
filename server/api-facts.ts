@@ -10,18 +10,20 @@ import { apiUsageFor } from "@/platform/api-usage";
 import { accountProfile, limitsFor } from "./api-limits.ts";
 import { apiOrigin, installOrigin } from "./auth-flows.ts";
 import { brandAddress, discoveryBrand } from "./brand.ts";
+import { brandDocsLink, type Brand } from "@/platform/team-brand";
 import { addressFor } from "./iran-front.ts";
 import { CURRENT_API_VERSION, DEPRECATIONS, VERSION_SUPPORT_MONTHS, releasedVersions, type Deprecation } from "./api-version.ts";
 
 /** The last 30 days, with each deprecated route's dates beside its use. */
-export async function apiUsageFacts(tenant: string, deprecations: Deprecation[] = DEPRECATIONS) {
+export async function apiUsageFacts(tenant: string, deprecations: Deprecation[] = DEPRECATIONS, brand: Brand = "foldrun") {
   try {
     const usage = await apiUsageFor(tenant, 30);
     return {
       ...usage,
       deprecated: usage.deprecated.map((d) => {
         const dep = deprecations.find((x) => x.route === d.route);
-        return { ...d, deprecatedAt: dep?.deprecatedAt ?? null, sunsetAt: dep?.sunsetAt ?? null, link: dep?.link ?? null };
+        // The replacement's docs on the brand's own docs site (CloudAgent's, or none).
+        return { ...d, deprecatedAt: dep?.deprecatedAt ?? null, sunsetAt: dep?.sunsetAt ?? null, link: dep?.link ? brandDocsLink(dep.link, brand) : null };
       }),
     };
   } catch (err) {
@@ -57,6 +59,6 @@ export async function apiFactsFor(tenant: string, scope: readonly string[] | nul
     // own for it (21 Nov 2026). /v1/version answers the same pair, open.
     // On CloudAgent's hosts its own addresses (server/brand.ts brandAddress).
     urls: { api: brandAddress(addressFor(req, apiOrigin()), req ? discoveryBrand(req) : "foldrun", "api"), app: brandAddress(installOrigin(), req ? discoveryBrand(req) : "foldrun", "app") },
-    ...(scope === null ? { usage: await apiUsageFacts(tenant) } : { usage: null, usageHidden: true as const }),
+    ...(scope === null ? { usage: await apiUsageFacts(tenant, DEPRECATIONS, req ? discoveryBrand(req) : "foldrun") } : { usage: null, usageHidden: true as const }),
   };
 }

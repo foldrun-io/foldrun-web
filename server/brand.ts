@@ -111,5 +111,7 @@ export function brandAddress(url: string | null, brand: Brand, purpose: "api" | 
   // The model gateway moves only to a configured CloudAgent API address (its
   // path, /gateway/…, kept): the dashboard root does not serve it.
   const to = purpose === "gateway" ? brandFacts(brand).api : purpose === "api" ? brandApiOrigin(brand) : cloudagentOrigin();
-  return to ? to + url.slice(u.origin.length) : url;
+  // The parsed path, not the spelling (`:443` or a case change would shift a slice).
+  const rest = (u.pathname === "/" && !url.endsWith("/") ? "" : u.pathname) + u.search + u.hash;
+  return to ? to + rest : url;
 }

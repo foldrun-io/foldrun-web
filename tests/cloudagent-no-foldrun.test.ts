@@ -192,3 +192,15 @@ test("discovery on CloudAgent's API host answers CloudAgent's pair; the gateway 
     else process.env.FOLDRUN_PUBLIC_URL = wasPub;
   }
 });
+
+test("an address keeps its parsed path when moved, whatever its spelling (Codex r3)", async () => {
+  const { brandAddress } = await import("@/server/brand");
+  const was = process.env.FOLDRUN_PUBLIC_URL;
+  process.env.FOLDRUN_PUBLIC_URL = "https://api.foldrun.example";
+  try {
+    assert.equal(brandAddress("https://api.foldrun.example:443/gateway", "cloudagent", "gateway"), "https://api.cloudagent.example/gateway");
+  } finally {
+    if (was === undefined) delete process.env.FOLDRUN_PUBLIC_URL;
+    else process.env.FOLDRUN_PUBLIC_URL = was;
+  }
+});
