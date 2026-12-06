@@ -40,8 +40,10 @@ export function signupModesNow(usersExist: boolean, brand: Brand = "foldrun"): S
   const modes = signupModes({ ...inputs(), usersExist });
   // A pause on CloudAgent's hosts (signup.cloudagent_paused, the runbook's
   // rollback, 7 Dec 2026): no stranger's door there, the free one nor the
-  // paid one. An invite is its own door and still works; foldrun's are as set.
-  return brand === "cloudagent" && cloudagentSignupPaused() ? { ...modes, free: false, paid: false } : modes;
+  // paid one, nor an empty install's first account (Codex r1: that one is
+  // made on foldrun's host). An invite is its own door and still works;
+  // foldrun's are as set.
+  return brand === "cloudagent" && cloudagentSignupPaused() ? { ...modes, bootstrap: false, free: false, paid: false } : modes;
 }
 
 /** Whether new teams on CloudAgent's hosts are refused for now. */

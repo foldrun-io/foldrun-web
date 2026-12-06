@@ -16,6 +16,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifySession, SESSION_COOKIE, signupOpen, hasUsers, roleOfUser, accountsOf, moveSession, sessionCookieOptions } from "@/server/users";
 import { avatarUrl } from "@/platform/avatars";
+import { hostBrand } from "@/server/brand";
 import { errorResponse, refuse, refuseWith, sessionUser } from "@/server/api";
 import { ACCOUNT_MOVED } from "@/server/auth";
 import { refuseNonText } from "@/server/auth-input";
@@ -51,7 +52,7 @@ export async function GET(req: NextRequest) {
           // factor vouch for at its own address, not an account in this app.
         }
       : null,
-    signupOpen: await signupOpen(),
+    signupOpen: await signupOpen(hostBrand(req)),
     hasUsers: await hasUsers(),
   });
 }

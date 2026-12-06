@@ -7,7 +7,7 @@ import { buttonVariants } from "@foldrun/ui/react/button";
 import { findMember, findUser, hasUsers, inviteDoor, peekInvite, setupTokenRequired, verifySession, SESSION_COOKIE } from "@/server/users";
 import { JoinAccount, SignOutHere } from "../join-account";
 import { readSignupLink } from "@/server/signup-links";
-import { signupModesNow, signupPageState, SIGNUP_CONTACT } from "@/server/signup";
+import { cloudagentSignupPaused, signupModesNow, signupPageState, SIGNUP_CONTACT } from "@/server/signup";
 import { platform } from "@/lib/platform";
 import { AuthForm } from "../auth-form";
 import { Email } from "@/components/email";
@@ -32,6 +32,11 @@ export default async function SignupPage({
   // its own permission, like an invite, so the open-signup setting does not
   // apply. Read, not used: the account is made when the form posts.
   if (link !== undefined) {
+    // A link makes a new team: on CloudAgent's host while its sign-up is
+    // paused, say so before any form (Codex r1). Team invites are unchanged.
+    if ((await requestBrand()) === "cloudagent" && cloudagentSignupPaused()) {
+      return <AuthCard center title={$t("auth.signup-page.newAccountRegistrationIsClosed")} hint={<>{$t("auth.signup-page.noNewAccountsHereNow")}</>} />;
+    }
     const linked = readSignupLink(link);
     if (!linked) {
       return (

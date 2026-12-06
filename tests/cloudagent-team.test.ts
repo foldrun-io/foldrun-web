@@ -229,6 +229,18 @@ test("CloudAgent sign-up paused (rollback): no new team on CloudAgent's hosts; f
     assert.equal(await teamBrand("pausedfr"), "foldrun");
     assert.equal(signupModesNow(true, "cloudagent").free, false);
     assert.equal(signupModesNow(true, "foldrun").free, true);
+    // An empty install's first account is not made on CloudAgent's host while paused (Codex r1 P1).
+    assert.equal(signupModesNow(false, "cloudagent").bootstrap, false);
+    assert.equal(signupModesNow(false, "foldrun").bootstrap, true);
+    // GET /v1/auth/session tells the pages the same as GET /v1/signup, per host (Codex r1).
+    const session = await import("../app/v1/auth/session/route.ts");
+    const openOn = async (origin: string) => ((await (await session.GET(new NextRequest(`${origin}/v1/auth/session`, { headers: { host: new URL(origin).host } }))).json()) as { signupOpen: boolean }).signupOpen;
+    assert.equal(await openOn(CLOUDAGENT), false);
+    assert.equal(await openOn(FOLDRUN), true);
+    // Paused while a link sign-up waited for the users lock: the lock's own check refuses it (Codex r1).
+    const { createLinkedAccount } = await import("../server/users.ts");
+    await assert.rejects(createLinkedAccount("late@ca.test", PW, "lateca", "cloudagent"), /signups are closed/);
+    assert.equal(await findUser("late@ca.test"), null);
     assert.equal(publicSignup().free, true, "foldrun's answer as it was");
     const askOn = async (origin: string) => (await (await pub.GET(new NextRequest(`${origin}/v1/signup`, { headers: { host: new URL(origin).host } }))).json()) as { free: boolean };
     assert.equal((await askOn(CLOUDAGENT)).free, false);
