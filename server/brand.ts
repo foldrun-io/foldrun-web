@@ -121,7 +121,8 @@ export function brandAddress(url: string | null, brand: Brand, purpose: "api" | 
   let path = u.pathname === "/" && !url.endsWith("/") ? "" : u.pathname;
   // The dashboard host's /gateway prefix is its ingress's (stripped there);
   // the API host serves the model routes at its root.
-  if (purpose === "gateway") path = path.replace(/^\/gateway(?=\/|$)/, "");
+  // Only for an API host of its own: on the dashboard's host the prefix stays.
+  if (purpose === "gateway" && to && new URL(to).host !== new URL(cloudagentOrigin() ?? "http://none").host) path = path.replace(/^\/gateway(?=\/|$)/, "");
   const rest = path + u.search + u.hash;
   return to ? to + rest : url;
 }

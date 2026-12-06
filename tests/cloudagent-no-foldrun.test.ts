@@ -310,3 +310,19 @@ test("CloudAgent's API setting is used as an origin, whatever its path (Codex r1
     }
   }
 });
+
+test("the gateway keeps /gateway when CloudAgent's API is its dashboard's own host (Codex r12)", async () => {
+  const { brandAddress } = await import("@/server/brand");
+  const was = { pub: process.env.FOLDRUN_PUBLIC_URL, api: process.env.FOLDRUN_CLOUDAGENT_API_URL, ca: process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL };
+  process.env.FOLDRUN_PUBLIC_URL = "https://one.foldrun.example";
+  process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.example";
+  process.env.FOLDRUN_CLOUDAGENT_API_URL = "https://dash.cloudagent.example";
+  try {
+    assert.equal(brandAddress("https://one.foldrun.example/gateway", "cloudagent", "gateway"), "https://dash.cloudagent.example/gateway");
+  } finally {
+    for (const [k, v] of [["FOLDRUN_PUBLIC_URL", was.pub], ["FOLDRUN_CLOUDAGENT_API_URL", was.api], ["FOLDRUN_CLOUDAGENT_PUBLIC_URL", was.ca]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});

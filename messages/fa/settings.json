@@ -527,7 +527,7 @@
     "theWorkspaceWhoseFlowsTheA2a": "کلید A2A فلوهای کدام {@workspace.one} را می‌تواند فراخوانی کند",
     "thisKeyRunsOnThePlan": "؛ این کلید از پلن استفاده می‌کند و فقط به مدل‌های Claude دسترسی دارد.",
     "ticking": "در حال اجرا…",
-    "toSeeTheKeySInput": "برای دیدن هزینه کلید زیر کادر ورودی Claude Code، این را به ~/.claude/settings.json اضافه کنید ({cli} CLI نسخه 20.11 یا بالاتر):",
+    "toSeeTheKeySInput": "برای دیدن هزینه کلید زیر کادر ورودی Claude Code، این را به ~/.claude/settings.json اضافه کنید ({cli} CLI نسخه {cli, select, foldrun {20.11} other {49.2}} یا بالاتر):",
     "whatClaudeCodeSTiersRun": "رده‌های Claude Code با این کلید روی چه مدلی اجرا می‌شوند: انتخاب هر کدام در /model آن را به اینجا می‌فرستد",
     "whatHappensToTheOldKey": "کلید قبلی چه می‌شود",
     "whatItHasSpentAgainstIts": "آنچه در برابر محدودیت‌هایش خرج کرده است؛ فراخوانی‌های در جریان با برآوردشان حساب می‌شوند",

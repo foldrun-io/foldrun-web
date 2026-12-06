@@ -527,7 +527,7 @@
     "theWorkspaceWhoseFlowsTheA2a": "The {@workspace.one} whose flows the A2A key may call",
     "thisKeyRunsOnThePlan": " — this key runs on the plan, so Claude models only.",
     "ticking": "Ticking…",
-    "toSeeTheKeySInput": "To see the key's spend under Claude Code's input box, add this to ~/.claude/settings.json ({cli} CLI 20.11 or later):",
+    "toSeeTheKeySInput": "To see the key's spend under Claude Code's input box, add this to ~/.claude/settings.json ({cli} CLI {cli, select, foldrun {20.11} other {49.2}} or later):",
     "whatClaudeCodeSTiersRun": "What Claude Code's tiers run on with this key: picking one in /model sends it here",
     "whatHappensToTheOldKey": "What happens to the old key",
     "whatItHasSpentAgainstIts": "What it has spent against its limits; calls in flight count at their estimate",
