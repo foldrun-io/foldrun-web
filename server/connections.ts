@@ -35,6 +35,9 @@ function teamFiles(tenant: string): ScanFile[] {
   return out;
 }
 
+/** `shelf`: the team's shared files, or `[]` for a caller scoped to some
+ *  projects — the team's tool hosts and AGENTS.md hosts belong to every
+ *  project, so they are not shown to a caller who may see only some. */
 export async function workspaceConnections(tenant: string, workspace: string, shelf = teamFiles(tenant)): Promise<Connections> {
   const files: ScanFile[] = [...shelf];
   for (const rel of listWorkspaceFiles(tenant, workspace).filter(readsConnections)) {
@@ -57,7 +60,7 @@ export interface TeamConnections {
 
 /** Every project the caller may see (`workspaces` null: all), one row per project and connection. */
 export async function teamConnections(tenant: string, workspaces: string[] | null): Promise<TeamConnections> {
-  const shelf = teamFiles(tenant);
+  const shelf = workspaces === null ? teamFiles(tenant) : [];
   const out: TeamConnections = { remotes: [], mcpServers: [], apis: [], sites: [] };
   for (const w of listWorkspaces(tenant)) {
     if (workspaces !== null && !workspaces.includes(w.name)) continue;
