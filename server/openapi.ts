@@ -106,9 +106,9 @@ const nullable = (s: Schema): Schema => ({ ...s, type: [s.type as string, "null"
 
 // The In/Out doors (server/connections.ts): names, hosts and paths, never a secret's value.
 const CONNECTION_ROWS = (extra: Record<string, Schema>): Record<string, Schema> => ({
-  remotes: { type: "array", items: obj({ ...extra, name: str(), card: str("the agent card's URL"), origin: str(), secret: str("the vault secret's NAME it authenticates with"), agents: { type: "array", items: str() }, file: str() }) },
-  mcpServers: { type: "array", items: obj({ ...extra, name: str(), transport: str("http | stdio"), target: str("the URL, or the program's name"), authenticated: { type: "boolean" }, agents: { type: "array", items: str() }, file: str() }) },
-  apis: { type: "array", items: obj({ ...extra, name: str(), kind: str("http | openapi | graphql | grpc | websocket"), target: str(), methods: { type: "array", items: str() }, authenticated: { type: "boolean" }, agents: { type: "array", items: str() }, file: str() }) },
+  remotes: { type: "array", items: obj({ ...extra, name: str(), card: str("the agent card's origin: a path or query may hold a token, so the card's own address is in the file"), origin: str(), secret: str("the vault secret's NAME it authenticates with"), agents: { type: "array", items: str() }, file: str() }) },
+  mcpServers: { type: "array", items: obj({ ...extra, name: str(), transport: str("http | stdio"), target: str("the URL's origin, or the program's file name (\"program\" when it cannot be read safely)"), authenticated: { type: "boolean" }, agents: { type: "array", items: str() }, file: str() }) },
+  apis: { type: "array", items: obj({ ...extra, name: str(), kind: str("http | openapi | graphql | grpc | websocket"), target: str("the base URL's origin"), methods: { type: "array", items: str() }, authenticated: { type: "boolean" }, agents: { type: "array", items: str() }, file: str() }) },
   sites: { type: "array", items: obj({ ...extra, host: str(), from: { type: "array", items: str(), description: "an agent's name, project, team or tool <name>" } }) },
 });
 const CONNECTIONS = obj(CONNECTION_ROWS({}));

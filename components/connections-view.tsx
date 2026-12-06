@@ -105,7 +105,7 @@ export function ConnectionsView({ tab, project, data, ways, qs }: Props) {
 
   if (tab === "remotes") {
     const rows: Row[] = data.remotes.map((r) => ({
-      key: `${r.project}/${r.name}/${r.card}`,
+      key: `${r.project}/${r.name}/${r.card}/${r.file}`,
       search: [r.name, r.card, r.project, ...r.agents].join(" "),
       href: fileHref(r.project, r.file, qs),
       icon: <Globe />,
@@ -136,7 +136,7 @@ export function ConnectionsView({ tab, project, data, ways, qs }: Props) {
 
   if (tab === "mcp") {
     const rows: Row[] = data.mcpServers.map((m) => ({
-      key: `${m.project}/${m.name}/${m.target}`,
+      key: `${m.project}/${m.name}/${m.target}/${m.file}`,
       search: [m.name, m.target, m.project, ...m.agents].join(" "),
       href: fileHref(m.project, m.file, qs),
       icon: <Server />,
@@ -167,7 +167,7 @@ export function ConnectionsView({ tab, project, data, ways, qs }: Props) {
   }
 
   const rows: Row[] = data.apis.map((a) => ({
-    key: `${a.project}/${a.name}/${a.target}`,
+    key: `${a.project}/${a.name}/${a.target}/${a.file}`,
     search: [a.name, a.target, a.kind, a.project, ...a.agents].join(" "),
     href: fileHref(a.project, a.file, qs),
     icon: <Cable />,

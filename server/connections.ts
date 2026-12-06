@@ -23,10 +23,14 @@ function teamFiles(tenant: string): ScanFile[] {
       /* gone between list and read */
     }
   }
-  try {
-    out.push({ path: "team/AGENTS.md", content: fs.readFileSync(path.join(root, "AGENTS.md"), "utf8") });
-  } catch {
-    /* none */
+  // The team's config: AGENTS.md, else the older project.md, as the runner reads it.
+  for (const name of ["AGENTS.md", "project.md"]) {
+    try {
+      out.push({ path: "team/AGENTS.md", content: fs.readFileSync(path.join(root, name), "utf8") });
+      break;
+    } catch {
+      /* none */
+    }
   }
   return out;
 }
