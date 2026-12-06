@@ -34,6 +34,10 @@ for (const name of ["desk", "ops"]) {
 fs.writeFileSync(path.join(ws("desk"), "agents", "a", "agent.md"), "---\nname: a\nmcpServers:\n  docs: {url: \"https://mcp.example.com/mcp?token=SECRET123\", headers: {Authorization: \"Bearer SECRET456\"}}\napis: [{name: crm, base: \"https://api.crm.test\"}]\n---\n\nWork.\n");
 fs.writeFileSync(path.join(ws("ops"), "agents", "a", "agent.md"), "---\nname: a\nremotes: [{name: checker, card: \"https://agents.example.com/.well-known/agent-card.json\"}]\n---\n\nWork.\n");
 fs.writeFileSync(path.join(ws("desk"), "flows", "hook.md"), "---\ntrigger: webhook\n---\n\n1. [[a]] — go\n");
+// The team's shelf: a tool and AGENTS.md hosts every project shares.
+fs.mkdirSync(path.join(DATA, T, "library", "tools"), { recursive: true });
+fs.writeFileSync(path.join(DATA, T, "library", "tools", "shared.md"), "---\nname: shared\ntransport: http\nbase: https://shared-tool.test\n---\n");
+fs.writeFileSync(path.join(DATA, T, "AGENTS.md"), "---\nname: team\nnetwork: {level: trusted, hosts: [team-site.test]}\n---\n");
 const { key: viewer } = await createApiKey(T, "viewer", "o@acme.test", undefined, "viewer");
 const { key: scoped } = await createApiKey(T, "scoped", "o@acme.test", undefined, "viewer", ["desk"]);
 
@@ -45,7 +49,7 @@ test("a project's connections: what its files reach, with no secret value; 401 w
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.deepEqual(body.mcpServers.map((m: { name: string; target: string }) => [m.name, m.target]), [["docs", "https://mcp.example.com"]]);
-  assert.deepEqual(body.apis.map((a: { name: string }) => a.name), ["crm"]);
+  assert.deepEqual(body.apis.map((a: { name: string }) => a.name).sort(), ["crm", "shared"], "its own, and the team shelf for a whole-team caller");
   assert.ok(!JSON.stringify(body).includes("SECRET"));
   assert.equal((await project.GET(req("/v1/workspaces/desk/connections"), params("desk"))).status, 401);
   assert.equal((await project.GET(req("/v1/workspaces/nope/connections", viewer), params("nope"))).status, 404);
@@ -69,4 +73,17 @@ test("ways in: the API's addresses and each project's socket and webhook flows, 
   assert.deepEqual(desk.webhooks, ["hook"]);
   const some = await (await ways.GET(req("/v1/account/ways-in", scoped))).json();
   assert.deepEqual(some.projects.map((p: { project: string }) => p.project), ["desk"]);
+});
+
+test("the team's tool hosts and AGENTS.md hosts are shown to a whole-team caller only, never to one scoped to some projects", async () => {
+  const hosts = (b: unknown) => JSON.stringify(b);
+  const whole = await (await project.GET(req("/v1/workspaces/desk/connections", viewer), params("desk"))).json();
+  assert.match(hosts(whole), /shared-tool\.test|team-site\.test/, "the control: a whole-team caller sees the shelf");
+  const one = await (await project.GET(req("/v1/workspaces/desk/connections", scoped), params("desk"))).json();
+  assert.doesNotMatch(hosts(one), /shared-tool\.test|team-site\.test|library\/tools|team\/AGENTS/);
+  assert.deepEqual(one.apis.map((a: { name: string }) => a.name), ["crm"], "the project's own rows stay");
+  const list = await (await team.GET(req("/v1/account/connections", scoped))).json();
+  assert.doesNotMatch(hosts(list), /shared-tool\.test|team-site\.test|library\/tools|team\/AGENTS/);
+  const all = await (await team.GET(req("/v1/account/connections", viewer))).json();
+  assert.match(hosts(all), /shared-tool\.test|team-site\.test/);
 });

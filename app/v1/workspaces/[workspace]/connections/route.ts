@@ -12,9 +12,9 @@ import { workspaceConnections } from "@/server/connections";
 export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
   try {
     const { workspace } = await ctx.params;
-    const { tenant } = await requirePermission(req, "workspace:read");
+    const { tenant, actor } = await requirePermission(req, "workspace:read");
     if (!listWorkspaces(tenant).some((w) => w.name === workspace)) return refuse(`no such project: ${workspace}`, 404);
-    return NextResponse.json(await workspaceConnections(tenant, workspace));
+    return NextResponse.json(await workspaceConnections(tenant, workspace, actor.workspaces === null ? undefined : []));
   } catch (err) {
     return errorResponse(err);
   }
