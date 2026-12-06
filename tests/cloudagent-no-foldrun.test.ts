@@ -10,7 +10,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parse, TYPE, type MessageFormatElement } from "@formatjs/icu-messageformat-parser";
 
-process.env.FOLDRUN_CLOUDAGENT_HOSTS = "dash.cloudagent.example";
+process.env.FOLDRUN_CLOUDAGENT_HOSTS = "dash.cloudagent.example, api.cloudagent.example";
 process.env.FOLDRUN_CLOUDAGENT_SITE_URL = "https://cloudagent.example";
 process.env.FOLDRUN_CLOUDAGENT_DOCS_URL = "https://docs.cloudagent.example";
 process.env.FOLDRUN_CLOUDAGENT_SUPPORT_URL = "https://cloudagent.example/contact";
@@ -202,5 +202,25 @@ test("an address keeps its parsed path when moved, whatever its spelling (Codex 
   } finally {
     if (was === undefined) delete process.env.FOLDRUN_PUBLIC_URL;
     else process.env.FOLDRUN_PUBLIC_URL = was;
+  }
+});
+
+test("discovery names CloudAgent's set address when the install has none; origins are compared parsed (Codex r4)", async () => {
+  const { brandAddress, configuredBrandApi } = await import("@/server/brand");
+  const was = { pub: process.env.FOLDRUN_PUBLIC_URL, ca: process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL };
+  process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.example";
+  try {
+    assert.equal(brandAddress(null, "cloudagent", "api"), "https://api.cloudagent.example");
+    assert.equal(brandAddress(null, "cloudagent", "app"), "https://dash.cloudagent.example");
+    assert.equal(brandAddress(null, "cloudagent", "gateway"), null, "a gateway not offered stays unoffered");
+    assert.equal(brandAddress(null, "foldrun", "api"), null);
+    process.env.FOLDRUN_PUBLIC_URL = "https://dash.foldrun.example:443";
+    assert.equal(brandAddress("https://dash.foldrun.example/login", "cloudagent", "app"), "https://dash.cloudagent.example/login");
+    assert.equal(configuredBrandApi("cloudagent"), "https://api.cloudagent.example", "its host is one of CloudAgent's");
+  } finally {
+    for (const [k, v] of [["FOLDRUN_PUBLIC_URL", was.pub], ["FOLDRUN_CLOUDAGENT_PUBLIC_URL", was.ca]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   }
 });

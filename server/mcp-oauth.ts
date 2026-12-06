@@ -41,7 +41,7 @@ import { audit } from "./audit.ts";
 import { ASSERTION_TYPE, ASSERTION_ALGS, verifyClientAssertion, type Jwk } from "@/lib/oauth-assertion.ts";
 import { APP_SCOPE_LIST, isAppScope, roleAllows, roleCeiling, writes, type AppScope } from "./oauth-app-scopes.ts";
 import { apiOrigin } from "./auth-flows.ts";
-import { brandApiOrigin } from "./brand.ts";
+import { configuredBrandApi } from "./brand.ts";
 import { BRAND_NAMES, type Brand } from "@/platform/team-brand";
 
 export const SCOPES = ["mcp:read", "mcp:write"] as const;
@@ -231,7 +231,7 @@ export function resourceKind(asked: string, origin: string): ResourceKind | null
   const apiHost = apiOrigin();
   if (apiHost && same(`${apiHost}/v1`)) return "api";
   // CloudAgent's own API address names the same API (server/brand.ts).
-  const brandApi = brandApiOrigin("cloudagent");
+  const brandApi = configuredBrandApi("cloudagent");
   if (brandApi && same(`${brandApi}/v1`)) return "api";
   return null;
 }

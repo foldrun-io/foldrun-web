@@ -26,17 +26,25 @@ export function hostBrand(req: { headers: Headers }): Brand {
   return brandForHost(req.headers.get("host"));
 }
 
-/** hostBrand, and CloudAgent too on its configured API address's host:
- *  discovery (/v1/version, the API facts) answers the same pair on CloudAgent's
- *  dashboard and API hosts, so the CLI may move a credential between them. */
+/** The brand discovery answers for (/v1/version, the API facts, a key's
+ *  gateway): the host's own. CloudAgent's API address counts only when its
+ *  host is one of CloudAgent's (configuredBrandApi), so its dashboard and
+ *  API hosts answer the same pair and sign in with the same issuer. */
 export function discoveryBrand(req: { headers: Headers }): Brand {
-  if (hostBrand(req) === "cloudagent") return "cloudagent";
-  const api = brandFacts("cloudagent").api;
-  const host = req.headers.get("host")?.toLowerCase().replace(/\.?(:443)?$/, "");
+  return hostBrand(req);
+}
+
+/** CloudAgent's API setting, only when its host is one of CloudAgent's
+ *  (FOLDRUN_CLOUDAGENT_HOSTS), as FOLDRUN_CLOUDAGENT_PUBLIC_URL is held: a
+ *  request there is CloudAgent's in every check (brand, issuer, notices). */
+export function configuredBrandApi(brand: Brand): string | null {
+  if (brand !== "cloudagent") return null;
+  const api = brandFacts(brand).api;
+  if (!api) return null;
   try {
-    return api && host && new URL(api).host.toLowerCase() === host ? "cloudagent" : "foldrun";
+    return brandForHost(new URL(api).host) === "cloudagent" ? api : null;
   } catch {
-    return "foldrun";
+    return null;
   }
 }
 
@@ -80,7 +88,7 @@ export function pageBrand(req: { headers: Headers }): Brand | undefined {
  *  caller says what it always said. */
 export function brandApiOrigin(brand: Brand): string | null {
   if (brand !== "cloudagent") return null;
-  return brandFacts(brand).api ?? cloudagentOrigin();
+  return configuredBrandApi(brand) ?? cloudagentOrigin();
 }
 
 /** On CloudAgent's pages, the dashboard's own copy of foldrun's docs (its
@@ -99,18 +107,28 @@ export async function sendToBrandDocs(slug: string): Promise<void> {
  *  its dashboard — path kept. Any other address (an Iran front, a separate
  *  gateway host, unset) is as it was; foldrun: always as it was. */
 export function brandAddress(url: string | null, brand: Brand, purpose: "api" | "app" | "gateway"): string | null {
-  if (!url || brand !== "cloudagent") return url;
+  if (brand !== "cloudagent") return url;
+  // The model gateway moves only to a configured CloudAgent API address (its
+  // path, /gateway/…, kept): the dashboard root does not serve it.
+  const to = purpose === "gateway" ? configuredBrandApi(brand) : purpose === "api" ? brandApiOrigin(brand) : cloudagentOrigin();
+  // No address of the install's own: CloudAgent's for the purpose, where it
+  // has one (a gateway not offered stays unoffered).
+  if (!url) return purpose === "gateway" ? null : to;
   let u: URL;
   try {
     u = new URL(url);
   } catch {
     return url;
   }
-  const ours = [apiOrigin(), installOrigin()].filter((o): o is string => !!o);
+  const originOf = (o: string | null) => {
+    try {
+      return o ? new URL(o).origin : null;
+    } catch {
+      return null;
+    }
+  };
+  const ours = [originOf(apiOrigin()), originOf(installOrigin())].filter((o): o is string => !!o);
   if (!ours.includes(u.origin)) return url;
-  // The model gateway moves only to a configured CloudAgent API address (its
-  // path, /gateway/…, kept): the dashboard root does not serve it.
-  const to = purpose === "gateway" ? brandFacts(brand).api : purpose === "api" ? brandApiOrigin(brand) : cloudagentOrigin();
   // The parsed path, not the spelling (`:443` or a case change would shift a slice).
   const rest = (u.pathname === "/" && !url.endsWith("/") ? "" : u.pathname) + u.search + u.hash;
   return to ? to + rest : url;
