@@ -123,6 +123,10 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "DELETE /v1/billing/coding-plan": SEEN("billing/plans/coding-plan.tsx passes the method in"),
   "POST /v1/extract": "a file sent whole from the caller's own machine (the CLI's `foldrun text`, a script); the dashboard extracts a file already in storage — Storage → a file → Extract text (POST …/storage/extract, components/file-browser.tsx)",
   "POST /v1/workspaces/[workspace]/snapshots": "a folder from the caller's own machine, sent by the CLI or an AI app over MCP; a browser has no folder to send",
+  // The In/Out doors (owner, 6 Dec 2026): the Connections pages render on the server from the functions the routes answer with.
+  "GET /v1/workspaces/[workspace]/connections": SERVER("[workspace]/connections/page.tsx → teamConnections (server/connections.ts)"),
+  "GET /v1/account/connections": SERVER("library/connections/page.tsx → teamConnections (server/connections.ts)"),
+  "GET /v1/account/ways-in": SERVER("library/connections/page.tsx and [workspace]/connections/page.tsx → waysIn (server/connections.ts)"),
   "GET /v1/account/api": SERVER("settings/page.tsx → apiFactsFor"),
   "GET /v1/account/jobs": SERVER("settings pages → defaultsOf and the JOBS headings, read on the server"),
   "GET /v1/account/pause": SERVER("settings/page.tsx and layout.tsx → pauseView / adminState"),

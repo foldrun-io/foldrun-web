@@ -104,6 +104,16 @@ const AccountApi = obj({
 const nstr = (description?: string): Schema => ({ type: ["string", "null"], ...(description ? { description } : {}) });
 const nullable = (s: Schema): Schema => ({ ...s, type: [s.type as string, "null"] });
 
+// The In/Out doors (server/connections.ts): names, hosts and paths, never a secret's value.
+const CONNECTION_ROWS = (extra: Record<string, Schema>): Record<string, Schema> => ({
+  remotes: { type: "array", items: obj({ ...extra, name: str(), card: str("the agent card's URL"), origin: str(), secret: str("the vault secret's NAME it authenticates with"), agents: { type: "array", items: str() }, file: str() }) },
+  mcpServers: { type: "array", items: obj({ ...extra, name: str(), transport: str("http | stdio"), target: str("the URL, or the program's name"), authenticated: { type: "boolean" }, agents: { type: "array", items: str() }, file: str() }) },
+  apis: { type: "array", items: obj({ ...extra, name: str(), kind: str("http | openapi | graphql | grpc | websocket"), target: str(), methods: { type: "array", items: str() }, authenticated: { type: "boolean" }, agents: { type: "array", items: str() }, file: str() }) },
+  sites: { type: "array", items: obj({ ...extra, host: str(), from: { type: "array", items: str(), description: "an agent's name, project, team or tool <name>" } }) },
+});
+const CONNECTIONS = obj(CONNECTION_ROWS({}));
+const CONNECTIONS_TEAM = obj(CONNECTION_ROWS({ project: str("the project it is written in") }));
+
 /** The webhooks foldrun SENDS, as OpenAPI 3.1 describes outgoing calls: a
  *  workspace's `notify:` url, and an account's webhook subscriptions
  *  (POST /v1/webhooks). Built from server/webhook-spec.ts, which the AsyncAPI
@@ -281,6 +291,26 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       online: obj({ problems: { type: "array", items: str() }, sources: { type: "array", items: obj({ source: str("osv or mcp:<server>"), checked: bool, problem: str() }) } }),
       // null before a workspace's first rescan.
       rescan: { ...obj({ checkedAt: str(), findings: int, pending: int, problems: { type: "array", items: str() } }), type: ["object", "null"] },
+    }),
+  },
+  "GET /v1/workspaces/{workspace}/connections": {
+    response: CONNECTIONS,
+  },
+  "GET /v1/account/connections": {
+    response: CONNECTIONS_TEAM,
+  },
+  "GET /v1/account/ways-in": {
+    response: obj({
+      api: str("the REST API's base"), openapi: str("its OpenAPI document"), mcp: str("the MCP endpoint"),
+      projects: {
+        type: "array",
+        items: obj({
+          project: str(), socket: str("the run socket, a WebSocket"),
+          webhooks: { type: "array", items: str(), description: "flows a webhook starts; their addresses carry a token and stay on Triggers" },
+          email: { type: "array", items: str(), description: "flows an email starts" },
+          a2a: { type: "array", items: obj({ flow: str(), card: str("the agent card's URL"), published: bool }) },
+        }),
+      },
     }),
   },
   "GET /v1/workspaces/{workspace}/source": {

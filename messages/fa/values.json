@@ -198,5 +198,16 @@
     "page": "صفحه",
     "scannedPage": "صفحهٔ اسکن‌شده (خوانده‌شده با OCR)",
     "mediaMinute": "دقیقهٔ صدا یا ویدیو"
+  },
+  "mcpTransport": {
+    "http": "HTTP",
+    "stdio": "برنامه در سندباکس"
+  },
+  "apiKind": {
+    "http": "HTTP",
+    "openapi": "OpenAPI",
+    "graphql": "GraphQL",
+    "grpc": "gRPC",
+    "websocket": "WebSocket"
   }
 }

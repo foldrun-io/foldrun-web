@@ -1,0 +1,21 @@
+// GET /v1/workspaces/<ws>/connections — what this project reaches out to,
+// read from its deployed files: outside A2A agents (remotes:), MCP servers,
+// APIs and services (HTTP, GraphQL, gRPC, WebSocket), and the sites network:
+// adds (server/connections.ts). Every role may read it; names, hosts and
+// paths only, never a header or a secret's value.
+
+import { NextRequest, NextResponse } from "next/server";
+import { errorResponse, refuse, requirePermission } from "@/server/api";
+import { listWorkspaces } from "@/lib/store";
+import { workspaceConnections } from "@/server/connections";
+
+export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
+  try {
+    const { workspace } = await ctx.params;
+    const { tenant } = await requirePermission(req, "workspace:read");
+    if (!listWorkspaces(tenant).some((w) => w.name === workspace)) return refuse(`no such project: ${workspace}`, 404);
+    return NextResponse.json(await workspaceConnections(tenant, workspace));
+  } catch (err) {
+    return errorResponse(err);
+  }
+}

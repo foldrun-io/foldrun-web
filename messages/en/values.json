@@ -198,5 +198,16 @@
     "page": "page",
     "scannedPage": "scanned page (read by OCR)",
     "mediaMinute": "minute of audio or video"
+  },
+  "mcpTransport": {
+    "http": "HTTP",
+    "stdio": "program in the sandbox"
+  },
+  "apiKind": {
+    "http": "HTTP",
+    "openapi": "OpenAPI",
+    "graphql": "GraphQL",
+    "grpc": "gRPC",
+    "websocket": "WebSocket"
   }
 }

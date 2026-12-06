@@ -55,3 +55,7 @@ export const FAILURE_KIND_LABEL: Readonly<Record<string, string>> = localized(()
 export const TOOL_UNIT_LABEL: Readonly<Record<string, string>> = localized(() => ({ "call": $t("values.toolUnit.call"), "browser-minute": $t("values.toolUnit.browserMinute"), "page": $t("values.toolUnit.page"), "scanned-page": $t("values.toolUnit.scannedPage"), "minute-of-audio-or-video": $t("values.toolUnit.mediaMinute") }));
 /** A catalogue unit's words in the reader's language; one not known yet, as the server sent it. */
 export const toolUnitLabel = (unit: string): string => TOOL_UNIT_LABEL[unit.trim().replace(/\s+/g, "-")] ?? unit;
+
+/** An MCP server's transport and an API's kind (the Connections pages, 6 Dec 2026). */
+export const MCP_TRANSPORT_LABEL: Readonly<Record<string, string>> = localized(() => ({ "http": $t("values.mcpTransport.http"), "stdio": $t("values.mcpTransport.stdio") }));
+export const API_KIND_LABEL: Readonly<Record<string, string>> = localized(() => ({ "http": $t("values.apiKind.http"), "openapi": $t("values.apiKind.openapi"), "graphql": $t("values.apiKind.graphql"), "grpc": $t("values.apiKind.grpc"), "websocket": $t("values.apiKind.websocket") }));
