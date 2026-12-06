@@ -78,6 +78,7 @@ export function summaries(apiMd) {
   // The docs' brand marks (HTML comments for docs.cloudagent.ir) are no part
   // of a route's description, however the text was handed in.
   if (withoutBrandMarks) apiMd = withoutBrandMarks(apiMd);
+  else if (/<!--\s*(?:brand:|\/brand)/.test(apiMd)) throw new Error("gen-openapi: api.md carries brand marks and foldrun-docs/customer-docs.mjs is not beside it to take them out");
   const rows = new Map();
   for (const line of apiMd.split("\n")) {
     if (!line.startsWith("|")) continue;
