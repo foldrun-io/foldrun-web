@@ -14,7 +14,7 @@ const AgentInfo = open(
   obj({
     name: str(), description: str(),
     owner: nullable(str("its own owner:, else the workspace's, else the account's")), ownerFrom: nullable(str("agent | workspace | account")),
-    model: str("fast | default | max, or a model id; default when unset"), effort: nullable(str()),
+    model: str("fable | opus | sonnet | haiku (the latest), a pinned version or a model id; sonnet when unset"), effort: nullable(str()),
     tools: arr(str()), ownTools: arr(str(), "the tools: entries that are not built-ins"),
     apis: arr(open(obj({ name: str(), base: str() }))),
     consults: arr(str(), "agents:"), subagents: arr(str(), "subagents:"), sandbox: str("own — present only when set"),

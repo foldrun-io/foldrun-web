@@ -1,7 +1,7 @@
 ---
 name: echo
 description: Says what the model says.
-model: fast
+model: haiku
 size: small
 ---
 

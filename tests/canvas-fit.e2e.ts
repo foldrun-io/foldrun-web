@@ -44,7 +44,7 @@ test("a collapsed card, expanded: all five steps inside the canvas, no empty ban
   const names = ["fetcher", "cleaner", "enricher", "scorer", "writer"];
   for (const a of names) {
     fs.mkdirSync(path.join(ws, "agents", a), { recursive: true });
-    fs.writeFileSync(path.join(ws, "agents", a, "agent.md"), `---\nname: ${a}\ndescription: The ${a}.\nmodel: default\n---\n\nYou are the ${a}.\n`);
+    fs.writeFileSync(path.join(ws, "agents", a, "agent.md"), `---\nname: ${a}\ndescription: The ${a}.\nmodel: sonnet\n---\n\nYou are the ${a}.\n`);
   }
   fs.writeFileSync(path.join(ws, "flows", "five.md"), `---\nname: five\n---\n\n${names.map((a, i) => `${i + 1}. [[${a}]] — step ${i + 1}`).join("\n")}\n`);
 
@@ -129,7 +129,7 @@ test("Fit shows all nine steps, Full screen fills the screen, no attribution", {
   const names = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9"];
   for (const a of names) {
     fs.mkdirSync(path.join(ws, "agents", a), { recursive: true });
-    fs.writeFileSync(path.join(ws, "agents", a, "agent.md"), `---\nname: ${a}\ndescription: The ${a}.\nmodel: default\n---\n\nYou are ${a}.\n`);
+    fs.writeFileSync(path.join(ws, "agents", a, "agent.md"), `---\nname: ${a}\ndescription: The ${a}.\nmodel: sonnet\n---\n\nYou are ${a}.\n`);
   }
   fs.writeFileSync(path.join(ws, "flows", "nine.md"), `---\nname: nine\n---\n\n${names.map((a, i) => `${i + 1}. [[${a}]] — step ${i + 1}`).join("\n")}\n`);
   const port = await freePort();

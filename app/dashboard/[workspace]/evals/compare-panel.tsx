@@ -19,7 +19,8 @@ import type { EvalComparison } from "@/lib/eval-compare";
 import { Combobox } from "@foldrun/ui/react/combobox";
 import { usdDp } from "@/components/money";
 
-const TIERS = ["fast", "default", "max"];
+/** The Claude families, each its latest (FOL-753); a pinned id is typed in. */
+const TIERS = ["haiku", "sonnet", "opus", "fable"];
 const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"];
 /** Mirrors core eval-compare.ts — the route refuses past them anyway. */
 const MAX_CONFIGS = 4;
@@ -62,8 +63,8 @@ export function ComparePanel({
   flowAgents: string[] | null;
 }) {
   const [rows, setRows] = useState<Row[]>([
-    { model: "fast", effort: "", agent: "" },
-    { model: "default", effort: "", agent: "" },
+    { model: "haiku", effort: "", agent: "" },
+    { model: "sonnet", effort: "", agent: "" },
   ]);
   const [repeat, setRepeat] = useState(1);
   const [maxUsd, setMaxUsd] = useState(5);
@@ -210,7 +211,7 @@ export function ComparePanel({
       </div>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         {rows.length < MAX_CONFIGS && (
-          <button onClick={() => setRows((rs) => [...rs, { model: "max", effort: "", agent: "" }])} className={buttonVariants({ variant: "ghost", size: "md" })}>
+          <button onClick={() => setRows((rs) => [...rs, { model: "opus", effort: "", agent: "" }])} className={buttonVariants({ variant: "ghost", size: "md" })}>
             {$t("workspace.evals-compare-panel.setting")}
           </button>
         )}

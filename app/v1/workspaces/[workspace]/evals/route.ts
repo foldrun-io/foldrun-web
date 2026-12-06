@@ -38,7 +38,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       tenant,
       workspace,
       rel,
-      `---\nname: ${body.name}\nagent: ${agent}\nmodel: fast\n---\n\n` +
+      `---\nname: ${body.name}\nagent: ${agent}\nmodel: haiku\n---\n\n` +
         `## it does the thing\ntask: Ask it to do the thing.\nexpect:\n` +
         `  - contains: some text the answer must include\n` +
         `  - judge: the answer actually does what was asked\n`,
