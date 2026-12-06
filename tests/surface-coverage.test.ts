@@ -96,6 +96,8 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   // Feedback (4 Dec 2026): reports come from koder; the foldrun team reads them in the operator console.
   "POST /v1/feedback": "koder sends feedback, bug and crash reports from the terminal; the dashboard has nothing to report from",
   "GET /v1/feedback": "what a person sent from koder, listed by koder; the foldrun team reads every report in the operator console",
+  // 6 Dec 2026: a lookup by the ids a client was handed on its own replies; the Usage page lists calls by day.
+  "GET /v1/account/usage/calls": "a lookup by the call ids a client got back on its own replies (koder's status line, foldrun usage calls); the Usage page shows the same calls by day",
   // FOL-550: the Runs page renders the shared session on the server, from the same function the route answers with.
   "GET /v1/workspaces/[workspace]/shared-agent": "the Runs page renders the shared session on the server (components/shared-agent-panel.tsx, currentShared), the view this route answers",
   "POST /v1/workspaces/[workspace]/shared-agent/revision": "publishing a person's own folder as the next revision is the CLI's (`foldrun sessions shared pull` / `publish`); the dashboard downloads the code",
