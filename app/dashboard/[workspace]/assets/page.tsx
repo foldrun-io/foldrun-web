@@ -2,7 +2,7 @@ import { $rich, $t, currentLocale, localized, localizedList } from "@/i18n";
 import fs from "node:fs";
 import path from "node:path";
 import { notFound } from "next/navigation";
-import { workspaceDir, listAgents, isEditablePath, type AgentInfo } from "@/lib/store";
+import { workspaceDir, listAgents, type AgentInfo } from "@/lib/store";
 import Link from "@foldrun/ui/react/link";
 import { Page, PageHeader, EmptyState, Tag, Chip } from "@foldrun/ui/react/page";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
@@ -25,6 +25,7 @@ import { graphqlTestOperationsOf, type TestOperation } from "@/server/graphql-op
 import { grpcTestOperationsOf } from "@/server/grpc-ops";
 
 import { requestLocale } from "@/server/locale";
+import { listStateFiles, humanSize } from "@/server/state-files";
 import { listNoMatch, listText } from "@/components/list-text";
 
 export const dynamic = "force-dynamic";
@@ -146,21 +147,8 @@ function folderFiles(dir: string, prefix: string, depth = 0): string[] {
   return out.sort((a, b) => manifest(b) - manifest(a));
 }
 
-// One formatter per language and precision: a big state tree formats every file.
-const FORMATS = new Map<string, Intl.NumberFormat>();
-function numberFormat(locale: string, digits: number): Intl.NumberFormat {
-  const key = `${locale}:${digits}`;
-  let f = FORMATS.get(key);
-  if (!f) FORMATS.set(key, (f = new Intl.NumberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits })));
-  return f;
-}
 const PERSIAN_UTC = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { timeZone: "UTC", dateStyle: "short", timeStyle: "short" });
 
-function humanSize(n: number) {
-  // Digits in the page's language (Persian on a Persian page); units as written.
-  const num = (v: number, digits = 0) => numberFormat(currentLocale() === "fa" ? "fa-IR" : "en", digits).format(v);
-  return n < 1024 ? `${num(n)} B` : n < 1024 ** 2 ? `${num(n / 1024, 1)} KB` : `${num(n / 1024 ** 2, 1)} MB`;
-}
 
 // Collect a kind at workspace scope and from every agent, so one page answers
 // "what skills/memory/tools exist anywhere in this workspace?".
@@ -171,33 +159,7 @@ function collect(dir: string, kind: Kind, agents: string[]): Entry[] {
 
   // State: every file under state/, by its path there; its format and size say what it is.
   if (kind === "state") {
-    const walk = (within: string, depth: number) => {
-      const root = path.join(dir, "state", within);
-      // No symlink is followed, state/ itself included: the source API would refuse what it points at.
-      let entries: fs.Dirent[];
-      try {
-        if (fs.lstatSync(root).isSymbolicLink() || depth > 32) return;
-        entries = fs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
-      } catch {
-        return; // gone, or a run is rewriting it: what is left still lists
-      }
-      for (const entry of entries) {
-        const rel = within ? `${within}/${entry.name}` : entry.name;
-        if (entry.isDirectory()) walk(rel, depth + 1);
-        // Only what the source API opens: a row that always fails to open is no row.
-        else if (entry.isFile() && isEditablePath(`state/${rel}`)) {
-          let st: fs.Stats;
-          try {
-            st = fs.statSync(path.join(root, entry.name));
-          } catch {
-            continue;
-          }
-          out.push({ path: `state/${rel}`, name: rel, description: $t("workspace.assets-page.stateFileLine", { size: humanSize(st.size), at: currentLocale() === "fa" ? PERSIAN_UTC.format(st.mtime) : st.mtime.toISOString().slice(0, 16).replace("T", " ") }), owner: null, size: st.size, changed: st.mtime.toISOString() });
-        }
-      }
-    };
-    walk("", 0);
-    return out;
+    return listStateFiles(dir).map((f) => ({ path: f.path, name: f.name, description: $t("workspace.assets-page.stateFileLine", { size: humanSize(f.size), at: currentLocale() === "fa" ? PERSIAN_UTC.format(new Date(f.changed)) : f.changed.slice(0, 16).replace("T", " ") }), owner: null, size: f.size, changed: f.changed }));
   }
 
   // `within` is the path inside the bundle. OKF makes that path the concept's
