@@ -35,6 +35,7 @@ import { verifySession, SESSION_COOKIE } from "./users.ts";
 import { supportExempt } from "./view-as.ts";
 import { resolveVersion, deprecationFor, deprecationHeaders, errorShapeFor, RESOLVED_VERSION_HEADER, ERROR_SHAPE_HEADER, CURRENT_API_VERSION, type ErrorShape } from "./api-version.ts";
 import { errorBody } from "./error-shape.ts";
+import { brandForHost } from "./locale-host.ts";
 
 export const WINDOW_SEC = 60;
 
@@ -273,7 +274,7 @@ export async function apiGate(req: NextRequest): Promise<Gate> {
   const browser = Boolean(caller && !caller.credential.startsWith("key:")) || (!caller && fromBrowser(req));
   if ("error" in version) {
     const shape = errorShapeFor(CURRENT_API_VERSION, browser);
-    return { refuse: NextResponse.json(errorBody(version.error, 400, { code: version.code, known: version.known }, shape), { status: 400 }), headers, requestHeaders: {} };
+    return { refuse: NextResponse.json(errorBody(version.error, 400, { code: version.code, known: version.known }, shape, brandForHost(req.headers.get("host"))), { status: 400 }), headers, requestHeaders: {} };
   }
   const shape = errorShapeFor(version.version, browser);
   headers["foldrun-version"] = version.version;
@@ -285,13 +286,13 @@ export async function apiGate(req: NextRequest): Promise<Gate> {
   if (caller) recordApiCall({ tenant: caller.tenant, version: version.version, ...(dep ? { route: dep.route, credential: caller.who } : {}) });
   // A route that moved, past its sunset: where it went, never a bare 404.
   if (dep?.movedTo && dep.sunsetAt && dep.sunsetAt <= new Date().toISOString().slice(0, 10)) {
-    return { refuse: NextResponse.json(errorBody(`${dep.route} was removed on ${dep.sunsetAt}: it is ${dep.movedTo} now`, 404, { code: "route_moved" }, shape), { status: 404 }), headers, requestHeaders: {} };
+    return { refuse: NextResponse.json(errorBody(`${dep.route} was removed on ${dep.sunsetAt}: it is ${dep.movedTo} now`, 404, { code: "route_moved" }, shape, brandForHost(req.headers.get("host"))), { status: 404 }), headers, requestHeaders: {} };
   }
 
   const limited = await overLimit(req, caller, profile, headers);
   if (limited) {
     return {
-      refuse: NextResponse.json(errorBody(limited.message, 429, { code: "rate_limited", retry_after: limited.retryAfter }, shape), { status: 429 }),
+      refuse: NextResponse.json(errorBody(limited.message, 429, { code: "rate_limited", retry_after: limited.retryAfter }, shape, brandForHost(req.headers.get("host"))), { status: 429 }),
       headers,
       requestHeaders: {},
     };

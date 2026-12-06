@@ -205,3 +205,51 @@ test("an owner made by trusted server code takes its team's brand in the same wr
   await createAccountOwner("owner@made-fr.test", "correct horse battery staple 9", "made-fr", ok);
   assert.equal(await teamBrand("made-fr"), "foldrun", "unsaid: foldrun's, as before");
 });
+
+test("CloudAgent sign-up paused (rollback): no new team on CloudAgent's hosts; foldrun's sign-up, sign-in and the public answer elsewhere unchanged", async () => {
+  on();
+  process.env.FOLDRUN_CLOUDAGENT_SIGNUP_PAUSED = "1";
+  const { publicSignup, signupModesNow } = await import("../server/signup.ts");
+  const pub = await import("../app/v1/signup/route.ts");
+  try {
+    const r = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "paused@ca.test", password: PW, account: "pausedca" }));
+    assert.equal(r.status, 400, JSON.stringify(await r.clone().json()));
+    assert.match(JSON.stringify(await r.json()), /signups are closed/, "the closed install's own sentence");
+    assert.equal(await findUser("paused@ca.test"), null, "nothing made");
+    // A mailed sign-up link makes a new team too: refused there while paused.
+    const { signupLinkUrl } = await import("../server/signup-links.ts");
+    const link = new URL(signupLinkUrl(CLOUDAGENT, { email: "linked@ca.test", from: "test" })).searchParams.get("link")!;
+    const viaLink = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "linked@ca.test", password: PW, account: "linkedca", link }));
+    assert.equal(viaLink.status, 400);
+    assert.match(JSON.stringify(await viaLink.json()), /signups are closed/);
+    assert.equal(await findUser("linked@ca.test"), null, "no team from a link either");
+    // The same person on foldrun's host: a foldrun team, as always.
+    const f = await signup.POST(post(`${FOLDRUN}/v1/auth/signup`, { email: "paused@fr.test", password: PW, account: "pausedfr" }));
+    assert.equal(f.status, 200, JSON.stringify(await f.clone().json()));
+    assert.equal(await teamBrand("pausedfr"), "foldrun");
+    assert.equal(signupModesNow(true, "cloudagent").free, false);
+    assert.equal(signupModesNow(true, "foldrun").free, true);
+    // An empty install's first account is not made on CloudAgent's host while paused (Codex r1 P1).
+    assert.equal(signupModesNow(false, "cloudagent").bootstrap, false);
+    assert.equal(signupModesNow(false, "foldrun").bootstrap, true);
+    // GET /v1/auth/session tells the pages the same as GET /v1/signup, per host (Codex r1).
+    const session = await import("../app/v1/auth/session/route.ts");
+    const openOn = async (origin: string) => ((await (await session.GET(new NextRequest(`${origin}/v1/auth/session`, { headers: { host: new URL(origin).host } }))).json()) as { signupOpen: boolean }).signupOpen;
+    assert.equal(await openOn(CLOUDAGENT), false);
+    assert.equal(await openOn(FOLDRUN), true);
+    // Paused while a link sign-up waited for the users lock: the lock's own check refuses it (Codex r1).
+    const { createLinkedAccount } = await import("../server/users.ts");
+    await assert.rejects(createLinkedAccount("late@ca.test", PW, "lateca", "cloudagent"), /signups are closed/);
+    assert.equal(await findUser("late@ca.test"), null);
+    assert.equal(publicSignup().free, true, "foldrun's answer as it was");
+    const askOn = async (origin: string) => (await (await pub.GET(new NextRequest(`${origin}/v1/signup`, { headers: { host: new URL(origin).host } }))).json()) as { free: boolean };
+    assert.equal((await askOn(CLOUDAGENT)).free, false);
+    assert.equal((await askOn(FOLDRUN)).free, true);
+  } finally {
+    delete process.env.FOLDRUN_CLOUDAGENT_SIGNUP_PAUSED;
+  }
+  // Unpaused: CloudAgent's door is open again.
+  const again = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "paused@ca.test", password: PW, account: "pausedca" }));
+  assert.equal(again.status, 200, JSON.stringify(await again.clone().json()));
+  assert.equal(await teamBrand("pausedca"), "cloudagent");
+});

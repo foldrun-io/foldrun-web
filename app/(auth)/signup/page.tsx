@@ -7,13 +7,13 @@ import { buttonVariants } from "@foldrun/ui/react/button";
 import { findMember, findUser, hasUsers, inviteDoor, peekInvite, setupTokenRequired, verifySession, SESSION_COOKIE } from "@/server/users";
 import { JoinAccount, SignOutHere } from "../join-account";
 import { readSignupLink } from "@/server/signup-links";
-import { signupModesNow, signupPageState, SIGNUP_CONTACT } from "@/server/signup";
+import { cloudagentSignupPaused, signupModesNow, signupPageState, SIGNUP_CONTACT } from "@/server/signup";
 import { platform } from "@/lib/platform";
 import { AuthForm } from "../auth-form";
 import { Email } from "@/components/email";
 import { AuthCard } from "../brand";
 
-import { requestLocale } from "@/server/locale";
+import { requestBrand, requestLocale } from "@/server/locale";
 export async function generateMetadata() {
   await requestLocale();
   return { title: $t("auth.signup-page.createAccount") };
@@ -32,6 +32,11 @@ export default async function SignupPage({
   // its own permission, like an invite, so the open-signup setting does not
   // apply. Read, not used: the account is made when the form posts.
   if (link !== undefined) {
+    // A link makes a new team: on CloudAgent's host while its sign-up is
+    // paused, say so before any form (Codex r1). Team invites are unchanged.
+    if ((await requestBrand()) === "cloudagent" && cloudagentSignupPaused()) {
+      return <AuthCard center title={$t("auth.signup-page.newAccountRegistrationIsClosed")} hint={<>{$t("auth.signup-page.noNewAccountsHereNow")}</>} />;
+    }
     const linked = readSignupLink(link);
     if (!linked) {
       return (
@@ -81,12 +86,15 @@ export default async function SignupPage({
   const invited = invite ? await peekInvite(invite) : null;
   // The doors as this server runs them — the same resolver the POST and
   // GET /v1/signup use (server/signup.ts).
+  const modes = signupModesNow(await hasUsers(), await requestBrand());
   const state = signupPageState({
     inviteGiven: Boolean(invite),
     inviteValid: Boolean(invited),
-    setupRequired: !invited && (await setupTokenRequired()),
+    // No setup link to ask for where the first account cannot be made
+    // (CloudAgent's host while paused, Codex r2): the page says closed.
+    setupRequired: !invited && modes.bootstrap && (await setupTokenRequired()),
     setupGiven: Boolean(setup),
-    modes: signupModesNow(await hasUsers()),
+    modes,
   });
 
   // A valid invite is its own permission: someone on the team sent it, so
@@ -222,7 +230,10 @@ export default async function SignupPage({
         center
         title={$t("auth.signup-page.newAccountRegistrationIsClosed")}
         hint={
-          platform.edition() === "hosted" ? (
+          // CloudAgent's pages name no foldrun address (owner, 6 Dec 2026).
+          (await requestBrand()) === "cloudagent" ? (
+            <>{$t("auth.signup-page.noNewAccountsHereNow")}</>
+          ) : platform.edition() === "hosted" ? (
             <>
               {$rich("auth.signup-page.contactToAskForAnAccount", { email: $el(<Email value={SIGNUP_CONTACT} />) })}
             </>

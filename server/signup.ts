@@ -13,6 +13,7 @@ import { platform } from "@/lib/platform";
 import { billing } from "@/platform/billing";
 import { settingText } from "@/platform/settings";
 import { signupModes, type PublicPlan, type SignupModes, type SignupOffer } from "@/platform/signup";
+import type { Brand } from "@/platform/team-brand";
 
 /** The origins that may read GET /v1/signup from a browser: foldrun.io's
  *  sign-up buttons and plan cards, and the docs site's. Exact matches,
@@ -35,9 +36,18 @@ function inputs(): { hosted: boolean; freeSetting: boolean; offer: SignupOffer |
 /** Every door, effectively, on this pod now. `usersExist` decides the
  *  bootstrap door: pass what the caller read (inside the users lock when it
  *  admits; a plain read when it only decides what to show). */
-export function signupModesNow(usersExist: boolean): SignupModes {
-  return signupModes({ ...inputs(), usersExist });
+export function signupModesNow(usersExist: boolean, brand: Brand = "foldrun", read = inputs()): SignupModes {
+  const modes = signupModes({ ...read, usersExist });
+  // A pause on CloudAgent's hosts (signup.cloudagent_paused, the runbook's
+  // rollback, 7 Dec 2026): no stranger's door there, the free one nor the
+  // paid one, nor an empty install's first account (Codex r1: that one is
+  // made on foldrun's host). An invite is its own door and still works;
+  // foldrun's are as set.
+  return brand === "cloudagent" && cloudagentSignupPaused() ? { ...modes, bootstrap: false, free: false, paid: false } : modes;
 }
+
+/** Whether new teams on CloudAgent's hosts are refused for now. */
+export const cloudagentSignupPaused = (): boolean => settingText("FOLDRUN_CLOUDAGENT_SIGNUP_PAUSED") === "1";
 
 /** GET /v1/signup's answer — exactly these three keys. */
 export interface PublicSignup {
@@ -52,9 +62,10 @@ export interface PublicSignup {
  * sign-up POST asks again. The bootstrap door is never reported (it is the
  * install's, not the public's), so this reads no user rows at all.
  */
-export function publicSignup(): PublicSignup {
+export function publicSignup(brand: Brand = "foldrun"): PublicSignup {
   const i = inputs();
-  const m = signupModes({ ...i, usersExist: true });
+  // One read of the offer for both the modes and the plans (Codex r2).
+  const m = signupModesNow(true, brand, i);
   const plans = m.paid && i.offer ? i.offer.plans : [];
   return {
     free: m.free,

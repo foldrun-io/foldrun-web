@@ -123,3 +123,29 @@ test("MCP's in-process tool calls read a refusal's sentence and findings from ei
   assert.deepEqual(S.legacyErrorBody(anthropic), { error: "2 problems", issues: [{ rule: "a" }, { rule: "b" }] });
   assert.deepEqual(S.legacyErrorBody({ error: "x", issues: [] }), { error: "x", issues: [] }, "the old body passes through");
 });
+
+test("on CloudAgent's hosts a refusal is said in CloudAgent's words; foldrun's hosts unchanged (runbook step 0, 7 Dec 2026)", async () => {
+  const was = process.env.FOLDRUN_CLOUDAGENT_HOSTS;
+  process.env.FOLDRUN_CLOUDAGENT_HOSTS = "dash.cloudagent.example,api.cloudagent.example";
+  try {
+    const ca = S.errorBody("send your foldrun key as x-api-key", 401, { code: "key_unknown" }, "anthropic", "cloudagent") as { error: { message: string; foldrun: { command: string } } };
+    assert.equal(ca.error.message, "Sign in again, or use a current key (run `koder login`): send your CloudAgent key as x-api-key");
+    assert.equal(ca.error.foldrun.command, "koder login");
+    assert.deepEqual(S.errorBody("foldrun's runner is busy", 409, {}, "legacy", "cloudagent"), { error: "CloudAgent's runner is busy" });
+    const fr = S.errorBody("send your foldrun key as x-api-key", 401, { code: "key_unknown" }, "anthropic", "foldrun") as { error: { message: string; foldrun: { command: string } } };
+    assert.equal(fr.error.message, "Sign in again, or use a current key (run `foldrun login`): send your foldrun key as x-api-key");
+    assert.deepEqual(S.errorBody("foldrun's runner is busy", 409, {}, "legacy"), { error: "foldrun's runner is busy" }, "outside a request: foldrun's");
+    // The gate's own refusal (a version no API has): it names no brand, so on
+    // either host it is the same body, foldrun's as it was (Codex r1: the
+    // gate passes the Host's brand to errorBody, whose branding is proved above).
+    resetApiGateCaches();
+    const bad = (host: string) => apiGate(new NextRequest(`http://${host}/v1/workspaces`, { headers: { host, "foldrun-version": "1999-01-01" } }));
+    const caBody = (await (await bad("api.cloudagent.example")).refuse!.json()) as { error: { message: string } };
+    const frBody = (await (await bad("api.foldrun.example")).refuse!.json()) as { error: { message: string } };
+    assert.deepEqual(caBody, frBody);
+    assert.match(frBody.error.message, /1999-01-01/);
+  } finally {
+    if (was === undefined) delete process.env.FOLDRUN_CLOUDAGENT_HOSTS;
+    else process.env.FOLDRUN_CLOUDAGENT_HOSTS = was;
+  }
+});

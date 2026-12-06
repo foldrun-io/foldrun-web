@@ -14,13 +14,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withOpenCors } from "@/server/status";
 import { publicSignup, signupOrigins } from "@/server/signup";
+import { hostBrand } from "@/server/brand";
 
 // Read on every request: a build-time answer would freeze the switches.
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const res = NextResponse.json(publicSignup());
+    // On CloudAgent's hosts its own doors (a paused sign-up answers free: false).
+    const res = NextResponse.json(publicSignup(hostBrand(req)));
     res.headers.set("cache-control", "public, max-age=60");
     return withOpenCors(req, res, signupOrigins());
   } catch {

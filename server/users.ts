@@ -40,7 +40,7 @@ import { installKey } from "@/lib/webhook.ts";
 import { sessionMac } from "./session-mac.ts";
 import { isOwner as isOwnerOf, ownerOf as ownerOfMembers } from "@/platform/ownership.ts";
 import { anyWayIn, assertSignupAllowed, SIGNUP_REQUESTS, type Admission, type SignupRequest } from "@/platform/signup.ts";
-import { signupModesNow } from "./signup";
+import { cloudagentSignupPaused, signupModesNow } from "./signup";
 import { assertPeopleChange, runsIsolated } from "@/platform/in-process-trust.ts";
 import { suggestAccountName } from "./account-names.ts";
 import { assertCountRoom, enforcedLimits, largestCount, PlanLimitRefused, type PlanLimitsAnswer } from "@/platform/plan-limits.ts";
@@ -398,8 +398,8 @@ export async function hasUsers(): Promise<boolean> {
  * authorization: nothing lets anyone in on this; createUser asks the door it
  * was asked for, inside the lock (core signup.ts assertSignupAllowed).
  */
-export async function signupOpen(): Promise<boolean> {
-  return anyWayIn(signupModesNow(await hasUsers()));
+export async function signupOpen(brand: Brand = "foldrun"): Promise<boolean> {
+  return anyWayIn(signupModesNow(await hasUsers(), brand));
 }
 
 /**
@@ -569,7 +569,7 @@ export async function createUser(email: string, password: string, tenant: string
     // is possible at all is decided BEFORE anything specific to this address,
     // so a closed install refuses every address with the same sentence instead
     // of confirming which ones are registered.
-    const modes = signupModesNow(facts.usersExist);
+    const modes = signupModesNow(facts.usersExist, (opts as { brand?: Brand }).brand ?? "foldrun");
     const admission = assertSignupAllowed({ joining, request, modes, ...facts });
     // The first account of an install with a setup token is its installer's:
     // the route checked the token before the lock, and the lock checks the
@@ -608,6 +608,8 @@ export async function createAccountOwner(email: string, password: string, tenant
  */
 export async function createLinkedAccount(email: string, password: string, tenant: string, brand?: Brand): Promise<UserRecord> {
   return addUser(email, password, tenant, { brand }, async () => (facts) => {
+    // CloudAgent's sign-up paused while this waited for the lock: no new team there either (Codex r1).
+    if (brand === "cloudagent" && cloudagentSignupPaused()) throw Object.assign(new Error("signups are closed on this install"), { status: 400 });
     if (facts.emailTaken) throw Object.assign(new Error("an account with that email already exists"), { status: 409 });
     if (facts.nameTaken) throw Object.assign(new Error("that account name is taken"), { status: 409 });
     return "link";
