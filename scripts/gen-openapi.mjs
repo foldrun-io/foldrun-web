@@ -97,9 +97,22 @@ export function collect(root = webRoot, apiMd = readApiMd(root)) {
   });
 }
 
+/** foldrun-docs customer-docs.mjs withoutBrandMarks, kept here so this script
+ *  runs where only api.md is beside it. tests/docs-brand-marks.test.ts keeps
+ *  the two the same. */
+export function withoutMarks(text) {
+  return text
+    .replace(/(?<=^|\n)<!--\s*brand:\s*foldrun\s*-->\r?\n\r?\n/g, "")
+    .replace(/\r?\n\r?\n<!--\s*\/brand\s*-->/g, "")
+    .replace(/<!--\s*brand:\s*(?:foldrun|keep)\s*-->/g, "")
+    .replace(/(?:\r?\n)+<!--\s*brand:\s*cloudagent\s*\r?\n[\s\S]*?\r?\n-->/g, "");
+}
+
 function readApiMd(root) {
   try {
-    return fs.readFileSync(path.join(root, "../foldrun-docs/api.md"), "utf8");
+    // The docs' brand marks (HTML comments for docs.cloudagent.ir) are not
+    // part of any route's description.
+    return withoutMarks(fs.readFileSync(path.join(root, "../foldrun-docs/api.md"), "utf8"));
   } catch {
     return "";
   }

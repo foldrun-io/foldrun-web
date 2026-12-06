@@ -16,6 +16,7 @@ import { notFound } from "next/navigation";
 import { Page, PageHeader, Card } from "@foldrun/ui/react/page";
 import { Markdown } from "@/components/markdown";
 import { designNotes, docsDir, noteTitle } from "../../design-notes";
+import { withoutBrandMarks } from "@/docs-index";
 
 import { requestLocale } from "@/server/locale";
 // Per request, not prerendered (28 Oct 2026): the enforced CSP's nonce is
@@ -30,7 +31,7 @@ export default async function NotePage({ params }: { params: Promise<{ doc: stri
   // crafted `doc` cannot walk out of docs/.
   if (!designNotes().includes(doc)) notFound();
 
-  const raw = fs.readFileSync(path.join(docsDir(), `${doc}.md`), "utf8");
+  const raw = withoutBrandMarks(fs.readFileSync(path.join(docsDir(), `${doc}.md`), "utf8"));
 
   return (
     <Page width="narrow" className="pb-16">
