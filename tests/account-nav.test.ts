@@ -25,8 +25,14 @@ test("In and Out list the team's doors, each on its Settings address, keeping th
     ["API keys", "/dashboard/settings?tab=api&tenant=acme"],
     ["MCP", "/dashboard/settings?tab=mcp&tenant=acme"],
     ["Connected apps", "/dashboard/settings?tab=apps&tenant=acme"],
+    ["Ways in", "/dashboard/library/connections?tab=in&tenant=acme"],
   ]);
-  assert.deepEqual(section("Out"), [["Webhooks", "/dashboard/settings?tab=subscriptions&tenant=acme"]]);
+  assert.deepEqual(section("Out"), [
+    ["Webhooks", "/dashboard/settings?tab=subscriptions&tenant=acme"],
+    ["Remote agents", "/dashboard/library/connections?tab=remotes&tenant=acme"],
+    ["MCP servers", "/dashboard/library/connections?tab=mcp&tenant=acme"],
+    ["APIs & services", "/dashboard/library/connections?tab=services&tenant=acme"],
+  ]);
   assert.equal(find(nav, "Settings")?.href, "/dashboard/settings?tenant=acme");
 });
 
@@ -63,11 +69,12 @@ test("an old Settings anchor leads to the door its section now lives on", async 
   assert.equal(settingsHref("customers"), "/dashboard/settings?tab=api#customers");
 });
 
-test("Out (team webhooks) is offered only to an admin over every project", () => {
-  const titles = (c: Parameters<typeof accountNav>[2]) => accountNav("/dashboard", "default", c).sections.map((s) => s.title);
-  assert.ok(titles({}).includes("Out"));
-  assert.ok(!titles({ manages: false }).includes("Out"));
-  assert.ok(!titles({ accountWide: false }).includes("Out"));
+test("Out's team webhooks are offered only to an admin over every project; its read-only doors to everyone", () => {
+  const out = (c: Parameters<typeof accountNav>[2]) => accountNav("/dashboard", "default", c).sections.find((s) => s.title === "Out")?.items.map((i) => i.name) ?? [];
+  assert.ok(out({}).includes("Webhooks"));
+  assert.ok(!out({ manages: false }).includes("Webhooks"));
+  assert.ok(!out({ accountWide: false }).includes("Webhooks"));
+  assert.deepEqual(out({ manages: false }), ["Remote agents", "MCP servers", "APIs & services"]);
 });
 
 test("the team's shared kinds are a door each, lit by ?kind=", () => {

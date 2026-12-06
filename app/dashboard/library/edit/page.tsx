@@ -3,6 +3,8 @@
 // and agents use it and which secrets it names. The library keeps history
 // too, but has no route for it yet, so the Changes section waits.
 
+import { scopeAllows } from "@/platform/scope";
+import { viewerScope } from "@/server/users";
 import { libraryKindTitle } from "@/components/nav-model";
 import { $t } from "@/i18n";
 import { notFound } from "next/navigation";
@@ -59,7 +61,9 @@ export default async function LibraryEditPage({
   if (selectedRel && content !== null) {
     const entry = entries.find((e) => e.path === selectedRel);
     if (entry) {
-      const uses = libraryUsage(tenant, kind, entry.name);
+      // Only the projects this viewer may open: a member limited to some never sees the others' names.
+      const scope = await viewerScope();
+      const uses = libraryUsage(tenant, kind, entry.name).filter((u) => scopeAllows(scope, u.workspace));
       sections.push({
         title: $t("library.edit-page.usedBy"),
         items: uses.map((u) => ({
