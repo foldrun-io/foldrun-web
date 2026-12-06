@@ -49,7 +49,9 @@ export function configuredBrandApi(brand: "foldrun" | "cloudagent"): string | nu
   const api = brandFacts(brand).api;
   if (!api) return null;
   try {
-    return brandForHost(new URL(api).host) === "cloudagent" ? api : null;
+    // An origin, whatever the setting's spelling (a path would give /v1/v1).
+    const u = new URL(api);
+    return brandForHost(u.host) === "cloudagent" ? u.origin : null;
   } catch {
     return null;
   }

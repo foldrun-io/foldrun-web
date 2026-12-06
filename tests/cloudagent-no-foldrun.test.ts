@@ -185,7 +185,7 @@ test("discovery on CloudAgent's API host answers CloudAgent's pair; the gateway 
   process.env.FOLDRUN_PUBLIC_URL = "https://one.foldrun.example";
   process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.example";
   try {
-    assert.equal(brandAddress("https://one.foldrun.example/gateway", "cloudagent", "gateway"), "https://api.cloudagent.example/gateway");
+    assert.equal(brandAddress("https://one.foldrun.example/gateway", "cloudagent", "gateway"), "https://api.cloudagent.example");
     delete process.env.FOLDRUN_CLOUDAGENT_API_URL;
     assert.equal(brandAddress("https://one.foldrun.example/gateway", "cloudagent", "gateway"), "https://one.foldrun.example/gateway", "no API address set: the working gateway URL");
   } finally {
@@ -203,7 +203,7 @@ test("an address keeps its parsed path when moved, whatever its spelling (Codex 
   process.env.FOLDRUN_PUBLIC_URL = "https://api.foldrun.example";
   process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.example";
   try {
-    assert.equal(brandAddress("https://api.foldrun.example:443/gateway", "cloudagent", "gateway"), "https://api.cloudagent.example/gateway");
+    assert.equal(brandAddress("https://api.foldrun.example:443/gateway", "cloudagent", "gateway"), "https://api.cloudagent.example");
     delete process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
     assert.equal(brandAddress("https://api.foldrun.example/gateway", "cloudagent", "gateway"), "https://api.foldrun.example/gateway", "no CloudAgent dashboard (issuer): no API alias (Codex r8)");
   } finally {
@@ -293,5 +293,20 @@ test("the API challenge on CloudAgent's API host points at that host's metadata;
   } finally {
     if (was === undefined) delete process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
     else process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = was;
+  }
+});
+
+test("CloudAgent's API setting is used as an origin, whatever its path (Codex r11)", async () => {
+  const { configuredBrandApi } = await import("@/server/brand");
+  const was = { api: process.env.FOLDRUN_CLOUDAGENT_API_URL, ca: process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL };
+  process.env.FOLDRUN_CLOUDAGENT_API_URL = "https://api.cloudagent.example/v1/";
+  process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.example";
+  try {
+    assert.equal(configuredBrandApi("cloudagent"), "https://api.cloudagent.example");
+  } finally {
+    for (const [k, v] of [["FOLDRUN_CLOUDAGENT_API_URL", was.api], ["FOLDRUN_CLOUDAGENT_PUBLIC_URL", was.ca]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   }
 });

@@ -118,6 +118,10 @@ export function brandAddress(url: string | null, brand: Brand, purpose: "api" | 
   const ours = [originOf(apiOrigin()), originOf(installOrigin())].filter((o): o is string => !!o);
   if (!ours.includes(u.origin)) return url;
   // The parsed path, not the spelling (`:443` or a case change would shift a slice).
-  const rest = (u.pathname === "/" && !url.endsWith("/") ? "" : u.pathname) + u.search + u.hash;
+  let path = u.pathname === "/" && !url.endsWith("/") ? "" : u.pathname;
+  // The dashboard host's /gateway prefix is its ingress's (stripped there);
+  // the API host serves the model routes at its root.
+  if (purpose === "gateway") path = path.replace(/^\/gateway(?=\/|$)/, "");
+  const rest = path + u.search + u.hash;
   return to ? to + rest : url;
 }

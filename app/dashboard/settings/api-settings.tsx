@@ -1,6 +1,6 @@
 "use client";
 
-import { $rich, $t, currentBrand } from "@/i18n";
+import { $rich, $t, brandDocsUrl, currentBrand } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -59,7 +59,7 @@ function ApiUsage({ usage, hidden }: { usage: ApiFacts["usage"]; hidden?: boolea
                 {d.link && (
                   <>
                     {" "}
-                    · <a href={d.link} className="text-link hover:underline">{$t("settings.api-settings.whatReplacesIt")}</a>
+                    · <a href={brandDocsUrl(d.link)} className="text-link hover:underline">{$t("settings.api-settings.whatReplacesIt")}</a>
                   </>
                 )}
                 <ul className="mt-0.5 ps-3 text-fg-muted">

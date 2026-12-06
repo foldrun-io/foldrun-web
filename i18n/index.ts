@@ -155,7 +155,12 @@ export function docsHref(slug: string): string {
  *  else as it is. */
 export function brandDocsUrl(url: string): string {
   const docs = "https://docs.foldrun.io/";
-  return url.startsWith(docs) ? docsHref(url.slice(docs.length)) : url;
+  if (url.startsWith(docs)) return docsHref(url.slice(docs.length));
+  // A link the API already moved to CloudAgent's docs root (Persian there):
+  // the page's own language.
+  const own = currentBrand() === "cloudagent" ? brandWords().docs : null;
+  if (own && url.startsWith(`${own}/`) && !url.startsWith(`${own}/en/`)) return docsHref(url.slice(own.length + 1));
+  return url;
 }
 
 /** The values every sentence may name: {brand}, {cli} (the command a
