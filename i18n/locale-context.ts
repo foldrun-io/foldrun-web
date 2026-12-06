@@ -30,6 +30,8 @@ export interface BrandWords {
   site: string | null;
   docs: string | null;
   status: string | null;
+  /** The brand's own dashboard address, for `login --url` (CloudAgent's; null = the CLI's default). */
+  app?: string | null;
 }
 export const BrandWordsContext = createContext<BrandWords | null>(null);
 

@@ -255,10 +255,14 @@ function assertResource(form: URLSearchParams, kind: ResourceKind, origin: strin
 const kindOf = (g: { api?: true }): ResourceKind => (g.api ? "api" : "mcp");
 
 /** RFC 9728 for the REST API (FOL-682). */
-export function apiResourceMetadata(origin: string, brand: Brand = "foldrun") {
+export function apiResourceMetadata(origin: string, brand: Brand = "foldrun", host?: string | null) {
   const { issuer, api } = issuerOf(origin);
+  // Asked on CloudAgent's own API host: that host's /v1 is the resource
+  // (discovery names it, resourceKind accepts it); the issuer stays its dashboard.
+  const brandApi = configuredBrandApi(brand);
+  const onBrandApi = !!brandApi && !!host && new URL(brandApi).host.toLowerCase() === host.toLowerCase().replace(/\.?(:443)?$/, "");
   return {
-    resource: api,
+    resource: onBrandApi ? `${brandApi}/v1` : api,
     authorization_servers: [issuer],
     scopes_supported: [...APP_SCOPE_LIST],
     bearer_methods_supported: ["header"],

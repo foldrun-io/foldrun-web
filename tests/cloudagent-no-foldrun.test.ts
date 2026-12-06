@@ -126,7 +126,7 @@ test("CloudAgent's words come from its settings; foldrun's are the platform's ow
   assert.equal(WORDS.support, "https://cloudagent.example/contact");
   assert.equal(WORDS.install, "curl -fsSL https://cloudagent.example/install.sh | bash");
   const f = brandFacts("foldrun");
-  for (const k of Object.keys(FOLDRUN_WORDS) as (keyof typeof FOLDRUN_WORDS)[]) assert.equal(FOLDRUN_WORDS[k], f[k], `FOLDRUN_WORDS.${k} is brandFacts("foldrun").${k}`);
+  for (const k of Object.keys(FOLDRUN_WORDS) as Exclude<keyof typeof FOLDRUN_WORDS, "app">[]) assert.equal(FOLDRUN_WORDS[k], f[k], `FOLDRUN_WORDS.${k} is brandFacts("foldrun").${k}`);
 });
 
 test("docs links on CloudAgent go to its docs, never foldrun's", () => {
@@ -262,4 +262,21 @@ test("CloudAgent with no support contact set names none (it would be foldrun's a
   } finally {
     if (was !== undefined) process.env.FOLDRUN_CLOUDAGENT_SUPPORT_URL = was;
   }
+});
+
+test("CloudAgent's onboarding login names its dashboard; discovery on a CloudAgent host gives no Iran front (Codex r9)", async () => {
+  const { brandWordsOf } = await import("@/server/locale");
+  const { addressFor, frontsFor } = await import("@/server/iran-front");
+  const was = process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
+  process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.example";
+  try {
+    assert.equal(brandWordsOf("cloudagent").app, "https://dash.cloudagent.example");
+    assert.equal(brandWordsOf("foldrun").app, null);
+  } finally {
+    if (was === undefined) delete process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
+    else process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = was;
+  }
+  const ca = { headers: new Headers({ host: "dash.cloudagent.example", "cf-ipcountry": "IR" }) };
+  assert.equal(addressFor(ca, "https://api.cloudagent.example"), "https://api.cloudagent.example");
+  assert.deepEqual(frontsFor(ca), []);
 });

@@ -1328,7 +1328,7 @@
     "installTheCli": "نصب CLI",
     "inviteATeammate": "دعوت از یک هم‌تیمی",
     "next": "بعدی",
-    "npmIGFoldrunFoldrunLogin": "{installer, select, none {{cli} login} other {{install} && {cli} login}}",
+    "npmIGFoldrunFoldrunLogin": "{cli, select, foldrun {{install} && {cli} login} other {{installer, select, none {{cli} login{loginUrl}} other {{install} && {cli} login{loginUrl}}}}}",
     "runAFlow": "اجرای یک فلو",
     "scheduleAFlowOrGiveIt": "زمان‌بندی یک فلو یا دادن وب‌هوک به آن",
     "setUpBilling": "راه‌اندازی پرداخت",

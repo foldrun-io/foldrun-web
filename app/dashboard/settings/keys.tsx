@@ -637,7 +637,7 @@ export function KeyManager({
             </p>
           )}
           {/* The CLI reads FOLDRUN_TOKEN itself: on CloudAgent the variable is handed over as --token. */}
-          {createdKind === "api" && currentBrand() === "cloudagent" && <p className="mt-1 font-mono text-xs text-fg-secondary">{$t("settings.keys.passItAsToken")}</p>}
+          {createdKind === "api" && currentBrand() === "cloudagent" && <p className="mt-1 font-mono text-xs text-fg-secondary">{$t("settings.keys.passItAsToken", { url: brandWords().api ?? window.location.origin })}</p>}
           {createdKind === "gateway" && <p className="mt-1 text-xs text-fg-secondary">{$t("settings.keys.setBothThenRunClaudeIt")}</p>}
           {createdKind === "gateway" && (
             <>
