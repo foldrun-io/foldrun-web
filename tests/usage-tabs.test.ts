@@ -72,7 +72,8 @@ test("Rates shows the rates, the subscription's sizes (price and model allowance
   assert.match(tabs, /title="What you are charged"/);
   assert.match(tabs, /title="The subscription"/);
   assert.match(tabs, /catalogue\.subscriptions/, "the sizes come from the catalogue, every figure the console's");
-  assert.match(tabs, /Model usage a week/);
+  assert.match(tabs, /Model usage a month/);
+  assert.doesNotMatch(tabs, /Model usage a week/, "no weekly allowance (FOL-752)");
   assert.match(tabs, /Nothing is billed here/);
   assert.doesNotMatch(tabs, /runs at once|concurrency/i, "runs at once is not sold");
   assert.doesNotMatch(tabs, /catalogue\.plans/, "the old platform plans are not shown (27 Nov 2026)");

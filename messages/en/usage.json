@@ -140,7 +140,7 @@
     "planAllowance": "Plan allowance",
     "usedThisMonth": "{pct}% used this month",
     "noLimitThisMonth": "No limit this month",
-    "theMonthResets": "the month resets",
+    "theMonthResets": "The month resets <localTime></localTime>",
     "oneCreditAllowanceFirst": "One credit is one cent. Work goes on your plan's allowance first; bought credits are your wallet, for extra usage past it and for what the plan does not cover.",
     "thisInstallDoesNotChargeFor": "This install does not charge for sandbox time, storage or network, so there are no rates to show.",
     "tokensBilledByYourProvider0": "Tokens billed by your provider, 0 credits here",

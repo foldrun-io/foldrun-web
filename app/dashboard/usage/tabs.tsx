@@ -39,7 +39,7 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
           <Stat
             label={$t("usage.tabs.planAllowance")}
             value={bars.monthPct === null ? $t("usage.tabs.noLimitThisMonth") : $t("usage.tabs.usedThisMonth", { pct: bars.monthPct })}
-            sub={bars.monthResetsAt ? <>{$t("usage.tabs.theMonthResets")} <LocalTime iso={bars.monthResetsAt} /></> : undefined}
+            sub={bars.monthResetsAt ? <>{$rich("usage.tabs.theMonthResets", { localTime: $el(<LocalTime iso={bars.monthResetsAt} />) })}</> : undefined}
           />
         ) : (
           <Stat
