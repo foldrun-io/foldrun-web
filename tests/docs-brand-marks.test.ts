@@ -26,7 +26,7 @@ test("every page that reads a doc raw takes the marks out", () => {
   }
   for (const f of fs.readdirSync("app", { recursive: true }).map(String).filter((f) => f.endsWith(".tsx") || f.endsWith(".ts"))) {
     const src = fs.readFileSync(path.join("app", f), "utf8");
-    if (/readFileSync\(path\.join\(docsDir\(\)/.test(src)) assert.ok(pages.includes(path.join("app", f)), `app/${f} reads a doc raw: add it here and strip its marks`);
+    if (/readFileSync\(path\.join\(docsDir\(\)/.test(src)) assert.ok(pages.includes(path.posix.join("app", f.split(path.sep).join("/"))), `app/${f} reads a doc raw: add it here and strip its marks`);
   }
 });
 
