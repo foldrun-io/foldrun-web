@@ -14,7 +14,14 @@ import { brandFacts, type Brand } from "@/platform/team-brand";
 export function statusOrigins(): string[] {
   const env = process.env.FOLDRUN_STATUS_ORIGINS;
   if (env) return env.split(",").map((s) => s.trim()).filter(Boolean);
-  return ["https://foldrun.io", "https://www.foldrun.io", "https://status.foldrun.io", "https://docs.foldrun.io"];
+  const own = ["https://foldrun.io", "https://www.foldrun.io", "https://status.foldrun.io", "https://docs.foldrun.io"];
+  // CloudAgent's status page, where set, reads the same feed.
+  const ca = brandFacts("cloudagent").status;
+  try {
+    return ca ? [...own, new URL(ca).origin] : own;
+  } catch {
+    return own;
+  }
 }
 
 /** The public status page, for the dashboard's links. */

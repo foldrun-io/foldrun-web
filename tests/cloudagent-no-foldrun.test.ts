@@ -352,3 +352,9 @@ test("a root gateway moved to CloudAgent's dashboard gains /gateway (Codex r13)"
     }
   }
 });
+
+test("CloudAgent's status page may read the status feed (Codex r14)", async () => {
+  const { statusOrigins } = await import("@/server/status");
+  assert.ok(statusOrigins().includes("https://cloudagent.example"));
+  assert.ok(statusOrigins().includes("https://foldrun.io"));
+});
