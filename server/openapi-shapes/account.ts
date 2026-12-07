@@ -121,7 +121,7 @@ const AccountModel = obj({
 const FoldrunModels = obj({
   offered: { ...bool, description: "the platform offers foldrun's models: hosted, switched on, a provider ready" },
   refused: nstr("why this account cannot run on them now; null when it can"),
-  providers: arr(obj({ name: str(), title: str(), available: bool, reason: nstr("why not, when not available"), tiers: { type: "object", additionalProperties: str(), description: "fast | default | max → the model id it runs; empty: the provider's own" } })),
+  providers: arr(obj({ name: str(), title: str(), available: bool, reason: nstr("why not, when not available"), tiers: { type: "object", additionalProperties: str(), description: "fast | default | max → the model id it runs, and a Claude family (fable, opus, sonnet, haiku) → its own id where it is not its tier's; empty: the provider's own" } })),
   prices: arr(obj({ provider: str(), model: str(), inputPerMTok: num, outputPerMTok: num, cacheReadPerMTok: nullable(num), cacheWritePerMTok: nullable(num), over: obj({ overPromptTokens: { ...num, description: "the line: a call whose prompt (input, cache read and cache write tokens) is over it is priced on these, output too" }, inputPerMTok: num, outputPerMTok: num, cacheReadPerMTok: nullable(num), cacheWritePerMTok: nullable(num) }, ["overPromptTokens", "inputPerMTok", "outputPerMTok", "cacheReadPerMTok", "cacheWritePerMTok"]) }), "USD per million tokens, as the account pays; `over`: a longer prompt's prices, where the model has them (Claude Haiku 5.5)"),
   dailyCapUsd: { ...nullable(num), description: "the day's cap (UTC) in what the account pays; null: none" },
   spentTodayUsd: { ...num, description: "spent today (UTC) on foldrun's models, in what the account pays" },
