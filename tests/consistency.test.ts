@@ -1512,8 +1512,12 @@ test("every deploy sets the runner image in the same rollout as the platform ima
   }
   const deploy = read("../foldrun-infra/scripts/deploy.sh");
   const patched = deploy.indexOf("kustomize edit add patch");
+  // Since FOL-764 (7 Dec 2026) the render is applied in parts — render-rest.yaml,
+  // then each tier's stage file, all cut from render.yaml — so the first apply of
+  // any of them is the one the patch must precede.
+  const applied = deploy.search(/kubectl apply -f "\$tmp\/(render|stage-)/);
   assert.ok(
-    patched >= 0 && patched < deploy.indexOf('kubectl apply -f "$tmp/render.yaml"'),
+    patched >= 0 && applied >= 0 && patched < applied,
     "scripts/deploy.sh: the runner image must be patched into the render before the apply",
   );
 });
