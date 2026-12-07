@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Chip, Tag } from "@foldrun/ui/react/page";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
+import { useCan } from "@/components/role";
 
 /**
  * The badge beside a library tool that came from the gallery: current, or
@@ -15,6 +16,8 @@ import { Tooltip } from "@foldrun/ui/react/tooltip";
 export function GalleryDrift({ tenant, name, status }: { tenant: string; name: string; status: "current" | "differs" }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  // Replacing the library copy is the team's instructions: an admin's.
+  const mayInstruct = useCan("instructions:write");
   if (status === "current") {
     return (
       <Tooltip label={$t("library.gallery-drift.installedFromTheGalleryAndIdentical")}>
@@ -33,7 +36,7 @@ export function GalleryDrift({ tenant, name, status }: { tenant: string; name: s
       </Tooltip>
       <Tooltip label={$t("library.gallery-drift.replaceThisCopyWithTheGallery")}>
       <button
-        disabled={busy}
+        disabled={busy || !mayInstruct}
         onClick={async (e) => {
           e.preventDefault();
           e.stopPropagation();

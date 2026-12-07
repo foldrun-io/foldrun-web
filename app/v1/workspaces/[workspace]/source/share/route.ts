@@ -19,7 +19,7 @@ import { idempotent } from "@/server/idempotency";
 
 async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
   try {
-    const { tenant } = await requireAccountWide(req, "workspace:write");
+    const { tenant } = await requireAccountWide(req, "instructions:write");
     const { workspace } = await ctx.params;
     const body = await jsonObject(req);
     if (typeof body.path !== "string" || !body.path) return refuse("expected { path } — a skill, tool, script, knowledge or memory file", 400);

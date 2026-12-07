@@ -97,7 +97,8 @@ export function InlineEditor({
    *  tool runs" line would be a second way to the same place. */
   hideSibling?: boolean;
 }) {
-  const mayWrite = useCan("workspace:write");
+  // The account's AGENTS.md and the library are the team's instructions.
+  const mayWrite = useCan(accountFile || libraryKind ? "instructions:write" : "workspace:write");
   const router = useRouter();
   const [content, setContent] = useState<string | null>(initialContent ?? null);
   const [saved, setSaved] = useState<string | null>(initialContent ?? null);

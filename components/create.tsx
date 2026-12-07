@@ -457,8 +457,11 @@ export function CreateButton({
       : workspace
         ? ["workspace"]
         : ["account"]);
+  // Shared (account) items are the team's instructions (7 Dec 2026).
+  const mayInstruct = useCan("instructions:write");
+  const allowed = choices.filter((w) => w !== "account" || mayInstruct);
 
-  if (!mayWrite) return null;
+  if (!mayWrite || !allowed.length) return null;
   return (
     <CreateForm
       autoOpen={autoOpen}
@@ -468,7 +471,7 @@ export function CreateButton({
       tenant={tenant}
       label={label}
       variants={variants}
-      options={choices.map((where) => ({
+      options={allowed.map((where) => ({
         where,
         label: scopeLabel(where),
         target: targetFor(kind, where, workspace),

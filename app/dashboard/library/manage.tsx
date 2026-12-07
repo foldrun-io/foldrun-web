@@ -6,6 +6,7 @@ import { useConfirm } from "@foldrun/ui/react/confirm";
 import { Trash2 } from "lucide-react";
 import { Button } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
+import { useCan } from "@/components/role";
 
 
 export function DeleteLibraryItem({
@@ -23,6 +24,9 @@ export function DeleteLibraryItem({
 }) {
   const router = useRouter();
   const [confirm, confirmDialog] = useConfirm();
+  // The library is the team's instructions: an admin's (instructions:write).
+  const mayInstruct = useCan("instructions:write");
+  if (!mayInstruct) return null;
   return (
     <>
       {confirmDialog}

@@ -279,7 +279,9 @@ function AssetDetail({
   back: { label: string; go: () => void };
 }) {
   const router = useRouter();
-  const mayWrite = useCan("workspace:write");
+  // A shared (account) item is the team's instructions: instructions:write.
+  const writeAction = item.account ? "instructions:write" : "workspace:write";
+  const mayWrite = useCan(writeAction);
   const actions = useAssetActions(item, { workspace, tenant });
   const asking = useRef(false);
   const ask = async (o: Parameters<typeof actions.confirm>[0]) => {
@@ -559,7 +561,7 @@ function AssetDetail({
             ) : dirty ? (
               <span className="text-fg-muted">{$t("components.asset-drawer.unsavedChanges", { part: item.account ? $t("components.asset-drawer.sharedWithEveryWorkspace") : "" })}</span>
             ) : (
-              <span className="text-fg-subtle">{mayWrite ? (item.account ? $t("components.asset-drawer.changesHereReachEveryWorkspace") : $t("components.asset-drawer.sSaves")) : needs("workspace:write")}</span>
+              <span className="text-fg-subtle">{mayWrite ? (item.account ? $t("components.asset-drawer.changesHereReachEveryWorkspace") : $t("components.asset-drawer.sSaves")) : needs(writeAction)}</span>
             )}
           </div>
           {dirty && (
@@ -567,7 +569,7 @@ function AssetDetail({
               {$t("components.asset-drawer.discard")}
             </Button>
           )}
-          <Tooltip label={mayWrite ? "⌘S" : needs("workspace:write")}>
+          <Tooltip label={mayWrite ? "⌘S" : needs(writeAction)}>
             <span className="inline-flex">
               <Button
                 variant="primary"
@@ -1112,6 +1114,8 @@ function SourcePane({
   const [newFile, setNewFile] = useState("");
   const [addError, setAddError] = useState<string | null>(null);
   const writeUrl = account ? `/v1/library/${kind}` : `/v1/workspaces/${workspace}/source`;
+  // Adding a file is a write: to the shared library, instructions:write.
+  const mayAdd = useCan(account ? "instructions:write" : "workspace:write");
 
   // The folder it lives in, for adding to it: `tools/x/tool.md` → `tools/x`.
   const folder = files?.length ? path.slice(0, path.lastIndexOf("/")) : null;
@@ -1168,7 +1172,7 @@ function SourcePane({
               </button>
             );
           })}
-          {folder && !adding && (
+          {folder && !adding && mayAdd && (
             <Tooltip label={$t("components.asset-drawer.addAnotherFileToThisFolder")}>
               <button
                 type="button"

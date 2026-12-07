@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
  */
 async function postOnce(req: NextRequest) {
   try {
-    const tenant = (await requireAccountWide(req, "workspace:write")).tenant;
+    const tenant = (await requireAccountWide(req, "instructions:write")).tenant;
     const name = optionalString(await jsonObject(req), "tool");
     const tool = name ? galleryTool(name) : undefined;
     if (!tool) return refuse(`no gallery tool named "${name ?? ""}"`, 404);

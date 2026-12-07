@@ -35,7 +35,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
 // POST creates from a template (dashboard "New"); PUT writes exact content.
 async function postOnce(req: NextRequest, ctx: { params: Promise<{ kind: string }> }) {
   try {
-    const tenant = (await requireAccountWide(req, "workspace:write")).tenant;
+    const tenant = (await requireAccountWide(req, "instructions:write")).tenant;
     const kind = kindOf((await ctx.params).kind);
     // An object with string fields, or 400 — a `null` body used to be a 500.
     const raw = await jsonObject(req);
@@ -75,7 +75,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ kind: string 
 
 export async function PUT(req: NextRequest, ctx: { params: Promise<{ kind: string }> }) {
   try {
-    const tenant = (await requireAccountWide(req, "workspace:write")).tenant;
+    const tenant = (await requireAccountWide(req, "instructions:write")).tenant;
     const kind = kindOf((await ctx.params).kind);
     const body = await jsonObject(req);
     if (typeof body.path !== "string" || !body.path || typeof body.content !== "string") {
@@ -90,7 +90,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ kind: strin
 
 export async function DELETE(req: NextRequest, ctx: { params: Promise<{ kind: string }> }) {
   try {
-    const tenant = (await requireAccountWide(req, "workspace:write")).tenant;
+    const tenant = (await requireAccountWide(req, "instructions:write")).tenant;
     const kind = kindOf((await ctx.params).kind);
     const body = await jsonObject(req);
     if (!body.path || typeof body.path !== "string") return refuse("expected { path }", 400);

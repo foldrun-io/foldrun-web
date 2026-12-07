@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
 
 async function putOnce(req: NextRequest) {
   try {
-    const { tenant, actor } = await requireAccountWide(req, "workspace:manage");
+    const { tenant, actor } = await requireAccountWide(req, "instructions:write");
     let body: { content?: unknown; ifMatch?: unknown; message?: unknown };
     try {
       // Only a JSON object: `null` reached body.content, a 500 (FOL-199).
