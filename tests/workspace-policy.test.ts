@@ -60,16 +60,35 @@ test("changedPolicyKeys: added, removed and changed keys count; prose, other key
   assert.deepEqual(changedPolicyKeys(POLICY, "---\nbudget: [\n---\n").sort(), ["budget", "network_enforce", "notify"]);
 });
 
-test("PUT /source: an editor may edit AGENTS.md's prose, not its policy keys; an admin may", async () => {
+test("PUT /source: an editor may edit neither AGENTS.md's policy keys nor its prose (the project's instructions); an admin may", async () => {
   const lifted = POLICY.replace("budget: 50\n", "budget: 5000\n");
   const refused = await source.PUT(json("/v1/workspaces/desk/source", "PUT", editor, { path: "AGENTS.md", content: lifted }), ctx);
   assert.equal(refused.status, 403);
   assert.match(((await refused.json()) as { error: string }).error, /budget:.*admin/);
   assert.equal(agentsMd(), POLICY);
 
+  // The prose is the project's instructions (7 Dec 2026, Instruction levels I1).
   const prose = POLICY.replace("A desk.", "A desk that writes.");
-  assert.equal((await source.PUT(json("/v1/workspaces/desk/source", "PUT", editor, { path: "AGENTS.md", content: prose }), ctx)).status, 200);
+  const proseRefused = await source.PUT(json("/v1/workspaces/desk/source", "PUT", editor, { path: "AGENTS.md", content: prose }), ctx);
+  assert.equal(proseRefused.status, 403);
+  const why = (await proseRefused.json()) as { error: string; code?: string };
+  assert.equal(why.code, "instructions_locked");
+  assert.match(why.error, /desk's instructions.*admin/);
+  assert.equal(agentsMd(), POLICY);
+  // An editor may still change a key that is not policy, and the managed
+  // block coding tools read, which is not part of the instructions.
+  const otherKey = POLICY.replace("name: desk\n", "name: desk\ndescription: the desk\n");
+  assert.equal((await source.PUT(json("/v1/workspaces/desk/source", "PUT", editor, { path: "AGENTS.md", content: otherKey }), ctx)).status, 200);
+  const block = otherKey + "\n<!-- BEGIN:foldrun-agent-rules -->\nhow to edit this folder\n<!-- END:foldrun-agent-rules -->\n";
+  assert.equal((await source.PUT(json("/v1/workspaces/desk/source", "PUT", editor, { path: "AGENTS.md", content: block }), ctx)).status, 200);
+  assert.equal((await source.PUT(json("/v1/workspaces/desk/source", "PUT", editor, { path: "AGENTS.md", content: block.replace(/\n/g, "\r\n") }), ctx)).status, 200, "line endings are not a change");
+  assert.equal((await source.PUT(json("/v1/workspaces/desk/source", "PUT", admin, { path: "AGENTS.md", content: prose }), ctx)).status, 200);
   assert.match(agentsMd(), /A desk that writes\./);
+  // An editor's stale copy (loaded before the admin's edit) is a 409 to
+  // reload, not a refusal of a prose change the editor never made.
+  const stale = await source.PUT(json("/v1/workspaces/desk/source", "PUT", editor, { path: "AGENTS.md", content: otherKey, ifMatch: "0".repeat(64) }), ctx);
+  assert.equal(stale.status, 409);
+  reset();
 
   assert.equal((await source.PUT(json("/v1/workspaces/desk/source", "PUT", admin, { path: "AGENTS.md", content: lifted }), ctx)).status, 200);
   assert.match(agentsMd(), /budget: 5000/);
@@ -95,7 +114,15 @@ test("deploy: an editor's deploy that drops network_enforce is refused, nothing 
   const without = await deployRoute.POST(json("/v1/workspaces/desk/deploy", "POST", editor, { files: [AGENT, FLOW] }), ctx);
   assert.equal(without.status, 403);
 
-  const same = await deployRoute.POST(json("/v1/workspaces/desk/deploy", "POST", editor, { files: tree(POLICY.replace("A desk.", "Still a desk.")) }), ctx);
+  // Nor may it change the instructions (the prose), or empty them.
+  for (const files of [tree(POLICY.replace("A desk.", "Still a desk.")), tree(POLICY.replace("\nA desk.\n", ""))]) {
+    const res2 = await deployRoute.POST(json("/v1/workspaces/desk/deploy", "POST", editor, { files }), ctx);
+    assert.equal(res2.status, 403);
+    assert.match(((await res2.json()) as { error: string }).error, /instructions/);
+    assert.equal(agentsMd(), POLICY);
+  }
+
+  const same = await deployRoute.POST(json("/v1/workspaces/desk/deploy", "POST", editor, { files: tree(POLICY) }), ctx);
   assert.equal(same.status, 200, await same.clone().text());
   reset();
 });
@@ -305,7 +332,7 @@ test("DELETE /source of AGENTS.md drops its policy keys: an editor is refused, a
   reset();
   const gone = await sourceRoutes.DELETE(json("/v1/workspaces/desk/source", "DELETE", editor, { path: "AGENTS.md" }), ctx);
   assert.equal(gone.status, 403);
-  assert.match((await errorOf(gone)).error, /this would change budget:, notify:, network_enforce: in desk's AGENTS\.md/);
+  assert.match((await errorOf(gone)).error, /this would change budget:, notify:, network_enforce: and the instructions .* in desk's AGENTS\.md/);
   assert.equal(agentsMd(), POLICY, "nothing removed");
   assert.equal((await sourceRoutes.DELETE(json("/v1/workspaces/desk/source", "DELETE", editor, { path: "knowledge/nothing.md" }), ctx)).status !== 403, true, "another file is not policy");
   reset();

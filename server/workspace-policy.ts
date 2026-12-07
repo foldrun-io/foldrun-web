@@ -9,16 +9,27 @@
 // off, or pointed notify:/telemetry: (whose ${NAME} placeholders the platform
 // fills from the vault) at a host of their own. Every path that writes a
 // workspace's AGENTS.md now compares the keys before and after through this
-// one check, so the rule is the same whichever door is used. The rest of the
-// file — the prose every agent reads, any other key — stays an editor's.
+// one check, so the rule is the same whichever door is used.
 //
-// The account's AGENTS.md has one writer, PATCH /v1/account, which already
-// needs workspace:manage over every workspace (requireAccountWide).
+// The prose too, since 7 Dec 2026 (owner: "org/team and project locked by
+// permission management, they can't overwrite it"; engineering-governance
+// plan, Instruction levels I1): the body of a workspace's AGENTS.md is the
+// project's instructions — every agent and every coding agent on the
+// project reads it — so changing one sentence of it is an admin's, as a
+// policy key is. Compared as the runner reads it (runner.ts readAgentsMd):
+// the CLI's managed block for coding tools is not part of it, and a file
+// that is missing or does not parse has none. Every other key stays an
+// editor's.
+//
+// The account's AGENTS.md has two writers, PATCH /v1/account (its keys) and
+// PUT /v1/account/agents-md (the whole file), both needing workspace:manage
+// over every workspace (requireAccountWide).
 
 import { opsLog } from "@/lib/ops-log.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { configMatter } from "@/lib/matter";
+import { withoutAgentRules } from "@/lib/runner";
 import { accountDir, listWorkspaces, workspaceDir } from "@/lib/store";
 import { libraryDir } from "@/lib/library";
 import { readAgentsMdKeys } from "@/lib/agents-md";
@@ -58,6 +69,23 @@ function keysOf(text: string | null): Record<string, unknown> {
   } catch {
     return {};
   }
+}
+
+/** The project's instructions as the runner reads them (runner.ts
+ *  readAgentsMd): the body without the CLI's managed block, trimmed; none
+ *  for a file that is missing or does not parse. Line endings do not count. */
+export function instructionsOf(text: string | null): string {
+  if (text === null) return "";
+  try {
+    return withoutAgentRules(configMatter(text.replace(/\r\n/g, "\n")).content).trim();
+  } catch {
+    return "";
+  }
+}
+
+/** Does a write change the project's instructions (the AGENTS.md prose)? */
+export function instructionsChanged(before: string | null, after: string | null): boolean {
+  return instructionsOf(before) !== instructionsOf(after);
 }
 
 /** Same value, whatever order a mapping's keys were written in. */
@@ -164,8 +192,27 @@ export function assertMayChangeWorkspacePolicy(
   if (admin) return events;
   const { before, after } = configBeforeAfter(tenant, workspace, files, mode, opts.removed ?? []);
   const changed = changedPolicyKeys(before, after);
-  if (!changed.length) return events;
+  if (!changed.length) {
+    if (instructionsChanged(before, after)) {
+      throw refusal(
+        `this would change ${workspace}'s instructions (the text of its AGENTS.md, below the frontmatter) — every agent and every coding agent on the project reads them, ` +
+          `so changing them needs the admin role (workspace:manage), and your role is ${actor.role}. ` +
+          `Leave the text of AGENTS.md as it is and the rest of the change goes through, or ask an admin to make it.`,
+        403,
+        "instructions_locked",
+      );
+    }
+    return events;
+  }
   const list = changed.map((k) => `${k}:`).join(", ");
+  if (instructionsChanged(before, after)) {
+    throw refusal(
+      `this would change ${list} and the instructions (the text below the frontmatter) in ${workspace}'s AGENTS.md — both are the workspace's to set, ` +
+        `and changing them needs the admin role (workspace:manage); your role is ${actor.role}. Leave those keys and that text as they are and the rest of the change goes through, or ask an admin to make it.`,
+      403,
+      "instructions_locked",
+    );
+  }
   throw new ApiError(
     `this would change ${list} in ${workspace}'s AGENTS.md, and ${changed.length === 1 ? "that is" : "those are"} the workspace's policy — ` +
       `changing ${changed.length === 1 ? "it" : "them"} needs the admin role (workspace:manage), and your role is ${actor.role}. ` +

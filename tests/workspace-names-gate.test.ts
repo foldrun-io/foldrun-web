@@ -98,7 +98,8 @@ test("a deploy that would make a workspace needs an admin; one to a workspace th
   assert.ok(fs.existsSync(path.join(DATA, TENANT, "workspaces", "new-desk", "AGENTS.md")), "`foldrun deploy` of a new workspace still works for an admin");
 
   const again = await deploy.POST(
-    req("/v1/workspaces/new-desk/deploy", editor, "POST", { files: [{ ...files[0], content: "---\nname: new-desk\n---\n\nEdited.\n" }, files[1]] }),
+    // (its own change; the AGENTS.md text is an admin's since 7 Dec 2026)
+    req("/v1/workspaces/new-desk/deploy", editor, "POST", { files: [files[0], { ...files[1], content: files[1]!.content.replace("Write.", "Write well.") }] }),
     p({ workspace: "new-desk" }),
   );
   assert.equal(again.status, 200, await again.clone().text());

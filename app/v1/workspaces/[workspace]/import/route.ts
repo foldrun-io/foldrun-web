@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { flushRevisions } from "@/lib/workspace-revisions";
 import { listRevisions } from "@/lib/history";
-import { requirePermission, errorResponse, reportError, actorOf, refuse } from "@/server/api";
+import { requirePermission, errorResponse, reportError, actorOf, refuse, ApiError } from "@/server/api";
 import { audit } from "@/server/audit";
 import { readPackage, planImport, applyImport, PackageError } from "@/lib/package";
 import { idempotent } from "@/server/idempotency";
@@ -54,6 +54,15 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // Under the plan's project count when it makes the project (FOL-713 step
     // 6), with the policy check and the write one synchronous step inside it.
     const { policyEvents, result } = await withProjectRoom(tenant, workspace, () => {
+      // The checks above were for the files the first plan would write. If
+      // the project changed since (an admin's edit makes a file that was
+      // unchanged an overwrite), they would not cover what applyImport
+      // writes now: refuse, and the caller imports again (Codex, 7 Dec 2026).
+      const now = planImport(tenant, workspace, pkg);
+      const writes = new Set([...now.added, ...(flag("overwrite") ? now.overwritten : [])]);
+      if (writes.size !== written.size || [...writes].some((f) => !written.has(f))) {
+        throw new ApiError(`${workspace} changed while this import was being checked — import it again`, 409);
+      }
       const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, pkg.files.filter((f) => written.has(f.path)), "merge");
       return { policyEvents, result: applyImport(tenant, workspace, pkg, { overwrite: flag("overwrite"), expect: plan.creates ? "create" : "merge", ...(by ? { by } : {}) }) };
     });
