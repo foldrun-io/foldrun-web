@@ -23,8 +23,11 @@ import type { AssetItem } from "@/components/asset-fields";
 export function useAssetActions(item: Pick<AssetItem, "path" | "name" | "kind" | "account">, { workspace, tenant }: { workspace: string; tenant: string }) {
   const router = useRouter();
   const [confirm, confirmDialog] = useConfirm();
-  const mayWrite = useCan("workspace:write");
   const { path, name, kind, account = false } = item;
+  // A shared item is the team's: instructions:write. Moving one to shared
+  // writes the library, so it needs the same (7 Dec 2026).
+  const mayWrite = useCan(account ? "instructions:write" : "workspace:write");
+  const mayShare = useCan("instructions:write");
   // Account entries live in a different store; deleting routes through this
   // so the row itself doesn't care which scope it is.
   const writeUrl = account ? `/v1/library/${kind}` : `/v1/workspaces/${workspace}/source`;
@@ -94,7 +97,7 @@ export function useAssetActions(item: Pick<AssetItem, "path" | "name" | "kind" |
     ? `/dashboard/library/edit?kind=${kind}&path=${encodeURIComponent(path)}${tenant !== "default" ? `&tenant=${tenant}` : ""}`
     : `/dashboard/${workspace}/edit?path=${encodeURIComponent(path)}${tenant !== "default" ? `&tenant=${tenant}` : ""}`;
 
-  return { confirm, confirmDialog, promote, remove, status, moving, canPromote, editorHref, mayWrite };
+  return { confirm, confirmDialog, promote, remove, status, moving, canPromote, editorHref, mayWrite, mayShare };
 }
 
 /** The "…" menu: what a row can do besides open. */
@@ -106,7 +109,7 @@ export function AssetMenuItems({
   /** After a move or delete took the item away. */
   onDone?: () => void;
 }) {
-  const { promote, remove, moving, canPromote, editorHref, mayWrite } = actions;
+  const { promote, remove, moving, canPromote, editorHref, mayWrite, mayShare } = actions;
   return (
     <>
       <MenuItem asChild>
@@ -115,11 +118,11 @@ export function AssetMenuItems({
         </Link>
       </MenuItem>
       {canPromote && (
-        <Tooltip label={mayWrite ? $t("workspace.assets-asset-row.moveToTheSharedLibraryUsable") : needs("workspace:write")} side="left">
+        <Tooltip label={mayShare ? $t("workspace.assets-asset-row.moveToTheSharedLibraryUsable") : needs("instructions:write")} side="left">
           <span className="block">
             <MenuItem
               onSelect={() => void promote().then((ok) => ok && onDone?.())}
-              disabled={moving || !mayWrite}
+              disabled={moving || !mayShare}
             >
               <Share2 />{" "}{$t("workspace.assets-asset-row.moveToShared2")}
             </MenuItem>

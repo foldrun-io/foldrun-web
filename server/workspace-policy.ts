@@ -189,26 +189,23 @@ export function assertMayChangeWorkspacePolicy(
   // an editor may not widen them, and nobody may make a published flow
   // whose agent holds a secret and runs code without an admin's accept_risk.
   const events = assertPublishedFlowsKept(actor, tenant, workspace, files, mode, opts.removed ?? []);
-  if (admin) return events;
+  // The keys are workspace:manage, the text instructions:write: both admin
+  // today, and permissions.ts is the one place that says who.
+  const mayInstruct = can(actor.role, "instructions:write");
+  if (admin && mayInstruct) return events;
   const { before, after } = configBeforeAfter(tenant, workspace, files, mode, opts.removed ?? []);
-  const changed = changedPolicyKeys(before, after);
-  if (!changed.length) {
-    if (instructionsChanged(before, after)) {
-      throw refusal(
-        `this would change ${workspace}'s instructions (the text of its AGENTS.md, below the frontmatter) — every agent and every coding agent on the project reads them, ` +
-          `so changing them needs the admin role (workspace:manage), and your role is ${actor.role}. ` +
-          `Leave the text of AGENTS.md as it is and the rest of the change goes through, or ask an admin to make it.`,
-        403,
-        "instructions_locked",
-      );
-    }
-    return events;
-  }
+  const changed = admin ? [] : changedPolicyKeys(before, after);
+  const textChanged = !mayInstruct && instructionsChanged(before, after);
+  if (!changed.length && !textChanged) return events;
   const list = changed.map((k) => `${k}:`).join(", ");
-  if (instructionsChanged(before, after)) {
+  if (textChanged) {
     throw refusal(
-      `this would change ${list} and the instructions (the text below the frontmatter) in ${workspace}'s AGENTS.md — both are the workspace's to set, ` +
-        `and changing them needs the admin role (workspace:manage); your role is ${actor.role}. Leave those keys and that text as they are and the rest of the change goes through, or ask an admin to make it.`,
+      changed.length
+        ? `this would change ${list} and the instructions (the text below the frontmatter) in ${workspace}'s AGENTS.md — both are the workspace's to set, ` +
+            `and changing them needs the admin role; your role is ${actor.role}. Leave those keys and that text as they are and the rest of the change goes through, or ask an admin to make it.`
+        : `this would change ${workspace}'s instructions (the text of its AGENTS.md, below the frontmatter) — every agent and every coding agent on the project reads them, ` +
+            `so changing them needs the admin role (instructions:write), and your role is ${actor.role}. ` +
+            `Leave the text of AGENTS.md as it is and the rest of the change goes through, or ask an admin to make it.`,
       403,
       "instructions_locked",
     );

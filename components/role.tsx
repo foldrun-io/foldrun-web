@@ -48,6 +48,6 @@ export function useCan(action: Action): boolean {
 
 /** The sentence a disabled control shows on hover. */
 export function needs(action: Action): string {
-  const least = { "workspace:read": "viewer", "workspace:write": "editor", "run:start": "editor" } as Record<string, string>;
+  const least = { "workspace:read": "viewer", "workspace:write": "editor", "run:start": "editor", "instructions:write": "admin" } as Record<string, string>;
   return $t("components.role.yourRoleCannotDoThisIt", { v0: String(least[action] ?? $t("components.role.aHigherRole")) });
 }
