@@ -153,7 +153,6 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "GET /v1/approve/[tenant]/[workspace]/[runId]": CALLBACK + "the signed approve link in an approval email; the run page approves through /runs/<id>/approve",
   "POST /v1/approve/[tenant]/[workspace]/[runId]": CALLBACK + "the signed approve link in an approval email; the run page approves through /runs/<id>/approve",
   "POST /v1/auth/login": SEEN("app/(auth)/auth-form.tsx"),
-  "POST /v1/auth/login/code/verify": SEEN("app/(auth)/auth-form.tsx"),
   "POST /v1/auth/signup": SEEN("app/(auth)/auth-form.tsx"),
   "GET /v1/auth/verify": CALLBACK + "the link in a confirmation email",
   "GET /v1/avatars/[kind]/[id]": SEEN("avatarUrl() as an <img> src"),
