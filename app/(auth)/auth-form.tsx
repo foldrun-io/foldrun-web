@@ -253,7 +253,7 @@ export function AuthForm({ mode, invite, inviteEmail, setup, link, codeSignIn }:
 }
 
 /** `next` as a path on this origin, or null when it would leave it. */
-function sameOriginPath(next: string): string | null {
+export function sameOriginPath(next: string): string | null {
   if (!/^\/[^/\\]/.test(next) || /[\u0000-\u001f\u007f]/.test(next)) return null;
   try {
     const u = new URL(next, window.location.origin);
