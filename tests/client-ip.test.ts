@@ -67,37 +67,101 @@ test("1 still reads the forwarded address, as before", () => {
   });
 });
 
-// CloudAgent's names (runbook step 8b, 7 Dec 2026): Arvan → Cloudflare →
-// the cloudagent-edge Worker, so cf-connecting-ip is Arvan's server. The
-// Worker writes the visitor (Arvan's ar-real-ip, believed only from Arvan's
-// ranges) into x-cloudagent-client-ip and drops any a caller sent. Believed
-// only on a host the install lists as CloudAgent's, beside the edge stamp.
-test("a CloudAgent host with the stamp: the visitor from x-cloudagent-client-ip, not Arvan's server", async () => {
-  const { edgeClientIp } = await import("@/server/limits");
-  const was = process.env.FOLDRUN_CLOUDAGENT_HOSTS;
+// CloudAgent's names (runbook step 8b, 7 Dec 2026; no Worker since the
+// owner's 7 Dec decision): Arvan → Cloudflare (custom hostname, the zone's
+// edge stamp) → the platform, so cf-connecting-ip is Arvan's server. Arvan
+// writes the visitor into ar-real-ip; anyone can also reach Cloudflare
+// directly and send one. So ar-real-ip is believed only on a CloudAgent host,
+// beside the edge stamp, and only when cf-connecting-ip is inside Arvan's
+// published ranges (the setting network.arvan_ranges).
+const ARVAN = "185.143.232.0/22,2a0b:4040::/32";
+function withCloudAgent(env: Record<string, string | undefined>, fn: () => void) {
+  const was = { FOLDRUN_CLOUDAGENT_HOSTS: process.env.FOLDRUN_CLOUDAGENT_HOSTS, FOLDRUN_ARVAN_RANGES: process.env.FOLDRUN_ARVAN_RANGES };
   process.env.FOLDRUN_CLOUDAGENT_HOSTS = "dash.cloudagent.example,api.cloudagent.example";
+  process.env.FOLDRUN_ARVAN_RANGES = ARVAN;
   try {
-    withEnv({ FOLDRUN_TRUST_PROXY: "cloudflare", FOLDRUN_EDGE_SECRET: SECRET }, () => {
-      const stamped = (host: string, extra: Record<string, string> = {}) => req({ host, "cf-connecting-ip": "185.143.233.1", "x-foldrun-edge": SECRET, ...extra });
-      for (const read of [clientIp, edgeClientIp]) {
-        assert.equal(read(stamped("dash.cloudagent.example", { "x-cloudagent-client-ip": "5.160.1.2" })), "5.160.1.2");
-        assert.equal(read(stamped("API.cloudagent.example:443", { "x-cloudagent-client-ip": " 2a01:5ec0::1 " })), "2a01:5ec0::1");
-        // No visitor handed on (straight at Cloudflare, not through Arvan): Cloudflare's own.
-        assert.equal(read(stamped("dash.cloudagent.example")), "185.143.233.1");
-        // Not an address: Cloudflare's own, never the text.
-        assert.equal(read(stamped("dash.cloudagent.example", { "x-cloudagent-client-ip": "5.160.1.2, 1.1.1.1" })), "185.143.233.1");
-        // foldrun's hosts never read it: no Worker there drops a caller's.
-        assert.equal(read(stamped("dash.foldrun.example", { "x-cloudagent-client-ip": "5.160.1.2" })), "185.143.233.1");
-        // Without the stamp: nothing at all, as before.
-        assert.equal(read(req({ host: "dash.cloudagent.example", "cf-connecting-ip": "185.143.233.1", "x-cloudagent-client-ip": "5.160.1.2" })), null);
-      }
-    });
-    // FOLDRUN_TRUST_PROXY=1 or unset: the header means nothing.
-    withEnv({ FOLDRUN_TRUST_PROXY: undefined, FOLDRUN_EDGE_SECRET: SECRET }, () => {
-      assert.equal(clientIp(req({ host: "dash.cloudagent.example", "x-cloudagent-client-ip": "5.160.1.2", "x-foldrun-edge": SECRET })), null);
-    });
+    withEnv(env, fn);
   } finally {
-    if (was === undefined) delete process.env.FOLDRUN_CLOUDAGENT_HOSTS;
-    else process.env.FOLDRUN_CLOUDAGENT_HOSTS = was;
+    for (const [k, v] of Object.entries(was)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
+}
+const stamped = (host: string, peer: string, extra: Record<string, string> = {}) => req({ host, "cf-connecting-ip": peer, "x-foldrun-edge": SECRET, ...extra });
+
+test("a CloudAgent host, the stamp, a peer in Arvan's ranges: the visitor from ar-real-ip", async () => {
+  const { edgeClientIp } = await import("@/server/limits");
+  withCloudAgent({ FOLDRUN_TRUST_PROXY: "cloudflare", FOLDRUN_EDGE_SECRET: SECRET }, () => {
+    for (const read of [clientIp, edgeClientIp]) {
+      assert.equal(read(stamped("dash.cloudagent.example", "185.143.233.7", { "ar-real-ip": "5.160.1.2" })), "5.160.1.2");
+      assert.equal(read(stamped("API.cloudagent.example:443", "185.143.235.255", { "ar-real-ip": " 2a01:5ec0::1 " })), "2a01:5ec0::1", "an IPv6 visitor, the host's case and port aside");
+      assert.equal(read(stamped("dash.cloudagent.example", "2a0b:4040:12::1", { "ar-real-ip": "5.160.1.2" })), "5.160.1.2", "an IPv6 Arvan server");
+      assert.equal(read(stamped("dash.cloudagent.example", "::ffff:185.143.233.7", { "ar-real-ip": "5.160.1.2" })), "5.160.1.2", "an IPv4-mapped Arvan server");
+    }
+  });
+});
+
+test("ar-real-ip from a peer outside Arvan's ranges is the caller's own word: ignored", async () => {
+  const { edgeClientIp } = await import("@/server/limits");
+  withCloudAgent({ FOLDRUN_TRUST_PROXY: "cloudflare", FOLDRUN_EDGE_SECRET: SECRET }, () => {
+    for (const read of [clientIp, edgeClientIp]) {
+      assert.equal(read(stamped("dash.cloudagent.example", "203.0.113.9", { "ar-real-ip": "5.160.1.2" })), "203.0.113.9", "straight at Cloudflare");
+      assert.equal(read(stamped("dash.cloudagent.example", "185.143.236.1", { "ar-real-ip": "5.160.1.2" })), "185.143.236.1", "just past the /22");
+      assert.equal(read(stamped("dash.cloudagent.example", "2a0b:4041::1", { "ar-real-ip": "5.160.1.2" })), "2a0b:4041::1");
+      assert.equal(read(stamped("dash.cloudagent.example", "185.143.233.7")), "185.143.233.7", "no ar-real-ip: Cloudflare's own");
+    }
+  });
+});
+
+test("foldrun's hosts never read ar-real-ip, even from Arvan's ranges", async () => {
+  const { edgeClientIp } = await import("@/server/limits");
+  withCloudAgent({ FOLDRUN_TRUST_PROXY: "cloudflare", FOLDRUN_EDGE_SECRET: SECRET }, () => {
+    for (const read of [clientIp, edgeClientIp]) {
+      assert.equal(read(stamped("dash.foldrun.example", "185.143.233.7", { "ar-real-ip": "5.160.1.2" })), "185.143.233.7");
+      assert.equal(read(stamped("", "185.143.233.7", { "ar-real-ip": "5.160.1.2" })), "185.143.233.7", "no host");
+    }
+  });
+});
+
+test("no edge stamp (or a wrong one), or not FOLDRUN_TRUST_PROXY=cloudflare: no address at all", async () => {
+  const { edgeClientIp } = await import("@/server/limits");
+  withCloudAgent({ FOLDRUN_TRUST_PROXY: "cloudflare", FOLDRUN_EDGE_SECRET: SECRET }, () => {
+    const h = { host: "dash.cloudagent.example", "cf-connecting-ip": "185.143.233.7", "ar-real-ip": "5.160.1.2" };
+    for (const read of [clientIp, edgeClientIp]) {
+      assert.equal(read(req(h)), null);
+      assert.equal(read(req({ ...h, "x-foldrun-edge": SECRET.replace(/.$/, "x") })), null);
+    }
+  });
+  for (const trust of [undefined, "1"]) {
+    withCloudAgent({ FOLDRUN_TRUST_PROXY: trust, FOLDRUN_EDGE_SECRET: SECRET }, () => {
+      const r = req({ host: "dash.cloudagent.example", "cf-connecting-ip": "185.143.233.7", "ar-real-ip": "5.160.1.2", "x-foldrun-edge": SECRET });
+      assert.notEqual(clientIp(r), "5.160.1.2", `trust ${trust}`);
+      assert.equal(edgeClientIp(r), null);
+    });
+  }
+});
+
+test("a visitor that is not one address, or ranges that are not a list: Arvan's server, never the text", async () => {
+  const { edgeClientIp } = await import("@/server/limits");
+  withCloudAgent({ FOLDRUN_TRUST_PROXY: "cloudflare", FOLDRUN_EDGE_SECRET: SECRET }, () => {
+    for (const read of [clientIp, edgeClientIp]) {
+      for (const bad of ["5.160.1.2, 1.1.1.1", "not an ip", "5.160.1", "fe80::1%eth0", "1:2:3:4:5:6:7:8::", "05.160.1.2"]) {
+        assert.equal(read(stamped("dash.cloudagent.example", "185.143.233.7", { "ar-real-ip": bad })), "185.143.233.7", bad);
+      }
+      assert.equal(read(stamped("dash.cloudagent.example", "not-an-ip", { "ar-real-ip": "5.160.1.2" })), edgeClientIp === read ? null : "not-an-ip", "a peer that is no address vouches for nobody");
+    }
+  });
+  for (const ranges of ["185.143.232.0/22,0.0.0.0/0", "185.143.232.0/33", "185.143.232.0/22;1.2.3.4"]) {
+    withCloudAgent({ FOLDRUN_TRUST_PROXY: "cloudflare", FOLDRUN_EDGE_SECRET: SECRET, FOLDRUN_ARVAN_RANGES: ranges }, () => {
+      assert.equal(edgeClientIp(stamped("dash.cloudagent.example", "185.143.233.7", { "ar-real-ip": "5.160.1.2" })), "185.143.233.7", `ranges ${JSON.stringify(ranges)}`);
+    });
+  }
+});
+
+test("x-cloudagent-client-ip (the retired Worker's header) means nothing any more", async () => {
+  const { edgeClientIp } = await import("@/server/limits");
+  withCloudAgent({ FOLDRUN_TRUST_PROXY: "cloudflare", FOLDRUN_EDGE_SECRET: SECRET }, () => {
+    for (const read of [clientIp, edgeClientIp]) {
+      assert.equal(read(stamped("dash.cloudagent.example", "203.0.113.9", { "x-cloudagent-client-ip": "5.160.1.2" })), "203.0.113.9");
+      assert.equal(read(stamped("dash.cloudagent.example", "185.143.233.7", { "x-cloudagent-client-ip": "5.160.1.2" })), "185.143.233.7");
+    }
+  });
 });

@@ -12,6 +12,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { rateLimit, rateLimitReset } from "@/platform/cache";
 import { refuseWith } from "./api.ts";
 import { brandForHost } from "./locale-host.ts";
+import { ipRanges } from "@/platform/ip-ranges";
+import { setting } from "@/platform/settings";
 
 /** Refuse when a key has been hit too often in a window; else null. */
 export async function refuseWhenLimited(key: string, limit: number, windowSec: number): Promise<NextResponse | null> {
@@ -89,25 +91,27 @@ export function edgeClientIp(req: Pick<NextRequest, "headers">): string | null {
   return net.isIP(ip) ? ip : null;
 }
 
-/** The header CloudAgent's edge Worker hands the visitor on in. */
-export const CLOUDAGENT_CLIENT_IP = "x-cloudagent-client-ip";
-
 /**
  * The visitor on one of CloudAgent's names, or null (runbook step 8b, foldrun-infra
- * docs/cloudagent-koder-plan.md; 7 Dec 2026). There a request travels Arvan →
- * Cloudflare → the cloudagent-edge Worker, so cf-connecting-ip is Arvan's
- * server and every Iranian visitor behind one Arvan exit would count as one.
- * The Worker writes the visitor Arvan saw (ar-real-ip, believed only when
- * cf-connecting-ip is in Arvan's published ranges) into this header and drops
- * any a caller sent. Read ONLY after the edge stamp was checked, and only on a
- * host the install lists as CloudAgent's (FOLDRUN_CLOUDAGENT_HOSTS): on
- * foldrun's names no Worker drops a caller's copy. Anything not an address:
- * null, and the caller falls back to cf-connecting-ip.
+ * docs/cloudagent-koder-plan.md; 7 Dec 2026, no Worker in front since the
+ * owner's decision that day). There a request travels Arvan → Cloudflare (a
+ * custom hostname on our zone, which stamps the edge header) → here, so
+ * cf-connecting-ip is Arvan's server and every Iranian visitor behind one
+ * Arvan server would count as one. Arvan writes the visitor it saw into
+ * ar-real-ip (overwriting a caller's); anyone can also reach Cloudflare
+ * directly and write one. So it is read ONLY after the edge stamp was
+ * checked, only on a host the install lists as CloudAgent's
+ * (FOLDRUN_CLOUDAGENT_HOSTS: foldrun's names never read it), and only when
+ * cf-connecting-ip is inside Arvan's published ranges (the operator setting
+ * network.arvan_ranges; empty or malformed believes nobody). Anything not one
+ * address: null, and the caller falls back to cf-connecting-ip.
  */
 function cloudagentVisitor(req: Pick<NextRequest, "headers">): string | null {
   if (brandForHost(req.headers.get("host")) !== "cloudagent") return null;
-  const ip = req.headers.get(CLOUDAGENT_CLIENT_IP)?.trim() ?? "";
-  return net.isIP(ip) ? ip : null;
+  const peer = req.headers.get("cf-connecting-ip")?.trim() ?? "";
+  if (!ipRanges(String(setting("network.arvan_ranges") ?? "")).has(peer)) return null;
+  const ip = req.headers.get("ar-real-ip")?.trim() ?? "";
+  return net.isIP(ip) && !ip.includes("%") ? ip : null;
 }
 
 /** The edge stamp against the secret, in constant time for equal lengths. */
