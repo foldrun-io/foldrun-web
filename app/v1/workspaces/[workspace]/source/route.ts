@@ -55,7 +55,6 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // AGENTS.md's policy keys (budget, notify, network_enforce…) are an
     // admin's on this path too — server/workspace-policy.ts (30 Oct 2026).
     await assertPlanLimitsOnWrite(tenant, workspace, [{ path: body.path, content: body.content }], "merge");
-    const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [{ path: body.path, content: body.content }], "merge");
     // ifMatch: the sha256 GET answered when the caller read the file. Checked
     // and written with nothing in between (both synchronous), so a change
     // that landed after the read is refused, not silently overwritten.
@@ -73,6 +72,9 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
         return refuseWith(`${body.path} changed since it was loaded — reload to see the change, then try again`, 409, { sha256: now });
       }
     }
+    // After ifMatch (7 Dec 2026): a stale copy is a 409 to reload, not a
+    // refusal of a change the caller did not make (Codex review).
+    const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [{ path: body.path, content: body.content }], "merge");
     // FOL-57: the deploy's checks on the workspace as it would be with this
     // file, answered as `issues` with every save. With `check: true` (the
     // dashboard editor sends it) an error a deploy would refuse is refused

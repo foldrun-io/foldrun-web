@@ -54,7 +54,12 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // Under the plan's project count when it makes the project (FOL-713 step
     // 6), with the policy check and the write one synchronous step inside it.
     const { policyEvents, result } = await withProjectRoom(tenant, workspace, () => {
-      const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, pkg.files.filter((f) => written.has(f.path)), "merge");
+      // The files checked are the ones applyImport will write NOW: planned
+      // again here, synchronously, so a file an admin changed since the plan
+      // above (unchanged then, overwritten now) is checked too (Codex, 7 Dec).
+      const now = planImport(tenant, workspace, pkg);
+      const writes = new Set([...now.added, ...(flag("overwrite") ? now.overwritten : [])]);
+      const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, pkg.files.filter((f) => writes.has(f.path)), "merge");
       return { policyEvents, result: applyImport(tenant, workspace, pkg, { overwrite: flag("overwrite"), expect: plan.creates ? "create" : "merge", ...(by ? { by } : {}) }) };
     });
     await auditPolicyEvents(policyEvents, actor.name, tenant);
