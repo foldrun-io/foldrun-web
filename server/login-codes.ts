@@ -49,6 +49,7 @@ import { installKey } from "../../foldrun-core/src/webhook.ts";
 import { platformSend } from "@/server/email";
 import { teamBrand, BRAND_NAMES, type Brand } from "@/platform/team-brand";
 import { CODE_MS, codeMailText } from "@/server/code-lifetime";
+import { transientDatabaseError } from "@/platform/boot";
 
 /** How long an emailed code works (code-lifetime.ts, which its mail and page read too). */
 export { CODE_MS };
@@ -176,6 +177,48 @@ async function mailCode(tenant: string, to: string, code: string, brand?: Brand)
  *  stopped every code mail for an hour). Refused, the code just made is
  *  emptied as a failed mail's is, so nobody holds a code that was never sent.
  *  Nothing differs in what the caller sees: the answer was given already. */
+/** A database that does not answer for a moment is waited out, up to
+ *  BLIP_FOR_MS, before a code request gives up. Dev, 7 Dec 2026: the database
+ *  went unanswered for a few minutes (a statement timeout on a one-row read,
+ *  the pooler's query_wait_timeout, a broken pooler connection, 08P01); a
+ *  person's code request in that window failed once in the background and no
+ *  code was ever mailed, while the page, which must say the same for every
+ *  address, said one was on its way. Short enough that the code, which counts
+ *  from the request, still has most of its life when it arrives. */
+export const BLIP_FOR_MS = 2 * 60_000;
+export function databaseBlip(err: unknown): boolean {
+  // The ORM throws "Failed query: …" with the driver's error as its cause:
+  // the code that says what happened is one or more causes down.
+  for (let e: unknown = err, depth = 0; e && depth < 5; e = (e as { cause?: unknown }).cause, depth++) {
+    if (transientDatabaseError(e)) return true;
+    const code = (e as { code?: unknown }).code;
+    const message = String((e as { message?: unknown }).message ?? "");
+    // A statement cut off by its timeout and a pooler connection that broke
+    // mid-message: safe here because every step retried may run twice.
+    if (code === "57014" || code === "08P01" || /statement timeout/i.test(message)) return true;
+  }
+  return false;
+}
+export async function whileDatabaseBlips<T>(
+  work: () => Promise<T>,
+  opts: { forMs?: number; pause?: (attempt: number) => number; sleep?: (ms: number) => Promise<void>; clock?: () => number } = {},
+): Promise<T> {
+  const forMs = opts.forMs ?? BLIP_FOR_MS;
+  const pause = opts.pause ?? ((n: number) => Math.min(20_000, 1_000 * 2 ** (n - 1)));
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const clock = opts.clock ?? Date.now;
+  const started = clock();
+  for (let n = 1; ; n++) {
+    try {
+      return await work();
+    } catch (err) {
+      const wait = pause(n);
+      if (!databaseBlip(err) || clock() - started + wait > forMs) throw err;
+      await sleep(wait);
+    }
+  }
+}
+
 export async function requestCode(
   email: string,
   challenge: string,
@@ -185,7 +228,10 @@ export async function requestCode(
   /** The page's brand when it is CloudAgent's (server/brand.ts pageBrand); unset: the team's. */
   brand?: Brand,
 ): Promise<"sent" | "not sent" | "reset sent"> {
-  const out = await issueCode(email, challenge, now);
+  // Only the steps that may run twice are retried: issueCode is one
+  // transaction (a failed try leaves nothing) and markSent one update. The
+  // mail never is, so a retry never sends a second code.
+  const out = await whileDatabaseBlips(() => issueCode(email, challenge, now));
   if ("why" in out) {
     // A real account whose address is not verified: the reset link, which
     // verifies, in place of a code, which must not. The sender counts it
@@ -195,11 +241,11 @@ export async function requestCode(
     return (await unverified(out.user)) ? "reset sent" : "not sent";
   }
   if (budget && !(await budget())) {
-    await markSent(out.user.id, out.binding, false, now);
+    await whileDatabaseBlips(() => markSent(out.user.id, out.binding, false, now));
     return "not sent";
   }
   const sent = await mailCode(out.user.tenant, out.user.email, out.code, brand);
-  await markSent(out.user.id, out.binding, sent, now);
+  await whileDatabaseBlips(() => markSent(out.user.id, out.binding, sent, now));
   return sent ? "sent" : "not sent";
 }
 
