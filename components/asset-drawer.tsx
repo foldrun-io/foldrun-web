@@ -1114,6 +1114,8 @@ function SourcePane({
   const [newFile, setNewFile] = useState("");
   const [addError, setAddError] = useState<string | null>(null);
   const writeUrl = account ? `/v1/library/${kind}` : `/v1/workspaces/${workspace}/source`;
+  // Adding a file is a write: to the shared library, instructions:write.
+  const mayAdd = useCan(account ? "instructions:write" : "workspace:write");
 
   // The folder it lives in, for adding to it: `tools/x/tool.md` → `tools/x`.
   const folder = files?.length ? path.slice(0, path.lastIndexOf("/")) : null;
@@ -1170,7 +1172,7 @@ function SourcePane({
               </button>
             );
           })}
-          {folder && !adding && (
+          {folder && !adding && mayAdd && (
             <Tooltip label={$t("components.asset-drawer.addAnotherFileToThisFolder")}>
               <button
                 type="button"
