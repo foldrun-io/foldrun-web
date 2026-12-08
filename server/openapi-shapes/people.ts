@@ -365,6 +365,25 @@ export const SHAPES: Record<string, Shape> = {
       ["status"],
     ),
   },
+  "GET /v1/me/shared": {
+    response: obj({
+      sessions: arr(
+        obj({
+          team: str(),
+          project: str(),
+          current: { ...bool, description: "the team the asking credential is for" },
+          revision: int,
+          busy: { type: ["object", "null"], description: "who is running a turn now", properties: { by: str(), mine: bool } },
+          lastAt: { type: ["string", "null"], description: "the newest thing that happened in it" },
+          joinedAt: { type: ["string", "null"], description: "when you joined it; null: you have not" },
+          seenAt: { type: ["string", "null"], description: "when you last looked; null: never" },
+          unseen: { ...int, description: "what others did after you last looked: turns sent and ended, revisions published, joins" },
+          unseenBy: arr(str(), "who did it, the most recent first, at most five, by name"),
+        }),
+        "every shared session you may read, in every team you are in, the most recently active first",
+      ),
+    }),
+  },
   "GET /v1/me": {
     response: obj({
       account: str(),

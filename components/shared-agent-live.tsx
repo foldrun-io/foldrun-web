@@ -45,6 +45,31 @@ function Line({ line }: { line: LiveLine }) {
   return <p className="font-mono text-xs text-fg-muted">{$t("components.shared-agent-live.toolFailed", { title: label.title })}</p>;
 }
 
+type TurnView = SharedAgentView["turns"][number];
+
+function TurnItem({ t, running, shownLines }: { t: TurnView; running: string | null; shownLines: LiveLine[] }) {
+  return (
+    <li className="border-s-2 border-border ps-3">
+      <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-fg-muted">
+        <Who by={t.by} mine={t.mine} />
+        <LocalTime iso={t.at} options={WHEN} />
+        <span>{statusWord(t.kind, t.status)}</span>
+        {t.revision !== null && <span>{$t("components.shared-agent-live.revision", { revision: String(t.revision) })}</span>}
+      </div>
+      {t.prompt && <p className="mt-1 whitespace-pre-wrap break-words text-sm font-medium">{t.prompt}</p>}
+      {t.id === running && shownLines.length > 0 && (
+        <div className="mt-2 space-y-1" aria-live="polite">
+          {shownLines.map((l) => (
+            <Line key={`${l.turn}:${l.seq}`} line={l} />
+          ))}
+        </div>
+      )}
+      {t.answer && <p className="mt-1 whitespace-pre-wrap break-words text-sm">{t.answer}</p>}
+      {t.note && <p className="mt-1 text-xs text-fg-muted">{t.note}</p>}
+    </li>
+  );
+}
+
 export function SharedAgentLive({ workspace, tenant, initial, editor, admin }: { workspace: string; tenant: string; initial: SharedAgentView; editor: boolean; admin: boolean }) {
   const [view, setView] = useState<SharedAgentView>(initial);
   const [lines, setLines] = useState<LiveLine[]>([]);
@@ -77,11 +102,47 @@ export function SharedAgentLive({ workspace, tenant, initial, editor, admin }: {
     return () => source.close();
   }, [workspace]);
 
+  // "Since you last looked" (FOL-688): this page is a look, now and while it stays open and shown (at most one a
+  // minute), so koder and the overview count only what came after. Looking is not joining: sending a turn is.
+  useEffect(() => {
+    let last = 0;
+    const send = (keepalive: boolean) => {
+      last = Date.now();
+      void fetch(`${base}/seen`, { method: "POST", keepalive, headers: { "content-type": "application/json", "x-foldrun-tenant": tenant }, body: "{}" }).catch(() => {});
+    };
+    const look = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < 60_000) return;
+      send(false);
+    };
+    // Leaving the page (closed, hidden, gone elsewhere) is a last look, so its final minute is not "new" next time (review).
+    const away = () => {
+      if (Date.now() - last > 5_000) send(true);
+    };
+    look();
+    const tick = setInterval(look, 60_000);
+    document.addEventListener("visibilitychange", look);
+    window.addEventListener("pagehide", away);
+    return () => {
+      clearInterval(tick);
+      document.removeEventListener("visibilitychange", look);
+      window.removeEventListener("pagehide", away);
+      away();
+    };
+  }, [base, tenant]);
+
   const running = view.busy?.turn ?? null;
   const shownLines = useMemo(() => lines.filter((l) => l.turn === running), [lines, running]);
   const waitingIds = new Set(view.waiting.map((w) => w.turn));
   // The history without the waiting turns, which are listed after the running one.
   const turns = view.turns.filter((t) => !waitingIds.has(t.id) && t.status !== "waiting");
+  // Joins (FOL-688) among the turns, in time order; only those since the oldest turn shown, so a long-shared project
+  // does not open on a list of names.
+  const since = turns[0]?.at ?? "";
+  const joins = (view.members ?? []).filter((m) => m.at >= since);
+  const entries: ({ join: SharedAgentView["members"][number] } | { turn: (typeof turns)[number] })[] = [
+    ...turns.map((t) => ({ turn: t })),
+    ...joins.map((m) => ({ join: m })),
+  ].sort((a, b) => ("turn" in a ? a.turn.at : a.join.at).localeCompare("turn" in b ? b.turn.at : b.join.at));
 
   const takeBack = async (turn: string) => {
     await fetch(`${base}/stop`, {
@@ -99,30 +160,19 @@ export function SharedAgentLive({ workspace, tenant, initial, editor, admin }: {
         </p>
       )}
       {view.snapshot && <p className="mb-3 text-xs text-fg-muted">{$t("components.shared-agent-live.codeAt", { revision: String(view.revision) })}</p>}
-      {turns.length === 0 && view.waiting.length === 0 ? (
+      {turns.length === 0 && view.waiting.length === 0 && joins.length === 0 ? (
         <p className="text-sm text-fg-muted">{$t("components.shared-agent-live.empty")}</p>
       ) : (
         <ol className="space-y-4">
-          {turns.map((t) => (
-            <li key={t.id} className="border-s-2 border-border ps-3">
-              <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-fg-muted">
-                <Who by={t.by} mine={t.mine} />
-                <LocalTime iso={t.at} options={WHEN} />
-                <span>{statusWord(t.kind, t.status)}</span>
-                {t.revision !== null && <span>{$t("components.shared-agent-live.revision", { revision: String(t.revision) })}</span>}
-              </div>
-              {t.prompt && <p className="mt-1 whitespace-pre-wrap break-words text-sm font-medium">{t.prompt}</p>}
-              {t.id === running && shownLines.length > 0 && (
-                <div className="mt-2 space-y-1" aria-live="polite">
-                  {shownLines.map((l) => (
-                    <Line key={`${l.turn}:${l.seq}`} line={l} />
-                  ))}
-                </div>
-              )}
-              {t.answer && <p className="mt-1 whitespace-pre-wrap break-words text-sm">{t.answer}</p>}
-              {t.note && <p className="mt-1 text-xs text-fg-muted">{t.note}</p>}
-            </li>
-          ))}
+          {entries.map((e) =>
+            "join" in e ? (
+              <li key={`join:${e.join.at}:${e.join.by}`} className="ps-3 text-xs text-fg-muted">
+                {$rich("components.shared-agent-live.joined", { who: $el(<Who by={e.join.by} mine={e.join.mine} />) })} <LocalTime iso={e.join.at} options={WHEN} />
+              </li>
+            ) : (
+              <TurnItem key={e.turn.id} t={e.turn} running={running} shownLines={shownLines} />
+            ),
+          )}
           {view.waiting.map((w) => (
             <li key={w.turn} className="border-s-2 border-dashed border-border ps-3 opacity-80">
               <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-fg-muted">

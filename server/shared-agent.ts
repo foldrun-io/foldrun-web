@@ -7,8 +7,8 @@ import { isOneSegment, readRun, workspaceDir } from "@/lib/store";
 import { ApiError, payerOf, refuse, refuseWith, requireCaller } from "@/server/api";
 import { SharedAgentBusy, SharedAgentUnavailable, SharedClaimLost, SharedQueueFull, SharedRequestReused, SharedRevisionStale, SharedTurnNotWaiting, SharedTurnNotYours } from "@/platform/shared-agent";
 import { can } from "@/platform/permissions";
-import { finishSharedTurns, platformSharedFinisher, readSharedAgent, sharedTurnOfRun, SHARED_AGENT_NAME, type SharedAgentState, type SharedTurn } from "@/platform/shared-agent";
-import { findMember } from "@/server/users";
+import { finishSharedTurns, platformSharedFinisher, readSharedAgent, sharedOverview, sharedTurnOfRun, SHARED_AGENT_NAME, type SharedAgentState, type SharedTurn } from "@/platform/shared-agent";
+import { findMember, readReachOf } from "@/server/users";
 
 /** The agent a shared turn runs (platform shared-agent.ts): the project's coding agent, the one koder's cloud turns run. */
 export { SHARED_AGENT_NAME };
@@ -51,6 +51,15 @@ export interface SharedAgentView {
   turns: SharedTurnView[];
   /** The turns waiting for the running one to end, next first (their rows are in `turns` too, status "waiting"). */
   waiting: SharedWaitingView[];
+  /** Who has joined the shared session, first first (FOL-688): every member is told "<name> joined". */
+  members: SharedJoinView[];
+}
+
+/** One person's join of the shared session, as every member sees it: a name, never an id. */
+export interface SharedJoinView {
+  by: string;
+  mine: boolean;
+  at: string;
 }
 
 /** The state as `reader` sees it. `cache` keeps names between calls (the stream's hub keeps one for its life). */
@@ -65,7 +74,60 @@ export async function sharedView(tenant: string, state: SharedAgentState, reader
     : null;
   const waiting: SharedWaitingView[] = [];
   for (const w of state.waiting) waiting.push({ turn: w.id, by: await nameOf(tenant, w.author, cache), mine: w.author === reader, prompt: w.prompt, at: w.at });
-  return { revision: state.revision, snapshot: state.snapshot, busy, turns, waiting };
+  const members: SharedJoinView[] = [];
+  for (const m of state.members ?? []) members.push({ by: await nameOf(tenant, m.author, cache), mine: m.author === reader, at: m.joinedAt });
+  return { revision: state.revision, snapshot: state.snapshot, busy, turns, waiting, members };
+}
+
+/** One shared session in a person's overview (GET /v1/me/shared, FOL-688): names, never ids. */
+export interface SharedOverviewView {
+  team: string;
+  project: string;
+  /** The team the asking credential is for: open it here; any other team needs a switch (the dashboard) or its own sign-in (koder). */
+  current: boolean;
+  revision: number;
+  /** Who is running a turn now. */
+  busy: { by: string; mine: boolean } | null;
+  lastAt: string | null;
+  joinedAt: string | null;
+  seenAt: string | null;
+  /** What others did after the person last looked: turns sent and ended, revisions published, joins. */
+  unseen: number;
+  /** Who did it, the most recent first (at most five). */
+  unseenBy: string[];
+}
+
+/**
+ * Every shared session this person can read now, in every team they are in (FOL-688), with what others did since
+ * they last looked. Their teams and projects are read from the people list now (role and project scope there, as
+ * standingOf reads them), never from the asking credential: a `foldrun login` key of one team lists the others the
+ * same person belongs to, as the dashboard's account menu does.
+ */
+export async function sharedOverviewFor(userId: string, currentTenant: string): Promise<SharedOverviewView[]> {
+  const rows = await sharedOverview(userId, await readReachOf(userId));
+  const caches = new Map<string, Map<string, string>>();
+  const cacheOf = (t: string) => caches.get(t) ?? caches.set(t, new Map()).get(t)!;
+  const out: SharedOverviewView[] = [];
+  for (const r of rows) {
+    // A project whose folder is gone (deleted while the rows were being swept) is not offered.
+    if (!isOneSegment(r.workspace) || !fs.existsSync(workspaceDir(r.tenant, r.workspace))) continue;
+    const cache = cacheOf(r.tenant);
+    const unseenBy: string[] = [];
+    for (const id of r.unseenBy) unseenBy.push(await nameOf(r.tenant, id, cache));
+    out.push({
+      team: r.tenant,
+      project: r.workspace,
+      current: r.tenant === currentTenant,
+      revision: r.revision,
+      busy: r.busyAuthor ? { by: await nameOf(r.tenant, r.busyAuthor, cache), mine: r.busyAuthor === userId } : null,
+      lastAt: r.lastAt,
+      joinedAt: r.joinedAt,
+      seenAt: r.seenAt,
+      unseen: r.unseen,
+      unseenBy,
+    });
+  }
+  return out;
 }
 
 /** Finish what has ended, then read: what every route answers with. */

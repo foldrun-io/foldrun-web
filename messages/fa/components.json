@@ -2111,7 +2111,8 @@
     "waiting": "در صف",
     "waitsFor": "در صف نوبت <who></who>",
     "takeBack": "پس گرفتن",
-    "toolFailed": "{title} ناموفق بود"
+    "toolFailed": "{title} ناموفق بود",
+    "joined": "<who></who> پیوست"
   },
   "builtin-tools": {
     "title": "داخلی",
@@ -2234,5 +2235,20 @@
     "site": "سایت",
     "addedBy": "افزوده توسط",
     "noSites": "هیچ سایتی افزوده نشده"
+  },
+  "shared-sessions": {
+    "title": "نشست‌های مشترک",
+    "description": "نشست‌های مشترکی که در همهٔ تیم‌هایتان می‌توانید به آن‌ها بپیوندید. جدیدترین فعالیت اول آمده است.",
+    "inTeam": "{project} در {team}",
+    "new": "{n, plural, one {# مورد تازه} other {# مورد تازه}}",
+    "busy": "<who></who> در حال اجرای یک نوبت است",
+    "newBy": "تازه از <who></who>",
+    "last": "آخرین فعالیت <when></when>",
+    "quiet": "چیز تازه‌ای نیست",
+    "youName": "شما",
+    "revision": "نسخهٔ {revision}",
+    "open": "باز کردن",
+    "switchOpen": "رفتن به {team} و باز کردن",
+    "switchFailed": "رفتن به آن تیم انجام نشد. از منوی حساب دوباره امتحان کنید."
   }
 }

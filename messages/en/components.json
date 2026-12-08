@@ -2111,7 +2111,8 @@
     "waiting": "waiting",
     "waitsFor": "waits for <who></who>'s turn",
     "takeBack": "Take back",
-    "toolFailed": "{title} failed"
+    "toolFailed": "{title} failed",
+    "joined": "<who></who> joined"
   },
   "builtin-tools": {
     "title": "Built in",
@@ -2234,5 +2235,20 @@
     "site": "Site",
     "addedBy": "Added by",
     "noSites": "No sites added"
+  },
+  "shared-sessions": {
+    "title": "Shared sessions",
+    "description": "The shared sessions you can join, in every team you are in. The newest activity is listed first.",
+    "inTeam": "{project} in {team}",
+    "new": "{n, plural, one {# new} other {# new}}",
+    "busy": "<who></who> is running a turn",
+    "newBy": "New from <who></who>",
+    "last": "Last active <when></when>",
+    "quiet": "Nothing new",
+    "youName": "You",
+    "revision": "revision {revision}",
+    "open": "Open",
+    "switchOpen": "Switch to {team} and open",
+    "switchFailed": "Could not switch to that team. Try again from the account menu."
   }
 }

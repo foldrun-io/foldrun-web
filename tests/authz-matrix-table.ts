@@ -119,6 +119,8 @@ export const TABLE: Row[] = [
   ["GET", "/v1/me/inbox", "viewer"],
   ["POST", "/v1/me/inbox", "viewer"],
   ["GET", "/v1/me/invites", "viewer person"],
+  // FOL-688: the shared sessions a person can reach, in every team they are in.
+  ["GET", "/v1/me/shared", "viewer person"],
   ["POST", "/v1/me/invites/{id}", "viewer person", { ok: [400] }],
   ["GET", "/v1/me/notifications", "viewer"],
   ["PATCH", "/v1/me/notifications", "viewer"],
@@ -312,6 +314,8 @@ export const TABLE: Row[] = [
   ["GET", "/v1/workspaces/{workspace}/shared-agent/revision", "viewer person", { ok: [200, 404, 410, 503] }],
   ["POST", "/v1/workspaces/{workspace}/shared-agent/revision", "editor person", { ok: [...WRITE_OK, 503] }],
   ["POST", "/v1/workspaces/{workspace}/shared-agent/stop", "editor person", { ok: [...WRITE_OK, 403, 503] }],
+  // FOL-688: a look at the shared session, or entering it (join): any member, a person only.
+  ["POST", "/v1/workspaces/{workspace}/shared-agent/seen", "viewer person", { ok: [...WRITE_OK, 503] }],
   // FOL-690: the shared session live (SSE), as GET …/shared-agent: any member, a person only.
   ["GET", "/v1/workspaces/{workspace}/shared-agent/stream", "viewer person", { ok: [200, 503] }],
   ["GET", "/v1/workspaces/{workspace}/sessions/{context}/owner", "viewer", { ok: [200, 503] }],
