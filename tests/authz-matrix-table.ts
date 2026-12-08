@@ -167,6 +167,9 @@ export const TABLE: Row[] = [
   ["POST", "/v1/auth/mfa/setup", "session"],
   ["POST", "/v1/auth/mfa/verify", "none", { ok: [400, 401, 429] }],
   ["POST", "/v1/auth/name", "session"],
+  // FOL-767: a person's GitHub / GitLab sign-ins — read by them (or their own foldrun login), removed in the browser only.
+  ["GET", "/v1/auth/identities", "session"],
+  ["DELETE", "/v1/auth/identities", "session"],
   ["POST", "/v1/auth/password", "session"],
   ["POST", "/v1/auth/reset", "none", { ok: [400, 401, 429] }],
   ["GET", "/v1/auth/session", "none"],

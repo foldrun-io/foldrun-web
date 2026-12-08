@@ -230,6 +230,32 @@ export const SHAPES: Record<string, Shape> = {
     },
     response: obj({ ok: bool, tenant: str("the account the new session is for") }, ["ok", "tenant"]),
   },
+  "GET /v1/auth/identities": {
+    response: obj(
+      {
+        identities: arr(
+          obj(
+            {
+              provider: str("github, or gitlab:<host> — what DELETE takes back"),
+              kind: str("github | gitlab"),
+              host: str("github.com, or the GitLab's host"),
+              subject: str("the provider's own id for you — what DELETE takes back"),
+              login: nstr("your name at the provider when it was linked"),
+              linkedAt: str("ISO time"),
+            },
+            ["provider", "kind", "host", "subject", "login", "linkedAt"],
+          ),
+          "oldest first",
+        ),
+        keepsLast: { ...bool, description: "true: this install cannot mail a sign-in code, so the last link cannot be removed" },
+      },
+      ["identities", "keepsLast"],
+    ),
+  },
+  "DELETE /v1/auth/identities": {
+    body: obj({ provider: str("as GET lists it"), subject: str("as GET lists it") }, ["provider", "subject"]),
+    response: obj({ ok: bool, removed: bool, endedSessions: int }, ["ok", "removed", "endedSessions"]),
+  },
   "GET /v1/auth/sessions": {
     response: obj({
       revocable: { ...bool, description: "false: this install keeps no session rows, so it cannot list or end them (sessions is then empty)" },
