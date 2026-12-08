@@ -128,7 +128,9 @@
     "thisDevice": "this device",
     "thisInstallHasNoDatabaseSo": "This install has no database, so sessions are signed statements rather than stored rows — they cannot be listed or ended individually. To end every session at once, rotate <code>FOLDRUN_SECRET_KEY</code>.",
     "unknownDevice": "Unknown device",
-    "windows": "Windows"
+    "windows": "Windows",
+    "github": "GitHub",
+    "gitlab": "GitLab"
   },
   "timezone": {
     "automatic": "Automatic",

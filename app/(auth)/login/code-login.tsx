@@ -3,19 +3,22 @@
 // Sign in with a one-time code, first and only (FOL-765, owner 7 Dec 2026:
 // "make its login identical to cloudhost.ir"): the email, "Send code", the six
 // boxes, then the authenticator step for whoever turned it on. No password on
-// this page (the route stays for now) and no API-key sign-in. GitHub, GitLab
-// and passkeys join above and below the email once they exist (FOL-766/767).
+// this page (the route stays for now) and no API-key sign-in. GitHub and
+// GitLab sit above the email (FOL-539, page.tsx); passkeys join once they
+// exist (FOL-766). After a GitHub / GitLab sign-in, a login with an
+// authenticator lands here with the challenge in the fragment (#mfa=…), and
+// one whose address is not linked yet lands with that address filled in.
 //
 // A code already sent survives a reload in this tab: the address and when
 // "Resend" opens are kept in session storage, never the code.
 
-import { $t } from "@/i18n";
 import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
 import { Field, Callout } from "@foldrun/ui/react/page";
 import { CodeInput } from "@foldrun/ui/react/code-input";
+import { $el, $rich, $t } from "@/i18n";
 import { Email } from "@/components/email";
 import { sameOriginPath } from "../auth-form";
 import { CODE_MS } from "@/server/code-lifetime";
@@ -41,9 +44,9 @@ function clearPending() {
   try { sessionStorage.removeItem(PENDING); } catch { /* nothing kept */ }
 }
 
-export function CodeLogin() {
+export function CodeLogin({ link }: { link?: { email: string; provider: string } } = {}) {
   const next = useSearchParams().get("next") ?? "/dashboard";
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(link?.email ?? "");
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
   // The second step: the code bought a challenge, not a session (MFA on).
@@ -57,6 +60,13 @@ export function CodeLogin() {
   useEffect(() => {
     // read after mount: session storage does not exist on the server
     const h = setTimeout(() => {
+      // A GitHub / GitLab sign-in for a login with an authenticator: its step, here.
+      const fromProvider = /^#mfa=([A-Za-z0-9._~-]+)$/.exec(window.location.hash)?.[1];
+      if (fromProvider) {
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+        setChallenge(fromProvider);
+        return;
+      }
       const p = loadPending();
       if (!p) return;
       setEmail(p.email);
@@ -170,6 +180,7 @@ export function CodeLogin() {
 
   return (
     <form onSubmit={send} className="space-y-4">
+      {link && <Callout tone="info">{$rich("auth.login-page.linkPending", { provider: link.provider, email: $el(<Email value={link.email} />) })}</Callout>}
       <Field label={$t("auth.auth-form.email")}>
         <Input name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoFocus required placeholder="you@example.com" dir="ltr" />
       </Field>

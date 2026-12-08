@@ -128,7 +128,9 @@
     "thisDevice": "همین دستگاه",
     "thisInstallHasNoDatabaseSo": "این نصب پایگاه داده ندارد، پس نشست‌ها به‌جای ردیف‌های ذخیره‌شده، گواهی‌های امضاشده هستند و نمی‌توان آن‌ها را تک‌تک فهرست کرد یا پایان داد. برای پایان دادن به همه نشست‌ها با هم، <code>FOLDRUN_SECRET_KEY</code> را عوض کنید.",
     "unknownDevice": "دستگاه ناشناخته",
-    "windows": "Windows"
+    "windows": "Windows",
+    "github": "GitHub",
+    "gitlab": "GitLab"
   },
   "timezone": {
     "automatic": "خودکار",

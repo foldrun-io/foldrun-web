@@ -5,9 +5,9 @@
 // not built yet (Part B, FOL-125): a body naming a plan is refused rather
 // than quietly given a free account.
 
-import { withProjectLock } from "@/server/workspace-cap";
+import { landingProject } from "@/server/landing-project";
 import { hostBrand, mailBrand, originFor } from "@/server/brand";
-import { opsError, opsLog } from "@/lib/ops-log.ts";
+import { opsLog } from "@/lib/ops-log.ts";
 import { sendVerifyEmail } from "@/server/email";
 import { billing } from "@/platform/billing";
 import { platform } from "@/lib/platform";
@@ -21,7 +21,6 @@ import { refuseNonText } from "@/server/auth-input";
 import { assertSignupAllowed, trialEligible } from "@/platform/signup";
 import { tellInviter } from "@/server/invite-notices";
 import { audit } from "@/server/audit";
-import { listWorkspaces, saveWorkspace, templateFiles } from "@/lib/store";
 import { rateLimit } from "@/platform/cache";
 import { readSignupLink } from "@/server/signup-links";
 import { jsonObject } from "@/server/body";
@@ -181,26 +180,5 @@ export async function POST(req: NextRequest) {
     // A refusal already shaped (nameTakenAnswer), thrown out of a .catch.
     if (err instanceof Response) return err as NextResponse;
     return errorResponse(err);
-  }
-}
-
-/** The project a new member lands in (FOL-713 step 6): the team's first, or
- *  a `home` made under the plan's project lock when it has none. The person
- *  exists already, so nothing here may fail the sign-up (Codex code r1 #4,
- *  r2 #3, r3 #3): if it cannot be done now, they land with none. */
-async function landingProject(tenant: string): Promise<string | null> {
-  try {
-    const first = listWorkspaces(tenant)[0]?.name;
-    if (first) return first;
-    return await withProjectLock(tenant, (room) => {
-      const now = listWorkspaces(tenant)[0]?.name ?? [...room.names][0];
-      if (now) return now;
-      room.assertRoom();
-      saveWorkspace(tenant, "home", templateFiles("home"));
-      return "home";
-    });
-  } catch (err) {
-    opsError("auth.signup_home_not_made", err, { tenant }, "warn");
-    return null;
   }
 }

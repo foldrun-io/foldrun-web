@@ -353,6 +353,42 @@ export const SHAPES: Record<string, Shape> = {
       expiresAt: nstr("no later than the asking key's own end, at most 90 days; renewed as every `foldrun login` key is"),
     }),
   },
+  "GET /v1/auth/providers": {
+    response: obj({ providers: arr(obj({ id: str("github | gitlab"), name: str("GitHub | GitLab") }, ["id", "name"]), "only those this host's brand has a registration for") }, ["providers"]),
+  },
+  "POST /v1/auth/providers/{provider}/device": {
+    body: obj({ hostname: str("the machine asking, for the key's label; omitted, unknown") }),
+    response: obj(
+      {
+        device: str("sealed: what step two posts back — never show it"),
+        user_code: str("what the person enters at the provider"),
+        verification_uri: str("the provider's page to enter it on"),
+        verification_uri_complete: str("the same with the code filled in, where the provider gives one"),
+        interval: { ...int, description: "seconds to wait between polls" },
+        expires_in: { ...int, description: "seconds the code lives" },
+      },
+      ["device", "user_code", "verification_uri"],
+    ),
+  },
+  "POST /v1/auth/providers/{provider}/device/token": {
+    body: obj({
+      device: str("from step one: poll with it"),
+      challenge: str("from an mfa_required answer, with code"),
+      code: str("with challenge: six digits from the authenticator, or a backup code"),
+    }),
+    response: obj(
+      {
+        status: str("pending | approved | mfa_required"),
+        interval: { ...int, description: "with pending: the provider asked to slow down to this many seconds" },
+        challenge: str("with mfa_required: post it back with the authenticator's code"),
+        token: str("with approved: the new API key, the same kind `foldrun login` mints — answered once"),
+        account: str("with approved"),
+        email: str("with approved"),
+        role: str("with approved: the key's role, the person's own (an owner's is admin)"),
+      },
+      ["status"],
+    ),
+  },
   "GET /v1/cli/login/{id}": {
     response: obj(
       {

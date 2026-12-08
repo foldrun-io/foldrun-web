@@ -12,6 +12,8 @@ import { platform } from "@/lib/platform";
 import { AuthForm } from "../auth-form";
 import { Email } from "@/components/email";
 import { AuthCard } from "../brand";
+import { ProviderChoices } from "../providers";
+import { offeredProviders } from "@/server/sign-in-providers";
 
 import { requestBrand, requestLocale } from "@/server/locale";
 export async function generateMetadata() {
@@ -261,6 +263,8 @@ export default async function SignupPage({
         </>
       }
     >
+      {/* GitHub / GitLab (FOL-539): only through the free door, never for the install's first account. */}
+      {!setup && signupModesNow(await hasUsers(), await requestBrand()).free && <ProviderChoices providers={offeredProviders(await requestBrand())} mode="signup" />}
       <Suspense>
         <AuthForm mode="signup" setup={setup} />
       </Suspense>
