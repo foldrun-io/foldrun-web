@@ -6,7 +6,7 @@
 // build replaces this file with the real components (foldrun-admin
 // overlay.sh).
 
-export function BalancePill(_: { tenant: string; /** billing.credits_per_usd; null shows dollars (FOL-669). */ creditsPerUsd?: number | null }) {
+export function BalancePill(_: { tenant: string; /** billing.credits_per_usd; null shows dollars (FOL-669). */ creditsPerUsd?: number | null; canTopUp?: boolean }) {
   return null;
 }
 
