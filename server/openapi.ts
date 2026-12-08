@@ -559,7 +559,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       },
     }),
     response: obj({
-      ok: bool, key: str("shown once"), id: str(), prefix: str(), role: str(), workspaces: { type: ["array", "null"], items: str() }, expiresAt: { type: ["string", "null"] },
+      ok: bool, key: nullable(str("shown once; null on an Idempotency-Key replay: it is never kept for one")), id: str(), prefix: str(), role: str(), workspaces: { type: ["array", "null"], items: str() }, expiresAt: { type: ["string", "null"] },
       purpose: str("a2a, for an A2A key; gateway, for a gateway key"), workspace: str("an A2A key's workspace"), flows: arr(str()), maxTasks: int,
       capUsd: { type: ["number", "null"], description: "a gateway key's total limit" }, dailyUsd: { type: ["number", "null"], description: "a gateway key's daily limit" },
       gatewayUrl: { type: ["string", "null"], description: "a gateway key: its ANTHROPIC_BASE_URL" },
@@ -584,7 +584,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       role: str(),
       workspaces: { type: ["array", "null"], items: str() },
       email: { type: ["string", "null"] },
-      path: str("the invite's relative URL; shown once — it works once, for seven days"),
+      path: nullable(str("the invite's relative URL; shown once — it works once, for seven days; null on an Idempotency-Key replay: it is never kept for one")),
       expires: str(),
       sent: { type: ["boolean", "null"] },
       sendError: { type: ["string", "null"] },

@@ -229,7 +229,7 @@ export const SHAPES: Record<string, Shape> = {
       failure: str("why it failed — threw, timed out, wrong shape; or why it was not run"),
       ms: int,
       hook: str(), on: str("tool.call | tool.result | step.start | step.end"), scope: str("workspace | account"),
-      event: { type: "object", additionalProperties: true, description: "the whole event the hook was handed" },
+      event: { type: ["object", "null"], additionalProperties: true, description: "the whole event the hook was handed; null on an Idempotency-Key replay: it is never kept for one" },
       testable: { ...bool, description: "false on an install that runs hooks only inside a run's sandbox: nothing ran" },
       summary: str("set with testable: false"), detail: str("set with testable: false: how to test it instead"),
     }),
