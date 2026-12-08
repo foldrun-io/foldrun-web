@@ -241,7 +241,7 @@ test("CloudAgent sign-up paused (rollback): no new team on CloudAgent's hosts; f
     const { createLinkedAccount } = await import("../server/users.ts");
     await assert.rejects(createLinkedAccount("late@ca.test", PW, "lateca", "cloudagent"), /signups are closed/);
     assert.equal(await findUser("late@ca.test"), null);
-    assert.equal(publicSignup().free, true, "foldrun's answer as it was");
+    assert.equal((await publicSignup()).free, true, "foldrun's answer as it was");
     const askOn = async (origin: string) => (await (await pub.GET(new NextRequest(`${origin}/v1/signup`, { headers: { host: new URL(origin).host } }))).json()) as { free: boolean };
     assert.equal((await askOn(CLOUDAGENT)).free, false);
     assert.equal((await askOn(FOLDRUN)).free, true);

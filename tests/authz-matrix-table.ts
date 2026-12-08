@@ -258,6 +258,7 @@ export const TABLE: Row[] = [
   ["GET", "/v1/asyncapi.json", "none"],
   ["GET", "/v1/pricing", "none", { ok: [200, 404] }],
   ["GET", "/v1/signup", "none"],
+  ["POST", "/v1/signup/waitlist", "none", { ok: [200, 400, 409, 429] }],
   ["GET", "/v1/status", "none"],
   ["GET", "/v1/status/history", "none"],
   ["GET", "/v1/version", "none"],

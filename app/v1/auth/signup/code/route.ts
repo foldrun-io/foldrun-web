@@ -29,7 +29,7 @@ import { CHALLENGE, SIGNUP_COOKIE, issueSignupCodes, markContactSent, newChallen
 import { normalisePhone } from "@/server/phone-numbers";
 import { sendSmsCode, smsAvailable, smsSendAllowed } from "@/server/sms";
 import { findUser, hasUsers, sessionCookieOptions, setupTokenRequired } from "@/server/users";
-import { signupModesNow } from "@/server/signup";
+import { signupModesSeated } from "@/server/signup";
 import { assertSignupAllowed } from "@/platform/signup";
 import { platformSend } from "@/server/email";
 import { BRAND_NAMES } from "@/platform/team-brand";
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
     if (notText) return notText;
     const brand = hostBrand(req);
     // Closed for everyone before anything about the address (createUser asks again with it).
-    assertSignupAllowed({ joining: false, request: "free", modes: signupModesNow(await hasUsers(), brand), accountExists: false, emailTaken: false, nameTaken: false });
+    assertSignupAllowed({ joining: false, request: "free", modes: await signupModesSeated(await hasUsers(), brand), accountExists: false, emailTaken: false, nameTaken: false });
     // The install's first account comes through its setup link, with a password.
     if (await setupTokenRequired()) return refuse("this install's first account needs its setup link", 403);
     const email = (body.email ?? "").trim().toLowerCase();

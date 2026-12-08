@@ -20,7 +20,8 @@ import { audit } from "./audit.ts";
 import { rateLimit } from "@/platform/cache";
 import { opsError } from "@/lib/ops-log.ts";
 import { findUser, findUserById, freeAccountNameFor, hasUsers, createUserWithoutPassword, setEmailVerified, setupTokenRequired, type UserRecord } from "./users.ts";
-import { signupModesNow } from "./signup.ts";
+import { signupModesSeated } from "./signup.ts";
+import { SignupError } from "@/platform/signup.ts";
 import { grantTrialIfEarned } from "./trial.ts";
 import { NAME_TAKEN } from "./account-names.ts";
 import { findSignInIdentity, linkSignInIdentity, unlinkSignInIdentity } from "@/platform/sign-in-identities";
@@ -67,7 +68,7 @@ export async function resolvePerson(c: ProviderConfig, who: ProviderPerson, o: {
   if (!o.signUp) return { kind: "no-account" };
   // Asked before anything is made, with nothing about the address: the same
   // closed answer for every address (the lock asks again inside createUser).
-  const modes = signupModesNow(await hasUsers(), o.brand);
+  const modes = await signupModesSeated(await hasUsers(), o.brand);
   // The install's first account is its installer's (the setup link), never a provider's.
   if (!modes.free || (await setupTokenRequired())) return { kind: "closed" };
   // The sign-up form's own per-caller limit, shared: a provider is another door to the same thing.
@@ -81,7 +82,8 @@ export async function resolvePerson(c: ProviderConfig, who: ProviderPerson, o: {
     } catch (err) {
       if (err instanceof Error && err.message === NAME_TAKEN) continue; // taken between the look and the write
       const status = (err as { status?: unknown }).status;
-      if (typeof status === "number" && status >= 400 && status < 500) {
+      // A refusal the lock gave (the last seat taken between the look above and the write) is closed, not a fault.
+      if (err instanceof SignupError || (typeof status === "number" && status >= 400 && status < 500)) {
         // Someone signed up with the address in the meantime: link as for any login.
         const now = await findUser(who.email);
         if (now) return { kind: "link", user: now };
