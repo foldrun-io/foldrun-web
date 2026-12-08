@@ -70,19 +70,29 @@ export const offerFrom = (brand: Brand, id: string, at: number) => `waitlist:${b
 /**
  * Mail each offered entry its sign-up link, good until the end of its hold.
  * An address that has a login by now is not mailed: its entry is marked
- * joined and the seat it held goes back (markJoined), counted in `returned`.
+ * joined (`skipped`), and the seat it held goes back when there is a limit
+ * to give it back to (`returned`). Mail stops at `budgetMs` (the console's
+ * request must answer): the rest are `failed`, still offered, and can be
+ * sent again from the console.
  */
-export async function mailInvites(brand: Brand, entries: WaitlistEntry[]): Promise<{ sent: number; failed: string[]; returned: number }> {
+export async function mailInvites(brand: Brand, entries: WaitlistEntry[], opts: { budgetMs?: number } = {}): Promise<{ sent: number; failed: string[]; returned: number; skipped: number }> {
   const origin = waitlistOrigin(brand);
   const failed: string[] = [];
   let sent = 0;
   let returned = 0;
+  let skipped = 0;
+  const stopAt = Date.now() + (opts.budgetMs ?? 60_000);
   // One read of who has a login, not one per entry (Codex r3).
   const registered = await registeredEmails(entries.map((e) => e.email));
   for (const e of entries) {
     if (registered.has(e.email)) {
-      // Counted only when a seat really came back (the holder may have used the offer meanwhile) (Codex r4).
+      // Not an offer any more; a seat counted only when one really came back (Codex r4, console review).
+      skipped++;
       if (await markJoined(brand, e.email)) returned++;
+      continue;
+    }
+    if (Date.now() > stopAt) {
+      failed.push(e.id);
       continue;
     }
     if (!origin || !e.invitedAt) {
@@ -103,7 +113,7 @@ export async function mailInvites(brand: Brand, entries: WaitlistEntry[]): Promi
     else failed.push(e.id);
   }
   if (failed.length) opsLog("warn", "signup.waitlist_mail_not_sent", { kind: "invite", count: failed.length });
-  return { sent, failed, returned };
+  return { sent, failed, returned, skipped };
 }
 
 /**
