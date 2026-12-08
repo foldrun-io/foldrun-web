@@ -22,7 +22,8 @@ export const dynamic = "force-dynamic";
 // the email, no password and no API key. An install that cannot send mail
 // (no database or no mail key: self-hosting) keeps the password form, or no
 // one could sign in there. GitHub and GitLab sit above the email (FOL-539),
-// each only where this host's brand has its registration with it.
+// each only where this host's brand has its registration with it; a passkey
+// below it (FOL-766). Card, order and spacing are cloudhost's (FOL-765).
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string; link?: string }> }) {
   await requestLocale();
   const { next, error } = await searchParams;
@@ -31,22 +32,27 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   // A GitHub / GitLab sign-in that found this address's login, waiting for one emailed code to link it.
   const link = viaCode ? pendingLinkOf((await cookies()).get(LINK_COOKIE)?.value) : null;
   const failure = providerFailure(error);
-  const signUp = $rich("auth.login-page.noAccountSignUp", { link: (chunks) => <Link href="/signup" className="font-medium text-fg underline underline-offset-2">{chunks}</Link> });
+  const signUp = $rich("auth.login-page.noAccountSignUp", { link: (chunks) => <Link href="/signup" className="text-fg underline">{chunks}</Link> });
   return (
     <AuthCard
       title={viaCode ? $t("auth.login-page.signInTo") : $t("auth.login-page.signIn")}
       hint={viaCode ? $t("auth.login-page.noPasswordsWeSendACode") : $t("auth.login-page.yourAgentsKeptWorkingSeeWhat")}
       footer={viaCode ? undefined : signUp}
     >
-      <ProviderChoices providers={link ? [] : providers} mode="login" next={next} failure={failure} />
       <Suspense>
         {viaCode ? (
-          <CodeLogin link={link ? { email: link.email, provider: PROVIDER_NAMES[link.provider] } : undefined} />
+          <CodeLogin
+            link={link ? { email: link.email, provider: PROVIDER_NAMES[link.provider] } : undefined}
+            providers={<ProviderChoices providers={link ? [] : providers} mode="login" next={next} failure={failure} />}
+          />
         ) : (
-          <AuthForm mode="login" codeSignIn={false} />
+          <>
+            <ProviderChoices providers={providers} mode="login" next={next} failure={failure} />
+            <AuthForm mode="login" codeSignIn={false} />
+          </>
         )}
       </Suspense>
-      {viaCode && <div className="mt-5 text-sm text-fg-muted">{signUp}</div>}
+      {viaCode && <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-fg"><span>{signUp}</span></div>}
     </AuthCard>
   );
 }

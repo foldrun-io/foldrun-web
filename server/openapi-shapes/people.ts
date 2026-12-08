@@ -138,6 +138,34 @@ export const SHAPES: Record<string, Shape> = {
       ...SignedIn,
     }, ["ok"]),
   },
+  // Passkeys (FOL-766): WebAuthn options and answers are the browser's
+  // JSON forms (@simplewebauthn), passed through as objects.
+  "GET /v1/auth/passkeys": {
+    response: obj({
+      passkeys: arr(obj({ id: str(), name: str(), createdAt: str(), lastUsedAt: nstr(), here: { ...bool, description: "made for this site; a passkey made on another of the install's sites signs in there only" } }, ["id", "name", "createdAt", "here"])),
+      fresh: { ...bool, description: "the session signed in within ten minutes: adding or removing a passkey is allowed now" },
+    }, ["passkeys", "fresh"]),
+  },
+  "POST /v1/auth/passkeys": {
+    body: obj({ challengeId: str("from POST /v1/auth/passkeys/register/options"), credential: { type: "object", description: "navigator.credentials.create's answer as JSON (RegistrationResponseJSON)" }, name: str("at most 64 characters, one line") }, ["challengeId", "credential"]),
+    response: obj({ passkey: obj({ id: str(), name: str(), createdAt: str(), lastUsedAt: nstr(), here: bool }) }, ["passkey"]),
+  },
+  "POST /v1/auth/passkeys/register/options": {
+    noBody: "the signed-in person is the one adding a passkey, on this site",
+    response: obj({ challengeId: str(), options: { type: "object", description: "PublicKeyCredentialCreationOptionsJSON for navigator.credentials.create" } }, ["challengeId", "options"]),
+  },
+  "DELETE /v1/auth/passkeys/{id}": {
+    noBody: "the path names the passkey",
+    response: OK,
+  },
+  "POST /v1/auth/passkeys/signin/options": {
+    noBody: "no address is asked: the passkey names its person",
+    response: obj({ challengeId: str(), options: { type: "object", description: "PublicKeyCredentialRequestOptionsJSON for navigator.credentials.get" } }, ["challengeId", "options"]),
+  },
+  "POST /v1/auth/passkeys/signin/verify": {
+    body: obj({ challengeId: str("from POST /v1/auth/passkeys/signin/options, in the browser that asked"), credential: { type: "object", description: "navigator.credentials.get's answer as JSON (AuthenticationResponseJSON)" } }, ["challengeId", "credential"]),
+    response: obj({ ok: bool, ...SignedIn }, ["ok"]),
+  },
   "POST /v1/auth/logout": {
     noBody: "the session cookie says which session ends; nothing else is read",
     response: OK,

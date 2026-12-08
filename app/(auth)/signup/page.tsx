@@ -253,21 +253,20 @@ export default async function SignupPage({
       />
     );
   }
+  // As cloudhost's sign-up (FOL-765): GitHub / GitLab, "or", the form, and
+  // "Have an account? Sign in" as the card's last row.
   return (
-    <AuthCard
-      title={$t("auth.signup-page.createYourAccount")}
-      hint={$t("auth.signup-page.aFolderOfMarkdownRunningOn")}
-      footer={
-        <>
-          {$rich("auth.signup-page.alreadyHaveOneSignIn", { link: (chunks) => <Link href="/login" className="font-medium text-fg hover:underline">{chunks}</Link> })}
-        </>
-      }
-    >
-      {/* GitHub / GitLab (FOL-539): only through the free door, never for the install's first account. */}
-      {!setup && signupModesNow(await hasUsers(), await requestBrand()).free && <ProviderChoices providers={offeredProviders(await requestBrand())} mode="signup" />}
-      <Suspense>
-        <AuthForm mode="signup" setup={setup} />
-      </Suspense>
+    <AuthCard title={$t("auth.signup-page.createYourAccount")} hint={$t("auth.signup-page.aFolderOfMarkdownRunningOn")}>
+      <div className="space-y-4">
+        {/* GitHub / GitLab (FOL-539): only through the free door, never for the install's first account. */}
+        {!setup && signupModesNow(await hasUsers(), await requestBrand()).free && <ProviderChoices providers={offeredProviders(await requestBrand())} mode="signup" />}
+        <Suspense>
+          <AuthForm mode="signup" setup={setup} />
+        </Suspense>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-fg">
+        <span>{$rich("auth.signup-page.alreadyHaveOneSignIn", { link: (chunks) => <Link href="/login" className="text-fg underline">{chunks}</Link> })}</span>
+      </div>
     </AuthCard>
   );
 }

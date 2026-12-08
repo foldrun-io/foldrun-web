@@ -20,6 +20,7 @@ import { AvatarEditor } from "@/components/avatar";
 import { avatarUrl } from "@/platform/avatars";
 import { PasswordForm } from "./password";
 import { MfaSection } from "./mfa";
+import { PasskeyList } from "./passkeys";
 import { TimezoneForm } from "./timezone";
 import { AppearanceForm } from "./appearance";
 import { themePreference } from "@/components/theme-model";
@@ -123,6 +124,9 @@ export default async function ProfilePage({
           </SettingsCard>
           <SettingsCard id="mfa" title={$t("profile.page.twoFactorAuthentication")} description={$t("profile.page.aCodeFromAnAuthenticatorApp")}>
             <MfaSection enabled={!!session.mfaEnabledAt} />
+          </SettingsCard>
+          <SettingsCard id="passkeys" title={$t("profile.page.passkeys")} description={$t("profile.page.passkeysHint")}>
+            <PasskeyList />
           </SettingsCard>
           <SettingsCard id="sessions" title={$t("profile.page.signedInOn")} description={$t("profile.page.everyDeviceHoldingASessionFor")}>
             <SessionList />

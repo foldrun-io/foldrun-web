@@ -45,6 +45,13 @@ const NOT_IN_CLI: Record<string, string> = {
       "PATCH /v1/me/onboarding",
     ].map((op) => [op, SESSION]),
   ),
+  // Passkeys (FOL-766) are WebAuthn: only a browser holds and asks the authenticator for a site; a terminal has neither.
+  ...Object.fromEntries(
+    ["GET /v1/auth/passkeys", "POST /v1/auth/passkeys", "POST /v1/auth/passkeys/register/options", "DELETE /v1/auth/passkeys/[id]", "POST /v1/auth/passkeys/signin/options", "POST /v1/auth/passkeys/signin/verify"].map((op) => [
+      op,
+      "a passkey is WebAuthn: only a browser can ask the device's authenticator for this site, so passkeys are added, removed and used in the dashboard (Profile → Passkeys, the sign-in page)",
+    ]),
+  ),
   "GET /v1/mcp/oauth/authorize": "an AI app's OAuth sign-in, approved by a person in the browser at /mcp/authorize; the CLI signs in with `foldrun login` and serves MCP with `foldrun mcp`",
   "POST /v1/mcp/oauth/authorize": "an AI app's OAuth sign-in, approved by a person in the browser at /mcp/authorize",
   "POST /v1/mcp/oauth/register": CALLBACK + "an AI app registering itself for OAuth (RFC 7591)",

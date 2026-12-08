@@ -70,6 +70,9 @@ export type AuditAction =
   // A GitHub or GitLab sign-in linked to a login (FOL-539): the provider, its id and login name.
   | "identity.linked"
   | "identity.unlinked"
+  // A passkey added or removed by its person (FOL-766): its id and name, never its key.
+  | "passkey.added"
+  | "passkey.removed"
   | "account.created"
   | "timezone.changed"
   | "apikey.created"

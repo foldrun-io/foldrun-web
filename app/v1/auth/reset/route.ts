@@ -20,6 +20,7 @@ import { assertPasswordPolicy } from "@/server/password-policy";
 import { grantTrialIfEarned } from "@/server/trial";
 import { audit } from "@/server/audit";
 import { unlinkAllSignInIdentities } from "@/platform/sign-in-identities";
+import { removeAllPasskeys } from "@/platform/passkeys";
 import { opsLog } from "@/lib/ops-log.ts";
 import { errorResponse, ApiError } from "@/server/api";
 import { sendSecurityNotice } from "@/server/email";
@@ -63,6 +64,9 @@ export async function POST(req: NextRequest) {
     // person links again with an emailed code.
     const unlinked = await unlinkAllSignInIdentities(user.id).catch((err) => (opsLog("warn", "auth.reset_unlink_failed", { error: err instanceof Error ? err.message : String(err) }), 0));
     if (unlinked) await audit("identity.unlinked", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { count: unlinked, at: "password-reset" } });
+    // …and every passkey (FOL-766), for the same reason: one added by whoever had the account is gone.
+    const passkeysGone = await removeAllPasskeys(user.id).catch((err) => (opsLog("warn", "auth.reset_passkeys_failed", { error: err instanceof Error ? err.message : String(err) }), 0));
+    if (passkeysGone) await audit("passkey.removed", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { count: passkeysGone, at: "password-reset" } });
     sendSecurityNotice(user.tenant, user.email, "your password was reset", clientIp(req), pageBrand(req));
     // Read again, not the snapshot: a second factor turned on meanwhile is still owed.
     const fresh = (await findUserById(user.id)) ?? done;
