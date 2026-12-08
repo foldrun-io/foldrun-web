@@ -398,7 +398,7 @@ export async function createApiKey(
           throw Object.assign(new Error("your role or projects changed while the request was on its way — look again and retry"), { status: 403 });
         }
       }
-      if (c && !(await credentialStands(tenant, person, c, on))) throw staleCredential();
+      if (c && !(await credentialStands(tenant, person, c, on, users))) throw staleCredential();
       await write(on);
     });
   } else if (c && "key" in c) {
@@ -428,13 +428,29 @@ export async function createApiKey(
  *  this account? Asked under the people lock, so a removal, a sign-out or a
  *  revoked key that landed first is not outrun by a request authorized
  *  before it. `person` is their record in the credential's own account. */
-export async function credentialStands(tenant: string, person: { email: string; hash: string; membership?: string }, c: PersonCredential, on?: Db): Promise<boolean> {
+export async function credentialStands(
+  tenant: string,
+  person: { email: string; hash: string; membership?: string },
+  c: PersonCredential,
+  on?: Db,
+  /** The people as the caller's lock holds them: needed for another team's key (FOL-689). */
+  people?: readonly { id: string; tenant: string; email: string; createdAt: string }[],
+): Promise<boolean> {
   if (c.stay !== undefined && (person.membership ?? null) !== c.stay) return false;
   if ("session" in c && !(await (await import("./sessions.ts")).sessionStillLive(c.session, on))) return false;
   if ("fingerprint" in c && (hashFingerprint(person.hash) !== c.fingerprint || (c.until !== undefined && c.until <= Date.now()))) return false;
   if ("key" in c) {
-    const k = (await keysOf(tenant, on)).find((x) => x.id === c.key);
+    const own = "keyTenant" in c ? c.keyTenant : tenant;
+    const k = (await keysOf(own, on)).find((x) => x.id === c.key);
     if (!k || k.revokedAt || keyExpired(k) || (k.createdBy ?? "").toLowerCase() !== person.email.toLowerCase()) return false;
+    // Another team's key stands for this person only while it is their own sign-in there, as a member still,
+    // read from the people the caller's lock holds (never a second read beside it): no people, no standing.
+    if ("keyTenant" in c) {
+      if (k.origin !== "cli-login" || !people) return false;
+      const there = people.find((u) => u.tenant === c.keyTenant && u.id === c.user);
+      if (!there || !roleOf([...people], c.keyTenant, c.user) || there.email.toLowerCase() !== person.email.toLowerCase()) return false;
+      if (Date.parse(k.createdAt) < Date.parse(there.createdAt)) return false;
+    }
   }
   if ("grant" in c && !(await (await import("./mcp-oauth.ts")).grantStands(tenant, c.grant, c.user, on))) return false;
   return true;
@@ -812,7 +828,15 @@ export async function importApiKeys(): Promise<number> {
  *  confirms a provisional login revokes its keys and grants BEFORE the
  *  confirmation commits (the reset route sweeps first), so once the person
  *  reads as confirmed here, a live check is exact. */
-export type PersonCredential = ({ session: string; user: string } | { fingerprint: string; user: string; /** when the signed session ends, ms */ until?: number } | { key: string } | { grant: string; user: string }) & {
+export type PersonCredential = (
+  | { session: string; user: string }
+  | { fingerprint: string; user: string; /** when the signed session ends, ms */ until?: number }
+  | { key: string }
+  /** A person's `foldrun login` key of another of their teams (FOL-689, cli-login.ts mintTeamKey): checked in
+   *  its own team, still a `foldrun login` key, made by this person. */
+  | { key: string; keyTenant: string; user: string }
+  | { grant: string; user: string }
+) & {
   /** The stay in the account the credential was read in (users.ts stayOf):
    *  null for the account they signed up into. Set by sessions and grants;
    *  a request that began in one stay writes nothing in a later one (FOL-464). */

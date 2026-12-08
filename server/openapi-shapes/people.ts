@@ -336,6 +336,23 @@ export const SHAPES: Record<string, Shape> = {
       interval: { ...int, description: "seconds to wait between polls" },
     }),
   },
+  "POST /v1/cli/team": {
+    body: obj(
+      {
+        team: str("the other team, one the same person is a member of; not the asking key's own"),
+        hostname: str("the machine asking, for the key's label; letters, digits, . _ - and at most 64 kept; omitted, unknown"),
+      },
+      ["team"],
+    ),
+    response: obj({
+      key: str("a `foldrun login` key of that team, at the person's role and projects there (an owner's is an admin) — answered once"),
+      team: str(),
+      email: str("the person"),
+      role: str("admin | editor | viewer"),
+      workspaces: { type: ["array", "null"], items: str(), description: "the projects it may open; null for all" },
+      expiresAt: nstr("no later than the asking key's own end, at most 90 days; renewed as every `foldrun login` key is"),
+    }),
+  },
   "GET /v1/cli/login/{id}": {
     response: obj(
       {

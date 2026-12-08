@@ -1,0 +1,36 @@
+// `foldrun sessions join`, and koder's, for a team this machine is not signed
+// in to (FOL-689): a `foldrun login` key for another team the same person is
+// a member of, from the one this machine holds. No second login, no switch
+// away from their own team: the CLI keeps both.
+//
+//   POST { team, hostname? } → { key, team, email, role, workspaces, expiresAt }
+//
+// A person's own `foldrun login` key only (never a key made by hand, never a
+// browser: the account menu moves a browser). The key is shown once, here:
+// this route is not wrapped in idempotent(), so no Idempotency-Key replays it.
+
+import { NextRequest, NextResponse } from "next/server";
+import { errorResponse, ApiError, requirePerson } from "@/server/api";
+import { jsonObject } from "@/server/body";
+import { refuseWhenLimited } from "@/server/limits";
+import { mintTeamKey } from "@/server/cli-login";
+
+/** Sign-ins one person may take into other teams in an hour: far above joining a few shared sessions. */
+const PER_PERSON = { limit: 20, windowSec: 60 * 60 };
+
+export async function POST(req: NextRequest) {
+  try {
+    const { tenant, actor } = await requirePerson(req, "workspace:read", { cliLogin: true });
+    if (!actor.via || actor.readOnly) throw new ApiError("this needs this machine's own `foldrun login` — a browser moves between teams with the account menu", 401);
+    const limited = await refuseWhenLimited(`cli-team:${actor.id}`, PER_PERSON.limit, PER_PERSON.windowSec);
+    if (limited) return limited;
+    const body = (await jsonObject(req)) as { team?: unknown; hostname?: unknown };
+    const team = typeof body.team === "string" ? body.team.trim() : "";
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(team)) throw new ApiError("team is the name of a team you are a member of", 400);
+    const hostname = typeof body.hostname === "string" ? body.hostname : "";
+    const got = await mintTeamKey({ tenant, keyId: actor.via.cliLoginKey, userId: actor.id, email: actor.name }, team, hostname);
+    return NextResponse.json(got, { headers: { "cache-control": "no-store" } });
+  } catch (err) {
+    return errorResponse(err);
+  }
+}
