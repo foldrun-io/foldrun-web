@@ -86,9 +86,14 @@ export async function POST(req: NextRequest) {
     // per-address limit: past it a used address would hear "too many tries" and a fresh one "closed" (FOL-534).
     // Only a credential that holds is an exemption: a made-up invite or link would otherwise spend the
     // address's budget and turn its real invite or offer away with "too many tries" (Codex r3).
-    const credential =
-      (typeof body.invite === "string" && body.invite !== "" && (await peekInvite(body.invite)) !== null) ||
-      (typeof body.link === "string" && body.link !== "" && readSignupLink(body.link) !== null);
+    // ...and only for the address it is for: a real one sent with someone else's address spends nobody's budget (Codex r4).
+    const asked = (body.email ?? "").trim().toLowerCase();
+    const invitePeek = typeof body.invite === "string" && body.invite !== "" ? await peekInvite(body.invite) : null;
+    const linkRead = typeof body.link === "string" && body.link !== "" ? readSignupLink(body.link) : null;
+    // A real one for another address says whose it is (its holder can read that) and spends nothing.
+    if (linkRead && linkRead.email !== asked) return refuse(`this link is for ${linkRead.email} — sign up with that address`, 400);
+    if (invitePeek?.email && invitePeek.email !== asked) return refuse(`this invite was sent to ${invitePeek.email} — sign up with that address`, 400);
+    const credential = invitePeek !== null || linkRead !== null;
     if (!credential) {
       assertSignupAllowed({ joining: false, request: "free", modes: await signupModesSeated(await hasUsers(), hostBrand(req)), accountExists: false, emailTaken: false, nameTaken: false });
     }

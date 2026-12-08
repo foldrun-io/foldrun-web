@@ -541,8 +541,11 @@ async function addUser(
     if (opts.waitlistOffer !== undefined && !(t ? await redeemOffer(brand, normalized, opts.waitlistOffer, t) : await liveOffer(brand, normalized, undefined, new Date(), opts.waitlistOffer))) {
       throw Object.assign(new SignupError("that sign-up link is no longer valid — ask for a new one where you got it"), { status: 400 });
     }
-    const offerUsed = !opts.joining && (opts.waitlistOffer !== undefined || ((user.admission === "free" || user.admission === "paid") && (await liveOffer(brand, normalized, t))));
-    const takes = (user.admission === "free" || user.admission === "paid") && !offerUsed;
+    // By the form, an offer the address holds is its seat: taken here in one statement with a database (a removal
+    // racing it wins whole, and then a public seat is charged), or read under the data lock without one (Codex r4).
+    const stranger = user.admission === "free" || user.admission === "paid";
+    const offerUsed = !opts.joining && (opts.waitlistOffer !== undefined || (stranger && (t ? await redeemOffer(brand, normalized, null, t) : await liveOffer(brand, normalized))));
+    const takes = stranger && !offerUsed;
     // The address has a login now: its entry on each brand's list is joined; an offer it held and did not use
     // gives its seat back (markJoined).
     const markAll = async (db?: typeof t) => {
@@ -1458,7 +1461,16 @@ export async function acceptInvite(
     if (t) for (const b of BRANDS) await markJoined(b, normalized, t);
     return row;
   });
-  if (!databaseEnabled()) for (const b of BRANDS) await markJoined(b, normalized);
+  // Without a database, after the people file: the member exists and the invite is used, so a failure here is
+  // logged, never turned into a failed acceptance (Codex r4).
+  if (!databaseEnabled()) {
+    for (const b of BRANDS) {
+      await markJoined(b, normalized).catch(async (err) => {
+        const { opsError } = await import("@/lib/ops-log.ts");
+        opsError("signup.waitlist_mark_failed", err, { brand: b }, "warn");
+      });
+    }
+  }
 
   fs.mkdirSync(path.join(accountDir(user.tenant), "workspaces"), { recursive: true });
   ensureAccountFiles(user.tenant);

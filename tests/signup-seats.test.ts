@@ -184,6 +184,11 @@ test("full: the password sign-up says closed for every address, before any per-a
   assert.match((await fake.json()).error, /closed/);
   const fakeLink = await post(signupRoute, "/v1/auth/signup", { email: "fresh@example.test", password: PW, link: "not-a-real-link" }, 97);
   assert.match((await fakeLink.json()).error, /closed/);
+  // A real link, sent with another address: says whose it is, and spends no budget.
+  const { signupLinkUrl } = await import("../server/signup-links.ts");
+  const token = new URL(signupLinkUrl("https://dash.example.test", { email: "someone@example.test", from: "partner:x" })).searchParams.get("link")!;
+  const borrowed = await post(signupRoute, "/v1/auth/signup", { email: "fresh@example.test", password: PW, link: token }, 96);
+  assert.match((await borrowed.json()).error, /this link is for someone@example\.test/);
   delete process.env.FOLDRUN_OPEN_SIGNUP;
 });
 

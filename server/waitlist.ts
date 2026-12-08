@@ -81,8 +81,8 @@ export async function mailInvites(brand: Brand, entries: WaitlistEntry[]): Promi
   const registered = await registeredEmails(entries.map((e) => e.email));
   for (const e of entries) {
     if (registered.has(e.email)) {
-      await markJoined(brand, e.email);
-      returned++;
+      // Counted only when a seat really came back (the holder may have used the offer meanwhile) (Codex r4).
+      if (await markJoined(brand, e.email)) returned++;
       continue;
     }
     if (!origin || !e.invitedAt) {
@@ -91,6 +91,11 @@ export async function mailInvites(brand: Brand, entries: WaitlistEntry[]): Promi
     }
     const at = Date.parse(e.invitedAt);
     const until = new Date(at + INVITE_HOLD_MS);
+    // Its hold ran out while the batch was sending: a link now would open nothing, so none is sent (Codex r4).
+    if (until.getTime() - Date.now() < 60_000) {
+      failed.push(e.id);
+      continue;
+    }
     const link = signupLinkUrl(origin, { email: e.email, from: offerFrom(brand, e.id, at) }, { ttlMs: until.getTime() - Date.now() });
     const m = inviteMail(brand, link, until, e.locale);
     const r = await platformSend("", e.email, m.subject, m.text, undefined, "security", undefined, brand);
