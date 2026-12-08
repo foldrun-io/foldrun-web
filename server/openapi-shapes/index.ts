@@ -9,5 +9,6 @@ import { SHAPES as flows } from "./flows.ts";
 import { SHAPES as workspaceA } from "./workspace-a.ts";
 import { SHAPES as workspaceB } from "./workspace-b.ts";
 import { SHAPES as webhooks } from "./webhooks.ts";
+import { SHAPES as repos } from "./repos.ts";
 
-export const GROUP_SHAPES = [account, people, billingKeys, platform, runs, flows, workspaceA, workspaceB, webhooks];
+export const GROUP_SHAPES = [account, people, billingKeys, platform, runs, flows, workspaceA, workspaceB, webhooks, repos];

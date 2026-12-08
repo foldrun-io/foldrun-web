@@ -37,6 +37,7 @@ import { connectionStatus } from "@/platform/oauth-connections";
 import { listOAuthClients } from "@/platform/oauth-clients";
 import { Connections } from "../../settings/connections";
 import { PauseCard } from "@/components/pause-card";
+import { ProjectRepo } from "@/components/project-repo";
 import { pauseView } from "@/server/pause";
 
 import { requestLocale } from "@/server/locale";
@@ -123,7 +124,7 @@ export default async function WorkspaceSettingsPage({
           a banner) land on the tab that section is on now. */}
       <HashTab
         sections={{
-          general: "general", provider: "general", export: "general", danger: "general",
+          general: "general", provider: "general", repository: "general", export: "general", danger: "general",
           governance: "policies", guardrail: "policies", observability: "policies", evaluation: "policies", pause: "policies",
           secrets: "secrets", triggers: "triggers",
         }}
@@ -182,6 +183,10 @@ export default async function WorkspaceSettingsPage({
                 {remaps.length > 0 && <p className="mt-1.5 font-mono text-xs text-fg-muted">{remaps.map(([tier, id]) => `${tier} → ${id}`).join(" · ")}</p>}
               </div>
             </SettingsCard>
+          </SettingsSection>
+
+          <SettingsSection id="repository">
+            <ProjectRepo workspace={workspace} canEdit={role === null || can(role, "workspace:write")} gitHref={`/dashboard/settings?tab=git${rest}`} />
           </SettingsSection>
 
           <SettingsSection id="export">

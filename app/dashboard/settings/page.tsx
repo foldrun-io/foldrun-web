@@ -31,6 +31,7 @@ import { buttonVariants } from "@foldrun/ui/react/button";
 import { CalendarClock, ScrollText, Webhook } from "lucide-react";
 import { settingsTabs, SETTINGS_TABS, DOOR_TABS, isDoorTab, type SettingsTab } from "./tabs";
 import { CustomersCard } from "./customers";
+import { GitConnections } from "./git";
 import { TrackedCustomersCard } from "./tracked-customers";
 import { customerTrackingStatus, listTrackedCustomers, trackedCount } from "@/platform/tracked-customers";
 import { allowedOf, enforcedLimits } from "@/platform/plan-limits";
@@ -209,6 +210,7 @@ export default async function SettingsPage({
       {tab === "models" && (await ModelsTab({ tenant, qs, scope, role, fm }))}
       {door && (await ApiTab({ part: door, tenant, qs, scope, role, workspaces: visibleWorkspaces.map((w) => w.name) }))}
       {tab === "secrets" && (await SecretsTab({ tenant, scope, role, managesWorkspaces, workspaces: visibleWorkspaces.map((w) => w.name) }))}
+      {tab === "git" && <GitConnections manage={role === null || can(role, "secrets:write")} />}
       {tab === "schedules" && <SchedulesTab tenant={tenant} qs={qs} amp={amp} workspaces={visibleWorkspaces.map((w) => w.name)} />}
       {tab === "security" && <SecurityTab tenant={tenant} qs={qs} />}
     </SettingsShell>

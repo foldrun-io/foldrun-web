@@ -73,6 +73,14 @@ export type AuditAction =
   // A passkey added or removed by its person (FOL-766): its id and name, never its key.
   | "passkey.added"
   | "passkey.removed"
+  // Repo connect (FOL-767): a team's GitHub App installation or GitLab
+  // authorisation, made or removed; a project linked to a repository and
+  // branch, or unlinked; GitHub telling us the App was uninstalled.
+  | "repo.connected"
+  | "repo.disconnected"
+  | "repo.linked"
+  | "repo.unlinked"
+  | "repo.installation_removed"
   | "account.created"
   | "timezone.changed"
   | "apikey.created"
