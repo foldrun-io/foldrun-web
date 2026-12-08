@@ -20,7 +20,7 @@ import { Toast } from "@foldrun/ui/react/toast";
 import { useMyInvites } from "./my-invites";
 
 /** Tabs of one browser tell each other when the session moved to another account. */
-const ACCOUNT_CHANNEL = "foldrun-account";
+export const ACCOUNT_CHANNEL = "foldrun-account";
 
 const THEME_ICON = { system: Monitor, light: Sun, dark: Moon } as const;
 

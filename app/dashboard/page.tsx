@@ -37,6 +37,7 @@ import { verifySession, SESSION_COOKIE, viewerRole } from "@/server/users";
 import { can } from "@/platform/permissions";
 import { onboardingFor, onboardingPrefs } from "@/server/onboarding";
 import { OnboardingCard, OnboardingReopen } from "@/components/onboarding-card";
+import { SharedSessions } from "@/components/shared-sessions";
 import Link from "@foldrun/ui/react/link";
 import { Boxes, CircleDashed, Clock3, ListChecks, Plus } from "lucide-react";
 import { Avatar } from "@/components/avatar";
@@ -249,6 +250,8 @@ export default async function Dashboard({
           )
         }
       />
+      {/* The shared sessions this person can join, in every team they are in (FOL-688): a person's, not a support view's. */}
+      {person && !person.viewAs && !person.session?.audience && <SharedSessions />}
       {onboardingHidden && !onboarding.complete && (
         <div className="mt-8">
           <OnboardingReopen done={onboarding.done} total={onboarding.total} />

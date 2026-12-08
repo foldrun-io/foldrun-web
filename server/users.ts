@@ -1148,6 +1148,13 @@ export async function accountsOf(userId: string): Promise<{ tenant: string; role
     .map((u) => ({ tenant: u.tenant, role: roleOfMembers(users, u.tenant, u.id) ?? "viewer", owner: ownerOfMembers(users, u.tenant)?.id === u.id, joined: u.joined ?? null }));
 }
 
+/** The teams a person is in now and, in each, the projects they may read (null: all): their role and scope there,
+ *  as standingOf reads them (FOL-688, the shared sessions they can reach). */
+export async function readReachOf(userId: string): Promise<{ tenant: string; workspaces: string[] | null }[]> {
+  const users = await readUsers();
+  return users.filter((u) => u.id === userId && roleOfMembers(users, u.tenant, u.id)).map((u) => ({ tenant: u.tenant, workspaces: u.workspaces ?? null }));
+}
+
 /**
  * A person who already has a login joins another account on an invite
  * (FOL-464). Like acceptInvite, in one transaction: the invite is used up,

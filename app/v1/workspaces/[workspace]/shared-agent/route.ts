@@ -15,7 +15,7 @@ import { records } from "@/lib/records";
 import { SHARED_NEEDS_RECORDS, SharedStartDeferred } from "@/platform/queue";
 import { newRunId } from "@/lib/runner";
 import { requestIdProblem } from "@/platform/run-lookup";
-import { readSharedAgent, reserveSharedTurn, sharedPromptProblem, startSharedRun } from "@/platform/shared-agent";
+import { markSharedSeen, readSharedAgent, reserveSharedTurn, sharedPromptProblem, startSharedRun } from "@/platform/shared-agent";
 import { currentShared, finishShared, projectOf, sharedRefusal, SHARED_AGENT_NAME } from "@/server/shared-agent";
 import { idempotent, REPLAY_FRESH_HEADER } from "@/server/idempotency";
 
@@ -78,6 +78,9 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     await finishShared(tenant, workspace);
     const runId = newRunId();
     const taken = await reserveSharedTurn(tenant, workspace, { author: who.actor.id, prompt, runId, ...(request ? { request } : {}) });
+    // Whoever sends a turn has joined the shared session (FOL-688): the first one tells every member, once. Best
+    // effort: a turn is never refused because its join could not be written.
+    if (!taken.replay) await markSharedSeen(tenant, workspace, who.actor.id, { join: true, stillThere: () => fs.existsSync(workspaceDir(tenant, workspace)) }).catch(() => {});
     if (taken.queued) {
       // It waits: no run yet. Whoever finishes the running turn starts it (platform startNextShared).
       const res = NextResponse.json(

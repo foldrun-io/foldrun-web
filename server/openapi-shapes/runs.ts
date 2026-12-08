@@ -66,6 +66,14 @@ const sharedAgentProps = {
       at: str("when it was sent"),
     }),
   ),
+  members: arr(
+    obj({
+      by: str("the name of a person who joined, else their email"),
+      mine: { ...bool, description: "true for the reader" },
+      at: str("when they joined: the first time they entered the shared session or sent a turn"),
+    }),
+    "who has joined the shared session, first first (FOL-688)",
+  ),
 };
 const SharedAgentShape = obj(sharedAgentProps);
 
@@ -194,6 +202,15 @@ export const SHAPES: Record<string, Shape> = {
       position: { type: ["integer", "null"], description: "its place among the waiting turns, 1 = next (queued only)" },
       runId: { type: ["string", "null"], description: "the run the turn is; null while it waits" },
       revision: { ...int, description: "the revision of the shared code it works on (for a waiting turn, the revision now: it starts on the code as it is then)" },
+    }),
+  },
+  "POST /v1/workspaces/{workspace}/shared-agent/seen": {
+    body: obj({ join: { ...bool, description: "true: this is the person entering the shared session; their first entry is their join, told to every member" } }),
+    response: obj({
+      ok: bool,
+      joined: { ...bool, description: "true when this call was their join" },
+      joinedAt: { type: ["string", "null"], description: "when they joined; null while they have only looked" },
+      seenBefore: { type: ["string", "null"], description: "when they last looked before this call; null: never" },
     }),
   },
   "GET /v1/workspaces/{workspace}/shared-agent/revision": {
