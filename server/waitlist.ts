@@ -75,24 +75,25 @@ export const offerFrom = (brand: Brand, id: string, at: number) => `waitlist:${b
  * request must answer): the rest are `failed`, still offered, and can be
  * sent again from the console.
  */
-export async function mailInvites(brand: Brand, entries: WaitlistEntry[], opts: { budgetMs?: number } = {}): Promise<{ sent: number; failed: string[]; returned: number; skipped: number }> {
+export async function mailInvites(brand: Brand, entries: WaitlistEntry[], opts: { budgetMs?: number; stopAt?: number } = {}): Promise<{ sent: number; failed: string[]; returned: number; skipped: number }> {
   const origin = waitlistOrigin(brand);
   const failed: string[] = [];
   let sent = 0;
   let returned = 0;
   let skipped = 0;
-  const stopAt = Date.now() + (opts.budgetMs ?? 60_000);
+  // `stopAt` (a moment) lets the caller count from when its own request began.
+  const stopAt = opts.stopAt ?? Date.now() + (opts.budgetMs ?? 60_000);
   // One read of who has a login, not one per entry (Codex r3).
   const registered = await registeredEmails(entries.map((e) => e.email));
   for (const e of entries) {
+    if (Date.now() > stopAt) {
+      failed.push(e.id);
+      continue;
+    }
     if (registered.has(e.email)) {
       // Not an offer any more; a seat counted only when one really came back (Codex r4, console review).
       skipped++;
       if (await markJoined(brand, e.email)) returned++;
-      continue;
-    }
-    if (Date.now() > stopAt) {
-      failed.push(e.id);
       continue;
     }
     if (!origin || !e.invitedAt) {
