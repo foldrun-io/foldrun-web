@@ -121,8 +121,9 @@ export function unseal(kind: string, token: string | null | undefined): Record<s
 
 const TIMEOUT_MS = 10_000;
 
-/** A call to the provider, bounded in time; its JSON or a thrown error. */
-async function call(url: string, init: RequestInit & { form?: Record<string, string> }): Promise<{ status: number; body: Record<string, unknown> }> {
+/** A call to the provider, bounded in time; its JSON or a thrown error.
+ *  Repo connect (server/repo-connect.ts) calls the same providers through it. */
+export async function call(url: string, init: RequestInit & { form?: Record<string, string> }): Promise<{ status: number; body: Record<string, unknown> }> {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
   try {

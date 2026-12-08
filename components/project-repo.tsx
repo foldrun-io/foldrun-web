@@ -1,0 +1,223 @@
+"use client";
+
+// A project's linked repository (FOL-767): which of the team's GitHub or
+// GitLab connections, which repository, which branch. The same routes as
+// `foldrun workspace repo` (/v1/workspaces/<ws>/repo). Nothing deploys on a
+// push yet (FOL-56).
+
+import { $t } from "@/i18n";
+import { useEffect, useState } from "react";
+import Link from "@foldrun/ui/react/link";
+import { Button } from "@foldrun/ui/react/button";
+import { Input } from "@foldrun/ui/react/input";
+import { Select } from "@foldrun/ui/react/select";
+import { SettingsCard, Field, Callout, Tag } from "@foldrun/ui/react/page";
+import { useConfirm } from "@foldrun/ui/react/confirm";
+import { LocalTime } from "@/components/local-time";
+
+interface RepoLinkView {
+  connectionId: string;
+  provider: "github" | "gitlab";
+  repo: string;
+  branch: string;
+  linkedBy: string;
+  linkedAt: string;
+}
+interface Conn {
+  id: string;
+  provider: "github" | "gitlab";
+  account: string | null;
+  host: string;
+}
+interface Repo {
+  id: string;
+  name: string;
+  private: boolean;
+  defaultBranch: string | null;
+}
+
+const NAME = { github: "GitHub", gitlab: "GitLab" } as const;
+
+export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string; canEdit: boolean; gitHref: string }) {
+  const [ask, dialog] = useConfirm();
+  const [link, setLink] = useState<RepoLinkView | null | undefined>(undefined);
+  const [conns, setConns] = useState<Conn[]>([]);
+  const [conn, setConn] = useState("");
+  const [q, setQ] = useState("");
+  const [repos, setRepos] = useState<Repo[] | null>(null);
+  const [repo, setRepo] = useState<Repo | null>(null);
+  const [branch, setBranch] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const api = `/v1/workspaces/${encodeURIComponent(workspace)}/repo`;
+
+  const load = async () => {
+    try {
+      const [l, c] = await Promise.all([fetch(api), fetch("/v1/repos/connections")]);
+      if (!l.ok) return setError($t("components.project-repo.couldNotLoad"));
+      setLink(((await l.json()) as { link: RepoLinkView | null }).link);
+      if (c.ok) {
+        const list = ((await c.json()) as { connections: Conn[] }).connections;
+        setConns(list);
+        setConn((now) => now || list[0]?.id || "");
+      }
+    } catch {
+      setError($t("components.project-repo.couldNotLoad"));
+    }
+  };
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const search = async () => {
+    if (!conn) return;
+    setBusy("search");
+    setError("");
+    try {
+      const res = await fetch(`/v1/repos/connections/${encodeURIComponent(conn)}/repos?q=${encodeURIComponent(q)}`);
+      const b = (await res.json().catch(() => ({}))) as { repos?: Repo[]; error?: string };
+      if (!res.ok) return setError(b.error ?? $t("components.project-repo.couldNotList"));
+      setRepos(b.repos ?? []);
+    } catch {
+      setError($t("components.project-repo.couldNotList"));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const save = async () => {
+    if (!repo) return;
+    setBusy("save");
+    setError("");
+    try {
+      const res = await fetch(api, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ connectionId: conn, repo: repo.name, ...(branch.trim() ? { branch: branch.trim() } : {}) }),
+      });
+      const b = (await res.json().catch(() => ({}))) as { link?: RepoLinkView; error?: string };
+      if (!res.ok) return setError(b.error ?? $t("components.project-repo.couldNotLink"));
+      setLink(b.link ?? null);
+      setRepo(null);
+      setRepos(null);
+      setBranch("");
+    } catch {
+      setError($t("components.project-repo.couldNotLink"));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const unlink = async () => {
+    const ok = await ask({ title: $t("components.project-repo.unlinkTitle"), body: $t("components.project-repo.unlinkBody"), confirmLabel: $t("components.project-repo.unlink") });
+    if (!ok) return;
+    setBusy("unlink");
+    setError("");
+    try {
+      const res = await fetch(api, { method: "DELETE" });
+      if (!res.ok) return setError($t("components.project-repo.couldNotUnlink"));
+      setLink(null);
+    } catch {
+      setError($t("components.project-repo.couldNotUnlink"));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <SettingsCard
+      id="repository"
+      title={$t("components.project-repo.title")}
+      description={$t("components.project-repo.description")}
+      footer={
+        link && canEdit ? (
+          <Button variant="secondary" disabled={busy !== ""} onClick={() => void unlink()}>
+            {$t("components.project-repo.unlink")}
+          </Button>
+        ) : undefined
+      }
+    >
+      {dialog}
+      <div className="space-y-3">
+        {error && (
+          <Callout role="alert" tone="danger" title={$t("components.project-repo.problem")} className="px-4 py-3">
+            {error}
+          </Callout>
+        )}
+        {link === undefined && !error && <p className="text-sm text-fg-muted">{$t("components.project-repo.loading")}</p>}
+        {link && (
+          <div className="rounded-md border border-line bg-sunken px-3 py-2 text-sm">
+            <p className="flex flex-wrap items-baseline gap-2">
+              <span className="text-fg-muted">{NAME[link.provider]}</span>
+              <code className="font-mono text-fg">{link.repo}</code>
+              <Tag mono>{link.branch}</Tag>
+            </p>
+            <p className="mt-1 text-xs text-fg-tertiary">
+              {$t("components.project-repo.linkedOn")} <LocalTime iso={link.linkedAt} />
+            </p>
+          </div>
+        )}
+        {link === null && conns.length === 0 && (
+          <p className="text-sm text-fg-tertiary">
+            {$t("components.project-repo.noConnection")}{" "}
+            <Link href={gitHref} className="text-link hover:underline">
+              {$t("components.project-repo.teamGit")}
+            </Link>
+          </p>
+        )}
+        {link === null && conns.length > 0 && !canEdit && <p className="text-sm text-fg-tertiary">{$t("components.project-repo.notLinked")}</p>}
+        {link === null && conns.length > 0 && canEdit && (
+          <div className="space-y-3">
+            <Field label={$t("components.project-repo.connection")}>
+              <Select value={conn} onValueChange={(v) => { setConn(v); setRepos(null); setRepo(null); }} className="w-full" aria-label={$t("components.project-repo.connection")}>
+                {conns.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {`${NAME[c.provider]} · ${c.account ?? c.id}`}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <div className="flex gap-2">
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={$t("components.project-repo.searchPlaceholder")} aria-label={$t("components.project-repo.searchPlaceholder")} maxLength={100} />
+              <Button variant="secondary" disabled={busy !== "" || !conn} onClick={() => void search()}>
+                {busy === "search" ? $t("components.project-repo.searching") : $t("components.project-repo.search")}
+              </Button>
+            </div>
+            {repos && repos.length === 0 && <p className="text-sm text-fg-tertiary">{$t("components.project-repo.noRepos")}</p>}
+            {repos && repos.length > 0 && !repo && (
+              <ul className="max-h-64 space-y-1 overflow-y-auto">
+                {repos.map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-3 text-sm">
+                    <code className="truncate font-mono text-fg">{r.name}</code>
+                    <Button size="sm" variant="secondary" onClick={() => { setRepo(r); setBranch(r.defaultBranch ?? ""); }}>
+                      {$t("components.project-repo.choose")}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {repo && (
+              <div className="space-y-3">
+                <p className="text-sm">
+                  <code className="font-mono text-fg">{repo.name}</code>
+                </p>
+                <Field label={$t("components.project-repo.branch")}>
+                  <Input value={branch} onChange={(e) => setBranch(e.target.value)} placeholder={repo.defaultBranch ?? undefined} aria-label={$t("components.project-repo.branch")} maxLength={255} />
+                </Field>
+                <div className="flex gap-2">
+                  <Button disabled={busy !== ""} onClick={() => void save()}>
+                    {busy === "save" ? $t("components.project-repo.linking") : $t("components.project-repo.link")}
+                  </Button>
+                  <Button variant="ghost" onClick={() => setRepo(null)}>
+                    {$t("components.project-repo.back")}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </SettingsCard>
+  );
+}

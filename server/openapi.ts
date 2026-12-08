@@ -858,6 +858,11 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "POST /v1/webhooks": ["409"],
   // FOL-767: not one of your sign-ins; the last one kept where no code can be mailed.
   "DELETE /v1/auth/identities": ["404", "409"],
+  // FOL-767: the installation is gone or taken by another team, the pending value spent; a webhook too long.
+  "POST /v1/repos/connections/confirm": ["404", "409"],
+  "POST /v1/repos/webhooks/github": ["413"],
+  // FOL-767: the repository's default branch is not one git can follow; the provider refused.
+  "PUT /v1/workspaces/{workspace}/repo": ["409"],
   // FOL-550: stopping when no turn of the shared agent is running.
   "POST /v1/workspaces/{workspace}/shared-agent/stop": ["404", "409"],
   // FOL-690: more turns waiting than the project or the person may have (queue_full); a stale or waiting-blocked publish.

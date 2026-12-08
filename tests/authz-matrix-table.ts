@@ -175,6 +175,14 @@ export const TABLE: Row[] = [
   ["POST", "/v1/auth/name", "session"],
   // FOL-767: a person's GitHub / GitLab sign-ins — read by them (or their own foldrun login), removed in the browser only.
   ["GET", "/v1/auth/identities", "session"],
+  // FOL-767: a team's GitHub / GitLab connections. The callback's credential is its sealed state, the webhook's its signature.
+  ["GET", "/v1/repos/connections", "viewer"],
+  ["POST", "/v1/repos/connections", "admin person"],
+  ["POST", "/v1/repos/connections/confirm", "admin person"],
+  ["DELETE", "/v1/repos/connections/{id}", "admin person", { ok: [404] }],
+  ["GET", "/v1/repos/connections/{id}/repos", "editor", { ok: [404] }],
+  ["GET", "/v1/repos/callback/{provider}", "none", { params: { provider: "github" }, ok: [400], anon: 400 }],
+  ["POST", "/v1/repos/webhooks/github", "none", { ok: [401], anon: 401 }],
   ["DELETE", "/v1/auth/identities", "session"],
   ["POST", "/v1/auth/password", "session"],
   ["POST", "/v1/auth/reset", "none", { ok: [400, 401, 429] }],
@@ -295,6 +303,10 @@ export const TABLE: Row[] = [
   ["POST", "/v1/workspaces/{workspace}/notify/test", "editor"],
   ["GET", "/v1/workspaces/{workspace}/observe", "viewer"],
   ["GET", "/v1/workspaces/{workspace}/pause", "viewer"],
+  // FOL-767: a project's linked repository.
+  ["GET", "/v1/workspaces/{workspace}/repo", "viewer"],
+  ["PUT", "/v1/workspaces/{workspace}/repo", "editor"],
+  ["DELETE", "/v1/workspaces/{workspace}/repo", "editor"],
   ["POST", "/v1/workspaces/{workspace}/pause", "admin"],
   ["DELETE", "/v1/workspaces/{workspace}/pause", "admin"],
   ["GET", "/v1/workspaces/{workspace}/proposals", "viewer"],

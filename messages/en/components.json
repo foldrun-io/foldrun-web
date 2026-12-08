@@ -2253,5 +2253,32 @@
   },
   "auth-switches": {
     "theme": "Theme: {name}"
+  },
+  "project-repo": {
+    "title": "Repository",
+    "description": "The GitHub or GitLab repository and branch this project follows, through one of the team's Git connections. Deploying on a push to it comes next.",
+    "loading": "Loading…",
+    "couldNotLoad": "Could not load the repository link.",
+    "couldNotList": "Could not list the repositories.",
+    "couldNotLink": "Could not link the repository.",
+    "couldNotUnlink": "Could not unlink the repository.",
+    "problem": "That did not work",
+    "linkedOn": "Linked",
+    "noConnection": "The team has no GitHub or GitLab connection yet.",
+    "teamGit": "Connect one in Team settings → Git",
+    "notLinked": "No repository is linked. Editors can link one.",
+    "connection": "Connection",
+    "searchPlaceholder": "Search repositories",
+    "search": "Search",
+    "searching": "Searching…",
+    "noRepos": "No repositories match.",
+    "choose": "Choose",
+    "branch": "Branch",
+    "link": "Link repository",
+    "linking": "Linking…",
+    "back": "Back",
+    "unlink": "Unlink",
+    "unlinkTitle": "Unlink the repository?",
+    "unlinkBody": "The project stops following this repository. Nothing in the repository or the project's files changes."
   }
 }

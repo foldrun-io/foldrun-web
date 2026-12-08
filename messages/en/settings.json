@@ -800,7 +800,8 @@
     "schedules": "Schedules",
     "secrets": "Secrets",
     "security": "Security",
-    "team": "Team"
+    "team": "Team",
+    "git": "Git"
   },
   "team": {
     "access": "Access",
@@ -929,5 +930,39 @@
     "viaGateway": "a gateway call",
     "viaImport": "found in past use",
     "viaRun": "a run"
+  },
+  "git": {
+    "title": "Git connections",
+    "description": "Your team's GitHub and GitLab, connected once, so projects can link a repository and a branch. No token is shown or kept for GitHub: {brand} asks GitHub for a short one each time it reads.",
+    "loading": "Loading…",
+    "couldNotLoad": "Could not load the connections.",
+    "couldNotConnect": "Could not connect.",
+    "couldNotDisconnect": "Could not disconnect.",
+    "problem": "That did not work",
+    "connected": "Connected {account}.",
+    "requested": "GitHub asked the organisation's owners to approve the install. Once they do, choose “Use an installation you already have”.",
+    "errorDenied": "You cancelled on GitHub or GitLab, so nothing was connected.",
+    "errorNotVisible": "Your GitHub account cannot see that installation, so it was not connected. Install the App on an account you manage.",
+    "errorNone": "Your GitHub account has no installation of the App yet. Install it first.",
+    "errorNotOffered": "This platform has not set that provider up.",
+    "errorBusy": "Too many tries from here. Wait a few minutes and try again.",
+    "errorOther": "GitHub or GitLab did not finish the connection. Try again.",
+    "chooseInstallation": "Your GitHub account has the App on several accounts. Which one is this team's?",
+    "useThis": "Use this",
+    "notSetUp": "This platform has not set up GitHub or GitLab repositories yet.",
+    "noneYet": "Nothing connected yet",
+    "noneYetBody": "Connect GitHub or GitLab, then link a repository in a project's settings.",
+    "suspended": "Suspended on GitHub",
+    "connectedOn": "Connected",
+    "disconnect": "Disconnect",
+    "disconnecting": "Disconnecting…",
+    "disconnectTitle": "Disconnect {account}?",
+    "disconnectBodyGithub": "Projects linked through it are unlinked. The GitHub App stays installed on the account until its owner removes it in GitHub's settings.",
+    "disconnectBodyGitlab": "Projects linked through it are unlinked and its access is given back to GitLab.",
+    "connectGithub": "Connect GitHub",
+    "useExisting": "Use an installation you already have",
+    "connectGitlab": "Connect GitLab",
+    "adminsConnect": "Owners and admins connect and disconnect; editors link repositories to projects.",
+    "errorNotAdmin": "Only the account itself, or an owner or admin of the organisation, can connect its installation. Ask one of them to connect it."
   }
 }

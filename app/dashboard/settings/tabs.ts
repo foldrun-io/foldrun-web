@@ -6,7 +6,7 @@
 import { $t } from "@/i18n";
 import type { PageTab } from "@foldrun/ui/react/page-tabs";
 
-export type SettingsTab = "general" | "team" | "policies" | "models" | "api" | "mcp" | "apps" | "subscriptions" | "secrets" | "schedules" | "security";
+export type SettingsTab = "general" | "team" | "policies" | "models" | "api" | "mcp" | "apps" | "subscriptions" | "secrets" | "git" | "schedules" | "security";
 
 /** The parts of Settings that are doors of their own in the team's sidebar
  *  (owner, 4 Dec 2026: In — API keys, MCP, Connected apps; Out — Webhooks).
@@ -40,6 +40,7 @@ export const SECTION_TAB: Record<string, SettingsTab | "backups" | "audit"> = {
   customers: "api",
   "webhook-subscriptions": "subscriptions",
   secrets: "secrets",
+  git: "git",
   webhooks: "secrets",
   schedules: "schedules",
   security: "security",
@@ -74,6 +75,7 @@ export function settingsTabs(tenant: string, opts: { team: boolean; active: Sett
     tab("policies", $t("settings.tabs.policies")),
     tab("models", $t("settings.tabs.models")),
     tab("secrets", $t("settings.tabs.secrets")),
+    tab("git", $t("settings.tabs.git")),
     tab("schedules", $t("settings.tabs.schedules")),
     tab("security", $t("settings.tabs.security")),
     { label: $t("settings.tabs.auditLog"), href: `${ROUTE.audit}${t ? `?${t}` : ""}`, active: opts.active === "audit" },
@@ -81,4 +83,4 @@ export function settingsTabs(tenant: string, opts: { team: boolean; active: Sett
   ];
 }
 
-export const SETTINGS_TABS: SettingsTab[] = ["general", "team", "policies", "models", "api", "mcp", "apps", "subscriptions", "secrets", "schedules", "security"];
+export const SETTINGS_TABS: SettingsTab[] = ["general", "team", "policies", "models", "api", "mcp", "apps", "subscriptions", "secrets", "git", "schedules", "security"];
