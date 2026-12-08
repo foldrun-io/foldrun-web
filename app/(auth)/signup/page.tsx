@@ -7,7 +7,9 @@ import { buttonVariants } from "@foldrun/ui/react/button";
 import { findMember, findUser, hasUsers, inviteDoor, peekInvite, setupTokenRequired, verifySession, SESSION_COOKIE } from "@/server/users";
 import { JoinAccount, SignOutHere } from "../join-account";
 import { readSignupLink } from "@/server/signup-links";
-import { cloudagentSignupPaused, signupModesNow, signupPageState, SIGNUP_CONTACT } from "@/server/signup";
+import { waitlistLinkCheck } from "@/server/waitlist";
+import { cloudagentSignupPaused, signupModesSeated, signupPageState } from "@/server/signup";
+import { WaitlistForm } from "./waitlist-form";
 import { platform } from "@/lib/platform";
 import { AuthForm } from "../auth-form";
 import { Email } from "@/components/email";
@@ -42,7 +44,8 @@ export default async function SignupPage({
     if ((await requestBrand()) === "cloudagent" && cloudagentSignupPaused()) {
       return <AuthCard center title={$t("auth.signup-page.newAccountRegistrationIsClosed")} hint={<>{$t("auth.signup-page.noNewAccountsHereNow")}</>} />;
     }
-    const linked = readSignupLink(link);
+    const read = readSignupLink(link);
+    const linked = read && (await waitlistLinkCheck(read, await requestBrand())).ok ? read : null;
     if (!linked) {
       return (
         <AuthCard center title={$t("auth.signup-page.thatSignUpLinkIsNo")} hint={$t("auth.signup-page.itHasExpiredOrIsNot")} />
@@ -91,7 +94,7 @@ export default async function SignupPage({
   const invited = invite ? await peekInvite(invite) : null;
   // The doors as this server runs them — the same resolver the POST and
   // GET /v1/signup use (server/signup.ts).
-  const modes = signupModesNow(await hasUsers(), await requestBrand());
+  const modes = await signupModesSeated(await hasUsers(), await requestBrand());
   const state = signupPageState({
     inviteGiven: Boolean(invite),
     inviteValid: Boolean(invited),
@@ -226,33 +229,38 @@ export default async function SignupPage({
     );
   }
 
-  // Neither the first account nor free sign-up: registration is closed. No
-  // waitlist — a person who wants in writes to us (hosted) or asks whoever
-  // runs the install. Signing in, and a valid invite, still work.
-  if (state === "closed") {
+  // The sign-up seats are used up (FOL-534): the waiting list. Hosted only:
+  // its offers are made from the operator console.
+  const footer = (
+    <>
+      {$rich("auth.signup-page.alreadyHaveAnAccountSignIn", { link: (chunks) => <Link href="/login" className="font-medium text-fg hover:underline">{chunks}</Link> })}
+    </>
+  );
+  const hosted = platform.edition() === "hosted";
+  if (hosted && (state === "full" || state === "closed")) {
+    return (
+      <AuthCard
+        center
+        title={state === "full" ? $t("auth.signup-page.allPlacesAreTaken") : $t("auth.signup-page.newAccountRegistrationIsClosed")}
+        hint={state === "full" ? $t("auth.signup-page.leaveYourAddressForAPlace") : $t("auth.signup-page.closedLeaveYourAddress")}
+        footer={footer}
+      >
+        <WaitlistForm />
+      </AuthCard>
+    );
+  }
+
+  // Neither the first account nor free sign-up, on an install of its own:
+  // registration is closed, and a person asks whoever runs the install.
+  // Signing in, and a valid invite, still work.
+  // Full counts as closed here: the waiting list is the hosted install's.
+  if (state === "closed" || state === "full") {
     return (
       <AuthCard
         center
         title={$t("auth.signup-page.newAccountRegistrationIsClosed")}
-        hint={
-          // CloudAgent's pages name no foldrun address (owner, 6 Dec 2026).
-          (await requestBrand()) === "cloudagent" ? (
-            <>{$t("auth.signup-page.noNewAccountsHereNow")}</>
-          ) : platform.edition() === "hosted" ? (
-            <>
-              {$rich("auth.signup-page.contactToAskForAnAccount", { email: $el(<Email value={SIGNUP_CONTACT} />) })}
-            </>
-          ) : (
-            <>
-              {$rich("auth.signup-page.thisInstallDoesnSYoursStart", { code: (chunks) => <code className="rounded bg-muted px-1">{chunks}</code> })}
-            </>
-          )
-        }
-        footer={
-          <>
-            {$rich("auth.signup-page.alreadyHaveAnAccountSignIn", { link: (chunks) => <Link href="/login" className="font-medium text-fg hover:underline">{chunks}</Link> })}
-          </>
-        }
+        hint={<>{$rich("auth.signup-page.thisInstallDoesnSYoursStart", { code: (chunks) => <code className="rounded bg-muted px-1">{chunks}</code> })}</>}
+        footer={footer}
       />
     );
   }
@@ -268,7 +276,8 @@ export default async function SignupPage({
     <AuthCard title={$t("auth.signup-page.createYourAccount")} hint={mobile ? $t("auth.code-signup.weVerifyBoth") : byCode ? $t("auth.code-signup.weVerifyEmail") : $t("auth.signup-page.aFolderOfMarkdownRunningOn")}>
       <div className="space-y-4">
         {/* GitHub / GitLab (FOL-539): only through the free door, never for the install's first account. */}
-        {!setup && signupModesNow(await hasUsers(), await requestBrand()).free && <ProviderChoices providers={offeredProviders(await requestBrand())} mode="signup" />}
+        {!setup && modes.free && modes.seatsLeft !== null && <p className="text-center text-sm text-fg-muted" role="status">{$t("auth.signup-page.placesLeft", { n: modes.seatsLeft })}</p>}
+        {!setup && modes.free && <ProviderChoices providers={offeredProviders(await requestBrand())} mode="signup" />}
         <Suspense>
           {byCode ? <CodeSignup mobile={mobile} /> : <AuthForm mode="signup" setup={setup} />}
         </Suspense>

@@ -39,8 +39,10 @@ import { assertSafeName, accountDir, ensureAccountFiles } from "@/lib/store.ts";
 import { installKey } from "@/lib/webhook.ts";
 import { sessionMac } from "./session-mac.ts";
 import { isOwner as isOwnerOf, ownerOf as ownerOfMembers } from "@/platform/ownership.ts";
-import { anyWayIn, assertSignupAllowed, SIGNUP_REQUESTS, type Admission, type SignupRequest } from "@/platform/signup.ts";
-import { cloudagentSignupPaused, signupModesNow } from "./signup";
+import { anyWayIn, assertSignupAllowed, SignupError, SIGNUP_REQUESTS, type Admission, type SignupRequest } from "@/platform/signup.ts";
+import { cloudagentSignupPaused, signupModesNow, signupModesSeated } from "./signup";
+import { liveOffer, lockAllSeats, markJoined, redeemOffer, seatsLeft as seatsLeftOf, takeSeat, type OfferRef } from "@/platform/signup-seats";
+import { BRANDS } from "@/platform/team-brand";
 import { assertPeopleChange, runsIsolated } from "@/platform/in-process-trust.ts";
 import { suggestAccountName } from "./account-names.ts";
 import { assertCountRoom, enforcedLimits, largestCount, PlanLimitRefused, type PlanLimitsAnswer } from "@/platform/plan-limits.ts";
@@ -234,6 +236,13 @@ async function readUsers(): Promise<UserRecord[]> {
   return expandPeople((databaseEnabled() ? await allUsersDb() : readUsersFile()) as Stored<UserRecord>[]);
 }
 
+/** Which of these addresses have a login: one read of the people, however many are asked (FOL-534). */
+export async function registeredEmails(emails: string[]): Promise<Set<string>> {
+  if (!emails.length) return new Set();
+  const want = new Set(emails.map((e) => e.trim().toLowerCase()));
+  return new Set((await readUsers()).map((u) => u.email).filter((e) => want.has(e)));
+}
+
 /** A stored person as collapsePeople writes one, to compare before and after. */
 const collapseOne = (u: Stored<UserRecord>): Stored<UserRecord> => collapsePeople(expandPeople([u]))[0];
 
@@ -399,7 +408,7 @@ export async function hasUsers(): Promise<boolean> {
  * was asked for, inside the lock (core signup.ts assertSignupAllowed).
  */
 export async function signupOpen(brand: Brand = "foldrun"): Promise<boolean> {
-  return anyWayIn(signupModesNow(await hasUsers(), brand));
+  return anyWayIn(await signupModesSeated(await hasUsers(), brand));
 }
 
 /**
@@ -458,6 +467,9 @@ export interface NewUserFacts {
   accountExists: boolean;
   emailTaken: boolean;
   nameTaken: boolean;
+  /** The new team's brand's sign-up seats left, read under the lock; null:
+   *  no limit (FOL-534). Unread (null) for a joiner. */
+  seatsLeft: number | null;
 }
 
 /**
@@ -471,7 +483,7 @@ async function addUser(
   email: string,
   password: string,
   tenant: string,
-  opts: { joining?: boolean; role?: Role; workspaces?: string[] | null; brand?: Brand; /** the password is ours, random, never told to anyone (a GitHub / GitLab sign-up): no policy to ask */ passwordless?: boolean },
+  opts: { joining?: boolean; role?: Role; workspaces?: string[] | null; brand?: Brand; /** the password is ours, random, never told to anyone (a GitHub / GitLab sign-up): no policy to ask */ passwordless?: boolean; /** the waiting-list offer this sign-up link redeems (FOL-534): used up in this write, or refused */ waitlistOffer?: OfferRef },
   decide: () => Promise<(facts: NewUserFacts) => Admission>,
 ): Promise<UserRecord> {
   const normalized = email.trim().toLowerCase();
@@ -500,24 +512,70 @@ async function addUser(
     ...(opts.joining && opts.workspaces ? { workspaces: opts.workspaces } : {}),
   };
   const seatLimits = opts.joining ? await enforcedLimits(tenant, { fresh: true }) : null;
-  await mutateUsers(async (users, _invites, t) => {
+  const brand = opts.brand ?? "foldrun";
+  // Without a database the seats file is written after the users file, under the same data lock held across
+  // both (below): a refused or failed people write then spends no seat (Codex, FOL-534).
+  let afterPeople: (() => Promise<void>) | null = null;
+  const write = () => mutateUsers(async (users, _invites, t) => {
     // A member joining by server code holds a seat like any other (FOL-713 step 6).
     if (seatLimits) assertCountRoom(seatLimits, "members", membersIn(users, tenant));
+    // The seats locks first (both brands, one order), as a raise takes its own: no two orders of the same
+    // rows (FOL-534). Every new login is marked on both brands' lists below.
+    await lockAllSeats(t);
     user.admission = allowed({
+      // Under the lock: every stranger's sign-up takes it, so this read and the take below agree (FOL-534).
+      seatsLeft: opts.joining ? null : await seatsLeftOf(brand, t),
       usersExist: users.length > 0 || anyAccountRetired(),
       accountExists: users.some((u) => u.tenant === tenant),
       emailTaken: users.some((u) => u.email === normalized),
       // A name retired by a delete (no database) is never given again (FOL-574, retired-names.ts).
       nameTaken: users.some((u) => u.tenant === tenant) || fs.existsSync(accountDir(tenant)) || accountNameRetired(tenant) || INSTALL_DIRS.has(tenant),
     });
-    users.push(user);
+    // A stranger's door takes one of the brand's sign-up seats, in this same write (FOL-534), unless the
+    // address holds a live waiting-list offer: that offer is its seat, whichever door it comes by. The read
+    // above said one was left and every taker holds the lock, so a refusal here is a store that moved under us.
+    // A waiting-list link redeems its own offer, still live, in this write: removed or passed on while this
+    // waited for the lock, it opens nothing (Codex r2).
+    // With a database, one conditional statement takes the offer (a removal racing it touches the same row);
+    // without one, the data lock held across this write and the seats file's keeps it still (Codex r3).
+    if (opts.waitlistOffer !== undefined && !(t ? await redeemOffer(brand, normalized, opts.waitlistOffer, t) : await liveOffer(brand, normalized, undefined, new Date(), opts.waitlistOffer))) {
+      throw Object.assign(new SignupError("that sign-up link is no longer valid — ask for a new one where you got it"), { status: 400 });
+    }
+    // By the form, an offer the address holds is its seat: taken here in one statement with a database (a removal
+    // racing it wins whole, and then a public seat is charged), or read under the data lock without one (Codex r4).
+    const stranger = user.admission === "free" || user.admission === "paid";
+    const offerUsed = !opts.joining && (opts.waitlistOffer !== undefined || (stranger && (t ? await redeemOffer(brand, normalized, null, t) : await liveOffer(brand, normalized))));
+    const takes = stranger && !offerUsed;
+    // The address has a login now: its entry on each brand's list is joined; an offer it held and did not use
+    // gives its seat back (markJoined).
+    const markAll = async (db?: typeof t) => {
+      for (const b of BRANDS) await markJoined(b, normalized, db, { usedOffer: b === brand && offerUsed });
+    };
+    if (t) {
+      if (takes && !(await takeSeat(brand, t))) throw Object.assign(new SignupError("signups are closed on this install"), { status: 400 });
+      users.push(user);
+      await markAll(t);
+    } else {
+      if (takes && (await seatsLeftOf(brand)) === 0) throw Object.assign(new SignupError("signups are closed on this install"), { status: 400 });
+      users.push(user);
+      afterPeople = async () => {
+        if (takes) await takeSeat(brand);
+        await markAll();
+      };
+    }
     // A new team's home brand: the site it signed up on (CloudAgent plan,
     // owner LOCK 4 Dec 2026), written in this same people write (the users
     // transaction, or the people-files lock), so the team never exists
     // without it; a leftover record for the name is replaced. A joiner's
     // team keeps its own.
-    if (!opts.joining) await setNewTeamBrand(tenant, opts.brand ?? "foldrun", t);
+    if (!opts.joining) await setNewTeamBrand(tenant, brand, t);
   });
+  if (databaseEnabled()) await write();
+  else
+    await withDataLock(async () => {
+      await write();
+      await (afterPeople as (() => Promise<void>) | null)?.();
+    });
 
   // The account exists the moment its owner does — same lazy scaffold every
   // other path goes through, just earlier, so the first dashboard render
@@ -569,7 +627,7 @@ export async function createUser(email: string, password: string, tenant: string
     // is possible at all is decided BEFORE anything specific to this address,
     // so a closed install refuses every address with the same sentence instead
     // of confirming which ones are registered.
-    const modes = signupModesNow(facts.usersExist, (opts as { brand?: Brand }).brand ?? "foldrun");
+    const modes = signupModesNow(facts.usersExist, (opts as { brand?: Brand }).brand ?? "foldrun", undefined, facts.seatsLeft);
     const admission = assertSignupAllowed({ joining, request, modes, ...facts });
     // The first account of an install with a setup token is its installer's:
     // the route checked the token before the lock, and the lock checks the
@@ -617,8 +675,8 @@ export async function createAccountOwner(email: string, password: string, tenant
  * login or a name that is taken, and it records the `link` door, which earns
  * no trial. Only for a caller that holds a verified link.
  */
-export async function createLinkedAccount(email: string, password: string, tenant: string, brand?: Brand): Promise<UserRecord> {
-  return addUser(email, password, tenant, { brand }, async () => (facts) => {
+export async function createLinkedAccount(email: string, password: string, tenant: string, brand?: Brand, opts: { waitlistOffer?: OfferRef } = {}): Promise<UserRecord> {
+  return addUser(email, password, tenant, { brand, waitlistOffer: opts.waitlistOffer }, async () => (facts) => {
     // CloudAgent's sign-up paused while this waited for the lock: no new team there either (Codex r1).
     if (brand === "cloudagent" && cloudagentSignupPaused()) throw Object.assign(new Error("signups are closed on this install"), { status: 400 });
     if (facts.emailTaken) throw Object.assign(new Error("an account with that email already exists"), { status: 409 });
@@ -1370,7 +1428,9 @@ export async function acceptInvite(
     admission: "invite",
   };
   const seats = await seatLimitsFor(parsed.id);
-  const invite = await mutateUsers(async (users, invites) => {
+  const invite = await mutateUsers(async (users, invites, t) => {
+    // The seats locks, as every admission takes them: the lists are marked in this write (below).
+    await lockAllSeats(t);
     const row = await invites.claim(parsed.id, user.id);
     if (!row || !isRole(row.role) || row.role === "owner") throw invalidInvite();
     if (row.email && row.email !== normalized) {
@@ -1396,8 +1456,21 @@ export async function acceptInvite(
     // link from before the sender was taken away confirms nothing either.
     if (parsed.mailed && row.email && installSendsMail()) user.emailVerifiedAt = new Date().toISOString();
     users.push(user);
+    // A new login: its waiting-list entries are done, and an offer it held gives its seat back (FOL-534),
+    // in this same transaction (Codex r3). Without a database, after the people file (below).
+    if (t) for (const b of BRANDS) await markJoined(b, normalized, t);
     return row;
   });
+  // Without a database, after the people file: the member exists and the invite is used, so a failure here is
+  // logged, never turned into a failed acceptance (Codex r4).
+  if (!databaseEnabled()) {
+    for (const b of BRANDS) {
+      await markJoined(b, normalized).catch(async (err) => {
+        const { opsError } = await import("@/lib/ops-log.ts");
+        opsError("signup.waitlist_mark_failed", err, { brand: b }, "warn");
+      });
+    }
+  }
 
   fs.mkdirSync(path.join(accountDir(user.tenant), "workspaces"), { recursive: true });
   ensureAccountFiles(user.tenant);

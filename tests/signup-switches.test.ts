@@ -1,5 +1,5 @@
 // The sign-up switches (7 Nov 2026): GET /v1/signup (open, exact-origin
-// CORS, a minute's cache, exactly { free, paid, plans }), the sign-up POST
+// CORS, a minute's cache, exactly { free, paid, plans, seatsLeft, waitlist }), the sign-up POST
 // asking the door it is for (a plan refused, closed refused before any
 // address work), the first account decided under the lock (two at once make
 // one owner), the door recorded on the person, the trial only for the doors
@@ -62,17 +62,17 @@ const PLAN: PublicPlan = { id: "pro", name: "Pro", price: { amount: 9900, curren
 
 // ------------------------------------------------------------ the read
 
-test("GET /v1/signup: open, exactly { free, paid, plans }, cached a minute", async () => {
+test("GET /v1/signup: open, exactly { free, paid, plans, seatsLeft, waitlist }, cached a minute", async () => {
   hosted(true);
   await withOffer(null, async () => {
     process.env.FOLDRUN_OPEN_SIGNUP = "0";
     let res = await signupApi.GET(get("/v1/signup"));
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("cache-control"), "public, max-age=60");
-    assert.deepEqual(await res.json(), { free: false, paid: false, plans: [] });
+    assert.deepEqual(await res.json(), { free: false, paid: false, plans: [], seatsLeft: null, waitlist: true }, "closed on a hosted install: the waiting list");
     process.env.FOLDRUN_OPEN_SIGNUP = "1";
     res = await signupApi.GET(get("/v1/signup"));
-    assert.deepEqual(await res.json(), { free: true, paid: false, plans: [] });
+    assert.deepEqual(await res.json(), { free: true, paid: false, plans: [], seatsLeft: null, waitlist: false });
   });
   delete process.env.FOLDRUN_OPEN_SIGNUP;
 });
@@ -90,13 +90,13 @@ test("GET /v1/signup: paid and plans only while paid is in effect; nothing beyon
   hosted(true);
   // Configured but blocked (today: the paid flow does not exist): no plans.
   await withOffer({ paidConfigured: true, paidBlocked: "the paid sign-up flow is not built yet (FOL-125)", plans: [PLAN] }, async () => {
-    assert.deepEqual(await (await signupApi.GET(get("/v1/signup"))).json(), { free: false, paid: false, plans: [] });
+    assert.deepEqual(await (await signupApi.GET(get("/v1/signup"))).json(), { free: false, paid: false, plans: [], seatsLeft: null, waitlist: true });
   });
   // In effect: the plans, field by field — an extra field billing adds does not leak.
   const leaky = { ...PLAN, concurrency: 4, secret: "x", price: { ...PLAN.price, stripePrice: "price_123" } } as PublicPlan;
   await withOffer({ paidConfigured: true, paidBlocked: null, plans: [leaky] }, async () => {
     const body = await (await signupApi.GET(get("/v1/signup"))).json();
-    assert.deepEqual(body, { free: false, paid: true, plans: [PLAN] });
+    assert.deepEqual(body, { free: false, paid: true, plans: [PLAN], seatsLeft: null, waitlist: false });
     assert.deepEqual(Object.keys(body.plans[0]).sort(), ["credits", "id", "memoryGiB", "name", "price", "priority", "storageGb", "vcpu"]);
     assert.deepEqual(Object.keys(body.plans[0].price).sort(), ["amount", "currency", "interval"]);
   });
@@ -106,7 +106,7 @@ test("GET /v1/signup: the community edition is { free, paid: false, plans: [] },
   hosted(false);
   process.env.FOLDRUN_OPEN_SIGNUP = "1";
   await withOffer({ paidConfigured: true, paidBlocked: null, plans: [PLAN] }, async () => {
-    assert.deepEqual(await (await signupApi.GET(get("/v1/signup"))).json(), { free: true, paid: false, plans: [] });
+    assert.deepEqual(await (await signupApi.GET(get("/v1/signup"))).json(), { free: true, paid: false, plans: [], seatsLeft: null, waitlist: false });
   });
   delete process.env.FOLDRUN_OPEN_SIGNUP;
   hosted(true);
@@ -149,7 +149,7 @@ test("GET /v1/signup: a failure answers the same shape, doors shut, never cached
     assert.equal(res.status, 503);
     assert.equal(res.headers.get("cache-control"), "no-store");
     assert.equal(res.headers.get("access-control-allow-origin"), "https://foldrun.io");
-    assert.deepEqual(await res.json(), { free: false, paid: false, plans: [] });
+    assert.deepEqual(await res.json(), { free: false, paid: false, plans: [], seatsLeft: null, waitlist: false });
   });
 });
 
@@ -316,9 +316,9 @@ test("the sign-up page: invite, dead invite, setup, form, closed", () => {
 test("publicSignup and the page read the same switches", async () => {
   hosted(true);
   process.env.FOLDRUN_OPEN_SIGNUP = "1";
-  assert.equal(publicSignup().free, signupModesNow(true).free);
+  assert.equal((await publicSignup()).free, signupModesNow(true).free);
   process.env.FOLDRUN_OPEN_SIGNUP = "0";
-  assert.equal(publicSignup().free, signupModesNow(true).free);
+  assert.equal((await publicSignup()).free, signupModesNow(true).free);
   delete process.env.FOLDRUN_OPEN_SIGNUP;
 });
 

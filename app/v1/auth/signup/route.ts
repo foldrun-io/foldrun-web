@@ -5,6 +5,7 @@
 // not built yet (Part B, FOL-125): a body naming a plan is refused rather
 // than quietly given a free account.
 
+import crypto from "node:crypto";
 import { landingProject } from "@/server/landing-project";
 import { hostBrand, mailBrand, originFor } from "@/server/brand";
 import { opsLog } from "@/lib/ops-log.ts";
@@ -15,14 +16,15 @@ import { verifyLink, publicOrigin } from "@/server/auth-flows";
 import { errorResponse, refuse, refuseWith } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { clientIp, tooManyAttempts } from "@/server/limits";
-import { acceptInvite, createLinkedAccount, createUser, freeAccountNameFor, hasUsers, setEmailVerified, mintSession, sessionCookieOptions, SESSION_COOKIE, setupTokenRequired, setupTokenMatches } from "@/server/users";
-import { cloudagentSignupPaused, signupModesNow } from "@/server/signup";
+import { acceptInvite, createLinkedAccount, createUser, peekInvite, freeAccountNameFor, hasUsers, setEmailVerified, mintSession, sessionCookieOptions, SESSION_COOKIE, setupTokenRequired, setupTokenMatches } from "@/server/users";
+import { cloudagentSignupPaused, signupModesSeated } from "@/server/signup";
 import { refuseNonText } from "@/server/auth-input";
 import { assertSignupAllowed, trialEligible } from "@/platform/signup";
 import { tellInviter } from "@/server/invite-notices";
 import { audit } from "@/server/audit";
 import { rateLimit } from "@/platform/cache";
 import { readSignupLink } from "@/server/signup-links";
+import { waitlistLinkCheck } from "@/server/waitlist";
 import { jsonObject } from "@/server/body";
 import { NAME_TAKEN } from "@/server/account-names";
 
@@ -81,11 +83,25 @@ export async function POST(req: NextRequest) {
       const byIp = await rateLimit(`signup:ip:${ip}`, PER_IP.limit, PER_IP.windowSec);
       if (!byIp.allowed) return tooMany(byIp.retryAfter);
     }
-    const byEmail = await rateLimit(
-      `signup:email:${(body.email ?? "").toLowerCase().trim()}`,
-      PER_EMAIL.limit,
-      PER_EMAIL.windowSec,
-    );
+    // A stranger's sign-up (no invite, no link) on a closed or full install is refused here, before the
+    // per-address limit: past it a used address would hear "too many tries" and a fresh one "closed" (FOL-534).
+    // Only a credential that holds is an exemption: a made-up invite or link would otherwise spend the
+    // address's budget and turn its real invite or offer away with "too many tries" (Codex r3).
+    // ...and only for the address it is for: a real one sent with someone else's address spends nobody's budget (Codex r4).
+    const asked = (body.email ?? "").trim().toLowerCase();
+    const invitePeek = typeof body.invite === "string" && body.invite !== "" ? await peekInvite(body.invite) : null;
+    const linkRead = typeof body.link === "string" && body.link !== "" ? readSignupLink(body.link) : null;
+    // A real one for another address says whose it is (its holder can read that) and spends nothing.
+    if (linkRead && linkRead.email !== asked) return refuse(`this link is for ${linkRead.email} — sign up with that address`, 400);
+    if (invitePeek?.email && invitePeek.email !== asked) return refuse(`this invite was sent to ${invitePeek.email} — sign up with that address`, 400);
+    const credential = invitePeek !== null || linkRead !== null;
+    if (!credential) {
+      assertSignupAllowed({ joining: false, request: "free", modes: await signupModesSeated(await hasUsers(), hostBrand(req)), accountExists: false, emailTaken: false, nameTaken: false });
+    }
+    // An invite sent to no address is limited by the invite itself: whoever holds it cannot spend someone
+    // else's address budget with it (Codex r5).
+    const bucket = invitePeek && !invitePeek.email ? `signup:invite:${crypto.createHash("sha256").update(String(body.invite)).digest("hex").slice(0, 32)}` : `signup:email:${asked}`;
+    const byEmail = await rateLimit(bucket, PER_EMAIL.limit, PER_EMAIL.windowSec);
     if (!byEmail.allowed) return tooMany(byEmail.retryAfter);
 
     // A sign-up link (14 Nov 2026): mailed to one address by trusted server
@@ -94,13 +110,14 @@ export async function POST(req: NextRequest) {
     // the account starts verified and is sent no confirmation mail.
     if (typeof body.link === "string" && body.link !== "") {
       const link = readSignupLink(body.link);
-      if (!link) return refuse("that sign-up link is no longer valid — ask for a new one where you got it", 400);
+      const offer = link ? await waitlistLinkCheck(link, hostBrand(req)) : { ok: false };
+      if (!link || !offer.ok) return refuse("that sign-up link is no longer valid — ask for a new one where you got it", 400);
       // A link makes a new team too: none on CloudAgent's hosts while its sign-up is paused.
       if (hostBrand(req) === "cloudagent" && cloudagentSignupPaused()) {
         assertSignupAllowed({ joining: false, request: "free", modes: { bootstrap: false, free: false, paid: false }, accountExists: false, emailTaken: false, nameTaken: false });
       }
       if ((body.email ?? "").trim().toLowerCase() !== link.email) return refuse(`this link is for ${link.email} — sign up with that address`, 400);
-      const user = await createLinkedAccount(link.email, body.password ?? "", body.account ?? "", hostBrand(req)).catch(async (err) => {
+      const user = await createLinkedAccount(link.email, body.password ?? "", body.account ?? "", hostBrand(req), { waitlistOffer: offer.offer }).catch(async (err) => {
         throw (await nameTakenAnswer(err, body.account ?? "", link.email)) ?? err;
       });
       await setEmailVerified(user.id);
@@ -134,7 +151,7 @@ export async function POST(req: NextRequest) {
     // Asked of the door this request asks for (free: there is no other yet)
     // with nothing about the address — the lock asks again, with it.
     if (!invited) {
-      assertSignupAllowed({ joining: false, request: "free", modes: signupModesNow(await hasUsers(), hostBrand(req)), accountExists: false, emailTaken: false, nameTaken: false });
+      assertSignupAllowed({ joining: false, request: "free", modes: await signupModesSeated(await hasUsers(), hostBrand(req)), accountExists: false, emailTaken: false, nameTaken: false });
     }
     const joined = invited ? await acceptInvite(body.invite!, body.email ?? "", body.password ?? "") : null;
     const user = joined ? joined.user : await createUser(body.email ?? "", body.password ?? "", body.account ?? "", { request: "free", setupToken: setupOk, brand: hostBrand(req) }).catch(async (err) => {

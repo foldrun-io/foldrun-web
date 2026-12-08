@@ -38,7 +38,7 @@ test("what it leaves alone: reads, Bearer requests, requests with no Origin, req
 test("sign-in routes check Origin even without a session cookie (login CSRF)", () => {
   const at = (path: string, headers: Record<string, string>) => ({ method: "POST", headers: new Headers(headers), url: `https://app.foldrun.io${path}` });
   const evil = { host: "app.foldrun.io", origin: "https://evil.example" };
-  for (const p of ["/v1/auth/login", "/v1/auth/login/code", "/v1/auth/login/code/verify", "/v1/auth/signup", "/v1/auth/reset", "/v1/auth/forgot", "/v1/auth/mfa/verify", "/v1/cli/login", "/v1/cli/authorize"]) {
+  for (const p of ["/v1/auth/login", "/v1/auth/login/code", "/v1/auth/login/code/verify", "/v1/auth/signup", "/v1/auth/signup/code", "/v1/auth/signup/code/verify", "/v1/signup/waitlist", "/v1/auth/reset", "/v1/auth/forgot", "/v1/auth/mfa/verify", "/v1/cli/login", "/v1/cli/authorize"]) {
     assert.ok(crossSiteWrite(at(p, evil), undefined), p);
     assert.equal(crossSiteWrite(at(p, { host: "app.foldrun.io", origin: "https://app.foldrun.io" }), undefined), null, `${p} from ourselves`);
     assert.equal(crossSiteWrite(at(p, { host: "app.foldrun.io" }), undefined), null, `${p} with no Origin (curl, the CLI)`);

@@ -18,7 +18,7 @@
 //
 // The routes anyone may write to without a credential — signing in, the
 // second factor, signing up, a reset, the forgot form, the CLI's sign-in
-// request — are checked with or without a cookie (FOL-103, login CSRF), and
+// request, the sign-up codes and the sign-up waiting list — are checked with or without a cookie (FOL-103, login CSRF), and
 // take JSON only (jsonOnly): an HTML form cannot send that, so a page on
 // another site cannot post one of them at all, Origin or no Origin.
 
@@ -29,7 +29,7 @@ const WRITES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 /** Writes open to anyone (no credential yet), and the one that approves a
  *  CLI sign-in from a session. Every caller of these is our own page or the
  *  CLI, and every one sends JSON. */
-const OPEN_WRITES = /^\/v1\/(?:auth\/(?:login(?:\/code(?:\/verify)?)?|signup|reset|forgot|mfa\/verify|passkeys\/signin\/(?:options|verify)|providers\/(?:github|gitlab)\/device(?:\/token)?)|cli\/(?:login|authorize))\/?$/;
+const OPEN_WRITES = /^\/v1\/(?:auth\/(?:login(?:\/code(?:\/verify)?)?|signup(?:\/code(?:\/verify)?)?|reset|forgot|mfa\/verify|passkeys\/signin\/(?:options|verify)|providers\/(?:github|gitlab)\/device(?:\/token)?)|cli\/(?:login|authorize)|signup\/waitlist)\/?$/;
 
 function openWritePath(url: string | undefined): boolean {
   if (!url) return false;

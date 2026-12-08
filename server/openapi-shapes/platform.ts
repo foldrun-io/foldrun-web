@@ -224,7 +224,13 @@ export const SHAPES: Record<string, Shape> = {
         }),
         "only the plans the catalogue marks purchasable, and only while paid is true; empty otherwise and on the community edition",
       ),
+      seatsLeft: nullable({ ...int, description: "places left while free or paid is true under a seats limit; null: no limit, or no door open (FOL-534)" }),
+      waitlist: { ...bool, description: "no door is open (sign-up closed, or its seats used up) on a hosted install: POST /v1/signup/waitlist takes an address. A self-hosted install keeps no list" },
     }),
+  },
+  "POST /v1/signup/waitlist": {
+    body: obj({ email: str() }, ["email"]),
+    response: obj({ ok: { ...bool, description: "always true: the same answer whether the address was listed already or has a login" } }),
   },
   "GET /v1/status/history": {
     query: [{ name: "days", description: "1–90, default 90" }],
