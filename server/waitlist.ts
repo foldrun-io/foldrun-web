@@ -93,7 +93,7 @@ export async function mailInvites(brand: Brand, entries: WaitlistEntry[], opts: 
     if (registered.has(e.email)) {
       // Not an offer any more; a seat counted only when one really came back (Codex r4, console review).
       skipped++;
-      if (await markJoined(brand, e.email)) returned++;
+      if (await markJoined(brand, e.email).catch(() => false)) returned++;
       continue;
     }
     if (!origin || !e.invitedAt) {
@@ -107,11 +107,16 @@ export async function mailInvites(brand: Brand, entries: WaitlistEntry[], opts: 
       failed.push(e.id);
       continue;
     }
-    const link = signupLinkUrl(origin, { email: e.email, from: offerFrom(brand, e.id, at) }, { ttlMs: until.getTime() - Date.now() });
-    const m = inviteMail(brand, link, until, e.locale);
-    const r = await platformSend("", e.email, m.subject, m.text, undefined, "security", undefined, brand);
-    if (r.ok) sent++;
-    else failed.push(e.id);
+    // One address's error is that address's alone: those before it stay sent (Codex, console review).
+    try {
+      const link = signupLinkUrl(origin, { email: e.email, from: offerFrom(brand, e.id, at) }, { ttlMs: until.getTime() - Date.now() });
+      const m = inviteMail(brand, link, until, e.locale);
+      const r = await platformSend("", e.email, m.subject, m.text, undefined, "security", undefined, brand);
+      if (r.ok) sent++;
+      else failed.push(e.id);
+    } catch {
+      failed.push(e.id);
+    }
   }
   if (failed.length) opsLog("warn", "signup.waitlist_mail_not_sent", { kind: "invite", count: failed.length });
   return { sent, failed, returned, skipped };
