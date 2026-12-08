@@ -93,7 +93,7 @@ const sealKey = () => crypto.createHmac("sha256", installKey()).update("foldrun 
 /** A sealed, expiring value only this install can open. `kind` binds it to one use. */
 export function seal(kind: string, payload: Record<string, unknown>, ttlMs: number): string {
   const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv("aes-256-gcm", sealKey(), iv);
+  const c = crypto.createCipheriv("aes-256-gcm", sealKey(), iv, { authTagLength: 16 });
   c.setAAD(Buffer.from(kind));
   const body = Buffer.concat([c.update(JSON.stringify({ ...payload, exp: Date.now() + ttlMs }), "utf8"), c.final()]);
   return [iv, c.getAuthTag(), body].map((b) => b.toString("base64url")).join(".");
@@ -106,7 +106,7 @@ export function unseal(kind: string, token: string | null | undefined): Record<s
   try {
     const [iv, tag, body] = parts.map((p) => Buffer.from(p, "base64url"));
     if (iv.length !== 12 || tag.length !== 16) return null;
-    const d = crypto.createDecipheriv("aes-256-gcm", sealKey(), iv);
+    const d = crypto.createDecipheriv("aes-256-gcm", sealKey(), iv, { authTagLength: 16 });
     d.setAAD(Buffer.from(kind));
     d.setAuthTag(tag);
     const v = JSON.parse(Buffer.concat([d.update(body), d.final()]).toString("utf8")) as Record<string, unknown>;
