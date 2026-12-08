@@ -58,6 +58,21 @@ test("spots: places left and nothing else, 0 when full, null with no limit; cach
   assert.equal(await left(), 0, "full: the waiting list's turn");
 });
 
+test("safe default: with no monthly capacity set nothing is refilled, written, mailed or limited", async () => {
+  for (const k of Object.keys(process.env)) if (k.startsWith("FOLDRUN_SIGNUP_MONTHLY_CAPACITY")) delete process.env[k];
+  const { monthlyCapacity, refillIfDue } = await import("../../foldrun-platform/src/signup-capacity.ts");
+  assert.deepEqual([monthlyCapacity("foldrun"), monthlyCapacity("cloudagent")], [0, 0]);
+  await seats.setSeats("foldrun", null, "op"); // no limit, as an install before the operator sets one
+  spotsApi.forgetSpots();
+  assert.equal(await refillIfDue("foldrun", new Date("2027-01-01T00:00:00Z")), null);
+  assert.equal(await refillIfDue("cloudagent", new Date("2027-01-01T00:00:00Z")), null);
+  assert.equal(await seats.seatsLeft("foldrun"), null, "no limit appears");
+  assert.equal(await seats.seatsLeft("cloudagent"), null);
+  assert.equal(fs.existsSync(path.join(process.env.FOLDRUN_DATA!, ".signup-refill.json")), false, "no refill record is written");
+  assert.equal((await seats.listWaitlist("foldrun", { status: "invited" })).length, 0, "nobody is offered a seat");
+  assert.equal(await left(), null, "open, no limit: spotsLeft null");
+});
+
 test("spots: one address is limited, another is not", async () => {
   spotsApi.forgetSpots();
   let last = 200;
