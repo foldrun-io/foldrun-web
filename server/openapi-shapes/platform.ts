@@ -228,6 +228,18 @@ export const SHAPES: Record<string, Shape> = {
       waitlist: { ...bool, description: "no door is open (sign-up closed, or its seats used up) on a hosted install: POST /v1/signup/waitlist takes an address. A self-hosted install keeps no list" },
     }),
   },
+  "GET /v1/signup/spots": {
+    response: obj({ spotsLeft: nullable({ ...int, description: "places left while a door is open under a limit; 0 when no door is open (full or closed: offer the waiting list); null: no limit (FOL-770)" }) }),
+  },
+  "GET /v1/signup/waitlist/estimate": {
+    query: [{ name: "place", description: "the place on the waiting list, 1–1000000" }],
+    response: obj({
+      estimate: nullable(obj({
+        fromWeeks: int, toWeeks: int, fromDays: int, toDays: int,
+        months: { ...int, description: "refills from now: 1 = the next month's" },
+      })),
+    }),
+  },
   "POST /v1/signup/waitlist": {
     body: obj({ email: str() }, ["email"]),
     response: obj({ ok: { ...bool, description: "always true: the same answer whether the address was listed already or has a login" } }),

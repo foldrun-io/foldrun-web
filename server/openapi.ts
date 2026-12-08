@@ -955,6 +955,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "* /v1/oauth/discover": ["422"],
   "* /v1/pricing": ["204", "304", "404"],
   "* /v1/signup": ["204"],
+  "* /v1/signup/spots": ["204"],
+  "* /v1/signup/waitlist/estimate": ["204"],
   "* /v1/workspaces/{workspace}/agents/{agent}": ["409"],
   "* /v1/workspaces/{workspace}/agents": ["409"],
   "* /v1/workspaces/{workspace}/assets": ["409"],
