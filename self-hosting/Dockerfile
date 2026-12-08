@@ -35,6 +35,9 @@ RUN cd foldrun-web && node scripts/assistant-docs.mjs && cp assistant-docs.json 
  && npx next build && find /app/foldrun-docs -mindepth 1 -maxdepth 1 ! -name '*.md' -exec rm -rf {} +
 
 FROM ${NODE_IMAGE}
+# No npm, npx or corepack in the image that ships (FOL-762, 9 Dec 2026): npm's
+# bundled tar carries HIGH CVEs; the platform runs node directly and packs core
+# for the runner image with the OS tar (core packInstalledCore).
 # python3 for agents' scripts the platform runs itself; the Docker CLI (from
 # Docker's signed apt repository, its key checked by fingerprint) to start
 # each step's container through the mounted socket.
@@ -48,7 +51,9 @@ RUN apt-get update \
  && apt-get update \
  && apt-get install -y --no-install-recommends docker-ce-cli \
  && apt-get purge -y gnupg && apt-get autoremove -y \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+    /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /root/.npm
 WORKDIR /app
 COPY --from=build /app /app
 ENV NODE_ENV=production
