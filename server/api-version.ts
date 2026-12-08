@@ -288,6 +288,36 @@ export const DEPRECATIONS: Deprecation[] = [
 export const SCHEMA_CORRECTIONS: { method: string; path: string; reason: string }[] = [
   {
     method: "POST",
+    path: "/v1/keys",
+    reason: "key was documented as always a string; its value is answered once and an Idempotency-Key replay has answered null in its place since the route moved to /v1 (23 Nov 2026) — the secret is never kept for a replay (corrected 8 Dec 2026, found by the fuzz suite)",
+  },
+  {
+    method: "POST",
+    path: "/v1/keys/{id}/rotate",
+    reason: "key was documented as always a string; its value is answered once and an Idempotency-Key replay has answered null in its place since 23 Nov 2026 (corrected 8 Dec 2026)",
+  },
+  {
+    method: "POST",
+    path: "/v1/mcp/clients",
+    reason: "client_secret was documented as a string for the secret methods; its value is answered once and an Idempotency-Key replay has answered null in its place since 23 Nov 2026 (corrected 8 Dec 2026; the fuzz suite's ST108)",
+  },
+  {
+    method: "POST",
+    path: "/v1/team",
+    reason: "path (the invite link) was documented as always a string; its value is answered once and an Idempotency-Key replay has answered null in its place since 1 Dec 2026 (corrected 8 Dec 2026)",
+  },
+  {
+    method: "POST",
+    path: "/v1/workspaces/{workspace}/shares",
+    reason: "url and token were documented as always strings; its value is answered once and an Idempotency-Key replay has answered null in its place since 1 Dec 2026 (corrected 8 Dec 2026)",
+  },
+  {
+    method: "POST",
+    path: "/v1/workspaces/{workspace}/hooks/{flow}/test",
+    reason: "event was documented as always an object; it is held back the same way and an Idempotency-Key replay has answered null in its place since 1 Dec 2026 (corrected 8 Dec 2026)",
+  },
+  {
+    method: "POST",
     path: "/v1/workspaces/{workspace}/deploy",
     reason: "files was documented as a path → content object; the route has only ever taken an array of { path, content } and refuses an object with 400 (corrected 30 Oct 2026)",
   },
