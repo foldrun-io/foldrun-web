@@ -122,7 +122,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
                   <NewMenu />
                 </Suspense>
                 <Suspense>
-                  <BalancePill tenant={tenant} creditsPerUsd={creditsRate()} />
+                  <BalancePill tenant={tenant} creditsPerUsd={creditsRate()} canTopUp={can(role, "billing:manage")} />
                 </Suspense>
               </>
             }
