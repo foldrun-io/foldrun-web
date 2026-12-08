@@ -7,7 +7,7 @@ import { buttonVariants } from "@foldrun/ui/react/button";
 import { findMember, findUser, hasUsers, inviteDoor, peekInvite, setupTokenRequired, verifySession, SESSION_COOKIE } from "@/server/users";
 import { JoinAccount, SignOutHere } from "../join-account";
 import { readSignupLink } from "@/server/signup-links";
-import { waitlistLinkLive } from "@/server/waitlist";
+import { waitlistLinkCheck } from "@/server/waitlist";
 import { cloudagentSignupPaused, signupModesSeated, signupPageState } from "@/server/signup";
 import { WaitlistForm } from "./waitlist-form";
 import { platform } from "@/lib/platform";
@@ -45,7 +45,7 @@ export default async function SignupPage({
       return <AuthCard center title={$t("auth.signup-page.newAccountRegistrationIsClosed")} hint={<>{$t("auth.signup-page.noNewAccountsHereNow")}</>} />;
     }
     const read = readSignupLink(link);
-    const linked = read && (await waitlistLinkLive(read, await requestBrand())) ? read : null;
+    const linked = read && (await waitlistLinkCheck(read, await requestBrand())).ok ? read : null;
     if (!linked) {
       return (
         <AuthCard center title={$t("auth.signup-page.thatSignUpLinkIsNo")} hint={$t("auth.signup-page.itHasExpiredOrIsNot")} />

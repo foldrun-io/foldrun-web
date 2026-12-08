@@ -7,8 +7,10 @@
 //     place is kept) and for an address that already has a login: the
 //     answer never says who is listed or registered. Only a first join is
 //     mailed, with its place in line.
-//     → 400 not an address · 409 sign-up is open (sign up instead) ·
-//       429 too many tries
+//     → 400 not an address · 404 this install keeps no waiting list
+//       (self-hosted: ask whoever runs it) · 409 sign-up is open (sign up
+//       instead) · 429 too many tries from one address
+//     The mail is in the language of the page it was sent from (en, fa).
 //
 // Open: no session, no key. Same-origin only (the sign-up page's form;
 // foldrun.io links to that page). The brand is the host's.
@@ -25,6 +27,7 @@ import { publicSignup } from "@/server/signup";
 import { findUser } from "@/server/users";
 import { joinWaitlist, waitlistEmail } from "@/platform/signup-seats";
 import { mailJoined } from "@/server/waitlist";
+import { LOCALE_HEADER } from "@/server/locale";
 
 const PER_IP = { limit: 10, windowSec: 3600 };
 const PER_EMAIL = { limit: 3, windowSec: 3600 };
@@ -49,7 +52,11 @@ export async function POST(req: NextRequest) {
     if (!email) return refuse("enter an email address", 400);
     const brand = hostBrand(req);
     // A list only while no door is open: otherwise the person signs up.
-    if (!(await publicSignup(brand)).waitlist) return refuse("sign-up is open: sign up instead", 409);
+    const pub = await publicSignup(brand);
+    if (!pub.waitlist) {
+      return pub.free || pub.paid ? refuse("sign-up is open: sign up instead", 409) : refuse("this install keeps no waiting list — ask whoever runs it for an account", 404);
+    }
+    const locale = req.headers.get(LOCALE_HEADER) === "fa" ? "fa" : "en";
     const ip = clientIp(req);
     if (ip) {
       const byIp = await rateLimit(`waitlist:ip:${ip}`, PER_IP.limit, PER_IP.windowSec);
@@ -61,8 +68,8 @@ export async function POST(req: NextRequest) {
     // After the answer, so its timing says nothing either.
     later(async () => {
       if (await findUser(email)) return;
-      const joined = await joinWaitlist(brand, email);
-      if (joined.added) await mailJoined(brand, email, joined.place);
+      const joined = await joinWaitlist(brand, email, locale);
+      if (joined.added) await mailJoined(brand, email, joined.place, locale);
     });
     return NextResponse.json({ ok: true });
   } catch (err) {

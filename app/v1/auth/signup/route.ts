@@ -23,7 +23,7 @@ import { tellInviter } from "@/server/invite-notices";
 import { audit } from "@/server/audit";
 import { rateLimit } from "@/platform/cache";
 import { readSignupLink } from "@/server/signup-links";
-import { waitlistLinkLive } from "@/server/waitlist";
+import { waitlistLinkCheck } from "@/server/waitlist";
 import { jsonObject } from "@/server/body";
 import { NAME_TAKEN } from "@/server/account-names";
 
@@ -82,6 +82,11 @@ export async function POST(req: NextRequest) {
       const byIp = await rateLimit(`signup:ip:${ip}`, PER_IP.limit, PER_IP.windowSec);
       if (!byIp.allowed) return tooMany(byIp.retryAfter);
     }
+    // A stranger's sign-up (no invite, no link) on a closed or full install is refused here, before the
+    // per-address limit: past it a used address would hear "too many tries" and a fresh one "closed" (FOL-534).
+    if (!(typeof body.invite === "string" && body.invite !== "") && !(typeof body.link === "string" && body.link !== "")) {
+      assertSignupAllowed({ joining: false, request: "free", modes: await signupModesSeated(await hasUsers(), hostBrand(req)), accountExists: false, emailTaken: false, nameTaken: false });
+    }
     const byEmail = await rateLimit(
       `signup:email:${(body.email ?? "").toLowerCase().trim()}`,
       PER_EMAIL.limit,
@@ -95,13 +100,14 @@ export async function POST(req: NextRequest) {
     // the account starts verified and is sent no confirmation mail.
     if (typeof body.link === "string" && body.link !== "") {
       const link = readSignupLink(body.link);
-      if (!link || !(await waitlistLinkLive(link, hostBrand(req)))) return refuse("that sign-up link is no longer valid — ask for a new one where you got it", 400);
+      const offer = link ? await waitlistLinkCheck(link, hostBrand(req)) : { ok: false };
+      if (!link || !offer.ok) return refuse("that sign-up link is no longer valid — ask for a new one where you got it", 400);
       // A link makes a new team too: none on CloudAgent's hosts while its sign-up is paused.
       if (hostBrand(req) === "cloudagent" && cloudagentSignupPaused()) {
         assertSignupAllowed({ joining: false, request: "free", modes: { bootstrap: false, free: false, paid: false }, accountExists: false, emailTaken: false, nameTaken: false });
       }
       if ((body.email ?? "").trim().toLowerCase() !== link.email) return refuse(`this link is for ${link.email} — sign up with that address`, 400);
-      const user = await createLinkedAccount(link.email, body.password ?? "", body.account ?? "", hostBrand(req)).catch(async (err) => {
+      const user = await createLinkedAccount(link.email, body.password ?? "", body.account ?? "", hostBrand(req), { waitlistOffer: offer.offer }).catch(async (err) => {
         throw (await nameTakenAnswer(err, body.account ?? "", link.email)) ?? err;
       });
       await setEmailVerified(user.id);

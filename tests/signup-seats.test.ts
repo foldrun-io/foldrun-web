@@ -87,7 +87,7 @@ test("raising offers the list first; the offer is a sign-up link that takes no s
   const r = await seats.raiseSeats("foldrun", 1, "op");
   assert.deepEqual(r.invited.map((e) => e.email), ["w1@example.test"]);
   assert.equal(r.seatsLeft, 0, "the one seat went to the list");
-  await createLinkedAccount("w1@example.test", PW, "team-w1", "foldrun");
+  await createLinkedAccount("w1@example.test", PW, "team-w1", "foldrun", { waitlistOffer: r.invited[0].id });
   assert.ok(await findUser("w1@example.test"));
   assert.equal(await seats.seatsLeft("foldrun"), 0);
   const w1 = (await seats.listWaitlist("foldrun")).find((e) => e.email === "w1@example.test")!;
@@ -95,31 +95,59 @@ test("raising offers the list first; the offer is a sign-up link that takes no s
   delete process.env.FOLDRUN_OPEN_SIGNUP;
 });
 
-test("an offer is its holder's seat by any door; a waiting-list link works only while its offer is live, on its brand", async () => {
-  const { waitlistLinkLive } = await import("../server/waitlist.ts");
+test("an offer is its holder's seat by any door; a waiting-list link redeems its own offer, live, on its brand", async () => {
+  const { waitlistLinkCheck, offerFrom } = await import("../server/waitlist.ts");
   process.env.FOLDRUN_OPEN_SIGNUP = "1";
   // w2 waits; one seat goes to w2 and one opens to anyone.
   await seats.setSeats("foldrun", 0, "op");
   const r = await seats.raiseSeats("foldrun", 2, "op");
   assert.deepEqual(r.invited.map((e) => e.email), ["w2@example.test"]);
   assert.equal(r.seatsLeft, 1);
-  assert.equal(await waitlistLinkLive({ email: "w2@example.test", from: "waitlist" }, "foldrun"), true);
-  assert.equal(await waitlistLinkLive({ email: "w2@example.test", from: "waitlist" }, "cloudagent"), false, "not on the other brand");
-  assert.equal(await waitlistLinkLive({ email: "nobody@example.test", from: "waitlist" }, "foldrun"), false);
-  assert.equal(await waitlistLinkLive({ email: "nobody@example.test", from: "partner:x" }, "foldrun"), true, "other links unchanged");
-  // w2 comes by the ordinary form: the offer is the seat, the public one stays open.
+  const w2 = r.invited[0];
+  // The same address holds an offer on CloudAgent too: neither brand's link opens the other's.
+  await seats.setSeats("cloudagent", 0, "op");
+  await seats.joinWaitlist("cloudagent", "w2@example.test");
+  const [ca] = (await seats.raiseSeats("cloudagent", 1, "op")).invited;
+  assert.deepEqual(await waitlistLinkCheck({ email: "w2@example.test", from: offerFrom("foldrun", w2.id) }, "foldrun"), { ok: true, offer: w2.id });
+  assert.equal((await waitlistLinkCheck({ email: "w2@example.test", from: offerFrom("foldrun", w2.id) }, "cloudagent")).ok, false, "a foldrun link on CloudAgent's host");
+  assert.equal((await waitlistLinkCheck({ email: "w2@example.test", from: offerFrom("cloudagent", w2.id) }, "cloudagent")).ok, false, "another entry's id");
+  assert.equal((await waitlistLinkCheck({ email: "w2@example.test", from: offerFrom("cloudagent", ca.id) }, "cloudagent")).ok, true);
+  assert.equal((await waitlistLinkCheck({ email: "w2@example.test", from: "waitlist" }, "foldrun")).ok, false, "a link naming no offer");
+  assert.deepEqual(await waitlistLinkCheck({ email: "nobody@example.test", from: "partner:x" }, "foldrun"), { ok: true }, "other links unchanged");
+  // w2 comes by the ordinary form: the offer is the seat, the public one stays open; and CloudAgent's
+  // offer, now unusable (the address has a login), gives its seat back.
   await createUser("w2@example.test", PW, "team-w2", { request: "free" });
   assert.equal(await seats.seatsLeft("foldrun"), 1);
+  assert.equal(await seats.seatsLeft("cloudagent"), 1, "the CloudAgent offer's seat came back");
   assert.equal((await seats.listWaitlist("foldrun")).find((e) => e.email === "w2@example.test")!.status, "joined");
-  // A removed offer opens nothing.
-  await join("w4@example.test").catch(() => undefined); // open now: 409, so list it by hand
+  assert.equal((await seats.listWaitlist("cloudagent")).find((e) => e.email === "w2@example.test")!.status, "joined");
+  // An offer removed after its link was checked opens nothing: the users write checks it again.
   const { entry } = await seats.joinWaitlist("foldrun", "w5@example.test");
   await seats.inviteEntries("foldrun", [entry.id]);
-  assert.equal(await waitlistLinkLive({ email: "w5@example.test", from: "waitlist" }, "foldrun"), true);
   assert.equal((await seats.inviteEntries("foldrun", [entry.id])).length, 1, "an invited entry can be mailed again");
   await seats.removeEntries("foldrun", [entry.id]);
-  assert.equal(await waitlistLinkLive({ email: "w5@example.test", from: "waitlist" }, "foldrun"), false);
+  await assert.rejects(createLinkedAccount("w5@example.test", PW, "team-w5", "foldrun", { waitlistOffer: entry.id }), /no longer valid/);
+  assert.equal(await findUser("w5@example.test"), null);
+  // A hold that ran out before any raise: its holder takes a public seat, and the held one comes back.
+  const { entry: w6 } = await seats.joinWaitlist("foldrun", "w6@example.test");
+  await seats.inviteEntries("foldrun", [w6.id], new Date(Date.now() - seats.INVITE_HOLD_MS - 1000));
+  assert.deepEqual(await seats.inviteEntries("foldrun", [w6.id]), [], "past its hold: not mailed again");
+  const before = (await seats.seatsLeft("foldrun"))!;
+  await createUser("w6@example.test", PW, "team-w6", { request: "free" });
+  assert.equal(await seats.seatsLeft("foldrun"), before, "one public seat taken, the lapsed one given back");
   delete process.env.FOLDRUN_OPEN_SIGNUP;
+});
+
+test("the waiting-list mail is in the reader's language, with the day the offer ends", async () => {
+  const { joinedMail, inviteMail } = await import("../server/waitlist.ts");
+  const until = new Date("2026-12-15T12:00:00Z");
+  assert.match(inviteMail("foldrun", "https://x/signup?link=t", until, "en").text, /until 15 December 2026/);
+  const fa = inviteMail("cloudagent", "https://x/signup?link=t", until, "fa");
+  assert.match(fa.subject, /CloudAgent/);
+  assert.match(fa.text, /https:\/\/x\/signup\?link=t/);
+  assert.match(fa.text, /آذر/, "a Jalali date");
+  assert.match(joinedMail("foldrun", 12, "fa").text, /فهرست انتظار.*۱۲/s);
+  assert.match(joinedMail("foldrun", 12).text, /number 12 in line/);
 });
 
 test("a self-hosted install has no waiting list: closed or full, it says ask whoever runs it", async () => {
@@ -128,8 +156,27 @@ test("a self-hosted install has no waiting list: closed or full, it says ask who
     await seats.setSeats("foldrun", 0, "op");
     const p = await pub();
     assert.equal(p.waitlist, false);
-    assert.equal((await join("sh@example.test")).status, 409);
+    assert.equal((await join("sh@example.test")).status, 404, "no waiting list here: not 'sign-up is open'");
   } finally {
     registerPlatform({ edition: () => "hosted" });
   }
+});
+
+test("full: the password sign-up says closed for every address, before any per-address limit or code", async () => {
+  const signupRoute = await import("../app/v1/auth/signup/route.ts");
+  process.env.FOLDRUN_OPEN_SIGNUP = "1";
+  await seats.setSeats("foldrun", 0, "op");
+  const post = (mod: { POST: (r: InstanceType<typeof NextRequest>) => Promise<Response> }, path: string, body: unknown, n: number) =>
+    mod.POST(new NextRequest(`http://x${path}`, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", "x-forwarded-for": `10.8.${n}.1` } }));
+  // Past the per-address budget (5): still the closed sentence, never "too many tries".
+  const answers = new Set<string>();
+  for (let n = 0; n < 8; n++) {
+    const res = await post(signupRoute, "/v1/auth/signup", { email: "busy@example.test", password: PW, account: "busy" }, n);
+    answers.add(`${res.status} ${(await res.json()).error}`);
+  }
+  const fresh = await post(signupRoute, "/v1/auth/signup", { email: "fresh@example.test", password: PW, account: "fresh" }, 99);
+  answers.add(`${fresh.status} ${(await fresh.json()).error}`);
+  assert.equal(answers.size, 1, [...answers].join(" | "));
+  assert.match([...answers][0], /closed/);
+  delete process.env.FOLDRUN_OPEN_SIGNUP;
 });

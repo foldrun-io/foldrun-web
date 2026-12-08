@@ -852,8 +852,8 @@ const IDEMPOTENT_ROUTES = new Set(ROUTES.flatMap((r) => (r.idempotent ?? []).map
 /** Statuses a route answers by design that the general rules above do not
  *  cover — found by the API fuzz (quality/fuzz.sh, 27 Oct 2026). */
 const EXTRA_STATUSES: Record<string, string[]> = {
-  // FOL-534: sign-up is open, so there is no waiting list to join: sign up instead.
-  "POST /v1/signup/waitlist": ["409"],
+  // FOL-534: 409 sign-up is open (sign up instead); 404 a self-hosted install keeps no waiting list.
+  "POST /v1/signup/waitlist": ["404", "409"],
   // Plan limits slice 1b: every id an add named was refused by the plan's figure.
   "POST /v1/customers/tracked": ["402"],
   // FOL-683: the account already has the most webhook subscriptions it may.

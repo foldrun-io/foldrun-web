@@ -30,11 +30,13 @@ import { CHALLENGE, CONTACT_CODE_FAILED, SIGNUP_COOKIE, checkSignupCodes, setUse
 import { normalisePhone, maskPhone } from "@/server/phone-numbers";
 import { smsAvailable } from "@/server/sms";
 import { codeGateBlocked, codeGateFailed, codeGateKey } from "@/server/code-gate";
-import { createUserWithoutPassword, findUser, findUserById, freeAccountNameFor, mintSession, sessionCookieOptions, setEmailVerified, SESSION_COOKIE, type UserRecord } from "@/server/users";
+import { createUserWithoutPassword, findUser, findUserById, freeAccountNameFor, hasUsers, mintSession, sessionCookieOptions, setEmailVerified, SESSION_COOKIE, type UserRecord } from "@/server/users";
 import { NAME_TAKEN } from "@/server/account-names";
 import { landingProject } from "@/server/landing-project";
 import { grantTrialIfEarned } from "@/server/trial";
 import { opsError } from "@/lib/ops-log.ts";
+import { signupModesSeated } from "@/server/signup";
+import { assertSignupAllowed } from "@/platform/signup";
 
 const PER_IP = { limit: 40, windowSec: 15 * 60 };
 /** Wrong sign-up codes for one address, across every request and browser, a
@@ -61,6 +63,9 @@ export async function POST(req: NextRequest) {
       if (!byIp.allowed) return tooManyAttempts(byIp.retryAfter);
     }
     const brand = hostBrand(req);
+    // Closed or full for everyone alike, before the code or the address is looked at (FOL-534): the last place
+    // may have gone since the code was sent. createUser asks again, under the lock.
+    assertSignupAllowed({ joining: false, request: "free", modes: await signupModesSeated(await hasUsers(), brand), accountExists: false, emailTaken: false, nameTaken: false });
     const email = (body.email ?? "").trim().toLowerCase();
     const phone = smsAvailable(brand) ? normalisePhone(body.phone, brand) : null;
     const held = req.cookies.get(SIGNUP_COOKIE)?.value ?? "";

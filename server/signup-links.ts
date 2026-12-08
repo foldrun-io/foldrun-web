@@ -24,7 +24,8 @@ export interface SignupLink {
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const FROM = /^[a-z]+(:[a-z0-9-]+)?$/;
+// A waiting-list offer names its brand and entry (FOL-534): waitlist:<brand>:<entry id>.
+const FROM = /^(?:[a-z]+(:[a-z0-9-]+)?|waitlist:(?:foldrun|cloudagent):wl_[A-Za-z0-9_-]{1,40})$/;
 
 /** An absolute https URL with no credentials, or null. */
 function cleanNext(next: string | null | undefined): string | null {
