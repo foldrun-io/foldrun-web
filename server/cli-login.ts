@@ -351,3 +351,55 @@ export function normaliseCode(raw: string): string {
   const s = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
   return s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4)}` : raw.toUpperCase();
 }
+
+/**
+ * A sign-in for another team, from this machine's own (FOL-689). A person
+ * who joined a second team (an invite to a shared session, most often) gets
+ * a key there without a second `foldrun login`: the dashboard's account menu
+ * already moves a person's session between their teams with no new sign-in
+ * (users.ts moveSession), and this is the same move for a CLI.
+ *
+ * Only a `foldrun login` key may ask, never a key made by hand or a browser
+ * (whose sign-in moves with the account menu). What it mints is an ordinary
+ * `foldrun login` key of the other team, at the person's role and projects
+ * THERE. It starts with no more time than the asking key has left, and
+ * then renews as every `foldrun login` key does (keys/[id]/rotate): it is
+ * the person's sign-in in that team, not a copy tied to the asking key. A
+ * password or factor change ends both (endCliLoginKeys reads every team of
+ * the person), and so does removal from that team; revoking the asking key
+ * alone does not, so `foldrun logout` signs out of both. Checked under the people lock with
+ * createApiKey's personBound: the person by id, still a member of the other
+ * team, and the asking key still live, still theirs, in its own team.
+ */
+export async function mintTeamKey(
+  from: { tenant: string; keyId: string; userId: string; email: string },
+  team: string,
+  hostname: string,
+): Promise<{ key: string; team: string; email: string; role: Role; workspaces: string[] | null; expiresAt: string | null }> {
+  if (team === from.tenant) throw new ApiError("this machine is already signed in to that team", 400);
+  const { listApiKeys } = await import("./auth.ts");
+  const { standingOf } = await import("./users.ts");
+  const source = (await listApiKeys(from.tenant)).find((k) => k.id === from.keyId);
+  if (!source || source.revokedAt || source.origin !== "cli-login") throw new ApiError("this machine's sign-in no longer stands — run `foldrun login` again", 401);
+  // The one sentence for a team they are not in and one that does not exist (as moveSession says it).
+  const notIn = () => new ApiError("you are not a member of that team", 404);
+  const standing = await standingOf(team, from.userId).catch(() => null);
+  if (!standing) throw notIn();
+  const role: Role = standing.role === "owner" ? "admin" : standing.role;
+  const workspaces = standing.workspaces ?? null;
+  const life = cliKeyLife();
+  const ends = source.expiresAt ? new Date(Math.min(Date.parse(source.expiresAt), life.expiresAt.getTime())) : life.expiresAt;
+  if (ends.getTime() <= Date.now()) throw new ApiError("this machine's sign-in has ended — run `foldrun login` again", 401);
+  const label = `cli · ${String(hostname ?? "").trim().slice(0, 64) || "this machine"} (from ${from.tenant})`;
+  // A removal, a demotion or the asking key's end that lands while the request is on its way is not outrun:
+  // createApiKey looks again under the people lock (403 or 409, said as it says them).
+  const { key, record } = await createApiKey(team, label, standing.person.email, undefined, role, workspaces, {
+    expiresAt: ends,
+    origin: "cli-login",
+    ...loginModels({ role: standing.role, workspaces }),
+    personBound: { credential: { key: from.keyId, keyTenant: from.tenant, user: from.userId } },
+  });
+  const detail = { label: record.label, prefix: record.prefix, role, via: "foldrun login", from: { team: from.tenant, key: from.keyId } };
+  await audit("apikey.created", { actor: standing.person.email, tenant: team, subject: record.id, detail });
+  return { key, team, email: standing.person.email, role, workspaces, expiresAt: record.expiresAt ?? null };
+}

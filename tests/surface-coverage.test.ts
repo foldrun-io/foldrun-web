@@ -174,6 +174,7 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "GET /v1/changelog": SERVER("whats-new/page.tsx → releases, apiChangelog"),
   "POST /v1/cli/login": "the CLI's half of `foldrun login`",
   "GET /v1/cli/login/[id]": "the CLI's half of `foldrun login`",
+  "POST /v1/cli/team": "a CLI sign-in for another of the person's teams (FOL-689); a browser moves with the account menu",
   "POST /v1/events/[tenant]/[workspace]/[runId]": CALLBACK + "a run's event URL, for `wait: event`",
   "GET /v1/healthz": "for monitors and load balancers",
   "GET /v1/network/bytes": "bytes for `foldrun doctor` to time a download with (FOL-402): a test of the terminal's road to the API, which a browser tab has no use for",
