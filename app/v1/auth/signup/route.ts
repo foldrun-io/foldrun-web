@@ -5,6 +5,7 @@
 // not built yet (Part B, FOL-125): a body naming a plan is refused rather
 // than quietly given a free account.
 
+import crypto from "node:crypto";
 import { landingProject } from "@/server/landing-project";
 import { hostBrand, mailBrand, originFor } from "@/server/brand";
 import { opsLog } from "@/lib/ops-log.ts";
@@ -97,11 +98,10 @@ export async function POST(req: NextRequest) {
     if (!credential) {
       assertSignupAllowed({ joining: false, request: "free", modes: await signupModesSeated(await hasUsers(), hostBrand(req)), accountExists: false, emailTaken: false, nameTaken: false });
     }
-    const byEmail = await rateLimit(
-      `signup:email:${(body.email ?? "").toLowerCase().trim()}`,
-      PER_EMAIL.limit,
-      PER_EMAIL.windowSec,
-    );
+    // An invite sent to no address is limited by the invite itself: whoever holds it cannot spend someone
+    // else's address budget with it (Codex r5).
+    const bucket = invitePeek && !invitePeek.email ? `signup:invite:${crypto.createHash("sha256").update(String(body.invite)).digest("hex").slice(0, 32)}` : `signup:email:${asked}`;
+    const byEmail = await rateLimit(bucket, PER_EMAIL.limit, PER_EMAIL.windowSec);
     if (!byEmail.allowed) return tooMany(byEmail.retryAfter);
 
     // A sign-up link (14 Nov 2026): mailed to one address by trusted server
