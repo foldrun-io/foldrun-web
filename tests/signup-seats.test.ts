@@ -210,3 +210,16 @@ test("joining from a Persian page keeps Persian for the mail; the person's own c
     delete process.env.FOLDRUN_FA_HOSTS;
   }
 });
+
+test("mailing offers: an address with a login is skipped (a seat back only under a limit); past the time budget the rest wait to be sent again", async () => {
+  const { mailInvites } = await import("../server/waitlist.ts");
+  await seats.setSeats("foldrun", null, "op"); // no limit: nothing to give back
+  const { entry: had } = await seats.joinWaitlist("foldrun", "a@example.test"); // a@ has a login (above)
+  const offered = await seats.inviteEntries("foldrun", [had.id]);
+  const r = await mailInvites("foldrun", offered);
+  assert.deepEqual([r.skipped, r.returned, r.sent], [1, 0, 0]);
+  const { entry: late } = await seats.joinWaitlist("foldrun", "late@example.test");
+  const lateOffer = await seats.inviteEntries("foldrun", [late.id]);
+  const timed = await mailInvites("foldrun", lateOffer, { budgetMs: -1 });
+  assert.deepEqual([timed.sent, timed.failed], [0, [late.id]]);
+});

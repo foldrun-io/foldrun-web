@@ -70,19 +70,35 @@ export const offerFrom = (brand: Brand, id: string, at: number) => `waitlist:${b
 /**
  * Mail each offered entry its sign-up link, good until the end of its hold.
  * An address that has a login by now is not mailed: its entry is marked
- * joined and the seat it held goes back (markJoined), counted in `returned`.
+ * joined (`skipped`), and the seat it held goes back when there is a limit
+ * to give it back to (`returned`). Mail stops at `budgetMs` (the console's
+ * request must answer): the rest are `failed`, still offered, and can be
+ * sent again from the console.
  */
-export async function mailInvites(brand: Brand, entries: WaitlistEntry[]): Promise<{ sent: number; failed: string[]; returned: number }> {
+export async function mailInvites(brand: Brand, entries: WaitlistEntry[], opts: { budgetMs?: number; stopAt?: number } = {}): Promise<{ sent: number; failed: string[]; returned: number; skipped: number }> {
   const origin = waitlistOrigin(brand);
   const failed: string[] = [];
   let sent = 0;
   let returned = 0;
+  let skipped = 0;
+  // `stopAt` (a moment) lets the caller count from when its own request began.
+  const stopAt = opts.stopAt ?? Date.now() + (opts.budgetMs ?? 60_000);
   // One read of who has a login, not one per entry (Codex r3).
   const registered = await registeredEmails(entries.map((e) => e.email));
   for (const e of entries) {
+    if (Date.now() > stopAt) {
+      failed.push(e.id);
+      continue;
+    }
     if (registered.has(e.email)) {
-      // Counted only when a seat really came back (the holder may have used the offer meanwhile) (Codex r4).
-      if (await markJoined(brand, e.email)) returned++;
+      // Not an offer any more; a seat counted only when one really came back (Codex r4, console review).
+      // Counted once the entry is really marked; a failed mark stays offered and comes back to be tried again.
+      try {
+        if (await markJoined(brand, e.email)) returned++;
+        skipped++;
+      } catch {
+        failed.push(e.id);
+      }
       continue;
     }
     if (!origin || !e.invitedAt) {
@@ -96,14 +112,19 @@ export async function mailInvites(brand: Brand, entries: WaitlistEntry[]): Promi
       failed.push(e.id);
       continue;
     }
-    const link = signupLinkUrl(origin, { email: e.email, from: offerFrom(brand, e.id, at) }, { ttlMs: until.getTime() - Date.now() });
-    const m = inviteMail(brand, link, until, e.locale);
-    const r = await platformSend("", e.email, m.subject, m.text, undefined, "security", undefined, brand);
-    if (r.ok) sent++;
-    else failed.push(e.id);
+    // One address's error is that address's alone: those before it stay sent (Codex, console review).
+    try {
+      const link = signupLinkUrl(origin, { email: e.email, from: offerFrom(brand, e.id, at) }, { ttlMs: until.getTime() - Date.now() });
+      const m = inviteMail(brand, link, until, e.locale);
+      const r = await platformSend("", e.email, m.subject, m.text, undefined, "security", undefined, brand);
+      if (r.ok) sent++;
+      else failed.push(e.id);
+    } catch {
+      failed.push(e.id);
+    }
   }
   if (failed.length) opsLog("warn", "signup.waitlist_mail_not_sent", { kind: "invite", count: failed.length });
-  return { sent, failed, returned };
+  return { sent, failed, returned, skipped };
 }
 
 /**
