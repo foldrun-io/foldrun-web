@@ -49,7 +49,6 @@ import { installKey } from "../../foldrun-core/src/webhook.ts";
 import { platformSend } from "@/server/email";
 import { teamBrand, BRAND_NAMES, type Brand } from "@/platform/team-brand";
 import { CODE_MS, codeMailText } from "@/server/code-lifetime";
-import { transientDatabaseError } from "@/platform/boot";
 
 /** How long an emailed code works (code-lifetime.ts, which its mail and page read too). */
 export { CODE_MS };
@@ -186,16 +185,21 @@ async function mailCode(tenant: string, to: string, code: string, brand?: Brand)
  *  address, said one was on its way. Short enough that the code, which counts
  *  from the request, still has most of its life when it arrives. */
 export const BLIP_FOR_MS = 2 * 60_000;
+// The database out of reach, full, restarting or the pooler busy (as the
+// platform's boot reads them, transientReason), and two more that are safe
+// here because every step retried may run twice: a statement cut off by its
+// timeout (57014) and a pooler connection broken mid-message (08P01). Kept
+// here rather than imported from the platform's boot module, which carries
+// the install's start-up state.
+const BLIP_CODES = new Set(["57014", "08P01", "53300", "55P03", "57P01", "57P02", "57P03", "08000", "08001", "08003", "08004", "08006", "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "EHOSTUNREACH", "ENOTFOUND", "EAI_AGAIN"]);
+const BLIP_MESSAGE = /pooler error|server login has been failing|query_wait_timeout|no more connections allowed|server conn crashed|server terminated|too many (clients|connections)|canceling statement due to (lock|statement) timeout|timeout exceeded when trying to connect|timeout expired|connection terminated|the database system is (starting up|shutting down)/i;
 export function databaseBlip(err: unknown): boolean {
   // The ORM throws "Failed query: …" with the driver's error as its cause:
   // the code that says what happened is one or more causes down.
   for (let e: unknown = err, depth = 0; e && depth < 5; e = (e as { cause?: unknown }).cause, depth++) {
-    if (transientDatabaseError(e)) return true;
-    const code = (e as { code?: unknown }).code;
+    const code = String((e as { code?: unknown }).code ?? "");
     const message = String((e as { message?: unknown }).message ?? "");
-    // A statement cut off by its timeout and a pooler connection that broke
-    // mid-message: safe here because every step retried may run twice.
-    if (code === "57014" || code === "08P01" || /statement timeout/i.test(message)) return true;
+    if (BLIP_CODES.has(code) || BLIP_MESSAGE.test(message)) return true;
   }
   return false;
 }
