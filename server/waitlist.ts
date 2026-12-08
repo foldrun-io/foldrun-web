@@ -92,8 +92,13 @@ export async function mailInvites(brand: Brand, entries: WaitlistEntry[], opts: 
     }
     if (registered.has(e.email)) {
       // Not an offer any more; a seat counted only when one really came back (Codex r4, console review).
-      skipped++;
-      if (await markJoined(brand, e.email).catch(() => false)) returned++;
+      // Counted once the entry is really marked; a failed mark stays offered and comes back to be tried again.
+      try {
+        if (await markJoined(brand, e.email)) returned++;
+        skipped++;
+      } catch {
+        failed.push(e.id);
+      }
       continue;
     }
     if (!origin || !e.invitedAt) {
