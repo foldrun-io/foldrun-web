@@ -15,7 +15,7 @@ import { verifyLink, publicOrigin } from "@/server/auth-flows";
 import { errorResponse, refuse, refuseWith } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { clientIp, tooManyAttempts } from "@/server/limits";
-import { acceptInvite, createLinkedAccount, createUser, freeAccountNameFor, hasUsers, setEmailVerified, mintSession, sessionCookieOptions, SESSION_COOKIE, setupTokenRequired, setupTokenMatches } from "@/server/users";
+import { acceptInvite, createLinkedAccount, createUser, peekInvite, freeAccountNameFor, hasUsers, setEmailVerified, mintSession, sessionCookieOptions, SESSION_COOKIE, setupTokenRequired, setupTokenMatches } from "@/server/users";
 import { cloudagentSignupPaused, signupModesSeated } from "@/server/signup";
 import { refuseNonText } from "@/server/auth-input";
 import { assertSignupAllowed, trialEligible } from "@/platform/signup";
@@ -84,7 +84,12 @@ export async function POST(req: NextRequest) {
     }
     // A stranger's sign-up (no invite, no link) on a closed or full install is refused here, before the
     // per-address limit: past it a used address would hear "too many tries" and a fresh one "closed" (FOL-534).
-    if (!(typeof body.invite === "string" && body.invite !== "") && !(typeof body.link === "string" && body.link !== "")) {
+    // Only a credential that holds is an exemption: a made-up invite or link would otherwise spend the
+    // address's budget and turn its real invite or offer away with "too many tries" (Codex r3).
+    const credential =
+      (typeof body.invite === "string" && body.invite !== "" && (await peekInvite(body.invite)) !== null) ||
+      (typeof body.link === "string" && body.link !== "" && readSignupLink(body.link) !== null);
+    if (!credential) {
       assertSignupAllowed({ joining: false, request: "free", modes: await signupModesSeated(await hasUsers(), hostBrand(req)), accountExists: false, emailTaken: false, nameTaken: false });
     }
     const byEmail = await rateLimit(

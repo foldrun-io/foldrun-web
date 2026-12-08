@@ -27,7 +27,7 @@ import { publicSignup } from "@/server/signup";
 import { findUser } from "@/server/users";
 import { joinWaitlist, waitlistEmail } from "@/platform/signup-seats";
 import { mailJoined } from "@/server/waitlist";
-import { LOCALE_HEADER } from "@/server/locale";
+import { LOCALE_COOKIE, localeForHost } from "@/server/locale-host";
 
 const PER_IP = { limit: 10, windowSec: 3600 };
 const PER_EMAIL = { limit: 3, windowSec: 3600 };
@@ -56,7 +56,9 @@ export async function POST(req: NextRequest) {
     if (!pub.waitlist) {
       return pub.free || pub.paid ? refuse("sign-up is open: sign up instead", 409) : refuse("this install keeps no waiting list — ask whoever runs it for an account", 404);
     }
-    const locale = req.headers.get(LOCALE_HEADER) === "fa" ? "fa" : "en";
+    // The page's own language, resolved as the proxy does for a page (host, then the person's choice): /v1
+    // requests carry no locale header (Codex r3).
+    const locale = localeForHost(req.headers.get("host"), req.cookies.get(LOCALE_COOKIE)?.value);
     const ip = clientIp(req);
     if (ip) {
       const byIp = await rateLimit(`waitlist:ip:${ip}`, PER_IP.limit, PER_IP.windowSec);

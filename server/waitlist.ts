@@ -9,8 +9,8 @@ import { cloudagentOrigin, installOrigin } from "@/server/auth-flows";
 import { signupLinkUrl } from "@/server/signup-links";
 import { opsLog } from "@/lib/ops-log.ts";
 import { BRAND_NAMES, type Brand } from "@/platform/team-brand";
-import { INVITE_HOLD_MS, liveOffer, markJoined, type WaitlistEntry, type WaitlistLocale } from "@/platform/signup-seats";
-import { findUser } from "@/server/users";
+import { INVITE_HOLD_MS, liveOffer, markJoined, type OfferRef, type WaitlistEntry, type WaitlistLocale } from "@/platform/signup-seats";
+import { registeredEmails } from "@/server/users";
 
 /** Where a brand's sign-up page is, outside a request; null: nowhere to send anyone. CloudAgent's offers go to
  *  CloudAgent's own address only: the install's would open a link its host refuses (Codex r2). */
@@ -63,36 +63,42 @@ export async function mailJoined(brand: Brand, email: string, place: number, loc
   return sent.ok;
 }
 
-/** The link's `from` for one offer: it names the brand and the entry, so it redeems that offer alone. */
-export const offerFrom = (brand: Brand, id: string) => `waitlist:${brand}:${id}`;
+/** The link's `from` for one offer: it names the brand, the entry and when it was offered, so it redeems that
+ *  offer alone, never a later offer to the same entry (Codex r3). */
+export const offerFrom = (brand: Brand, id: string, at: number) => `waitlist:${brand}:${id}:${at.toString(36)}`;
 
 /**
- * Mail each offered entry its sign-up link, until the end of its hold. An
- * address that has a login by now is not mailed: its entry is marked joined
- * and the seat it held goes back (markJoined). Returns how many went.
+ * Mail each offered entry its sign-up link, good until the end of its hold.
+ * An address that has a login by now is not mailed: its entry is marked
+ * joined and the seat it held goes back (markJoined), counted in `returned`.
  */
-export async function mailInvites(brand: Brand, entries: WaitlistEntry[]): Promise<{ sent: number; failed: string[] }> {
+export async function mailInvites(brand: Brand, entries: WaitlistEntry[]): Promise<{ sent: number; failed: string[]; returned: number }> {
   const origin = waitlistOrigin(brand);
   const failed: string[] = [];
   let sent = 0;
+  let returned = 0;
+  // One read of who has a login, not one per entry (Codex r3).
+  const registered = await registeredEmails(entries.map((e) => e.email));
   for (const e of entries) {
-    if (await findUser(e.email)) {
+    if (registered.has(e.email)) {
       await markJoined(brand, e.email);
+      returned++;
       continue;
     }
-    if (!origin) {
+    if (!origin || !e.invitedAt) {
       failed.push(e.id);
       continue;
     }
-    const until = new Date(new Date(e.invitedAt ?? Date.now()).getTime() + INVITE_HOLD_MS);
-    const link = signupLinkUrl(origin, { email: e.email, from: offerFrom(brand, e.id) });
+    const at = Date.parse(e.invitedAt);
+    const until = new Date(at + INVITE_HOLD_MS);
+    const link = signupLinkUrl(origin, { email: e.email, from: offerFrom(brand, e.id, at) }, { ttlMs: until.getTime() - Date.now() });
     const m = inviteMail(brand, link, until, e.locale);
     const r = await platformSend("", e.email, m.subject, m.text, undefined, "security", undefined, brand);
     if (r.ok) sent++;
     else failed.push(e.id);
   }
   if (failed.length) opsLog("warn", "signup.waitlist_mail_not_sent", { kind: "invite", count: failed.length });
-  return { sent, failed };
+  return { sent, failed, returned };
 }
 
 /**
@@ -101,10 +107,11 @@ export async function mailInvites(brand: Brand, entries: WaitlistEntry[]): Promi
  * `offer`, the entry a live one redeems (checked again, and used up, in the
  * users write). Every other link is unchanged.
  */
-export async function waitlistLinkCheck(link: { email: string; from?: string | null }, brand: Brand): Promise<{ ok: boolean; offer?: string }> {
+export async function waitlistLinkCheck(link: { email: string; from?: string | null }, brand: Brand): Promise<{ ok: boolean; offer?: OfferRef }> {
   const from = link.from ?? "";
   if (from !== "waitlist" && !from.startsWith("waitlist:")) return { ok: true };
-  const m = /^waitlist:(foldrun|cloudagent):(wl_[A-Za-z0-9_-]{1,40})$/.exec(from);
+  const m = /^waitlist:(foldrun|cloudagent):(wl_[A-Za-z0-9_-]{1,40}):([0-9a-z]{1,12})$/.exec(from);
   if (!m || m[1] !== brand) return { ok: false };
-  return (await liveOffer(brand, link.email, undefined, new Date(), m[2])) ? { ok: true, offer: m[2] } : { ok: false };
+  const offer = { id: m[2], at: parseInt(m[3], 36) };
+  return (await liveOffer(brand, link.email, undefined, new Date(), offer)) ? { ok: true, offer } : { ok: false };
 }

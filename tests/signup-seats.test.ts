@@ -34,6 +34,7 @@ const { SIGNUP_LINK_TTL_MS } = await import("../server/auth-tokens.ts");
 const seats = await import("../../foldrun-platform/src/signup-seats.ts");
 
 const PW = "a long and unusual passphrase 42!";
+const ref = (e: { id: string; invitedAt: string | null }) => ({ id: e.id, at: Date.parse(e.invitedAt!) });
 const pub = async () => (await (await signupApi.GET(new NextRequest("http://x/v1/signup"))).json()) as { free: boolean; seatsLeft: number | null; waitlist: boolean };
 let ip = 0;
 const join = async (email: unknown) => {
@@ -87,7 +88,7 @@ test("raising offers the list first; the offer is a sign-up link that takes no s
   const r = await seats.raiseSeats("foldrun", 1, "op");
   assert.deepEqual(r.invited.map((e) => e.email), ["w1@example.test"]);
   assert.equal(r.seatsLeft, 0, "the one seat went to the list");
-  await createLinkedAccount("w1@example.test", PW, "team-w1", "foldrun", { waitlistOffer: r.invited[0].id });
+  await createLinkedAccount("w1@example.test", PW, "team-w1", "foldrun", { waitlistOffer: ref(r.invited[0]) });
   assert.ok(await findUser("w1@example.test"));
   assert.equal(await seats.seatsLeft("foldrun"), 0);
   const w1 = (await seats.listWaitlist("foldrun")).find((e) => e.email === "w1@example.test")!;
@@ -108,10 +109,10 @@ test("an offer is its holder's seat by any door; a waiting-list link redeems its
   await seats.setSeats("cloudagent", 0, "op");
   await seats.joinWaitlist("cloudagent", "w2@example.test");
   const [ca] = (await seats.raiseSeats("cloudagent", 1, "op")).invited;
-  assert.deepEqual(await waitlistLinkCheck({ email: "w2@example.test", from: offerFrom("foldrun", w2.id) }, "foldrun"), { ok: true, offer: w2.id });
-  assert.equal((await waitlistLinkCheck({ email: "w2@example.test", from: offerFrom("foldrun", w2.id) }, "cloudagent")).ok, false, "a foldrun link on CloudAgent's host");
-  assert.equal((await waitlistLinkCheck({ email: "w2@example.test", from: offerFrom("cloudagent", w2.id) }, "cloudagent")).ok, false, "another entry's id");
-  assert.equal((await waitlistLinkCheck({ email: "w2@example.test", from: offerFrom("cloudagent", ca.id) }, "cloudagent")).ok, true);
+  assert.deepEqual(await waitlistLinkCheck({ email: "w2@example.test", from: offerFrom("foldrun", w2.id, ref(w2).at) }, "foldrun"), { ok: true, offer: ref(w2) });
+  assert.equal((await waitlistLinkCheck({ email: "w2@example.test", from: offerFrom("foldrun", w2.id, ref(w2).at) }, "cloudagent")).ok, false, "a foldrun link on CloudAgent's host");
+  assert.equal((await waitlistLinkCheck({ email: "w2@example.test", from: offerFrom("cloudagent", w2.id, ref(w2).at) }, "cloudagent")).ok, false, "another entry's id");
+  assert.equal((await waitlistLinkCheck({ email: "w2@example.test", from: offerFrom("cloudagent", ca.id, ref(ca).at) }, "cloudagent")).ok, true);
   assert.equal((await waitlistLinkCheck({ email: "w2@example.test", from: "waitlist" }, "foldrun")).ok, false, "a link naming no offer");
   assert.deepEqual(await waitlistLinkCheck({ email: "nobody@example.test", from: "partner:x" }, "foldrun"), { ok: true }, "other links unchanged");
   // w2 comes by the ordinary form: the offer is the seat, the public one stays open; and CloudAgent's
@@ -123,10 +124,10 @@ test("an offer is its holder's seat by any door; a waiting-list link redeems its
   assert.equal((await seats.listWaitlist("cloudagent")).find((e) => e.email === "w2@example.test")!.status, "joined");
   // An offer removed after its link was checked opens nothing: the users write checks it again.
   const { entry } = await seats.joinWaitlist("foldrun", "w5@example.test");
-  await seats.inviteEntries("foldrun", [entry.id]);
+  const [w5] = await seats.inviteEntries("foldrun", [entry.id]);
   assert.equal((await seats.inviteEntries("foldrun", [entry.id])).length, 1, "an invited entry can be mailed again");
   await seats.removeEntries("foldrun", [entry.id]);
-  await assert.rejects(createLinkedAccount("w5@example.test", PW, "team-w5", "foldrun", { waitlistOffer: entry.id }), /no longer valid/);
+  await assert.rejects(createLinkedAccount("w5@example.test", PW, "team-w5", "foldrun", { waitlistOffer: ref(w5) }), /no longer valid/);
   assert.equal(await findUser("w5@example.test"), null);
   // A hold that ran out before any raise: its holder takes a public seat, and the held one comes back.
   const { entry: w6 } = await seats.joinWaitlist("foldrun", "w6@example.test");
@@ -178,5 +179,29 @@ test("full: the password sign-up says closed for every address, before any per-a
   answers.add(`${fresh.status} ${(await fresh.json()).error}`);
   assert.equal(answers.size, 1, [...answers].join(" | "));
   assert.match([...answers][0], /closed/);
+  // A made-up invite or link is no exemption: still the closed sentence, and the address's budget untouched.
+  const fake = await post(signupRoute, "/v1/auth/signup", { email: "fresh@example.test", password: PW, invite: "not-a-real-invite" }, 98);
+  assert.match((await fake.json()).error, /closed/);
+  const fakeLink = await post(signupRoute, "/v1/auth/signup", { email: "fresh@example.test", password: PW, link: "not-a-real-link" }, 97);
+  assert.match((await fakeLink.json()).error, /closed/);
   delete process.env.FOLDRUN_OPEN_SIGNUP;
+});
+
+test("joining from a Persian page keeps Persian for the mail; the person's own choice of English wins", async () => {
+  process.env.FOLDRUN_FA_HOSTS = "dash.example.ir";
+  try {
+    await seats.setSeats("foldrun", 0, "op");
+    const ask = async (email: string, cookie?: string) => {
+      const res = await waitlistApi.POST(new NextRequest("http://dash.example.ir/v1/signup/waitlist", { method: "POST", body: JSON.stringify({ email }), headers: { host: "dash.example.ir", "content-type": "application/json", "x-forwarded-for": `10.7.0.${++ip}`, ...(cookie ? { cookie } : {}) } }));
+      await Promise.all([...waitlistApi.inflight]);
+      return res.status;
+    };
+    assert.equal(await ask("fa1@example.test"), 200);
+    assert.equal(await ask("en1@example.test", "foldrun_locale=en"), 200);
+    const list = await seats.listWaitlist("foldrun");
+    assert.equal(list.find((e) => e.email === "fa1@example.test")!.locale, "fa");
+    assert.equal(list.find((e) => e.email === "en1@example.test")!.locale, "en");
+  } finally {
+    delete process.env.FOLDRUN_FA_HOSTS;
+  }
 });

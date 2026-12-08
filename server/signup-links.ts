@@ -24,8 +24,8 @@ export interface SignupLink {
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-// A waiting-list offer names its brand and entry (FOL-534): waitlist:<brand>:<entry id>.
-const FROM = /^(?:[a-z]+(:[a-z0-9-]+)?|waitlist:(?:foldrun|cloudagent):wl_[A-Za-z0-9_-]{1,40})$/;
+// A waiting-list offer names its brand, entry and when it was made (FOL-534): waitlist:<brand>:<entry id>:<ms, base 36>.
+const FROM = /^(?:[a-z]+(:[a-z0-9-]+)?|waitlist:(?:foldrun|cloudagent):wl_[A-Za-z0-9_-]{1,40}:[0-9a-z]{1,12})$/;
 
 /** An absolute https URL with no credentials, or null. */
 function cleanNext(next: string | null | undefined): string | null {
@@ -39,14 +39,16 @@ function cleanNext(next: string | null | undefined): string | null {
   }
 }
 
-/** The link to mail: `<origin>/signup?link=…`, good for seven days. */
-export function signupLinkUrl(origin: string, link: { email: string; from: string; next?: string | null }): string {
+/** The link to mail: `<origin>/signup?link=…`, good for seven days (or `ttlMs`, if shorter). */
+export function signupLinkUrl(origin: string, link: { email: string; from: string; next?: string | null }, opts: { ttlMs?: number } = {}): string {
   const email = link.email.trim().toLowerCase();
   if (!EMAIL.test(email)) throw new Error("that is not an email address");
   if (!FROM.test(link.from)) throw new Error("from: a short name such as partner:ir");
   const next = cleanNext(link.next);
   if (link.next && !next) throw new Error("next: an absolute https URL");
-  const token = mintToken("signup-link", { e: email, f: link.from, ...(next ? { n: next } : {}) }, SIGNUP_LINK_TTL_MS);
+  // Never longer than seven days; shorter for a link that must end with what it offers (a waiting-list hold).
+  const ttl = Math.max(1000, Math.min(SIGNUP_LINK_TTL_MS, opts.ttlMs ?? SIGNUP_LINK_TTL_MS));
+  const token = mintToken("signup-link", { e: email, f: link.from, ...(next ? { n: next } : {}) }, ttl);
   return `${origin.replace(/\/+$/, "")}/signup?link=${encodeURIComponent(token)}`;
 }
 

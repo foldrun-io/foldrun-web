@@ -41,7 +41,7 @@ import { sessionMac } from "./session-mac.ts";
 import { isOwner as isOwnerOf, ownerOf as ownerOfMembers } from "@/platform/ownership.ts";
 import { anyWayIn, assertSignupAllowed, SignupError, SIGNUP_REQUESTS, type Admission, type SignupRequest } from "@/platform/signup.ts";
 import { cloudagentSignupPaused, signupModesNow, signupModesSeated } from "./signup";
-import { liveOffer, lockAllSeats, markJoined, seatsLeft as seatsLeftOf, takeSeat } from "@/platform/signup-seats";
+import { liveOffer, lockAllSeats, markJoined, redeemOffer, seatsLeft as seatsLeftOf, takeSeat, type OfferRef } from "@/platform/signup-seats";
 import { BRANDS } from "@/platform/team-brand";
 import { assertPeopleChange, runsIsolated } from "@/platform/in-process-trust.ts";
 import { suggestAccountName } from "./account-names.ts";
@@ -234,6 +234,13 @@ export function readUsersFile(): UserRecord[] {
 /** Everyone, one record per account they are in (people.ts). */
 async function readUsers(): Promise<UserRecord[]> {
   return expandPeople((databaseEnabled() ? await allUsersDb() : readUsersFile()) as Stored<UserRecord>[]);
+}
+
+/** Which of these addresses have a login: one read of the people, however many are asked (FOL-534). */
+export async function registeredEmails(emails: string[]): Promise<Set<string>> {
+  if (!emails.length) return new Set();
+  const want = new Set(emails.map((e) => e.trim().toLowerCase()));
+  return new Set((await readUsers()).map((u) => u.email).filter((e) => want.has(e)));
 }
 
 /** A stored person as collapsePeople writes one, to compare before and after. */
@@ -476,7 +483,7 @@ async function addUser(
   email: string,
   password: string,
   tenant: string,
-  opts: { joining?: boolean; role?: Role; workspaces?: string[] | null; brand?: Brand; /** the password is ours, random, never told to anyone (a GitHub / GitLab sign-up): no policy to ask */ passwordless?: boolean; /** the waiting-list entry whose offer this sign-up link redeems (FOL-534): used up in this write, or refused */ waitlistOffer?: string },
+  opts: { joining?: boolean; role?: Role; workspaces?: string[] | null; brand?: Brand; /** the password is ours, random, never told to anyone (a GitHub / GitLab sign-up): no policy to ask */ passwordless?: boolean; /** the waiting-list offer this sign-up link redeems (FOL-534): used up in this write, or refused */ waitlistOffer?: OfferRef },
   decide: () => Promise<(facts: NewUserFacts) => Admission>,
 ): Promise<UserRecord> {
   const normalized = email.trim().toLowerCase();
@@ -529,7 +536,9 @@ async function addUser(
     // above said one was left and every taker holds the lock, so a refusal here is a store that moved under us.
     // A waiting-list link redeems its own offer, still live, in this write: removed or passed on while this
     // waited for the lock, it opens nothing (Codex r2).
-    if (opts.waitlistOffer !== undefined && !(await liveOffer(brand, normalized, t, new Date(), opts.waitlistOffer))) {
+    // With a database, one conditional statement takes the offer (a removal racing it touches the same row);
+    // without one, the data lock held across this write and the seats file's keeps it still (Codex r3).
+    if (opts.waitlistOffer !== undefined && !(t ? await redeemOffer(brand, normalized, opts.waitlistOffer, t) : await liveOffer(brand, normalized, undefined, new Date(), opts.waitlistOffer))) {
       throw Object.assign(new SignupError("that sign-up link is no longer valid — ask for a new one where you got it"), { status: 400 });
     }
     const offerUsed = !opts.joining && (opts.waitlistOffer !== undefined || ((user.admission === "free" || user.admission === "paid") && (await liveOffer(brand, normalized, t))));
@@ -663,7 +672,7 @@ export async function createAccountOwner(email: string, password: string, tenant
  * login or a name that is taken, and it records the `link` door, which earns
  * no trial. Only for a caller that holds a verified link.
  */
-export async function createLinkedAccount(email: string, password: string, tenant: string, brand?: Brand, opts: { waitlistOffer?: string } = {}): Promise<UserRecord> {
+export async function createLinkedAccount(email: string, password: string, tenant: string, brand?: Brand, opts: { waitlistOffer?: OfferRef } = {}): Promise<UserRecord> {
   return addUser(email, password, tenant, { brand, waitlistOffer: opts.waitlistOffer }, async () => (facts) => {
     // CloudAgent's sign-up paused while this waited for the lock: no new team there either (Codex r1).
     if (brand === "cloudagent" && cloudagentSignupPaused()) throw Object.assign(new Error("signups are closed on this install"), { status: 400 });
@@ -1416,7 +1425,9 @@ export async function acceptInvite(
     admission: "invite",
   };
   const seats = await seatLimitsFor(parsed.id);
-  const invite = await mutateUsers(async (users, invites) => {
+  const invite = await mutateUsers(async (users, invites, t) => {
+    // The seats locks, as every admission takes them: the lists are marked in this write (below).
+    await lockAllSeats(t);
     const row = await invites.claim(parsed.id, user.id);
     if (!row || !isRole(row.role) || row.role === "owner") throw invalidInvite();
     if (row.email && row.email !== normalized) {
@@ -1442,16 +1453,12 @@ export async function acceptInvite(
     // link from before the sender was taken away confirms nothing either.
     if (parsed.mailed && row.email && installSendsMail()) user.emailVerifiedAt = new Date().toISOString();
     users.push(user);
+    // A new login: its waiting-list entries are done, and an offer it held gives its seat back (FOL-534),
+    // in this same transaction (Codex r3). Without a database, after the people file (below).
+    if (t) for (const b of BRANDS) await markJoined(b, normalized, t);
     return row;
   });
-  // A new login: its waiting-list entries are done, and an offer it held gives its seat back (FOL-534).
-  // After the write: at worst a crash leaves an entry waiting, never a seat for nobody.
-  for (const b of BRANDS) {
-    await markJoined(b, normalized).catch(async (err) => {
-      const { opsError } = await import("@/lib/ops-log.ts");
-      opsError("signup.waitlist_mark_failed", err, { brand: b });
-    });
-  }
+  if (!databaseEnabled()) for (const b of BRANDS) await markJoined(b, normalized);
 
   fs.mkdirSync(path.join(accountDir(user.tenant), "workspaces"), { recursive: true });
   ensureAccountFiles(user.tenant);
