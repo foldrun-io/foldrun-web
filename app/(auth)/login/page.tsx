@@ -7,6 +7,7 @@ import { AuthCard } from "../brand";
 import { CodeLogin } from "./code-login";
 import { ProviderChoices, providerFailure } from "../providers";
 import { codeSignInAvailable } from "@/server/login-codes";
+import { smsAvailable } from "@/server/sms";
 import { requestBrand, requestLocale } from "@/server/locale";
 import { offeredProviders, PROVIDER_NAMES } from "@/server/sign-in-providers";
 import { LINK_COOKIE, pendingLinkOf } from "@/server/provider-sign-in";
@@ -28,7 +29,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   await requestLocale();
   const { next, error } = await searchParams;
   const viaCode = codeSignInAvailable();
-  const providers = offeredProviders(await requestBrand());
+  const brand = await requestBrand();
+  const providers = offeredProviders(brand);
+  // A mobile number too, where this brand's provider texts codes (FOL-531).
+  const mobile = viaCode && smsAvailable(brand) ? brand : null;
   // A GitHub / GitLab sign-in that found this address's login, waiting for one emailed code to link it.
   const link = viaCode ? pendingLinkOf((await cookies()).get(LINK_COOKIE)?.value) : null;
   const failure = providerFailure(error);
@@ -36,12 +40,13 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <AuthCard
       title={viaCode ? $t("auth.login-page.signInTo") : $t("auth.login-page.signIn")}
-      hint={viaCode ? $t("auth.login-page.noPasswordsWeSendACode") : $t("auth.login-page.yourAgentsKeptWorkingSeeWhat")}
+      hint={viaCode ? (mobile ? $t("auth.login-page.noPasswordsWeSendACodeEmailOrMobile") : $t("auth.login-page.noPasswordsWeSendACode")) : $t("auth.login-page.yourAgentsKeptWorkingSeeWhat")}
       footer={viaCode ? undefined : signUp}
     >
       <Suspense>
         {viaCode ? (
           <CodeLogin
+            mobile={mobile}
             link={link ? { email: link.email, provider: PROVIDER_NAMES[link.provider] } : undefined}
             providers={<ProviderChoices providers={link ? [] : providers} mode="login" next={next} failure={failure} />}
           />

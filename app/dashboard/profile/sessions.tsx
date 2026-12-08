@@ -19,7 +19,7 @@ interface Row {
   createdAt: string;
   lastSeenAt: string;
   userAgent: string | null;
-  method?: "password" | "email-code" | "github" | "gitlab" | "passkey";
+  method?: "password" | "email-code" | "sms-code" | "github" | "gitlab" | "passkey";
   isCurrent: boolean;
 }
 
@@ -100,7 +100,7 @@ export function SessionList() {
                 )}
               </p>
               <p className="text-xs text-fg-muted">
-                {$rich("profile.sessions.lastUsedStartedSignedInWith", { localTime: $el(<LocalTime iso={s.lastSeenAt} />), localTime2: $el(<LocalTime iso={s.createdAt} />) })}{" "}{s.method === "email-code" ? $t("profile.sessions.anEmailCode") : s.method === "github" ? $t("profile.sessions.github") : s.method === "gitlab" ? $t("profile.sessions.gitlab") : s.method === "passkey" ? $t("profile.sessions.aPasskey") : $t("profile.sessions.aPassword")}
+                {$rich("profile.sessions.lastUsedStartedSignedInWith", { localTime: $el(<LocalTime iso={s.lastSeenAt} />), localTime2: $el(<LocalTime iso={s.createdAt} />) })}{" "}{s.method === "email-code" ? $t("profile.sessions.anEmailCode") : s.method === "sms-code" ? $t("profile.sessions.aTextCode") : s.method === "github" ? $t("profile.sessions.github") : s.method === "gitlab" ? $t("profile.sessions.gitlab") : s.method === "passkey" ? $t("profile.sessions.aPasskey") : $t("profile.sessions.aPassword")}
               </p>
             </div>
             {!s.isCurrent && (

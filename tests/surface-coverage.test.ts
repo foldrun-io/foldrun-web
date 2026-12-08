@@ -52,6 +52,14 @@ const NOT_IN_CLI: Record<string, string> = {
       "a passkey is WebAuthn: only a browser can ask the device's authenticator for this site, so passkeys are added, removed and used in the dashboard (Profile → Passkeys, the sign-in page)",
     ]),
   ),
+  // Mobile numbers (FOL-531), as cloudhost D49: the CLI signs in through the browser (`foldrun login`), where no code is
+  // typed into a terminal, and a person's ways in (address, password, passkeys, number) are changed in the browser.
+  ...Object.fromEntries(
+    ["POST /v1/auth/signup/code", "POST /v1/auth/signup/code/verify", "GET /v1/auth/phone", "POST /v1/auth/phone", "DELETE /v1/auth/phone", "POST /v1/auth/phone/verify"].map((op) => [
+      op,
+      "a mobile number signs in and is added in the browser (the sign-in and sign-up pages, Profile → Mobile number); `foldrun login` approves the terminal from a browser that signed in that way",
+    ]),
+  ),
   "GET /v1/mcp/oauth/authorize": "an AI app's OAuth sign-in, approved by a person in the browser at /mcp/authorize; the CLI signs in with `foldrun login` and serves MCP with `foldrun mcp`",
   "POST /v1/mcp/oauth/authorize": "an AI app's OAuth sign-in, approved by a person in the browser at /mcp/authorize",
   "POST /v1/mcp/oauth/register": CALLBACK + "an AI app registering itself for OAuth (RFC 7591)",

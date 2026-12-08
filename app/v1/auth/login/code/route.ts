@@ -1,6 +1,12 @@
 // Sign in with an emailed code, step one (FOL-185): email me a code.
 //
 //   POST /v1/auth/login/code { email }  → 200 { ok: true }, always
+//   POST /v1/auth/login/code { phone }  → 200 { ok: true }, always (FOL-531):
+//        the code is texted to the person whose proved number it is, by this
+//        host's brand's provider (server/sms.ts). 404 where this host sends
+//        no text; 400 for a number the brand does not take (CloudAgent:
+//        Iranian mobiles only). An unknown number is texted nothing (each
+//        text costs money, cloudhost D54); the answer is the same.
 //
 // The answer is the same for every address and comes back before any work is
 // done: the lookup and the mail run after the response, so neither the words
@@ -26,6 +32,10 @@ import { resetLink, publicOrigin } from "@/server/auth-flows";
 import { sendUnverifiedCodeEmail } from "@/server/email";
 import { audit } from "@/server/audit";
 import { resetSendAllowed } from "@/server/reset-sends";
+import crypto from "node:crypto";
+import { hostBrand } from "@/server/brand";
+import { normalisePhone } from "@/server/phone-numbers";
+import { smsAvailable, smsSendAllowed } from "@/server/sms";
 
 const EMAIL = /^[^@\s:,]+@[^@\s:,]+\.[^@\s:,]+$/;
 /** Codes mailed per address, per caller, and in all, an hour. Over any of them
@@ -59,11 +69,19 @@ function later(work: () => Promise<void>): void {
 export async function POST(req: NextRequest) {
   try {
     if (!codeSignInAvailable()) return refuse("signing in with an emailed code is not available on this install", 404);
-    const body = (await jsonObject(req, { optional: true })) as { email?: string };
-    const notText = refuseNonText(body, "email");
+    const body = (await jsonObject(req, { optional: true })) as { email?: string; phone?: string };
+    const notText = refuseNonText(body, "email", "phone");
     if (notText) return notText;
-    const email = (body.email ?? "").trim().toLowerCase();
-    if (!EMAIL.test(email) || email.length > 254) return refuse("enter an email address", 400);
+    // A number in place of the address: the host's brand texts it, or nothing does.
+    const byPhone = typeof body.phone === "string" && body.phone.trim() !== "";
+    const brand = hostBrand(req);
+    if (byPhone && !smsAvailable(brand)) return refuse("signing in with a mobile number is not available here", 404);
+    const phone = byPhone ? normalisePhone(body.phone, brand) : null;
+    if (byPhone && !phone) return refuse(brand === "cloudagent" ? "enter an Iranian mobile number (09…)" : "enter a mobile number with its country code (+…)", 400);
+    const email = phone ?? (body.email ?? "").trim().toLowerCase();
+    if (!phone && (!EMAIL.test(email) || email.length > 254)) return refuse("enter an email address", 400);
+    // The limits' keys: the address as before; a number only as a hash, never in the cache whole.
+    const limitKey = phone ? `sms-${crypto.createHash("sha256").update(`foldrun-sms:${phone}`).digest("hex").slice(0, 32)}` : email;
     const held = req.cookies.get(CHALLENGE_COOKIE)?.value ?? "";
     const challenge = CHALLENGE.test(held) ? held : newChallenge();
     const ip = clientIp(req);
@@ -75,9 +93,9 @@ export async function POST(req: NextRequest) {
       // A client the code gate has blocked is mailed nothing; the answer above is the same.
       if (gate && (await codeGateBlocked(gate))) return;
       if (ip && !(await rateLimit(`login-code:ip:${ip}`, PER_IP.limit, PER_IP.windowSec)).allowed) return;
-      const byAddress = ip ? `login-code:addr-ip:${email}:${ip}` : `login-code:addr:${email}`;
+      const byAddress = ip ? `login-code:addr-ip:${limitKey}:${ip}` : `login-code:addr:${limitKey}`;
       if (!(await rateLimit(byAddress, PER_ADDRESS.limit, PER_ADDRESS.windowSec)).allowed) return;
-      if (ip && !(await rateLimit(`login-code:addr-all:${email}`, PER_ADDRESS_ALL_CALLERS.limit, PER_ADDRESS_ALL_CALLERS.windowSec)).allowed) return;
+      if (ip && !(await rateLimit(`login-code:addr-all:${limitKey}`, PER_ADDRESS_ALL_CALLERS.limit, PER_ADDRESS_ALL_CALLERS.windowSec)).allowed) return;
       // The install-wide cap is charged only for a real account (inside
       // requestCode, after the lookup): an address nobody holds never spends
       // it, so one client cannot use it up with made-up ones.
@@ -100,6 +118,11 @@ export async function POST(req: NextRequest) {
         await audit("password.reset_requested", { actor: user.email, tenant: user.tenant, detail: { sent: sent.ok, via: "login-code", ...(sent.ok ? {} : { error: sent.error }) } });
         return sent.ok;
       };
+      if (phone) {
+        // Texted only to a real, proved number, and only within the text limits (D465), asked after the lookup like the mail budget.
+        await requestCode(phone, challenge, Date.now(), () => smsSendAllowed(phone, ip, brand), undefined, brand, "sms");
+        return;
+      }
       await requestCode(email, challenge, Date.now(), async () => (await rateLimit("login-code:sends", INSTALL.limit, INSTALL.windowSec)).allowed, unverified, page);
     });
     const res = NextResponse.json({ ok: true });

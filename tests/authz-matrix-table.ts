@@ -196,6 +196,12 @@ export const TABLE: Row[] = [
   ["GET", "/v1/auth/sessions", "session"],
   ["DELETE", "/v1/auth/sessions", "session"],
   ["POST", "/v1/auth/signup", "none", { ok: [400, 403, 429] }],
+  ["POST", "/v1/auth/signup/code", "none", { ok: [200, 400, 403, 404, 429] }],
+  ["POST", "/v1/auth/signup/code/verify", "none", { ok: [400, 401, 404, 409, 429] }],
+  ["GET", "/v1/auth/phone", "session"],
+  ["POST", "/v1/auth/phone", "session"],
+  ["DELETE", "/v1/auth/phone", "session"],
+  ["POST", "/v1/auth/phone/verify", "session"],
   ["POST", "/v1/auth/timezone", "session"],
   ["GET", "/v1/auth/verify", "none", { ok: [303] }],
   // A bad or missing token goes to /login?verify=invalid: a 303 for every caller (FOL-319).

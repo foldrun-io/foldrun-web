@@ -49,6 +49,22 @@ import { installKey } from "../../foldrun-core/src/webhook.ts";
 import { platformSend } from "@/server/email";
 import { teamBrand, BRAND_NAMES, type Brand } from "@/platform/team-brand";
 import { CODE_MS, codeMailText } from "@/server/code-lifetime";
+import { sendSmsCode } from "@/server/sms";
+
+/** How the code travels (FOL-531): by mail to the address, or by text to the
+ *  person's proved mobile number (E.164, users.phone). Everything else is
+ *  the same: the six digits, the lifetime, the tries, the browser, the locks
+ *  (one run of wrong codes per person, whichever way they came). An SMS
+ *  code is bound to the browser under its own binding, so a code texted can
+ *  never be typed back as an emailed one, and each channel keeps its own
+ *  30 s throttle. */
+export type Channel = "email" | "sms";
+const bindingFor = (challenge: string, channel: Channel) => sha(channel === "sms" ? `sms:${challenge}` : challenge);
+const PHONE = /^\+\d{8,15}$/;
+/** The row a channel's identifier finds: an address (any case), or a proved number. */
+const whoIs = (id: string, channel: Channel) =>
+  channel === "sms" ? sql`${usersTable.phone} = ${id} and ${usersTable.phoneVerifiedAt} is not null` : sql`lower(${usersTable.email}) = ${id}`;
+const validId = (id: string, channel: Channel) => (channel === "sms" ? PHONE.test(id) : EMAIL.test(id) && id.length <= 254);
 
 /** How long an emailed code works (code-lifetime.ts, which its mail and page read too). */
 export { CODE_MS };
@@ -94,20 +110,21 @@ export function codeDigest(userId: string, binding: string, code: string): strin
 export type UnverifiedUser = { id: string; tenant: string; email: string; hash: string };
 
 type Issued =
-  | { user: { id: string; tenant: string; email: string }; code: string; binding: string }
+  | { user: { id: string; tenant: string; email: string; phone: string | null }; code: string; binding: string }
   | { why: "not verified"; user: UnverifiedUser }
   | { why: "no address" | "locked" | "too soon" | "busy" };
 
 /** Make a code for this address and browser, or say why not. Nothing leaves
  *  this module but the result; the caller mails it and then marks it sent. */
-export async function issueCode(email: string, challenge: string, now = Date.now()): Promise<Issued> {
-  const e = normEmail(email);
-  if (!EMAIL.test(e) || e.length > 254 || !CHALLENGE.test(challenge)) return { why: "no address" };
-  const binding = sha(challenge);
+export async function issueCode(email: string, challenge: string, now = Date.now(), channel: Channel = "email"): Promise<Issued> {
+  const e = channel === "sms" ? String(email ?? "") : normEmail(email);
+  if (!validId(e, channel) || !CHALLENGE.test(challenge)) return { why: "no address" };
+  const binding = bindingFor(challenge, channel);
   return tx(async (t) => {
-    const [u] = await t.select().from(usersTable).where(sql`lower(${usersTable.email}) = ${e}`).for("update").limit(1);
+    const [u] = await t.select().from(usersTable).where(whoIs(e, channel)).for("update").limit(1);
     if (!u) return { why: "no address" as const };
-    if (!u.emailVerifiedAt) return { why: "not verified" as const, user: { id: u.id, tenant: u.tenant, email: u.email, hash: u.hash, recoveryGen: u.recoveryGen } };
+    // A proved number is its own proof; the address's state is the mail's question.
+    if (channel === "email" && !u.emailVerifiedAt) return { why: "not verified" as const, user: { id: u.id, tenant: u.tenant, email: u.email, hash: u.hash, recoveryGen: u.recoveryGen } };
     if (u.codeLockedUntil && u.codeLockedUntil.getTime() > now) return { why: "locked" as const };
     // What expired more than one throttle ago is of no use to anyone.
     await t.delete(loginCodes).where(and(eq(loginCodes.userId, u.id), lt(loginCodes.expiresAt, new Date(now - RESEND_MS))));
@@ -130,7 +147,7 @@ export async function issueCode(email: string, challenge: string, now = Date.now
       .insert(loginCodes)
       .values({ id: crypto.randomBytes(12).toString("hex"), ...row })
       .onConflictDoUpdate({ target: [loginCodes.userId, loginCodes.binding], set: row });
-    return { user: { id: u.id, tenant: u.tenant, email: u.email }, code, binding };
+    return { user: { id: u.id, tenant: u.tenant, email: u.email, phone: u.phone ?? null }, code, binding };
   });
 }
 
@@ -229,13 +246,16 @@ export async function requestCode(
   now = Date.now(),
   budget?: () => Promise<boolean>,
   unverified?: (user: UnverifiedUser) => Promise<boolean>,
-  /** The page's brand when it is CloudAgent's (server/brand.ts pageBrand); unset: the team's. */
+  /** The page's brand when it is CloudAgent's (server/brand.ts pageBrand); unset: the team's.
+   *  For an SMS code: the host's brand, always given, whose provider texts it. */
   brand?: Brand,
+  channel: Channel = "email",
 ): Promise<"sent" | "not sent" | "reset sent"> {
   // Only the steps that may run twice are retried: issueCode is one
   // transaction (a failed try leaves nothing) and markSent one update. The
   // mail never is, so a retry never sends a second code.
-  const out = await whileDatabaseBlips(() => issueCode(email, challenge, now));
+  if (channel === "sms" && !brand) return "not sent";
+  const out = await whileDatabaseBlips(() => issueCode(email, challenge, now, channel));
   if ("why" in out) {
     // A real account whose address is not verified: the reset link, which
     // verifies, in place of a code, which must not. The sender counts it
@@ -248,7 +268,7 @@ export async function requestCode(
     await whileDatabaseBlips(() => markSent(out.user.id, out.binding, false, now));
     return "not sent";
   }
-  const sent = await mailCode(out.user.tenant, out.user.email, out.code, brand);
+  const sent = channel === "sms" ? await sendSmsCode(brand!, out.user.phone ?? "", out.code) : await mailCode(out.user.tenant, out.user.email, out.code, brand);
   await whileDatabaseBlips(() => markSent(out.user.id, out.binding, sent, now));
   return sent ? "sent" : "not sent";
 }
@@ -260,9 +280,9 @@ export type Verdict =
 /** Step two: the code typed back from the browser that asked. Right: spent,
  *  the run of wrong codes cleared. Wrong: counted. The caller answers every
  *  `ok: false` with CODE_FAILED; the reason is for the log only. */
-export async function verifyCode(email: string, code: string, challenge: string, now = Date.now()): Promise<Verdict> {
+export async function verifyCode(email: string, code: string, challenge: string, now = Date.now(), channel: Channel = "email"): Promise<Verdict> {
   const started = performance.now();
-  const v = await checkCode(email, code, challenge, now);
+  const v = await checkCode(email, code, challenge, now, channel);
   if (!v.ok) await holdFloor(started);
   return v;
 }
@@ -286,23 +306,23 @@ const failFloorMs = () => {
   return Number.isFinite(n) && n >= 0 ? n : 250;
 };
 
-async function checkCode(email: string, code: string, challenge: string, now: number): Promise<Verdict> {
-  const e = normEmail(email);
+async function checkCode(email: string, code: string, challenge: string, now: number, channel: Channel): Promise<Verdict> {
+  const e = channel === "sms" ? String(email ?? "") : normEmail(email);
   const c = String(code ?? "").replace(/\s/g, "");
   const bound = CHALLENGE.test(challenge) ? challenge : "";
-  if (!EMAIL.test(e) || e.length > 254 || !bound) {
+  if (!validId(e, channel) || !bound) {
     // The same HMAC a real check does, so the time says nothing either.
     codeDigest("none", bound || "none", c.slice(0, 12));
     return { ok: false, reason: "no such address" };
   }
-  const binding = sha(bound);
+  const binding = bindingFor(bound, channel);
   return tx(async (t): Promise<Verdict> => {
     // One lock per address, held to the end of the transaction, known or not:
     // the users row lock below exists only for a known address, so without
     // this, parallel guesses would queue for a real one and not for a made-up
     // one (Codex, 16 Nov 2026).
     await t.execute(sql`select pg_advisory_xact_lock(hashtext(${"login-code:" + e}))`);
-    const [u] = await t.select().from(usersTable).where(sql`lower(${usersTable.email}) = ${e}`).for("update").limit(1);
+    const [u] = await t.select().from(usersTable).where(whoIs(e, channel)).for("update").limit(1);
     if (!u) {
       // The same reads a known address makes; the time floor in verifyCode
       // covers the writes a wrong guess makes and a spent code does not.
@@ -314,7 +334,7 @@ async function checkCode(email: string, code: string, challenge: string, now: nu
     // address takes as long to answer as a live one.
     const [row] = await t.select().from(loginCodes).where(and(eq(loginCodes.userId, u.id), eq(loginCodes.binding, binding))).limit(1);
     const mine = codeDigest(u.id, binding, c);
-    if (!u.emailVerifiedAt) return { ok: false, reason: "not verified" };
+    if (channel === "email" && !u.emailVerifiedAt) return { ok: false, reason: "not verified" };
     if (u.codeLockedUntil && u.codeLockedUntil.getTime() > now) return { ok: false, reason: "locked" };
     if (!row || !row.sent || !row.digest || row.expiresAt.getTime() <= now) return { ok: false, reason: "expired" };
     const good = /^\d{6}$/.test(c) && mine.length === row.digest.length && crypto.timingSafeEqual(Buffer.from(mine), Buffer.from(row.digest));

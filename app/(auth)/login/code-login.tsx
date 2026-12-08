@@ -10,6 +10,11 @@
 // authenticator lands here with the challenge in the fragment (#mfa=…), and
 // one whose address is not linked yet lands with that address filled in.
 //
+// Where this host's brand texts codes (FOL-531, `mobile`), the one field
+// takes an email or a mobile number, in cloudhost's words ("Email or mobile
+// number"): a number goes to the same routes as `phone`, its code by text.
+// Elsewhere the field is the email alone, as before.
+//
 // A code already sent survives a reload in this tab: the address and when
 // "Resend" opens are kept in session storage, never the code.
 
@@ -25,6 +30,8 @@ import { $el, $rich, $t } from "@/i18n";
 import { Email } from "@/components/email";
 import { sameOriginPath } from "../auth-form";
 import { CODE_MS } from "@/server/code-lifetime";
+import { looksLikePhone } from "@/server/phone-numbers";
+import type { Brand } from "@/platform/team-brand";
 
 const RESEND_AFTER_S = 30;
 // As long as the code it waits for lives (server/code-lifetime.ts), no longer.
@@ -47,7 +54,7 @@ function clearPending() {
   try { sessionStorage.removeItem(PENDING); } catch { /* nothing kept */ }
 }
 
-export function CodeLogin({ link, providers, passkeys = true }: { link?: { email: string; provider: string }; providers?: ReactNode; passkeys?: boolean } = {}) {
+export function CodeLogin({ link, providers, passkeys = true, mobile = null }: { link?: { email: string; provider: string }; providers?: ReactNode; passkeys?: boolean; mobile?: Brand | null } = {}) {
   const next = useSearchParams().get("next") ?? "/dashboard";
   const [email, setEmail] = useState(link?.email ?? "");
   const [sent, setSent] = useState(false);
@@ -58,6 +65,9 @@ export function CodeLogin({ link, providers, passkeys = true }: { link?: { email
   const [wait, setWait] = useState(0);
   const [busy, setBusy] = useState(false);
   const complete = /^\d{6}$/.test(code);
+  // What was typed is a number, where numbers are taken here: it is sent as one.
+  const byPhone = mobile !== null && !link && looksLikePhone(email);
+  const who = (): Record<string, string> => (byPhone ? { phone: email } : { email });
   const [error, setError] = useState<string | null>(null);
   // the code step's "sign in another way": the providers and the passkey, the code kept
   const [others, setOthers] = useState(false);
@@ -98,7 +108,7 @@ export function CodeLogin({ link, providers, passkeys = true }: { link?: { email
     setBusy(true);
     setError(null);
     try {
-      const { ok, payload } = await post("/v1/auth/login/code", { email });
+      const { ok, payload } = await post("/v1/auth/login/code", who());
       if (!ok) setError(payload.error ?? $t("auth.auth-form.somethingWentWrongTryAgain"));
       else {
         setSent(true);
@@ -125,7 +135,7 @@ export function CodeLogin({ link, providers, passkeys = true }: { link?: { email
     setBusy(true);
     setError(null);
     try {
-      const { ok, payload } = await post("/v1/auth/login/code/verify", { email, code: value });
+      const { ok, payload } = await post("/v1/auth/login/code/verify", { ...who(), code: value });
       if (ok && payload.mfa && payload.challenge) {
         setChallenge(payload.challenge);
         setBusy(false);
@@ -171,13 +181,13 @@ export function CodeLogin({ link, providers, passkeys = true }: { link?: { email
     return (
       <div className="space-y-4">
       <form onSubmit={(e) => { e.preventDefault(); void verify(code); }} className="space-y-3">
-        <p className="text-sm text-fg-muted">{$t("auth.login-page.weSentACodeTo")}</p>
-        <p className="text-sm font-medium text-fg" dir="ltr"><Email value={email} /></p>
-        <CodeInput value={code} onChange={setCode} onComplete={(c) => void verify(c)} label={$t("auth.auth-form.codeFromYourEmail")} autoFocus disabled={busy} />
+        <p className="text-sm text-fg-muted">{byPhone ? $t("auth.login-page.weTextedACodeTo") : $t("auth.login-page.weSentACodeTo")}</p>
+        <p className="text-sm font-medium text-fg" dir="ltr">{byPhone ? email : <Email value={email} />}</p>
+        <CodeInput value={code} onChange={setCode} onComplete={(c) => void verify(c)} label={byPhone ? $t("auth.login-page.codeFromYourText") : $t("auth.auth-form.codeFromYourEmail")} autoFocus disabled={busy} />
         {error && <div role="alert"><Callout tone="danger">{error}</Callout></div>}
         <Button type="submit" variant="primary" size="md" className="w-full" disabled={busy || !complete}>{$t("auth.auth-form.verify")}</Button>
         <div className="flex items-center justify-between gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={() => { setSent(false); setCode(""); setError(null); clearPending(); }}>{$t("auth.login-page.changeAddress")}</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => { setSent(false); setCode(""); setError(null); clearPending(); }}>{byPhone ? $t("auth.login-page.changeNumber") : $t("auth.login-page.changeAddress")}</Button>
           <Button type="button" variant="ghost" size="sm" disabled={wait > 0 || busy} onClick={() => void send()}>
             {wait > 0 ? $t("auth.login-page.resendIn", { n: wait }) : $t("auth.login-page.resend")}
           </Button>
@@ -202,9 +212,15 @@ export function CodeLogin({ link, providers, passkeys = true }: { link?: { email
       {!link && providers}
       <form onSubmit={send} className="space-y-3">
         {link && <Callout tone="info">{$rich("auth.login-page.linkPending", { provider: link.provider, email: $el(<Email value={link.email} />) })}</Callout>}
-        <Field label={$t("auth.auth-form.email")}>
-          <Input name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username webauthn" autoFocus required placeholder="you@example.com" dir="ltr" />
-        </Field>
+        {mobile && !link ? (
+          <Field label={$t("auth.login-page.emailOrMobile")}>
+            <Input name="email" type="text" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username webauthn" autoFocus required placeholder={mobile === "cloudagent" ? $t("auth.login-page.emailOrMobilePlaceholderIr") : $t("auth.login-page.emailOrMobilePlaceholder")} dir="ltr" />
+          </Field>
+        ) : (
+          <Field label={$t("auth.auth-form.email")}>
+            <Input name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username webauthn" autoFocus required placeholder="you@example.com" dir="ltr" />
+          </Field>
+        )}
         {error && <div role="alert"><Callout tone="danger">{error}</Callout></div>}
         <Button type="submit" variant="primary" size="md" className="w-full" disabled={busy || !email}>{$t("auth.login-page.sendCode")}</Button>
       </form>

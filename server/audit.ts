@@ -81,6 +81,9 @@ export type AuditAction =
   | "repo.linked"
   | "repo.unlinked"
   | "repo.installation_removed"
+  // A mobile number proved by an SMS code, or forgotten (FOL-531): masked, never the whole number.
+  | "phone.added"
+  | "phone.removed"
   | "account.created"
   | "timezone.changed"
   | "apikey.created"
