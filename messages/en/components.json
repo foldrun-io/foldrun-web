@@ -2282,6 +2282,6 @@
     "unlinkBody": "The project stops following this repository. Nothing in the repository or the project's files changes."
   },
   "busy-retry": {
-    "foldrunIsBusyTryingAgain": "foldrun is busy right now — trying again by itself…"
+    "foldrunIsBusyTryingAgain": "{brand} is busy right now — trying again by itself…"
   }
 }
