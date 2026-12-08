@@ -25,6 +25,7 @@ import { AppearanceForm } from "./appearance";
 import { themePreference } from "@/components/theme-model";
 import { NameForm, EmailForm } from "./identity";
 import { SessionList } from "./sessions";
+import { SignInList } from "./sign-ins";
 import { NotificationPreferences } from "./notifications";
 import { Email } from "@/components/email";
 
@@ -70,7 +71,7 @@ export default async function ProfilePage({
   const amp = tenant !== "default" ? `&tenant=${tenant}` : "";
   const href = (t: Tab) => (t === "general" ? `${base}${qs}` : `${base}?tab=${t}${amp}`);
   // Old one-column anchors, each now on a tab (an unsubscribe page, a bookmark).
-  const SECTIONS: Record<string, Tab> = { you: "general", name: "general", email: "general", timezone: "general", appearance: "general", password: "security", mfa: "security", sessions: "security", notifications: "notifications", team: "team" };
+  const SECTIONS: Record<string, Tab> = { you: "general", name: "general", email: "general", timezone: "general", appearance: "general", password: "security", mfa: "security", sessions: "security", "sign-ins": "security", notifications: "notifications", team: "team" };
 
   return (
     <SettingsShell
@@ -125,6 +126,9 @@ export default async function ProfilePage({
           </SettingsCard>
           <SettingsCard id="sessions" title={$t("profile.page.signedInOn")} description={$t("profile.page.everyDeviceHoldingASessionFor")}>
             <SessionList />
+          </SettingsCard>
+          <SettingsCard id="sign-ins" title={$t("profile.page.signInWith")} description={$t("profile.page.theAccountsYouSignInWith")}>
+            <SignInList />
           </SettingsCard>
         </>
       )}

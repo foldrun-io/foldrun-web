@@ -856,6 +856,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "POST /v1/customers/tracked": ["402"],
   // FOL-683: the account already has the most webhook subscriptions it may.
   "POST /v1/webhooks": ["409"],
+  // FOL-767: not one of your sign-ins; the last one kept where no code can be mailed.
+  "DELETE /v1/auth/identities": ["404", "409"],
   // FOL-550: stopping when no turn of the shared agent is running.
   "POST /v1/workspaces/{workspace}/shared-agent/stop": ["404", "409"],
   // FOL-690: more turns waiting than the project or the person may have (queue_full); a stale or waiting-blocked publish.
