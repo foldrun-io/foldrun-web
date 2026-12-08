@@ -55,6 +55,7 @@ const NOT_IN_CLI: Record<string, string> = {
   "PUT /v1/avatars/[kind]/[id]": "a picture, shown and uploaded in the browser",
   "DELETE /v1/avatars/[kind]/[id]": "a picture, shown and uploaded in the browser",
   "GET /v1/cli/authorize": "the browser's half of `foldrun login`",
+  "GET /v1/auth/providers": "`foldrun login --with` asks the device route straight away, which answers 404 when the provider is not offered; the list is for other clients",
   "POST /v1/cli/authorize": "the browser's half of `foldrun login`",
   "GET /v1/approve/[tenant]/[workspace]/[runId]": CALLBACK + "the signed approve link in an approval email (`foldrun approve` uses /runs/<id>/approve)",
   "POST /v1/approve/[tenant]/[workspace]/[runId]": CALLBACK + "the signed approve link in an approval email (`foldrun approve` uses /runs/<id>/approve)",
@@ -93,6 +94,9 @@ const SEEN = (where: string) => `reached by a call the scanner cannot evaluate: 
 
 /** Operations the dashboard does not call through /v1, and why. */
 const NOT_IN_DASHBOARD: Record<string, string> = {
+  "POST /v1/auth/providers/[provider]/device": "the terminal's device sign-in (`foldrun login --with github|gitlab`); the browser signs in through /auth/<provider> and its callback",
+  "POST /v1/auth/providers/[provider]/device/token": "polled by `foldrun login --with github|gitlab`; the browser's sign-in ends at /auth/<provider>/callback",
+  "GET /v1/auth/providers": "the sign-in pages read the same list on the server (offeredProviders), with no request to make",
   // Feedback (4 Dec 2026): reports come from koder; the foldrun team reads them in the operator console.
   "POST /v1/feedback": "koder sends feedback, bug and crash reports from the terminal; the dashboard has nothing to report from",
   "GET /v1/feedback": "what a person sent from koder, listed by koder; the foldrun team reads every report in the operator console",

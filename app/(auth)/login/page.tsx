@@ -1,11 +1,15 @@
 import { $rich, $t } from "@/i18n";
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import Link from "@foldrun/ui/react/link";
 import { AuthForm } from "../auth-form";
 import { AuthCard } from "../brand";
 import { CodeLogin } from "./code-login";
+import { ProviderChoices, providerFailure } from "../providers";
 import { codeSignInAvailable } from "@/server/login-codes";
-import { requestLocale } from "@/server/locale";
+import { requestBrand, requestLocale } from "@/server/locale";
+import { offeredProviders, PROVIDER_NAMES } from "@/server/sign-in-providers";
+import { LINK_COOKIE, pendingLinkOf } from "@/server/provider-sign-in";
 
 export async function generateMetadata() {
   await requestLocale();
@@ -17,10 +21,16 @@ export const dynamic = "force-dynamic";
 // Sign in as cloudhost does (FOL-765, owner 7 Dec 2026): a one-time code to
 // the email, no password and no API key. An install that cannot send mail
 // (no database or no mail key: self-hosting) keeps the password form, or no
-// one could sign in there.
-export default async function LoginPage() {
+// one could sign in there. GitHub and GitLab sit above the email (FOL-539),
+// each only where this host's brand has its registration with it.
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string; link?: string }> }) {
   await requestLocale();
+  const { next, error } = await searchParams;
   const viaCode = codeSignInAvailable();
+  const providers = offeredProviders(await requestBrand());
+  // A GitHub / GitLab sign-in that found this address's login, waiting for one emailed code to link it.
+  const link = viaCode ? pendingLinkOf((await cookies()).get(LINK_COOKIE)?.value) : null;
+  const failure = providerFailure(error);
   const signUp = $rich("auth.login-page.noAccountSignUp", { link: (chunks) => <Link href="/signup" className="font-medium text-fg underline underline-offset-2">{chunks}</Link> });
   return (
     <AuthCard
@@ -28,8 +38,13 @@ export default async function LoginPage() {
       hint={viaCode ? $t("auth.login-page.noPasswordsWeSendACode") : $t("auth.login-page.yourAgentsKeptWorkingSeeWhat")}
       footer={viaCode ? undefined : signUp}
     >
+      <ProviderChoices providers={link ? [] : providers} mode="login" next={next} failure={failure} />
       <Suspense>
-        {viaCode ? <CodeLogin /> : <AuthForm mode="login" codeSignIn={false} />}
+        {viaCode ? (
+          <CodeLogin link={link ? { email: link.email, provider: PROVIDER_NAMES[link.provider] } : undefined} />
+        ) : (
+          <AuthForm mode="login" codeSignIn={false} />
+        )}
       </Suspense>
       {viaCode && <div className="mt-5 text-sm text-fg-muted">{signUp}</div>}
     </AuthCard>

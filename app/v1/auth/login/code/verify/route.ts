@@ -26,6 +26,7 @@ import { findUserById, mintSession, sessionCookieOptions, SESSION_COOKIE } from 
 import { listWorkspaces } from "@/lib/store";
 import { opsLog } from "@/lib/ops-log.ts";
 import { jsonObject } from "@/server/body";
+import { completePendingLink } from "@/server/provider-sign-in";
 
 const PER_IP = { limit: 40, windowSec: 15 * 60 };
 
@@ -80,6 +81,9 @@ export async function POST(req: NextRequest) {
     await audit("login", { actor: user.email, tenant: user.tenant, subject: session.sessionId, detail: { method: "email-code" } });
     const res = NextResponse.json({ ok: true, tenant: user.tenant, workspace: listWorkspaces(user.tenant)[0]?.name ?? null });
     res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));
+    // The code proved this address in this browser: a GitHub / GitLab sign-in
+    // that found it waiting is linked now (FOL-539; with an authenticator, after it).
+    await completePendingLink(req, res, user);
     return done(res);
   } catch (err) {
     return errorResponse(err);

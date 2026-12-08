@@ -403,3 +403,22 @@ export async function mintTeamKey(
   await audit("apikey.created", { actor: standing.person.email, tenant: team, subject: record.id, detail });
   return { key, team, email: standing.person.email, role, workspaces, expiresAt: record.expiresAt ?? null };
 }
+
+/**
+ * A `foldrun login` key for a person who signed the CLI in another way than
+ * this page: GitHub's or GitLab's device flow (FOL-539), where the provider
+ * vouched for the person and nothing waits for a browser's yes. The same key
+ * an approval here mints: the person's role (an owner's is an admin's), their
+ * projects, CLI_KEY_DAYS, the model grant where they may give it.
+ */
+export async function mintCliKeyFor(
+  person: { id: string; tenant: string; email: string; role: Role; workspaces: string[] | null },
+  hostname: string,
+  via: string,
+): Promise<Grant> {
+  const role: Role = person.role === "owner" ? "admin" : person.role;
+  const label = `cli · ${hostname.replace(/[^\w.-]/g, "").slice(0, 64) || "unknown"}`;
+  const { key, record } = await createApiKey(person.tenant, label, person.email, undefined, role, person.workspaces, { ...cliKeyLife(), ...loginModels(person), personBound: {} });
+  await audit("apikey.created", { actor: person.email, tenant: person.tenant, subject: record.id, detail: { label: record.label, prefix: record.prefix, role, via, ...(record.gateway ? { modelAccess: { capUsd: record.gateway.capUsd, dailyUsd: record.gateway.dailyUsd, walletUsd: record.gateway.walletUsd ?? null } } : {}) } });
+  return { key, tenant: person.tenant, email: person.email, role };
+}

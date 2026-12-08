@@ -19,6 +19,7 @@ import { findUserById, redeemReset, mintSession, sessionCookieOptions, SESSION_C
 import { assertPasswordPolicy } from "@/server/password-policy";
 import { grantTrialIfEarned } from "@/server/trial";
 import { audit } from "@/server/audit";
+import { unlinkAllSignInIdentities } from "@/platform/sign-in-identities";
 import { opsLog } from "@/lib/ops-log.ts";
 import { errorResponse, ApiError } from "@/server/api";
 import { sendSecurityNotice } from "@/server/email";
@@ -58,6 +59,10 @@ export async function POST(req: NextRequest) {
       await grantTrialIfEarned(done).catch((err) => opsLog("warn", "auth.reset_trial_not_granted", { error: err instanceof Error ? err.message : String(err) }));
     }
     await audit("password.reset", { actor: user.email, tenant: user.tenant });
+    // Recovery ends every GitHub / GitLab link too (FOL-539): one made by whoever had the account is gone; the
+    // person links again with an emailed code.
+    const unlinked = await unlinkAllSignInIdentities(user.id).catch((err) => (opsLog("warn", "auth.reset_unlink_failed", { error: err instanceof Error ? err.message : String(err) }), 0));
+    if (unlinked) await audit("identity.unlinked", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { count: unlinked, at: "password-reset" } });
     sendSecurityNotice(user.tenant, user.email, "your password was reset", clientIp(req), pageBrand(req));
     // Read again, not the snapshot: a second factor turned on meanwhile is still owed.
     const fresh = (await findUserById(user.id)) ?? done;

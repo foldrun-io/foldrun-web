@@ -67,6 +67,9 @@ export type AuditAction =
   | "mfa.refused"
   // Ten wrong six-digit codes in a row: six-digit codes paused for the day.
   | "mfa.locked"
+  // A GitHub or GitLab sign-in linked to a login (FOL-539): the provider, its id and login name.
+  | "identity.linked"
+  | "identity.unlinked"
   | "account.created"
   | "timezone.changed"
   | "apikey.created"

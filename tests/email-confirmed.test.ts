@@ -85,6 +85,25 @@ test("sign-in and recovery mail uses the install's sender even when the account 
   }
 });
 
+test("CloudAgent's sign-in mail goes through CloudAgent's own mail account when its key and sender are both set", async () => {
+  const p = await person(true);
+  const saved = ["FOLDRUN_CLOUDAGENT_RESEND_API_KEY", "FOLDRUN_CLOUDAGENT_EMAIL_FROM"].map((k) => [k, process.env[k]] as const);
+  try {
+    process.env.FOLDRUN_CLOUDAGENT_RESEND_API_KEY = "re_cloudagent_key";
+    assert.equal(email.authMail(p.tenant, "cloudagent")?.key, "re_install_key", "the key alone changes nothing");
+    process.env.FOLDRUN_CLOUDAGENT_EMAIL_FROM = "CloudAgent <hello@cloudagent.test>";
+    assert.deepEqual(email.authMail(p.tenant, "cloudagent"), { key: "re_cloudagent_key", from: "CloudAgent <hello@cloudagent.test>" });
+    assert.equal(email.authMail(p.tenant, "foldrun")?.key, "re_install_key", "foldrun's mail never takes CloudAgent's key");
+    delete process.env.FOLDRUN_CLOUDAGENT_RESEND_API_KEY;
+    assert.deepEqual(email.authMail(p.tenant, "cloudagent"), { key: "re_install_key", from: "CloudAgent <hello@cloudagent.test>" }, "the sender alone: today's behaviour");
+  } finally {
+    for (const [k, v] of saved) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
+
 test("hosted policy: confirmation is the install's, an account's own mail secret toggles nothing", async () => {
   const { setSecret } = await import("@/lib/secrets");
   const p = await person(false);

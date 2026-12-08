@@ -29,7 +29,7 @@ const WRITES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 /** Writes open to anyone (no credential yet), and the one that approves a
  *  CLI sign-in from a session. Every caller of these is our own page or the
  *  CLI, and every one sends JSON. */
-const OPEN_WRITES = /^\/v1\/(?:auth\/(?:login(?:\/code(?:\/verify)?)?|signup|reset|forgot|mfa\/verify)|cli\/(?:login|authorize))\/?$/;
+const OPEN_WRITES = /^\/v1\/(?:auth\/(?:login(?:\/code(?:\/verify)?)?|signup|reset|forgot|mfa\/verify|providers\/(?:github|gitlab)\/device(?:\/token)?)|cli\/(?:login|authorize))\/?$/;
 
 function openWritePath(url: string | undefined): boolean {
   if (!url) return false;
@@ -61,6 +61,24 @@ export function jsonOnly(req: { method: string; headers: Headers; url?: string }
  *  CloudAgent's hosts alone (its public address must be one of them) — never
  *  foldrun's FOLDRUN_PUBLIC_URL nor a forwarded host — so a
  *  page of one brand cannot write to the other with a person's session. */
+/** Why a browser form posted to one of this install's own pages (no `/v1` route, no cookie needed: the
+ *  GitHub / GitLab sign-in start, FOL-539) is not from this install's own page, or null. Every such form
+ *  is a browser's, so it must say where it came from: an Origin among the install's own hosts. */
+export function foreignForm(req: { headers: Headers }, publicUrl = process.env.FOLDRUN_PUBLIC_URL, cloudagentHosts = process.env.FOLDRUN_CLOUDAGENT_HOSTS): string | null {
+  const site = req.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (site === "same-site" || site === "cross-site") return `this request came from another site (Sec-Fetch-Site: ${site})`;
+  const origin = req.headers.get("origin");
+  if (origin === null) return site === "same-origin" ? null : "this form did not say where it came from";
+  if (origin === "null") return "this request came from an opaque origin";
+  let host: string;
+  try {
+    host = new URL(origin).host.toLowerCase();
+  } catch {
+    return "this request's Origin header is not a URL";
+  }
+  return ownHosts(req.headers, publicUrl, cloudagentHosts).includes(host) ? null : `this request came from ${origin}, which is not this install's origin`;
+}
+
 function ownHosts(headers: Headers, publicUrl: string | undefined, cloudagentHosts: string | undefined): string[] {
   const hosts: string[] = [];
   const own = headers.get("host")?.trim().toLowerCase();

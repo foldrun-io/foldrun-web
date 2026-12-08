@@ -23,7 +23,7 @@ import { expandPeople, collapsePeople, snapshotPeople, type Stored } from "@/pla
 import { tx, databaseEnabled, users as usersTable, sessions as sessionsTable, loginCodes as loginCodesTable, and, isNull, eq, gt, sql, type Db } from "@/platform/orm";
 import { hashFingerprint } from "./auth-tokens.ts";
 import { assertConfirmed, mustConfirm } from "./email-confirmed.ts";
-import { revokeSessions } from "./sessions";
+import { revokeSessions, signInMethod, type SignInMethod } from "./sessions";
 import fs from "node:fs";
 import {
   newSessionId,
@@ -159,7 +159,7 @@ export interface UserRecord {
   /** How the presented token was made (27 Oct 2026): its kind, the surface
    *  it was made for (null = the customer app) and whether a second factor
    *  was completed. Set by verifySession. */
-  session?: { kind: "v1" | "v2" | "s1"; audience: string | null; mfa: boolean; /** v2: the session row's id */ id?: string; /** v2: how they proved who they were */ method?: "password" | "email-code"; /** when it ends, whatever is done with it (ms) */ expires?: number; /** v2: when the second factor was done */ mfaAt?: Date | null; /** v2: this person's role and workspaces in this account, from the same read as the session (FOL-476): a request does not read every person again to learn them */ standing?: { role: Role; workspaces: string[] | null } };
+  session?: { kind: "v1" | "v2" | "s1"; audience: string | null; mfa: boolean; /** v2: the session row's id */ id?: string; /** v2: how they proved who they were */ method?: SignInMethod; /** when it ends, whatever is done with it (ms) */ expires?: number; /** v2: when the second factor was done */ mfaAt?: Date | null; /** v2: this person's role and workspaces in this account, from the same read as the session (FOL-476): a request does not read every person again to learn them */ standing?: { role: Role; workspaces: string[] | null } };
   /** A person's own small settings: `onboardingDismissedAt`, and the like. */
   prefs?: Record<string, unknown> | null;
   /** The door this person's account came in by, set once when they were
@@ -471,7 +471,7 @@ async function addUser(
   email: string,
   password: string,
   tenant: string,
-  opts: { joining?: boolean; role?: Role; workspaces?: string[] | null; brand?: Brand },
+  opts: { joining?: boolean; role?: Role; workspaces?: string[] | null; brand?: Brand; /** the password is ours, random, never told to anyone (a GitHub / GitLab sign-up): no policy to ask */ passwordless?: boolean },
   decide: () => Promise<(facts: NewUserFacts) => Admission>,
 ): Promise<UserRecord> {
   const normalized = email.trim().toLowerCase();
@@ -480,7 +480,7 @@ async function addUser(
   // spelled that way would read as personless and escape every per-person
   // check and sweep (Codex, FOL-317).
   if (normalized.startsWith("key:")) throw new Error("that is not an email address");
-  await assertPasswordPolicy(password, normalized);
+  if (!opts.passwordless) await assertPasswordPolicy(password, normalized);
   assertSafeName(tenant, "account name");
   const allowed = await decide();
 
@@ -543,7 +543,7 @@ export async function freeAccountNameFor(wanted: string, email: string): Promise
  *  member joining one (server code that already holds the proof — the
  *  public route joins through acceptInvite, which checks the invite). */
 export type CreateUserOpts =
-  | { joining?: false; request: SignupRequest; /** the install's setup token was presented and matched */ setupToken?: boolean; /** the new team's home brand: the site it signed up on */ brand?: Brand }
+  | { joining?: false; request: SignupRequest; /** the install's setup token was presented and matched */ setupToken?: boolean; /** the new team's home brand: the site it signed up on */ brand?: Brand; /** a sign-up through GitHub or GitLab: createUserWithoutPassword */ passwordless?: boolean }
   | { joining: true; role?: Role; workspaces?: string[] | null };
 
 /**
@@ -579,6 +579,17 @@ export async function createUser(email: string, password: string, tenant: string
     }
     return admission;
   });
+}
+
+/**
+ * A sign-up through GitHub or GitLab (FOL-539; cloudhost D91, D107): the
+ * provider vouched for the address, so there is no password to choose. The
+ * login gets a random one nobody is told (it signs in with the provider or an
+ * emailed code), and the same doors as any sign-up decide (createUser): a
+ * closed install, or CloudAgent's paused sign-up, refuses it the same way.
+ */
+export async function createUserWithoutPassword(email: string, tenant: string, opts: { request: SignupRequest; brand?: Brand }): Promise<UserRecord> {
+  return createUser(email, crypto.randomBytes(32).toString("base64url"), tenant, { request: opts.request, brand: opts.brand, passwordless: true });
 }
 
 /**
@@ -728,7 +739,7 @@ const sign = sessionMac;
 export async function mintSession(
   user: UserRecord,
   userAgent?: string | null,
-  how: { audience?: string | null; mfa?: boolean; method?: "password" | "email-code"; /** a session that continues another (moving to another account): it ends when that one would have, with the second factor as old as it was */ continues?: { expires: number; mfaAt?: Date | null }; /** the transaction to write the row in (moveSession) */ on?: UsersTx } = {},
+  how: { audience?: string | null; mfa?: boolean; method?: SignInMethod; /** a session that continues another (moving to another account): it ends when that one would have, with the second factor as old as it was */ continues?: { expires: number; mfaAt?: Date | null }; /** the transaction to write the row in (moveSession) */ on?: UsersTx } = {},
 ): Promise<{ value: string; expires: Date; sessionId: string | null }> {
   const expires = how.continues ? new Date(how.continues.expires) : sessionExpiry();
   if (revocable()) {
@@ -2119,7 +2130,7 @@ export async function verifySession(token: string | undefined): Promise<UserReco
     // roleOf and allowedWorkspaces (permissions.ts, above), from the owner the read named.
     const isOwner = ownerId === user.id;
     const standing = { role: (isOwner ? "owner" : user.role && user.role !== "owner" ? user.role : "admin") as Role, workspaces: isOwner ? null : (user.workspaces ?? null) };
-    return { ...user, session: { kind: "v2", audience: live.audience, mfa: live.mfaAt !== null, id: subject, method: live.method === "email-code" ? "email-code" : "password", expires: Number(expires), mfaAt: live.mfaAt, standing } };
+    return { ...user, session: { kind: "v2", audience: live.audience, mfa: live.mfaAt !== null, id: subject, method: signInMethod(live.method), expires: Number(expires), mfaAt: live.mfaAt, standing } };
   }
   // v1: the pre-database form, minted only where an install has no database.
   // Where there is one, a v1 token cannot be revoked by sign-out, a reset or

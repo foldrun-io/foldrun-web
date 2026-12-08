@@ -17,7 +17,7 @@ import { accountMail } from "@/lib/notify";
 import { platform } from "@/lib/platform";
 
 import { sendMail, type MailCategory } from "@/lib/mail";
-import { teamBrand, senderFor, BRAND_NAMES, type Brand } from "@/platform/team-brand";
+import { teamBrand, installMailFor, BRAND_NAMES, type Brand } from "@/platform/team-brand";
 export { brandedMail, senderFor } from "@/platform/team-brand";
 
 // Every mail here speaks for a brand (CloudAgent plan, owner LOCK 4 Dec
@@ -30,8 +30,10 @@ const brandOf = async (tenant: string, brand: Brand | undefined): Promise<Brand>
 /** The sender for sign-in, recovery and security mail: the install's key and
  *  address; the account's own only where the install has none. */
 export function authMail(tenant: string, brand: Brand = "foldrun"): { key: string; from: string } | null {
-  const key = process.env.FOLDRUN_RESEND_API_KEY?.trim();
-  if (key) return { key, from: senderFor(brand) };
+  // The install's key and the brand's sender; CloudAgent's own mail account
+  // when its key and sender are both set (platform team-brand.ts).
+  const own = installMailFor(brand);
+  if (own) return own;
   // The hosted platform never hands a member's sign-in mail to an account's
   // provider, even while its own sender is missing (Codex, FOL-317): it fails
   // closed. Only a self-hosted install with no sender uses the account's.

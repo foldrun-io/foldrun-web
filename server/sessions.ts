@@ -34,10 +34,16 @@ export interface SessionRow {
   lastSeenAt: string;
   expiresAt: string;
   userAgent: string | null;
-  /** How this session was signed in: "password" or "email-code"; a session
-   *  from before it was recorded reads as a password. */
-  method: "password" | "email-code";
+  /** How this session was signed in: "password", "email-code", "github"
+   *  or "gitlab"; a session from before it was recorded reads as a password. */
+  method: SignInMethod;
 }
+
+/** How a person proved who they were (FOL-185 the emailed code, FOL-539 GitHub and GitLab). */
+export type SignInMethod = "password" | "email-code" | "github" | "gitlab";
+const SIGN_IN_METHODS: readonly string[] = ["password", "email-code", "github", "gitlab"];
+/** A stored or claimed method as one of the known; anything else (older rows) reads as a password. */
+export const signInMethod = (v: unknown): SignInMethod => (typeof v === "string" && SIGN_IN_METHODS.includes(v) ? (v as SignInMethod) : "password");
 
 /** Write the row a v2 token refers to. */
 export async function recordSession(
@@ -46,7 +52,7 @@ export async function recordSession(
   tenant: string,
   expires: Date,
   userAgent: string | null,
-  how: { audience?: string | null; mfa?: boolean; /** when the second factor was done, for a session that continues another's */ mfaAt?: Date | null; method?: "password" | "email-code"; membership?: string | null } = {},
+  how: { audience?: string | null; mfa?: boolean; /** when the second factor was done, for a session that continues another's */ mfaAt?: Date | null; method?: SignInMethod; membership?: string | null } = {},
   on?: Db,
 ): Promise<void> {
   const q = on ?? orm();
@@ -131,7 +137,7 @@ export async function listSessions(userId: string): Promise<SessionRow[]> {
     lastSeenAt: r.lastSeenAt.toISOString(),
     expiresAt: r.expiresAt.toISOString(),
     userAgent: r.userAgent,
-    method: r.method === "email-code" ? "email-code" : "password",
+    method: signInMethod(r.method),
   }));
 }
 

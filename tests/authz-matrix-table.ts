@@ -168,6 +168,10 @@ export const TABLE: Row[] = [
   ["POST", "/v1/auth/password", "session"],
   ["POST", "/v1/auth/reset", "none", { ok: [400, 401, 429] }],
   ["GET", "/v1/auth/session", "none"],
+  // FOL-539: no provider is registered in the matrix's install, so each answers 404 (the list, empty).
+  ["GET", "/v1/auth/providers", "none"],
+  ["POST", "/v1/auth/providers/{provider}/device", "none", { ok: [404] }],
+  ["POST", "/v1/auth/providers/{provider}/device/token", "none", { ok: [404] }],
   // The session moves to another account of its login (FOL-464): the cookie alone.
   ["POST", "/v1/auth/session", "session"],
   ["GET", "/v1/auth/sessions", "session"],

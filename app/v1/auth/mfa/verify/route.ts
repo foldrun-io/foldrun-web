@@ -23,6 +23,8 @@ import { errorResponse, refuse, refuseWith } from "@/server/api";
 import { clientIp } from "@/server/limits";
 import { sendSecurityNotice } from "@/server/email";
 import { jsonObject } from "@/server/body";
+import { signInMethod } from "@/server/sessions";
+import { completePendingLink } from "@/server/provider-sign-in";
 
 const PER_USER = { limit: 6, windowSec: 5 * 60 };
 // Six-digit codes in a row without a right one, and how long they stay
@@ -71,12 +73,15 @@ export async function POST(req: NextRequest) {
     await rateLimitReset(`mfa:${user.id}`);
     await rateLimitReset(`mfa:totp:${user.id}`);
     if (how === "totp") await rebindMfa(user.id).catch(() => false);
-    // How the person got as far as the challenge: a password, or an emailed code.
-    const method = claims.m === "email-code" ? "email-code" : "password";
+    // How the person got as far as the challenge: a password, an emailed code, or GitHub / GitLab (FOL-539).
+    const method = signInMethod(claims.m);
     const session = await mintSession(user, req.headers.get("user-agent"), { mfa: true, method });
     await audit("login", { actor: user.email, tenant: user.tenant, subject: session.sessionId, detail: { mfa: how, method } });
     const res = NextResponse.json({ ok: true, tenant: user.tenant, workspace: listWorkspaces(user.tenant)[0]?.name ?? null, ...(how === "backup" ? { backupUsed: true } : {}) });
     res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));
+    // A GitHub / GitLab sign-in waiting on this login's emailed code is linked
+    // once the whole sign-in is done, the second factor included (FOL-539).
+    if (method === "email-code") await completePendingLink(req, res, user);
     return res;
   } catch (err) {
     return errorResponse(err);
