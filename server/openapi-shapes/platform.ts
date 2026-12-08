@@ -413,7 +413,7 @@ export const SHAPES: Record<string, Shape> = {
     status: "201",
     response: obj({
       client_id: str(),
-      client_secret: str("the secret methods only — shown once"),
+      client_secret: nullable(str("the secret methods only — shown once; null on an Idempotency-Key replay: it is never kept for one")),
       grant: str("its connection id: DELETE /v1/mcp/connections/<id> ends it"),
       token_endpoint: str("POST grant_type=client_credentials here"),
       token_endpoint_auth_method: str(),

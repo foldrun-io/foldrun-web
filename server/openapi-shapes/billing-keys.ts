@@ -399,7 +399,7 @@ export const SHAPES: Record<string, Shape> = {
     response: obj(
       {
         ok: bool,
-        key: str("the new key, shown once"),
+        key: nullable(str("the new key, shown once; null on an Idempotency-Key replay: it is never kept for one")),
         id: str(), prefix: str(), role: str(),
         workspaces: { type: ["array", "null"], items: str() },
         expiresAt: { type: ["string", "null"] },

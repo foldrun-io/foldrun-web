@@ -363,7 +363,7 @@ export const SHAPES: Record<string, Shape> = {
       path: str("the file to share: workspace-relative, a stored file or one in the folder"),
       ttlDays: nullable({ ...num, description: "days until it expires; default 7, null never" }),
     }, ["path"]),
-    response: obj({ ok: bool, url: str("the public link"), token: str(), id: str("sh_… — the handle a list shows"), path: str(), contentType: str(), expiresAt: nullable(str()) }),
+    response: obj({ ok: bool, url: nullable(str("the public link; null on an Idempotency-Key replay: it is never kept for one")), token: nullable(str("null on an Idempotency-Key replay: it is never kept for one")), id: str("sh_… — the handle a list shows"), path: str(), contentType: str(), expiresAt: nullable(str()) }),
   },
   "DELETE /v1/workspaces/{workspace}/shares": {
     query: [
