@@ -28,6 +28,8 @@ const NOT_IN_CLI: Record<string, string> = {
   // FOL-402: called by `foldrun doctor` from src/road-probe.mjs, which this scan (commands.mjs) does not read.
   "GET /v1/network/bytes": "`foldrun doctor`'s road test downloads it, from src/road-probe.mjs (credential-free, timed by phase)",
   "POST /v1/network/bytes": "`foldrun doctor`'s road test uploads to it, from src/road-probe.mjs (credential-free, timed by phase)",
+  "GET /v1/signup/spots": "the sign-up page's panel reads it from a browser (places left, nothing else); `foldrun signup status` shows the same through GET /v1/signup",
+  "GET /v1/signup/waitlist/estimate": "the sign-up page shows the range to a person who joined the waiting list; the mail carries their place, no CLI verb reads it",
   "GET /v1/pricing": "the public catalogue for foldrun.io and foldrun.ir, which read it from a browser; `foldrun usage rates` shows the same figures through the account's own /v1/account/usage/rates",
   "POST /v1/billing/partner/plans/offer": CALLBACK + "foldrun.ir's signed storefront calls (coding plans); people buy at foldrun.ir",
   "POST /v1/billing/partner/signups": CALLBACK + "foldrun.ir's signed storefront calls (a sign-up link for a customer with no account); the person opens the account on /signup",
@@ -203,6 +205,8 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "POST /v1/network/bytes": "bytes for `foldrun doctor` to time an upload with (FOL-402): a test of the terminal's road to the API, which a browser tab has no use for",
   "GET /v1/metrics": CALLBACK + "a Prometheus scrape",
   "GET /v1/status/history": "the public status page's, served with CORS",
+  "GET /v1/signup/spots": SERVER("(auth)/signup/page.tsx → signupModesNow; the animated panel (FOL-770, UI later) calls the route from the browser"),
+  "GET /v1/signup/waitlist/estimate": SERVER("(auth)/signup/page.tsx; the waiting-list panel (FOL-770, UI later) calls the route from the browser"),
   "GET /v1/signup": SERVER("(auth)/signup/page.tsx → signupModesNow, the same resolver (server/signup.ts); the route is the public site's, served with CORS"),
   "POST /v1/hooks/[tenant]/[workspace]/[flow]": CALLBACK + "a flow's webhook URL",
   "GET /v1/hooks/[tenant]/[workspace]/[flow]": CALLBACK + "a sender's URL check, answered by the flow's delivery hooks (the hook's Test tries one)",
