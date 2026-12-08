@@ -21,6 +21,7 @@ import { avatarUrl } from "@/platform/avatars";
 import { PasswordForm } from "./password";
 import { MfaSection } from "./mfa";
 import { PasskeyList } from "./passkeys";
+import { PhoneNumber } from "./phone";
 import { TimezoneForm } from "./timezone";
 import { AppearanceForm } from "./appearance";
 import { themePreference } from "@/components/theme-model";
@@ -127,6 +128,9 @@ export default async function ProfilePage({
           </SettingsCard>
           <SettingsCard id="passkeys" title={$t("profile.page.passkeys")} description={$t("profile.page.passkeysHint")}>
             <PasskeyList />
+          </SettingsCard>
+          <SettingsCard id="phone" title={$t("profile.page.mobileNumber")} description={$t("profile.page.mobileNumberHint")}>
+            <PhoneNumber />
           </SettingsCard>
           <SettingsCard id="sessions" title={$t("profile.page.signedInOn")} description={$t("profile.page.everyDeviceHoldingASessionFor")}>
             <SessionList />

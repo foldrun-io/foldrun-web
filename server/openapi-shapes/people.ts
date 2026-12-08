@@ -126,11 +126,11 @@ export const SHAPES: Record<string, Shape> = {
     }, ["ok"]),
   },
   "POST /v1/auth/login/code": {
-    body: obj({ email: str() }, ["email"]),
+    body: obj({ email: str("the address; or, in its place, phone"), phone: str("a proved mobile number in place of the address (FOL-531): texted by this host's brand's provider; 404 where this host texts none, 400 for a number it does not take") }),
     response: obj({ ok: bool }, ["ok"]),
   },
   "POST /v1/auth/login/code/verify": {
-    body: obj({ email: str(), code: str("the six digits from the mail, from the browser that asked for them") }, ["email", "code"]),
+    body: obj({ email: str("the address the code was mailed to; or phone"), phone: str("the mobile number the code was texted to, in place of email (FOL-531)"), code: str("the six digits from the mail or text, from the browser that asked for them") }, ["code"]),
     response: obj({
       ok: bool,
       mfa: { ...bool, description: "true: a second factor is on — no session yet; send challenge and a code to POST /v1/auth/mfa/verify" },
@@ -165,6 +165,34 @@ export const SHAPES: Record<string, Shape> = {
   "POST /v1/auth/passkeys/signin/verify": {
     body: obj({ challengeId: str("from POST /v1/auth/passkeys/signin/options, in the browser that asked"), credential: { type: "object", description: "navigator.credentials.get's answer as JSON (AuthenticationResponseJSON)" } }, ["challengeId", "credential"]),
     response: obj({ ok: bool, ...SignedIn }, ["ok"]),
+  },
+  // Mobile numbers (FOL-531): a passwordless sign-up, and a number in Profile.
+  "POST /v1/auth/signup/code": {
+    body: obj({ email: str(), phone: str("required where this host's brand texts codes (the answer's phone: true); CloudAgent takes Iranian mobiles (09…), foldrun a number with its country code") }, ["email"]),
+    response: obj({ ok: bool, phone: { ...bool, description: "this host took a mobile number: a code was texted to it beside the emailed one" } }, ["ok", "phone"]),
+  },
+  "POST /v1/auth/signup/code/verify": {
+    body: obj({ email: str(), emailCode: str("the six digits from the mail"), phone: str("the number given at step one"), phoneCode: str("the six digits from the text") }, ["email", "emailCode"]),
+    response: obj({ ok: bool, phone: { ...bool, description: "the number was recorded as this person's" }, ...SignedIn }, ["ok", "phone"]),
+  },
+  "GET /v1/auth/phone": {
+    response: obj({
+      available: { ...bool, description: "this host's brand texts codes: a number may be added here" },
+      phone: nstr("the person's proved number, E.164"),
+      fresh: { ...bool, description: "the session signed in within ten minutes: the number may be changed now" },
+    }, ["available", "phone", "fresh"]),
+  },
+  "POST /v1/auth/phone": {
+    body: obj({ phone: str("the number to add; a code is texted to it") }, ["phone"]),
+    response: OK,
+  },
+  "DELETE /v1/auth/phone": {
+    noBody: "the signed-in person's number is forgotten",
+    response: OK,
+  },
+  "POST /v1/auth/phone/verify": {
+    body: obj({ code: str("the six digits texted to the number") }, ["code"]),
+    response: obj({ ok: bool, phone: str("the number, now the person's") }, ["ok", "phone"]),
   },
   "POST /v1/auth/logout": {
     noBody: "the session cookie says which session ends; nothing else is read",

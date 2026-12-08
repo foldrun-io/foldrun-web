@@ -989,6 +989,10 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "* /v1/auth/passkeys/{id}": ["403", "404"],
   "* /v1/auth/passkeys/signin/verify": ["401"],
   "* /v1/auth/signup": ["403"],
+  "* /v1/auth/signup/code": ["403", "404"],
+  "* /v1/auth/signup/code/verify": ["401", "404", "409"],
+  "* /v1/auth/phone": ["403", "404", "409", "502"],
+  "* /v1/auth/phone/verify": ["401", "403", "404", "409"],
   "* /v1/avatars/{kind}/{id}": ["413"],
   "* /v1/billing/partner/plans/offer": ["404"],
   // A JSON-RPC notification has no reply: 202, no body (MCP Streamable HTTP).

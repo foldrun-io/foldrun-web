@@ -21,6 +21,9 @@ import { grantTrialIfEarned } from "@/server/trial";
 import { audit } from "@/server/audit";
 import { unlinkAllSignInIdentities } from "@/platform/sign-in-identities";
 import { removeAllPasskeys } from "@/platform/passkeys";
+import { clearUserPhone } from "@/server/contact-codes";
+import { maskPhone } from "@/server/phone-numbers";
+import { databaseEnabled } from "@/platform/orm";
 import { opsLog } from "@/lib/ops-log.ts";
 import { errorResponse, ApiError } from "@/server/api";
 import { sendSecurityNotice } from "@/server/email";
@@ -67,6 +70,9 @@ export async function POST(req: NextRequest) {
     // …and every passkey (FOL-766), for the same reason: one added by whoever had the account is gone.
     const passkeysGone = await removeAllPasskeys(user.id).catch((err) => (opsLog("warn", "auth.reset_passkeys_failed", { error: err instanceof Error ? err.message : String(err) }), 0));
     if (passkeysGone) await audit("passkey.removed", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { count: passkeysGone, at: "password-reset" } });
+    // …and the mobile number (FOL-531): it signs in, and whoever had the account may have added it.
+    const phoneGone = databaseEnabled() ? await clearUserPhone(user.id).catch((err) => (opsLog("warn", "auth.reset_phone_failed", { error: err instanceof Error ? err.message : String(err) }), null)) : null;
+    if (phoneGone) await audit("phone.removed", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { phone: maskPhone(phoneGone), at: "password-reset" } });
     sendSecurityNotice(user.tenant, user.email, "your password was reset", clientIp(req), pageBrand(req));
     // Read again, not the snapshot: a second factor turned on meanwhile is still owed.
     const fresh = (await findUserById(user.id)) ?? done;

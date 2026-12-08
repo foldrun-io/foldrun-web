@@ -69,6 +69,7 @@ test("the code request retries the lookup and the record, never the mail", () =>
   const body = src.slice(src.indexOf("export async function requestCode("), src.indexOf("export type Verdict"));
   assert.match(body, /whileDatabaseBlips\(\(\) => issueCode\(/);
   assert.equal((body.match(/whileDatabaseBlips\(\(\) => markSent\(/g) ?? []).length, 2);
-  assert.doesNotMatch(body, /whileDatabaseBlips\([^)]*mailCode/);
-  assert.match(body, /const sent = await mailCode\(/);
+  assert.doesNotMatch(body, /whileDatabaseBlips\([^)]*(mailCode|sendSmsCode)/);
+  // The one send, by mail or (FOL-531) by text, outside the retry.
+  assert.match(body, /const sent = channel === "sms" \? await sendSmsCode\(.*: await mailCode\(/);
 });

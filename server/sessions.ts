@@ -40,8 +40,8 @@ export interface SessionRow {
 }
 
 /** How a person proved who they were (FOL-185 the emailed code, FOL-539 GitHub and GitLab). */
-export type SignInMethod = "password" | "email-code" | "github" | "gitlab" | "passkey";
-const SIGN_IN_METHODS: readonly string[] = ["password", "email-code", "github", "gitlab", "passkey"];
+export type SignInMethod = "password" | "email-code" | "sms-code" | "github" | "gitlab" | "passkey";
+const SIGN_IN_METHODS: readonly string[] = ["password", "email-code", "sms-code", "github", "gitlab", "passkey"];
 /** A stored or claimed method as one of the known; anything else (older rows) reads as a password. */
 export const signInMethod = (v: unknown): SignInMethod => (typeof v === "string" && SIGN_IN_METHODS.includes(v) ? (v as SignInMethod) : "password");
 

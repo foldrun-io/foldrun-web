@@ -14,6 +14,9 @@ import { Email } from "@/components/email";
 import { AuthCard } from "../brand";
 import { ProviderChoices } from "../providers";
 import { offeredProviders } from "@/server/sign-in-providers";
+import { CodeSignup } from "./code-signup";
+import { codeSignInAvailable } from "@/server/login-codes";
+import { smsAvailable } from "@/server/sms";
 
 import { requestBrand, requestLocale } from "@/server/locale";
 export async function generateMetadata() {
@@ -254,14 +257,20 @@ export default async function SignupPage({
     );
   }
   // As cloudhost's sign-up (FOL-765): GitHub / GitLab, "or", the form, and
-  // "Have an account? Sign in" as the card's last row.
+  // "Have an account? Sign in" as the card's last row. Where the install
+  // mails codes, the form is cloudhost's too (FOL-531): email and, where this
+  // brand texts, mobile, a code to each, no password; the install's first
+  // account (its setup link) keeps the form with a password.
+  const brand = await requestBrand();
+  const byCode = !setup && codeSignInAvailable();
+  const mobile = byCode && smsAvailable(brand) ? brand : null;
   return (
-    <AuthCard title={$t("auth.signup-page.createYourAccount")} hint={$t("auth.signup-page.aFolderOfMarkdownRunningOn")}>
+    <AuthCard title={$t("auth.signup-page.createYourAccount")} hint={mobile ? $t("auth.code-signup.weVerifyBoth") : byCode ? $t("auth.code-signup.weVerifyEmail") : $t("auth.signup-page.aFolderOfMarkdownRunningOn")}>
       <div className="space-y-4">
         {/* GitHub / GitLab (FOL-539): only through the free door, never for the install's first account. */}
         {!setup && signupModesNow(await hasUsers(), await requestBrand()).free && <ProviderChoices providers={offeredProviders(await requestBrand())} mode="signup" />}
         <Suspense>
-          <AuthForm mode="signup" setup={setup} />
+          {byCode ? <CodeSignup mobile={mobile} /> : <AuthForm mode="signup" setup={setup} />}
         </Suspense>
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-fg">

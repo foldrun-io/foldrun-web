@@ -94,7 +94,9 @@
     "signInWith": "Signed in with GitHub or GitLab",
     "theAccountsYouSignInWith": "The GitHub and GitLab accounts that sign you in here. Removing one stops it signing you in, and signs out your other sessions that came in through it.",
     "passkeys": "Passkeys",
-    "passkeysHint": "Sign in with your fingerprint, face or device lock instead of a code. A passkey stays on your device or in your password manager, and works only on this site."
+    "passkeysHint": "Sign in with your fingerprint, face or device lock instead of a code. A passkey stays on your device or in your password manager, and works only on this site.",
+    "mobileNumber": "Mobile number",
+    "mobileNumberHint": "Sign in with a code texted to it. One number belongs to one login."
   },
   "password": {
     "atLeast8Characters": "At least 8 characters.",
@@ -135,7 +137,8 @@
     "windows": "Windows",
     "github": "GitHub",
     "gitlab": "GitLab",
-    "aPasskey": "a passkey"
+    "aPasskey": "a passkey",
+    "aTextCode": "a text code"
   },
   "sign-ins": {
     "couldNotLoad": "Could not load your sign-ins",
@@ -177,5 +180,27 @@
     "name": "Name",
     "nameHint": "A name to recognise it by, like the device it is on.",
     "add": "Add a passkey"
+  },
+  "phone": {
+    "couldNotLoad": "Could not load your mobile number.",
+    "unavailable": "This site does not text codes, so no mobile number can be added here.",
+    "none": "No mobile number yet.",
+    "number": "Mobile number",
+    "newNumber": "New mobile number",
+    "numberHint": "We text a code to it. Changing or removing it needs a sign-in in the last ten minutes.",
+    "sendCode": "Send code",
+    "codeSentTo": "A 6-digit code is on its way to",
+    "codeFromText": "Code from the text message",
+    "verify": "Verify",
+    "cancel": "Cancel",
+    "remove": "Remove",
+    "removeTitle": "Remove your mobile number?",
+    "removeBody": "It will no longer sign you in. You can add it again later.",
+    "taken": "This number belongs to another login.",
+    "badNumber": "That is not a number this site can text. Check it and try again.",
+    "badCode": "That code didn't work. Check it, or send a new one.",
+    "couldNotSend": "The code could not be sent. Try again in a minute.",
+    "couldNotRemove": "Could not remove the number. Try again.",
+    "signInAgain": "It has been more than ten minutes since you signed in. <link>Sign in again</link> to change your mobile number."
   }
 }
