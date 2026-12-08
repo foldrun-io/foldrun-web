@@ -24,7 +24,7 @@ import crypto from "node:crypto";
 import { opsError } from "@/lib/ops-log.ts";
 import { orm, databaseEnabled, sessions, and, desc, eq, gt, isNull, ne, sql, type Db } from "@/platform/orm";
 
-const SESSION_DAYS = 30;
+export const SESSION_DAYS = 30;
 
 export interface SessionRow {
   id: string;
@@ -40,8 +40,8 @@ export interface SessionRow {
 }
 
 /** How a person proved who they were (FOL-185 the emailed code, FOL-539 GitHub and GitLab). */
-export type SignInMethod = "password" | "email-code" | "github" | "gitlab";
-const SIGN_IN_METHODS: readonly string[] = ["password", "email-code", "github", "gitlab"];
+export type SignInMethod = "password" | "email-code" | "github" | "gitlab" | "passkey";
+const SIGN_IN_METHODS: readonly string[] = ["password", "email-code", "github", "gitlab", "passkey"];
 /** A stored or claimed method as one of the known; anything else (older rows) reads as a password. */
 export const signInMethod = (v: unknown): SignInMethod => (typeof v === "string" && SIGN_IN_METHODS.includes(v) ? (v as SignInMethod) : "password");
 

@@ -4,20 +4,23 @@
 // "make its login identical to cloudhost.ir"): the email, "Send code", the six
 // boxes, then the authenticator step for whoever turned it on. No password on
 // this page (the route stays for now) and no API-key sign-in. GitHub and
-// GitLab sit above the email (FOL-539, page.tsx); passkeys join once they
-// exist (FOL-766). After a GitHub / GitLab sign-in, a login with an
+// GitLab sit above the email (FOL-539, drawn by page.tsx and handed in as
+// `providers`), a passkey below it (FOL-766); on the code step "Sign in
+// another way" brings both back without losing the code. After a GitHub / GitLab sign-in, a login with an
 // authenticator lands here with the challenge in the fragment (#mfa=…), and
 // one whose address is not linked yet lands with that address filled in.
 //
 // A code already sent survives a reload in this tab: the address and when
 // "Resend" opens are kept in session storage, never the code.
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
 import { Field, Callout } from "@foldrun/ui/react/page";
 import { CodeInput } from "@foldrun/ui/react/code-input";
+import { OrDivider } from "@foldrun/ui/react/or-divider";
+import { PasskeySignIn } from "./passkey-sign-in";
 import { $el, $rich, $t } from "@/i18n";
 import { Email } from "@/components/email";
 import { sameOriginPath } from "../auth-form";
@@ -44,7 +47,7 @@ function clearPending() {
   try { sessionStorage.removeItem(PENDING); } catch { /* nothing kept */ }
 }
 
-export function CodeLogin({ link }: { link?: { email: string; provider: string } } = {}) {
+export function CodeLogin({ link, providers, passkeys = true }: { link?: { email: string; provider: string }; providers?: ReactNode; passkeys?: boolean } = {}) {
   const next = useSearchParams().get("next") ?? "/dashboard";
   const [email, setEmail] = useState(link?.email ?? "");
   const [sent, setSent] = useState(false);
@@ -56,6 +59,8 @@ export function CodeLogin({ link }: { link?: { email: string; provider: string }
   const [busy, setBusy] = useState(false);
   const complete = /^\d{6}$/.test(code);
   const [error, setError] = useState<string | null>(null);
+  // the code step's "sign in another way": the providers and the passkey, the code kept
+  const [others, setOthers] = useState(false);
 
   useEffect(() => {
     // read after mount: session storage does not exist on the server
@@ -148,44 +153,67 @@ export function CodeLogin({ link }: { link?: { email: string; provider: string }
     setBusy(false);
   }
 
+  const passkey = passkeys ? <PasskeySignIn onSignedIn={land} /> : null;
+
   if (challenge) {
     return (
-      <form onSubmit={verifyMfa} className="space-y-4">
+      <form onSubmit={verifyMfa} className="space-y-3">
         <Field label={$t("auth.auth-form.codeFromYourAuthenticatorApp")} hint={$t("auth.auth-form.lostTheAppABackupCode")}>
           <Input name="code" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoFocus required placeholder={$t("auth.auth-form.123456OrABackupCode")} />
         </Field>
         {error && <div role="alert"><Callout tone="danger">{error}</Callout></div>}
-        <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy || !mfaCode}>{$t("auth.auth-form.verify")}</Button>
+        <Button type="submit" variant="primary" size="md" className="w-full" disabled={busy || !mfaCode}>{$t("auth.auth-form.verify")}</Button>
       </form>
     );
   }
 
   if (sent) {
     return (
-      <form onSubmit={(e) => { e.preventDefault(); void verify(code); }} className="space-y-4">
+      <div className="space-y-4">
+      <form onSubmit={(e) => { e.preventDefault(); void verify(code); }} className="space-y-3">
         <p className="text-sm text-fg-muted">{$t("auth.login-page.weSentACodeTo")}</p>
         <p className="text-sm font-medium text-fg" dir="ltr"><Email value={email} /></p>
         <CodeInput value={code} onChange={setCode} onComplete={(c) => void verify(c)} label={$t("auth.auth-form.codeFromYourEmail")} autoFocus disabled={busy} />
         {error && <div role="alert"><Callout tone="danger">{error}</Callout></div>}
-        <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy || !complete}>{$t("auth.auth-form.verify")}</Button>
+        <Button type="submit" variant="primary" size="md" className="w-full" disabled={busy || !complete}>{$t("auth.auth-form.verify")}</Button>
         <div className="flex items-center justify-between gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={() => { setSent(false); setCode(""); setError(null); clearPending(); }}>{$t("auth.login-page.changeAddress")}</Button>
           <Button type="button" variant="ghost" size="sm" disabled={wait > 0 || busy} onClick={() => void send()}>
             {wait > 0 ? $t("auth.login-page.resendIn", { n: wait }) : $t("auth.login-page.resend")}
           </Button>
         </div>
+        {!others && (providers || passkey) && (
+          <Button type="button" variant="link" size="sm" className="w-full" onClick={() => setOthers(true)}>{$t("auth.login-page.otherWays")}</Button>
+        )}
       </form>
+      {others && (
+        <>
+          <OrDivider label={$t("auth.login-page.or")} />
+          {providers}
+          {passkey}
+        </>
+      )}
+      </div>
     );
   }
 
   return (
-    <form onSubmit={send} className="space-y-4">
-      {link && <Callout tone="info">{$rich("auth.login-page.linkPending", { provider: link.provider, email: $el(<Email value={link.email} />) })}</Callout>}
-      <Field label={$t("auth.auth-form.email")}>
-        <Input name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoFocus required placeholder="you@example.com" dir="ltr" />
-      </Field>
-      {error && <div role="alert"><Callout tone="danger">{error}</Callout></div>}
-      <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy || !email}>{$t("auth.login-page.sendCode")}</Button>
-    </form>
+    <div className="space-y-4">
+      {!link && providers}
+      <form onSubmit={send} className="space-y-3">
+        {link && <Callout tone="info">{$rich("auth.login-page.linkPending", { provider: link.provider, email: $el(<Email value={link.email} />) })}</Callout>}
+        <Field label={$t("auth.auth-form.email")}>
+          <Input name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username webauthn" autoFocus required placeholder="you@example.com" dir="ltr" />
+        </Field>
+        {error && <div role="alert"><Callout tone="danger">{error}</Callout></div>}
+        <Button type="submit" variant="primary" size="md" className="w-full" disabled={busy || !email}>{$t("auth.login-page.sendCode")}</Button>
+      </form>
+      {!link && passkey && (
+        <>
+          <OrDivider label={$t("auth.login-page.or")} />
+          {passkey}
+        </>
+      )}
+    </div>
   );
 }

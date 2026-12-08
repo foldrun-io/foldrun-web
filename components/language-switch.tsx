@@ -16,7 +16,8 @@ import { Segmented } from "@foldrun/ui/react/segmented";
 const COOKIE = "foldrun_locale";
 const YEAR = 60 * 60 * 24 * 365;
 
-function choose(next: Locale) {
+/** Keep a language choice where the proxy reads it, and reload into it. */
+export function chooseLocale(next: Locale) {
   const secure = location.protocol === "https:" ? "; secure" : "";
   document.cookie = `${COOKIE}=${next}; path=/; max-age=${YEAR}; samesite=lax${secure}`;
   location.reload();
@@ -33,7 +34,7 @@ export function LanguageSwitch() {
       size="sm"
       label={$t("components.language-switch.language")}
       value={now}
-      onChange={(l) => l !== now && choose(l as Locale)}
+      onChange={(l) => l !== now && chooseLocale(l as Locale)}
       items={[
         { key: "fa", label: $t("components.language-switch.persian") },
         { key: "en", label: $t("components.language-switch.english") },
@@ -53,21 +54,10 @@ export function LanguageMenuItems() {
     <>
       <MenuSeparator />
       <MenuLabel>{$t("components.language-switch.language")}</MenuLabel>
-      <MenuRadioGroup value={now} onValueChange={(l) => l !== now && choose(l as Locale)}>
+      <MenuRadioGroup value={now} onValueChange={(l) => l !== now && chooseLocale(l as Locale)}>
         <MenuRadioItem value="fa">{$t("components.language-switch.persian")}</MenuRadioItem>
         <MenuRadioItem value="en">{$t("components.language-switch.english")}</MenuRadioItem>
       </MenuRadioGroup>
     </>
-  );
-}
-
-/** On the sign-in pages: in the corner, before anyone is signed in. */
-export function LanguageCorner() {
-  const offered = use(LocaleChoiceContext);
-  if (!offered) return null;
-  return (
-    <div className="fixed end-4 top-4 z-10">
-      <LanguageSwitch />
-    </div>
   );
 }

@@ -140,7 +140,7 @@ export function AuthForm({ mode, invite, inviteEmail, setup, link, codeSignIn }:
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit} className="space-y-3">
       {challenge && (
         // The second step replaces the form: the email and password were
         // right, and the only thing left is the code.

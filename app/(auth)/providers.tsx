@@ -40,21 +40,22 @@ function failureText(f: Failure): string {
 export function ProviderChoices({ providers, mode, next, failure }: { providers: Provider[]; mode: "login" | "signup"; next?: string; failure?: Failure | null }) {
   const fields: Record<string, string> = { mode };
   if (next && next.startsWith("/") && !next.startsWith("//")) fields.next = next;
+  if (!failure && providers.length === 0) return null;
   return (
-    <>
+    <div className="space-y-4">
       {failure && (
-        <div role="alert" className="mb-4">
+        <div role="alert">
           <Callout tone="danger">{failureText(failure)}</Callout>
         </div>
       )}
       {providers.length > 0 && (
-        <div className="mb-5 space-y-3">
+        <div className="space-y-4">
           {providers.map((p) => (
-            <ProviderButton key={p} provider={p} action={`/auth/${p}`} fields={fields} label={$t("auth.login-page.continueWith", { provider: PROVIDER_NAMES[p] })} />
+            <ProviderButton key={p} provider={p} action={`/auth/${p}`} fields={fields} label={mode === "signup" ? $t("auth.login-page.signUpWith", { provider: PROVIDER_NAMES[p] }) : $t("auth.login-page.continueWith", { provider: PROVIDER_NAMES[p] })} />
           ))}
           <OrDivider label={$t("auth.login-page.or")} />
         </div>
       )}
-    </>
+    </div>
   );
 }

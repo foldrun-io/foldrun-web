@@ -38,7 +38,7 @@ echo "== foldrun-platform: tests"
 echo "== $web: typecheck"
 (cd "$out/$web" && npm run --silent typecheck)
 echo "== $web: tests"
-(cd "$out/$web" && unit_tests && FOLDRUN_RUN_ISOLATION=container FOLDRUN_DATA="$(mktemp -d)" node --import ./tests/register.mjs --test "${T[@]}")
+(cd "$out/$web" && unit_tests && FOLDRUN_RUN_ISOLATION=container FOLDRUN_DATA="$(mktemp -d)" node --import ./tests/register.mjs --experimental-test-module-mocks --test "${T[@]}")
 echo "== $web: next build"
 (cd "$out/$web" && npx next build >/dev/null)
 

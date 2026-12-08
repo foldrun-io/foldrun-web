@@ -92,7 +92,9 @@
     "yourLoginChangingItAsksFor": "Your login. Changing it asks for your password, sends a confirmation to the new address, and tells the old one.",
     "yourPictureIsShownWhereverYou": "Your picture is shown wherever you are named: the top bar, the team, a run you approved.",
     "signInWith": "Signed in with GitHub or GitLab",
-    "theAccountsYouSignInWith": "The GitHub and GitLab accounts that sign you in here. Removing one stops it signing you in, and signs out your other sessions that came in through it."
+    "theAccountsYouSignInWith": "The GitHub and GitLab accounts that sign you in here. Removing one stops it signing you in, and signs out your other sessions that came in through it.",
+    "passkeys": "Passkeys",
+    "passkeysHint": "Sign in with your fingerprint, face or device lock instead of a code. A passkey stays on your device or in your password manager, and works only on this site."
   },
   "password": {
     "atLeast8Characters": "At least 8 characters.",
@@ -132,7 +134,8 @@
     "unknownDevice": "Unknown device",
     "windows": "Windows",
     "github": "GitHub",
-    "gitlab": "GitLab"
+    "gitlab": "GitLab",
+    "aPasskey": "a passkey"
   },
   "sign-ins": {
     "couldNotLoad": "Could not load your sign-ins",
@@ -156,5 +159,23 @@
     "timesAreShownIn": "Times are shown in {saved}.",
     "timesAreShownInWhateverZone": "Times are shown in whatever zone your device reports.",
     "timezone": "Timezone"
+  },
+  "passkeys": {
+    "couldNotLoad": "Could not load your passkeys.",
+    "couldNotAdd": "That passkey could not be added. Try again.",
+    "cancelled": "Cancelled.",
+    "defaultName": "Passkey",
+    "removeTitle": "Remove the passkey “{name}”?",
+    "removeBody": "You will no longer be able to sign in with it. Delete it from the device or password manager too. Sessions it already started keep going: end them under Signed in on.",
+    "remove": "Remove",
+    "unsupported": "This browser can't use passkeys here.",
+    "signInAgain": "To add or remove a passkey, <link>sign in again</link>: your last sign-in was more than ten minutes ago.",
+    "none": "No passkeys yet.",
+    "otherSite": "Another site",
+    "addedLastUsed": "Added <added></added> · last used <used></used>",
+    "addedNeverUsed": "Added <added></added> · never used",
+    "name": "Name",
+    "nameHint": "A name to recognise it by, like the device it is on.",
+    "add": "Add a passkey"
   }
 }

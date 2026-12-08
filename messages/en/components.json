@@ -2250,5 +2250,8 @@
     "open": "Open",
     "switchOpen": "Switch to {team} and open",
     "switchFailed": "Could not switch to that team. Try again from the account menu."
+  },
+  "auth-switches": {
+    "theme": "Theme: {name}"
   }
 }
