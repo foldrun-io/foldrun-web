@@ -47,3 +47,11 @@ test("only the dashboard's own /v1 calls with a body that can be sent twice", ()
   assert.equal(resendable("/v1/x", { method: "POST", body: "{}" }), true);
   assert.equal(resendable("/v1/x", { method: "PUT", body: new ReadableStream() as unknown as BodyInit }), false);
 });
+
+test("a Retry-After past a minute is waited as sent, so the retry lands when the door opens (FOL-477 review)", async () => {
+  // The door asks for 75 s (the setting allows up to 600) and opens at 75 s.
+  let clock = 0;
+  const res = await fetchPatient((async () => (clock >= 75 ? ok() : busy("busy_install", "75"))) as typeof fetch, "/v1/x", undefined, () => {}, async (ms) => void (clock += ms / 1000));
+  assert.equal(res.status, 200, "sent again at 75 s, inside the 90 s budget");
+  assert.deepEqual(await busyAnswer(busy("busy_account", "600")), { seconds: 600 }, "never shortened; the budget decides whether to wait");
+});

@@ -18,8 +18,10 @@ export async function busyAnswer(res: Response): Promise<{ seconds: number } | n
     return null;
   }
   if (code !== "busy_account" && code !== "busy_install") return null;
+  // As sent, never shortened: a retry before the server's time is turned away
+  // again and spends the budget (FOL-477 review). The budget decides whether to wait.
   const header = Number(res.headers.get("retry-after"));
-  return { seconds: Number.isFinite(header) && header > 0 ? Math.min(header, 60) : 3 };
+  return { seconds: Number.isFinite(header) && header > 0 ? header : 3 };
 }
 
 /** Can this request be sent twice? Its body must still be there: a string,
