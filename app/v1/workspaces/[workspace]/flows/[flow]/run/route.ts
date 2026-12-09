@@ -13,7 +13,7 @@ import { errorResponse, payerOf, requirePermission, refuse, refuseWith } from "@
 import { loadFlow } from "@/lib/runner";
 import { admitFlowRun, AdmissionRefused } from "@/platform/flow-admission";
 import { claimRequestKey, noteRequestRun, releaseRequestKey } from "@/platform/trigger-gate";
-import { wantsWait, waitAndRespond } from "@/server/wait";
+import { markArrival, wantsWait, waitAndRespond } from "@/server/wait";
 import { idempotent } from "@/server/idempotency";
 import { runLeftBy } from "@/platform/queue";
 
@@ -210,7 +210,7 @@ async function postOnce(
       }
       if (idempotencyKey) await noteRequestRun(tenant, workspace, `run:${flow.name}`, idempotencyKey, run.id);
       await permit?.release();
-      if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor, run.allowedHosts ? { allowedHosts: run.allowedHosts } : {});
+      if (wantsWait(req)) return await waitAndRespond(req, tenant, workspace, run, actor, run.allowedHosts ? { allowedHosts: run.allowedHosts } : {});
       return NextResponse.json({ ok: true, runId: run.id, steps: run.steps.length, from, test: run.test === true, ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}), ...(run.budgetFrom === "run" ? { budget: run.budgetUsd ?? null } : {}) });
     }
     const steps = task
@@ -255,7 +255,7 @@ async function postOnce(
     if (idempotencyKey) await noteRequestRun(tenant, workspace, `run:${flow.name}`, idempotencyKey, run.id);
     // ?wait=true turns this into a request/response call — see server/wait.ts.
     await permit?.release();
-    if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor, run.allowedHosts ? { allowedHosts: run.allowedHosts } : {});
+    if (wantsWait(req)) return await waitAndRespond(req, tenant, workspace, run, actor, run.allowedHosts ? { allowedHosts: run.allowedHosts } : {});
     return NextResponse.json({ ok: true, runId: run.id, steps: run.steps.length, test: run.test === true, ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}), ...(run.budgetFrom === "run" ? { budget: run.budgetUsd ?? null } : {}) });
   } catch (err) {
     return errorResponse(err);
@@ -273,5 +273,7 @@ async function giveBackKey(tenant: string, workspace: string, flow: string, key:
 
 /** At most once per Idempotency-Key — server/idempotency.ts. */
 export async function POST(...args: Parameters<typeof postOnce>) {
+  // A ?wait is counted from here (server/wait.ts WAIT_MAX_S).
+  markArrival(args[0]);
   return idempotent(args[0], () => postOnce(...args));
 }

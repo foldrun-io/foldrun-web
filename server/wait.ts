@@ -9,25 +9,85 @@ import { NextResponse, type NextRequest } from "next/server";
 import { errorBody } from "./error-shape.ts";
 import { runFor } from "./run-links.ts";
 import type { Actor } from "@/server/auth";
-import { waitForRun, runResult } from "@/lib/runner";
-import { attemptFailure, runCost, runDisplayStatus, runFailure, runVerdict, stepFailure, type RunRecord } from "@/lib/store";
+import { runResult } from "@/lib/runner";
+import { attemptFailure, readRunAsync, runCost, runDisplayStatus, runFailure, runVerdict, stepFailure, type RunRecord } from "@/lib/store";
 import { outcomeOf } from "@/lib/outcome";
 import { personStopped } from "@/lib/failure";
 import { stepWaitsFor } from "@/components/live-run-model";
 
-/** Long enough for a real multi-step flow, short enough to not hold forever. */
-const DEFAULT_TIMEOUT_S = 300;
-const MAX_TIMEOUT_S = 900;
+/**
+ * The longest one request waits, counted from when it arrived (9 Dec 2026).
+ * What sits in front of the platform cuts a request that stays silent too
+ * long — the hosted edge at about 120 s, answering its own plain-text 524
+ * while the run went on and the caller never got the verdict (cloudhost:
+ * `?wait=true&timeout=900` cut at ~120 s). Past this the answer is the 202
+ * with the run's id and its Location, and the caller asks again
+ * (GET …/runs/<id>?wait=true) — the CLI does, 25 s at a time. One number,
+ * here; the docs and the API document say it.
+ */
+export const WAIT_MAX_S = 100;
+/** A `timeout` not given waits the longest. */
+const DEFAULT_TIMEOUT_S = WAIT_MAX_S;
 
 export function wantsWait(req: NextRequest): boolean {
   const v = req.nextUrl.searchParams.get("wait");
   return v === "" || v === "1" || v === "true";
 }
 
-function timeoutMs(req: NextRequest): number {
+/** When each request arrived (markArrival), for the wait's budget. */
+const arrived = new WeakMap<Request, number>();
+
+/** Note that `req` arrived now — the first call counts. A route that may wait
+ *  calls it first thing, so the time its sign-in check, the door and the
+ *  start took comes out of the wait, not on top of it. */
+export function markArrival(req: Request): void {
+  if (!arrived.has(req)) arrived.set(req, Date.now());
+}
+
+/** How long this request may still wait, in ms: the caller's `timeout`
+ *  (else the longest), at most WAIT_MAX_S, less what has passed since it
+ *  arrived; never below zero. */
+export function waitBudgetMs(req: NextRequest, now = Date.now()): number {
   const raw = Number(req.nextUrl.searchParams.get("timeout"));
-  const secs = Number.isFinite(raw) && raw > 0 ? Math.min(raw, MAX_TIMEOUT_S) : DEFAULT_TIMEOUT_S;
-  return secs * 1000;
+  const secs = Number.isFinite(raw) && raw > 0 ? Math.min(raw, WAIT_MAX_S) : DEFAULT_TIMEOUT_S;
+  const since = now - (arrived.get(req) ?? now);
+  return Math.max(0, secs * 1000 - since);
+}
+
+const OUT_OF_TIME = Symbol("out of time");
+
+const going = (r: RunRecord) => r.status === "running" || r.status === "queued";
+
+/** Until the run stops or `budgetMs` has passed. The deadline is asked
+ *  before every read, so a wait whose time is spent answers with what it
+ *  last saw instead of reading again past what the edge allows (Codex r1 #8,
+ *  r2 #8); the record the route already holds is the first thing seen. */
+async function waitWithin(tenant: string, workspace: string, started: RunRecord, budgetMs: number): Promise<{ run: RunRecord | null; timedOut: boolean }> {
+  const deadline = Date.now() + budgetMs;
+  let seen: RunRecord = started;
+  for (;;) {
+    if (!going(seen)) return { run: seen, timedOut: false };
+    if (Date.now() >= deadline) return { run: seen, timedOut: true };
+    // The read itself is held to the deadline too: one the pool keeps
+    // waiting answers the 202 with the record in hand, not a late 503 (Codex r3 #5).
+    const read = readRunAsync(tenant, workspace, started.id);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<typeof OUT_OF_TIME>((r) => { timer = setTimeout(() => r(OUT_OF_TIME), deadline - Date.now()); });
+    // A read that fails (a busy pool, a refused connection) after the run
+    // exists answers the 202 with what is in hand too: an error here would
+    // hide the run's id, and a keyed retry would start it again (Codex r6 #2, #3).
+    const now = await Promise.race([read, late]).catch((): typeof OUT_OF_TIME => OUT_OF_TIME).finally(() => clearTimeout(timer));
+    if (now === OUT_OF_TIME) {
+      read.catch(() => undefined);
+      return { run: seen, timedOut: true };
+    }
+    if (!now) return { run: null, timedOut: false };
+    seen = now;
+    if (!going(seen)) return { run: seen, timedOut: false };
+    const left = deadline - Date.now();
+    if (left <= 0) return { run: seen, timedOut: true };
+    await new Promise((r) => setTimeout(r, Math.min(250, left)));
+  }
 }
 
 /**
@@ -54,7 +114,9 @@ export async function waitAndRespond(
   /** Fields the route's own answer carries that a waited one must too. */
   extra: Record<string, unknown> = {},
 ) {
-  const { run, timedOut } = await waitForRun(tenant, workspace, started.id, timeoutMs(req));
+  // No time left (the start took it): answer with the record in hand, not
+  // another read that could run past what the edge allows (Codex r1 #8).
+  const { run, timedOut } = await waitWithin(tenant, workspace, started, waitBudgetMs(req));
   if (!run) {
     return NextResponse.json(errorBody("run vanished", 500, { ok: false, runId: started.id }), { status: 500 });
   }
@@ -97,7 +159,9 @@ export async function waitAndRespond(
   // than a failure of ours — the run is still on disk and still readable at
   // /runs/{id}, which is what makes this safe to return early.
   if (timedOut) {
-    return NextResponse.json({ ...body, timedOut: true }, { status: 202 });
+    // Where to ask next: the run, in its workspace (RFC 9110 §10.2.2 for a 202).
+    const location = `/v1/workspaces/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(run.id)}`;
+    return NextResponse.json({ ...body, timedOut: true }, { status: 202, headers: { location } });
   }
   if (run.status === "awaiting-approval") {
     return NextResponse.json({ ...body, awaitingApproval: true }, { status: 202 });

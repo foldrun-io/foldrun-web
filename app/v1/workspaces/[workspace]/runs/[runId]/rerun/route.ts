@@ -11,7 +11,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { admit, type Permit } from "@/platform/admission";
 import { errorResponse, payerOf, requirePermission, ApiError, refuse } from "@/server/api";
 import { rerunFrom } from "@/platform/queue";
-import { wantsWait, waitAndRespond } from "@/server/wait";
+import { markArrival, wantsWait, waitAndRespond } from "@/server/wait";
 import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
 
@@ -38,7 +38,7 @@ async function postOnce(
     const payer = await payerOf(tenant, actor);
     const run = await rerunFrom(tenant, workspace, runId, { agent: body.agent, step: body.step }, actor.kind === "user" ? actor.name : null, { instruction: body.instruction, authorizedAt, ...(payer ? { payer } : {}) });
     await permit?.release();
-    if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor);
+    if (wantsWait(req)) return await waitAndRespond(req, tenant, workspace, run, actor);
     return NextResponse.json({ ok: true, runId: run.id, from: runId, steps: run.steps.length });
   } catch (err) {
     return errorResponse(err);
@@ -49,5 +49,7 @@ async function postOnce(
 
 /** At most once per Idempotency-Key — server/idempotency.ts. */
 export async function POST(...args: Parameters<typeof postOnce>) {
+  // A ?wait is counted from here (server/wait.ts WAIT_MAX_S).
+  markArrival(args[0]);
   return idempotent(args[0], () => postOnce(...args));
 }

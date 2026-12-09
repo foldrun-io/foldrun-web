@@ -9,7 +9,7 @@ import { enqueueFlowRun } from "@/platform/queue";
 import { requestIdProblem, runOfRequest } from "@/platform/run-lookup";
 import { adoptFilesRun, recordsOnFiles, identityMismatch, markRequestMade, releaseRequest, requestRow, requestRowsKept, reserveRequest, withRequestLock, type RunRequestIdentity } from "@/platform/run-requests";
 import { opsError } from "@/lib/ops-log";
-import { wantsWait, waitAndRespond } from "@/server/wait";
+import { markArrival, wantsWait, waitAndRespond } from "@/server/wait";
 import { idempotent, NO_REPLAY_HEADER } from "@/server/idempotency";
 import { getSnapshot, SnapshotRefused } from "@/platform/snapshots";
 import { contextIdProblem, conversationSummariesSupported, CONVERSATION_SUMMARIES_NEED_DATABASE, messagesBlock, runContext, SESSION_MESSAGE_LIMITS, type SessionMessage } from "@/lib/conversation";
@@ -422,7 +422,7 @@ async function postOnce(
       ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}),
       ...(turn ? { session: { turn: true, replies: turn.replies } } : {}),
     };
-    if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor, receipt);
+    if (wantsWait(req)) return await waitAndRespond(req, tenant, workspace, run, actor, receipt);
     return NextResponse.json({ ok: true, runId: run.id, test: run.test === true, ...(run.snapshot ? { snapshot: run.snapshot.id } : {}), ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...receipt });
   } catch (err) {
     if (err instanceof SessionMessagesUnavailable) return refuse(err.message, 503);
@@ -438,5 +438,7 @@ async function postOnce(
 
 /** At most once per Idempotency-Key — server/idempotency.ts. */
 export async function POST(...args: Parameters<typeof postOnce>) {
+  // A ?wait is counted from here (server/wait.ts WAIT_MAX_S).
+  markArrival(args[0]);
   return idempotent(args[0], () => postOnce(...args));
 }

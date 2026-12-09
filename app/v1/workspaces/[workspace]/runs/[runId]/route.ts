@@ -7,12 +7,13 @@ import { runFor } from "@/server/run-links";
 import { readRunAsync, runCost, runDisplayStatus, runFailure, runVerdict, withStepFailures } from "@/lib/store";
 import { outcomeOf } from "@/lib/outcome";
 import { eraseRun } from "@/server/run-erase";
-import { wantsWait, waitAndRespond } from "@/server/wait";
+import { markArrival, wantsWait, waitAndRespond } from "@/server/wait";
 
 export async function GET(
   req: NextRequest,
   ctx: { params: Promise<{ workspace: string; runId: string }> },
 ) {
+  markArrival(req);
   try {
     const { workspace, runId } = await ctx.params;
     const { tenant, actor } = await requireCaller(req);
@@ -24,10 +25,10 @@ export async function GET(
     // ?wait=true[&timeout=N] on a run already started: the same verdict
     // shape the run routes give, so a caller can keep waiting in short
     // requests instead of one long one. Anything in front of the platform
-    // cuts a silent request (Cloudflare at 100 s, an ALB at 60 s) and a
-    // flow can run for many minutes; `foldrun invoke --wait` asks in
-    // 25-second pieces and comes back here for each one.
-    if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor);
+    // cuts a silent request (server/wait.ts WAIT_MAX_S) and a flow can run
+    // for many minutes; `foldrun invoke --wait` asks in 25-second pieces and
+    // comes back here for each one.
+    if (wantsWait(req)) return await waitAndRespond(req, tenant, workspace, run, actor);
     // Why it failed, as the runs list and the run page say it (FOL-124).
     // Its money (FOL-157): the charge once the ledger settles it, the
     // list-price estimate until then, and which is final.

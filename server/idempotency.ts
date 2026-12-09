@@ -37,7 +37,7 @@ import { cacheClient } from "@/platform/cache";
 import { opsLog } from "@/lib/ops-log.ts";
 import { resolveTenant } from "./auth.ts";
 import { installKey } from "@/lib/webhook.ts";
-import { errorResponse, refuseWith, requirePermission } from "./api.ts";
+import { DATABASE_BUSY_MESSAGE, DATABASE_BUSY_RETRY_AFTER, databaseBusy, errorResponse, refuseWith, reportError, requirePermission } from "./api.ts";
 import { admit, Busy, type Door, type Permit } from "@/platform/admission";
 import type { Action } from "@/platform/permissions.ts";
 import { currentErrorShape, errorBody, legacyErrorBody } from "./error-shape.ts";
@@ -73,6 +73,10 @@ export function replayedBody(body: string, status: number, type: string | undefi
 export const IDEMPOTENCY_TTL_SEC = 24 * 3600;
 /** Set by a handler whose answer must not be replayed; never sent out. */
 export const NO_REPLAY_HEADER = "x-foldrun-no-replay";
+/** A 5xx that is kept all the same (api.ts errorResponse): a start that
+ *  failed but left its run (FOL-729 runLeft), or a change whose fate is
+ *  unknown — its retry must read it back, not apply it again. */
+export const KEEP_REPLAY_HEADER = "x-foldrun-keep-replay";
 /** Set by a handler whose answer is true only now (a shared turn still
  *  waiting, FOL-690): the key keeps the request's fingerprint — another body
  *  under it is still 422 — but a retry with the same body is answered by the
@@ -95,6 +99,8 @@ interface Stored {
   status?: number;
   body?: string;
   type?: string;
+  /** The answer's Location (a ?wait's 202 names the run to ask next), kept for its replay. */
+  location?: string;
 }
 
 const memory = new Map<string, { v: Stored; until: number }>();
@@ -267,7 +273,20 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
     return refuseWith(`Idempotency-Key is at most ${KEY_MAX} characters`, 400);
   }
   // Unauthenticated: let the route say so; nothing to remember against.
-  const auth = await resolveTenant(req);
+  // A lookup that fails (a busy database) is answered as any route answers
+  // it — a 503 with Retry-After — never a framework error (Codex r2 #6).
+  let auth: Awaited<ReturnType<typeof resolveTenant>>;
+  try {
+    auth = await resolveTenant(req);
+  } catch (err) {
+    // Only a read, before anything is claimed or done: try again with the
+    // same key, whatever the lookup's own outcome (Codex r15 #2).
+    if (databaseBusy(err)) {
+      reportError(err);
+      return refuseWith(DATABASE_BUSY_MESSAGE, 503, { retry_after: DATABASE_BUSY_RETRY_AFTER }, { headers: { "retry-after": String(DATABASE_BUSY_RETRY_AFTER) } });
+    }
+    return errorResponse(err);
+  }
   if (auth.tenant === null) return handler();
 
   const url = req.nextUrl;
@@ -317,7 +336,7 @@ async function keyed(req: NextRequest, id: string, url: NextRequest["nextUrl"], 
     if (prior.state === "fresh") return answer(id, fp, handler, opts, true);
     return new NextResponse(replayedBody(prior.body ?? "", prior.status ?? 200, prior.type), {
       status: prior.status ?? 200,
-      headers: { "content-type": prior.type ?? "application/json", "idempotent-replayed": "true" },
+      headers: { "content-type": prior.type ?? "application/json", "idempotent-replayed": "true", ...(prior.location ? { location: prior.location } : {}) },
     });
   }
 
@@ -347,7 +366,9 @@ async function answer(id: string, fp: string, handler: () => Promise<Response>, 
   // A response whose meaning is in something a replay cannot carry — a
   // browser-bound OAuth start sets its binding cookie (server/oauth-browser.ts)
   // — is not kept: a retry with the same key runs again, which is safe.
-  if (res.status >= 500 || type.includes("text/event-stream") || res.headers.get(NO_REPLAY_HEADER)) {
+  const keep = res.headers.get(KEEP_REPLAY_HEADER);
+  res.headers.delete(KEEP_REPLAY_HEADER);
+  if ((res.status >= 500 && !keep) || type.includes("text/event-stream") || res.headers.get(NO_REPLAY_HEADER)) {
     res.headers.delete(NO_REPLAY_HEADER);
     if (again) await store(id, { fp, state: "fresh" });
     else await release(id);
@@ -356,7 +377,7 @@ async function answer(id: string, fp: string, handler: () => Promise<Response>, 
   try {
     const body = withoutSecrets(await res.clone().text(), opts.secretFields);
     if (body.length > MAX_STORED) await release(id);
-    else await store(id, { fp, state: "done", status: res.status, body, type: type || "application/json" });
+    else await store(id, { fp, state: "done", status: res.status, body, type: type || "application/json", ...(res.headers.get("location") ? { location: res.headers.get("location")! } : {}) });
   } catch {
     await release(id);
   }

@@ -69,3 +69,81 @@ test("a refusal's own code and figures ride beside its sentence; a delivery at t
   assert.equal((await busy.json()).code, "waiting_cap");
   assert.equal(busyDelivery(new Error("out of credit")), null);
 });
+
+// 9 Dec 2026, cloudhost's burst: the pool's connect timeout reached the
+// caller as a 400 "timeout exceeded when trying to connect" (a plain Error),
+// and, wrapped by drizzle, as a 500 — both a busy database, told wrong.
+test("a busy database is a 503 with Retry-After, whether the pool's timeout comes bare or wrapped", async () => {
+  const bare = new Error("timeout exceeded when trying to connect");
+  const wrapped = Object.assign(new Error('Failed query: select "state" from "operator_accounts"\nparams: acme'), { query: 'select "state" from "operator_accounts"', params: ["acme"], cause: bare });
+  const full = Object.assign(new Error("sorry, too many clients already"), { code: "53300", severity: "FATAL" });
+  const records = Object.assign(new Error("the records database did not answer within 3000 ms"), { code: "RECORDS_TIMEOUT", ms: 3000, outcome: "unknown" });
+  for (const err of [bare, wrapped, full, records]) {
+    const out = errorStatus(err);
+    assert.equal(out.status, 503, err.message);
+    assert.ok(!out.message.includes("operator_accounts") && !out.message.includes("acme") && !out.message.includes("timeout exceeded"), "nothing of the query or the driver");
+    const original = console.log;
+    console.log = () => {};
+    try {
+      const res = errorResponse(err);
+      assert.equal(res.status, 503);
+      // A change whose fate is unknown is kept for its key (Codex r14): read it back, no Retry-After.
+      assert.equal(res.headers.get("retry-after"), err === records ? null : "3");
+      assert.equal(res.headers.get("x-foldrun-keep-replay"), err === records ? "1" : null);
+    } finally {
+      console.log = original;
+    }
+  }
+  assert.match(errorStatus(records).message, /may or may not have been saved/, "a commit given up on says so");
+  // Only these: a plain refusal is still the caller's 400, and other database faults a 500.
+  assert.equal(errorStatus(new Error("expected { id }")).status, 400);
+  assert.equal(errorStatus(Object.assign(new Error("duplicate key"), { code: "23505", severity: "ERROR" })).status, 500);
+});
+
+test("only the database layer's own faults are busy; a refusal with its own status keeps it (Codex r1)", () => {
+  const original = console.log;
+  console.log = () => {};
+  try {
+    assert.equal(errorStatus(Object.assign(new Error("expected { host }"), { status: 400, code: "08001" })).status, 400, "a written refusal, whatever its code");
+    // The records bridge marks the server's refusal with database: true and no severity.
+    assert.equal(errorStatus(Object.assign(new Error("sorry, too many clients already"), { code: "53300", database: true })).status, 503);
+    // The commit's fate unknown (r3 #6): a 503 that says to read it back.
+    const unresolved = errorStatus(Object.assign(new Error("transaction resolution unknown"), { code: "08007", severity: "FATAL" }));
+    assert.equal(unresolved.status, 503);
+    assert.match(unresolved.message, /may or may not have been saved/);
+    // The pooler's wait for a server connection timed out (Codex r10): busy, nothing ran;
+    // any other protocol error is not.
+    const pooler = errorStatus(Object.assign(new Error("query_wait_timeout"), { code: "08P01", severity: "FATAL" }));
+    assert.equal(pooler.status, 503);
+    assert.doesNotMatch(pooler.message, /may or may not/);
+    assert.notEqual(errorStatus(Object.assign(new Error("invalid frontend message"), { code: "08P01", severity: "FATAL" })).status, 503);
+    // The server shutting down under a statement (Codex r8): busy, its fate unknown.
+    for (const code of ["57P01", "57P02"]) {
+      const shut = errorStatus(Object.assign(new Error("terminating connection due to administrator command"), { code, severity: "FATAL" }));
+      assert.equal(shut.status, 503, code);
+      assert.match(shut.message, /may or may not have been saved/, code);
+    }
+    const reset = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET", syscall: "read", errno: -54 });
+    assert.equal(errorStatus(Object.assign(new Error("Failed query: select 1\nparams: "), { query: "select 1", params: [], cause: reset })).status, 503, "a connection lost under a query");
+    assert.equal(errorStatus(reset).status, 500, "a bare socket error is not the database's");
+    // billing_unreadable thrown on its own (the plan-limit check's): Retry-After all the same.
+    const res = errorResponse(Object.assign(new Error("the account's plan could not be read just now — try again in a few seconds"), { status: 503, code: "billing_unreadable" }));
+    assert.equal(res.status, 503);
+    assert.equal(res.headers.get("retry-after"), "3");
+  } finally {
+    console.log = original;
+  }
+});
+
+test("a connection lost under a query may have saved the change: the 503 says read it back (Codex r2)", () => {
+  const original = console.log;
+  console.log = () => {};
+  try {
+    const reset = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET", syscall: "read" });
+    const wrapped = Object.assign(new Error("Failed query: insert …\nparams: "), { query: "insert …", params: [], cause: reset });
+    assert.match(errorStatus(wrapped).message, /may or may not have been saved/);
+    assert.doesNotMatch(errorStatus(new Error("timeout exceeded when trying to connect")).message, /may or may not/, "the pool's timeout sent nothing");
+  } finally {
+    console.log = original;
+  }
+});

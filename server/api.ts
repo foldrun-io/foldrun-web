@@ -403,8 +403,55 @@ export function databaseFault(err: unknown): { code: string | null; query: strin
   return drizzle ? { code: null, query } : null;
 }
 
+/** What a database that is only busy now is answered with (databaseBusy). */
+export const DATABASE_BUSY_MESSAGE = "foldrun is busy right now and could not reach its database in time — try again in a moment";
+/** Retry-After (s) on a busy database's 503. */
+export const DATABASE_BUSY_RETRY_AFTER = 3;
+const BUSY_SQLSTATE = /^(53300|57P01|57P02|57P03|08000|08001|08003|08006|08007)$/;
+const BUSY_TEXT = /^(timeout exceeded when trying to connect|Connection terminated due to connection timeout|Connection terminated unexpectedly)$/;
+const BUSY_ERRNO = /^(ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT)$/;
+
+/**
+ * A database that is busy or out of reach for a moment, not a fault in the
+ * request (9 Dec 2026, cloudhost's burst): the pool's connect timeout (pg-pool
+ * throws a plain Error, which errorStatus answered as a 400 with its words —
+ * a server fault told as the caller's), the server out of connections or
+ * starting (53300, 57P03), a lost connection (08…), the records bridge's
+ * timeout (platform pg-sync.ts RecordsTimeout) — found on the error or a cause
+ * it wraps (drizzle's). Answered 503 with Retry-After, never kept for an
+ * Idempotency-Key's replay (a 5xx is not). `unknown`: the records call was
+ * committing when it was given up on — it may have been applied. Null when
+ * `err` is not one.
+ */
+export function databaseBusy(err: unknown): { outcome: "not-applied" | "unknown" } | null {
+  // Only what the database layer threw: an error that carries its own HTTP
+  // status is a refusal someone wrote, whatever its code (Codex r1 #7).
+  if ((err as { status?: unknown } | null)?.status !== undefined && typeof (err as { status?: unknown }).status === "number") return null;
+  let fromDb = false;
+  for (let e = err, depth = 0; e && typeof e === "object" && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
+    const o = e as { name?: unknown; code?: unknown; severity?: unknown; message?: unknown; outcome?: unknown; database?: unknown; query?: unknown; params?: unknown; syscall?: unknown };
+    // drizzle's wrapper or the records bridge's mark: what is under it is the database's.
+    if (o.name === "DrizzleQueryError" || o.constructor?.name === "DrizzleQueryError" || (typeof o.query === "string" && Array.isArray(o.params)) || o.database === true) fromDb = true;
+    // The pooler giving up on a wait for a server connection: nothing ran (Codex r10).
+    if (o.code === "08P01" && typeof o.message === "string" && /query_wait_timeout/.test(o.message)) return { outcome: "not-applied" };
+    if (o.code === "RECORDS_TIMEOUT") return { outcome: o.outcome === "unknown" ? "unknown" : "not-applied" };
+    // The server's own word (it sets severity), or the bridge's copy of it (database: true, no severity).
+    // Out of connections or starting (53300, 57P03): refused before anything ran.
+    // A connection lost (08…): whatever was in flight may have been applied.
+    if (typeof o.code === "string" && BUSY_SQLSTATE.test(o.code) && (typeof o.severity === "string" || o.database === true)) return { outcome: o.code.startsWith("08") || o.code === "57P01" || o.code === "57P02" ? "unknown" : "not-applied" };
+    // A connection lost under a query: an errno only when the database layer
+    // wrapped it, and a write in flight may have landed (Codex r2 #7).
+    if (fromDb && typeof o.code === "string" && BUSY_ERRNO.test(o.code)) return { outcome: o.code === "ECONNREFUSED" ? "not-applied" : "unknown" };
+    // The pool's own timeouts never sent anything; a connection that ended under a query might have.
+    if (e instanceof Error && o.code === undefined && typeof o.message === "string" && BUSY_TEXT.test(o.message)) return { outcome: o.message === "Connection terminated unexpectedly" ? "unknown" : "not-applied" };
+  }
+  return null;
+}
+
 export function errorStatus(err: unknown): { status: number; message: string; internal: boolean } {
   if (err instanceof ApiError) return { status: err.status, message: err.message, internal: false };
+  const busy = databaseBusy(err);
+  if (busy) return { status: 503, message: busy.outcome === "unknown" ? `${DATABASE_BUSY_MESSAGE} — the last change may or may not have been saved: read it back before sending it again` : DATABASE_BUSY_MESSAGE, internal: true };
   if (databaseFault(err)) return { status: 500, message: "something went wrong on our side", internal: true };
   // Core modules can't import ApiError (they know nothing of HTTP), but a
   // few of their errors carry a `status` for exactly this moment — the
@@ -436,6 +483,11 @@ export function errorStatus(err: unknown): { status: number; message: string; in
 export function reportError(err: unknown): { status: number; message: string; internal: boolean } {
   const parts = errorStatus(err);
   if (parts.internal) {
+    // Busy, not broken: a warning with where it came from, never its words.
+    if (databaseBusy(err)) {
+      opsLog("warn", "api.database_busy", { ...errorFields(err), status: parts.status, code: databaseFault(err)?.code ?? undefined });
+      return parts;
+    }
     const db = databaseFault(err);
     if (db) {
       // Not the message, not the stack's words, not the query: they carry
@@ -468,11 +520,39 @@ export function refuseWith(message: string, status: number, extra: Record<string
   return NextResponse.json(errorBody(message, status, extra), { ...init, status });
 }
 
+/** The run a failed start left behind (platform queue.ts runLeft, FOL-729:
+ *  the boot reconciler lines it up), found on the error or a cause. */
+function leftRun(err: unknown): string | null {
+  for (let e = err, depth = 0; e && typeof e === "object" && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
+    const r = (e as { runLeft?: unknown }).runLeft;
+    if (typeof r === "string" && r) return r;
+  }
+  return null;
+}
+
 export function errorResponse(err: unknown) {
-  const { status, message, internal } = reportError(err);
+  const reported = reportError(err);
+  const { status, internal } = reported;
+  let { message } = reported;
+  // A busy database after the start had left its run (Codex r11, r12): the
+  // answer names the run and is kept for the Idempotency-Key, so a retry
+  // reads it back instead of starting a second, paid run.
+  const busy = status === 503 && internal ? databaseBusy(err) : null;
+  const left = busy ? leftRun(err) : null;
+  // A change whose fate is unknown is kept for the Idempotency-Key too (Codex
+  // r14): the same key gets the same answer, never a second try that could
+  // apply it twice; the caller reads it back and, if it is not there, sends
+  // it with a new key.
+  const keep = Boolean(left) || busy?.outcome === "unknown";
+  if (left) message = `${DATABASE_BUSY_MESSAGE} — the run was recorded as ${left} and will start: read it before starting it again`;
   // A refusal that knows when to come back (an end customer past its rate,
   // FOL-168) says so the way every 429 here does.
-  const retry = !internal && err instanceof Error && typeof (err as { retryAfter?: unknown }).retryAfter === "number" ? String((err as unknown as { retryAfter: number }).retryAfter) : null;
+  const carried = !internal && err instanceof Error && typeof (err as { retryAfter?: unknown }).retryAfter === "number" ? String((err as unknown as { retryAfter: number }).retryAfter) : null;
+  // A busy database, and an unreadable subscription however it was thrown
+  // (Codex r1 #10: the plan-limit check throws its own), say when to come back.
+  const unreadable = !internal && status === 503 && (err as { code?: unknown } | null)?.code === "billing_unreadable";
+  // Not for an answer that is kept: the same key gets it back; there is nothing to try again under it.
+  const retry = carried ?? (status === 503 && !keep && (busy || unreadable) ? String(DATABASE_BUSY_RETRY_AFTER) : null);
   // In the caller's shape: Anthropic's from API 2026-11-22, else { error }
   // (server/error-shape.ts).
   // An OAuth bearer refusal says how, as RFC 6750 §3 asks (FOL-682).
@@ -484,8 +564,9 @@ export function errorResponse(err: unknown) {
   // text, since idempotency.ts imports this file): the retry is taken again.
   const code = internal ? null : (err as { code?: unknown } | null)?.code;
   const now = code === "plan_limit" || code === "customer_new_rate" || code === "busy_account";
-  const headers = { ...(retry ? { "retry-after": retry } : {}), ...(challenge ? { "www-authenticate": challenge } : {}), ...(now ? { "x-foldrun-no-replay": "1" } : {}) };
-  return NextResponse.json(errorBody(message, status, internal ? {} : refusalFields(err)), { status, ...(retry || challenge || now ? { headers } : {}) });
+  const headers = { ...(retry ? { "retry-after": retry } : {}), ...(challenge ? { "www-authenticate": challenge } : {}), ...(now ? { "x-foldrun-no-replay": "1" } : {}), ...(keep ? { "x-foldrun-keep-replay": "1" } : {}) };
+  const extra = internal ? { ...(retry ? { retry_after: Number(retry) } : {}), ...(left ? { runId: left } : {}) } : { ...refusalFields(err), ...(unreadable && retry ? { retry_after: Number(retry) } : {}) };
+  return NextResponse.json(errorBody(message, status, extra), { status, ...(retry || challenge || now || keep ? { headers } : {}) });
 }
 
 /** A delivery (a webhook, an inbound email) refused because the account

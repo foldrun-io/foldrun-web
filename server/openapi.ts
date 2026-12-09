@@ -221,7 +221,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     }),
   },
   "GET /v1/workspaces/{workspace}/runs/{runId}": {
-    query: [{ name: "wait", description: "true blocks until the run stops or timeout" }, { name: "timeout", description: "seconds, default 300, max 900" }],
+    query: [{ name: "wait", description: "true blocks until the run stops or timeout" }, { name: "timeout", description: "seconds, default and at most 100, counted from when the request arrived; still going then: 202 with timedOut and a Location to ask again" }],
     response: {
       ...Run,
       properties: {
