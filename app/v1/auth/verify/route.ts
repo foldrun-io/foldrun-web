@@ -77,7 +77,14 @@ async function moveLogin(req: NextRequest, claims: Record<string, string>) {
 }
 
 async function verified(req: NextRequest, user: UserRecord) {
-  await setEmailVerified(user.id);
+  try {
+    await setEmailVerified(user.id);
+  } catch (err) {
+    // A form sign-up's seat is taken with its confirmation, and the places went meanwhile: the address stays
+    // unconfirmed, and the sign-up page (full) offers the waiting list.
+    if ((err as { code?: string }).code === "signups_closed") return NextResponse.redirect(new URL("/signup?verify=full", publicOrigin(req)), 303);
+    throw err;
+  }
   await audit("email.verified", { actor: user.email, tenant: user.tenant });
   // The trial lands now, not before (server/trial.ts).
   await grantTrialIfEarned(user);

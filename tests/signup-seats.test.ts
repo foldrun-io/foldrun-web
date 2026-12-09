@@ -28,7 +28,7 @@ const { registerPlatform } = await import("../../foldrun-core/src/platform.ts");
 registerPlatform({ edition: () => "hosted" });
 const signupApi = await import("../app/v1/signup/route.ts");
 const waitlistApi = await import("../app/v1/signup/waitlist/route.ts");
-const { createUser, createLinkedAccount, findUser } = await import("../server/users.ts");
+const { createUser, createLinkedAccount, findUser, setEmailVerified } = await import("../server/users.ts");
 const { signupPageState, signupModesSeated } = await import("../server/signup.ts");
 const { SIGNUP_LINK_TTL_MS } = await import("../server/auth-tokens.ts");
 const seats = await import("../../foldrun-platform/src/signup-seats.ts");
@@ -47,14 +47,18 @@ test("an offer holds its seat exactly as long as the sign-up link lives", () => 
   assert.equal(seats.INVITE_HOLD_MS, SIGNUP_LINK_TTL_MS);
 });
 
-test("seats: each stranger's sign-up takes one; full refuses every address alike; the page and GET agree", async () => {
+test("seats: each stranger's confirmed sign-up takes one; full refuses every address alike; the page and GET agree", async () => {
   process.env.FOLDRUN_OPEN_SIGNUP = "1";
   await createUser("founder@example.test", PW, "founder", { request: "free" }); // the install's first account: no seat
   await seats.setSeats("foldrun", 2, "op");
   assert.deepEqual(await pub(), { free: true, paid: false, plans: [], seatsLeft: 2, waitlist: false });
+  // The form does not prove the address, so its seat is taken when the address is confirmed.
   await createUser("a@example.test", PW, "team-a", { request: "free" });
+  assert.equal((await pub()).seatsLeft, 2);
+  await setEmailVerified((await findUser("a@example.test"))!.id);
   assert.equal((await pub()).seatsLeft, 1);
   await createUser("b@example.test", PW, "team-b", { request: "free" });
+  await setEmailVerified((await findUser("b@example.test"))!.id);
   assert.equal(await seats.seatsLeft("foldrun"), 0);
   const p = await pub();
   assert.deepEqual([p.free, p.seatsLeft, p.waitlist], [false, null, true]);
@@ -135,6 +139,8 @@ test("an offer is its holder's seat by any door; a waiting-list link redeems its
   assert.deepEqual(await seats.inviteEntries("foldrun", [w6.id]), [], "past its hold: not mailed again");
   const before = (await seats.seatsLeft("foldrun"))!;
   await createUser("w6@example.test", PW, "team-w6", { request: "free" });
+  assert.equal(await seats.seatsLeft("foldrun"), before + 1, "the lapsed one is given back now; the public seat waits for the address's confirmation");
+  await setEmailVerified((await findUser("w6@example.test"))!.id);
   assert.equal(await seats.seatsLeft("foldrun"), before, "one public seat taken, the lapsed one given back");
   delete process.env.FOLDRUN_OPEN_SIGNUP;
 });

@@ -16,7 +16,7 @@ import { verifyLink, publicOrigin } from "@/server/auth-flows";
 import { errorResponse, refuse, refuseWith } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { clientIp, tooManyAttempts } from "@/server/limits";
-import { acceptInvite, createLinkedAccount, createUser, peekInvite, freeAccountNameFor, hasUsers, setEmailVerified, mintSession, sessionCookieOptions, SESSION_COOKIE, setupTokenRequired, setupTokenMatches } from "@/server/users";
+import { acceptInvite, createLinkedAccount, doorOf, createUser, peekInvite, freeAccountNameFor, hasUsers, setEmailVerified, mintSession, sessionCookieOptions, SESSION_COOKIE, setupTokenRequired, setupTokenMatches } from "@/server/users";
 import { cloudagentSignupPaused, signupModesSeated } from "@/server/signup";
 import { refuseNonText } from "@/server/auth-input";
 import { assertSignupAllowed, trialEligible } from "@/platform/signup";
@@ -162,13 +162,13 @@ export async function POST(req: NextRequest) {
       actor: user.email,
       tenant: user.tenant,
       subject: user.id,
-      detail: joined ? { role: joined.invite.role, workspaces: joined.invite.workspaces, inviteId: joined.invite.id, invitedBy: joined.invite.createdByEmail, confirmedByLink: joined.mailed } : { admission: user.admission ?? null },
+      detail: joined ? { role: joined.invite.role, workspaces: joined.invite.workspaces, inviteId: joined.invite.id, invitedBy: joined.invite.createdByEmail, confirmedByLink: joined.mailed } : { admission: doorOf(user.admission) ?? null },
     });
     // Prove the inbox, best effort: a sign-up that cannot get mail out is
     // still a sign-up; the dashboard will offer to resend until it lands.
     // Only the owner of a NEW account gets the trial on confirming, so only
     // they are told about it — see the grant in api/auth/verify.
-    const trialCredits = !joined && platform.edition() === "hosted" && trialEligible(user.admission) ? billing().trialCredits() : undefined;
+    const trialCredits = !joined && platform.edition() === "hosted" && trialEligible(doorOf(user.admission)) ? billing().trialCredits() : undefined;
     // Not after the mailed invite link: it already proved the address.
     if (!joined?.mailed) {
       // A new team's brand is this page's; a joiner hears from the team they joined.
