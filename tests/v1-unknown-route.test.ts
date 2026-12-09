@@ -1,0 +1,77 @@
+// Any /v1 path no route takes answers JSON (9 Dec 2026, a customer's report:
+// GET /v1/account/balance and GET /v1/runs answered Next's HTML not-found
+// page, with no request id). The catch-all route answers the refusal every
+// route gives, in the caller's error shape; the server stamps a request id on
+// every /v1 answer and on its access line; the catch-all is no route of the
+// API (spec, docs check, route lists).
+//
+//   node --import ./tests/register.mjs --test tests/v1-unknown-route.test.ts
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { NextRequest } from "next/server";
+import { withErrorShape } from "../server/error-shape.ts";
+import { accessLine, loggedPath, newRequestId, withAccessLog } from "../server/access-log.ts";
+
+const ROUTE = path.join(import.meta.dirname, "../app/v1/[[...unknown]]/route.ts");
+
+test("the catch-all route exists, optional so a bare /v1 is taken too", () => {
+  assert.ok(fs.existsSync(ROUTE), "app/v1/[[...unknown]]/route.ts");
+});
+
+test("an unknown /v1 path is a JSON 404 in the caller's error shape, for every method", async () => {
+  const route = (await import(ROUTE)) as Record<string, (req: NextRequest) => Response | Promise<Response>>;
+  for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+    const req = new NextRequest(`https://api.example.test/v1/account/balance?x=1`, { method });
+    const res = await withErrorShape("anthropic", () => route[method]!(req));
+    assert.equal(res.status, 404, method);
+    assert.match(res.headers.get("content-type") ?? "", /^application\/json/, method);
+    const body = (await res.json()) as { type: string; error: { type: string; message: string } };
+    assert.equal(body.type, "error");
+    assert.equal(body.error.type, "not_found_error");
+    assert.match(body.error.message, new RegExp(`^no route ${method} /v1/account/balance — the routes are listed at /v1/openapi\\.json$`));
+  }
+  const legacy = await withErrorShape("legacy", () => route.GET!(new NextRequest("https://api.example.test/v1/runs?status=running")));
+  assert.equal(legacy.status, 404);
+  assert.deepEqual(await legacy.json(), { error: "no route GET /v1/runs — the routes are listed at /v1/openapi.json" });
+  const bare = await withErrorShape("anthropic", () => route.GET!(new NextRequest("https://api.example.test/v1")));
+  assert.equal(bare.status, 404);
+});
+
+test("the catch-all is no route of the API: the spec and every route list leave it out", async () => {
+  const gen = (await import("../scripts/gen-openapi.mjs")) as { walkRoutes(): { path: string }[] };
+  const paths = gen.walkRoutes().map((r) => r.path);
+  assert.ok(paths.length > 100, "the walk found the routes");
+  assert.ok(!paths.some((p) => p.includes("unknown")), paths.filter((p) => p.includes("unknown")).join(", "));
+  const { ROUTES } = await import("../server/openapi-routes.ts");
+  assert.ok(!ROUTES.some((r: { path: string }) => r.path.includes("unknown")));
+});
+
+test("a request id: the gateway's form, new each time, on the access line; /v1 itself is logged", () => {
+  const a = newRequestId();
+  assert.match(a, /^req_fr_[A-Za-z0-9_-]{16}$/);
+  assert.notEqual(a, newRequestId());
+  assert.equal(loggedPath("/v1"), true);
+  assert.equal(loggedPath("/v1x"), false);
+  const out: string[] = [];
+  const saved = [console.log, console.warn, console.error];
+  console.log = console.warn = console.error = (...x: unknown[]) => void out.push(x.join(" "));
+  try {
+    const { seen } = withAccessLog(() => null);
+    accessLine("GET", "/v1/account/balance", 404, performance.now(), seen, a);
+  } finally {
+    [console.log, console.warn, console.error] = saved;
+  }
+  assert.equal(out.length, 1);
+  assert.ok(out[0]!.includes(a), out[0]);
+});
+
+test("serve.mts puts the id on every /v1 answer before Next writes a header, and on its line", () => {
+  const src = fs.readFileSync(path.join(import.meta.dirname, "../serve.mts"), "utf8");
+  const set = src.indexOf('res.setHeader("request-id", requestId)');
+  const handled = src.indexOf("withAccessLog(() => handle(req, res))");
+  assert.ok(set > 0 && handled > set, "the header is set before the request is handed to Next");
+  assert.match(src, /accessLine\([^)]*requestId\)/);
+});

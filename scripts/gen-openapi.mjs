@@ -28,6 +28,8 @@ export function walkRoutes(root = webRoot) {
         // Support's view-as hand-over (hosted only, foldrun-admin's) is not
         // part of the public API or its spec.
         if (PRIVATE_ROUTE.test(rel)) continue;
+        // The answer to a path no route takes is no route of its own.
+        if (FALLBACK_ROUTE.test(rel)) continue;
         const src = fs.readFileSync(full, "utf8");
         out.push({ path: rel.replace(/\/$/, ""), methods: methodsOf(src), idempotent: idempotentOf(src) });
       }
@@ -64,6 +66,9 @@ function idempotentOf(src) {
  *  never described here. The operator console is its own application
  *  (foldrun-admin/console, 30 Oct 2026) and has no route in this tree. */
 export const PRIVATE_ROUTE = /^\/v1\/support(\/|$)/;
+
+/** app/v1/[[...unknown]]: the JSON 404 for any /v1 path no route takes. */
+export const FALLBACK_ROUTE = /^\/v1\/\[\[\.\.\.unknown\]\]$/;
 
 /** `[workspace]` → `{workspace}`, `[...path]` → `{path}`. */
 export const openapiPath = (p) => p.replace(/\[(?:\.\.\.)?([a-zA-Z]+)\]/g, "{$1}");

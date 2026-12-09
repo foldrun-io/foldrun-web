@@ -18,7 +18,7 @@ import http from "node:http";
 import next from "next";
 import { createRunSocketDoor } from "./server/run-socket.ts";
 import { SERVER_TIMEOUTS, drainMs } from "./server/serve-config.ts";
-import { accessLine, withAccessLog } from "./server/access-log.ts";
+import { accessLine, loggedPath, newRequestId, pathOf, withAccessLog } from "./server/access-log.ts";
 
 const port = Number(process.env.PORT || 3900);
 if (!Number.isInteger(port) || port <= 0 || port > 65535) {
@@ -39,8 +39,12 @@ const door = createRunSocketDoor({ upstream: { host: "127.0.0.1", port } });
 server.on("request", (req, res) => {
   // One line per API request when its answer has ended (server/access-log.ts).
   const startedAt = performance.now();
+  // Its id, on the answer (every route's and every refusal's, the proxy's
+  // included: set before Next writes any header) and on the line.
+  const requestId = loggedPath(pathOf(req.url)) ? newRequestId() : undefined;
+  if (requestId) res.setHeader("request-id", requestId);
   const { result, seen } = withAccessLog(() => handle(req, res));
-  res.once("close", () => accessLine(req.method, req.url, res.statusCode, startedAt, seen));
+  res.once("close", () => accessLine(req.method, req.url, res.statusCode, startedAt, seen, requestId));
   void result.catch(() => {
     // Part of the answer already sent: cut it, so the client sees a broken
     // transfer rather than a short body that looks complete (Codex, FOL-687).
