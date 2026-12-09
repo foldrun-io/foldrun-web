@@ -96,3 +96,28 @@ test("a start that left its run when the database turned busy names the run, and
     console.log = original;
   }
 });
+
+test("a change whose fate is unknown is kept for its key: the retry reads the same answer, never applies it twice (Codex r14)", async () => {
+  resetIdempotencyMemory();
+  const key = await createApiKey("idem-unknown", "admin", undefined, undefined, "admin");
+  let calls = 0;
+  const original = console.log;
+  console.log = () => {};
+  try {
+    const lost = Object.assign(new Error("the records database did not answer within 3000 ms"), { code: "RECORDS_TIMEOUT", ms: 3000, outcome: "unknown" });
+    const first = await idempotent(req(key.key, "start-u"), async () => {
+      calls++;
+      return errorResponse(lost);
+    });
+    assert.equal(first.status, 503);
+    assert.match(await first.text(), /may or may not/);
+    const again = await idempotent(req(key.key, "start-u"), async () => {
+      calls++;
+      return NextResponse.json({ ok: true, runId: "run-u2" });
+    });
+    assert.equal(again.headers.get("idempotent-replayed"), "true");
+    assert.equal(calls, 1);
+  } finally {
+    console.log = original;
+  }
+});

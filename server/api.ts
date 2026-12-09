@@ -537,7 +537,13 @@ export function errorResponse(err: unknown) {
   // A busy database after the start had left its run (Codex r11, r12): the
   // answer names the run and is kept for the Idempotency-Key, so a retry
   // reads it back instead of starting a second, paid run.
-  const left = status === 503 && internal && databaseBusy(err) ? leftRun(err) : null;
+  const busy = status === 503 && internal ? databaseBusy(err) : null;
+  const left = busy ? leftRun(err) : null;
+  // A change whose fate is unknown is kept for the Idempotency-Key too (Codex
+  // r14): the same key gets the same answer, never a second try that could
+  // apply it twice; the caller reads it back and, if it is not there, sends
+  // it with a new key.
+  const keep = Boolean(left) || busy?.outcome === "unknown";
   if (left) message = `${DATABASE_BUSY_MESSAGE} — the run was recorded as ${left} and will start: read it before starting it again`;
   // A refusal that knows when to come back (an end customer past its rate,
   // FOL-168) says so the way every 429 here does.
@@ -545,8 +551,8 @@ export function errorResponse(err: unknown) {
   // A busy database, and an unreadable subscription however it was thrown
   // (Codex r1 #10: the plan-limit check throws its own), say when to come back.
   const unreadable = !internal && status === 503 && (err as { code?: unknown } | null)?.code === "billing_unreadable";
-  // Not for a start that left its run: there is nothing to try again (and its replay carries no header).
-  const retry = carried ?? (status === 503 && !left && (databaseBusy(err) || unreadable) ? String(DATABASE_BUSY_RETRY_AFTER) : null);
+  // Not for an answer that is kept: the same key gets it back; there is nothing to try again under it.
+  const retry = carried ?? (status === 503 && !keep && (busy || unreadable) ? String(DATABASE_BUSY_RETRY_AFTER) : null);
   // In the caller's shape: Anthropic's from API 2026-11-22, else { error }
   // (server/error-shape.ts).
   // An OAuth bearer refusal says how, as RFC 6750 §3 asks (FOL-682).
@@ -558,9 +564,9 @@ export function errorResponse(err: unknown) {
   // text, since idempotency.ts imports this file): the retry is taken again.
   const code = internal ? null : (err as { code?: unknown } | null)?.code;
   const now = code === "plan_limit" || code === "customer_new_rate" || code === "busy_account";
-  const headers = { ...(retry ? { "retry-after": retry } : {}), ...(challenge ? { "www-authenticate": challenge } : {}), ...(now ? { "x-foldrun-no-replay": "1" } : {}), ...(left ? { "x-foldrun-keep-replay": "1" } : {}) };
+  const headers = { ...(retry ? { "retry-after": retry } : {}), ...(challenge ? { "www-authenticate": challenge } : {}), ...(now ? { "x-foldrun-no-replay": "1" } : {}), ...(keep ? { "x-foldrun-keep-replay": "1" } : {}) };
   const extra = internal ? { ...(retry ? { retry_after: Number(retry) } : {}), ...(left ? { runId: left } : {}) } : { ...refusalFields(err), ...(unreadable && retry ? { retry_after: Number(retry) } : {}) };
-  return NextResponse.json(errorBody(message, status, extra), { status, ...(retry || challenge || now || left ? { headers } : {}) });
+  return NextResponse.json(errorBody(message, status, extra), { status, ...(retry || challenge || now || keep ? { headers } : {}) });
 }
 
 /** A delivery (a webhook, an inbound email) refused because the account

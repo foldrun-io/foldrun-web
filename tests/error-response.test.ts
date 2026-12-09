@@ -87,7 +87,9 @@ test("a busy database is a 503 with Retry-After, whether the pool's timeout come
     try {
       const res = errorResponse(err);
       assert.equal(res.status, 503);
-      assert.equal(res.headers.get("retry-after"), "3");
+      // A change whose fate is unknown is kept for its key (Codex r14): read it back, no Retry-After.
+      assert.equal(res.headers.get("retry-after"), err === records ? null : "3");
+      assert.equal(res.headers.get("x-foldrun-keep-replay"), err === records ? "1" : null);
     } finally {
       console.log = original;
     }

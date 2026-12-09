@@ -73,8 +73,9 @@ export function replayedBody(body: string, status: number, type: string | undefi
 export const IDEMPOTENCY_TTL_SEC = 24 * 3600;
 /** Set by a handler whose answer must not be replayed; never sent out. */
 export const NO_REPLAY_HEADER = "x-foldrun-no-replay";
-/** A 5xx that is kept all the same: a start that failed but left its run
- *  (api.ts errorResponse, FOL-729 runLeft) — its retry must read that run, not start another. */
+/** A 5xx that is kept all the same (api.ts errorResponse): a start that
+ *  failed but left its run (FOL-729 runLeft), or a change whose fate is
+ *  unknown — its retry must read it back, not apply it again. */
 export const KEEP_REPLAY_HEADER = "x-foldrun-keep-replay";
 /** Set by a handler whose answer is true only now (a shared turn still
  *  waiting, FOL-690): the key keeps the request's fingerprint — another body
