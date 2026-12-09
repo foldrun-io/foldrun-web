@@ -161,7 +161,11 @@ test("a refill's offers are all mailed, however long the mail takes: no request 
   const realFetch = globalThis.fetch;
   const mailed: string[] = [];
   // A new month, and a mail service that takes 31 s a message.
-  mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-01T00:00:01Z") });
+  // A month after any the other cases refilled (they run on the real clock), whenever this runs (Codex r1).
+  const today = new Date();
+  const month = Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 3, 1, 0, 0, 1);
+  const monthTag = new Date(month).toISOString().slice(0, 7);
+  mock.timers.enable({ apis: ["Date"], now: month });
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (!String(input).startsWith("https://api.resend.com/")) return realFetch(input, init);
     mailed.push(JSON.parse(String(init?.body)).to);
@@ -171,9 +175,9 @@ test("a refill's offers are all mailed, however long the mail takes: no request 
   try {
     spotsApi.forgetSpots();
     await spots();
-    const offered = (await seats.listWaitlist("foldrun", { status: "invited" })).filter((e) => e.invitedAt?.startsWith("2027-03")).map((e) => e.email);
-    // March's three, and the seats of December's offers that ran out unused (FOL-534's rule).
-    assert.ok(offered.length >= 3, "March's seats went to the list");
+    const offered = (await seats.listWaitlist("foldrun", { status: "invited" })).filter((e) => e.invitedAt?.startsWith(monthTag)).map((e) => e.email);
+    // The month's three, and the seats of earlier offers that ran out unused (FOL-534's rule).
+    assert.ok(offered.length >= 3, "the month's seats went to the list");
     assert.deepEqual(mailed.sort(), offered.sort(), "every offer made is mailed");
   } finally {
     globalThis.fetch = realFetch;
