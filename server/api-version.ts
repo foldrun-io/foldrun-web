@@ -336,6 +336,11 @@ export const SCHEMA_CORRECTIONS: { method: string; path: string; reason: string 
     path: "/v1/billing/partner/plans/offer",
     reason: "the document showed the account's whole plan and balanceUsd; the route has only ever answered plan { plan, status, periodEnd } and shortfallUsd per size (corrected 27 Nov 2026, FOL-413)",
   },
+  {
+    method: "GET",
+    path: "/v1/signup/waitlist/estimate",
+    reason: "place was documented as optional; the route has refused a call without it (400) since it was built (corrected 9 Dec 2026, FOL-770, Codex)",
+  },
 ];
 
 /** `Deprecation: @<epoch>` (RFC 9745), `Sunset: <HTTP-date>` (RFC 8594) and
