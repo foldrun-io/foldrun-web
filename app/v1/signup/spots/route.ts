@@ -18,7 +18,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { rateLimit } from "@/platform/cache";
 import { refillIfDue } from "@/platform/signup-capacity";
 import { withOpenCors } from "@/server/status";
-import { publicSignup, signupOrigins } from "@/server/signup";
+import { cloudagentSignupPaused, publicSignup, signupOrigins } from "@/server/signup";
 import { hostBrand } from "@/server/brand";
 import { clientIp, tooManyAttempts } from "@/server/limits";
 import { mailInvites } from "@/server/waitlist";
@@ -49,12 +49,16 @@ function later(work: () => Promise<void>): void {
 async function spotsFor(brand: Brand): Promise<number | null> {
   const hit = memo.get(brand);
   if (hit && Date.now() - hit.at < SPOTS_MEMO_MS) return hit.spotsLeft;
-  // The month's refill first, so the answer already counts it. Its offers are mailed after the answer; a mail that
-  // fails leaves the offer standing, and the console sends it again.
-  const refill = await refillIfDue(brand);
-  if (refill && refill.invited.length) later(async () => void (await mailInvites(brand, refill.invited)));
+  // The month's refill first, so the answer already counts it. Its offers are mailed after the answer, all of them:
+  // no request waits, so no time limit (the console's 60 s is for its own answer); a mail that fails leaves the
+  // offer standing, logged, and the console sends it again. Not while CloudAgent's sign-up is paused: its links
+  // would be refused while their holds ran out; the month waits for the first request after the pause (Codex).
+  const refill = brand === "cloudagent" && cloudagentSignupPaused() ? null : await refillIfDue(brand);
+  if (refill && refill.invited.length) later(async () => void (await mailInvites(brand, refill.invited, { stopAt: Infinity })));
   const pub = await publicSignup(brand);
-  const spotsLeft = pub.free || pub.paid ? pub.seatsLeft : pub.waitlist ? 0 : null;
+  // null only for an open door with no limit; no door open is 0 on every edition (Codex: a self-hosted install
+  // keeps no list, but full is still full).
+  const spotsLeft = pub.free || pub.paid ? pub.seatsLeft : 0;
   memo.set(brand, { at: Date.now(), spotsLeft });
   return spotsLeft;
 }
