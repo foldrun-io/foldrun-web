@@ -214,3 +214,75 @@ test("a gzip or zip member that inflates past the cap is no preview, not 60 MB i
   lying.writeUInt32LE(10, z.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])) + 24);
   assert.equal(readZip(lying).read("word/document.xml"), null);
 });
+
+// ---- a crafted zip must not make the preview do unbounded work (C review, 9 Dec)
+
+/** The overlap trick: `slides` central entries, all naming the one body the
+ *  zip really holds. Small on the wire, `slides` x `mb` MB of work to read. */
+function overlapPptx(slides: number, mb: number): Buffer {
+  const body = Buffer.from("<a:t>x</a:t> ".repeat(Math.ceil((mb * 1024 * 1024) / 13))).subarray(0, mb * 1024 * 1024);
+  const z = zip({ "ppt/slides/slide1.xml": body });
+  const cd = z.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+  const eocd = z.indexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const one = z.subarray(cd, eocd);
+  const cds = Array.from({ length: slides }, (_, i) => {
+    const name = `ppt/slides/slide${i + 1}.xml`;
+    const out = Buffer.alloc(46 + name.length);
+    one.copy(out, 0, 0, 46);
+    out.writeUInt16LE(name.length, 28);
+    out.write(name, 46);
+    return out;
+  });
+  const all = Buffer.concat(cds);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(slides, 8); end.writeUInt16LE(slides, 10);
+  end.writeUInt32LE(all.length, 12); end.writeUInt32LE(cd, 16);
+  return Buffer.concat([z.subarray(0, cd), all, end]);
+}
+
+test("a zip whose members all name one body is refused, quickly", () => {
+  const file = overlapPptx(200, 20);
+  assert.ok(file.length < 100_000, "small on the wire");
+  assert.throws(() => readZip(file), /share one body/);
+  const t = performance.now();
+  const p = previewOf("deck.pptx", file);
+  assert.notEqual(p.kind, "slides", "no deck is shown for it");
+  assert.equal(p.kind, "binary", "it is shown as what it is");
+  assert.ok(performance.now() - t < 1500, `refused before any inflate (took ${Math.round(performance.now() - t)} ms)`);
+});
+
+test("one zip's reads share an inflate budget", () => {
+  const big = Buffer.alloc(30 * 1024 * 1024, 0x61);
+  const z = readZip(zip({ "a.xml": big, "b.xml": big, "c.xml": big }));
+  assert.equal(z.read("a.xml")?.length, big.length);
+  assert.equal(z.read("b.xml")?.length, big.length);
+  assert.throws(() => z.read("c.xml"), /past its budget/, "the third 30 MB read would pass 64 MB");
+  assert.equal(z.read("nope.xml"), null, "a missing member is still just null");
+});
+
+test("a member that declares less than it holds still stops at what is left", () => {
+  const big = Buffer.alloc(40 * 1024 * 1024, 0x61);
+  const file = zip({ "a.xml": big, "b.xml": big });
+  // declare b.xml as 1 byte in its central entry: the budget cannot be fooled
+  const cd = file.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+  const second = file.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), cd + 4);
+  file.writeUInt32LE(1, second + 24);
+  const z = readZip(file);
+  assert.equal(z.read("a.xml")?.length, big.length);
+  assert.equal(z.read("b.xml"), null, "24 MB left, 40 MB inside: not inflated");
+});
+
+test("a zip listing more members than the cap is refused", () => {
+  const files: Record<string, string> = {};
+  for (let i = 0; i < 10_001; i++) files[`f${i}.txt`] = "x";
+  assert.throws(() => readZip(zip(files)), /too many members/);
+  const p = previewOf("many.zip", zip(files));
+  assert.notEqual(p.kind, "archive");
+});
+
+test("an ordinary deck and workbook still preview", () => {
+  const deck = zip({ "ppt/slides/slide1.xml": "<a:p><a:t>Title</a:t></a:p><a:p><a:t>line</a:t></a:p>", "ppt/slides/slide2.xml": "<a:p><a:t>Two</a:t></a:p>" });
+  const p = previewOf("deck.pptx", deck) as { kind: string; slides: { title: string }[] };
+  assert.equal(p.kind, "slides");
+  assert.deepEqual(p.slides.map((s) => s.title), ["Title", "Two"]);
+});
