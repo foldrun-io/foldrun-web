@@ -29,6 +29,10 @@ test("a waited 202 says, per step, that it waits for room or for a machine, and 
   run.steps[0].status = "running";
   run.steps[0].placementWait = { since, kind: "capacity" };
   run.steps[1].roomWait = { since, why: "8 of this account's 8 vCPU is held", cpus: 2, memGiB: 4 };
+  // A step a lost worker's recovery ended, with what it said before: no wait any more.
+  run.steps[2].status = "failed";
+  run.steps[2].placementWait = { since, kind: "placement" };
+  run.steps[2].roomWait = { since, why: "full", cpus: 1, memGiB: 1 };
   writeRun("acme", "desk", run);
   const res = await waitAndRespond(new NextRequest("http://x/v1/x?wait=true&timeout=0.01"), "acme", "desk", run, { role: "admin" });
   assert.equal(res.status, 202);
@@ -38,6 +42,6 @@ test("a waited 202 says, per step, that it waits for room or for a machine, and 
   assert.equal(body.steps[0].roomWait, null);
   assert.deepEqual(body.steps[1].roomWait, { since, why: "8 of this account's 8 vCPU is held", cpus: 2, memGiB: 4 });
   assert.equal(body.steps[1].placementWait, null);
-  assert.equal(body.steps[2].roomWait, null);
-  assert.equal(body.steps[2].placementWait, null);
+  assert.equal(body.steps[2].roomWait, null, "an ended step waits for nothing");
+  assert.equal(body.steps[2].placementWait, null, "an ended step waits for nothing");
 });

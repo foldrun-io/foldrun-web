@@ -32,7 +32,7 @@ import { useHydrated } from "@/components/browser-value";
 import { SmartTextarea } from "@/components/smart-textarea";
 import { RunTimeline, traceEvents, stepSpan, fmtDur } from "@/components/run-timeline";
 import { stepInputs, stepOutputs, fmtTokens, fmtBytes, fmtCached, fmtTokenDetail, fmtTokenLine, promptCacheNote, type StepRef, deniedPaths } from "@/components/step-io-model";
-import { isRunTerminal, defaultUnfolded, activeStep, newer, tabTitle } from "@/components/live-run-model";
+import { isRunTerminal, defaultUnfolded, activeStep, newer, tabTitle, stepWaitsFor } from "@/components/live-run-model";
 import type { RunOutputFile } from "@/lib/store";
 import { refusalText } from "@/lib/run-output-refusal";
 import { BrowserTheater } from "@/components/run-browser";
@@ -985,7 +985,10 @@ export function LiveRun({
         const foldedHeadline = unfolded ? null : stepOutputs(step).headline ?? null;
         const span = stepSpan(step, clock);
         const tokens = step.tokens ? step.tokens.input + step.tokens.output : 0;
-        const shownStatus = step.skipReason === "run stopped" ? "stopped" : (step.status === "pending" || step.status === "running") && step.roomWait ? $t("workspace.live-run.waitingForRoom") : step.status === "running" && step.placementWait ? $t("workspace.live-run.waitingForAMachine") : step.status;
+        const waitsFor = step.skipReason === "run stopped" ? null : stepWaitsFor(step);
+        const shownStatus = step.skipReason === "run stopped" ? "stopped" : waitsFor === "room" ? $t("workspace.live-run.waitingForRoom") : waitsFor === "machine" ? $t("workspace.live-run.waitingForAMachine") : step.status;
+        // Drawn from the state, not the label: the label is in the reader's language.
+        const shownOutcome: Outcome = waitsFor ? "queued" : STEP_OUTCOME[shownStatus] ?? "quiet";
         const chip = (c: { label: string; title: string } | null | undefined) =>
           c ? (
             <Tooltip label={c.title}>
@@ -1011,7 +1014,7 @@ export function LiveRun({
               className="flex min-w-0 flex-1 items-center gap-2.5 rounded text-start text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               <ChevronRight className={cn("size-4 shrink-0 text-fg-muted transition-transform", unfolded && "rotate-90")} aria-hidden />
-              <StatusDot outcome={STEP_OUTCOME[shownStatus] ?? "quiet"} label={shownStatus} />
+              <StatusDot outcome={shownOutcome} label={shownStatus} />
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="shrink-0 text-fg-muted">{$t("workspace.live-run.step3", { i: String(i + 1) })}</span>
                 <span className="shrink-0 font-medium text-fg">{step.agent}</span>
@@ -1088,7 +1091,7 @@ export function LiveRun({
                 )}
                 <StepMoneyChip money={moneyOf(i)} costUsd={step.costUsd ?? null} perUsd={creditsPerUsd} />
               </span>
-              <Status outcome={STEP_OUTCOME[shownStatus] ?? "quiet"} label={shownStatus} className="max-sm:hidden" />
+              <Status outcome={shownOutcome} label={shownStatus} className="max-sm:hidden" />
               {/* Steps before this one are carried with their results; this
                   one and everything after runs again — later steps consumed
                   the earlier results, so a partial re-run would ship stale

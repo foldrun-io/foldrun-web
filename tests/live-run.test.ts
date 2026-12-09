@@ -14,6 +14,7 @@ import {
   sseFrame,
   eventRelease,
   eventBody,
+  stepWaitsFor,
 } from "../components/live-run-model.ts";
 import type { RunRecord, StepRecord } from "../../foldrun-core/src/store.ts";
 
@@ -188,4 +189,16 @@ test("eventBody: JSON when it parses, text otherwise, and a broken object is cau
   const broken = eventBody('{ "paid": true ');
   assert.equal(broken.contentType, "text/plain");
   assert.match(broken.error ?? "", /^not valid JSON/);
+});
+
+// 9 Dec 2026 (Codex r1): the dot and badge of a step that waits were looked up
+// by the translated label, so a step waiting for a machine (and, in Persian,
+// one waiting for room) was drawn as "completed, nothing to do".
+test("stepWaitsFor: room or a machine, from the step's state alone", () => {
+  const since = "2026-12-09T02:09:01.000Z";
+  assert.equal(stepWaitsFor({ status: "pending", roomWait: { since, why: "full", cpus: 1, memGiB: 1 } }), "room");
+  assert.equal(stepWaitsFor({ status: "running", placementWait: { since, kind: "capacity" } }), "machine");
+  assert.equal(stepWaitsFor({ status: "running", roomWait: { since, why: "full", cpus: 1, memGiB: 1 }, placementWait: { since, kind: "machine" } }), "room");
+  assert.equal(stepWaitsFor({ status: "failed", placementWait: { since, kind: "placement" } }), null, "an ended step waits for nothing");
+  assert.equal(stepWaitsFor({ status: "running" }), null);
 });

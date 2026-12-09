@@ -16,6 +16,16 @@ export function isRunTerminal(status: RunStatus): boolean {
   return status === "completed" || status === "failed";
 }
 
+/** What a step not started yet waits for: room in its account's limits, or
+ *  (its sandbox made) a machine to be placed on (9 Dec 2026); null for
+ *  neither. What the step's dot and badge are drawn from — never from the
+ *  label, which is in the reader's language. */
+export function stepWaitsFor(step: Pick<StepRecord, "status" | "roomWait" | "placementWait">): "room" | "machine" | null {
+  if ((step.status === "pending" || step.status === "running") && step.roomWait) return "room";
+  if (step.status === "running" && step.placementWait) return "machine";
+  return null;
+}
+
 /** Whether step `i` opens by default — with nobody having clicked it.
  *
  *  While the run is live only the active step is open: the one running,
