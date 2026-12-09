@@ -8,6 +8,7 @@ import { listWorkspaces, saveWorkspace, listAgents, listFlows, templateFiles, bl
 import { avatarUrl } from "@/platform/avatars";
 import { demoWorkspaceFiles, DEMO_WORKSPACE } from "@/platform/demo-workspace";
 import { idempotent } from "@/server/idempotency";
+import { admit, type Permit } from "@/platform/admission";
 import { withProjectLock, workspaceCapRefusal } from "@/server/workspace-cap";
 import { deployWorkspace } from "@/lib/deploy";
 import { audit } from "@/server/audit";
@@ -23,6 +24,7 @@ export async function GET(req: NextRequest) {
 }
 
 async function postOnce(req: NextRequest) {
+  let permit: Permit | undefined;
   try {
     // Refuse before reading the body: a caller who may not do this learns
     // that, not what the body should have looked like.
@@ -56,6 +58,10 @@ async function postOnce(req: NextRequest) {
       return refuse("expected { name, files: [{path, content}] }", 400);
     }
     const { tenant, actor } = await requirePermission(req, "workspace:manage");
+    // This POST writes a whole tree, new or over one that exists: the
+    // deploy's door (FOL-477), taken before which of the two is decided, so
+    // nothing it checks can change while it waits (Codex r2 #4).
+    permit = await admit("deploy", tenant);
     // A member scoped to some workspaces may create a new one, never replace
     // the source of one they were not given (the URL names no workspace
     // here, so the usual scope check never sees it).
@@ -147,6 +153,8 @@ async function postOnce(req: NextRequest) {
     });
   } catch (err) {
     return errorResponse(err);
+  } finally {
+    await permit?.release();
   }
 }
 

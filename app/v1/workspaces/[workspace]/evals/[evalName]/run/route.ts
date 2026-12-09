@@ -18,6 +18,7 @@ import { requireTenant, errorResponse, requirePermission, refuse, refuseWith } f
 import { listEvals, runEval, writeEvalResult, readEvalResult } from "@/lib/evals";
 import { claimEvalRun, readEvalRun, currentEvalRun } from "@/server/eval-runs";
 import { idempotent } from "@/server/idempotency";
+import { admit, type Permit } from "@/platform/admission";
 
 export const maxDuration = 800;
 
@@ -25,6 +26,8 @@ async function postOnce(
   req: NextRequest,
   ctx: { params: Promise<{ workspace: string; evalName: string }> },
 ) {
+  let permit: Permit | undefined;
+  let handedOff = false;
   try {
     const { workspace, evalName } = await ctx.params;
     const tenant = (await requirePermission(req, "run:start")).tenant;
@@ -41,6 +44,12 @@ async function postOnce(
       return refuse(`eval ${evalName} has no cases`, 400);
     }
 
+    // Its cases start runs, so the run-start door first (FOL-477): full, the
+    // eval is not claimed and starts nothing. One permit for the whole eval,
+    // however many cases it starts (as a bulk rerun takes one), given back
+    // when it ends — or at the permit's expiry, for a long one.
+    const held = await admit("run_start", tenant);
+    permit = held;
     // Read before the claim: nothing between taking it and the run may throw.
     const raw: unknown = await req.json().catch(() => null);
     const wantsAsync = !!raw && typeof raw === "object" && (raw as { async?: unknown }).async === true;
@@ -58,17 +67,23 @@ async function postOnce(
       } catch (err) {
         await claim.finish({ error: err instanceof Error ? err.message : String(err) });
         throw err;
+      } finally {
+        await held.release();
       }
     };
     if (wantsAsync) {
       // after(): tracked by the server, so a graceful shutdown lets it finish
       // (Next.js self-hosting docs) — a bare promise would not be waited for.
       after(() => run().catch((err) => opsError("eval.run_failed", err, { tenant, workspace, eval: evalName })));
+      handedOff = true;
       return NextResponse.json({ started: true, eval: evalName, runId: claim.runId, startedAt: claim.startedAt }, { status: 202 });
     }
     return NextResponse.json(await run());
   } catch (err) {
     return errorResponse(err);
+  } finally {
+    // The async eval gives it back when it ends.
+    if (!handedOff) await permit?.release();
   }
 }
 

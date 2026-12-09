@@ -2,7 +2,8 @@ import fs from "node:fs";
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, errorResponse, refuse } from "@/server/api";
 import { audit } from "@/server/audit";
-import { idempotent } from "@/server/idempotency";
+import { doorPermit, idempotent } from "@/server/idempotency";
+import type { Permit } from "@/platform/admission";
 import { workspaceDir } from "@/lib/store";
 import { saveSnapshot, SnapshotRefused, SNAPSHOT_LIMITS } from "@/platform/snapshots";
 
@@ -23,11 +24,14 @@ const MAX_BODY = SNAPSHOT_LIMITS.maxCompressedBytes;
 const tooBig = () => refuse(`the archive is larger than ${MAX_BODY / 1024 / 1024} MB compressed — leave out build output and dependencies`, 413);
 
 async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
+  let permit: Permit | undefined;
   try {
     const { workspace } = await ctx.params;
     // Refuse before reading the body.
     const { tenant, actor } = await requirePermission(req, "snapshot:write");
     if (!fs.existsSync(workspaceDir(tenant, workspace))) return refuse(`workspace ${workspace} not found`, 404);
+    // An upload: a permit at the door before a byte is read (FOL-477).
+    permit = await doorPermit(req, "upload", tenant);
     const bytes = Buffer.from(await req.arrayBuffer());
     if (bytes.length > MAX_BODY) return tooBig();
     if (bytes.length === 0) return refuse("send the folder as a .tar.gz request body", 400);
@@ -43,6 +47,8 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
   } catch (err) {
     if (err instanceof SnapshotRefused) return refuse(`the snapshot was refused: ${err.message}`, 422);
     return errorResponse(err);
+  } finally {
+    await permit?.release();
   }
 }
 
@@ -52,5 +58,5 @@ export async function POST(...args: Parameters<typeof postOnce>) {
   const declared = args[0].headers.get("content-length");
   if (declared === null) return refuse("send the archive with a Content-Length", 411);
   if (Number(declared) > MAX_BODY) return tooBig();
-  return idempotent(args[0], () => postOnce(...args));
+  return idempotent(args[0], () => postOnce(...args), { door: { at: "upload", needs: "snapshot:write" } });
 }

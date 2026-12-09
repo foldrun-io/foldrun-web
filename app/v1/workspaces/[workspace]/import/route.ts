@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { admit, type Permit } from "@/platform/admission";
+import type { Permit } from "@/platform/admission";
 import { flushRevisions } from "@/lib/workspace-revisions";
 import { listRevisions } from "@/lib/history";
 import { requirePermission, errorResponse, reportError, actorOf, refuse, ApiError } from "@/server/api";
 import { audit } from "@/server/audit";
 import { readPackage, planImport, applyImport, PackageError } from "@/lib/package";
-import { idempotent } from "@/server/idempotency";
+import { doorPermit, idempotent } from "@/server/idempotency";
 import { withProjectRoom, workspaceCapRefusal } from "@/server/workspace-cap";
 import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";
 
@@ -27,7 +27,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // Refuse before reading the body. Writing into a workspace needs write;
     // making a new one needs manage, checked below once we know it is new.
     const { tenant, actor } = await requirePermission(req, "workspace:write");
-    permit = await admit("upload", tenant);
+    permit = await doorPermit(req, "upload", tenant);
     const bytes = Buffer.from(await req.arrayBuffer());
     if (bytes.length > MAX_BODY) return refuse(`the package is larger than ${MAX_BODY / 1024 / 1024} MB`, 413);
     if (bytes.length === 0) return refuse("send the .zip as the request body", 400);
@@ -126,5 +126,5 @@ export async function POST(...args: Parameters<typeof postOnce>) {
   const declared = args[0].headers.get("content-length");
   if (declared === null) return refuse("send the .zip with a Content-Length", 411);
   if (Number(declared) > MAX_BODY) return refuse(`the package is larger than ${MAX_BODY / 1024 / 1024} MB`, 413);
-  return idempotent(args[0], () => postOnce(...args));
+  return idempotent(args[0], () => postOnce(...args), { door: { at: "upload", needs: "workspace:write" } });
 }

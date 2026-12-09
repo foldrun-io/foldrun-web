@@ -24,7 +24,7 @@ import { loadFlow } from "@/lib/runner";
 import { listFlows, readRun, runStamp, workspaceDir, type FlowInfo, type RunRecord } from "@/lib/store";
 import { runNotifyLive, watchRun } from "@/platform/run-notify";
 import { isA2aPublished, type A2aPublication } from "@/lib/a2a-publish";
-import { admit, type Permit } from "@/platform/admission";
+import { admit, Busy, type Permit } from "@/platform/admission";
 import { admitFlowRun, AdmissionRefused, withAdmissionLock } from "@/platform/flow-admission";
 import { stopRun } from "@/platform/queue";
 import {
@@ -362,7 +362,7 @@ async function sendMessage(ctx: Ctx, params: Record<string, unknown>): Promise<{
  *  retry of the same messageId) and its run admitted. The task row as it
  *  stands; the caller decides how to answer it. */
 async function startTask(ctx: Ctx, params: Record<string, unknown>): Promise<{ task: A2aTask; sent: SendRequest }> {
-  const { tenant, workspace, flow, pub } = ctx.target;
+  const { tenant, flow, pub } = ctx.target;
   const sent = readSendParams(params, pub);
 
   // A follow-up on a task: this agent takes one message per task.
@@ -380,6 +380,30 @@ async function startTask(ctx: Ctx, params: Record<string, unknown>): Promise<{ t
   }
 
   const fingerprint = messageFingerprint(flow.name, sent.message);
+
+  // FOL-477: the door is asked before the task is claimed, and a refusal is
+  // given under the claim lock, so no second send of this messageId is ever
+  // answered with a task the refusal then takes away (Codex review of
+  // FOL-477, #8). A retry of a message already taken is answered whatever
+  // the door says: it starts nothing.
+  let permit: Permit | undefined;
+  let busy: Busy | null = null;
+  try {
+    permit = await admit("run_start", tenant);
+  } catch (err) {
+    if (!(err instanceof Busy)) throw err;
+    busy = err;
+  }
+  try {
+    return await claimAndStart(ctx, sent, fingerprint, busy);
+  } finally {
+    await permit?.release();
+  }
+}
+
+/** startTask's claim and start, with the door already asked: `busy`, its refusal. */
+async function claimAndStart(ctx: Ctx, sent: SendRequest, fingerprint: string, busy: Busy | null): Promise<{ task: A2aTask; sent: SendRequest }> {
+  const { tenant, workspace, flow } = ctx.target;
 
   // The claim and the open-task count, as one step per caller (Codex review,
   // 1 Nov 2026): two messages at once under maxTasks 1 used to both claim,
@@ -412,6 +436,13 @@ async function startTask(ctx: Ctx, params: Record<string, unknown>): Promise<{ t
       // A start that died between claim and run is taken over by this retry,
       // once; any other existing task is simply answered.
       if (!(stale && (await retakeA2aTask(tenant, task.id, new Date(Date.now() - STALE_CLAIM_MS))))) return { answer: task };
+    }
+
+    // A new claim (or a dead one taken over) the door turned away: handed
+    // back before the lock is let go, so nobody else ever saw it.
+    if (busy) {
+      await dropA2aTask(tenant, task.id);
+      throw notAdmitted(busy);
     }
 
     // The outstanding cap, counted with this claim in — a new claim and a dead
@@ -471,9 +502,7 @@ async function startTask(ctx: Ctx, params: Record<string, unknown>): Promise<{ t
 
   const steps = flow.steps.map((s, i) => (i === 0 ? { ...s, instruction: `${s.instruction}\n\n${requestInstruction(sent)}` } : s));
   let run: RunRecord;
-  let permit: Permit | undefined;
   try {
-    permit = await admit("run_start", tenant);
     run = await admitFlowRun({
       tenant,
       workspace,
@@ -495,8 +524,6 @@ async function startTask(ctx: Ctx, params: Record<string, unknown>): Promise<{ t
       throw notAdmitted(err);
     }
     run = orphan;
-  } finally {
-    await permit?.release();
   }
   const bound = new Date();
   // Bound here, or already by a recovery that got there first: the row as

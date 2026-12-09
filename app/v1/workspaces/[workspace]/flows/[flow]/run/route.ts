@@ -8,7 +8,7 @@ import { setting } from "@/platform/settings";
 import { assertCustomerNamed } from "@/server/customer-required";
 import { MissingInput } from "@/lib/storage";
 import { NextRequest, NextResponse } from "next/server";
-import { admit, type Permit } from "@/platform/admission";
+import { admit, Busy, type Permit } from "@/platform/admission";
 import { errorResponse, payerOf, requirePermission, refuse, refuseWith } from "@/server/api";
 import { loadFlow } from "@/lib/runner";
 import { admitFlowRun, AdmissionRefused } from "@/platform/flow-admission";
@@ -32,7 +32,6 @@ async function postOnce(
     // When this request was let in (plan limits slice 1b: an account deleted after it never takes its customer).
     const authorizedAt = Date.now();
     const { tenant, actor } = await requirePermission(req, "run:start");
-    permit = await admit("run_start", tenant);
     const flow = loadFlow(tenant, workspace, flowName);
     if (!flow) return refuse(`flow ${flowName} not found`, 404);
     if (flow.steps.length === 0) {
@@ -148,11 +147,27 @@ async function postOnce(
     // overlap: skip holds for a person or a key too, not only the scheduler
     // — checked inside admitFlowRun, under the same lock as the enqueue
     // (platform flow-admission.ts), so two starts at once cannot both pass.
+    // FOL-477: a new start takes a permit at the door, before its key is
+    // claimed, so no other start ever sees the claim of one the door turns
+    // away (Codex r1 #3). Turned away with a key, the key still answers: a
+    // retry of a start that was made gets its run (Codex #7); a key nobody
+    // has used is given straight back.
+    let busy: Busy | null = null;
+    try {
+      permit = await admit("run_start", tenant);
+    } catch (err) {
+      if (!(err instanceof Busy) || !idempotencyKey) throw err;
+      busy = err;
+    }
     if (idempotencyKey) {
       // Claimed against a placeholder first: two simultaneous retries must
       // not both find nothing and both start a run. The loser is answered
       // with the winner's id, which is what a retrying client wants.
       const already = await claimRequestKey(tenant, workspace, `run:${flow.name}`, idempotencyKey, "");
+      if (busy && already === null) {
+        await releaseRequestKey(tenant, workspace, `run:${flow.name}`, idempotencyKey);
+        throw busy;
+      }
       // FOL-695: a retry must not be answered with a run held to other hosts
       // (or to none) — absent and [] differ. A start still in flight cannot
       // be compared yet: the caller retries.
@@ -177,6 +192,7 @@ async function postOnce(
         });
       }
     }
+
 
     // FOL-595: who pays — the person who asked (signed in, or their own
     // `foldrun login` key); any other key starts unattributed work. Read
