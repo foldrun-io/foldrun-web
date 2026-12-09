@@ -14,6 +14,7 @@
 // core's ops-log keeps its boundary there).
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import crypto from "node:crypto";
 import { ROUTES } from "./openapi-routes.ts";
 import { opsLog } from "../../foldrun-core/src/ops-log.ts";
 
@@ -61,14 +62,27 @@ export function routeOf(pathname: string): string {
   return best ? best.path : "unmatched";
 }
 
-/** Is this request one the line is for: the API (/v1/…) or a route the app names. */
+/** Is this request one the line is for: the API (/v1 and /v1/…) or a route the app names. */
 export function loggedPath(pathname: string): boolean {
-  return pathname.startsWith("/v1/") || routeOf(pathname) !== "unmatched";
+  return pathname === "/v1" || pathname.startsWith("/v1/") || routeOf(pathname) !== "unmatched";
+}
+
+/** One request's id (9 Dec 2026, a customer's report: /v1 answers carried
+ *  none, the gateway's do). The gateway's form (platform gateway-door.ts
+ *  refusalId), so a person quotes one kind of id whichever answered; made
+ *  here, never taken from the caller, and written on the access line. */
+export function newRequestId(): string {
+  return `req_fr_${crypto.randomBytes(12).toString("base64url")}`;
+}
+
+/** The request's path, without its query. */
+export function pathOf(rawUrl: string | undefined): string {
+  return (rawUrl ?? "").split("?")[0] ?? "";
 }
 
 /** The line, written when the response has ended. */
-export function accessLine(method: string | undefined, rawUrl: string | undefined, status: number, startedAt: number, seen: Seen): void {
-  const pathname = (rawUrl ?? "").split("?")[0] ?? "";
+export function accessLine(method: string | undefined, rawUrl: string | undefined, status: number, startedAt: number, seen: Seen, requestId?: string): void {
+  const pathname = pathOf(rawUrl);
   if (!loggedPath(pathname)) return;
   opsLog(status >= 500 ? "error" : status >= 400 ? "warn" : "info", "api.request", {
     route: routeOf(pathname),
@@ -76,5 +90,6 @@ export function accessLine(method: string | undefined, rawUrl: string | undefine
     status,
     ms: Math.round(performance.now() - startedAt),
     tenant: seen.tenant,
+    ...(requestId ? { requestId } : {}),
   });
 }

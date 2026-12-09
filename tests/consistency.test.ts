@@ -1074,7 +1074,9 @@ test("every API route is in docs/api.md", () => {
       const full = path.join(dir, e.name);
       if (e.isDirectory()) walkApi(full);
       else if (e.name === "route.ts") {
-        routes.push("/v1/" + path.relative(apiRoot, dir).split(path.sep).join("/"));
+        const rel = "/v1/" + path.relative(apiRoot, dir).split(path.sep).join("/");
+        // The JSON 404 for any path no route takes is no route of its own.
+        if (rel !== "/v1/[[...unknown]]") routes.push(rel);
       }
     }
   };

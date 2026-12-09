@@ -141,7 +141,8 @@ test("every route in the generated list and in app/v1 has a row, and every row i
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const p = `${d}/${e.name}`;
       if (e.isDirectory()) find(p);
-      else if (e.name === "route.ts") {
+      // The JSON 404 for any /v1 path no route takes: no route, no row.
+      else if (e.name === "route.ts" && !p.includes("[[...unknown]]")) {
         const src = fs.readFileSync(p, "utf8");
         const rel = "/v1/" + p.slice(API.length + 1).replace(/\/route\.ts$/, "").replace(/\[(\w+)\]/g, "{$1}");
         for (const m of ["GET", "POST", "PUT", "PATCH", "DELETE"]) if (new RegExp(`export (async )?function ${m}\\b|export const ${m}\\b`).test(src)) onDisk.push(`${m} ${rel}`);

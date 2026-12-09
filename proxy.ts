@@ -219,7 +219,9 @@ export async function proxy(incoming: NextRequest) {
   let req = incoming;
   const nonce = makeNonce();
   if (/^\/a2a(\/|$)/.test(req.nextUrl.pathname)) return harden(stamped(await a2aIngress(req)), req, nonce);
-  if (!req.nextUrl.pathname.startsWith("/v1/") && !/^\/dashboard(\/|$)/.test(req.nextUrl.pathname)) {
+  // The API: /v1/… and /v1 itself (which no route takes: its JSON 404).
+  const api = /^\/v1(\/|$)/.test(req.nextUrl.pathname);
+  if (!api && !/^\/dashboard(\/|$)/.test(req.nextUrl.pathname)) {
     // Every other page (sign-in, signup, reset, the home page): no session
     // logic, but the same security headers as the dashboard. Until 27 Oct
     // 2026 they got none — the quality stack's ZAP scan found a frameable
@@ -231,7 +233,7 @@ export async function proxy(incoming: NextRequest) {
     }
     return harden(NextResponse.next({ request: { headers: forward(req, nonce) } }), req, nonce);
   }
-  if (req.nextUrl.pathname.startsWith("/v1/")) {
+  if (api) {
     // An encoded / \ or NUL, or a . / .. segment, in the raw path: no route
     // takes one, and a decoded %2F turns a name into a path (30 Oct 2026,
     // server/raw-path.ts). Refused before anything else reads the request.
