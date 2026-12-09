@@ -29,27 +29,51 @@ process.env.FOLDRUN_API_RATE_LIMIT = "off";
 process.env.FOLDRUN_ADMISSION_RUN_START = "1";
 const admissionUrl = new URL("../../foldrun-platform/src/admission.ts", import.meta.url).href;
 const real = await import(admissionUrl);
-let armed: { entered: () => void; gate: Promise<void> } | null = null;
-function arm() {
+let armed: { entered: () => void; gate: Promise<void>; grant?: boolean } | null = null;
+function arm(grant = false) {
   let entered!: () => void;
   const asked = new Promise<void>((r) => (entered = r));
   let letGo!: () => void;
   const gate = new Promise<void>((r) => (letGo = r));
-  armed = { entered, gate };
+  armed = { entered, gate, grant };
   return { asked, letGo };
 }
-mock.module(admissionUrl, {
-  namedExports: {
-    ...real,
-    admit: async (door: string, tenant: string) => {
+const held = async (door: string, tenant: string) => {
       const a = armed;
       if (a) {
         armed = null;
         a.entered();
         await a.gate;
+        if (a.grant) return real.admit(door, tenant);
         throw new real.Busy(door, "install", 1, 4);
       }
       return real.admit(door, tenant);
+};
+mock.module(admissionUrl, {
+  namedExports: {
+    ...real,
+    admit: held,
+    admitted: async <T>(door: string, tenant: string, work: () => Promise<T>): Promise<T> => {
+      const permit = await held(door, tenant);
+      try {
+        return await work();
+      } finally {
+        await permit.release();
+      }
+    },
+  },
+});
+
+// Which writes of a whole workspace went under the project lock (the create path).
+const capUrl = new URL("../server/workspace-cap.ts", import.meta.url).href;
+const realCap = await import(capUrl);
+let locked = 0;
+mock.module(capUrl, {
+  namedExports: {
+    ...realCap,
+    withProjectLock: (...args: unknown[]) => {
+      locked++;
+      return (realCap.withProjectLock as (...a: unknown[]) => unknown)(...args);
     },
   },
 });
@@ -143,4 +167,22 @@ test("Codex r1 #1: an eval holds its run-start permit while it runs, so a second
   evalGate = null;
   await Promise.all([a, b]);
   assert.equal(second.status, 429, `a second eval started while the first held the account's one start: ${second.status}`);
+});
+
+const workspacesRoute = (await import("../app/v1/workspaces/route.ts")) as unknown as { POST: (req: Req) => Promise<Response> };
+
+test("Codex r2 #4: a workspace deleted while its replacement waits at the door is made again as a new one, under the project lock", async () => {
+  const dir = path.join(DATA, "acme", "workspaces", "gone");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "AGENTS.md"), "---\nname: gone\n---\n");
+  const { asked, letGo } = arm(true);
+  const pending = workspacesRoute.POST(asAdmin("/v1/workspaces", { name: "gone", files: [{ path: "AGENTS.md", content: "---\nname: gone\n---\n\nagain\n" }] }));
+  const early = await Promise.race([asked.then(() => null), pending]);
+  assert.equal(early, null, `answered before the door: ${early && early.status} ${early && (await early.clone().text())}`);
+  fs.rmSync(dir, { recursive: true, force: true });
+  locked = 0;
+  letGo();
+  const r = await pending;
+  assert.equal(r.status, 200, await r.clone().text());
+  assert.equal(locked, 1, "the deleted workspace was written again by the replacement path, outside the project lock");
 });
