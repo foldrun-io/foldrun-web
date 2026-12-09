@@ -19,7 +19,7 @@ delete process.env.FOLDRUN_DATABASE_URL;
 const { NextRequest } = await import("next/server");
 const { waitAndRespond } = await import("../server/wait.ts");
 const { createFlowRun } = await import("../../foldrun-core/src/runner.ts");
-const { writeRun } = await import("../../foldrun-core/src/store.ts");
+const { writeRun, runFilePath } = await import("../../foldrun-core/src/store.ts");
 
 test("a waited 202 says, per step, that it waits for room or for a machine, and since when", async () => {
   fs.mkdirSync(path.join(process.env.FOLDRUN_DATA!, "acme/workspaces/desk/runs"), { recursive: true });
@@ -36,6 +36,8 @@ test("a waited 202 says, per step, that it waits for room or for a machine, and 
   // A restarted worker's step, pending with its sandbox kept to re-attach: still waiting (Codex r2).
   run.steps.push({ ...run.steps[0], agent: "d", status: "pending", sandbox: { kind: "k8s", ref: "p", consumed: 0, since }, placementWait: { since, kind: "machine" } });
   writeRun("acme", "desk", run);
+  // Stored as an older writer left it, past the write-time clean-up (Codex r4): the answer must not show the ended step's wait.
+  fs.writeFileSync(runFilePath("acme", "desk", run.id), JSON.stringify(run, null, 2));
   const res = await waitAndRespond(new NextRequest("http://x/v1/x?wait=true&timeout=0.01"), "acme", "desk", run, { role: "admin" });
   assert.equal(res.status, 202);
   const body = (await res.json()) as { timedOut: boolean; steps: { placementWait: unknown; roomWait: unknown }[] };
