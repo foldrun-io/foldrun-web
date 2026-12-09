@@ -80,8 +80,9 @@ export async function waitAndRespond(
       skipReason: s.skipReason ?? null,
       // Why it has not started yet (9 Dec 2026): waiting for room in the
       // account's limits, or its sandbox waiting for a machine; else null.
-      roomWait: (s.status === "pending" || s.status === "running") && s.roomWait ? s.roomWait : null,
-      placementWait: (s.status === "running" || (s.status === "pending" && s.sandbox)) && s.placementWait ? s.placementWait : null,
+      // An ended run waits for nothing, whatever a step it stopped still says.
+      roomWait: run.status !== "completed" && run.status !== "failed" && (s.status === "pending" || s.status === "running") && s.roomWait ? s.roomWait : null,
+      placementWait: run.status !== "completed" && run.status !== "failed" && (s.status === "running" || (s.status === "pending" && s.sandbox)) && s.placementWait ? s.placementWait : null,
       // Why this step failed, in the run's fixed kinds (FOL-657); null otherwise.
       failure: stepFailure(s, { stopped: personStopped(run) }),
       // And each try: one that failed before a later one succeeded says why
