@@ -11,7 +11,7 @@
 // The rules — what counts as live, which cards open, which record is newer
 // — live in components/live-run-model.ts, where tests can reach them.
 
-import { FAILURE_KIND_LABEL, LINK_STATE_LABEL, labelOf } from "@/components/value-labels";
+import { FAILURE_KIND_LABEL, LINK_STATE_LABEL, PLACEMENT_WAIT_LABEL, labelOf } from "@/components/value-labels";
 import { attemptFailure, stepFailure } from "@/lib/failure";
 import { $el, $rich, $t } from "@/i18n";
 import { OperatorPanel } from "@/components/operator-panel";
@@ -985,7 +985,7 @@ export function LiveRun({
         const foldedHeadline = unfolded ? null : stepOutputs(step).headline ?? null;
         const span = stepSpan(step, clock);
         const tokens = step.tokens ? step.tokens.input + step.tokens.output : 0;
-        const shownStatus = step.skipReason === "run stopped" ? "stopped" : (step.status === "pending" || step.status === "running") && step.roomWait ? $t("workspace.live-run.waitingForRoom") : step.status;
+        const shownStatus = step.skipReason === "run stopped" ? "stopped" : (step.status === "pending" || step.status === "running") && step.roomWait ? $t("workspace.live-run.waitingForRoom") : step.status === "running" && step.placementWait ? $t("workspace.live-run.waitingForAMachine") : step.status;
         const chip = (c: { label: string; title: string } | null | undefined) =>
           c ? (
             <Tooltip label={c.title}>
@@ -1193,6 +1193,16 @@ export function LiveRun({
               </span>
               <span className="block">
                 {$t("workspace.live-run.startsInTurnWhenThereIs2", { part: $t("workspace.live-run.itNeedsVcpuGib", { why: step.roomWait.why, cpus: String(step.roomWait.cpus), memGiB: String(step.roomWait.memGiB) }), part2: step.roomWait.diskGiB ? $t("workspace.live-run.gibDisk", { diskGiB: String(step.roomWait.diskGiB) }) : "" })}
+              </span>
+            </Callout>
+          )}
+          {/* Its sandbox waits for a machine (9 Dec 2026): said the moment
+              the cluster says so, refined when a machine is starting or the
+              shared machines are full, gone once it is placed. */}
+          {step.status === "running" && !step.roomWait && step.placementWait && (
+            <Callout tone="info" className="mb-3 px-3 py-2.5 text-[13px] text-fg-secondary">
+              <span className="block font-medium text-info">
+                {labelOf(PLACEMENT_WAIT_LABEL, step.placementWait.kind)}{$rich("workspace.live-run.since", { localTime: $el(<LocalTime iso={step.placementWait.since} />) })}
               </span>
             </Callout>
           )}

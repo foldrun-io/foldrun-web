@@ -1270,6 +1270,7 @@
     "tries": "Tries:",
     "tryFailedBecause": "try {n}: {kind}",
     "turnIntoATest": "Turn into a test",
+    "waitingForAMachine": "waiting for a machine",
     "waitingForRoom": "waiting for room",
     "waitingForRoomToStart": "Waiting for room to start",
     "waitingForYouBeforeThisStep": "Waiting for you before this step runs.",

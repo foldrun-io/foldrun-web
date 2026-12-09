@@ -78,6 +78,10 @@ export async function waitAndRespond(
       agent: s.agent,
       status: s.status,
       skipReason: s.skipReason ?? null,
+      // Why it has not started yet (9 Dec 2026): waiting for room in the
+      // account's limits, or its sandbox waiting for a machine; else null.
+      roomWait: s.roomWait ?? null,
+      placementWait: s.placementWait ?? null,
       // Why this step failed, in the run's fixed kinds (FOL-657); null otherwise.
       failure: stepFailure(s, { stopped: personStopped(run) }),
       // And each try: one that failed before a later one succeeded says why

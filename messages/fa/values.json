@@ -209,5 +209,10 @@
     "graphql": "GraphQL",
     "grpc": "gRPC",
     "websocket": "WebSocket"
+  },
+  "placementWait": {
+    "capacity": "ظرفیت ماشین‌های مشترک پر است؛ هر وقت جا باز شود شروع می‌شود",
+    "machine": "یک ماشین برایش در حال راه‌اندازی است",
+    "placement": "در انتظار ماشینی با ظرفیت"
   }
 }

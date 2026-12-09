@@ -1,0 +1,43 @@
+// The waited answer says why a step has not started (9 Dec 2026, the burst
+// test): a 202 carried each step's status alone, so a caller polling with
+// ?wait=true saw "running" for minutes while its sandbox waited for a
+// machine. Each step now carries `roomWait` (waiting for room in the
+// account's limits) and `placementWait` (its sandbox waiting for a machine:
+// placement, machine or capacity, and since when), null otherwise.
+//
+//   node --import ./tests/register.mjs --test tests/wait-placement.test.ts
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+process.env.FOLDRUN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-wait-placement-"));
+delete process.env.FOLDRUN_DATABASE_URL;
+
+const { NextRequest } = await import("next/server");
+const { waitAndRespond } = await import("../server/wait.ts");
+const { createFlowRun } = await import("../../foldrun-core/src/runner.ts");
+const { writeRun } = await import("../../foldrun-core/src/store.ts");
+
+test("a waited 202 says, per step, that it waits for room or for a machine, and since when", async () => {
+  fs.mkdirSync(path.join(process.env.FOLDRUN_DATA!, "acme/workspaces/desk/runs"), { recursive: true });
+  const step = (agent: string) => ({ agent, instruction: "work", group: 1, optional: false });
+  const run = createFlowRun("acme", "desk", [step("a"), step("b"), step("c")], "f", "running");
+  const since = "2026-12-09T02:09:01.000Z";
+  run.steps[0].status = "running";
+  run.steps[0].placementWait = { since, kind: "capacity" };
+  run.steps[1].roomWait = { since, why: "8 of this account's 8 vCPU is held", cpus: 2, memGiB: 4 };
+  writeRun("acme", "desk", run);
+  const res = await waitAndRespond(new NextRequest("http://x/v1/x?wait=true&timeout=0.01"), "acme", "desk", run, { role: "admin" });
+  assert.equal(res.status, 202);
+  const body = (await res.json()) as { timedOut: boolean; steps: { placementWait: unknown; roomWait: unknown }[] };
+  assert.equal(body.timedOut, true);
+  assert.deepEqual(body.steps[0].placementWait, { since, kind: "capacity" });
+  assert.equal(body.steps[0].roomWait, null);
+  assert.deepEqual(body.steps[1].roomWait, { since, why: "8 of this account's 8 vCPU is held", cpus: 2, memGiB: 4 });
+  assert.equal(body.steps[1].placementWait, null);
+  assert.equal(body.steps[2].roomWait, null);
+  assert.equal(body.steps[2].placementWait, null);
+});
