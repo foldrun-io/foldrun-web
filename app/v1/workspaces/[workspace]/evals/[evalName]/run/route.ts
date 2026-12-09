@@ -18,6 +18,7 @@ import { requireTenant, errorResponse, requirePermission, refuse, refuseWith } f
 import { listEvals, runEval, writeEvalResult, readEvalResult } from "@/lib/evals";
 import { claimEvalRun, readEvalRun, currentEvalRun } from "@/server/eval-runs";
 import { idempotent } from "@/server/idempotency";
+import { admit } from "@/platform/admission";
 
 export const maxDuration = 800;
 
@@ -41,6 +42,10 @@ async function postOnce(
       return refuse(`eval ${evalName} has no cases`, 400);
     }
 
+    // Its cases start runs, so the run-start door first (FOL-477): full, the
+    // eval is not claimed and starts nothing. The permit is for the start;
+    // the cases' runs then go through the queue one by one as it goes.
+    await (await admit("run_start", tenant)).release();
     // Read before the claim: nothing between taking it and the run may throw.
     const raw: unknown = await req.json().catch(() => null);
     const wantsAsync = !!raw && typeof raw === "object" && (raw as { async?: unknown }).async === true;

@@ -147,6 +147,10 @@ async function postOnce(
     }
     // What the caller must name holds for a retry too, before any answer.
     assertCustomerNamed(actor, customer);
+    // FOL-477: a start with no request id is always a new one, so it takes
+    // its permit here, before its customer is recorded: one the door turns
+    // away records nothing (Codex review of FOL-477, #6).
+    if (!request) permit = await admitAtDoor("run_start", tenant);
     // Recorded (or, a new end customer past the plan, refused) before a
     // request id can answer with a run it made (plan limits slice 1b).
     if (customer) await admitCustomerNamed(tenant, customer, authorizedAt);
@@ -163,7 +167,7 @@ async function postOnce(
     const create = async (id: string | undefined): Promise<Admitted> => {
       // FOL-477: a new start takes a permit at the door; a replayed request id
       // never reaches here, so a retry of a start that was made is never turned away.
-      permit = await admitAtDoor("run_start", tenant);
+      permit ??= await admitAtDoor("run_start", tenant);
       if (!fs.existsSync(path.join(workspaceDir(tenant, workspace), "agents", agent, "agent.md"))) {
         return { refusal: refuse(`agent ${agent} not found`, 404) };
       }

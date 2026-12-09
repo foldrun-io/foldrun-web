@@ -8,6 +8,7 @@ import { listWorkspaces, saveWorkspace, listAgents, listFlows, templateFiles, bl
 import { avatarUrl } from "@/platform/avatars";
 import { demoWorkspaceFiles, DEMO_WORKSPACE } from "@/platform/demo-workspace";
 import { idempotent } from "@/server/idempotency";
+import { admitted } from "@/platform/admission";
 import { withProjectLock, workspaceCapRefusal } from "@/server/workspace-cap";
 import { deployWorkspace } from "@/lib/deploy";
 import { audit } from "@/server/audit";
@@ -105,8 +106,11 @@ async function postOnce(req: NextRequest) {
       // Over a workspace that exists, this POST is a deploy, so it takes the
       // deploy's gate (30 Oct 2026): the checks a deploy refuses on, the
       // refusal while a run is reading the files, and the audit entry.
-      // saveWorkspace straight from here skipped all three.
-      const result = deployWorkspace(tenant, body.name, body.files);
+      // saveWorkspace straight from here skipped all three. And the deploy's
+      // door (FOL-477): a permit, or 429/503 with nothing changed.
+      const name = body.name;
+      const files = body.files;
+      const result = await admitted("deploy", tenant, async () => deployWorkspace(tenant, name, files));
       if (!result.applied) {
         return refuseWith(
           result.issues.length

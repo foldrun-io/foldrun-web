@@ -478,11 +478,12 @@ export function errorResponse(err: unknown) {
   // An OAuth bearer refusal says how, as RFC 6750 §3 asks (FOL-682).
   const challenge = !internal && err instanceof ApiError && typeof (err as { challenge?: unknown }).challenge === "string" ? (err as unknown as { challenge: string }).challenge : null;
   // A refusal that is true only now — a plan limit an upgrade, a forget or an
-  // admin's add lifts, a minute's bucket — is never kept for an
+  // admin's add lifts, a minute's bucket, an account's door that is full
+  // for now (busy_account, FOL-477; the install's busy is a 503, never kept) — is never kept for an
   // Idempotency-Key's replay (idempotency.ts NO_REPLAY_HEADER; named here as
   // text, since idempotency.ts imports this file): the retry is taken again.
   const code = internal ? null : (err as { code?: unknown } | null)?.code;
-  const now = code === "plan_limit" || code === "customer_new_rate";
+  const now = code === "plan_limit" || code === "customer_new_rate" || code === "busy_account";
   const headers = { ...(retry ? { "retry-after": retry } : {}), ...(challenge ? { "www-authenticate": challenge } : {}), ...(now ? { "x-foldrun-no-replay": "1" } : {}) };
   return NextResponse.json(errorBody(message, status, internal ? {} : refusalFields(err)), { status, ...(retry || challenge || now ? { headers } : {}) });
 }

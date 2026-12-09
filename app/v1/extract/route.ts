@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { ApiError, errorResponse, refuse, requirePermission } from "@/server/api";
-import { idempotent } from "@/server/idempotency";
+import { doorPermit, idempotent } from "@/server/idempotency";
+import type { Permit } from "@/platform/admission";
 import { bodyCut } from "@/server/body-limit";
 import { answerFor, chargeFor, credentialOf, waitSeconds } from "@/server/extract";
 import { extractMaxBytes, parseExtractOptions, startExtractJob, waitForJob } from "@/platform/extract";
@@ -24,8 +25,11 @@ import { extractMaxBytes, parseExtractOptions, startExtractJob, waitForJob } fro
 const tooBig = (max: number) => refuse(`text is extracted from files of at most ${Math.round(max / 1024 / 1024)} MB`, 413);
 
 async function postOnce(req: NextRequest) {
+  let permit: Permit | undefined;
   try {
     const { tenant, actor } = await requirePermission(req, "run:start");
+    // An upload: a permit at the door before a byte is read, held until the job is started (FOL-477).
+    permit = await doorPermit(req, "upload", tenant);
     const q = req.nextUrl.searchParams;
     const options = parseExtractOptions({ name: q.get("name") ?? undefined, lang: q.get("lang") ?? undefined, ocr: q.get("ocr") ?? undefined, engine: q.get("engine") ?? undefined });
     const wait = waitSeconds(q.get("wait") ?? undefined);
@@ -35,9 +39,12 @@ async function postOnce(req: NextRequest) {
     const cut = bodyCut(req.headers.get("content-length"), bytes.length);
     if (cut) return refuse(cut.error, cut.status);
     const job = await startExtractJob({ tenant, workspace: null, actor: credentialOf(actor), bytes, options: { ...options }, charge: await chargeFor(tenant, actor) });
+    await permit.release();
     return answerFor(await waitForJob(tenant, job.id, wait, req.signal));
   } catch (err) {
     return errorResponse(err);
+  } finally {
+    await permit?.release();
   }
 }
 
@@ -47,5 +54,5 @@ export async function POST(req: NextRequest) {
   const declared = req.headers.get("content-length");
   if (declared === null) return refuse("send the file with a Content-Length", 411);
   if (Number(declared) > extractMaxBytes()) return tooBig(extractMaxBytes());
-  return idempotent(req, () => postOnce(req));
+  return idempotent(req, () => postOnce(req), { door: "upload" });
 }

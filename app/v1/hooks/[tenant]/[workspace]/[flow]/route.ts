@@ -45,6 +45,7 @@ import { newRunId } from "@/lib/runner";
 import { platform } from "@/lib/platform";
 import { webhookFilterPayload } from "@/lib/trigger-filter";
 import { refusalCode } from "@/lib/trigger-log";
+import { admitted, Busy } from "@/platform/admission";
 
 /** Wrong tokens one caller may present in a window before a 429 — shared
  *  with the inbox and event URLs (server/limits.ts). */
@@ -231,7 +232,9 @@ async function handle(req: NextRequest, ctx: Ctx) {
 
     // delivery: file — the request held for the run before it is queued,
     // under the id it will have; let go again when it does not start.
-    const make = async (runId: string | null) => {
+    // A run start, so it takes the run-start door (FOL-477) — only where a
+    // run is made: a duplicate delivery is still answered when it is full.
+    const make = (runId: string | null) => admitted("run_start", tenant, async () => {
       try {
         const inputs = runId && flow.delivery === "file"
           ? [await holdRunInputBytes(tenant, workspace, runId, WEBHOOK_DELIVERY_FILE, webhookDeliveryFile({ method: req.method, url: req.url, headers: req.headers.entries(), body: bytes, token: expected }))]
@@ -246,7 +249,7 @@ async function handle(req: NextRequest, ctx: Ctx) {
         if (runId && flow.delivery === "file" && !readRun(tenant, workspace, runId)) await releaseRunInputs(tenant, workspace, runId).catch(() => {});
         throw err;
       }
-    };
+    });
     let run;
     try {
       if (gate.request) {
@@ -291,6 +294,11 @@ async function handle(req: NextRequest, ctx: Ctx) {
       if (busy) {
         log("dropped", { detail: `queue-full: ${err instanceof Error ? err.message : String(err)}`.slice(0, 500), bytes: raw.length });
         return busy;
+      }
+      // The door is full (FOL-477): 429 or 503 with Retry-After, nothing started.
+      if (err instanceof Busy) {
+        log("dropped", { detail: `${err.code}: ${err.message}`.slice(0, 500), bytes: raw.length });
+        return errorResponse(err);
       }
       throw err;
     }

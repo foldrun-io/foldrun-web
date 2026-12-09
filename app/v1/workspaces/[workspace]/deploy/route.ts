@@ -10,7 +10,7 @@
 // is live, and the swap is refused while a run is still reading the files.
 
 import { NextRequest, NextResponse } from "next/server";
-import { admit, type Permit } from "@/platform/admission";
+import type { Permit } from "@/platform/admission";
 import { flushRevisions } from "@/lib/workspace-revisions";
 import { evaluateDeployed } from "@/lib/evals";
 import { errorResponse, requirePermission, refuse, refuseWith } from "@/server/api";
@@ -20,7 +20,7 @@ import { workspaceDir, type DeployFile } from "@/lib/store";
 import { withProjectRoom, workspaceCapRefusal } from "@/server/workspace-cap";
 import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";
 import fs from "node:fs";
-import { idempotent } from "@/server/idempotency";
+import { doorPermit, idempotent } from "@/server/idempotency";
 
 /** A deploy is markdown, so this is generous — and still finite. */
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -33,7 +33,7 @@ async function postOnce(
   try {
     const { workspace } = await ctx.params;
     const { tenant, actor } = await requirePermission(req, "workspace:write");
-    permit = await admit("deploy", tenant);
+    permit = await doorPermit(req, "deploy", tenant);
 
     const body = (await req.json().catch(() => null)) as {
       files?: unknown;
@@ -212,7 +212,8 @@ async function postOnce(
   }
 }
 
-/** At most once per Idempotency-Key — server/idempotency.ts. */
+/** At most once per Idempotency-Key — server/idempotency.ts. Keyed, the
+ *  door's permit is taken there, before the body is read (FOL-477). */
 export async function POST(...args: Parameters<typeof postOnce>) {
-  return idempotent(args[0], () => postOnce(...args));
+  return idempotent(args[0], () => postOnce(...args), { door: "deploy" });
 }

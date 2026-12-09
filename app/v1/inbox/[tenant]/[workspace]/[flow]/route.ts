@@ -18,6 +18,7 @@ import { clientIp, refuseWhenLimited, sameToken, BAD_CALLBACK_TOKENS } from "@/s
 import { normaliseInboundEmail, emailTask, withTask, deliveryKey } from "@/lib/triggers";
 import { platform } from "@/lib/platform";
 import { refusalCode } from "@/lib/trigger-log";
+import { admitted, Busy } from "@/platform/admission";
 
 /** Wrong tokens one caller may present in a window before a 429 — shared
  *  with the inbox and event URLs (server/limits.ts). */
@@ -86,7 +87,8 @@ export async function POST(
     }
     let run;
     try {
-      const make = (id?: string) => enqueueFlowRun(tenant, workspace, withTask(flow.steps, "email", task), flow.name, flow.model, ["email"], null, id && gate.request ? { id, request: gate.request } : {});
+      // A run start, so the run-start door (FOL-477) — only where a run is made.
+      const make = (id?: string) => admitted("run_start", tenant, () => enqueueFlowRun(tenant, workspace, withTask(flow.steps, "email", task), flow.name, flow.model, ["email"], null, id && gate.request ? { id, request: gate.request } : {}));
       if (gate.request) {
         // idempotency: — at most one run per message (the run is the claim, FOL-686).
         const r = await startDelivery(tenant, workspace, flow, gate.request, (id) => make(id), key);
@@ -122,6 +124,11 @@ export async function POST(
       if (busy) {
         log("dropped", { detail: `queue-full: ${err instanceof Error ? err.message : String(err)}`.slice(0, 500), bytes: raw.length });
         return busy;
+      }
+      // The door is full (FOL-477): 429 or 503 with Retry-After, nothing started.
+      if (err instanceof Busy) {
+        log("dropped", { detail: `${err.code}: ${err.message}`.slice(0, 500), bytes: raw.length });
+        return errorResponse(err);
       }
       throw err;
     }

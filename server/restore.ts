@@ -19,6 +19,7 @@ import { deployWorkspace, planDeploy, type DeployIssue } from "@/lib/deploy";
 import { diffLines, headRevision, resolveRevision, snapshotAt, type DiffOp } from "@/lib/history";
 import { workspaceDir } from "@/lib/store";
 import { asRestoreOf, flushRevisions } from "@/lib/workspace-revisions";
+import { admit } from "@/platform/admission";
 import { ApiError } from "./api.ts";
 import type { Actor } from "./auth.ts";
 import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, type PolicyEvent } from "./workspace-policy.ts";
@@ -118,6 +119,21 @@ export async function applyRestore(
 ): Promise<{ applied: boolean; plan: RestorePlan; main: string | null; unexpectedRemovals?: string[]; issues?: unknown[]; policyEvents?: PolicyEvent[] }> {
   const plan = await planRestore(tenant, workspace, to, { diffs: false });
   if (plan.noop) return { applied: false, plan, main: plan.from };
+  // A deploy, so the deploy's door (FOL-477): a permit, or Busy with nothing changed.
+  const permit = await admit("deploy", tenant);
+  try {
+    return await restoreTree(tenant, workspace, plan, opts);
+  } finally {
+    await permit.release();
+  }
+}
+
+async function restoreTree(
+  tenant: string,
+  workspace: string,
+  plan: RestorePlan,
+  opts: { by: string; expectRemoved?: string[]; actor?: Pick<Actor, "role"> },
+): Promise<{ applied: boolean; plan: RestorePlan; main: string | null; unexpectedRemovals?: string[]; issues?: unknown[]; policyEvents?: PolicyEvent[] }> {
   const tree = await treeOf(tenant, workspace, plan.to.id);
   // An older tree may bring back schedules or a publication the plan no
   // longer allows (FOL-713 step 6): asked whoever restores, before the

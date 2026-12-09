@@ -37,7 +37,8 @@ import { cacheClient } from "@/platform/cache";
 import { opsLog } from "@/lib/ops-log.ts";
 import { resolveTenant } from "./auth.ts";
 import { installKey } from "@/lib/webhook.ts";
-import { refuseWith } from "./api.ts";
+import { errorResponse, refuseWith } from "./api.ts";
+import { admit, Busy, type Door, type Permit } from "@/platform/admission";
 import { currentErrorShape, errorBody, legacyErrorBody } from "./error-shape.ts";
 
 /** A stored refusal in the shape THIS request is answered in: the first
@@ -168,6 +169,41 @@ function withoutSecrets(body: string, fields: string[] | undefined): string {
 export interface IdempotentOptions {
   /** Top-level JSON fields answered once and stored as null — a secret. */
   secretFields?: string[];
+  /** The admission door the handler takes a permit at (FOL-477): with a key,
+   *  it is taken here, before the body is read and the key is claimed, and
+   *  handed to the handler (doorPermit). A key that already has an answer is
+   *  answered without one, so a retry of work that was done is never turned
+   *  away (Codex review of FOL-477, #5). */
+  door?: Door;
+}
+
+/** The permit idempotent() took for this request, until its handler asks. */
+const taken = new WeakMap<Request, Permit>();
+
+/** The permit at `door` for this request: the one idempotent() already took
+ *  for it, else a new one (platform admission.ts; throws Busy). */
+export async function doorPermit(req: Request, door: Door, tenant: string): Promise<Permit> {
+  const held = taken.get(req);
+  if (held) {
+    taken.delete(req);
+    return held;
+  }
+  return admit(door, tenant);
+}
+
+/** Does this key have a claim or an answer already? Read only. */
+async function claimed(id: string): Promise<boolean> {
+  const c = await cacheClient();
+  if (c) {
+    try {
+      return (await c.exists(`idemr:${id}`)) > 0;
+    } catch (err) {
+      cacheMissed("peek", err);
+      return false;
+    }
+  }
+  const hit = memory.get(id);
+  return !!hit && hit.until > Date.now();
 }
 
 async function store(id: string, value: Stored): Promise<void> {
@@ -231,12 +267,31 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
   const auth = await resolveTenant(req);
   if (auth.tenant === null) return handler();
 
-  const bytes = new Uint8Array(await req.clone().arrayBuffer());
   const url = req.nextUrl;
+  const id = sha(`${auth.tenant}\n${auth.actor.kind}:${auth.actor.id}\n${req.method} ${url.pathname}\n${key}`).slice(0, 40);
+  // The door first (opts.door): a full one reads no body and claims no key.
+  let permit: Permit | undefined;
+  if (opts.door) {
+    try {
+      permit = await admit(opts.door, auth.tenant);
+    } catch (err) {
+      if (!(err instanceof Busy) || !(await claimed(id))) return errorResponse(err);
+    }
+    if (permit) taken.set(req, permit);
+  }
+  try {
+    return await keyed(req, id, url, handler, opts);
+  } finally {
+    taken.delete(req);
+    await permit?.release();
+  }
+}
+
+async function keyed(req: NextRequest, id: string, url: NextRequest["nextUrl"], handler: () => Promise<Response>, opts: IdempotentOptions): Promise<Response> {
+  const bytes = new Uint8Array(await req.clone().arrayBuffer());
   // Keyed, not a bare hash: the body of PUT /v1/secrets IS a secret, and a
   // plain sha256 of it in Redis for a day is a guessing target offline.
   const fp = sha(`${req.method} ${url.pathname}${requestQuery(url)}\n`) + crypto.createHmac("sha256", installKey()).update(bytes).digest("hex");
-  const id = sha(`${auth.tenant}\n${auth.actor.kind}:${auth.actor.id}\n${req.method} ${url.pathname}\n${key}`).slice(0, 40);
 
   const prior = await claim(id, { fp, state: "pending" });
   if (prior === "unavailable") {

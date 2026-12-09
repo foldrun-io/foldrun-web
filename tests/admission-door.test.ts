@@ -44,6 +44,9 @@ const { key: quiet } = await createApiKey("quiet-co", "admin", "owner@quiet.test
 for (const t of ["noisy-co", "quiet-co"]) {
   fs.mkdirSync(path.join(DATA, t, "workspaces", "ws"), { recursive: true });
   fs.writeFileSync(path.join(DATA, t, "workspaces", "ws", "AGENTS.md"), "---\nname: ws\n---\n");
+  // A flow that is there: a start of one that is not is a 404 before the door.
+  fs.mkdirSync(path.join(DATA, t, "workspaces", "ws", "flows"), { recursive: true });
+  fs.writeFileSync(path.join(DATA, t, "workspaces", "ws", "flows", "f.md"), "---\nname: f\n---\n\n1. [[a]] — Do it.\n");
 }
 
 const call = (url: string, key: string, method: string, body?: unknown) =>
@@ -117,24 +120,211 @@ test("the install's cap is a 503 with Retry-After, for an account with room of i
   }
 });
 
-test("answers and stops are never turned away, however full the house", async () => {
-  resetLocalAdmission();
-  process.env.FOLDRUN_ADMISSION_INSTALL_CAP = "2";
-  try {
-    const free = await fill("deploy", "noisy-co", 2);
-    const a = await answer.POST(call("/v1/workspaces/ws/runs/nope/answer", noisy, "POST", { answer: "yes" }), ctx({ workspace: "ws", runId: "nope" }));
-    const s = await stop.POST(call("/v1/workspaces/ws/runs/nope/stop", noisy, "POST", {}), ctx({ workspace: "ws", runId: "nope" }));
-    for (const r of [a, s]) assert.ok(r.status !== 429 && r.status !== 503, `a reserved call was turned away: ${r.status}`);
-    await free();
-  } finally {
-    delete process.env.FOLDRUN_ADMISSION_INSTALL_CAP;
-  }
-});
-
 test("the permit goes back after a request, so the next one gets in", async () => {
   resetLocalAdmission();
   for (let i = 0; i < 6; i++) {
     const r = await deploy.POST(call("/v1/workspaces/ws/deploy", noisy, "POST", { files: [] }), ws);
     assert.ok(r.status !== 429, `deploy ${i} was turned away though none was in flight`);
+  }
+});
+
+// ---- Codex post-merge review of FOL-477 (9 Dec 2026): each finding proved here first.
+
+const hooks = (await import("../app/v1/hooks/[tenant]/[workspace]/[flow]/route.ts")) as unknown as { POST: Handler };
+const inbound = (await import("../app/v1/inbox/[tenant]/[workspace]/[flow]/route.ts")) as unknown as { POST: Handler };
+const workspaces = (await import("../app/v1/workspaces/route.ts")) as unknown as { POST: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
+const restoreRoute = (await import("../app/v1/workspaces/[workspace]/restore/route.ts")) as unknown as { POST: Handler };
+const historyRoute = (await import("../app/v1/workspaces/[workspace]/history/route.ts")) as unknown as { GET: Handler };
+const snapshots = (await import("../app/v1/workspaces/[workspace]/snapshots/route.ts")) as unknown as { POST: Handler };
+const importRoute = (await import("../app/v1/workspaces/[workspace]/import/route.ts")) as unknown as { POST: Handler };
+const extractRoute = (await import("../app/v1/extract/route.ts")) as unknown as { POST: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
+const evalRun = (await import("../app/v1/workspaces/[workspace]/evals/[evalName]/run/route.ts")) as unknown as { POST: Handler };
+const { webhookToken } = await import("@/lib/webhook");
+const { listRunSummaries, writeRun } = await import("@/lib/store");
+const { deployWorkspace } = await import("@/lib/deploy");
+const { postQuestion } = await import("@/platform/operator-store");
+const { packSnapshot } = await import("@/lib/snapshot-archive");
+const { resetIdempotencyMemory } = await import("../server/idempotency.ts");
+
+const DESK = path.join(DATA, "noisy-co", "workspaces", "desk");
+fs.mkdirSync(path.join(DESK, "agents", "writer"), { recursive: true });
+fs.mkdirSync(path.join(DESK, "flows"), { recursive: true });
+fs.mkdirSync(path.join(DESK, "evals"), { recursive: true });
+fs.writeFileSync(path.join(DESK, "AGENTS.md"), "---\nname: desk\n---\n");
+fs.writeFileSync(path.join(DESK, "agents", "writer", "agent.md"), "---\nname: writer\n---\n\nWrite.\n");
+fs.writeFileSync(path.join(DESK, "flows", "hook.md"), "---\nname: hook\ntrigger: webhook\n---\n\n1. [[writer]] — Read the delivery.\n");
+fs.writeFileSync(path.join(DESK, "flows", "mail.md"), "---\nname: mail\ntrigger: email\n---\n\n1. [[writer]] — Read the mail.\n");
+fs.writeFileSync(path.join(DESK, "flows", "plain.md"), "---\nname: plain\n---\n\n1. [[writer]] — Write.\n");
+fs.writeFileSync(path.join(DESK, "evals", "q.md"), "---\nname: q\nagent: nobody-here\n---\n\n## says hi\ntask: Say hi.\nexpect:\n  - contains: hi\n");
+const desk = ctx({ workspace: "desk" });
+const runsOf = (flow: string) => listRunSummaries("noisy-co", "desk").filter((r) => r.flow === flow).length;
+
+test("Codex #1: a busy_account 429 is never kept for an Idempotency-Key's replay — the retry is asked again", async () => {
+  resetLocalAdmission();
+  resetIdempotencyMemory();
+  const keyed = () => {
+    const r = call("/v1/workspaces/ws/deploy", noisy, "POST", { files: [{ path: "AGENTS.md", content: "---\nname: ws\n---\n" }] });
+    r.headers.set("idempotency-key", "deploy-once-1");
+    return r;
+  };
+  const free = await fill("deploy", "noisy-co", 2);
+  assert.equal((await deploy.POST(keyed(), ws)).status, 429);
+  await free();
+  const again = await deploy.POST(keyed(), ws);
+  assert.notEqual(again.headers.get("idempotent-replayed"), "true", "the refusal was replayed from the key");
+  assert.notEqual(again.status, 429, "a permit is free now, and the retry was still turned away");
+});
+
+test("Codex #2: POST /v1/workspaces over an existing workspace is a deploy, and takes the deploy's door", async () => {
+  resetLocalAdmission();
+  const free = await fill("deploy", "noisy-co", 2);
+  const r = await workspaces.POST(call("/v1/workspaces", noisy, "POST", { name: "ws", files: [{ path: "AGENTS.md", content: "---\nname: ws\n---\n\nreplaced\n" }] }));
+  await free();
+  assert.equal(r.status, 429, `replaced the workspace's files past the door: ${r.status}`);
+  assert.doesNotMatch(fs.readFileSync(path.join(DATA, "noisy-co", "workspaces", "ws", "AGENTS.md"), "utf8"), /replaced/);
+});
+
+test("Codex #2: a restore is a deploy of an older tree, and takes the deploy's door", async () => {
+  resetLocalAdmission();
+  const hist = ctx({ workspace: "hist" });
+  const files = (body: string) => [{ path: "AGENTS.md", content: "---\nname: hist\n---\n" }, { path: "agents/writer/agent.md", content: `---\nname: writer\n---\n\n${body}\n` }];
+  assert.ok(deployWorkspace("noisy-co", "hist", files("one"), { by: "a@noisy.test", message: "v1", keepUntracked: true }).applied);
+  assert.ok(deployWorkspace("noisy-co", "hist", files("two"), { by: "a@noisy.test", message: "v2", keepUntracked: true }).applied);
+  const listed = (await (await historyRoute.GET(call("/v1/workspaces/hist/history", noisy, "GET"), hist)).json()) as { revisions: { id: string; message: string }[] };
+  const v1 = listed.revisions.find((r) => r.message === "v1");
+  assert.ok(v1, JSON.stringify(listed));
+  const free = await fill("deploy", "noisy-co", 2);
+  const r = await restoreRoute.POST(call("/v1/workspaces/hist/restore", noisy, "POST", { to: v1.id, confirm: "hist" }), hist);
+  await free();
+  assert.equal(r.status, 429, `restored past the door: ${r.status} ${await r.clone().text()}`);
+  assert.match(fs.readFileSync(path.join(DATA, "noisy-co", "workspaces", "hist", "agents", "writer", "agent.md"), "utf8"), /two/);
+});
+
+test("Codex #3: a webhook delivery takes the run-start door; nothing is queued while it is full", async () => {
+  resetLocalAdmission();
+  const before = runsOf("hook");
+  const free = await fill("run_start", "noisy-co", 2);
+  const r = await hooks.POST(
+    new NextRequest(`http://localhost/v1/hooks/noisy-co/desk/hook?token=${webhookToken("noisy-co", "desk", "hook")}`, { method: "POST", headers: { "content-type": "application/json" }, body: "{\"x\":1}" }),
+    ctx({ tenant: "noisy-co", workspace: "desk", flow: "hook" }),
+  );
+  await free();
+  assert.equal(runsOf("hook"), before, "a run was queued past a full door");
+  assert.ok(r.status === 429 || r.status === 503, `the sender was not told to come back: ${r.status}`);
+  assert.ok(r.headers.get("retry-after"));
+});
+
+test("Codex #3: an inbound email takes the run-start door; nothing is queued while it is full", async () => {
+  resetLocalAdmission();
+  const before = runsOf("mail");
+  const free = await fill("run_start", "noisy-co", 2);
+  const r = await inbound.POST(
+    new NextRequest(`http://localhost/v1/inbox/noisy-co/desk/mail?token=${webhookToken("noisy-co", "desk", "mail")}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", to: "c@d.test", subject: "hi", text: "hello" }) }),
+    ctx({ tenant: "noisy-co", workspace: "desk", flow: "mail" }),
+  );
+  await free();
+  assert.equal(runsOf("mail"), before, "a run was queued past a full door");
+  assert.ok(r.status === 429 || r.status === 503, `the sender was not told to come back: ${r.status}`);
+  assert.ok(r.headers.get("retry-after"));
+});
+
+test("Codex #3: starting a case-based eval takes the run-start door", async () => {
+  resetLocalAdmission();
+  const free = await fill("run_start", "noisy-co", 2);
+  const r = await evalRun.POST(call("/v1/workspaces/desk/evals/q/run", noisy, "POST", {}), ctx({ workspace: "desk", evalName: "q" }));
+  await free();
+  assert.equal(r.status, 429, `the eval ran past the door: ${r.status}`);
+});
+
+test("Codex #4: a snapshot push and a raw /v1/extract upload take the upload door", async () => {
+  resetLocalAdmission();
+  const free = await fill("upload", "noisy-co", 1);
+  const archive = packSnapshot([{ path: "a.txt", mode: 0o644, content: Buffer.from("hi\n") }]).archive;
+  const snap = await snapshots.POST(
+    new NextRequest("http://localhost/v1/workspaces/desk/snapshots", { method: "POST", headers: { authorization: `Bearer ${noisy}`, "content-type": "application/gzip", "content-length": String(archive.length) }, body: archive as Uint8Array<ArrayBuffer> }),
+    desk,
+  );
+  // The parser answers, so a job that starts is seen to start (tests/extract-routes.test.ts).
+  process.env.FOLDRUN_EXTRACT_URL = "http://extract:8090";
+  const extract = await import("@/platform/extract");
+  extract.setExtractPricesForTests(() => null);
+  let parsed = 0;
+  extract.setExtractFetchForTests(async () => {
+    parsed++;
+    return new Response(JSON.stringify({ kind: "text", format: "txt", text: "plain", engine: "text", needs_speech: false, truncated: false, warnings: [] }), { status: 200, headers: { "content-type": "application/json" } });
+  });
+  const file = Buffer.from("plain text to read");
+  const ext = await extractRoute.POST(
+    new NextRequest("http://localhost/v1/extract?name=a.txt", { method: "POST", headers: { authorization: `Bearer ${noisy}`, "content-type": "application/octet-stream", "content-length": String(file.length) }, body: file }),
+  );
+  await free();
+  assert.equal(ext.status, 429, `the extract started past the door: ${ext.status} ${await ext.clone().text()}`);
+  assert.equal(parsed, 0, "the file was sent to the parser past the door");
+  assert.equal(snap.status, 429, `the snapshot was saved past the door: ${snap.status}`);
+});
+
+test("Codex #5: a keyed import or deploy is turned away before its body is read", async () => {
+  resetLocalAdmission();
+  resetIdempotencyMemory();
+  const streamed = (url: string, door: Handler, length: number) => {
+    let read = false;
+    // highWaterMark 0: nothing is pulled until someone reads.
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(c) {
+          read = true;
+          c.enqueue(new Uint8Array(length));
+          c.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const req = new NextRequest(`http://localhost${url}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${noisy}`, "content-type": "application/octet-stream", "content-length": String(length), "idempotency-key": `k-${url}` },
+      body,
+      duplex: "half",
+    } as never);
+    return door(req, ws).then((r) => ({ r, read }));
+  };
+  const uploads = await fill("upload", "noisy-co", 1);
+  const imp = await streamed("/v1/workspaces/ws/import", importRoute.POST, 1024);
+  await uploads();
+  const deploys = await fill("deploy", "noisy-co", 2);
+  const dep = await streamed("/v1/workspaces/ws/deploy", deploy.POST, 64);
+  await deploys();
+  assert.equal(imp.r.status, 429);
+  assert.equal(imp.read, false, "the import's body was read with the door full");
+  assert.equal(dep.r.status, 429);
+  assert.equal(dep.read, false, "the deploy's body was read with the door full");
+});
+
+test("Codex #7: a retry of a flow start by its body idempotencyKey is answered with the run it made, door full or not", async () => {
+  resetLocalAdmission();
+  const first = await flowRun.POST(call("/v1/workspaces/desk/flows/plain/run", noisy, "POST", { idempotencyKey: "body-key-1" }), ctx({ workspace: "desk", flow: "plain" }));
+  assert.equal(first.status, 200, await first.clone().text());
+  const { runId } = (await first.json()) as { runId: string };
+  const free = await fill("run_start", "noisy-co", 2);
+  const again = await flowRun.POST(call("/v1/workspaces/desk/flows/plain/run", noisy, "POST", { idempotencyKey: "body-key-1" }), ctx({ workspace: "desk", flow: "plain" }));
+  await free();
+  assert.equal(again.status, 200, `a retry of a start that was made was turned away: ${again.status}`);
+  assert.equal(((await again.json()) as { runId?: string }).runId, runId);
+});
+
+test("answers and stops are never turned away, however full the house — on a live run, with a real question (Codex #11)", async () => {
+  resetLocalAdmission();
+  process.env.FOLDRUN_ADMISSION_INSTALL_CAP = "2";
+  const step = { agent: "writer", instruction: "x", group: 1, optional: false, status: "running", events: [], result: null, costUsd: 0 };
+  for (const id of ["run-live-q", "run-live-s"]) writeRun("noisy-co", "desk", { id, flow: "plain", status: "running", startedAt: new Date().toISOString(), finishedAt: null, steps: [{ ...step }] } as never);
+  const q = await postQuestion("noisy-co", "run-live-q", { question: "which?", step: 0 });
+  try {
+    const free = await fill("deploy", "noisy-co", 2);
+    const a = await answer.POST(call("/v1/workspaces/desk/runs/run-live-q/answer", noisy, "POST", { question: q.id, answer: "this one" }), ctx({ workspace: "desk", runId: "run-live-q" }));
+    const s = await stop.POST(call("/v1/workspaces/desk/runs/run-live-s/stop", noisy, "POST", {}), ctx({ workspace: "desk", runId: "run-live-s" }));
+    await free();
+    assert.equal(a.status, 200, `the answer was not taken: ${a.status} ${await a.clone().text()}`);
+    assert.equal(s.status, 200, `the stop was not taken: ${s.status} ${await s.clone().text()}`);
+  } finally {
+    delete process.env.FOLDRUN_ADMISSION_INSTALL_CAP;
   }
 });

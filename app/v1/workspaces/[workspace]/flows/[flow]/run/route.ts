@@ -32,7 +32,6 @@ async function postOnce(
     // When this request was let in (plan limits slice 1b: an account deleted after it never takes its customer).
     const authorizedAt = Date.now();
     const { tenant, actor } = await requirePermission(req, "run:start");
-    permit = await admit("run_start", tenant);
     const flow = loadFlow(tenant, workspace, flowName);
     if (!flow) return refuse(`flow ${flowName} not found`, 404);
     if (flow.steps.length === 0) {
@@ -176,6 +175,17 @@ async function postOnce(
           detail: `this idempotency-key already started a run of ${flow.name} — no second run`,
         });
       }
+    }
+
+    // FOL-477: a new start takes a permit at the door — after the key's
+    // duplicate is answered, so a retry of a start that was made is never
+    // turned away (Codex review of FOL-477, #7). Turned away, the key is
+    // given back: nothing was started under it.
+    try {
+      permit = await admit("run_start", tenant);
+    } catch (err) {
+      if (idempotencyKey) await giveBackKey(tenant, workspace, flow.name, idempotencyKey, err);
+      throw err;
     }
 
     // FOL-595: who pays — the person who asked (signed in, or their own
