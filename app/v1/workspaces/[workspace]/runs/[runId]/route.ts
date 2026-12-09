@@ -28,7 +28,7 @@ export async function GET(
     // cuts a silent request (server/wait.ts WAIT_MAX_S) and a flow can run
     // for many minutes; `foldrun invoke --wait` asks in 25-second pieces and
     // comes back here for each one.
-    if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor);
+    if (wantsWait(req)) return await waitAndRespond(req, tenant, workspace, run, actor);
     // Why it failed, as the runs list and the run page say it (FOL-124).
     // Its money (FOL-157): the charge once the ledger settles it, the
     // list-price estimate until then, and which is final.

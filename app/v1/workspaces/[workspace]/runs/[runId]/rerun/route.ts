@@ -38,7 +38,7 @@ async function postOnce(
     const payer = await payerOf(tenant, actor);
     const run = await rerunFrom(tenant, workspace, runId, { agent: body.agent, step: body.step }, actor.kind === "user" ? actor.name : null, { instruction: body.instruction, authorizedAt, ...(payer ? { payer } : {}) });
     await permit?.release();
-    if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor);
+    if (wantsWait(req)) return await waitAndRespond(req, tenant, workspace, run, actor);
     return NextResponse.json({ ok: true, runId: run.id, from: runId, steps: run.steps.length });
   } catch (err) {
     return errorResponse(err);

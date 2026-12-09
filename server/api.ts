@@ -408,7 +408,8 @@ export const DATABASE_BUSY_MESSAGE = "foldrun is busy right now and could not re
 /** Retry-After (s) on a busy database's 503. */
 export const DATABASE_BUSY_RETRY_AFTER = 3;
 const BUSY_SQLSTATE = /^(53300|57P03|08000|08001|08003|08006)$/;
-const BUSY_TEXT = /^(timeout exceeded when trying to connect|Connection terminated due to connection timeout)$/;
+const BUSY_TEXT = /^(timeout exceeded when trying to connect|Connection terminated due to connection timeout|Connection terminated unexpectedly)$/;
+const BUSY_ERRNO = /^(ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT)$/;
 
 /**
  * A database that is busy or out of reach for a moment, not a fault in the
@@ -423,10 +424,19 @@ const BUSY_TEXT = /^(timeout exceeded when trying to connect|Connection terminat
  * `err` is not one.
  */
 export function databaseBusy(err: unknown): { outcome: "not-applied" | "unknown" } | null {
+  // Only what the database layer threw: an error that carries its own HTTP
+  // status is a refusal someone wrote, whatever its code (Codex r1 #7).
+  if ((err as { status?: unknown } | null)?.status !== undefined && typeof (err as { status?: unknown }).status === "number") return null;
+  let fromDb = false;
   for (let e = err, depth = 0; e && typeof e === "object" && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
-    const o = e as { name?: unknown; code?: unknown; severity?: unknown; message?: unknown; outcome?: unknown };
+    const o = e as { name?: unknown; code?: unknown; severity?: unknown; message?: unknown; outcome?: unknown; database?: unknown; query?: unknown; params?: unknown; syscall?: unknown };
+    // drizzle's wrapper or the records bridge's mark: what is under it is the database's.
+    if (o.name === "DrizzleQueryError" || o.constructor?.name === "DrizzleQueryError" || (typeof o.query === "string" && Array.isArray(o.params)) || o.database === true) fromDb = true;
     if (o.code === "RECORDS_TIMEOUT") return { outcome: o.outcome === "unknown" ? "unknown" : "not-applied" };
-    if (typeof o.code === "string" && BUSY_SQLSTATE.test(o.code) && (typeof o.severity === "string" || o.code.startsWith("08"))) return { outcome: "not-applied" };
+    // The server's own word (it sets severity), or the bridge's copy of it (database: true, no severity).
+    if (typeof o.code === "string" && BUSY_SQLSTATE.test(o.code) && (typeof o.severity === "string" || o.database === true)) return { outcome: "not-applied" };
+    // A connection lost under a query: an errno only when the database layer wrapped it.
+    if (fromDb && typeof o.code === "string" && BUSY_ERRNO.test(o.code)) return { outcome: "not-applied" };
     if (e instanceof Error && o.code === undefined && typeof o.message === "string" && BUSY_TEXT.test(o.message)) return { outcome: "not-applied" };
   }
   return null;
@@ -508,7 +518,11 @@ export function errorResponse(err: unknown) {
   const { status, message, internal } = reportError(err);
   // A refusal that knows when to come back (an end customer past its rate,
   // FOL-168) says so the way every 429 here does.
-  const retry = !internal && err instanceof Error && typeof (err as { retryAfter?: unknown }).retryAfter === "number" ? String((err as unknown as { retryAfter: number }).retryAfter) : status === 503 && databaseBusy(err) ? String(DATABASE_BUSY_RETRY_AFTER) : null;
+  const carried = !internal && err instanceof Error && typeof (err as { retryAfter?: unknown }).retryAfter === "number" ? String((err as unknown as { retryAfter: number }).retryAfter) : null;
+  // A busy database, and an unreadable subscription however it was thrown
+  // (Codex r1 #10: the plan-limit check throws its own), say when to come back.
+  const unreadable = !internal && status === 503 && (err as { code?: unknown } | null)?.code === "billing_unreadable";
+  const retry = carried ?? (status === 503 && (databaseBusy(err) || unreadable) ? String(DATABASE_BUSY_RETRY_AFTER) : null);
   // In the caller's shape: Anthropic's from API 2026-11-22, else { error }
   // (server/error-shape.ts).
   // An OAuth bearer refusal says how, as RFC 6750 §3 asks (FOL-682).
@@ -521,7 +535,7 @@ export function errorResponse(err: unknown) {
   const code = internal ? null : (err as { code?: unknown } | null)?.code;
   const now = code === "plan_limit" || code === "customer_new_rate" || code === "busy_account";
   const headers = { ...(retry ? { "retry-after": retry } : {}), ...(challenge ? { "www-authenticate": challenge } : {}), ...(now ? { "x-foldrun-no-replay": "1" } : {}) };
-  const extra = internal ? (retry ? { retry_after: Number(retry) } : {}) : refusalFields(err);
+  const extra = internal ? (retry ? { retry_after: Number(retry) } : {}) : { ...refusalFields(err), ...(unreadable && retry ? { retry_after: Number(retry) } : {}) };
   return NextResponse.json(errorBody(message, status, extra), { status, ...(retry || challenge || now ? { headers } : {}) });
 }
 

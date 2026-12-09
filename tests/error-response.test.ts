@@ -97,3 +97,22 @@ test("a busy database is a 503 with Retry-After, whether the pool's timeout come
   assert.equal(errorStatus(new Error("expected { id }")).status, 400);
   assert.equal(errorStatus(Object.assign(new Error("duplicate key"), { code: "23505", severity: "ERROR" })).status, 500);
 });
+
+test("only the database layer's own faults are busy; a refusal with its own status keeps it (Codex r1)", () => {
+  const original = console.log;
+  console.log = () => {};
+  try {
+    assert.equal(errorStatus(Object.assign(new Error("expected { host }"), { status: 400, code: "08001" })).status, 400, "a written refusal, whatever its code");
+    // The records bridge marks the server's refusal with database: true and no severity.
+    assert.equal(errorStatus(Object.assign(new Error("sorry, too many clients already"), { code: "53300", database: true })).status, 503);
+    const reset = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET", syscall: "read", errno: -54 });
+    assert.equal(errorStatus(Object.assign(new Error("Failed query: select 1\nparams: "), { query: "select 1", params: [], cause: reset })).status, 503, "a connection lost under a query");
+    assert.equal(errorStatus(reset).status, 500, "a bare socket error is not the database's");
+    // billing_unreadable thrown on its own (the plan-limit check's): Retry-After all the same.
+    const res = errorResponse(Object.assign(new Error("the account's plan could not be read just now — try again in a few seconds"), { status: 503, code: "billing_unreadable" }));
+    assert.equal(res.status, 503);
+    assert.equal(res.headers.get("retry-after"), "3");
+  } finally {
+    console.log = original;
+  }
+});

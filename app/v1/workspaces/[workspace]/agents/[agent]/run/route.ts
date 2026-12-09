@@ -422,7 +422,7 @@ async function postOnce(
       ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}),
       ...(turn ? { session: { turn: true, replies: turn.replies } } : {}),
     };
-    if (wantsWait(req)) return waitAndRespond(req, tenant, workspace, run, actor, receipt);
+    if (wantsWait(req)) return await waitAndRespond(req, tenant, workspace, run, actor, receipt);
     return NextResponse.json({ ok: true, runId: run.id, test: run.test === true, ...(run.snapshot ? { snapshot: run.snapshot.id } : {}), ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...receipt });
   } catch (err) {
     if (err instanceof SessionMessagesUnavailable) return refuse(err.message, 503);

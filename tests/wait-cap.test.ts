@@ -62,3 +62,20 @@ test("a run still going past the budget is answered 202 with its id and a Locati
   assert.equal(body.runId, run.id);
   assert.equal(res.headers.get("location"), `/v1/workspaces/desk/runs/${run.id}`);
 });
+
+test("with no time left the answer is the record in hand — no further read", async () => {
+  // A record that is not on disk: a read would find nothing and answer "run vanished".
+  const ghost = { id: "run-ghost", status: "running", steps: [], flow: "adhoc:coder", startedAt: new Date().toISOString() } as never;
+  const req = at("?wait=true&timeout=5");
+  markArrival(req);
+  const was = Date.now;
+  Date.now = () => was() + 10_000;
+  let res: Response;
+  try {
+    res = await waitAndRespond(req, "acme", "desk", ghost, { role: "admin" });
+  } finally {
+    Date.now = was;
+  }
+  assert.equal(res.status, 202);
+  assert.equal(res.headers.get("location"), "/v1/workspaces/desk/runs/run-ghost");
+});

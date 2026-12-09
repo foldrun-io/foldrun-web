@@ -78,7 +78,10 @@ export async function waitAndRespond(
   /** Fields the route's own answer carries that a waited one must too. */
   extra: Record<string, unknown> = {},
 ) {
-  const { run, timedOut } = await waitForRun(tenant, workspace, started.id, waitBudgetMs(req));
+  // No time left (the start took it): answer with the record in hand, not
+  // another read that could run past what the edge allows (Codex r1 #8).
+  const budget = waitBudgetMs(req);
+  const { run, timedOut } = budget > 0 ? await waitForRun(tenant, workspace, started.id, budget) : { run: started, timedOut: started.status === "running" || started.status === "queued" };
   if (!run) {
     return NextResponse.json(errorBody("run vanished", 500, { ok: false, runId: started.id }), { status: 500 });
   }
