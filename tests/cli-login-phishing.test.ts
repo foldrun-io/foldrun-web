@@ -92,5 +92,22 @@ test("the route answers 410 for a stale approval, with what to do", async () => 
     body: JSON.stringify({ code: stale.code, decision: "approve" }),
   }));
   assert.equal(res.status, 410);
-  assert.match(((await res.json()) as { error: string }).error, /five minutes/);
+  const body = (await res.json()) as { error: string; code?: string };
+  assert.match(body.error, /five minutes/);
+  // The page says it in its own language from this code (FOL-777: English on the Persian page).
+  assert.equal(body.code, "too_old");
+});
+
+test("FOL-777: the approval page says a stale request in the page's language, and fills the link's code in only on the terminal's network", () => {
+  for (const lang of ["en", "fa"]) {
+    const words = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, `../messages/${lang}/auth.json`), "utf8"))["cli-authorize-authorize"];
+    assert.match(words.tooOld, /<span>\{cli\} login<\/span>/, lang);
+    assert.doesNotMatch(words.tooOld, /foldrun/i, lang);
+  }
+  assert.match(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "../messages/fa/auth.json"), "utf8"))["cli-authorize-authorize"].tooOld, /[\u0600-\u06FF]/);
+  const page = fs.readFileSync(path.join(import.meta.dirname, "../app/(auth)/cli/authorize/authorize.tsx"), "utf8");
+  assert.match(page, /res\.status === 410 \|\| body\.code === "too_old"\) setTooOld\(true\)/);
+  assert.match(page, /\$rich\("auth\.cli-authorize-authorize\.tooOld"/);
+  // The link's code is used only when the server says this browser is on the terminal's network, and never over typing.
+  assert.match(page, /keyNow\.current !== "" \|\| asked\?\.sameNetwork !== true\) return;/);
 });
