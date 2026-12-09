@@ -37,8 +37,9 @@ import { cacheClient } from "@/platform/cache";
 import { opsLog } from "@/lib/ops-log.ts";
 import { resolveTenant } from "./auth.ts";
 import { installKey } from "@/lib/webhook.ts";
-import { errorResponse, refuseWith } from "./api.ts";
+import { errorResponse, refuseWith, requirePermission } from "./api.ts";
 import { admit, Busy, type Door, type Permit } from "@/platform/admission";
+import type { Action } from "@/platform/permissions.ts";
 import { currentErrorShape, errorBody, legacyErrorBody } from "./error-shape.ts";
 
 /** A stored refusal in the shape THIS request is answered in: the first
@@ -173,8 +174,10 @@ export interface IdempotentOptions {
    *  it is taken here, before the body is read and the key is claimed, and
    *  handed to the handler (doorPermit). A key that already has an answer is
    *  answered without one, so a retry of work that was done is never turned
-   *  away (Codex review of FOL-477, #5). */
-  door?: Door;
+   *  away (Codex review of FOL-477, #5). `needs`: what the route's handler
+   *  asks of the caller first — a caller it would refuse never holds a permit
+   *  (Codex r1 #6). */
+  door?: { at: Door; needs: Action };
 }
 
 /** The permit idempotent() took for this request, until its handler asks. */
@@ -273,7 +276,12 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
   let permit: Permit | undefined;
   if (opts.door) {
     try {
-      permit = await admit(opts.door, auth.tenant);
+      await requirePermission(req, opts.door.needs);
+    } catch (err) {
+      return errorResponse(err);
+    }
+    try {
+      permit = await admit(opts.door.at, auth.tenant);
     } catch (err) {
       if (!(err instanceof Busy) || !(await claimed(id))) return errorResponse(err);
     }

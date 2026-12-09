@@ -328,3 +328,44 @@ test("answers and stops are never turned away, however full the house — on a l
     delete process.env.FOLDRUN_ADMISSION_INSTALL_CAP;
   }
 });
+
+test("Codex r1 #6: a keyed deploy its caller may not make never holds a deploy permit while its body is read", async () => {
+  resetLocalAdmission();
+  resetIdempotencyMemory();
+  const { key: viewer } = await createApiKey("noisy-co", "viewer", "v@noisy.test", undefined, "viewer");
+  const free = await fill("deploy", "noisy-co", 1);
+  let pulled!: () => void;
+  const pulling = new Promise<void>((r) => (pulled = r));
+  let open!: () => void;
+  const gate = new Promise<void>((r) => (open = r));
+  const body = new ReadableStream<Uint8Array>(
+    {
+      async pull(c) {
+        pulled();
+        await gate;
+        c.enqueue(new TextEncoder().encode('{"files":[]}'));
+        c.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const viewerDone = deploy.POST(
+    new NextRequest("http://localhost/v1/workspaces/ws/deploy", { method: "POST", headers: { authorization: `Bearer ${viewer}`, "content-type": "application/json", "idempotency-key": "viewer-deploy-1" }, body, duplex: "half" } as never),
+    ws,
+  );
+  await Promise.race([pulling, viewerDone]);
+  const editor = await deploy.POST(call("/v1/workspaces/ws/deploy", noisy, "POST", { files: [] }), ws);
+  open();
+  const v = await viewerDone;
+  await free();
+  assert.equal(v.status, 403);
+  assert.notEqual(editor.status, 429, "an allowed deploy was turned away while a viewer's held the last permit");
+});
+
+test("Codex r1 #8: a restore asks the deploy door before it reads any revision", async () => {
+  resetLocalAdmission();
+  const free = await fill("deploy", "noisy-co", 2);
+  const r = await restoreRoute.POST(call("/v1/workspaces/hist/restore", noisy, "POST", { to: "no-such-revision", confirm: "hist" }), ctx({ workspace: "hist" }));
+  await free();
+  assert.equal(r.status, 429, `the restore planned past a full door: ${r.status}`);
+});

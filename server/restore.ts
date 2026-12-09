@@ -117,11 +117,12 @@ export async function applyRestore(
   to: string,
   opts: { by: string; expectRemoved?: string[]; actor?: Pick<Actor, "role"> },
 ): Promise<{ applied: boolean; plan: RestorePlan; main: string | null; unexpectedRemovals?: string[]; issues?: unknown[]; policyEvents?: PolicyEvent[] }> {
-  const plan = await planRestore(tenant, workspace, to, { diffs: false });
-  if (plan.noop) return { applied: false, plan, main: plan.from };
-  // A deploy, so the deploy's door (FOL-477): a permit, or Busy with nothing changed.
+  // A deploy, so the deploy's door (FOL-477), before any revision is read:
+  // a permit, or Busy with nothing read or changed.
   const permit = await admit("deploy", tenant);
   try {
+    const plan = await planRestore(tenant, workspace, to, { diffs: false });
+    if (plan.noop) return { applied: false, plan, main: plan.from };
     return await restoreTree(tenant, workspace, plan, opts);
   } finally {
     await permit.release();

@@ -3,7 +3,7 @@
 // second send of the same messageId first: that caller was answered with a
 // task id the refusal then deleted, and GetTask said it was never there.
 //
-//   node --import ./tests/register.mjs --experimental-test-module-mocks --test tests/admission-a2a-race.test.ts
+//   node --import ./tests/register.mjs --experimental-test-module-mocks --test tests/admission-door-races.test.ts
 
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
@@ -23,26 +23,49 @@ process.env.FOLDRUN_A2A_WAIT_MS = "0";
 process.env.FOLDRUN_A2A_POLL_MS = "25";
 process.env.FOLDRUN_API_RATE_LIMIT = "off";
 
-// The door, held open on cue: the first permit asked for waits until the test
-// lets it go and is then refused (the door was full); every other is given.
+// The door, held on cue: armed, the next permit asked for waits until the
+// test lets it go and is then refused (the door was full); every other is
+// asked of the real door.
+process.env.FOLDRUN_ADMISSION_RUN_START = "1";
 const admissionUrl = new URL("../../foldrun-platform/src/admission.ts", import.meta.url).href;
 const real = await import(admissionUrl);
-let asked = 0;
-let entered!: () => void;
-const firstAsked = new Promise<void>((r) => (entered = r));
-let letGo!: () => void;
-const gate = new Promise<void>((r) => (letGo = r));
+let armed: { entered: () => void; gate: Promise<void> } | null = null;
+function arm() {
+  let entered!: () => void;
+  const asked = new Promise<void>((r) => (entered = r));
+  let letGo!: () => void;
+  const gate = new Promise<void>((r) => (letGo = r));
+  armed = { entered, gate };
+  return { asked, letGo };
+}
 mock.module(admissionUrl, {
   namedExports: {
     ...real,
     admit: async (door: string, tenant: string) => {
-      if (++asked === 1) {
-        entered();
-        await gate;
+      const a = armed;
+      if (a) {
+        armed = null;
+        a.entered();
+        await a.gate;
         throw new real.Busy(door, "install", 1, 4);
       }
       return real.admit(door, tenant);
     },
+  },
+});
+
+// An eval that takes as long as the test says: its cases are not the point.
+const evalsUrl = new URL("../../foldrun-core/src/evals.ts", import.meta.url).href;
+const realEvals = await import(evalsUrl);
+let evalGate: Promise<void> | null = null;
+mock.module(evalsUrl, {
+  namedExports: {
+    ...realEvals,
+    runEval: async (tenant: string, workspace: string, info: { name: string }) => {
+      if (evalGate) await evalGate;
+      return { eval: info.name, at: new Date().toISOString(), passed: 0, failed: 0, cases: [] };
+    },
+    writeEvalResult: () => {},
   },
 });
 
@@ -61,6 +84,11 @@ fs.writeFileSync(path.join(ws, "AGENTS.md"), "---\nname: desk\n---\n");
 fs.writeFileSync(path.join(ws, "agents", "writer", "agent.md"), "---\nname: writer\ndescription: writes\n---\n\nWrite.\n");
 fs.writeFileSync(path.join(ws, "flows", "leads.md"), "---\nname: leads\ndescription: finds leads\na2a:\n  publish: true\n---\n\n1. [[writer]] — find leads\n");
 
+const flowRun = (await import("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts")) as unknown as { POST: Handler<{ workspace: string; flow: string }> };
+const evalRun = (await import("../app/v1/workspaces/[workspace]/evals/[evalName]/run/route.ts")) as unknown as { POST: Handler<{ workspace: string; evalName: string }> };
+fs.mkdirSync(path.join(ws, "evals"), { recursive: true });
+for (const e of ["q1", "q2"]) fs.writeFileSync(path.join(ws, "evals", `${e}.md`), `---\nname: ${e}\nagent: writer\n---\n\n## says hi\ntask: Say hi.\nexpect:\n  - contains: hi\n`);
+
 const admin = (await createApiKey("acme", "admin", undefined, undefined, "admin")).key;
 const minted = await keysRoute.POST(new NextRequest("https://app.example.test/v1/keys", { method: "POST", headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" }, body: JSON.stringify({ purpose: "a2a", workspace: "desk", flows: ["leads"], label: "partner", maxTasks: 50 }) }));
 const a2a = ((await minted.json()) as { key: string }).key;
@@ -77,8 +105,9 @@ async function call(method: string, params: unknown): Promise<Rpc> {
 const send = () => call("SendMessage", { message: { messageId: "m-race", role: "ROLE_USER", parts: [{ text: "find dentists" }] }, configuration: { returnImmediately: true } });
 
 test("Codex #8: a task id one send is answered with is never deleted by another send's refusal at the door", async () => {
+  const { asked, letGo } = arm();
   const first = send();
-  await firstAsked;
+  await asked;
   // The same message again, while the first send waits at the door.
   const second = await send();
   letGo();
@@ -87,4 +116,31 @@ test("Codex #8: a task id one send is answered with is never deleted by another 
   if (!id) return; // the second send was refused too: it was told nothing that is not so
   const got = await call("GetTask", { id });
   assert.equal(got.error, undefined, `the second send was answered with task ${id}, and then it was gone: ${JSON.stringify(got.error)}`);
+});
+
+const asAdmin = (url: string, body: unknown) => new NextRequest(`https://app.example.test${url}`, { method: "POST", headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+
+test("Codex r1 #3: a flow start the door turns away never leaves its body key looking started to a second start", async () => {
+  const { asked, letGo } = arm();
+  const at = { params: Promise.resolve({ workspace: "desk", flow: "leads" }) };
+  const first = flowRun.POST(asAdmin("/v1/workspaces/desk/flows/leads/run", { idempotencyKey: "race-key-1" }), at);
+  await asked;
+  const second = await flowRun.POST(asAdmin("/v1/workspaces/desk/flows/leads/run", { idempotencyKey: "race-key-1" }), { params: Promise.resolve({ workspace: "desk", flow: "leads" }) });
+  letGo();
+  await first;
+  const body = (await second.json()) as { runId?: string; started?: boolean };
+  assert.ok(body.runId, `the second start was told it was a duplicate of a start that made nothing: ${JSON.stringify(body)}`);
+});
+
+test("Codex r1 #1: an eval holds its run-start permit while it runs, so a second eval waits its turn", async () => {
+  let open!: () => void;
+  evalGate = new Promise<void>((r) => (open = r));
+  const a = evalRun.POST(asAdmin("/v1/workspaces/desk/evals/q1/run", {}), { params: Promise.resolve({ workspace: "desk", evalName: "q1" }) });
+  await new Promise((r) => setTimeout(r, 50));
+  const b = evalRun.POST(asAdmin("/v1/workspaces/desk/evals/q2/run", {}), { params: Promise.resolve({ workspace: "desk", evalName: "q2" }) });
+  const second = await Promise.race([b, new Promise<Response>((r) => setTimeout(() => r(new Response(null, { status: 202 })), 200))]);
+  open();
+  evalGate = null;
+  await Promise.all([a, b]);
+  assert.equal(second.status, 429, `a second eval started while the first held the account's one start: ${second.status}`);
 });

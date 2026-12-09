@@ -58,5 +58,5 @@ export async function POST(...args: Parameters<typeof postOnce>) {
   const declared = args[0].headers.get("content-length");
   if (declared === null) return refuse("send the archive with a Content-Length", 411);
   if (Number(declared) > MAX_BODY) return tooBig();
-  return idempotent(args[0], () => postOnce(...args), { door: "upload" });
+  return idempotent(args[0], () => postOnce(...args), { door: { at: "upload", needs: "snapshot:write" } });
 }

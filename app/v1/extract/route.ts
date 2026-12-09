@@ -54,5 +54,5 @@ export async function POST(req: NextRequest) {
   const declared = req.headers.get("content-length");
   if (declared === null) return refuse("send the file with a Content-Length", 411);
   if (Number(declared) > extractMaxBytes()) return tooBig(extractMaxBytes());
-  return idempotent(req, () => postOnce(req), { door: "upload" });
+  return idempotent(req, () => postOnce(req), { door: { at: "upload", needs: "run:start" } });
 }

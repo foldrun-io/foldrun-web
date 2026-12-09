@@ -215,5 +215,5 @@ async function postOnce(
 /** At most once per Idempotency-Key — server/idempotency.ts. Keyed, the
  *  door's permit is taken there, before the body is read (FOL-477). */
 export async function POST(...args: Parameters<typeof postOnce>) {
-  return idempotent(args[0], () => postOnce(...args), { door: "deploy" });
+  return idempotent(args[0], () => postOnce(...args), { door: { at: "deploy", needs: "workspace:write" } });
 }

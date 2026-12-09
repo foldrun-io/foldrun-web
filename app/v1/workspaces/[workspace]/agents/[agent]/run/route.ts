@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { admit as admitAtDoor, type Permit } from "@/platform/admission";
+import { admit as admitAtDoor, Busy, type Permit } from "@/platform/admission";
 import { cliLoginPerson, errorResponse, payerOf, requirePermission, ApiError, refuse, refuseWith } from "@/server/api";
 import fs from "node:fs";
 import path from "node:path";
@@ -147,10 +147,19 @@ async function postOnce(
     }
     // What the caller must name holds for a retry too, before any answer.
     assertCustomerNamed(actor, customer);
-    // FOL-477: a start with no request id is always a new one, so it takes
-    // its permit here, before its customer is recorded: one the door turns
-    // away records nothing (Codex review of FOL-477, #6).
-    if (!request) permit = await admitAtDoor("run_start", tenant);
+    // FOL-477: the permit is taken here, before the customer is recorded, so
+    // a start the door turns away records nothing (Codex review of FOL-477,
+    // #6, r1 #2). Only a request id this project already knows goes on
+    // without one: its replay starts nothing (and a recovery under it asks
+    // again in create).
+    try {
+      permit = await admitAtDoor("run_start", tenant);
+    } catch (err) {
+      if (!(err instanceof Busy) || !request) throw err;
+      // Read as the start below reads it: the request rows with the database, else the run records.
+      const known = requestRowsKept() ? (await requestRow(tenant, workspace, request)) !== null : runOfRequest(tenant, workspace, request) !== null;
+      if (!known) throw err;
+    }
     // Recorded (or, a new end customer past the plan, refused) before a
     // request id can answer with a run it made (plan limits slice 1b).
     if (customer) await admitCustomerNamed(tenant, customer, authorizedAt);

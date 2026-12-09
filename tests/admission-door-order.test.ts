@@ -64,3 +64,39 @@ test("Codex #6: an agent start the door turns away records no new end customer",
     await held.release();
   }
 });
+
+test("Codex r1 #2: an agent start with a new request id the door turns away records no end customer either", async () => {
+  resetLocalAdmission();
+  named.length = 0;
+  const held = await admit("run_start", "acme");
+  try {
+    const r = await agentRun.POST(
+      new NextRequest("http://localhost/v1/workspaces/desk/agents/writer/run", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ task: "x", customer: "another-new-customer", request: "req-0001-never-seen" }) }),
+      { params: Promise.resolve({ workspace: "desk", agent: "writer" }) },
+    );
+    assert.equal(r.status, 429);
+    assert.deepEqual(named, [], "the refused start recorded its customer");
+  } finally {
+    await held.release();
+  }
+});
+
+test("a retry of an agent start by its request id is answered with its run, however full the door", async () => {
+  resetLocalAdmission();
+  const start = () =>
+    agentRun.POST(
+      new NextRequest("http://localhost/v1/workspaces/desk/agents/writer/run", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ task: "x", request: "req-0002-made-once" }) }),
+      { params: Promise.resolve({ workspace: "desk", agent: "writer" }) },
+    );
+  const first = await start();
+  assert.equal(first.status, 200, await first.clone().text());
+  const { runId } = (await first.json()) as { runId: string };
+  const held = await admit("run_start", "acme");
+  try {
+    const again = await start();
+    assert.equal(again.status, 200, await again.clone().text());
+    assert.equal(((await again.json()) as { runId: string }).runId, runId);
+  } finally {
+    await held.release();
+  }
+});
