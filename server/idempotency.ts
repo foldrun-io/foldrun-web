@@ -37,7 +37,7 @@ import { cacheClient } from "@/platform/cache";
 import { opsLog } from "@/lib/ops-log.ts";
 import { resolveTenant } from "./auth.ts";
 import { installKey } from "@/lib/webhook.ts";
-import { errorResponse, refuseWith, requirePermission } from "./api.ts";
+import { DATABASE_BUSY_MESSAGE, DATABASE_BUSY_RETRY_AFTER, databaseBusy, errorResponse, refuseWith, reportError, requirePermission } from "./api.ts";
 import { admit, Busy, type Door, type Permit } from "@/platform/admission";
 import type { Action } from "@/platform/permissions.ts";
 import { currentErrorShape, errorBody, legacyErrorBody } from "./error-shape.ts";
@@ -279,6 +279,12 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
   try {
     auth = await resolveTenant(req);
   } catch (err) {
+    // Only a read, before anything is claimed or done: try again with the
+    // same key, whatever the lookup's own outcome (Codex r15 #2).
+    if (databaseBusy(err)) {
+      reportError(err);
+      return refuseWith(DATABASE_BUSY_MESSAGE, 503, { retry_after: DATABASE_BUSY_RETRY_AFTER }, { headers: { "retry-after": String(DATABASE_BUSY_RETRY_AFTER) } });
+    }
     return errorResponse(err);
   }
   if (auth.tenant === null) return handler();

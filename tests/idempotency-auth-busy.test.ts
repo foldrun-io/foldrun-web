@@ -15,13 +15,14 @@ process.env.FOLDRUN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-idem-a
 delete process.env.FOLDRUN_REDIS_URL;
 delete process.env.FOLDRUN_DATABASE_URL;
 
+let lookupError: Error = new Error("timeout exceeded when trying to connect");
 const authUrl = new URL("../server/auth.ts", import.meta.url).href;
 const realAuth = await import(authUrl);
 mock.module(authUrl, {
   namedExports: {
     ...realAuth,
     resolveTenant: async () => {
-      throw new Error("timeout exceeded when trying to connect");
+      throw lookupError;
     },
   },
 });
@@ -37,6 +38,21 @@ test("the caller's lookup failing on a busy database is a 503 with Retry-After",
     const res = await idempotent(req, async () => NextResponse.json({ ok: true }));
     assert.equal(res.status, 503);
     assert.equal(res.headers.get("retry-after"), "3");
+  } finally {
+    console.log = original;
+  }
+});
+
+test("a lookup that loses its connection says to try again with the same key, never 'may or may not have been saved' (Codex r15)", async () => {
+  lookupError = Object.assign(new Error("terminating connection due to administrator command"), { code: "57P01", severity: "FATAL" });
+  const original = console.log;
+  console.log = () => {};
+  try {
+    const req = new NextRequest("http://localhost:3900/v1/workspaces/desk/agents/coder/run", { method: "POST", headers: { authorization: "Bearer mda_x", "idempotency-key": "k-2" }, body: "{}" });
+    const res = await idempotent(req, async () => NextResponse.json({ ok: true }));
+    assert.equal(res.status, 503);
+    assert.equal(res.headers.get("retry-after"), "3");
+    assert.doesNotMatch(await res.text(), /may or may not/);
   } finally {
     console.log = original;
   }
