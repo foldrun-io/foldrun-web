@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { runMoneyWithSteps } from "@/server/run-charges";
 import { requireCaller, errorResponse, requirePermission, refuse } from "@/server/api";
 import { runFor } from "@/server/run-links";
-import { readRunAsync, runCost, runDisplayStatus, runFailure, runVerdict, summarizeRun, withStepFailures } from "@/lib/store";
+import { readRunAsync, runCost, runDisplayStatus, runFailure, runVerdict, withStepFailures } from "@/lib/store";
 import { outcomeOf } from "@/lib/outcome";
 import { eraseRun } from "@/server/run-erase";
 import { wantsWait, waitAndRespond } from "@/server/wait";
@@ -46,7 +46,7 @@ export async function GET(
   // wait verdict and the runs list give (9 Dec 2026: it was missing here, so a
   // waived run read as costUsd null beside chargedUsd 0). Not the bill:
   // chargedUsd and coveredUsd are.
-  return NextResponse.json({ ...shown, steps: shown.steps.map((s, i) => ({ ...s, ...(steps[i] ?? {}) })), outcome: outcomeOf(runDisplayStatus(run), runVerdict(summarizeRun(run))), costUsd: runCost(run), ...money, creditsPerUsd: creditsRate() });
+  return NextResponse.json({ ...shown, steps: shown.steps.map((s, i) => ({ ...s, ...(steps[i] ?? {}) })), outcome: outcomeOf(runDisplayStatus(run), runVerdict({ summary: run.summary ?? null })), costUsd: runCost(run), ...money, creditsPerUsd: creditsRate() });
   } catch (err) {
     return errorResponse(err);
   }
