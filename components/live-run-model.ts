@@ -39,6 +39,8 @@ export function defaultUnfolded(run: Pick<RunRecord, "status" | "steps">, i: num
   if (step.status === "running" || step.status === "awaiting-approval") return true;
   // Waiting for room: open, so why and since when read without a click.
   if (step.status === "pending" && step.roomWait) return true;
+  // Its sandbox waiting for a machine while a restarted worker re-attaches (pending): open too.
+  if (stepWaitsFor(step) === "machine") return true;
   if (!isRunTerminal(run.status)) return false;
   const failedAt = run.steps.findIndex((s) => s.status === "failed");
   if (failedAt >= 0) return i === failedAt;

@@ -204,4 +204,7 @@ test("stepWaitsFor: room or a machine, from the step's state alone", () => {
   // Codex r2: a restarted worker sets it pending with its sandbox kept, to re-attach: still waiting.
   assert.equal(stepWaitsFor({ status: "pending", sandbox: { kind: "k8s", ref: "p", consumed: 0, since }, placementWait: { since, kind: "machine" } }), "machine");
   assert.equal(stepWaitsFor({ status: "pending", placementWait: { since, kind: "machine" } }), null, "no sandbox: nothing waits for a machine");
+  // Codex r3: and that step's card opens by itself, as one waiting for room does.
+  const reattaching = { status: "pending", sandbox: { kind: "k8s", ref: "p", consumed: 0, since }, placementWait: { since, kind: "capacity" } } as unknown as StepRecord;
+  assert.equal(defaultUnfolded({ status: "running", steps: [reattaching] } as Pick<RunRecord, "status" | "steps">, 0), true);
 });
