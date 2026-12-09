@@ -20,7 +20,9 @@ export function isRunTerminal(status: RunStatus): boolean {
  *  (its sandbox made) a machine to be placed on (9 Dec 2026); null for
  *  neither. What the step's dot and badge are drawn from — never from the
  *  label, which is in the reader's language. */
-export function stepWaitsFor(step: Pick<StepRecord, "status" | "roomWait" | "placementWait" | "sandbox">): "room" | "machine" | null {
+export function stepWaitsFor(step: Pick<StepRecord, "status" | "roomWait" | "placementWait" | "sandbox">, runStatus?: RunStatus): "room" | "machine" | null {
+  // An ended run waits for nothing, whatever a step it stopped still says (Codex r6).
+  if (runStatus && isRunTerminal(runStatus)) return null;
   if ((step.status === "pending" || step.status === "running") && step.roomWait) return "room";
   // Pending with its sandbox kept: a restarted worker is about to re-attach to it, still waiting.
   if ((step.status === "running" || (step.status === "pending" && step.sandbox)) && step.placementWait) return "machine";
@@ -40,7 +42,7 @@ export function defaultUnfolded(run: Pick<RunRecord, "status" | "steps">, i: num
   // Waiting for room: open, so why and since when read without a click.
   if (step.status === "pending" && step.roomWait) return true;
   // Its sandbox waiting for a machine while a restarted worker re-attaches (pending): open too.
-  if (stepWaitsFor(step) === "machine") return true;
+  if (stepWaitsFor(step, run.status) === "machine") return true;
   if (!isRunTerminal(run.status)) return false;
   const failedAt = run.steps.findIndex((s) => s.status === "failed");
   if (failedAt >= 0) return i === failedAt;

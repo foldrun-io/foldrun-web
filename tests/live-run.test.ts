@@ -207,4 +207,7 @@ test("stepWaitsFor: room or a machine, from the step's state alone", () => {
   // Codex r3: and that step's card opens by itself, as one waiting for room does.
   const reattaching = { status: "pending", sandbox: { kind: "k8s", ref: "p", consumed: 0, since }, placementWait: { since, kind: "capacity" } } as unknown as StepRecord;
   assert.equal(defaultUnfolded({ status: "running", steps: [reattaching] } as Pick<RunRecord, "status" | "steps">, 0), true);
+  // Codex r6: on a run that has ended, nothing waits, whatever a step still says.
+  assert.equal(stepWaitsFor({ status: "running", placementWait: { since, kind: "capacity" } }, "failed"), null);
+  assert.equal(stepWaitsFor({ status: "running", placementWait: { since, kind: "capacity" } }, "running"), "machine");
 });

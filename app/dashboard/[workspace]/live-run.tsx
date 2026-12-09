@@ -985,7 +985,7 @@ export function LiveRun({
         const foldedHeadline = unfolded ? null : stepOutputs(step).headline ?? null;
         const span = stepSpan(step, clock);
         const tokens = step.tokens ? step.tokens.input + step.tokens.output : 0;
-        const waitsFor = step.skipReason === "run stopped" ? null : stepWaitsFor(step);
+        const waitsFor = step.skipReason === "run stopped" ? null : stepWaitsFor(step, run.status);
         const shownStatus = step.skipReason === "run stopped" ? "stopped" : waitsFor === "room" ? $t("workspace.live-run.waitingForRoom") : waitsFor === "machine" ? $t("workspace.live-run.waitingForAMachine") : step.status;
         // Drawn from the state, not the label: the label is in the reader's language.
         const shownOutcome: Outcome = waitsFor ? "queued" : STEP_OUTCOME[shownStatus] ?? "quiet";
@@ -1202,7 +1202,7 @@ export function LiveRun({
           {/* Its sandbox waits for a machine (9 Dec 2026): said the moment
               the cluster says so, refined when a machine is starting or the
               shared machines are full, gone once it is placed. */}
-          {stepWaitsFor(step) === "machine" && step.placementWait && (
+          {stepWaitsFor(step, run.status) === "machine" && step.placementWait && (
             <Callout tone="info" className="mb-3 px-3 py-2.5 text-[13px] text-fg-secondary">
               <span className="block font-medium text-info">{labelOf(PLACEMENT_WAIT_LABEL, step.placementWait.kind)}</span>
               <span className="block">{$rich("workspace.live-run.waitingForAMachineSince", { localTime: $el(<LocalTime iso={step.placementWait.since} />) })}</span>
