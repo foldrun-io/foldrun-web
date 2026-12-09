@@ -89,7 +89,7 @@ export const Run = obj({
   id: str(), flow: str(), status: str("queued | running | awaiting-approval | completed | failed | stopped"),
   startedAt: str(), finishedAt: str(), test: bool,
   verdict: { type: ["string", "null"], description: "GOOD | QUIET | BLOCKED | BAD, the word the run's summary leads with; null for none" },
-  outcome: str("in the runs list: running | queued | waiting | good | done | quiet | blocked | bad | failed | stopped — the one outcome every surface shows"),
+  outcome: str("in the runs list, the run's own answer and its wait verdict: running | queued | waiting | good | done | quiet | blocked | bad | failed | stopped — the one outcome every surface shows"),
   failure: { ...Failure, type: ["object", "null"], description: "why it failed (FOL-124) — in the runs list and on one run; null when it did not" },
   chargedUsd: { type: ["number", "null"], description: "in the runs list: what the account was charged for the run, in USD (one credit is one cent); null until the ledger settles it (its own line and every model call it made). With plan credit included; costUsd is the token cost at the model's list price" },
   coveredUsd: { type: ["number", "null"], description: "in the runs list: the part of chargedUsd a plan's credit paid (the rest came from the wallet); null until it settles" },

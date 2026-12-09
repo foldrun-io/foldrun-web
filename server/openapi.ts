@@ -23,6 +23,7 @@ const startedSteps: Schema = { oneOf: [int, arr(WaitedStep)], description: "how 
 const waitVerdict = {
   status: str("with wait: the run's status"), result: { type: ["string", "null"], description: "with wait: what it produced" },
   failure: { ...Failure, type: ["object", "null"] }, costUsd: { type: "number" }, timedOut: bool, awaitingApproval: bool,
+  outcome: str("with wait: the one outcome the runs list gives — stopped for a run a person stopped, whose status stays failed"),
 };
 
 /** A plan limit's figure: a whole number, "unlimited", a switch, or null (not set). */

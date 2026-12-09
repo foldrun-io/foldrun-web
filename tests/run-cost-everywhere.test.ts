@@ -52,3 +52,30 @@ test("a waived run: the run's answer, its wait verdict and the runs list give th
   const rows = (await (await list.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs`, { headers }), { params: Promise.resolve({ workspace: WS }) })).json()).runs as { id: string; costUsd: number }[];
   assert.equal(rows.find((r) => r.id === RUN)!.costUsd, record.costUsd, "and so does the runs list");
 });
+
+// A run a person stopped (9 Dec 2026): its status is stored as failed, its
+// outcome says stopped, on the run's answer and its wait verdict as in the
+// list (the display status: core runDisplayStatus).
+test("a stopped run: outcome stopped on the run's answer, its wait verdict and the list; the status stays failed", async () => {
+  const stopped = (id: string, stoppedBy: string) => fs.writeFileSync(path.join(ws, "runs", `${id}.json`), JSON.stringify({ id, flow: "f", status: "failed", stopRequested: true, stoppedBy, startedAt: ago(10 * 60_000), finishedAt: ago(9 * 60_000), steps: [{ agent: "a", status: "failed", costUsd: 0.01, events: [], result: null }] }));
+  stopped("run-stopped-person", "ana@example.com");
+  stopped("run-stopped-limit", "the run length limit");
+  const read = async (id: string, q = "") => (await one.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs/${id}${q}`, { headers }), { params: Promise.resolve({ workspace: WS, runId: id }) })).json();
+  const rows = (await (await list.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs`, { headers }), { params: Promise.resolve({ workspace: WS }) })).json()).runs as { id: string; outcome: string }[];
+  for (const [id, outcome] of [["run-stopped-person", "stopped"], ["run-stopped-limit", "stopped"]] as const) {
+    const record = await read(id);
+    assert.equal(record.status, "failed", "the stored status is unchanged");
+    assert.equal(record.outcome, outcome, `${id}: the run's answer`);
+    assert.equal((await read(id, "?wait=true&timeout=1")).outcome, outcome, `${id}: the wait verdict`);
+    assert.equal(rows.find((r) => r.id === id)!.outcome, outcome, `${id}: the list`);
+  }
+});
+
+test("a test run's outcome is the list's: the verdict read from its summary", async () => {
+  const id = "run-test-bad";
+  fs.writeFileSync(path.join(ws, "runs", `${id}.json`), JSON.stringify({ id, flow: "f", test: true, status: "completed", verdict: "BAD", summary: "[test] BAD: the page is down", startedAt: ago(10 * 60_000), finishedAt: ago(9 * 60_000), steps: [{ agent: "a", status: "completed", costUsd: 0, events: [], result: "BAD" }] }));
+  const record = await (await one.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs/${id}`, { headers }), { params: Promise.resolve({ workspace: WS, runId: id }) })).json();
+  const rows = (await (await list.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs`, { headers }), { params: Promise.resolve({ workspace: WS }) })).json()).runs as { id: string; outcome: string }[];
+  assert.equal(record.outcome, rows.find((r) => r.id === id)!.outcome);
+  assert.equal((await (await one.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs/${id}?wait=true&timeout=1`, { headers }), { params: Promise.resolve({ workspace: WS, runId: id }) })).json()).outcome, record.outcome);
+});

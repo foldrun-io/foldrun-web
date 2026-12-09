@@ -4,7 +4,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { runMoneyWithSteps } from "@/server/run-charges";
 import { requireCaller, errorResponse, requirePermission, refuse } from "@/server/api";
 import { runFor } from "@/server/run-links";
-import { readRunAsync, runCost, runFailure, withStepFailures } from "@/lib/store";
+import { readRunAsync, runCost, runDisplayStatus, runFailure, runVerdict, summarizeRun, withStepFailures } from "@/lib/store";
+import { outcomeOf } from "@/lib/outcome";
 import { eraseRun } from "@/server/run-erase";
 import { wantsWait, waitAndRespond } from "@/server/wait";
 
@@ -38,11 +39,14 @@ export async function GET(
     const shown = runFor({ ...withStepFailures(run), failure: runFailure(run) }, actor);
     // creditsPerUsd: the console's rate, so a client shows these USD amounts
   // as credits without a rate of its own (FOL-660; null: show dollars).
+  // outcome: the run in the runs list's words — `stopped` for a run a person
+  // stopped, whose status is stored as failed (9 Dec 2026); its verdict read
+  // from the run's summary, as the list reads it.
   // costUsd: the run's token cost at the models' list prices, the figure its
   // wait verdict and the runs list give (9 Dec 2026: it was missing here, so a
   // waived run read as costUsd null beside chargedUsd 0). Not the bill:
   // chargedUsd and coveredUsd are.
-  return NextResponse.json({ ...shown, steps: shown.steps.map((s, i) => ({ ...s, ...(steps[i] ?? {}) })), costUsd: runCost(run), ...money, creditsPerUsd: creditsRate() });
+  return NextResponse.json({ ...shown, steps: shown.steps.map((s, i) => ({ ...s, ...(steps[i] ?? {}) })), outcome: outcomeOf(runDisplayStatus(run), runVerdict(summarizeRun(run))), costUsd: runCost(run), ...money, creditsPerUsd: creditsRate() });
   } catch (err) {
     return errorResponse(err);
   }
