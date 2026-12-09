@@ -33,6 +33,13 @@ const COL_LIMIT = 60;
  *  own size, and a few KB of zeros can declare anything, so the cap is on
  *  the output itself: past it, zlib stops and the file gets no preview. */
 const INFLATE_LIMIT = 50 * 1024 * 1024;
+/** What all the reads of one zip may inflate together, and how many members
+ *  one may list. The per-member cap alone let a 111 KB file whose entries all
+ *  named one body make 200 reads of 49 MB, 4 s of a web pod's event loop;
+ *  the work is now bounded before it starts, and past a bound the zip is
+ *  refused (the preview then shows what the file is, not what it claims). */
+const ZIP_INFLATE_BUDGET = 64 * 1024 * 1024;
+const ZIP_MAX_MEMBERS = 10_000;
 
 // ---------------------------------------------------------------- zip
 
@@ -46,9 +53,11 @@ export function readZip(buf: Buffer): { entries: { name: string; size: number }[
   }
   if (eocd < 0) throw new Error("not a zip");
   const count = buf.readUInt16LE(eocd + 10);
+  if (count > ZIP_MAX_MEMBERS) throw new Error("zip lists too many members");
   let off = buf.readUInt32LE(eocd + 16);
   const members = new Map<string, { method: number; csize: number; size: number; local: number }>();
   const entries: { name: string; size: number }[] = [];
+  const bodies = new Set<number>();
   for (let n = 0; n < count && off + 46 <= buf.length; n++) {
     if (buf.readUInt32LE(off) !== 0x02014b50) break;
     const method = buf.readUInt16LE(off + 10);
@@ -58,21 +67,33 @@ export function readZip(buf: Buffer): { entries: { name: string; size: number }[
     const xlen = buf.readUInt16LE(off + 30);
     const clen = buf.readUInt16LE(off + 32);
     const local = buf.readUInt32LE(off + 42);
+    // two members naming one body is the overlap trick: each read would
+    // inflate the same bytes again
+    if (bodies.has(local)) throw new Error("zip members share one body");
+    bodies.add(local);
     const name = buf.subarray(off + 46, off + 46 + nlen).toString("utf8");
     members.set(name, { method, csize, size, local });
     entries.push({ name, size });
     off += 46 + nlen + xlen + clen;
   }
+  let budget = ZIP_INFLATE_BUDGET;
   const read = (name: string): Buffer | null => {
     const m = members.get(name);
     if (!m || m.size > INFLATE_LIMIT) return null;
+    // charged by what the member declares before it is inflated, so a read
+    // that would pass the budget never starts; the inflate itself stops at
+    // what is left, for a member that declares less than it holds
+    if (m.size > budget) throw new Error("zip would inflate past its budget");
     const l = m.local;
     if (buf.readUInt32LE(l) !== 0x04034b50) return null;
     const start = l + 30 + buf.readUInt16LE(l + 26) + buf.readUInt16LE(l + 28);
     const data = buf.subarray(start, start + m.csize);
-    if (m.method === 0) return Buffer.from(data);
+    if (m.method === 0) { budget -= data.length; return Buffer.from(data); }
     if (m.method === 8) {
-      try { return zlib.inflateRawSync(data, { maxOutputLength: INFLATE_LIMIT }); } catch { return null; }
+      let out: Buffer;
+      try { out = zlib.inflateRawSync(data, { maxOutputLength: Math.min(INFLATE_LIMIT, budget) }); } catch { return null; }
+      budget -= out.length;
+      return out;
     }
     return null;
   };
