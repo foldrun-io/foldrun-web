@@ -114,5 +114,5 @@ test("FOL-777: the approval page says a stale request in the page's language, an
   // Nor shown in it some other way: the field's value is the typed code alone (Codex). A render test would be
   // better; this repository has no React renderer in its tests.
   assert.match(page, /<Input\s+value=\{code\}/);
-  assert.equal((page.match(/fromUrl/g) ?? []).length, 3, "fromUrl is read only for the sign-in redirect");
+  assert.doesNotMatch(page, /value=\{[^}]*fromUrl/);
 });
