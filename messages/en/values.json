@@ -209,5 +209,10 @@
     "graphql": "GraphQL",
     "grpc": "gRPC",
     "websocket": "WebSocket"
+  },
+  "placementWait": {
+    "capacity": "Shared capacity is full; it starts when room frees up",
+    "machine": "Starting a machine for it",
+    "placement": "Waiting for a machine with room"
   }
 }

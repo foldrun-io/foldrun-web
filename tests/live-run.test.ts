@@ -14,6 +14,7 @@ import {
   sseFrame,
   eventRelease,
   eventBody,
+  stepWaitsFor,
 } from "../components/live-run-model.ts";
 import type { RunRecord, StepRecord } from "../../foldrun-core/src/store.ts";
 
@@ -188,4 +189,25 @@ test("eventBody: JSON when it parses, text otherwise, and a broken object is cau
   const broken = eventBody('{ "paid": true ');
   assert.equal(broken.contentType, "text/plain");
   assert.match(broken.error ?? "", /^not valid JSON/);
+});
+
+// 9 Dec 2026 (Codex r1): the dot and badge of a step that waits were looked up
+// by the translated label, so a step waiting for a machine (and, in Persian,
+// one waiting for room) was drawn as "completed, nothing to do".
+test("stepWaitsFor: room or a machine, from the step's state alone", () => {
+  const since = "2026-12-09T02:09:01.000Z";
+  assert.equal(stepWaitsFor({ status: "pending", roomWait: { since, why: "full", cpus: 1, memGiB: 1 } }), "room");
+  assert.equal(stepWaitsFor({ status: "running", placementWait: { since, kind: "capacity" } }), "machine");
+  assert.equal(stepWaitsFor({ status: "running", roomWait: { since, why: "full", cpus: 1, memGiB: 1 }, placementWait: { since, kind: "machine" } }), "room");
+  assert.equal(stepWaitsFor({ status: "failed", placementWait: { since, kind: "placement" } }), null, "an ended step waits for nothing");
+  assert.equal(stepWaitsFor({ status: "running" }), null);
+  // Codex r2: a restarted worker sets it pending with its sandbox kept, to re-attach: still waiting.
+  assert.equal(stepWaitsFor({ status: "pending", sandbox: { kind: "k8s", ref: "p", consumed: 0, since }, placementWait: { since, kind: "machine" } }), "machine");
+  assert.equal(stepWaitsFor({ status: "pending", placementWait: { since, kind: "machine" } }), null, "no sandbox: nothing waits for a machine");
+  // Codex r3: and that step's card opens by itself, as one waiting for room does.
+  const reattaching = { status: "pending", sandbox: { kind: "k8s", ref: "p", consumed: 0, since }, placementWait: { since, kind: "capacity" } } as unknown as StepRecord;
+  assert.equal(defaultUnfolded({ status: "running", steps: [reattaching] } as Pick<RunRecord, "status" | "steps">, 0), true);
+  // Codex r6: on a run that has ended, nothing waits, whatever a step still says.
+  assert.equal(stepWaitsFor({ status: "running", placementWait: { since, kind: "capacity" } }, "failed"), null);
+  assert.equal(stepWaitsFor({ status: "running", placementWait: { since, kind: "capacity" } }, "running"), "machine");
 });

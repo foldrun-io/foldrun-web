@@ -85,6 +85,11 @@ export const StepFailure = (() => {
   return obj(props);
 })();
 
+/** A step waiting for room to start (27 Oct 2026). */
+export const RoomWait: Schema = { ...obj({ since: str(), why: str(), cpus: { type: "number" }, memGiB: { type: "number" }, diskGiB: { type: "number" }, level: str("run | workspace | account | node") }), type: ["object", "null"], description: "waiting for room to start: since when, why, what it asks for; null or absent when it is not" };
+/** A step whose sandbox waits for a machine (9 Dec 2026). */
+export const PlacementWait: Schema = { ...obj({ since: str(), kind: { type: "string", enum: ["placement", "machine", "capacity"] } }), type: ["object", "null"], description: "its sandbox waiting for a machine: placement (none has room yet), machine (one is being started for it) or capacity (the shared machines are at their size limit), since when; null or absent when it is not" };
+
 export const Run = obj({
   id: str(), flow: str(), status: str("queued | running | awaiting-approval | completed | failed | stopped"),
   startedAt: str(), finishedAt: str(), test: bool,
@@ -114,6 +119,8 @@ export const Run = obj({
         chargedUsd: { type: ["number", "null"], description: "on one run (FOL-658): the step's part of the run's chargedUsd once the run is settled (its calls' share of each posted line, wallet and plan credit, and its share of the run's own line); null until then. The steps sum to the run's chargedUsd less any call the door could not tie to one step (calls from before 4 Dec 2026). Absent in the runs list" },
         failure: { ...StepFailure, type: ["object", "null"], description: "a failed step only: why it failed, in the run's fixed kinds (FOL-657). Absent on any other step of the full run; null on one in a ?wait=true answer" },
         tries: { type: "array", description: "one row per attempt", items: { ...obj({ failure: { ...StepFailure, type: ["object", "null"], description: "a failed attempt only: why that attempt failed, in the same kinds (FOL-657); null on another attempt in a ?wait=true answer" } }), additionalProperties: true } },
+        roomWait: RoomWait,
+        placementWait: PlacementWait,
       }),
       additionalProperties: true,
     },
@@ -197,4 +204,6 @@ export const WaitedStep = obj({
   skipReason: nullable(str()),
   failure: nullable(StepFailure),
   tries: arr(obj({ n: { type: "integer" }, status: str(), failure: nullable(StepFailure) }), "one row per attempt, when the step ran"),
+  roomWait: RoomWait,
+  placementWait: PlacementWait,
 });

@@ -18,6 +18,9 @@ export const RUN_STATUS_LABEL: Readonly<Record<string, string>> = localized(() =
 
 export const STEP_STATUS_LABEL: Readonly<Record<string, string>> = localized(() => ({ "pending": $t("values.stepStatus.pending"), "awaiting-approval": $t("values.stepStatus.awaitingApproval"), "running": $t("values.stepStatus.running"), "completed": $t("values.stepStatus.completed"), "failed": $t("values.stepStatus.failed"), "skipped": $t("values.stepStatus.skipped") }));
 
+/** What holds a step's sandbox that waits for a machine (StepRecord.placementWait, 9 Dec 2026). */
+export const PLACEMENT_WAIT_LABEL: Readonly<Record<string, string>> = localized(() => ({ "placement": $t("values.placementWait.placement"), "machine": $t("values.placementWait.machine"), "capacity": $t("values.placementWait.capacity") }));
+
 export const EVAL_RESULT_LABEL: Readonly<Record<string, string>> = localized(() => ({ "pass": $t("values.evalResult.pass"), "fail": $t("values.evalResult.fail"), "error": $t("values.evalResult.error") }));
 
 export const TARGET_KIND_LABEL: Readonly<Record<string, string>> = localized(() => ({ "agent": $t("values.targetKind.agent"), "flow": $t("values.targetKind.flow"), "eval": $t("values.targetKind.eval") }));
