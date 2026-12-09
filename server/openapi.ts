@@ -235,7 +235,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         ok: { type: "boolean", description: "with wait: the run succeeded" },
         runId: str("with wait: the run's id (the run itself carries it as id)"),
         result: waitVerdict.result,
-        costUsd: waitVerdict.costUsd,
+        costUsd: { type: "number", description: "the run's token cost at the models' list prices, its steps' costUsd summed — the same figure as the runs list and the wait verdict; not the bill: chargedUsd is, and on an account whose charges are waived it is 0 beside this" },
         timedOut: { type: "boolean", description: "with wait: still going at the timeout" },
         awaitingApproval: { type: "boolean", description: "with wait: waiting on a person" },
       },

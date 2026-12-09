@@ -3,7 +3,7 @@ import { requireCaller, errorResponse, ApiError } from "@/server/api";
 import { runFor } from "@/server/run-links";
 import { requireWorkspace } from "@/lib/storage";
 import { parseRunFilter, matchesRunFilter, isEmptyFilter } from "@/lib/runs-filter";
-import { listRunSummariesAsync, readRun, runTokens, runDisplayStatus, runVerdict, runFailure, runFromSummary } from "@/lib/store";
+import { listRunSummariesAsync, readRun, runCost, runTokens, runDisplayStatus, runVerdict, runFailure, runFromSummary } from "@/lib/store";
 import { outcomeOf } from "@/lib/outcome";
 import { intParam } from "@/server/query";
 import { runCharges, runSettled } from "@/server/run-charges";
@@ -83,7 +83,8 @@ export async function GET(
         // The run's own total, so "what does this desk cost" is one read
         // rather than a sum the caller has to remember to do. The steps keep
         // their own figures for the breakdown.
-        costUsd: r.steps.reduce((sum, s) => sum + (s.costUsd ?? 0), 0),
+        // The same figure as the run's own answer and its wait verdict (core runCost).
+        costUsd: runCost(r),
         // FOL-54: what the account was charged for it — the ledger's line, in
         // USD (one credit is one cent); null until the ledger settles it.
         // costUsd above is the token cost at the model's list price, not the bill.
