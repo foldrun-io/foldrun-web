@@ -47,6 +47,8 @@ test("a waited 202 says, per step, that it waits for room or for a machine, and 
   run.steps[0].status = "running";
   run.steps[0].placementWait = { since, kind: "capacity" };
   run.steps[1].roomWait = { since, why: "8 of this account's 8 vCPU is held", cpus: 2, memGiB: 4 };
+  run.steps[1].status = "running";
+  run.steps[1].placementWait = { since, kind: "machine" }; // both said: room comes first, as the run page reads it (Codex r7)
   // A step a lost worker's recovery ended, with what it said before: no wait any more.
   run.steps[2].status = "failed";
   run.steps[2].placementWait = { since, kind: "placement" };

@@ -1189,7 +1189,7 @@ export function LiveRun({
           })()}
           {/* Waiting for room to start (27 Oct 2026): no time limit, its
               place in line kept, nothing charged meanwhile. */}
-          {(step.status === "pending" || step.status === "running") && step.roomWait && (
+          {waitsFor === "room" && step.roomWait && (
             <Callout tone="info" className="mb-3 px-3 py-2.5 text-[13px] text-fg-secondary">
               <span className="block font-medium text-info">
                 {$t("workspace.live-run.waitingForRoomToStart")}{run.status === "queued" ? $t("workspace.live-run.theRunWaitsInTheQueue") : ""}{$rich("workspace.live-run.since", { localTime: $el(<LocalTime iso={step.roomWait.since} />) })}
@@ -1202,7 +1202,7 @@ export function LiveRun({
           {/* Its sandbox waits for a machine (9 Dec 2026): said the moment
               the cluster says so, refined when a machine is starting or the
               shared machines are full, gone once it is placed. */}
-          {stepWaitsFor(step, run.status) === "machine" && step.placementWait && (
+          {waitsFor === "machine" && step.placementWait && (
             <Callout tone="info" className="mb-3 px-3 py-2.5 text-[13px] text-fg-secondary">
               <span className="block font-medium text-info">{labelOf(PLACEMENT_WAIT_LABEL, step.placementWait.kind)}</span>
               <span className="block">{$rich("workspace.live-run.waitingForAMachineSince", { localTime: $el(<LocalTime iso={step.placementWait.since} />) })}</span>
