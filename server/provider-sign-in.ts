@@ -57,7 +57,8 @@ export async function resolvePerson(c: ProviderConfig, who: ProviderPerson, o: {
       if (linked.login !== who.login) await linkSignInIdentity(idp, who.subject, user.id, who.login).catch(() => {});
       // The provider vouches for this address now: a login that still waits
       // to confirm the same address has it confirmed.
-      if (!user.emailVerifiedAt && user.email === who.email) await setEmailVerified(user.id);
+      // A form sign-up whose seat the places outran stays unconfirmed (setEmailVerified refuses it).
+      if (!user.emailVerifiedAt && user.email === who.email) await setEmailVerified(user.id).catch((err) => { if ((err as { code?: string }).code !== "signups_closed") throw err; });
       return { kind: "user", user: (await findUserById(user.id)) ?? user, created: false };
     }
     // Its person is gone: forget the link, and read the address afresh.

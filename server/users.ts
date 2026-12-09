@@ -13,7 +13,7 @@
 // personal by default. Which door each account came in by is recorded on
 // its owner (`admission`, core signup.ts).
 
-import { setNewTeamBrand, type Brand } from "@/platform/team-brand";
+import { setNewTeamBrand, teamBrand, type Brand } from "@/platform/team-brand";
 import { ensureTenantKey } from "@/platform/tenant-keys.ts";
 import { assertPasswordPolicy } from "@/server/password-policy";
 import { withDataLock } from "@/platform/data-lock.ts";
@@ -169,8 +169,15 @@ export interface UserRecord {
    *  operator. Absent on people from before 7 Nov 2026. Never written by
    *  any request after that — it is what the account is owed (the trial),
    *  read later, and must not be something a person can change. */
-  admission?: Admission;
+  admission?: Admission | typeof UNSEATED;
 }
+
+/** A stranger's account made by the sign-up form with a seat still to be taken: the address is not proven yet,
+ *  so the seat is taken when it is (claimSeatOnVerify), and this value becomes "free" then. */
+export const UNSEATED = "free-unseated";
+
+/** A person's door as the signup rules know it: a pending seat is still the free door. */
+export const doorOf = (admission: UserRecord["admission"]): Admission | undefined => (admission === UNSEATED ? "free" : admission);
 
 // A string sealed under the install key: AES-256-GCM, iv.tag.ciphertext,
 // tag length pinned. For the one secret a user row holds that must not be
@@ -427,7 +434,7 @@ export async function accountAdmission(tenant: string): Promise<Admission | unde
   const founders = members.filter((u) => u.admission !== "invite");
   if (!founders.length) return "invite";
   const founder = founders.reduce((a, b) => (b.createdAt < a.createdAt || (b.createdAt === a.createdAt && b.id < a.id) ? b : a));
-  return founder.admission;
+  return founder.admission === UNSEATED ? "free" : founder.admission;
 }
 
 /**
@@ -522,9 +529,10 @@ async function addUser(
     // The seats locks first (both brands, one order), as a raise takes its own: no two orders of the same
     // rows (FOL-534). Every new login is marked on both brands' lists below.
     await lockAllSeats(t);
+    const seatsNow = opts.joining ? null : await seatsLeftOf(brand, t);
     user.admission = allowed({
       // Under the lock: every stranger's sign-up takes it, so this read and the take below agree (FOL-534).
-      seatsLeft: opts.joining ? null : await seatsLeftOf(brand, t),
+      seatsLeft: seatsNow,
       usersExist: users.length > 0 || anyAccountRetired(),
       accountExists: users.some((u) => u.tenant === tenant),
       emailTaken: users.some((u) => u.email === normalized),
@@ -545,7 +553,12 @@ async function addUser(
     // racing it wins whole, and then a public seat is charged), or read under the data lock without one (Codex r4).
     const stranger = user.admission === "free" || user.admission === "paid";
     const offerUsed = !opts.joining && (opts.waitlistOffer !== undefined || (stranger && (t ? await redeemOffer(brand, normalized, null, t) : await liveOffer(brand, normalized))));
-    const takes = stranger && !offerUsed;
+    // The sign-up form does not prove the address, so its seat waits for the proof (claimSeatOnVerify): scripted
+    // sign-ups with made-up addresses cannot use up the seats. A passwordless door (a provider, an emailed code)
+    // has the proof already and takes its seat here, as before.
+    const deferred = stranger && !offerUsed && !opts.passwordless && user.admission === "free" && seatsNow !== null;
+    if (deferred) user.admission = UNSEATED;
+    const takes = stranger && !offerUsed && !deferred;
     // The address has a login now: its entry on each brand's list is joined; an offer it held and did not use
     // gives its seat back (markJoined).
     const markAll = async (db?: typeof t) => {
@@ -1964,7 +1977,9 @@ export async function redeemReset(claims: { u: string; h: string; e: string; g?:
     const resetAt = new Date(); // under the lock, before the new password exists
     user.salt = salt;
     user.hash = hash;
-    const confirmedNow = !user.emailVerifiedAt;
+    // The inbox is proven by this link; a form sign-up's seat is taken with it, and with none left the password
+    // still changes but the address stays unconfirmed.
+    const confirmedNow = !user.emailVerifiedAt && (await claimSeatOnVerify(user, t));
     if (confirmedNow) {
       user.emailVerifiedAt = new Date().toISOString();
       // Until now nobody had proved this inbox: a second factor enrolled
@@ -2071,11 +2086,32 @@ export async function changeEmail(userId: string, newEmail: string, opts: { ifMo
   return { from, to };
 }
 
+/**
+ * The seat a form sign-up waits to take (UNSEATED), taken now that its address is proven, in the write that
+ * records the proof. False: none is left, so the address stays unproven (the person is told the places went)
+ * and nothing is changed. True for anyone who holds no pending seat. Under the same locks a sign-up takes.
+ */
+async function claimSeatOnVerify(user: UserRecord, t?: UsersTx): Promise<boolean> {
+  if (user.admission !== UNSEATED) return true;
+  await lockAllSeats(t);
+  if (!(await takeSeat(await teamBrand(user.tenant), t))) return false;
+  user.admission = "free";
+  return true;
+}
+
+/** The refusal when the places went between a sign-up and its confirmation. */
+export function seatsGoneError(): Error & { status: number; code: string } {
+  return Object.assign(new SignupError("the places went before this address was confirmed — join the waiting list and we will mail you a link when one opens"), { status: 409, code: "signups_closed" });
+}
+
 export async function setEmailVerified(userId: string): Promise<void> {
-  return mutateUsers((users) => {
+  return mutateUsers(async (users, _invites, t) => {
     const user = users.find((u) => u.id === userId);
     if (!user) throw new Error("no such user");
-    if (!user.emailVerifiedAt) user.emailVerifiedAt = new Date().toISOString();
+    if (!user.emailVerifiedAt) {
+      if (!(await claimSeatOnVerify(user, t))) throw seatsGoneError();
+      user.emailVerifiedAt = new Date().toISOString();
+    }
   });
 }
 

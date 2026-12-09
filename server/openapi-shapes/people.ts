@@ -356,7 +356,7 @@ export const SHAPES: Record<string, Shape> = {
     status: "303",
     media: {
       type: "text/html",
-      description: "A redirect (303): to /dashboard?verified=1 once the address is verified (and, for an email-change link, the login moved), else to /login?verify=invalid",
+      description: "A redirect (303): to /dashboard?verified=1 once the address is verified (and, for an email-change link, the login moved), else to /login?verify=invalid (a form sign-up whose seat the places outran: /signup?verify=full)",
     },
   },
   "POST /v1/auth/verify/resend": {
