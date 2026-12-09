@@ -8,6 +8,12 @@
 // A person's own `foldrun login` key only (never a key made by hand, never a
 // browser: the account menu moves a browser). The key is shown once, here:
 // this route is not wrapped in idempotent(), so no Idempotency-Key replays it.
+//
+// OFF unless FOLDRUN_CLI_CROSS_TEAM=1 (9 Dec 2026 pre-prod review): one leaked
+// `foldrun login` key (a stolen laptop, a pasted config) would otherwise mint,
+// with no browser and no yes, an admin key with model spend in every other team
+// its person is in. Until FOL-773 puts a browser approval before it, a person
+// signs in to another team with `foldrun login` there.
 
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, ApiError, requirePerson } from "@/server/api";
@@ -22,6 +28,9 @@ export async function POST(req: NextRequest) {
   try {
     const { tenant, actor } = await requirePerson(req, "workspace:read", { cliLogin: true });
     if (!actor.via || actor.readOnly) throw new ApiError("this needs this machine's own `foldrun login` — a browser moves between teams with the account menu", 401);
+    if (process.env.FOLDRUN_CLI_CROSS_TEAM !== "1") {
+      throw new ApiError("signing this machine in to another team without a browser is off — run `foldrun login` for that team (FOL-773)", 403);
+    }
     const limited = await refuseWhenLimited(`cli-team:${actor.id}`, PER_PERSON.limit, PER_PERSON.windowSec);
     if (limited) return limited;
     const body = (await jsonObject(req)) as { team?: unknown; hostname?: unknown };
