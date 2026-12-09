@@ -14,7 +14,11 @@ import { ApiError, errorResponse } from "@/server/api";
 export const dynamic = "force-dynamic";
 
 function noSuchRoute(req: NextRequest) {
-  return errorResponse(new ApiError(`no route ${req.method} ${req.nextUrl.pathname} — the routes are listed at /v1/openapi.json`, 404));
+  const res = errorResponse(new ApiError(`no route ${req.method} ${req.nextUrl.pathname} — the routes are listed at /v1/openapi.json`, 404));
+  // Its body is in the caller's shape and its id the request's: no cache
+  // may hand it to another caller (Codex).
+  res.headers.set("cache-control", "no-store");
+  return res;
 }
 
 export const GET = noSuchRoute;

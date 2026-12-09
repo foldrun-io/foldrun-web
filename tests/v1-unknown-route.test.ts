@@ -14,6 +14,7 @@ import path from "node:path";
 import { NextRequest } from "next/server";
 import { withErrorShape } from "../server/error-shape.ts";
 import { accessLine, loggedPath, newRequestId, withAccessLog } from "../server/access-log.ts";
+import { proxy } from "../proxy.ts";
 
 const ROUTE = path.join(import.meta.dirname, "../app/v1/[[...unknown]]/route.ts");
 
@@ -28,6 +29,7 @@ test("an unknown /v1 path is a JSON 404 in the caller's error shape, for every m
     const res = await withErrorShape("anthropic", () => route[method]!(req));
     assert.equal(res.status, 404, method);
     assert.match(res.headers.get("content-type") ?? "", /^application\/json/, method);
+    assert.equal(res.headers.get("cache-control"), "no-store", method);
     const body = (await res.json()) as { type: string; error: { type: string; message: string } };
     assert.equal(body.type, "error");
     assert.equal(body.error.type, "not_found_error");
@@ -74,4 +76,14 @@ test("serve.mts puts the id on every /v1 answer before Next writes a header, and
   const handled = src.indexOf("withAccessLog(() => handle(req, res))");
   assert.ok(set > 0 && handled > set, "the header is set before the request is handed to Next");
   assert.match(src, /accessLine\([^)]*requestId\)/);
+});
+
+test("the proxy treats /v1 itself as the API: the gate reads its Foldrun-Version, as on any /v1/ path", async () => {
+  // A version the gate does not know is refused there, in JSON; a page path is not gated at all.
+  const bad = { headers: { "foldrun-version": "not-a-date", authorization: "Bearer fr_api_x" } };
+  const bare = await proxy(new NextRequest("http://x/v1", bad));
+  assert.equal(bare.status, 400, "bare /v1 goes through the gate");
+  assert.match(bare.headers.get("content-type") ?? "", /^application\/json/);
+  assert.equal((await proxy(new NextRequest("http://x/v1/account/balance", bad))).status, 400, "as /v1/… does");
+  assert.notEqual((await proxy(new NextRequest("http://x/v1x", bad))).status, 400, "/v1x is not the API");
 });
