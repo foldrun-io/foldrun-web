@@ -407,7 +407,7 @@ export function databaseFault(err: unknown): { code: string | null; query: strin
 export const DATABASE_BUSY_MESSAGE = "foldrun is busy right now and could not reach its database in time — try again in a moment";
 /** Retry-After (s) on a busy database's 503. */
 export const DATABASE_BUSY_RETRY_AFTER = 3;
-const BUSY_SQLSTATE = /^(53300|57P03|08000|08001|08003|08006)$/;
+const BUSY_SQLSTATE = /^(53300|57P03|08000|08001|08003|08006|08007)$/;
 const BUSY_TEXT = /^(timeout exceeded when trying to connect|Connection terminated due to connection timeout|Connection terminated unexpectedly)$/;
 const BUSY_ERRNO = /^(ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT)$/;
 

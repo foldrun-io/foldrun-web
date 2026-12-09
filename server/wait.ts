@@ -54,6 +54,8 @@ export function waitBudgetMs(req: NextRequest, now = Date.now()): number {
   return Math.max(0, secs * 1000 - since);
 }
 
+const OUT_OF_TIME = Symbol("out of time");
+
 const going = (r: RunRecord) => r.status === "running" || r.status === "queued";
 
 /** Until the run stops or `budgetMs` has passed. The deadline is asked
@@ -66,7 +68,16 @@ async function waitWithin(tenant: string, workspace: string, started: RunRecord,
   for (;;) {
     if (!going(seen)) return { run: seen, timedOut: false };
     if (Date.now() >= deadline) return { run: seen, timedOut: true };
-    const now = await readRunAsync(tenant, workspace, started.id);
+    // The read itself is held to the deadline too: one the pool keeps
+    // waiting answers the 202 with the record in hand, not a late 503 (Codex r3 #5).
+    const read = readRunAsync(tenant, workspace, started.id);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<typeof OUT_OF_TIME>((r) => { timer = setTimeout(() => r(OUT_OF_TIME), deadline - Date.now()); });
+    const now = await Promise.race([read, late]).finally(() => clearTimeout(timer));
+    if (now === OUT_OF_TIME) {
+      read.catch(() => undefined);
+      return { run: seen, timedOut: true };
+    }
     if (!now) return { run: null, timedOut: false };
     seen = now;
     if (!going(seen)) return { run: seen, timedOut: false };
