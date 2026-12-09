@@ -95,6 +95,8 @@ interface Stored {
   status?: number;
   body?: string;
   type?: string;
+  /** The answer's Location (a ?wait's 202 names the run to ask next), kept for its replay. */
+  location?: string;
 }
 
 const memory = new Map<string, { v: Stored; until: number }>();
@@ -317,7 +319,7 @@ async function keyed(req: NextRequest, id: string, url: NextRequest["nextUrl"], 
     if (prior.state === "fresh") return answer(id, fp, handler, opts, true);
     return new NextResponse(replayedBody(prior.body ?? "", prior.status ?? 200, prior.type), {
       status: prior.status ?? 200,
-      headers: { "content-type": prior.type ?? "application/json", "idempotent-replayed": "true" },
+      headers: { "content-type": prior.type ?? "application/json", "idempotent-replayed": "true", ...(prior.location ? { location: prior.location } : {}) },
     });
   }
 
@@ -356,7 +358,7 @@ async function answer(id: string, fp: string, handler: () => Promise<Response>, 
   try {
     const body = withoutSecrets(await res.clone().text(), opts.secretFields);
     if (body.length > MAX_STORED) await release(id);
-    else await store(id, { fp, state: "done", status: res.status, body, type: type || "application/json" });
+    else await store(id, { fp, state: "done", status: res.status, body, type: type || "application/json", ...(res.headers.get("location") ? { location: res.headers.get("location")! } : {}) });
   } catch {
     await release(id);
   }

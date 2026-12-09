@@ -9,7 +9,7 @@ import { enqueueFlowRun } from "@/platform/queue";
 import { requestIdProblem, runOfRequest } from "@/platform/run-lookup";
 import { adoptFilesRun, recordsOnFiles, identityMismatch, markRequestMade, releaseRequest, requestRow, requestRowsKept, reserveRequest, withRequestLock, type RunRequestIdentity } from "@/platform/run-requests";
 import { opsError } from "@/lib/ops-log";
-import { wantsWait, waitAndRespond } from "@/server/wait";
+import { markArrival, wantsWait, waitAndRespond } from "@/server/wait";
 import { idempotent, NO_REPLAY_HEADER } from "@/server/idempotency";
 import { getSnapshot, SnapshotRefused } from "@/platform/snapshots";
 import { contextIdProblem, conversationSummariesSupported, CONVERSATION_SUMMARIES_NEED_DATABASE, messagesBlock, runContext, SESSION_MESSAGE_LIMITS, type SessionMessage } from "@/lib/conversation";
@@ -438,5 +438,7 @@ async function postOnce(
 
 /** At most once per Idempotency-Key — server/idempotency.ts. */
 export async function POST(...args: Parameters<typeof postOnce>) {
+  // A ?wait is counted from here (server/wait.ts WAIT_MAX_S).
+  markArrival(args[0]);
   return idempotent(args[0], () => postOnce(...args));
 }

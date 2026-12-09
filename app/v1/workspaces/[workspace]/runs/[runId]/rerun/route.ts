@@ -11,7 +11,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { admit, type Permit } from "@/platform/admission";
 import { errorResponse, payerOf, requirePermission, ApiError, refuse } from "@/server/api";
 import { rerunFrom } from "@/platform/queue";
-import { wantsWait, waitAndRespond } from "@/server/wait";
+import { markArrival, wantsWait, waitAndRespond } from "@/server/wait";
 import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
 
@@ -49,5 +49,7 @@ async function postOnce(
 
 /** At most once per Idempotency-Key — server/idempotency.ts. */
 export async function POST(...args: Parameters<typeof postOnce>) {
+  // A ?wait is counted from here (server/wait.ts WAIT_MAX_S).
+  markArrival(args[0]);
   return idempotent(args[0], () => postOnce(...args));
 }

@@ -403,8 +403,39 @@ export function databaseFault(err: unknown): { code: string | null; query: strin
   return drizzle ? { code: null, query } : null;
 }
 
+/** What a database that is only busy now is answered with (databaseBusy). */
+export const DATABASE_BUSY_MESSAGE = "foldrun is busy right now and could not reach its database in time — try again in a moment";
+/** Retry-After (s) on a busy database's 503. */
+export const DATABASE_BUSY_RETRY_AFTER = 3;
+const BUSY_SQLSTATE = /^(53300|57P03|08000|08001|08003|08006)$/;
+const BUSY_TEXT = /^(timeout exceeded when trying to connect|Connection terminated due to connection timeout)$/;
+
+/**
+ * A database that is busy or out of reach for a moment, not a fault in the
+ * request (9 Dec 2026, cloudhost's burst): the pool's connect timeout (pg-pool
+ * throws a plain Error, which errorStatus answered as a 400 with its words —
+ * a server fault told as the caller's), the server out of connections or
+ * starting (53300, 57P03), a lost connection (08…), the records bridge's
+ * timeout (platform pg-sync.ts RecordsTimeout) — found on the error or a cause
+ * it wraps (drizzle's). Answered 503 with Retry-After, never kept for an
+ * Idempotency-Key's replay (a 5xx is not). `unknown`: the records call was
+ * committing when it was given up on — it may have been applied. Null when
+ * `err` is not one.
+ */
+export function databaseBusy(err: unknown): { outcome: "not-applied" | "unknown" } | null {
+  for (let e = err, depth = 0; e && typeof e === "object" && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
+    const o = e as { name?: unknown; code?: unknown; severity?: unknown; message?: unknown; outcome?: unknown };
+    if (o.code === "RECORDS_TIMEOUT") return { outcome: o.outcome === "unknown" ? "unknown" : "not-applied" };
+    if (typeof o.code === "string" && BUSY_SQLSTATE.test(o.code) && (typeof o.severity === "string" || o.code.startsWith("08"))) return { outcome: "not-applied" };
+    if (e instanceof Error && o.code === undefined && typeof o.message === "string" && BUSY_TEXT.test(o.message)) return { outcome: "not-applied" };
+  }
+  return null;
+}
+
 export function errorStatus(err: unknown): { status: number; message: string; internal: boolean } {
   if (err instanceof ApiError) return { status: err.status, message: err.message, internal: false };
+  const busy = databaseBusy(err);
+  if (busy) return { status: 503, message: busy.outcome === "unknown" ? `${DATABASE_BUSY_MESSAGE} — the last change may or may not have been saved: read it back before sending it again` : DATABASE_BUSY_MESSAGE, internal: true };
   if (databaseFault(err)) return { status: 500, message: "something went wrong on our side", internal: true };
   // Core modules can't import ApiError (they know nothing of HTTP), but a
   // few of their errors carry a `status` for exactly this moment — the
@@ -436,6 +467,11 @@ export function errorStatus(err: unknown): { status: number; message: string; in
 export function reportError(err: unknown): { status: number; message: string; internal: boolean } {
   const parts = errorStatus(err);
   if (parts.internal) {
+    // Busy, not broken: a warning with where it came from, never its words.
+    if (databaseBusy(err)) {
+      opsLog("warn", "api.database_busy", { ...errorFields(err), status: parts.status, code: databaseFault(err)?.code ?? undefined });
+      return parts;
+    }
     const db = databaseFault(err);
     if (db) {
       // Not the message, not the stack's words, not the query: they carry
@@ -472,7 +508,7 @@ export function errorResponse(err: unknown) {
   const { status, message, internal } = reportError(err);
   // A refusal that knows when to come back (an end customer past its rate,
   // FOL-168) says so the way every 429 here does.
-  const retry = !internal && err instanceof Error && typeof (err as { retryAfter?: unknown }).retryAfter === "number" ? String((err as unknown as { retryAfter: number }).retryAfter) : null;
+  const retry = !internal && err instanceof Error && typeof (err as { retryAfter?: unknown }).retryAfter === "number" ? String((err as unknown as { retryAfter: number }).retryAfter) : status === 503 && databaseBusy(err) ? String(DATABASE_BUSY_RETRY_AFTER) : null;
   // In the caller's shape: Anthropic's from API 2026-11-22, else { error }
   // (server/error-shape.ts).
   // An OAuth bearer refusal says how, as RFC 6750 §3 asks (FOL-682).
@@ -485,7 +521,8 @@ export function errorResponse(err: unknown) {
   const code = internal ? null : (err as { code?: unknown } | null)?.code;
   const now = code === "plan_limit" || code === "customer_new_rate" || code === "busy_account";
   const headers = { ...(retry ? { "retry-after": retry } : {}), ...(challenge ? { "www-authenticate": challenge } : {}), ...(now ? { "x-foldrun-no-replay": "1" } : {}) };
-  return NextResponse.json(errorBody(message, status, internal ? {} : refusalFields(err)), { status, ...(retry || challenge || now ? { headers } : {}) });
+  const extra = internal ? (retry ? { retry_after: Number(retry) } : {}) : refusalFields(err);
+  return NextResponse.json(errorBody(message, status, extra), { status, ...(retry || challenge || now ? { headers } : {}) });
 }
 
 /** A delivery (a webhook, an inbound email) refused because the account

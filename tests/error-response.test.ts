@@ -69,3 +69,31 @@ test("a refusal's own code and figures ride beside its sentence; a delivery at t
   assert.equal((await busy.json()).code, "waiting_cap");
   assert.equal(busyDelivery(new Error("out of credit")), null);
 });
+
+// 9 Dec 2026, cloudhost's burst: the pool's connect timeout reached the
+// caller as a 400 "timeout exceeded when trying to connect" (a plain Error),
+// and, wrapped by drizzle, as a 500 — both a busy database, told wrong.
+test("a busy database is a 503 with Retry-After, whether the pool's timeout comes bare or wrapped", async () => {
+  const bare = new Error("timeout exceeded when trying to connect");
+  const wrapped = Object.assign(new Error('Failed query: select "state" from "operator_accounts"\nparams: acme'), { query: 'select "state" from "operator_accounts"', params: ["acme"], cause: bare });
+  const full = Object.assign(new Error("sorry, too many clients already"), { code: "53300", severity: "FATAL" });
+  const records = Object.assign(new Error("the records database did not answer within 3000 ms"), { code: "RECORDS_TIMEOUT", ms: 3000, outcome: "unknown" });
+  for (const err of [bare, wrapped, full, records]) {
+    const out = errorStatus(err);
+    assert.equal(out.status, 503, err.message);
+    assert.ok(!out.message.includes("operator_accounts") && !out.message.includes("acme") && !out.message.includes("timeout exceeded"), "nothing of the query or the driver");
+    const original = console.log;
+    console.log = () => {};
+    try {
+      const res = errorResponse(err);
+      assert.equal(res.status, 503);
+      assert.equal(res.headers.get("retry-after"), "3");
+    } finally {
+      console.log = original;
+    }
+  }
+  assert.match(errorStatus(records).message, /may or may not have been saved/, "a commit given up on says so");
+  // Only these: a plain refusal is still the caller's 400, and other database faults a 500.
+  assert.equal(errorStatus(new Error("expected { id }")).status, 400);
+  assert.equal(errorStatus(Object.assign(new Error("duplicate key"), { code: "23505", severity: "ERROR" })).status, 500);
+});
