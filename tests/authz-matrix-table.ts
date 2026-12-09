@@ -455,6 +455,10 @@ export const REAL_WRITES: Row[] = [
   ["POST", "/v1/workspaces/{workspace}/shares", "editor", { body: { path: "storage/public/report.txt" } }],
   ["DELETE", "/v1/workspaces/{workspace}/shares", "editor", { body: { token: SHARE.token, id: SHARE.token.slice(0, 8) }, q: `token=${SHARE.token}` }],
   ["DELETE", "/v1/workspaces/{workspace}/runs/{runId}", "admin"],
+  // Run ids in a body: B's own `desk` takes A's run id and must touch nothing of A's.
+  ["POST", "/v1/workspaces/{workspace}/runs/bulk", "admin", { body: { action: "delete", runIds: [A.run] } }],
+  ["POST", "/v1/workspaces/{workspace}/runs/bulk", "editor", { body: { action: "stop", runIds: [A.run] } }],
+  ["POST", "/v1/workspaces/{workspace}/runs/bulk", "editor", { body: { action: "rerun", runIds: [A.run] } }],
   ["POST", "/v1/workspaces/{workspace}/runs/{runId}/stop", "editor"],
   ["POST", "/v1/workspaces/{workspace}/runs/{runId}/rerun", "editor", { body: { confirm: true } }],
   ["PATCH", "/v1/workspaces/{workspace}", "admin", { body: { name: "renamed-by-attacker" } }],
