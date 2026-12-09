@@ -20,9 +20,10 @@ export function isRunTerminal(status: RunStatus): boolean {
  *  (its sandbox made) a machine to be placed on (9 Dec 2026); null for
  *  neither. What the step's dot and badge are drawn from — never from the
  *  label, which is in the reader's language. */
-export function stepWaitsFor(step: Pick<StepRecord, "status" | "roomWait" | "placementWait">): "room" | "machine" | null {
+export function stepWaitsFor(step: Pick<StepRecord, "status" | "roomWait" | "placementWait" | "sandbox">): "room" | "machine" | null {
   if ((step.status === "pending" || step.status === "running") && step.roomWait) return "room";
-  if (step.status === "running" && step.placementWait) return "machine";
+  // Pending with its sandbox kept: a restarted worker is about to re-attach to it, still waiting.
+  if ((step.status === "running" || (step.status === "pending" && step.sandbox)) && step.placementWait) return "machine";
   return null;
 }
 

@@ -1271,6 +1271,7 @@
     "tryFailedBecause": "تلاش {n}: {kind}",
     "turnIntoATest": "تبدیل به آزمون",
     "waitingForAMachine": "در انتظار ماشین",
+    "waitingForAMachineSince": "در انتظار ماشین از <localTime></localTime>.",
     "waitingForRoom": "در انتظار ظرفیت",
     "waitingForRoomToStart": "در انتظار ظرفیت برای شروع",
     "waitingForYouBeforeThisStep": "پیش از اجرای این مرحله منتظر شماست.",

@@ -201,4 +201,7 @@ test("stepWaitsFor: room or a machine, from the step's state alone", () => {
   assert.equal(stepWaitsFor({ status: "running", roomWait: { since, why: "full", cpus: 1, memGiB: 1 }, placementWait: { since, kind: "machine" } }), "room");
   assert.equal(stepWaitsFor({ status: "failed", placementWait: { since, kind: "placement" } }), null, "an ended step waits for nothing");
   assert.equal(stepWaitsFor({ status: "running" }), null);
+  // Codex r2: a restarted worker sets it pending with its sandbox kept, to re-attach: still waiting.
+  assert.equal(stepWaitsFor({ status: "pending", sandbox: { kind: "k8s", ref: "p", consumed: 0, since }, placementWait: { since, kind: "machine" } }), "machine");
+  assert.equal(stepWaitsFor({ status: "pending", placementWait: { since, kind: "machine" } }), null, "no sandbox: nothing waits for a machine");
 });

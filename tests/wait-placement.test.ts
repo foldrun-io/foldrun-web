@@ -33,6 +33,8 @@ test("a waited 202 says, per step, that it waits for room or for a machine, and 
   run.steps[2].status = "failed";
   run.steps[2].placementWait = { since, kind: "placement" };
   run.steps[2].roomWait = { since, why: "full", cpus: 1, memGiB: 1 };
+  // A restarted worker's step, pending with its sandbox kept to re-attach: still waiting (Codex r2).
+  run.steps.push({ ...run.steps[0], agent: "d", status: "pending", sandbox: { kind: "k8s", ref: "p", consumed: 0, since }, placementWait: { since, kind: "machine" } });
   writeRun("acme", "desk", run);
   const res = await waitAndRespond(new NextRequest("http://x/v1/x?wait=true&timeout=0.01"), "acme", "desk", run, { role: "admin" });
   assert.equal(res.status, 202);
@@ -44,4 +46,5 @@ test("a waited 202 says, per step, that it waits for room or for a machine, and 
   assert.equal(body.steps[1].placementWait, null);
   assert.equal(body.steps[2].roomWait, null, "an ended step waits for nothing");
   assert.equal(body.steps[2].placementWait, null, "an ended step waits for nothing");
+  assert.deepEqual(body.steps[3].placementWait, { since, kind: "machine" }, "re-attaching: still waiting");
 });

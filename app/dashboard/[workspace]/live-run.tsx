@@ -1202,11 +1202,10 @@ export function LiveRun({
           {/* Its sandbox waits for a machine (9 Dec 2026): said the moment
               the cluster says so, refined when a machine is starting or the
               shared machines are full, gone once it is placed. */}
-          {step.status === "running" && !step.roomWait && step.placementWait && (
+          {stepWaitsFor(step) === "machine" && step.placementWait && (
             <Callout tone="info" className="mb-3 px-3 py-2.5 text-[13px] text-fg-secondary">
-              <span className="block font-medium text-info">
-                {labelOf(PLACEMENT_WAIT_LABEL, step.placementWait.kind)}{$rich("workspace.live-run.since", { localTime: $el(<LocalTime iso={step.placementWait.since} />) })}
-              </span>
+              <span className="block font-medium text-info">{labelOf(PLACEMENT_WAIT_LABEL, step.placementWait.kind)}</span>
+              <span className="block">{$rich("workspace.live-run.waitingForAMachineSince", { localTime: $el(<LocalTime iso={step.placementWait.since} />) })}</span>
             </Callout>
           )}
           {/* A `wait: event` step waits on the outside world, not a person:

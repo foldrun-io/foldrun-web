@@ -1271,6 +1271,7 @@
     "tryFailedBecause": "try {n}: {kind}",
     "turnIntoATest": "Turn into a test",
     "waitingForAMachine": "waiting for a machine",
+    "waitingForAMachineSince": "Waiting for a machine since <localTime></localTime>.",
     "waitingForRoom": "waiting for room",
     "waitingForRoomToStart": "Waiting for room to start",
     "waitingForYouBeforeThisStep": "Waiting for you before this step runs.",
