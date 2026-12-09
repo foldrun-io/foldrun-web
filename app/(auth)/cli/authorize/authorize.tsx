@@ -34,7 +34,9 @@ export function CliAuthorize() {
   const fromUrl = useSearchParams().get("code") ?? "";
   // Never filled in from the link: typing the code the terminal shows is the
   // proof that the terminal is yours. A link with the code in it can be sent
-  // by anyone who ran `foldrun login` themselves (device-code phishing).
+  // by anyone who ran `foldrun login` themselves (device-code phishing). Not
+  // even on "the same network" (FOL-777, Codex): that is a /24 or /48, which
+  // an office NAT or a VPN shares with strangers.
   const [code, setCode] = useState("");
   const [me, setMe] = useState<Me["user"] | undefined>(undefined);
   // The last answer, with the code it answers. What is shown is derived from
@@ -50,6 +52,8 @@ export function CliAuthorize() {
   // request" before the answer.
   const request = !whole ? null : found?.code === key ? found.request : undefined;
   const [error, setError] = useState<string | null>(null);
+  // The refusal of a request older than five minutes, said in the page's language (FOL-777).
+  const [tooOld, setTooOld] = useState(false);
   const [done, setDone] = useState<"approved" | "denied" | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -77,6 +81,7 @@ export function CliAuthorize() {
   async function decide(decision: "approve" | "deny") {
     setBusy(true);
     setError(null);
+    setTooOld(false);
     try {
       const res = await fetch("/v1/cli/authorize", {
         method: "POST",
@@ -84,8 +89,9 @@ export function CliAuthorize() {
         headers: { "content-type": "application/json", ...(me ? { "x-foldrun-account": me.tenant, "x-foldrun-as": me.id } : {}) },
         body: JSON.stringify({ code, decision, ...(me ? { shown: { role: me.role, ...(request?.modelAccess ? { models: request.modelAccess.offered === true } : {}) } } : {}), ...(decision === "approve" && request?.modelAccess?.offered ? { models: true } : {}) }),
       });
-      const body = (await res.json().catch(() => ({}))) as { error?: string; status?: string };
-      if (!res.ok) setError(body.error ?? $t("auth.cli-authorize-authorize.somethingWentWrong"));
+      const body = (await res.json().catch(() => ({}))) as { error?: string; status?: string; code?: string };
+      if (res.status === 410 || body.code === "too_old") setTooOld(true);
+      else if (!res.ok) setError(body.error ?? $t("auth.cli-authorize-authorize.somethingWentWrong"));
       else setDone(decision === "approve" ? "approved" : "denied");
     } catch (err) {
       setError($t("auth.cli-authorize-authorize.couldNotReachTheServer2", { v0: String(err instanceof Error ? err.message : String(err)) }));
@@ -182,6 +188,7 @@ export function CliAuthorize() {
         </div>
       )}
 
+      {tooOld && <p className="mt-3 text-sm text-danger">{$rich("auth.cli-authorize-authorize.tooOld", { span: (chunks) => <span className="font-mono">{chunks}</span> })}</p>}
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}
     </>
   );

@@ -90,7 +90,8 @@ export async function POST(req: NextRequest) {
       recheck: async () => ({ role: (await roleOfUser(user.tenant, user.id)) ?? "viewer", workspaces: await allowedWorkspaces(user.tenant, user.id) }),
     });
     if (outcome === "too-old") {
-      return refuse("this sign-in request is more than five minutes old, so it can no longer be approved — approve only a code you started yourself just now; run `foldrun login` again", 410);
+      // `code` lets the approval page say it in the page's language (FOL-777: English on the Persian page).
+      return refuseWith("this sign-in request is more than five minutes old, so it can no longer be approved — approve only a code you started yourself just now; run `foldrun login` again", 410, { code: "too_old" });
     }
     if (outcome === "not-found") {
       return refuse("no such sign-in request — it may have expired or already been decided", 404);
