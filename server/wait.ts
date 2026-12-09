@@ -10,7 +10,8 @@ import { errorBody } from "./error-shape.ts";
 import { runFor } from "./run-links.ts";
 import type { Actor } from "@/server/auth";
 import { waitForRun, runResult } from "@/lib/runner";
-import { attemptFailure, runCost, runFailure, stepFailure, type RunRecord } from "@/lib/store";
+import { attemptFailure, runCost, runDisplayStatus, runFailure, runVerdict, stepFailure, type RunRecord } from "@/lib/store";
+import { outcomeOf } from "@/lib/outcome";
 import { personStopped } from "@/lib/failure";
 
 /** Long enough for a real multi-step flow, short enough to not hold forever. */
@@ -66,6 +67,12 @@ export async function waitAndRespond(
     // Why it failed, in one line — the failing step and its last error, as
     // the runs list shows it. null for every other status.
     failure: runFailure(run),
+    // The run in the words the runs list uses (core outcome.ts): a run a
+    // person stopped is `stopped` here though its status is stored as failed.
+    // The verdict as the list reads it (from the run's summary line, not the
+    // stored verdict), so the two never disagree (Codex: a test run's stored
+    // verdict differs) — read from the line alone, no scan of the steps.
+    outcome: outcomeOf(runDisplayStatus(run), runVerdict({ summary: run.summary ?? null })),
     costUsd: runCost(run),
     steps: run.steps.map((s) => ({
       agent: s.agent,
