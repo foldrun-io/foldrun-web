@@ -73,7 +73,10 @@ async function waitWithin(tenant: string, workspace: string, started: RunRecord,
     const read = readRunAsync(tenant, workspace, started.id);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<typeof OUT_OF_TIME>((r) => { timer = setTimeout(() => r(OUT_OF_TIME), deadline - Date.now()); });
-    const now = await Promise.race([read, late]).finally(() => clearTimeout(timer));
+    // A read that fails (a busy pool, a refused connection) after the run
+    // exists answers the 202 with what is in hand too: an error here would
+    // hide the run's id, and a keyed retry would start it again (Codex r6 #2, #3).
+    const now = await Promise.race([read, late]).catch(() => OUT_OF_TIME).finally(() => clearTimeout(timer));
     if (now === OUT_OF_TIME) {
       read.catch(() => undefined);
       return { run: seen, timedOut: true };

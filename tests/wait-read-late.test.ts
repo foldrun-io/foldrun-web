@@ -19,11 +19,14 @@ delete process.env.FOLDRUN_DATABASE_DIRECT_URL;
 
 const storeUrl = import.meta.resolve("@/lib/store");
 const realStore = await import(storeUrl);
+let readFails = false;
 mock.module(storeUrl, {
   namedExports: {
     ...realStore,
     // As a busy pool does: no answer for five seconds, then its timeout.
-    readRunAsync: () => new Promise((_, no) => setTimeout(() => no(new Error("timeout exceeded when trying to connect")), 5_000)),
+    readRunAsync: () => readFails
+      ? Promise.reject(Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432"), { code: "ECONNREFUSED", syscall: "connect" }))
+      : new Promise((_, no) => setTimeout(() => no(new Error("timeout exceeded when trying to connect")), 5_000)),
   },
 });
 
@@ -39,4 +42,19 @@ test("a read still waiting at the deadline answers the 202 with the record in ha
   assert.ok(Date.now() - t0 < 2_000, `answered at ${Date.now() - t0} ms, not when the read gave up`);
   assert.equal(res.status, 202);
   assert.equal(res.headers.get("location"), "/v1/workspaces/desk/runs/run-slow");
+});
+
+test("a read that fails after the run exists answers the 202 with its id and Location, never an error a keyed retry would start again (Codex r6)", async () => {
+  readFails = true;
+  try {
+    const running = { id: "run-refused", status: "running", steps: [], flow: "adhoc:coder", startedAt: new Date().toISOString() } as never;
+    const req = new NextRequest("http://localhost:3900/v1/workspaces/desk/runs/run-refused?wait=true&timeout=30");
+    markArrival(req);
+    const res = await waitAndRespond(req, "acme", "desk", running, { role: "admin" });
+    assert.equal(res.status, 202);
+    assert.equal(((await res.json()) as { runId?: string }).runId, "run-refused");
+    assert.equal(res.headers.get("location"), "/v1/workspaces/desk/runs/run-refused");
+  } finally {
+    readFails = false;
+  }
 });
