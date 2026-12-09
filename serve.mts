@@ -39,8 +39,9 @@ const door = createRunSocketDoor({ upstream: { host: "127.0.0.1", port } });
 server.on("request", (req, res) => {
   // One line per API request when its answer has ended (server/access-log.ts).
   const startedAt = performance.now();
-  // Its id, on the answer (every route's and every refusal's, the proxy's
-  // included: set before Next writes any header) and on the line.
+  // Its id, for every request the access line is for (/v1, and the share
+  // links /s/<token>): on the answer (every route's and every refusal's, the
+  // proxy's included: set before Next writes any header) and on the line.
   const requestId = loggedPath(pathOf(req.url)) ? newRequestId() : undefined;
   if (requestId) res.setHeader("request-id", requestId);
   const { result, seen } = withAccessLog(() => handle(req, res));
