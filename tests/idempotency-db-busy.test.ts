@@ -65,3 +65,34 @@ test("a ?wait's 202 keeps its Location when it is replayed", async () => {
   assert.equal(again.headers.get("location"), "/v1/workspaces/desk/runs/run-9");
 });
 
+
+test("a start that left its run when the database turned busy names the run, and its keyed retry reads it back — never a second run (Codex r11, r12)", async () => {
+  resetIdempotencyMemory();
+  const key = await createApiKey("idem-recorded", "admin", undefined, undefined, "admin");
+  let calls = 0;
+  const original = console.log;
+  console.log = () => {};
+  try {
+    const failed = new Error("timeout exceeded when trying to connect");
+    // As platform queue.ts leftRun marks it.
+    Object.defineProperty(failed, "runLeft", { value: "run-7", configurable: true, enumerable: false });
+    const first = await idempotent(req(key.key, "start-7"), async () => {
+      calls++;
+      return errorResponse(failed);
+    });
+    assert.equal(first.status, 503);
+    assert.equal(first.headers.get("retry-after"), null, "nothing to try again: read the run");
+    assert.equal(first.headers.get("x-foldrun-keep-replay"), null, "the marker is never sent out");
+    const body = (await first.json()) as { runId?: string };
+    assert.equal(body.runId, "run-7");
+    const again = await idempotent(req(key.key, "start-7"), async () => {
+      calls++;
+      return NextResponse.json({ ok: true, runId: "run-8" });
+    });
+    assert.equal(again.headers.get("idempotent-replayed"), "true", "the same answer, the same run");
+    assert.equal(((await again.json()) as { runId?: string }).runId, "run-7");
+    assert.equal(calls, 1, "the start ran once");
+  } finally {
+    console.log = original;
+  }
+});

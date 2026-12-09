@@ -73,6 +73,9 @@ export function replayedBody(body: string, status: number, type: string | undefi
 export const IDEMPOTENCY_TTL_SEC = 24 * 3600;
 /** Set by a handler whose answer must not be replayed; never sent out. */
 export const NO_REPLAY_HEADER = "x-foldrun-no-replay";
+/** A 5xx that is kept all the same: a start that failed but left its run
+ *  (api.ts errorResponse, FOL-729 runLeft) — its retry must read that run, not start another. */
+export const KEEP_REPLAY_HEADER = "x-foldrun-keep-replay";
 /** Set by a handler whose answer is true only now (a shared turn still
  *  waiting, FOL-690): the key keeps the request's fingerprint — another body
  *  under it is still 422 — but a retry with the same body is answered by the
@@ -356,7 +359,9 @@ async function answer(id: string, fp: string, handler: () => Promise<Response>, 
   // A response whose meaning is in something a replay cannot carry — a
   // browser-bound OAuth start sets its binding cookie (server/oauth-browser.ts)
   // — is not kept: a retry with the same key runs again, which is safe.
-  if (res.status >= 500 || type.includes("text/event-stream") || res.headers.get(NO_REPLAY_HEADER)) {
+  const keep = res.headers.get(KEEP_REPLAY_HEADER);
+  res.headers.delete(KEEP_REPLAY_HEADER);
+  if ((res.status >= 500 && !keep) || type.includes("text/event-stream") || res.headers.get(NO_REPLAY_HEADER)) {
     res.headers.delete(NO_REPLAY_HEADER);
     if (again) await store(id, { fp, state: "fresh" });
     else await release(id);

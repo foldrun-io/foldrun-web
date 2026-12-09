@@ -520,15 +520,33 @@ export function refuseWith(message: string, status: number, extra: Record<string
   return NextResponse.json(errorBody(message, status, extra), { ...init, status });
 }
 
+/** The run a failed start left behind (platform queue.ts runLeft, FOL-729:
+ *  the boot reconciler lines it up), found on the error or a cause. */
+function leftRun(err: unknown): string | null {
+  for (let e = err, depth = 0; e && typeof e === "object" && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
+    const r = (e as { runLeft?: unknown }).runLeft;
+    if (typeof r === "string" && r) return r;
+  }
+  return null;
+}
+
 export function errorResponse(err: unknown) {
-  const { status, message, internal } = reportError(err);
+  const reported = reportError(err);
+  const { status, internal } = reported;
+  let { message } = reported;
+  // A busy database after the start had left its run (Codex r11, r12): the
+  // answer names the run and is kept for the Idempotency-Key, so a retry
+  // reads it back instead of starting a second, paid run.
+  const left = status === 503 && internal && databaseBusy(err) ? leftRun(err) : null;
+  if (left) message = `${DATABASE_BUSY_MESSAGE} — the run was recorded as ${left} and will start: read it before starting it again`;
   // A refusal that knows when to come back (an end customer past its rate,
   // FOL-168) says so the way every 429 here does.
   const carried = !internal && err instanceof Error && typeof (err as { retryAfter?: unknown }).retryAfter === "number" ? String((err as unknown as { retryAfter: number }).retryAfter) : null;
   // A busy database, and an unreadable subscription however it was thrown
   // (Codex r1 #10: the plan-limit check throws its own), say when to come back.
   const unreadable = !internal && status === 503 && (err as { code?: unknown } | null)?.code === "billing_unreadable";
-  const retry = carried ?? (status === 503 && (databaseBusy(err) || unreadable) ? String(DATABASE_BUSY_RETRY_AFTER) : null);
+  // Not for a start that left its run: there is nothing to try again (and its replay carries no header).
+  const retry = carried ?? (status === 503 && !left && (databaseBusy(err) || unreadable) ? String(DATABASE_BUSY_RETRY_AFTER) : null);
   // In the caller's shape: Anthropic's from API 2026-11-22, else { error }
   // (server/error-shape.ts).
   // An OAuth bearer refusal says how, as RFC 6750 §3 asks (FOL-682).
@@ -540,9 +558,9 @@ export function errorResponse(err: unknown) {
   // text, since idempotency.ts imports this file): the retry is taken again.
   const code = internal ? null : (err as { code?: unknown } | null)?.code;
   const now = code === "plan_limit" || code === "customer_new_rate" || code === "busy_account";
-  const headers = { ...(retry ? { "retry-after": retry } : {}), ...(challenge ? { "www-authenticate": challenge } : {}), ...(now ? { "x-foldrun-no-replay": "1" } : {}) };
-  const extra = internal ? (retry ? { retry_after: Number(retry) } : {}) : { ...refusalFields(err), ...(unreadable && retry ? { retry_after: Number(retry) } : {}) };
-  return NextResponse.json(errorBody(message, status, extra), { status, ...(retry || challenge || now ? { headers } : {}) });
+  const headers = { ...(retry ? { "retry-after": retry } : {}), ...(challenge ? { "www-authenticate": challenge } : {}), ...(now ? { "x-foldrun-no-replay": "1" } : {}), ...(left ? { "x-foldrun-keep-replay": "1" } : {}) };
+  const extra = internal ? { ...(retry ? { retry_after: Number(retry) } : {}), ...(left ? { runId: left } : {}) } : { ...refusalFields(err), ...(unreadable && retry ? { retry_after: Number(retry) } : {}) };
+  return NextResponse.json(errorBody(message, status, extra), { status, ...(retry || challenge || now || left ? { headers } : {}) });
 }
 
 /** A delivery (a webhook, an inbound email) refused because the account
