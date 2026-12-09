@@ -109,6 +109,12 @@ test("only the database layer's own faults are busy; a refusal with its own stat
     const unresolved = errorStatus(Object.assign(new Error("transaction resolution unknown"), { code: "08007", severity: "FATAL" }));
     assert.equal(unresolved.status, 503);
     assert.match(unresolved.message, /may or may not have been saved/);
+    // The pooler's wait for a server connection timed out (Codex r10): busy, nothing ran;
+    // any other protocol error is not.
+    const pooler = errorStatus(Object.assign(new Error("query_wait_timeout"), { code: "08P01", severity: "FATAL" }));
+    assert.equal(pooler.status, 503);
+    assert.doesNotMatch(pooler.message, /may or may not/);
+    assert.notEqual(errorStatus(Object.assign(new Error("invalid frontend message"), { code: "08P01", severity: "FATAL" })).status, 503);
     // The server shutting down under a statement (Codex r8): busy, its fate unknown.
     for (const code of ["57P01", "57P02"]) {
       const shut = errorStatus(Object.assign(new Error("terminating connection due to administrator command"), { code, severity: "FATAL" }));

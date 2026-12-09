@@ -432,6 +432,8 @@ export function databaseBusy(err: unknown): { outcome: "not-applied" | "unknown"
     const o = e as { name?: unknown; code?: unknown; severity?: unknown; message?: unknown; outcome?: unknown; database?: unknown; query?: unknown; params?: unknown; syscall?: unknown };
     // drizzle's wrapper or the records bridge's mark: what is under it is the database's.
     if (o.name === "DrizzleQueryError" || o.constructor?.name === "DrizzleQueryError" || (typeof o.query === "string" && Array.isArray(o.params)) || o.database === true) fromDb = true;
+    // The pooler giving up on a wait for a server connection: nothing ran (Codex r10).
+    if (o.code === "08P01" && typeof o.message === "string" && /query_wait_timeout/.test(o.message)) return { outcome: "not-applied" };
     if (o.code === "RECORDS_TIMEOUT") return { outcome: o.outcome === "unknown" ? "unknown" : "not-applied" };
     // The server's own word (it sets severity), or the bridge's copy of it (database: true, no severity).
     // Out of connections or starting (53300, 57P03): refused before anything ran.
