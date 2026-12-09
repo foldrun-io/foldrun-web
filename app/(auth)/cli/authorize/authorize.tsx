@@ -32,11 +32,11 @@ type Me = { user: { id: string; email: string; tenant: string; role: string } | 
 export function CliAuthorize() {
   const router = useRouter();
   const fromUrl = useSearchParams().get("code") ?? "";
-  // Filled in from the link only when the server says this browser is on the
-  // network the terminal asked from (FOL-777: the owner's own sign-in made him
-  // type a code the link already held). A link opened anywhere else (one sent
-  // by someone who ran `foldrun login` themselves: device-code phishing) still
-  // asks for the code to be typed from the terminal.
+  // Never filled in from the link: typing the code the terminal shows is the
+  // proof that the terminal is yours. A link with the code in it can be sent
+  // by anyone who ran `foldrun login` themselves (device-code phishing). Not
+  // even on "the same network" (FOL-777, Codex): that is a /24 or /48, which
+  // an office NAT or a VPN shares with strangers.
   const [code, setCode] = useState("");
   const [me, setMe] = useState<Me["user"] | undefined>(undefined);
   // The last answer, with the code it answers. What is shown is derived from
@@ -68,26 +68,6 @@ export function CliAuthorize() {
       })
       .catch(() => setError($t("auth.cli-authorize-authorize.couldNotReachTheServer")));
   }, [fromUrl, router]);
-
-  // The link's code, once signed in: kept only on the terminal's own network,
-  // and never over a code the person has started typing.
-  useEffect(() => {
-    const linked = fromUrl.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-    if (!me || linked.length !== 8) return;
-    let live = true;
-    fetch(`/v1/cli/authorize?code=${encodeURIComponent(linked)}`)
-      .then(async (r) => (r.ok ? ((await r.json()) as Request) : null))
-      .then((asked) => {
-        if (!live || keyNow.current !== "" || asked?.sameNetwork !== true) return;
-        keyNow.current = linked;
-        setFound({ code: linked, request: asked });
-        setCode(`${linked.slice(0, 4)}-${linked.slice(4)}`);
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [me, fromUrl]);
 
   // What is asking, once there is a code to look up.
   useEffect(() => {

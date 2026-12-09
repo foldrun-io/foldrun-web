@@ -98,7 +98,7 @@ test("the route answers 410 for a stale approval, with what to do", async () => 
   assert.equal(body.code, "too_old");
 });
 
-test("FOL-777: the approval page says a stale request in the page's language, and fills the link's code in only on the terminal's network", () => {
+test("FOL-777: the approval page says a stale request in the page's language, and never fills the link's code in", () => {
   for (const lang of ["en", "fa"]) {
     const words = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, `../messages/${lang}/auth.json`), "utf8"))["cli-authorize-authorize"];
     assert.match(words.tooOld, /<span>\{cli\} login<\/span>/, lang);
@@ -108,6 +108,7 @@ test("FOL-777: the approval page says a stale request in the page's language, an
   const page = fs.readFileSync(path.join(import.meta.dirname, "../app/(auth)/cli/authorize/authorize.tsx"), "utf8");
   assert.match(page, /res\.status === 410 \|\| body\.code === "too_old"\) setTooOld\(true\)/);
   assert.match(page, /\$rich\("auth\.cli-authorize-authorize\.tooOld"/);
-  // The link's code is used only when the server says this browser is on the terminal's network, and never over typing.
-  assert.match(page, /keyNow\.current !== "" \|\| asked\?\.sameNetwork !== true\) return;/);
+  // Typing the terminal's code is the proof (device-code phishing): the link's code is never put in the field.
+  assert.match(page, /const \[code, setCode\] = useState\(""\);/);
+  assert.doesNotMatch(page, /setCode\([^)]*(fromUrl|linked)/);
 });
