@@ -116,3 +116,16 @@ test("only the database layer's own faults are busy; a refusal with its own stat
     console.log = original;
   }
 });
+
+test("a connection lost under a query may have saved the change: the 503 says read it back (Codex r2)", () => {
+  const original = console.log;
+  console.log = () => {};
+  try {
+    const reset = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET", syscall: "read" });
+    const wrapped = Object.assign(new Error("Failed query: insert …\nparams: "), { query: "insert …", params: [], cause: reset });
+    assert.match(errorStatus(wrapped).message, /may or may not have been saved/);
+    assert.doesNotMatch(errorStatus(new Error("timeout exceeded when trying to connect")).message, /may or may not/, "the pool's timeout sent nothing");
+  } finally {
+    console.log = original;
+  }
+});

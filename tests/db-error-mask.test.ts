@@ -33,7 +33,7 @@ const fromPlatform = createRequire(path.join(import.meta.dirname, "../../foldrun
 const { DrizzleQueryError } = fromPlatform("drizzle-orm") as { DrizzleQueryError: new (q: string, p: unknown[], c?: Error) => Error };
 const { DatabaseError } = fromPlatform("pg") as { DatabaseError: new (m: string, l: number, n: string) => Error & Record<string, unknown> };
 
-const { errorResponse, errorStatus, databaseFault } = await import("../server/api.ts");
+const { errorResponse, errorStatus, databaseFault, DATABASE_BUSY_MESSAGE } = await import("../server/api.ts");
 
 const EMAIL = "victim@example.test";
 const SECRET_VALUES = [EMAIL, "9f2c-salt", "scrypt$hash"];
@@ -80,8 +80,10 @@ test("the records bridge's error (pg-sync: no severity, a constraint or a host i
   const down = Object.assign(new Error("connect ECONNREFUSED 10.40.3.17:5432"), { code: "ECONNREFUSED", database: true });
   for (const err of [unique, down]) {
     const s = errorStatus(err);
-    assert.equal(s.status, 500);
-    assert.equal(s.message, "something went wrong on our side");
+    // A database that refuses connections is busy for now, not broken
+    // (9 Dec 2026, cloudhost's burst): a 503 with Retry-After and fixed words.
+    assert.equal(s.status, err === down ? 503 : 500);
+    assert.equal(s.message, err === down ? DATABASE_BUSY_MESSAGE : "something went wrong on our side");
     const body = JSON.stringify(await errorResponse(err).json());
     for (const leak of [EMAIL, "users_email_key", "10.40.3.17", "5432"]) assert.ok(!body.includes(leak), body);
   }

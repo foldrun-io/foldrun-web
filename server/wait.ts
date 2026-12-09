@@ -9,8 +9,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { errorBody } from "./error-shape.ts";
 import { runFor } from "./run-links.ts";
 import type { Actor } from "@/server/auth";
-import { waitForRun, runResult } from "@/lib/runner";
-import { attemptFailure, runCost, runDisplayStatus, runFailure, runVerdict, stepFailure, type RunRecord } from "@/lib/store";
+import { runResult } from "@/lib/runner";
+import { attemptFailure, readRunAsync, runCost, runDisplayStatus, runFailure, runVerdict, stepFailure, type RunRecord } from "@/lib/store";
 import { outcomeOf } from "@/lib/outcome";
 import { personStopped } from "@/lib/failure";
 import { stepWaitsFor } from "@/components/live-run-model";
@@ -54,6 +54,28 @@ export function waitBudgetMs(req: NextRequest, now = Date.now()): number {
   return Math.max(0, secs * 1000 - since);
 }
 
+const going = (r: RunRecord) => r.status === "running" || r.status === "queued";
+
+/** Until the run stops or `budgetMs` has passed. The deadline is asked
+ *  before every read, so a wait whose time is spent answers with what it
+ *  last saw instead of reading again past what the edge allows (Codex r1 #8,
+ *  r2 #8); the record the route already holds is the first thing seen. */
+async function waitWithin(tenant: string, workspace: string, started: RunRecord, budgetMs: number): Promise<{ run: RunRecord | null; timedOut: boolean }> {
+  const deadline = Date.now() + budgetMs;
+  let seen: RunRecord = started;
+  for (;;) {
+    if (!going(seen)) return { run: seen, timedOut: false };
+    if (Date.now() >= deadline) return { run: seen, timedOut: true };
+    const now = await readRunAsync(tenant, workspace, started.id);
+    if (!now) return { run: null, timedOut: false };
+    seen = now;
+    if (!going(seen)) return { run: seen, timedOut: false };
+    const left = deadline - Date.now();
+    if (left <= 0) return { run: seen, timedOut: true };
+    await new Promise((r) => setTimeout(r, Math.min(250, left)));
+  }
+}
+
 /**
  * Block until the run stops, then answer with what it produced.
  *
@@ -80,8 +102,7 @@ export async function waitAndRespond(
 ) {
   // No time left (the start took it): answer with the record in hand, not
   // another read that could run past what the edge allows (Codex r1 #8).
-  const budget = waitBudgetMs(req);
-  const { run, timedOut } = budget > 0 ? await waitForRun(tenant, workspace, started.id, budget) : { run: started, timedOut: started.status === "running" || started.status === "queued" };
+  const { run, timedOut } = await waitWithin(tenant, workspace, started, waitBudgetMs(req));
   if (!run) {
     return NextResponse.json(errorBody("run vanished", 500, { ok: false, runId: started.id }), { status: 500 });
   }

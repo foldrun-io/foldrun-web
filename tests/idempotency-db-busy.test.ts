@@ -14,6 +14,9 @@ import { NextRequest, NextResponse } from "next/server";
 
 process.env.FOLDRUN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-idem-busy-"));
 delete process.env.FOLDRUN_REDIS_URL;
+// The file stores only: never keys or runs in a database the shell points at.
+delete process.env.FOLDRUN_DATABASE_URL;
+delete process.env.FOLDRUN_DATABASE_DIRECT_URL;
 
 const { createApiKey } = await import("../server/auth.ts");
 const { idempotent, resetIdempotencyMemory } = await import("../server/idempotency.ts");
@@ -61,3 +64,4 @@ test("a ?wait's 202 keeps its Location when it is replayed", async () => {
   assert.equal(again.status, 202);
   assert.equal(again.headers.get("location"), "/v1/workspaces/desk/runs/run-9");
 });
+

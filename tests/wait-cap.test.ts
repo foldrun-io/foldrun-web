@@ -15,6 +15,9 @@ import { NextRequest } from "next/server";
 
 process.env.FOLDRUN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-wait-cap-"));
 delete process.env.FOLDRUN_REDIS_URL;
+// The file stores only: never keys or runs in a database the shell points at.
+delete process.env.FOLDRUN_DATABASE_URL;
+delete process.env.FOLDRUN_DATABASE_DIRECT_URL;
 
 const { WAIT_MAX_S, markArrival, waitBudgetMs, waitAndRespond } = await import("../server/wait.ts");
 const { createFlowRun } = await import("@/lib/runner");

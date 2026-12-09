@@ -269,7 +269,14 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
     return refuseWith(`Idempotency-Key is at most ${KEY_MAX} characters`, 400);
   }
   // Unauthenticated: let the route say so; nothing to remember against.
-  const auth = await resolveTenant(req);
+  // A lookup that fails (a busy database) is answered as any route answers
+  // it — a 503 with Retry-After — never a framework error (Codex r2 #6).
+  let auth: Awaited<ReturnType<typeof resolveTenant>>;
+  try {
+    auth = await resolveTenant(req);
+  } catch (err) {
+    return errorResponse(err);
+  }
   if (auth.tenant === null) return handler();
 
   const url = req.nextUrl;

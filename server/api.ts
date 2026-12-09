@@ -434,10 +434,14 @@ export function databaseBusy(err: unknown): { outcome: "not-applied" | "unknown"
     if (o.name === "DrizzleQueryError" || o.constructor?.name === "DrizzleQueryError" || (typeof o.query === "string" && Array.isArray(o.params)) || o.database === true) fromDb = true;
     if (o.code === "RECORDS_TIMEOUT") return { outcome: o.outcome === "unknown" ? "unknown" : "not-applied" };
     // The server's own word (it sets severity), or the bridge's copy of it (database: true, no severity).
-    if (typeof o.code === "string" && BUSY_SQLSTATE.test(o.code) && (typeof o.severity === "string" || o.database === true)) return { outcome: "not-applied" };
-    // A connection lost under a query: an errno only when the database layer wrapped it.
-    if (fromDb && typeof o.code === "string" && BUSY_ERRNO.test(o.code)) return { outcome: "not-applied" };
-    if (e instanceof Error && o.code === undefined && typeof o.message === "string" && BUSY_TEXT.test(o.message)) return { outcome: "not-applied" };
+    // Out of connections or starting (53300, 57P03): refused before anything ran.
+    // A connection lost (08…): whatever was in flight may have been applied.
+    if (typeof o.code === "string" && BUSY_SQLSTATE.test(o.code) && (typeof o.severity === "string" || o.database === true)) return { outcome: o.code.startsWith("08") ? "unknown" : "not-applied" };
+    // A connection lost under a query: an errno only when the database layer
+    // wrapped it, and a write in flight may have landed (Codex r2 #7).
+    if (fromDb && typeof o.code === "string" && BUSY_ERRNO.test(o.code)) return { outcome: o.code === "ECONNREFUSED" ? "not-applied" : "unknown" };
+    // The pool's own timeouts never sent anything; a connection that ended under a query might have.
+    if (e instanceof Error && o.code === undefined && typeof o.message === "string" && BUSY_TEXT.test(o.message)) return { outcome: o.message === "Connection terminated unexpectedly" ? "unknown" : "not-applied" };
   }
   return null;
 }
