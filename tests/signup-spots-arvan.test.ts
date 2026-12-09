@@ -45,7 +45,14 @@ for (const [label, hit] of [
     assert.equal((await hit("5.112.0.2")).status, 200, "another visitor behind the same Arvan server is not");
   });
 
-  test(`${label}: a visitor header from outside Arvan, or without the edge stamp, buys no bucket of its own`, async () => {
+  test(`${label}: without the edge stamp, a visitor header from inside Arvan buys no bucket of its own (Codex FOL-770 #12)`, async () => {
+    // Every unstamped request shares one bucket, whatever visitor it names: the 601st in a minute is refused.
+    let last = 200;
+    for (let i = 0; i <= 600; i++) last = (await hit(`5.113.${i >> 8}.${i & 255}`, { "x-foldrun-edge": "" })).status;
+    assert.equal(last, 429, "new visitor names do not escape the shared bucket");
+  });
+
+  test(`${label}: a visitor header from outside Arvan buys no bucket of its own`, async () => {
     // Not from Arvan's range: ar-real-ip is not believed, so the key is the peer (one bucket for that peer).
     const outsider = "203.0.113.9";
     const a = (await hit("5.112.9.1", { "cf-connecting-ip": outsider })).status;

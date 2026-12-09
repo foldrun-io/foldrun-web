@@ -13,7 +13,7 @@ export type Schema = Record<string, unknown>;
 export type Shape = {
   body?: Schema;
   response?: Schema;
-  query?: { name: string; description: string }[];
+  query?: { name: string; description: string; required?: boolean }[];
   media?: { type: string; schema?: Schema; description?: string };
   status?: "200" | "201" | "202" | "204" | "302" | "303" | "307";
   noBody?: string;

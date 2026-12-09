@@ -64,7 +64,7 @@ import { jsonOnly } from "./csrf.ts";
 const OPEN = [
   /^\/v1\/healthz$/, /^\/v1\/version$/, /^\/v1\/openapi\.json$/, /^\/v1\/asyncapi\.json$/,
   /^\/v1\/status(\/history)?$/,
-  /^\/v1\/signup$/, /^\/v1\/pricing$/,
+  /^\/v1\/signup(\/spots|\/waitlist(\/estimate)?)?$/, /^\/v1\/pricing$/,
   /^\/v1\/hooks\//, /^\/v1\/inbox\//, /^\/v1\/events\//, /^\/v1\/approve\//, /^\/v1\/unsubscribe$/,
   /^\/v1\/billing\/stripe$/, /^\/v1\/billing\/confirm$/,
   // A storefront's HMAC signature (X-Foldrun-Partner/Timestamp/Signature), never a key.
@@ -1069,7 +1069,7 @@ export function openapiDocument(origin?: string): Schema {
       const deprecated = deprecationFor(method, r.path.replace(/\{[a-zA-Z]+\}/g, "x")) !== null;
       const parameters: Schema[] = [
         ...params,
-        ...(shape?.query ?? []).map((q) => ({ name: q.name, in: "query", required: false, description: q.description, schema: { type: "string" } })),
+        ...(shape?.query ?? []).map((q) => ({ name: q.name, in: "query", required: q.required === true, description: q.description, schema: { type: "string" } })),
         { $ref: "#/components/parameters/FoldrunVersion" },
       ];
       if (IDEMPOTENT_ROUTES.has(`${method} ${r.path}`)) parameters.push({ $ref: "#/components/parameters/IdempotencyKey" });
