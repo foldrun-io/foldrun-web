@@ -212,7 +212,7 @@ export const TABLE: Row[] = [
   ["POST", "/v1/cli/login", "none"],
   ["GET", "/v1/cli/login/{id}", "none", { ok: [200, 404] }],
   // FOL-689: a person's own `foldrun login` key only — a browser moves teams with the account menu, a key made by hand is not a person.
-  ["POST", "/v1/cli/team", "viewer person keyOnly", { ok: [400] }],
+  ["POST", "/v1/cli/team", "viewer person keyOnly", { ok: [403] }],
   ["POST", "/v1/mcp", "keyOnly", { ok: [200, 202, 400, 404, 405] }],
   ["POST", "/v1/mcp/clients", "admin"],
   ["GET", "/v1/mcp/connections", "viewer"],

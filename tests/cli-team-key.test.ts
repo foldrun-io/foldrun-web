@@ -13,6 +13,7 @@ process.env.FOLDRUN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-team-k
 process.env.FOLDRUN_SKIP_BREACH_CHECK = "1";
 process.env.FOLDRUN_OPEN_SIGNUP = "1";
 process.env.FOLDRUN_RESEND_API_KEY = "re_test";
+process.env.FOLDRUN_CLI_CROSS_TEAM = "1";
 delete process.env.FOLDRUN_DATABASE_URL;
 delete process.env.FOLDRUN_DEV_NO_AUTH;
 delete process.env.FOLDRUN_REDIS_URL;
@@ -125,4 +126,20 @@ test("under the people lock: another team's key stands only while live, a sign-i
   await assert.rejects(mint({ key: live.record.id, keyTenant: "ana-co", user: dee.id }), /no longer stands|not on its team/, "another person");
   await revokeApiKey("ana-co", live.record.id);
   await assert.rejects(mint({ key: live.record.id, keyTenant: "ana-co", user: ana.id }), /no longer stands/, "revoked");
+});
+
+test("off by default: one sign-in cannot mint into another team without the switch (FOL-689 gate)", async () => {
+  const { key } = await cliKey("ana-co", ana.email, ana.id);
+  const before = (await listApiKeys("shop")).length;
+  delete process.env.FOLDRUN_CLI_CROSS_TEAM;
+  try {
+    const r = await post(key, { team: "shop", hostname: "stolen" });
+    assert.equal(r.status, 403, await r.clone().text());
+    assert.match((await r.json()).error, /foldrun login/);
+    assert.equal((await listApiKeys("shop")).length, before, "nothing was minted");
+    // Same-team use is not touched: the key still reads its own team.
+    assert.equal((await me(key)).account, "ana-co");
+  } finally {
+    process.env.FOLDRUN_CLI_CROSS_TEAM = "1";
+  }
 });
