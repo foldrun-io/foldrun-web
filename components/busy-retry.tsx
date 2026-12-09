@@ -12,15 +12,20 @@ export function BusyRetry() {
   const [seconds, setSeconds] = useState<number | null>(null);
   useEffect(() => {
     const original = window.fetch;
+    // Requests waiting now: each counted once however often it is turned
+    // away, and only one that waited is taken off (FOL-477 review).
     let waiting = 0;
     window.fetch = (input, init) => {
       if (!isOwnApi(input, window.location.origin) || !resendable(input, init)) return original.call(window, input, init);
+      let counted = false;
       return fetchPatient(
         (i, n) => original.call(window, i, n),
         input,
         init,
         (s) => {
-          waiting = s === null ? Math.max(0, waiting - 1) : waiting + 1;
+          if (s !== null && !counted) waiting += 1;
+          if (s === null && counted) waiting -= 1;
+          counted = s !== null;
           setSeconds(s !== null ? s : waiting > 0 ? 1 : null);
         },
       );
