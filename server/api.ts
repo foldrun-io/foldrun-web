@@ -407,7 +407,7 @@ export function databaseFault(err: unknown): { code: string | null; query: strin
 export const DATABASE_BUSY_MESSAGE = "foldrun is busy right now and could not reach its database in time — try again in a moment";
 /** Retry-After (s) on a busy database's 503. */
 export const DATABASE_BUSY_RETRY_AFTER = 3;
-const BUSY_SQLSTATE = /^(53300|57P03|08000|08001|08003|08006|08007)$/;
+const BUSY_SQLSTATE = /^(53300|57P01|57P02|57P03|08000|08001|08003|08006|08007)$/;
 const BUSY_TEXT = /^(timeout exceeded when trying to connect|Connection terminated due to connection timeout|Connection terminated unexpectedly)$/;
 const BUSY_ERRNO = /^(ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT)$/;
 
@@ -436,7 +436,7 @@ export function databaseBusy(err: unknown): { outcome: "not-applied" | "unknown"
     // The server's own word (it sets severity), or the bridge's copy of it (database: true, no severity).
     // Out of connections or starting (53300, 57P03): refused before anything ran.
     // A connection lost (08…): whatever was in flight may have been applied.
-    if (typeof o.code === "string" && BUSY_SQLSTATE.test(o.code) && (typeof o.severity === "string" || o.database === true)) return { outcome: o.code.startsWith("08") ? "unknown" : "not-applied" };
+    if (typeof o.code === "string" && BUSY_SQLSTATE.test(o.code) && (typeof o.severity === "string" || o.database === true)) return { outcome: o.code.startsWith("08") || o.code === "57P01" || o.code === "57P02" ? "unknown" : "not-applied" };
     // A connection lost under a query: an errno only when the database layer
     // wrapped it, and a write in flight may have landed (Codex r2 #7).
     if (fromDb && typeof o.code === "string" && BUSY_ERRNO.test(o.code)) return { outcome: o.code === "ECONNREFUSED" ? "not-applied" : "unknown" };

@@ -109,6 +109,12 @@ test("only the database layer's own faults are busy; a refusal with its own stat
     const unresolved = errorStatus(Object.assign(new Error("transaction resolution unknown"), { code: "08007", severity: "FATAL" }));
     assert.equal(unresolved.status, 503);
     assert.match(unresolved.message, /may or may not have been saved/);
+    // The server shutting down under a statement (Codex r8): busy, its fate unknown.
+    for (const code of ["57P01", "57P02"]) {
+      const shut = errorStatus(Object.assign(new Error("terminating connection due to administrator command"), { code, severity: "FATAL" }));
+      assert.equal(shut.status, 503, code);
+      assert.match(shut.message, /may or may not have been saved/, code);
+    }
     const reset = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET", syscall: "read", errno: -54 });
     assert.equal(errorStatus(Object.assign(new Error("Failed query: select 1\nparams: "), { query: "select 1", params: [], cause: reset })).status, 503, "a connection lost under a query");
     assert.equal(errorStatus(reset).status, 500, "a bare socket error is not the database's");
