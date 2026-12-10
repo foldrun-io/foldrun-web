@@ -6,7 +6,7 @@ import { headers } from "next/headers";
 import { listWorkspaces } from "@/lib/store";
 import { scopeAllows } from "@/platform/scope";
 import { viewerScope } from "@/server/users";
-import { requestLocale } from "@/server/locale";
+import { requestBrand, requestLocale } from "@/server/locale";
 import { installOrigin } from "@/server/auth-flows";
 import { teamConnections, waysIn } from "@/server/connections";
 import { connectionsTab } from "@/components/nav-model";
@@ -27,7 +27,7 @@ export default async function TeamConnectionsPage({ searchParams }: { searchPara
       tab={connectionsTab(typeof tab === "string" ? tab : null)}
       project={null}
       data={await teamConnections(tenant, projects)}
-      ways={waysIn(origin, tenant, projects)}
+      ways={waysIn(origin, tenant, projects, await requestBrand())}
       qs={qs}
     />
   );
