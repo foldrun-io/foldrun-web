@@ -16,19 +16,19 @@ test("the sidebar ends with the team's Usage and Settings; Billing only on the h
   assert.equal(find(hosted, "Billing")?.href, "/dashboard/billing");
 });
 
-// The team's ways in and out (owner, 4 Dec 2026): In — API keys, MCP,
-// Connected apps; Out — Webhooks. Each keeps its Settings address.
+// The team's ways in and out (owner, 4 Dec 2026): In — API keys, Connected
+// apps (MCP setup folded in, owner 10 Dec 2026); Out — Outgoing webhooks.
+// Each keeps its Settings address.
 test("In and Out list the team's doors, each on its Settings address, keeping the team in the link", () => {
   const nav = accountNav("/dashboard", "acme");
   const section = (title: string) => nav.sections.find((s) => s.title === title)?.items.map((i) => [i.name, i.href]);
   assert.deepEqual(section("In"), [
     ["API keys", "/dashboard/settings?tab=api&tenant=acme"],
-    ["MCP", "/dashboard/settings?tab=mcp&tenant=acme"],
     ["Connected apps", "/dashboard/settings?tab=apps&tenant=acme"],
     ["Ways in", "/dashboard/library/connections?tab=in&tenant=acme"],
   ]);
   assert.deepEqual(section("Out"), [
-    ["Webhooks", "/dashboard/settings?tab=subscriptions&tenant=acme"],
+    ["Outgoing webhooks", "/dashboard/settings?tab=subscriptions&tenant=acme"],
     ["Remote agents", "/dashboard/library/connections?tab=remotes&tenant=acme"],
     ["MCP servers", "/dashboard/library/connections?tab=mcp&tenant=acme"],
     ["APIs & services", "/dashboard/library/connections?tab=services&tenant=acme"],
@@ -41,9 +41,10 @@ test("on Settings' address exactly one door is current: the part shown, else Set
   assert.deepEqual(on(""), ["Settings"]);
   assert.deepEqual(on("tab=secrets"), ["Settings"]);
   assert.deepEqual(on("tab=api"), ["API keys"]);
-  assert.deepEqual(on("tab=mcp"), ["MCP"]);
+  // The old MCP address opens Connected apps, so that door is current.
+  assert.deepEqual(on("tab=mcp"), ["Connected apps"]);
   assert.deepEqual(on("tab=apps"), ["Connected apps"]);
-  assert.deepEqual(on("tab=subscriptions"), ["Webhooks"]);
+  assert.deepEqual(on("tab=subscriptions"), ["Outgoing webhooks"]);
   // A repeated tab is none, as the page reads it: Settings, General.
   assert.deepEqual(on("tab=api&tab=mcp"), ["Settings"]);
 });
@@ -71,9 +72,9 @@ test("an old Settings anchor leads to the door its section now lives on", async 
 
 test("Out's team webhooks are offered only to an admin over every project; its read-only doors to everyone", () => {
   const out = (c: Parameters<typeof accountNav>[2]) => accountNav("/dashboard", "default", c).sections.find((s) => s.title === "Out")?.items.map((i) => i.name) ?? [];
-  assert.ok(out({}).includes("Webhooks"));
-  assert.ok(!out({ manages: false }).includes("Webhooks"));
-  assert.ok(!out({ accountWide: false }).includes("Webhooks"));
+  assert.ok(out({}).includes("Outgoing webhooks"));
+  assert.ok(!out({ manages: false }).includes("Outgoing webhooks"));
+  assert.ok(!out({ accountWide: false }).includes("Outgoing webhooks"));
   assert.deepEqual(out({ manages: false }), ["Remote agents", "MCP servers", "APIs & services"]);
 });
 

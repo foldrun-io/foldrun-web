@@ -611,7 +611,7 @@
     "postWithGrantTypeClientCredentials": "درخواست POST را با grant_type=client_credentials به {token_endpoint} بفرستید و شناسه و سکرت را با HTTP Basic ارسال کنید. سپس توکن دسترسی را به‌صورت Bearer به /v1/mcp بفرستید.",
     "readAndAct": "خواندن و اقدام",
     "readOnly": "فقط خواندن",
-    "register": "ثبت",
+    "register": "ثبت کلاینت ماشینی",
     "restApi": "REST API",
     "role": "نقش",
     "scopes": "دسترسی‌ها",
@@ -765,8 +765,7 @@
     "yourOwnGateway": "گیت‌وی خودتان",
     "yourOwnNamePasswordAndSessions": "نام، رمز عبور و نشست‌های خود شما در پروفایلتان است.",
     "doorApi": "کلیدهایی که از کد شما {brand} را صدا می‌زنند، طرز استفاده، سرعت مجاز این {@account.one} و مشتری‌های خودتان.",
-    "doorMcp": "Claude، Cursor یا هر اپ هوش مصنوعی را با MCP به این {@account.one} وصل کنید.",
-    "doorApps": "اپ‌هایی که با OAuth روی MCP یا REST API وارد شده‌اند. اینجا لغوشان کنید.",
+    "doorApps": "Claude، Cursor یا هر اپ هوش مصنوعی را با MCP وصل کنید و اپ‌هایی را که با OAuth وارد شده‌اند ببینید یا لغو کنید.",
     "doorSubscriptions": "رویدادهای خود این {@account.one}، فرستاده به آدرس شما، امضاشده، با تلاش دوباره.",
     "mcpSignInComment": "# با ورود {cli} همین رایانه — بی‌نیاز از چسباندن کلید"
   },

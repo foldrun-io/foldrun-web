@@ -611,7 +611,7 @@
     "postWithGrantTypeClientCredentials": "POST {token_endpoint} with grant_type=client_credentials, the id and secret as HTTP Basic; then Bearer the access token to /v1/mcp.",
     "readAndAct": "read and act",
     "readOnly": "read only",
-    "register": "Register",
+    "register": "Register machine client",
     "restApi": "REST API",
     "role": "Role",
     "scopes": "Scopes",
@@ -765,8 +765,7 @@
     "yourOwnGateway": "Your own gateway",
     "yourOwnNamePasswordAndSessions": "Your own name, password and sessions are on your profile.",
     "doorApi": "Keys that call {brand} from your code, how to use one, how fast this {@account.one} may call, and your own customers.",
-    "doorMcp": "Connect Claude, Cursor or any AI app to this {@account.one} over MCP.",
-    "doorApps": "The apps signed in over OAuth, on MCP or the REST API. Revoke one here.",
+    "doorApps": "Connect Claude, Cursor or any AI app over MCP, and see or revoke the apps signed in over OAuth.",
     "doorSubscriptions": "This {@account.one}'s own events, sent to a URL of yours, signed, with retries.",
     "mcpSignInComment": "# with this machine's {cli} sign-in — no key to paste"
   },
