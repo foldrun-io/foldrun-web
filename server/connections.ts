@@ -8,7 +8,8 @@ import { accountDir, listAccountFiles, listFlows, listWorkspaceFiles, listWorksp
 import { readWorkspaceFileVia } from "@/lib/workspace-revisions";
 import { projectConnections, readsConnections, type Connections } from "@/lib/connections";
 import type { ScanFile } from "@/lib/scan";
-import { apiOrigin } from "@/server/auth-flows";
+import { apiOrigin, cloudagentOrigin } from "@/server/auth-flows";
+import { brandApiOrigin, type Brand } from "@/server/brand";
 import { a2aUrls } from "@/server/a2a-protocol";
 
 /** The team's shelf (library/tools) and its AGENTS.md, as projectConnections reads them. */
@@ -90,13 +91,19 @@ export interface WaysIn {
   }[];
 }
 
-/** `origin`: the dashboard's address (publicOrigin for a request); the API's is FOLDRUN_PUBLIC_API_URL, else that. */
-export function waysIn(origin: string, tenant: string, workspaces: string[] | null): WaysIn {
-  const api = apiOrigin() ?? origin;
+/** `origin`: the dashboard's address (publicOrigin for a request); the API's is FOLDRUN_PUBLIC_API_URL, else that.
+ *  `brand`: the page's or request's own. On CloudAgent every address is
+ *  CloudAgent's (owner, 6 Dec 2026: nothing on CloudAgent names a foldrun
+ *  host), as the Settings page names them: the API at its API address, MCP
+ *  and A2A on its dashboard address (MCP's OAuth issuer). */
+export function waysIn(origin: string, tenant: string, workspaces: string[] | null, brand: Brand = "foldrun"): WaysIn {
+  const api = brandApiOrigin(brand) ?? apiOrigin() ?? origin;
+  const app = (brand === "cloudagent" ? cloudagentOrigin() : null) ?? origin;
+  const mcp = brand === "cloudagent" ? app : api;
   return {
     api: `${api}/v1`,
     openapi: `${api}/v1/openapi.json`,
-    mcp: `${api}/v1/mcp`,
+    mcp: `${mcp}/v1/mcp`,
     projects: listWorkspaces(tenant)
       .filter((w) => workspaces === null || workspaces.includes(w.name))
       .map((w) => {
@@ -107,7 +114,7 @@ export function waysIn(origin: string, tenant: string, workspaces: string[] | nu
           socket: `${api.replace(/^http/, "ws")}/v1/workspaces/${encodeURIComponent(w.name)}/socket`,
           webhooks: flows.filter((f) => f.trigger === "webhook").map((f) => f.name),
           email: flows.filter((f) => f.trigger === "email").map((f) => f.name),
-          a2a: flows.filter((f) => f.a2a).map((f) => ({ flow: f.name, card: a2aUrls(origin, tenant, w.name, f.name).card, published: f.a2a!.publish === true })),
+          a2a: flows.filter((f) => f.a2a).map((f) => ({ flow: f.name, card: a2aUrls(app, tenant, w.name, f.name).card, published: f.a2a!.publish === true })),
         };
       }),
   };

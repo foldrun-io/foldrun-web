@@ -9,11 +9,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, requirePermission } from "@/server/api";
 import { waysIn } from "@/server/connections";
 import { publicOrigin } from "@/server/auth-flows";
+import { hostBrand } from "@/server/brand";
 
 export async function GET(req: NextRequest) {
   try {
     const { tenant, actor } = await requirePermission(req, "workspace:read");
-    return NextResponse.json(waysIn(publicOrigin(req), tenant, actor.workspaces));
+    return NextResponse.json(waysIn(publicOrigin(req), tenant, actor.workspaces, hostBrand(req)));
   } catch (err) {
     return errorResponse(err);
   }
