@@ -680,6 +680,8 @@
     "payAsYouGo": "پرداخت به‌ازای مصرف",
     "tierRunsOn": "<code>{tier}</code> با <code>{id}</code> اجرا می‌شود",
     "notAvailableNow": "اکنون در دسترس نیست",
+    "walletOnly": "فقط از اعتبار خریداری‌شده",
+    "walletOnlyTopUp": "از اعتبار خریداری‌شده پرداخت می‌شود، نه از پلن: برای استفاده <link>اعتبار افزایش دهید</link>.",
     "pickAPlan": "یک پلن در بخش <link>مالی ← پلن‌ها</link> انتخاب کنید.",
     "overPrompt": "پرامپت بیش از {tokens} توکن: ورودی {input}، خروجی {output}"
   },
