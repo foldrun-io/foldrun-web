@@ -797,7 +797,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       fullyWaived: { ...bool, description: "every leg is waived by the operator — the balance never stops a run" },
       overdraft: { ...obj({ limitUsd: { type: ["number", "null"], description: "how far below zero; null is no floor" } }), type: ["object", "null"], description: "the platform's allowance to run below zero, when there is one" },
       notices: { type: "array", items: { type: "string" }, description: "what the account should be told, worded by the server" },
-      paysFrom: { ...obj({ plan: { type: "array", items: { type: "string" } }, topUps: { type: "array", items: { type: "string" } }, paygMeans: str() }), type: ["object", "null"], description: "which pot pays what once plan credit pays Claude only (plan: claude; topUps: tools, compute, network, storage, other-models; pay as you go means Claude past the plan); null under the older rule" },
+      paysFrom: { ...obj({ plan: { type: "array", items: { type: "string" } }, topUps: { type: "array", items: { type: "string" } }, paygMeans: str(), toppedUpUsd: { type: "number", description: "what top-ups hold now (the bought pot), in USD" }, minTopUpUsd: { type: "number", description: "the least one top-up may be" } }), description: "which pot pays what once plan credit pays Claude only (plan: claude; topUps: tools, compute, network, storage, other-models; pay as you go means Claude past the plan), to a caller with every project; absent under the older rule" },
       entries: { type: "array", items: GENERIC, description: "the newest 100 ledger lines, newest first; a caller limited to some workspaces sees only theirs" },
     }),
   },
