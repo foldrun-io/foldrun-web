@@ -230,8 +230,10 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
         title: $t("components.nav-model.sectionIn"),
         items: [
           { name: $t("components.nav-model.apiKeys"), href: settingsDoor("api"), icon: "keys", on: settingsTab === "api" },
-          { name: $t("components.nav-model.mcp"), href: settingsDoor("mcp"), icon: "mcp", on: settingsTab === "mcp" },
-          { name: $t("components.nav-model.connectedApps"), href: settingsDoor("apps"), icon: "apps", on: settingsTab === "apps" },
+          // MCP setup lives on Connected apps (owner, 10 Dec 2026): "MCP" beside
+          // Out's "MCP servers" sent people connecting Cursor to the wrong page.
+          // The old ?tab=mcp address opens the same page.
+          { name: $t("components.nav-model.connectedApps"), href: settingsDoor("apps"), icon: "apps", on: settingsTab === "apps" || settingsTab === "mcp" },
           { name: $t("components.nav-model.waysIn"), href: tconn("in"), icon: "waysIn", on: tconnTab === "in" },
         ],
       },

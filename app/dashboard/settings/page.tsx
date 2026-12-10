@@ -185,11 +185,12 @@ export default async function SettingsPage({
       </Callout>
     ) : undefined;
 
-  // API keys, MCP, Connected apps and Webhooks are the team sidebar's doors:
+  // API keys, Connected apps (MCP setup included; ?tab=mcp is the same page)
+  // and Outgoing webhooks are the team sidebar's doors:
   // each opens under its own heading, without Settings' tabs.
   const door = isDoorTab(tab) ? (tab as "api" | "mcp" | "apps" | "subscriptions") : null;
-  const DOOR_TITLE = { api: $t("components.nav-model.apiKeys"), mcp: $t("components.nav-model.mcp"), apps: $t("components.nav-model.connectedApps"), subscriptions: $t("components.nav-model.webhooks") };
-  const DOOR_BLURB = { api: $t("settings.page.doorApi"), mcp: $t("settings.page.doorMcp"), apps: $t("settings.page.doorApps"), subscriptions: $t("settings.page.doorSubscriptions") };
+  const DOOR_TITLE = { api: $t("components.nav-model.apiKeys"), mcp: $t("components.nav-model.connectedApps"), apps: $t("components.nav-model.connectedApps"), subscriptions: $t("components.nav-model.webhooks") };
+  const DOOR_BLURB = { api: $t("settings.page.doorApi"), mcp: $t("settings.page.doorApps"), apps: $t("settings.page.doorApps"), subscriptions: $t("settings.page.doorSubscriptions") };
   return (
     <SettingsShell
       title={door ? DOOR_TITLE[door] : $t("settings.page.settings")}
@@ -480,7 +481,7 @@ async function ApiTab({
   role,
   workspaces,
 }: {
-  /** Which door: API keys (keys, using one, the API, customers), MCP, Connected apps, Webhooks. */
+  /** Which door: API keys (keys, using one, the API, customers), Connected apps (with MCP setup; "mcp" is its old address), Outgoing webhooks. */
   part: "api" | "mcp" | "apps" | "subscriptions";
   tenant: string;
   qs: string;
@@ -493,17 +494,22 @@ async function ApiTab({
   // The CLI's word and environment names of this page's brand (`koder`, KODER_ on CloudAgent).
   const w = brandWords();
   // MCP is connected on the dashboard's own address (OAuth discovery names it): CloudAgent's, on its pages.
-  if (part === "mcp") return <McpSection origin={(await requestBrand()) === "cloudagent" ? (cloudagentOrigin() ?? installOrigin() ?? $t("settings.page.httpsThisInstall")) : origin} qs={qs} />;
-  if (part === "apps") {
+  if (part === "apps" || part === "mcp") {
+    // Connected apps holds MCP setup too (owner, 10 Dec 2026): connect an AI
+    // app, then see and revoke it, on one page.
+    const mcpOrigin = (await requestBrand()) === "cloudagent" ? (cloudagentOrigin() ?? installOrigin() ?? $t("settings.page.httpsThisInstall")) : origin;
     // Connected apps (OAuth, /v1/mcp and the REST API): an admin sees every one, anyone else their own.
     const seesAllConnections = role === null || can(role, "keys:manage");
     // Their own by user id, never by address (FOL-682): an address can move.
     const me = (await viewerIdentity())?.id ?? null;
     const connections = (await listGrants(tenant)).filter((g) => seesAllConnections || (me !== null && g.userId === me)).map(connectionView);
     return (
-      <SettingsSection id="mcp-connections">
-        <McpConnections connections={connections} everyone={seesAllConnections} />
-      </SettingsSection>
+      <>
+        <McpSection origin={mcpOrigin} qs={qs} />
+        <SettingsSection id="mcp-connections">
+          <McpConnections connections={connections} everyone={seesAllConnections} />
+        </SettingsSection>
+      </>
     );
   }
   if (part === "subscriptions") return <SubscriptionsSection tenant={tenant} scope={scope} role={role} />;
