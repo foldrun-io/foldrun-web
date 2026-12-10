@@ -261,7 +261,7 @@ function ProxyModels({ fm }: { fm: FoldrunModelsView }) {
                 <td className="py-1 pe-3">
                   {m.providerTitle}
                   {!m.available && <span className="ms-1 text-fg-subtle">({$t("settings.model-key.notAvailableNow")})</span>}
-                  {m.walletOnly && !m.available && m.reason && <span className="block text-xs text-fg-subtle">{$rich("settings.model-key.walletOnlyTopUp", { link: (chunks) => <Link href="/dashboard/billing" className="underline underline-offset-2">{chunks}</Link> })}</span>}
+                  {m.walletOnly && !m.available && m.topUp && <span className="block text-xs text-fg-subtle">{$rich("settings.model-key.walletOnlyTopUp", { link: (chunks) => <Link href="/dashboard/billing" className="underline underline-offset-2">{chunks}</Link> })}</span>}
                 </td>
                 <td className="py-1 pe-3 font-mono">{usd(m.inputPerMTok)}</td>
                 <td className="py-1 pe-3 font-mono">{usd(m.outputPerMTok)}</td>
