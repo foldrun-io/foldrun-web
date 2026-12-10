@@ -680,6 +680,8 @@
     "payAsYouGo": "Pay as you go",
     "tierRunsOn": "<code>{tier}</code> runs <code>{id}</code>",
     "notAvailableNow": "not available now",
+    "walletOnly": "Wallet top-ups only",
+    "walletOnlyTopUp": "Paid from wallet top-ups, never from a plan: <link>top up</link> to use it.",
     "pickAPlan": "Pick one in <link>Billing → Plans</link>.",
     "overPrompt": "a prompt over {tokens} tokens: {input} in, {output} out"
   },
