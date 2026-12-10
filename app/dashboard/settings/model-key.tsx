@@ -213,14 +213,14 @@ export function ModelKey({
           )}
         </>
       )}
-      {(fm.catalog ?? []).some((m) => m.available) && <ProxyModels fm={fm} />}
+      {(fm.catalog ?? []).some((m) => m.available || m.topUp) && <ProxyModels fm={fm} tenant={tenant} />}
     </SettingsCard>
   );
 }
 
 /** Every model behind foldrun's proxy (23 Nov 2026): what a `model:` line or
  *  `/model` may name, what each costs, and whether the plan pays for it. */
-function ProxyModels({ fm }: { fm: FoldrunModelsView }) {
+function ProxyModels({ fm, tenant }: { fm: FoldrunModelsView; tenant: string }) {
   const code = (chunks: React.ReactNode) => <code className="font-mono">{chunks}</code>;
   const tiers = Object.entries(fm.codeTiers ?? {});
   return (
@@ -261,7 +261,7 @@ function ProxyModels({ fm }: { fm: FoldrunModelsView }) {
                 <td className="py-1 pe-3">
                   {m.providerTitle}
                   {!m.available && <span className="ms-1 text-fg-subtle">({$t("settings.model-key.notAvailableNow")})</span>}
-                  {m.walletOnly && !m.available && m.topUp && <span className="block text-xs text-fg-subtle">{$rich("settings.model-key.walletOnlyTopUp", { link: (chunks) => <Link href="/dashboard/billing" className="underline underline-offset-2">{chunks}</Link> })}</span>}
+                  {m.walletOnly && !m.available && m.topUp && <span className="block text-xs text-fg-subtle">{$rich("settings.model-key.walletOnlyTopUp", { link: (chunks) => <Link href={`/dashboard/billing${tenant !== "default" ? `?tenant=${encodeURIComponent(tenant)}` : ""}`} className="underline underline-offset-2">{chunks}</Link> })}</span>}
                 </td>
                 <td className="py-1 pe-3 font-mono">{usd(m.inputPerMTok)}</td>
                 <td className="py-1 pe-3 font-mono">{usd(m.outputPerMTok)}</td>
