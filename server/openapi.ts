@@ -708,7 +708,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
           boughtOldestExpiresAt: nstr("when the oldest bought credit still unspent expires"),
           allowance: {
             ...nullable(obj({
-              windows: arr(obj({ name: str("month | week"), usedPct: { type: ["integer", "null"], description: "percent of the window's share used; null: counted, not limited" }, resetsAt: str() })),
+              windows: arr(obj({ name: str("month | week"), usedPct: { type: ["integer", "null"], description: "percent of the window's share used; null: counted, not limited" }, resetsAt: str(), capped: { type: "boolean", description: "with a plan credit: this window's share is a cap below the credit (a weekly cap, or a monthly cap under it); absent: not capped" } })),
               storageGb: { ...int, description: "the GB of stored files the plan includes" },
               extraUsage: { ...bool, description: "past the allowance, continue on the wallet" },
               room: { ...bool, description: "room for an automation now" },
