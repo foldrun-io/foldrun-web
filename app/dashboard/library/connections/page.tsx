@@ -35,6 +35,7 @@ export default async function TeamConnectionsPage({ searchParams }: { searchPara
       ways={waysIn(origin, tenant, projects, brand, { headers: reqHeaders })}
       qs={qs}
       tenant={tenant}
+      accountWide={scope === null}
       agents={connectionsTab(typeof tab === "string" ? tab : null) === "remotes" ? projects.flatMap((w) => listAgents(tenant, w).map((a) => ({ project: w, agent: a.name }))) : []}
     />
   );

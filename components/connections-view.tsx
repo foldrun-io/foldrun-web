@@ -28,6 +28,8 @@ type Props = {
   tenant: string;
   /** The agents a remote may be added to, each with its project. */
   agents: { project: string; agent: string }[];
+  /** The viewer sees every project: may add to the team's shelf. */
+  accountWide: boolean;
 };
 
 // The tool shapes each page adds (server/starters.ts): an MCP server is a
@@ -47,11 +49,12 @@ function Agents({ agents }: { agents: string[] }) {
   return <span className="flex flex-wrap gap-1">{agents.map((a) => <Chip key={a}>{a}</Chip>)}</span>;
 }
 
-export function ConnectionsView({ tab, project, data, ways, qs, tenant, agents }: Props) {
+export function ConnectionsView({ tab, project, data, ways, qs, tenant, agents, accountWide }: Props) {
   // A new tool lands on the team's shelf from the team's page, in the project from a project's (owner, 11 Dec 2026: an add on every page that holds things).
-  const addTool = (label: string, keep: string[]) => (
+  // The team's shelf takes writes from an account-wide viewer alone (/v1/library refuses others, Codex).
+  const addTool = (label: string, keep: string[]) => (!project && !accountWide ? null : (
     <CreateButton kind="tools" tenant={tenant} workspace={project ?? undefined} scopes={project ? ["workspace"] : ["account"]} label={label} variants={shapesFor(keep)} />
-  );
+  ));
   const team = project === null;
   const projectCol = team ? [{ key: "project", header: $t("components.connections-view.project"), hide: "sm" as const }] : [];
   const projectCell = (p: string) => (team ? { project: <Tag>{p}</Tag> } : {});

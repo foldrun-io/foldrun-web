@@ -29,13 +29,16 @@ import { keySpan, dropEmptyBlock } from "@/lib/frontmatter-text";
 import { readRemotes } from "@/lib/a2a-remotes";
 
 /** The text with `remotes:` written as one flow line (JSON is YAML), or
- *  removed for an empty list; every other byte as it was. */
-function setRemotes(raw: string, list: Record<string, unknown>[]): string {
+ *  removed for an empty list; every other byte as it was. null when the list
+ *  as written holds a comment, which a rewrite would lose (Codex). */
+function setRemotes(raw: string, list: Record<string, unknown>[]): string | null {
   const eol = raw.includes("\r\n") ? "\r\n" : "\n";
   const lines = raw.split(eol);
   const line = list.length ? `remotes: ${JSON.stringify(list)}` : null;
-  if (lines[0]?.trim() !== "---") return line ? ["---", line, "---", ...lines].join(eol) : raw;
-  const close = lines.findIndex((l, i) => i > 0 && l.trim() === "---");
+  // The header's fences are at the start of a line: an indented --- inside a description is text.
+  const fence = (l: string | undefined) => l !== undefined && /^---\s*$/.test(l);
+  if (!fence(lines[0])) return line ? ["---", line, "---", ...lines].join(eol) : raw;
+  const close = lines.findIndex((l, i) => i > 0 && fence(l));
   if (close < 0) return raw;
   const front = lines.slice(1, close);
   const where = keySpan(front, "remotes");
@@ -43,6 +46,7 @@ function setRemotes(raw: string, list: Record<string, unknown>[]): string {
     if (line) lines.splice(close, 0, line);
     return lines.join(eol);
   }
+  if (front.slice(where.at, where.end).some((l, i) => (i === 0 ? /\s#/.test(l.replace(/"[^"]*"|'[^']*'/g, "")) : /^\s*#|\s#/.test(l.replace(/"[^"]*"|'[^']*'/g, ""))))) return null;
   front.splice(where.at, where.end - where.at, ...(line ? [`${where.indent}${line}`] : []));
   const edited = !line && where.block !== null ? dropEmptyBlock(front, where.block) : front;
   return [lines[0], ...edited, ...lines.slice(close)].join(eol);
@@ -136,7 +140,9 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
       const { problems } = readRemotes(list);
       if (problems.length) return refuse(problems.join(" "), 400);
       remoteList = list;
-      next = setRemotes(raw, list);
+      const written = setRemotes(raw, list);
+      if (written === null) return refuse("remotes: has comments inside it that a rewrite would lose — edit the file itself", 409);
+      next = written;
       message = `${action === "add" ? "added" : "removed"} remote ${name.trim()} ${action === "add" ? "to" : "from"} remotes:`;
     } else {
       return refuse("expected { list }, { set }, { network } or { remote }", 400);

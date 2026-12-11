@@ -134,3 +134,11 @@ test("remote: a comment after the list stays where it is (Codex)", async () => {
   assert.equal((await patch({ remote: { action: "remove", name: "old" } })).status, 200);
   assert.match(fs.readFileSync(file, "utf8"), /# what it may use\ntools: \[read\]/);
 });
+
+test("remote: a comment inside the list is refused, not lost (Codex)", async () => {
+  const raw = "---\nname: w\ndescription: d\nremotes:\n  - name: a  # the invoice one\n    card: https://a.example.com/card.json\n---\n\nWrites.\n";
+  fs.writeFileSync(file, raw);
+  const r = await patch({ remote: { action: "add", name: "b", card: "https://b.example.com/card.json" } });
+  assert.equal(r.status, 409, await r.clone().text());
+  assert.equal(fs.readFileSync(file, "utf8"), raw);
+});

@@ -65,6 +65,7 @@ export function AddRemoteButton({ tenant, agents }: { tenant: string; agents: { 
             <DialogDescription>{$t("components.add-remote.line")}</DialogDescription>
           </DialogHeader>
           <form
+            className="flex min-h-0 flex-1 flex-col"
             onSubmit={(e) => {
               e.preventDefault();
               void save();
