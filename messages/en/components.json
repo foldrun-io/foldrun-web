@@ -844,6 +844,8 @@
     "loop": "loop ×{loop}{v1}",
     "loopWindsBackToTheStep": "loop: winds back to the step before it",
     "needsApproval": "needs approval",
+    "hookMayAsk": "hook may ask for approval",
+    "hookMayAskTitle": "{hooks} may hold a tool call for a person to approve while the step waits, its sandbox held",
     "noSuchColumn": "no such column",
     "nothingToRedo": "nothing to redo",
     "nothingToUndo": "nothing to undo",

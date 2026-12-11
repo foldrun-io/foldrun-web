@@ -6,6 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import matter from "gray-matter";
+import { $t } from "@/i18n";
 import { parseFlow, reorderFlowSteps } from "../../foldrun-core/src/store.ts";
 import { applyPatternEdit, editFrontmatterList, type PatternEdit } from "../../foldrun-core/src/flow-patterns.ts";
 import {
@@ -301,4 +302,20 @@ test("round trip: dock edits (sub-agent, consult, may ask) redraw the team", () 
   const removed = editFrontmatterList(file, "subagents", "researcher", "remove");
   assert.deepEqual(matter(removed).data.subagents, []);
   assert.equal(matter(removed).content, matter(md).content);
+});
+
+test("FOL-792: a step whose agent runs a hook that may ask carries the badge, naming the hooks; others do not", () => {
+  const f = parse("---\ntrigger: manual\n---\n\n1. [[guarded]] — tidy the repo\n2. [[plain]] — report\n3. [[guarded]] — clean up\n   run: npm run clean\n");
+  const agents = { guarded: agent("guarded", { askingHooks: ["deletes", "spend"] }), plain: agent("plain", { askingHooks: [] }) };
+  const c = buildCanvas({ trigger: "manual", steps: f.steps, agents, flows: [] });
+  const chipsOf = (i: number) => {
+    const n = c.nodes.find((x) => x.kind === "step" && x.data.index === i);
+    return n && n.kind === "step" ? n.data.chips : [];
+  };
+  const badge = chipsOf(0).find((x) => x.label === $t("components.flow-canvas-model.hookMayAsk"));
+  assert.ok(badge, "the guarded step shows it");
+  assert.equal(badge!.tone, "warning");
+  assert.match(badge!.title ?? "", /deletes, spend/);
+  assert.ok(!chipsOf(1).some((x) => x.label === $t("components.flow-canvas-model.hookMayAsk")), "an agent with no asking hook shows nothing");
+  assert.ok(chipsOf(2).some((x) => x.label === $t("components.flow-canvas-model.hookMayAsk")), "a run: step runs its command under the same hooks");
 });
