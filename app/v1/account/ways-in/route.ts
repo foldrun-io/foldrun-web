@@ -8,17 +8,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, requirePermission } from "@/server/api";
 import { waysIn } from "@/server/connections";
-import { cloudagentOrigin, publicOrigin } from "@/server/auth-flows";
+import { publicOrigin } from "@/server/auth-flows";
 import { hostBrand } from "@/server/brand";
 
 export async function GET(req: NextRequest) {
   try {
     const { tenant, actor } = await requirePermission(req, "workspace:read");
-    const brand = hostBrand(req);
-    // On CloudAgent (its Host is on the install's own list, so believed) with no
-    // CloudAgent address configured: that host, never the install's foldrun one.
-    const origin = brand === "cloudagent" && !cloudagentOrigin() ? `https://${req.headers.get("host")}` : publicOrigin(req);
-    return NextResponse.json(waysIn(origin, tenant, actor.workspaces, brand, req));
+    return NextResponse.json(waysIn(publicOrigin(req), tenant, actor.workspaces, hostBrand(req), req));
   } catch (err) {
     return errorResponse(err);
   }

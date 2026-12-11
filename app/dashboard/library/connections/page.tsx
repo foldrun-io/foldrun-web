@@ -24,8 +24,7 @@ export default async function TeamConnectionsPage({ searchParams }: { searchPara
   const host = reqHeaders.get("host");
   const hostOrigin = `${host && /^(localhost|127\.|\[::1\])/.test(host) ? "http" : "https"}://${host ?? "localhost"}`;
   const brand = await requestBrand();
-  // On CloudAgent the address the page is seen on, never the install's foldrun one (no foldrun host on CloudAgent).
-  const origin = brand === "cloudagent" ? hostOrigin : (installOrigin() ?? hostOrigin);
+  const origin = installOrigin() ?? hostOrigin;
   return (
     <ConnectionsView
       tab={connectionsTab(typeof tab === "string" ? tab : null)}

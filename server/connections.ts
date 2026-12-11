@@ -122,8 +122,9 @@ export interface FlowEndpoint {
  *  host), as the Settings page names them: the API at its API address, MCP
  *  and A2A on its dashboard address (MCP's OAuth issuer). */
 export function waysIn(origin: string, tenant: string, workspaces: string[] | null, brand: Brand = "foldrun", req?: { headers: Headers }): WaysIn {
-  // CloudAgent with no address of its own set falls back to the page's own host, never foldrun's.
-  const api = brandApiOrigin(brand) ?? (brand === "cloudagent" ? origin : (apiOrigin() ?? origin));
+  // A CloudAgent install with no CloudAgent address set keeps foldrun's, as
+  // every link does (publicOrigin, owner LOCK 4 Dec 2026: a partial setup moves nothing).
+  const api = brandApiOrigin(brand) ?? apiOrigin() ?? origin;
   const app = (brand === "cloudagent" ? cloudagentOrigin() : null) ?? origin;
   const mcp = brand === "cloudagent" ? app : api;
   return {

@@ -128,18 +128,32 @@ test("on a CloudAgent host the read URL is CloudAgent's, path and token kept", a
     const body = await res.json();
     // CloudAgent's API address: its dashboard's where no separate API host is set.
     assert.equal(body.url, `https://dash.cloudagent.example${body.path}`);
-    // CloudAgent's address unset: no foldrun host, only the path for the caller to resolve.
+    // CloudAgent's address unset: a partial setup moves nothing (owner LOCK 4 Dec 2026), foldrun's as before.
     delete process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
     const bare = await (await read.GET(
       new NextRequest("http://localhost/v1/workspaces/desk/hooks/publish", { headers: { authorization: `Bearer ${admin}`, host: "api.cloudagent.example" } }),
       ctx({ workspace: "desk", flow: "publish" }),
     )).json();
-    assert.equal(bare.url, null);
+    assert.equal(bare.url, `https://foldrun.example${bare.path}`);
     assert.match(bare.path, /^\/v1\/hooks\/acme\/desk\/publish\?token=/);
   } finally {
     for (const [k, v] of [["FOLDRUN_CLOUDAGENT_HOSTS", saved.hosts], ["FOLDRUN_CLOUDAGENT_PUBLIC_URL", saved.ca]] as const) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
+  }
+});
+
+// The hook URL names the API's address where it has its own, as Flow endpoints
+// and ways-in do: one destination per webhook, whichever surface shows it.
+test("the read URL is on the API's address when the install has one", async () => {
+  const saved = process.env.FOLDRUN_PUBLIC_API_URL;
+  process.env.FOLDRUN_PUBLIC_API_URL = "https://api.foldrun.example";
+  try {
+    const body = await (await get("publish", admin)).json();
+    assert.equal(body.url, `https://api.foldrun.example${body.path}`);
+  } finally {
+    if (saved === undefined) delete process.env.FOLDRUN_PUBLIC_API_URL;
+    else process.env.FOLDRUN_PUBLIC_API_URL = saved;
   }
 });

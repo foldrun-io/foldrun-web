@@ -51,8 +51,7 @@ export default async function FlowEndpointsPage({ params, searchParams }: { para
   const host = reqHeaders.get("host");
   const hostOrigin = `${host && /^(localhost|127\.|\[::1\])/.test(host) ? "http" : "https"}://${host ?? "localhost"}`;
   const brand = await requestBrand();
-  // On CloudAgent the address the page is seen on, never the install's foldrun one (no foldrun host on CloudAgent).
-  const origin = brand === "cloudagent" ? hostOrigin : (installOrigin() ?? hostOrigin);
+  const origin = installOrigin() ?? hostOrigin;
   const endpoints = waysIn(origin, tenant, [workspace], brand, { headers: reqHeaders }).projects[0]?.endpoints ?? [];
   // A token outlives a password reset: only someone who manages the project,
   // with a confirmed login, sees one (as project Settings did, FOL-320).
