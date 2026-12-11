@@ -281,6 +281,7 @@ test("only a flow that debounces gets a door fingerprint; an inbox's is the one 
   const { emailDeliveryRevisionNow } = await import("../../foldrun-core/src/delivery-revision.ts");
   const { readFlow } = await import("../../foldrun-core/src/store.ts");
   assert.equal(given.mailheld?.deliveryRevision, emailDeliveryRevisionNow(T, WS, readFlow(T, WS, "mailheld")!));
+  assert.equal(typeof (given.mailheld as { arrivedAt?: unknown } | undefined)?.arrivedAt, "number", "when the door received it");
 });
 
 test("a door that changed while a delivery was checked: 503 with code door_changed and Retry-After, in the API's error shape, from the webhook and the inbox", async (t) => {

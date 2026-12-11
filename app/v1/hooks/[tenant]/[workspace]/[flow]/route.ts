@@ -78,6 +78,8 @@ function doorReply(r: DoorResponse) {
 }
 
 async function handle(req: NextRequest, ctx: Ctx) {
+  // When the door received it, before any await: a held burst's newest event is by this.
+  const receivedAt = Date.now();
   try {
     const { tenant, workspace, flow: flowName } = await ctx.params;
     // Every delivery is written down, refused ones especially: a hook that
@@ -165,7 +167,7 @@ async function handle(req: NextRequest, ctx: Ctx) {
     const debounced = typeof flow.debounce === "number" && flow.debounce > 0;
     // The signing value is read once: the check verifies with it and the
     // fingerprint records it (Codex).
-    const signing = signingUsed(tenant, workspace, flow);
+    const signing = req.method === "GET" && !debounced ? {} : signingUsed(tenant, workspace, flow);
     const used: DoorUsed = debounced ? { token: expected, ...signing } : {};
     const verdict = req.method === "GET"
       ? { ok: true, reason: "a GET is the delivery hooks'", challenge: undefined }
@@ -250,6 +252,7 @@ async function handle(req: NextRequest, ctx: Ctx) {
     let gate: Awaited<ReturnType<typeof platform.admitTrigger>>;
     try {
       gate = await platform.admitTrigger(tenant, workspace, flow, {
+        arrivedAt: receivedAt,
         deliveryKey: key,
         // What the run is handed — a delivery hook's input when it chose one —
         // so a debounced burst fires with what an immediate start would (Codex S3 r4).

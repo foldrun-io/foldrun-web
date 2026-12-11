@@ -31,6 +31,8 @@ export async function POST(
   req: NextRequest,
   ctx: { params: Promise<{ tenant: string; workspace: string; flow: string }> },
 ) {
+  // When the door received it, before any await: a held burst's newest event is by this.
+  const receivedAt = Date.now();
   try {
     const { tenant, workspace, flow: flowName } = await ctx.params;
     const log = (outcome: "accepted" | "invalid-token" | "not-webhook" | "no-flow" | "error" | "dropped" | "hook-refused", extra: object = {}) =>
@@ -84,6 +86,7 @@ export async function POST(
     let gate: Awaited<ReturnType<typeof platform.admitTrigger>>;
     try {
       gate = await platform.admitTrigger(tenant, workspace, flow, {
+        arrivedAt: receivedAt,
         deliveryKey: key,
         body: task,
         tag: "email",
