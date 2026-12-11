@@ -18,11 +18,13 @@ const WHEN: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", hour:
 
 export function DeliveriesSection({ workspace, tenant, flows }: { workspace: string; tenant: string; flows: FlowInfo[] }) {
   const deliveries = readDeliveries(tenant, workspace, 50);
-  const refused = deliveries.filter((d) => d.outcome !== "accepted" && d.outcome !== "dropped");
+  // A delivery hook that answered the sender itself (a URL check) refused nothing.
+  const refused = deliveries.filter((d) => d.outcome !== "accepted" && d.outcome !== "dropped" && d.outcome !== "answered");
   // Flows that say which deliveries are theirs (`filter:`), for the Test box.
   const filtered = flows.filter((f) => f.filter != null).map((f) => ({ name: f.name, trigger: f.trigger, filter: f.filter }));
   return (
     <div className="space-y-8">
+      <p className="text-sm text-fg-muted">{$t("workspace.endpoints-page.deliveriesLine")}</p>
           {/* Before any flow rule gets a say: did the request reach us, and
               was it who it claimed to be. A bad token or a failed signature
               never becomes a trigger event, so this is the only place it
@@ -52,9 +54,9 @@ export function DeliveriesSection({ workspace, tenant, flows }: { workspace: str
                       </TD>
                       <TD className="font-medium text-fg">{d.flow}</TD>
                       <TD className="whitespace-nowrap">
-                        <Chip tone={d.outcome === "accepted" ? "good" : d.outcome === "dropped" ? "default" : "bad"}>{labelOf(WEBHOOK_OUTCOME_LABEL, d.outcome)}</Chip>
+                        <Chip tone={d.outcome === "accepted" || d.outcome === "answered" ? "good" : d.outcome === "dropped" ? "default" : "bad"}>{labelOf(WEBHOOK_OUTCOME_LABEL, d.outcome)}</Chip>
                         {d.count && d.count > 1 ? (
-                          <Tooltip label={d.first ? `first ${d.first}` : undefined}>
+                          <Tooltip label={d.first ? $t("workspace.endpoints-page.firstAt", { at: d.first }) : undefined}>
                             <span className="ms-1.5 text-fg-muted">
                               ×{d.count}
                             </span>

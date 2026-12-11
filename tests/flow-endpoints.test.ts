@@ -61,8 +61,36 @@ test("no token anywhere in what the API and CLI are handed", () => {
   assert.doesNotMatch(text, /token=/);
 });
 
-test("the team's shared addresses include the run socket and the model API", () => {
+test("the team's shared addresses include the run socket, and the model API at the gateway's address", () => {
   const w = waysIn("https://dash.foldrun.example", T, null);
   assert.equal(w.socket, "wss://api.foldrun.example/v1/workspaces/<project>/socket");
-  assert.equal(w.messages, "https://api.foldrun.example/v1/messages");
+  // No gateway on this install: no model address to offer.
+  assert.equal(w.messages, null);
+  // Where the gateway is its own path (dev serves it under /gateway), that is the address.
+  process.env.FOLDRUN_GATEWAY_URL = "https://dash.foldrun.example/gateway/";
+  try {
+    assert.equal(waysIn("https://dash.foldrun.example", T, null).messages, "https://dash.foldrun.example/gateway/v1/messages");
+  } finally {
+    delete process.env.FOLDRUN_GATEWAY_URL;
+  }
+});
+
+// A CloudAgent page with no CloudAgent address configured names the host it
+// is seen on, never the install's foldrun API host: the copy field there
+// carries the flow's token (Codex review, In/Out S1).
+test("on CloudAgent with no address of its own, every address is the page's host, never foldrun's", () => {
+  const saved = { api: process.env.FOLDRUN_PUBLIC_API_URL, ca: process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL, caApi: process.env.FOLDRUN_CLOUDAGENT_API_URL };
+  process.env.FOLDRUN_PUBLIC_API_URL = "https://api.foldrun.example";
+  delete process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
+  delete process.env.FOLDRUN_CLOUDAGENT_API_URL;
+  try {
+    const text = JSON.stringify(waysIn("https://dash.cloudagent.example", T, null, "cloudagent"));
+    assert.doesNotMatch(text, /foldrun\.example/);
+    assert.match(text, /https:\/\/dash\.cloudagent\.example\/v1\/hooks\//);
+  } finally {
+    for (const [k, v] of [["FOLDRUN_PUBLIC_API_URL", saved.api], ["FOLDRUN_CLOUDAGENT_PUBLIC_URL", saved.ca], ["FOLDRUN_CLOUDAGENT_API_URL", saved.caApi]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
 });

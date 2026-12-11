@@ -48,8 +48,11 @@ export default async function FlowEndpointsPage({ params, searchParams }: { para
     /* a project whose flows cannot be listed shows no endpoints */
   }
   const host = (await headers()).get("host");
-  const origin = installOrigin() ?? `${host && /^(localhost|127\.|\[::1\])/.test(host) ? "http" : "https"}://${host ?? "localhost"}`;
-  const endpoints = waysIn(origin, tenant, [workspace], await requestBrand()).projects[0]?.endpoints ?? [];
+  const hostOrigin = `${host && /^(localhost|127\.|\[::1\])/.test(host) ? "http" : "https"}://${host ?? "localhost"}`;
+  const brand = await requestBrand();
+  // On CloudAgent the address the page is seen on, never the install's foldrun one (no foldrun host on CloudAgent).
+  const origin = brand === "cloudagent" ? hostOrigin : (installOrigin() ?? hostOrigin);
+  const endpoints = waysIn(origin, tenant, [workspace], brand).projects[0]?.endpoints ?? [];
   // A token outlives a password reset: only someone who manages the project,
   // with a confirmed login, sees one (as project Settings did, FOL-320).
   const role = await viewerRole();
@@ -108,7 +111,7 @@ export default async function FlowEndpointsPage({ params, searchParams }: { para
                       ) : seesHookUrls ? (
                         <div className="flex min-w-0 items-center gap-2">
                           <CopyField value={`${e.url}?token=${webhookToken(tenant, workspace, e.flow)}`} className="w-full min-w-0" />
-                          <RotateHookButton workspace={workspace} flow={e.flow} />
+                          <RotateHookButton workspace={workspace} flow={e.flow} tenant={tenant} />
                         </div>
                       ) : (
                         <div className="space-y-1">

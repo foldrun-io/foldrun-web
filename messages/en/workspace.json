@@ -1713,7 +1713,9 @@
     "filter": "filter",
     "hook": "hook: {name}",
     "a2aKey": "A2A key",
-    "tokenOnly": "token only"
+    "tokenOnly": "token only",
+    "firstAt": "first {at}",
+    "deliveriesLine": "The newest 50 delivery records for this {@workspace.one}'s webhook and inbox addresses (repeated refusals share a row): did it arrive, was it authentic, and did a flow's filter take it."
   },
   "notifications-page": {
     "blurb": "What this {@workspace.one}'s flows sent to tell a URL how a run went (<code>notify:</code>), each attempt, and sending one again. The team's own events go out as <link>event subscriptions</link>."

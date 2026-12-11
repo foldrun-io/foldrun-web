@@ -2233,7 +2233,8 @@
     "socketEndpoint": "The run socket, one connection per project for starting and following runs: <copyField></copyField>",
     "modelEndpoint": "The model API, Anthropic's format (one model call, never an agent run): <copyField></copyField>",
     "flowAddresses": "Flow addresses",
-    "flowAddressesLine": "A flow started by a webhook or an email, or published over A2A, has an address of its own. Each project lists them, with their tokens, under Flow endpoints."
+    "flowAddressesLine": "A flow started by a webhook or an email, or published over A2A, has an address of its own: each project lists them, with their tokens, under Flow endpoints. Beside each project, its run socket.",
+    "flowEndpointCount": "{n, plural, one {# flow endpoint} other {# flow endpoints}}"
   },
   "shared-sessions": {
     "title": "Shared sessions",

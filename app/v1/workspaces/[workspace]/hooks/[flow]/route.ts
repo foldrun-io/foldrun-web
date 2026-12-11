@@ -6,7 +6,7 @@
 import { assertActorConfirmed } from "@/server/email-confirmed";
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, errorResponse } from "@/server/api";
-import { requireWebhookFlow } from "@/server/webhook-flow";
+import { requireWebhookFlow, doorPath } from "@/server/webhook-flow";
 import { webhookPath, publicUrl } from "@/lib/webhook";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: string; flow: string }> }) {
@@ -16,8 +16,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // The path carries the token, which outlives a password reset (FOL-317).
     await assertActorConfirmed(tenant, actor);
     const { workspace, flow } = await ctx.params;
-    requireWebhookFlow(tenant, workspace, flow);
-    const path = webhookPath(tenant, workspace, flow);
+    const door = requireWebhookFlow(tenant, workspace, flow);
+    const path = doorPath(door, webhookPath(tenant, workspace, flow));
     const origin = publicUrl();
     return NextResponse.json({ ok: true, flow, path, url: origin ? `${origin}${path}` : null });
   } catch (err) {

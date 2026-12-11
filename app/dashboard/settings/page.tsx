@@ -183,10 +183,10 @@ export default async function SettingsPage({
     ) : undefined;
 
   // API keys, Connected apps (MCP setup included; ?tab=mcp is the same page)
-  // and Outgoing webhooks are the team sidebar's doors:
+  // and Event subscriptions are the team sidebar's doors:
   // each opens under its own heading, without Settings' tabs.
   const door = isDoorTab(tab) ? (tab as "api" | "mcp" | "apps" | "subscriptions") : null;
-  const DOOR_TITLE = { api: $t("components.nav-model.apiKeys"), mcp: $t("components.nav-model.connectedApps"), apps: $t("components.nav-model.connectedApps"), subscriptions: $t("components.nav-model.webhooks") };
+  const DOOR_TITLE = { api: $t("components.nav-model.apiKeys"), mcp: $t("components.nav-model.connectedApps"), apps: $t("components.nav-model.connectedApps"), subscriptions: $t("components.nav-model.eventSubscriptions") };
   const DOOR_BLURB = { api: $t("settings.page.doorApi"), mcp: $t("settings.page.doorApps"), apps: $t("settings.page.doorApps"), subscriptions: $t("settings.page.doorSubscriptions") };
   return (
     <SettingsShell
@@ -689,7 +689,13 @@ async function SecretsTab({
       </SettingsSection>
 
       {/* Each flow's webhook address and token have one home, its project's
-          Flow endpoints (In/Out S1, FOL-786); this tab no longer repeats them. */}
+          Flow endpoints (In/Out S1, FOL-786); this tab no longer repeats them,
+          but an old #webhooks link still lands on a way there. */}
+      <SettingsSection id="webhooks" title={$t("settings.page.webhookAddressesMoved")}>
+        <p className="text-sm text-fg-muted">
+          {$rich("settings.page.webhookAddressesMovedLine", { link: (c) => <Link href={`/dashboard/library/connections?tab=in${tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : ""}`} className="text-link hover:underline">{c}</Link> })}
+        </p>
+      </SettingsSection>
     </>
   );
 }

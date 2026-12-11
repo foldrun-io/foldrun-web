@@ -304,7 +304,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     response: obj({
       api: str("the REST API's base"), openapi: str("its OpenAPI document"), mcp: str("the MCP endpoint"),
       socket: str("the run socket, with <project> where a project's name goes"),
-      messages: str("the model API (Anthropic Messages format): one model call, never an agent run"),
+      messages: { type: ["string", "null"], description: "the model API (Anthropic Messages format) at the gateway's address: one model call, never an agent run; null where this install has no gateway" },
       projects: {
         type: "array",
         items: obj({
@@ -939,7 +939,7 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // No saved OAuth client for the secret's provider (needsClient: true).
   "POST /v1/oauth/reconnect": ["404"],
   "GET /v1/me/onboarding": ["404"],
-  // The flow is not a webhook flow (requireWebhookFlow).
+  // The flow starts by neither a webhook nor an email (requireWebhookFlow).
   "GET /v1/workspaces/{workspace}/hooks/{flow}": ["409"],
   // No frame from the agent's browser yet: nothing to show.
   "GET /v1/workspaces/{workspace}/runs/{runId}/live": ["204"],

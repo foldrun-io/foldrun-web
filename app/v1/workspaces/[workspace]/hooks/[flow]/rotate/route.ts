@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, requirePermission } from "@/server/api";
 import { rotateWebhook } from "@/lib/webhook";
 import { idempotent } from "@/server/idempotency";
-import { requireWebhookFlow } from "@/server/webhook-flow";
+import { requireWebhookFlow, doorPath } from "@/server/webhook-flow";
 
 async function postOnce(
   req: NextRequest,
@@ -18,10 +18,10 @@ async function postOnce(
     // The path carries the token, which outlives a password reset (FOL-317).
     await assertActorConfirmed(tenant, actor);
     const { workspace, flow } = await ctx.params;
-    // 404 for no such flow, 409 for one that is not a webhook — as GET
-    // …/hooks/<flow> answers — rather than a URL nothing will ever call.
-    requireWebhookFlow(tenant, workspace, flow);
-    const path = rotateWebhook(tenant, workspace, flow);
+    // 404 for no such flow, 409 for one that is not a webhook or email flow,
+    // as GET …/hooks/<flow> answers, rather than a URL nothing will ever call.
+    const door = requireWebhookFlow(tenant, workspace, flow);
+    const path = doorPath(door, rotateWebhook(tenant, workspace, flow));
     return NextResponse.json({ ok: true, path });
   } catch (err) {
     return errorResponse(err);

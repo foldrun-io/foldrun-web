@@ -53,20 +53,22 @@ export function ConnectionsView({ tab, project, data, ways, qs }: Props) {
             <div>{$rich("components.connections-view.openapi", { copyField: $el(<CopyField value={ways.openapi} className="mt-1" />) })}</div>
             <div>{$rich("components.connections-view.mcpEndpoint", { copyField: $el(<CopyField value={ways.mcp} className="mt-1" />) })}</div>
             <div>{$rich("components.connections-view.socketEndpoint", { copyField: $el(<CopyField value={ways.socket} className="mt-1" />) })}</div>
-            <div>{$rich("components.connections-view.modelEndpoint", { copyField: $el(<CopyField value={ways.messages} className="mt-1" />) })}</div>
+            {ways.messages ? <div>{$rich("components.connections-view.modelEndpoint", { copyField: $el(<CopyField value={ways.messages} className="mt-1" />) })}</div> : null}
           </div>
         </Panel>
         <Panel title={$t("components.connections-view.flowAddresses")} description={$t("components.connections-view.flowAddressesLine")}>
           {projects.length === 0 ? (
             <EmptyState bare compact icon={<DoorOpen />} title={$t("components.connections-view.noProjects")} />
           ) : (
-            <ul className="flex flex-wrap gap-2">
+            <ul className="divide-y divide-line">
               {projects.map((p) => (
-                <li key={p.project}>
-                  <Link href={`/dashboard/${encodeURIComponent(p.project)}/endpoints${qs ? `?${qs.slice(1)}` : ""}`} className="inline-flex items-center gap-2 rounded-md border border-line px-2.5 py-1 text-sm hover:bg-sunken">
-                    {p.project}
-                    {p.endpoints.length ? <Chip>{p.endpoints.length}</Chip> : null}
+                <li key={p.project} className="grid gap-2 py-2.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:items-center">
+                  <Link href={`/dashboard/${encodeURIComponent(p.project)}/endpoints${qs ? `?${qs.slice(1)}` : ""}`} className="inline-flex min-w-0 items-center gap-2 text-sm font-medium hover:underline">
+                    <span className="truncate">{p.project}</span>
+                    <Chip>{$t("components.connections-view.flowEndpointCount", { n: p.endpoints.length })}</Chip>
                   </Link>
+                  {/* This project's run socket, the shared address filled in. */}
+                  <CopyField value={p.socket} className="w-full min-w-0" />
                 </li>
               ))}
             </ul>

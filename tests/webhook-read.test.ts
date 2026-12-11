@@ -20,7 +20,7 @@ process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
-const { webhookPath, hookGeneration } = await import("@/lib/webhook");
+const { webhookPath, hookGeneration, webhookToken } = await import("@/lib/webhook");
 type Handler = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 const read = (await import("../app/v1/workspaces/[workspace]/hooks/[flow]/route.ts")) as unknown as { GET: Handler };
 const rotate = (await import("../app/v1/workspaces/[workspace]/hooks/[flow]/rotate/route.ts")) as unknown as { POST: Handler };
@@ -33,6 +33,7 @@ fs.writeFileSync(path.join(dir, "AGENTS.md"), "---\nname: desk\n---\n");
 fs.writeFileSync(path.join(dir, "agents/writer/agent.md"), "---\nname: writer\ndescription: Writes.\n---\n\nWrite.\n");
 fs.writeFileSync(path.join(dir, "flows/publish.md"), "---\ntrigger: webhook\n---\n\n1. [[writer]] — Write it.\n");
 fs.writeFileSync(path.join(dir, "flows/daily.md"), "---\ntrigger: manual\n---\n\n1. [[writer]] — Write it.\n");
+fs.writeFileSync(path.join(dir, "flows/mailroom.md"), "---\ntrigger: email\n---\n\n1. [[writer]] — Write it.\n");
 
 const { key: admin } = await createApiKey(TENANT, "admin", "owner@acme.test", undefined, "admin");
 const { key: editor } = await createApiKey(TENANT, "editor", "owner@acme.test", undefined, "editor", ["desk"]);
@@ -60,7 +61,7 @@ test("reads the webhook URL, absolute when FOLDRUN_PUBLIC_URL is set, and does n
 test("a flow that is not trigger: webhook has no URL to read", async () => {
   const res = await get("daily", admin);
   assert.equal(res.status, 409);
-  assert.match((await res.json()).error, /not webhook/);
+  assert.match((await res.json()).error, /not webhook or email/);
 });
 
 test("an unknown flow is a 404", async () => {
@@ -79,9 +80,29 @@ test("rotate refuses what GET refuses: an unknown flow is 404, a non-webhook flo
   assert.equal(hookGeneration(TENANT, "desk", "nope"), 0);
   const manual = await post("daily");
   assert.equal(manual.status, 409);
-  assert.match((await manual.json()).error, /not webhook/);
+  assert.match((await manual.json()).error, /not webhook or email/);
   assert.equal(hookGeneration(TENANT, "desk", "daily"), 0);
   const before = hookGeneration(TENANT, "desk", "publish");
   assert.equal((await post("publish")).status, 200);
   assert.equal(hookGeneration(TENANT, "desk", "publish"), before + 1);
+});
+
+// In/Out S1 (FOL-786): an email flow's inbox is guarded by the same derived
+// token, and before this nothing could rotate it. GET and rotate answer its
+// inbox path; a rotation ends the old token at the inbox too.
+test("an email flow reads and rotates its inbox address through the same routes", async () => {
+  const res = await get("mailroom", admin);
+  assert.equal(res.status, 200);
+  const old = (await res.json()).path;
+  assert.match(old, /^\/v1\/inbox\/acme\/desk\/mailroom\?token=[0-9a-f]{32}$/);
+  const before = hookGeneration(TENANT, "desk", "mailroom");
+  const r = await rotate.POST(new NextRequest("http://localhost/v1/workspaces/desk/hooks/mailroom/rotate", { method: "POST", headers: { authorization: `Bearer ${admin}` } }), ctx({ workspace: "desk", flow: "mailroom" }));
+  assert.equal(r.status, 200);
+  const fresh = (await r.json()).path;
+  assert.match(fresh, /^\/v1\/inbox\/acme\/desk\/mailroom\?token=[0-9a-f]{32}$/);
+  assert.notEqual(fresh, old, "a new token");
+  assert.equal(hookGeneration(TENANT, "desk", "mailroom"), before + 1);
+  // The inbox checks webhookToken, which now gives the new token only.
+  assert.equal(fresh.split("token=")[1], webhookToken(TENANT, "desk", "mailroom"));
+  assert.notEqual(old.split("token=")[1], webhookToken(TENANT, "desk", "mailroom"));
 });

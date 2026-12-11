@@ -9,7 +9,8 @@ import { readWorkspaceFileVia } from "@/lib/workspace-revisions";
 import { projectConnections, readsConnections, type Connections } from "@/lib/connections";
 import type { ScanFile } from "@/lib/scan";
 import { apiOrigin, cloudagentOrigin } from "@/server/auth-flows";
-import { brandApiOrigin, type Brand } from "@/server/brand";
+import { brandAddress, brandApiOrigin, type Brand } from "@/server/brand";
+import { gatewayUrl } from "@/server/gateway-keys";
 import { a2aUrls } from "@/server/a2a-protocol";
 
 /** The team's shelf (library/tools) and its AGENTS.md, as projectConnections reads them. */
@@ -81,8 +82,9 @@ export interface WaysIn {
   mcp: string;
   /** The run socket, with `<project>` where the project's name goes. */
   socket: string;
-  /** The model API (`/v1/messages`, Anthropic format): a model door, never an agent run. */
-  messages: string;
+  /** The model API (`/v1/messages`, Anthropic format), at the gateway's address as API keys
+   *  shows it for ANTHROPIC_BASE_URL; null where this install has no gateway. A model door, never an agent run. */
+  messages: string | null;
   projects: {
     project: string;
     /** The run socket (GET, upgraded to a WebSocket). */
@@ -120,7 +122,8 @@ export interface FlowEndpoint {
  *  host), as the Settings page names them: the API at its API address, MCP
  *  and A2A on its dashboard address (MCP's OAuth issuer). */
 export function waysIn(origin: string, tenant: string, workspaces: string[] | null, brand: Brand = "foldrun"): WaysIn {
-  const api = brandApiOrigin(brand) ?? apiOrigin() ?? origin;
+  // CloudAgent with no address of its own set falls back to the page's own host, never foldrun's.
+  const api = brandApiOrigin(brand) ?? (brand === "cloudagent" ? origin : (apiOrigin() ?? origin));
   const app = (brand === "cloudagent" ? cloudagentOrigin() : null) ?? origin;
   const mcp = brand === "cloudagent" ? app : api;
   return {
@@ -128,12 +131,18 @@ export function waysIn(origin: string, tenant: string, workspaces: string[] | nu
     openapi: `${api}/v1/openapi.json`,
     mcp: `${mcp}/v1/mcp`,
     socket: `${api.replace(/^http/, "ws")}/v1/workspaces/<project>/socket`,
-    messages: `${api}/v1/messages`,
+    messages: ((gw) => (gw ? `${gw}/v1/messages` : null))(brandAddress(gatewayUrl(), brand, "gateway")),
     projects: listWorkspaces(tenant)
       .filter((w) => workspaces === null || workspaces.includes(w.name))
       .map((w) => {
         // A flow's name as a string only: parseFlow keeps whatever YAML `name:` holds.
-        const flows = listFlows(tenant, w.name).filter((f) => typeof f.name === "string" && f.name);
+        // A project whose flows cannot be read lists none, rather than failing every page that asks.
+        let flows: ReturnType<typeof listFlows> = [];
+        try {
+          flows = listFlows(tenant, w.name).filter((f) => typeof f.name === "string" && f.name);
+        } catch {
+          /* unreadable flows: no endpoints shown for this project */
+        }
         return {
           project: w.name,
           socket: `${api.replace(/^http/, "ws")}/v1/workspaces/${encodeURIComponent(w.name)}/socket`,

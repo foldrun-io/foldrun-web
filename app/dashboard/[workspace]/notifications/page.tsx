@@ -39,7 +39,7 @@ export default async function FlowNotificationsPage({ params, searchParams }: { 
         description={$rich("workspace.triggers-page.everyNotificationThisTermSNotify", { code: (chunks) => <code className="font-mono text-[13px]">{chunks}</code> })}
         bodyClassName="p-0 border-0 bg-transparent overflow-visible"
       >
-        <WebhookDeliveries workspace={workspace} />
+        <WebhookDeliveries workspace={workspace} tenant={tenant} />
       </Panel>
     </Page>
   );

@@ -763,7 +763,9 @@
     "doorApi": "کلیدهایی که از کد شما {brand} را صدا می‌زنند، طرز استفاده، سرعت مجاز این {@account.one} و مشتری‌های خودتان.",
     "doorApps": "Claude، Cursor یا هر اپ هوش مصنوعی را با MCP وصل کنید و اپ‌هایی را که با OAuth وارد شده‌اند ببینید یا لغو کنید.",
     "doorSubscriptions": "رویدادهای خود این {@account.one}، فرستاده به آدرس شما، امضاشده، با تلاش دوباره.",
-    "mcpSignInComment": "# با ورود {cli} همین رایانه — بی‌نیاز از چسباندن کلید"
+    "mcpSignInComment": "# با ورود {cli} همین رایانه — بی‌نیاز از چسباندن کلید",
+    "webhookAddressesMoved": "آدرس‌های وب‌هوک",
+    "webhookAddressesMovedLine": "آدرس وب‌هوک و ایمیل هر فلو، همراه با توکنش، اکنون در «آدرس‌های فلو»ی پروژه‌اش است. صفحه <link>آدرس‌های API</link> به آدرس‌های همه پروژه‌ها پیوند می‌دهد."
   },
   "provider-check": {
     "checkNow": "بررسی فوری",
@@ -780,7 +782,8 @@
   "rotate-hook": {
     "rotate": "تعویض",
     "rotateTheWebhookUrlFor": "URL وب‌هوک {workspace}/{flow} تعویض شود؟",
-    "theCurrentUrlStopsWorkingImmediately": "URL فعلی بلافاصله از کار می‌افتد."
+    "theCurrentUrlStopsWorkingImmediately": "URL فعلی بلافاصله از کار می‌افتد.",
+    "notRotated": "چرخانده نشد: آدرس قبلی هنوز کار می‌کند. دوباره امتحان کنید."
   },
   "schedule-in-your-time": {
     "yourTime": "· {text} به وقت شما"

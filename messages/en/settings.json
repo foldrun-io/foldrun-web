@@ -763,7 +763,9 @@
     "doorApi": "Keys that call {brand} from your code, how to use one, how fast this {@account.one} may call, and your own customers.",
     "doorApps": "Connect Claude, Cursor or any AI app over MCP, and see or revoke the apps signed in over OAuth.",
     "doorSubscriptions": "This {@account.one}'s own events, sent to a URL of yours, signed, with retries.",
-    "mcpSignInComment": "# with this machine's {cli} sign-in — no key to paste"
+    "mcpSignInComment": "# with this machine's {cli} sign-in — no key to paste",
+    "webhookAddressesMoved": "Webhook addresses",
+    "webhookAddressesMovedLine": "Each flow's webhook and email address, with its token, is now on its project's Flow endpoints. The <link>API endpoints</link> page links to every project's."
   },
   "provider-check": {
     "checkNow": "Check now",
@@ -780,7 +782,8 @@
   "rotate-hook": {
     "rotate": "Rotate",
     "rotateTheWebhookUrlFor": "Rotate the webhook URL for {workspace}/{flow}?",
-    "theCurrentUrlStopsWorkingImmediately": "The current URL stops working immediately."
+    "theCurrentUrlStopsWorkingImmediately": "The current URL stops working immediately.",
+    "notRotated": "Not rotated: the old address still works. Try again."
   },
   "schedule-in-your-time": {
     "yourTime": "· {text} your time"
