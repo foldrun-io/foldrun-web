@@ -1500,7 +1500,8 @@
     "whatThisWorkspaceSAgentsMay": "What this {@workspace.one}'s agents may reach and call. Each agent's own limits, network and hooks are on its page.",
     "whereThisTermSModelCalls": "Where this {@workspace.one}'s model calls go, unless an agent pins its own. To point it elsewhere, add a <code>provider:</code> block to its AGENTS.md.",
     "whoAnswersForThisWorkspaceS": "Who answers for this {@workspace.one}'s agents, and what it may spend. In its AGENTS.md: governance:; unset, the account's.",
-    "whoIsToldAboutThisWorkspace": "Who is told about this {@workspace.one}'s runs, and when. Set here, notify: and alerts: replace the account's whole."
+    "whoIsToldAboutThisWorkspace": "Who is told about this {@workspace.one}'s runs, and when. Set here, notify: and alerts: replace the account's whole.",
+    "addressOnFlowEndpoints": "Its address and token: Flow endpoints"
   },
   "storage-page": {
     "noFileStoreOnThisInstance": "No file store on this instance",
@@ -1608,7 +1609,6 @@
     "pausedByAPerson": "paused by a person",
     "previousRunStillLive": "previous run still live",
     "ranOfFired": "Ran of fired",
-    "refusedAtTheDoor": "{length} refused at the door",
     "refusedBeforeAnyFlowRuleApplied": "{length} refused before any flow rule applied.",
     "scheduledWebhookEmailStorageWatchAnd": "Scheduled, webhook, email, storage, watch and chained flows are listed here with what they fired and what became a run. A {@workspace.one} of manual flows stays empty, which is correct.",
     "scheduledWebhookEmailStorageWatchAnd2": "Scheduled, webhook, email, storage, watch and chained flows all record here — whether they started a run or were held back by one of the flow's own rules.",
@@ -1623,10 +1623,7 @@
     "whatStartsEachFlowOnIts": "What starts each flow on its own, every time something tried, and what became of it.",
     "when": "When",
     "window": "Window",
-    "workIsDonePaused": "work is done, paused",
-    "deliveriesBlurb": "The newest 50 delivery records for this {@workspace.one}'s webhook and inbox URLs (repeated refusals share a row): did it arrive, was it authentic, and did a flow's filter take it.",
-    "outboundBlurb": "Every notify: webhook this {@workspace.one} sent, each attempt, and sending one again.",
-    "a2aBlurb": "The flows outside agents may call over A2A, the keys that may call them, and the newest tasks."
+    "workIsDonePaused": "work is done, paused"
   },
   "triggers-webhook-deliveries": {
     "aWorkspaceWhoseNotifyIsA": "A {@workspace.one} whose notify: is a url records every one here — failures, approval requests, tests.",
@@ -1697,5 +1694,28 @@
     "newWebhook": "New webhook",
     "otherKind": "This flow starts with trigger: {kind}, which is set in its file. Open the flow to change it.",
     "openFlow": "Open the flow"
+  },
+  "endpoints-page": {
+    "blurb": "Every flow's own address: webhooks, email and published A2A flows, with the token that opens each one and the checks at its door. The shared addresses (REST, MCP) are the <link>team's API endpoints</link>.",
+    "tabList": "Endpoints",
+    "tabDeliveries": "Deliveries",
+    "tabA2a": "A2A",
+    "noneTitle": "No flow here has an address of its own",
+    "noneBody": "A flow gets one with <code>trigger: webhook</code>, <code>trigger: email</code> or <code>a2a: publish: true</code>.",
+    "flow": "Flow",
+    "door": "Way in",
+    "address": "Address",
+    "checks": "Checks at the door",
+    "a2aPublished": "Published: outside agents with an A2A key may call it.",
+    "a2aNotPublished": "Not published: no outside agent can call it yet.",
+    "tokenForManagers": "The token is shown to people who manage this {@workspace.one}.",
+    "signature": "signature: {scheme}",
+    "filter": "filter",
+    "hook": "hook: {name}",
+    "a2aKey": "A2A key",
+    "tokenOnly": "token only"
+  },
+  "notifications-page": {
+    "blurb": "What this {@workspace.one}'s flows sent to tell a URL how a run went (<code>notify:</code>), each attempt, and sending one again. The team's own events go out as <link>event subscriptions</link>."
   }
 }

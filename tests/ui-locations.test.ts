@@ -53,7 +53,7 @@ const GENERAL = ["About", "Your data", "Feature flags", "Export and import"];
 
 test("the tabs and titles this test reads are there", () => {
   for (const t of ["General", "Team", "Policies", "Models", "Secrets", "Schedules", "Security", "Audit log", "Backups", "Triggers"]) assert.ok(TABS.has(t), `tab ${t}`);
-  for (const t of [...GENERAL, "Governance", "Webhook triggers", "Connections", "API", "Pause runs"]) assert.ok(TITLES.has(t), `title ${t}`);
+  for (const t of [...GENERAL, "Governance", "Connections", "API", "Pause runs"]) assert.ok(TITLES.has(t), `title ${t}`);
 });
 
 test("every Settings → … in the docs, the messages and the pages names a place that exists", () => {

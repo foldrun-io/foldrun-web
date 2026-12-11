@@ -79,16 +79,39 @@ export interface WaysIn {
   api: string;
   openapi: string;
   mcp: string;
+  /** The run socket, with `<project>` where the project's name goes. */
+  socket: string;
+  /** The model API (`/v1/messages`, Anthropic format): a model door, never an agent run. */
+  messages: string;
   projects: {
     project: string;
     /** The run socket (GET, upgraded to a WebSocket). */
     socket: string;
-    /** Flows started by a webhook or an email: their addresses (with tokens) are on Triggers. */
+    /** Flows started by a webhook or an email (names). */
     webhooks: string[];
     email: string[];
     /** Flows serving A2A: the card's URL and whether it is published. */
     a2a: { flow: string; card: string; published: boolean }[];
+    /** Every flow's own way in, one row per flow and door (In/Out S1, FOL-786):
+     *  the address without its token (the token is the flow's alone, shown
+     *  on Flow endpoints to those who may see it), and the checks at the door. */
+    endpoints: FlowEndpoint[];
   }[];
+}
+
+export interface FlowEndpoint {
+  flow: string;
+  door: "webhook" | "email" | "a2a";
+  /** The address, no token: a webhook's or inbox's path, an A2A card's URL. */
+  url: string;
+  /** `filter:` written: only some deliveries start a run. */
+  filter: boolean;
+  /** `signature:` on a webhook flow: the scheme it verifies, else null. */
+  signature: string | null;
+  /** Delivery hooks at the door (`hooks:` on a webhook flow), names as written. */
+  hooks: string[];
+  /** A2A only: published to outside agents (`a2a: publish: true`). */
+  published?: boolean;
 }
 
 /** `origin`: the dashboard's address (publicOrigin for a request); the API's is FOLDRUN_PUBLIC_API_URL, else that.
@@ -104,6 +127,8 @@ export function waysIn(origin: string, tenant: string, workspaces: string[] | nu
     api: `${api}/v1`,
     openapi: `${api}/v1/openapi.json`,
     mcp: `${mcp}/v1/mcp`,
+    socket: `${api.replace(/^http/, "ws")}/v1/workspaces/<project>/socket`,
+    messages: `${api}/v1/messages`,
     projects: listWorkspaces(tenant)
       .filter((w) => workspaces === null || workspaces.includes(w.name))
       .map((w) => {
@@ -115,6 +140,15 @@ export function waysIn(origin: string, tenant: string, workspaces: string[] | nu
           webhooks: flows.filter((f) => f.trigger === "webhook").map((f) => f.name),
           email: flows.filter((f) => f.trigger === "email").map((f) => f.name),
           a2a: flows.filter((f) => f.a2a).map((f) => ({ flow: f.name, card: a2aUrls(app, tenant, w.name, f.name).card, published: f.a2a!.publish === true })),
+          endpoints: flows.flatMap((f): FlowEndpoint[] => {
+            const at = (kind: "hooks" | "inbox") => `${api}/v1/${kind}/${encodeURIComponent(tenant)}/${encodeURIComponent(w.name)}/${encodeURIComponent(f.name)}`;
+            const rows: FlowEndpoint[] = [];
+            const checks = { filter: f.filter != null, signature: f.signature ?? null, hooks: Array.isArray(f.hooks) ? f.hooks.filter((h): h is string => typeof h === "string") : [] };
+            if (f.trigger === "webhook") rows.push({ flow: f.name, door: "webhook", url: at("hooks"), ...checks });
+            if (f.trigger === "email") rows.push({ flow: f.name, door: "email", url: at("inbox"), filter: checks.filter, signature: null, hooks: [] });
+            if (f.a2a) rows.push({ flow: f.name, door: "a2a", url: a2aUrls(app, tenant, w.name, f.name).card, filter: false, signature: null, hooks: [], published: f.a2a.publish === true });
+            return rows;
+          }),
         };
       }),
   };

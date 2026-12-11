@@ -214,5 +214,10 @@
     "capacity": "Shared capacity is full; it starts when room frees up",
     "machine": "Starting a machine for it",
     "placement": "Waiting for a machine with room"
+  },
+  "endpointDoor": {
+    "webhook": "webhook",
+    "email": "email",
+    "a2a": "A2A"
   }
 }

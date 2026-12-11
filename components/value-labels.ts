@@ -62,3 +62,4 @@ export const toolUnitLabel = (unit: string): string => TOOL_UNIT_LABEL[unit.trim
 /** An MCP server's transport and an API's kind (the Connections pages, 6 Dec 2026). */
 export const MCP_TRANSPORT_LABEL: Readonly<Record<string, string>> = localized(() => ({ "http": $t("values.mcpTransport.http"), "stdio": $t("values.mcpTransport.stdio") }));
 export const API_KIND_LABEL: Readonly<Record<string, string>> = localized(() => ({ "http": $t("values.apiKind.http"), "openapi": $t("values.apiKind.openapi"), "graphql": $t("values.apiKind.graphql"), "grpc": $t("values.apiKind.grpc"), "websocket": $t("values.apiKind.websocket") }));
+export const ENDPOINT_DOOR_LABEL: Readonly<Record<string, string>> = localized(() => ({ "webhook": $t("values.endpointDoor.webhook"), "email": $t("values.endpointDoor.email"), "a2a": $t("values.endpointDoor.a2a") }));

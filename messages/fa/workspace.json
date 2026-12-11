@@ -1500,7 +1500,8 @@
     "whatThisWorkspaceSAgentsMay": "آنچه ایجنت‌های این {@workspace.one} می‌توانند به آن دسترسی داشته باشند و فراخوانی کنند. محدودیت‌ها، شبکه و هوک‌های هر ایجنت در صفحه خودش است.",
     "whereThisTermSModelCalls": "فراخوانی‌های مدل این {@workspace.one} به کجا می‌رود، مگر اینکه ایجنتی مقصد خودش را مشخص کرده باشد. برای تغییر مقصد، یک بلوک <code>provider:</code> به AGENTS.md آن اضافه کنید.",
     "whoAnswersForThisWorkspaceS": "چه کسی پاسخ‌گوی ایجنت‌های این {@workspace.one} است و چقدر می‌تواند هزینه کند. در AGENTS.md آن: governance:؛ اگر تنظیم نشود، مقدار حساب به کار می‌رود.",
-    "whoIsToldAboutThisWorkspace": "چه کسی و چه زمانی از اجراهای این {@workspace.one} باخبر می‌شود. اگر اینجا تنظیم شوند، notify: و alerts: به‌طور کامل جای مقدار حساب را می‌گیرند."
+    "whoIsToldAboutThisWorkspace": "چه کسی و چه زمانی از اجراهای این {@workspace.one} باخبر می‌شود. اگر اینجا تنظیم شوند، notify: و alerts: به‌طور کامل جای مقدار حساب را می‌گیرند.",
+    "addressOnFlowEndpoints": "آدرس و توکن آن: آدرس‌های فلو"
   },
   "storage-page": {
     "noFileStoreOnThisInstance": "این نمونه محل نگه‌داری فایل ندارد",
@@ -1608,7 +1609,6 @@
     "pausedByAPerson": "یک نفر متوقفش کرده",
     "previousRunStillLive": "اجرای قبلی هنوز در جریان است",
     "ranOfFired": "تعداد اجراها از کل دفعات فعال شدن راه‌انداز",
-    "refusedAtTheDoor": "{length} مورد در همان ورودی رد شد",
     "refusedBeforeAnyFlowRuleApplied": "{length} مورد پیش از اعمال هر قاعده‌ای از فلو رد شد.",
     "scheduledWebhookEmailStorageWatchAnd": "فلوهای زمان‌بندی‌شده، وب‌هوک، ایمیل، storage، watch و زنجیره‌ای اینجا فهرست می‌شوند، همراه با آنچه فعال کردند و آنچه به اجرا تبدیل شد. یک {@workspace.one} با فلوهای فقط دستی خالی می‌ماند و این درست است.",
     "scheduledWebhookEmailStorageWatchAnd2": "فلوهای زمان‌بندی‌شده، وب‌هوک، ایمیل، storage، watch و زنجیره‌ای همگی اینجا ثبت می‌شوند، چه اجرایی شروع کرده باشند و چه یکی از قاعده‌های خود فلو آن‌ها را نگه داشته باشد.",
@@ -1623,10 +1623,7 @@
     "whatStartsEachFlowOnIts": "راه‌اندازهای خودکار هر فلو، زمان هر تلاش برای شروع فلو و نتیجهٔ آن را اینجا می‌بینید.",
     "when": "زمان",
     "window": "بازه",
-    "workIsDonePaused": "کار تمام شده، متوقف است",
-    "deliveriesBlurb": "تازه‌ترین ۵۰ رکورد تحویل برای آدرس‌های وب‌هوک و صندوق این {@workspace.one} (ردهای پشت‌سرهم یک ردیف‌اند): رسید یا نه، معتبر بود یا نه، و فیلتر کدام فلو آن را گرفت.",
-    "outboundBlurb": "هر وب‌هوک notify: که این {@workspace.one} فرستاد، هر تلاش، و فرستادن دوباره.",
-    "a2aBlurb": "فلوهایی که ایجنت‌های بیرونی می‌توانند با A2A صدا بزنند، کلیدهایی که اجازه دارند، و تازه‌ترین کارها."
+    "workIsDonePaused": "کار تمام شده، متوقف است"
   },
   "triggers-webhook-deliveries": {
     "aWorkspaceWhoseNotifyIsA": "هر {@workspace.one} که notify: آن یک url باشد همه را اینجا ثبت می‌کند: شکست‌ها، درخواست‌های تأیید و آزمایش‌ها.",
@@ -1697,5 +1694,28 @@
     "newWebhook": "وب‌هوک جدید",
     "otherKind": "این فلو با trigger: {kind} شروع می‌شود که در فایلش تنظیم شده. برای تغییرش فلو را باز کنید.",
     "openFlow": "باز کردن فلو"
+  },
+  "endpoints-page": {
+    "blurb": "آدرس خودِ هر فلو: وب‌هوک‌ها، ایمیل و فلوهای منتشرشده‌ی A2A، همراه با توکنی که هرکدام را باز می‌کند و بررسی‌های دمِ در. آدرس‌های مشترک (REST و MCP) در <link>آدرس‌های API تیم</link> هستند.",
+    "tabList": "آدرس‌ها",
+    "tabDeliveries": "تحویل‌ها",
+    "tabA2a": "A2A",
+    "noneTitle": "هیچ فلویی در اینجا آدرس خودش را ندارد",
+    "noneBody": "یک فلو با <code>trigger: webhook</code>، <code>trigger: email</code> یا <code>a2a: publish: true</code> آدرس می‌گیرد.",
+    "flow": "فلو",
+    "door": "راه ورود",
+    "address": "آدرس",
+    "checks": "بررسی‌های دمِ در",
+    "a2aPublished": "منتشرشده: ایجنت‌های بیرونی با کلید A2A می‌توانند آن را صدا بزنند.",
+    "a2aNotPublished": "منتشرنشده: هنوز هیچ ایجنت بیرونی نمی‌تواند آن را صدا بزند.",
+    "tokenForManagers": "توکن به کسانی نشان داده می‌شود که این {@workspace.one} را مدیریت می‌کنند.",
+    "signature": "امضا: {scheme}",
+    "filter": "فیلتر",
+    "hook": "هوک: {name}",
+    "a2aKey": "کلید A2A",
+    "tokenOnly": "فقط توکن"
+  },
+  "notifications-page": {
+    "blurb": "آنچه فلوهای این {@workspace.one} فرستاده‌اند تا به یک URL بگویند اجرا چطور پیش رفت (<code>notify:</code>)، هر تلاش، و فرستادن دوباره. رویدادهای خودِ تیم به‌صورت <link>اشتراک رویدادها</link> فرستاده می‌شوند."
   }
 }

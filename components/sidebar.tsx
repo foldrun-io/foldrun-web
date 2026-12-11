@@ -13,7 +13,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import {
   Activity, AlertCircle, ArrowDownToLine, ArrowUpFromLine, BarChart3, BookOpen, Bookmark, Bot, Boxes, Brain, ChevronLeft, ChevronRight, CreditCard, FlaskConical, FolderTree, HardDrive, History, Inbox,
-  KeyRound, LayoutGrid, Library, Network, Play, Plug, AppWindow, Settings, DoorOpen, Globe, Server, Cable, Share2, ShieldCheck, Sparkles, Webhook, Workflow, Wrench, Zap,
+  KeyRound, LayoutGrid, Library, Link2, Network, Play, Plug, AppWindow, Settings, DoorOpen, Globe, Server, Cable, Share2, ShieldCheck, Sparkles, Webhook, Workflow, Wrench, Zap,
   type LucideIcon,
 } from "lucide-react";
 import { FindTrigger } from "./find";
@@ -60,6 +60,7 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   outbound: ArrowUpFromLine,
   mcp: Plug,
   waysIn: DoorOpen,
+  endpoints: Link2,
   remotes: Globe,
   servers: Server,
   services: Cable,

@@ -1256,16 +1256,17 @@
     "sectionProject": "{@workspace.One}",
     "sectionIn": "In",
     "sectionOut": "Out",
-    "deliveries": "Deliveries",
-    "a2a": "A2A",
     "webhooks": "Outgoing webhooks",
     "connectedApps": "Connected apps",
     "sectionTeam": "{@account.One}",
     "scripts": "Scripts",
-    "waysIn": "Ways in",
     "remoteAgents": "Remote agents",
     "mcpServers": "MCP servers",
-    "apisServices": "APIs & services"
+    "apisServices": "APIs & services",
+    "flowEndpoints": "Flow endpoints",
+    "flowNotifications": "Flow notifications",
+    "apiEndpoints": "API endpoints",
+    "eventSubscriptions": "Event subscriptions"
   },
   "new-menu": {
     "aProcedureAnyAgentCanFollow": "A procedure any agent can follow",
@@ -2206,11 +2207,6 @@
     "openapi": "Its OpenAPI document: <copyField></copyField>",
     "mcpEndpoint": "MCP, for an AI app such as Claude Desktop or Cursor: <copyField></copyField>",
     "noProjects": "No {@workspace.other} yet",
-    "socket": "Run socket",
-    "webhookFlows": "Webhook flows",
-    "emailFlows": "Email flows",
-    "a2aFlows": "A2A flows",
-    "notPublished": "not published",
     "remotesLine": "Outside A2A agents your agents may call, from their remotes: lists. The secret column names the vault secret sent to each; its value never shows here.",
     "search": "Search",
     "name": "Name",
@@ -2233,7 +2229,11 @@
     "sitesLine": "The sites a network: list adds, beyond the trusted list: on an agent, the {@workspace.one}, the {@account.one} or a tool.",
     "site": "Site",
     "addedBy": "Added by",
-    "noSites": "No sites added"
+    "noSites": "No sites added",
+    "socketEndpoint": "The run socket, one connection per project for starting and following runs: <copyField></copyField>",
+    "modelEndpoint": "The model API, Anthropic's format (one model call, never an agent run): <copyField></copyField>",
+    "flowAddresses": "Flow addresses",
+    "flowAddressesLine": "A flow started by a webhook or an email, or published over A2A, has an address of its own. Each project lists them, with their tokens, under Flow endpoints."
   },
   "shared-sessions": {
     "title": "Shared sessions",

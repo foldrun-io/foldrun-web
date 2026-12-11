@@ -1,21 +1,18 @@
 "use client";
 
-// Links written before the page had tabs name a section by its anchor —
-// the notify: failure email says `/triggers#deliveries`. Each anchor now
-// lives on a tab; this opens that tab when the page is reached that way.
+// Links written before the page had tabs name a section by its anchor: the
+// notify: failure email sent before In/Out S1 says `/triggers#deliveries`.
+// Those sections moved off this page (FOL-786): #deliveries to Flow
+// notifications, #filters and #a2a to Flow endpoints. An anchor fragment
+// never reaches the server, so the move is made here.
 
 import { useEffect } from "react";
+import { movedTriggersAnchor } from "@/components/nav-model";
 
-const TAB_OF: Record<string, string> = { deliveries: "outbound", filters: "deliveries", a2a: "a2a" };
-
-export function HashTab({ tab }: { tab: string }) {
+export function HashTab({ workspace, tenant }: { workspace: string; tenant: string }) {
   useEffect(() => {
-    const anchor = window.location.hash.replace(/^#/, "");
-    const want = TAB_OF[anchor];
-    if (!want || want === tab) return;
-    const u = new URL(window.location.href);
-    u.searchParams.set("tab", want);
-    window.location.replace(u.toString());
-  }, [tab]);
+    const to = movedTriggersAnchor(workspace, window.location.hash.replace(/^#/, ""), tenant);
+    if (to) window.location.replace(to);
+  }, [workspace, tenant]);
   return null;
 }
