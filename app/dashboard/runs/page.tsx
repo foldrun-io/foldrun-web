@@ -76,7 +76,7 @@ export default async function RunsPage({
   // to a first run instead (the welcome flow's First run).
   if (!all.length) {
     return (
-      <Page width="wide">
+      <Page>
         <PageHeader title={$t("runs.page.allRuns")} description={$t("runs.page.everyRunAcrossEveryWorkspaceIn")} />
         <EmptyState
           icon={<Play />}
@@ -124,7 +124,7 @@ export default async function RunsPage({
     .join("&");
 
   return (
-    <Page width="wide">
+    <Page>
       <AutoRefresh active={runs.some((r) => r.status === "running" || r.status === "queued")} />
       <PageHeader title={$t("runs.page.allRuns")} description={$t("runs.page.everyRunAcrossEveryWorkspaceIn")} />
 

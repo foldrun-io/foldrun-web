@@ -154,7 +154,7 @@ export default async function AccountObservePage({ searchParams }: { searchParam
   const wrong = k.deskFailures + k.platformFailures;
 
   return (
-    <Page width="wide">
+    <Page>
       <PageHeader
         title={$t("observe.page.observe")}
         description={$t("observe.page.everyDeskInTheAccountOver", { label: String(WINDOWS.find((w) => w.days === days)!.label), days })}

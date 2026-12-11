@@ -2234,7 +2234,9 @@
     "modelEndpoint": "The model API, Anthropic's format (one model call, never an agent run): <copyField></copyField>",
     "flowAddresses": "Flow addresses",
     "flowAddressesLine": "A flow started by a webhook or an email, or published over A2A, has an address of its own: each project lists them, with their tokens, under Flow endpoints. Beside each project, its run socket.",
-    "flowEndpointCount": "{n, plural, one {# flow endpoint} other {# flow endpoints}}"
+    "flowEndpointCount": "{n, plural, one {# flow endpoint} other {# flow endpoints}}",
+    "addMcp": "Add MCP server",
+    "addApi": "Add API"
   },
   "shared-sessions": {
     "title": "Shared sessions",
@@ -2283,5 +2285,18 @@
   },
   "busy-retry": {
     "foldrunIsBusyTryingAgain": "{brand} is busy right now — trying again by itself…"
+  },
+  "add-remote": {
+    "add": "Add remote agent",
+    "title": "Add a remote agent",
+    "line": "An outside A2A agent one of your agents may call. It goes in that agent's remotes: list.",
+    "agent": "Agent",
+    "name": "Name the agent calls it by",
+    "card": "Agent card URL",
+    "secret": "Secret (optional)",
+    "secretHint": "A vault secret's name, sent to the remote as a bearer token. Its value never leaves the vault.",
+    "noAgents": "No agents yet. Create an agent first; a remote agent belongs to one.",
+    "cancel": "Cancel",
+    "save": "Add"
   }
 }

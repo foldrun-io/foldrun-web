@@ -1,4 +1,4 @@
-// Settings pages share one shape, cloudhost's: a narrow centred column, a
+// Settings pages share one shape: the dashboard's one page width (owner, 11 Dec 2026: every page as full as the others), a
 // big title and one line, underline tabs when the area has several pages
 // (each a URL: a route or `?tab=`), then the settings cards stacked, the
 // Danger zone last. Server-safe: the tabs are the kit's client PageTabs.
@@ -24,7 +24,7 @@ export function SettingsShell({
   tabs,
   actions,
   back,
-  width = "narrow",
+  width = "default",
   children,
 }: {
   /** Ignored: sections are tabs now. Kept so an older call still compiles. */

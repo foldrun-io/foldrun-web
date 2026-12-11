@@ -9,6 +9,9 @@ import Link from "@foldrun/ui/react/link";
 import { Page, PageHeader, Panel, EmptyState, Tag, Chip } from "@foldrun/ui/react/page";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
 import { CopyField } from "@/components/copy-field";
+import { CreateButton } from "@/components/create";
+import { AddRemoteButton } from "@/components/add-remote";
+import { startFrom } from "@/server/starters";
 import { API_KIND_LABEL, MCP_TRANSPORT_LABEL, labelOf } from "@/components/value-labels";
 import { listNoMatch, listText } from "@/components/list-text";
 import type { ConnectionTab } from "@/components/nav-model";
@@ -22,6 +25,16 @@ type Props = {
   ways: WaysIn;
   /** `&tenant=…` or "". */
   qs: string;
+  tenant: string;
+  /** The agents a remote may be added to, each with its project. */
+  agents: { project: string; agent: string }[];
+};
+
+// The tool shapes each page adds (server/starters.ts): an MCP server is a
+// tool with transport: mcp; an API is an HTTP, GraphQL, WebSocket or gRPC tool.
+const shapesFor = (keep: string[]) => {
+  const all = startFrom("tools");
+  return all ? { key: all.key, choices: all.choices.filter((c) => keep.includes(c.value)) } : undefined;
 };
 
 // A team tool's row opens nothing: the library editor lists every project that
@@ -34,7 +47,11 @@ function Agents({ agents }: { agents: string[] }) {
   return <span className="flex flex-wrap gap-1">{agents.map((a) => <Chip key={a}>{a}</Chip>)}</span>;
 }
 
-export function ConnectionsView({ tab, project, data, ways, qs }: Props) {
+export function ConnectionsView({ tab, project, data, ways, qs, tenant, agents }: Props) {
+  // A new tool lands on the team's shelf from the team's page, in the project from a project's (owner, 11 Dec 2026: an add on every page that holds things).
+  const addTool = (label: string, keep: string[]) => (
+    <CreateButton kind="tools" tenant={tenant} workspace={project ?? undefined} scopes={project ? ["workspace"] : ["account"]} label={label} variants={shapesFor(keep)} />
+  );
   const team = project === null;
   const projectCol = team ? [{ key: "project", header: $t("components.connections-view.project"), hide: "sm" as const }] : [];
   const projectCell = (p: string) => (team ? { project: <Tag>{p}</Tag> } : {});
@@ -94,7 +111,7 @@ export function ConnectionsView({ tab, project, data, ways, qs }: Props) {
     }));
     return (
       <Page>
-        <PageHeader title={$t("components.nav-model.remoteAgents")} description={$t("components.connections-view.remotesLine")} />
+        <PageHeader title={$t("components.nav-model.remoteAgents")} description={$t("components.connections-view.remotesLine")} actions={<AddRemoteButton tenant={tenant} agents={agents} />} />
         <ResourceList
           text={listText()}
           noMatch={listNoMatch()}
@@ -126,7 +143,7 @@ export function ConnectionsView({ tab, project, data, ways, qs }: Props) {
     }));
     return (
       <Page>
-        <PageHeader title={$t("components.nav-model.mcpServers")} description={$t("components.connections-view.mcpLine")} />
+        <PageHeader title={$t("components.nav-model.mcpServers")} description={$t("components.connections-view.mcpLine")} actions={addTool($t("components.connections-view.addMcp"), ["mcp"])} />
         <ResourceList
           text={listText()}
           noMatch={listNoMatch()}
@@ -164,7 +181,7 @@ export function ConnectionsView({ tab, project, data, ways, qs }: Props) {
   }));
   return (
     <Page>
-      <PageHeader title={$t("components.nav-model.apisServices")} description={$t("components.connections-view.servicesLine")} />
+      <PageHeader title={$t("components.nav-model.apisServices")} description={$t("components.connections-view.servicesLine")} actions={addTool($t("components.connections-view.addApi"), ["http", "graphql", "websocket", "grpc"])} />
       <ResourceList
         text={listText()}
         noMatch={listNoMatch()}

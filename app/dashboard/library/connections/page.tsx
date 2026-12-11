@@ -3,7 +3,7 @@
 // Under library/, as State is: a project may be named "connections".
 
 import { headers } from "next/headers";
-import { listWorkspaces } from "@/lib/store";
+import { listAgents, listWorkspaces } from "@/lib/store";
 import { scopeAllows } from "@/platform/scope";
 import { viewerScope } from "@/server/users";
 import { requestBrand, requestLocale } from "@/server/locale";
@@ -33,6 +33,8 @@ export default async function TeamConnectionsPage({ searchParams }: { searchPara
       data={await teamConnections(tenant, projects)}
       ways={waysIn(origin, tenant, projects, brand, { headers: reqHeaders })}
       qs={qs}
+      tenant={tenant}
+      agents={projects.flatMap((w) => listAgents(tenant, w).map((a) => ({ project: w, agent: a.name })))}
     />
   );
 }

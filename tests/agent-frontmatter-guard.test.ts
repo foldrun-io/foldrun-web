@@ -83,3 +83,29 @@ test("set sandbox: own | parent, and nothing else", async () => {
   assert.match(await bad.text(), /sandbox is one of own, parent/);
   assert.match(fs.readFileSync(file, "utf8"), /^sandbox: own$/m, "a refused value leaves the file as it was");
 });
+
+test("remote: add writes remotes: as one line, replaces by name, a bad card is refused, remove takes it out (11 Dec 2026)", async () => {
+  const raw = "---\nname: w\ndescription: d\n# who it calls\nremotes:\n  - name: old\n    card: https://old.example.com/.well-known/agent-card.json\ntools: [read]\n---\n\nWrites.\n";
+  fs.writeFileSync(file, raw);
+  const add = await patch({ remote: { action: "add", name: "checker", card: "https://agents.example.com/.well-known/agent-card.json", secret: "CHECK_TOKEN" } });
+  assert.equal(add.status, 200, await add.clone().text());
+  let text = fs.readFileSync(file, "utf8");
+  assert.match(text, /^remotes: \[\{"name":"old","card":"https:\/\/old\.example\.com\/\.well-known\/agent-card\.json"\},\{"name":"checker","card":"https:\/\/agents\.example\.com\/\.well-known\/agent-card\.json","secret":"CHECK_TOKEN"\}\]$/m);
+  assert.match(text, /# who it calls\n/, "comments stay");
+  assert.match(text, /tools: \[read\]\n/, "other keys stay");
+
+  const again = await patch({ remote: { action: "add", name: "checker", card: "https://agents2.example.com/card.json" } });
+  assert.equal(again.status, 200, await again.clone().text());
+  text = fs.readFileSync(file, "utf8");
+  assert.equal((text.match(/"checker"/g) ?? []).length, 1, "same name replaced, not doubled");
+  assert.match(text, /agents2\.example\.com/);
+
+  const before = fs.readFileSync(file, "utf8");
+  const bad = await patch({ remote: { action: "add", name: "x", card: "http://plain.example.com/card.json" } });
+  assert.equal(bad.status, 400, await bad.clone().text());
+  assert.equal(fs.readFileSync(file, "utf8"), before, "nothing written");
+
+  assert.equal((await patch({ remote: { action: "remove", name: "nobody" } })).status, 404);
+  for (const n of ["old", "checker"]) assert.equal((await patch({ remote: { action: "remove", name: n } })).status, 200);
+  assert.doesNotMatch(fs.readFileSync(file, "utf8"), /remotes:/, "the last one removes the key");
+});

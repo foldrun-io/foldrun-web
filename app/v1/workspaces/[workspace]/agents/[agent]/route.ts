@@ -3,6 +3,8 @@
 //   { list: { key: "subagents" | "agents" | "tools", name, action: "add" | "remove" } }
 //   { set:  { key: "description" | "sandbox", value } }   — sandbox: own | parent
 //   { network: { level?, allow?, defaults? } | null }   — the sites its sandbox may reach; null inherits
+//   { remote: { action: "add", name, card, secret?, description? } | { action: "remove", name } }
+//                                                        — one outside A2A agent in its remotes: list
 //
 // A whole-file PUT through /source would do the same write, but the client
 // would have to read the file, edit it and send it back, and a second edit in
@@ -23,6 +25,28 @@ import { refNames } from "@/lib/refs";
 import { configMatter } from "@/lib/matter";
 import { isDeepStrictEqual } from "node:util";
 import { jsonObject } from "@/server/body";
+import { keySpan, dropEmptyBlock } from "@/lib/frontmatter-text";
+import { readRemotes } from "@/lib/a2a-remotes";
+
+/** The text with `remotes:` written as one flow line (JSON is YAML), or
+ *  removed for an empty list; every other byte as it was. */
+function setRemotes(raw: string, list: Record<string, string>[]): string {
+  const eol = raw.includes("\r\n") ? "\r\n" : "\n";
+  const lines = raw.split(eol);
+  const line = list.length ? `remotes: ${JSON.stringify(list)}` : null;
+  if (lines[0]?.trim() !== "---") return line ? ["---", line, "---", ...lines].join(eol) : raw;
+  const close = lines.findIndex((l, i) => i > 0 && l.trim() === "---");
+  if (close < 0) return raw;
+  const front = lines.slice(1, close);
+  const where = keySpan(front, "remotes");
+  if (!where) {
+    if (line) lines.splice(close, 0, line);
+    return lines.join(eol);
+  }
+  front.splice(where.at, where.end - where.at, ...(line ? [`${where.indent}${line}`] : []));
+  const edited = !line && where.block !== null ? dropEmptyBlock(front, where.block) : front;
+  return [lines[0], ...edited, ...lines.slice(close)].join(eol);
+}
 
 const SCALAR_KEYS = ["description", "sandbox"];
 /** The values a scalar may take, where the schema fixes them. */
@@ -37,6 +61,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
       list?: { key?: string; name?: string; action?: string };
       set?: { key?: string; value?: string };
       network?: unknown;
+      remote?: { action?: string; name?: string; card?: string; secret?: string; description?: string };
     };
     const rel = `agents/${agent}/agent.md`;
     const file = path.join(workspaceDir(tenant, workspace), rel);
@@ -45,6 +70,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
 
     let next: string;
     let message: string;
+    let remoteList: Record<string, string>[] = [];
     if (body.list) {
       const { key, name, action } = body.list;
       if (!key || !(TEAM_LIST_KEYS as readonly string[]).includes(key)) {
@@ -78,8 +104,31 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
           return refuse("not saved — network: would not read back as written. Edit the file itself, or write its blocks one key per line", 409);
         }
       }
+    } else if (body.remote) {
+      // As written: the entries already there keep their fields; only the one named changes.
+      const { action, name } = body.remote;
+      if (action !== "add" && action !== "remove") return refuse("remote.action is add or remove", 400);
+      if (typeof name !== "string" || !name.trim()) return refuse("remote.name is required", 400);
+      const was = readFront(raw) ?? {};
+      const current = Array.isArray(was.remotes) ? (was.remotes as unknown[]).filter((r): r is Record<string, string> => !!r && typeof r === "object" && !Array.isArray(r)) : [];
+      const rest = current.filter((r) => r.name !== name.trim());
+      let list = rest;
+      if (action === "add") {
+        const entry: Record<string, string> = { name: name.trim(), card: String(body.remote.card ?? "").trim() };
+        if (body.remote.secret?.trim()) entry.secret = body.remote.secret.trim();
+        if (body.remote.description?.trim()) entry.description = body.remote.description.trim();
+        list = [...rest, entry];
+      } else if (rest.length === current.length) {
+        return refuse(`no remote ${name} in ${agent}'s remotes:`, 404);
+      }
+      // Read as a run reads it: a list the runner would refuse is not written.
+      const { problems } = readRemotes(list);
+      if (problems.length) return refuse(problems.join(" "), 400);
+      remoteList = list;
+      next = setRemotes(raw, list);
+      message = `${action === "add" ? "added" : "removed"} remote ${name.trim()} ${action === "add" ? "to" : "from"} remotes:`;
     } else {
-      return refuse("expected { list }, { set } or { network }", 400);
+      return refuse("expected { list }, { set }, { network } or { remote }", 400);
     }
     // Read back as a run reads it: refused (409, nothing written) if it
     // would not parse, would touch another key, would double one into its
@@ -98,6 +147,8 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
       // Written on one line (flow-patterns yamlScalar), so compared so.
       const flat = (t: string) => t.replace(/\s+/g, " ").trim();
       expect = { [key]: (v: unknown) => flat(String(v)) === flat(value) };
+    } else if (body.remote) {
+      expect = { remotes: (v: unknown) => isDeepStrictEqual(v ?? [], remoteList) };
     } else {
       expect = body.network === null ? { network: null } : {};
     }
