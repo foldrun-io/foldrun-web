@@ -1024,6 +1024,8 @@
     "reply": "reply: {reply}",
     "runIt": "Run it",
     "running": "Running…",
+    "startAllowed": "allows the start: the run is made",
+    "startRefused": "refuses the start ({hook}): {reason} — nothing is made",
     "startsRun": "{start, select, yes {starts the run} other {starts no run}}",
     "test": "Test",
     "theEventIsNotJson": "the event is not JSON"
@@ -1033,6 +1035,7 @@
     "rewroteTheReply": "{hook} rewrote the reply"
   },
   "hooks-panel": {
+    "flowNamed": "flow {name}",
     "aWorkspaceHookOfTheSame": "a {@workspace.one} hook of the same name is the one that runs",
     "asJson": "As JSON",
     "denied": "{deny} denied",

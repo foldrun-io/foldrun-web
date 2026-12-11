@@ -218,7 +218,7 @@ export default async function SettingsPage({
       {tab === "policies" && (await PoliciesTab({ tenant, scope, defaults, managesWorkspaces }))}
       {tab === "models" && (await ModelsTab({ tenant, qs, scope, role, fm }))}
       {door && (await ApiTab({ part: door, tenant, qs, scope, role, workspaces: visibleWorkspaces.map((w) => w.name) }))}
-      {tab === "secrets" && (await SecretsTab({ tenant, scope, role, managesWorkspaces, workspaces: visibleWorkspaces.map((w) => w.name) }))}
+      {tab === "secrets" && (await SecretsTab({ tenant, scope, role }))}
       {tab === "git" && <GitConnections manage={role === null || can(role, "secrets:write")} />}
       {tab === "schedules" && <SchedulesTab tenant={tenant} qs={qs} amp={amp} workspaces={visibleWorkspaces.map((w) => w.name)} />}
       {tab === "security" && <SecurityTab tenant={tenant} qs={qs} />}
@@ -671,14 +671,10 @@ async function SecretsTab({
   tenant,
   scope,
   role,
-  managesWorkspaces,
-  workspaces,
 }: {
   tenant: string;
   scope: Awaited<ReturnType<typeof viewerScope>>;
   role: Awaited<ReturnType<typeof viewerRole>>;
-  managesWorkspaces: boolean;
-  workspaces: string[];
 }) {
   // With each secret's health, as GET /v1/secrets answers it: the vault
   // knows a name, only the places that used it know whether it still works.

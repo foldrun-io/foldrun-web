@@ -78,10 +78,13 @@ export function HooksPanel({ tenant, workspace }: { tenant: string; workspace: s
                       )}
                     </TD>
                     <TD className="align-top">
-                      {h.onFor.length === 0 ? (
+                      {h.onFor.length === 0 && !(h.onFlows ?? []).length ? (
                         <span className="text-fg-subtle">{$t("components.hooks-panel.nobodyYet")}</span>
                       ) : (
-                        h.onFor.map((who) => (who === "account" ? $t("components.hooks-panel.everyAgentAccount") : who === "workspace" ? $t("components.hooks-panel.everyAgentHere") : who)).join(", ")
+                        [
+                          ...h.onFor.map((who) => (who === "account" ? $t("components.hooks-panel.everyAgentAccount") : who === "workspace" ? $t("components.hooks-panel.everyAgentHere") : who)),
+                          ...(h.onFlows ?? []).map((f) => $t("components.hooks-panel.flowNamed", { name: f })),
+                        ].join(", ")
                       )}
                     </TD>
                     <TD className="align-top">

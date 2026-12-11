@@ -51,22 +51,34 @@ export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string
   const [error, setError] = useState("");
   const api = `/v1/workspaces/${encodeURIComponent(workspace)}/repo`;
 
-  const load = async () => {
+  // The link and the connections, fetched — no state set here, so the mount effect sets it only when the answer comes.
+  const fetchAll = async (): Promise<{ link: RepoLinkView | null; conns: Conn[] | null } | { error: string }> => {
     try {
       const [l, c] = await Promise.all([fetch(api), fetch("/v1/repos/connections")]);
-      if (!l.ok) return setError($t("components.project-repo.couldNotLoad"));
-      setLink(((await l.json()) as { link: RepoLinkView | null }).link);
-      if (c.ok) {
-        const list = ((await c.json()) as { connections: Conn[] }).connections;
-        setConns(list);
-        setConn((now) => now || list[0]?.id || "");
-      }
+      if (!l.ok) return { error: $t("components.project-repo.couldNotLoad") };
+      const link = ((await l.json()) as { link: RepoLinkView | null }).link;
+      // A connections answer that cannot be read leaves the link standing: the card still shows and unlinks it.
+      const conns = c.ok ? await c.json().then((b: { connections: Conn[] }) => b.connections, () => null) : null;
+      return { link, conns };
     } catch {
-      setError($t("components.project-repo.couldNotLoad"));
+      return { error: $t("components.project-repo.couldNotLoad") };
+    }
+  };
+  const apply = (r: Awaited<ReturnType<typeof fetchAll>>) => {
+    if ("error" in r) return setError(r.error);
+    setLink(r.link);
+    if (r.conns) {
+      const list = r.conns;
+      setConns(list);
+      setConn((now) => now || list[0]?.id || "");
     }
   };
   useEffect(() => {
-    void load();
+    let live = true;
+    void fetchAll().then((r) => live && apply(r));
+    return () => {
+      live = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

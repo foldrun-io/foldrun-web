@@ -20,6 +20,10 @@ const eslintConfig = defineConfig([
     // The node:test files: plain TypeScript scripts, not app code, and they
     // read fixtures as `any` on purpose.
     "tests/**",
+    // The dashboard's own runtime data (FOLDRUN_DATA on a laptop, ignored by
+    // git): gallery tools written out from foldrun-platform's gallery.ts, run
+    // records, uploads. Not source; their source is linted where it lives.
+    "data/**",
   ]),
   {
     rules: {

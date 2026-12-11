@@ -8,6 +8,7 @@
 // address and an agent handles it" exists without the platform becoming a
 // mail client.
 
+import { flowStartHooks } from "@/lib/start-hooks";
 import { busyDelivery, errorResponse, refuse } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { loadFlow } from "@/lib/runner";
@@ -19,6 +20,7 @@ import { normaliseInboundEmail, emailTask, withTask, deliveryKey } from "@/lib/t
 import { platform } from "@/lib/platform";
 import { refusalCode } from "@/lib/trigger-log";
 import { admitted, Busy } from "@/platform/admission";
+import { checkStart, StartHooksBusy, StartRefused } from "@/server/start-hooks";
 
 /** Wrong tokens one caller may present in a window before a 429 — shared
  *  with the inbox and event URLs (server/limits.ts). */
@@ -30,7 +32,7 @@ export async function POST(
 ) {
   try {
     const { tenant, workspace, flow: flowName } = await ctx.params;
-    const log = (outcome: "accepted" | "invalid-token" | "not-webhook" | "no-flow" | "error" | "dropped", extra: object = {}) =>
+    const log = (outcome: "accepted" | "invalid-token" | "not-webhook" | "no-flow" | "error" | "dropped" | "hook-refused", extra: object = {}) =>
       recordDelivery(tenant, workspace, { t: new Date().toISOString(), flow: flowName, outcome, ...extra });
 
     // The same three channels a hook takes (hooks/route.ts), so a sender
@@ -88,7 +90,14 @@ export async function POST(
     let run;
     try {
       // A run start, so the run-start door (FOL-477) — only where a run is made.
-      const make = (id?: string) => admitted("run_start", tenant, () => enqueueFlowRun(tenant, workspace, withTask(flow.steps, "email", task), flow.name, flow.model, ["email"], null, id && gate.request ? { id, request: gate.request } : {}));
+      // In/Out S3: the start hooks first, only for a message that makes a new
+      // run (a duplicate is answered inside startDelivery and never asks).
+      // The caller is the flow's token: the From line is the message's, not who sent it.
+      // Asked inside admission, after foldrun's own refusals (Codex S3 r3).
+      const beforeAdmit = () => checkStart({ tenant, workspace, door: "email", target: { kind: "flow", name: flow.name }, targetHooks: flowStartHooks(flow), caller: { kind: "flow-token" }, task });
+      const make = (id?: string) => admitted("run_start", tenant, async () =>
+        enqueueFlowRun(tenant, workspace, withTask(flow.steps, "email", task), flow.name, flow.model, ["email"], null, { ...(id && gate.request ? { id, request: gate.request } : {}), beforeAdmit }),
+      );
       if (gate.request) {
         // idempotency: — at most one run per message (the run is the claim, FOL-686).
         const r = await startDelivery(tenant, workspace, flow, gate.request, (id) => make(id), key);
@@ -119,6 +128,14 @@ export async function POST(
         // The window this admission started, and no other (FOL-729).
         ...(gate.admit && gate.window ? { window: gate.window } : {}),
       });
+      if (err instanceof StartRefused) {
+        log("hook-refused", { detail: err.message.slice(0, 500), bytes: raw.length });
+        return refuse(err.message, 403);
+      }
+      if (err instanceof StartHooksBusy) {
+        log("dropped", { detail: "start-hooks-busy: too many start hooks running at once", bytes: raw.length });
+        return NextResponse.json({ error: err.message }, { status: 503, headers: { "retry-after": "2" } });
+      }
       // Too many runs waiting: a 503 the sender retries, written down here.
       const busy = busyDelivery(err);
       if (busy) {

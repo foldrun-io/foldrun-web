@@ -14,6 +14,7 @@
 // question to a person stays with the workspace's people: the task shows
 // WORKING, "waiting for a person", and no A2A call can decide either.
 
+import { flowStartHooks } from "@/lib/start-hooks";
 import { allowedOf, enforcedLimits } from "@/platform/plan-limits";
 import { runContext } from "@/lib/conversation";
 import crypto from "node:crypto";
@@ -45,6 +46,7 @@ import {
 import { resolveA2aKey, listApiKeys, type A2aCaller } from "./auth.ts";
 import { publicOrigin } from "./auth-flows.ts";
 import { reportError } from "./api.ts";
+import { checkStart, StartHooksBusy, StartRefused } from "./start-hooks.ts";
 import { opsLog } from "@/lib/ops-log.ts";
 import { sandboxSecrets, unacceptedExposures, workspaceA2aTree } from "./workspace-policy.ts";
 import { secretCodeExposures } from "@/lib/a2a-reach";
@@ -337,6 +339,9 @@ async function settled(task: A2aTask, historyLength: number | undefined): Promis
  *  no task, so it is an error, not a REJECTED task. */
 function notAdmitted(err: unknown): A2aError {
   const status = (err as { status?: unknown })?.status;
+  // A start hook's refusal (In/Out S3): its own sentence is for the caller.
+  if (err instanceof StartRefused) return new A2aError(RPC.SERVER_ERROR, err.message, { reason: "PERMISSION_DENIED" });
+  if (err instanceof StartHooksBusy) return new A2aError(RPC.SERVER_ERROR, "this agent is busy — send the message again in a moment (a new messageId is not needed)", { reason: "BUSY" });
   if (err instanceof AdmissionRefused && err.code === "overlap") {
     return new A2aError(RPC.SERVER_ERROR, "this agent is busy with another request — send the message again later (a new messageId is not needed)", { reason: "BUSY" });
   }
@@ -528,6 +533,23 @@ async function claimAndStart(ctx: Ctx, sent: SendRequest, fingerprint: string, b
       // made) is a conversation scoped to this caller's key — its first id,
       // kept across rotations — so another caller's same contextId is not it.
       conversation: { context: runContext(task.contextId, ctx.principal), input: { text: sent.text, ...(sent.hasData ? { data: sent.data } : {}) } },
+      // In/Out S3: the start hooks, asked under admission's lock once no run
+      // serves this task yet — a retried messageId never asks twice.
+      beforeCreate: () =>
+        checkStart({
+          tenant,
+          workspace,
+          door: "a2a",
+          target: { kind: "flow", name: flow.name },
+          targetHooks: flowStartHooks(flow),
+          caller: {
+            kind: ctx.caller.grant.serviceAccount ? "service-account" : "a2a-key",
+            id: ctx.caller.keyId,
+            label: ctx.caller.label,
+            ...(ctx.caller.grant.serviceAccount ? { serviceAccount: ctx.caller.grant.serviceAccount } : {}),
+          },
+          task: sent.hasData ? `${sent.text}\n\n${JSON.stringify(sent.data)}` : sent.text,
+        }),
     });
   } catch (err) {
     // Refused — unless a run for this task exists after all (a start that

@@ -1,4 +1,5 @@
 import { contextIdProblem, runContext } from "@/lib/conversation";
+import { flowStartHooks } from "@/lib/start-hooks";
 import { inputsFromBody, missingText } from "@/server/run-inputs";
 import { customerProblem } from "@/lib/customer";
 import { normalRunHosts, runHostsProblem } from "@/lib/network";
@@ -16,6 +17,7 @@ import { claimRequestKey, noteRequestRun, releaseRequestKey } from "@/platform/t
 import { markArrival, wantsWait, waitAndRespond } from "@/server/wait";
 import { idempotent } from "@/server/idempotency";
 import { runLeftBy } from "@/platform/queue";
+import { callerOf, checkStart, doorOf } from "@/server/start-hooks";
 
 /** overlap: skip's answer, as it always was: 409 with the live run's id. */
 function overlapRefusal(err: AdmissionRefused) {
@@ -193,6 +195,12 @@ async function postOnce(
       }
     }
 
+    // In/Out S3: the start hooks, asked inside admission once this request
+    // is making a new run — a replay was answered above and never asks
+    // again; overlap and foldrun's other refusals come first (Codex S3 r2).
+    // Refused, the key is handed back (nothing was made, giveBackKey) and the
+    // refusal is not kept for it.
+    const beforeCreate = () => checkStart({ tenant, workspace, door: doorOf(req), target: { kind: "flow", name: flow.name }, targetHooks: flowStartHooks(flow), caller: callerOf(tenant, actor), task, inputs: inputs?.map((f) => f.path), test, customer, from });
 
     // FOL-595: who pays — the person who asked (signed in, or their own
     // `foldrun login` key); any other key starts unattributed work. Read
@@ -202,7 +210,7 @@ async function postOnce(
     if (from > 1) {
       let run;
       try {
-        run = await admitFlowRun({ tenant, workspace, flow, from, startedBy: actor.kind === "user" ? actor.name : null, test, ...(fresh ? { fresh: true } : {}), ...(customer ? { customer, authorizedAt } : {}), ...(payer ? { payer } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(budget !== undefined ? { budget } : {}) });
+        run = await admitFlowRun({ tenant, workspace, flow, from, startedBy: actor.kind === "user" ? actor.name : null, test, ...(fresh ? { fresh: true } : {}), ...(customer ? { customer, authorizedAt } : {}), ...(payer ? { payer } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(budget !== undefined ? { budget } : {}), beforeCreate });
       } catch (err) {
         if (idempotencyKey) await giveBackKey(tenant, workspace, flow.name, idempotencyKey, err);
         if (err instanceof AdmissionRefused && err.code === "overlap") return overlapRefusal(err);
@@ -238,6 +246,7 @@ async function postOnce(
         ...(payer ? { payer } : {}),
         ...(allowedHosts ? { allowedHosts } : {}),
         ...(budget !== undefined ? { budget } : {}),
+        beforeCreate,
       });
     } catch (err) {
       // The claim was taken before the run existed, so two retries could not

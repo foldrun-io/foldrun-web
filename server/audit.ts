@@ -28,6 +28,8 @@ export type AuditAction =
   | "app.revoked"
   // The kill switch: a person or key paused or resumed runs (server/pause.ts).
   | "account.paused"
+  // In/Out S3: a start hook (on: start) refused a new run at a door, or failed (server/start-hooks.ts).
+  | "run.start_refused"
   // The account's own AGENTS.md written whole (PUT /v1/account/agents-md).
   | "account.agents_md_set"
   // FOL-168: an end customer blocked or unblocked; the customer limits changed.

@@ -14,6 +14,7 @@ import { rerunFrom } from "@/platform/queue";
 import { markArrival, wantsWait, waitAndRespond } from "@/server/wait";
 import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
+import { callerOf, doorOf, rerunCheck } from "@/server/start-hooks";
 
 async function postOnce(
   req: NextRequest,
@@ -36,7 +37,7 @@ async function postOnce(
     // FOL-595: whoever asks for the re-run pays for it, never the source
     // run's payer (a person, or their own `foldrun login` key; else none).
     const payer = await payerOf(tenant, actor);
-    const run = await rerunFrom(tenant, workspace, runId, { agent: body.agent, step: body.step }, actor.kind === "user" ? actor.name : null, { instruction: body.instruction, authorizedAt, ...(payer ? { payer } : {}) });
+    const run = await rerunFrom(tenant, workspace, runId, { agent: body.agent, step: body.step }, actor.kind === "user" ? actor.name : null, { instruction: body.instruction, authorizedAt, ...(payer ? { payer } : {}), beforeCreate: rerunCheck(tenant, workspace, doorOf(req), callerOf(tenant, actor)) });
     await permit?.release();
     if (wantsWait(req)) return await waitAndRespond(req, tenant, workspace, run, actor);
     return NextResponse.json({ ok: true, runId: run.id, from: runId, steps: run.steps.length });

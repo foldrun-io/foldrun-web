@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { configMatter } from "@/lib/matter";
 import { listHookDirs, readHookDef, hookNames, type HookDef } from "@/lib/hooks";
-import { workspaceDir, accountDir, listAgents } from "@/lib/store";
+import { workspaceDir, accountDir, listAgents, listFlows } from "@/lib/store";
 import { libraryDir } from "@/lib/library";
 import { readAgentsMdKeys } from "@/lib/agents-md";
 
@@ -29,8 +29,11 @@ export interface HookEntry {
   /** Hidden by a workspace hook of the same name. */
   shadowed?: boolean;
   /** Who turns it on: "account" and "workspace" mean every agent under
-   *  that AGENTS.md; anything else is an agent's own `hooks:`. */
+   *  that AGENTS.md; `flows/<name>` a flow's own `hooks:` (a delivery or
+   *  start hook); anything else is an agent's own `hooks:`. */
   onFor: string[];
+  /** Flows that name it in their own `hooks:` (a delivery or start hook), apart from onFor's agents (In/Out S3). */
+  onFlows: string[];
 }
 
 /** Every hook a step in this workspace could name, the workspace's first. */
@@ -44,7 +47,10 @@ export function listWorkspaceHooks(tenant: string, workspace: string): HookEntry
     for (const dir of listHookDirs(path.join(root, "hooks"))) {
       const name = path.basename(dir);
       const def = readHookDef(dir, scope);
-      const base = { name, scope, path: `hooks/${name}`, onFor: onFor.get(name) ?? [] };
+      const who = onFor.get(name) ?? [];
+      // A flow runs the project's hook of a name, never a shared one it hides: only the one that runs is used by flows (Codex S3 r4).
+      const hidden = scope === "account" && own.has(name);
+      const base = { name, scope, path: `hooks/${name}`, onFor: who.filter((w) => !w.startsWith("flows/")), onFlows: hidden ? [] : who.filter((w) => w.startsWith("flows/")).map((w) => w.slice("flows/".length)) };
       if (scope === "workspace") own.add(name);
       const shadowed = scope === "account" && own.has(name) ? { shadowed: true } : {};
       if ("error" in def) {
@@ -77,6 +83,8 @@ function turnedOn(tenant: string, workspace: string): Map<string, string[]> {
   }
   const wsRoot = workspaceDir(tenant, workspace);
   add(hookNames(readAgentsMdKeys(wsRoot).hooks), "workspace");
+  // A flow's own hooks: — its delivery and start hooks (In/Out S3).
+  for (const f of listFlows(tenant, workspace)) add(hookNames(f.hooks), `flows/${f.name}`);
   for (const a of listAgents(tenant, workspace)) {
     const file = path.join(wsRoot, "agents", a.name, "agent.md");
     if (!fs.existsSync(file)) continue;
@@ -126,6 +134,7 @@ export const HOOK_SAMPLE: Record<HookDef["on"], Record<string, unknown>> = {
   "step.start": { prompt: "Find three sources." },
   "step.end": { reply: "Done." },
   delivery: { method: "POST", url: "https://example.com/v1/hooks/acme/sales/inbound?token=test", headers: { "content-type": "application/json" }, body: '{"event":"test"}', secrets: {} },
+  start: { door: "rest", account: "acme", project: "sales", target: { kind: "flow", name: "leads" }, caller: { kind: "person", id: "u_1", email: "ana@example.com" }, task: "Find three leads.", taskTruncated: false, inputs: [], test: true },
 };
 
 /** The whole event a Test hands the hook: the fields every step's event

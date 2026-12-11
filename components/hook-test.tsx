@@ -21,7 +21,9 @@ interface Answer {
   context?: string;
   /** A delivery hook's answer (on: delivery). */
   start?: boolean;
-  refuse?: { status: number; reason: string };
+  refuse?: { status?: number; hook?: string; reason: string };
+  /** A start hook's answer (on: start): allowed, else refuse names the hook and why. */
+  allow?: boolean;
   respond?: { status: number; headers: Record<string, string>; body: string };
   logs?: string[];
   reply?: string;
@@ -89,7 +91,8 @@ export function HookTest({
     );
   }
   const a = result?.kind === "answer" ? result.answer : null;
-  const door = a?.start !== undefined || a?.refuse !== undefined || a?.respond !== undefined;
+  const startHook = a?.allow !== undefined;
+  const door = !startHook && (a?.start !== undefined || a?.refuse !== undefined || a?.respond !== undefined);
   return (
     <div className={initiallyOpen ? "space-y-3" : "mt-2 space-y-2"}>
       <Textarea
@@ -122,9 +125,13 @@ export function HookTest({
           <p className="font-medium">
             {!a.ok
               ? $t("components.hook-test.failedWith", { failure: a.failure ?? "" })
+              : startHook
+                ? a.allow
+                  ? $t("components.hook-test.startAllowed")
+                  : $t("components.hook-test.startRefused", { hook: a.refuse?.hook ?? String(hook), reason: a.refuse?.reason ?? "" })
               : door
                 ? a.refuse
-                  ? $t("components.hook-test.refused", { status: String(a.refuse.status), reason: a.refuse.reason })
+                  ? $t("components.hook-test.refused", { status: String(a.refuse.status ?? ""), reason: a.refuse.reason })
                   : $t("components.hook-test.startsRun", { start: a.start ? "yes" : "no" })
                 : $t("components.hook-test.decision", { decision: a.decision === "deny" || a.decision === "allow" ? a.decision : "ok" })}
             <span className="ms-2 font-normal text-fg-muted">{$t("components.hook-test.ms", { ms: String(a.ms) })}</span>

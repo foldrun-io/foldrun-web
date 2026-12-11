@@ -320,6 +320,8 @@ interface Reach {
   agents: string[] | null;
   /** Who turns a hook on at a level above one agent. */
   levels: string[];
+  /** Flows that name a hook in their own `hooks:` (a delivery or start hook). */
+  flows?: string[];
   /** Same-named entries nearer an agent, which run instead of this one. */
   overriddenBy: Entry[];
   /** The shared entry this one runs instead of. */
@@ -344,7 +346,9 @@ function reachOf(e: Entry, kind: Kind, agents: AgentInfo[], all: Entry[], hookOn
     }
     case "hooks": {
       const who = hookOn.get(`${e.account ? "account" : "workspace"}:${e.name}`) ?? [];
-      return { ...base, agents: who.filter((w) => w !== "account" && w !== "workspace"), levels: who.filter((w) => w === "account" || w === "workspace") };
+      // `flows/<name>`: a flow that names it (its door's delivery hook, or a start hook) — a flow, not an agent (Codex S3 r2).
+      const flows = who.filter((w) => w.startsWith("flows/")).map((w) => w.slice("flows/".length));
+      return { ...base, agents: who.filter((w) => w !== "account" && w !== "workspace" && !w.startsWith("flows/")), levels: who.filter((w) => w === "account" || w === "workspace"), flows };
     }
     case "memory":
     case "knowledge":
@@ -357,7 +361,7 @@ function reachOf(e: Entry, kind: Kind, agents: AgentInfo[], all: Entry[], hookOn
 
 function ReachLine({ r, kind }: { r: Reach; kind: Kind }) {
   const head =
-    r.levels.length > 0 ? $t("workspace.assets-page.everyAgent") : r.agents === null ? $t("workspace.assets-page.everyAgent") : r.agents.length ? r.agents.join(", ") : <span className="text-fg-subtle">{kind === "scripts" ? "—" : $t("workspace.assets-page.noAgentYet")}</span>;
+    r.levels.length > 0 ? $t("workspace.assets-page.everyAgent") : r.agents === null ? $t("workspace.assets-page.everyAgent") : r.agents.length || r.flows?.length ? [...r.agents, ...(r.flows ?? [])].join(", ") : <span className="text-fg-subtle">{kind === "scripts" ? "—" : $t("workspace.assets-page.noAgentYet")}</span>;
   return (
     <span className="inline-flex items-center gap-2">
       <span className="truncate">{head}</span>
@@ -384,7 +388,7 @@ function ReachPanel({ r, e, kind, workspace, qs }: { r: Reach; e: Entry; kind: K
             {e.account ? $t("workspace.assets-page.everyAgentInEveryWorkspaceOf") : $t("workspace.assets-page.everyAgentInThisWorkspace")}
             {kind === "skills" && $t("workspace.assets-page.noneOfThemNarrowsItsSkills")}
           </p>
-        ) : r.agents.length === 0 && r.levels.length === 0 ? (
+        ) : r.agents.length === 0 && r.levels.length === 0 && !r.flows?.length ? (
           <p className="text-fg-muted">
             {kind === "tools" ? (
               <>{$rich("workspace.assets-page.noAgentHereHasGrantedIt", { name: e.name, span: (chunks) => <span className="font-mono">{chunks}</span> })}</>
@@ -396,13 +400,21 @@ function ReachPanel({ r, e, kind, workspace, qs }: { r: Reach; e: Entry; kind: K
               $t("workspace.assets-page.noAgentHereLoadsIt")
             )}
           </p>
-        ) : r.agents.length > 0 ? (
+        ) : r.agents.length > 0 || r.flows?.length ? (
           <ul className="divide-y divide-line rounded-lg border border-line">
             {r.agents.map((a) => (
               <li key={a}>
                 <Link href={agentHref(a)} className="flex items-center justify-between gap-3 px-3 py-2.5 hover:bg-sunken">
                   <span className="truncate font-medium text-fg">{a}</span>
                   <span className="text-xs text-fg-muted">{$t("workspace.assets-page.agent")}</span>
+                </Link>
+              </li>
+            ))}
+            {(r.flows ?? []).map((f) => (
+              <li key={`flow:${f}`}>
+                <Link href={`/dashboard/${workspace}/flows?flow=${encodeURIComponent(f)}${qs.replace("?", "&")}`} className="flex items-center justify-between gap-3 px-3 py-2.5 hover:bg-sunken">
+                  <span className="truncate font-medium text-fg">{f}</span>
+                  <span className="text-xs text-fg-muted">{$t("workspace.assets-page.flow")}</span>
                 </Link>
               </li>
             ))}
@@ -461,7 +473,7 @@ export default async function ProjectAssetsPage({
   // Hooks: what the Test tab and Used by need — the event, who turns it on.
   const hooks = kind === "hooks" ? listWorkspaceHooks(tenant, workspace) : [];
   const hookBy = new Map(hooks.map((h) => [`${h.scope}:${h.name}`, h]));
-  const hookOn = new Map(hooks.map((h) => [`${h.scope}:${h.name}`, h.onFor]));
+  const hookOn = new Map(hooks.map((h) => [`${h.scope}:${h.name}`, [...h.onFor, ...h.onFlows.map((f) => `flows/${f}`)]]));
 
   const Icon = KIND_ICON[kind];
   // Each kind has its own door in the sidebar (owner, 4 Dec 2026): no tabs here.
