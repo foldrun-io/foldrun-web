@@ -48,7 +48,9 @@ export function listWorkspaceHooks(tenant: string, workspace: string): HookEntry
       const name = path.basename(dir);
       const def = readHookDef(dir, scope);
       const who = onFor.get(name) ?? [];
-      const base = { name, scope, path: `hooks/${name}`, onFor: who.filter((w) => !w.startsWith("flows/")), onFlows: who.filter((w) => w.startsWith("flows/")).map((w) => w.slice("flows/".length)) };
+      // A flow runs the project's hook of a name, never a shared one it hides: only the one that runs is used by flows (Codex S3 r4).
+      const hidden = scope === "account" && own.has(name);
+      const base = { name, scope, path: `hooks/${name}`, onFor: who.filter((w) => !w.startsWith("flows/")), onFlows: hidden ? [] : who.filter((w) => w.startsWith("flows/")).map((w) => w.slice("flows/".length)) };
       if (scope === "workspace") own.add(name);
       const shadowed = scope === "account" && own.has(name) ? { shadowed: true } : {};
       if ("error" in def) {

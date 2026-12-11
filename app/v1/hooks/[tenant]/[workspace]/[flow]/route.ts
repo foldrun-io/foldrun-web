@@ -39,6 +39,9 @@ import { clientIp, refuseWhenLimited, sameToken, BAD_CALLBACK_TOKENS } from "@/s
 import { verifyWebhookSignature, withTask, deliveryKey, webhookDeliveryFile, WEBHOOK_DELIVERY_FILE, lowerHeaders, publicUrl, senderHeaders, doorSecrets } from "@/lib/triggers";
 import { runDoorHooks, doorRequest, DOOR_LIMITS, type DoorResponse } from "@/lib/door";
 import { resolveHooks } from "@/lib/hooks";
+import fs from "node:fs";
+import path from "node:path";
+import { configMatter } from "@/lib/matter";
 import { libraryDir } from "@/lib/library";
 import { readRun, workspaceDir } from "@/lib/store";
 import { holdRunInputBytes, releaseRunInputs } from "@/lib/storage";
@@ -127,7 +130,8 @@ async function handle(req: NextRequest, ctx: Ctx) {
     // where the run is made, below. Only the others are this door's delivery
     // hooks — a GET, the rate and body limits and the hook run read those.
     const named = flow.hooks ?? [];
-    const startOnes = new Set(named.length ? resolveHooks({ workspaceRoot: workspaceDir(tenant, workspace), libraryRoot: libraryDir(tenant), names: named }).hooks.filter((h) => h.on === "start").map((h) => h.name) : []);
+    // Cheap: each name's hook.md `on:` only (the project's over the library's), never its code, before the rate check (Codex S3 r4).
+    const startOnes = new Set(named.filter((n) => hookOnOf(workspaceDir(tenant, workspace), libraryDir(tenant), n) === "start"));
     const doorNames = named.filter((n) => !startOnes.has(n));
     if (req.method === "GET" && !doorNames.length) {
       return refuse(`a GET reaches flow ${flowName} only through a delivery hook — name one in its hooks: (on: delivery)`, 405);
@@ -330,4 +334,23 @@ async function handle(req: NextRequest, ctx: Ctx) {
   } catch (err) {
     return errorResponse(err);
   }
+}
+
+/** A hook's `on:` from its hook.md alone — the project's hook of the name, else the library's — or null. */
+function hookOnOf(workspaceRoot: string, libraryRoot: string, name: string): unknown {
+  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name)) return null;
+  for (const root of [workspaceRoot, libraryRoot]) {
+    let raw: string;
+    try {
+      raw = fs.readFileSync(path.join(root, "hooks", name, "hook.md"), "utf8");
+    } catch {
+      continue;
+    }
+    try {
+      return (configMatter(raw).data as Record<string, unknown> | undefined)?.on ?? null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }

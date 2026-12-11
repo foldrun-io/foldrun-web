@@ -1035,6 +1035,7 @@
     "rewroteTheReply": "{hook} rewrote the reply"
   },
   "hooks-panel": {
+    "flowNamed": "flow {name}",
     "aWorkspaceHookOfTheSame": "a {@workspace.one} hook of the same name is the one that runs",
     "asJson": "As JSON",
     "denied": "{deny} denied",

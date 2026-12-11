@@ -1035,6 +1035,7 @@
     "rewroteTheReply": "{hook} پاسخ را بازنویسی کرد"
   },
   "hooks-panel": {
+    "flowNamed": "فلو {name}",
     "aWorkspaceHookOfTheSame": "هوک هم‌نامی در {@workspace.one} هست و همان اجرا می‌شود",
     "asJson": "به‌صورت JSON",
     "denied": "{deny} رد",

@@ -76,9 +76,13 @@ export async function checkStart(c: StartCheck): Promise<void> {
     actor: who ? (who.email ?? (who.id ? `${who.kind}:${who.id}` : who.kind)) : "unknown",
     tenant: c.tenant,
     subject: `${c.workspace}/${c.target.kind}:${c.target.name}`,
-    detail: { door: c.door, hook: v.hook, reason: v.reason.slice(0, 300), ...(v.failed ? { failed: true } : {}) },
+    detail: { door: c.door, workspace: c.workspace, hook: v.hook, reason: v.reason.slice(0, 300), ...(v.failed ? { failed: true } : {}) },
   });
-  throw new StartRefused(v.hook, v.reason);
+  // A hook's own refusal is said as it wrote it. A failure (a file that does not parse, a path, a parser's quote) is
+  // the team's to read: said in full to a team credential (rest, mcp, socket), and only that it failed to a door that
+  // opens one flow (webhook, email, A2A); the audit line keeps the whole of it (Codex S3 r4).
+  const team = c.door === "rest" || c.door === "mcp" || c.door === "socket";
+  throw new StartRefused(v.hook, v.failed && !team ? "the start hooks could not be checked, so nothing was started — the team can see why in its audit log" : v.reason);
 }
 
 /** A re-run's start check, as rerunFrom's beforeCreate: the target the source
