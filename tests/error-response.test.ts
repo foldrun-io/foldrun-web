@@ -135,6 +135,46 @@ test("only the database layer's own faults are busy; a refusal with its own stat
   }
 });
 
+test("the pooler's refusals while the database restarts are a 503 with Retry-After, not a 500 (11 Dec 2026)", () => {
+  const original = console.log;
+  console.log = () => {};
+  try {
+    const pooler = (message: string) => Object.assign(new Error(message), { code: "08P01", severity: "ERROR" });
+    const wrap = (cause: Error) => Object.assign(new Error('Failed query: select "id" from "runs"\nparams: '), { query: 'select "id" from "runs"', params: [], cause });
+    for (const m of [
+      "server login has been failing, cached error: connect failed (server_login_retry)",
+      "pooler error: server login has been failing, cached error: the database system is shutting down (server_login_retry)",
+      "no more connections allowed (max_client_conn)",
+      "pgbouncer cannot connect to server",
+    ]) {
+      for (const err of [pooler(m), wrap(pooler(m))]) {
+        const out = errorStatus(err);
+        assert.equal(out.status, 503, m);
+        assert.doesNotMatch(out.message, /may or may not/, `refused before anything ran: ${m}`);
+        assert.doesNotMatch(out.message, /server login|max_client_conn|pgbouncer|runs/, "nothing of the pooler or the query");
+        const res = errorResponse(err);
+        assert.equal(res.status, 503);
+        assert.equal(res.headers.get("retry-after"), "3", m);
+      }
+    }
+    // Its server connection dying under a query: busy, and the change may have landed.
+    const crashed = errorStatus(wrap(pooler("server conn crashed?")));
+    assert.equal(crashed.status, 503);
+    assert.match(crashed.message, /may or may not have been saved/);
+    // A connection reset under a query, as the pooler's socket closes.
+    const reset = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET", syscall: "read" });
+    assert.equal(errorResponse(wrap(reset)).status, 503);
+    // Still not busy: another protocol error, the pooler's words quoted inside one (Codex r1),
+    // and the same words from a refusal someone wrote.
+    assert.equal(errorStatus(pooler("invalid frontend message")).status, 500);
+    assert.equal(errorStatus(pooler('bind message supplies 0 parameters, but prepared statement "server conn crashed" requires 1')).status, 500);
+    assert.equal(errorStatus(pooler('bind message supplies 0 parameters, but prepared statement "no more connections allowed" requires 1')).status, 500);
+    assert.equal(errorStatus(Object.assign(new Error("no more connections allowed"), { status: 429 })).status, 429);
+  } finally {
+    console.log = original;
+  }
+});
+
 test("a connection lost under a query may have saved the change: the 503 says read it back (Codex r2)", () => {
   const original = console.log;
   console.log = () => {};
