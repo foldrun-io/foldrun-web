@@ -253,7 +253,10 @@ test("a debounced webhook keeps what its delivery hook chose, and which hooks we
   // The fingerprint of the door this delivery passed is the one the scheduler works out from disk…
   const { webhookDeliveryRevisionNow } = await import("../../foldrun-core/src/delivery-revision.ts");
   const { readFlow } = await import("../../foldrun-core/src/store.ts");
-  const now = () => webhookDeliveryRevisionNow(T, WS, ws, path.join(DATA, T, "library"), readFlow(T, WS, "deb")!);
+  const now = () => {
+    const r = webhookDeliveryRevisionNow(T, WS, ws, path.join(DATA, T, "library"), readFlow(T, WS, "deb")!);
+    return "revision" in r ? r.revision : r.unreadable;
+  };
   assert.equal(given?.deliveryRevision, now());
   // …and not once the delivery hook's code is another (the burst is then dropped at fire).
   fs.writeFileSync(path.join(ws, "hooks", "shape", "run.mjs"), `export default () => ({ start: true, input: "shaped otherwise" })`);

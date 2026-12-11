@@ -39,7 +39,7 @@ import { clientIp, refuseWhenLimited, sameToken, BAD_CALLBACK_TOKENS } from "@/s
 import { verifyWebhookSignature, withTask, deliveryKey, webhookDeliveryFile, WEBHOOK_DELIVERY_FILE, lowerHeaders, publicUrl, senderHeaders, doorSecrets } from "@/lib/triggers";
 import { runDoorHooks, doorRequest, DOOR_LIMITS, type DoorResponse } from "@/lib/door";
 import { resolveHooks, type HookDef } from "@/lib/hooks";
-import { hookOnOf, deliveryRevision, deliverySecretsDigest } from "@/lib/delivery-revision";
+import { hookOnOf, deliveryRevision, doorSecretNames, doorSecretValues, type DoorSecretValues } from "@/lib/delivery-revision";
 import { libraryDir } from "@/lib/library";
 import { readRun, workspaceDir } from "@/lib/store";
 import { holdRunInputBytes, releaseRunInputs } from "@/lib/storage";
@@ -158,6 +158,10 @@ async function handle(req: NextRequest, ctx: Ctx) {
     const raw = full.slice(0, 20_000);
     // A GET is a URL check answered by the flow's delivery hooks: it has no
     // body for a signature: to sign, so the built-in check is for POSTs.
+    // The secret values this delivery is checked with, read once, beside the
+    // check that uses them (the reads are synchronous): a held burst keeps
+    // their fingerprint, and they are read again after the checks (below).
+    const used: DoorSecretValues = doorSecretValues(tenant, workspace, doorSecretNames(flow));
     const verdict = req.method === "GET"
       ? { ok: true, reason: "a GET is the delivery hooks'", challenge: undefined }
       : verifyWebhookSignature(tenant, workspace, flow, full, (name) => req.headers.get(name));
@@ -180,6 +184,7 @@ async function handle(req: NextRequest, ctx: Ctx) {
     if (doorNames.length) {
       const r = resolveHooks({ workspaceRoot: workspaceDir(tenant, workspace), libraryRoot: libraryDir(tenant), names: doorNames });
       doorHooks = r.hooks;
+      Object.assign(used, doorSecretValues(tenant, workspace, doorSecretNames({ signingSecret: null }, r.hooks)));
       const notDoor = r.hooks.filter((h) => h.on !== "delivery").map((h) => `hook ${h.name} is on: ${h.on}, not on: delivery`);
       const secrets: Record<string, Record<string, string>> = {};
       const bad = [...r.missing.map((n) => `no hook named ${n} in hooks/ or the library`), ...r.errors, ...notDoor];
@@ -218,6 +223,13 @@ async function handle(req: NextRequest, ctx: Ctx) {
     }
     // What the run is handed: the body, or what a delivery hook chose.
     const task = door?.input ?? raw;
+    // A secret rotated while this delivery was being checked: which value it
+    // passed is not known, so the sender is asked to send it again.
+    const after = doorSecretValues(tenant, workspace, Object.keys(used));
+    if (Object.keys(used).some((n) => used[n] !== after[n])) {
+      log("dropped", { detail: "a signing or delivery hook secret changed while this delivery was checked" });
+      return NextResponse.json({ error: "busy — try again" }, { status: 503, headers: { "retry-after": "2" } });
+    }
 
     // idempotency:, throttle:, debounce:, disable_after: — whether this
     // delivery becomes a run. A drop is a 200: the delivery arrived and was
@@ -236,7 +248,7 @@ async function handle(req: NextRequest, ctx: Ctx) {
       startHooks: [...startOnes],
       // What this delivery was checked against (signature and its secret, filter:, idempotency:, these
       // delivery hooks as run): a held burst is dropped at fire if the flow's door differs by then.
-      deliveryRevision: deliveryRevision(flow, startOnes, doorHooks, deliverySecretsDigest(tenant, workspace, flow, doorHooks)),
+      deliveryRevision: deliveryRevision(flow, startOnes, doorHooks, used),
       // A throttled flow's window starts with its run, below (FOL-729).
       startsThroughGate: true,
       // What `filter:` reads: the body as JSON (null when it is not, which
