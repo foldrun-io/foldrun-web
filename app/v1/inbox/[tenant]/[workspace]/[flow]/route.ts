@@ -82,7 +82,9 @@ export async function POST(
     // old one, and must not join (and spoil) a burst held from the new (Codex).
     // The same retryable answer the gate gives for it: a mail provider that
     // gives up on a 401 must not lose a message timing alone decided (Codex).
-    if (webhookToken(tenant, workspace, flowName) !== expected) {
+    // (Only a message that would be held: one started now was let in by the
+    // address it came to, and is.)
+    if (typeof flow.debounce === "number" && flow.debounce > 0 && webhookToken(tenant, workspace, flowName) !== expected) {
       log("dropped", { detail: "door-changed: the inbox address changed while this message arrived", bytes: raw.length });
       return refuseWith("the inbox address changed while this message arrived — send it again", 503, { code: "door_changed" }, { headers: { "retry-after": "2" } });
     }
