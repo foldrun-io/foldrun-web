@@ -22,7 +22,7 @@ import os from "node:os";
 import * as yaml from "js-yaml";
 import { ALL_KINDS, kindsAt, docKeyOf, docTypeOf } from "../../foldrun-core/src/kinds.ts";
 
-import { WORKSPACE_DIRS, templateFiles, anchoredReason, accountFileSealed } from "../../foldrun-core/src/store.ts";
+import { WORKSPACE_DIRS, templateFiles, anchoredReason, accountFileSealed, STEP_OPTION_KEYS } from "../../foldrun-core/src/store.ts";
 import { starterFiles } from "../../foldrun-core/src/starter.ts";
 import { readAgentsMd } from "../../foldrun-core/src/runner.ts";
 import { LIBRARY_KINDS } from "../../foldrun-core/src/library.ts";
@@ -630,10 +630,10 @@ test("only the worker may create run pods or exec into them", { skip: needsInfra
 
 /** Every option key the flow parser actually accepts. */
 function parsedStepOptions(): string[] {
-  const src = read("../foldrun-core/src/store.ts");
-  const keys = [...src.matchAll(/key === "([a-z_-]+)"/g)].map((m) => m[1]);
-  // `onfail` is spelled two ways at the parser; documenting one is enough.
-  return [...new Set(keys)].filter((k) => k !== "onfail");
+  // The parser's own set (since FOL-791 built from the one schema in
+  // frontmatter-fields.ts). `onfail` is the older spelling of on-fail;
+  // documenting one is enough.
+  return [...STEP_OPTION_KEYS].filter((k) => k !== "onfail");
 }
 
 test("the parser's option-key set and its dispatch agree", () => {
@@ -643,8 +643,7 @@ test("the parser's option-key set and its dispatch agree", () => {
   // the other means a new option is silently joined into the instruction —
   // or an old one is dispatched but never recognised.
   const src = read("../foldrun-core/src/store.ts");
-  const at = src.indexOf("const STEP_OPTION_KEYS");
-  const set = [...src.slice(at, src.indexOf("]);", at)).matchAll(/"([a-z_-]+)"/g)].map((m) => m[1]).sort();
+  const set = [...STEP_OPTION_KEYS].sort();
   const chain = [...new Set([...src.matchAll(/key === "([a-z_-]+)"/g)].map((m) => m[1]))].sort();
   assert.deepEqual(set, chain);
 });
