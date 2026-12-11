@@ -15,6 +15,7 @@ import path from "node:path";
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-service-accounts-"));
 process.env.FOLDRUN_DATA = DATA;
 process.env.FOLDRUN_SKIP_BREACH_CHECK = "1";
+process.env.FOLDRUN_RUN_ISOLATION = "k8s"; // a second team on one install needs the sandbox its steps run in
 process.env.FOLDRUN_OPEN_SIGNUP = "1"; // a shared database already has an account (CI): this one still opens
 // With FOLDRUN_TEST_DATABASE_URL the same tests run against Postgres (row locks, the 0109 table).
 const dbUrl = process.env.FOLDRUN_TEST_DATABASE_URL;
@@ -201,4 +202,67 @@ test("a file install moving to Postgres keeps its accounts, ids and dates, and a
   const got = await getServiceAccount(tenant, row.id);
   assert.equal(got?.createdAt, row.createdAt);
   assert.equal(got?.disabledAt, row.disabledAt, "a disabled account stays disabled");
+});
+
+const oneKey = (await import("../app/v1/keys/[id]/route.ts")) as { DELETE: Handler<{ id: string }> };
+const dropKey = (key: string, id: string) => call(oneKey.DELETE(new NextRequest(`${B}/v1/keys/${id}`, { method: "DELETE", headers: H(key) }), { params: Promise.resolve({ id }) }));
+const rotate = (key: string, id: string) => call(rotateRoute.POST(new NextRequest(`${B}/v1/keys/${id}/rotate`, { method: "POST", headers: H(key), body: "{}" }), { params: Promise.resolve({ id }) }));
+
+/** A team of its own (the test above ends the shared one): an owner, a project "desk" with a published flow. */
+async function team(prefix: string) {
+  const t = `${prefix}${Date.now().toString(36)}`;
+  const o = await U.createUser(`owner@${t}.test`, PW, t, { request: "free" });
+  const dir = path.join(DATA, t, "workspaces", "desk");
+  fs.mkdirSync(path.join(dir, "agents/writer"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "flows"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "AGENTS.md"), "---\nname: desk\n---\n");
+  fs.writeFileSync(path.join(dir, "agents/writer/agent.md"), "---\nname: writer\ndescription: writes\n---\n\nWrite.\n");
+  fs.writeFileSync(path.join(dir, "flows/leads.md"), "---\nname: leads\na2a:\n  publish: true\n---\n\n1. [[writer]] — find leads\n");
+  const cli = async (email: string) =>
+    (await createApiKey(t, "cli · laptop", email, undefined, "admin", null, { origin: "cli-login", expiresAt: new Date(Date.now() + 86_400_000), personBound: {} })).key;
+  return { t, owner: o, ownerCli: await cli(o.email), cli };
+}
+
+test("a manager removed from the team can neither rotate nor revoke a service key, and the key keeps working", async () => {
+  const A = await team("rm");
+  const mgr = await U.createUser(`mgr@${A.t}.test`, PW, A.t, { joining: true, role: "admin" });
+  const mgrCli = await A.cli(mgr.email);
+  const sa = (await makeSa(mgrCli, "desk", "kept")).body.serviceAccount;
+  assert.ok(sa?.id, "the manager made the account");
+  const m = await mint(mgrCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] });
+  assert.equal(m.status, 200, JSON.stringify(m.body));
+
+  assert.ok(await U.removeMember(A.t, mgr.id, A.owner.id));
+  const rot = await rotate(mgrCli, m.body.id);
+  assert.ok(rot.status === 401 || rot.status === 403, `rotate by the removed manager: ${rot.status} ${JSON.stringify(rot.body)}`);
+  const rev = await dropKey(mgrCli, m.body.id);
+  assert.ok(rev.status === 401 || rev.status === 403, `revoke by the removed manager: ${rev.status} ${JSON.stringify(rev.body)}`);
+  assert.ok((await mint(mgrCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] })).status >= 400, "nor mint another");
+  assert.equal((await a2a(m.body.key)).ok, true, "the project's key is not the removed person's");
+  // The project's own manager still can.
+  assert.equal((await rotate(A.ownerCli, m.body.id)).status, 200);
+});
+
+test("another team's service account id is a 404 in every route, and nothing of it changes", async () => {
+  const A = await team("ta");
+  const B2 = await team("tb");
+  const sa = (await makeSa(A.ownerCli, "desk", "mine-only")).body.serviceAccount;
+  const k = await mint(A.ownerCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] });
+  assert.equal(k.status, 200, JSON.stringify(k.body));
+
+  const strangerCli = B2.ownerCli;
+  const one = (method: "PATCH" | "DELETE", body?: unknown) =>
+    call(oneRoute[method](new NextRequest(`${B}/v1/workspaces/desk/service-accounts/${sa.id}`, { method, headers: H(strangerCli), ...(body ? { body: JSON.stringify(body) } : {}) }), { params: Promise.resolve({ workspace: "desk", id: sa.id }) }));
+  assert.equal((await mint(strangerCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] })).status, 404, "no key for another team's account");
+  assert.equal((await one("PATCH", { disabled: true })).status, 404, "no disable");
+  assert.equal((await one("PATCH", { name: "taken" })).status, 404, "no rename");
+  assert.equal((await one("DELETE")).status, 404, "no delete");
+  assert.equal((await dropKey(strangerCli, k.body.id)).status, 404, "nor its key through the keys route");
+  assert.equal((await rotate(strangerCli, k.body.id)).status, 404, "nor a rotation");
+  assert.deepEqual((await listSa(strangerCli, "desk")).body.serviceAccounts, [], "the stranger's own list is empty");
+
+  const mineStill = (await listSa(A.ownerCli, "desk")).body.serviceAccounts.find((s: { id: string }) => s.id === sa.id);
+  assert.equal(mineStill?.name, "mine-only");
+  assert.equal(mineStill?.disabledAt ?? null, null);
+  assert.equal((await a2a(k.body.key)).ok, true, "the key still works");
 });
