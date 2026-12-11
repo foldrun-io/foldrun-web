@@ -20,10 +20,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     const door = requireWebhookFlow(tenant, workspace, flow);
     const path = doorPath(door, webhookPath(tenant, workspace, flow));
     const origin = publicUrl();
-    // The origin first, then the whole path: on CloudAgent its own API address, as
-    // Flow endpoints shows it, never a foldrun host with the token in it. No
-    // address of the caller's brand: null, and the caller resolves `path` itself.
-    const base = hostBrand(req) === "cloudagent" ? brandApiOrigin("cloudagent") : origin;
+    // The origin first, then the whole path: on CloudAgent its own API address,
+    // as Flow endpoints shows it. A CloudAgent install with no CloudAgent address
+    // set keeps foldrun's, as every link does (owner LOCK 4 Dec 2026).
+    const base = (hostBrand(req) === "cloudagent" ? brandApiOrigin("cloudagent") : null) ?? origin;
     return NextResponse.json({ ok: true, flow, path, url: base ? `${base}${path}` : null });
   } catch (err) {
     return errorResponse(err);

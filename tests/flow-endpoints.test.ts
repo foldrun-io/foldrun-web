@@ -75,20 +75,22 @@ test("the team's shared addresses include the run socket, and the model API at t
   }
 });
 
-// A CloudAgent page with no CloudAgent address configured names the host it
-// is seen on, never the install's foldrun API host: the copy field there
-// carries the flow's token (Codex review, In/Out S1).
-test("on CloudAgent with no address of its own, every address is the page's host, never foldrun's", () => {
-  const saved = { api: process.env.FOLDRUN_PUBLIC_API_URL, ca: process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL, caApi: process.env.FOLDRUN_CLOUDAGENT_API_URL };
+// A CloudAgent install with no CloudAgent address set moves nothing (owner LOCK
+// 4 Dec 2026, tests/public-origin.test.ts); with one, no address is foldrun's.
+test("on CloudAgent: with its address set none is foldrun's; unset, foldrun's as every link", () => {
+  const saved = { api: process.env.FOLDRUN_PUBLIC_API_URL, ca: process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL, caApi: process.env.FOLDRUN_CLOUDAGENT_API_URL, hosts: process.env.FOLDRUN_CLOUDAGENT_HOSTS };
   process.env.FOLDRUN_PUBLIC_API_URL = "https://api.foldrun.example";
   delete process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
   delete process.env.FOLDRUN_CLOUDAGENT_API_URL;
   try {
-    const text = JSON.stringify(waysIn("https://dash.cloudagent.example", T, null, "cloudagent"));
+    assert.match(JSON.stringify(waysIn("https://dash.foldrun.example", T, null, "cloudagent")), /https:\/\/api\.foldrun\.example\/v1\/hooks\//);
+    process.env.FOLDRUN_CLOUDAGENT_HOSTS = "dash.cloudagent.example";
+    process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.example";
+    const text = JSON.stringify(waysIn("https://dash.foldrun.example", T, null, "cloudagent"));
     assert.doesNotMatch(text, /foldrun\.example/);
     assert.match(text, /https:\/\/dash\.cloudagent\.example\/v1\/hooks\//);
   } finally {
-    for (const [k, v] of [["FOLDRUN_PUBLIC_API_URL", saved.api], ["FOLDRUN_CLOUDAGENT_PUBLIC_URL", saved.ca], ["FOLDRUN_CLOUDAGENT_API_URL", saved.caApi]] as const) {
+    for (const [k, v] of [["FOLDRUN_PUBLIC_API_URL", saved.api], ["FOLDRUN_CLOUDAGENT_PUBLIC_URL", saved.ca], ["FOLDRUN_CLOUDAGENT_API_URL", saved.caApi], ["FOLDRUN_CLOUDAGENT_HOSTS", saved.hosts]] as const) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
