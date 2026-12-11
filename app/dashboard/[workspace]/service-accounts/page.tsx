@@ -11,7 +11,7 @@ import fs from "node:fs";
 import { notFound } from "next/navigation";
 import { Bot } from "lucide-react";
 import { EmptyState, Page, PageHeader } from "@foldrun/ui/react/page";
-import { viewerRole } from "@/server/users";
+import { viewerRole, viewerSeesTokens } from "@/server/users";
 import { can } from "@/platform/permissions";
 import { workspaceDir, listFlows } from "@/lib/store";
 import { endpointsHref } from "@/components/nav-model";
@@ -28,7 +28,8 @@ export default async function ServiceAccountsPage({ params, searchParams }: { pa
   // Only someone who manages the project sees its accounts and the form (the API says the same).
   const role = await viewerRole();
   // No signed-in person (an install without sign-in) gets the same: the API refuses anyone but a person.
-  if (role === null || !can(role, "workspace:manage")) {
+  // A support view sees it too: it may not manage (the API needs the person's own credential) (Codex r5).
+  if (role === null || !can(role, "workspace:manage") || !(await viewerSeesTokens())) {
     return (
       <Page>
         <PageHeader title={$t("components.nav-model.serviceAccounts")} />

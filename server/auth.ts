@@ -535,7 +535,8 @@ export async function moveKeysToEmail(tenant: string, from: string, to: string, 
     const keys = readKeys();
     let n = 0;
     for (const k of keys) {
-      if (k.tenant === tenant && (k.createdBy ?? "").toLowerCase() === from.toLowerCase()) {
+      // Not a service key: it keeps its issuer's address as it was when issued (Codex r5).
+      if (k.tenant === tenant && !k.a2a?.serviceAccount && (k.createdBy ?? "").toLowerCase() === from.toLowerCase()) {
         k.createdBy = to;
         n++;
       }

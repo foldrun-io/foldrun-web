@@ -121,10 +121,11 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
           // deleted (Codex s1b d8 P1 #2). A failure stops the delete here.
           await captureProjectRuns(tenant, workspace);
           await deleteWorkspaceSubscriptionDeliveries(tenant, workspace);
-          await deleteWorkspaceAsync(tenant, workspace);
-          // Its service accounts end with the folder, under the project's lock their making takes (In/Out S2):
-          // none is made in between, a failed delete leaves them, a new project of the name has none (Codex r4).
+          // Its service accounts end first, under the project's lock their making takes (In/Out S2): failing
+          // closed — a delete that then fails leaves them ended (made again in a moment), and the name is never
+          // free while they stand, so a new project of it never inherits one (Codex r4, r5).
           await retargetServiceAccounts(tenant, workspace, null);
+          await deleteWorkspaceAsync(tenant, workspace);
         } catch (err) {
           // Put back under the same lock, while nothing else can delete it (Codex review).
           if (fs.existsSync(workspaceDir(tenant, workspace))) {
@@ -244,18 +245,23 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
         try {
         // The history follows the name (8 Nov 2026), or the rename is refused.
         await renameWorkspaceAsync(tenant, workspace, to);
-        // Its service accounts move with the folder, under the project's lock (In/Out S2, Codex r4): with a
-        // database in the same transaction as its messages (platform session-messages), on files here.
-        if (!databaseEnabled()) await retargetServiceAccounts(tenant, workspace, to);
         // Its stored files and public links follow it (30 Oct 2026); they are
         // kept by name, and used to stay behind for whoever took the old one.
         // A store that cannot be moved puts the folder back, so the workspace
         // and its files never end up under two names.
+        // Its service accounts move with the folder, under the project's lock (In/Out S2): with a database in
+        // the same transaction as its messages (platform session-messages); on files here, inside the same
+        // put-back as its storage, so a failure leaves folder and accounts under the old name (Codex r4, r5).
+        let accountsMoved = false;
         try {
+          if (!databaseEnabled()) {
+            await retargetServiceAccounts(tenant, workspace, to);
+            accountsMoved = true;
+          }
           await moveWorkspaceStorage(tenant, workspace, to);
         } catch (err) {
+          if (accountsMoved) await retargetServiceAccounts(tenant, to, workspace);
           await renameWorkspaceAsync(tenant, to, workspace);
-          if (!databaseEnabled()) await retargetServiceAccounts(tenant, to, workspace);
           throw err;
         }
         } catch (err) {

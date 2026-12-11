@@ -156,7 +156,7 @@ export async function createServiceAccount(
       if (!role || !can(role, "workspace:manage") || (scope !== null && !scope.includes(workspace))) throw new ApiError("your role or projects changed while the request was on its way — look again and retry", 403);
       // Then the project's lock, shared, as its other writers take it: a delete or rename holds it while the
       // folder goes or moves, so this sees the folder as it is and its row is swept with it (Codex r4).
-      await holdProjectSharedDb(tenant, workspace, t as unknown as DbTx);
+      if (!(await holdProjectSharedDb(tenant, workspace, t as unknown as DbTx))) throw new ApiError(`${workspace} is being renamed or deleted — try again in a moment`, 409);
       if (!listWorkspaces(tenant).some((w) => w.name === workspace)) throw new ApiError(`no such project: ${workspace}`, 404);
       return insertServiceAccountDb(row, t as unknown as Db);
     });
@@ -178,7 +178,7 @@ export async function createServiceAccount(
   }));
 }
 
-export async function updateServiceAccount(tenant: string, id: string, patch: { name?: unknown; description?: unknown }): Promise<ServiceAccount> {
+export async function updateServiceAccount(tenant: string, id: string, patch: { name?: unknown; description?: unknown }, workspace?: string): Promise<ServiceAccount> {
   const out: { name?: string; description?: string | null } = {};
   if (patch.name !== undefined) {
     const name = typeof patch.name === "string" ? patch.name.trim() : "";
@@ -188,13 +188,13 @@ export async function updateServiceAccount(tenant: string, id: string, patch: { 
   if (patch.description !== undefined && patch.description !== null && typeof patch.description !== "string") throw new ApiError("description is a string, or null to clear it", 400);
   if (patch.description !== undefined) out.description = typeof patch.description === "string" ? patch.description.trim().slice(0, 200) || null : null;
   if (databaseEnabled()) {
-    const r = await updateServiceAccountDb(tenant, id, out);
+    const r = await updateServiceAccountDb(tenant, id, out, undefined, workspace);
     if (!r) throw new ApiError("no such service account", 404);
     return r;
   }
   return withDataLock(() => {
     const all = readFile();
-    const sa = all.find((s) => s.tenant === tenant && s.id === id && !s.deletedAt);
+    const sa = all.find((s) => s.tenant === tenant && s.id === id && !s.deletedAt && (workspace === undefined || s.workspace === workspace));
     if (!sa) throw new ApiError("no such service account", 404);
     if (out.name && all.some((s) => s !== sa && s.tenant === tenant && s.workspace === sa.workspace && s.name === out.name && !s.deletedAt)) {
       throw new ApiError(`a service account named "${out.name}" is already in this project`, 409);
@@ -209,15 +209,15 @@ export async function updateServiceAccount(tenant: string, id: string, patch: { 
  *  Returns the keys revoked. Without a database the account is marked first,
  *  then its keys are swept, so a crash in between leaves keys that
  *  authentication already refuses (their account is no longer live). */
-export async function endServiceAccount(tenant: string, id: string, how: "disable" | "delete"): Promise<string[]> {
+export async function endServiceAccount(tenant: string, id: string, how: "disable" | "delete", workspace?: string): Promise<string[]> {
   if (databaseEnabled()) {
-    const revoked = await endServiceAccountDb(tenant, id, how);
+    const revoked = await endServiceAccountDb(tenant, id, how, undefined, workspace);
     if (revoked === null) throw new ApiError("no such service account", 404);
     return revoked;
   }
   await withDataLock(() => {
     const all = readFile();
-    const sa = all.find((s) => s.tenant === tenant && s.id === id && !s.deletedAt);
+    const sa = all.find((s) => s.tenant === tenant && s.id === id && !s.deletedAt && (workspace === undefined || s.workspace === workspace));
     if (!sa) throw new ApiError("no such service account", 404);
     const now = new Date().toISOString();
     sa.disabledAt ??= now;

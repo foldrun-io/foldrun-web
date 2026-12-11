@@ -29,10 +29,10 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     if (unknown.length) return refuse(`only name, description and disabled may be changed — not ${unknown.join(", ")}`, 400);
     if (body.disabled !== undefined && body.disabled !== true) return refuse("disabled takes true only: a disabled account is not enabled again — make a new one", 400);
     let revoked: string[] = [];
-    if (body.name !== undefined || body.description !== undefined) await updateServiceAccount(gate.tenant, sa.id, { name: body.name, description: body.description });
+    if (body.name !== undefined || body.description !== undefined) await updateServiceAccount(gate.tenant, sa.id, { name: body.name, description: body.description }, sa.workspace);
     // Again on an account already disabled: the sweep is idempotent, and a
     // file install stopped between its two writes finishes it here (Codex).
-    if (body.disabled === true) revoked = await endServiceAccount(gate.tenant, sa.id, "disable");
+    if (body.disabled === true) revoked = await endServiceAccount(gate.tenant, sa.id, "disable", sa.workspace);
     const now = await getServiceAccount(gate.tenant, sa.id);
     await audit(body.disabled === true ? "service-account.disabled" : "service-account.updated", { actor: gate.person.email, tenant: gate.tenant, subject: sa.id, detail: { workspace: sa.workspace, name: now?.name ?? sa.name, keysRevoked: revoked.length } });
     return NextResponse.json({ ok: true, keysRevoked: revoked.length, serviceAccount: now && { id: now.id, name: now.name, description: now.description, createdAt: now.createdAt, createdBy: now.createdByEmail, disabledAt: now.disabledAt } });
@@ -45,7 +45,7 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
   try {
     const { gate, sa } = await mine(req, ctx);
     if (!sa) return refuse("no such service account in this project", 404);
-    const revoked = await endServiceAccount(gate.tenant, sa.id, "delete");
+    const revoked = await endServiceAccount(gate.tenant, sa.id, "delete", sa.workspace);
     await audit("service-account.deleted", { actor: gate.person.email, tenant: gate.tenant, subject: sa.id, detail: { workspace: sa.workspace, name: sa.name, keysRevoked: revoked.length } });
     return NextResponse.json({ ok: true, keysRevoked: revoked.length });
   } catch (err) {
