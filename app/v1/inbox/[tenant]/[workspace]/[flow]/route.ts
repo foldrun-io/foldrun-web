@@ -75,6 +75,12 @@ export async function POST(
     // twice, is one message. `idempotency: body:message_id` is the usual
     // shape here; a plain header works too.
     const key = deliveryKey(flow.idempotency, (n) => req.headers.get(n), raw);
+    // The address rotated while the body was read: this message came to the
+    // old one, and must not join (and spoil) a burst held from the new (Codex).
+    if (webhookToken(tenant, workspace, flowName) !== expected) {
+      log("invalid-token", { detail: "the inbox address changed while this message arrived" });
+      return refuse("invalid token", 401);
+    }
     const gate = await platform.admitTrigger(tenant, workspace, flow, {
       deliveryKey: key,
       body: task,

@@ -163,10 +163,13 @@ async function handle(req: NextRequest, ctx: Ctx) {
     // value read with the check, each delivery hook's grant), so the burst
     // keeps their fingerprint, and read again after the checks (below).
     const debounced = typeof flow.debounce === "number" && flow.debounce > 0;
-    const used: DoorUsed = debounced ? { token: expected, ...signingUsed(tenant, workspace, flow) } : {};
+    // The signing value is read once: the check verifies with it and the
+    // fingerprint records it (Codex).
+    const signing = signingUsed(tenant, workspace, flow);
+    const used: DoorUsed = debounced ? { token: expected, ...signing } : {};
     const verdict = req.method === "GET"
       ? { ok: true, reason: "a GET is the delivery hooks'", challenge: undefined }
-      : verifyWebhookSignature(tenant, workspace, flow, full, (name) => req.headers.get(name));
+      : verifyWebhookSignature(tenant, workspace, flow, full, (name) => req.headers.get(name), Date.now(), flow.signingSecret ? (signing[`sign:${flow.signingSecret}`] ?? null) : undefined);
     if (verdict.challenge) {
       log("accepted", { detail: "slack url_verification" });
       return NextResponse.json({ challenge: verdict.challenge });
