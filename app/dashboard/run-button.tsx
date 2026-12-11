@@ -102,7 +102,7 @@ export function RunButton({
         return;
       }
       router.refresh();
-    } catch (err) {
+    } catch {
       setRefused(refusalOf({ status: 0, tenant, supply }));
     } finally {
       setBusy(false);

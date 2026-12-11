@@ -65,7 +65,7 @@ export function FirstRun({ tenant, target, noModel, needsPlan = false, modelHref
       if (body.runId) setRunId(body.runId);
       else setRefused(refusalOf({ status: res.status, text: body.error, tenant, supply }));
       router.refresh();
-    } catch (err) {
+    } catch {
       setRefused(refusalOf({ status: 0, tenant, supply }));
     } finally {
       setBusy(false);

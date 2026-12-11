@@ -35,18 +35,25 @@ export function ServiceAccountsPanel({ workspace, tenant, published }: { workspa
   const [shown, setShown] = useState<{ account: string; id: string; key: string } | null>(null);
   const [confirm, confirmDialog] = useConfirm();
 
-  const load = useCallback(async () => {
+  // What the list says, fetched — no state set here, so the mount effect sets it only when the answer comes.
+  const fetchView = useCallback(async (): Promise<{ view: View } | { error: string }> => {
     const res = await fetch(base, { headers: hdr() }).catch(() => null);
     const body = res ? await res.json().catch(() => ({})) : {};
-    if (!res || !res.ok) setError((body as { error?: string }).error ?? $t("workspace.service-accounts.couldNotLoad"));
-    else {
-      setError(null);
-      setView(body as View);
-    }
+    return !res || !res.ok ? { error: (body as { error?: string }).error ?? $t("workspace.service-accounts.couldNotLoad") } : { view: body as View };
   }, [base, tenant]); // eslint-disable-line react-hooks/exhaustive-deps
+  const apply = (r: { view: View } | { error: string }) => {
+    if ("error" in r) return setError(r.error);
+    setError(null);
+    setView(r.view);
+  };
+  const load = useCallback(async () => apply(await fetchView()), [fetchView]);
   useEffect(() => {
-    void load();
-  }, [load]);
+    let live = true;
+    void fetchView().then((r) => live && apply(r));
+    return () => {
+      live = false;
+    };
+  }, [fetchView]);
 
   /** One call at a time; the API's own words on a refusal. */
   const act = async (fn: () => Promise<Response>, after?: (body: Record<string, unknown>) => void) => {
