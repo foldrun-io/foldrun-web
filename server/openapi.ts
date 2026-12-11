@@ -1031,6 +1031,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "* /v1/auth/mfa/verify": ["401"],
   "* /v1/auth/sessions": ["409"],
   "* /v1/auth/passkeys": ["201", "403", "409"],
+  // A service account's key (In/Out S2): its account gone or of another project (404), disabled meanwhile (409).
+  "* /v1/keys": ["404", "409"],
   "* /v1/auth/passkeys/register/options": ["403", "409"],
   "* /v1/auth/passkeys/{id}": ["403", "404"],
   "* /v1/auth/passkeys/signin/verify": ["401"],
