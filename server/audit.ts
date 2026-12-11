@@ -102,6 +102,11 @@ export type AuditAction =
   // Keys over their whole life: minted, rotated (the new one's id is the
   // subject, the old one's in detail), revoked by a person.
   | "apikey.rotated"
+  // In/Out S2 (FOL-787): a project's service account made, renamed, disabled or deleted (its keys revoked with it).
+  | "service-account.created"
+  | "service-account.updated"
+  | "service-account.disabled"
+  | "service-account.deleted"
   // A gateway key's model map changed (which model each Claude Code tier
   // runs on): the new map in detail.
   | "apikey.models"

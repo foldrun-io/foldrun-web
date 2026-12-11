@@ -22,7 +22,7 @@ import { ACCESS_PREFIX, APP_ACCESS_PREFIX, resolveAccessToken, resourceMatches, 
 import { scopeForRoute, alsoNeeds, roleAllows, roleCeiling, isAppScope } from "./oauth-app-scopes.ts";
 import { isMcpInnerCall } from "./mcp-inner.ts";
 import { publicOrigin } from "./auth-flows.ts";
-import { databaseEnabled, type Db } from "@/platform/db.ts";
+import { databaseEnabled, ormRequired, type Db } from "@/platform/db.ts";
 import { withDataLock, writeFileWhole } from "@/platform/data-lock.ts";
 import { anyAccountRetired, accountNameRetired, installDirError, INSTALL_DIRS, retiredNameError } from "@/platform/retired-names.ts";
 import { hashFingerprint } from "./auth-tokens.ts";
@@ -317,7 +317,16 @@ export async function createApiKey(
     record.purpose = "a2a";
     // The principal owns the tasks: this key's own id, unless it continues
     // a chain (a rotation hands its predecessor's on).
-    record.a2a = { workspace: opts.a2a.workspace, flows: [...new Set(opts.a2a.flows)], principal: opts.a2a.principal ?? record.id, maxTasks: opts.a2a.maxTasks };
+    record.a2a = {
+      workspace: opts.a2a.workspace,
+      flows: [...new Set(opts.a2a.flows)],
+      principal: opts.a2a.principal ?? record.id,
+      maxTasks: opts.a2a.maxTasks,
+      // In/Out S2 (FOL-787): a project's service account owns it, not the
+      // person who issued it. Checked live under the write's lock below.
+      ...(opts.a2a.serviceAccount ? { serviceAccount: opts.a2a.serviceAccount } : {}),
+      ...(opts.a2a.issuedById ? { issuedById: opts.a2a.issuedById } : {}),
+    };
   }
   if (opts.models) {
     if (opts.gateway || opts.a2a) throw new Error("a model grant goes on an API key, not on a gateway or A2A key");
@@ -354,10 +363,23 @@ export async function createApiKey(
   // refused (api-keys-db.ts liveKeyCountDb).
   const limits = databaseEnabled() && opts.origin !== "cli-login" && !opts.replaces ? await enforcedLimits(tenant, { fresh: true }) : null;
   const room = limits ? (live: number) => assertCountRoom(limits, "api_keys", live) : undefined;
+  const owner = record.a2a?.serviceAccount ?? null;
   const write = async (on?: Db) => {
-    if (databaseEnabled()) await insertApiKeyDb(record as ApiKeyRow, on, room);
-    else
-      await withDataLock(() => {
+    if (databaseEnabled()) {
+      if (owner) {
+        // The account's row locked in the insert's transaction: a disable or
+        // delete (which updates it) waits for this key, then revokes it too.
+        const { assertLiveServiceAccount } = await import("./service-accounts.ts");
+        const tx = async (d: Db) => {
+          await assertLiveServiceAccount(tenant, owner, record.a2a!.workspace, d);
+          await insertApiKeyDb(record as ApiKeyRow, d, room);
+        };
+        if (on) await tx(on);
+        else await ormRequired().transaction((t) => tx(t as unknown as Db));
+      } else await insertApiKeyDb(record as ApiKeyRow, on, room);
+    } else
+      await withDataLock(async () => {
+        if (owner) await (await import("./service-accounts.ts")).assertLiveServiceAccount(tenant, owner, record.a2a!.workspace);
         // Never for an account whose name a delete retired (FOL-574): the setup door names its account itself.
         if (accountNameRetired(tenant)) throw retiredNameError(tenant);
         if (opts.setup && (anyAccountRetired() || readUsersFileRaw().length > 0)) throw setupClosed();
@@ -389,6 +411,8 @@ export async function createApiKey(
       assertConfirmed(person);
       if (opts.personBound) {
         record.createdBy = person.email;
+        // A service key keeps who issued it by id too: an address can change hands.
+        if (record.a2a?.serviceAccount) record.a2a.issuedById = person.id;
         // What they may give NOW, under the lock a demotion takes too: a
         // demotion that landed first is not outrun by a request authorized
         // before it (Codex, FOL-320).
@@ -442,7 +466,7 @@ export async function credentialStands(
   if ("key" in c) {
     const own = "keyTenant" in c ? c.keyTenant : tenant;
     const k = (await keysOf(own, on)).find((x) => x.id === c.key);
-    if (!k || k.revokedAt || keyExpired(k) || (k.createdBy ?? "").toLowerCase() !== person.email.toLowerCase()) return false;
+    if (!k || k.revokedAt || keyExpired(k) || k.a2a?.serviceAccount || (k.createdBy ?? "").toLowerCase() !== person.email.toLowerCase()) return false;
     // Another team's key stands for this person only while it is their own sign-in there, as a member still,
     // read from the people the caller's lock holds (never a second read beside it): no people, no standing.
     if ("keyTenant" in c) {
@@ -583,11 +607,27 @@ export async function revokeKeysBeyond(
   now: { role: Role; workspaces: string[] | null } | null,
   on?: Db,
 ): Promise<string[]> {
-  const mine = (await listApiKeys(tenant, on)).filter((k) => !k.revokedAt && (k.createdBy ?? "").toLowerCase() === email.toLowerCase());
+  // A service account's keys are the project's, not their issuer's (In/Out S2):
+  // a member's removal or demotion ends their own keys only.
+  const mine = (await listApiKeys(tenant, on)).filter((k) => !k.revokedAt && !k.a2a?.serviceAccount && (k.createdBy ?? "").toLowerCase() === email.toLowerCase());
   const beyond = mine.filter((k) => !now || keyBeyond(k, now));
   const revoked: string[] = [];
   for (const k of beyond) if (await revokeApiKey(tenant, k.id, on)) revoked.push(k.id);
   return revoked;
+}
+
+/** Without a database: revoke every live key a service account owns (its
+ *  grant names it). With one, endServiceAccountDb does it in its own
+ *  transaction. Returns the keys revoked. */
+export async function revokeServiceAccountKeysFile(tenant: string, serviceAccount: string): Promise<string[]> {
+  return withDataLock(() => {
+    const keys = readKeys();
+    const now = new Date().toISOString();
+    const hit = keys.filter((k) => k.tenant === tenant && !k.revokedAt && k.a2a?.serviceAccount === serviceAccount);
+    for (const k of hit) k.revokedAt = now;
+    if (hit.length) writeKeys(keys);
+    return hit.map((k) => k.id);
+  });
 }
 
 /**
@@ -878,7 +918,7 @@ export function accountMoved(req: { method: string; headers: Headers }, tenant: 
  *  removed since had theirs revoked under the people lock. */
 export async function keyStands(tenant: string, keyId: string, email: string): Promise<boolean> {
   const k = (await keysOf(tenant)).find((x) => x.id === keyId);
-  return Boolean(k && !k.revokedAt && !keyExpired(k) && (k.createdBy ?? "").toLowerCase() === email.toLowerCase());
+  return Boolean(k && !k.revokedAt && !keyExpired(k) && !k.a2a?.serviceAccount && (k.createdBy ?? "").toLowerCase() === email.toLowerCase());
 }
 
 /** The credential of a signed-in person, from verifySession's answer. */
@@ -1245,6 +1285,13 @@ export async function resolveA2aKey(req: Pick<NextRequest, "headers">): Promise<
   if (record.revokedAt) return { ok: false, status: 401, message: "A2A key revoked" };
   if (keyExpired(record)) return { ok: false, status: 401, message: `A2A key expired on ${record.expiresAt!.slice(0, 10)}` };
   if (record.purpose !== "a2a" || !record.a2a || record.scope) return { ok: false, status: 403, message: "this is not an A2A key — /a2a takes a key minted for A2A (POST /v1/keys { purpose: \"a2a\", workspace, flows })" };
+  if (record.a2a.serviceAccount) {
+    // Its account, live and of the key's project: a disable revokes the keys
+    // in the same write, and this refuses one a crash left behind.
+    const { getServiceAccount } = await import("./service-accounts.ts");
+    const sa = await getServiceAccount(record.tenant, record.a2a.serviceAccount);
+    if (!sa || sa.disabledAt || sa.deletedAt || sa.workspace !== record.a2a.workspace) return { ok: false, status: 401, message: "A2A key revoked (its service account is disabled)" };
+  }
   await noteKeyUse(record, req.headers as Headers);
   return { ok: true, caller: { tenant: record.tenant, keyId: record.id, label: record.label, prefix: record.prefix, grant: { ...record.a2a, principal: record.a2a.principal || record.id } } };
 }

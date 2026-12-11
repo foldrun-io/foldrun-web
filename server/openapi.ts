@@ -199,6 +199,10 @@ const PricingCatalogueSchema: Schema = obj({
   }),
 });
 
+// In/Out S2: a project's service account, and one of its keys as listed (never its secret).
+const SERVICE_KEY = obj({ id: str(), prefix: str(), label: str(), flows: arr(str()), maxTasks: { type: ["integer", "null"] }, createdAt: str(), issuedBy: { type: ["string", "null"], description: "who issued it; the key is the account's, not theirs" }, expiresAt: { type: ["string", "null"] }, lastUsedAt: { type: ["string", "null"] }, lastIp: { type: ["string", "null"] } });
+const SERVICE_ACCOUNT = obj({ id: str("sa_…"), name: str(), description: { type: ["string", "null"] }, createdAt: str(), createdBy: str(), disabledAt: { type: ["string", "null"] }, keys: { ...arr(SERVICE_KEY), description: "its live keys (in the list only)" } });
+
 /** Written before the per-group files (kept as they were). */
 const LEGACY_SHAPES: Record<string, Shape> = {
   "GET /v1/workspaces/{workspace}/runs": {
@@ -566,6 +570,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       models: { ...obj({ opus: str(), sonnet: str(), haiku: str() }), description: "purpose: gateway — which model each Claude Code tier runs on with this key, e.g. { sonnet: openai/gpt-6 }" },
       flows: arr(str(), "purpose: a2a — the flows it may call (each must also be published with a2a:)"),
       maxTasks: { ...int, description: "purpose: a2a — its tasks open at once, 1–100 (default 10)" },
+      serviceAccount: str("a service account's id (sa_…), with workspace and flows: an A2A key the project's service account owns — it does not end with the person who made it. Only a person who manages the project (signed in, or their own `foldrun login`); at most 90 days, 90 when expires is unsaid"),
       modelAccess: {
         ...obj({
           dailyUsd: { type: "number", description: "the most its model calls may spend per UTC day, USD" },
@@ -586,6 +591,26 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       walletUsd: { type: ["number", "null"], description: "a gateway key's wallet budget, USD; null: the account's own terms" },
       modelAccess: { ...obj({ capUsd: { type: ["number", "null"] }, dailyUsd: { type: ["number", "null"] }, walletUsd: { type: ["number", "null"] } }), description: "an API key made with modelAccess: its limits" },
     }),
+  },
+  "GET /v1/workspaces/{workspace}/service-accounts": {
+    response: obj({
+      serviceAccounts: arr(SERVICE_ACCOUNT),
+      legacyA2aKeys: { ...arr(SERVICE_KEY), description: "the project's A2A keys a person made before service accounts: they work, and end with that person" },
+    }),
+  },
+  "POST /v1/workspaces/{workspace}/service-accounts": {
+    body: obj({ name: str("1 to 40 lowercase letters, digits and dashes; once per project"), description: str("up to 200 characters") }, ["name"]),
+    response: obj({ ok: bool, serviceAccount: SERVICE_ACCOUNT }),
+  },
+  "GET /v1/workspaces/{workspace}/service-accounts/{id}": {
+    response: obj({ serviceAccount: SERVICE_ACCOUNT }),
+  },
+  "PATCH /v1/workspaces/{workspace}/service-accounts/{id}": {
+    body: obj({ name: str(), description: { type: ["string", "null"] }, disabled: { type: "boolean", description: "true only: revokes every key of the account at once; a disabled account is not enabled again" } }),
+    response: obj({ ok: bool, keysRevoked: int, serviceAccount: SERVICE_ACCOUNT }),
+  },
+  "DELETE /v1/workspaces/{workspace}/service-accounts/{id}": {
+    response: obj({ ok: bool, keysRevoked: int }),
   },
   "DELETE /v1/keys": { body: obj({ id: str("a key may always revoke itself") }, ["id"]), response: obj({ ok: bool }) },
   "POST /v1/team": {

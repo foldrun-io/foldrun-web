@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { listApiKeys, setRequireCustomer, deleteApiKey } from "@/server/auth";
 import { keyWithin } from "@/server/key-scope";
+import { assertServiceKeyManager, isServiceKey } from "@/server/service-accounts";
 import { errorResponse, requirePermission, ApiError, refuse } from "@/server/api";
 import { audit } from "@/server/audit";
 import { idempotent } from "@/server/idempotency";
@@ -33,6 +34,9 @@ async function patchOnce(req: NextRequest, ctx: { params: Promise<{ id: string }
     if (!("models" in body) && !("requireCustomer" in body) && !("walletUsd" in body) && !("mediaToText" in body)) return refuse("expected { models: { opus?, sonnet?, haiku? } | null }, { requireCustomer: true | false } or { walletUsd }", 400);
     const key = (await listApiKeys(tenant)).find((k) => k.id === id);
     if (!key || key.revokedAt) return refuse("key not found", 404);
+    // Nothing here applies to a service account's key (an A2A key), and its
+    // project's manager is the one who changes it (In/Out S2).
+    if (isServiceKey(key)) return refuse("a service account's key is changed on its project's service accounts — rotate or revoke it there", 400);
     // Images and PDFs read into text before the call (FOL-268), alone in its request.
     if ("mediaToText" in body) {
       if (Object.keys(body).length > 1) return refuse("change mediaToText on its own", 400);
@@ -106,6 +110,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
     const { tenant, actor } = await requirePermission(req, "keys:manage");
     const target = (await listApiKeys(tenant)).find((k) => k.id === id);
     if (!target || !keyWithin(actor, target)) return refuse("key not found", 404);
+    await assertServiceKeyManager(req, target);
     if (!(await deleteApiKey(tenant, id))) return refuse("key not found", 404);
     await audit("apikey.deleted", { actor: actor.name, tenant, subject: target.id, detail: { label: target.label, prefix: target.prefix, wasLive: !target.revokedAt } });
     return NextResponse.json({ ok: true, id, revoked: !target.revokedAt });

@@ -19,6 +19,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { listApiKeys, rotateApiKey, parseGrace, resolveTenant } from "@/server/auth";
 import { keyWithin } from "@/server/key-scope";
+import { assertServiceKeyManager } from "@/server/service-accounts";
 import { modelGrantOf } from "@/platform/api-keys-db";
 import { errorResponse, requirePermission, ApiError } from "@/server/api";
 import { audit } from "@/server/audit";
@@ -78,12 +79,15 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ id: string }>
     if (modelGrantOf(target) && actor.workspaces !== null) throw new ApiError("this key may call foldrun's models, which spends the whole account's balance — only an admin of every workspace may rotate it", 403);
     // The new key acts as whoever rotated it — never as the old key's
     // minter on the word of a caller who is no person (rotateApiKey).
-    const who = actor.kind === "user" || !actor.name.startsWith("key:") ? actor.name : null;
+    // A service account's key (In/Out S2): rotated only by a person who
+    // manages its project, and the new key keeps the account (its grant).
+    const svc = await assertServiceKeyManager(req, target);
+    const who = svc ? svc.person.email : actor.kind === "user" || !actor.name.startsWith("key:") ? actor.name : null;
     // A `foldrun login` key stays one only when its own person rotates it,
     // signed in; rotated by any key, or by someone else, it becomes an
     // ordinary key (it is no longer anybody's sign-in on their machine).
     const keepCliLogin = actor.kind === "user" && !actor.readOnly && (target.createdBy ?? "").toLowerCase() === actor.name.toLowerCase();
-    const { record, key, oldEndsAt } = await rotateApiKey(tenant, id, graceMs, who, { keepCliLogin, personBound: { credential: actor.credential, permission: "keys:manage" } });
+    const { record, key, oldEndsAt } = await rotateApiKey(tenant, id, graceMs, who, { keepCliLogin: svc ? false : keepCliLogin, personBound: svc ? svc.bound : { credential: actor.credential, permission: "keys:manage" } });
     await audit("apikey.rotated", {
       actor: actor.name,
       tenant,

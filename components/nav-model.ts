@@ -28,7 +28,7 @@ export type NavIcon =
   | "overview" | "runs" | "observe" | "flows" | "agents" | "evals" | "triggers" | "files" | "tools" | "storage"
   | "checks" | "graph" | "history" | "settings" | "workspaces" | "inbox" | "issues" | "library" | "usage" | "billing" | "keys"
   | "hooks" | "skills" | "knowledge" | "memory" | "state" | "deliveries" | "a2a" | "outbound" | "mcp" | "apps"
-  | "waysIn" | "remotes" | "servers" | "services" | "endpoints";
+  | "waysIn" | "remotes" | "servers" | "services" | "endpoints" | "serviceAccounts";
 
 export type NavItem = {
   name: string;
@@ -167,6 +167,8 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
         items: [
           // Every flow's own address (webhook, email, A2A), its token, checks and deliveries.
           { name: $t("components.nav-model.flowEndpoints"), href: endpointsHref(workspace, "list", tenant), icon: "endpoints", on: at("/endpoints") },
+          // The project's own identities for partners' keys (In/Out S2): keys that do not end with the person who made them.
+          { name: $t("components.nav-model.serviceAccounts"), href: `${base}/service-accounts${first}`, icon: "serviceAccounts", on: at("/service-accounts") },
         ],
       },
       {

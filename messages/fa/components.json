@@ -1266,7 +1266,8 @@
     "flowEndpoints": "آدرس‌های فلو",
     "flowNotifications": "اعلان‌های فلو",
     "apiEndpoints": "آدرس‌های API",
-    "eventSubscriptions": "اشتراک رویدادها"
+    "eventSubscriptions": "اشتراک رویدادها",
+    "serviceAccounts": "حساب‌های سرویس"
   },
   "new-menu": {
     "aProcedureAnyAgentCanFollow": "روالی که هر ایجنت می‌تواند دنبال کند",

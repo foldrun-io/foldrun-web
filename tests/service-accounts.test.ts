@@ -1,0 +1,136 @@
+// Service accounts (In/Out S2, FOL-787): a project's own identity for a
+// partner's A2A keys. Managed by a person who manages the project (signed in
+// or their own `foldrun login` key), never an API key made by hand; its keys
+// outlive the person who issued them; disabling the account revokes them;
+// they live at most 90 days.
+//
+//   node --import ./tests/register.mjs --test tests/service-accounts.test.ts
+//   FOLDRUN_TEST_DATABASE_URL=postgres://foldrun:test@localhost:55432/foldrun node --import … (the same, on Postgres)
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-service-accounts-"));
+process.env.FOLDRUN_DATA = DATA;
+process.env.FOLDRUN_SKIP_BREACH_CHECK = "1";
+// With FOLDRUN_TEST_DATABASE_URL the same tests run against Postgres (row locks, the 0109 table).
+const dbUrl = process.env.FOLDRUN_TEST_DATABASE_URL;
+if (dbUrl) {
+  const u = new URL(dbUrl);
+  process.env.FOLDRUN_DATABASE_URL = `${u.protocol}//${u.username}@${u.host}${u.pathname}`;
+  process.env.FOLDRUN_DATABASE_PASSWORD = u.password;
+  process.env.FOLDRUN_SECRET_KEY ??= "test-install-key";
+} else delete process.env.FOLDRUN_DATABASE_URL;
+delete process.env.FOLDRUN_DEV_NO_AUTH;
+process.env.FOLDRUN_DISABLE_WORKER = "1";
+process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
+process.env.FOLDRUN_PUBLIC_URL = "https://app.example.test";
+
+const { NextRequest } = await import("next/server");
+const { createApiKey, listApiKeys, revokeKeysBeyond, resolveA2aKey, keyStands } = await import("../server/auth.ts");
+const U = await import("../server/users.ts");
+type Req = InstanceType<typeof NextRequest>;
+type Handler<P> = (req: Req, ctx: { params: Promise<P> }) => Promise<Response>;
+const keysRoute = (await import("../app/v1/keys/route.ts")) as { POST: (r: Req) => Promise<Response>; GET: (r: Req) => Promise<Response>; DELETE: (r: Req) => Promise<Response> };
+const rotateRoute = (await import("../app/v1/keys/[id]/rotate/route.ts")) as { POST: Handler<{ id: string }> };
+const saRoute = (await import("../app/v1/workspaces/[workspace]/service-accounts/route.ts")) as { GET: Handler<{ workspace: string }>; POST: Handler<{ workspace: string }> };
+const oneRoute = (await import("../app/v1/workspaces/[workspace]/service-accounts/[id]/route.ts")) as { PATCH: Handler<{ workspace: string; id: string }>; DELETE: Handler<{ workspace: string; id: string }> };
+
+if (dbUrl) await (await import("@/platform/db.ts")).migrate();
+const tenant = dbUrl ? `sa${Date.now()}` : "sa-co";
+const PW = "a long and unusual passphrase 42!";
+const owner = await U.createUser(`owner@${tenant}.test`, PW, tenant, { request: "free" });
+const ed = await U.createUser(`admin2@${tenant}.test`, PW, tenant, { joining: true, role: "admin" });
+void ed;
+
+for (const ws of ["desk", "other"]) {
+  const dir = path.join(DATA, tenant, "workspaces", ws);
+  fs.mkdirSync(path.join(dir, "agents/writer"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "flows"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "AGENTS.md"), `---\nname: ${ws}\n---\n`);
+  fs.writeFileSync(path.join(dir, "agents/writer/agent.md"), "---\nname: writer\ndescription: writes\n---\n\nWrite.\n");
+  fs.writeFileSync(path.join(dir, "flows/leads.md"), "---\nname: leads\na2a:\n  publish: true\n---\n\n1. [[writer]] — find leads\n");
+}
+
+const cliKey = async (email: string) =>
+  (await createApiKey(tenant, "cli · laptop", email, undefined, "admin", null, { origin: "cli-login", expiresAt: new Date(Date.now() + 86_400_000), personBound: {} })).key;
+const ownerCli = await cliKey(owner.email);
+const adminCli = await cliKey(`admin2@${tenant}.test`);
+const handMade = (await createApiKey(tenant, "ci", owner.email, undefined, "admin", null)).key;
+
+const H = (key: string) => ({ authorization: `Bearer ${key}`, "content-type": "application/json" });
+const B = "https://app.example.test";
+async function call(p: Promise<Response>) {
+  const r = await p;
+  return { status: r.status, body: (await r.json()) as any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+const makeSa = (key: string, ws: string, name: string) =>
+  call(saRoute.POST(new NextRequest(`${B}/v1/workspaces/${ws}/service-accounts`, { method: "POST", headers: H(key), body: JSON.stringify({ name }) }), { params: Promise.resolve({ workspace: ws }) }));
+const listSa = (key: string, ws: string) => call(saRoute.GET(new NextRequest(`${B}/v1/workspaces/${ws}/service-accounts`, { headers: H(key) }), { params: Promise.resolve({ workspace: ws }) }));
+const mint = (key: string, body: Record<string, unknown>) => call(keysRoute.POST(new NextRequest(`${B}/v1/keys`, { method: "POST", headers: H(key), body: JSON.stringify(body) })));
+const a2a = (key: string) => resolveA2aKey({ headers: new Headers({ authorization: `Bearer ${key}` }) });
+
+test("only a person who manages the project makes a service account", async () => {
+  assert.equal((await makeSa(handMade, "desk", "partner")).status, 401, "an API key made by hand is refused");
+  const made = await makeSa(ownerCli, "desk", "partner");
+  assert.equal(made.status, 201);
+  assert.match(made.body.serviceAccount.id, /^sa_/);
+  assert.equal((await makeSa(ownerCli, "desk", "partner")).status, 409, "a name is once per project");
+  assert.equal((await makeSa(ownerCli, "desk", "Bad Name")).status, 400);
+  assert.equal((await listSa(handMade, "desk")).status, 401);
+});
+
+test("a service key outlives its issuer; disabling the account revokes it", async () => {
+  const sa = (await makeSa(adminCli, "desk", "acme")).body.serviceAccount;
+  const refused = await mint(handMade, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] });
+  assert.equal(refused.status, 401, "only a person mints a service key");
+  const other = await mint(adminCli, { serviceAccount: sa.id, workspace: "other", flows: ["leads"] });
+  assert.equal(other.status, 404, "the account is of another project");
+  const tooLong = await mint(adminCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"], expires: "365d" });
+  assert.equal(tooLong.status, 400, "a service key lives at most 90 days");
+  const m = await mint(adminCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] });
+  assert.equal(m.status, 200, JSON.stringify(m.body));
+  const rec = (await listApiKeys(tenant)).find((k) => k.id === m.body.id)!;
+  assert.equal(rec.a2a?.serviceAccount, sa.id);
+  assert.ok(rec.a2a?.issuedById, "the issuer is kept by id");
+  const days = (Date.parse(rec.expiresAt!) - Date.now()) / 86_400_000;
+  assert.ok(days > 89 && days <= 90.01, `defaults to 90 days, got ${days}`);
+  assert.equal((await a2a(m.body.key)).ok, true);
+
+  // Not listed among the person's keys; not a person's credential.
+  const mine = await call(keysRoute.GET(new NextRequest(`${B}/v1/keys`, { headers: H(ownerCli) })));
+  assert.ok(!mine.body.keys.some((k: { id: string }) => k.id === rec.id));
+  assert.equal(await keyStands(tenant, rec.id, `admin2@${tenant}.test`), false);
+  assert.equal((await listSa(ownerCli, "desk")).body.serviceAccounts.find((s: { id: string }) => s.id === sa.id).keys.length, 1);
+
+  // The issuer leaves: their keys end, the service key does not.
+  await revokeKeysBeyond(tenant, `admin2@${tenant}.test`, null);
+  assert.equal((await a2a(m.body.key)).ok, true, "the service key outlives its issuer");
+
+  // Revoking or rotating it through the generic routes needs the project's manager, a person.
+  const rev = await call(keysRoute.DELETE(new NextRequest(`${B}/v1/keys`, { method: "DELETE", headers: H(handMade), body: JSON.stringify({ id: rec.id }) })));
+  assert.equal(rev.status, 401);
+  const rot = await call(rotateRoute.POST(new NextRequest(`${B}/v1/keys/${rec.id}/rotate`, { method: "POST", headers: H(handMade), body: "{}" }), { params: Promise.resolve({ id: rec.id }) }));
+  assert.equal(rot.status, 401);
+  const rot2 = await call(rotateRoute.POST(new NextRequest(`${B}/v1/keys/${rec.id}/rotate`, { method: "POST", headers: H(ownerCli), body: "{}" }), { params: Promise.resolve({ id: rec.id }) }));
+  assert.equal(rot2.status, 200, JSON.stringify(rot2.body));
+  const next = (await listApiKeys(tenant)).find((k) => k.id === rot2.body.id)!;
+  assert.equal(next.a2a?.serviceAccount, sa.id, "the rotated key keeps its account");
+
+  // Disable: every key of the account ends at once, and no new one is made.
+  const dis = await call(oneRoute.PATCH(new NextRequest(`${B}/v1/workspaces/desk/service-accounts/${sa.id}`, { method: "PATCH", headers: H(ownerCli), body: JSON.stringify({ disabled: true }) }), { params: Promise.resolve({ workspace: "desk", id: sa.id }) }));
+  assert.equal(dis.status, 200);
+  assert.equal((await a2a(rot2.body.key)).ok, false);
+  assert.equal((await mint(ownerCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] })).status, 409);
+  const del = await call(oneRoute.DELETE(new NextRequest(`${B}/v1/workspaces/desk/service-accounts/${sa.id}`, { method: "DELETE", headers: H(ownerCli) }), { params: Promise.resolve({ workspace: "desk", id: sa.id }) }));
+  assert.equal(del.status, 200);
+  assert.ok(!(await listSa(ownerCli, "desk")).body.serviceAccounts.some((s: { id: string }) => s.id === sa.id));
+});
+
+test("a service account on a non-A2A key is refused", async () => {
+  const sa = (await makeSa(ownerCli, "desk", "ci-bot")).body.serviceAccount;
+  assert.equal((await mint(ownerCli, { serviceAccount: sa.id, workspace: "desk", purpose: "gateway" })).status, 400);
+  await assert.rejects(createApiKey(tenant, "x", owner.email, undefined, "viewer", ["other"], { a2a: { workspace: "other", flows: ["leads"], maxTasks: 10, serviceAccount: sa.id } }), /disabled, deleted or of another project/);
+});

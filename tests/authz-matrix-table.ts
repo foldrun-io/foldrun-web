@@ -343,6 +343,12 @@ export const TABLE: Row[] = [
   ["POST", "/v1/workspaces/{workspace}/sessions/{context}/messages/take", "editor", { ok: [200, 400, 503] }],
   ["GET", "/v1/workspaces/{workspace}/sessions/{context}/messages", "viewer", { ok: [200, 503] }],
   // FOL-550: the project's shared coding agent — a person (a browser session or their own `foldrun login`), never a hand-made key.
+  // In/Out S2: a project's service accounts — a person who manages the project (workspace:manage = admin).
+  ["GET", "/v1/workspaces/{workspace}/service-accounts", "admin person"],
+  ["POST", "/v1/workspaces/{workspace}/service-accounts", "admin person", { ok: WRITE_OK }],
+  ["GET", "/v1/workspaces/{workspace}/service-accounts/{id}", "admin person", { ok: [200, 404] }],
+  ["PATCH", "/v1/workspaces/{workspace}/service-accounts/{id}", "admin person", { ok: WRITE_OK }],
+  ["DELETE", "/v1/workspaces/{workspace}/service-accounts/{id}", "admin person", { ok: WRITE_OK }],
   ["GET", "/v1/workspaces/{workspace}/shared-agent", "viewer person", { ok: [200, 503] }],
   ["POST", "/v1/workspaces/{workspace}/shared-agent", "editor person", { ok: [...WRITE_OK, 503] }],
   ["GET", "/v1/workspaces/{workspace}/shared-agent/revision", "viewer person", { ok: [200, 404, 410, 503] }],

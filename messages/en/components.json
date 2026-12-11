@@ -1266,7 +1266,8 @@
     "flowEndpoints": "Flow endpoints",
     "flowNotifications": "Flow notifications",
     "apiEndpoints": "API endpoints",
-    "eventSubscriptions": "Event subscriptions"
+    "eventSubscriptions": "Event subscriptions",
+    "serviceAccounts": "Service accounts"
   },
   "new-menu": {
     "aProcedureAnyAgentCanFollow": "A procedure any agent can follow",

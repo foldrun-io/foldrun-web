@@ -224,6 +224,8 @@ interface Ctx {
   target: Target;
   caller: A2aCaller;
   principal: string;
+  /** The request, to read the key's standing again before a late answer. */
+  req?: Pick<NextRequest, "headers">;
 }
 
 /** POST …/flows/<flow> — one JSON-RPC 2.0 call. */
@@ -247,7 +249,7 @@ export async function serveRpc(req: NextRequest, p: { tenant: string; workspace:
     // `tenant` is a param of every request in 1.0; this endpoint is one
     // account's already, so a different one is a mistake, not a switch.
     if (params.tenant !== undefined && params.tenant !== "" && params.tenant !== p.tenant) throw invalidParams("tenant does not match this agent's", "tenant");
-    const ctx: Ctx = { target, caller: who.caller, principal: who.caller.grant.principal };
+    const ctx: Ctx = { target, caller: who.caller, principal: who.caller.grant.principal, req };
     // Streamed (FOL-225): an error before the first event is the plain
     // JSON-RPC answer below; once the stream has begun, every event is one.
     if (parsed.req.method === "SendStreamingMessage" || parsed.req.method === "SubscribeToTask") {
@@ -354,7 +356,19 @@ function notAdmitted(err: unknown): A2aError {
 
 async function sendMessage(ctx: Ctx, params: Record<string, unknown>): Promise<{ task: TaskJson }> {
   const { task, sent } = await startTask(ctx, params);
-  return { task: sent.returnImmediately ? (await current(task, { historyLength: sent.historyLength, artifacts: "if-any" })).json : await settled(task, sent.historyLength) };
+  if (sent.returnImmediately) return { task: (await current(task, { historyLength: sent.historyLength, artifacts: "if-any" })).json };
+  const json = await settled(task, sent.historyLength);
+  // A blocking send waits up to two minutes: the key's standing is read again
+  // before the result goes out, as a stream does on every read — a key revoked
+  // meanwhile (its service account disabled) hears no result (Codex, S2).
+  if (ctx.req) {
+    const who = await resolveA2aKey(ctx.req);
+    if (!who.ok) throw new A2aError(RPC.SERVER_ERROR, who.message, { reason: who.status === 401 ? "UNAUTHENTICATED" : "PERMISSION_DENIED" });
+    if (who.caller.grant.principal !== ctx.principal || !reachable(who.caller, ctx.target.tenant, ctx.target.workspace, ctx.target.flow.name)) {
+      throw new A2aError(RPC.SERVER_ERROR, "this key may no longer call this agent", { reason: "AGENT_NOT_FOUND" });
+    }
+  }
+  return { task: json };
 }
 
 /** SendMessage and SendStreamingMessage alike (§9.4.2: "Same as
@@ -853,7 +867,9 @@ export async function workspaceA2a(req: NextRequest, tenant: string, workspace: 
   return {
     flows,
     risks,
-    keys: keys.filter((k) => !k.revokedAt).map((k) => ({ id: k.id, label: k.label, prefix: k.prefix, flows: k.a2a?.flows ?? [], maxTasks: k.a2a?.maxTasks ?? null, expiresAt: k.expiresAt ?? null })),
+    // A service account's keys are listed on its project's service accounts,
+    // to whoever manages the project (In/Out S2), not to every admin key here.
+    keys: keys.filter((k) => !k.revokedAt && !k.a2a?.serviceAccount).map((k) => ({ id: k.id, label: k.label, prefix: k.prefix, flows: k.a2a?.flows ?? [], maxTasks: k.a2a?.maxTasks ?? null, expiresAt: k.expiresAt ?? null })),
     tasks: tasks.map((t) => {
       const shown = projectTask(t, runOf(t), { artifacts: "never", historyLength: 0 });
       return { id: t.id, flow: t.flow, state: shown.state, runId: t.runId, contextId: t.contextId, key: labelOf(t.callerKeyId), createdAt: t.createdAt, updatedAt: shown.at };

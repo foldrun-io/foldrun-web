@@ -27,6 +27,7 @@ import { opsError } from "@/lib/ops-log.ts";
 import { retargetSecretWorkspaces } from "@/lib/secrets";
 import { forgetWorkspaceInGrants } from "@/server/mcp-oauth";
 import { retargetKeyWorkspaces } from "@/server/auth";
+import { retargetServiceAccounts } from "@/server/service-accounts";
 import { retargetMemberWorkspaces } from "@/server/users";
 import { jsonObject, optionalString } from "@/server/body";
 
@@ -297,6 +298,9 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
  *  of that name is nobody's but its maker's. On a rename they follow the new
  *  name. Fails loud, as a delete's other sweeps do: the person tries again. */
 async function forgetWorkspaceInPeopleAndKeys(tenant: string, workspace: string, to: string | null, by: string): Promise<void> {
+  // Its service accounts first (In/Out S2): on a delete they end, so the A2A
+  // door refuses their keys even before the key sweep below revokes them.
+  await retargetServiceAccounts(tenant, workspace, to);
   await retargetKeyWorkspaces(tenant, workspace, to);
   await retargetMemberWorkspaces(tenant, workspace, to, by);
 }
