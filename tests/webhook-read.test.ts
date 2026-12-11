@@ -143,3 +143,17 @@ test("on a CloudAgent host the read URL is CloudAgent's, path and token kept", a
     }
   }
 });
+
+// The hook URL names the API's address where it has its own, as Flow endpoints
+// and ways-in do: one destination per webhook, whichever surface shows it.
+test("the read URL is on the API's address when the install has one", async () => {
+  const saved = process.env.FOLDRUN_PUBLIC_API_URL;
+  process.env.FOLDRUN_PUBLIC_API_URL = "https://api.foldrun.example";
+  try {
+    const body = await (await get("publish", admin)).json();
+    assert.equal(body.url, `https://api.foldrun.example${body.path}`);
+  } finally {
+    if (saved === undefined) delete process.env.FOLDRUN_PUBLIC_API_URL;
+    else process.env.FOLDRUN_PUBLIC_API_URL = saved;
+  }
+});
