@@ -36,7 +36,7 @@ function setRemotes(raw: string, list: Record<string, unknown>[]): string | null
   const lines = raw.split(eol);
   const line = list.length ? `remotes: ${JSON.stringify(list)}` : null;
   // The header's fences are at the start of a line: an indented --- inside a description is text.
-  const fence = (l: string | undefined) => l !== undefined && /^---\s*$/.test(l);
+  const fence = (l: string | undefined) => l !== undefined && /^\uFEFF?---\s*$/.test(l);
   if (!fence(lines[0])) return line ? ["---", line, "---", ...lines].join(eol) : raw;
   const close = lines.findIndex((l, i) => i > 0 && fence(l));
   if (close < 0) return raw;
@@ -46,7 +46,8 @@ function setRemotes(raw: string, list: Record<string, unknown>[]): string | null
     if (line) lines.splice(close, 0, line);
     return lines.join(eol);
   }
-  if (front.slice(where.at, where.end).some((l, i) => (i === 0 ? /\s#/.test(l.replace(/"[^"]*"|'[^']*'/g, "")) : /^\s*#|\s#/.test(l.replace(/"[^"]*"|'[^']*'/g, ""))))) return null;
+  // Any # inside the list as written may be a comment: refused rather than guessed at.
+  if (front.slice(where.at, where.end).some((l) => l.includes("#"))) return null;
   front.splice(where.at, where.end - where.at, ...(line ? [`${where.indent}${line}`] : []));
   const edited = !line && where.block !== null ? dropEmptyBlock(front, where.block) : front;
   return [lines[0], ...edited, ...lines.slice(close)].join(eol);

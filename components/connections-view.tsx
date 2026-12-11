@@ -53,7 +53,7 @@ export function ConnectionsView({ tab, project, data, ways, qs, tenant, agents, 
   // A new tool lands on the team's shelf from the team's page, in the project from a project's (owner, 11 Dec 2026: an add on every page that holds things).
   // The team's shelf takes writes from an account-wide viewer alone (/v1/library refuses others, Codex).
   const addTool = (label: string, keep: string[]) => (!project && !accountWide ? null : (
-    <CreateButton kind="tools" tenant={tenant} workspace={project ?? undefined} scopes={project ? ["workspace"] : ["account"]} label={label} variants={shapesFor(keep)} />
+    <CreateButton key={keep.join(",")} kind="tools" tenant={tenant} workspace={project ?? undefined} scopes={project ? ["workspace"] : ["account"]} label={label} variants={shapesFor(keep)} />
   ));
   const team = project === null;
   const projectCol = team ? [{ key: "project", header: $t("components.connections-view.project"), hide: "sm" as const }] : [];
