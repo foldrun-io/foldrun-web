@@ -10,9 +10,11 @@
 // by "an external event". Only for such a step: anywhere else it is a 400.
 
 import { sharedRunRefusal } from "@/server/shared-agent";
+import { sessionTurnRefusal } from "@/server/session-turn-guard";
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse, requirePermission, ApiError } from "@/server/api";
-import { decideApproval, deliverEvent } from "@/lib/approvals";
+import { assertWorkspaceScope, errorResponse, refuseWith, requirePermission, requirePerson, ApiError } from "@/server/api";
+import { assertMayDecideApproval, decideApproval, deliverEvent } from "@/lib/approvals";
+import { decideApprovalQuestion, getQuestion } from "@/platform/operator-store";
 import { readRun } from "@/lib/store";
 import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
@@ -56,6 +58,54 @@ async function postOnce(
     }
     if (body.payload !== undefined && (body.gate !== undefined || body.raise !== undefined)) {
       throw new ApiError("a payload releases a wait: event step — it does not answer a budget gate", 400);
+    }
+
+    // FOL-167: a gate id that names a live approval — a tool.call hook asked
+    // a person about one call, and the step is waiting on it right now. Its
+    // own path: a person must decide (a key made by hand is not one), under
+    // the flow's approvers: and the second-person rule, and the decision
+    // reaches only the call that asked. Anything else named `gate` goes on to
+    // core as before (a budget gate); a live approval never falls through.
+    // Only an operator question's id (q_…) is looked up there, so a budget
+    // gate (bg-…) never depends on the operator store being reachable.
+    if (typeof body.gate === "string" && body.gate.startsWith("q_")) {
+      const run = readRun(tenant, workspace, runId);
+      if (!run) throw new ApiError("run not found", 404);
+      const live = await getQuestion(tenant, runId, body.gate);
+      if (live?.kind === "approval") {
+        if (body.raise !== undefined) throw new ApiError("raise answers a budget gate — this gate is a call waiting for approval", 400);
+        if (body.step !== undefined && body.step !== live.step) throw new ApiError(`step ${body.step} is not the step waiting on that approval`, 409);
+        const { actor: person } = await requirePerson(req, "run:start", { cliLogin: true });
+        // A login's key keeps the scope it was made with; the person's own
+        // may have narrowed since (removed from this project).
+        assertWorkspaceScope(person, workspace);
+        const notOwner = await sessionTurnRefusal(tenant, person, run);
+        if (notOwner) return notOwner;
+        // The asking step must still be running: an answer to a step that
+        // ended reaches no call.
+        // The step must still be running and its trace must not already say
+        // the call gave up waiting (a timeout writes that before the close).
+        const s = typeof live.step === "number" ? run.steps[live.step] : undefined;
+        const traced = s?.questions?.find((x) => x.id === body.gate);
+        // And it must be the try that is running now: the attempt the question
+        // says it came from (sandbox-supplied) against the one the runner
+        // recorded on the step (trusted). A retry's sandbox cannot run an
+        // earlier try's call, so a decision for it would reach nothing.
+        const stale = !live.attempt || !s?.attemptId || live.attempt !== s.attemptId;
+        if (run.status !== "running" || !s || s.status !== "running" || traced?.unanswered || stale) {
+          throw new ApiError(`the step is no longer waiting on this approval — the run is ${run.status}${s ? `, its step ${s.status}${traced?.unanswered ? ", the call stopped waiting" : stale ? ", and the try that asked has ended" : ""}` : ""}`, 409);
+        }
+        assertMayDecideApproval(tenant, workspace, run, decision, { email: person.name, role: person.role });
+        const reason = (typeof body.reason === "string" ? body.reason.trim() : "") || (typeof body.note === "string" ? body.note.trim() : "");
+        const out = await decideApprovalQuestion(tenant, runId, body.gate, { decision, by: person.name, ...(reason ? { reason } : {}) });
+        if (!out.ok) {
+          if (out.why === "already") {
+            return refuseWith("that approval was already decided", 409, { decision: out.question?.decision ?? null, by: out.question?.by ?? null });
+          }
+          throw new ApiError(out.why === "closed" ? "the step stopped waiting on this approval (it timed out, or its try ended)" : "that approval is not waiting any more", out.why === "gone" ? 404 : 409);
+        }
+        return NextResponse.json({ ok: true, decision, gate: body.gate, ...(typeof live.step === "number" ? { steps: [live.step] } : { steps: [] }) });
+      }
     }
 
     if (body.payload !== undefined) {

@@ -34,6 +34,8 @@ interface Question {
   question: string;
   options?: string[];
   askedAt: string;
+  /** FOL-167: a call a hook holds for a person — decided on the run page, where the whole call shows. */
+  approval?: { tool: string; hooks: string[] };
 }
 
 interface Gate {
@@ -211,15 +213,19 @@ export function PendingApprovals() {
                     {q.workspace} · {q.flow}
                   </Link>
                   <Tag mono className="h-5">{q.agent}</Tag>
-                  <Tooltip label={q.question}><span className="min-w-0 flex-1 truncate text-fg-secondary">{q.question}</span></Tooltip>
+                  <Tooltip label={q.question}>
+                    <span className="min-w-0 flex-1 truncate text-fg-secondary">
+                      {q.approval ? $t("components.pending-approvals.callWaitsForApproval", { tool: q.approval.tool }) : q.question}
+                    </span>
+                  </Tooltip>
                   <span className="text-xs text-fg-muted">{waitedFor(q.askedAt)}</span>
-                  {(q.options ?? []).slice(0, 4).map((o) => (
+                  {(q.approval ? [] : q.options ?? []).slice(0, 4).map((o) => (
                     <Button key={o} size="xs" disabled={busy.has(`q:${q.id}`)} onClick={() => answer(q, o)}>
                       {o}
                     </Button>
                   ))}
                   <Link href={`/dashboard/${q.workspace}/runs/${q.runId}${tenantParam.replace("&", "?")}`} className="text-xs font-medium text-fg-secondary hover:text-fg hover:underline">
-                    {$t("components.pending-approvals.answer")}
+                    {q.approval ? $t("components.pending-approvals.review") : $t("components.pending-approvals.answer")}
                   </Link>
                   {answerError[q.id] && (
                     <span role="alert" className="basis-full text-xs text-danger">

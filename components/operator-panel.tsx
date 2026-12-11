@@ -16,6 +16,7 @@ import type { StepRecord } from "@/lib/store";
 import { Button } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
 import { Tag, Callout } from "@foldrun/ui/react/page";
+import { WithEmails } from "@/components/email";
 
 export function OperatorPanel({
   workspace,
@@ -37,6 +38,8 @@ export function OperatorPanel({
   const messages = step.messages ?? [];
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [sent, setSent] = useState<Record<string, string>>({});
+  // FOL-167: calls a hook held for a person, decided here.
+  const [decided, setDecided] = useState<Record<string, "approve" | "reject">>({});
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +63,26 @@ export function OperatorPanel({
       else setError(body.error ?? $t("components.operator-panel.couldNotAnswer", { status: String(res.status) }));
     } catch (err) {
       setError($t("components.operator-panel.couldNotAnswer2", { v0: String(err instanceof Error ? err.message : String(err)) }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const decide = async (id: string, decision: "approve" | "reject") => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const reason = decision === "reject" ? (drafts[id] ?? "").trim() : "";
+    try {
+      const res = await fetch(`${base}/approve`, { method: "POST", headers, body: JSON.stringify({ decision, gate: id, ...(reason ? { reason } : {}) }) });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) setDecided((d) => ({ ...d, [id]: decision }));
+      // The route's own sentence says which rule refused (your own run, the
+      // approvers: list, a key made by hand), so the person knows what is left.
+      else if (res.status === 403 || res.status === 401) setError(typeof body.error?.message === "string" ? body.error.message : typeof body.error === "string" ? body.error : $t("components.operator-panel.youCannotApproveHere"));
+      else setError($t("components.operator-panel.couldNotDecide", { status: String(res.status), v0: String(body.error?.message ?? body.error ?? "") }));
+    } catch (err) {
+      setError($t("components.operator-panel.couldNotDecide", { status: "—", v0: String(err instanceof Error ? err.message : String(err)) }));
     } finally {
       setBusy(false);
     }
@@ -95,6 +118,48 @@ export function OperatorPanel({
   return (
     <div className="mb-4 space-y-3">
       {questions.map((q) => {
+        if (q.approval) {
+          const settled = q.decision ?? decided[q.id];
+          const live = !settled && !q.unanswered && running;
+          return (
+            <Callout key={q.id} tone={live ? "info" : "neutral"} className={`p-3 text-[13px] text-fg ${live ? "" : "bg-surface"}`} bodyClassName="space-y-2.5">
+              <div className="text-fg-muted">{$t("components.operator-panel.waitsForApproval", { agent: step.agent, tool: q.approval.tool })}</div>
+              <pre className="whitespace-pre-wrap break-words font-mono text-[12px] text-fg"><WithEmails text={q.question} /></pre>
+              <div className="text-[12px] text-fg-subtle">{$t("components.operator-panel.heldByHooks", { hooks: q.approval.hooks.join(", ") })}</div>
+              {q.decision ? (
+                <div className="text-fg-secondary">
+                  <WithEmails text={q.decision === "approve"
+                    ? $t("components.operator-panel.approvedBy", { by: q.by ?? "—" })
+                    : $t("components.operator-panel.rejectedBy", { by: q.by ?? "—" })} />
+                  {q.decision === "reject" && q.answer?.startsWith("rejected: ") ? <span className="text-fg-muted"> — <WithEmails text={q.answer.slice("rejected: ".length)} /></span> : null}
+                </div>
+              ) : q.unanswered ? (
+                <div className="text-fg-muted">{$t("components.operator-panel.noOneDecidedInTime")}</div>
+              ) : decided[q.id] ? (
+                <div className="text-fg-secondary">{decided[q.id] === "approve" ? $t("components.operator-panel.approvedSent") : $t("components.operator-panel.rejectedSent")}</div>
+              ) : running ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button size="md" variant="primary" disabled={busy} onClick={() => void decide(q.id, "approve")}>
+                    {$t("components.operator-panel.approveCall")}
+                  </Button>
+                  <Input
+                    value={drafts[q.id] ?? ""}
+                    onChange={(e) => setDrafts((d) => ({ ...d, [q.id]: e.target.value }))}
+                    placeholder={$t("components.operator-panel.rejectReason")}
+                    aria-label={$t("components.operator-panel.rejectReason")}
+                    maxLength={500}
+                    className="min-w-[12rem] flex-1 text-[13px]"
+                  />
+                  <Button size="md" disabled={busy} onClick={() => void decide(q.id, "reject")}>
+                    {$t("components.operator-panel.rejectCall")}
+                  </Button>
+                </div>
+              ) : (
+                <div className="text-fg-muted">{$t("components.operator-panel.theStepEndedBeforeItWasDecided")}</div>
+              )}
+            </Callout>
+          );
+        }
         const open = q.answer === undefined && !q.unanswered;
         const given = sent[q.id];
         return (

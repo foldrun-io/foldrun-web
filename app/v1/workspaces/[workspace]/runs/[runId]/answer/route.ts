@@ -33,6 +33,9 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     if (notOwner) return notOwner;
     const q = await getQuestion(tenant, runId, id);
     if (!q) return refuse("no such question on this run — it may have expired", 404);
+    // FOL-167: an approval is decided, never answered: typed text here would
+    // skip the approval rules (approvers:, a second person, a named person).
+    if (q.kind === "approval") return refuse("this is a call waiting for approval — decide it with POST …/approve {decision, gate: <id>}", 409);
     if (q.answer === undefined) {
       const gone = (why: string) => refuse(`the agent is no longer waiting on this question — ${why}`, 409);
       if (q.closed) return gone("it stopped waiting (closed)");
@@ -49,6 +52,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const by = await actorOf(req);
     const res = await answerQuestion(tenant, runId, id, answer, by);
     if (!res) return refuse("no such question on this run — it may have expired", 404);
+    if (res.approval) return refuse("this is a call waiting for approval — decide it with POST …/approve {decision, gate: <id>}", 409);
     if (res.closed) return refuse("the agent is no longer waiting on this question — it stopped waiting (closed)", 409);
     if (res.already) {
       return refuseWith("already answered", 409, { answer: res.question.answer, by: res.question.by ?? null, answeredAt: res.question.answeredAt });

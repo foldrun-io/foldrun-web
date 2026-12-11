@@ -190,16 +190,29 @@ export async function inboxFor(
   for (const q of questions) {
     const run = runs.get(q.runId);
     const startedByMe = same(run?.startedBy, person);
-    const bucket: InboxBucket = startedByMe ? "started" : ownsWhat(q.workspace, q.flow) ? "mine" : "team";
+    // FOL-167: a call a hook wants a person to approve is an approval, with
+    // the tool it waits on, and the same who-sees-it as a gate: only someone
+    // who may decide it (approvers:, a role that may), an approver of the
+    // flow under Mine; the starter's own run stays under Started, as news.
+    const approval = q.approval;
+    // An ad-hoc run (adhoc:…, agent: …) has no flow and so no approvers:;
+    // its agent's owner is the one it is "mine" for, as for its questions.
+    const adhoc = q.flow.startsWith("adhoc:") || q.flow.startsWith("agent: ");
+    const flow = approval && !adhoc ? flowOf(q.workspace, q.flow) : undefined;
+    const mineByList = approval ? !!flow?.approvers?.includes(person) : false;
+    if (approval && !startedByMe && !((!opts.role || can(opts.role as Role, "run:start")) && mayApprove(flow, { email: person, role: opts.role ?? null }))) continue;
+    const bucket: InboxBucket = startedByMe ? "started" : approval && !adhoc ? (mineByList || same(flow?.owner, person) ? "mine" : "team") : ownsWhat(q.workspace, q.flow) ? "mine" : "team";
     items.push({
       id: `ask:${q.id}`,
-      kind: "question",
+      kind: approval ? "approval" : "question",
       bucket,
-      why: startedByMe ? "your run asked" : bucket === "mine" ? "you own the flow" : "an agent is asking",
+      why: approval
+        ? startedByMe ? "your run — someone else decides this call" : mineByList ? "you are an approver" : bucket === "mine" ? "you own the flow" : "waiting on anyone who may approve"
+        : startedByMe ? "your run asked" : bucket === "mine" ? "you own the flow" : "an agent is asking",
       workspace: q.workspace,
-      title: `${q.flow} — ${q.agent} asks a question`,
+      title: approval ? `${q.flow} — ${q.agent} waits for approval of ${approval.tool}` : `${q.flow} — ${q.agent} asks a question`,
       subject: `${q.flow} — ${q.agent}`,
-      tool: ASK_TOOL,
+      tool: approval ? approval.tool : ASK_TOOL,
       detail: q.question.split("\n")[0].slice(0, 240),
       at: q.askedAt,
       href: runHref(q.workspace, q.runId, tenant),
