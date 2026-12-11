@@ -305,8 +305,12 @@ test("round trip: dock edits (sub-agent, consult, may ask) redraw the team", () 
 });
 
 test("FOL-792: a step whose agent runs a hook that may ask carries the badge, naming the hooks; others do not", () => {
-  const f = parse("---\ntrigger: manual\n---\n\n1. [[guarded]] — tidy the repo\n2. [[plain]] — report\n3. [[guarded]] — clean up\n   run: npm run clean\n");
-  const agents = { guarded: agent("guarded", { askingHooks: ["deletes", "spend"] }), plain: agent("plain", { askingHooks: [] }) };
+  const f = parse("---\ntrigger: manual\n---\n\n1. [[guarded]] — tidy the repo\n2. [[plain]] — report\n3. [[guarded]] — clean up\n   run: npm run clean\n4. [[edits]] — build\n   run: npm run build\n");
+  const agents = {
+    guarded: agent("guarded", { askingHooks: [{ name: "deletes", bash: true }, { name: "spend", bash: false }] }),
+    plain: agent("plain", { askingHooks: [] }),
+    edits: agent("edits", { askingHooks: [{ name: "edits", bash: false }] }),
+  };
   const c = buildCanvas({ trigger: "manual", steps: f.steps, agents, flows: [] });
   const chipsOf = (i: number) => {
     const n = c.nodes.find((x) => x.kind === "step" && x.data.index === i);
@@ -317,5 +321,9 @@ test("FOL-792: a step whose agent runs a hook that may ask carries the badge, na
   assert.equal(badge!.tone, "warning");
   assert.match(badge!.title ?? "", /deletes, spend/);
   assert.ok(!chipsOf(1).some((x) => x.label === $t("components.flow-canvas-model.hookMayAsk")), "an agent with no asking hook shows nothing");
-  assert.ok(chipsOf(2).some((x) => x.label === $t("components.flow-canvas-model.hookMayAsk")), "a run: step runs its command under the same hooks");
+  const cmd = chipsOf(2).find((x) => x.label === $t("components.flow-canvas-model.hookMayAsk"));
+  assert.ok(cmd, "a run: step runs its command under the same hooks");
+  assert.match(cmd!.title ?? "", /deletes/);
+  assert.doesNotMatch(cmd!.title ?? "", /spend/, "on a run: step only the hooks that match Bash count");
+  assert.ok(!chipsOf(3).some((x) => x.label === $t("components.flow-canvas-model.hookMayAsk")), "a run: step whose only asking hook cannot match Bash shows nothing");
 });

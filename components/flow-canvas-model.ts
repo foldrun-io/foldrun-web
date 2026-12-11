@@ -33,8 +33,9 @@ export interface AgentTeam {
   consults: string[];
   subagents: string[];
   /** Its step hooks that may hold a tool call for a person (`can: [ask]`,
-   *  core `askingStepHooks`), by name. Unset or empty: none. */
-  askingHooks?: string[];
+   *  core `askingStepHooks`); `bash`: its `tool:` matches a `run:` step's
+   *  command. Unset or empty: none. */
+  askingHooks?: { name: string; bash: boolean }[];
 }
 
 export interface CanvasWarning {
@@ -191,8 +192,9 @@ export function stepChips(s: FlowStep): Chip[] {
 /** A step whose agent runs a hook that may hold a call for a person
  *  (FOL-792): the run can wait mid-step, its sandbox held, until someone
  *  approves. Shown on the step, beside the gates the flow file sets. */
-export function askingHookChips(agent: AgentTeam | null): Chip[] {
-  const hooks = agent?.askingHooks ?? [];
+export function askingHookChips(agent: AgentTeam | null, command = false): Chip[] {
+  // A run: step's one call is its command, as Bash: only hooks that match Bash can hold it.
+  const hooks = (agent?.askingHooks ?? []).filter((h) => !command || h.bash).map((h) => h.name);
   if (!hooks.length) return [];
   return [{ label: $t("components.flow-canvas-model.hookMayAsk"), tone: "warning", title: $t("components.flow-canvas-model.hookMayAskTitle", { hooks: hooks.join(", ") }) }];
 }
@@ -329,7 +331,7 @@ export function buildCanvas(input: CanvasInput): CanvasLayout {
         agent,
         // A command step calls no model (FOL-667): no model chip.
         model: s.run ? null : (s.model ?? agent?.model ?? null),
-        chips: [...stepChips(s), ...askingHookChips(agent)],
+        chips: [...stepChips(s), ...askingHookChips(agent, s.run !== undefined)],
         problems,
         mayAsk: s.run === undefined && !!agent?.tools.includes("ask"),
         toolCount: agent?.tools.length ?? 0,
