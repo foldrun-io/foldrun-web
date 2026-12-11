@@ -29,6 +29,7 @@ import { dataRoot } from "@/lib/paths.ts";
 import { assertSafeName, listWorkspaces } from "@/lib/store.ts";
 import { databaseEnabled, type Db } from "@/platform/db.ts";
 import { can, roleOf } from "@/platform/permissions.ts";
+import { assertConfirmed } from "./email-confirmed.ts";
 import { holdingProjectsForSubscriptions } from "@/platform/webhook-subscriptions.ts";
 import { ownerOf } from "@/platform/ownership.ts";
 import { withDataLock, writeFileWhole } from "@/platform/data-lock.ts";
@@ -147,6 +148,7 @@ export async function createServiceAccount(
   if (!listWorkspaces(tenant).some((w) => w.name === workspace)) throw new ApiError(`no such project: ${workspace}`, 404);
   const name = typeof input.name === "string" ? input.name.trim() : "";
   if (!NAME.test(name)) throw new ApiError("a service account's name is 1 to 40 lowercase letters, digits and dashes, starting with a letter or digit (e.g. acme-partner)", 400);
+  if (input.description !== undefined && input.description !== null && typeof input.description !== "string") throw new ApiError("description is a string", 400);
   const description = typeof input.description === "string" ? input.description.trim().slice(0, 200) || null : null;
   const row = { id: `sa_${crypto.randomBytes(8).toString("hex")}`, tenant, workspace, name, description, createdById: by.id, createdByEmail: by.email };
   if (databaseEnabled()) {
@@ -276,6 +278,11 @@ export async function serviceManager(req: NextRequest, workspace: string): Promi
   // `foldrun login` key (cliLoginPerson keeps its id in `via`, not `credential`).
   const credential = actor.credential ?? (via?.cliLoginKey ? { key: via.cliLoginKey } : undefined);
   if (!credential) throw new ApiError("this action needs a person — signed in, or their own `foldrun login` on this machine", 401);
+  // A confirmed person, as the page and a key's mint require (Codex r7).
+  const { findMember } = await import("./users.ts");
+  const me = await findMember(tenant, { id: actor.id });
+  if (!me) throw new ApiError("you are not on this team any more", 403);
+  assertConfirmed(me);
   return { tenant, actor, person: { id: actor.id, email: actor.name }, bound: { credential, permission: "workspace:manage" } };
 }
 

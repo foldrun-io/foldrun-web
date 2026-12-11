@@ -6,7 +6,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { listWorkspaces } from "@/lib/store";
-import { errorResponse } from "@/server/api";
+import { errorResponse, refuse } from "@/server/api";
 import { audit } from "@/server/audit";
 import { jsonObject } from "@/server/body";
 import { listApiKeys, keyExpired } from "@/server/auth";
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
   try {
     const { workspace } = await ctx.params;
     const { tenant } = await serviceManager(req, workspace);
-    if (!listWorkspaces(tenant).some((w) => w.name === workspace)) return NextResponse.json({ error: `no such project: ${workspace}` }, { status: 404 });
+    if (!listWorkspaces(tenant).some((w) => w.name === workspace)) return refuse(`no such project: ${workspace}`, 404);
     const live = (await listApiKeys(tenant)).filter((k) => !k.revokedAt && !keyExpired(k) && k.purpose === "a2a" && k.a2a?.workspace === workspace);
     const accounts = await listServiceAccounts(tenant, workspace);
     return NextResponse.json({
