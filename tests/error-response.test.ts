@@ -164,8 +164,11 @@ test("the pooler's refusals while the database restarts are a 503 with Retry-Aft
     // A connection reset under a query, as the pooler's socket closes.
     const reset = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET", syscall: "read" });
     assert.equal(errorResponse(wrap(reset)).status, 503);
-    // Still not busy: another protocol error, and the same words from a refusal someone wrote.
+    // Still not busy: another protocol error, the pooler's words quoted inside one (Codex r1),
+    // and the same words from a refusal someone wrote.
     assert.equal(errorStatus(pooler("invalid frontend message")).status, 500);
+    assert.equal(errorStatus(pooler('bind message supplies 0 parameters, but prepared statement "server conn crashed" requires 1')).status, 500);
+    assert.equal(errorStatus(pooler('bind message supplies 0 parameters, but prepared statement "no more connections allowed" requires 1')).status, 500);
     assert.equal(errorStatus(Object.assign(new Error("no more connections allowed"), { status: 429 })).status, 429);
   } finally {
     console.log = original;

@@ -410,8 +410,11 @@ export const DATABASE_BUSY_RETRY_AFTER = 3;
 const BUSY_SQLSTATE = /^(53300|57P01|57P02|57P03|08000|08001|08003|08006|08007)$/;
 const BUSY_TEXT = /^(timeout exceeded when trying to connect|Connection terminated due to connection timeout|Connection terminated unexpectedly)$/;
 const BUSY_ERRNO = /^(ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT)$/;
-const POOLER_REFUSED = /query_wait_timeout|server login has been failing|no more connections allowed|pgbouncer cannot connect to server/;
-const POOLER_LOST = /server conn crashed/;
+// From the start of the message (the pooler may prefix "pooler error: "):
+// Postgres also uses 08P01 for bind errors that quote a statement's name, and
+// such a name must not read as the pooler's word (Codex r1).
+const POOLER_REFUSED = /^(pooler error: )?(query_wait_timeout|server login has been failing|no more connections allowed|pgbouncer cannot connect to server)/;
+const POOLER_LOST = /^(pooler error: )?server conn crashed/;
 
 /**
  * A database that is busy or out of reach for a moment, not a fault in the
