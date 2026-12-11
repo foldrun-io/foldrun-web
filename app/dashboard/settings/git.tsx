@@ -82,14 +82,16 @@ export function GitConnections({ manage }: { manage: boolean }) {
   };
 
   useEffect(() => {
-    // Back from GitHub or GitLab: the fragment never reached a server; read it once and clear it, and act on it
-    // once the list has loaded (state is set only in that answer, never in the effect's own body).
+    // Back from GitHub or GitLab: the fragment never reached a server; read it once and clear it. A pending
+    // connection is confirmed at once, never behind the list (it reloads the list itself); a notice or an
+    // error is shown once the list has answered, so no state is set in the effect's own body.
     const h = new URLSearchParams(window.location.hash.slice(1));
     if (h.size) history.replaceState(null, "", window.location.pathname + window.location.search);
+    const pending = h.get("connect");
+    if (pending) void Promise.resolve(pending).then((p) => confirmPending(p));
     void load().then(() => {
-      const pending = h.get("connect");
-      if (pending) void confirmPending(pending);
-      else if (h.get("requested")) setNotice($t("settings.git.requested"));
+      if (pending) return;
+      if (h.get("requested")) setNotice($t("settings.git.requested"));
       else if (h.get("error")) setError(errorText(h.get("error")!));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps

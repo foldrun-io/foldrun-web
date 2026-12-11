@@ -57,7 +57,9 @@ export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string
       const [l, c] = await Promise.all([fetch(api), fetch("/v1/repos/connections")]);
       if (!l.ok) return { error: $t("components.project-repo.couldNotLoad") };
       const link = ((await l.json()) as { link: RepoLinkView | null }).link;
-      return { link, conns: c.ok ? ((await c.json()) as { connections: Conn[] }).connections : null };
+      // A connections answer that cannot be read leaves the link standing: the card still shows and unlinks it.
+      const conns = c.ok ? await c.json().then((b: { connections: Conn[] }) => b.connections, () => null) : null;
+      return { link, conns };
     } catch {
       return { error: $t("components.project-repo.couldNotLoad") };
     }
