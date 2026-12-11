@@ -6,8 +6,9 @@
 import { assertActorConfirmed } from "@/server/email-confirmed";
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, errorResponse } from "@/server/api";
-import { requireWebhookFlow } from "@/server/webhook-flow";
+import { requireWebhookFlow, doorPath } from "@/server/webhook-flow";
 import { webhookPath, publicUrl } from "@/lib/webhook";
+import { brandApiOrigin, hostBrand } from "@/server/brand";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: string; flow: string }> }) {
   try {
@@ -16,10 +17,14 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // The path carries the token, which outlives a password reset (FOL-317).
     await assertActorConfirmed(tenant, actor);
     const { workspace, flow } = await ctx.params;
-    requireWebhookFlow(tenant, workspace, flow);
-    const path = webhookPath(tenant, workspace, flow);
+    const door = requireWebhookFlow(tenant, workspace, flow);
+    const path = doorPath(door, webhookPath(tenant, workspace, flow));
     const origin = publicUrl();
-    return NextResponse.json({ ok: true, flow, path, url: origin ? `${origin}${path}` : null });
+    // The origin first, then the whole path: on CloudAgent its own API address, as
+    // Flow endpoints shows it, never a foldrun host with the token in it. No
+    // address of the caller's brand: null, and the caller resolves `path` itself.
+    const base = hostBrand(req) === "cloudagent" ? brandApiOrigin("cloudagent") : origin;
+    return NextResponse.json({ ok: true, flow, path, url: base ? `${base}${path}` : null });
   } catch (err) {
     return errorResponse(err);
   }

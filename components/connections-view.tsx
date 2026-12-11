@@ -8,7 +8,6 @@ import { Cable, DoorOpen, Globe, Server } from "lucide-react";
 import Link from "@foldrun/ui/react/link";
 import { Page, PageHeader, Panel, EmptyState, Tag, Chip } from "@foldrun/ui/react/page";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
-import { TableCard, Table, THead, TBody, TR, TH, TD } from "@foldrun/ui/react/table";
 import { CopyField } from "@/components/copy-field";
 import { API_KIND_LABEL, MCP_TRANSPORT_LABEL, labelOf } from "@/components/value-labels";
 import { listNoMatch, listText } from "@/components/list-text";
@@ -40,65 +39,41 @@ export function ConnectionsView({ tab, project, data, ways, qs }: Props) {
   const projectCol = team ? [{ key: "project", header: $t("components.connections-view.project"), hide: "sm" as const }] : [];
   const projectCell = (p: string) => (team ? { project: <Tag>{p}</Tag> } : {});
 
+  // The team's API endpoints (In/Out S1, FOL-786): the shared addresses any
+  // key or connected app calls. A flow's own address (webhook, email, A2A)
+  // has one home, its project's Flow endpoints, so this page only points there.
   if (tab === "in") {
     const projects = ways.projects;
     return (
       <Page>
-        <PageHeader title={$t("components.nav-model.waysIn")} description={$rich("components.connections-view.inLine", { link: (c) => <Link href="/dashboard/docs/doors">{c}</Link> })} />
+        <PageHeader title={$t("components.nav-model.apiEndpoints")} description={$rich("components.connections-view.inLine", { link: (c) => <Link href="/dashboard/docs/doors">{c}</Link> })} />
         <Panel title={$t("components.connections-view.programs")}>
           <div className="grid gap-3 text-sm">
             <div>{$rich("components.connections-view.restApi", { copyField: $el(<CopyField value={ways.api} className="mt-1" />) })}</div>
             <div>{$rich("components.connections-view.openapi", { copyField: $el(<CopyField value={ways.openapi} className="mt-1" />) })}</div>
             <div>{$rich("components.connections-view.mcpEndpoint", { copyField: $el(<CopyField value={ways.mcp} className="mt-1" />) })}</div>
+            <div>{$rich("components.connections-view.socketEndpoint", { copyField: $el(<CopyField value={ways.socket} className="mt-1" />) })}</div>
+            {ways.messages ? <div>{$rich("components.connections-view.modelEndpoint", { copyField: $el(<CopyField value={ways.messages} className="mt-1" />) })}</div> : null}
           </div>
         </Panel>
-        {projects.length === 0 ? (
-          <EmptyState icon={<DoorOpen />} title={$t("components.connections-view.noProjects")} />
-        ) : (
-          <TableCard>
-            <Table>
-              <THead>
-                <TR>
-                  {team ? <TH>{$t("components.connections-view.project")}</TH> : null}
-                  <TH>{$t("components.connections-view.socket")}</TH>
-                  <TH>{$t("components.connections-view.webhookFlows")}</TH>
-                  <TH>{$t("components.connections-view.emailFlows")}</TH>
-                  <TH>{$t("components.connections-view.a2aFlows")}</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {projects.map((p) => (
-                  <TR key={p.project}>
-                    {team ? <TD><Tag>{p.project}</Tag></TD> : null}
-                    <TD><CopyField value={p.socket} /></TD>
-                    <TD>
-                      {p.webhooks.length ? (
-                        <Link href={`/dashboard/${encodeURIComponent(p.project)}/triggers?tab=triggers${qs}`}>{p.webhooks.join(", ")}</Link>
-                      ) : <span className="text-fg-tertiary">—</span>}
-                    </TD>
-                    <TD>
-                      {p.email.length ? (
-                        <Link href={`/dashboard/${encodeURIComponent(p.project)}/triggers?tab=triggers${qs}`}>{p.email.join(", ")}</Link>
-                      ) : <span className="text-fg-tertiary">—</span>}
-                    </TD>
-                    <TD>
-                      {p.a2a.length ? (
-                        <span className="grid gap-1">
-                          {p.a2a.map((a) => (
-                            <span key={a.flow} className="flex items-center gap-2">
-                              <Link href={`/dashboard/${encodeURIComponent(p.project)}/triggers?tab=a2a${qs}`}>{a.flow}</Link>
-                              {a.published ? null : <Chip>{$t("components.connections-view.notPublished")}</Chip>}
-                            </span>
-                          ))}
-                        </span>
-                      ) : <span className="text-fg-tertiary">—</span>}
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-          </TableCard>
-        )}
+        <Panel title={$t("components.connections-view.flowAddresses")} description={$t("components.connections-view.flowAddressesLine")}>
+          {projects.length === 0 ? (
+            <EmptyState bare compact icon={<DoorOpen />} title={$t("components.connections-view.noProjects")} />
+          ) : (
+            <ul className="divide-y divide-line">
+              {projects.map((p) => (
+                <li key={p.project} className="grid gap-2 py-2.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:items-center">
+                  <Link href={`/dashboard/${encodeURIComponent(p.project)}/endpoints${qs ? `?${qs.slice(1)}` : ""}`} className="inline-flex min-w-0 items-center gap-2 text-sm font-medium hover:underline">
+                    <span className="truncate">{p.project}</span>
+                    <Chip>{$t("components.connections-view.flowEndpointCount", { n: p.endpoints.length })}</Chip>
+                  </Link>
+                  {/* This project's run socket, the shared address filled in. */}
+                  <CopyField value={p.socket} className="w-full min-w-0" />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
       </Page>
     );
   }

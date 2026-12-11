@@ -28,7 +28,7 @@ export type NavIcon =
   | "overview" | "runs" | "observe" | "flows" | "agents" | "evals" | "triggers" | "files" | "tools" | "storage"
   | "checks" | "graph" | "history" | "settings" | "workspaces" | "inbox" | "issues" | "library" | "usage" | "billing" | "keys"
   | "hooks" | "skills" | "knowledge" | "memory" | "state" | "deliveries" | "a2a" | "outbound" | "mcp" | "apps"
-  | "waysIn" | "remotes" | "servers" | "services";
+  | "waysIn" | "remotes" | "servers" | "services" | "endpoints";
 
 export type NavItem = {
   name: string;
@@ -61,14 +61,47 @@ const withCurrent = (nav: Omit<Nav, "current">): Nav => ({ ...nav, current: nav.
 const ASSET_KINDS: string[] = [...kindsAt("workspace").filter((k) => k !== "agents" && k !== "flows" && k !== "evals"), "state"]; // as app/dashboard/[workspace]/assets/page.tsx
 const DOOR_SCOPES = ["tools", "hooks", "skills", "knowledge", "memory", "state"];
 
-/** Which door a Triggers page tab belongs to: Deliveries, A2A and Webhooks
- *  have their own; Triggers holds its list and its Activity. Shared with the page. */
-export function triggersSection(tab: string | null | undefined): "triggers" | "deliveries" | "a2a" | "outbound" {
-  return tab === "deliveries" || tab === "a2a" || tab === "outbound" ? tab : "triggers";
+// In and Out (In/Out S1, FOL-786; plan foldrun-infra docs/in-out-plan.md):
+// direction is who starts the call. In: something outside calls foldrun;
+// Out: foldrun calls something outside. The Team and Project sidebars have the
+// same shape, each listing what it owns. Schedules and watches are not outside
+// callers, so Triggers sits under Build. Every address the earlier layouts
+// used still lands, on the page that holds it now.
+
+/** Flow endpoints' parts by ?tab=: every flow's own way in, the deliveries at
+ *  them, and the flows outside agents call (with their keys). */
+export const ENDPOINT_TABS = ["list", "deliveries", "a2a"] as const;
+export type EndpointTab = (typeof ENDPOINT_TABS)[number];
+export function endpointsTab(tab: string | null | undefined): EndpointTab {
+  return (ENDPOINT_TABS as readonly string[]).includes(tab ?? "") ? (tab as EndpointTab) : "list";
 }
 
-/** The In/Out doors read from a project's files (owner, 6 Dec 2026): the
- *  Connections page's parts by ?tab=; a missing or unknown tab is Ways in. */
+const tenantQ = (tenant: string) => (tenant !== "default" ? `tenant=${encodeURIComponent(tenant)}` : "");
+const withQ = (path: string, ...q: string[]) => {
+  const query = q.filter(Boolean).join("&");
+  return query ? `${path}?${query}` : path;
+};
+export const endpointsHref = (workspace: string, tab: EndpointTab, tenant = "default") =>
+  withQ(`/dashboard/${workspace}/endpoints`, tab !== "list" ? `tab=${tab}` : "", tenantQ(tenant));
+export const notificationsHref = (workspace: string, tenant = "default") => withQ(`/dashboard/${workspace}/notifications`, tenantQ(tenant));
+
+/** Where a Triggers tab from before S1 lives now, or null for one that stayed (triggers, activity). */
+export function movedTriggersTab(workspace: string, tab: string | null | undefined, tenant = "default"): string | null {
+  if (tab === "deliveries" || tab === "a2a") return endpointsHref(workspace, tab, tenant);
+  if (tab === "outbound") return notificationsHref(workspace, tenant);
+  return null;
+}
+
+/** Where an anchor on the Triggers page from before S1 lives now (old emails say `/triggers#deliveries`). */
+export function movedTriggersAnchor(workspace: string, anchor: string, tenant = "default"): string | null {
+  if (anchor === "deliveries") return `${notificationsHref(workspace, tenant)}#deliveries`;
+  if (anchor === "filters") return `${endpointsHref(workspace, "deliveries", tenant)}#filters`;
+  if (anchor === "a2a") return endpointsHref(workspace, "a2a", tenant);
+  return null;
+}
+
+/** The Out parts read from a project's files (owner, 6 Dec 2026), by ?tab=.
+ *  "in" is the team's API endpoints; a project's "in" moved to Flow endpoints. */
 export const CONNECTION_TABS = ["in", "remotes", "mcp", "services"] as const;
 export type ConnectionTab = (typeof CONNECTION_TABS)[number];
 export function connectionsTab(tab: string | null | undefined): ConnectionTab {
@@ -88,14 +121,6 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
   const cards = at("/assets") ? (ASSET_KINDS.includes(kind ?? "") ? kind : "skills") : null;
   // A kind opens as its scoped tree (/edit?scope=) or as cards (/assets?kind=); both light its door.
   const kindOn = (k: string) => (pathname === `${base}/edit` && scope === k) || cards === k;
-  // The Triggers page holds the ways in and out by ?tab=; each has its own door.
-  const trigTab = at("/triggers") ? triggersSection(one("tab")) : null;
-  // Moving between the Triggers page's doors keeps the chosen window (?since=).
-  const since = trigTab && one("since") ? `since=${encodeURIComponent(one("since")!)}` : "";
-  const trig = (tab: string | null) => {
-    const q = [tab ? `tab=${tab}` : "", since, tenant !== "default" ? `tenant=${tenant}` : ""].filter(Boolean).join("&");
-    return `${base}/triggers${q ? `?${q}` : ""}`;
-  };
   const connTab = at("/connections") ? connectionsTab(one("tab")) : null;
   const conn = (tab: ConnectionTab) => `${base}/connections?tab=${tab}${amp}`;
   // Files is the whole tree: lit on the editor unless a kind's own door is.
@@ -116,6 +141,8 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
           { name: $t("components.nav-model.flows"), href: `${base}/flows${first}`, icon: "flows", on: at("/flows") },
           { name: $t("components.nav-model.agents"), href: `${base}/agents${first}`, icon: "agents", on: at("/agents") },
           { name: $t("components.nav-model.evals"), href: `${base}/evals${first}`, icon: "evals", on: at("/evals") },
+          // What starts each flow on its own (schedule, watch, webhook…): part of building it, not a way in.
+          { name: $t("components.nav-model.triggers"), href: `${base}/triggers${first}`, icon: "triggers", on: at("/triggers") },
         ],
       },
       {
@@ -138,18 +165,16 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
       {
         title: $t("components.nav-model.sectionIn"),
         items: [
-          { name: $t("components.nav-model.triggers"), href: trig(null), icon: "triggers", on: trigTab === "triggers" },
-          { name: $t("components.nav-model.deliveries"), href: trig("deliveries"), icon: "deliveries", on: trigTab === "deliveries" },
-          { name: $t("components.nav-model.a2a"), href: trig("a2a"), icon: "a2a", on: trigTab === "a2a" },
-          { name: $t("components.nav-model.waysIn"), href: conn("in"), icon: "waysIn", on: connTab === "in" },
+          // Every flow's own address (webhook, email, A2A), its token, checks and deliveries.
+          { name: $t("components.nav-model.flowEndpoints"), href: endpointsHref(workspace, "list", tenant), icon: "endpoints", on: at("/endpoints") },
         ],
       },
       {
         title: $t("components.nav-model.sectionOut"),
         items: [
-          { name: $t("components.nav-model.webhooks"), href: trig("outbound"), icon: "outbound", on: trigTab === "outbound" },
-          { name: $t("components.nav-model.remoteAgents"), href: conn("remotes"), icon: "remotes", on: connTab === "remotes" },
+          { name: $t("components.nav-model.flowNotifications"), href: notificationsHref(workspace, tenant), icon: "outbound", on: at("/notifications") },
           { name: $t("components.nav-model.mcpServers"), href: conn("mcp"), icon: "servers", on: connTab === "mcp" },
+          { name: $t("components.nav-model.remoteAgents"), href: conn("remotes"), icon: "remotes", on: connTab === "remotes" },
           { name: $t("components.nav-model.apisServices"), href: conn("services"), icon: "services", on: connTab === "services" },
         ],
       },
@@ -234,7 +259,8 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
           // Out's "MCP servers" sent people connecting Cursor to the wrong page.
           // The old ?tab=mcp address opens the same page.
           { name: $t("components.nav-model.connectedApps"), href: settingsDoor("apps"), icon: "apps", on: settingsTab === "apps" || settingsTab === "mcp" },
-          { name: $t("components.nav-model.waysIn"), href: tconn("in"), icon: "waysIn", on: tconnTab === "in" },
+          // The shared addresses: REST, MCP, the run socket and the model API. A flow's own are in its project.
+          { name: $t("components.nav-model.apiEndpoints"), href: tconn("in"), icon: "waysIn", on: tconnTab === "in" },
         ],
       },
       // Webhook subscriptions are an admin's over every project (as /v1/webhooks
@@ -243,9 +269,9 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
       {
         title: $t("components.nav-model.sectionOut"),
         items: [
-          ...(counts.accountWide === false || counts.manages === false ? [] : [{ name: $t("components.nav-model.webhooks"), href: settingsDoor("subscriptions"), icon: "outbound" as const, on: settingsTab === "subscriptions" }]),
-          { name: $t("components.nav-model.remoteAgents"), href: tconn("remotes"), icon: "remotes" as const, on: tconnTab === "remotes" },
+          ...(counts.accountWide === false || counts.manages === false ? [] : [{ name: $t("components.nav-model.eventSubscriptions"), href: settingsDoor("subscriptions"), icon: "outbound" as const, on: settingsTab === "subscriptions" }]),
           { name: $t("components.nav-model.mcpServers"), href: tconn("mcp"), icon: "servers" as const, on: tconnTab === "mcp" },
+          { name: $t("components.nav-model.remoteAgents"), href: tconn("remotes"), icon: "remotes" as const, on: tconnTab === "remotes" },
           { name: $t("components.nav-model.apisServices"), href: tconn("services"), icon: "services" as const, on: tconnTab === "services" },
         ],
       },

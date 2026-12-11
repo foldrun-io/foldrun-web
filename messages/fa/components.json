@@ -1256,16 +1256,17 @@
     "sectionProject": "{@workspace.One}",
     "sectionIn": "ورودی",
     "sectionOut": "خروجی",
-    "deliveries": "تحویل‌ها",
-    "a2a": "A2A",
     "webhooks": "وب‌هوک‌های خروجی",
     "connectedApps": "برنامه‌های متصل",
     "sectionTeam": "{@account.One}",
     "scripts": "اسکریپت‌ها",
-    "waysIn": "راه‌های ورود",
     "remoteAgents": "ایجنت‌های بیرونی",
     "mcpServers": "سرورهای MCP",
-    "apisServices": "APIها و سرویس‌ها"
+    "apisServices": "APIها و سرویس‌ها",
+    "flowEndpoints": "آدرس‌های فلو",
+    "flowNotifications": "اعلان‌های فلو",
+    "apiEndpoints": "آدرس‌های API",
+    "eventSubscriptions": "اشتراک رویدادها"
   },
   "new-menu": {
     "aProcedureAnyAgentCanFollow": "روالی که هر ایجنت می‌تواند دنبال کند",
@@ -2206,11 +2207,6 @@
     "openapi": "سند OpenAPI آن: <copyField></copyField>",
     "mcpEndpoint": "MCP، برای اپ‌های هوش مصنوعی مثل Claude Desktop یا Cursor: <copyField></copyField>",
     "noProjects": "هنوز {@workspace.other} ندارید",
-    "socket": "سوکت اجرا",
-    "webhookFlows": "فلوهای وب‌هوک",
-    "emailFlows": "فلوهای ایمیل",
-    "a2aFlows": "فلوهای A2A",
-    "notPublished": "منتشر نشده",
     "remotesLine": "ایجنت‌های A2A بیرونی که ایجنت‌های شما می‌توانند صدا بزنند، از فهرست remotes: آن‌ها. ستون سکرت نام سکرت خزانه را که برای هر کدام فرستاده می‌شود نشان می‌دهد؛ مقدارش هرگز اینجا دیده نمی‌شود.",
     "search": "جستجو",
     "name": "نام",
@@ -2233,7 +2229,12 @@
     "sitesLine": "سایت‌هایی که یک فهرست network: فراتر از فهرست مورد اعتماد اضافه می‌کند: روی یک ایجنت، {@workspace.one}، {@account.one} یا یک ابزار.",
     "site": "سایت",
     "addedBy": "افزوده توسط",
-    "noSites": "هیچ سایتی افزوده نشده"
+    "noSites": "هیچ سایتی افزوده نشده",
+    "socketEndpoint": "سوکت اجرا، یک اتصال برای هر پروژه برای شروع و دنبال کردن اجراها: <copyField></copyField>",
+    "modelEndpoint": "API مدل، با قالب Anthropic (یک فراخوانی مدل، هرگز اجرای ایجنت): <copyField></copyField>",
+    "flowAddresses": "آدرس‌های فلو",
+    "flowAddressesLine": "فلویی که با وب‌هوک یا ایمیل شروع می‌شود یا با A2A منتشر شده، آدرس خودش را دارد: هر پروژه آن‌ها را با توکن‌هایشان در «آدرس‌های فلو» فهرست می‌کند. کنار هر پروژه، سوکت اجرای آن.",
+    "flowEndpointCount": "{n, plural, one {# آدرس فلو} other {# آدرس فلو}}"
   },
   "shared-sessions": {
     "title": "نشست‌های مشترک",

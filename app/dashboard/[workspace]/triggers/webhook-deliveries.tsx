@@ -53,23 +53,23 @@ interface Endpoint {
 const TONE = { delivered: "good", pending: "warn", failed: "bad", skipped: "default" } as const;
 const PAGE = 25;
 
-export function WebhookDeliveries(props: { workspace: string } | { subscription: string; tenant: string; onRedelivered?: () => void }) {
+export function WebhookDeliveries(props: { workspace: string; tenant?: string } | { subscription: string; tenant: string; onRedelivered?: () => void }) {
   const forSubscription = "subscription" in props;
   const owner = "subscription" in props ? props.subscription : props.workspace;
   // The account, said as the Settings card says it (a dev install with no sign-in reads it from here).
-  const tenant = "tenant" in props ? props.tenant : null;
+  const tenant = props.tenant && props.tenant !== "default" ? props.tenant : null;
   // One literal path per kind, so each call is a route the surface test can read.
   const list = useCallback(
     (q: URLSearchParams) =>
       forSubscription
         ? fetch(`/v1/webhooks/${encodeURIComponent(owner)}/deliveries?${q}`, { headers: tenant ? { "x-foldrun-tenant": tenant } : {} })
-        : fetch(`/v1/workspaces/${encodeURIComponent(owner)}/notify/deliveries?${q}`),
+        : fetch(`/v1/workspaces/${encodeURIComponent(owner)}/notify/deliveries?${q}`, { headers: tenant ? { "x-foldrun-tenant": tenant } : {} }),
     [forSubscription, owner, tenant],
   );
   const resend = (id: string) =>
     forSubscription
       ? fetch(`/v1/webhooks/${encodeURIComponent(owner)}/deliveries/${encodeURIComponent(id)}/redeliver`, { method: "POST", headers: tenant ? { "x-foldrun-tenant": tenant } : {} })
-      : fetch(`/v1/workspaces/${encodeURIComponent(owner)}/notify/deliveries/${encodeURIComponent(id)}/redeliver`, { method: "POST" });
+      : fetch(`/v1/workspaces/${encodeURIComponent(owner)}/notify/deliveries/${encodeURIComponent(id)}/redeliver`, { method: "POST", headers: tenant ? { "x-foldrun-tenant": tenant } : {} });
   const [filter, setFilter] = useState<"" | "failed" | "pending">("");
   const [offset, setOffset] = useState(0);
   const [data, setData] = useState<{ deliveries: Delivery[]; total: number; endpoint: Endpoint | null } | null>(null);

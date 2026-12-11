@@ -303,13 +303,28 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "GET /v1/account/ways-in": {
     response: obj({
       api: str("the REST API's base"), openapi: str("its OpenAPI document"), mcp: str("the MCP endpoint"),
+      socket: str("the run socket, with <project> where a project's name goes"),
+      messages: { type: ["string", "null"], description: "the model API (Anthropic Messages format) at the gateway's address: one model call, never an agent run; null where this install has no gateway" },
       projects: {
         type: "array",
         items: obj({
           project: str(), socket: str("the run socket, a WebSocket"),
-          webhooks: { type: "array", items: str(), description: "flows a webhook starts; their addresses carry a token and stay on Triggers" },
+          webhooks: { type: "array", items: str(), description: "flows a webhook starts (names); their addresses are in endpoints" },
           email: { type: "array", items: str(), description: "flows an email starts" },
           a2a: { type: "array", items: obj({ flow: str(), card: str("the agent card's URL"), published: bool }) },
+          endpoints: {
+            type: "array",
+            description: "every flow's own way in, one per flow and door, with the checks at its door; never its token (Flow endpoints in the dashboard)",
+            items: obj({
+              flow: str(),
+              door: { type: "string", enum: ["webhook", "email", "a2a"] },
+              url: str("the address without its token: a webhook's or inbox's URL, an A2A card's URL"),
+              filter: bool,
+              signature: { type: ["string", "null"], description: "the scheme a webhook flow verifies (signature:), else null" },
+              hooks: { type: "array", items: str(), description: "delivery hooks at the door, names as written" },
+              published: { type: "boolean", description: "A2A only: published to outside agents" },
+            }),
+          },
         }),
       },
     }),
@@ -924,7 +939,7 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // No saved OAuth client for the secret's provider (needsClient: true).
   "POST /v1/oauth/reconnect": ["404"],
   "GET /v1/me/onboarding": ["404"],
-  // The flow is not a webhook flow (requireWebhookFlow).
+  // The flow starts by neither a webhook nor an email (requireWebhookFlow).
   "GET /v1/workspaces/{workspace}/hooks/{flow}": ["409"],
   // No frame from the agent's browser yet: nothing to show.
   "GET /v1/workspaces/{workspace}/runs/{runId}/live": ["204"],

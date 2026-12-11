@@ -375,7 +375,7 @@ export default async function FlowsPage({
               <SettingsCard
                 title={$t("workspace.flows-page.outsideAgentsA2a")}
                 description={f.a2a?.publish ? $t("workspace.flows-page.publishedAnOutsideAgentWithAn", { v0: String(f.a2a.publicCard ? $t("workspace.flows-page.withAPublicCard") : "") }) : $t("workspace.flows-page.notPublishedPublishingLetsAnotherCompany")}
-                hint={<Link href={`/dashboard/${workspace}/triggers?tab=a2a${tenantParam}`} className="text-link hover:underline">{$t("workspace.flows-page.keysAndRecentTasks")}</Link>}
+                hint={<Link href={`/dashboard/${workspace}/endpoints?tab=a2a${tenantParam}`} className="text-link hover:underline">{$t("workspace.flows-page.keysAndRecentTasks")}</Link>}
               >
                 <A2aPublish workspace={workspace} tenant={tenant} flow={f.name} initial={f.a2a ?? null} />
               </SettingsCard>

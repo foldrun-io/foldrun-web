@@ -177,10 +177,14 @@ test("a sweep revokes only what was made before its cutoff: a losing second rese
 
 test("dashboard pages show share and webhook tokens to a confirmed login only (FOL-320)", () => {
   const read = (f: string) => fs.readFileSync(path.join(import.meta.dirname, "..", f), "utf8");
+  // A flow's webhook URL and token have one home since In/Out S1 (FOL-786): Flow endpoints.
+  const endpoints = read("app/dashboard/[workspace]/endpoints/page.tsx");
+  assert.match(endpoints, /const seesHookUrls = managesWorkspace && \(await viewerSeesTokens\(\)\);/, "Flow endpoints: the token needs a confirmed login");
+  assert.match(endpoints, /seesHookUrls \? \(/, "Flow endpoints: the token is shown on that answer alone");
+  assert.doesNotMatch(endpoints, /managesWorkspace \? /, "Flow endpoints: no token decided by role alone");
+  // The two Settings pages that showed one no longer do.
   for (const f of ["app/dashboard/settings/page.tsx", "app/dashboard/[workspace]/settings/page.tsx"]) {
-    const src = read(f);
-    assert.match(src, /const seesHookUrls = managesWorkspaces? && \(await viewerSeesTokens\(\)\);/, `${f}: the URL needs a confirmed login`);
-    assert.doesNotMatch(src, /managesWorkspaces? \? (webhookPath|\(\s*<CopyField)/, `${f}: no webhook URL decided by role alone`);
+    assert.doesNotMatch(read(f), /webhookPath|webhookToken/, `${f}: no webhook URL here any more`);
   }
   assert.match(read("server/storage-browser.ts"), /return viewerShareReader\(\);/, "the storage pages' share links too, from one session read");
   assert.doesNotMatch(read("server/storage-browser.ts"), /viewerRole\(\)/, "no second read whose null could pass for dev mode");

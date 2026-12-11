@@ -1,4 +1,4 @@
-import { WEBHOOK_EVENT_LABEL, WEBHOOK_OUTCOME_LABEL, labelOf } from "@/components/value-labels";
+import { WEBHOOK_EVENT_LABEL } from "@/components/value-labels";
 import { $rich, $t, brandWords, localized } from "@/i18n";
 import { scopeAllows } from "@/platform/scope";
 import { platform } from "@/lib/platform";
@@ -28,7 +28,7 @@ import { parseCron, cronMatches } from "@/platform/scheduler";
 import { SettingsShell, SettingsSection, StatusRow } from "@/components/settings-shell";
 import { SettingsCard, EmptyState, Chip, Tag, Callout } from "@foldrun/ui/react/page";
 import { buttonVariants } from "@foldrun/ui/react/button";
-import { CalendarClock, ScrollText, Webhook } from "lucide-react";
+import { CalendarClock, ScrollText } from "lucide-react";
 import { settingsTabs, SETTINGS_TABS, DOOR_TABS, isDoorTab, type SettingsTab } from "./tabs";
 import { CustomersCard } from "./customers";
 import { GitConnections } from "./git";
@@ -71,12 +71,9 @@ import { gatewayKeysOnPlan, gatewayOffered, gatewayUrl, withGatewaySpend } from 
 import { listSecrets } from "@/lib/secrets";
 import { secretHealth, healthKey } from "@/lib/secret-health";
 import { masterKeySource } from "@/lib/secrets";
-import { webhookPath, readDeliveries } from "@/lib/webhook";
-import { RotateHookButton } from "./rotate-hook";
 import { connectionStatus } from "@/platform/oauth-connections";
 import { Connections } from "./connections";
 import { listOAuthClients } from "@/platform/oauth-clients";
-import { LocalTime } from "@/components/local-time";
 import { AccountData } from "./close-account";
 import { adminState } from "@/platform/admin";
 import { versionInfo } from "@/server/release";
@@ -186,10 +183,10 @@ export default async function SettingsPage({
     ) : undefined;
 
   // API keys, Connected apps (MCP setup included; ?tab=mcp is the same page)
-  // and Outgoing webhooks are the team sidebar's doors:
+  // and Event subscriptions are the team sidebar's doors:
   // each opens under its own heading, without Settings' tabs.
   const door = isDoorTab(tab) ? (tab as "api" | "mcp" | "apps" | "subscriptions") : null;
-  const DOOR_TITLE = { api: $t("components.nav-model.apiKeys"), mcp: $t("components.nav-model.connectedApps"), apps: $t("components.nav-model.connectedApps"), subscriptions: $t("components.nav-model.webhooks") };
+  const DOOR_TITLE = { api: $t("components.nav-model.apiKeys"), mcp: $t("components.nav-model.connectedApps"), apps: $t("components.nav-model.connectedApps"), subscriptions: $t("components.nav-model.eventSubscriptions") };
   const DOOR_BLURB = { api: $t("settings.page.doorApi"), mcp: $t("settings.page.doorApps"), apps: $t("settings.page.doorApps"), subscriptions: $t("settings.page.doorSubscriptions") };
   return (
     <SettingsShell
@@ -677,20 +674,6 @@ async function SecretsTab({
     ...s,
     health: health[healthKey(s.name, s.scope === "workspace" ? "workspace" : "account")] ?? null,
   }));
-  // A webhook URL carries its token, which outlives a password reset: an
-  // unconfirmed login sees that the hook exists, not its URL (FOL-320).
-  const seesHookUrls = managesWorkspaces && (await viewerSeesTokens());
-  const hooks = workspaces.flatMap((w) => {
-    const deliveries = readDeliveries(tenant, w, 5);
-    return listFlows(tenant, w)
-      .filter((f) => f.trigger === "webhook")
-      .map((f) => ({
-        workspace: w,
-        flow: f.name,
-        path: seesHookUrls ? webhookPath(tenant, w, f.name) : null,
-        deliveries: deliveries.filter((d) => d.flow === f.name),
-      }));
-  });
   return (
     <>
       <SettingsSection id="secrets">
@@ -705,42 +688,14 @@ async function SecretsTab({
         />
       </SettingsSection>
 
-      {hooks.length > 0 && (
-        <SettingsSection id="webhooks" title={$t("settings.page.webhookTriggers")} description={$t("settings.page.flowsThatStartWhenSomethingPosts")} action={<span className="text-sm tabular-nums text-fg-muted">{hooks.length}</span>}>
-          <div className="overflow-hidden rounded-lg border border-line bg-surface">
-            <ul className="divide-y divide-line">
-              {hooks.map((h) => (
-                <li key={`${h.workspace}/${h.flow}`} className="px-5 py-3.5 sm:px-6">
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="flex min-w-0 items-center gap-2 text-sm font-medium text-fg">
-                      <Webhook aria-hidden className="size-4 shrink-0 text-fg-muted" />
-                      <span className="truncate">
-                        {h.workspace} <span className="text-fg-subtle">/</span> {h.flow}
-                      </span>
-                    </p>
-                    <RotateHookButton workspace={h.workspace} flow={h.flow} />
-                  </div>
-                  <code className="mt-2 block overflow-x-auto rounded-md border border-line bg-sunken px-2.5 py-1.5 font-mono text-xs text-fg-secondary">{h.path ? `POST ${h.path}` : $t("settings.page.webhookUrlVisibleToAdmins")}</code>
-                  {h.deliveries.length > 0 && (
-                    <ul className="mt-2 space-y-0.5">
-                      {h.deliveries.map((d, i) => (
-                        <li key={i} className="font-mono text-xs text-fg-muted">
-                          <LocalTime iso={d.t} /> — <span className={d.outcome === "accepted" ? "text-success" : "text-danger"}>{labelOf(WEBHOOK_OUTCOME_LABEL, d.outcome)}</span>
-                          {d.count && d.count > 1 ? ` ×${d.count}` : ""}
-                          {d.runId ? ` → ${d.runId}` : ""}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <p className="mt-3 px-1 text-sm text-fg-muted">
-            {$rich("settings.page.rotateOneUrlAboveOrRotate", { code: (chunks) => <code className="font-mono">{chunks}</code> })}
-          </p>
-        </SettingsSection>
-      )}
+      {/* Each flow's webhook address and token have one home, its project's
+          Flow endpoints (In/Out S1, FOL-786); this tab no longer repeats them,
+          but an old #webhooks link still lands on a way there. */}
+      <SettingsSection id="webhooks" title={$t("settings.page.webhookAddressesMoved")}>
+        <p className="text-sm text-fg-muted">
+          {$rich("settings.page.webhookAddressesMovedLine", { link: (c) => <Link href={`/dashboard/library/connections?tab=in${tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : ""}`} className="text-link hover:underline">{c}</Link> })}
+        </p>
+      </SettingsSection>
     </>
   );
 }

@@ -10,22 +10,19 @@
 // behaviour; none of it visible elsewhere. The fix, when there is one, is
 // always a key in the flow file, so every reason names the key that decided.
 //
-// Parts (`?tab=`), each its own sidebar door (owner, 4 Dec 2026): under In,
-// Triggers — the triggers themselves, with what each fired and ran in the
-// window (`?since=` days), and their Activity, every decision, newest first —
-// Deliveries, the requests at the hook and inbox URLs (did it reach us, was
-// it authentic — a bad token never gets as far as a flow rule) with the
-// filter tester, and A2A, the flows outside agents call; under Out, Webhooks
-// (`tab=outbound`), the notify: webhooks this workspace sent.
+// Two tabs (`?tab=`): the triggers themselves, with what each fired and ran
+// in the window (`?since=` days), and their Activity, every decision, newest
+// first. It sits under Build beside Flows (In/Out S1, FOL-786): a schedule or
+// a watch is not an outside caller. Deliveries and A2A moved to Flow endpoints
+// (In), the notify: webhooks to Flow notifications (Out); their old
+// addresses (`?tab=deliveries|a2a|outbound`) redirect there.
 
-import { WEBHOOK_OUTCOME_LABEL, labelOf } from "@/components/value-labels";
-import { $rich, $t, localized, localizedList } from "@/i18n";
+import { $t, localized, localizedList } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { workspaceDir, listFlows, type FlowInfo } from "@/lib/store";
 import { summariseTriggers, readTriggerEvents, type TriggerOutcome } from "@/lib/trigger-log";
-import { readDeliveries } from "@/lib/webhook";
 import { parseCron, nextFire } from "@/platform/scheduler";
 import { fmtIn } from "@/components/workspace-overview-model";
 import { nowMs } from "@/components/overview-model";
@@ -38,12 +35,9 @@ import { buttonVariants } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { CalendarClock, Clock3, Eye, FileJson, FolderInput, Hand, Link2, Mail, Radio, Webhook, Zap } from "lucide-react";
 import { triggerLine } from "../flows/trigger-line";
-import { WebhookDeliveries } from "./webhook-deliveries";
-import { FilterTest } from "./filter-test";
-import { A2aPanel } from "./a2a-panel";
-import { NewForFlow, NewWebhookLink, type FlowChoice } from "./new-for-flow";
+import { NewForFlow, type FlowChoice } from "./new-for-flow";
 import { HashTab } from "./hash-tab";
-import { triggersSection } from "@/components/nav-model";
+import { movedTriggersTab } from "@/components/nav-model";
 import { SocketStateView } from "./socket-state";
 import { readSocketStates } from "@/platform/socket-triggers";
 
@@ -104,10 +98,10 @@ export default async function TriggersPage({
   await requestLocale();
   const { workspace } = await params;
   const { tenant = "default", since, tab: rawTab } = await searchParams;
-  // Deliveries, A2A and Webhooks (outbound) have their own sidebar doors and
-  // headings; Triggers keeps its list and Activity as tabs. One reading, the nav's.
-  const section = triggersSection(typeof rawTab === "string" ? rawTab : null);
-  const tab = section === "triggers" ? (rawTab === "activity" ? "activity" : "triggers") : section;
+  // An address from before In/Out S1 lands on the page that holds it now.
+  const moved = movedTriggersTab(workspace, typeof rawTab === "string" ? rawTab : null, tenant);
+  if (moved) redirect(moved);
+  const tab = rawTab === "activity" ? "activity" : "triggers";
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   const days = Math.min(Math.max(Number(since) || 7, 1), 365);
@@ -115,18 +109,14 @@ export default async function TriggersPage({
   const sinceMs = now - days * 86400_000;
   const summary = summariseTriggers(tenant, workspace, sinceMs);
   const events = readTriggerEvents(tenant, workspace, 200).filter((e) => new Date(e.t).getTime() >= sinceMs);
-  const deliveries = readDeliveries(tenant, workspace, 50);
   // trigger: websocket (FOL-686): each held connection as its holder last wrote it.
   const sockets = await readSocketStates(tenant, workspace);
-  const refused = deliveries.filter((d) => d.outcome !== "accepted" && d.outcome !== "dropped");
   let flows: FlowInfo[] = [];
   try {
     flows = listFlows(tenant, workspace);
   } catch {
     /* a workspace whose flows cannot be listed shows the log alone */
   }
-  // Flows that say which deliveries are theirs (`filter:`), for the Test box.
-  const filtered = flows.filter((f) => f.filter != null).map((f) => ({ name: f.name, trigger: f.trigger, filter: f.filter }));
   // What the In and Out doors' create dialogs offer: each flow, as its trigger and A2A editors read it.
   const flowChoices: FlowChoice[] = flows.map((f) => ({ name: f.name, trigger: f.trigger ?? "manual", schedule: f.schedule, timezone: f.timezone, a2a: (f.a2a ?? null) as FlowChoice["a2a"] }));
 
@@ -217,31 +207,12 @@ export default async function TriggersPage({
 
   return (
     <Page>
-      <HashTab tab={tab} />
+      <HashTab workspace={workspace} tenant={tenant} />
       <PageHeader
-        title={
-          section === "deliveries" ? $t("components.nav-model.deliveries")
-          : section === "a2a" ? $t("components.nav-model.a2a")
-          : section === "outbound" ? $t("components.nav-model.webhooks")
-          : $t("workspace.triggers-page.triggers")
-        }
-        description={
-          section === "deliveries" ? $t("workspace.triggers-page.deliveriesBlurb")
-          : section === "a2a" ? $t("workspace.triggers-page.a2aBlurb")
-          : section === "outbound" ? $t("workspace.triggers-page.outboundBlurb")
-          : $t("workspace.triggers-page.whatStartsEachFlowOnIts")
-        }
-        className={section === "triggers" ? undefined : "mb-6"}
+        title={$t("workspace.triggers-page.triggers")}
+        description={$t("workspace.triggers-page.whatStartsEachFlowOnIts")}
         actions={
-          // Each door's create button (owner, 5 Dec 2026). Deliveries is a log: none.
-          section === "a2a" ? <NewForFlow what="a2a" workspace={workspace} tenant={tenant} flows={flowChoices} />
-          : section === "outbound" ? (
-            // A project's outgoing webhook is one setting, edited where its test and its
-            // inherited value are: the project settings page, section #observability.
-            <NewWebhookLink href={`/dashboard/${workspace}/settings${qs ? `${qs}&` : "?"}tab=policies&add=webhook#observability`} />
-          )
-          // The window filters triggers and their activity only; the other parts list the newest.
-          : section !== "triggers" ? undefined : <>
+          <>
             <div role="group" aria-label={$t("workspace.triggers-page.window")} className="inline-flex h-8 items-center gap-0.5 rounded-md border border-line bg-sunken p-0.5">
               {WINDOWS.map((w) => (
                 <Link
@@ -263,12 +234,10 @@ export default async function TriggersPage({
         }
       />
 
-      {section === "triggers" && (
-        <>
       <StatGrid className="mb-8 grid-cols-3 md:grid-cols-3 xl:grid-cols-3">
         <Stat label={$t("workspace.triggers-page.triggersFired")} value={fired} sub={$t("workspace.triggers-page.inWindow", { window: WINDOWS.find((w) => w.days === days)?.label ?? $t("workspace.triggers-page.nDays", { n: days }) })} />
         <Stat label={$t("workspace.triggers-page.becameRuns")} value={started} />
-        <Stat label={$t("workspace.triggers-page.heldBack2")} value={fired - started} tone={fired - started > 0 ? "warning" : undefined} sub={refused.length ? $t("workspace.triggers-page.refusedAtTheDoor", { length: String(refused.length) }) : undefined} />
+        <Stat label={$t("workspace.triggers-page.heldBack2")} value={fired - started} tone={fired - started > 0 ? "warning" : undefined} />
       </StatGrid>
 
       <PageTabs
@@ -277,8 +246,6 @@ export default async function TriggersPage({
           { label: $t("workspace.triggers-page.activity"), href: tabHref("activity"), active: tab === "activity", badge: events.length || undefined },
         ]}
       />
-        </>
-      )}
 
       {tab === "triggers" && (
         <div className="space-y-8">
@@ -377,99 +344,6 @@ export default async function TriggersPage({
           </TableCard>
         ))}
 
-      {tab === "deliveries" && (
-        <div className="space-y-8">
-          {/* Before any flow rule gets a say: did the request reach us, and
-              was it who it claimed to be. A bad token or a failed signature
-              never becomes a trigger event, so this is the only place it
-              shows. */}
-          <Panel
-            title={$t("workspace.triggers-page.atTheHookAndInboxUrls")}
-            description={refused.length ? $t("workspace.triggers-page.refusedBeforeAnyFlowRuleApplied", { length: String(refused.length) }) : $t("workspace.triggers-page.eachRequestToAFlowS")}
-            flush
-          >
-            {deliveries.length === 0 ? (
-              <EmptyState bare compact icon={<Webhook />} title={$t("workspace.triggers-page.noDeliveriesYet")} description={$t("workspace.triggers-page.aWebhookOrEmailFlowRecords")} />
-            ) : (
-              <Table className="min-w-[640px]">
-                <THead>
-                  <tr>
-                    <TH>{$t("workspace.triggers-page.when")}</TH>
-                    <TH>{$t("workspace.triggers-page.flow")}</TH>
-                    <TH>{$t("workspace.triggers-page.outcome")}</TH>
-                    <TH>{$t("workspace.triggers-page.detail")}</TH>
-                  </tr>
-                </THead>
-                <TBody>
-                  {deliveries.map((d, i) => (
-                    <TR key={`${d.t}-${i}`}>
-                      <TD className="whitespace-nowrap tabular-nums text-fg-muted">
-                        <LocalTime iso={d.t} options={WHEN} />
-                      </TD>
-                      <TD className="font-medium text-fg">{d.flow}</TD>
-                      <TD className="whitespace-nowrap">
-                        <Chip tone={d.outcome === "accepted" ? "good" : d.outcome === "dropped" ? "default" : "bad"}>{labelOf(WEBHOOK_OUTCOME_LABEL, d.outcome)}</Chip>
-                        {d.count && d.count > 1 ? (
-                          <Tooltip label={d.first ? `first ${d.first}` : undefined}>
-                            <span className="ms-1.5 text-fg-muted">
-                              ×{d.count}
-                            </span>
-                          </Tooltip>
-                        ) : null}
-                      </TD>
-                      <TD className="text-fg-muted">{d.detail || "—"}</TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
-            )}
-          </Panel>
-
-          {/* The flows that only start for some deliveries, and a box to try
-              one. A filtered delivery is "did not match the filter". */}
-          <Panel
-            id="filters"
-            title={$t("workspace.triggers-page.filters")}
-            description={
-              <>
-                {$rich("workspace.triggers-page.aFlowWithFilterStartsOnly", { code: (chunks) => <code className="font-mono text-[13px]">{chunks}</code> })}
-              </>
-            }
-            flush
-          >
-            {filtered.length === 0 ? (
-              <EmptyState bare compact title={$t("workspace.triggers-page.noFlowHereHasAFilter")} description={$t("workspace.triggers-page.everyDeliveryToAFlowWithout")} />
-            ) : (
-              <div className="divide-y divide-line">
-                {filtered.map((f) => (
-                  <FilterTest key={f.name} workspace={workspace} tenant={tenant} flow={f.name} trigger={f.trigger} filter={f.filter} />
-                ))}
-              </div>
-            )}
-          </Panel>
-        </div>
-      )}
-
-      {/* The other direction: what this workspace SENT. Every notify:
-          webhook delivery, each attempt, and Redeliver. */}
-      {tab === "outbound" && (
-        <Panel
-          id="deliveries"
-          title={$t("workspace.triggers-page.outboundWebhookDeliveries")}
-          description={
-            <>
-              {$rich("workspace.triggers-page.everyNotificationThisTermSNotify", { code: (chunks) => <code className="font-mono text-[13px]">{chunks}</code> })}
-            </>
-          }
-          bodyClassName="p-0 border-0 bg-transparent overflow-visible"
-        >
-          <WebhookDeliveries workspace={workspace} />
-        </Panel>
-      )}
-
-      {/* Outside agents (A2A, 1 Nov 2026): the flows this workspace serves
-          over A2A, the keys that may call them, the newest tasks. */}
-      {tab === "a2a" && <A2aPanel workspace={workspace} tenant={tenant} />}
     </Page>
   );
 }
