@@ -29,6 +29,8 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     if (unknown.length) return refuse(`only name, description and disabled may be changed — not ${unknown.join(", ")}`, 400);
     if (body.disabled !== undefined && body.disabled !== true) return refuse("disabled takes true only: a disabled account is not enabled again — make a new one", 400);
     let revoked: string[] = [];
+    // One change a request: an edit and a disable together could land half (Codex r6).
+    if (body.disabled === true && (body.name !== undefined || body.description !== undefined)) return NextResponse.json({ error: "disable on its own, or edit the name and description — not both in one request" }, { status: 400 });
     if (body.name !== undefined || body.description !== undefined) await updateServiceAccount(gate.tenant, sa.id, { name: body.name, description: body.description }, sa.workspace);
     // Again on an account already disabled: the sweep is idempotent, and a
     // file install stopped between its two writes finishes it here (Codex).

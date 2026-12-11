@@ -98,9 +98,14 @@ function writeFile(rows: ServiceAccount[]) {
  *  accounts, with their ids, so their keys still stand. */
 export async function importServiceAccounts(): Promise<number> {
   if (!databaseEnabled() || !fs.existsSync(file())) return 0;
-  const n = await importServiceAccountsDb(readFile());
-  fs.renameSync(file(), `${file()}.imported-${new Date().toISOString().slice(0, 10)}`);
-  return n;
+  // Read, insert and archive under the data lock a team delete scrubs the file under, before its rows go:
+  // neither brings back what the other removed (Codex r6).
+  return withDataLock(async () => {
+    if (!fs.existsSync(file())) return 0;
+    const n = await importServiceAccountsDb(readFile());
+    fs.renameSync(file(), `${file()}.imported-${new Date().toISOString().slice(0, 10)}`);
+    return n;
+  });
 }
 
 // ------------------------------------------------------------------ reading
@@ -215,17 +220,20 @@ export async function endServiceAccount(tenant: string, id: string, how: "disabl
     if (revoked === null) throw new ApiError("no such service account", 404);
     return revoked;
   }
-  await withDataLock(() => {
+  // One data lock (no key is minted in between); its keys revoked BEFORE the tombstone is written, so a stop
+  // between the two writes leaves a live account with no keys, which a retry finishes (Codex r6).
+  const { revokeServiceAccountKeysFile } = await import("./auth.ts");
+  return withDataLock(async () => {
     const all = readFile();
     const sa = all.find((s) => s.tenant === tenant && s.id === id && !s.deletedAt && (workspace === undefined || s.workspace === workspace));
     if (!sa) throw new ApiError("no such service account", 404);
+    const revoked = await revokeServiceAccountKeysFile(tenant, id);
     const now = new Date().toISOString();
     sa.disabledAt ??= now;
     if (how === "delete") sa.deletedAt = now;
     writeFile(all);
+    return revoked;
   });
-  const { revokeServiceAccountKeysFile } = await import("./auth.ts");
-  return revokeServiceAccountKeysFile(tenant, id);
 }
 
 /** A project renamed (`to`) or deleted (null): its accounts move with it, or

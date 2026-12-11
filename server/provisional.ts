@@ -42,7 +42,8 @@ async function revokeProvisionalIn(person: { id: string; tenant: string; email: 
   const email = person.email.toLowerCase();
   let keys = 0;
   for (const k of await listApiKeys(person.tenant)) {
-    if (!k.revokedAt && older(k.createdAt) && (k.createdBy ?? "").toLowerCase() === email && (await revokeApiKey(person.tenant, k.id))) keys++;
+    // Not a service account's key: it is the project's, and only a confirmed person issues one (Codex r6).
+    if (!k.revokedAt && !k.a2a?.serviceAccount && older(k.createdAt) && (k.createdBy ?? "").toLowerCase() === email && (await revokeApiKey(person.tenant, k.id))) keys++;
   }
   await dropCodesOf(person.tenant, person.id, hashFingerprint(person.hash));
   let grants = 0;

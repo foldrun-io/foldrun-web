@@ -235,7 +235,9 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
         // under the lock every send to it takes (19 Nov 2026): the folder
         // failing to move rolls them back, and no other project sees them
         // before it has moved.
-        await renameWorkspaceSessionMessages(tenant, workspace, to, () => holdingProjectsForSubscriptions(tenant, [workspace], async () => {
+        // Both names held (sorted, as every holder takes them): no service account is made under the new one
+        // while the folder may still go back (Codex r6).
+        await renameWorkspaceSessionMessages(tenant, workspace, to, () => holdingProjectsForSubscriptions(tenant, [workspace, to], async () => {
         // Account webhook subscriptions that name it, and their waiting
         // deliveries, follow first (FOL-683): a failure stops the rename
         // while the old name is still this project's, and a later failure
