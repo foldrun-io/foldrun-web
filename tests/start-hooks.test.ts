@@ -214,3 +214,20 @@ test("the hook test route runs a start hook in the engine with a sample", async 
   assert.equal(body.allow, false);
   assert.match(body.refuse!.reason, /no forbidden work via rest/);
 });
+
+test("REST: overlap answers first (409 with the live run), no start hook asked; a flow whose frontmatter does not parse is refused", async (t) => {
+  flow("single", "hooks: [policy]\noverlap: skip\n");
+  t.after(() => hook("policy", POLICY));
+  const first = await startFlow("single", { task: "fine" });
+  assert.equal(first.status, 200);
+  hook("policy", `export default () => ({ refuse: "should not be asked" })`);
+  const second = await startFlow("single", { task: "fine" });
+  assert.equal(second.status, 409, "overlap, not the hook");
+  fs.writeFileSync(path.join(ws, "flows", "broken.md"), "---\nname: broken\nhooks: [policy\n---\n\n1. [[writer]] — do it\n");
+  hook("policy", POLICY);
+  const before = runs();
+  const no = await startFlow("broken", { task: "fine" });
+  assert.equal(no.status, 403);
+  assert.match(((await no.json()) as { error: string }).error, /frontmatter cannot be read/);
+  assert.equal(runs(), before);
+});

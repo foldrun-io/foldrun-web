@@ -8,6 +8,7 @@
 // address and an agent handles it" exists without the platform becoming a
 // mail client.
 
+import { flowStartHooks } from "@/lib/start-hooks";
 import { busyDelivery, errorResponse, refuse } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { loadFlow } from "@/lib/runner";
@@ -93,7 +94,7 @@ export async function POST(
       // run (a duplicate is answered inside startDelivery and never asks).
       // The caller is the flow's token: the From line is the message's, not who sent it.
       const make = (id?: string) => admitted("run_start", tenant, async () => {
-        await checkStart({ tenant, workspace, door: "email", target: { kind: "flow", name: flow.name }, targetHooks: flow.hooks, caller: { kind: "flow-token" }, task });
+        await checkStart({ tenant, workspace, door: "email", target: { kind: "flow", name: flow.name }, targetHooks: flowStartHooks(flow), caller: { kind: "flow-token" }, task });
         return enqueueFlowRun(tenant, workspace, withTask(flow.steps, "email", task), flow.name, flow.model, ["email"], null, id && gate.request ? { id, request: gate.request } : {});
       });
       if (gate.request) {

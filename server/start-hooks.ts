@@ -53,9 +53,10 @@ export function callerOf(tenant: string, actor: Actor): () => Promise<StartCalle
   return async () => {
     if (actor.kind === "user") return { kind: "person", id: actor.id, email: actor.name };
     if (actor.oauthApp || actor.mcp) return { kind: "app", id: actor.id, label: (actor.oauthApp ?? actor.mcp)!.client };
-    const person = await cliLoginPerson(tenant, actor).catch(() => null);
+    // A lookup that fails throws (startVerdict answers busy, try again): never a different caller in its place (Codex S3 r2).
+    const person = await cliLoginPerson(tenant, actor);
     if (person) return { kind: "person", id: person.id, email: person.name };
-    const key = (await listApiKeys(tenant).catch(() => [])).find((k) => k.id === actor.id);
+    const key = (await listApiKeys(tenant)).find((k) => k.id === actor.id);
     return { kind: "api-key", id: actor.id, ...(key?.label ? { label: key.label } : {}) };
   };
 }

@@ -18,7 +18,7 @@
 // `secrets` are the values the tester typed: never the vault's, which a
 // hook could otherwise print back to whoever may press Test.
 
-import { runStartHooks, type StartInput } from "@/lib/start-hooks";
+import { runStartHooks, startTask, type StartInput } from "@/lib/start-hooks";
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, errorResponse, ApiError } from "@/server/api";
 import { idempotent } from "@/server/idempotency";
@@ -74,6 +74,10 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       // delivery hook does: testable here, within the account's share.
       const event = testEvent(def, workspace, body.event as Record<string, unknown> | undefined);
       const { event: _e, hook: _h, run_id: _r, step: _s, agent: _a, workspace: _w, ...given } = event;
+      // The task cut and flagged exactly as at a real door, so a hook that reads taskTruncated answers here as it will there.
+      const cut = startTask(typeof given.task === "string" ? given.task : "");
+      given.task = cut.task;
+      given.taskTruncated = cut.taskTruncated;
       const answer = await runStartHooks([def], given as unknown as StartInput, { key: tenant });
       if (answer.busy) return NextResponse.json({ error: "busy — too many hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
       return NextResponse.json({ ...answer, hook: def.name, on: def.on, scope: def.scope, event: given });

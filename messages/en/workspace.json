@@ -139,6 +139,7 @@
   "assets-page": {
     "aScriptRunsWhenAScript": "A script runs when a script tool points at it with run:.",
     "agent": "agent",
+    "flow": "flow",
     "agents": "agents/{agent}/",
     "capabilitiesEveryAgentInThisWorkspace": "Capabilities every agent in this {@workspace.one} can load, in the open Agent Skills format.",
     "code": "Code",

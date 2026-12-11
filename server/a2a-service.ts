@@ -14,6 +14,7 @@
 // question to a person stays with the workspace's people: the task shows
 // WORKING, "waiting for a person", and no A2A call can decide either.
 
+import { flowStartHooks } from "@/lib/start-hooks";
 import { allowedOf, enforcedLimits } from "@/platform/plan-limits";
 import { runContext } from "@/lib/conversation";
 import crypto from "node:crypto";
@@ -540,7 +541,7 @@ async function claimAndStart(ctx: Ctx, sent: SendRequest, fingerprint: string, b
           workspace,
           door: "a2a",
           target: { kind: "flow", name: flow.name },
-          targetHooks: flow.hooks,
+          targetHooks: flowStartHooks(flow),
           caller: {
             kind: ctx.caller.grant.serviceAccount ? "service-account" : "a2a-key",
             id: ctx.caller.keyId,

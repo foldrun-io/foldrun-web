@@ -139,6 +139,7 @@
   "assets-page": {
     "aScriptRunsWhenAScript": "اسکریپت وقتی اجرا می‌شود که یک ابزار اسکریپت با run: به آن اشاره کند.",
     "agent": "ایجنت",
+    "flow": "فلو",
     "agents": "agents/{agent}/",
     "capabilitiesEveryAgentInThisWorkspace": "توانایی‌هایی که هر ایجنت در این {@workspace.one} می‌تواند بارگذاری کند، در قالب باز Agent Skills.",
     "code": "کد",
