@@ -15,6 +15,7 @@ import path from "node:path";
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-service-accounts-"));
 process.env.FOLDRUN_DATA = DATA;
 process.env.FOLDRUN_SKIP_BREACH_CHECK = "1";
+process.env.FOLDRUN_OPEN_SIGNUP = "1"; // a shared database already has an account (CI): this one still opens
 // With FOLDRUN_TEST_DATABASE_URL the same tests run against Postgres (row locks, the 0109 table).
 const dbUrl = process.env.FOLDRUN_TEST_DATABASE_URL;
 if (dbUrl) {
