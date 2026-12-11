@@ -125,8 +125,9 @@ export default async function FlowEndpointsPage({ params, searchParams }: { para
                         {e.signature ? <Chip tone="good">{$t("workspace.endpoints-page.signature", { scheme: e.signature })}</Chip> : null}
                         {e.filter ? <Chip>{$t("workspace.endpoints-page.filter")}</Chip> : null}
                         {e.hooks.map((h) => <Chip key={h}>{$t("workspace.endpoints-page.hook", { name: h })}</Chip>)}
+                        {e.startHooks.map((h) => <Chip key={`start:${h}`}>{$t("workspace.endpoints-page.startHook", { name: h })}</Chip>)}
                         {e.door === "a2a" ? <Chip>{$t("workspace.endpoints-page.a2aKey")}</Chip> : null}
-                        {!e.signature && !e.filter && !e.hooks.length && e.door !== "a2a" ? <span className="text-sm text-fg-tertiary">{$t("workspace.endpoints-page.tokenOnly")}</span> : null}
+                        {!e.signature && !e.filter && !e.hooks.length && !e.startHooks.length && e.door !== "a2a" ? <span className="text-sm text-fg-tertiary">{$t("workspace.endpoints-page.tokenOnly")}</span> : null}
                       </span>
                     </TD>
                   </TR>

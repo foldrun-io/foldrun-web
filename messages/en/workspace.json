@@ -1712,6 +1712,7 @@
     "signature": "signature: {scheme}",
     "filter": "filter",
     "hook": "hook: {name}",
+    "startHook": "start hook: {name}",
     "a2aKey": "A2A key",
     "tokenOnly": "token only",
     "firstAt": "first {at}",

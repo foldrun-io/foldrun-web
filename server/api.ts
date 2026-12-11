@@ -576,7 +576,8 @@ export function errorResponse(err: unknown) {
   // Idempotency-Key's replay (idempotency.ts NO_REPLAY_HEADER; named here as
   // text, since idempotency.ts imports this file): the retry is taken again.
   const code = internal ? null : (err as { code?: unknown } | null)?.code;
-  const now = code === "plan_limit" || code === "customer_new_rate" || code === "busy_account";
+  // A start hook's refusal (In/Out S3) is its policy now: a retry under the same key asks again.
+  const now = code === "plan_limit" || code === "customer_new_rate" || code === "busy_account" || code === "start_refused";
   const headers = { ...(retry ? { "retry-after": retry } : {}), ...(challenge ? { "www-authenticate": challenge } : {}), ...(now ? { "x-foldrun-no-replay": "1" } : {}), ...(keep ? { "x-foldrun-keep-replay": "1" } : {}) };
   const extra = internal ? { ...(retry ? { retry_after: Number(retry) } : {}), ...(left ? { runId: left } : {}) } : { ...refusalFields(err), ...(unreadable && retry ? { retry_after: Number(retry) } : {}) };
   return NextResponse.json(errorBody(message, status, extra), { status, ...(retry || challenge || now || keep ? { headers } : {}) });

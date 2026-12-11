@@ -24,6 +24,8 @@ import { setting } from "@/platform/settings";
 import { assertCustomerNamed } from "@/server/customer-required";
 import { admitCustomerNamed } from "@/platform/customers";
 import { MissingInput } from "@/lib/storage";
+import { agentHooks } from "@/lib/start-hooks";
+import { callerOf, checkStart, doorOf } from "@/server/start-hooks";
 
 /** What admitting one start came to: a refusal to answer as it is, a run made
  *  now, or (FOL-482) the run an earlier start under the same request id made. */
@@ -212,6 +214,11 @@ async function postOnce(
         if (owner !== null && owner !== person?.id) return { refusal: refuse(`messages: ${context} belongs to someone else — only its owner includes its messages in a turn; nothing was started`, 403) };
       }
       if (messageIds?.length && !context) return { refusal: refuse("messages: only a turn of a conversation includes them — give its `context`", 400) };
+      // In/Out S3: the start hooks, asked where a new run is made — a replayed
+      // request id or Idempotency-Key never reaches here. Before any message
+      // is claimed or a turn admitted, so a refusal leaves nothing to undo;
+      // thrown, the request row this start reserved is released above.
+      await checkStart({ tenant, workspace, door: doorOf(req), target: { kind: "agent", name: agent }, targetHooks: agentHooks(tenant, workspace, agent), caller: callerOf(actor), task, inputs: inputs?.map((f) => f.path), test, customer });
       // Claimed for this turn before it is made, under a token: a message is
       // taken by one turn only. All or nothing — a turn never runs with fewer
       // than the person chose without saying so.

@@ -1,0 +1,210 @@
+// Start hooks (on: start, In/Out S3) at every door that makes a run: REST
+// flow and agent starts, re-runs (one and bulk), A2A, webhooks and email.
+// A refusal makes nothing and is said to the caller; a replay of an accepted
+// start returns its run and never asks again; a start hook named among a
+// webhook flow's hooks: is not a delivery hook (a GET stays 405).
+//
+//   node --import ./tests/register.mjs --test tests/start-hooks.test.ts
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-start-hooks-"));
+process.env.FOLDRUN_DATA = DATA;
+delete process.env.FOLDRUN_DEV_NO_AUTH;
+delete process.env.FOLDRUN_DATABASE_URL;
+delete process.env.FOLDRUN_TRUST_PROXY;
+process.env.FOLDRUN_DISABLE_WORKER = "1";
+process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
+process.env.FOLDRUN_PUBLIC_URL = "https://app.example.test";
+process.env.FOLDRUN_A2A_WAIT_MS = "0";
+process.env.ANTHROPIC_API_KEY = "sk-ant-test-invalid-start-hooks";
+
+const { NextRequest } = await import("next/server");
+const { createApiKey } = await import("../server/auth.ts");
+const { listRunSummaries, readRun, writeRun } = await import("@/lib/store");
+const { webhookToken, readDeliveries } = await import("../../foldrun-core/src/webhook.ts");
+const { resetIdempotencyMemory } = await import("../server/idempotency.ts");
+const { MCP_INNER_HEADER, mcpInnerSecret } = await import("../server/mcp-inner.ts");
+const { DOOR_MARK_HEADER, socketDoorMark } = await import("../server/door-mark.ts");
+type Req = InstanceType<typeof NextRequest>;
+type Handler<P> = (req: Req, ctx: { params: Promise<P> }) => Promise<Response>;
+
+const flowRun = (await import("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts")) as { POST: Handler<{ workspace: string; flow: string }> };
+const agentRun = (await import("../app/v1/workspaces/[workspace]/agents/[agent]/run/route.ts")) as { POST: Handler<{ workspace: string; agent: string }> };
+const rerun = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/rerun/route.ts")) as { POST: Handler<{ workspace: string; runId: string }> };
+const bulk = (await import("../app/v1/workspaces/[workspace]/runs/bulk/route.ts")) as { POST: Handler<{ workspace: string }> };
+const hookRoute = (await import("../app/v1/hooks/[tenant]/[workspace]/[flow]/route.ts")) as { POST: Handler<{ tenant: string; workspace: string; flow: string }>; GET: Handler<{ tenant: string; workspace: string; flow: string }> };
+const inbox = (await import("../app/v1/inbox/[tenant]/[workspace]/[flow]/route.ts")) as { POST: Handler<{ tenant: string; workspace: string; flow: string }> };
+const keysRoute = (await import("../app/v1/keys/route.ts")) as { POST: (req: Req) => Promise<Response> };
+const rpcRoute = (await import("../app/a2a/[tenant]/[workspace]/flows/[flow]/route.ts")) as { POST: Handler<{ tenant: string; workspace: string; flow: string }> };
+const hookTest = (await import("../app/v1/workspaces/[workspace]/hooks/[flow]/test/route.ts")) as { POST: Handler<{ workspace: string; flow: string }> };
+
+const T = "acme";
+const WS = "desk";
+const ws = path.join(DATA, T, "workspaces", WS);
+for (const d of ["agents/writer", "flows", "hooks"]) fs.mkdirSync(path.join(ws, d), { recursive: true });
+fs.writeFileSync(path.join(ws, "AGENTS.md"), `---\nname: ${WS}\n---\n`);
+fs.writeFileSync(path.join(ws, "agents/writer/agent.md"), "---\nname: writer\ndescription: writes\nhooks: [policy]\n---\n\nWrite.\n");
+// Refuses a task that says "forbidden"; writes what it saw into the refusal for the tests to read.
+const POLICY = `export default (s) => s.task.includes("forbidden") ? { refuse: "no forbidden work via " + s.door + " by " + s.caller.kind + " for " + s.target.kind + ":" + s.target.name } : { allow: true }`;
+function hook(name: string, code: string, on = "start") {
+  fs.mkdirSync(path.join(ws, "hooks", name), { recursive: true });
+  fs.writeFileSync(path.join(ws, "hooks", name, "hook.md"), `---\non: ${on}\n---\n`);
+  fs.writeFileSync(path.join(ws, "hooks", name, "run.mjs"), code);
+}
+hook("policy", POLICY);
+const flow = (name: string, front: string, body = "1. [[writer]] — do it\n") => fs.writeFileSync(path.join(ws, "flows", `${name}.md`), `---\nname: ${name}\n${front}---\n\n${body}`);
+flow("open", "hooks: [policy]\noverlap: queue\n");
+flow("bare", "overlap: queue\n");
+flow("inbound", "trigger: webhook\nhooks: [policy]\n");
+flow("mail", "trigger: email\nhooks: [policy]\n");
+flow("leads", "hooks: [policy]\na2a:\n  publish: true\n");
+
+const { key } = await createApiKey(T, "test", "owner@acme.test", undefined, "admin");
+const json = (extra: Record<string, string> = {}) => ({ authorization: `Bearer ${key}`, "content-type": "application/json", ...extra });
+const runs = () => listRunSummaries(T, WS).length;
+
+const startFlow = (f: string, body: Record<string, unknown>, headers: Record<string, string> = {}) =>
+  flowRun.POST(new NextRequest(`http://localhost/v1/workspaces/${WS}/flows/${f}/run`, { method: "POST", headers: json(headers), body: JSON.stringify(body) }), { params: Promise.resolve({ workspace: WS, flow: f }) });
+
+test("a REST flow start: allowed runs; refused is 403 start_refused, nothing made, with the hook's reason", async () => {
+  const before = runs();
+  const ok = await startFlow("open", { task: "find leads", test: true });
+  assert.equal(ok.status, 200);
+  assert.equal(runs(), before + 1);
+  const no = await startFlow("open", { task: "forbidden thing", test: true });
+  assert.equal(no.status, 403);
+  const body = (await no.json()) as { error: string; code: string };
+  assert.equal(body.code, "start_refused");
+  assert.match(body.error, /policy: no forbidden work via rest by api-key for flow:open/);
+  assert.equal(runs(), before + 1);
+  // A flow that names no start hook is not asked at all.
+  assert.equal((await startFlow("bare", { task: "forbidden thing", test: true })).status, 200);
+});
+
+test("the door is told: an MCP tool's call and the run socket's call, by their in-process marks only", async () => {
+  const mcp = await startFlow("open", { task: "forbidden" }, { [MCP_INNER_HEADER]: mcpInnerSecret() });
+  assert.match(((await mcp.json()) as { error: string }).error, /via mcp/);
+  const sock = await startFlow("open", { task: "forbidden" }, { [DOOR_MARK_HEADER]: socketDoorMark() });
+  assert.match(((await sock.json()) as { error: string }).error, /via socket/);
+  // A forged mark is just REST.
+  const forged = await startFlow("open", { task: "forbidden" }, { [DOOR_MARK_HEADER]: "socket:guess" });
+  assert.match(((await forged.json()) as { error: string }).error, /via rest/);
+});
+
+test("Idempotency-Key: a refusal is not kept (the same key asks again); an accepted start's replay never asks again", async () => {
+  resetIdempotencyMemory();
+  const k = { "idempotency-key": "idem-start-1" };
+  hook("policy", `export default () => ({ refuse: "closed for now" })`);
+  const first = await startFlow("open", { task: "find leads", test: true }, k);
+  assert.equal(first.status, 403);
+  hook("policy", POLICY);
+  const second = await startFlow("open", { task: "find leads", test: true }, k);
+  assert.equal(second.status, 200);
+  const runId = ((await second.json()) as { runId: string }).runId;
+  // Now the hook refuses everything; the retry of the accepted start still gets its run.
+  hook("policy", `export default () => ({ refuse: "closed" })`);
+  const again = await startFlow("open", { task: "find leads", test: true }, k);
+  assert.equal(again.status, 200);
+  assert.equal(((await again.json()) as { runId: string }).runId, runId);
+  hook("policy", POLICY);
+});
+
+test("fail-closed: a hook that throws, or a name with no hook, refuses the start", async () => {
+  hook("boom", `export default () => { throw new Error("nope") }`);
+  flow("boomy", "hooks: [boom]\n");
+  flow("ghost", "hooks: [no-such-hook]\n");
+  const before = runs();
+  const a = await startFlow("boomy", { task: "x", test: true });
+  assert.equal(a.status, 403);
+  assert.match(((await a.json()) as { error: string }).error, /boom: it failed/);
+  const b = await startFlow("ghost", { task: "x", test: true });
+  assert.equal(b.status, 403);
+  assert.equal(runs(), before);
+});
+
+test("an agent's direct run asks the agent's own start hooks", async () => {
+  const call = (task: string) => agentRun.POST(new NextRequest(`http://localhost/v1/workspaces/${WS}/agents/writer/run`, { method: "POST", headers: json(), body: JSON.stringify({ task, test: true }) }), { params: Promise.resolve({ workspace: WS, agent: "writer" }) });
+  const before = runs();
+  const no = await call("forbidden");
+  assert.equal(no.status, 403);
+  assert.match(((await no.json()) as { error: string }).error, /for agent:writer/);
+  assert.equal(runs(), before);
+  assert.equal((await call("fine")).status, 200);
+});
+
+test("a re-run asks too — one and in bulk, each item its own refusal", async (t) => {
+  const src = listRunSummaries(T, WS).find((r) => r.flow === "open")!;
+  const run = readRun(T, WS, src.id)!;
+  run.status = "failed";
+  run.finishedAt = new Date().toISOString();
+  writeRun(T, WS, run);
+  t.after(() => hook("policy", POLICY));
+  hook("policy", `export default (s) => s.rerunOf ? { refuse: "no re-runs of " + s.rerunOf + " from step " + (s.from ?? 1) } : { allow: true }`);
+  const one = await rerun.POST(new NextRequest(`http://localhost/v1/workspaces/${WS}/runs/${run.id}/rerun`, { method: "POST", headers: json(), body: JSON.stringify({ step: 1 }) }), { params: Promise.resolve({ workspace: WS, runId: run.id }) });
+  assert.equal(one.status, 403);
+  assert.match(((await one.json()) as { error: string }).error, new RegExp(`no re-runs of ${run.id}`));
+  const many = await bulk.POST(new NextRequest(`http://localhost/v1/workspaces/${WS}/runs/bulk`, { method: "POST", headers: json(), body: JSON.stringify({ action: "rerun", runIds: [run.id] }) }), { params: Promise.resolve({ workspace: WS }) });
+  const out = (await many.json()) as { runs: { ok: boolean; code?: string }[] };
+  assert.equal(out.runs[0].ok, false);
+  assert.equal(out.runs[0].code, "start_refused");
+});
+
+const hctx = (f: string) => ({ params: Promise.resolve({ tenant: T, workspace: WS, flow: f }) });
+const hurl = (f: string, base = "hooks") => `http://x/v1/${base}/${T}/${WS}/${f}?token=${webhookToken(T, WS, f)}`;
+
+test("a webhook: a start hook is not a delivery hook (GET stays 405); a refused delivery is 403 and logged", async () => {
+  assert.equal((await hookRoute.GET(new NextRequest(hurl("inbound"), { method: "GET" }), hctx("inbound"))).status, 405);
+  const before = runs();
+  const ok = await hookRoute.POST(new NextRequest(hurl("inbound"), { method: "POST", headers: { "content-type": "application/json" }, body: '{"x":"fine"}' }), hctx("inbound"));
+  assert.equal(ok.status, 200);
+  assert.equal(runs(), before + 1);
+  const no = await hookRoute.POST(new NextRequest(hurl("inbound"), { method: "POST", headers: { "content-type": "application/json" }, body: '{"x":"forbidden"}' }), hctx("inbound"));
+  assert.equal(no.status, 403);
+  assert.match(((await no.json()) as { error: string }).error, /via webhook by flow-token/);
+  assert.equal(readDeliveries(T, WS)[0].outcome, "hook-refused");
+  assert.equal(runs(), before + 1);
+});
+
+test("an email: refused by its start hook, nothing made", async () => {
+  const before = runs();
+  const no = await inbox.POST(new NextRequest(hurl("mail", "inbox"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", subject: "forbidden", text: "forbidden" }) }), hctx("mail"));
+  assert.equal(no.status, 403);
+  assert.match(((await no.json()) as { error: string }).error, /via email/);
+  assert.equal(runs(), before);
+});
+
+test("A2A: a refused task is PERMISSION_DENIED with the hook's reason, and no task or run is left", async () => {
+  const admin = (await createApiKey(T, "admin", undefined, undefined, "admin")).key;
+  const minted = await keysRoute.POST(new NextRequest("https://app.example.test/v1/keys", { method: "POST", headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" }, body: JSON.stringify({ purpose: "a2a", workspace: WS, flows: ["leads"], label: "partner" }) }));
+  const mintedBody = (await minted.json()) as { key: string };
+  assert.equal(minted.status, 200, JSON.stringify(mintedBody));
+  const a2a = mintedBody.key;
+  const send = async (text: string, id: string) => {
+    const res = await rpcRoute.POST(
+      new NextRequest(`https://app.example.test/a2a/${T}/${WS}/flows/leads`, { method: "POST", headers: { authorization: `Bearer ${a2a}`, "content-type": "application/json", "a2a-version": "1.0" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "SendMessage", params: { message: { messageId: id, role: "ROLE_USER", parts: [{ text }] }, configuration: { returnImmediately: true } } }) }),
+      hctx("leads"),
+    );
+    return (await res.json()) as { result?: { task?: { id: string } }; error?: { message: string; data?: { reason?: string }[] } };
+  };
+  const before = runs();
+  const no = await send("forbidden", "m-1");
+  assert.ok(no.error, JSON.stringify(no));
+  assert.match(no.error!.message, /via a2a by a2a-key for flow:leads/);
+  assert.equal(no.error!.data?.[0]?.reason, "PERMISSION_DENIED");
+  assert.equal(runs(), before);
+  const ok = await send("fine", "m-2");
+  assert.ok(ok.result?.task?.id, JSON.stringify(ok));
+  assert.equal(runs(), before + 1);
+});
+
+test("the hook test route runs a start hook in the engine with a sample", async () => {
+  const res = await hookTest.POST(new NextRequest(`http://localhost/v1/workspaces/${WS}/hooks/policy/test`, { method: "POST", headers: json(), body: JSON.stringify({ event: { door: "rest", target: { kind: "flow", name: "x" }, caller: { kind: "person" }, task: "forbidden", inputs: [] } }) }), { params: Promise.resolve({ workspace: WS, flow: "policy" }) });
+  const body = (await res.json()) as { allow: boolean; refuse?: { reason: string } };
+  assert.equal(body.allow, false);
+  assert.match(body.refuse!.reason, /no forbidden work via rest/);
+});

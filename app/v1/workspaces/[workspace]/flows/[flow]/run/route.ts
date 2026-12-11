@@ -16,6 +16,7 @@ import { claimRequestKey, noteRequestRun, releaseRequestKey } from "@/platform/t
 import { markArrival, wantsWait, waitAndRespond } from "@/server/wait";
 import { idempotent } from "@/server/idempotency";
 import { runLeftBy } from "@/platform/queue";
+import { callerOf, checkStart, doorOf } from "@/server/start-hooks";
 
 /** overlap: skip's answer, as it always was: 409 with the live run's id. */
 function overlapRefusal(err: AdmissionRefused) {
@@ -193,6 +194,15 @@ async function postOnce(
       }
     }
 
+    // In/Out S3: the start hooks, asked once this request is making a new
+    // run — a replay was answered above and never asks again. Refused, the
+    // key is handed back (nothing was made) and the refusal is not kept for it.
+    try {
+      await checkStart({ tenant, workspace, door: doorOf(req), target: { kind: "flow", name: flow.name }, targetHooks: flow.hooks, caller: callerOf(actor), task, inputs: inputs?.map((f) => f.path), test, customer, from });
+    } catch (err) {
+      if (idempotencyKey) await releaseRequestKey(tenant, workspace, `run:${flow.name}`, idempotencyKey);
+      throw err;
+    }
 
     // FOL-595: who pays — the person who asked (signed in, or their own
     // `foldrun login` key); any other key starts unattributed work. Read

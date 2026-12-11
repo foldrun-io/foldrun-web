@@ -46,6 +46,7 @@ import { platform } from "@/lib/platform";
 import { webhookFilterPayload } from "@/lib/trigger-filter";
 import { refusalCode } from "@/lib/trigger-log";
 import { admitted, Busy } from "@/platform/admission";
+import { checkStart, StartHooksBusy, StartRefused } from "@/server/start-hooks";
 
 /** Wrong tokens one caller may present in a window before a 429 — shared
  *  with the inbox and event URLs (server/limits.ts). */
@@ -121,7 +122,13 @@ async function handle(req: NextRequest, ctx: Ctx) {
       log("error", { detail: "flow has no steps" });
       return refuse("flow has no steps", 400);
     }
-    if (req.method === "GET" && !flow.hooks?.length) {
+    // In/Out S3: a flow's hooks: may name start hooks too (on: start), asked
+    // where the run is made, below. Only the others are this door's delivery
+    // hooks — a GET, the rate and body limits and the hook run read those.
+    const named = flow.hooks ?? [];
+    const startOnes = new Set(named.length ? resolveHooks({ workspaceRoot: workspaceDir(tenant, workspace), libraryRoot: libraryDir(tenant), names: named }).hooks.filter((h) => h.on === "start").map((h) => h.name) : []);
+    const doorNames = named.filter((n) => !startOnes.has(n));
+    if (req.method === "GET" && !doorNames.length) {
       return refuse(`a GET reaches flow ${flowName} only through a delivery hook — name one in its hooks: (on: delivery)`, 405);
     }
 
@@ -132,7 +139,7 @@ async function handle(req: NextRequest, ctx: Ctx) {
     // to 20,000 characters. Until 30 Oct 2026 the cut came first, so every
     // signed delivery over 20 KB failed its HMAC with a 401 — a GitHub push
     // or a Stripe invoice event is often that big.
-    if (flow.hooks?.length) {
+    if (doorNames.length) {
       const limited = await refuseWhenLimited(`hook-door:${tenant}:${workspace}:${flowName}`, DOOR_DELIVERIES.limit, DOOR_DELIVERIES.windowSec);
       if (limited) {
         log("dropped", { detail: "rate-limited: too many deliveries a minute to a flow with delivery hooks" });
@@ -140,7 +147,7 @@ async function handle(req: NextRequest, ctx: Ctx) {
       }
     }
     const bytes = Buffer.from(await req.arrayBuffer());
-    if (flow.hooks?.length && bytes.length > DOOR_LIMITS.bodyBytes) {
+    if (doorNames.length && bytes.length > DOOR_LIMITS.bodyBytes) {
       log("error", { detail: `body of ${bytes.length} bytes — a flow with delivery hooks takes at most ${DOOR_LIMITS.bodyBytes}` });
       return refuse(`a flow with delivery hooks takes a body of at most ${DOOR_LIMITS.bodyBytes / 1048576} MB`, 413);
     }
@@ -165,8 +172,8 @@ async function handle(req: NextRequest, ctx: Ctx) {
     // a timeout — refuses the delivery: a guard that breaks is not a door
     // left open. The sender hears a plain sentence; the log has the detail.
     let door: Awaited<ReturnType<typeof runDoorHooks>> | null = null;
-    if (flow.hooks?.length) {
-      const r = resolveHooks({ workspaceRoot: workspaceDir(tenant, workspace), libraryRoot: libraryDir(tenant), names: flow.hooks });
+    if (doorNames.length) {
+      const r = resolveHooks({ workspaceRoot: workspaceDir(tenant, workspace), libraryRoot: libraryDir(tenant), names: doorNames });
       const notDoor = r.hooks.filter((h) => h.on !== "delivery").map((h) => `hook ${h.name} is on: ${h.on}, not on: delivery`);
       const secrets: Record<string, Record<string, string>> = {};
       const bad = [...r.missing.map((n) => `no hook named ${n} in hooks/ or the library`), ...r.errors, ...notDoor];
@@ -235,6 +242,10 @@ async function handle(req: NextRequest, ctx: Ctx) {
     // A run start, so it takes the run-start door (FOL-477) — only where a
     // run is made: a duplicate delivery is still answered when it is full.
     const make = (runId: string | null) => admitted("run_start", tenant, async () => {
+      // In/Out S3: the start hooks, only for a delivery that makes a new run
+      // (a duplicate is answered inside startDelivery and never asks), and
+      // before the delivery's bytes are held. The caller is the flow's token.
+      await checkStart({ tenant, workspace, door: "webhook", target: { kind: "flow", name: flow.name }, targetHooks: flow.hooks, caller: { kind: "flow-token" }, task });
       try {
         const inputs = runId && flow.delivery === "file"
           ? [await holdRunInputBytes(tenant, workspace, runId, WEBHOOK_DELIVERY_FILE, webhookDeliveryFile({ method: req.method, url: req.url, headers: req.headers.entries(), body: bytes, token: expected }))]
@@ -289,6 +300,14 @@ async function handle(req: NextRequest, ctx: Ctx) {
         // The window this admission started, and no other (FOL-729).
         ...(gate.admit && gate.window ? { window: gate.window } : {}),
       });
+      if (err instanceof StartRefused) {
+        log("hook-refused", { detail: `start hook ${err.message}`.slice(0, 500), bytes: raw.length });
+        return refuse(err.message, 403);
+      }
+      if (err instanceof StartHooksBusy) {
+        log("dropped", { detail: "start-hooks-busy: too many start hooks running at once", bytes: raw.length });
+        return NextResponse.json({ error: err.message }, { status: 503, headers: { "retry-after": "2" } });
+      }
       // Too many runs waiting: a 503 the sender retries, written down here.
       const busy = busyDelivery(err);
       if (busy) {

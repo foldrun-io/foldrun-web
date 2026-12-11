@@ -33,6 +33,7 @@
 // Nothing is implicit: a request naming no filter at all is refused rather
 // than treated as "everything".
 
+import { callerOf, doorOf, rerunCheck, StartHooksBusy, StartRefused } from "@/server/start-hooks";
 import { NextRequest, NextResponse } from "next/server";
 import { admit, type Permit } from "@/platform/admission";
 import { errorResponse, payerOf, reportError, requirePermission, refuse, refuseWith } from "@/server/api";
@@ -121,6 +122,8 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const done: { runId: string; ok: boolean; newRunId?: string; error?: string; code?: string; planLimit?: unknown }[] = [];
     // FOL-595: who asks for the re-runs pays for them (rerun/route.ts).
     const payer = body.action === "rerun" ? await payerOf(tenant, actor) : null;
+    // In/Out S3: each re-run asks the start hooks of its own flow or agent; a refusal is that item's.
+    const startCheck = rerunCheck(tenant, workspace, doorOf(req), callerOf(actor));
     for (const run of matched) {
       try {
         if (body.action === "stop") {
@@ -135,7 +138,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
           // DELETE …/runs/<id>'s own erase: stopped first when still going.
           done.push((await eraseRun(tenant, workspace, run.id)) ? { runId: run.id, ok: true } : { runId: run.id, ok: false, error: "run not found" });
         } else {
-          const fresh = await rerunFrom(tenant, workspace, run.id, { step: body.from ?? 1 }, actor.kind === "user" ? actor.name : null, { authorizedAt, ...(payer ? { payer } : {}) });
+          const fresh = await rerunFrom(tenant, workspace, run.id, { step: body.from ?? 1 }, actor.kind === "user" ? actor.name : null, { authorizedAt, ...(payer ? { payer } : {}), beforeCreate: startCheck });
           done.push({ runId: run.id, ok: true, newRunId: fresh.id });
         }
       } catch (err) {
@@ -144,7 +147,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
         // answered as "something went wrong on our side" (30 Oct 2026).
         // A plan limit (an end customer new past the plan's figure, plan
         // limits slice 1b) says which, per item, as one run's refusal does.
-        const pl = err instanceof PlanLimitRefused ? { code: err.code, planLimit: err.planLimit } : {};
+        const pl = err instanceof PlanLimitRefused ? { code: err.code, planLimit: err.planLimit } : err instanceof StartRefused || err instanceof StartHooksBusy ? { code: err.code } : {};
         done.push({ runId: run.id, ok: false, error: reportError(err).message, ...pl });
       }
     }

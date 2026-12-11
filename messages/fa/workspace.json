@@ -1712,6 +1712,7 @@
     "signature": "امضا: {scheme}",
     "filter": "فیلتر",
     "hook": "هوک: {name}",
+    "startHook": "هوک شروع: {name}",
     "a2aKey": "کلید A2A",
     "tokenOnly": "فقط توکن",
     "firstAt": "نخستین {at}",

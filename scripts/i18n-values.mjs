@@ -12,9 +12,9 @@ import { createRequire } from "node:module";
 const WEB = path.resolve(import.meta.dirname, "..");
 const ts = createRequire(import.meta.url)(path.join(WEB, "node_modules/typescript"));
 
-/** Words that are frontmatter syntax: network:, transport:, an eval's
+/** Words that are frontmatter syntax: network:, transport:, a hook.md on:, an eval's
  *  assertion types, an example file name. */
-export const SYNTAX = new Set(["open", "trusted", "none", "script", "mcp", "http", "contains", "not-contains", "matches", "file", "run", "judge", "folder-name", "delivery", "graphql", "websocket",
+export const SYNTAX = new Set(["open", "trusted", "none", "script", "mcp", "http", "contains", "not-contains", "matches", "file", "run", "judge", "folder-name", "delivery", "start", "graphql", "websocket",
   "grpc",
 ]);
 

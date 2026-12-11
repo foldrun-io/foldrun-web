@@ -37,6 +37,7 @@ import {
   type SocketLimits,
   type SocketOp,
 } from "./run-socket-spec.ts";
+import { DOOR_MARK_HEADER, socketDoorMark } from "./door-mark.ts";
 
 /** Headers of the handshake passed on to every route call: who the caller
  *  is to the rate gate and the API host's rules, as nginx sent them. Not the
@@ -421,7 +422,8 @@ export function createRunSocketDoor(opts: DoorOptions): RunSocketDoor {
       const c = new AbortController();
       this.controllers.add(c);
       try {
-        return await callRoute(upstream(), method, path, { ...this.headers, ...extra }, body, c.signal);
+        // The door mark last, so no header of the caller's stands in for it (a start hook reads door: socket).
+        return await callRoute(upstream(), method, path, { ...this.headers, ...extra, [DOOR_MARK_HEADER]: socketDoorMark() }, body, c.signal);
       } finally {
         this.controllers.delete(c);
       }

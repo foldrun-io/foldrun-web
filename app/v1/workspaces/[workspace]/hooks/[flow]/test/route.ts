@@ -18,6 +18,7 @@
 // `secrets` are the values the tester typed: never the vault's, which a
 // hook could otherwise print back to whoever may press Test.
 
+import { runStartHooks, type StartInput } from "@/lib/start-hooks";
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, errorResponse, ApiError } from "@/server/api";
 import { idempotent } from "@/server/idempotency";
@@ -66,6 +67,16 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       const answer = await runDoorHook(def, request, { key: tenant });
       if (answer.busy) return NextResponse.json({ error: "busy — too many delivery hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
       return NextResponse.json({ ...answer, hook: def.name, on: def.on, scope: def.scope, event });
+    }
+
+    if (def.on === "start") {
+      // A start hook runs in the sandboxed engine at the door (In/Out S3), as a
+      // delivery hook does: testable here, within the account's share.
+      const event = testEvent(def, workspace, body.event as Record<string, unknown> | undefined);
+      const { event: _e, hook: _h, run_id: _r, step: _s, agent: _a, workspace: _w, ...given } = event;
+      const answer = await runStartHooks([def], given as unknown as StartInput, { key: tenant });
+      if (answer.busy) return NextResponse.json({ error: "busy — too many hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
+      return NextResponse.json({ ...answer, hook: def.name, on: def.on, scope: def.scope, event: given });
     }
 
     const refusal = hookTestRefusal();

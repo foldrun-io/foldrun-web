@@ -1,0 +1,87 @@
+// The start check (In/Out S3): before any NEW run is made at a door, the
+// account's, the project's and the target's start hooks (`on: start`) are
+// asked whether it may happen. Each door calls checkStart at the branch that
+// has decided to make a run — after its own checks (who, which flow or
+// agent) and after a replay of an accepted start was answered, so a retry
+// never asks twice. A refusal throws StartRefused (403, code start_refused,
+// never kept for an Idempotency-Key's replay: the policy may change); too
+// many hooks running at once throws StartHooksBusy (503, retry). No start
+// hook named: nothing runs, nothing waits.
+
+import type { StartCaller, StartDoor } from "@/lib/start-hooks";
+import { startVerdict, type StartCheck } from "@/platform/start-check";
+import { ApiError } from "@/server/api";
+import { audit } from "@/server/audit";
+import { isMcpInnerCall } from "@/server/mcp-inner";
+import { isSocketCall } from "@/server/door-mark";
+import type { Actor } from "@/server/auth";
+import type { RerunStart } from "@/platform/queue";
+import { agentHooks } from "@/lib/start-hooks";
+
+export class StartRefused extends ApiError {
+  code = "start_refused";
+  hook: string;
+  constructor(hook: string, reason: string) {
+    super(`refused by the start hook ${hook}: ${reason} — nothing was started`, 403);
+    this.hook = hook;
+  }
+}
+
+export class StartHooksBusy extends ApiError {
+  code = "start_hooks_busy";
+  retryAfter = 1;
+  constructor() {
+    super("too many start hooks are running at once — nothing was started; try again in a second", 503);
+  }
+}
+
+/** Which REST-shaped door a request came through: an MCP tool's in-process
+ *  call, the run socket's loopback call, or the REST API itself. */
+export function doorOf(req: { headers: Headers }): Extract<StartDoor, "rest" | "mcp" | "socket"> {
+  if (isMcpInnerCall(req.headers)) return "mcp";
+  if (isSocketCall(req.headers)) return "socket";
+  return "rest";
+}
+
+/** Who is starting it, from the caller the route authenticated. */
+export function callerOf(actor: Actor): StartCaller {
+  if (actor.kind === "user") return { kind: "person", id: actor.id, email: actor.name };
+  if (actor.oauthApp || actor.mcp) return { kind: "app", id: actor.id, label: (actor.oauthApp ?? actor.mcp)!.client };
+  if (actor.origin === "cli-login") return { kind: "person", id: actor.id, ...(actor.name.includes("@") ? { email: actor.name } : {}) };
+  return { kind: "api-key", id: actor.id, label: actor.name.startsWith("key:") ? actor.name.slice(4) : actor.name };
+}
+
+export type { StartCheck };
+
+/** Ask the start hooks; return when every one allowed it (or none is named). */
+export async function checkStart(c: StartCheck): Promise<void> {
+  const v = await startVerdict(c);
+  if (v.allow) return;
+  if (v.busy) throw new StartHooksBusy();
+  await audit("run.start_refused", {
+    actor: c.caller.email ?? (c.caller.id ? `${c.caller.kind}:${c.caller.id}` : c.caller.kind),
+    tenant: c.tenant,
+    subject: `${c.workspace}/${c.target.kind}:${c.target.name}`,
+    detail: { door: c.door, hook: v.hook, reason: v.reason.slice(0, 300), ...(v.failed ? { failed: true } : {}) },
+  });
+  throw new StartRefused(v.hook, v.reason);
+}
+
+/** A re-run's start check, as rerunFrom's beforeCreate: the target the source
+ *  run names (a flow, or `adhoc:<agent>`), the edited instruction as its task. */
+export function rerunCheck(tenant: string, workspace: string, door: StartDoor, caller: StartCaller): (start: RerunStart) => Promise<void> {
+  return (start) =>
+    checkStart({
+      tenant,
+      workspace,
+      door,
+      target: start.target,
+      targetHooks: start.target.kind === "agent" ? agentHooks(tenant, workspace, start.target.name) : start.flowHooks,
+      caller,
+      task: start.instruction ?? "",
+      test: start.test,
+      customer: start.customer,
+      rerunOf: start.rerunOf,
+      from: start.from,
+    });
+}

@@ -2,6 +2,7 @@
 // read from its deployed files (core connections.ts), and the team's ways in.
 // Read-only; names, hosts and paths only, never a secret's value.
 
+import { resolveStartHooks } from "@/lib/start-hooks";
 import fs from "node:fs";
 import path from "node:path";
 import { accountDir, listAccountFiles, listFlows, listWorkspaceFiles, listWorkspaces } from "@/lib/store";
@@ -112,6 +113,9 @@ export interface FlowEndpoint {
   signature: string | null;
   /** Delivery hooks at the door (`hooks:` on a webhook flow), names as written. */
   hooks: string[];
+  /** Start hooks (on: start, In/Out S3) asked before each new run of the
+   *  flow: the account's, the project's and the flow's own, in order. */
+  startHooks: string[];
   /** A2A only: published to outside agents (`a2a: publish: true`). */
   published?: boolean;
 }
@@ -153,13 +157,25 @@ export function waysIn(origin: string, tenant: string, workspaces: string[] | nu
           endpoints: flows.flatMap((f): FlowEndpoint[] => {
             const at = (kind: "hooks" | "inbox") => `${api}/v1/${kind}/${encodeURIComponent(tenant)}/${encodeURIComponent(w.name)}/${encodeURIComponent(f.name)}`;
             const rows: FlowEndpoint[] = [];
-            const checks = { filter: f.filter != null, signature: f.signature ?? null, hooks: Array.isArray(f.hooks) ? f.hooks.filter((h): h is string => typeof h === "string") : [] };
+            // The same resolver the doors use: a start hook named in the flow is not a delivery hook.
+            const startHooks = startHooksOf(tenant, w.name, f.hooks);
+            const named = Array.isArray(f.hooks) ? f.hooks.filter((h): h is string => typeof h === "string") : [];
+            const checks = { filter: f.filter != null, signature: f.signature ?? null, hooks: named.filter((h) => !startHooks.includes(h)), startHooks };
             if (f.trigger === "webhook") rows.push({ flow: f.name, door: "webhook", url: at("hooks"), ...checks });
-            if (f.trigger === "email") rows.push({ flow: f.name, door: "email", url: at("inbox"), filter: checks.filter, signature: null, hooks: [] });
-            if (f.a2a) rows.push({ flow: f.name, door: "a2a", url: a2aUrls(app, tenant, w.name, f.name).card, filter: false, signature: null, hooks: [], published: f.a2a.publish === true });
+            if (f.trigger === "email") rows.push({ flow: f.name, door: "email", url: at("inbox"), filter: checks.filter, signature: null, hooks: [], startHooks });
+            if (f.a2a) rows.push({ flow: f.name, door: "a2a", url: a2aUrls(app, tenant, w.name, f.name).card, filter: false, signature: null, hooks: [], startHooks, published: f.a2a.publish === true });
             return rows;
           }),
         };
       }),
   };
+}
+
+/** The start hooks a flow's new runs ask, by name; none when they cannot be read (the page never fails on it). */
+function startHooksOf(tenant: string, workspace: string, flowHooks: unknown): string[] {
+  try {
+    return resolveStartHooks({ tenant, workspace, targetHooks: flowHooks }).hooks.map((h) => h.name);
+  } catch {
+    return [];
+  }
 }
