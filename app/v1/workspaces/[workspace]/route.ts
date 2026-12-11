@@ -27,7 +27,7 @@ import { opsError } from "@/lib/ops-log.ts";
 import { retargetSecretWorkspaces } from "@/lib/secrets";
 import { forgetWorkspaceInGrants } from "@/server/mcp-oauth";
 import { retargetKeyWorkspaces } from "@/server/auth";
-import { retargetServiceAccounts } from "@/server/service-accounts";
+import { endServiceAccount, listServiceAccounts, retargetServiceAccounts } from "@/server/service-accounts";
 import { retargetMemberWorkspaces } from "@/server/users";
 import { jsonObject, optionalString } from "@/server/body";
 
@@ -111,6 +111,8 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     // approval in flight wrote meanwhile.
     await forgetWorkspaceInGrants(tenant, workspace);
     await forgetWorkspaceInPeopleAndKeys(tenant, workspace, null, actor.name);
+    // This project's service accounts, by id, ended after the folder goes (below).
+    const accounts = (await listServiceAccounts(tenant, workspace)).map((a) => a.id);
     await deleteWorkspaceSessionMessages(tenant, workspace, () =>
       holdingProjectsForSubscriptions(tenant, [workspace], async () => {
         const undo = await retargetSubscriptionWorkspaces(tenant, workspace, null);
@@ -136,7 +138,8 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     // route checks the name under the vault lock) is taken off now.
     secretsLetGo(tenant, workspace, null, `${workspace} was deleted`);
     await forgetWorkspaceInGrants(tenant, workspace);
-    await forgetWorkspaceInPeopleAndKeys(tenant, workspace, null, actor.name, { accounts: true });
+    await forgetWorkspaceInPeopleAndKeys(tenant, workspace, null, actor.name);
+    for (const id of accounts) await endServiceAccount(tenant, id, "delete");
     await audit("workspace.deleted", { actor: actor.name, tenant, subject: workspace, detail: { workspace } });
     return NextResponse.json({ ok: true });
   } catch (err) {
@@ -297,11 +300,11 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
  *  connected apps and webhook subscriptions do: after a delete a new project
  *  of that name is nobody's but its maker's. On a rename they follow the new
  *  name. Fails loud, as a delete's other sweeps do: the person tries again. */
-async function forgetWorkspaceInPeopleAndKeys(tenant: string, workspace: string, to: string | null, by: string, opts: { accounts?: boolean } = {}): Promise<void> {
-  // Its service accounts (In/Out S2) move with a rename; on a delete they end
-  // only once the folder is gone (the call after it), so a delete that fails
-  // leaves them standing to be given new keys (Codex).
-  if (to !== null || opts.accounts) await retargetServiceAccounts(tenant, workspace, to);
+async function forgetWorkspaceInPeopleAndKeys(tenant: string, workspace: string, to: string | null, by: string): Promise<void> {
+  // Its service accounts (In/Out S2) move with a rename. A delete ends them by
+  // id, once the folder is gone (the DELETE handler): a delete that fails
+  // leaves them standing, and a new project of the name keeps its own (Codex).
+  if (to !== null) await retargetServiceAccounts(tenant, workspace, to);
   await retargetKeyWorkspaces(tenant, workspace, to);
   await retargetMemberWorkspaces(tenant, workspace, to, by);
 }

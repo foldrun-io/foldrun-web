@@ -27,7 +27,8 @@ export default async function ServiceAccountsPage({ params, searchParams }: { pa
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
   // Only someone who manages the project sees its accounts and the form (the API says the same).
   const role = await viewerRole();
-  if (role !== null && !can(role, "workspace:manage")) {
+  // No signed-in person (an install without sign-in) gets the same: the API refuses anyone but a person.
+  if (role === null || !can(role, "workspace:manage")) {
     return (
       <Page>
         <PageHeader title={$t("components.nav-model.serviceAccounts")} />

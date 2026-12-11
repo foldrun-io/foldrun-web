@@ -200,7 +200,7 @@ const PricingCatalogueSchema: Schema = obj({
 });
 
 // In/Out S2: a project's service account, and one of its keys as listed (never its secret).
-const SERVICE_KEY = obj({ id: str(), prefix: str(), label: str(), flows: arr(str()), maxTasks: { type: ["integer", "null"] }, createdAt: str(), issuedBy: { type: ["string", "null"], description: "who issued it; the key is the account's, not theirs" }, expiresAt: { type: ["string", "null"] }, lastUsedAt: { type: ["string", "null"] }, lastIp: { type: ["string", "null"] } });
+const SERVICE_KEY = obj({ id: str(), prefix: str(), label: str(), flows: arr(str()), maxTasks: { type: ["integer", "null"] }, createdAt: str(), issuedBy: { type: ["string", "null"], description: "who issued it; the key is the account's, not theirs" }, expiresAt: { type: ["string", "null"] }, lastUsedAt: { type: ["string", "null"] }, lastIp: { type: ["string", "null"] }, replacedBy: { type: ["string", "null"], description: "rotated: the key that replaces it, in this one's grace — rotate that one" } });
 const SERVICE_ACCOUNT = obj({ id: str("sa_…"), name: str(), description: { type: ["string", "null"] }, createdAt: str(), createdBy: str(), disabledAt: { type: ["string", "null"] }, keys: { ...arr(SERVICE_KEY), description: "its live keys (in the list only)" } });
 
 /** Written before the per-group files (kept as they were). */
@@ -600,6 +600,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   },
   "POST /v1/workspaces/{workspace}/service-accounts": {
     body: obj({ name: str("1 to 40 lowercase letters, digits and dashes; once per project"), description: str("up to 200 characters") }, ["name"]),
+    status: "201",
     response: obj({ ok: bool, serviceAccount: SERVICE_ACCOUNT }),
   },
   "PATCH /v1/workspaces/{workspace}/service-accounts/{id}": {

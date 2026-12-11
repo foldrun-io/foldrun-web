@@ -148,6 +148,41 @@ test("the listing marks a rotated key in its grace, so it is not rotated again",
   assert.equal(keys.find((k: { id: string }) => k.id === m.body.id).replacedBy, r.body.id);
 });
 
+test("a project's rename moves its service accounts; its delete ends them and their keys, and a new project of the name starts with none", async () => {
+  const wsRoute = (await import("../app/v1/workspaces/[workspace]/route.ts")) as { PATCH: Handler<{ workspace: string }>; DELETE: Handler<{ workspace: string }> };
+  const dir = path.join(DATA, tenant, "workspaces", "temp");
+  const mk = () => {
+    fs.mkdirSync(path.join(dir, "agents/writer"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "flows"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "AGENTS.md"), "---\nname: temp\n---\n");
+    fs.writeFileSync(path.join(dir, "agents/writer/agent.md"), "---\nname: writer\ndescription: writes\n---\n\nWrite.\n");
+    fs.writeFileSync(path.join(dir, "flows/leads.md"), "---\nname: leads\na2a:\n  publish: true\n---\n\n1. [[writer]] — find leads\n");
+  };
+  mk();
+  const me = await cliKey(owner.email); // its own: an earlier test ends the owner's first one
+  const made = await saRoute.POST(new NextRequest(`${B}/v1/workspaces/temp/service-accounts`, { method: "POST", headers: H(me), body: JSON.stringify({ name: "temp-partner" }) }), { params: Promise.resolve({ workspace: "temp" }) });
+  assert.equal(made.status, 201, await made.clone().text());
+  const sa = ((await made.json()) as { serviceAccount: { id: string } }).serviceAccount;
+  const mint = await keysRoute.POST(new NextRequest(`${B}/v1/keys`, { method: "POST", headers: H(me), body: JSON.stringify({ serviceAccount: sa.id, workspace: "temp", flows: ["leads"], label: "p" }) }));
+  assert.equal(mint.status, 200, await mint.clone().text());
+  const key = ((await mint.json()) as { key: string }).key;
+
+  const ren = await wsRoute.PATCH(new NextRequest(`${B}/v1/workspaces/temp`, { method: "PATCH", headers: H(me), body: JSON.stringify({ name: "temp2" }) }), { params: Promise.resolve({ workspace: "temp" }) });
+  assert.equal(ren.status, 200, await ren.clone().text());
+  const S = await import("../server/service-accounts.ts");
+  assert.deepEqual((await S.listServiceAccounts(tenant, "temp2")).map((a) => a.id), [sa.id], "moved with the rename");
+  assert.equal((await a2a(key)).ok, true, "its key still works after the rename");
+
+  const del = await wsRoute.DELETE(new NextRequest(`${B}/v1/workspaces/temp2`, { method: "DELETE", headers: H(me) }), { params: Promise.resolve({ workspace: "temp2" }) });
+  assert.equal(del.status, 200, await del.clone().text());
+  assert.equal((await a2a(key)).ok, false, "its key stops with the project");
+  mk(); // a new project of the old name
+  assert.deepEqual(await S.listServiceAccounts(tenant, "temp"), []);
+  assert.deepEqual(await S.listServiceAccounts(tenant, "temp2"), []);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+
 test("deleting the account (tenant) erases its service accounts, tombstones included", { skip: dbUrl ? "the file sweep" : false }, async () => {
   const { sweepPeopleFiles } = await import("@/platform/tenant-delete.ts");
   const file = path.join(DATA, "service-accounts.json");

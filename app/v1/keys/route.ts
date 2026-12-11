@@ -217,8 +217,9 @@ async function mintServiceKey(req: NextRequest, body: Record<string, unknown>) {
   if (body.purpose !== undefined && body.purpose !== "a2a") return refuse("a service account's key is an A2A key today — purpose \"a2a\" or unsaid; keys for CI come later", 400);
   // What a service key does not take is refused, never dropped (Codex): it is
   // an A2A key, for one outside agent, with the account's own lifetime rule.
-  for (const f of ["requireCustomer", "modelAccess", "role", "workspaces", "capUsd", "dailyUsd", "walletUsd", "models", "credential", "plan"]) {
-    if (body[f] !== undefined) return refuse(`a service account's key is an A2A key: it takes workspace, flows, maxTasks, label and expires — not ${f}`, 400);
+  const TAKES = new Set(["serviceAccount", "purpose", "workspace", "flows", "maxTasks", "label", "expires"]);
+  for (const f of Object.keys(body)) {
+    if (!TAKES.has(f)) return refuse(`a service account's key is an A2A key: it takes workspace, flows, maxTasks, label and expires — not ${f}`, 400);
   }
   if (body.label !== undefined && typeof body.label !== "string") return refuse("label is a string", 400);
   if (typeof body.serviceAccount !== "string" || typeof body.workspace !== "string" || !body.workspace) {

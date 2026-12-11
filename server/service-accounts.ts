@@ -29,6 +29,7 @@ import { dataRoot } from "@/lib/paths.ts";
 import { assertSafeName, listWorkspaces } from "@/lib/store.ts";
 import { databaseEnabled, type Db } from "@/platform/db.ts";
 import { can, roleOf } from "@/platform/permissions.ts";
+import { ownerOf } from "@/platform/ownership.ts";
 import { withDataLock, writeFileWhole } from "@/platform/data-lock.ts";
 import {
   endServiceAccountDb,
@@ -37,6 +38,7 @@ import {
   listServiceAccountsDb,
   importServiceAccountsDb,
   lockActiveServiceAccountDb,
+  type DbTx,
   retargetServiceAccountsDb,
   updateServiceAccountDb,
   type ServiceAccountRow,
@@ -115,7 +117,7 @@ export async function getServiceAccount(tenant: string, id: string): Promise<Ser
 /** For createApiKey's write: the account, live and of `workspace`, under the
  *  lock the key is written in (a row lock with a database, the data lock
  *  without). Throws a 409 otherwise, and the key is not written. */
-export async function assertLiveServiceAccount(tenant: string, id: string, workspace: string, on?: Db): Promise<void> {
+export async function assertLiveServiceAccount(tenant: string, id: string, workspace: string, on?: DbTx): Promise<void> {
   const sa = databaseEnabled()
     ? on
       ? await lockActiveServiceAccountDb(tenant, id, on)
@@ -147,10 +149,18 @@ export async function createServiceAccount(
     const { withPeople } = await import("./users.ts");
     return withPeople(async (users, t) => {
       const role = roleOf([...users], tenant, by.id);
-      if (!role || !can(role, "workspace:manage")) throw new ApiError("your role changed while the request was on its way — look again and retry", 403);
+      const me = users.find((u) => u.tenant === tenant && u.id === by.id);
+      const scope = ownerOf([...users], tenant)?.id === by.id ? null : (me?.workspaces ?? null);
+      if (!role || !can(role, "workspace:manage") || (scope !== null && !scope.includes(workspace))) throw new ApiError("your role or projects changed while the request was on its way — look again and retry", 403);
       if (!listWorkspaces(tenant).some((w) => w.name === workspace)) throw new ApiError(`no such project: ${workspace}`, 404);
       return insertServiceAccountDb(row, t as unknown as Db);
     });
+  }
+  {
+    // A file install: its maker read again just before the write (Codex).
+    const { roleOfUser, allowedWorkspaces } = await import("./users.ts");
+    const [role, scope] = await Promise.all([roleOfUser(tenant, by.id), allowedWorkspaces(tenant, by.id)]);
+    if (!role || !can(role, "workspace:manage") || (scope !== null && !scope.includes(workspace))) throw new ApiError("your role or projects changed while the request was on its way — look again and retry", 403);
   }
   return withDataLock(() => {
     const all = readFile();

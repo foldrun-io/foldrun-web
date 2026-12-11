@@ -23,6 +23,7 @@ import { scopeForRoute, alsoNeeds, roleAllows, roleCeiling, isAppScope } from ".
 import { isMcpInnerCall } from "./mcp-inner.ts";
 import { publicOrigin } from "./auth-flows.ts";
 import { databaseEnabled, ormRequired, type Db } from "@/platform/db.ts";
+import type { DbTx } from "@/platform/service-accounts-db.ts";
 import { withDataLock, writeFileWhole } from "@/platform/data-lock.ts";
 import { anyAccountRetired, accountNameRetired, installDirError, INSTALL_DIRS, retiredNameError } from "@/platform/retired-names.ts";
 import { hashFingerprint } from "./auth-tokens.ts";
@@ -370,12 +371,12 @@ export async function createApiKey(
         // The account's row locked in the insert's transaction: a disable or
         // delete (which updates it) waits for this key, then revokes it too.
         const { assertLiveServiceAccount } = await import("./service-accounts.ts");
-        const tx = async (d: Db) => {
+        const tx = async (d: DbTx) => {
           await assertLiveServiceAccount(tenant, owner, record.a2a!.workspace, d);
-          await insertApiKeyDb(record as ApiKeyRow, d, room);
+          await insertApiKeyDb(record as ApiKeyRow, d as unknown as Db, room);
         };
-        if (on) await tx(on);
-        else await ormRequired().transaction((t) => tx(t as unknown as Db));
+        // Always a transaction (a savepoint in the caller's): the row lock must last until the key is written (Codex).
+        await (on ?? ormRequired()).transaction((t) => tx(t as unknown as DbTx));
       } else await insertApiKeyDb(record as ApiKeyRow, on, room);
     } else
       await withDataLock(async () => {
