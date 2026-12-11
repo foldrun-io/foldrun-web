@@ -8,6 +8,7 @@
 // address and an agent handles it" exists without the platform becoming a
 // mail client.
 
+import { deliveryRevision } from "@/lib/delivery-revision";
 import { flowStartHooks } from "@/lib/start-hooks";
 import { busyDelivery, errorResponse, refuse } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
@@ -82,6 +83,9 @@ export async function POST(
       fields: { from: mail.from, to: mail.to, subject: mail.subject, text: mail.text },
       // A throttled flow's window starts with its run, below (FOL-729).
       startsThroughGate: true,
+      // What this message passed (the flow's door settings, the token its address carries): a held
+      // burst is dropped at fire if they differ by then, e.g. a rotated address (In/Out S3).
+      ...(typeof flow.debounce === "number" && flow.debounce > 0 ? { deliveryRevision: deliveryRevision(flow, [], [], { token: expected }) } : {}),
     });
     if (!gate.admit) {
       log("dropped", { detail: `${gate.reason}: ${gate.detail}`, bytes: raw.length });

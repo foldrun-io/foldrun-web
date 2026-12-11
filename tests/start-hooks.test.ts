@@ -262,3 +262,23 @@ test("a debounced webhook keeps what its delivery hook chose, and which hooks we
   fs.writeFileSync(path.join(ws, "hooks", "shape", "run.mjs"), `export default () => ({ start: true, input: "shaped otherwise" })`);
   assert.notEqual(given?.deliveryRevision, now());
 });
+
+test("only a flow that debounces gets a door fingerprint; an inbox's is the one the scheduler works out at fire", async (t) => {
+  flow("now", "trigger: webhook\n");
+  flow("mailheld", "trigger: email\ndebounce: 2m\n");
+  const { platform } = await import("../../foldrun-core/src/platform.ts");
+  const real = platform.admitTrigger;
+  const given: Record<string, { deliveryRevision?: string } | undefined> = {};
+  platform.admitTrigger = async (_t, _w, f, opts) => {
+    given[f.name] = opts;
+    return { admit: false, reason: "debounced", detail: "held" } as never;
+  };
+  t.after(() => { platform.admitTrigger = real; });
+  await hookRoute.POST(new NextRequest(hurl("now"), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), hctx("now"));
+  assert.ok(given.now, "admitted through the gate");
+  assert.equal(given.now?.deliveryRevision, undefined, "no debounce: nothing held, nothing to fingerprint");
+  await inbox.POST(new NextRequest(hurl("mailheld", "inbox"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", subject: "hi", text: "hi" }) }), hctx("mailheld"));
+  const { emailDeliveryRevisionNow } = await import("../../foldrun-core/src/delivery-revision.ts");
+  const { readFlow } = await import("../../foldrun-core/src/store.ts");
+  assert.equal(given.mailheld?.deliveryRevision, emailDeliveryRevisionNow(T, WS, readFlow(T, WS, "mailheld")!));
+});
