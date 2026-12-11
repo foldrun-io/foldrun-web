@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, errorResponse } from "@/server/api";
 import { requireWebhookFlow, doorPath } from "@/server/webhook-flow";
 import { webhookPath, publicUrl } from "@/lib/webhook";
-import { brandAddress, hostBrand } from "@/server/brand";
+import { brandApiOrigin, hostBrand } from "@/server/brand";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: string; flow: string }> }) {
   try {
@@ -20,8 +20,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     const door = requireWebhookFlow(tenant, workspace, flow);
     const path = doorPath(door, webhookPath(tenant, workspace, flow));
     const origin = publicUrl();
-    // On CloudAgent its own API address, as Flow endpoints shows it: never a foldrun host with the token in it.
-    return NextResponse.json({ ok: true, flow, path, url: brandAddress(origin ? `${origin}${path}` : null, hostBrand(req), "api") });
+    // The origin first, then the whole path: on CloudAgent its own API address, as
+    // Flow endpoints shows it, never a foldrun host with the token in it. No
+    // address of the caller's brand: null, and the caller resolves `path` itself.
+    const base = hostBrand(req) === "cloudagent" ? brandApiOrigin("cloudagent") : origin;
+    return NextResponse.json({ ok: true, flow, path, url: base ? `${base}${path}` : null });
   } catch (err) {
     return errorResponse(err);
   }
