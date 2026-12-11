@@ -282,3 +282,22 @@ test("only a flow that debounces gets a door fingerprint; an inbox's is the one 
   const { readFlow } = await import("../../foldrun-core/src/store.ts");
   assert.equal(given.mailheld?.deliveryRevision, emailDeliveryRevisionNow(T, WS, readFlow(T, WS, "mailheld")!));
 });
+
+test("a door that changed while a delivery was checked: 503 with code door_changed and Retry-After, in the API's error shape, from the webhook and the inbox", async (t) => {
+  flow("moved", "trigger: webhook\ndebounce: 2m\n");
+  flow("movedmail", "trigger: email\ndebounce: 2m\n");
+  const { platform } = await import("../../foldrun-core/src/platform.ts");
+  const real = platform.admitTrigger;
+  platform.admitTrigger = async () => {
+    throw Object.assign(new Error("moved: the flow's door changed while this delivery was checked — send it again"), { status: 503, code: "door_changed" });
+  };
+  t.after(() => { platform.admitTrigger = real; });
+  for (const [res, name] of [
+    [await hookRoute.POST(new NextRequest(hurl("moved"), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), hctx("moved")), "webhook"],
+    [await inbox.POST(new NextRequest(hurl("movedmail", "inbox"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", subject: "s", text: "t" }) }), hctx("movedmail")), "inbox"],
+  ] as const) {
+    assert.equal(res.status, 503, name);
+    assert.equal(res.headers.get("retry-after"), "2", name);
+    assert.match(JSON.stringify(await res.json()), /door_changed/, name);
+  }
+});

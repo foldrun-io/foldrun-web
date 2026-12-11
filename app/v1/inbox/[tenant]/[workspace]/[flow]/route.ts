@@ -10,7 +10,7 @@
 
 import { deliveryRevision } from "@/lib/delivery-revision";
 import { flowStartHooks } from "@/lib/start-hooks";
-import { busyDelivery, errorResponse, refuse } from "@/server/api";
+import { busyDelivery, errorResponse, refuse, refuseWith } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { loadFlow } from "@/lib/runner";
 import { enqueueFlowRun } from "@/platform/queue";
@@ -81,18 +81,29 @@ export async function POST(
       log("invalid-token", { detail: "the inbox address changed while this message arrived" });
       return refuse("invalid token", 401);
     }
-    const gate = await platform.admitTrigger(tenant, workspace, flow, {
-      deliveryKey: key,
-      body: task,
-      tag: "email",
-      // What `filter:` reads: the message as normalised, not the provider's shape.
-      fields: { from: mail.from, to: mail.to, subject: mail.subject, text: mail.text },
-      // A throttled flow's window starts with its run, below (FOL-729).
-      startsThroughGate: true,
-      // What this message passed (the flow's door settings, the token its address carries): a held
-      // burst is dropped at fire if they differ by then, e.g. a rotated address (In/Out S3).
-      ...(typeof flow.debounce === "number" && flow.debounce > 0 ? { deliveryRevision: deliveryRevision(flow, [], [], { token: expected }) } : {}),
-    });
+    let gate: Awaited<ReturnType<typeof platform.admitTrigger>>;
+    try {
+      gate = await platform.admitTrigger(tenant, workspace, flow, {
+        deliveryKey: key,
+        body: task,
+        tag: "email",
+        // What `filter:` reads: the message as normalised, not the provider's shape.
+        fields: { from: mail.from, to: mail.to, subject: mail.subject, text: mail.text },
+        // A throttled flow's window starts with its run, below (FOL-729).
+        startsThroughGate: true,
+        // What this message passed (the flow's door settings, the token its address carries): a held
+        // burst is dropped at fire if they differ by then, e.g. a rotated address (In/Out S3).
+        ...(typeof flow.debounce === "number" && flow.debounce > 0 ? { deliveryRevision: deliveryRevision(flow, [], [], { token: expected }) } : {}),
+      });
+    } catch (err) {
+      // The flow's door changed (a deploy, a rotation) while this delivery was
+      // checked: nothing was held; the sender sends it again (In/Out S3).
+      if ((err as { code?: unknown } | null)?.code === "door_changed") {
+        log("dropped", { detail: `door-changed: ${err instanceof Error ? err.message : String(err)}`.slice(0, 500), bytes: raw.length });
+        return refuseWith(err instanceof Error ? err.message : "the flow's door changed — send it again", 503, { code: "door_changed" }, { headers: { "retry-after": "2" } });
+      }
+      throw err;
+    }
     if (!gate.admit) {
       log("dropped", { detail: `${gate.reason}: ${gate.detail}`, bytes: raw.length });
       return NextResponse.json({ ok: true, started: false, reason: gate.reason, detail: gate.detail });

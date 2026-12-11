@@ -29,7 +29,7 @@
 // customer's code, never by a rule of ours per sender.
 
 import { flowStartHooks } from "@/lib/start-hooks";
-import { busyDelivery, errorResponse, refuse } from "@/server/api";
+import { busyDelivery, errorResponse, refuse, refuseWith } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { loadFlow } from "@/lib/runner";
 import { enqueueFlowRun } from "@/platform/queue";
@@ -237,7 +237,7 @@ async function handle(req: NextRequest, ctx: Ctx) {
       for (const h of doorHooks) Object.assign(now, hookSecretsUsed(tenant, workspace, h));
       if (Object.keys({ ...used, ...now }).some((k) => used[k] !== now[k])) {
         log("dropped", { detail: "the flow's token, signing secret or a delivery hook's secrets changed while this delivery was checked" });
-        return NextResponse.json({ error: "busy — try again" }, { status: 503, headers: { "retry-after": "2" } });
+        return refuseWith("busy — try again", 503, { code: "door_changed" }, { headers: { "retry-after": "2" } });
       }
     }
 
@@ -247,24 +247,35 @@ async function handle(req: NextRequest, ctx: Ctx) {
     // else and a sender with retries would hammer the hook forever trying
     // to deliver a duplicate we deliberately ignored.
     const key = deliveryKey(flow.idempotency, (n) => req.headers.get(n), full);
-    const gate = await platform.admitTrigger(tenant, workspace, flow, {
-      deliveryKey: key,
-      // What the run is handed — a delivery hook's input when it chose one —
-      // so a debounced burst fires with what an immediate start would (Codex S3 r4).
-      body: task,
-      tag: "webhook_payload",
-      // Which of its hooks this door took as start hooks: a debounced burst asks them again at fire and
-      // waits if a deploy changed them meanwhile, so no hook is run by neither stage (Codex S3 r4).
-      startHooks: [...startOnes],
-      // What this delivery was checked against (signature and its secret, filter:, idempotency:, these
-      // delivery hooks as run): a held burst is dropped at fire if the flow's door differs by then.
-      ...(debounced ? { deliveryRevision: deliveryRevision(flow, startOnes, doorHooks, used) } : {}),
-      // A throttled flow's window starts with its run, below (FOL-729).
-      startsThroughGate: true,
-      // What `filter:` reads: the body as JSON (null when it is not, which
-      // no filter matches). Only parsed when the flow has a filter.
-      ...(flow.filter != null ? { fields: webhookFilterPayload(full) } : {}),
-    });
+    let gate: Awaited<ReturnType<typeof platform.admitTrigger>>;
+    try {
+      gate = await platform.admitTrigger(tenant, workspace, flow, {
+        deliveryKey: key,
+        // What the run is handed — a delivery hook's input when it chose one —
+        // so a debounced burst fires with what an immediate start would (Codex S3 r4).
+        body: task,
+        tag: "webhook_payload",
+        // Which of its hooks this door took as start hooks: a debounced burst asks them again at fire and
+        // waits if a deploy changed them meanwhile, so no hook is run by neither stage (Codex S3 r4).
+        startHooks: [...startOnes],
+        // What this delivery was checked against (signature and its secret, filter:, idempotency:, these
+        // delivery hooks as run): a held burst is dropped at fire if the flow's door differs by then.
+        ...(debounced ? { deliveryRevision: deliveryRevision(flow, startOnes, doorHooks, used) } : {}),
+        // A throttled flow's window starts with its run, below (FOL-729).
+        startsThroughGate: true,
+        // What `filter:` reads: the body as JSON (null when it is not, which
+        // no filter matches). Only parsed when the flow has a filter.
+        ...(flow.filter != null ? { fields: webhookFilterPayload(full) } : {}),
+      });
+    } catch (err) {
+      // The flow's door changed (a deploy, a rotation) while this delivery was
+      // checked: nothing was held; the sender sends it again (In/Out S3).
+      if ((err as { code?: unknown } | null)?.code === "door_changed") {
+        log("dropped", { detail: `door-changed: ${err instanceof Error ? err.message : String(err)}`.slice(0, 500), bytes: raw.length });
+        return refuseWith(err instanceof Error ? err.message : "the flow's door changed — send it again", 503, { code: "door_changed" }, { headers: { "retry-after": "2" } });
+      }
+      throw err;
+    }
     if (!gate.admit) {
       log("dropped", { detail: `${gate.reason}: ${gate.detail}`, bytes: raw.length });
       // The sender still hears the reply its hook chose: it expects that
