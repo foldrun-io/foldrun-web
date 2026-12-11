@@ -121,7 +121,7 @@ export interface FlowEndpoint {
  *  CloudAgent's (owner, 6 Dec 2026: nothing on CloudAgent names a foldrun
  *  host), as the Settings page names them: the API at its API address, MCP
  *  and A2A on its dashboard address (MCP's OAuth issuer). */
-export function waysIn(origin: string, tenant: string, workspaces: string[] | null, brand: Brand = "foldrun"): WaysIn {
+export function waysIn(origin: string, tenant: string, workspaces: string[] | null, brand: Brand = "foldrun", req?: { headers: Headers }): WaysIn {
   // CloudAgent with no address of its own set falls back to the page's own host, never foldrun's.
   const api = brandApiOrigin(brand) ?? (brand === "cloudagent" ? origin : (apiOrigin() ?? origin));
   const app = (brand === "cloudagent" ? cloudagentOrigin() : null) ?? origin;
@@ -131,7 +131,7 @@ export function waysIn(origin: string, tenant: string, workspaces: string[] | nu
     openapi: `${api}/v1/openapi.json`,
     mcp: `${mcp}/v1/mcp`,
     socket: `${api.replace(/^http/, "ws")}/v1/workspaces/<project>/socket`,
-    messages: ((gw) => (gw ? `${gw}/v1/messages` : null))(brandAddress(gatewayUrl(), brand, "gateway")),
+    messages: ((gw) => (gw ? `${gw}/v1/messages` : null))(brandAddress(gatewayUrl(req), brand, "gateway")),
     projects: listWorkspaces(tenant)
       .filter((w) => workspaces === null || workspaces.includes(w.name))
       .map((w) => {

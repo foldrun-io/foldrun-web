@@ -105,4 +105,33 @@ test("an email flow reads and rotates its inbox address through the same routes"
   // The inbox checks webhookToken, which now gives the new token only.
   assert.equal(fresh.split("token=")[1], webhookToken(TENANT, "desk", "mailroom"));
   assert.notEqual(old.split("token=")[1], webhookToken(TENANT, "desk", "mailroom"));
+  // At the inbox itself: the old token is refused, the fresh one passes the
+  // door and reaches the body check (an empty body, so nothing starts).
+  const inbox = (await import("../app/v1/inbox/[tenant]/[workspace]/[flow]/route.ts")) as unknown as { POST: Handler };
+  const post = (token: string) =>
+    inbox.POST(new NextRequest(`http://localhost/v1/inbox/acme/desk/mailroom?token=${token}`, { method: "POST", body: "" }), ctx({ tenant: TENANT, workspace: "desk", flow: "mailroom" }));
+  assert.equal((await post(old.split("token=")[1])).status, 401);
+  assert.equal((await post(fresh.split("token=")[1])).status, 400);
+});
+
+// On a CloudAgent host the absolute URL is CloudAgent's API address, as Flow
+// endpoints shows it: never a foldrun host carrying the token (In/Out S1).
+test("on a CloudAgent host the read URL is CloudAgent's, path and token kept", async () => {
+  const saved = { hosts: process.env.FOLDRUN_CLOUDAGENT_HOSTS, ca: process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL };
+  process.env.FOLDRUN_CLOUDAGENT_HOSTS = "dash.cloudagent.example,api.cloudagent.example";
+  process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.example";
+  try {
+    const res = await read.GET(
+      new NextRequest("http://localhost/v1/workspaces/desk/hooks/publish", { headers: { authorization: `Bearer ${admin}`, host: "api.cloudagent.example" } }),
+      ctx({ workspace: "desk", flow: "publish" }),
+    );
+    const body = await res.json();
+    // CloudAgent's API address: its dashboard's where no separate API host is set.
+    assert.equal(body.url, `https://dash.cloudagent.example${body.path}`);
+  } finally {
+    for (const [k, v] of [["FOLDRUN_CLOUDAGENT_HOSTS", saved.hosts], ["FOLDRUN_CLOUDAGENT_PUBLIC_URL", saved.ca]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
 });

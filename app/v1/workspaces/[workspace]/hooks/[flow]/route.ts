@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, errorResponse } from "@/server/api";
 import { requireWebhookFlow, doorPath } from "@/server/webhook-flow";
 import { webhookPath, publicUrl } from "@/lib/webhook";
+import { brandAddress, hostBrand } from "@/server/brand";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: string; flow: string }> }) {
   try {
@@ -19,7 +20,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     const door = requireWebhookFlow(tenant, workspace, flow);
     const path = doorPath(door, webhookPath(tenant, workspace, flow));
     const origin = publicUrl();
-    return NextResponse.json({ ok: true, flow, path, url: origin ? `${origin}${path}` : null });
+    // On CloudAgent its own API address, as Flow endpoints shows it: never a foldrun host with the token in it.
+    return NextResponse.json({ ok: true, flow, path, url: brandAddress(origin ? `${origin}${path}` : null, hostBrand(req), "api") });
   } catch (err) {
     return errorResponse(err);
   }

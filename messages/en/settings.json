@@ -783,7 +783,7 @@
     "rotate": "Rotate",
     "rotateTheWebhookUrlFor": "Rotate the webhook URL for {workspace}/{flow}?",
     "theCurrentUrlStopsWorkingImmediately": "The current URL stops working immediately.",
-    "notRotated": "Not rotated: the old address still works. Try again."
+    "unconfirmed": "Couldn't confirm the rotation. Refresh to see the current address before trying again."
   },
   "schedule-in-your-time": {
     "yourTime": "· {text} your time"

@@ -20,7 +20,8 @@ export default async function TeamConnectionsPage({ searchParams }: { searchPara
   const qs = tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : "";
   const scope = await viewerScope();
   const projects = listWorkspaces(tenant).filter((w) => scopeAllows(scope, w.name)).map((w) => w.name);
-  const host = (await headers()).get("host");
+  const reqHeaders = await headers();
+  const host = reqHeaders.get("host");
   const hostOrigin = `${host && /^(localhost|127\.|\[::1\])/.test(host) ? "http" : "https"}://${host ?? "localhost"}`;
   const brand = await requestBrand();
   // On CloudAgent the address the page is seen on, never the install's foldrun one (no foldrun host on CloudAgent).
@@ -30,7 +31,7 @@ export default async function TeamConnectionsPage({ searchParams }: { searchPara
       tab={connectionsTab(typeof tab === "string" ? tab : null)}
       project={null}
       data={await teamConnections(tenant, projects)}
-      ways={waysIn(origin, tenant, projects, brand)}
+      ways={waysIn(origin, tenant, projects, brand, { headers: reqHeaders })}
       qs={qs}
     />
   );

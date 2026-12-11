@@ -783,7 +783,7 @@
     "rotate": "تعویض",
     "rotateTheWebhookUrlFor": "URL وب‌هوک {workspace}/{flow} تعویض شود؟",
     "theCurrentUrlStopsWorkingImmediately": "URL فعلی بلافاصله از کار می‌افتد.",
-    "notRotated": "چرخانده نشد: آدرس قبلی هنوز کار می‌کند. دوباره امتحان کنید."
+    "unconfirmed": "چرخاندن تأیید نشد. پیش از تلاش دوباره، صفحه را تازه کنید تا آدرس فعلی را ببینید."
   },
   "schedule-in-your-time": {
     "yourTime": "· {text} به وقت شما"

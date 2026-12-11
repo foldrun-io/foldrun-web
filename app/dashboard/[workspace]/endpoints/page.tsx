@@ -47,12 +47,13 @@ export default async function FlowEndpointsPage({ params, searchParams }: { para
   } catch {
     /* a project whose flows cannot be listed shows no endpoints */
   }
-  const host = (await headers()).get("host");
+  const reqHeaders = await headers();
+  const host = reqHeaders.get("host");
   const hostOrigin = `${host && /^(localhost|127\.|\[::1\])/.test(host) ? "http" : "https"}://${host ?? "localhost"}`;
   const brand = await requestBrand();
   // On CloudAgent the address the page is seen on, never the install's foldrun one (no foldrun host on CloudAgent).
   const origin = brand === "cloudagent" ? hostOrigin : (installOrigin() ?? hostOrigin);
-  const endpoints = waysIn(origin, tenant, [workspace], brand).projects[0]?.endpoints ?? [];
+  const endpoints = waysIn(origin, tenant, [workspace], brand, { headers: reqHeaders }).projects[0]?.endpoints ?? [];
   // A token outlives a password reset: only someone who manages the project,
   // with a confirmed login, sees one (as project Settings did, FOL-320).
   const role = await viewerRole();

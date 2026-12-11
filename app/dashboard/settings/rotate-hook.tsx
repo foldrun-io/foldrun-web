@@ -35,12 +35,13 @@ export function RotateHookButton({ workspace, flow, tenant = "default" }: { work
             });
             if (!res.ok) {
               const body = (await res.json().catch(() => null)) as { error?: string } | null;
-              setError(body?.error ?? $t("settings.rotate-hook.notRotated"));
+              setError(body?.error ?? $t("settings.rotate-hook.unconfirmed"));
               return;
             }
             router.refresh();
           } catch {
-            setError($t("settings.rotate-hook.notRotated"));
+            // No answer: the server may have rotated already, so a retry could rotate twice.
+            setError($t("settings.rotate-hook.unconfirmed"));
           } finally {
             setBusy(false);
           }
