@@ -29,6 +29,7 @@ import { dataRoot } from "@/lib/paths.ts";
 import { assertSafeName, listWorkspaces } from "@/lib/store.ts";
 import { databaseEnabled, type Db } from "@/platform/db.ts";
 import { can, roleOf } from "@/platform/permissions.ts";
+import { holdingProjectsForSubscriptions } from "@/platform/webhook-subscriptions.ts";
 import { ownerOf } from "@/platform/ownership.ts";
 import { withDataLock, writeFileWhole } from "@/platform/data-lock.ts";
 import {
@@ -38,6 +39,7 @@ import {
   listServiceAccountsDb,
   importServiceAccountsDb,
   lockActiveServiceAccountDb,
+  holdProjectSharedDb,
   type DbTx,
   retargetServiceAccountsDb,
   updateServiceAccountDb,
@@ -152,17 +154,20 @@ export async function createServiceAccount(
       const me = users.find((u) => u.tenant === tenant && u.id === by.id);
       const scope = ownerOf([...users], tenant)?.id === by.id ? null : (me?.workspaces ?? null);
       if (!role || !can(role, "workspace:manage") || (scope !== null && !scope.includes(workspace))) throw new ApiError("your role or projects changed while the request was on its way — look again and retry", 403);
+      // Then the project's lock, shared, as its other writers take it: a delete or rename holds it while the
+      // folder goes or moves, so this sees the folder as it is and its row is swept with it (Codex r4).
+      await holdProjectSharedDb(tenant, workspace, t as unknown as DbTx);
       if (!listWorkspaces(tenant).some((w) => w.name === workspace)) throw new ApiError(`no such project: ${workspace}`, 404);
       return insertServiceAccountDb(row, t as unknown as Db);
     });
   }
-  {
-    // A file install: its maker read again just before the write (Codex).
-    const { roleOfUser, allowedWorkspaces } = await import("./users.ts");
+  // A file install: under the project's lock (a delete or rename holds it) and the data lock (member changes
+  // take it), its maker and the folder are read where the row is written (Codex r4).
+  const { roleOfUser, allowedWorkspaces } = await import("./users.ts");
+  return holdingProjectsForSubscriptions(tenant, [workspace], () => withDataLock(async () => {
     const [role, scope] = await Promise.all([roleOfUser(tenant, by.id), allowedWorkspaces(tenant, by.id)]);
     if (!role || !can(role, "workspace:manage") || (scope !== null && !scope.includes(workspace))) throw new ApiError("your role or projects changed while the request was on its way — look again and retry", 403);
-  }
-  return withDataLock(() => {
+    if (!listWorkspaces(tenant).some((w) => w.name === workspace)) throw new ApiError(`no such project: ${workspace}`, 404);
     const all = readFile();
     if (all.some((s) => s.tenant === tenant && s.workspace === workspace && s.name === name && !s.deletedAt)) {
       throw new ApiError(`a service account named "${name}" is already in ${workspace}`, 409);
@@ -170,7 +175,7 @@ export async function createServiceAccount(
     const made: ServiceAccount = { ...row, createdAt: new Date().toISOString(), disabledAt: null, deletedAt: null };
     writeFile([...all, made]);
     return made;
-  });
+  }));
 }
 
 export async function updateServiceAccount(tenant: string, id: string, patch: { name?: unknown; description?: unknown }): Promise<ServiceAccount> {
@@ -180,6 +185,7 @@ export async function updateServiceAccount(tenant: string, id: string, patch: { 
     if (!NAME.test(name)) throw new ApiError("a service account's name is 1 to 40 lowercase letters, digits and dashes", 400);
     out.name = name;
   }
+  if (patch.description !== undefined && patch.description !== null && typeof patch.description !== "string") throw new ApiError("description is a string, or null to clear it", 400);
   if (patch.description !== undefined) out.description = typeof patch.description === "string" ? patch.description.trim().slice(0, 200) || null : null;
   if (databaseEnabled()) {
     const r = await updateServiceAccountDb(tenant, id, out);

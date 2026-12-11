@@ -258,7 +258,7 @@ export async function serveRpc(req: NextRequest, p: { tenant: string; workspace:
     const result = await dispatch(ctx, parsed.req.method, params);
     return NextResponse.json(rpcResultBody(id, result), { headers: HEADERS });
   } catch (err) {
-    if (err instanceof A2aError) return NextResponse.json(rpcErrorBody(id, err), { status: err.httpStatus, headers: HEADERS });
+    if (err instanceof A2aError) return NextResponse.json(rpcErrorBody(id, err), { status: err.httpStatus, headers: { ...HEADERS, ...(err.httpStatus === 401 ? { "www-authenticate": 'Bearer realm="a2a"' } : {}) } });
     reportError(err);
     return NextResponse.json(rpcErrorBody(id, new A2aError(RPC.INTERNAL_ERROR, "Internal error")), { headers: HEADERS });
   }
@@ -363,9 +363,9 @@ async function sendMessage(ctx: Ctx, params: Record<string, unknown>): Promise<{
   // meanwhile (its service account disabled) hears no result (Codex, S2).
   if (ctx.req) {
     const who = await resolveA2aKey(ctx.req);
-    if (!who.ok) throw new A2aError(RPC.SERVER_ERROR, who.message, { reason: who.status === 401 ? "UNAUTHENTICATED" : "PERMISSION_DENIED" });
+    if (!who.ok) throw new A2aError(RPC.SERVER_ERROR, who.message, { reason: who.status === 401 ? "UNAUTHENTICATED" : "PERMISSION_DENIED", httpStatus: who.status });
     if (who.caller.grant.principal !== ctx.principal || !reachable(who.caller, ctx.target.tenant, ctx.target.workspace, ctx.target.flow.name)) {
-      throw new A2aError(RPC.SERVER_ERROR, "this key may no longer call this agent", { reason: "AGENT_NOT_FOUND" });
+      throw new A2aError(RPC.SERVER_ERROR, "this key may no longer call this agent", { reason: "AGENT_NOT_FOUND", httpStatus: 404 });
     }
   }
   return { task: json };

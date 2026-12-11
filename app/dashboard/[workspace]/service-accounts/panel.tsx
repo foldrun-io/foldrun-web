@@ -198,7 +198,7 @@ export function ServiceAccountsPanel({ workspace, tenant, published }: { workspa
                 </div>
               </div>
             ) : (
-              <Button className="mt-3" variant="secondary" size="sm" disabled={busy} onClick={() => { setIssuing(sa.id); setFlows([]); }}>
+              <Button className="mt-3" variant="secondary" size="sm" disabled={busy} onClick={() => { setIssuing(sa.id); setFlows([]); setLabel(""); }}>
                 <KeyRound aria-hidden className="size-4" /> {$t("workspace.service-accounts.newKey")}
               </Button>
             ))}
