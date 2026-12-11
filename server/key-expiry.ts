@@ -29,15 +29,20 @@ const resend: Send = async (tenant, to, subject, text, brand = "foldrun") => {
   return (await sendMail({ tenant, mail, face: null, to, subject, text, category: "security" })).ok; // branded above
 };
 
-export function expiryNotice(k: Pick<ApiKeyRecord, "label" | "prefix" | "expiresAt" | "tenant">, origin = installOrigin(), brand: Brand = "foldrun") {
+export function expiryNotice(k: Pick<ApiKeyRecord, "label" | "prefix" | "expiresAt" | "tenant"> & Partial<Pick<ApiKeyRecord, "a2a">>, origin = installOrigin(), brand: Brand = "foldrun") {
   const day = new Date(k.expiresAt!).toUTCString().slice(0, 16);
+  // A service account's key (In/Out S2) is rotated on its project's Service accounts, not the team's list.
+  const project = k.a2a?.serviceAccount ? k.a2a.workspace : null;
+  const where = project
+    ? origin ? `${origin}/dashboard/${encodeURIComponent(project)}/service-accounts${k.tenant !== "default" ? `?tenant=${encodeURIComponent(k.tenant)}` : ""}` : `the ${project} project's Service accounts, on the dashboard`
+    : origin ? `${origin}/dashboard/settings?tab=api#api-keys` : "API keys, on the dashboard";
   return {
     subject: `Your ${BRAND_NAMES[brand]} API key "${k.label}" expires ${day}`,
     text:
       `The API key "${k.label}" (${k.prefix}…) on the account "${k.tenant}" stops working on ${day}.\n\n` +
       `Anything that uses it — a CI job, a script, a laptop — will be refused from then on. ` +
       `Rotate it to get a new key with the same role and workspaces, and keep the old one working for an hour or a day while you swap it in:\n\n` +
-      `  ${origin ? `${origin}/dashboard/settings?tab=api#api-keys` : "API keys, on the dashboard"}\n` +
+      `  ${where}\n` +
       `  ${brandFacts(brand).cli} keys rotate <id> --grace 24h\n\n` +
       `If nothing uses it any more, let it lapse — there is nothing to do.\n`,
   };

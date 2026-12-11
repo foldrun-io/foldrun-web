@@ -61,6 +61,7 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   mcp: Plug,
   waysIn: DoorOpen,
   endpoints: Link2,
+  serviceAccounts: Bot,
   remotes: Globe,
   servers: Server,
   services: Cable,

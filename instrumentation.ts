@@ -52,6 +52,15 @@ export async function register() {
       // API keys: keys.json into rows, once, then renamed aside (hashes only;
       // it is what a rollback to files would read). A key already in the table
       // is never overwritten, so a re-import cannot un-revoke one.
+      // Service accounts first (In/Out S2): a service key imported below is
+      // refused at the A2A door while its account is not in the table.
+      try {
+        const { importServiceAccounts } = await import("@/server/service-accounts.ts");
+        const n = await importServiceAccounts();
+        if (n) opsLog("info", "db.service_accounts_imported", { count: n });
+      } catch (err) {
+        opsError("db.service_accounts_import_failed", err);
+      }
       try {
         const { importApiKeys } = await import("@/server/auth.ts");
         const n = await importApiKeys();

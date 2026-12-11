@@ -27,6 +27,8 @@ import { opsError } from "@/lib/ops-log.ts";
 import { retargetSecretWorkspaces } from "@/lib/secrets";
 import { forgetWorkspaceInGrants } from "@/server/mcp-oauth";
 import { retargetKeyWorkspaces } from "@/server/auth";
+import { retargetServiceAccounts } from "@/server/service-accounts";
+import { databaseEnabled } from "@/platform/db";
 import { retargetMemberWorkspaces } from "@/server/users";
 import { jsonObject, optionalString } from "@/server/body";
 
@@ -119,6 +121,10 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
           // deleted (Codex s1b d8 P1 #2). A failure stops the delete here.
           await captureProjectRuns(tenant, workspace);
           await deleteWorkspaceSubscriptionDeliveries(tenant, workspace);
+          // Its service accounts end first, under the project's lock their making takes (In/Out S2): failing
+          // closed — a delete that then fails leaves them ended (made again in a moment), and the name is never
+          // free while they stand, so a new project of it never inherits one (Codex r4, r5).
+          await retargetServiceAccounts(tenant, workspace, null);
           await deleteWorkspaceAsync(tenant, workspace);
         } catch (err) {
           // Put back under the same lock, while nothing else can delete it (Codex review).
@@ -229,7 +235,9 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
         // under the lock every send to it takes (19 Nov 2026): the folder
         // failing to move rolls them back, and no other project sees them
         // before it has moved.
-        await renameWorkspaceSessionMessages(tenant, workspace, to, () => holdingProjectsForSubscriptions(tenant, [workspace], async () => {
+        // Both names held (sorted, as every holder takes them): no service account is made under the new one
+        // while the folder may still go back (Codex r6).
+        await renameWorkspaceSessionMessages(tenant, workspace, to, () => holdingProjectsForSubscriptions(tenant, [workspace, to], async () => {
         // Account webhook subscriptions that name it, and their waiting
         // deliveries, follow first (FOL-683): a failure stops the rename
         // while the old name is still this project's, and a later failure
@@ -243,9 +251,18 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
         // kept by name, and used to stay behind for whoever took the old one.
         // A store that cannot be moved puts the folder back, so the workspace
         // and its files never end up under two names.
+        // Its service accounts move with the folder, under the project's lock (In/Out S2): with a database in
+        // the same transaction as its messages (platform session-messages); on files here, inside the same
+        // put-back as its storage, so a failure leaves folder and accounts under the old name (Codex r4, r5).
+        let accountsMoved = false;
         try {
+          if (!databaseEnabled()) {
+            await retargetServiceAccounts(tenant, workspace, to);
+            accountsMoved = true;
+          }
           await moveWorkspaceStorage(tenant, workspace, to);
         } catch (err) {
+          if (accountsMoved) await retargetServiceAccounts(tenant, to, workspace);
           await renameWorkspaceAsync(tenant, to, workspace);
           throw err;
         }
@@ -297,6 +314,8 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
  *  of that name is nobody's but its maker's. On a rename they follow the new
  *  name. Fails loud, as a delete's other sweeps do: the person tries again. */
 async function forgetWorkspaceInPeopleAndKeys(tenant: string, workspace: string, to: string | null, by: string): Promise<void> {
+  // Its service accounts (In/Out S2) move or end with the folder itself, under
+  // the project's lock (the handlers above), never by name afterwards (Codex r4).
   await retargetKeyWorkspaces(tenant, workspace, to);
   await retargetMemberWorkspaces(tenant, workspace, to, by);
 }

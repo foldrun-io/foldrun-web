@@ -52,7 +52,10 @@ test("the sections after the first carry a title", () => {
 test("In and Out list the project's doors in the plan's order", () => {
   const nav = workspaceNav("w", "/dashboard/w", new URLSearchParams(), "acme");
   const section = (t: string) => nav.sections.find((s) => s.title === t)!.items.map((i) => [i.name, i.href]);
-  assert.deepEqual(section("In"), [["Flow endpoints", "/dashboard/w/endpoints?tenant=acme"]]);
+  assert.deepEqual(section("In"), [
+    ["Flow endpoints", "/dashboard/w/endpoints?tenant=acme"],
+    ["Service accounts", "/dashboard/w/service-accounts?tenant=acme"],
+  ]);
   assert.deepEqual(section("Out"), [
     ["Flow notifications", "/dashboard/w/notifications?tenant=acme"],
     ["MCP servers", "/dashboard/w/connections?tab=mcp&tenant=acme"],

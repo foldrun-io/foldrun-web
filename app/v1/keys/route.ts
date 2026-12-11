@@ -15,6 +15,7 @@ import { errorResponse, ApiError, refuse } from "@/server/api";
 import { idempotent } from "@/server/idempotency";
 import { checkModels, gatewayOffered, gatewayUrl, withGatewaySpend } from "@/server/gateway-keys";
 import { jsonObject } from "@/server/body";
+import { assertServiceKeyManager, getServiceAccount, isServiceKey, serviceManager, SERVICE_KEY_MAX_DAYS } from "@/server/service-accounts";
 
 /**
  * Who may touch keys, decided BEFORE any body is read.
@@ -80,7 +81,9 @@ export async function GET(req: NextRequest) {
     // A scoped admin sees the keys it could have minted, not the account's.
     // A gateway key carries what it has spent; `gatewayUrl` is where a coding
     // agent points ANTHROPIC_BASE_URL (null where this install has none).
-    return versionedJson(req, { keys: await withGatewaySpend((await listApiKeys(tenant)).filter((k) => keyWithin(minter, k))), gatewayUrl: brandAddress(gatewayUrl(req), discoveryBrand(req), "gateway") });
+    // A service account's keys are its project's (In/Out S2): listed on the
+    // project's service accounts, to whoever manages that project, not here.
+    return versionedJson(req, { keys: await withGatewaySpend((await listApiKeys(tenant)).filter((k) => keyWithin(minter, k) && !isServiceKey(k))), gatewayUrl: brandAddress(gatewayUrl(req), discoveryBrand(req), "gateway") });
   } catch (err) {
     return errorResponse(err);
   }
@@ -93,6 +96,10 @@ async function postOnce(req: NextRequest) {
     let parsed: Record<string, unknown> | undefined;
     const bodyOf = async () => (parsed ??= ((await jsonObject(req)) ?? {}) as Record<string, unknown>);
     const { tenant, minter, who, by } = await authorize(req, async () => (await bodyOf()).tenant as string | undefined);
+    // A service account's key (In/Out S2): after the caller is known, its own
+    // gate too — a person who manages the project — never only the generic
+    // one an API key made by hand passes.
+    if ((await bodyOf()).serviceAccount !== undefined) return await mintServiceKey(req, await bodyOf());
     const body = (await bodyOf()) as {
       tenant?: string;
       label?: string;
@@ -192,6 +199,40 @@ async function postOnce(req: NextRequest) {
   }
 }
 
+/** A service key's end: SERVICE_KEY_MAX_DAYS when unsaid, never later, never "never". */
+function serviceKeyExpiry(v: unknown): Date {
+  const max = Date.now() + SERVICE_KEY_MAX_DAYS * 86_400_000;
+  if (v === undefined || v === null || v === "") return new Date(max);
+  const at = parseKeyExpiry(v);
+  if (!at || at.getTime() > max + 60_000) throw new ApiError(`a service account's key lives at most ${SERVICE_KEY_MAX_DAYS} days (expires: 30d, 90d, or a number of days up to ${SERVICE_KEY_MAX_DAYS}) — rotate it before it ends`, 400);
+  return at;
+}
+
+/**
+ * Mint a key a project's service account owns (In/Out S2): an A2A key (the
+ * flows it may call, as any A2A key) that does not end with the person who
+ * issued it. Gated by serviceManager: a person who manages the project.
+ */
+async function mintServiceKey(req: NextRequest, body: Record<string, unknown>) {
+  if (body.purpose !== undefined && body.purpose !== "a2a") return refuse("a service account's key is an A2A key today — purpose \"a2a\" or unsaid; keys for CI come later", 400);
+  // What a service key does not take is refused, never dropped (Codex): it is
+  // an A2A key, for one outside agent, with the account's own lifetime rule.
+  const TAKES = new Set(["serviceAccount", "purpose", "workspace", "flows", "maxTasks", "label", "expires"]);
+  for (const f of Object.keys(body)) {
+    if (!TAKES.has(f)) return refuse(`a service account's key is an A2A key: it takes workspace, flows, maxTasks, label and expires — not ${f}`, 400);
+  }
+  if (body.label !== undefined && typeof body.label !== "string") return refuse("label is a string", 400);
+  if (typeof body.serviceAccount !== "string" || typeof body.workspace !== "string" || !body.workspace) {
+    return refuse("a service account's key needs { serviceAccount: \"sa_…\", workspace: \"<project>\", flows: [\"<flow>\", …] }", 400);
+  }
+  const gate = await serviceManager(req, body.workspace);
+  const sa = await getServiceAccount(gate.tenant, body.serviceAccount);
+  if (!sa || sa.deletedAt || sa.workspace !== body.workspace) return refuse("no such service account in this project", 404);
+  if (sa.disabledAt) return refuse("that service account is disabled — make a new one for new keys", 409);
+  BOUND.set(req, gate.bound);
+  return mintA2aKey(req, gate.tenant, { role: gate.actor.role, workspaces: gate.actor.workspaces }, gate.person.email, gate.person.email, body as Parameters<typeof mintA2aKey>[5], { serviceAccount: sa.id, name: sa.name });
+}
+
 /** The default, and the most, an A2A key may have open at once. */
 const A2A_DEFAULT_TASKS = 10;
 const A2A_MAX_TASKS = 100;
@@ -211,6 +252,7 @@ async function mintA2aKey(
   who: string | undefined,
   by: string,
   body: { label?: string; workspace?: unknown; flows?: unknown; maxTasks?: unknown; expires?: string | number | null; role?: unknown; workspaces?: unknown },
+  owner?: { serviceAccount: string; name: string },
 ) {
   if (body.role !== undefined || body.workspaces !== undefined) {
     return refuse("an A2A key takes workspace and flows, not role or workspaces — it opens /a2a only, for that workspace's flows", 400);
@@ -245,13 +287,22 @@ async function mintA2aKey(
   }
   const maxTasks = body.maxTasks === undefined ? A2A_DEFAULT_TASKS : Number(body.maxTasks);
   if (!Number.isInteger(maxTasks) || maxTasks < 1 || maxTasks > A2A_MAX_TASKS) return refuse(`maxTasks must be a whole number from 1 to ${A2A_MAX_TASKS}`, 400);
-  const expiresAt = parseKeyExpiry(body.expires);
-  const { record, key } = await createApiKey(tenant, body.label ?? "", who, undefined, grant.role, grant.workspaces, { personBound: bound(req), ...setup(req), ...descent(req), expiresAt, a2a: { workspace, flows, maxTasks } });
+  // A service key lives at most SERVICE_KEY_MAX_DAYS, and that long when
+  // unsaid: it outlives every person, so it must not outlive its rotation.
+  const expiresAt = owner ? serviceKeyExpiry(body.expires) : parseKeyExpiry(body.expires);
+  const { record, key } = await createApiKey(tenant, body.label ?? "", who, undefined, grant.role, grant.workspaces, {
+    personBound: bound(req),
+    // Never through the setup door or as a `foldrun login` descendant: a
+    // service key is the project's, and a password change is not its end.
+    ...(owner ? {} : { ...setup(req), ...descent(req) }),
+    expiresAt,
+    a2a: { workspace, flows, maxTasks, ...(owner ? { serviceAccount: owner.serviceAccount } : {}) },
+  });
   await audit("apikey.created", {
     actor: by,
     tenant,
     subject: record.id,
-    detail: { label: record.label, prefix: record.prefix, purpose: "a2a", workspace, flows, maxTasks, expiresAt: record.expiresAt ?? null },
+    detail: { label: record.label, prefix: record.prefix, purpose: "a2a", workspace, flows, maxTasks, expiresAt: record.expiresAt ?? null, ...(owner ? { serviceAccount: owner.serviceAccount, serviceAccountName: owner.name } : {}) },
   });
   if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, "a new A2A key was created", clientIp(req), pageBrand(req));
   return NextResponse.json({
@@ -409,6 +460,7 @@ export async function DELETE(req: NextRequest) {
     // own scope is not theirs to see, so it is not found rather than refused.
     const target = (await listApiKeys(tenant)).find((k) => k.id === body.id);
     if (!target || !keyWithin(minter, target)) throw new ApiError("key not found", 404);
+    await assertServiceKeyManager(req, target);
     if (!(await revokeApiKey(tenant, body.id))) throw new ApiError("key not found", 404);
     await audit("apikey.revoked", { actor: by, tenant, subject: target.id, detail: { label: target.label, prefix: target.prefix } });
     return NextResponse.json({ ok: true });
