@@ -4,7 +4,7 @@
 // disagree about what is waiting (see app/v1/approvals/route.ts for why the
 // unit is the waiting step, not the run).
 
-import { listAllRunSummaries } from "@/lib/store";
+import { listAllRunSummaries, readRun } from "@/lib/store";
 import { scopeAllows } from "@/platform/scope";
 import { openQuestions, type OpenQuestion } from "@/platform/operator-store";
 import { opsError } from "@/lib/ops-log.ts";
@@ -43,6 +43,10 @@ export interface PendingQuestion {
   question: string;
   options?: string[];
   askedAt: string;
+  /** FOL-167: not a question to type into — a tool.call hook asked a person
+   *  to approve one call. Decided with POST …/runs/<id>/approve {decision,
+   *  gate: id}; `tool` and `hooks` are what the sandbox said about it. */
+  approval?: { tool: string; hooks: string[] };
 }
 
 /** Every gate and question waiting on a person in the workspaces `scope` allows. */
@@ -114,6 +118,12 @@ export async function pendingForPeople(tenant: string, scope: string[] | null): 
       if (typeof q.step === "number" && named?.status !== "running") continue;
       const step = named ?? r.steps.find((s) => s.status === "running");
       if (!step) continue;
+      // FOL-167: a call held by an earlier try of a step that is retrying
+      // reaches nothing; the approve route refuses it, so it is not listed.
+      if (q.kind === "approval") {
+        const live = typeof q.step === "number" ? readRun(tenant, r.workspace, r.id)?.steps[q.step] : undefined;
+        if (!q.attempt || !live?.attemptId || live.attemptId !== q.attempt) continue;
+      }
       questions.push({
         kind: "question",
         id: q.id,
@@ -125,6 +135,7 @@ export async function pendingForPeople(tenant: string, scope: string[] | null): 
         question: q.question,
         ...(q.options?.length ? { options: q.options } : {}),
         askedAt: q.askedAt,
+        ...(q.kind === "approval" && q.approval ? { approval: { tool: q.approval.tool, hooks: [...q.approval.hooks] } } : {}),
       });
     }
   return { approvals, questions };

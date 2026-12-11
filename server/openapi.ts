@@ -974,6 +974,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "GET /v1/workspaces/{workspace}/runs/{runId}/live/stream": ["204"],
   // The run has already ended.
   "POST /v1/workspaces/{workspace}/runs/{runId}/stop": ["409"],
+  // FOL-167: a call a hook holds for a person, decided already, timed out, or its step no longer running.
+  "POST /v1/workspaces/{workspace}/runs/{runId}/approve": ["409"],
   // A mail that cannot be unsubscribed from (409); a spent token (410).
   "POST /v1/unsubscribe": ["409", "410"],
   // { async: true } answers 202 at once (21 Oct 2026); that eval already

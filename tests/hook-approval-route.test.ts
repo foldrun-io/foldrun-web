@@ -1,0 +1,179 @@
+// FOL-167: a tool.call hook asked a person to approve one call. It is decided
+// only on POST …/approve with `gate: <id>`, by a person (a signed-in member
+// or their own `foldrun login`), under the flow's approvers: and the rule
+// that nobody approves a run they started; /answer refuses it.
+//
+//   node --import ./tests/register.mjs --test tests/hook-approval-route.test.ts
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+process.env.FOLDRUN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-hook-approval-"));
+delete process.env.FOLDRUN_DEV_NO_AUTH;
+process.env.FOLDRUN_IN_PROCESS_ACK = "1";
+const { NextRequest } = await import("next/server");
+const { createApiKey } = await import("../server/auth.ts");
+const approveRoute = await import("../app/v1/workspaces/[workspace]/runs/[runId]/approve/route.ts");
+const answerRoute = await import("../app/v1/workspaces/[workspace]/runs/[runId]/answer/route.ts");
+const approvalsRoute = await import("../app/v1/approvals/route.ts");
+const { writeRun } = await import("../../foldrun-core/src/store.ts");
+const { closeAttempt, getQuestion, postQuestion, resetOperatorMemory } = await import("../../foldrun-platform/src/operator-store.ts");
+
+await (await import("./people-fixture.ts")).ensurePeople("acme", [
+  { email: "owner@acme.test" },
+  { email: "ed@acme.test", role: "editor" },
+  { email: "starter@acme.test", role: "editor" },
+]);
+
+const ws = path.join(process.env.FOLDRUN_DATA!, "acme/workspaces/desk");
+fs.mkdirSync(path.join(ws, "flows"), { recursive: true });
+fs.writeFileSync(path.join(ws, "AGENTS.md"), "---\nname: desk\n---\n");
+fs.writeFileSync(path.join(ws, "flows", "daily.md"), "---\ntrigger: manual\n---\n\n1. [[writer]] — draft\n");
+fs.writeFileSync(path.join(ws, "flows", "guarded.md"), "---\ntrigger: manual\napprovers: [owner@acme.test]\n---\n\n1. [[writer]] — draft\n");
+
+const run = (id: string, flow = "daily", status: "running" | "completed" = "running") =>
+  writeRun("acme", "desk", {
+    id,
+    flow,
+    status,
+    startedBy: "starter@acme.test",
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    steps: [{ agent: "writer", instruction: "draft", group: 1, optional: false, status: status === "running" ? "running" : "completed", events: [], result: null, costUsd: 0, attemptId: "go-1" }],
+  } as never);
+
+const login = async (email: string) => (await createApiKey("acme", `cli · ${email}`, email, undefined, "editor", null, { origin: "cli-login" })).key;
+const ed = await login("ed@acme.test");
+const owner = await login("owner@acme.test");
+const starter = await login("starter@acme.test");
+const { key: handKey } = await createApiKey("acme", "ci", "ed@acme.test", undefined, "editor");
+const ctx = (runId: string) => ({ params: Promise.resolve({ workspace: "desk", runId }) });
+const post = (url: string, key: string, body: unknown) =>
+  new NextRequest(`http://x${url}`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+const approve = (runId: string, key: string, body: unknown) => approveRoute.POST(post(`/v1/workspaces/desk/runs/${runId}/approve`, key, body), ctx(runId));
+const ask = (runId: string, attempt = "go-1") => postQuestion("acme", runId, { question: "Approve this Bash call?\nrun: deploy", step: 0, attempt, approval: { tool: "Bash", hooks: ["gate"] } });
+
+test("a person approves by naming the gate; the call's question carries the decision; a second decision is 409", async () => {
+  resetOperatorMemory();
+  run("run-1");
+  const q = await ask("run-1");
+  const res = await approve("run-1", ed, { decision: "approve", gate: q.id });
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  assert.deepEqual(await res.json(), { ok: true, decision: "approve", gate: q.id, steps: [0] });
+  const stored = await getQuestion("acme", "run-1", q.id);
+  assert.equal(stored?.decision, "approve");
+  assert.equal(stored?.by, "ed@acme.test");
+  const again = await approve("run-1", owner, { decision: "reject", gate: q.id });
+  assert.equal(again.status, 409);
+  assert.equal((await getQuestion("acme", "run-1", q.id))?.decision, "approve");
+});
+
+test("a reject carries its reason to the call", async () => {
+  resetOperatorMemory();
+  run("run-2");
+  const q = await ask("run-2");
+  const res = await approve("run-2", ed, { decision: "reject", gate: q.id, reason: "not on a Friday" });
+  assert.equal(res.status, 200);
+  assert.equal((await getQuestion("acme", "run-2", q.id))?.reason, "not on a Friday");
+});
+
+test("an API key made by hand, the run's starter, and someone off the approvers: list are refused", async () => {
+  resetOperatorMemory();
+  run("run-3");
+  const q = await ask("run-3");
+  assert.equal((await approve("run-3", handKey, { decision: "approve", gate: q.id })).status, 401);
+  const self = await approve("run-3", starter, { decision: "approve", gate: q.id });
+  assert.equal(self.status, 403);
+  assert.match(JSON.stringify(await self.json()), /you started this run/);
+  // The starter may still say no to their own run.
+  run("run-3b");
+  const q2 = await ask("run-3b");
+  assert.equal((await approve("run-3b", starter, { decision: "reject", gate: q2.id })).status, 200);
+
+  run("run-4", "guarded");
+  const g = await ask("run-4");
+  const off = await approve("run-4", ed, { decision: "approve", gate: g.id });
+  assert.equal(off.status, 403);
+  assert.match(JSON.stringify(await off.json()), /approvers: list does not include you/);
+  assert.equal((await approve("run-4", owner, { decision: "approve", gate: g.id })).status, 200);
+});
+
+test("no unnamed decision, step index or raise reaches it; a finished run or an ended try cannot be approved", async () => {
+  resetOperatorMemory();
+  run("run-5");
+  const q = await ask("run-5");
+  // An unnamed approve goes to the parked gates, of which there are none.
+  assert.equal((await approve("run-5", ed, { decision: "approve" })).status, 409);
+  assert.equal((await approve("run-5", ed, { decision: "approve", step: 0 })).status, 409);
+  assert.equal((await approve("run-5", ed, { decision: "approve", gate: q.id, raise: 5 })).status, 400);
+  assert.equal((await getQuestion("acme", "run-5", q.id))?.decision, undefined, "none of them decided it");
+
+  run("run-6", "daily", "completed");
+  const done = await ask("run-6");
+  assert.equal((await approve("run-6", ed, { decision: "approve", gate: done.id })).status, 409);
+
+  run("run-7");
+  const ended = await ask("run-7", "go-1");
+  await closeAttempt("acme", "run-7", "go-1");
+  const late = await approve("run-7", ed, { decision: "approve", gate: ended.id });
+  assert.equal(late.status, 409);
+  assert.equal((await getQuestion("acme", "run-7", ended.id))?.decision, undefined);
+});
+
+test("/answer refuses an approval, whatever text is typed", async () => {
+  resetOperatorMemory();
+  run("run-8");
+  const q = await ask("run-8");
+  const res = await answerRoute.POST(post("/v1/workspaces/desk/runs/run-8/answer", ed, { question: q.id, answer: "approve" }), ctx("run-8"));
+  assert.equal(res.status, 409);
+  assert.match(JSON.stringify(await res.json()), /decide it with POST …\/approve/);
+  assert.equal((await getQuestion("acme", "run-8", q.id))?.decision, undefined);
+});
+
+test("approvals lists a waiting call as an approval, with the tool and the hooks", async () => {
+  resetOperatorMemory();
+  run("run-9");
+  const q = await ask("run-9");
+  const res = await approvalsRoute.GET(new NextRequest("http://x/v1/approvals", { headers: { authorization: `Bearer ${ed}` } }));
+  const body = await res.json();
+  const listed = (body.questions ?? []).find((x: { id: string }) => x.id === q.id);
+  assert.ok(listed, JSON.stringify(body));
+  assert.deepEqual(listed.approval, { tool: "Bash", hooks: ["gate"] });
+});
+
+test("a call whose trace already says it stopped waiting cannot be approved, even before the close reaches the store", async () => {
+  resetOperatorMemory();
+  const q = await postQuestion("acme", "run-10", { question: "Approve?", step: 0, attempt: "go-1", approval: { tool: "Bash", hooks: ["gate"] } });
+  writeRun("acme", "desk", {
+    id: "run-10", flow: "daily", status: "running", startedBy: "starter@acme.test", startedAt: new Date().toISOString(), finishedAt: null,
+    steps: [{ agent: "writer", instruction: "draft", group: 1, optional: false, status: "running", events: [], result: null, costUsd: 0, attemptId: "go-1",
+      questions: [{ id: q.id, question: "Approve?", askedAt: new Date().toISOString(), unanswered: true, approval: { tool: "Bash", hooks: ["gate"] } }] }],
+  } as never);
+  const res = await approve("run-10", ed, { decision: "approve", gate: q.id });
+  assert.equal(res.status, 409);
+  assert.match(JSON.stringify(await res.json()), /stopped waiting/);
+  assert.equal((await getQuestion("acme", "run-10", q.id))?.decision, undefined);
+});
+
+test("an earlier try's call cannot be approved while a retry of the step runs", async () => {
+  resetOperatorMemory();
+  run("run-11"); // the step's current try is go-1
+  const old = await ask("run-11", "go-0");
+  const res = await approve("run-11", ed, { decision: "approve", gate: old.id });
+  assert.equal(res.status, 409);
+  assert.match(JSON.stringify(await res.json()), /the try that asked has ended/);
+  assert.equal((await getQuestion("acme", "run-11", old.id))?.decision, undefined);
+});
+
+test("approvals does not list an earlier try's call while the step retries", async () => {
+  resetOperatorMemory();
+  run("run-12");
+  const old = await ask("run-12", "go-0");
+  const now = await ask("run-12", "go-1");
+  const res = await approvalsRoute.GET(new NextRequest("http://x/v1/approvals", { headers: { authorization: `Bearer ${ed}` } }));
+  const ids = ((await res.json()).questions ?? []).map((x: { id: string }) => x.id);
+  assert.ok(ids.includes(now.id));
+  assert.ok(!ids.includes(old.id));
+});
