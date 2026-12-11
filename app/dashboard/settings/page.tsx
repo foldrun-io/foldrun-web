@@ -1,3 +1,4 @@
+import { DoorAddButton } from "@/components/door-add-button";
 import { WEBHOOK_EVENT_LABEL } from "@/components/value-labels";
 import { $rich, $t, brandWords, localized } from "@/i18n";
 import { scopeAllows } from "@/platform/scope";
@@ -187,6 +188,12 @@ export default async function SettingsPage({
   // each opens under its own heading, without Settings' tabs.
   const door = isDoorTab(tab) ? (tab as "api" | "mcp" | "apps" | "subscriptions") : null;
   const DOOR_TITLE = { api: $t("components.nav-model.apiKeys"), mcp: $t("components.nav-model.connectedApps"), apps: $t("components.nav-model.connectedApps"), subscriptions: $t("components.nav-model.eventSubscriptions") };
+  const DOOR_ADD = {
+    api: { target: "create-key", label: $t("settings.keys.createKey") },
+    mcp: { target: "add-machine-client", label: $t("settings.mcp-connections.addAMachineClient") },
+    apps: { target: "add-machine-client", label: $t("settings.mcp-connections.addAMachineClient") },
+    subscriptions: { target: "add-subscription", label: $t("settings.webhook-subscriptions.add") },
+  };
   const DOOR_BLURB = { api: $t("settings.page.doorApi"), mcp: $t("settings.page.doorApps"), apps: $t("settings.page.doorApps"), subscriptions: $t("settings.page.doorSubscriptions") };
   return (
     <SettingsShell
@@ -200,6 +207,9 @@ export default async function SettingsPage({
       }
       tabs={door ? undefined : tabs}
       above={connectedNote}
+      // Each door's add, in the header as on every page that holds things
+      // (owner, 11 Dec 2026); it opens the form already on the page.
+      actions={door ? <DoorAddButton target={DOOR_ADD[door].target} label={DOOR_ADD[door].label} /> : undefined}
     >
       <SettingsAnchor tenant={tenant} current={tab} tabs={[...tabs.map((t) => new URL(t.href, "http://x").searchParams.get("tab") ?? "general"), ...DOOR_TABS]} />
       {tab === "general" && (await GeneralTab({ tenant, qs, session, isOwner }))}

@@ -203,7 +203,7 @@ export function WebhookSubscriptionsCard({
       )}
 
       {subscriptions.length < max && (
-        <div className="mt-5 border-t border-line-faint pt-4">
+        <div id="add-subscription" className="mt-5 scroll-mt-24 border-t border-line-faint pt-4">
           <h3 className="text-sm font-semibold text-fg">{$t("settings.webhook-subscriptions.addTitle")}</h3>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
             <Field label={$t("settings.webhook-subscriptions.url")} hint={$t("settings.webhook-subscriptions.urlHint")}>

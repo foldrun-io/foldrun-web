@@ -384,6 +384,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         type: ["object", "string", "array", "null"],
         description: "the sites its sandbox may reach: open | trusted | none, a list of sites, or { level, allow, defaults }; null inherits",
       },
+      remote: obj({ action: str("add | remove"), name: str(), card: str("add: the https URL of its agent card"), secret: str("add: a vault secret NAME sent as a bearer token"), description: str() }),
     }),
     response: obj({ ok: bool, changed: bool }),
   },

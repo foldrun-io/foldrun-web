@@ -105,7 +105,7 @@ export default async function WorkspaceSettingsPage({
   const tabHref = (t: Tab) => (t === "general" ? `${base}${qs}` : `${base}?tab=${t}${rest}`);
 
   return (
-    <Page width="narrow" className="pb-16">
+    <Page className="pb-16">
       <PageHeader
         className="mb-6"
         title={$t("workspace.settings-page.settings")}

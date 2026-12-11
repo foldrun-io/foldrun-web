@@ -51,7 +51,13 @@ test("a file gone since the link was made is the same 404", async () => {
   assert.equal((await call("HEAD", token)).status, 404);
 });
 
-test("one caller, where a trusted proxy names it, is held to 120 a minute; another is not", async () => {
+// The limiter's window is Date.now(): held still in the two counting tests, so
+// a slow machine (1,200 requests took 140 s under a loaded pre-push) cannot
+// roll the minute over and let request 1,201 through.
+const holdClock = (t: { mock: { timers: { enable: (o: { apis: ["Date"]; now: number }) => void } } }) => t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+
+test("one caller, where a trusted proxy names it, is held to 120 a minute; another is not", async (t) => {
+  holdClock(t);
   process.env.FOLDRUN_TRUST_PROXY = "1";
   try {
     const { token } = await createShare("acct", "desk", "outputs/report.txt");
@@ -67,7 +73,8 @@ test("one caller, where a trusted proxy names it, is held to 120 a minute; anoth
   }
 });
 
-test("with no caller to tell apart, one link is held to 1,200 a minute — and other links are not", async () => {
+test("with no caller to tell apart, one link is held to 1,200 a minute — and other links are not", async (t) => {
+  holdClock(t);
   const { token } = await createShare("acct", "desk", "outputs/report.txt");
   for (let i = 1; i <= 1200; i++) assert.equal((await call("HEAD", token)).status, 200, `request ${i}`);
   assert.equal((await call("HEAD", token)).status, 429);

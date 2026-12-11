@@ -3,7 +3,7 @@
 // Under library/, as State is: a project may be named "connections".
 
 import { headers } from "next/headers";
-import { listWorkspaces } from "@/lib/store";
+import { listAgents, listWorkspaces } from "@/lib/store";
 import { scopeAllows } from "@/platform/scope";
 import { viewerScope } from "@/server/users";
 import { requestBrand, requestLocale } from "@/server/locale";
@@ -29,9 +29,13 @@ export default async function TeamConnectionsPage({ searchParams }: { searchPara
     <ConnectionsView
       tab={connectionsTab(typeof tab === "string" ? tab : null)}
       project={null}
-      data={await teamConnections(tenant, projects)}
+      // The team shelf (library tools) belongs to every project: shown to a viewer who sees them all (Codex).
+      data={await teamConnections(tenant, scope === null ? null : projects)}
       ways={waysIn(origin, tenant, projects, brand, { headers: reqHeaders })}
       qs={qs}
+      tenant={tenant}
+      accountWide={scope === null}
+      agents={connectionsTab(typeof tab === "string" ? tab : null) === "remotes" ? projects.flatMap((w) => listAgents(tenant, w).map((a) => ({ project: w, agent: a.name }))) : []}
     />
   );
 }

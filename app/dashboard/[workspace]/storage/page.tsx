@@ -36,7 +36,7 @@ export default async function WorkspaceFilesPage({
 
   if (!fileStoreEnabled()) {
     return (
-      <Page width="wide">
+      <Page>
         <PageHeader title={$t("workspace.storage-page.storage")} />
         <EmptyState
           icon={<HardDrive />}
@@ -79,7 +79,7 @@ export default async function WorkspaceFilesPage({
   const driver = driverFor(tenant, workspace).kind;
 
   return (
-    <Page width="wide">
+    <Page>
       <PageHeader
         title={$t("workspace.storage-page.storage")}
         description={<>{$rich("workspace.storage-page.whatYouUploadAndWhatS", { workspace: workspace, code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}</>}

@@ -100,7 +100,7 @@ export function McpConnections({ connections, everyone }: { connections: Connect
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="min-w-0 flex-1 text-fg-muted">{$t("settings.mcp-connections.aProgramThatSignsInTo")}</p>
-          <Button variant="secondary" onClick={() => setAdding(true)}>{$t("settings.mcp-connections.addAMachineClient")}</Button>
+          <Button id="add-machine-client" variant="secondary" onClick={() => setAdding(true)}>{$t("settings.mcp-connections.addAMachineClient")}</Button>
         </div>
       )}
     </div>

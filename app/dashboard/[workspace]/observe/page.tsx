@@ -81,7 +81,7 @@ export default async function ObservePage({
   const windowLabel = WINDOWS.find((w) => w.days === sinceDays)?.label ?? `${sinceDays} days`;
 
   return (
-    <Page width="wide">
+    <Page>
       <PageHeader
         title={$t("workspace.observe-page.observe")}
         description={$t("workspace.observe-page.whatTheAgentsHereActuallyDid")}

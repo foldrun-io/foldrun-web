@@ -5,7 +5,7 @@
 
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { listWorkspaces } from "@/lib/store";
+import { listAgents, listWorkspaces } from "@/lib/store";
 import { requestBrand, requestLocale } from "@/server/locale";
 import { installOrigin } from "@/server/auth-flows";
 import { teamConnections, waysIn } from "@/server/connections";
@@ -31,6 +31,9 @@ export default async function ProjectConnectionsPage({ params, searchParams }: {
       data={await teamConnections(tenant, [workspace])}
       ways={waysIn(origin, tenant, [workspace], await requestBrand())}
       qs={qs}
+      tenant={tenant}
+      accountWide={false}
+      agents={connectionsTab(typeof tab === "string" ? tab : null) === "remotes" ? [workspace].flatMap((w) => listAgents(tenant, w).map((a) => ({ project: w, agent: a.name }))) : []}
     />
   );
 }
