@@ -218,7 +218,7 @@ async function postOnce(
       // request id or Idempotency-Key never reaches here. Before any message
       // is claimed or a turn admitted, so a refusal leaves nothing to undo;
       // thrown, the request row this start reserved is released above.
-      await checkStart({ tenant, workspace, door: doorOf(req), target: { kind: "agent", name: agent }, targetHooks: agentHooks(tenant, workspace, agent), caller: callerOf(actor), task, inputs: inputs?.map((f) => f.path), test, customer });
+      await checkStart({ tenant, workspace, door: doorOf(req), target: { kind: "agent", name: agent }, targetHooks: agentHooks(tenant, workspace, agent), caller: callerOf(tenant, actor), task, inputs: inputs?.map((f) => f.path), test, customer });
       // Claimed for this turn before it is made, under a token: a message is
       // taken by one turn only. All or nothing — a turn never runs with fewer
       // than the person chose without saying so.

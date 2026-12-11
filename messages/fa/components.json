@@ -1024,6 +1024,8 @@
     "reply": "پاسخ: {reply}",
     "runIt": "اجرا",
     "running": "در حال اجرا…",
+    "startAllowed": "شروع را می‌پذیرد: اجرا ساخته می‌شود",
+    "startRefused": "شروع را رد می‌کند ({hook}): {reason} — چیزی ساخته نمی‌شود",
     "startsRun": "{start, select, yes {اجرا شروع می‌شود} other {اجرایی شروع نمی‌شود}}",
     "test": "آزمایش",
     "theEventIsNotJson": "رویداد در قالب JSON نیست"

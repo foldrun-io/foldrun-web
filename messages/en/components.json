@@ -1024,6 +1024,8 @@
     "reply": "reply: {reply}",
     "runIt": "Run it",
     "running": "Running…",
+    "startAllowed": "allows the start: the run is made",
+    "startRefused": "refuses the start ({hook}): {reason} — nothing is made",
     "startsRun": "{start, select, yes {starts the run} other {starts no run}}",
     "test": "Test",
     "theEventIsNotJson": "the event is not JSON"

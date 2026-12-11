@@ -123,7 +123,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // FOL-595: who asks for the re-runs pays for them (rerun/route.ts).
     const payer = body.action === "rerun" ? await payerOf(tenant, actor) : null;
     // In/Out S3: each re-run asks the start hooks of its own flow or agent; a refusal is that item's.
-    const startCheck = rerunCheck(tenant, workspace, doorOf(req), callerOf(actor));
+    const startCheck = rerunCheck(tenant, workspace, doorOf(req), callerOf(tenant, actor));
     for (const run of matched) {
       try {
         if (body.action === "stop") {
@@ -162,7 +162,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       // it): an answer with nothing started is never replayed (Codex s1b d5 #7).
     // Only when nothing was started: a retry of a mixed answer must replay
     // the runs it made, never make them twice (Codex s1b d6 #5).
-    }, done.some((d) => d.code === "plan_limit") && !done.some((d) => d.ok) ? { headers: { "x-foldrun-no-replay": "1" } } : undefined);
+    }, done.some((d) => d.code === "plan_limit" || d.code === "start_refused" || d.code === "start_hooks_busy") && !done.some((d) => d.ok) ? { headers: { "x-foldrun-no-replay": "1" } } : undefined);
   } catch (err) {
     return errorResponse(err);
   } finally {

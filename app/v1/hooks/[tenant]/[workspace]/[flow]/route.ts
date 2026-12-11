@@ -245,7 +245,7 @@ async function handle(req: NextRequest, ctx: Ctx) {
       // In/Out S3: the start hooks, only for a delivery that makes a new run
       // (a duplicate is answered inside startDelivery and never asks), and
       // before the delivery's bytes are held. The caller is the flow's token.
-      await checkStart({ tenant, workspace, door: "webhook", target: { kind: "flow", name: flow.name }, targetHooks: flow.hooks, caller: { kind: "flow-token" }, task });
+      await checkStart({ tenant, workspace, door: "webhook", target: { kind: "flow", name: flow.name }, targetHooks: flow.hooks, caller: { kind: "flow-token" }, task, inputs: runId && flow.delivery === "file" ? [WEBHOOK_DELIVERY_FILE] : [] });
       try {
         const inputs = runId && flow.delivery === "file"
           ? [await holdRunInputBytes(tenant, workspace, runId, WEBHOOK_DELIVERY_FILE, webhookDeliveryFile({ method: req.method, url: req.url, headers: req.headers.entries(), body: bytes, token: expected }))]

@@ -31,7 +31,7 @@ export async function POST(
 ) {
   try {
     const { tenant, workspace, flow: flowName } = await ctx.params;
-    const log = (outcome: "accepted" | "invalid-token" | "not-webhook" | "no-flow" | "error" | "dropped", extra: object = {}) =>
+    const log = (outcome: "accepted" | "invalid-token" | "not-webhook" | "no-flow" | "error" | "dropped" | "hook-refused", extra: object = {}) =>
       recordDelivery(tenant, workspace, { t: new Date().toISOString(), flow: flowName, outcome, ...extra });
 
     // The same three channels a hook takes (hooks/route.ts), so a sender
@@ -127,7 +127,7 @@ export async function POST(
         ...(gate.admit && gate.window ? { window: gate.window } : {}),
       });
       if (err instanceof StartRefused) {
-        log("dropped", { detail: `start-refused: ${err.message}`.slice(0, 500), bytes: raw.length });
+        log("hook-refused", { detail: err.message.slice(0, 500), bytes: raw.length });
         return refuse(err.message, 403);
       }
       if (err instanceof StartHooksBusy) {

@@ -144,14 +144,19 @@ test("a re-run asks too — one and in bulk, each item its own refusal", async (
   run.finishedAt = new Date().toISOString();
   writeRun(T, WS, run);
   t.after(() => hook("policy", POLICY));
-  hook("policy", `export default (s) => s.rerunOf ? { refuse: "no re-runs of " + s.rerunOf + " from step " + (s.from ?? 1) } : { allow: true }`);
+  hook("policy", `export default (s) => s.rerunOf ? { refuse: "no re-runs of " + s.rerunOf + " from step " + s.from + " told " + JSON.stringify(s.task) + " by key " + s.caller.label } : { allow: true }`);
   const one = await rerun.POST(new NextRequest(`http://localhost/v1/workspaces/${WS}/runs/${run.id}/rerun`, { method: "POST", headers: json(), body: JSON.stringify({ step: 1 }) }), { params: Promise.resolve({ workspace: WS, runId: run.id }) });
   assert.equal(one.status, 403);
-  assert.match(((await one.json()) as { error: string }).error, new RegExp(`no re-runs of ${run.id}`));
-  const many = await bulk.POST(new NextRequest(`http://localhost/v1/workspaces/${WS}/runs/bulk`, { method: "POST", headers: json(), body: JSON.stringify({ action: "rerun", runIds: [run.id] }) }), { params: Promise.resolve({ workspace: WS }) });
-  const out = (await many.json()) as { runs: { ok: boolean; code?: string }[] };
+  // It is told step 1, the instruction the re-run will run, and the key by its own label (not its maker's address).
+  assert.match(((await one.json()) as { error: string }).error, new RegExp(`no re-runs of ${run.id} from step 1 told "do it" by key test`));
+  const bulkCall = () => bulk.POST(new NextRequest(`http://localhost/v1/workspaces/${WS}/runs/bulk`, { method: "POST", headers: json({ "idempotency-key": "bulk-s3" }), body: JSON.stringify({ action: "rerun", runIds: [run.id] }) }), { params: Promise.resolve({ workspace: WS }) });
+  const out = (await (await bulkCall()).json()) as { runs: { ok: boolean; code?: string }[] };
   assert.equal(out.runs[0].ok, false);
   assert.equal(out.runs[0].code, "start_refused");
+  // Every item refused: not kept for the key, so once the hook allows, the same key re-runs.
+  hook("policy", POLICY);
+  const again = (await (await bulkCall()).json()) as { runs: { ok: boolean; code?: string }[] };
+  assert.equal(again.runs[0].ok, true, JSON.stringify(again));
 });
 
 const hctx = (f: string) => ({ params: Promise.resolve({ tenant: T, workspace: WS, flow: f }) });
@@ -176,6 +181,7 @@ test("an email: refused by its start hook, nothing made", async () => {
   assert.equal(no.status, 403);
   assert.match(((await no.json()) as { error: string }).error, /via email/);
   assert.equal(runs(), before);
+  assert.equal(readDeliveries(T, WS).find((d) => d.flow === "mail")?.outcome, "hook-refused", "a policy refusal, not a drop");
 });
 
 test("A2A: a refused task is PERMISSION_DENIED with the hook's reason, and no task or run is left", async () => {

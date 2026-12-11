@@ -198,7 +198,7 @@ async function postOnce(
     // run — a replay was answered above and never asks again. Refused, the
     // key is handed back (nothing was made) and the refusal is not kept for it.
     try {
-      await checkStart({ tenant, workspace, door: doorOf(req), target: { kind: "flow", name: flow.name }, targetHooks: flow.hooks, caller: callerOf(actor), task, inputs: inputs?.map((f) => f.path), test, customer, from });
+      await checkStart({ tenant, workspace, door: doorOf(req), target: { kind: "flow", name: flow.name }, targetHooks: flow.hooks, caller: callerOf(tenant, actor), task, inputs: inputs?.map((f) => f.path), test, customer, from });
     } catch (err) {
       if (idempotencyKey) await releaseRequestKey(tenant, workspace, `run:${flow.name}`, idempotencyKey);
       throw err;

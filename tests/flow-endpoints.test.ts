@@ -23,9 +23,15 @@ const { webhookToken } = await import("../../foldrun-core/src/webhook.ts");
 const T = "acme";
 const ws = path.join(DATA, T, "workspaces", "sales");
 fs.mkdirSync(path.join(ws, "flows"), { recursive: true });
-fs.writeFileSync(path.join(ws, "AGENTS.md"), "---\nname: sales\n---\n");
+fs.writeFileSync(path.join(ws, "AGENTS.md"), "---\nname: sales\nhooks: [team-gate]\n---\n");
 const flow = (name: string, fm: string) => fs.writeFileSync(path.join(ws, "flows", `${name}.md`), `---\n${fm}\n---\n\n1. [[a]] — go\n`);
-flow("inbound", "trigger: webhook\nsignature: github\nsigningSecret: GH_SECRET\nfilter: {action: [opened]}\nhooks: [check-sender]");
+flow("inbound", "trigger: webhook\nsignature: github\nsigningSecret: GH_SECRET\nfilter: {action: [opened]}\nhooks: [check-sender, office-hours]");
+// office-hours is a start hook: shown apart from the delivery hooks, with the project's own before it.
+for (const [name, on] of [["check-sender", "delivery"], ["office-hours", "start"], ["team-gate", "start"]] as const) {
+  fs.mkdirSync(path.join(ws, "hooks", name), { recursive: true });
+  fs.writeFileSync(path.join(ws, "hooks", name, "hook.md"), `---\non: ${on}\n---\n`);
+  fs.writeFileSync(path.join(ws, "hooks", name, "run.mjs"), "export default () => ({ allow: true })");
+}
 flow("plain-hook", "trigger: webhook");
 flow("mail", "trigger: email\nfilter: {subject: {contains: invoice}}");
 flow("served", "trigger: manual\na2a: {publish: true}");
@@ -42,9 +48,9 @@ test("one row per flow and door; a schedule or a manual flow has none of its own
 test("a webhook's row names its address and every check at its door", () => {
   assert.deepEqual(one("inbound", "webhook"), {
     flow: "inbound", door: "webhook", url: "https://api.foldrun.example/v1/hooks/acme/sales/inbound",
-    filter: true, signature: "github", hooks: ["check-sender"],
+    filter: true, signature: "github", hooks: ["check-sender"], startHooks: ["team-gate", "office-hours"],
   });
-  assert.deepEqual(one("plain-hook", "webhook"), { flow: "plain-hook", door: "webhook", url: "https://api.foldrun.example/v1/hooks/acme/sales/plain-hook", filter: false, signature: null, hooks: [] });
+  assert.deepEqual(one("plain-hook", "webhook"), { flow: "plain-hook", door: "webhook", url: "https://api.foldrun.example/v1/hooks/acme/sales/plain-hook", filter: false, signature: null, hooks: [], startHooks: ["team-gate"] });
 });
 
 test("an email flow's address is its inbox; A2A says whether it is published", () => {

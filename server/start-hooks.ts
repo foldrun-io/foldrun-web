@@ -10,7 +10,8 @@
 
 import type { StartCaller, StartDoor } from "@/lib/start-hooks";
 import { startVerdict, type StartCheck } from "@/platform/start-check";
-import { ApiError } from "@/server/api";
+import { ApiError, cliLoginPerson } from "@/server/api";
+import { listApiKeys } from "@/server/auth";
 import { audit } from "@/server/audit";
 import { isMcpInnerCall } from "@/server/mcp-inner";
 import { isSocketCall } from "@/server/door-mark";
@@ -43,12 +44,20 @@ export function doorOf(req: { headers: Headers }): Extract<StartDoor, "rest" | "
   return "rest";
 }
 
-/** Who is starting it, from the caller the route authenticated. */
-export function callerOf(actor: Actor): StartCaller {
-  if (actor.kind === "user") return { kind: "person", id: actor.id, email: actor.name };
-  if (actor.oauthApp || actor.mcp) return { kind: "app", id: actor.id, label: (actor.oauthApp ?? actor.mcp)!.client };
-  if (actor.origin === "cli-login") return { kind: "person", id: actor.id, ...(actor.name.includes("@") ? { email: actor.name } : {}) };
-  return { kind: "api-key", id: actor.id, label: actor.name.startsWith("key:") ? actor.name.slice(4) : actor.name };
+/** Who is starting it, from the caller the route authenticated — as a
+ *  function, so it is looked up only when a start hook will run. A person's
+ *  own `foldrun login` key is that person, verified as a member now (the
+ *  same id and email as their browser); any other key is itself, by its own
+ *  label, never its maker's address. */
+export function callerOf(tenant: string, actor: Actor): () => Promise<StartCaller> {
+  return async () => {
+    if (actor.kind === "user") return { kind: "person", id: actor.id, email: actor.name };
+    if (actor.oauthApp || actor.mcp) return { kind: "app", id: actor.id, label: (actor.oauthApp ?? actor.mcp)!.client };
+    const person = await cliLoginPerson(tenant, actor).catch(() => null);
+    if (person) return { kind: "person", id: person.id, email: person.name };
+    const key = (await listApiKeys(tenant).catch(() => [])).find((k) => k.id === actor.id);
+    return { kind: "api-key", id: actor.id, ...(key?.label ? { label: key.label } : {}) };
+  };
 }
 
 export type { StartCheck };
@@ -58,8 +67,9 @@ export async function checkStart(c: StartCheck): Promise<void> {
   const v = await startVerdict(c);
   if (v.allow) return;
   if (v.busy) throw new StartHooksBusy();
+  const who = typeof c.caller === "function" ? await c.caller().catch(() => null) : c.caller;
   await audit("run.start_refused", {
-    actor: c.caller.email ?? (c.caller.id ? `${c.caller.kind}:${c.caller.id}` : c.caller.kind),
+    actor: who ? (who.email ?? (who.id ? `${who.kind}:${who.id}` : who.kind)) : "unknown",
     tenant: c.tenant,
     subject: `${c.workspace}/${c.target.kind}:${c.target.name}`,
     detail: { door: c.door, hook: v.hook, reason: v.reason.slice(0, 300), ...(v.failed ? { failed: true } : {}) },
@@ -69,7 +79,7 @@ export async function checkStart(c: StartCheck): Promise<void> {
 
 /** A re-run's start check, as rerunFrom's beforeCreate: the target the source
  *  run names (a flow, or `adhoc:<agent>`), the edited instruction as its task. */
-export function rerunCheck(tenant: string, workspace: string, door: StartDoor, caller: StartCaller): (start: RerunStart) => Promise<void> {
+export function rerunCheck(tenant: string, workspace: string, door: StartDoor, caller: StartCheck["caller"]): (start: RerunStart) => Promise<void> {
   return (start) =>
     checkStart({
       tenant,
@@ -78,7 +88,8 @@ export function rerunCheck(tenant: string, workspace: string, door: StartDoor, c
       target: start.target,
       targetHooks: start.target.kind === "agent" ? agentHooks(tenant, workspace, start.target.name) : start.flowHooks,
       caller,
-      task: start.instruction ?? "",
+      task: start.task,
+      inputs: start.inputs,
       test: start.test,
       customer: start.customer,
       rerunOf: start.rerunOf,
