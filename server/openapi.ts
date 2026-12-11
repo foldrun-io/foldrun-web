@@ -303,13 +303,28 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "GET /v1/account/ways-in": {
     response: obj({
       api: str("the REST API's base"), openapi: str("its OpenAPI document"), mcp: str("the MCP endpoint"),
+      socket: str("the run socket, with <project> where a project's name goes"),
+      messages: str("the model API (Anthropic Messages format): one model call, never an agent run"),
       projects: {
         type: "array",
         items: obj({
           project: str(), socket: str("the run socket, a WebSocket"),
-          webhooks: { type: "array", items: str(), description: "flows a webhook starts; their addresses carry a token and stay on Triggers" },
+          webhooks: { type: "array", items: str(), description: "flows a webhook starts (names); their addresses are in endpoints" },
           email: { type: "array", items: str(), description: "flows an email starts" },
           a2a: { type: "array", items: obj({ flow: str(), card: str("the agent card's URL"), published: bool }) },
+          endpoints: {
+            type: "array",
+            description: "every flow's own way in, one per flow and door, with the checks at its door; never its token (Flow endpoints in the dashboard)",
+            items: obj({
+              flow: str(),
+              door: { type: "string", enum: ["webhook", "email", "a2a"] },
+              url: str("the address without its token: a webhook's or inbox's URL, an A2A card's URL"),
+              filter: bool,
+              signature: { type: ["string", "null"], description: "the scheme a webhook flow verifies (signature:), else null" },
+              hooks: { type: "array", items: str(), description: "delivery hooks at the door, names as written" },
+              published: { type: "boolean", description: "A2A only: published to outside agents" },
+            }),
+          },
         }),
       },
     }),
