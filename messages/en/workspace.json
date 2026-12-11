@@ -1753,7 +1753,7 @@
     "neverUsed": "never used",
     "rotate": "Rotate",
     "rotateTitle": "Rotate this key?",
-    "rotateBody": "A new key is made now; the old one keeps working for one hour, so the partner can move to the new one.",
+    "rotateBody": "A new key is made now; the old one keeps working for up to an hour (never past its own expiry), so the partner can move to the new one.",
     "revoke": "Revoke",
     "revokeTitle": "Revoke this key?",
     "revokeBody": "Whoever uses it stops working at once.",
