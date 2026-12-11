@@ -1759,6 +1759,11 @@
     "revokeBody": "Whoever uses it stops working at once.",
     "legacyTitle": "A2A keys made by people",
     "legacyBody": "Made before service accounts: each still works and ends with the person who made it. Make the partner a service account and move them to its key.",
-    "legacy": "Legacy"
+    "legacy": "Legacy",
+    "managersOnlyTitle": "For the people who manage this {@workspace.one}",
+    "managersOnlyBody": "Service accounts and their keys are managed by an admin of this {@workspace.one}.",
+    "rotatedGrace": "rotated, works until its grace ends",
+    "description": "What it is for (optional)",
+    "madeByWith": "{description} · made by {who}"
   }
 }

@@ -9,7 +9,10 @@ import { $rich, $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
 import { notFound } from "next/navigation";
-import { Page, PageHeader } from "@foldrun/ui/react/page";
+import { Bot } from "lucide-react";
+import { EmptyState, Page, PageHeader } from "@foldrun/ui/react/page";
+import { viewerRole } from "@/server/users";
+import { can } from "@/platform/permissions";
 import { workspaceDir, listFlows } from "@/lib/store";
 import { endpointsHref } from "@/components/nav-model";
 import { requestLocale } from "@/server/locale";
@@ -22,6 +25,16 @@ export default async function ServiceAccountsPage({ params, searchParams }: { pa
   const { workspace } = await params;
   const { tenant = "default" } = await searchParams;
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
+  // Only someone who manages the project sees its accounts and the form (the API says the same).
+  const role = await viewerRole();
+  if (role !== null && !can(role, "workspace:manage")) {
+    return (
+      <Page>
+        <PageHeader title={$t("components.nav-model.serviceAccounts")} />
+        <EmptyState icon={<Bot />} title={$t("workspace.service-accounts.managersOnlyTitle")} description={$t("workspace.service-accounts.managersOnlyBody")} />
+      </Page>
+    );
+  }
   let published: string[] = [];
   try {
     published = listFlows(tenant, workspace).filter((f) => f.a2a?.publish).map((f) => f.name);

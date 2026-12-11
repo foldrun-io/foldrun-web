@@ -1,4 +1,4 @@
-// One service account (In/Out S2, FOL-787). PATCH renames or describes it, or
+// One service account (In/Out S2, FOL-787); the list (GET ../) carries every field. PATCH renames or describes it, or
 // disables it ({ disabled: true }: its keys are revoked at once and nothing
 // brings them back; there is no re-enable — make a new account). DELETE ends
 // it and its keys and frees its name. A person who manages the project only.
@@ -18,16 +18,6 @@ async function mine(req: NextRequest, ctx: Ctx) {
   // Not found, rather than refused, for another project's account: the path names the project.
   if (!sa || sa.deletedAt || sa.workspace !== workspace) return { gate, sa: null };
   return { gate, sa };
-}
-
-export async function GET(req: NextRequest, ctx: Ctx) {
-  try {
-    const { sa } = await mine(req, ctx);
-    if (!sa) return refuse("no such service account in this project", 404);
-    return NextResponse.json({ serviceAccount: { id: sa.id, name: sa.name, description: sa.description, createdAt: sa.createdAt, createdBy: sa.createdByEmail, disabledAt: sa.disabledAt } });
-  } catch (err) {
-    return errorResponse(err);
-  }
 }
 
 export async function PATCH(req: NextRequest, ctx: Ctx) {

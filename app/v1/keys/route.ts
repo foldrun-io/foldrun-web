@@ -95,10 +95,11 @@ async function postOnce(req: NextRequest) {
     // `tenant`, and an unidentified one is refused before parsing anything.
     let parsed: Record<string, unknown> | undefined;
     const bodyOf = async () => (parsed ??= ((await jsonObject(req)) ?? {}) as Record<string, unknown>);
-    // A service account's key (In/Out S2): its own gate — a person who manages
-    // the project — never the generic one an API key made by hand passes.
-    if ((await bodyOf()).serviceAccount !== undefined) return await mintServiceKey(req, await bodyOf());
     const { tenant, minter, who, by } = await authorize(req, async () => (await bodyOf()).tenant as string | undefined);
+    // A service account's key (In/Out S2): after the caller is known, its own
+    // gate too — a person who manages the project — never only the generic
+    // one an API key made by hand passes.
+    if ((await bodyOf()).serviceAccount !== undefined) return await mintServiceKey(req, await bodyOf());
     const body = (await bodyOf()) as {
       tenant?: string;
       label?: string;

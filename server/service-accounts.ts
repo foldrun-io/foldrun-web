@@ -26,7 +26,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { NextRequest } from "next/server";
 import { dataRoot } from "@/lib/paths.ts";
-import { assertSafeName } from "@/lib/store.ts";
+import { assertSafeName, listWorkspaces } from "@/lib/store.ts";
 import { databaseEnabled, type Db } from "@/platform/db.ts";
 import { withDataLock, writeFileWhole } from "@/platform/data-lock.ts";
 import {
@@ -34,6 +34,7 @@ import {
   getServiceAccountDb,
   insertServiceAccountDb,
   listServiceAccountsDb,
+  importServiceAccountsDb,
   lockActiveServiceAccountDb,
   retargetServiceAccountsDb,
   updateServiceAccountDb,
@@ -66,6 +67,8 @@ export function serviceKeyView(k: Omit<ApiKeyRecord, "hash">) {
     createdAt: k.createdAt,
     issuedBy: k.createdBy ?? null,
     expiresAt: k.expiresAt ?? null,
+    // Rotated, in its grace: still works, but rotate its replacement, not this.
+    replacedBy: k.replacedBy ?? null,
     lastUsedAt: k.lastUsedAt ?? null,
     lastIp: k.lastIp ?? null,
   };
@@ -83,6 +86,16 @@ function readFile(): ServiceAccount[] {
 /** Only under withDataLock, against a read taken under it. */
 function writeFile(rows: ServiceAccount[]) {
   writeFileWhole(file(), JSON.stringify(rows, null, 2));
+}
+
+/** service-accounts.json into the table, once, at boot, then renamed aside
+ *  (as keys.json is): an install moving from files to Postgres keeps its
+ *  accounts, with their ids, so their keys still stand. */
+export async function importServiceAccounts(): Promise<number> {
+  if (!databaseEnabled() || !fs.existsSync(file())) return 0;
+  const n = await importServiceAccountsDb(readFile());
+  fs.renameSync(file(), `${file()}.imported-${new Date().toISOString().slice(0, 10)}`);
+  return n;
 }
 
 // ------------------------------------------------------------------ reading
@@ -121,6 +134,7 @@ export async function createServiceAccount(
   by: { id: string; email: string },
 ): Promise<ServiceAccount> {
   assertSafeName(workspace, "workspace");
+  if (!listWorkspaces(tenant).some((w) => w.name === workspace)) throw new ApiError(`no such project: ${workspace}`, 404);
   const name = typeof input.name === "string" ? input.name.trim() : "";
   if (!NAME.test(name)) throw new ApiError("a service account's name is 1 to 40 lowercase letters, digits and dashes, starting with a letter or digit (e.g. acme-partner)", 400);
   const description = typeof input.description === "string" ? input.description.trim().slice(0, 200) || null : null;

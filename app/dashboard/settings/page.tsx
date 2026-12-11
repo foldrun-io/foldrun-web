@@ -10,6 +10,7 @@ import { connectionView, listGrants } from "@/server/mcp-oauth";
 import { ScheduleInYourTime } from "./schedule-in-your-time";
 import { cookies, headers } from "next/headers";
 import { listApiKeys } from "@/server/auth";
+import { isServiceKey } from "@/server/service-accounts";
 import { can } from "@/platform/permissions";
 import { verifySession, listMembers, listInvites, SESSION_COOKIE, viewerScope, viewerRole, viewerIdentity, viewerSeesTokens } from "@/server/users";
 import { PauseCard } from "@/components/pause-card";
@@ -520,7 +521,9 @@ async function ApiTab({
     );
   }
   if (part === "subscriptions") return <SubscriptionsSection tenant={tenant} scope={scope} role={role} />;
-  const keys = await withGatewaySpend(await listApiKeys(tenant));
+  // A service account's keys are its project's (In/Out S2): on that project's
+  // Service accounts, to whoever manages it, never on the team's list.
+  const keys = await withGatewaySpend((await listApiKeys(tenant)).filter((k) => !isServiceKey(k)));
   const apiFacts = await apiFactsFor(tenant, scope, { headers: await headers() });
   return (
     <>

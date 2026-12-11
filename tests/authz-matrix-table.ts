@@ -346,7 +346,6 @@ export const TABLE: Row[] = [
   // In/Out S2: a project's service accounts — a person who manages the project (workspace:manage = admin).
   ["GET", "/v1/workspaces/{workspace}/service-accounts", "admin person"],
   ["POST", "/v1/workspaces/{workspace}/service-accounts", "admin person", { ok: WRITE_OK }],
-  ["GET", "/v1/workspaces/{workspace}/service-accounts/{id}", "admin person", { ok: [200, 404] }],
   ["PATCH", "/v1/workspaces/{workspace}/service-accounts/{id}", "admin person", { ok: WRITE_OK }],
   ["DELETE", "/v1/workspaces/{workspace}/service-accounts/{id}", "admin person", { ok: WRITE_OK }],
   ["GET", "/v1/workspaces/{workspace}/shared-agent", "viewer person", { ok: [200, 503] }],

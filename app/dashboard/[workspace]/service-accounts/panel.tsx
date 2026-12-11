@@ -17,7 +17,7 @@ import { CopyField } from "@/components/copy-field";
 import { LocalTime } from "@/components/local-time";
 import { WithEmails } from "@/components/email";
 
-type Key = { id: string; prefix: string; label: string; flows: string[]; createdAt: string; issuedBy: string | null; expiresAt: string | null; lastUsedAt: string | null };
+type Key = { id: string; prefix: string; label: string; flows: string[]; createdAt: string; issuedBy: string | null; expiresAt: string | null; replacedBy: string | null; lastUsedAt: string | null };
 type Account = { id: string; name: string; description: string | null; createdAt: string; createdBy: string; disabledAt: string | null; keys: Key[] };
 type View = { serviceAccounts: Account[]; legacyA2aKeys: Key[] };
 
@@ -28,10 +28,11 @@ export function ServiceAccountsPanel({ workspace, tenant, published }: { workspa
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [issuing, setIssuing] = useState<string | null>(null);
   const [flows, setFlows] = useState<string[]>([]);
   const [label, setLabel] = useState("");
-  const [shown, setShown] = useState<{ account: string; key: string } | null>(null);
+  const [shown, setShown] = useState<{ account: string; id: string; key: string } | null>(null);
   const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(async () => {
@@ -67,12 +68,20 @@ export function ServiceAccountsPanel({ workspace, tenant, published }: { workspa
     }
   };
 
-  const create = () => act(() => fetch(base, { method: "POST", headers: hdr(true), body: JSON.stringify({ name: name.trim() }) }), () => setName(""));
+  // A record, not a project file, so not CreateForm's: the body says what it is first.
+  const create = () =>
+    act(
+      () => fetch(base, { method: "POST", headers: hdr(true), body: JSON.stringify({ description: description.trim() || undefined, name: name.trim() }) }),
+      () => {
+        setName("");
+        setDescription("");
+      },
+    );
   const issue = (sa: Account) =>
     act(
       () => fetch("/v1/keys", { method: "POST", headers: hdr(true), body: JSON.stringify({ serviceAccount: sa.id, workspace, flows, label: label.trim() || sa.name }) }),
       (b) => {
-        setShown({ account: sa.id, key: String(b.key) });
+        setShown({ account: sa.id, id: String(b.id), key: String(b.key) });
         setIssuing(null);
         setFlows([]);
         setLabel("");
@@ -80,7 +89,7 @@ export function ServiceAccountsPanel({ workspace, tenant, published }: { workspa
     );
   const rotate = async (sa: Account, k: Key) => {
     if (!(await confirm({ title: $t("workspace.service-accounts.rotateTitle"), body: $t("workspace.service-accounts.rotateBody"), confirmLabel: $t("workspace.service-accounts.rotate") }))) return;
-    await act(() => fetch(`/v1/keys/${encodeURIComponent(k.id)}/rotate`, { method: "POST", headers: hdr(true), body: JSON.stringify({ grace: "1h" }) }), (b) => setShown({ account: sa.id, key: String(b.key) }));
+    await act(() => fetch(`/v1/keys/${encodeURIComponent(k.id)}/rotate`, { method: "POST", headers: hdr(true), body: JSON.stringify({ grace: "1h" }) }), (b) => setShown({ account: sa.id, id: String(b.id), key: String(b.key) }));
   };
   const revoke = async (k: Key) => {
     if (!(await confirm({ title: $t("workspace.service-accounts.revokeTitle"), body: $t("workspace.service-accounts.revokeBody"), confirmLabel: $t("workspace.service-accounts.revoke") }))) return;
@@ -104,12 +113,13 @@ export function ServiceAccountsPanel({ workspace, tenant, published }: { workspa
         <p className="text-xs text-fg-muted">
           {k.flows.join(", ")} · {k.issuedBy ? <WithEmails text={$t("workspace.service-accounts.issuedBy", { who: k.issuedBy })} /> : null}
           {k.expiresAt ? <> · {$t("workspace.service-accounts.expires")} <LocalTime iso={k.expiresAt} /></> : null}
+          {k.replacedBy ? <> · {$t("workspace.service-accounts.rotatedGrace")}</> : null}
           {" · "}
           {k.lastUsedAt ? <>{$t("workspace.service-accounts.lastUsed")} <LocalTime iso={k.lastUsedAt} /></> : $t("workspace.service-accounts.neverUsed")}
         </p>
       </div>
       <div className="flex gap-2">
-        {sa && !sa.disabledAt ? <Button variant="secondary" size="sm" disabled={busy} onClick={() => void rotate(sa, k)}>{$t("workspace.service-accounts.rotate")}</Button> : null}
+        {sa && !sa.disabledAt && !k.replacedBy ? <Button variant="secondary" size="sm" disabled={busy} onClick={() => void rotate(sa, k)}>{$t("workspace.service-accounts.rotate")}</Button> : null}
         <Button variant="secondary" size="sm" disabled={busy} onClick={() => void revoke(k)}>{$t("workspace.service-accounts.revoke")}</Button>
       </div>
     </li>
@@ -125,6 +135,9 @@ export function ServiceAccountsPanel({ workspace, tenant, published }: { workspa
           <Field label={$t("workspace.service-accounts.name")} className="min-w-[240px] flex-1">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="acme-partner" />
           </Field>
+          <Field label={$t("workspace.service-accounts.description")} className="min-w-[240px] flex-1">
+            <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} />
+          </Field>
           <Button disabled={busy || !name.trim()} onClick={() => void create()}>{$t("workspace.service-accounts.create")}</Button>
         </div>
       </SettingsCard>
@@ -137,7 +150,7 @@ export function ServiceAccountsPanel({ workspace, tenant, published }: { workspa
         <SettingsCard
           key={sa.id}
           title={sa.name}
-          description={<WithEmails text={$t("workspace.service-accounts.madeBy", { who: sa.createdBy })} />}
+          description={<WithEmails text={sa.description ? $t("workspace.service-accounts.madeByWith", { who: sa.createdBy, description: sa.description }) : $t("workspace.service-accounts.madeBy", { who: sa.createdBy })} />}
           actions={
             <span className="flex flex-wrap items-center gap-2">
               {sa.disabledAt ? <Chip tone="bad">{$t("workspace.service-accounts.disabled")}</Chip> : null}
@@ -146,7 +159,8 @@ export function ServiceAccountsPanel({ workspace, tenant, published }: { workspa
             </span>
           }
         >
-          {shown?.account === sa.id ? (
+          {/* The secret shown once, only while that key is still live (revoked or disabled: gone). */}
+          {shown?.account === sa.id && sa.keys.some((k) => k.id === shown.id) ? (
             <Callout tone="success">
               <p className="mb-2 text-sm">{$t("workspace.service-accounts.shownOnce")}</p>
               <CopyField value={shown.key} className="w-full min-w-0" />
@@ -160,7 +174,9 @@ export function ServiceAccountsPanel({ workspace, tenant, published }: { workspa
                   <p className="text-sm text-fg-muted">{$t("workspace.service-accounts.noPublished")}</p>
                 ) : (
                   <>
-                    <Field label={$t("workspace.service-accounts.flows")}>
+                    {/* A group of checkboxes, each its own label: not inside Field's <label>. */}
+                    <div role="group" aria-label={$t("workspace.service-accounts.flows")} className="flex flex-col gap-1.5">
+                      <p className="text-sm font-medium text-fg">{$t("workspace.service-accounts.flows")}</p>
                       <div className="flex flex-wrap gap-3">
                         {published.map((f) => (
                           <label key={f} className="inline-flex items-center gap-1.5 font-mono text-sm text-fg-secondary">
@@ -169,7 +185,7 @@ export function ServiceAccountsPanel({ workspace, tenant, published }: { workspa
                           </label>
                         ))}
                       </div>
-                    </Field>
+                    </div>
                     <Field label={$t("workspace.service-accounts.keyLabel")}>
                       <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={sa.name} />
                     </Field>

@@ -602,9 +602,6 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     body: obj({ name: str("1 to 40 lowercase letters, digits and dashes; once per project"), description: str("up to 200 characters") }, ["name"]),
     response: obj({ ok: bool, serviceAccount: SERVICE_ACCOUNT }),
   },
-  "GET /v1/workspaces/{workspace}/service-accounts/{id}": {
-    response: obj({ serviceAccount: SERVICE_ACCOUNT }),
-  },
   "PATCH /v1/workspaces/{workspace}/service-accounts/{id}": {
     body: obj({ name: str(), description: { type: ["string", "null"] }, disabled: { type: "boolean", description: "true only: revokes every key of the account at once; a disabled account is not enabled again" } }),
     response: obj({ ok: bool, keysRevoked: int, serviceAccount: SERVICE_ACCOUNT }),

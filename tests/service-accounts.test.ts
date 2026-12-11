@@ -134,3 +134,35 @@ test("a service account on a non-A2A key is refused", async () => {
   assert.equal((await mint(ownerCli, { serviceAccount: sa.id, workspace: "desk", purpose: "gateway" })).status, 400);
   await assert.rejects(createApiKey(tenant, "x", owner.email, undefined, "viewer", ["other"], { a2a: { workspace: "other", flows: ["leads"], maxTasks: 10, serviceAccount: sa.id } }), /disabled, deleted or of another project/);
 });
+
+test("a service account is only made for a project that exists", async () => {
+  assert.equal((await makeSa(ownerCli, "nope", "partner")).status, 404);
+});
+
+test("the listing marks a rotated key in its grace, so it is not rotated again", async () => {
+  const sa = (await makeSa(ownerCli, "desk", "rot")).body.serviceAccount;
+  const m = await mint(ownerCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] });
+  const r = await call(rotateRoute.POST(new NextRequest(`${B}/v1/keys/${m.body.id}/rotate`, { method: "POST", headers: H(ownerCli), body: JSON.stringify({ grace: "1h" }) }), { params: Promise.resolve({ id: m.body.id }) }));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const keys = (await listSa(ownerCli, "desk")).body.serviceAccounts.find((s: { id: string }) => s.id === sa.id).keys;
+  assert.equal(keys.find((k: { id: string }) => k.id === m.body.id).replacedBy, r.body.id);
+});
+
+test("deleting the account (tenant) erases its service accounts, tombstones included", { skip: dbUrl ? "the file sweep" : false }, async () => {
+  const { sweepPeopleFiles } = await import("@/platform/tenant-delete.ts");
+  const file = path.join(DATA, "service-accounts.json");
+  assert.ok(JSON.parse(fs.readFileSync(file, "utf8")).some((s: { tenant: string }) => s.tenant === tenant));
+  sweepPeopleFiles(tenant);
+  assert.ok(!JSON.parse(fs.readFileSync(file, "utf8")).some((s: { tenant: string }) => s.tenant === tenant));
+});
+
+test("a file install moving to Postgres keeps its accounts, ids and dates, and a re-import changes nothing", { skip: dbUrl ? false : "needs Postgres" }, async () => {
+  const { importServiceAccountsDb } = await import("@/platform/service-accounts-db.ts");
+  const { getServiceAccount } = await import("../server/service-accounts.ts");
+  const row = { id: `sa_imp${Date.now()}`, tenant, workspace: "desk", name: "imported", description: null, createdAt: "2026-12-01T00:00:00.000Z", createdById: owner.id, createdByEmail: owner.email, disabledAt: "2026-12-02T00:00:00.000Z", deletedAt: null };
+  assert.equal(await importServiceAccountsDb([row]), 1);
+  assert.equal(await importServiceAccountsDb([{ ...row, disabledAt: null }]), 0, "a row already there is left alone");
+  const got = await getServiceAccount(tenant, row.id);
+  assert.equal(got?.createdAt, row.createdAt);
+  assert.equal(got?.disabledAt, row.disabledAt, "a disabled account stays disabled");
+});
