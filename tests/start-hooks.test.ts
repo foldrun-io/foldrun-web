@@ -240,7 +240,7 @@ test("a debounced webhook keeps what its delivery hook chose, and which hooks we
   // What the door hands the trigger gate, which keeps it on the burst (platform trigger-gate mergeBurst).
   const { platform } = await import("../../foldrun-core/src/platform.ts");
   const real = platform.admitTrigger;
-  let given: { body?: string; startHooks?: string[] } | undefined;
+  let given: { body?: string; startHooks?: string[]; deliveryRevision?: string } | undefined;
   platform.admitTrigger = async (tn, w, f, opts) => {
     given = opts;
     return { admit: false, reason: "debounced", detail: "held" } as never;
@@ -250,4 +250,12 @@ test("a debounced webhook keeps what its delivery hook chose, and which hooks we
   assert.equal(res.status, 200);
   assert.equal(given?.body, "shaped by the hook", "a burst's run is handed what an immediate start would be");
   assert.deepEqual(given?.startHooks, ["policy"]);
+  // The fingerprint of the door this delivery passed is the one the scheduler works out from disk…
+  const { webhookDeliveryRevisionNow } = await import("../../foldrun-core/src/delivery-revision.ts");
+  const { readFlow } = await import("../../foldrun-core/src/store.ts");
+  const now = () => webhookDeliveryRevisionNow(T, WS, ws, path.join(DATA, T, "library"), readFlow(T, WS, "deb")!);
+  assert.equal(given?.deliveryRevision, now());
+  // …and not once the delivery hook's code is another (the burst is then dropped at fire).
+  fs.writeFileSync(path.join(ws, "hooks", "shape", "run.mjs"), `export default () => ({ start: true, input: "shaped otherwise" })`);
+  assert.notEqual(given?.deliveryRevision, now());
 });

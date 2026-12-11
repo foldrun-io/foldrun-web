@@ -38,10 +38,8 @@ import { webhookToken, recordDelivery } from "@/lib/webhook";
 import { clientIp, refuseWhenLimited, sameToken, BAD_CALLBACK_TOKENS } from "@/server/limits";
 import { verifyWebhookSignature, withTask, deliveryKey, webhookDeliveryFile, WEBHOOK_DELIVERY_FILE, lowerHeaders, publicUrl, senderHeaders, doorSecrets } from "@/lib/triggers";
 import { runDoorHooks, doorRequest, DOOR_LIMITS, type DoorResponse } from "@/lib/door";
-import { resolveHooks } from "@/lib/hooks";
-import fs from "node:fs";
-import path from "node:path";
-import { configMatter } from "@/lib/matter";
+import { resolveHooks, type HookDef } from "@/lib/hooks";
+import { hookOnOf, deliveryRevision, deliverySecretsDigest } from "@/lib/delivery-revision";
 import { libraryDir } from "@/lib/library";
 import { readRun, workspaceDir } from "@/lib/store";
 import { holdRunInputBytes, releaseRunInputs } from "@/lib/storage";
@@ -177,8 +175,11 @@ async function handle(req: NextRequest, ctx: Ctx) {
     // a timeout — refuses the delivery: a guard that breaks is not a door
     // left open. The sender hears a plain sentence; the log has the detail.
     let door: Awaited<ReturnType<typeof runDoorHooks>> | null = null;
+    // The delivery hooks this delivery passed, as they were run: their fingerprint goes with a held burst.
+    let doorHooks: HookDef[] = [];
     if (doorNames.length) {
       const r = resolveHooks({ workspaceRoot: workspaceDir(tenant, workspace), libraryRoot: libraryDir(tenant), names: doorNames });
+      doorHooks = r.hooks;
       const notDoor = r.hooks.filter((h) => h.on !== "delivery").map((h) => `hook ${h.name} is on: ${h.on}, not on: delivery`);
       const secrets: Record<string, Record<string, string>> = {};
       const bad = [...r.missing.map((n) => `no hook named ${n} in hooks/ or the library`), ...r.errors, ...notDoor];
@@ -233,6 +234,9 @@ async function handle(req: NextRequest, ctx: Ctx) {
       // Which of its hooks this door took as start hooks: a debounced burst asks them again at fire and
       // waits if a deploy changed them meanwhile, so no hook is run by neither stage (Codex S3 r4).
       startHooks: [...startOnes],
+      // What this delivery was checked against (signature and its secret, filter:, idempotency:, these
+      // delivery hooks as run): a held burst is dropped at fire if the flow's door differs by then.
+      deliveryRevision: deliveryRevision(flow, startOnes, doorHooks, deliverySecretsDigest(tenant, workspace, flow, doorHooks)),
       // A throttled flow's window starts with its run, below (FOL-729).
       startsThroughGate: true,
       // What `filter:` reads: the body as JSON (null when it is not, which
@@ -339,23 +343,4 @@ async function handle(req: NextRequest, ctx: Ctx) {
   } catch (err) {
     return errorResponse(err);
   }
-}
-
-/** A hook's `on:` from its hook.md alone — the project's hook of the name, else the library's — or null. */
-function hookOnOf(workspaceRoot: string, libraryRoot: string, name: string): unknown {
-  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name)) return null;
-  for (const root of [workspaceRoot, libraryRoot]) {
-    let raw: string;
-    try {
-      raw = fs.readFileSync(path.join(root, "hooks", name, "hook.md"), "utf8");
-    } catch {
-      continue;
-    }
-    try {
-      return (configMatter(raw).data as Record<string, unknown> | undefined)?.on ?? null;
-    } catch {
-      return null;
-    }
-  }
-  return null;
 }
