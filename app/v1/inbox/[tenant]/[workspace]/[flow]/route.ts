@@ -8,6 +8,7 @@
 // address and an agent handles it" exists without the platform becoming a
 // mail client.
 
+import { arrivalNow } from "@/lib/arrival";
 import { deliveryRevision } from "@/lib/delivery-revision";
 import { flowStartHooks } from "@/lib/start-hooks";
 import { busyDelivery, errorResponse, refuse, refuseWith } from "@/server/api";
@@ -32,7 +33,7 @@ export async function POST(
   ctx: { params: Promise<{ tenant: string; workspace: string; flow: string }> },
 ) {
   // When the door received it, before any await: a held burst's newest event is by this.
-  const receivedAt = Date.now();
+  const receivedAt = arrivalNow();
   try {
     const { tenant, workspace, flow: flowName } = await ctx.params;
     const log = (outcome: "accepted" | "invalid-token" | "not-webhook" | "no-flow" | "error" | "dropped" | "hook-refused", extra: object = {}) =>

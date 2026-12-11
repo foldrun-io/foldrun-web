@@ -28,6 +28,7 @@
 // through one: a sender that verifies its URL with a GET is answered by the
 // customer's code, never by a rule of ours per sender.
 
+import { arrivalNow } from "@/lib/arrival";
 import { flowStartHooks } from "@/lib/start-hooks";
 import { busyDelivery, errorResponse, refuse, refuseWith } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
@@ -79,7 +80,7 @@ function doorReply(r: DoorResponse) {
 
 async function handle(req: NextRequest, ctx: Ctx) {
   // When the door received it, before any await: a held burst's newest event is by this.
-  const receivedAt = Date.now();
+  const receivedAt = arrivalNow();
   try {
     const { tenant, workspace, flow: flowName } = await ctx.params;
     // Every delivery is written down, refused ones especially: a hook that

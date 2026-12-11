@@ -293,12 +293,19 @@ test("a door that changed while a delivery was checked: 503 with code door_chang
     throw Object.assign(new Error("moved: the flow's door changed while this delivery was checked — send it again"), { status: 503, code: "door_changed" });
   };
   t.after(() => { platform.admitTrigger = real; });
-  for (const [res, name] of [
-    [await hookRoute.POST(new NextRequest(hurl("moved"), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), hctx("moved")), "webhook"],
-    [await inbox.POST(new NextRequest(hurl("movedmail", "inbox"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", subject: "s", text: "t" }) }), hctx("movedmail")), "inbox"],
-  ] as const) {
-    assert.equal(res.status, 503, name);
-    assert.equal(res.headers.get("retry-after"), "2", name);
-    assert.match(JSON.stringify(await res.json()), /door_changed/, name);
+  const { withErrorShape } = await import("../server/error-shape.ts");
+  for (const shape of ["legacy", "anthropic"] as const) {
+    await withErrorShape(shape, async () => {
+      for (const [res, name] of [
+        [await hookRoute.POST(new NextRequest(hurl("moved"), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), hctx("moved")), "webhook"],
+        [await inbox.POST(new NextRequest(hurl("movedmail", "inbox"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", subject: "s", text: "t" }) }), hctx("movedmail")), "inbox"],
+      ] as const) {
+        assert.equal(res.status, 503, `${name} ${shape}`);
+        assert.equal(res.headers.get("retry-after"), "2", `${name} ${shape}`);
+        const body = (await res.json()) as { code?: string; error?: { code?: string; type?: string } };
+        if (shape === "legacy") assert.equal(body.code, "door_changed", `${name} legacy: body.code`);
+        else assert.equal(body.error?.code, "door_changed", `${name} anthropic: body.error.code`);
+      }
+    });
   }
 });
