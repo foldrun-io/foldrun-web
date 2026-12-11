@@ -231,3 +231,23 @@ test("REST: overlap answers first (409 with the live run), no start hook asked; 
   assert.match(((await no.json()) as { error: string }).error, /frontmatter cannot be read/);
   assert.equal(runs(), before);
 });
+
+test("a debounced webhook keeps what its delivery hook chose, and which hooks were start hooks, for the burst", async (t) => {
+  fs.mkdirSync(path.join(ws, "hooks", "shape"), { recursive: true });
+  fs.writeFileSync(path.join(ws, "hooks", "shape", "hook.md"), "---\non: delivery\n---\n");
+  fs.writeFileSync(path.join(ws, "hooks", "shape", "run.mjs"), `export default () => ({ start: true, input: "shaped by the hook" })`);
+  flow("deb", "trigger: webhook\ndebounce: 2m\nhooks: [shape, policy]\n");
+  // What the door hands the trigger gate, which keeps it on the burst (platform trigger-gate mergeBurst).
+  const { platform } = await import("../../foldrun-core/src/platform.ts");
+  const real = platform.admitTrigger;
+  let given: { body?: string; startHooks?: string[] } | undefined;
+  platform.admitTrigger = async (tn, w, f, opts) => {
+    given = opts;
+    return { admit: false, reason: "debounced", detail: "held" } as never;
+  };
+  t.after(() => { platform.admitTrigger = real; });
+  const res = await hookRoute.POST(new NextRequest(hurl("deb"), { method: "POST", headers: { "content-type": "application/json" }, body: '{"raw":true}' }), hctx("deb"));
+  assert.equal(res.status, 200);
+  assert.equal(given?.body, "shaped by the hook", "a burst's run is handed what an immediate start would be");
+  assert.deepEqual(given?.startHooks, ["policy"]);
+});

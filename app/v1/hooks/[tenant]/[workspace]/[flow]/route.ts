@@ -226,8 +226,13 @@ async function handle(req: NextRequest, ctx: Ctx) {
     const key = deliveryKey(flow.idempotency, (n) => req.headers.get(n), full);
     const gate = await platform.admitTrigger(tenant, workspace, flow, {
       deliveryKey: key,
-      body: raw,
+      // What the run is handed — a delivery hook's input when it chose one —
+      // so a debounced burst fires with what an immediate start would (Codex S3 r4).
+      body: task,
       tag: "webhook_payload",
+      // Which of its hooks this door took as start hooks: a debounced burst asks them again at fire and
+      // waits if a deploy changed them meanwhile, so no hook is run by neither stage (Codex S3 r4).
+      startHooks: [...startOnes],
       // A throttled flow's window starts with its run, below (FOL-729).
       startsThroughGate: true,
       // What `filter:` reads: the body as JSON (null when it is not, which
