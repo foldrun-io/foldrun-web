@@ -136,7 +136,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     // route checks the name under the vault lock) is taken off now.
     secretsLetGo(tenant, workspace, null, `${workspace} was deleted`);
     await forgetWorkspaceInGrants(tenant, workspace);
-    await forgetWorkspaceInPeopleAndKeys(tenant, workspace, null, actor.name);
+    await forgetWorkspaceInPeopleAndKeys(tenant, workspace, null, actor.name, { accounts: true });
     await audit("workspace.deleted", { actor: actor.name, tenant, subject: workspace, detail: { workspace } });
     return NextResponse.json({ ok: true });
   } catch (err) {
@@ -297,10 +297,11 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
  *  connected apps and webhook subscriptions do: after a delete a new project
  *  of that name is nobody's but its maker's. On a rename they follow the new
  *  name. Fails loud, as a delete's other sweeps do: the person tries again. */
-async function forgetWorkspaceInPeopleAndKeys(tenant: string, workspace: string, to: string | null, by: string): Promise<void> {
-  // Its service accounts first (In/Out S2): on a delete they end, so the A2A
-  // door refuses their keys even before the key sweep below revokes them.
-  await retargetServiceAccounts(tenant, workspace, to);
+async function forgetWorkspaceInPeopleAndKeys(tenant: string, workspace: string, to: string | null, by: string, opts: { accounts?: boolean } = {}): Promise<void> {
+  // Its service accounts (In/Out S2) move with a rename; on a delete they end
+  // only once the folder is gone (the call after it), so a delete that fails
+  // leaves them standing to be given new keys (Codex).
+  if (to !== null || opts.accounts) await retargetServiceAccounts(tenant, workspace, to);
   await retargetKeyWorkspaces(tenant, workspace, to);
   await retargetMemberWorkspaces(tenant, workspace, to, by);
 }

@@ -1521,7 +1521,7 @@
   },
   "triggers-a2a-panel": {
     "a2aInputTheRequestSData": "a2a: input: یعنی بخش داده درخواست باید با این JSON Schema مطابق باشد",
-    "a2aKeysForThisWorkspace": "کلیدهای A2A این {@workspace.one}",
+    "a2aKeysForThisWorkspace": "کلیدهای A2A ساخته‌ی افراد",
     "aKey": "یک کلید",
     "agentCard": "کارت ایجنت<copyField></copyField>",
     "atMostOpen": "حداکثر {maxTasks} تسک باز",
@@ -1534,8 +1534,7 @@
     "jsonRpcEndpoint": "endpoint JSON-RPC<copyField></copyField>",
     "key": "کلید",
     "loading": "در حال بارگذاری…",
-    "makeOneUnderSettingsApiKeys": "از «کلیدهای API» یکی بسازید (کلید A2A).",
-    "noA2aKeys": "کلید A2A وجود ندارد",
+    "noA2aKeys": "کلید A2A ساخته‌ی افراد نیست",
     "noFlowHereSaysA2a": "هیچ فلویی در اینجا a2a: ندارد",
     "noOutsideAgentHasCalledA": "هنوز هیچ ایجنت بیرونی فلویی را در اینجا فراخوانی نکرده است.",
     "noTasksYet": "هنوز تسکی نیست",
@@ -1549,7 +1548,8 @@
     "state": "وضعیت",
     "streaming": "استریم",
     "streamingHint": "فراخواننده می‌تواند کار را هنگام اجرا دنبال کند: SendStreamingMessage و SubscribeToTask با رویدادهای سمت سرور (SSE) پاسخ می‌دهند",
-    "theCardIsReadableWithoutA": "کارت بدون کلید خوانده می‌شود؛ فراخوانی فلو هرگز بدون کلید ممکن نیست"
+    "theCardIsReadableWithoutA": "کارت بدون کلید خوانده می‌شود؛ فراخوانی فلو هرگز بدون کلید ممکن نیست",
+    "makeOneUnderServiceAccounts": "کلید یک همکار جایش در <link>حساب‌های سرویس</link> این {@workspace.one} است: وقتی بروید کار می‌کند."
   },
   "triggers-filter-test": {
     "aDeliveryToTest": "یک تحویل برای آزمایش",

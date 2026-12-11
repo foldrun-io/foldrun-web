@@ -121,7 +121,7 @@ export function A2aPanel({ workspace, tenant }: { workspace: string; tenant: str
       {view.keys !== null && (
         <Panel title={$t("workspace.triggers-a2a-panel.a2aKeysForThisWorkspace")} flush>
           {view.keys.length === 0 ? (
-            <EmptyState bare compact title={$t("workspace.triggers-a2a-panel.noA2aKeys")} description={$t("workspace.triggers-a2a-panel.makeOneUnderSettingsApiKeys")} />
+            <EmptyState bare compact title={$t("workspace.triggers-a2a-panel.noA2aKeys")} description={$rich("workspace.triggers-a2a-panel.makeOneUnderServiceAccounts", { link: (c) => <Link href={`/dashboard/${encodeURIComponent(workspace)}/service-accounts${tenant !== "default" ? `?tenant=${encodeURIComponent(tenant)}` : ""}`}>{c}</Link> })} />
           ) : (
             <ul className="divide-y divide-line">
               {view.keys.map((k) => (

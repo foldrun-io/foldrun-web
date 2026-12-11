@@ -1521,7 +1521,7 @@
   },
   "triggers-a2a-panel": {
     "a2aInputTheRequestSData": "a2a: input: — the request's data part must match this JSON Schema",
-    "a2aKeysForThisWorkspace": "A2A keys for this {@workspace.one}",
+    "a2aKeysForThisWorkspace": "A2A keys made by people",
     "aKey": "a key",
     "agentCard": "Agent card<copyField></copyField>",
     "atMostOpen": "at most {maxTasks} open",
@@ -1534,8 +1534,7 @@
     "jsonRpcEndpoint": "JSON-RPC endpoint<copyField></copyField>",
     "key": "Key",
     "loading": "Loading…",
-    "makeOneUnderSettingsApiKeys": "Make one on the API keys page (A2A key).",
-    "noA2aKeys": "No A2A keys",
+    "noA2aKeys": "No A2A keys made by people",
     "noFlowHereSaysA2a": "No flow here says a2a:",
     "noOutsideAgentHasCalledA": "No outside agent has called a flow here yet.",
     "noTasksYet": "No tasks yet",
@@ -1549,7 +1548,8 @@
     "state": "State",
     "streaming": "Streams",
     "streamingHint": "Callers can follow a task as it runs: SendStreamingMessage and SubscribeToTask answer as server-sent events",
-    "theCardIsReadableWithoutA": "The card is readable without a key; calling the flow never is"
+    "theCardIsReadableWithoutA": "The card is readable without a key; calling the flow never is",
+    "makeOneUnderServiceAccounts": "A partner's key belongs on this {@workspace.one}'s <link>Service accounts</link>: it keeps working when you leave."
   },
   "triggers-filter-test": {
     "aDeliveryToTest": "A delivery to test",

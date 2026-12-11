@@ -28,6 +28,7 @@ import type { NextRequest } from "next/server";
 import { dataRoot } from "@/lib/paths.ts";
 import { assertSafeName, listWorkspaces } from "@/lib/store.ts";
 import { databaseEnabled, type Db } from "@/platform/db.ts";
+import { can, roleOf } from "@/platform/permissions.ts";
 import { withDataLock, writeFileWhole } from "@/platform/data-lock.ts";
 import {
   endServiceAccountDb,
@@ -139,7 +140,18 @@ export async function createServiceAccount(
   if (!NAME.test(name)) throw new ApiError("a service account's name is 1 to 40 lowercase letters, digits and dashes, starting with a letter or digit (e.g. acme-partner)", 400);
   const description = typeof input.description === "string" ? input.description.trim().slice(0, 200) || null : null;
   const row = { id: `sa_${crypto.randomBytes(8).toString("hex")}`, tenant, workspace, name, description, createdById: by.id, createdByEmail: by.email };
-  if (databaseEnabled()) return insertServiceAccountDb(row);
+  if (databaseEnabled()) {
+    // Under the people lock, as a key's mint and a tenant delete are: its
+    // maker still manages here when it is written, and a delete already under
+    // way has swept the table before this row could land behind it (Codex).
+    const { withPeople } = await import("./users.ts");
+    return withPeople(async (users, t) => {
+      const role = roleOf([...users], tenant, by.id);
+      if (!role || !can(role, "workspace:manage")) throw new ApiError("your role changed while the request was on its way — look again and retry", 403);
+      if (!listWorkspaces(tenant).some((w) => w.name === workspace)) throw new ApiError(`no such project: ${workspace}`, 404);
+      return insertServiceAccountDb(row, t as unknown as Db);
+    });
+  }
   return withDataLock(() => {
     const all = readFile();
     if (all.some((s) => s.tenant === tenant && s.workspace === workspace && s.name === name && !s.deletedAt)) {

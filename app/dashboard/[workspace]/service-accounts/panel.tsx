@@ -93,15 +93,15 @@ export function ServiceAccountsPanel({ workspace, tenant, published }: { workspa
   };
   const revoke = async (k: Key) => {
     if (!(await confirm({ title: $t("workspace.service-accounts.revokeTitle"), body: $t("workspace.service-accounts.revokeBody"), confirmLabel: $t("workspace.service-accounts.revoke") }))) return;
-    await act(() => fetch("/v1/keys", { method: "DELETE", headers: hdr(true), body: JSON.stringify({ id: k.id }) }));
+    await act(() => fetch("/v1/keys", { method: "DELETE", headers: hdr(true), body: JSON.stringify({ id: k.id }) }), () => setShown((s) => (s?.id === k.id ? null : s)));
   };
   const disable = async (sa: Account) => {
     if (!(await confirm({ title: $t("workspace.service-accounts.disableTitle", { name: sa.name }), body: $t("workspace.service-accounts.disableBody", { n: sa.keys.length }), confirmLabel: $t("workspace.service-accounts.disable") }))) return;
-    await act(() => fetch(`${base}/${encodeURIComponent(sa.id)}`, { method: "PATCH", headers: hdr(true), body: JSON.stringify({ disabled: true }) }));
+    await act(() => fetch(`${base}/${encodeURIComponent(sa.id)}`, { method: "PATCH", headers: hdr(true), body: JSON.stringify({ disabled: true }) }), () => setShown((s) => (s?.account === sa.id ? null : s)));
   };
   const remove = async (sa: Account) => {
     if (!(await confirm({ title: $t("workspace.service-accounts.deleteTitle", { name: sa.name }), body: $t("workspace.service-accounts.deleteBody", { n: sa.keys.length }), confirmLabel: $t("workspace.service-accounts.delete") }))) return;
-    await act(() => fetch(`${base}/${encodeURIComponent(sa.id)}`, { method: "DELETE", headers: hdr() }));
+    await act(() => fetch(`${base}/${encodeURIComponent(sa.id)}`, { method: "DELETE", headers: hdr() }), () => setShown((s) => (s?.account === sa.id ? null : s)));
   };
 
   const keyRow = (k: Key, sa?: Account) => (
@@ -159,8 +159,8 @@ export function ServiceAccountsPanel({ workspace, tenant, published }: { workspa
             </span>
           }
         >
-          {/* The secret shown once, only while that key is still live (revoked or disabled: gone). */}
-          {shown?.account === sa.id && sa.keys.some((k) => k.id === shown.id) ? (
+          {/* The secret shown once, from the mint's own answer (a failed refresh must not hide it); gone on a confirmed revoke, disable or delete. */}
+          {shown?.account === sa.id && !sa.disabledAt ? (
             <Callout tone="success">
               <p className="mb-2 text-sm">{$t("workspace.service-accounts.shownOnce")}</p>
               <CopyField value={shown.key} className="w-full min-w-0" />

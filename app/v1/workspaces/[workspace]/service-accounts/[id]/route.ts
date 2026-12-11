@@ -30,7 +30,9 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     if (body.disabled !== undefined && body.disabled !== true) return refuse("disabled takes true only: a disabled account is not enabled again — make a new one", 400);
     let revoked: string[] = [];
     if (body.name !== undefined || body.description !== undefined) await updateServiceAccount(gate.tenant, sa.id, { name: body.name, description: body.description });
-    if (body.disabled === true && !sa.disabledAt) revoked = await endServiceAccount(gate.tenant, sa.id, "disable");
+    // Again on an account already disabled: the sweep is idempotent, and a
+    // file install stopped between its two writes finishes it here (Codex).
+    if (body.disabled === true) revoked = await endServiceAccount(gate.tenant, sa.id, "disable");
     const now = await getServiceAccount(gate.tenant, sa.id);
     await audit(body.disabled === true ? "service-account.disabled" : "service-account.updated", { actor: gate.person.email, tenant: gate.tenant, subject: sa.id, detail: { workspace: sa.workspace, name: now?.name ?? sa.name, keysRevoked: revoked.length } });
     return NextResponse.json({ ok: true, keysRevoked: revoked.length, serviceAccount: now && { id: now.id, name: now.name, description: now.description, createdAt: now.createdAt, createdBy: now.createdByEmail, disabledAt: now.disabledAt } });
