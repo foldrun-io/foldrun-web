@@ -215,10 +215,11 @@ async function postOnce(
       }
       if (messageIds?.length && !context) return { refusal: refuse("messages: only a turn of a conversation includes them — give its `context`", 400) };
       // In/Out S3: the start hooks, asked where a new run is made — a replayed
-      // request id or Idempotency-Key never reaches here. Before any message
-      // is claimed or a turn admitted, so a refusal leaves nothing to undo;
-      // thrown, the request row this start reserved is released above.
-      await checkStart({ tenant, workspace, door: doorOf(req), target: { kind: "agent", name: agent }, targetHooks: agentHooks(tenant, workspace, agent), caller: callerOf(tenant, actor), task, inputs: inputs?.map((f) => f.path), test, customer });
+      // request id or Idempotency-Key never reaches here — inside admission,
+      // after foldrun's own refusals (the waiting room, Codex S3 r3). Refused,
+      // no run exists: the catch below lets the claimed messages and the
+      // session turn go, and the request row is released above.
+      const beforeAdmit = () => checkStart({ tenant, workspace, door: doorOf(req), target: { kind: "agent", name: agent }, targetHooks: agentHooks(tenant, workspace, agent), caller: callerOf(tenant, actor), task, inputs: inputs?.map((f) => f.path), test, customer });
       // Claimed for this turn before it is made, under a token: a message is
       // taken by one turn only. All or nothing — a turn never runs with fewer
       // than the person chose without saying so.
@@ -282,7 +283,7 @@ async function postOnce(
           undefined,
           [],
           null,
-          { test, ...(request ? { request } : {}), ...(runId ? { id: runId } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: { ...runContext(context, undefined, compact), ...(admit ? { session: true as const } : {}) }, input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer, authorizedAt } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}) },
+          { test, ...(request ? { request } : {}), ...(runId ? { id: runId } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: { ...runContext(context, undefined, compact), ...(admit ? { session: true as const } : {}) }, input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer, authorizedAt } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}), beforeAdmit },
         );
         return { run, left, replayed: false };
       } catch (err) {

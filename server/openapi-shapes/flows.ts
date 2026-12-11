@@ -133,6 +133,7 @@ const HookEntry = obj(
     error: str("why hook.md is not a hook — set instead of on, tool and timeoutSec"),
     shadowed: { ...bool, description: "an account hook hidden by a workspace hook of the same name" },
     onFor: arr(str(), "who turns it on: account, workspace, or an agent's name"),
+    onFlows: arr(str(), "flows that name it in their own hooks: (a delivery or start hook), by name"),
   },
   ["name", "scope", "path", "onFor"],
 );

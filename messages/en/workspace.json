@@ -1714,6 +1714,7 @@
     "filter": "filter",
     "hook": "hook: {name}",
     "startHook": "start hook: {name}",
+    "startHooksBroken": "start hooks broken: every start is refused",
     "a2aKey": "A2A key",
     "tokenOnly": "token only",
     "firstAt": "first {at}",

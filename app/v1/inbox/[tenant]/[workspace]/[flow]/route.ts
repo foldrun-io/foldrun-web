@@ -93,10 +93,11 @@ export async function POST(
       // In/Out S3: the start hooks first, only for a message that makes a new
       // run (a duplicate is answered inside startDelivery and never asks).
       // The caller is the flow's token: the From line is the message's, not who sent it.
-      const make = (id?: string) => admitted("run_start", tenant, async () => {
-        await checkStart({ tenant, workspace, door: "email", target: { kind: "flow", name: flow.name }, targetHooks: flowStartHooks(flow), caller: { kind: "flow-token" }, task });
-        return enqueueFlowRun(tenant, workspace, withTask(flow.steps, "email", task), flow.name, flow.model, ["email"], null, id && gate.request ? { id, request: gate.request } : {});
-      });
+      // Asked inside admission, after foldrun's own refusals (Codex S3 r3).
+      const beforeAdmit = () => checkStart({ tenant, workspace, door: "email", target: { kind: "flow", name: flow.name }, targetHooks: flowStartHooks(flow), caller: { kind: "flow-token" }, task });
+      const make = (id?: string) => admitted("run_start", tenant, async () =>
+        enqueueFlowRun(tenant, workspace, withTask(flow.steps, "email", task), flow.name, flow.model, ["email"], null, { ...(id && gate.request ? { id, request: gate.request } : {}), beforeAdmit }),
+      );
       if (gate.request) {
         // idempotency: — at most one run per message (the run is the claim, FOL-686).
         const r = await startDelivery(tenant, workspace, flow, gate.request, (id) => make(id), key);

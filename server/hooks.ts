@@ -32,6 +32,8 @@ export interface HookEntry {
    *  that AGENTS.md; `flows/<name>` a flow's own `hooks:` (a delivery or
    *  start hook); anything else is an agent's own `hooks:`. */
   onFor: string[];
+  /** Flows that name it in their own `hooks:` (a delivery or start hook), apart from onFor's agents (In/Out S3). */
+  onFlows: string[];
 }
 
 /** Every hook a step in this workspace could name, the workspace's first. */
@@ -45,7 +47,8 @@ export function listWorkspaceHooks(tenant: string, workspace: string): HookEntry
     for (const dir of listHookDirs(path.join(root, "hooks"))) {
       const name = path.basename(dir);
       const def = readHookDef(dir, scope);
-      const base = { name, scope, path: `hooks/${name}`, onFor: onFor.get(name) ?? [] };
+      const who = onFor.get(name) ?? [];
+      const base = { name, scope, path: `hooks/${name}`, onFor: who.filter((w) => !w.startsWith("flows/")), onFlows: who.filter((w) => w.startsWith("flows/")).map((w) => w.slice("flows/".length)) };
       if (scope === "workspace") own.add(name);
       const shadowed = scope === "account" && own.has(name) ? { shadowed: true } : {};
       if ("error" in def) {

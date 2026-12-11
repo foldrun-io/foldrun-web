@@ -50,7 +50,10 @@ export function doorOf(req: { headers: Headers }): Extract<StartDoor, "rest" | "
  *  same id and email as their browser); any other key is itself, by its own
  *  label, never its maker's address. */
 export function callerOf(tenant: string, actor: Actor): () => Promise<StartCaller> {
-  return async () => {
+  // Read once per start: the hook and the audit line name the same caller (Codex S3 r3).
+  let once: Promise<StartCaller> | undefined;
+  return () => (once ??= read());
+  async function read(): Promise<StartCaller> {
     if (actor.kind === "user") return { kind: "person", id: actor.id, email: actor.name };
     if (actor.oauthApp || actor.mcp) return { kind: "app", id: actor.id, label: (actor.oauthApp ?? actor.mcp)!.client };
     // A lookup that fails throws (startVerdict answers busy, try again): never a different caller in its place (Codex S3 r2).
@@ -58,7 +61,7 @@ export function callerOf(tenant: string, actor: Actor): () => Promise<StartCalle
     if (person) return { kind: "person", id: person.id, email: person.name };
     const key = (await listApiKeys(tenant)).find((k) => k.id === actor.id);
     return { kind: "api-key", id: actor.id, ...(key?.label ? { label: key.label } : {}) };
-  };
+  }
 }
 
 export type { StartCheck };

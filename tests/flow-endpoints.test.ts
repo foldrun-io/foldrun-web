@@ -102,3 +102,9 @@ test("on CloudAgent: with its address set none is foldrun's; unset, foldrun's as
     }
   }
 });
+
+test("a flow whose start hooks cannot be worked out says so, never \"token only\"", () => {
+  flow("ghost", "trigger: email\nhooks: [no-such-hook]");
+  const row = one("ghost", "email")!;
+  assert.match(row.startHooksProblem ?? "", /no hook named no-such-hook/);
+});

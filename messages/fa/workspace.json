@@ -1714,6 +1714,7 @@
     "filter": "فیلتر",
     "hook": "هوک: {name}",
     "startHook": "هوک شروع: {name}",
+    "startHooksBroken": "هوک‌های شروع خراب‌اند: هر شروعی رد می‌شود",
     "a2aKey": "کلید A2A",
     "tokenOnly": "فقط توکن",
     "firstAt": "نخستین {at}",

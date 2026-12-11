@@ -473,7 +473,7 @@ export default async function ProjectAssetsPage({
   // Hooks: what the Test tab and Used by need — the event, who turns it on.
   const hooks = kind === "hooks" ? listWorkspaceHooks(tenant, workspace) : [];
   const hookBy = new Map(hooks.map((h) => [`${h.scope}:${h.name}`, h]));
-  const hookOn = new Map(hooks.map((h) => [`${h.scope}:${h.name}`, h.onFor]));
+  const hookOn = new Map(hooks.map((h) => [`${h.scope}:${h.name}`, [...h.onFor, ...h.onFlows.map((f) => `flows/${f}`)]]));
 
   const Icon = KIND_ICON[kind];
   // Each kind has its own door in the sidebar (owner, 4 Dec 2026): no tabs here.

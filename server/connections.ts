@@ -2,7 +2,7 @@
 // read from its deployed files (core connections.ts), and the team's ways in.
 // Read-only; names, hosts and paths only, never a secret's value.
 
-import { resolveStartHooks } from "@/lib/start-hooks";
+import { flowStartHooks, resolveStartHooks } from "@/lib/start-hooks";
 import fs from "node:fs";
 import path from "node:path";
 import { accountDir, listAccountFiles, listFlows, listWorkspaceFiles, listWorkspaces } from "@/lib/store";
@@ -116,6 +116,8 @@ export interface FlowEndpoint {
   /** Start hooks (on: start, In/Out S3) asked before each new run of the
    *  flow: the account's, the project's and the flow's own, in order. */
   startHooks: string[];
+  /** Set when the start hooks cannot be worked out (a name with no hook, an unreadable AGENTS.md or flow): every start is refused until it is fixed. */
+  startHooksProblem?: string;
   /** A2A only: published to outside agents (`a2a: publish: true`). */
   published?: boolean;
 }
@@ -158,12 +160,14 @@ export function waysIn(origin: string, tenant: string, workspaces: string[] | nu
             const at = (kind: "hooks" | "inbox") => `${api}/v1/${kind}/${encodeURIComponent(tenant)}/${encodeURIComponent(w.name)}/${encodeURIComponent(f.name)}`;
             const rows: FlowEndpoint[] = [];
             // The same resolver the doors use: a start hook named in the flow is not a delivery hook.
-            const startHooks = startHooksOf(tenant, w.name, f.hooks);
+            const sh = startHooksOf(tenant, w.name, f);
+            const startHooks = sh.names;
+            const problem = sh.problem ? { startHooksProblem: sh.problem } : {};
             const named = Array.isArray(f.hooks) ? f.hooks.filter((h): h is string => typeof h === "string") : [];
-            const checks = { filter: f.filter != null, signature: f.signature ?? null, hooks: named.filter((h) => !startHooks.includes(h)), startHooks };
+            const checks = { filter: f.filter != null, signature: f.signature ?? null, hooks: named.filter((h) => !startHooks.includes(h)), startHooks, ...problem };
             if (f.trigger === "webhook") rows.push({ flow: f.name, door: "webhook", url: at("hooks"), ...checks });
-            if (f.trigger === "email") rows.push({ flow: f.name, door: "email", url: at("inbox"), filter: checks.filter, signature: null, hooks: [], startHooks });
-            if (f.a2a) rows.push({ flow: f.name, door: "a2a", url: a2aUrls(app, tenant, w.name, f.name).card, filter: false, signature: null, hooks: [], startHooks, published: f.a2a.publish === true });
+            if (f.trigger === "email") rows.push({ flow: f.name, door: "email", url: at("inbox"), filter: checks.filter, signature: null, hooks: [], startHooks, ...problem });
+            if (f.a2a) rows.push({ flow: f.name, door: "a2a", url: a2aUrls(app, tenant, w.name, f.name).card, filter: false, signature: null, hooks: [], startHooks, ...problem, published: f.a2a.publish === true });
             return rows;
           }),
         };
@@ -171,11 +175,14 @@ export function waysIn(origin: string, tenant: string, workspaces: string[] | nu
   };
 }
 
-/** The start hooks a flow's new runs ask, by name; none when they cannot be read (the page never fails on it). */
-function startHooksOf(tenant: string, workspace: string, flowHooks: unknown): string[] {
+/** The start hooks a flow's new runs ask, by name — and, when they cannot be
+ *  worked out, why (every start is refused then; the page says so rather
+ *  than "token only", Codex S3 r3). The page itself never fails on it. */
+function startHooksOf(tenant: string, workspace: string, flow: { hooks?: unknown; frontUnreadable?: true; frontProblems?: string[] }): { names: string[]; problem?: string } {
   try {
-    return resolveStartHooks({ tenant, workspace, targetHooks: flowHooks }).hooks.map((h) => h.name);
-  } catch {
-    return [];
+    const r = resolveStartHooks({ tenant, workspace, targetHooks: flowStartHooks(flow) });
+    return { names: r.hooks.map((h) => h.name), ...(r.problems.length ? { problem: r.problems.join("; ") } : {}) };
+  } catch (err) {
+    return { names: [], problem: err instanceof Error ? err.message : String(err) };
   }
 }

@@ -327,6 +327,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
               signature: { type: ["string", "null"], description: "the scheme a webhook flow verifies (signature:), else null" },
               hooks: { type: "array", items: str(), description: "delivery hooks at the door, names as written" },
               startHooks: { type: "array", items: str(), description: "start hooks (on: start) asked before each new run of the flow: the account's, the project's and the flow's own, in that order" },
+              startHooksProblem: str("set when its start hooks cannot be worked out (a name with no hook, an unreadable AGENTS.md or flow): every start is refused until it is fixed"),
               published: { type: "boolean", description: "A2A only: published to outside agents" },
             }),
           },

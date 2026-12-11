@@ -244,9 +244,11 @@ async function handle(req: NextRequest, ctx: Ctx) {
     // run is made: a duplicate delivery is still answered when it is full.
     const make = (runId: string | null) => admitted("run_start", tenant, async () => {
       // In/Out S3: the start hooks, only for a delivery that makes a new run
-      // (a duplicate is answered inside startDelivery and never asks), and
-      // before the delivery's bytes are held. The caller is the flow's token.
-      await checkStart({ tenant, workspace, door: "webhook", target: { kind: "flow", name: flow.name }, targetHooks: flowStartHooks(flow), caller: { kind: "flow-token" }, expectTargetStart: [...startOnes], task, inputs: runId && flow.delivery === "file" ? [WEBHOOK_DELIVERY_FILE] : [] });
+      // (a duplicate is answered inside startDelivery and never asks), asked
+      // inside admission after foldrun's own refusals (a full waiting room
+      // stays a 503 to retry, Codex S3 r3); refused, held bytes are let go
+      // below. The caller is the flow's token.
+      const beforeAdmit = () => checkStart({ tenant, workspace, door: "webhook", target: { kind: "flow", name: flow.name }, targetHooks: flowStartHooks(flow), caller: { kind: "flow-token" }, expectTargetStart: [...startOnes], task, inputs: runId && flow.delivery === "file" ? [WEBHOOK_DELIVERY_FILE] : [] });
       try {
         const inputs = runId && flow.delivery === "file"
           ? [await holdRunInputBytes(tenant, workspace, runId, WEBHOOK_DELIVERY_FILE, webhookDeliveryFile({ method: req.method, url: req.url, headers: req.headers.entries(), body: bytes, token: expected }))]
@@ -254,7 +256,7 @@ async function handle(req: NextRequest, ctx: Ctx) {
         return await enqueueFlowRun(
           tenant, workspace, withTask(flow.steps, "webhook_payload", task), flow.name,
           undefined, [], null,
-          { ...(runId ? { id: runId } : {}), ...(inputs ? { inputs } : {}), ...(gate.request ? { request: gate.request } : {}) },
+          { ...(runId ? { id: runId } : {}), ...(inputs ? { inputs } : {}), ...(gate.request ? { request: gate.request } : {}), beforeAdmit },
         );
       } catch (err) {
         // Only when no run kept the bytes: a run that exists owns them.

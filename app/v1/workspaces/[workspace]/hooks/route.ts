@@ -25,7 +25,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
       // The account library's hooks are every workspace's: a caller scoped to
       // some workspaces sees the ones this workspace's runs use (turned on
       // here), not the rest of the library (FOL-237).
-      hooks: listWorkspaceHooks(tenant, workspace).filter((h) => actor.workspaces === null || h.scope === "workspace" || h.onFor.length > 0),
+      hooks: listWorkspaceHooks(tenant, workspace).filter((h) => actor.workspaces === null || h.scope === "workspace" || h.onFor.length > 0 || h.onFlows.length > 0),
       recent: hookActivity(listRuns(tenant, workspace).slice(0, runs), { limit: 200, loud: !all }),
     });
   } catch (err) {
