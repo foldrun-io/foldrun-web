@@ -32,7 +32,7 @@ export default async function ProjectConnectionsPage({ params, searchParams }: {
       ways={waysIn(origin, tenant, [workspace], await requestBrand())}
       qs={qs}
       tenant={tenant}
-      agents={[workspace].flatMap((w) => listAgents(tenant, w).map((a) => ({ project: w, agent: a.name })))}
+      agents={connectionsTab(typeof tab === "string" ? tab : null) === "remotes" ? [workspace].flatMap((w) => listAgents(tenant, w).map((a) => ({ project: w, agent: a.name }))) : []}
     />
   );
 }

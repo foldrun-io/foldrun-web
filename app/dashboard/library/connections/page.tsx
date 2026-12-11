@@ -30,11 +30,12 @@ export default async function TeamConnectionsPage({ searchParams }: { searchPara
     <ConnectionsView
       tab={connectionsTab(typeof tab === "string" ? tab : null)}
       project={null}
-      data={await teamConnections(tenant, projects)}
+      // The team shelf (library tools) belongs to every project: shown to a viewer who sees them all (Codex).
+      data={await teamConnections(tenant, scope === null ? null : projects)}
       ways={waysIn(origin, tenant, projects, brand, { headers: reqHeaders })}
       qs={qs}
       tenant={tenant}
-      agents={projects.flatMap((w) => listAgents(tenant, w).map((a) => ({ project: w, agent: a.name })))}
+      agents={connectionsTab(typeof tab === "string" ? tab : null) === "remotes" ? projects.flatMap((w) => listAgents(tenant, w).map((a) => ({ project: w, agent: a.name }))) : []}
     />
   );
 }

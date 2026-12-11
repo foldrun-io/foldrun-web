@@ -109,3 +109,28 @@ test("remote: add writes remotes: as one line, replaces by name, a bad card is r
   for (const n of ["old", "checker"]) assert.equal((await patch({ remote: { action: "remove", name: n } })).status, 200);
   assert.doesNotMatch(fs.readFileSync(file, "utf8"), /remotes:/, "the last one removes the key");
 });
+
+test("remote: entries it cannot carry over are refused, not dropped; names match trimmed; fields are strings (Codex)", async () => {
+  for (const raw of [
+    "---\nname: w\ndescription: d\nremotes: checker\n---\n\nWrites.\n",
+    "---\nname: w\ndescription: d\nremotes:\n  - plain\n  - name: a\n    card: https://a.example.com/card.json\n---\n\nWrites.\n",
+  ]) {
+    fs.writeFileSync(file, raw);
+    const r = await patch({ remote: { action: "add", name: "b", card: "https://b.example.com/card.json" } });
+    assert.equal(r.status, 409, await r.clone().text());
+    assert.equal(fs.readFileSync(file, "utf8"), raw);
+  }
+  fs.writeFileSync(file, "---\nname: w\ndescription: d\nremotes:\n  - name: ' checker '\n    card: https://a.example.com/card.json\n---\n\nWrites.\n");
+  assert.equal((await patch({ remote: { action: "remove", name: "checker" } })).status, 200);
+  assert.doesNotMatch(fs.readFileSync(file, "utf8"), /remotes:/);
+  const bad = await patch({ remote: { action: "add", name: "x", card: ["https://a.example.com/card.json"] } });
+  assert.equal(bad.status, 400);
+  const badSecret = await patch({ remote: { action: "add", name: "x", card: "https://a.example.com/card.json", secret: 5 } });
+  assert.equal(badSecret.status, 400);
+});
+
+test("remote: a comment after the list stays where it is (Codex)", async () => {
+  fs.writeFileSync(file, "---\nname: w\ndescription: d\nremotes:\n  - name: old\n    card: https://old.example.com/card.json\n\n# what it may use\ntools: [read]\n---\n\nWrites.\n");
+  assert.equal((await patch({ remote: { action: "remove", name: "old" } })).status, 200);
+  assert.match(fs.readFileSync(file, "utf8"), /# what it may use\ntools: \[read\]/);
+});

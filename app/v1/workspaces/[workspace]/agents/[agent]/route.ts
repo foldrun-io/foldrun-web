@@ -30,7 +30,7 @@ import { readRemotes } from "@/lib/a2a-remotes";
 
 /** The text with `remotes:` written as one flow line (JSON is YAML), or
  *  removed for an empty list; every other byte as it was. */
-function setRemotes(raw: string, list: Record<string, string>[]): string {
+function setRemotes(raw: string, list: Record<string, unknown>[]): string {
   const eol = raw.includes("\r\n") ? "\r\n" : "\n";
   const lines = raw.split(eol);
   const line = list.length ? `remotes: ${JSON.stringify(list)}` : null;
@@ -70,7 +70,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
 
     let next: string;
     let message: string;
-    let remoteList: Record<string, string>[] = [];
+    let remoteList: Record<string, unknown>[] = [];
     if (body.list) {
       const { key, name, action } = body.list;
       if (!key || !(TEAM_LIST_KEYS as readonly string[]).includes(key)) {
@@ -106,19 +106,30 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
       }
     } else if (body.remote) {
       // As written: the entries already there keep their fields; only the one named changes.
-      const { action, name } = body.remote;
+      const { action, name, card, secret, description } = body.remote as Record<string, unknown>;
       if (action !== "add" && action !== "remove") return refuse("remote.action is add or remove", 400);
       if (typeof name !== "string" || !name.trim()) return refuse("remote.name is required", 400);
+      for (const [k, v] of Object.entries({ card, secret, description })) {
+        if (v !== undefined && typeof v !== "string") return refuse(`remote.${k} is a string`, 400);
+      }
       const was = readFront(raw) ?? {};
-      const current = Array.isArray(was.remotes) ? (was.remotes as unknown[]).filter((r): r is Record<string, string> => !!r && typeof r === "object" && !Array.isArray(r)) : [];
-      const rest = current.filter((r) => r.name !== name.trim());
-      let list = rest;
+      // Entries this writer cannot carry over as they are (not a list, or an
+      // entry that is not a map) are refused, never dropped (Codex).
+      if (was.remotes !== undefined && was.remotes !== null && !Array.isArray(was.remotes)) return refuse("remotes: is not a list — edit the file itself", 409);
+      const current = Array.isArray(was.remotes) ? (was.remotes as unknown[]) : [];
+      if (current.some((r) => !r || typeof r !== "object" || Array.isArray(r))) return refuse("remotes: holds an entry that is not {name, card, …} — edit the file itself", 409);
+      const entries = current as Record<string, unknown>[];
+      // Named as the runner names them: trimmed (readRemotes).
+      const same = (r: Record<string, unknown>) => typeof r.name === "string" && r.name.trim() === name.trim();
+      const rest = entries.filter((r) => !same(r));
+      let list: Record<string, unknown>[] = rest;
       if (action === "add") {
-        const entry: Record<string, string> = { name: name.trim(), card: String(body.remote.card ?? "").trim() };
-        if (body.remote.secret?.trim()) entry.secret = body.remote.secret.trim();
-        if (body.remote.description?.trim()) entry.description = body.remote.description.trim();
+        if (typeof card !== "string" || !card.trim()) return refuse("remote.card is required: the https URL of its agent card", 400);
+        const entry: Record<string, string> = { name: name.trim(), card: card.trim() };
+        if (typeof secret === "string" && secret.trim()) entry.secret = secret.trim();
+        if (typeof description === "string" && description.trim()) entry.description = description.trim();
         list = [...rest, entry];
-      } else if (rest.length === current.length) {
+      } else if (rest.length === entries.length) {
         return refuse(`no remote ${name} in ${agent}'s remotes:`, 404);
       }
       // Read as a run reads it: a list the runner would refuse is not written.

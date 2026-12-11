@@ -2294,7 +2294,7 @@
     "name": "Name the agent calls it by",
     "card": "Agent card URL",
     "secret": "Secret (optional)",
-    "secretHint": "A vault secret's name, sent to the remote as a bearer token. Its value never leaves the vault.",
+    "secretHint": "A vault secret's name. Only the name goes in the agent's file; the remote receives its value as a bearer token on each call, so name one meant for that service.",
     "noAgents": "No agents yet. Create an agent first; a remote agent belongs to one.",
     "cancel": "Cancel",
     "save": "Add"

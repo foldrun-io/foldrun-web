@@ -12,7 +12,14 @@ import { Button } from "@foldrun/ui/react/button";
 
 export function DoorAddButton({ target, label }: { target: string; label: string }) {
   const [present, setPresent] = useState(false);
-  useEffect(() => setPresent(document.getElementById(target) !== null), [target]);
+  // Kept in step with the page: a form that goes (a limit reached) or comes back takes the button with it (Codex).
+  useEffect(() => {
+    const check = () => setPresent(document.getElementById(target) !== null);
+    check();
+    const watch = new MutationObserver(check);
+    watch.observe(document.body, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [target]);
   if (!present) return null;
   return (
     <Button
