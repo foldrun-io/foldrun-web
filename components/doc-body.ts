@@ -6,7 +6,8 @@ export function withoutBuildOnly(md: string): string {
   // Fenced blocks are kept whole; the rest is scanned (a comment may quote a
   // command in backticks, so a comment is consumed to its closer first).
   return body
-    .split(/(^```[\s\S]*?^```|^~~~[\s\S]*?^~~~)/m)
+    // A fence may be indented (inside a list), as the renderer reads it.
+    .split(/(^[ \t]*```[\s\S]*?^[ \t]*```|^[ \t]*~~~[\s\S]*?^[ \t]*~~~)/m)
     .map((part, i) => (i % 2 === 1 ? part : withoutProseComments(part)))
     .join("");
 }

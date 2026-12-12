@@ -219,24 +219,17 @@ export function InlineEditor({
   // The version a restored draft was made from: its save goes only over that
   // (a newer save by someone else is a 409), until it is saved or dropped.
   const [draftBase, setDraftBase] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (!draftKey || content === null || saved === null) return;
-    try {
-      // With the version it was made from: restored over a file someone has
-      // changed since, the save is refused (409), never laid over it (Codex).
-      // A restored draft keeps the version it came from (draftBase), however
-      // often it is written again, until it is saved or dropped (Codex).
-      if (content !== saved) sessionStorage.setItem(draftKey, JSON.stringify({ text: content, base: draftBase !== undefined ? draftBase : readSha.current.has(path) ? readSha.current.get(path) : undefined }));
-      else sessionStorage.removeItem(draftKey);
-    } catch {
-      /* storage full or off: nothing kept */
-    }
-  }, [draftKey, content, saved, path, draftBase]);
-  // Offered back once the file has loaded: the draft goes into the editor,
-  // marked, with a way to drop it.
+  // The version the text on screen came from, in one order everywhere: a
+  // restored draft's own, else what the page handed in or the last save,
+  // else what this editor read (Codex).
+  const baseOf = (): string | null | undefined =>
+    draftBase !== undefined ? draftBase : fileBase !== undefined ? fileBase : readSha.current.has(path) ? readSha.current.get(path) : undefined;
+  // Offered back after the page has mounted (the server cannot see this
+  // tab's storage, so restoring while rendering would not match it): the
+  // draft goes into the editor, marked, with a way to drop it.
   const [offeredFor, setOfferedFor] = useState<string | null>(null);
-  if (draftKey && saved !== null && offeredFor !== draftKey) {
-    setOfferedFor(draftKey);
+  useEffect(() => {
+    if (!draftKey || saved === null || offeredFor === draftKey) return;
     let kept: { text: string; base?: string | null } | null = null;
     try {
       const raw = sessionStorage.getItem(draftKey);
@@ -244,12 +237,26 @@ export function InlineEditor({
     } catch {
       kept = null;
     }
-    if (kept && typeof kept.text === "string" && kept.text !== saved) {
-      if (projectFile && kept.base !== undefined) setDraftBase(kept.base);
-      setContent(kept.text);
-      setRestored(true);
+    queueMicrotask(() => {
+      setOfferedFor(draftKey);
+      if (kept && typeof kept.text === "string" && kept.text !== saved) {
+        if (projectFile && kept.base !== undefined) setDraftBase(kept.base);
+        setContent(kept.text);
+        setRestored(true);
+      }
+    });
+  }, [draftKey, saved, offeredFor, projectFile]);
+  // Kept while dirty (with its version), cleared once saved or dropped; only
+  // after the offer above, so a draft is never cleared before it is read.
+  useEffect(() => {
+    if (!draftKey || offeredFor !== draftKey || content === null || saved === null) return;
+    try {
+      if (content !== saved) sessionStorage.setItem(draftKey, JSON.stringify({ text: content, base: baseOf() }));
+      else sessionStorage.removeItem(draftKey);
+    } catch {
+      /* storage full or off: nothing kept */
     }
-  }
+  });
   // A tab closed or reloaded with edits in it asks first. Soft navigations
   // inside the app are the host's to guard (the shell does), since Next's
   // router never fires this.
@@ -354,7 +361,7 @@ export function InlineEditor({
       body: JSON.stringify(
         accountFile
           ? { content, ifMatch: baseSha }
-          : { path, content, ...(anyway ? {} : { check: true }), ...(projectFile && draftBase !== undefined ? { ifMatch: draftBase } : projectFile && readSha.current.has(path) ? { ifMatch: readSha.current.get(path) } : projectFile && fileBase !== undefined ? { ifMatch: fileBase } : {}) },
+          : { path, content, ...(anyway ? {} : { check: true }), ...(projectFile && baseOf() !== undefined ? { ifMatch: baseOf() } : {}) },
       ),
     });
     if (res.ok) {

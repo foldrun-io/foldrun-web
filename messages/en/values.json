@@ -221,8 +221,8 @@
     "a2a": "A2A"
   },
   "backupItem": {
-    "sourceAll": "every workspace's source: agents, flows, knowledge, skills, tools, memory",
-    "gitHistory": "each workspace's git history",
+    "sourceAll": "every {@workspace.one}'s source: agents, flows, knowledge, skills, tools, memory",
+    "gitHistory": "each {@workspace.one}'s git history",
     "stateRuns": "state/ and run records",
     "storageIndex": "the storage index (which files exist); the file bytes are in object storage, not in this archive",
     "storageFiles": "storage/ files",

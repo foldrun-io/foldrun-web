@@ -7,7 +7,7 @@
 // File syntax (network: trusted, size: large, transport: mcp, an eval's
 // contains:) is not here: the page shows what the person writes in the file.
 
-import enValues from "@/messages/en/values.json" with { type: "json" };
+import platformEnglish from "@/components/platform-english.json" with { type: "json" };
 import { $t, localized } from "@/i18n";
 
 /** The label for a value, or the value itself when it has none yet. */
@@ -76,7 +76,10 @@ const PLATFORM_TEXT = localized(() => ({
   historyNote: { start: $t("values.historyNote.start") },
 })) as Readonly<Record<string, Record<string, string>>>;
 export function fromPlatformEnglish(area: "backupItem" | "runtimeState" | "historyNote", value: string): string {
-  const english = (enValues as unknown as Record<string, Record<string, string>>)[area] ?? {};
+  // Matched against the platform's own words, kept beside this file
+  // (platform-english.json mirrors backups.ts, runtime-warm.ts and core's
+  // history.ts); shown in the reader's words, product nouns included.
+  const english = (platformEnglish as Record<string, Record<string, string>>)[area] ?? {};
   const key = Object.keys(english).find((k) => english[k] === value);
   return (key && PLATFORM_TEXT[area]?.[key]) || value;
 }

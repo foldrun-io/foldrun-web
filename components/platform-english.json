@@ -1,0 +1,25 @@
+{
+  "backupItem": {
+    "sourceAll": "every workspace's source: agents, flows, knowledge, skills, tools, memory",
+    "gitHistory": "each workspace's git history",
+    "stateRuns": "state/ and run records",
+    "storageIndex": "the storage index (which files exist); the file bytes are in object storage, not in this archive",
+    "storageFiles": "storage/ files",
+    "vault": "the account's encrypted secrets (the vault)",
+    "database": "the database: people, keys, sessions, the ledger and balances, the queue, the audit log",
+    "storageBytes": "storage file bytes, which live in object storage (S3/R2) and are not copied by the nightly job",
+    "sandbox": "anything only inside a sandbox while a step runs",
+    "providers": "data held by model providers and connected services",
+    "schedule": "nightly at 03:30, the server's time"
+  },
+  "runtimeState": {
+    "ready": "ready",
+    "failed": "failed",
+    "building": "building",
+    "pending": "pending",
+    "onFirstRun": "on first run"
+  },
+  "historyNote": {
+    "start": "history starts here"
+  }
+}
