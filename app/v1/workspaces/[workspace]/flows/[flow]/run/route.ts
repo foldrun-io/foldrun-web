@@ -10,7 +10,7 @@ import { assertCustomerNamed } from "@/server/customer-required";
 import { MissingInput } from "@/lib/storage";
 import { NextRequest, NextResponse } from "next/server";
 import { admit, Busy, type Permit } from "@/platform/admission";
-import { errorResponse, payerOf, requirePermission, refuse, refuseWith } from "@/server/api";
+import { errorResponse, payerOf, starterOf, requirePermission, refuse, refuseWith } from "@/server/api";
 import { loadFlow } from "@/lib/runner";
 import { admitFlowRun, AdmissionRefused } from "@/platform/flow-admission";
 import { claimRequestKey, noteRequestRun, releaseRequestKey } from "@/platform/trigger-gate";
@@ -210,7 +210,7 @@ async function postOnce(
     if (from > 1) {
       let run;
       try {
-        run = await admitFlowRun({ tenant, workspace, flow, from, startedBy: actor.kind === "user" ? actor.name : null, test, ...(fresh ? { fresh: true } : {}), ...(customer ? { customer, authorizedAt } : {}), ...(payer ? { payer } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(budget !== undefined ? { budget } : {}), beforeCreate });
+        run = await admitFlowRun({ tenant, workspace, flow, from, startedBy: starterOf(actor), test, ...(fresh ? { fresh: true } : {}), ...(customer ? { customer, authorizedAt } : {}), ...(payer ? { payer } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(budget !== undefined ? { budget } : {}), beforeCreate });
       } catch (err) {
         if (idempotencyKey) await giveBackKey(tenant, workspace, flow.name, idempotencyKey, err);
         if (err instanceof AdmissionRefused && err.code === "overlap") return overlapRefusal(err);
@@ -234,10 +234,10 @@ async function postOnce(
         flow,
         steps,
         tags,
-        // Who asked. Only a person: a key names an account, not a who, and a
-        // gate that refused a key on self-approval grounds would be refusing
-        // the whole account.
-        startedBy: actor.kind === "user" ? actor.name : null,
+        // Who asked: a person, or the person behind their own `foldrun login`
+        // key — so that key cannot approve this run (FOL-796). Any other key
+        // names an account, not a who.
+        startedBy: starterOf(actor),
         test,
         ...(fresh ? { fresh: true } : {}),
         ...(context ? { conversation: { context: runContext(context), input: { text: task } } } : {}),

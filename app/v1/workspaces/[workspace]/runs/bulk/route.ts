@@ -36,7 +36,7 @@
 import { callerOf, doorOf, rerunCheck, StartHooksBusy, StartRefused } from "@/server/start-hooks";
 import { NextRequest, NextResponse } from "next/server";
 import { admit, type Permit } from "@/platform/admission";
-import { errorResponse, payerOf, reportError, requirePermission, refuse, refuseWith } from "@/server/api";
+import { errorResponse, payerOf, starterOf, reportError, requirePermission, refuse, refuseWith } from "@/server/api";
 import { mayStopRun, SHARED_STOP_REFUSED } from "@/server/shared-agent";
 import { rerunFrom, stopRun } from "@/platform/queue";
 import { PlanLimitRefused } from "@/platform/plan-limits";
@@ -138,7 +138,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
           // DELETE …/runs/<id>'s own erase: stopped first when still going.
           done.push((await eraseRun(tenant, workspace, run.id)) ? { runId: run.id, ok: true } : { runId: run.id, ok: false, error: "run not found" });
         } else {
-          const fresh = await rerunFrom(tenant, workspace, run.id, { step: body.from ?? 1 }, actor.kind === "user" ? actor.name : null, { authorizedAt, ...(payer ? { payer } : {}), beforeCreate: startCheck });
+          const fresh = await rerunFrom(tenant, workspace, run.id, { step: body.from ?? 1 }, starterOf(actor), { authorizedAt, ...(payer ? { payer } : {}), beforeCreate: startCheck });
           done.push({ runId: run.id, ok: true, newRunId: fresh.id });
         }
       } catch (err) {
