@@ -56,9 +56,14 @@ export default async function DocPage({ params }: { params: Promise<{ doc: strin
 
 
 /** A translation as the docs index treats its English page: there, and not
- *  held back by draft: true, private: true or public: false. */
+ *  withheld — the same rule as foldrun-docs index.ts isWithheld (draft: true,
+ *  private: true, public: false, a trailing comment allowed), kept in step. */
 function publishedCopy(file: string): boolean {
   if (!fs.existsSync(file)) return false;
-  const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(fs.readFileSync(file, "utf8"))?.[1] ?? "";
-  return !/^\s*(draft|private):\s*true\s*$/m.test(front) && !/^\s*public:\s*false\s*$/m.test(front);
+  const raw = fs.readFileSync(file, "utf8");
+  if (!raw.startsWith("---")) return true;
+  const end = raw.indexOf("\n---", 3);
+  if (end === -1) return true;
+  const fm = raw.slice(3, end);
+  return !(/^\s*(?:draft|private)\s*:\s*true\b/m.test(fm) || /^\s*public\s*:\s*false\b/m.test(fm));
 }

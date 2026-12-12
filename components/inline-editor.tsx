@@ -128,7 +128,9 @@ export function InlineEditor({
   const [adopted, setAdopted] = useState(0);
   if (initialContent !== undefined && initialContent !== seenInitial) {
     setSeenInitial(initialContent);
-    if (content === saved) {
+    // The same text back (a save's own refresh) keeps the version that save
+    // recorded; only different bytes are adopted (Codex).
+    if (content === saved && initialContent !== saved) {
       setContent(initialContent);
       setSaved(initialContent);
       if (accountFile) setBaseSha(accountFileSha);
