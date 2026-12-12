@@ -879,7 +879,6 @@
     "draftWithAi": "Draft with AI",
     "eachRunMayHold": " Each run may hold {compute}.",
     "edit": "Edit",
-    "editFlows": "Edit flows/{file}",
     "export": "Export",
     "exportZip": "Export .zip",
     "fanOut": "Fan-out",

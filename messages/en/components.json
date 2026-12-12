@@ -2318,5 +2318,12 @@
     "noAgents": "No agents yet. Create an agent first; a remote agent belongs to one.",
     "cancel": "Cancel",
     "save": "Add"
+  },
+  "flow-way-in": {
+    "webhookUrl": "Webhook URL",
+    "inboxUrl": "Inbox address",
+    "howSigned": "POST to it. With signature: {scheme}, the sender signs the body and puts the signature in {header}; an unsigned request is refused.",
+    "howPosted": "POST to it: the request body is what the run receives.",
+    "recentDeliveries": "Recent deliveries, and what each one did"
   }
 }

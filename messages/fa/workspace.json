@@ -879,7 +879,6 @@
     "draftWithAi": "پیش‌نویس با هوش مصنوعی",
     "eachRunMayHold": " هر اجرا می‌تواند {compute} در اختیار داشته باشد.",
     "edit": "ویرایش",
-    "editFlows": "ویرایش flows/{file}",
     "export": "برون‌بری",
     "exportZip": "برون‌بری .zip",
     "fanOut": "تکثیر",

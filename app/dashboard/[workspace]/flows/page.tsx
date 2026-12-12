@@ -45,6 +45,7 @@ import { Page, PageHeader, IconBox, Tag, Fact, Panel, PanelList, SettingsCard, E
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
 import { PageTabs } from "@foldrun/ui/react/page-tabs";
 import { GuardedEditor } from "@/components/guarded-editor";
+import { FlowWayIn } from "@/components/flow-way-in";
 import { Status, StatusDot } from "@/components/status";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
@@ -143,9 +144,10 @@ export default async function FlowsPage({
   // ---------- one flow ----------
 
   if (chosen) {
-    // By name; the Edit tab also carries the file, so a rename in the
-    // frontmatter keeps the same page open after its save (Codex).
-    const f = flows.find((x) => x.name === chosen) ?? (chosenFile ? flows.find((x) => x.file === chosenFile) : undefined);
+    // The Edit tab carries the file: found by it first, so a rename in the
+    // frontmatter keeps editing the same file, never another flow that took
+    // the old name (Codex). Other links name the flow.
+    const f = (chosenFile ? flows.find((x) => x.file === chosenFile) : undefined) ?? flows.find((x) => x.name === chosen);
     if (!f) {
       return (
         <Page>
@@ -381,6 +383,7 @@ export default async function FlowsPage({
                 hint={f.trigger === "webhook" || f.trigger === "email" || f.trigger === "storage" || f.trigger === "websocket" ? <Link href={`/dashboard/${workspace}/triggers${qs}`} className="text-link hover:underline">{$t("workspace.flows-page.whatFiredAndWhatWasHeld")}</Link> : $t("workspace.flows-page.savedToTheFlowFileAt")}
               >
                 {socket && <div className="mb-4"><SocketStateView state={socket} /></div>}
+                {(f.trigger === "webhook" || f.trigger === "email") && <FlowWayIn tenant={tenant} workspace={workspace} flow={f.name} />}
                 <TriggerEditor workspace={workspace} flow={f.name} trigger={f.trigger ?? "manual"} schedule={f.schedule} timezone={f.timezone} />
               </SettingsCard>
               <SettingsCard
@@ -413,7 +416,7 @@ export default async function FlowsPage({
                 hint={$t("workspace.flows-page.changesTakeEffectOnTheNext")}
                 footer={
                   <Link href={editHref} className={buttonVariants({ variant: "primary" })}>
-                    {$t("workspace.flows-page.editFlows", { file: f.file })}
+                    {$t("workspace.flows-page.edit")}
                   </Link>
                 }
               />

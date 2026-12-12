@@ -1,0 +1,75 @@
+// A webhook or email flow's own address, on the flow's Trigger card (owner,
+// 12 Dec 2026: a flow that starts on an event shows where to send it, there,
+// as every workflow tool does). The same answer as Flow endpoints: the URL
+// (with its token for someone who manages the project and has a confirmed
+// login), what the door checks, and a request to try it with.
+
+import { $t } from "@/i18n";
+import Link from "@foldrun/ui/react/link";
+import { headers } from "next/headers";
+import { Chip } from "@foldrun/ui/react/page";
+import { webhookToken } from "@/lib/webhook";
+import { CopyField } from "@/components/copy-field";
+import { installOrigin } from "@/server/auth-flows";
+import { waysIn } from "@/server/connections";
+import { requestBrand } from "@/server/locale";
+import { viewerRole, viewerSeesTokens } from "@/server/users";
+import { can } from "@/platform/permissions";
+import { RotateHookButton } from "@/app/dashboard/settings/rotate-hook";
+
+/** The header a sender puts its signature in, by `signature:` scheme. */
+const SIGNATURE_HEADER: Record<string, string> = {
+  standard: "webhook-signature",
+  github: "X-Hub-Signature-256",
+  stripe: "Stripe-Signature",
+  slack: "X-Slack-Signature",
+  hmac: "X-Signature",
+};
+
+export async function FlowWayIn({ tenant, workspace, flow }: { tenant: string; workspace: string; flow: string }) {
+  const reqHeaders = await headers();
+  const host = reqHeaders.get("host");
+  const hostOrigin = `${host && /^(localhost|127\.|\[::1\])/.test(host) ? "http" : "https"}://${host ?? "localhost"}`;
+  const origin = installOrigin() ?? hostOrigin;
+  const e = (waysIn(origin, tenant, [workspace], await requestBrand(), { headers: reqHeaders }).projects[0]?.endpoints ?? []).find(
+    (x) => x.flow === flow && (x.door === "webhook" || x.door === "email"),
+  );
+  if (!e) return null;
+  const role = await viewerRole();
+  const seesToken = (role === null || can(role, "workspace:manage")) && (await viewerSeesTokens());
+  const url = seesToken ? `${e.url}?token=${webhookToken(tenant, workspace, flow)}` : e.url;
+  const header = e.signature ? SIGNATURE_HEADER[e.signature] : undefined;
+  const amp = tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : "";
+  return (
+    <div className="mb-4 space-y-2">
+      <p className="text-sm font-medium text-fg">{e.door === "email" ? $t("components.flow-way-in.inboxUrl") : $t("components.flow-way-in.webhookUrl")}</p>
+      <div className="flex min-w-0 items-center gap-2">
+        <CopyField value={url} className="w-full min-w-0" />
+        {seesToken ? <RotateHookButton workspace={workspace} flow={flow} tenant={tenant} /> : null}
+      </div>
+      {!seesToken ? <p className="text-xs text-fg-muted">{$t("workspace.endpoints-page.tokenForManagers")}</p> : null}
+      <div className="flex flex-wrap gap-1">
+        {e.signature ? <Chip tone="good">{$t("workspace.endpoints-page.signature", { scheme: e.signature })}</Chip> : null}
+        {e.filter ? <Chip>{$t("workspace.endpoints-page.filter")}</Chip> : null}
+        {e.hooks.map((h) => <Chip key={h}>{$t("workspace.endpoints-page.hook", { name: h })}</Chip>)}
+        {e.startHooks.map((h) => <Chip key={`start:${h}`}>{$t("workspace.endpoints-page.startHook", { name: h })}</Chip>)}
+        {e.startHooksProblem ? <Chip tone="bad">{$t("workspace.endpoints-page.startHooksBroken")}</Chip> : null}
+      </div>
+      {e.door === "webhook" ? (
+        <>
+          <p className="text-xs text-fg-muted">
+            {header ? $t("components.flow-way-in.howSigned", { scheme: e.signature ?? "", header }) : $t("components.flow-way-in.howPosted")}
+          </p>
+          {seesToken ? (
+            <pre className="overflow-x-auto rounded-md border border-line bg-sunken p-3 font-mono text-xs text-fg-secondary">
+              {`curl -X POST '${url}' \\\n  -H 'content-type: application/json'${header ? ` \\\n  -H '${header}: <signature>'` : ""} \\\n  -d '{"hello":"world"}'`}
+            </pre>
+          ) : null}
+        </>
+      ) : null}
+      <p className="text-xs">
+        <Link href={`/dashboard/${workspace}/endpoints?tab=deliveries${amp}`} className="text-link hover:underline">{$t("components.flow-way-in.recentDeliveries")}</Link>
+      </p>
+    </div>
+  );
+}

@@ -88,7 +88,15 @@ export default async function AgentPage({
   // opens this page with, answered before the list rather than by reading it.
   // The agent's network: what its file says, and what a run resolves it to.
   const agentFile = path.join(workspaceDir(tenant, workspace), "agents", agent, "agent.md");
-  const ownNetwork = readNetwork(configMatter(fs.readFileSync(agentFile, "utf8")).data.network).setting;
+  // A file saved with frontmatter that does not parse ("Save anyway") still
+  // opens its page, so the Edit tab can repair it (Codex).
+  let ownNetworkRaw: unknown;
+  try {
+    ownNetworkRaw = configMatter(fs.readFileSync(agentFile, "utf8")).data.network;
+  } catch {
+    ownNetworkRaw = undefined;
+  }
+  const ownNetwork = readNetwork(ownNetworkRaw).setting;
   // Whether a browsing step of this agent is held to that list here (FOL-110
   // phase 3): the folder's half from listAgents, the install's switches from
   // this server's environment — the same rule the runner applies per step.
