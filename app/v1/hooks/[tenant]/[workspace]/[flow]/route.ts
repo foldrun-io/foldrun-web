@@ -132,7 +132,14 @@ async function handle(req: NextRequest, ctx: Ctx) {
     // hooks — a GET, the rate and body limits and the hook run read those.
     const named = flow.hooks ?? [];
     // Cheap: each name's hook.md `on:` only (the project's over the library's), never its code, before the rate check (Codex S3 r4).
-    const startOnes = new Set(named.filter((n) => hookOnOf(workspaceDir(tenant, workspace), libraryDir(tenant), n) === "start"));
+    // A hook folder that cannot be looked at is a passing fault: the sender is asked again.
+    let startOnes: Set<string>;
+    try {
+      startOnes = new Set(named.filter((n) => hookOnOf(workspaceDir(tenant, workspace), libraryDir(tenant), n) === "start"));
+    } catch (err) {
+      log("error", { detail: err instanceof Error ? err.message : String(err) });
+      return refuseWith("a hook of this flow could not be read — send it again", 503, { code: "hooks_unreadable" }, { headers: { "retry-after": "2" } });
+    }
     const doorNames = named.filter((n) => !startOnes.has(n));
     if (req.method === "GET" && !doorNames.length) {
       return refuse(`a GET reaches flow ${flowName} only through a delivery hook — name one in its hooks: (on: delivery)`, 405);
