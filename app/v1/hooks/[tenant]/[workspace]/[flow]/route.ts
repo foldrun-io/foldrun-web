@@ -28,8 +28,9 @@
 // through one: a sender that verifies its URL with a GET is answered by the
 // customer's code, never by a rule of ours per sender.
 
+import { arrivalNow } from "@/lib/arrival";
 import { flowStartHooks } from "@/lib/start-hooks";
-import { busyDelivery, errorResponse, refuse } from "@/server/api";
+import { busyDelivery, errorResponse, refuse, refuseWith } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { loadFlow } from "@/lib/runner";
 import { enqueueFlowRun } from "@/platform/queue";
@@ -38,10 +39,8 @@ import { webhookToken, recordDelivery } from "@/lib/webhook";
 import { clientIp, refuseWhenLimited, sameToken, BAD_CALLBACK_TOKENS } from "@/server/limits";
 import { verifyWebhookSignature, withTask, deliveryKey, webhookDeliveryFile, WEBHOOK_DELIVERY_FILE, lowerHeaders, publicUrl, senderHeaders, doorSecrets } from "@/lib/triggers";
 import { runDoorHooks, doorRequest, DOOR_LIMITS, type DoorResponse } from "@/lib/door";
-import { resolveHooks } from "@/lib/hooks";
-import fs from "node:fs";
-import path from "node:path";
-import { configMatter } from "@/lib/matter";
+import { resolveHooks, type HookDef } from "@/lib/hooks";
+import { hookOnOf, deliveryRevision, signingUsed, hookSecretsUsed, type DoorUsed } from "@/lib/delivery-revision";
 import { libraryDir } from "@/lib/library";
 import { readRun, workspaceDir } from "@/lib/store";
 import { holdRunInputBytes, releaseRunInputs } from "@/lib/storage";
@@ -80,6 +79,8 @@ function doorReply(r: DoorResponse) {
 }
 
 async function handle(req: NextRequest, ctx: Ctx) {
+  // When the door received it, before any await: a held burst's newest event is by this.
+  const receivedAt = arrivalNow();
   try {
     const { tenant, workspace, flow: flowName } = await ctx.params;
     // Every delivery is written down, refused ones especially: a hook that
@@ -131,7 +132,14 @@ async function handle(req: NextRequest, ctx: Ctx) {
     // hooks — a GET, the rate and body limits and the hook run read those.
     const named = flow.hooks ?? [];
     // Cheap: each name's hook.md `on:` only (the project's over the library's), never its code, before the rate check (Codex S3 r4).
-    const startOnes = new Set(named.filter((n) => hookOnOf(workspaceDir(tenant, workspace), libraryDir(tenant), n) === "start"));
+    // A hook folder that cannot be looked at is a passing fault: the sender is asked again.
+    let startOnes: Set<string>;
+    try {
+      startOnes = new Set(named.filter((n) => hookOnOf(workspaceDir(tenant, workspace), libraryDir(tenant), n) === "start"));
+    } catch (err) {
+      log("error", { detail: err instanceof Error ? err.message : String(err) });
+      return refuseWith("a hook of this flow could not be read — send it again", 503, { code: "hooks_unreadable" }, { headers: { "retry-after": "2" } });
+    }
     const doorNames = named.filter((n) => !startOnes.has(n));
     if (req.method === "GET" && !doorNames.length) {
       return refuse(`a GET reaches flow ${flowName} only through a delivery hook — name one in its hooks: (on: delivery)`, 405);
@@ -160,9 +168,18 @@ async function handle(req: NextRequest, ctx: Ctx) {
     const raw = full.slice(0, 20_000);
     // A GET is a URL check answered by the flow's delivery hooks: it has no
     // body for a signature: to sign, so the built-in check is for POSTs.
+    // A flow that debounces holds deliveries for a later run: what each check
+    // here used is recorded beside it (the token verified above, the signing
+    // value read with the check, each delivery hook's grant), so the burst
+    // keeps their fingerprint, and read again after the checks (below).
+    const debounced = typeof flow.debounce === "number" && flow.debounce > 0;
+    // The signing value is read once: the check verifies with it and the
+    // fingerprint records it (Codex).
+    const signing = req.method === "GET" && !debounced ? {} : signingUsed(tenant, workspace, flow);
+    const used: DoorUsed = debounced ? { token: expected, ...signing } : {};
     const verdict = req.method === "GET"
       ? { ok: true, reason: "a GET is the delivery hooks'", challenge: undefined }
-      : verifyWebhookSignature(tenant, workspace, flow, full, (name) => req.headers.get(name));
+      : verifyWebhookSignature(tenant, workspace, flow, full, (name) => req.headers.get(name), Date.now(), flow.signingSecret ? (signing[`sign:${flow.signingSecret}`] ?? null) : undefined);
     if (verdict.challenge) {
       log("accepted", { detail: "slack url_verification" });
       return NextResponse.json({ challenge: verdict.challenge });
@@ -177,15 +194,21 @@ async function handle(req: NextRequest, ctx: Ctx) {
     // a timeout — refuses the delivery: a guard that breaks is not a door
     // left open. The sender hears a plain sentence; the log has the detail.
     let door: Awaited<ReturnType<typeof runDoorHooks>> | null = null;
+    // The delivery hooks this delivery passed, as they were run: their fingerprint goes with a held burst.
+    let doorHooks: HookDef[] = [];
     if (doorNames.length) {
       const r = resolveHooks({ workspaceRoot: workspaceDir(tenant, workspace), libraryRoot: libraryDir(tenant), names: doorNames });
+      doorHooks = r.hooks;
       const notDoor = r.hooks.filter((h) => h.on !== "delivery").map((h) => `hook ${h.name} is on: ${h.on}, not on: delivery`);
       const secrets: Record<string, Record<string, string>> = {};
       const bad = [...r.missing.map((n) => `no hook named ${n} in hooks/ or the library`), ...r.errors, ...notDoor];
       for (const h of r.hooks) {
         const got = doorSecrets(tenant, workspace, h.secrets ?? []);
         if ("error" in got) bad.push(`hook ${h.name}: ${got.error}`);
-        else secrets[h.name] = got.secrets;
+        else {
+          secrets[h.name] = got.secrets;
+          if (debounced) used[`hook:${h.name}`] = JSON.stringify(got);
+        }
       }
       if (bad.length) {
         log("error", { detail: `delivery hooks: ${bad.join("; ")}`.slice(0, 500) });
@@ -217,6 +240,16 @@ async function handle(req: NextRequest, ctx: Ctx) {
     }
     // What the run is handed: the body, or what a delivery hook chose.
     const task = door?.input ?? raw;
+    // The token, a signing value or a hook's grant changed while this delivery
+    // was checked: which one it passed is not known, so it is asked again.
+    if (debounced) {
+      const now: DoorUsed = { token: webhookToken(tenant, workspace, flowName), ...signingUsed(tenant, workspace, flow) };
+      for (const h of doorHooks) Object.assign(now, hookSecretsUsed(tenant, workspace, h));
+      if (Object.keys({ ...used, ...now }).some((k) => used[k] !== now[k])) {
+        log("dropped", { detail: "the flow's token, signing secret or a delivery hook's secrets changed while this delivery was checked" });
+        return refuseWith("busy — try again", 503, { code: "door_changed" }, { headers: { "retry-after": "2" } });
+      }
+    }
 
     // idempotency:, throttle:, debounce:, disable_after: — whether this
     // delivery becomes a run. A drop is a 200: the delivery arrived and was
@@ -224,21 +257,36 @@ async function handle(req: NextRequest, ctx: Ctx) {
     // else and a sender with retries would hammer the hook forever trying
     // to deliver a duplicate we deliberately ignored.
     const key = deliveryKey(flow.idempotency, (n) => req.headers.get(n), full);
-    const gate = await platform.admitTrigger(tenant, workspace, flow, {
-      deliveryKey: key,
-      // What the run is handed — a delivery hook's input when it chose one —
-      // so a debounced burst fires with what an immediate start would (Codex S3 r4).
-      body: task,
-      tag: "webhook_payload",
-      // Which of its hooks this door took as start hooks: a debounced burst asks them again at fire and
-      // waits if a deploy changed them meanwhile, so no hook is run by neither stage (Codex S3 r4).
-      startHooks: [...startOnes],
-      // A throttled flow's window starts with its run, below (FOL-729).
-      startsThroughGate: true,
-      // What `filter:` reads: the body as JSON (null when it is not, which
-      // no filter matches). Only parsed when the flow has a filter.
-      ...(flow.filter != null ? { fields: webhookFilterPayload(full) } : {}),
-    });
+    let gate: Awaited<ReturnType<typeof platform.admitTrigger>>;
+    try {
+      gate = await platform.admitTrigger(tenant, workspace, flow, {
+        arrivedAt: receivedAt,
+        deliveryKey: key,
+        // What the run is handed — a delivery hook's input when it chose one —
+        // so a debounced burst fires with what an immediate start would (Codex S3 r4).
+        body: task,
+        tag: "webhook_payload",
+        // Which of its hooks this door took as start hooks: a debounced burst asks them again at fire and
+        // waits if a deploy changed them meanwhile, so no hook is run by neither stage (Codex S3 r4).
+        startHooks: [...startOnes],
+        // What this delivery was checked against (signature and its secret, filter:, idempotency:, these
+        // delivery hooks as run): a held burst is dropped at fire if the flow's door differs by then.
+        ...(debounced ? { deliveryRevision: deliveryRevision(flow, startOnes, doorHooks, used) } : {}),
+        // A throttled flow's window starts with its run, below (FOL-729).
+        startsThroughGate: true,
+        // What `filter:` reads: the body as JSON (null when it is not, which
+        // no filter matches). Only parsed when the flow has a filter.
+        ...(flow.filter != null ? { fields: webhookFilterPayload(full) } : {}),
+      });
+    } catch (err) {
+      // The flow's door changed (a deploy, a rotation) while this delivery was
+      // checked: nothing was held; the sender sends it again (In/Out S3).
+      if ((err as { code?: unknown } | null)?.code === "door_changed") {
+        log("dropped", { detail: `door-changed: ${err instanceof Error ? err.message : String(err)}`.slice(0, 500), bytes: raw.length });
+        return refuseWith(err instanceof Error ? err.message : "the flow's door changed — send it again", 503, { code: "door_changed" }, { headers: { "retry-after": "2" } });
+      }
+      throw err;
+    }
     if (!gate.admit) {
       log("dropped", { detail: `${gate.reason}: ${gate.detail}`, bytes: raw.length });
       // The sender still hears the reply its hook chose: it expects that
@@ -339,23 +387,4 @@ async function handle(req: NextRequest, ctx: Ctx) {
   } catch (err) {
     return errorResponse(err);
   }
-}
-
-/** A hook's `on:` from its hook.md alone — the project's hook of the name, else the library's — or null. */
-function hookOnOf(workspaceRoot: string, libraryRoot: string, name: string): unknown {
-  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name)) return null;
-  for (const root of [workspaceRoot, libraryRoot]) {
-    let raw: string;
-    try {
-      raw = fs.readFileSync(path.join(root, "hooks", name, "hook.md"), "utf8");
-    } catch {
-      continue;
-    }
-    try {
-      return (configMatter(raw).data as Record<string, unknown> | undefined)?.on ?? null;
-    } catch {
-      return null;
-    }
-  }
-  return null;
 }

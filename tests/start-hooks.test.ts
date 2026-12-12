@@ -240,7 +240,7 @@ test("a debounced webhook keeps what its delivery hook chose, and which hooks we
   // What the door hands the trigger gate, which keeps it on the burst (platform trigger-gate mergeBurst).
   const { platform } = await import("../../foldrun-core/src/platform.ts");
   const real = platform.admitTrigger;
-  let given: { body?: string; startHooks?: string[] } | undefined;
+  let given: { body?: string; startHooks?: string[]; deliveryRevision?: string } | undefined;
   platform.admitTrigger = async (tn, w, f, opts) => {
     given = opts;
     return { admit: false, reason: "debounced", detail: "held" } as never;
@@ -250,4 +250,62 @@ test("a debounced webhook keeps what its delivery hook chose, and which hooks we
   assert.equal(res.status, 200);
   assert.equal(given?.body, "shaped by the hook", "a burst's run is handed what an immediate start would be");
   assert.deepEqual(given?.startHooks, ["policy"]);
+  // The fingerprint of the door this delivery passed is the one the scheduler works out from disk…
+  const { webhookDeliveryRevisionNow } = await import("../../foldrun-core/src/delivery-revision.ts");
+  const { readFlow } = await import("../../foldrun-core/src/store.ts");
+  const now = () => {
+    const r = webhookDeliveryRevisionNow(T, WS, ws, path.join(DATA, T, "library"), readFlow(T, WS, "deb")!);
+    return "revision" in r ? r.revision : r.unreadable;
+  };
+  assert.equal(given?.deliveryRevision, now());
+  // …and not once the delivery hook's code is another (the burst is then dropped at fire).
+  fs.writeFileSync(path.join(ws, "hooks", "shape", "run.mjs"), `export default () => ({ start: true, input: "shaped otherwise" })`);
+  assert.notEqual(given?.deliveryRevision, now());
+});
+
+test("only a flow that debounces gets a door fingerprint; an inbox's is the one the scheduler works out at fire", async (t) => {
+  flow("now", "trigger: webhook\n");
+  flow("mailheld", "trigger: email\ndebounce: 2m\n");
+  const { platform } = await import("../../foldrun-core/src/platform.ts");
+  const real = platform.admitTrigger;
+  const given: Record<string, { deliveryRevision?: string } | undefined> = {};
+  platform.admitTrigger = async (_t, _w, f, opts) => {
+    given[f.name] = opts;
+    return { admit: false, reason: "debounced", detail: "held" } as never;
+  };
+  t.after(() => { platform.admitTrigger = real; });
+  await hookRoute.POST(new NextRequest(hurl("now"), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), hctx("now"));
+  assert.ok(given.now, "admitted through the gate");
+  assert.equal(given.now?.deliveryRevision, undefined, "no debounce: nothing held, nothing to fingerprint");
+  await inbox.POST(new NextRequest(hurl("mailheld", "inbox"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", subject: "hi", text: "hi" }) }), hctx("mailheld"));
+  const { emailDeliveryRevisionNow } = await import("../../foldrun-core/src/delivery-revision.ts");
+  const { readFlow } = await import("../../foldrun-core/src/store.ts");
+  assert.equal(given.mailheld?.deliveryRevision, emailDeliveryRevisionNow(T, WS, readFlow(T, WS, "mailheld")!));
+  assert.equal(typeof (given.mailheld as { arrivedAt?: unknown } | undefined)?.arrivedAt, "number", "when the door received it");
+});
+
+test("a door that changed while a delivery was checked: 503 with code door_changed and Retry-After, in the API's error shape, from the webhook and the inbox", async (t) => {
+  flow("moved", "trigger: webhook\ndebounce: 2m\n");
+  flow("movedmail", "trigger: email\ndebounce: 2m\n");
+  const { platform } = await import("../../foldrun-core/src/platform.ts");
+  const real = platform.admitTrigger;
+  platform.admitTrigger = async () => {
+    throw Object.assign(new Error("moved: the flow's door changed while this delivery was checked — send it again"), { status: 503, code: "door_changed" });
+  };
+  t.after(() => { platform.admitTrigger = real; });
+  const { withErrorShape } = await import("../server/error-shape.ts");
+  for (const shape of ["legacy", "anthropic"] as const) {
+    await withErrorShape(shape, async () => {
+      for (const [res, name] of [
+        [await hookRoute.POST(new NextRequest(hurl("moved"), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), hctx("moved")), "webhook"],
+        [await inbox.POST(new NextRequest(hurl("movedmail", "inbox"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", subject: "s", text: "t" }) }), hctx("movedmail")), "inbox"],
+      ] as const) {
+        assert.equal(res.status, 503, `${name} ${shape}`);
+        assert.equal(res.headers.get("retry-after"), "2", `${name} ${shape}`);
+        const body = (await res.json()) as { code?: string; error?: { code?: string; type?: string } };
+        if (shape === "legacy") assert.equal(body.code, "door_changed", `${name} legacy: body.code`);
+        else assert.equal(body.error?.code, "door_changed", `${name} anthropic: body.error.code`);
+      }
+    });
+  }
 });

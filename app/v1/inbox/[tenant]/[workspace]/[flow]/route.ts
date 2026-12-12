@@ -8,8 +8,10 @@
 // address and an agent handles it" exists without the platform becoming a
 // mail client.
 
+import { arrivalNow } from "@/lib/arrival";
+import { deliveryRevision } from "@/lib/delivery-revision";
 import { flowStartHooks } from "@/lib/start-hooks";
-import { busyDelivery, errorResponse, refuse } from "@/server/api";
+import { busyDelivery, errorResponse, refuse, refuseWith } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
 import { loadFlow } from "@/lib/runner";
 import { enqueueFlowRun } from "@/platform/queue";
@@ -30,6 +32,8 @@ export async function POST(
   req: NextRequest,
   ctx: { params: Promise<{ tenant: string; workspace: string; flow: string }> },
 ) {
+  // When the door received it, before any await: a held burst's newest event is by this.
+  const receivedAt = arrivalNow();
   try {
     const { tenant, workspace, flow: flowName } = await ctx.params;
     const log = (outcome: "accepted" | "invalid-token" | "not-webhook" | "no-flow" | "error" | "dropped" | "hook-refused", extra: object = {}) =>
@@ -74,15 +78,40 @@ export async function POST(
     // twice, is one message. `idempotency: body:message_id` is the usual
     // shape here; a plain header works too.
     const key = deliveryKey(flow.idempotency, (n) => req.headers.get(n), raw);
-    const gate = await platform.admitTrigger(tenant, workspace, flow, {
-      deliveryKey: key,
-      body: task,
-      tag: "email",
-      // What `filter:` reads: the message as normalised, not the provider's shape.
-      fields: { from: mail.from, to: mail.to, subject: mail.subject, text: mail.text },
-      // A throttled flow's window starts with its run, below (FOL-729).
-      startsThroughGate: true,
-    });
+    // The address rotated while the body was read: this message came to the
+    // old one, and must not join (and spoil) a burst held from the new (Codex).
+    // The same retryable answer the gate gives for it: a mail provider that
+    // gives up on a 401 must not lose a message timing alone decided (Codex).
+    // (Only a message that would be held: one started now was let in by the
+    // address it came to, and is.)
+    if (typeof flow.debounce === "number" && flow.debounce > 0 && webhookToken(tenant, workspace, flowName) !== expected) {
+      log("dropped", { detail: "door-changed: the inbox address changed while this message arrived", bytes: raw.length });
+      return refuseWith("the inbox address changed while this message arrived — send it again", 503, { code: "door_changed" }, { headers: { "retry-after": "2" } });
+    }
+    let gate: Awaited<ReturnType<typeof platform.admitTrigger>>;
+    try {
+      gate = await platform.admitTrigger(tenant, workspace, flow, {
+        arrivedAt: receivedAt,
+        deliveryKey: key,
+        body: task,
+        tag: "email",
+        // What `filter:` reads: the message as normalised, not the provider's shape.
+        fields: { from: mail.from, to: mail.to, subject: mail.subject, text: mail.text },
+        // A throttled flow's window starts with its run, below (FOL-729).
+        startsThroughGate: true,
+        // What this message passed (the flow's door settings, the token its address carries): a held
+        // burst is dropped at fire if they differ by then, e.g. a rotated address (In/Out S3).
+        ...(typeof flow.debounce === "number" && flow.debounce > 0 ? { deliveryRevision: deliveryRevision(flow, [], [], { token: expected }) } : {}),
+      });
+    } catch (err) {
+      // The flow's door changed (a deploy, a rotation) while this delivery was
+      // checked: nothing was held; the sender sends it again (In/Out S3).
+      if ((err as { code?: unknown } | null)?.code === "door_changed") {
+        log("dropped", { detail: `door-changed: ${err instanceof Error ? err.message : String(err)}`.slice(0, 500), bytes: raw.length });
+        return refuseWith(err instanceof Error ? err.message : "the flow's door changed — send it again", 503, { code: "door_changed" }, { headers: { "retry-after": "2" } });
+      }
+      throw err;
+    }
     if (!gate.admit) {
       log("dropped", { detail: `${gate.reason}: ${gate.detail}`, bytes: raw.length });
       return NextResponse.json({ ok: true, started: false, reason: gate.reason, detail: gate.detail });
