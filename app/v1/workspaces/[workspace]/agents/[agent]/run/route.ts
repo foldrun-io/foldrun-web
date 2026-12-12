@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { admit as admitAtDoor, Busy, type Permit } from "@/platform/admission";
-import { cliLoginPerson, errorResponse, payerOf, requirePermission, ApiError, refuse, refuseWith } from "@/server/api";
+import { cliLoginPerson, errorResponse, payerOf, starterOf, requirePermission, ApiError, refuse, refuseWith } from "@/server/api";
 import fs from "node:fs";
 import path from "node:path";
 import { workspaceDir, isOneSegment, readRun, type RunRecord } from "@/lib/store";
@@ -245,7 +245,7 @@ async function postOnce(
       // FOL-595: who pays — the person who asked (signed in, or their own
       // `foldrun login` key, as koder's cloud jobs are); any other key starts
       // unattributed work. Read here, where a run is made, never for a
-      // replay. startedBy stays null on this route, as it always was.
+      // replay. The starter is the person too (FOL-796): a run of theirs is not approved with their own key.
       const payer = await payerOf(tenant, actor);
       // The run's id first when the turn is admitted, so its admission is written before the run can start.
       const runId = id ?? (admit ? newRunId() : undefined);
@@ -282,7 +282,7 @@ async function postOnce(
           `adhoc:${agent}`,
           undefined,
           [],
-          null,
+          starterOf(actor),
           { test, ...(request ? { request } : {}), ...(runId ? { id: runId } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: { ...runContext(context, undefined, compact), ...(admit ? { session: true as const } : {}) }, input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer, authorizedAt } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}), beforeAdmit },
         );
         return { run, left, replayed: false };

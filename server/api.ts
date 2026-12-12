@@ -264,6 +264,23 @@ export async function payerOf(tenant: string, actor: Actor): Promise<string | nu
   }
 }
 
+/**
+ * FOL-796: the address recorded as the person who started a run — the one the
+ * rule "nobody approves a run they started" compares against. A signed-in
+ * person: their address. A person's own `foldrun login` key: that person's
+ * address (the same one the approve route decides as), so the key that
+ * started a run cannot answer its approval. Any other key (made by hand, CI,
+ * an AI app's connection) and a support view: null — a key like that names
+ * an account, not a who, and cannot decide an approval anyway.
+ */
+export function starterOf(actor: Actor): string | null {
+  if (actor.readOnly) return null;
+  if (actor.kind === "user") return actor.name;
+  // A login key's name is its maker's address (what cliLoginPerson finds the
+  // member by): recorded as is, with no lookup that could refuse a start.
+  return actor.origin === "cli-login" && !actor.mcp && actor.name.includes("@") ? actor.name : null;
+}
+
 /** What an audit entry adds for an act made through `foldrun login`. */
 export function viaDetail(actor: Actor): Record<string, string> {
   return actor.via ? { via: "foldrun login", key: actor.via.cliLoginKey } : {};
