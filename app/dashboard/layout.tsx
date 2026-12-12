@@ -99,7 +99,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <VersionProvider version={version}>
     <EditionProvider edition={edition}>
-    <RoleProvider role={role} accountWide={accountWide} seesTokens={seesTokens}>
+    <RoleProvider role={role} accountWide={accountWide} seesTokens={seesTokens} viewerId={session?.id ?? ""}>
     <RunSupplyProvider supply={noModelKey ? { kind: needsPlan ? "plan" : "key", mayAddKey: can(role, "secrets:write") } : null}>
     <ViewerTimeZoneProvider timezone={session?.timezone ?? null}>
     {session && !session.viewAs && <AccountGuard account={tenant} as={session.id} />}

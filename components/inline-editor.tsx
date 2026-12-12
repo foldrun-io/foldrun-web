@@ -15,7 +15,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { Chip } from "@foldrun/ui/react/page";
-import { useCan } from "@/components/role";
+import { useCan, useViewerId } from "@/components/role";
 import { SmartTextarea } from "@/components/smart-textarea";
 import { CodeEditor, isCodePath } from "@/components/code-editor";
 import { HistoryPanel } from "@/components/history-panel";
@@ -122,13 +122,22 @@ export function InlineEditor({
   // Which file that handed-in version belongs to: another file this editor
   // switches to (a folder tool's program) never takes it (Codex).
   const [handedPath] = useState<string | null>(initialContent !== undefined ? path : null);
+  // Each adoption counts, so the version recorded for this file is replaced
+  // even when the page sent none (Files): the next save is not checked
+  // against the text that was there before (Codex).
+  const [adopted, setAdopted] = useState(0);
   if (initialContent !== undefined && initialContent !== seenInitial) {
     setSeenInitial(initialContent);
-    if (content === saved) {
+    // The same text back (a save's own refresh) keeps the version that save
+    // recorded; only different bytes are adopted (Codex).
+    if (content === saved && initialContent !== saved) {
       setContent(initialContent);
       setSaved(initialContent);
       if (accountFile) setBaseSha(accountFileSha);
-      else setFileBase(fileSha);
+      else {
+        setFileBase(fileSha);
+        setAdopted((n) => n + 1);
+      }
     }
   }
   // Which file `content`/`saved` currently hold. A folder tool switches files
@@ -217,7 +226,8 @@ export function InlineEditor({
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
   // The kept draft: written while dirty, cleared once saved or discarded.
-  const draftKey = keepDraft ? draftKeyFor({ tenant, workspace, libraryKind, accountFile, path }) : null;
+  const viewerId = useViewerId();
+  const draftKey = keepDraft ? draftKeyFor({ viewer: viewerId, tenant, workspace, libraryKind, accountFile, path }) : null;
   const [restored, setRestored] = useState(false);
   // The version a restored draft was made from: its save goes only over that
   // (a newer save by someone else is a 409), until it is saved or dropped.
@@ -236,8 +246,10 @@ export function InlineEditor({
   // A handed-in version that changed (a settings card wrote the file) is this
   // file's version from now, over what an earlier save recorded.
   useEffect(() => {
-    if (handedPath !== null && fileBase !== undefined) readSha.current.set(handedPath, fileBase);
-  }, [handedPath, fileBase]);
+    if (handedPath === null) return;
+    if (fileBase !== undefined) readSha.current.set(handedPath, fileBase);
+    else if (adopted > 0) readSha.current.delete(handedPath);
+  }, [handedPath, fileBase, adopted]);
   // Offered back after the page has mounted (the server cannot see this
   // tab's storage, so restoring while rendering would not match it): the
   // draft goes into the editor, marked, with a way to drop it.
@@ -329,26 +341,25 @@ export function InlineEditor({
     // setState here is async — the loading state is derived from loadedPath,
     // not set synchronously in the effect body.
     const cached = cache.current.get(path);
-    const source =
+    // Text and its version travel together, and are kept only if this read
+    // is still the current one (a late answer never pairs one version's text
+    // with another's hash, Codex).
+    const source: Promise<{ text: string; sha?: string | null }> =
       cached !== undefined
-        ? Promise.resolve(cached)
-        : fetch(readUrl, { headers: { "x-foldrun-tenant": tenant } })
-            .then(async (r) => {
-              // No file yet is an empty one, saved only while there is still
-              // none (ifMatch null); any other failure is an error, never an
-              // empty file a save would lay over what is there (Codex).
-              if (r.status === 404 && projectFile) {
-                readSha.current.set(path, null);
-                return "";
-              }
-              if (!r.ok) throw new Error(String(r.status));
-              const d = (await r.json()) as { content?: string; sha256?: string };
-              if (typeof d.sha256 === "string") readSha.current.set(path, d.sha256);
-              return (d.content ?? "") as string;
-            });
+        ? Promise.resolve({ text: cached })
+        : fetch(readUrl, { headers: { "x-foldrun-tenant": tenant } }).then(async (r) => {
+            // No file yet is an empty one, saved only while there is still
+            // none (ifMatch null); any other failure is an error, never an
+            // empty file a save would lay over what is there (Codex).
+            if (r.status === 404 && projectFile) return { text: "", sha: null };
+            if (!r.ok) throw new Error(String(r.status));
+            const d = (await r.json()) as { content?: string; sha256?: string };
+            return { text: (d.content ?? "") as string, ...(typeof d.sha256 === "string" ? { sha: d.sha256 } : {}) };
+          });
     source
-      .then((text) => {
+      .then(({ text, sha }) => {
         if (!live) return;
+        if (sha !== undefined) readSha.current.set(path, sha);
         cache.current.set(path, text);
         setContent(text);
         setSaved(text);
@@ -633,6 +644,7 @@ export function InlineEditor({
 
 /** Where an editor keeps unsaved text in this tab (keepDraft): one place,
  *  so a host that leaves on purpose can drop it. */
-export function draftKeyFor(p: { tenant: string; workspace?: string; libraryKind?: string; accountFile?: boolean; path: string }): string {
-  return `foldrun-draft:${p.tenant}:${p.workspace ?? ""}:${p.libraryKind ?? (p.accountFile ? "account" : "project")}:${p.path}`;
+export function draftKeyFor(p: { viewer?: string; tenant: string; workspace?: string; libraryKind?: string; accountFile?: boolean; path: string }): string {
+  // Per person: a tab another member signs into never shows someone else's draft (Codex).
+  return `foldrun-draft:${p.viewer ?? ""}:${p.tenant}:${p.workspace ?? ""}:${p.libraryKind ?? (p.accountFile ? "account" : "project")}:${p.path}`;
 }
