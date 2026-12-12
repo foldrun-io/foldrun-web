@@ -2345,5 +2345,8 @@
     "right": "right",
     "up": "up",
     "down": "down"
+  },
+  "guarded-editor": {
+    "stay": "Stay"
   }
 }

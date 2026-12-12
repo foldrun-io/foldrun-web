@@ -108,11 +108,14 @@ export default async function WorkspaceSettingsPage({
   // description saved beside it refreshes this, and a clean editor takes it.
   let projectAgentsMd = "";
   let projectAgentsMdSha: string | null = null;
+  // Empty only when there is no file yet (saved only while there is still
+  // none); a read that fails shows as an error, never as an empty file (Codex).
+  let projectAgentsMdUnreadable = false;
   try {
     projectAgentsMd = await readWorkspaceFileVia(tenant, workspace, "AGENTS.md");
     projectAgentsMdSha = createHash("sha256").update(projectAgentsMd, "utf8").digest("hex");
   } catch {
-    projectAgentsMdSha = null; // no file yet: saved only while there is still none
+    if (fs.existsSync(path.join(workspaceDir(tenant, workspace), "AGENTS.md"))) projectAgentsMdUnreadable = true;
   }
 
   const base = `/dashboard/${workspace}/settings`;
@@ -196,7 +199,11 @@ export default async function WorkspaceSettingsPage({
 
           <SettingsSection id="agents-md" title="AGENTS.md">
             <SettingsCard title={$t("workspace.settings-page.projectAgentsMd")} description={$t("workspace.settings-page.projectAgentsMdBlurb")}>
-              <GuardedEditor workspace={workspace} tenant={tenant} path="AGENTS.md" rows={18} hideSibling bare initialContent={projectAgentsMd} fileSha={projectAgentsMdSha} />
+              {projectAgentsMdUnreadable ? (
+                <p className="text-sm text-danger">{$t("workspace.settings-page.projectAgentsMdUnreadable")}</p>
+              ) : (
+                <GuardedEditor workspace={workspace} tenant={tenant} path="AGENTS.md" rows={18} hideSibling bare initialContent={projectAgentsMd} fileSha={projectAgentsMdSha} />
+              )}
             </SettingsCard>
           </SettingsSection>
 

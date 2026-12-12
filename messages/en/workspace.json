@@ -1503,7 +1503,8 @@
     "whoIsToldAboutThisWorkspace": "Who is told about this {@workspace.one}'s runs, and when. Set here, notify: and alerts: replace the account's whole.",
     "addressOnFlowEndpoints": "Its address and token: Flow endpoints",
     "projectAgentsMd": "This {@workspace.one}'s AGENTS.md",
-    "projectAgentsMdBlurb": "What every agent in this {@workspace.one} reads, and its settings in the frontmatter. Saved here; the next run reads it."
+    "projectAgentsMdBlurb": "What every agent in this {@workspace.one} reads, and its settings in the frontmatter. Saved here; the next run reads it.",
+    "projectAgentsMdUnreadable": "AGENTS.md could not be read just now. Reload to try again; nothing here is lost."
   },
   "storage-page": {
     "noFileStoreOnThisInstance": "No file store on this instance",

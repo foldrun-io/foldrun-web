@@ -31,6 +31,7 @@ export function GuardedEditor(props: Omit<ComponentProps<typeof InlineEditor>, "
         title: $t("components.editor-shell.leaveWithoutSaving"),
         body: $t("components.editor-shell.thisFileHasUnsavedChangesThey"),
         confirmLabel: $t("components.editor-shell.leave"),
+        cancelLabel: $t("components.guarded-editor.stay"),
       }).then((ok) => {
         if (!ok) return;
         // Leaving on purpose drops the kept text (Back and Forward keep it).

@@ -119,6 +119,9 @@ export function InlineEditor({
   // The same for a project file the page hands in (its AGENTS.md beside the
   // settings that write it): a clean editor takes the new text and version.
   const [fileBase, setFileBase] = useState<string | null | undefined>(fileSha);
+  // Which file that handed-in version belongs to: another file this editor
+  // switches to (a folder tool's program) never takes it (Codex).
+  const [handedPath] = useState<string | null>(initialContent !== undefined ? path : null);
   if (initialContent !== undefined && initialContent !== seenInitial) {
     setSeenInitial(initialContent);
     if (content === saved) {
@@ -223,7 +226,18 @@ export function InlineEditor({
   // restored draft's own, else what the page handed in or the last save,
   // else what this editor read (Codex).
   const baseOf = (): string | null | undefined =>
-    draftBase !== undefined ? draftBase : fileBase !== undefined ? fileBase : readSha.current.has(path) ? readSha.current.get(path) : undefined;
+    draftBase !== undefined
+      ? draftBase
+      : readSha.current.has(path)
+        ? readSha.current.get(path)
+        : path === handedPath && fileBase !== undefined
+          ? fileBase
+          : undefined;
+  // A handed-in version that changed (a settings card wrote the file) is this
+  // file's version from now, over what an earlier save recorded.
+  useEffect(() => {
+    if (handedPath !== null && fileBase !== undefined) readSha.current.set(handedPath, fileBase);
+  }, [handedPath, fileBase]);
   // Offered back after the page has mounted (the server cannot see this
   // tab's storage, so restoring while rendering would not match it): the
   // draft goes into the editor, marked, with a way to drop it.
@@ -369,9 +383,10 @@ export function InlineEditor({
       if (accountFile) setBaseSha(answer.sha256 ?? baseSha);
       if (projectFile && answer.sha256) {
         readSha.current.set(path, answer.sha256);
-        setFileBase(answer.sha256);
+        if (path === handedPath) setFileBase(answer.sha256);
       }
       setDraftBase(undefined);
+      setRestored(false);
       setSaved(content);
       cache.current.set(path, content); // keep the cache in step with disk
       setStatus("saved");

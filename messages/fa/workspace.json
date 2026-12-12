@@ -1503,7 +1503,8 @@
     "whoIsToldAboutThisWorkspace": "چه کسی و چه زمانی از اجراهای این {@workspace.one} باخبر می‌شود. اگر اینجا تنظیم شوند، notify: و alerts: به‌طور کامل جای مقدار حساب را می‌گیرند.",
     "addressOnFlowEndpoints": "آدرس و توکن آن: آدرس‌های فلو",
     "projectAgentsMd": "AGENTS.md این {@workspace.one}",
-    "projectAgentsMdBlurb": "آنچه هر ایجنت این {@workspace.one} می‌خواند، و تنظیمات آن در سرصفحه. همین‌جا ذخیره می‌شود و اجرای بعدی آن را می‌خواند."
+    "projectAgentsMdBlurb": "آنچه هر ایجنت این {@workspace.one} می‌خواند، و تنظیمات آن در سرصفحه. همین‌جا ذخیره می‌شود و اجرای بعدی آن را می‌خواند.",
+    "projectAgentsMdUnreadable": "AGENTS.md الان خوانده نشد. برای تلاش دوباره صفحه را بارگذاری کنید؛ چیزی از دست نرفته است."
   },
   "storage-page": {
     "noFileStoreOnThisInstance": "این نمونه محل نگه‌داری فایل ندارد",
