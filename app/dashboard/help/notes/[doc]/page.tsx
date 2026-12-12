@@ -35,7 +35,8 @@ export default async function NotePage({ params }: { params: Promise<{ doc: stri
   // crafted `doc` cannot walk out of docs/.
   if (!designNotes().includes(doc)) notFound();
 
-  const raw = withoutBuildOnly(withoutBrandMarks(fs.readFileSync(path.join(docsDir(), `${doc}.md`), "utf8"))).trimStart();
+  const marked = withoutBrandMarks(fs.readFileSync(path.join(docsDir(), `${doc}.md`), "utf8"));
+  const raw = withoutBuildOnly(marked).trimStart();
 
   return (
     <Page width="narrow" className="pb-16">

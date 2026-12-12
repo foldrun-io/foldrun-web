@@ -32,11 +32,12 @@ export default async function DocPage({ params }: { params: Promise<{ doc: strin
 
   // In Persian, the Persian page where there is one (the .ir docs' own
   // copy, brands/cloudagent/fa); English otherwise.
-  const fa = path.join(docsDir(), "brands", "cloudagent", "fa", `${doc}.md`);
-  const file = locale === "fa" && fs.existsSync(fa) ? fa : path.join(docsDir(), `${doc}.md`);
+  const faRel = path.join("brands", "cloudagent", "fa", `${doc}.md`);
+  const rel = locale === "fa" && fs.existsSync(path.join(docsDir(), faRel)) ? faRel : `${doc}.md`;
   // The page's frontmatter and its HTML comments are for the docs build,
   // never shown: they rendered as text ("--- title: …", "<!-- Generated …").
-  const raw = withoutBuildOnly(withoutBrandMarks(fs.readFileSync(file, "utf8"))).trimStart();
+  const marked = withoutBrandMarks(fs.readFileSync(path.join(docsDir(), rel), "utf8"));
+  const raw = withoutBuildOnly(marked).trimStart();
   // The H1 becomes the page title, so rendering it again would show it twice.
   const body = raw.replace(/^#\s+.+$/m, "").trimStart();
 

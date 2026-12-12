@@ -216,12 +216,14 @@ export function InlineEditor({
     try {
       // With the version it was made from: restored over a file someone has
       // changed since, the save is refused (409), never laid over it (Codex).
-      if (content !== saved) sessionStorage.setItem(draftKey, JSON.stringify({ text: content, base: readSha.current.has(path) ? readSha.current.get(path) : undefined }));
+      // A restored draft keeps the version it came from (draftBase), however
+      // often it is written again, until it is saved or dropped (Codex).
+      if (content !== saved) sessionStorage.setItem(draftKey, JSON.stringify({ text: content, base: draftBase !== undefined ? draftBase : readSha.current.has(path) ? readSha.current.get(path) : undefined }));
       else sessionStorage.removeItem(draftKey);
     } catch {
       /* storage full or off: nothing kept */
     }
-  }, [draftKey, content, saved, path]);
+  }, [draftKey, content, saved, path, draftBase]);
   // Offered back once the file has loaded: the draft goes into the editor,
   // marked, with a way to drop it.
   const [offeredFor, setOfferedFor] = useState<string | null>(null);

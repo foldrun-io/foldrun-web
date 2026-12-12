@@ -20,6 +20,9 @@ import { RotateHookButton } from "@/app/dashboard/settings/rotate-hook";
 
 /** What a sender puts in its request, by `signature:` scheme: every header
  *  the door checks (Codex: a timestamp or delivery id is needed too). */
+/** One argument for a POSIX shell: single-quoted, a quote inside closed and reopened. */
+const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+
 const SIGNED_HEADERS: Record<string, string[]> = {
   standard: ["webhook-id: <message id>", "webhook-timestamp: <unix seconds>", "webhook-signature: v1,<base64 signature>"],
   github: ["X-Hub-Signature-256: sha256=<hex signature>"],
@@ -64,7 +67,7 @@ export async function FlowWayIn({ tenant, workspace, flow: f }: { tenant: string
           </p>
           {seesToken ? (
             <pre className="overflow-x-auto rounded-md border border-line bg-sunken p-3 font-mono text-xs text-fg-secondary">
-              {`curl -X POST '${url}' \\\n  -H 'content-type: application/json'${signed.map((h) => ` \\\n  -H '${h}'`).join("")} \\\n  -d '{"hello":"world"}'`}
+              {`curl -X POST ${shellQuote(url)} \\\n  -H 'content-type: application/json'${signed.map((h) => ` \\\n  -H '${h}'`).join("")} \\\n  -d '{"hello":"world"}'`}
             </pre>
           ) : null}
         </>
