@@ -102,6 +102,7 @@ async function postOnce(
           if (out.why === "already") {
             return refuseWith("that approval was already decided", 409, { decision: out.question?.decision ?? null, by: out.question?.by ?? null });
           }
+          if (out.why === "expired") throw new ApiError("this approval expired: the call stopped waiting for a decision and did not run — it reads \"expired\", and a decision now reaches nothing", 409);
           throw new ApiError(out.why === "closed" ? "the step stopped waiting on this approval (it timed out, or its try ended)" : "that approval is not waiting any more", out.why === "gone" ? 404 : 409);
         }
         return NextResponse.json({ ok: true, decision, gate: body.gate, ...(typeof live.step === "number" ? { steps: [live.step] } : { steps: [] }) });

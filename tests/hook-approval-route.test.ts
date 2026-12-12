@@ -177,3 +177,15 @@ test("approvals does not list an earlier try's call while the step retries", asy
   assert.ok(ids.includes(now.id));
   assert.ok(!ids.includes(old.id));
 });
+
+test("FOL-796: a decision after the call's wait is refused 409 and the gate reads expired, never approved", async () => {
+  resetOperatorMemory();
+  run("run-late");
+  const q = await postQuestion("acme", "run-late", { question: "Approve this Bash call?", step: 0, attempt: "go-1", approval: { tool: "Bash", hooks: ["gate"] }, deadlineAt: new Date(Date.now() - 1_000).toISOString() });
+  const res = await approve("run-late", ed, { decision: "approve", gate: q.id });
+  assert.equal(res.status, 409);
+  assert.match(JSON.stringify(await res.json()), /expired/);
+  const stored = await getQuestion("acme", "run-late", q.id);
+  assert.equal(stored?.answer, "expired");
+  assert.equal(stored?.decision, undefined);
+});
