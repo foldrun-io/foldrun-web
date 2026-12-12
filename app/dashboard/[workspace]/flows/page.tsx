@@ -44,7 +44,7 @@ import { runLite } from "@/server/run-lite";
 import { Page, PageHeader, IconBox, Tag, Fact, Panel, PanelList, SettingsCard, EmptyState, ResourceCard } from "@foldrun/ui/react/page";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
 import { PageTabs } from "@foldrun/ui/react/page-tabs";
-import { InlineEditor } from "@/components/inline-editor";
+import { GuardedEditor } from "@/components/guarded-editor";
 import { Status, StatusDot } from "@/components/status";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
@@ -67,11 +67,11 @@ export default async function FlowsPage({
   searchParams,
 }: {
   params: Promise<{ workspace: string }>;
-  searchParams: Promise<{ tenant?: string; flow?: string; tab?: string }>;
+  searchParams: Promise<{ tenant?: string; flow?: string; tab?: string; file?: string }>;
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", flow: chosen, tab = "steps" } = await searchParams;
+  const { tenant = "default", flow: chosen, tab = "steps", file: chosenFile } = await searchParams;
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   const flows = listFlows(tenant, workspace);
@@ -143,7 +143,9 @@ export default async function FlowsPage({
   // ---------- one flow ----------
 
   if (chosen) {
-    const f = flows.find((x) => x.name === chosen);
+    // By name; the Edit tab also carries the file, so a rename in the
+    // frontmatter keeps the same page open after its save (Codex).
+    const f = flows.find((x) => x.name === chosen) ?? (chosenFile ? flows.find((x) => x.file === chosenFile) : undefined);
     if (!f) {
       return (
         <Page>
@@ -197,7 +199,7 @@ export default async function FlowsPage({
       }
       const self = `${base}?flow=${encodeURIComponent(f.name)}`;
       // Edited here, on its own page (owner, 12 Dec 2026): Files is only a way in.
-      const editHref = `${self}&tab=edit${tenantParam}`;
+      const editHref = `${self}&tab=edit&file=${encodeURIComponent(f.file)}${tenantParam}`;
       const callers = flows.filter((x) => x.steps.some((s) => s.subflow === f.name)).map((x) => x.name);
       const compute = f.compute ? [f.compute.vcpu !== undefined ? `${f.compute.vcpu} vCPU` : null, f.compute.memGiB !== undefined ? `${f.compute.memGiB} GiB` : null, f.compute.diskGiB !== undefined ? $t("workspace.flows-page.gibDisk", { diskGiB: String(f.compute.diskGiB) }) : null].filter(Boolean).join(" · ") : null;
 
@@ -256,7 +258,7 @@ export default async function FlowsPage({
             ]}
           />
 
-          {tab === "edit" && <InlineEditor workspace={workspace} tenant={tenant} path={`flows/${f.file}`} />}
+          {tab === "edit" && <GuardedEditor workspace={workspace} tenant={tenant} path={`flows/${f.file}`} />}
 
           {tab === "steps" && (
             <div className="space-y-6">

@@ -1,0 +1,47 @@
+"use client";
+
+// An entity's own editor on its own page (an agent's Edit tab, a flow's, the
+// project's AGENTS.md on Settings): the shared InlineEditor, and while it
+// holds unsaved changes any link on the page asks before leaving. Tab and
+// sidebar links are soft navigations, which beforeunload never sees, so the
+// click is caught here, as the Files editor's tree does (editor-shell.tsx).
+
+import { useEffect, useState, type ComponentProps } from "react";
+import { useRouter } from "next/navigation";
+import { $t } from "@/i18n";
+import { useConfirm } from "@foldrun/ui/react/confirm";
+import { InlineEditor } from "@/components/inline-editor";
+
+export function GuardedEditor(props: Omit<ComponentProps<typeof InlineEditor>, "onDirtyChange">) {
+  const router = useRouter();
+  const [dirty, setDirty] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
+
+  useEffect(() => {
+    if (!dirty) return;
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as HTMLElement | null)?.closest?.("a");
+      const href = a?.getAttribute("href");
+      if (!a || !href || a.target === "_blank" || href.startsWith("#")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void confirm({
+        title: $t("components.editor-shell.leaveWithoutSaving"),
+        body: $t("components.editor-shell.thisFileHasUnsavedChangesThey"),
+        confirmLabel: $t("components.editor-shell.leave"),
+      }).then((ok) => {
+        if (ok) router.push(href);
+      });
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [dirty, confirm, router]);
+
+  return (
+    <>
+      {confirmDialog}
+      <InlineEditor {...props} onDirtyChange={setDirty} />
+    </>
+  );
+}

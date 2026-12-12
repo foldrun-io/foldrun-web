@@ -31,7 +31,7 @@ import { dnsWallEnabled } from "@/platform/run-dns";
 import { Bot, FilePen } from "lucide-react";
 import { Page, PageHeader, IconBox, Tag, Chip, Panel, SummaryCard, FactRow, SettingsCard, EmptyState } from "@foldrun/ui/react/page";
 import { PageTabs } from "@foldrun/ui/react/page-tabs";
-import { InlineEditor } from "@/components/inline-editor";
+import { GuardedEditor } from "@/components/guarded-editor";
 import { Status } from "@/components/status";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import type { Outcome } from "@/components/outcome-model";
@@ -146,7 +146,7 @@ export default async function AgentPage({
           <>
             <Link href={editHref} className={buttonVariants({ variant: "secondary" })}>
               <FilePen aria-hidden />
-              {$t("workspace.agents-agent-page.editAgentMd")}
+              {$t("workspace.agents-agent-page.edit")}
             </Link>
             <RunButton endpoint={`/v1/workspaces/${workspace}/agents/${agent}/run`} tenant={tenant} label={$t("workspace.agents-agent-page.run")} dialog />
           </>
@@ -240,7 +240,7 @@ export default async function AgentPage({
           </>
         ))}
 
-      {tab === "edit" && <InlineEditor workspace={workspace} tenant={tenant} path={`agents/${agent}/agent.md`} />}
+      {tab === "edit" && <GuardedEditor workspace={workspace} tenant={tenant} path={`agents/${agent}/agent.md`} />}
 
       {tab === "settings" && (
         <div className="max-w-3xl">
@@ -250,7 +250,7 @@ export default async function AgentPage({
             hint={$t("workspace.agents-agent-page.changesTakeEffectOnTheNext")}
             footer={
               <Link href={editHref} className={buttonVariants({ variant: "primary" })}>
-                {$t("workspace.agents-agent-page.editAgentMd")}
+                {$t("workspace.agents-agent-page.edit")}
               </Link>
             }
           />

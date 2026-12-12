@@ -43,7 +43,6 @@
     "deleteAgent": "Delete agent",
     "deleteAgent2": "Delete agent {agent}?{v1}",
     "deletingItBreaksThatStepThrough": "Deleting it breaks {v0} that step through it: {v1}.",
-    "editAgentMd": "Edit agent.md",
     "effort": "effort {effort}",
     "everySkillInScope": "every skill in scope",
     "export": "Export",

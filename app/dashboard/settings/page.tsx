@@ -752,7 +752,7 @@ function SchedulesTab({ tenant, qs, amp, workspaces }: { tenant: string; qs: str
                       {s.workspace}
                     </Link>
                     <span className="text-fg-subtle"> / </span>
-                    <Link href={`/dashboard/${s.workspace}/edit?path=${encodeURIComponent(`flows/${s.file}`)}${amp}`} className="hover:underline">
+                    <Link href={`/dashboard/${s.workspace}/flows?flow=${encodeURIComponent(s.flow)}${amp}`} className="hover:underline">
                       {s.flow}
                     </Link>
                   </p>

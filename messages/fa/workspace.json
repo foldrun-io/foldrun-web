@@ -43,7 +43,6 @@
     "deleteAgent": "حذف ایجنت",
     "deleteAgent2": "ایجنت {agent} حذف شود؟{v1}",
     "deletingItBreaksThatStepThrough": "با حذف آن، {v0} که مرحله‌ای با این ایجنت دارد از کار می‌افتد: {v1}.",
-    "editAgentMd": "ویرایش agent.md",
     "effort": "میزان تلاش: {effort}",
     "everySkillInScope": "همه مهارت‌های در دسترس",
     "export": "برون‌بری",
@@ -1505,7 +1504,7 @@
     "whoIsToldAboutThisWorkspace": "چه کسی و چه زمانی از اجراهای این {@workspace.one} باخبر می‌شود. اگر اینجا تنظیم شوند، notify: و alerts: به‌طور کامل جای مقدار حساب را می‌گیرند.",
     "addressOnFlowEndpoints": "آدرس و توکن آن: آدرس‌های فلو",
     "projectAgentsMd": "AGENTS.md این {@workspace.one}",
-    "projectAgentsMdBlurb": "آنچه هر عامل این {@workspace.one} می‌خواند، و تنظیمات آن در سرصفحه. همین‌جا ذخیره می‌شود و اجرای بعدی آن را می‌خواند."
+    "projectAgentsMdBlurb": "آنچه هر ایجنت این {@workspace.one} می‌خواند، و تنظیمات آن در سرصفحه. همین‌جا ذخیره می‌شود و اجرای بعدی آن را می‌خواند."
   },
   "storage-page": {
     "noFileStoreOnThisInstance": "این نمونه محل نگه‌داری فایل ندارد",

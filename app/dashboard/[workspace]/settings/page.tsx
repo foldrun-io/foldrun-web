@@ -3,7 +3,7 @@
 // it. cloudhost's settings: a narrow column of cards, tabs by ?tab=, the
 // Danger zone last.
 
-import { InlineEditor } from "@/components/inline-editor";
+import { GuardedEditor } from "@/components/guarded-editor";
 import { $rich, $t } from "@/i18n";
 import { HashTab } from "../../settings/anchor";
 import Link from "@foldrun/ui/react/link";
@@ -184,7 +184,7 @@ export default async function WorkspaceSettingsPage({
 
           <SettingsSection id="agents-md" title="AGENTS.md">
             <SettingsCard title={$t("workspace.settings-page.projectAgentsMd")} description={$t("workspace.settings-page.projectAgentsMdBlurb")}>
-              <InlineEditor workspace={workspace} tenant={tenant} path="AGENTS.md" rows={18} hideSibling bare />
+              <GuardedEditor workspace={workspace} tenant={tenant} path="AGENTS.md" rows={18} hideSibling bare />
             </SettingsCard>
           </SettingsSection>
 
@@ -309,7 +309,7 @@ export default async function WorkspaceSettingsPage({
                 {scheduled.map((f) => (
                   <li key={`cron-${f.file}`} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3.5 sm:px-5">
                     <CalendarClock aria-hidden className="size-4 shrink-0 text-fg-muted" />
-                    <Link href={`/dashboard/${workspace}/edit?path=${encodeURIComponent(`flows/${f.file}`)}${rest}`} className="min-w-0 flex-1 truncate text-sm font-medium text-fg hover:underline">
+                    <Link href={`/dashboard/${workspace}/flows?flow=${encodeURIComponent(f.name)}${rest}`} className="min-w-0 flex-1 truncate text-sm font-medium text-fg hover:underline">
                       {f.name}
                     </Link>
                     {parseCron(f.schedule!) === null ? <Chip tone="bad">{$t("workspace.settings-page.invalidCron")}</Chip> : null}
@@ -321,7 +321,7 @@ export default async function WorkspaceSettingsPage({
                   <li key={`hook-${f.file}`} className="space-y-2 px-4 py-3.5 sm:px-5">
                     <div className="flex items-center gap-3">
                       <Webhook aria-hidden className="size-4 shrink-0 text-fg-muted" />
-                      <Link href={`/dashboard/${workspace}/edit?path=${encodeURIComponent(`flows/${f.file}`)}${rest}`} className="min-w-0 flex-1 truncate text-sm font-medium text-fg hover:underline">
+                      <Link href={`/dashboard/${workspace}/flows?flow=${encodeURIComponent(f.name)}${rest}`} className="min-w-0 flex-1 truncate text-sm font-medium text-fg hover:underline">
                         {f.name}
                       </Link>
                       <Tag>{$t("workspace.settings-page.webhook")}</Tag>
