@@ -17,4 +17,6 @@ test("frontmatter and prose comments go; comments in code samples stay", () => {
   assert.ok(quoted.includes("Before") && quoted.includes("After"));
   const listed = withoutBuildOnly("1. Add this line:\n\n   ```md\n   <!-- foldrun-ignore x: why -->\n   ```\n");
   assert.ok(listed.includes("<!-- foldrun-ignore x: why -->"), "an indented fence keeps its example");
+  const doubled = withoutBuildOnly("A comment opens with ``<!--`` and more prose follows.\n\nNext paragraph.\n");
+  assert.ok(doubled.includes("``<!--``") && doubled.includes("Next paragraph."), "a double-backtick span keeps its opener and the rest of the page");
 });

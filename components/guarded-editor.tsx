@@ -54,7 +54,7 @@ export function GuardedEditor(props: Omit<ComponentProps<typeof InlineEditor>, "
   return (
     <>
       {confirmDialog}
-      <InlineEditor key={`${props.libraryKind ?? ""}:${props.path}`} keepDraft {...props} onDirtyChange={setDirty} />
+      <InlineEditor key={draftKeyFor({ tenant: props.tenant, workspace: props.workspace, libraryKind: props.libraryKind, accountFile: props.accountFile, path: props.path })} keepDraft {...props} onDirtyChange={setDirty} />
     </>
   );
 }

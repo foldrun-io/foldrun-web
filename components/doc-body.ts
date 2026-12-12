@@ -20,8 +20,13 @@ function withoutProseComments(text: string): string {
       const end = text.indexOf("-->", i + 4);
       i = end === -1 ? text.length : end + 3;
     } else if (text[i] === "`") {
-      const end = text.indexOf("`", i + 1);
-      const close = end === -1 || text.slice(i, end).includes("\n") ? i + 1 : end + 1;
+      // A code span closes on a run of the same number of backticks (``a ` b``).
+      let run = 1;
+      while (text[i + run] === "`") run += 1;
+      const fence = "`".repeat(run);
+      let end = text.indexOf(fence, i + run);
+      while (end !== -1 && text[end + run] === "`") end = text.indexOf(fence, end + run + 1);
+      const close = end === -1 ? i + run : end + run;
       out += text.slice(i, close);
       i = close;
     } else {
