@@ -385,7 +385,7 @@ export default async function FlowsPage({
                 hint={f.trigger === "webhook" || f.trigger === "email" || f.trigger === "storage" || f.trigger === "websocket" ? <Link href={`/dashboard/${workspace}/triggers${qs}`} className="text-link hover:underline">{$t("workspace.flows-page.whatFiredAndWhatWasHeld")}</Link> : $t("workspace.flows-page.savedToTheFlowFileAt")}
               >
                 {socket && <div className="mb-4"><SocketStateView state={socket} /></div>}
-                {(f.trigger === "webhook" || f.trigger === "email") && <FlowWayIn tenant={tenant} workspace={workspace} flow={f.name} />}
+                {(f.trigger === "webhook" || f.trigger === "email") && <FlowWayIn tenant={tenant} workspace={workspace} flow={f} />}
                 <TriggerEditor workspace={workspace} flow={f.name} trigger={f.trigger ?? "manual"} schedule={f.schedule} timezone={f.timezone} />
               </SettingsCard>
               <SettingsCard

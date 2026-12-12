@@ -206,30 +206,37 @@ export function InlineEditor({
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
   // The kept draft: written while dirty, cleared once saved or discarded.
-  const draftKey = keepDraft ? `foldrun-draft:${tenant}:${workspace ?? ""}:${libraryKind ?? (accountFile ? "account" : "project")}:${path}` : null;
+  const draftKey = keepDraft ? draftKeyFor({ tenant, workspace, libraryKind, accountFile, path }) : null;
   const [restored, setRestored] = useState(false);
+  // The version a restored draft was made from: its save goes only over that
+  // (a newer save by someone else is a 409), until it is saved or dropped.
+  const [draftBase, setDraftBase] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     if (!draftKey || content === null || saved === null) return;
     try {
-      if (content !== saved) sessionStorage.setItem(draftKey, content);
+      // With the version it was made from: restored over a file someone has
+      // changed since, the save is refused (409), never laid over it (Codex).
+      if (content !== saved) sessionStorage.setItem(draftKey, JSON.stringify({ text: content, base: readSha.current.has(path) ? readSha.current.get(path) : undefined }));
       else sessionStorage.removeItem(draftKey);
     } catch {
       /* storage full or off: nothing kept */
     }
-  }, [draftKey, content, saved]);
+  }, [draftKey, content, saved, path]);
   // Offered back once the file has loaded: the draft goes into the editor,
   // marked, with a way to drop it.
   const [offeredFor, setOfferedFor] = useState<string | null>(null);
   if (draftKey && saved !== null && offeredFor !== draftKey) {
     setOfferedFor(draftKey);
-    let kept: string | null = null;
+    let kept: { text: string; base?: string | null } | null = null;
     try {
-      kept = sessionStorage.getItem(draftKey);
+      const raw = sessionStorage.getItem(draftKey);
+      kept = raw === null ? null : (JSON.parse(raw) as { text: string; base?: string | null });
     } catch {
       kept = null;
     }
-    if (kept !== null && kept !== saved) {
-      setContent(kept);
+    if (kept && typeof kept.text === "string" && kept.text !== saved) {
+      if (projectFile && kept.base !== undefined) setDraftBase(kept.base);
+      setContent(kept.text);
       setRestored(true);
     }
   }
@@ -295,8 +302,16 @@ export function InlineEditor({
       cached !== undefined
         ? Promise.resolve(cached)
         : fetch(readUrl, { headers: { "x-foldrun-tenant": tenant } })
-            .then((r) => r.json())
-            .then((d) => {
+            .then(async (r) => {
+              // No file yet is an empty one, saved only while there is still
+              // none (ifMatch null); any other failure is an error, never an
+              // empty file a save would lay over what is there (Codex).
+              if (r.status === 404 && projectFile) {
+                readSha.current.set(path, null);
+                return "";
+              }
+              if (!r.ok) throw new Error(String(r.status));
+              const d = (await r.json()) as { content?: string; sha256?: string };
               if (typeof d.sha256 === "string") readSha.current.set(path, d.sha256);
               return (d.content ?? "") as string;
             });
@@ -313,7 +328,7 @@ export function InlineEditor({
     return () => {
       live = false;
     };
-  }, [readUrl, path, tenant, hasInitial]);
+  }, [readUrl, path, tenant, hasInitial, projectFile]);
 
   const save = async (anyway = false) => {
     if (content === null) return;
@@ -329,13 +344,14 @@ export function InlineEditor({
       body: JSON.stringify(
         accountFile
           ? { content, ifMatch: baseSha }
-          : { path, content, ...(anyway ? {} : { check: true }), ...(projectFile && readSha.current.has(path) ? { ifMatch: readSha.current.get(path) } : {}) },
+          : { path, content, ...(anyway ? {} : { check: true }), ...(projectFile && draftBase !== undefined ? { ifMatch: draftBase } : projectFile && readSha.current.has(path) ? { ifMatch: readSha.current.get(path) } : {}) },
       ),
     });
     if (res.ok) {
       const answer = (await res.clone().json().catch(() => ({}))) as { sha256?: string };
       if (accountFile) setBaseSha(answer.sha256 ?? baseSha);
       if (projectFile && answer.sha256) readSha.current.set(path, answer.sha256);
+      setDraftBase(undefined);
       setSaved(content);
       cache.current.set(path, content); // keep the cache in step with disk
       setStatus("saved");
@@ -510,6 +526,7 @@ export function InlineEditor({
                   onClick={() => {
                     setContent(saved);
                     setRestored(false);
+                    setDraftBase(undefined);
                   }}
                 >
                   {$t("components.inline-editor.discardDraft")}
@@ -577,4 +594,10 @@ export function InlineEditor({
       )}
     </div>
   );
+}
+
+/** Where an editor keeps unsaved text in this tab (keepDraft): one place,
+ *  so a host that leaves on purpose can drop it. */
+export function draftKeyFor(p: { tenant: string; workspace?: string; libraryKind?: string; accountFile?: boolean; path: string }): string {
+  return `foldrun-draft:${p.tenant}:${p.workspace ?? ""}:${p.libraryKind ?? (p.accountFile ? "account" : "project")}:${p.path}`;
 }

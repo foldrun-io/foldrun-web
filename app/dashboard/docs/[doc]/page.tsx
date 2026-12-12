@@ -42,7 +42,7 @@ export default async function DocPage({ params }: { params: Promise<{ doc: strin
 
   return (
     <Page width="narrow" className="pb-16">
-      <PageHeader back={{ href: "/dashboard/docs", label: $t("docs.doc-page.docs") }} title={docTitle(raw, doc)} description={docSummary(raw)} />
+      <PageHeader back={{ href: "/dashboard/docs", label: $t("docs.doc-page.docs") }} title={docTitle(raw, doc).replace(/\s*\{#[A-Za-z0-9_-]+\}\s*$/, "")} description={docSummary(raw)} />
       <Card className="p-5 sm:p-8">
         <Markdown text={body} document />
       </Card>

@@ -2340,6 +2340,10 @@
     "fitView": "Fit to view",
     "interactive": "Turn editing on or off",
     "minimap": "Mini map",
-    "handle": "Connection point"
+    "handle": "Connection point",
+    "left": "left",
+    "right": "right",
+    "up": "up",
+    "down": "down"
   }
 }

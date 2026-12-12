@@ -11,7 +11,8 @@ import { Chip } from "@foldrun/ui/react/page";
 import { webhookToken } from "@/lib/webhook";
 import { CopyField } from "@/components/copy-field";
 import { installOrigin } from "@/server/auth-flows";
-import { waysIn } from "@/server/connections";
+import { flowWayIn } from "@/server/connections";
+import type { FlowInfo } from "@/lib/store";
 import { requestBrand } from "@/server/locale";
 import { viewerRole, viewerSeesTokens } from "@/server/users";
 import { can } from "@/platform/permissions";
@@ -27,14 +28,13 @@ const SIGNED_HEADERS: Record<string, string[]> = {
   hmac: ["X-Signature: <hex signature>"],
 };
 
-export async function FlowWayIn({ tenant, workspace, flow }: { tenant: string; workspace: string; flow: string }) {
+export async function FlowWayIn({ tenant, workspace, flow: f }: { tenant: string; workspace: string; flow: FlowInfo }) {
+  const flow = f.name;
   const reqHeaders = await headers();
   const host = reqHeaders.get("host");
   const hostOrigin = `${host && /^(localhost|127\.|\[::1\])/.test(host) ? "http" : "https"}://${host ?? "localhost"}`;
   const origin = installOrigin() ?? hostOrigin;
-  const e = (waysIn(origin, tenant, [workspace], await requestBrand(), { headers: reqHeaders }).projects[0]?.endpoints ?? []).find(
-    (x) => x.flow === flow && (x.door === "webhook" || x.door === "email"),
-  );
+  const e = flowWayIn(origin, tenant, workspace, f, await requestBrand()).find((x) => x.door === "webhook" || x.door === "email");
   if (!e) return null;
   const role = await viewerRole();
   const seesToken = (role === null || can(role, "workspace:manage")) && (await viewerSeesTokens());

@@ -51,7 +51,7 @@ const fileHref = (project: string, file: string, qs: string) => {
   const amp = qs.startsWith("?") ? `&${qs.slice(1)}` : qs;
   const agent = /^agents\/([^/]+)\/agent\.md$/.exec(file);
   if (agent) return `${base}/agents/${encodeURIComponent(agent[1]!)}?tab=edit${amp}`;
-  if (file === "AGENTS.md") return `${base}/settings${qs}#agents-md`;
+  if (file === "AGENTS.md") return `${base}/settings${qs.replace(/^&/, "?")}#agents-md`;
   if (file.startsWith("tools/")) return `${base}/assets?kind=tools${amp}&open=${encodeURIComponent(assetOpenId({ path: file }))}`;
   return `${base}/edit?path=${encodeURIComponent(file)}${qs}`;
 };

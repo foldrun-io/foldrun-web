@@ -176,14 +176,19 @@ export function Markdown({
     if (heading) {
       const level = heading[1].length;
       const size = level === 1 ? "text-base" : level === 2 ? "text-sm" : "text-xs";
-      const body = inline(heading[2], `h${blocks.length}`);
+      // `## Heading {#anchor}` names its own anchor (the Persian docs keep the
+      // English one, so links into a section still land): the suffix is the
+      // id, never shown (Codex).
+      const explicit = /\s*\{#([A-Za-z0-9_-]+)\}\s*$/.exec(heading[2]);
+      const text = explicit ? heading[2].slice(0, explicit.index) : heading[2];
+      const body = inline(text, `h${blocks.length}`);
       if (document) {
         // The page's own <h1> is its title and the doc's `#` is stripped before
         // it gets here, so `##` is the top level on the page and must be <h2>:
         // mapping it to <h3> would skip a level, which is exactly what screen
         // reader navigation reads as a missing section.
         const Tag = (["h2", "h2", "h3", "h4", "h5", "h6"] as const)[level - 1];
-        const id = slug(heading[2]);
+        const id = explicit ? explicit[1] : slug(text);
         blocks.push(
           <Tag
             key={blocks.length}
