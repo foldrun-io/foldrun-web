@@ -17,13 +17,14 @@ import { viewerRole, viewerSeesTokens } from "@/server/users";
 import { can } from "@/platform/permissions";
 import { RotateHookButton } from "@/app/dashboard/settings/rotate-hook";
 
-/** The header a sender puts its signature in, by `signature:` scheme. */
-const SIGNATURE_HEADER: Record<string, string> = {
-  standard: "webhook-signature",
-  github: "X-Hub-Signature-256",
-  stripe: "Stripe-Signature",
-  slack: "X-Slack-Signature",
-  hmac: "X-Signature",
+/** What a sender puts in its request, by `signature:` scheme: every header
+ *  the door checks (Codex: a timestamp or delivery id is needed too). */
+const SIGNED_HEADERS: Record<string, string[]> = {
+  standard: ["webhook-id: <message id>", "webhook-timestamp: <unix seconds>", "webhook-signature: v1,<base64 signature>"],
+  github: ["X-Hub-Signature-256: sha256=<hex signature>"],
+  stripe: ["Stripe-Signature: t=<unix seconds>,v1=<hex signature>"],
+  slack: ["X-Slack-Request-Timestamp: <unix seconds>", "X-Slack-Signature: v0=<hex signature>"],
+  hmac: ["X-Signature: <hex signature>"],
 };
 
 export async function FlowWayIn({ tenant, workspace, flow }: { tenant: string; workspace: string; flow: string }) {
@@ -38,7 +39,8 @@ export async function FlowWayIn({ tenant, workspace, flow }: { tenant: string; w
   const role = await viewerRole();
   const seesToken = (role === null || can(role, "workspace:manage")) && (await viewerSeesTokens());
   const url = seesToken ? `${e.url}?token=${webhookToken(tenant, workspace, flow)}` : e.url;
-  const header = e.signature ? SIGNATURE_HEADER[e.signature] : undefined;
+  const signed = e.signature ? (SIGNED_HEADERS[e.signature] ?? []) : [];
+  const header = signed.map((h) => h.split(":")[0]).join(", ");
   const amp = tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : "";
   return (
     <div className="mb-4 space-y-2">
@@ -62,7 +64,7 @@ export async function FlowWayIn({ tenant, workspace, flow }: { tenant: string; w
           </p>
           {seesToken ? (
             <pre className="overflow-x-auto rounded-md border border-line bg-sunken p-3 font-mono text-xs text-fg-secondary">
-              {`curl -X POST '${url}' \\\n  -H 'content-type: application/json'${header ? ` \\\n  -H '${header}: <signature>'` : ""} \\\n  -d '{"hello":"world"}'`}
+              {`curl -X POST '${url}' \\\n  -H 'content-type: application/json'${signed.map((h) => ` \\\n  -H '${h}'`).join("")} \\\n  -d '{"hello":"world"}'`}
             </pre>
           ) : null}
         </>

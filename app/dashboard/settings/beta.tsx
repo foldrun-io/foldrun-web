@@ -6,6 +6,7 @@
 // PUT /v1/account/beta. Only an admin of every workspace may change it; the
 // others see where it stands.
 
+import { FLAG_DESCRIPTION, labelOf } from "@/components/value-labels";
 import { $t } from "@/i18n";
 import { useState } from "react";
 import { Switch } from "@foldrun/ui/react/choice";
@@ -51,7 +52,7 @@ export function BetaFeatures({ initial, flags: initialFlags, canChange }: { init
             <li key={f.name} className="flex items-start justify-between gap-4 px-4 py-3 text-sm">
               <span className="min-w-0">
                 <span className="block font-mono text-xs text-fg">{f.name}</span>
-                <span className="block text-fg-muted">{f.description}</span>
+                <span className="block text-fg-muted">{labelOf(FLAG_DESCRIPTION, f.name) === f.name ? f.description : labelOf(FLAG_DESCRIPTION, f.name)}</span>
               </span>
               <span className={f.on ? "shrink-0 text-success" : "shrink-0 text-fg-subtle"}>{f.on ? $t("values.switch.on") : $t("values.switch.off")}</span>
             </li>

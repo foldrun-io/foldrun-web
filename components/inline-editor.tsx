@@ -55,8 +55,13 @@ export function InlineEditor({
   hideSibling = false,
   toolbarTarget = null,
   bare = false,
+  keepDraft = false,
 }: {
   /** No rule and gap above it — the host already frames it (a drawer tab). */
+  /** Keep unsaved text in this tab (sessionStorage) while it is dirty, and
+   *  offer it back when the editor opens again: Back and Forward, a tab
+   *  switch on an entity's own page, never lose an edit (owner, 12 Dec 2026). */
+  keepDraft?: boolean;
   bare?: boolean;
   /** Where the view switch, Save and status render when a host has a header
    *  for them — the editor shell. Null keeps them on the editor itself. */
@@ -124,6 +129,11 @@ export function InlineEditor({
   // instantly — no refetch, no loading box, nothing below it reflows. The save
   // path keeps it fresh.
   const cache = useRef<Map<string, string>>(new Map());
+  // A project file's sha256 as it was read, by path (Codex, 12 Dec 2026): a
+  // save goes only over the text this editor loaded, so a card elsewhere on
+  // the page (a timezone, a description) is never silently undone.
+  const readSha = useRef<Map<string, string | null>>(new Map());
+  const projectFile = !accountFile && !libraryKind;
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A save the deploy's checks refused (FOL-57): saving anyway is one click,
@@ -195,6 +205,34 @@ export function InlineEditor({
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
+  // The kept draft: written while dirty, cleared once saved or discarded.
+  const draftKey = keepDraft ? `foldrun-draft:${tenant}:${workspace ?? ""}:${libraryKind ?? (accountFile ? "account" : "project")}:${path}` : null;
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    if (!draftKey || content === null || saved === null) return;
+    try {
+      if (content !== saved) sessionStorage.setItem(draftKey, content);
+      else sessionStorage.removeItem(draftKey);
+    } catch {
+      /* storage full or off: nothing kept */
+    }
+  }, [draftKey, content, saved]);
+  // Offered back once the file has loaded: the draft goes into the editor,
+  // marked, with a way to drop it.
+  const [offeredFor, setOfferedFor] = useState<string | null>(null);
+  if (draftKey && saved !== null && offeredFor !== draftKey) {
+    setOfferedFor(draftKey);
+    let kept: string | null = null;
+    try {
+      kept = sessionStorage.getItem(draftKey);
+    } catch {
+      kept = null;
+    }
+    if (kept !== null && kept !== saved) {
+      setContent(kept);
+      setRestored(true);
+    }
+  }
   // A tab closed or reloaded with edits in it asks first. Soft navigations
   // inside the app are the host's to guard (the shell does), since Next's
   // router never fires this.
@@ -258,7 +296,10 @@ export function InlineEditor({
         ? Promise.resolve(cached)
         : fetch(readUrl, { headers: { "x-foldrun-tenant": tenant } })
             .then((r) => r.json())
-            .then((d) => (d.content ?? "") as string);
+            .then((d) => {
+              if (typeof d.sha256 === "string") readSha.current.set(path, d.sha256);
+              return (d.content ?? "") as string;
+            });
     source
       .then((text) => {
         if (!live) return;
@@ -285,10 +326,16 @@ export function InlineEditor({
       // Checked unless the person said "save anyway" (FOL-57). The account's
       // file is always checked, and saved only over the text this editor
       // loaded (ifMatch): never over a change made since, here or elsewhere.
-      body: JSON.stringify(accountFile ? { content, ifMatch: baseSha } : { path, content, ...(anyway ? {} : { check: true }) }),
+      body: JSON.stringify(
+        accountFile
+          ? { content, ifMatch: baseSha }
+          : { path, content, ...(anyway ? {} : { check: true }), ...(projectFile && readSha.current.has(path) ? { ifMatch: readSha.current.get(path) } : {}) },
+      ),
     });
     if (res.ok) {
-      if (accountFile) setBaseSha(((await res.json().catch(() => ({}))) as { sha256?: string }).sha256 ?? baseSha);
+      const answer = (await res.clone().json().catch(() => ({}))) as { sha256?: string };
+      if (accountFile) setBaseSha(answer.sha256 ?? baseSha);
+      if (projectFile && answer.sha256) readSha.current.set(path, answer.sha256);
       setSaved(content);
       cache.current.set(path, content); // keep the cache in step with disk
       setStatus("saved");
@@ -298,7 +345,13 @@ export function InlineEditor({
     } else {
       const data = (await res.json().catch(() => ({}))) as { error?: string; issues?: { level: string }[] };
       setStatus(null);
-      setError(accountFile && res.status === 409 ? $t("components.inline-editor.agentsMdChangedSinceThisPage") : (data.error ?? $t("components.inline-editor.saveFailed", { status: String(res.status) })));
+      setError(
+        res.status === 409 && accountFile
+          ? $t("components.inline-editor.agentsMdChangedSinceThisPage")
+          : res.status === 409 && projectFile
+            ? $t("components.inline-editor.fileChangedSinceLoaded")
+            : (data.error ?? $t("components.inline-editor.saveFailed", { status: String(res.status) })),
+      );
       // Every workspace reads the account's file: a broken one is never saved anyway.
       setRefused(!accountFile && res.status === 422 && (data.issues ?? []).some((i) => i.level === "error") ? `${path}\n${content}` : null);
     }
@@ -448,6 +501,21 @@ export function InlineEditor({
               </span>
             </Tooltip>
             {dirty && <Chip tone="warn">{$t("components.inline-editor.unsaved")}</Chip>}
+            {restored && dirty && (
+              <span className="inline-flex items-center gap-2 text-xs text-fg-muted">
+                {$t("components.inline-editor.draftRestored")}
+                <button
+                  type="button"
+                  className="text-link hover:underline"
+                  onClick={() => {
+                    setContent(saved);
+                    setRestored(false);
+                  }}
+                >
+                  {$t("components.inline-editor.discardDraft")}
+                </button>
+              </span>
+            )}
             {status && <Chip tone="good">{status}</Chip>}
             {error && <Chip tone="bad" className="max-w-full whitespace-normal">{error}</Chip>}
             {refused !== null && refused === `${path}\n${content}` && mayWrite && (

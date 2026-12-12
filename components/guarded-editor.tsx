@@ -6,7 +6,7 @@
 // sidebar links are soft navigations, which beforeunload never sees, so the
 // click is caught here, as the Files editor's tree does (editor-shell.tsx).
 
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import { $t } from "@/i18n";
 import { useConfirm } from "@foldrun/ui/react/confirm";
@@ -39,34 +39,14 @@ export function GuardedEditor(props: Omit<ComponentProps<typeof InlineEditor>, "
     return () => document.removeEventListener("click", onClick, true);
   }, [dirty, confirm, router]);
 
-  // Back and Forward are history steps inside the page, which neither the
-  // click above nor beforeunload sees: undone, asked, and only "Leave" goes
-  // on (as the asset browser does).
-  const here = useRef<string | null>(null);
-  useEffect(() => {
-    if (!dirty) return;
-    here.current = `${window.location.pathname}${window.location.search}`;
-    const onPop = () => {
-      const was = here.current;
-      if (!was || `${window.location.pathname}${window.location.search}` === was) return;
-      const target = `${window.location.pathname}${window.location.search}`;
-      window.history.pushState(null, "", was);
-      void confirm({
-        title: $t("components.editor-shell.leaveWithoutSaving"),
-        body: $t("components.editor-shell.thisFileHasUnsavedChangesThey"),
-        confirmLabel: $t("components.editor-shell.leave"),
-      }).then((ok) => {
-        if (ok) router.push(target);
-      });
-    };
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, [dirty, confirm, router]);
+  // Back and Forward are left to the browser (undoing them scrambles
+  // history, Codex): the editor keeps the unsaved text and gives it back
+  // when the page opens again (keepDraft).
 
   return (
     <>
       {confirmDialog}
-      <InlineEditor {...props} onDirtyChange={setDirty} />
+      <InlineEditor keepDraft {...props} onDirtyChange={setDirty} />
     </>
   );
 }

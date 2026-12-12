@@ -7,6 +7,7 @@
 // File syntax (network: trusted, size: large, transport: mcp, an eval's
 // contains:) is not here: the page shows what the person writes in the file.
 
+import enValues from "@/messages/en/values.json";
 import { $t, localized } from "@/i18n";
 
 /** The label for a value, or the value itself when it has none yet. */
@@ -63,3 +64,22 @@ export const toolUnitLabel = (unit: string): string => TOOL_UNIT_LABEL[unit.trim
 export const MCP_TRANSPORT_LABEL: Readonly<Record<string, string>> = localized(() => ({ "http": $t("values.mcpTransport.http"), "stdio": $t("values.mcpTransport.stdio") }));
 export const API_KIND_LABEL: Readonly<Record<string, string>> = localized(() => ({ "http": $t("values.apiKind.http"), "openapi": $t("values.apiKind.openapi"), "graphql": $t("values.apiKind.graphql"), "grpc": $t("values.apiKind.grpc"), "websocket": $t("values.apiKind.websocket") }));
 export const ENDPOINT_DOOR_LABEL: Readonly<Record<string, string>> = localized(() => ({ "webhook": $t("values.endpointDoor.webhook"), "email": $t("values.endpointDoor.email"), "a2a": $t("values.endpointDoor.a2a") }));
+
+/** A sentence the platform or core writes in English, in the reader's
+ *  language: matched against this area's English messages (so the English
+ *  lives in messages/en alone, never in code). One it does not know is
+ *  shown as written. Areas: backupItem (backups.ts), runtimeState
+ *  (runtime-warm.ts), historyNote (core's history.ts). */
+const PLATFORM_TEXT = localized(() => ({
+  backupItem: { sourceAll: $t("values.backupItem.sourceAll"), gitHistory: $t("values.backupItem.gitHistory"), stateRuns: $t("values.backupItem.stateRuns"), storageIndex: $t("values.backupItem.storageIndex"), storageFiles: $t("values.backupItem.storageFiles"), vault: $t("values.backupItem.vault"), database: $t("values.backupItem.database"), storageBytes: $t("values.backupItem.storageBytes"), sandbox: $t("values.backupItem.sandbox"), providers: $t("values.backupItem.providers"), schedule: $t("values.backupItem.schedule") },
+  runtimeState: { ready: $t("values.runtimeState.ready"), failed: $t("values.runtimeState.failed"), building: $t("values.runtimeState.building"), pending: $t("values.runtimeState.pending"), onFirstRun: $t("values.runtimeState.onFirstRun") },
+  historyNote: { start: $t("values.historyNote.start") },
+})) as Readonly<Record<string, Record<string, string>>>;
+export function fromPlatformEnglish(area: "backupItem" | "runtimeState" | "historyNote", value: string): string {
+  const english = (enValues as unknown as Record<string, Record<string, string>>)[area] ?? {};
+  const key = Object.keys(english).find((k) => english[k] === value);
+  return (key && PLATFORM_TEXT[area]?.[key]) || value;
+}
+
+/** A feature flag's description by its name (the platform's registry, flags.ts, is English): one it does not know is shown as the platform wrote it. */
+export const FLAG_DESCRIPTION: Readonly<Record<string, string>> = localized(() => ({ "example-flag": $t("values.flagDescription.example_flag"), "beta-program": $t("values.flagDescription.beta_program"), "example-beta": $t("values.flagDescription.example_beta"), "code-run": $t("values.flagDescription.code_run") }));

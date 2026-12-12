@@ -147,7 +147,9 @@ export default async function FlowsPage({
     // The Edit tab carries the file: found by it first, so a rename in the
     // frontmatter keeps editing the same file, never another flow that took
     // the old name (Codex). Other links name the flow.
-    const f = (chosenFile ? flows.find((x) => x.file === chosenFile) : undefined) ?? flows.find((x) => x.name === chosen);
+    // A link that names a file means that file: gone, it is "no such flow",
+    // never another flow that took the old name (Codex).
+    const f = chosenFile ? flows.find((x) => x.file === chosenFile) : flows.find((x) => x.name === chosen);
     if (!f) {
       return (
         <Page>

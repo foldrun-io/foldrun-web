@@ -1,4 +1,5 @@
 import { DoorAddButton } from "@/components/door-add-button";
+import { FLAG_DESCRIPTION, labelOf } from "@/components/value-labels";
 import { WEBHOOK_EVENT_LABEL } from "@/components/value-labels";
 import { $rich, $t, brandWords, localized } from "@/i18n";
 import { scopeAllows } from "@/platform/scope";
@@ -311,7 +312,7 @@ async function GeneralTab({ tenant, qs, session, isOwner }: { tenant: string; qs
               <li key={f.name} className="flex flex-wrap items-start justify-between gap-3 px-5 py-3 sm:px-6">
                 <div className="min-w-0">
                   <p className="font-mono text-sm text-fg">{f.name}</p>
-                  <p className="mt-0.5 text-sm text-fg-muted">{f.description}</p>
+                  <p className="mt-0.5 text-sm text-fg-muted">{labelOf(FLAG_DESCRIPTION, f.name) === f.name ? f.description : labelOf(FLAG_DESCRIPTION, f.name)}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <span className="text-xs text-fg-muted">{FLAG_SOURCE[f.source]}</span>
@@ -366,17 +367,17 @@ async function PoliciesTab({
           edits elsewhere are kept (Codex review). */}
       <SettingsSection id="governance" title={$t("settings.page.governance")} description={$t("settings.page.whoAnswersForTheAgentsWhat")}>
         {halt.account && pause}
-        <OwnerCard key={JSON.stringify(defaults.owner ?? null)} endpoint="/v1/account" tenant={tenant} initial={defaults.owner} />
+        <OwnerCard key={`owner:${JSON.stringify(defaults.owner ?? null)}`} endpoint="/v1/account" tenant={tenant} initial={defaults.owner} />
         {/* The plan's number, not the install's alone: until 26 Oct 2026 this read only FOLDRUN_PLAN_CONCURRENCY, so a customer on a plan saw the wrong figure. */}
         <ConcurrencyCard
-          key={JSON.stringify(defaults.concurrency ?? null)}
+          key={`concurrency:${JSON.stringify(defaults.concurrency ?? null)}`}
           endpoint="/v1/account"
           tenant={tenant}
           initial={defaults.concurrency}
           plan={(await billing().plan(tenant))?.concurrency ?? (Number(settingText("FOLDRUN_PLAN_CONCURRENCY")) > 0 ? Number(settingText("FOLDRUN_PLAN_CONCURRENCY")) : null)}
         />
         <ComputeCard
-          key={JSON.stringify(defaults.compute ?? null)}
+          key={`compute:${JSON.stringify(defaults.compute ?? null)}`}
           endpoint="/v1/account"
           tenant={tenant}
           initial={defaults.compute}
@@ -385,23 +386,23 @@ async function PoliciesTab({
           waiting={roomWaiting(tenant, scope)}
           runsWaiting={{ waiting: scope ? null : waitingRunCount(tenant), limit: (await waitingRunsCap(tenant)).limit }}
         />
-        <DeployBlockCard key={JSON.stringify(defaults.deployBlock ?? null)} endpoint="/v1/account" tenant={tenant} initial={defaults.deployBlock} />
+        <DeployBlockCard key={`deployBlock:${JSON.stringify(defaults.deployBlock ?? null)}`} endpoint="/v1/account" tenant={tenant} initial={defaults.deployBlock} />
         <p className="px-1 text-sm text-fg-muted">{$t("settings.page.alsoGovernanceTheAccountBudgetBilling")}</p>
       </SettingsSection>
 
       <SettingsSection id="guardrail" title={$t("settings.page.guardrail")} description={$t("settings.page.whatTheAgentsMayReachAnd")}>
-        <NetworkEnforceCard key={JSON.stringify(defaults.networkEnforce ?? null)} endpoint="/v1/account" tenant={tenant} initial={defaults.networkEnforce} />
+        <NetworkEnforceCard key={`networkEnforce:${JSON.stringify(defaults.networkEnforce ?? null)}`} endpoint="/v1/account" tenant={tenant} initial={defaults.networkEnforce} />
         <p className="px-1 text-sm text-fg-muted">{$t("settings.page.eachAgentSOwnLimitsNetwork")}</p>
       </SettingsSection>
 
       <SettingsSection id="observability" title={$t("settings.page.observability")} description={$t("settings.page.whatRunsRecordAndWhoIs")}>
-        <NotifyCard key={JSON.stringify(defaults.notify ?? null)} endpoint="/v1/account" tenant={tenant} initial={defaults.notify} scopeNote={$t("settings.page.everyWorkspaceInheritsThisUntilIt")} />
-        <AlertsCard key={JSON.stringify(defaults.alerts ?? null)} endpoint="/v1/account" tenant={tenant} initial={defaults.alerts} />
-        <TelemetryCard key={JSON.stringify(defaults.telemetry ?? null)} tenant={tenant} initial={defaults.telemetry} mayEdit={managesWorkspaces && scope === null} />
+        <NotifyCard key={`notify:${JSON.stringify(defaults.notify ?? null)}`} endpoint="/v1/account" tenant={tenant} initial={defaults.notify} scopeNote={$t("settings.page.everyWorkspaceInheritsThisUntilIt")} />
+        <AlertsCard key={`alerts:${JSON.stringify(defaults.alerts ?? null)}`} endpoint="/v1/account" tenant={tenant} initial={defaults.alerts} />
+        <TelemetryCard key={`telemetry:${JSON.stringify(defaults.telemetry ?? null)}`} tenant={tenant} initial={defaults.telemetry} mayEdit={managesWorkspaces && scope === null} />
       </SettingsSection>
 
       <SettingsSection id="evaluation" title={$t("settings.page.evaluation")} description={$t("settings.page.howTheAgentsWorkIsJudged")}>
-        <JudgeCard key={JSON.stringify(defaults.judge ?? null)} endpoint="/v1/account" tenant={tenant} initial={defaults.judge} />
+        <JudgeCard key={`judge:${JSON.stringify(defaults.judge ?? null)}`} endpoint="/v1/account" tenant={tenant} initial={defaults.judge} />
       </SettingsSection>
 
       <SettingsSection id="agents-md" title="AGENTS.md" description={$t("settings.page.theAccountSOwnAgentsMd")}>

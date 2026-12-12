@@ -10,6 +10,7 @@
 // in the side panel; double-click to open it. The highlight is plain CSS
 // keyed on node ids, so hovering a map of hundreds re-renders nothing.
 
+import { graphAriaLabels } from "@/components/graph-aria";
 import { $t, localized, localizedList } from "@/i18n";
 import "@xyflow/react/dist/style.css";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -647,6 +648,7 @@ function GraphView({
             />
           ) : (
             <ReactFlow<CardNode, WireEdge>
+              ariaLabelConfig={graphAriaLabels()}
               nodes={nodes}
               edges={edges}
               nodeTypes={nodeTypes}

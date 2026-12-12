@@ -5,6 +5,7 @@
 // installer's own error when it failed. A workspace whose agents declare no
 // `runtime:` renders nothing.
 
+import { fromPlatformEnglish } from "@/components/value-labels";
 import { $rich, $t, localized } from "@/i18n";
 import { Chip, Panel, type Tone } from "@foldrun/ui/react/page";
 import { LocalTime } from "./local-time";
@@ -53,7 +54,7 @@ export function RuntimesPanel({ runtimes }: { runtimes: RuntimeRow[] }) {
         {runtimes.map((r) => (
           <li key={r.fingerprint} className="px-5 py-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
-              <Chip tone={VARIANT[r.state] ?? "default"} pulse={r.state === "building"}>{r.state}</Chip>
+              <Chip tone={VARIANT[r.state] ?? "default"} pulse={r.state === "building"}>{fromPlatformEnglish("runtimeState", r.state)}</Chip>
               <span className="min-w-0 truncate font-mono text-xs text-fg">
                 {[
                   r.python ? `python${typeof r.python === "string" ? ` ${r.python}` : ""}` : null,

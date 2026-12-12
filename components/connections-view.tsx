@@ -3,6 +3,7 @@
 // and the team's, which adds a Project column. Read-only: names, hosts and
 // paths only (server/connections.ts); a row opens the file it is written in.
 
+import { assetOpenId } from "@/components/asset-fields";
 import { $rich, $t, $el } from "@/i18n";
 import { Cable, DoorOpen, Globe, Server } from "lucide-react";
 import Link from "@foldrun/ui/react/link";
@@ -41,8 +42,19 @@ const shapesFor = (keep: string[]) => {
 
 // A team tool's row opens nothing: the library editor lists every project that
 // uses it, which a member limited to some projects may not see.
-const fileHref = (project: string, file: string, qs: string) =>
-  file.startsWith("library/") ? undefined : `/dashboard/${encodeURIComponent(project)}/edit?path=${encodeURIComponent(file)}${qs}`;
+// Every other row opens the thing that defines it, on its own page (owner,
+// 12 Dec 2026: Files is only a way in): an agent's mcpServers: its agent, a
+// tool its tool, the project's AGENTS.md its settings.
+const fileHref = (project: string, file: string, qs: string) => {
+  if (file.startsWith("library/")) return undefined;
+  const base = `/dashboard/${encodeURIComponent(project)}`;
+  const amp = qs.startsWith("?") ? `&${qs.slice(1)}` : qs;
+  const agent = /^agents\/([^/]+)\/agent\.md$/.exec(file);
+  if (agent) return `${base}/agents/${encodeURIComponent(agent[1]!)}?tab=edit${amp}`;
+  if (file === "AGENTS.md") return `${base}/settings${qs}#agents-md`;
+  if (file.startsWith("tools/")) return `${base}/assets?kind=tools${amp}&open=${encodeURIComponent(assetOpenId({ path: file }))}`;
+  return `${base}/edit?path=${encodeURIComponent(file)}${qs}`;
+};
 
 function Agents({ agents }: { agents: string[] }) {
   if (!agents.length) return <span className="text-fg-tertiary">{$t("components.connections-view.noAgent")}</span>;

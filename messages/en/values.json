@@ -219,5 +219,34 @@
     "webhook": "webhook",
     "email": "email",
     "a2a": "A2A"
+  },
+  "backupItem": {
+    "sourceAll": "every workspace's source: agents, flows, knowledge, skills, tools, memory",
+    "gitHistory": "each workspace's git history",
+    "stateRuns": "state/ and run records",
+    "storageIndex": "the storage index (which files exist); the file bytes are in object storage, not in this archive",
+    "storageFiles": "storage/ files",
+    "vault": "the account's encrypted secrets (the vault)",
+    "database": "the database: people, keys, sessions, the ledger and balances, the queue, the audit log",
+    "storageBytes": "storage file bytes, which live in object storage (S3/R2) and are not copied by the nightly job",
+    "sandbox": "anything only inside a sandbox while a step runs",
+    "providers": "data held by model providers and connected services",
+    "schedule": "nightly at 03:30, the server's time"
+  },
+  "runtimeState": {
+    "ready": "ready",
+    "failed": "failed",
+    "building": "building",
+    "pending": "pending",
+    "onFirstRun": "on first run"
+  },
+  "flagDescription": {
+    "example_flag": "The registered example. Off by default and read by nothing: turning it on changes nothing. Use it to try the console, the API and the CLI.",
+    "beta_program": "This account's opt-in to beta features: every flag marked beta is on for it before its rollout reaches it. The account's admins turn it on or off (Settings → General); the operator may too.",
+    "example_beta": "The registered example of a beta flag: on for accounts in the beta, off for the rest, and read by nothing — turning it on changes nothing.",
+    "code_run": "code_run: the account's keys and MCP may run bash in a cloud sandbox of its own (POST /v1/code, the code_run server tool), charged at compute prices. Off until the account is in the beta or the operator turns it on."
+  },
+  "historyNote": {
+    "start": "history starts here"
   }
 }

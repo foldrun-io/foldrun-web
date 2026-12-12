@@ -256,7 +256,7 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
             rows={(catalogue.tools ?? []).map((t) => ({
               key: `${t.tool}:${t.unit}`,
               cells: [
-                t.title ?? t.tool,
+                platformToolTitle(t.tool, t.unit) ?? t.title ?? t.tool,
                 t.forSale === false ? (
                   <span key="r" className="text-fg-subtle">{$t("usage.tabs.notForSale")}</span>
                 ) : (
@@ -299,4 +299,15 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
       )}
     </>
   );
+}
+
+/** A platform tool's name in the reader's language (the catalogue's title is
+ *  core's English): by tool and, for extract, by what it reads. */
+function platformToolTitle(tool: string, unit: string): string | undefined {
+  if (tool === "web_search") return $t("values.tool.web_search");
+  if (tool === "web_fetch") return $t("values.tool.web_fetch");
+  if (tool === "web_browse") return $t("values.tool.web_browse");
+  if (tool === "docs") return $t("values.tool.docs");
+  if (tool === "extract") return /minute/.test(unit) ? $t("values.tool.extract_transcribe") : $t("values.tool.extract_text");
+  return undefined;
 }

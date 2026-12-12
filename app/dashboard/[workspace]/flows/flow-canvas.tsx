@@ -1,5 +1,6 @@
 "use client";
 
+import { graphAriaLabels } from "@/components/graph-aria";
 import { labelOf, RUN_STATUS_LABEL } from "@/components/value-labels";
 
 // The flow canvas: the same flow the list board shows, drawn left to right —
@@ -1775,6 +1776,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
             }}
           >
             <ReactFlow
+              ariaLabelConfig={graphAriaLabels()}
               nodes={nodes}
               edges={edges}
               nodeTypes={nodeTypes}
