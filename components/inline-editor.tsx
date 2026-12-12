@@ -56,12 +56,16 @@ export function InlineEditor({
   toolbarTarget = null,
   bare = false,
   keepDraft = false,
+  fileSha,
 }: {
   /** No rule and gap above it — the host already frames it (a drawer tab). */
   /** Keep unsaved text in this tab (sessionStorage) while it is dirty, and
    *  offer it back when the editor opens again: Back and Forward, a tab
    *  switch on an entity's own page, never lose an edit (owner, 12 Dec 2026). */
   keepDraft?: boolean;
+  /** A project file handed in with initialContent: its sha256 as read, so its
+   *  save goes only over that version (ifMatch). */
+  fileSha?: string | null;
   bare?: boolean;
   /** Where the view switch, Save and status render when a host has a header
    *  for them — the editor shell. Null keeps them on the editor itself. */
@@ -112,12 +116,16 @@ export function InlineEditor({
   // — otherwise saving prose put the old frontmatter back (Codex review).
   const [seenInitial, setSeenInitial] = useState(initialContent);
   const [baseSha, setBaseSha] = useState<string | null>(accountFileSha);
-  if (accountFile && initialContent !== undefined && initialContent !== seenInitial) {
+  // The same for a project file the page hands in (its AGENTS.md beside the
+  // settings that write it): a clean editor takes the new text and version.
+  const [fileBase, setFileBase] = useState<string | null | undefined>(fileSha);
+  if (initialContent !== undefined && initialContent !== seenInitial) {
     setSeenInitial(initialContent);
     if (content === saved) {
       setContent(initialContent);
       setSaved(initialContent);
-      setBaseSha(accountFileSha);
+      if (accountFile) setBaseSha(accountFileSha);
+      else setFileBase(fileSha);
     }
   }
   // Which file `content`/`saved` currently hold. A folder tool switches files
@@ -346,13 +354,16 @@ export function InlineEditor({
       body: JSON.stringify(
         accountFile
           ? { content, ifMatch: baseSha }
-          : { path, content, ...(anyway ? {} : { check: true }), ...(projectFile && draftBase !== undefined ? { ifMatch: draftBase } : projectFile && readSha.current.has(path) ? { ifMatch: readSha.current.get(path) } : {}) },
+          : { path, content, ...(anyway ? {} : { check: true }), ...(projectFile && draftBase !== undefined ? { ifMatch: draftBase } : projectFile && readSha.current.has(path) ? { ifMatch: readSha.current.get(path) } : projectFile && fileBase !== undefined ? { ifMatch: fileBase } : {}) },
       ),
     });
     if (res.ok) {
       const answer = (await res.clone().json().catch(() => ({}))) as { sha256?: string };
       if (accountFile) setBaseSha(answer.sha256 ?? baseSha);
-      if (projectFile && answer.sha256) readSha.current.set(path, answer.sha256);
+      if (projectFile && answer.sha256) {
+        readSha.current.set(path, answer.sha256);
+        setFileBase(answer.sha256);
+      }
       setDraftBase(undefined);
       setSaved(content);
       cache.current.set(path, content); // keep the cache in step with disk

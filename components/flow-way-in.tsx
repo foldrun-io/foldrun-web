@@ -14,8 +14,7 @@ import { installOrigin } from "@/server/auth-flows";
 import { flowWayIn } from "@/server/connections";
 import type { FlowInfo } from "@/lib/store";
 import { requestBrand } from "@/server/locale";
-import { viewerRole, viewerSeesTokens } from "@/server/users";
-import { can } from "@/platform/permissions";
+import { viewerShareReader } from "@/server/users";
 import { RotateHookButton } from "@/app/dashboard/settings/rotate-hook";
 
 /** What a sender puts in its request, by `signature:` scheme: every header
@@ -39,8 +38,9 @@ export async function FlowWayIn({ tenant, workspace, flow: f }: { tenant: string
   const origin = installOrigin() ?? hostOrigin;
   const e = flowWayIn(origin, tenant, workspace, f, await requestBrand()).find((x) => x.door === "webhook" || x.door === "email");
   if (!e) return null;
-  const role = await viewerRole();
-  const seesToken = (role === null || can(role, "workspace:manage")) && (await viewerSeesTokens());
+  // One verified session decides: a manager with a confirmed login (or the
+  // explicit no-auth dev mode), never a missing role read as a manager (Codex).
+  const seesToken = (await viewerShareReader()).admin;
   const url = seesToken ? `${e.url}?token=${webhookToken(tenant, workspace, flow)}` : e.url;
   const signed = e.signature ? (SIGNED_HEADERS[e.signature] ?? []) : [];
   const header = signed.map((h) => h.split(":")[0]).join(", ");

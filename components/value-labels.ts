@@ -7,7 +7,7 @@
 // File syntax (network: trusted, size: large, transport: mcp, an eval's
 // contains:) is not here: the page shows what the person writes in the file.
 
-import enValues from "@/messages/en/values.json";
+import enValues from "@/messages/en/values.json" with { type: "json" };
 import { $t, localized } from "@/i18n";
 
 /** The label for a value, or the value itself when it has none yet. */

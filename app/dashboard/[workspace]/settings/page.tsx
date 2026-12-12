@@ -3,6 +3,8 @@
 // it. cloudhost's settings: a narrow column of cards, tabs by ?tab=, the
 // Danger zone last.
 
+import { readWorkspaceFileVia } from "@/lib/workspace-revisions";
+import { createHash } from "node:crypto";
 import { GuardedEditor } from "@/components/guarded-editor";
 import { $rich, $t } from "@/i18n";
 import { HashTab } from "../../settings/anchor";
@@ -102,6 +104,16 @@ export default async function WorkspaceSettingsPage({
   const remaps = Object.entries(effective.models ?? {});
   // Edited here, on this page (owner, 12 Dec 2026): Files is only a way in.
   const agentsMd = "#agents-md";
+  // Handed to its editor as read now, with its version: a timezone or
+  // description saved beside it refreshes this, and a clean editor takes it.
+  let projectAgentsMd = "";
+  let projectAgentsMdSha: string | null = null;
+  try {
+    projectAgentsMd = await readWorkspaceFileVia(tenant, workspace, "AGENTS.md");
+    projectAgentsMdSha = createHash("sha256").update(projectAgentsMd, "utf8").digest("hex");
+  } catch {
+    projectAgentsMdSha = null; // no file yet: saved only while there is still none
+  }
 
   const base = `/dashboard/${workspace}/settings`;
   const tabHref = (t: Tab) => (t === "general" ? `${base}${qs}` : `${base}?tab=${t}${rest}`);
@@ -184,7 +196,7 @@ export default async function WorkspaceSettingsPage({
 
           <SettingsSection id="agents-md" title="AGENTS.md">
             <SettingsCard title={$t("workspace.settings-page.projectAgentsMd")} description={$t("workspace.settings-page.projectAgentsMdBlurb")}>
-              <GuardedEditor workspace={workspace} tenant={tenant} path="AGENTS.md" rows={18} hideSibling bare />
+              <GuardedEditor workspace={workspace} tenant={tenant} path="AGENTS.md" rows={18} hideSibling bare initialContent={projectAgentsMd} fileSha={projectAgentsMdSha} />
             </SettingsCard>
           </SettingsSection>
 

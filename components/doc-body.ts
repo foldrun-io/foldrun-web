@@ -3,9 +3,30 @@
  *  A comment inside a code fence or `code` is an example, and stays. */
 export function withoutBuildOnly(md: string): string {
   const body = md.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
-  // Fenced blocks and inline code are kept as written; comments go elsewhere.
+  // Fenced blocks are kept whole; the rest is scanned (a comment may quote a
+  // command in backticks, so a comment is consumed to its closer first).
   return body
-    .split(/(^```[\s\S]*?^```|^~~~[\s\S]*?^~~~|`[^`\n]*`)/m)
-    .map((part, i) => (i % 2 === 1 ? part : part.replace(/<!--[\s\S]*?-->/g, "")))
+    .split(/(^```[\s\S]*?^```|^~~~[\s\S]*?^~~~)/m)
+    .map((part, i) => (i % 2 === 1 ? part : withoutProseComments(part)))
     .join("");
+}
+
+function withoutProseComments(text: string): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    if (text.startsWith("<!--", i)) {
+      const end = text.indexOf("-->", i + 4);
+      i = end === -1 ? text.length : end + 3;
+    } else if (text[i] === "`") {
+      const end = text.indexOf("`", i + 1);
+      const close = end === -1 || text.slice(i, end).includes("\n") ? i + 1 : end + 1;
+      out += text.slice(i, close);
+      i = close;
+    } else {
+      out += text[i];
+      i += 1;
+    }
+  }
+  return out;
 }
