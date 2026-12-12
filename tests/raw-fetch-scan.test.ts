@@ -2,8 +2,9 @@
 // audit; core and the platform hold their src/ to the same rule). The web tier
 // reaches what a sandbox cannot, so a tenant's URL goes through the platform's
 // ssrf.ts (fetchPublic) and nothing else. Browser code under app/ (client
-// components calling our own /v1 routes) is not server traffic and is not
-// scanned: only server/, the route handlers, and the entry files.
+// components, "use client") is not server traffic and is not scanned: only
+// server/, app/'s server modules (route handlers, server pages and layouts,
+// server actions), and the entry files.
 //
 // Every raw request is counted per file against the list below. A new one
 // fails until it goes through fetchPublic or is added with the reason its
@@ -19,7 +20,7 @@ import path from "node:path";
 const ROOT = path.join(import.meta.dirname, "..");
 
 /** A call, not a method of something else (`hop_.fetch(`, `fetchPublic(`). */
-const RAW = /(^|[^.\w$])(fetch|undiciFetch)\(|\b(https?)\.(request|get)\(|\bhttp2\.connect\(|\bnet\.connect\(|\btls\.connect\(|new WebSocket\(/g;
+const RAW = /(^|[^.\w$]|\b(?:globalThis|window|self)\.)(fetch|undiciFetch)\s*\(|\b(https?)\.(request|get)\s*\(|\bhttp2\.connect\s*\(|\bnet\.connect\s*\(|\btls\.connect\s*\(|new WebSocket\s*\(/g;
 
 const ALLOWED: Record<string, { count: number; why: string }> = {
   "server/password-policy.ts": { count: 1, why: "api.pwnedpasswords.com, a fixed host" },
@@ -46,6 +47,16 @@ function sources(dir: string): string[] {
   });
 }
 
+/** A client component ("use client" first): runs in the browser, calls our own /v1 routes. */
+function isClient(file: string): boolean {
+  return /^(\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*["']use client["']/.test(fs.readFileSync(file, "utf8"));
+}
+
+/** A module of server actions ("use server" first). */
+function isServerActions(file: string): boolean {
+  return /^(\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*["']use server["']/.test(fs.readFileSync(file, "utf8"));
+}
+
 function rawCalls(file: string): number {
   let n = 0;
   for (const line of fs.readFileSync(file, "utf8").split("\n")) {
@@ -58,7 +69,10 @@ function rawCalls(file: string): number {
 test("every raw outbound request on the web tier is one the list explains — a tenant's address goes through fetchPublic", () => {
   const files = [
     ...sources(path.join(ROOT, "server")),
-    ...sources(path.join(ROOT, "app")).filter((f) => /[\\/]route\.(ts|mts)$/.test(f)),
+    // Route handlers, and the modules Next runs on the server: pages,
+    // layouts, templates and not-found screens that are not client
+    // components, and server actions ("use server").
+    ...sources(path.join(ROOT, "app")).filter((f) => /[\\/]route\.(ts|mts)$/.test(f) || (/[\\/](page|layout|template|default|not-found)\.(ts|tsx)$/.test(f) && !isClient(f)) || isServerActions(f)),
     ...["proxy.ts", "serve.mts", "instrumentation.ts"].map((f) => path.join(ROOT, f)).filter((f) => fs.existsSync(f)),
   ];
   const found: Record<string, number> = {};
@@ -78,4 +92,6 @@ test("the scan sees a call and ignores a method or a longer name", () => {
   assert.equal(count("const r = await fetch(url)"), 1);
   assert.equal(count("https.request(opts); http.get(u); net.connect(p, h)"), 3);
   assert.equal(count("fetchPublic(u); platform.fetchUntrusted(u); fetchImpl(u)"), 0);
+  assert.equal(count("globalThis.fetch(u); window.fetch(u); fetch (u)"), 3, "the global spelled out, or a space before the bracket");
+  assert.equal(count("hop_.fetch(u); x.globalThis.fetchy(u)"), 0);
 });
