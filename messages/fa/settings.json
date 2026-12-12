@@ -157,7 +157,10 @@
     "theyAppearHereAfterTheNext": "پس از پشتیبان‌گیری شبانه بعدی اینجا دیده می‌شوند.",
     "thisInstallHasNoBackupIndex": "؛ این نصب فهرست پشتیبان ندارد",
     "whatIsBackedUp": "از چه چیزهایی پشتیبان گرفته می‌شود",
-    "yesEveryArchiveIsEncryptedOn": "بله، هر آرشیو پیش از کپی شدن به بیرون، روی سرور با کلیدی رمزنگاری می‌شود که سرور آن را ندارد"
+    "yesEveryArchiveIsEncryptedOn": "بله، هر آرشیو پیش از کپی شدن به بیرون، روی سرور با کلیدی رمزنگاری می‌شود که سرور آن را ندارد",
+    "word_no": "خیر",
+    "word_verified": "بررسی‌شده",
+    "word_encrypted": "رمزگذاری‌شده"
   },
   "beta": {
     "betaFeatures": "قابلیت‌های بتا",

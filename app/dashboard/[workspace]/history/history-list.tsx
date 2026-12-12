@@ -7,6 +7,7 @@
 // listed with content because a workspace's history is every save ever made
 // and the page should open in the time it takes to read one line per row.
 
+import { fromPlatformEnglish } from "@/components/value-labels";
 import { $rich, $t } from "@/i18n";
 import { useState } from "react";
 import Link from "@foldrun/ui/react/link";
@@ -134,7 +135,7 @@ export function HistoryList({
                   className="min-w-0 flex-1 text-start after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-focus"
                 >
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-sm font-medium text-fg">{r.message}</span>
+                    <span className="truncate text-sm font-medium text-fg">{revisionMessage(r.message)}</span>
                     {page === 1 && index === 0 && <Chip tone="good" dot>{$t("workspace.history-history-list.live")}</Chip>}
                   </span>
                   <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-fg-muted">
@@ -233,4 +234,10 @@ export function HistoryList({
       </ul>
     </div>
   );
+}
+
+/** The first revision's message is core's own words (history.ts): shown in
+ *  the reader's language. Every other message is what someone wrote. */
+function revisionMessage(message: string): string {
+  return fromPlatformEnglish("historyNote", message);
 }

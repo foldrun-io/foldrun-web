@@ -3,6 +3,9 @@
 // it. cloudhost's settings: a narrow column of cards, tabs by ?tab=, the
 // Danger zone last.
 
+import { readWorkspaceFileVia } from "@/lib/workspace-revisions";
+import { createHash } from "node:crypto";
+import { GuardedEditor } from "@/components/guarded-editor";
 import { $rich, $t } from "@/i18n";
 import { HashTab } from "../../settings/anchor";
 import Link from "@foldrun/ui/react/link";
@@ -99,7 +102,25 @@ export default async function WorkspaceSettingsPage({
       ? { label: acctProvider.baseUrl, source: $t("workspace.settings-page.theAccountSAgentsMd"), models: acctProvider.models }
       : { label: $t("workspace.settings-page.theAccountSModelProvider"), source: $t("workspace.settings-page.settingsModels"), models: {} as Record<string, string> };
   const remaps = Object.entries(effective.models ?? {});
-  const agentsMd = `/dashboard/${workspace}/edit?path=AGENTS.md${rest}`;
+  // Edited here, on this page (owner, 12 Dec 2026): Files is only a way in.
+  const agentsMd = "#agents-md";
+  // Handed to its editor as read now, with its version: a timezone or
+  // description saved beside it refreshes this, and a clean editor takes it.
+  let projectAgentsMd = "";
+  let projectAgentsMdSha: string | null = null;
+  // Empty only when there is no file yet (saved only while there is still
+  // none); a read that fails shows as an error, never as an empty file (Codex).
+  let projectAgentsMdUnreadable = false;
+  // The file the runner reads: AGENTS.md, else an older project's project.md
+  // (core agents-md.ts) — never a new AGENTS.md laid over project.md (Codex).
+  const wsDir = workspaceDir(tenant, workspace);
+  const projectFileName = !fs.existsSync(path.join(wsDir, "AGENTS.md")) && fs.existsSync(path.join(wsDir, "project.md")) ? "project.md" : "AGENTS.md";
+  try {
+    projectAgentsMd = await readWorkspaceFileVia(tenant, workspace, projectFileName);
+    projectAgentsMdSha = createHash("sha256").update(projectAgentsMd, "utf8").digest("hex");
+  } catch {
+    if (fs.existsSync(path.join(wsDir, projectFileName))) projectAgentsMdUnreadable = true;
+  }
 
   const base = `/dashboard/${workspace}/settings`;
   const tabHref = (t: Tab) => (t === "general" ? `${base}${qs}` : `${base}?tab=${t}${rest}`);
@@ -177,6 +198,16 @@ export default async function WorkspaceSettingsPage({
                 </div>
                 {remaps.length > 0 && <p className="mt-1.5 font-mono text-xs text-fg-muted">{remaps.map(([tier, id]) => `${tier} → ${id}`).join(" · ")}</p>}
               </div>
+            </SettingsCard>
+          </SettingsSection>
+
+          <SettingsSection id="agents-md" title="AGENTS.md">
+            <SettingsCard title={$t("workspace.settings-page.projectAgentsMd")} description={$t("workspace.settings-page.projectAgentsMdBlurb")}>
+              {projectAgentsMdUnreadable ? (
+                <p className="text-sm text-danger">{$t("workspace.settings-page.projectAgentsMdUnreadable")}</p>
+              ) : (
+                <GuardedEditor workspace={workspace} tenant={tenant} path={projectFileName} rows={18} hideSibling bare initialContent={projectAgentsMd} fileSha={projectAgentsMdSha} />
+              )}
             </SettingsCard>
           </SettingsSection>
 
@@ -301,7 +332,7 @@ export default async function WorkspaceSettingsPage({
                 {scheduled.map((f) => (
                   <li key={`cron-${f.file}`} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3.5 sm:px-5">
                     <CalendarClock aria-hidden className="size-4 shrink-0 text-fg-muted" />
-                    <Link href={`/dashboard/${workspace}/edit?path=${encodeURIComponent(`flows/${f.file}`)}${rest}`} className="min-w-0 flex-1 truncate text-sm font-medium text-fg hover:underline">
+                    <Link href={`/dashboard/${workspace}/flows?flow=${encodeURIComponent(f.name)}&file=${encodeURIComponent(f.file)}${rest}`} className="min-w-0 flex-1 truncate text-sm font-medium text-fg hover:underline">
                       {f.name}
                     </Link>
                     {parseCron(f.schedule!) === null ? <Chip tone="bad">{$t("workspace.settings-page.invalidCron")}</Chip> : null}
@@ -313,7 +344,7 @@ export default async function WorkspaceSettingsPage({
                   <li key={`hook-${f.file}`} className="space-y-2 px-4 py-3.5 sm:px-5">
                     <div className="flex items-center gap-3">
                       <Webhook aria-hidden className="size-4 shrink-0 text-fg-muted" />
-                      <Link href={`/dashboard/${workspace}/edit?path=${encodeURIComponent(`flows/${f.file}`)}${rest}`} className="min-w-0 flex-1 truncate text-sm font-medium text-fg hover:underline">
+                      <Link href={`/dashboard/${workspace}/flows?flow=${encodeURIComponent(f.name)}&file=${encodeURIComponent(f.file)}${rest}`} className="min-w-0 flex-1 truncate text-sm font-medium text-fg hover:underline">
                         {f.name}
                       </Link>
                       <Tag>{$t("workspace.settings-page.webhook")}</Tag>

@@ -10,6 +10,7 @@ import path from "node:path";
 import { notFound } from "next/navigation";
 import { Page, PageHeader, Card } from "@foldrun/ui/react/page";
 import { Markdown } from "@/components/markdown";
+import { withoutBuildOnly } from "@/components/doc-body";
 import { allDocs, docsDir, docTitle, docSummary, withoutBrandMarks } from "@/docs-index";
 
 import { requestLocale } from "@/server/locale";
@@ -20,7 +21,7 @@ import { sendToBrandDocs } from "@/server/brand";
 export const dynamic = "force-dynamic";
 
 export default async function DocPage({ params }: { params: Promise<{ doc: string }> }) {
-  await requestLocale();
+  const locale = await requestLocale();
   const { doc } = await params;
   // The slug indexes a known list and is never joined from the request, so a
   // crafted `doc` cannot walk out of docs/.
@@ -29,16 +30,24 @@ export default async function DocPage({ params }: { params: Promise<{ doc: strin
   if (/^[a-z0-9][a-z0-9-]*$/.test(doc)) await sendToBrandDocs(doc);
   if (!allDocs().includes(doc)) notFound();
 
-  const raw = withoutBrandMarks(fs.readFileSync(path.join(docsDir(), `${doc}.md`), "utf8"));
+  // In Persian, the Persian page where there is one (the .ir docs' own
+  // copy, brands/cloudagent/fa); English otherwise.
+  const faRel = path.join("brands", "cloudagent", "fa", `${doc}.md`);
+  const rel = locale === "fa" && fs.existsSync(path.join(docsDir(), faRel)) ? faRel : `${doc}.md`;
+  // The page's frontmatter and its HTML comments are for the docs build,
+  // never shown: they rendered as text ("--- title: …", "<!-- Generated …").
+  const marked = withoutBrandMarks(fs.readFileSync(path.join(docsDir(), rel), "utf8"));
+  const raw = withoutBuildOnly(marked).trimStart();
   // The H1 becomes the page title, so rendering it again would show it twice.
   const body = raw.replace(/^#\s+.+$/m, "").trimStart();
 
   return (
     <Page width="narrow" className="pb-16">
-      <PageHeader back={{ href: "/dashboard/docs", label: $t("docs.doc-page.docs") }} title={docTitle(raw, doc)} description={docSummary(raw)} />
+      <PageHeader back={{ href: "/dashboard/docs", label: $t("docs.doc-page.docs") }} title={docTitle(raw, doc).replace(/\s*\{#[A-Za-z0-9_-]+\}\s*$/, "")} description={docSummary(raw)} />
       <Card className="p-5 sm:p-8">
         <Markdown text={body} document />
       </Card>
     </Page>
   );
 }
+

@@ -27,29 +27,54 @@ const ABOUT = localized(() => ({
 /** A gallery skill's line in the page's language, by its name. */
 export const galleryLine = (name: string): string | undefined => ABOUT[name];
 
-/** Each gallery skill's team copy. The runner picks skills by name, so a
- *  team skill named like a gallery one wins wherever it lives: at the
- *  gallery's own path the drift says whether it still matches; anywhere
- *  else it is the team's own. */
-export function galleryCopies(
+/** Each gallery skill's team copy, as the runner would pick it: at the
+ *  gallery's own path (the drift says whether it still matches), else a
+ *  team skill of the same name the runner can find (a description to pick
+ *  it by). The badge and the row's link both come from this one answer. */
+export function galleryCopyEntries<T extends { path: string; name: string; description: unknown }>(
   drift: ReadonlyMap<string, { status: "current" | "differs" } | null>,
-  team: readonly { path: string; name: string; description: unknown }[],
-): Record<string, "current" | "differs" | null> {
+  team: readonly T[],
+): Record<string, { status: "current" | "differs"; entry: T | null } | null> {
   return Object.fromEntries(
     GALLERY.filter((g) => g.kind === "skills").map((g) => {
       const same = drift.get(g.file)?.status;
-      if (same) return [g.name, same];
-      // Only a skill the runner finds (a description to pick it by) takes over.
-      return [g.name, team.some((e) => e.name === g.name && typeof e.description === "string" && e.description.trim() !== "") ? "differs" : null];
+      if (same) return [g.name, { status: same, entry: team.find((e) => e.path === g.file) ?? null }];
+      const named = team.find((e) => e.name === g.name && typeof e.description === "string" && e.description.trim() !== "");
+      return [g.name, named ? { status: "differs" as const, entry: named } : null];
     }),
   );
 }
 
-export function GallerySkills({ copies }: { copies: Record<string, "current" | "differs" | null> }) {
+export function galleryCopies(
+  drift: ReadonlyMap<string, { status: "current" | "differs" } | null>,
+  team: readonly { path: string; name: string; description: unknown }[],
+): Record<string, "current" | "differs" | null> {
+  return Object.fromEntries(Object.entries(galleryCopyEntries(drift, team)).map(([n, c]) => [n, c?.status ?? null]));
+}
+
+/** Where a gallery skill's row opens (owner, 12 Dec 2026: everything listed
+ *  can be opened): the team's own copy when there is one, else New skill
+ *  with this skill as its template — only for someone who may create one. */
+export function gallerySkillHrefs(
+  copies: Record<string, { entry: { path: string } | null } | null>,
+  hrefOf: (path: string) => string,
+  newFrom: ((name: string) => string) | null,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const g of GALLERY.filter((x) => x.kind === "skills")) {
+    const entry = copies[g.name]?.entry;
+    if (entry) out[g.name] = hrefOf(entry.path);
+    else if (newFrom) out[g.name] = newFrom(g.name);
+  }
+  return out;
+}
+
+export function GallerySkills({ copies, hrefs = {} }: { copies: Record<string, "current" | "differs" | null>; hrefs?: Record<string, string> }) {
   const rows: DataRow[] = GALLERY.filter((g) => g.kind === "skills").map((g) => {
     const copy = copies[g.name] ?? null;
     return {
       key: g.name,
+      href: hrefs[g.name],
       cells: [
         <div key="n" className="min-w-0">
           <code className="font-mono text-sm text-fg">{g.name}</code>

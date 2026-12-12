@@ -3,6 +3,7 @@
 // its own history (self-serve, here), or ask the operator to restore runs,
 // state, storage or the database from a nightly archive.
 
+import { fromPlatformEnglish } from "@/components/value-labels";
 import { $t } from "@/i18n";
 import { backupPolicy, listBackups, listRestoreRequests } from "@/platform/backups";
 import { databaseEnabled } from "@/platform/db";
@@ -57,21 +58,21 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
           <div className="space-y-5 text-sm text-fg-secondary">
             <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
               <dt className="text-fg-muted">{$t("settings.backups-page.howOften")}</dt>
-              <dd className="text-fg">{policy.schedule}</dd>
+              <dd className="text-fg">{fromPlatformEnglish("backupItem", policy.schedule)}</dd>
               <dt className="text-fg-muted">{$t("settings.backups-page.kept")}</dt>
               <dd className="text-fg">
                 {$t("settings.backups-page.theLastOnTheServer", { keepLocal: String(policy.keepLocal) })}{policy.keepOffsiteDays ? $t("settings.backups-page.andDaysOffIt", { keepOffsiteDays: String(policy.keepOffsiteDays) }) : ""}
               </dd>
               <dt className="text-fg-muted">{$t("settings.backups-page.encrypted")}</dt>
-              <dd className="text-fg">{policy.encrypted ? $t("settings.backups-page.yesEveryArchiveIsEncryptedOn") : "no"}</dd>
+              <dd className="text-fg">{policy.encrypted ? $t("settings.backups-page.yesEveryArchiveIsEncryptedOn") : $t("settings.backups-page.word_no")}</dd>
               <dt className="text-fg-muted">{$t("settings.backups-page.lastBackup")}</dt>
               <dd className="min-w-0">
                 {last ? (
                   <span className="flex flex-wrap items-center gap-1.5 text-fg">
                     <LocalTime iso={last.at} />
-                    {yes(last.verified, "verified", $t("settings.backups-page.notVerified"))}
+                    {yes(last.verified, $t("settings.backups-page.word_verified"), $t("settings.backups-page.notVerified"))}
                     {yes(Boolean(last.offsite), $t("settings.backups-page.copiedOffTheServer"), $t("settings.backups-page.onTheServerOnly"))}
-                    {yes(last.encrypted, "encrypted", $t("settings.backups-page.notEncrypted"))}
+                    {yes(last.encrypted, $t("settings.backups-page.word_encrypted"), $t("settings.backups-page.notEncrypted"))}
                   </span>
                 ) : (
                   <span className="text-fg-muted">{$t("settings.backups-page.noneRecordedForThisAccountYet2", { value: databaseEnabled() ? "" : $t("settings.backups-page.thisInstallHasNoBackupIndex") })}</span>
@@ -83,7 +84,7 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
                 <p className="mb-1.5 font-medium text-fg">{$t("settings.backups-page.included")}</p>
                 <ul className="list-disc space-y-0.5 ps-5">
                   {policy.covers.map((c) => (
-                    <li key={c}>{c}</li>
+                    <li key={c}>{fromPlatformEnglish("backupItem", c)}</li>
                   ))}
                 </ul>
               </div>
@@ -91,7 +92,7 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
                 <p className="mb-1.5 font-medium text-fg">{$t("settings.backups-page.notIncluded")}</p>
                 <ul className="list-disc space-y-0.5 ps-5">
                   {policy.excludes.map((c) => (
-                    <li key={c}>{c}</li>
+                    <li key={c}>{fromPlatformEnglish("backupItem", c)}</li>
                   ))}
                 </ul>
               </div>

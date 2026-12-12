@@ -31,6 +31,7 @@ import { dnsWallEnabled } from "@/platform/run-dns";
 import { Bot, FilePen } from "lucide-react";
 import { Page, PageHeader, IconBox, Tag, Chip, Panel, SummaryCard, FactRow, SettingsCard, EmptyState } from "@foldrun/ui/react/page";
 import { PageTabs } from "@foldrun/ui/react/page-tabs";
+import { GuardedEditor } from "@/components/guarded-editor";
 import { Status } from "@/components/status";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import type { Outcome } from "@/components/outcome-model";
@@ -87,7 +88,15 @@ export default async function AgentPage({
   // opens this page with, answered before the list rather than by reading it.
   // The agent's network: what its file says, and what a run resolves it to.
   const agentFile = path.join(workspaceDir(tenant, workspace), "agents", agent, "agent.md");
-  const ownNetwork = readNetwork(configMatter(fs.readFileSync(agentFile, "utf8")).data.network).setting;
+  // A file saved with frontmatter that does not parse ("Save anyway") still
+  // opens its page, so the Edit tab can repair it (Codex).
+  let ownNetworkRaw: unknown;
+  try {
+    ownNetworkRaw = configMatter(fs.readFileSync(agentFile, "utf8")).data.network;
+  } catch {
+    ownNetworkRaw = undefined;
+  }
+  const ownNetwork = readNetwork(ownNetworkRaw).setting;
   // Whether a browsing step of this agent is held to that list here (FOL-110
   // phase 3): the folder's half from listAgents, the install's switches from
   // this server's environment — the same rule the runner applies per step.
@@ -120,7 +129,8 @@ export default async function AgentPage({
 
   const amp = tenant !== "default" ? `&tenant=${tenant}` : "";
   const base = `/dashboard/${workspace}/agents/${encodeURIComponent(agent)}`;
-  const editHref = `/dashboard/${workspace}/edit?path=${encodeURIComponent(`agents/${agent}/agent.md`)}${amp}`;
+  // Edited here, on its own page (owner, 12 Dec 2026): Files is only a way in.
+  const editHref = `${base}?tab=edit${amp}`;
   const lastStep = steps[0];
 
   return (
@@ -144,7 +154,7 @@ export default async function AgentPage({
           <>
             <Link href={editHref} className={buttonVariants({ variant: "secondary" })}>
               <FilePen aria-hidden />
-              {$t("workspace.agents-agent-page.editAgentMd")}
+              {$t("workspace.agents-agent-page.edit")}
             </Link>
             <RunButton endpoint={`/v1/workspaces/${workspace}/agents/${agent}/run`} tenant={tenant} label={$t("workspace.agents-agent-page.run")} dialog />
           </>
@@ -154,6 +164,7 @@ export default async function AgentPage({
         tabs={[
           { label: $t("workspace.agents-agent-page.overview"), href: `${base}${qs}`, active: tab === "overview" },
           { label: $t("workspace.agents-agent-page.activity"), href: `${base}?tab=activity${amp}`, active: tab === "activity", badge: steps.length || undefined },
+          { label: $t("workspace.agents-agent-page.edit"), href: editHref, active: tab === "edit" },
           { label: $t("workspace.agents-agent-page.settings"), href: `${base}?tab=settings${amp}`, active: tab === "settings" },
         ]}
       />
@@ -237,6 +248,8 @@ export default async function AgentPage({
           </>
         ))}
 
+      {tab === "edit" && <GuardedEditor workspace={workspace} tenant={tenant} path={`agents/${agent}/agent.md`} />}
+
       {tab === "settings" && (
         <div className="max-w-3xl">
           <SettingsCard
@@ -245,7 +258,7 @@ export default async function AgentPage({
             hint={$t("workspace.agents-agent-page.changesTakeEffectOnTheNext")}
             footer={
               <Link href={editHref} className={buttonVariants({ variant: "primary" })}>
-                {$t("workspace.agents-agent-page.editAgentMd")}
+                {$t("workspace.agents-agent-page.edit")}
               </Link>
             }
           />

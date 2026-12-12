@@ -43,7 +43,6 @@
     "deleteAgent": "Delete agent",
     "deleteAgent2": "Delete agent {agent}?{v1}",
     "deletingItBreaksThatStepThrough": "Deleting it breaks {v0} that step through it: {v1}.",
-    "editAgentMd": "Edit agent.md",
     "effort": "effort {effort}",
     "everySkillInScope": "every skill in scope",
     "export": "Export",
@@ -77,7 +76,8 @@
     "theFlows": "the flows",
     "thisAgentHasNotRunYet": "This agent has not run yet",
     "whatItMayDo": "What it may do",
-    "willStopWorking": " {v0} will stop working."
+    "willStopWorking": " {v0} will stop working.",
+    "edit": "Edit"
   },
   "agents-agent-row": {
     "activity": "Activity",
@@ -879,7 +879,6 @@
     "draftWithAi": "Draft with AI",
     "eachRunMayHold": " Each run may hold {compute}.",
     "edit": "Edit",
-    "editFlows": "Edit flows/{file}",
     "export": "Export",
     "exportZip": "Export .zip",
     "fanOut": "Fan-out",
@@ -1502,7 +1501,10 @@
     "whereThisTermSModelCalls": "Where this {@workspace.one}'s model calls go, unless an agent pins its own. To point it elsewhere, add a <code>provider:</code> block to its AGENTS.md.",
     "whoAnswersForThisWorkspaceS": "Who answers for this {@workspace.one}'s agents, and what it may spend. In its AGENTS.md: governance:; unset, the account's.",
     "whoIsToldAboutThisWorkspace": "Who is told about this {@workspace.one}'s runs, and when. Set here, notify: and alerts: replace the account's whole.",
-    "addressOnFlowEndpoints": "Its address and token: Flow endpoints"
+    "addressOnFlowEndpoints": "Its address and token: Flow endpoints",
+    "projectAgentsMd": "This {@workspace.one}'s AGENTS.md",
+    "projectAgentsMdBlurb": "What every agent in this {@workspace.one} reads, and its settings in the frontmatter. Saved here; the next run reads it.",
+    "projectAgentsMdUnreadable": "AGENTS.md could not be read just now. Reload to try again; nothing here is lost."
   },
   "storage-page": {
     "noFileStoreOnThisInstance": "No file store on this instance",

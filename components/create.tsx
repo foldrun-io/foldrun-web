@@ -114,6 +114,7 @@ export function CreateForm({
   trigger = true,
   autoOpen = false,
   then,
+  initialVariant,
 }: {
   noun: string;
   hint: string;
@@ -133,6 +134,9 @@ export function CreateForm({
   /** Where to go once it is made, instead of into what was made (the
    *  welcome flow carries on to its next step). */
   then?: string;
+  /** The choice to start on when the dialog opens from a link (`?template=`,
+   *  e.g. a gallery skill's row): picked as if clicked, its name suggested. */
+  initialVariant?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -155,6 +159,11 @@ export function CreateForm({
   if (autoOpen && !openedFor) {
     setOpenedFor(true);
     setOpen(true);
+    const start = initialVariant ? variants?.choices.find((c) => c.value === initialVariant) : undefined;
+    if (start) {
+      setVariant(start.value);
+      if (!named) setName(start.suggestName ?? "");
+    }
   }
   // Closing strips ?create=; the next "Create new" link puts it back on the
   // same mounted page, so the latch resets once the param is gone.
@@ -164,6 +173,7 @@ export function CreateForm({
     if (autoOpen) {
       const u = new URL(window.location.href);
       u.searchParams.delete("create");
+      u.searchParams.delete("template");
       router.replace(u.pathname + (u.search ? u.search : ""));
     }
     setName("");
@@ -448,8 +458,11 @@ export function CreateButton({
   // Creating is a write. Hidden for a viewer: an "Add" that always refuses
   // is worse than none.
   const mayWrite = useCan("workspace:write");
-  // The top bar's "New" menu links here with ?create=<kind>: open at once.
-  const autoOpen = useSearchParams().get("create") === kind;
+  // The top bar's "New" menu links here with ?create=<kind>: open at once;
+  // `&template=` starts on that template (a gallery skill's row links so).
+  const params = useSearchParams();
+  const autoOpen = params.get("create") === kind;
+  const initialVariant = autoOpen ? (params.get("template") ?? undefined) : undefined;
   const choices: Where[] =
     scopes ??
     (workspace && meta.scopes.includes("agent")
@@ -465,6 +478,7 @@ export function CreateButton({
   return (
     <CreateForm
       autoOpen={autoOpen}
+      initialVariant={initialVariant}
       noun={kindOne(kind)}
       hint={kindHint(kind)}
       placeholder={meta.placeholder}

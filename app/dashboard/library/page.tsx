@@ -1,4 +1,6 @@
 import { libraryKindTitle } from "@/components/nav-model";
+import { can } from "@/platform/permissions";
+import { viewerRole } from "@/server/users";
 import { $rich, $t, localized } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
@@ -19,7 +21,7 @@ import { BookOpen, Brain, FileCode, Sparkles, Webhook, Wrench } from "lucide-rea
 import { CreateButton } from "@/components/create";
 import { startFrom } from "@/server/starters";
 import { galleryDrift } from "@/platform/gallery";
-import { GallerySkills, galleryCopies } from "@/components/gallery-skills";
+import { GallerySkills, galleryCopies, galleryCopyEntries, gallerySkillHrefs } from "@/components/gallery-skills";
 import { GalleryDrift } from "./gallery-drift";
 import { AssetMenu } from "../[workspace]/assets/asset-row";
 import { AssetBrowser } from "@/components/asset-drawer";
@@ -157,6 +159,9 @@ export default async function LibraryPage({
       : [],
   );
   const tenantParam = tenant !== "default" ? `&tenant=${tenant}` : "";
+  // The New dialog's own rule for a team (account) item: write, and the team's instructions.
+  const viewer = await viewerRole();
+  const mayCreateShared = viewer === null || (can(viewer, "workspace:write") && can(viewer, "instructions:write"));
 
   const Icon = KIND_ICON[kind];
 
@@ -236,7 +241,17 @@ export default async function LibraryPage({
           rows={rows}
           empty={<EmptyState icon={<Icon />} title={$t("library.page.noSharedYet", { kind: String(kind) })} description={BLURB[kind]} />}
         />
-      {kind === "skills" && <GallerySkills copies={galleryCopies(drift, entries)} />}
+      {kind === "skills" && (
+        <GallerySkills
+          copies={galleryCopies(drift, entries)}
+          hrefs={gallerySkillHrefs(
+            galleryCopyEntries(drift, entries),
+            (path) => `/dashboard/library?kind=skills${tenantParam}&open=${encodeURIComponent(assetOpenId({ path, account: true }))}`,
+            // New skill opens only for someone who may write the team's instructions (the dialog's own rule).
+            mayCreateShared ? (name) => `/dashboard/library?kind=skills${tenantParam}&create=skills&template=${encodeURIComponent(name)}` : null,
+          )}
+        />
+      )}
 
       <Panel title={$t("library.page.howAgentsReachThese")} className="mt-10" bodyClassName="p-0">
         <pre className="overflow-x-auto bg-sunken p-4 font-mono text-xs leading-relaxed text-fg-secondary">

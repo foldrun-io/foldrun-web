@@ -157,7 +157,10 @@
     "theyAppearHereAfterTheNext": "They appear here after the next nightly backup.",
     "thisInstallHasNoBackupIndex": " — this install has no backup index",
     "whatIsBackedUp": "What is backed up",
-    "yesEveryArchiveIsEncryptedOn": "yes — every archive is encrypted on the server before it is copied off it, to a key the server does not hold"
+    "yesEveryArchiveIsEncryptedOn": "yes — every archive is encrypted on the server before it is copied off it, to a key the server does not hold",
+    "word_no": "no",
+    "word_verified": "verified",
+    "word_encrypted": "encrypted"
   },
   "beta": {
     "betaFeatures": "Beta features",

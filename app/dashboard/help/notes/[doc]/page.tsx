@@ -15,6 +15,7 @@ import path from "node:path";
 import { notFound } from "next/navigation";
 import { Page, PageHeader, Card } from "@foldrun/ui/react/page";
 import { Markdown } from "@/components/markdown";
+import { withoutBuildOnly } from "@/components/doc-body";
 import { designNotes, docsDir, noteTitle } from "../../design-notes";
 import { withoutBrandMarks } from "@/docs-index";
 
@@ -34,7 +35,8 @@ export default async function NotePage({ params }: { params: Promise<{ doc: stri
   // crafted `doc` cannot walk out of docs/.
   if (!designNotes().includes(doc)) notFound();
 
-  const raw = withoutBrandMarks(fs.readFileSync(path.join(docsDir(), `${doc}.md`), "utf8"));
+  const marked = withoutBrandMarks(fs.readFileSync(path.join(docsDir(), `${doc}.md`), "utf8"));
+  const raw = withoutBuildOnly(marked).trimStart();
 
   return (
     <Page width="narrow" className="pb-16">

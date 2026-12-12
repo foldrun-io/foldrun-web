@@ -156,23 +156,34 @@ export function waysIn(origin: string, tenant: string, workspaces: string[] | nu
           webhooks: flows.filter((f) => f.trigger === "webhook").map((f) => f.name),
           email: flows.filter((f) => f.trigger === "email").map((f) => f.name),
           a2a: flows.filter((f) => f.a2a).map((f) => ({ flow: f.name, card: a2aUrls(app, tenant, w.name, f.name).card, published: f.a2a!.publish === true })),
-          endpoints: flows.flatMap((f): FlowEndpoint[] => {
-            const at = (kind: "hooks" | "inbox") => `${api}/v1/${kind}/${encodeURIComponent(tenant)}/${encodeURIComponent(w.name)}/${encodeURIComponent(f.name)}`;
-            const rows: FlowEndpoint[] = [];
-            // The same resolver the doors use: a start hook named in the flow is not a delivery hook.
-            const sh = startHooksOf(tenant, w.name, f);
-            const startHooks = sh.names;
-            const problem = sh.problem ? { startHooksProblem: sh.problem } : {};
-            const named = Array.isArray(f.hooks) ? f.hooks.filter((h): h is string => typeof h === "string") : [];
-            const checks = { filter: f.filter != null, signature: f.signature ?? null, hooks: named.filter((h) => !startHooks.includes(h)), startHooks, ...problem };
-            if (f.trigger === "webhook") rows.push({ flow: f.name, door: "webhook", url: at("hooks"), ...checks });
-            if (f.trigger === "email") rows.push({ flow: f.name, door: "email", url: at("inbox"), filter: checks.filter, signature: null, hooks: [], startHooks, ...problem });
-            if (f.a2a) rows.push({ flow: f.name, door: "a2a", url: a2aUrls(app, tenant, w.name, f.name).card, filter: false, signature: null, hooks: [], startHooks, ...problem, published: f.a2a.publish === true });
-            return rows;
-          }),
+          endpoints: flows.flatMap((f) => endpointsOf(api, app, tenant, w.name, f)),
         };
       }),
   };
+}
+
+/** One flow's addresses (webhook, inbox, A2A card) and what each door checks. */
+function endpointsOf(api: string, app: string, tenant: string, workspace: string, f: ReturnType<typeof listFlows>[number]): FlowEndpoint[] {
+  const at = (kind: "hooks" | "inbox") => `${api}/v1/${kind}/${encodeURIComponent(tenant)}/${encodeURIComponent(workspace)}/${encodeURIComponent(f.name)}`;
+  const rows: FlowEndpoint[] = [];
+  // The same resolver the doors use: a start hook named in the flow is not a delivery hook.
+  const sh = startHooksOf(tenant, workspace, f);
+  const startHooks = sh.names;
+  const problem = sh.problem ? { startHooksProblem: sh.problem } : {};
+  const named = Array.isArray(f.hooks) ? f.hooks.filter((h): h is string => typeof h === "string") : [];
+  const checks = { filter: f.filter != null, signature: f.signature ?? null, hooks: named.filter((h) => !startHooks.includes(h)), startHooks, ...problem };
+  if (f.trigger === "webhook") rows.push({ flow: f.name, door: "webhook", url: at("hooks"), ...checks });
+  if (f.trigger === "email") rows.push({ flow: f.name, door: "email", url: at("inbox"), filter: checks.filter, signature: null, hooks: [], startHooks, ...problem });
+  if (f.a2a) rows.push({ flow: f.name, door: "a2a", url: a2aUrls(app, tenant, workspace, f.name).card, filter: false, signature: null, hooks: [], startHooks, ...problem, published: f.a2a.publish === true });
+  return rows;
+}
+
+/** One flow's own addresses, as waysIn gives them, from the flow a page has
+ *  already read: no other project is listed for it (Codex). */
+export function flowWayIn(origin: string, tenant: string, workspace: string, flow: ReturnType<typeof listFlows>[number], brand: Brand = "foldrun"): FlowEndpoint[] {
+  const api = brandApiOrigin(brand) ?? apiOrigin() ?? origin;
+  const app = (brand === "cloudagent" ? cloudagentOrigin() : null) ?? origin;
+  return endpointsOf(api, app, tenant, workspace, flow);
 }
 
 /** The start hooks a flow's new runs ask, by name — and, when they cannot be

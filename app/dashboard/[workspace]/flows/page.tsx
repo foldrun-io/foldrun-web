@@ -44,6 +44,8 @@ import { runLite } from "@/server/run-lite";
 import { Page, PageHeader, IconBox, Tag, Fact, Panel, PanelList, SettingsCard, EmptyState, ResourceCard } from "@foldrun/ui/react/page";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
 import { PageTabs } from "@foldrun/ui/react/page-tabs";
+import { GuardedEditor } from "@/components/guarded-editor";
+import { FlowWayIn } from "@/components/flow-way-in";
 import { Status, StatusDot } from "@/components/status";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
@@ -66,11 +68,11 @@ export default async function FlowsPage({
   searchParams,
 }: {
   params: Promise<{ workspace: string }>;
-  searchParams: Promise<{ tenant?: string; flow?: string; tab?: string }>;
+  searchParams: Promise<{ tenant?: string; flow?: string; tab?: string; file?: string }>;
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", flow: chosen, tab = "steps" } = await searchParams;
+  const { tenant = "default", flow: chosen, tab = "steps", file: chosenFile } = await searchParams;
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   const flows = listFlows(tenant, workspace);
@@ -142,7 +144,12 @@ export default async function FlowsPage({
   // ---------- one flow ----------
 
   if (chosen) {
-    const f = flows.find((x) => x.name === chosen);
+    // The Edit tab carries the file: found by it first, so a rename in the
+    // frontmatter keeps editing the same file, never another flow that took
+    // the old name (Codex). Other links name the flow.
+    // A link that names a file means that file: gone, it is "no such flow",
+    // never another flow that took the old name (Codex).
+    const f = chosenFile ? flows.find((x) => x.file === chosenFile) : flows.find((x) => x.name === chosen);
     if (!f) {
       return (
         <Page>
@@ -195,7 +202,8 @@ export default async function FlowsPage({
         /* the canvas starts from the parsed steps alone */
       }
       const self = `${base}?flow=${encodeURIComponent(f.name)}`;
-      const editHref = `/dashboard/${workspace}/edit?path=${encodeURIComponent(`flows/${f.file}`)}${tenantParam}`;
+      // Edited here, on its own page (owner, 12 Dec 2026): Files is only a way in.
+      const editHref = `${self}&tab=edit&file=${encodeURIComponent(f.file)}${tenantParam}`;
       const callers = flows.filter((x) => x.steps.some((s) => s.subflow === f.name)).map((x) => x.name);
       const compute = f.compute ? [f.compute.vcpu !== undefined ? `${f.compute.vcpu} vCPU` : null, f.compute.memGiB !== undefined ? `${f.compute.memGiB} GiB` : null, f.compute.diskGiB !== undefined ? $t("workspace.flows-page.gibDisk", { diskGiB: String(f.compute.diskGiB) }) : null].filter(Boolean).join(" · ") : null;
 
@@ -249,9 +257,12 @@ export default async function FlowsPage({
             tabs={[
               { label: $t("workspace.flows-page.steps"), href: `${self}${tenantParam}`, active: tab === "steps", badge: warnings.length || undefined },
               { label: $t("workspace.flows-page.runs"), href: `${self}&tab=runs${tenantParam}`, active: tab === "runs", badge: own.length || undefined },
+              { label: $t("workspace.flows-page.edit"), href: editHref, active: tab === "edit" },
               { label: $t("workspace.flows-page.settings"), href: `${self}&tab=settings${tenantParam}`, active: tab === "settings" },
             ]}
           />
+
+          {tab === "edit" && <GuardedEditor workspace={workspace} tenant={tenant} path={`flows/${f.file}`} />}
 
           {tab === "steps" && (
             <div className="space-y-6">
@@ -374,6 +385,7 @@ export default async function FlowsPage({
                 hint={f.trigger === "webhook" || f.trigger === "email" || f.trigger === "storage" || f.trigger === "websocket" ? <Link href={`/dashboard/${workspace}/triggers${qs}`} className="text-link hover:underline">{$t("workspace.flows-page.whatFiredAndWhatWasHeld")}</Link> : $t("workspace.flows-page.savedToTheFlowFileAt")}
               >
                 {socket && <div className="mb-4"><SocketStateView state={socket} /></div>}
+                {(f.trigger === "webhook" || f.trigger === "email") && <FlowWayIn tenant={tenant} workspace={workspace} flow={f} />}
                 <TriggerEditor workspace={workspace} flow={f.name} trigger={f.trigger ?? "manual"} schedule={f.schedule} timezone={f.timezone} />
               </SettingsCard>
               <SettingsCard
@@ -406,7 +418,7 @@ export default async function FlowsPage({
                 hint={$t("workspace.flows-page.changesTakeEffectOnTheNext")}
                 footer={
                   <Link href={editHref} className={buttonVariants({ variant: "primary" })}>
-                    {$t("workspace.flows-page.editFlows", { file: f.file })}
+                    {$t("workspace.flows-page.edit")}
                   </Link>
                 }
               />

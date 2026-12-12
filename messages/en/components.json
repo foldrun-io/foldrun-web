@@ -1116,7 +1116,10 @@
     "sSavesTabIndents": "⌘S saves · Tab indents",
     "replaceUnsavedTitle": "Replace your unsaved edits?",
     "replaceUnsavedBody": "The older version takes the place of what you typed since the last save. Nothing is saved until you press Save.",
-    "replaceUnsavedConfirm": "Use this version"
+    "replaceUnsavedConfirm": "Use this version",
+    "fileChangedSinceLoaded": "This file changed since it was loaded (another card on this page, or someone else) — reload to see it. Your edit is still here; copy it first.",
+    "draftRestored": "Your unsaved edit was kept and is back.",
+    "discardDraft": "Discard it"
   },
   "issue-actions": {
     "aPlatformIssueIsTheAccount": "A platform issue is the account's — acting on it needs access to every {@workspace.one}",
@@ -2318,5 +2321,32 @@
     "noAgents": "No agents yet. Create an agent first; a remote agent belongs to one.",
     "cancel": "Cancel",
     "save": "Add"
+  },
+  "flow-way-in": {
+    "webhookUrl": "Webhook URL",
+    "inboxUrl": "Inbox address",
+    "howSigned": "POST to it. With signature: {scheme}, the sender signs the request and sends {header}; a request without a valid signature is refused.",
+    "howPosted": "POST to it: the request body is what the run receives.",
+    "recentDeliveries": "Recent deliveries, and what each one did"
+  },
+  "graph-aria": {
+    "nodeDefault": "Press enter or space to select a node. Press delete to remove it and escape to cancel.",
+    "nodeKeyboard": "Press enter or space to select a node. You can then use the arrow keys to move the node around. Press delete to remove it and escape to cancel.",
+    "nodeMoved": "Moved selected node {direction}. New position, x: {x}, y: {y}",
+    "edgeDefault": "Press enter or space to select an edge. You can then press delete to remove it or escape to cancel.",
+    "controls": "Control panel",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fitView": "Fit to view",
+    "interactive": "Turn editing on or off",
+    "minimap": "Mini map",
+    "handle": "Connection point",
+    "left": "left",
+    "right": "right",
+    "up": "up",
+    "down": "down"
+  },
+  "guarded-editor": {
+    "stay": "Stay"
   }
 }
