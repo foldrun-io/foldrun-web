@@ -13,7 +13,7 @@ import { Markdown } from "@/components/markdown";
 import { withoutBuildOnly } from "@/components/doc-body";
 import { allDocs, docsDir, docTitle, docSummary, withoutBrandMarks } from "@/docs-index";
 
-import { requestLocale } from "@/server/locale";
+import { requestBrand, requestLocale } from "@/server/locale";
 import { sendToBrandDocs } from "@/server/brand";
 // Per request, not prerendered (28 Oct 2026): the enforced CSP's nonce is
 // minted per request, and a static page cannot carry one. The markdown ships
@@ -32,8 +32,11 @@ export default async function DocPage({ params }: { params: Promise<{ doc: strin
 
   // In Persian, the Persian page where there is one (the .ir docs' own
   // copy, brands/cloudagent/fa); English otherwise.
+  // CloudAgent's Persian copy, on CloudAgent (it names that brand), and only
+  // when it is published as the English page is (Codex).
   const faRel = path.join("brands", "cloudagent", "fa", `${doc}.md`);
-  const rel = locale === "fa" && fs.existsSync(path.join(docsDir(), faRel)) ? faRel : `${doc}.md`;
+  const useFa = locale === "fa" && (await requestBrand()) === "cloudagent" && publishedCopy(path.join(docsDir(), faRel));
+  const rel = useFa ? faRel : `${doc}.md`;
   // The page's frontmatter and its HTML comments are for the docs build,
   // never shown: they rendered as text ("--- title: …", "<!-- Generated …").
   const marked = withoutBrandMarks(fs.readFileSync(path.join(docsDir(), rel), "utf8"));
@@ -51,3 +54,11 @@ export default async function DocPage({ params }: { params: Promise<{ doc: strin
   );
 }
 
+
+/** A translation as the docs index treats its English page: there, and not
+ *  held back by draft: true, private: true or public: false. */
+function publishedCopy(file: string): boolean {
+  if (!fs.existsSync(file)) return false;
+  const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(fs.readFileSync(file, "utf8"))?.[1] ?? "";
+  return !/^\s*(draft|private):\s*true\s*$/m.test(front) && !/^\s*public:\s*false\s*$/m.test(front);
+}

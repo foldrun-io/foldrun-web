@@ -11,11 +11,14 @@ import { useRouter } from "next/navigation";
 import { $t } from "@/i18n";
 import { useConfirm } from "@foldrun/ui/react/confirm";
 import { InlineEditor, draftKeyFor } from "@/components/inline-editor";
+import { useViewerId } from "@/components/role";
 
 export function GuardedEditor(props: Omit<ComponentProps<typeof InlineEditor>, "onDirtyChange">) {
   const router = useRouter();
   const [dirty, setDirty] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
+  const viewerId = useViewerId();
+  const key = draftKeyFor({ viewer: viewerId, tenant: props.tenant, workspace: props.workspace, libraryKind: props.libraryKind, accountFile: props.accountFile, path: props.path });
 
   useEffect(() => {
     if (!dirty) return;
@@ -36,7 +39,7 @@ export function GuardedEditor(props: Omit<ComponentProps<typeof InlineEditor>, "
         if (!ok) return;
         // Leaving on purpose drops the kept text (Back and Forward keep it).
         try {
-          sessionStorage.removeItem(draftKeyFor({ tenant: props.tenant, workspace: props.workspace, libraryKind: props.libraryKind, accountFile: props.accountFile, path: props.path }));
+          sessionStorage.removeItem(key);
         } catch {
           /* nothing kept */
         }
@@ -45,7 +48,7 @@ export function GuardedEditor(props: Omit<ComponentProps<typeof InlineEditor>, "
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [dirty, confirm, router, props.tenant, props.workspace, props.libraryKind, props.accountFile, props.path]);
+  }, [dirty, confirm, router, key]);
 
   // Back and Forward are left to the browser (undoing them scrambles
   // history, Codex): the editor keeps the unsaved text and gives it back
@@ -54,7 +57,7 @@ export function GuardedEditor(props: Omit<ComponentProps<typeof InlineEditor>, "
   return (
     <>
       {confirmDialog}
-      <InlineEditor key={draftKeyFor({ tenant: props.tenant, workspace: props.workspace, libraryKind: props.libraryKind, accountFile: props.accountFile, path: props.path })} keepDraft {...props} onDirtyChange={setDirty} />
+      <InlineEditor key={key} keepDraft {...props} onDirtyChange={setDirty} />
     </>
   );
 }

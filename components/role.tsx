@@ -21,13 +21,19 @@ const AccountWideContext = createContext<boolean>(true);
 // Whether this session may read team-wide tokens (not a support view, not
 // waiting to confirm): the same rule as viewerSeesTokens on the server.
 const SeesTokensContext = createContext<boolean>(true);
+/** Who is signed in (their id), for what is kept per person in this tab. */
+const ViewerIdContext = createContext<string>("");
 
-export function RoleProvider({ role, accountWide = true, seesTokens = true, children }: { role: Role; accountWide?: boolean; seesTokens?: boolean; children: ReactNode }) {
+export function RoleProvider({ role, accountWide = true, seesTokens = true, viewerId = "", children }: { role: Role; accountWide?: boolean; seesTokens?: boolean; viewerId?: string; children: ReactNode }) {
   return (
     <RoleContext.Provider value={role}>
-      <AccountWideContext.Provider value={accountWide}><SeesTokensContext.Provider value={seesTokens}>{children}</SeesTokensContext.Provider></AccountWideContext.Provider>
+      <AccountWideContext.Provider value={accountWide}><SeesTokensContext.Provider value={seesTokens}><ViewerIdContext.Provider value={viewerId}>{children}</ViewerIdContext.Provider></SeesTokensContext.Provider></AccountWideContext.Provider>
     </RoleContext.Provider>
   );
+}
+
+export function useViewerId(): string {
+  return useContext(ViewerIdContext);
 }
 
 export function useAccountWide(): boolean {
