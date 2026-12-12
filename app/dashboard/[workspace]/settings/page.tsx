@@ -3,6 +3,7 @@
 // it. cloudhost's settings: a narrow column of cards, tabs by ?tab=, the
 // Danger zone last.
 
+import { InlineEditor } from "@/components/inline-editor";
 import { $rich, $t } from "@/i18n";
 import { HashTab } from "../../settings/anchor";
 import Link from "@foldrun/ui/react/link";
@@ -99,7 +100,8 @@ export default async function WorkspaceSettingsPage({
       ? { label: acctProvider.baseUrl, source: $t("workspace.settings-page.theAccountSAgentsMd"), models: acctProvider.models }
       : { label: $t("workspace.settings-page.theAccountSModelProvider"), source: $t("workspace.settings-page.settingsModels"), models: {} as Record<string, string> };
   const remaps = Object.entries(effective.models ?? {});
-  const agentsMd = `/dashboard/${workspace}/edit?path=AGENTS.md${rest}`;
+  // Edited here, on this page (owner, 12 Dec 2026): Files is only a way in.
+  const agentsMd = "#agents-md";
 
   const base = `/dashboard/${workspace}/settings`;
   const tabHref = (t: Tab) => (t === "general" ? `${base}${qs}` : `${base}?tab=${t}${rest}`);
@@ -177,6 +179,12 @@ export default async function WorkspaceSettingsPage({
                 </div>
                 {remaps.length > 0 && <p className="mt-1.5 font-mono text-xs text-fg-muted">{remaps.map(([tier, id]) => `${tier} → ${id}`).join(" · ")}</p>}
               </div>
+            </SettingsCard>
+          </SettingsSection>
+
+          <SettingsSection id="agents-md" title="AGENTS.md">
+            <SettingsCard title={$t("workspace.settings-page.projectAgentsMd")} description={$t("workspace.settings-page.projectAgentsMdBlurb")}>
+              <InlineEditor workspace={workspace} tenant={tenant} path="AGENTS.md" rows={18} hideSibling bare />
             </SettingsCard>
           </SettingsSection>
 

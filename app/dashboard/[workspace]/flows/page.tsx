@@ -44,6 +44,7 @@ import { runLite } from "@/server/run-lite";
 import { Page, PageHeader, IconBox, Tag, Fact, Panel, PanelList, SettingsCard, EmptyState, ResourceCard } from "@foldrun/ui/react/page";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
 import { PageTabs } from "@foldrun/ui/react/page-tabs";
+import { InlineEditor } from "@/components/inline-editor";
 import { Status, StatusDot } from "@/components/status";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
@@ -195,7 +196,8 @@ export default async function FlowsPage({
         /* the canvas starts from the parsed steps alone */
       }
       const self = `${base}?flow=${encodeURIComponent(f.name)}`;
-      const editHref = `/dashboard/${workspace}/edit?path=${encodeURIComponent(`flows/${f.file}`)}${tenantParam}`;
+      // Edited here, on its own page (owner, 12 Dec 2026): Files is only a way in.
+      const editHref = `${self}&tab=edit${tenantParam}`;
       const callers = flows.filter((x) => x.steps.some((s) => s.subflow === f.name)).map((x) => x.name);
       const compute = f.compute ? [f.compute.vcpu !== undefined ? `${f.compute.vcpu} vCPU` : null, f.compute.memGiB !== undefined ? `${f.compute.memGiB} GiB` : null, f.compute.diskGiB !== undefined ? $t("workspace.flows-page.gibDisk", { diskGiB: String(f.compute.diskGiB) }) : null].filter(Boolean).join(" · ") : null;
 
@@ -249,9 +251,12 @@ export default async function FlowsPage({
             tabs={[
               { label: $t("workspace.flows-page.steps"), href: `${self}${tenantParam}`, active: tab === "steps", badge: warnings.length || undefined },
               { label: $t("workspace.flows-page.runs"), href: `${self}&tab=runs${tenantParam}`, active: tab === "runs", badge: own.length || undefined },
+              { label: $t("workspace.flows-page.edit"), href: editHref, active: tab === "edit" },
               { label: $t("workspace.flows-page.settings"), href: `${self}&tab=settings${tenantParam}`, active: tab === "settings" },
             ]}
           />
+
+          {tab === "edit" && <InlineEditor workspace={workspace} tenant={tenant} path={`flows/${f.file}`} />}
 
           {tab === "steps" && (
             <div className="space-y-6">

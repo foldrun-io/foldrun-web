@@ -77,7 +77,8 @@
     "theFlows": "فلوهایی",
     "thisAgentHasNotRunYet": "این ایجنت هنوز اجرا نشده است",
     "whatItMayDo": "آنچه اجازه دارد انجام دهد",
-    "willStopWorking": " {v0} از کار می‌افتد."
+    "willStopWorking": " {v0} از کار می‌افتد.",
+    "edit": "ویرایش"
   },
   "agents-agent-row": {
     "activity": "فعالیت",
@@ -1502,7 +1503,9 @@
     "whereThisTermSModelCalls": "فراخوانی‌های مدل این {@workspace.one} به کجا می‌رود، مگر اینکه ایجنتی مقصد خودش را مشخص کرده باشد. برای تغییر مقصد، یک بلوک <code>provider:</code> به AGENTS.md آن اضافه کنید.",
     "whoAnswersForThisWorkspaceS": "چه کسی پاسخ‌گوی ایجنت‌های این {@workspace.one} است و چقدر می‌تواند هزینه کند. در AGENTS.md آن: governance:؛ اگر تنظیم نشود، مقدار حساب به کار می‌رود.",
     "whoIsToldAboutThisWorkspace": "چه کسی و چه زمانی از اجراهای این {@workspace.one} باخبر می‌شود. اگر اینجا تنظیم شوند، notify: و alerts: به‌طور کامل جای مقدار حساب را می‌گیرند.",
-    "addressOnFlowEndpoints": "آدرس و توکن آن: آدرس‌های فلو"
+    "addressOnFlowEndpoints": "آدرس و توکن آن: آدرس‌های فلو",
+    "projectAgentsMd": "AGENTS.md این {@workspace.one}",
+    "projectAgentsMdBlurb": "آنچه هر عامل این {@workspace.one} می‌خواند، و تنظیمات آن در سرصفحه. همین‌جا ذخیره می‌شود و اجرای بعدی آن را می‌خواند."
   },
   "storage-page": {
     "noFileStoreOnThisInstance": "این نمونه محل نگه‌داری فایل ندارد",

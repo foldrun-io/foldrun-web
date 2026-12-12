@@ -31,6 +31,7 @@ import { dnsWallEnabled } from "@/platform/run-dns";
 import { Bot, FilePen } from "lucide-react";
 import { Page, PageHeader, IconBox, Tag, Chip, Panel, SummaryCard, FactRow, SettingsCard, EmptyState } from "@foldrun/ui/react/page";
 import { PageTabs } from "@foldrun/ui/react/page-tabs";
+import { InlineEditor } from "@/components/inline-editor";
 import { Status } from "@/components/status";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import type { Outcome } from "@/components/outcome-model";
@@ -120,7 +121,8 @@ export default async function AgentPage({
 
   const amp = tenant !== "default" ? `&tenant=${tenant}` : "";
   const base = `/dashboard/${workspace}/agents/${encodeURIComponent(agent)}`;
-  const editHref = `/dashboard/${workspace}/edit?path=${encodeURIComponent(`agents/${agent}/agent.md`)}${amp}`;
+  // Edited here, on its own page (owner, 12 Dec 2026): Files is only a way in.
+  const editHref = `${base}?tab=edit${amp}`;
   const lastStep = steps[0];
 
   return (
@@ -154,6 +156,7 @@ export default async function AgentPage({
         tabs={[
           { label: $t("workspace.agents-agent-page.overview"), href: `${base}${qs}`, active: tab === "overview" },
           { label: $t("workspace.agents-agent-page.activity"), href: `${base}?tab=activity${amp}`, active: tab === "activity", badge: steps.length || undefined },
+          { label: $t("workspace.agents-agent-page.edit"), href: editHref, active: tab === "edit" },
           { label: $t("workspace.agents-agent-page.settings"), href: `${base}?tab=settings${amp}`, active: tab === "settings" },
         ]}
       />
@@ -236,6 +239,8 @@ export default async function AgentPage({
             <Pager text={listText()} base={base} page={activity.page} pages={activity.pages} total={activity.total} pageSize={PAGE_SIZE} tenantParam={`&tab=activity${amp}`} labels={newerOlder()} />
           </>
         ))}
+
+      {tab === "edit" && <InlineEditor workspace={workspace} tenant={tenant} path={`agents/${agent}/agent.md`} />}
 
       {tab === "settings" && (
         <div className="max-w-3xl">

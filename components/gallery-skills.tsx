@@ -45,11 +45,24 @@ export function galleryCopies(
   );
 }
 
-export function GallerySkills({ copies }: { copies: Record<string, "current" | "differs" | null> }) {
+/** Where a gallery skill's row opens: the team's own copy when there is one,
+ *  else New skill with this skill as its template (owner, 12 Dec 2026: every
+ *  thing listed here can be opened). */
+export function gallerySkillHrefs(
+  team: readonly { name: string; href: string }[],
+  newFrom: (name: string) => string,
+): Record<string, string> {
+  return Object.fromEntries(
+    GALLERY.filter((g) => g.kind === "skills").map((g) => [g.name, team.find((e) => e.name === g.name)?.href ?? newFrom(g.name)]),
+  );
+}
+
+export function GallerySkills({ copies, hrefs = {} }: { copies: Record<string, "current" | "differs" | null>; hrefs?: Record<string, string> }) {
   const rows: DataRow[] = GALLERY.filter((g) => g.kind === "skills").map((g) => {
     const copy = copies[g.name] ?? null;
     return {
       key: g.name,
+      href: hrefs[g.name],
       cells: [
         <div key="n" className="min-w-0">
           <code className="font-mono text-sm text-fg">{g.name}</code>

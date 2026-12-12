@@ -19,7 +19,7 @@ import { BookOpen, Brain, FileCode, Sparkles, Webhook, Wrench } from "lucide-rea
 import { CreateButton } from "@/components/create";
 import { startFrom } from "@/server/starters";
 import { galleryDrift } from "@/platform/gallery";
-import { GallerySkills, galleryCopies } from "@/components/gallery-skills";
+import { GallerySkills, galleryCopies, gallerySkillHrefs } from "@/components/gallery-skills";
 import { GalleryDrift } from "./gallery-drift";
 import { AssetMenu } from "../[workspace]/assets/asset-row";
 import { AssetBrowser } from "@/components/asset-drawer";
@@ -236,7 +236,15 @@ export default async function LibraryPage({
           rows={rows}
           empty={<EmptyState icon={<Icon />} title={$t("library.page.noSharedYet", { kind: String(kind) })} description={BLURB[kind]} />}
         />
-      {kind === "skills" && <GallerySkills copies={galleryCopies(drift, entries)} />}
+      {kind === "skills" && (
+        <GallerySkills
+          copies={galleryCopies(drift, entries)}
+          hrefs={gallerySkillHrefs(
+            rows.map((row, i) => ({ name: entries[i]!.name, href: row.href! })),
+            (name) => `/dashboard/library?kind=skills${tenantParam}&create=skills&template=${encodeURIComponent(name)}`,
+          )}
+        />
+      )}
 
       <Panel title={$t("library.page.howAgentsReachThese")} className="mt-10" bodyClassName="p-0">
         <pre className="overflow-x-auto bg-sunken p-4 font-mono text-xs leading-relaxed text-fg-secondary">
