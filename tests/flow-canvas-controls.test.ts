@@ -1,24 +1,18 @@
-// The canvas controls' rules, apart from the browser: which run record each
-// node is (runStepsToNodes), the undo ring, the clipboard's markdown, moving
-// a selection, and which run the canvas watches.
+// The flow builder's controls, apart from the browser: which run record
+// each agent line is (runStepsToNodes), the undo ring, and which run the
+// overlay shows.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseFlow } from "../../foldrun-core/src/store.ts";
 import {
   runStepsToNodes,
   liteRun,
-  stepElapsed,
-  humanSecs,
   pickRuns,
   recordEdit,
   planUndo,
   planRedo,
   emptyHistory,
   HISTORY_LIMIT,
-  stepsMarkdown,
-  looksLikeSteps,
-  planMoveMany,
-  groupsOf,
   type RunStepLite,
 } from "../components/flow-canvas-model.ts";
 
@@ -61,8 +55,6 @@ test("runStepsToNodes: one record per step maps by agent and group order", () =>
   const v = runStepsToNodes(steps, run);
   assert.deepEqual(v.map((x) => x?.status), ["completed", "completed", "skipped", "running", "pending", "pending"]);
   assert.equal(v[0]!.costUsd, 0.01);
-  assert.equal(stepElapsed(v[0]!, 0), 30);
-  assert.equal(stepElapsed(v[3]!, Date.parse("2026-10-01T00:01:05Z")), 5, "a running step ticks to now");
   assert.equal(v[2]!.skipReason, "case: DOCS did not match");
   assert.deepEqual(v.map((x) => x?.runStep), [1, 2, 3, 4, 5, 6], "rerun { step } is the 1-based record index");
 });
@@ -200,8 +192,6 @@ test("liteRun: start and finish fall back to the first and last event", () => {
   });
   assert.equal(r.steps[0].startedAt, "2026-10-01T00:00:00Z");
   assert.equal(r.steps[0].finishedAt, "2026-10-01T00:02:00Z");
-  assert.equal(humanSecs(125), "2m 05s");
-  assert.equal(humanSecs(3 * 3600 + 120), "3h 02m");
 });
 
 test("pickRuns: the newest live run is watched; the newest finished one dresses idle nodes", () => {
@@ -259,86 +249,3 @@ test("undo: a write whose before is not what we last wrote keeps no history behi
 });
 
 // ---------- copy ----------
-
-test("stepsMarkdown: the step line and its options, in file order, prose left behind", () => {
-  const raw = `${FLOW}\nNotes below.\n`;
-  const s = parseFlow("desk.md", raw).steps;
-  assert.equal(stepsMarkdown(raw, s, [4]), "4. [[publisher]] — one post per line\n   each: lines\n   on-fail: [[fixer]]\n");
-  assert.equal(stepsMarkdown(raw, s, [5]), "5!. [[sender]] — send it\n");
-  assert.equal(
-    stepsMarkdown(raw, s, [2, 1]),
-    "2. [[bugs]] — fix it\n   case: BUG\n2. [[docs]] — write it up\n   case: DOCS\n",
-    "parallel steps keep their shared number",
-  );
-  assert.ok(looksLikeSteps(stepsMarkdown(raw, s, [0])));
-  assert.ok(!looksLikeSteps("just some text"));
-});
-
-test("stepsMarkdown: options the parser gives a step after a blank line are copied too", () => {
-  const raw = "1. [[x]]\n2. [[a]]\n\n   approve: true\n   verify: contains: done\n\nNotes.\n3. [[b]]\n";
-  const s = parseFlow("t.md", raw).steps;
-  assert.equal(stepsMarkdown(raw, s, [1]), "2. [[a]]\n   approve: true\n   verify: contains: done\n");
-  assert.equal(stepsMarkdown(raw, s, [2]), "3. [[b]]\n");
-});
-
-// ---------- multi-select moves ----------
-
-test("planMoveMany: a selection onto a rail becomes one group; into a column joins it", () => {
-  const flat = parseFlow("f.md", "1. [[a]] — x\n2. [[b]] — x\n3. [[c]] — x\n4. [[d]] — x\n").steps;
-  const rail = planMoveMany(flat, [1, 3], { kind: "gap", rail: 0 });
-  assert.ok("groups" in rail);
-  assert.deepEqual(rail.groups, [[1, 3], [0], [2]]);
-  const col = planMoveMany(flat, [2, 3], { kind: "column", column: 0 });
-  assert.ok("groups" in col);
-  assert.deepEqual(col.groups, [[0, 2, 3], [1]]);
-  assert.ok("noop" in planMoveMany(flat, [], { kind: "gap", rail: 0 }));
-  assert.deepEqual(groupsOf(flat), [[0], [1], [2], [3]]);
-});
-
-test("planMoveMany: refuses to put a case: step first", () => {
-  const r = planMoveMany(steps, [1, 2], { kind: "gap", rail: 0 });
-  assert.ok("refused" in r);
-  assert.match(r.refused, /cannot run first/);
-});
-
-// ---------- the opening view ----------
-
-test("fitViewport: a short flow fits at a readable zoom; the pane is as tall as the drawing", async () => {
-  const { buildCanvas, fitViewport, FIT_MIN } = await import("../components/flow-canvas-model.ts");
-  // Cards are drawn to be read: a flow never opens below FIT_MIN (0.9) to fit — it scrolls sideways.
-  assert.ok(FIT_MIN >= 0.9);
-  const five = parseFlow("f.md", "1. [[a]] — x\n2. [[b]] — x\n3. [[c]] — x\n").steps;
-  const layout = buildCanvas({ trigger: "manual", steps: five, agents: {}, flows: [] });
-  const v = fitViewport(layout, 1400);
-  assert.ok(v.fits, `zoom ${v.zoom}`);
-  for (const n of layout.nodes) {
-    assert.ok(n.x * v.zoom + v.x >= 0 && (n.x + n.w) * v.zoom + v.x <= 1400, `${n.id} outside the pane`);
-    assert.ok(n.y * v.zoom + v.y >= 0 && (n.y + n.h) * v.zoom + v.y <= v.height, `${n.id} below the pane`);
-  }
-  assert.ok(v.height < 300, `no empty band: ${v.height}px`);
-  // Too wide to fit readably: opens at FIT_MIN, from the left.
-  const nine = parseFlow("n.md", Array.from({ length: 12 }, (_, i) => `${i + 1}. [[s${i}]] — x`).join("\n")).steps;
-  const wide = fitViewport(buildCanvas({ trigger: "manual", steps: nine, agents: {}, flows: [] }), 1000);
-  assert.equal(wide.zoom, FIT_MIN);
-  assert.equal(wide.fits, false);
-  assert.equal(wide.x, 12);
-  // A narrow flow is never blown up past 1.
-  const one = fitViewport(buildCanvas({ trigger: "manual", steps: five.slice(0, 1), agents: {}, flows: [] }), 1400);
-  assert.equal(one.zoom, 1);
-});
-
-test("buildCanvas: a folded parallel group is one summary node, edges rerouted through it", async () => {
-  const { buildCanvas } = await import("../components/flow-canvas-model.ts");
-  const c = buildCanvas({ trigger: "manual", steps, agents: {}, flows: [], collapsed: [2] });
-  const summary = c.nodes.find((n) => n.kind === "summary")!;
-  assert.ok(summary && summary.kind === "summary");
-  assert.deepEqual(summary.data.steps, [1, 2]);
-  assert.deepEqual(summary.data.names, ["bugs", "docs"]);
-  assert.ok(!c.nodes.some((n) => n.id === "step-1" || n.id === "step-2"));
-  assert.ok(c.edges.some((e) => e.source === "step-0" && e.target === "summary-1"));
-  assert.ok(c.edges.some((e) => e.source === "summary-1" && e.target === "step-3"));
-  assert.equal(new Set(c.edges.map((e) => e.id)).size, c.edges.length, "no duplicate edges");
-  // A one-step group never folds.
-  const one = buildCanvas({ trigger: "manual", steps, agents: {}, flows: [], collapsed: [1] });
-  assert.ok(!one.nodes.some((n) => n.kind === "summary"));
-});

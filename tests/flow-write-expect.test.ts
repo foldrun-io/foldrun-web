@@ -84,7 +84,7 @@ test("flowWrite puts expect in the body it sends", async () => {
 
 // Every index-based write on the board and in the options editor goes
 // through flowWrite: no bare fetch to the flow route left behind.
-for (const file of ["app/dashboard/[workspace]/flows/flow-board.tsx", "app/dashboard/[workspace]/flows/agent-rules.tsx"]) {
+for (const file of ["app/dashboard/[workspace]/flows/flow-spine.tsx", "app/dashboard/[workspace]/flows/agent-rules.tsx"]) {
   test(`${file}: no flow PATCH/DELETE bypasses flowWrite`, () => {
     const src = fs.readFileSync(path.join(import.meta.dirname, "..", file), "utf8");
     assert.ok(src.includes("flowWrite("), "uses flowWrite");

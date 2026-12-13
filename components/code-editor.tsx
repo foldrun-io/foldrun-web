@@ -25,6 +25,38 @@ import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { yaml } from "@codemirror/lang-yaml";
 import { shell } from "@codemirror/legacy-modes/mode/shell";
+import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
+
+/** A flow file: frontmatter, numbered agent lines, their indented options.
+ *  Enough grammar to read it at a glance; the parser is core's. */
+const flowLanguage = StreamLanguage.define<{ front: number; option: boolean }>({
+  name: "flow",
+  startState: () => ({ front: 0, option: false }),
+  token(stream, state) {
+    if (stream.sol()) {
+      state.option = false;
+      if (stream.match(/^---\s*$/)) {
+        state.front++;
+        return "meta";
+      }
+      if (state.front === 1) {
+        if (stream.match(/^[\w-]+(?=:)/)) return "propertyName";
+        stream.skipToEnd();
+        return null;
+      }
+      if (stream.match(/^\d+[?!]?\./)) return "number";
+      if (stream.match(/^\s+[a-z_-]+(?=:)/)) {
+        state.option = true;
+        return "propertyName";
+      }
+    }
+    if (stream.match(/^\[\[[^\]]*\]\]/)) return "typeName";
+    if (state.option && stream.match(/^\s*#.*$/)) return "comment";
+    if (stream.match(/^<!--.*?-->/)) return "comment";
+    stream.next();
+    return state.option ? "string" : null;
+  },
+});
 
 /** Which grammar a path gets. Unknown extensions still get the editor —
  *  line numbers and bracket matching are worth having for anything. */
@@ -105,6 +137,10 @@ export function CodeEditor({
   onSave,
   rows = 16,
   readOnly = false,
+  flow = false,
+  diagnostics,
+  goToLine,
+  onCursorLine,
 }: {
   path: string;
   value: string;
@@ -113,6 +149,14 @@ export function CodeEditor({
   rows?: number;
   /** A viewer's copy: shown, selectable, not typed into. */
   readOnly?: boolean;
+  /** The flow grammar, for a flow file (markdown otherwise gets none). */
+  flow?: boolean;
+  /** Findings shown on their lines (1-based), in the gutter and underlined. */
+  diagnostics?: { line: number; message: string; level: "error" | "warn" }[];
+  /** Put the cursor on this line (1-based) and scroll it into view; `nonce` repeats it. */
+  goToLine?: { line: number; nonce: number } | null;
+  /** The line the cursor is on (1-based), as it moves. */
+  onCursorLine?: (line: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -121,6 +165,7 @@ export function CodeEditor({
   // history; an effect event always sees this render's props.
   const changed = useEffectEvent((next: string) => onChange(next));
   const save = useEffectEvent(() => onSave?.());
+  const cursor = useEffectEvent((line: number) => onCursorLine?.(line));
   const language = useRef(new Compartment());
 
   useEffect(() => {
@@ -141,11 +186,13 @@ export function CodeEditor({
             },
           },
         ]),
-        language.current.of(languageFor(path) ?? []),
+        language.current.of(flow ? flowLanguage : (languageFor(path) ?? [])),
+        ...(diagnostics ? [lintGutter()] : []),
         theme,
         syntaxHighlighting(highlight),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) changed(u.state.doc.toString());
+          if (u.selectionSet || u.docChanged) cursor(u.state.doc.lineAt(u.state.selection.main.head).number);
         }),
       ],
     });
@@ -169,6 +216,29 @@ export function CodeEditor({
       v.dispatch({ changes: { from: 0, to: current.length, insert: value } });
     }
   }, [value]);
+
+  // Findings on their lines: refreshed whenever they or the text change.
+  useEffect(() => {
+    const v = view.current;
+    if (!v || !diagnostics) return;
+    const doc = v.state.doc;
+    const list: Diagnostic[] = diagnostics
+      .filter((d) => d.line >= 1 && d.line <= doc.lines)
+      .map((d) => {
+        const l = doc.line(d.line);
+        return { from: l.from, to: Math.max(l.from, l.to), severity: d.level === "error" ? "error" : "warning", message: d.message };
+      });
+    v.dispatch(setDiagnostics(v.state, list));
+  }, [diagnostics, value]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (!v || !goToLine) return;
+    const n = Math.min(Math.max(1, goToLine.line), v.state.doc.lines);
+    const l = v.state.doc.line(n);
+    v.dispatch({ selection: { anchor: l.from }, effects: EditorView.scrollIntoView(l.from, { y: "center" }) });
+    v.focus();
+  }, [goToLine]);
 
   return (
     <div

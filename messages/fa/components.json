@@ -858,7 +858,6 @@
     "eachFansOutOverTheAgent": "each: {each} برای هر مورد از خروجی ایجنت قبل، یک شاخه اجرا می‌کند",
     "elseIsTheRouteWhenNo": "else: مسیری است برای وقتی که هیچ case: پیش از آن جور نشده باشد",
     "flowIsNotAFlowIn": "[[flow:{subflow}]] در این {@workspace.one} فلو نیست",
-    "loop": "↺ حلقه ×{loop}",
     "loopWindsBackToTheAgent": "loop: به ایجنت قبل از خودش برمی‌گردد",
     "needsApproval": "نیازمند تأیید",
     "hookMayAsk": "هوک ممکن است تأیید بخواهد",
@@ -866,13 +865,7 @@
     "noSuchColumn": "چنین ستونی وجود ندارد",
     "nothingToRedo": "چیزی برای انجام دوباره نیست",
     "nothingToUndo": "چیزی برای برگرداندن نیست",
-    "onFail": "هنگام خطا",
     "retry": "تلاش دوباره ×{retry}",
-    "runBetweenAgentAndAgent": "اجرا بین {rail} و {v1}",
-    "runFirst": "اجرا در ابتدا",
-    "runInParallelWithAgent": "اجرای موازی با {v0}",
-    "runLast": "اجرا در انتها",
-    "seq": "seq:{src}-'>'{me}",
     "subagentsHasNoDescriptionTheModel": "subagents: «{sub}» توضیح ندارد؛ مدل زیرایجنت را از روی توضیح آن انتخاب می‌کند",
     "subagentsIsNotAnAgentIn": "subagents: «{sub}» در این {@workspace.one} ایجنت نیست",
     "subagentsIsThisAgentItself": "subagents: «{sub}» خودِ همین ایجنت است",
@@ -885,7 +878,6 @@
     "gateAsk": "می‌پرسد: {question}",
     "gateWait": "{wait} انتظار",
     "gateWaitEvent": "در انتظار یک رویداد",
-    "loopUntil": "↺ حلقه ×{loop} تا {until}",
     "badgeCheckCommand": "بررسی: فرمان"
   },
   "flow-history": {
@@ -980,7 +972,8 @@
     "holdToHostsHelp": "نام دقیق میزبان‌ها. فقط دسترسی‌ای را که network: هر ایجنت می‌دهد محدودتر می‌کند؛ اگر خالی بماند، اجرا به هیچ میزبانی دسترسی ندارد. در این اجرا جستجوی وب، ایجنت‌های بیرونی و مرورگر سرویس‌دهنده در کار نیست.",
     "budget": "بودجهٔ این اجرا (دلار)",
     "budgetPlaceholder": "بودجهٔ جریان",
-    "budgetHelp": "وقتی اجرا آن را خرج کرد، پیش از شروع ایجنت بعدی می‌پرسد: یک بار ادامه، ادامه با بودجهٔ بیشتر، یا توقف. خالی: budget: فلو."
+    "budgetHelp": "وقتی اجرا آن را خرج کرد، پیش از شروع ایجنت بعدی می‌پرسد: یک بار ادامه، ادامه با بودجهٔ بیشتر، یا توقف. خالی: budget: فلو.",
+    "runFlow": "اجرای فلو"
   },
   "flow-write": {
     "thisFlowChangedSinceYouOpened": "این فلو از وقتی آن را باز کرده‌اید تغییر کرده است؛ صفحه را دوباره بارگذاری کنید"
@@ -2381,5 +2374,29 @@
   "open-issues-box": {
     "openIssues": "{count, plural, other {# مشکل باز}}",
     "viewIssues": "مشکل‌ها"
+  },
+  "flow-spine-model": {
+    "agentMissing": "[[{agent}]] ایجنتی در این {@workspace.one} نیست",
+    "lockedRoute": "{label} یک مسیر است: جابه‌جایی به آن یا از آن، مقصد نتیجه‌ها را تغییر می‌دهد.",
+    "lockedDecider": "{label} مسیر بعدی را تعیین می‌کند: جابه‌جایی‌اش آنچه مسیر می‌خواند را تغییر می‌دهد.",
+    "lockedLoop": "{label} تکرار می‌شود: جابه‌جایی به آن یا از آن، آنچه تکرار می‌شود را تغییر می‌دهد.",
+    "lockedLoopTarget": "{label} جایی است که حلقه به آن برمی‌گردد: جابه‌جایی‌اش آنچه تکرار می‌شود را تغییر می‌دهد.",
+    "insertFirst": "افزودن اولین ایجنت",
+    "insertBefore": "افزودن پیش از {label}",
+    "insertAfter": "افزودن پس از {label}",
+    "alongside": "کنار {label}",
+    "first": "اول فلو",
+    "before": "پیش از {label}",
+    "after": "پس از {label}",
+    "gapRoute": "اینجا چیزی نمی‌توان گذاشت: {label} بر اساس نتیجهٔ ایجنت درست پیش از خودش مسیر را انتخاب می‌کند.",
+    "gapLoop": "اینجا چیزی نمی‌توان گذاشت: {label} از ایجنت درست پیش از خودش تکرار می‌شود.",
+    "moveBefore": "انتقال به پیش از {label}",
+    "moveAfter": "انتقال به پس از {label}",
+    "runAlongside": "اجرا کنار {label}",
+    "alreadyThere": "همین حالا آنجاست.",
+    "becomes": "می‌شود {label}",
+    "becomesBeside": "می‌شود {label}، کنار {others}",
+    "repeats": "{from} ← {to} تکرار می‌شود، حداکثر {times, plural, one {# بار} other {# بار}}",
+    "repeatsUntil": "{from} ← {to} تکرار می‌شود تا {until}، حداکثر {times, plural, one {# بار} other {# بار}}"
   }
 }

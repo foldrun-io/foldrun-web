@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseFlow } from "../../foldrun-core/src/store.ts";
 import { applyPatternEdit, type PatternEdit } from "../../foldrun-core/src/flow-patterns.ts";
-import { draftOf, editsBetween, optionsOf, applyLinePattern, groupSummary, type RulesDraft } from "../components/agent-rules-model.ts";
+import { draftOf, editsBetween, optionsOf, BEHAVIORS, behaviorsOf, behaviorSet, clearBehavior, seedBehavior, type RulesDraft } from "../components/agent-rules-model.ts";
 import { placeLabel } from "../components/flow-canvas-model.ts";
 
 const FLOW = `---
@@ -66,17 +66,29 @@ test("a command, then reuse with inputs: none", () => {
   assert.doesNotMatch(reuse, /run:/);
 });
 
-test("a pattern dropped on a card starts the draft in its group, in file syntax", () => {
+test("behaviors: only the set ones are shown; adding seeds a valid value, removing clears it to nothing", () => {
   const d = draftOf(steps(FLOW)[1]);
-  const fan = applyLinePattern(d, "fanout", ["researcher", "writer", "checker"], "writer");
-  assert.equal(fan.group, "pattern");
-  const appr = applyLinePattern(d, "approve", [], "writer");
-  assert.equal(appr.group, "people");
-  assert.equal(appr.draft.approve, true);
-  assert.ok(groupSummary(appr.draft, "people").flags.includes("approve"));
-  const rescue = applyLinePattern(d, "rescue", ["researcher", "writer", "checker"], "writer");
-  assert.equal(rescue.group, "failure");
+  const before = behaviorsOf(d);
+  const fan = seedBehavior(d, "each", ["researcher", "writer", "checker"], "writer");
+  assert.equal(fan.draft.each, "lines");
+  assert.ok(behaviorsOf(fan.draft).includes("each"));
+  const rescue = seedBehavior(d, "onFail", ["researcher", "writer", "checker"], "writer");
   assert.notEqual(rescue.draft.onFail, "writer");
+  const appr = seedBehavior(d, "approve", [], "writer");
+  assert.equal(appr.draft.approve, true);
+  // Every behavior set, then each cleared: back to what the line had.
+  for (const b of BEHAVIORS) {
+    if (b.id === "route") continue;
+    const on = seedBehavior(d, b.id, ["checker"], "writer").draft;
+    const off = clearBehavior(on, b.id);
+    assert.equal(behaviorSet(off, b.id), false, b.id);
+  }
+  // Removing what a line had writes the option away.
+  const had = draftOf(steps("1. [[a]] — x\n   retry: 2\n")[0]);
+  assert.ok(behaviorsOf(had).includes("retry"));
+  const edits = editsBetween(0, had, clearBehavior(had, "retry"));
+  assert.deepEqual(edits, [{ op: "options", step: 0, set: { retry: null } }]);
+  assert.deepEqual(before, behaviorsOf(draftOf(steps(FLOW)[1])));
 });
 
 test("place labels: number and name, a letter only for the same name in one group", () => {

@@ -1,10 +1,9 @@
 // The agent's rules in a flow — every option one agent line carries — as
-// the rules panel edits them: a draft read from the parsed line, and the
+// the inspector edits them: a draft read from the parsed line, and the
 // edits that write it back (core's flow-patterns: `options`, `approve`,
-// `optional`, `instruction`), sent as ONE write so it is one undo. The five
-// groups are the plan's (foldrun-infra docs/five-parts-and-hooks-plan.md,
-// "No step"): Quality, Failure handling, Pattern, People, Limits; above them
-// "for this call" — model, effort, command, output, inputs, reuse.
+// `optional`, `instruction`), sent as ONE write so it is one undo. The
+// draft is shown as behaviors (BEHAVIORS below): only those set, and the
+// card picker adds the rest.
 //
 // Pure, so the panel and node --test agree. Values are written in the file's
 // own syntax (`rows of <path>`, `judge: <claim>`), never through a
@@ -14,16 +13,8 @@ import type { FlowStep } from "@/lib/store";
 import { limitRows, limitsText, type LimitRow } from "./step-limits-model";
 import { humanWait } from "./flow-canvas-model";
 
-export const RULE_GROUPS = ["call", "quality", "failure", "pattern", "people", "limits"] as const;
-export type RuleGroup = (typeof RULE_GROUPS)[number];
-
 export const VERIFY_KINDS = ["command", "judge", "contains", "not-contains", "matches", "file"] as const;
 export type VerifyKind = (typeof VERIFY_KINDS)[number];
-
-/** The patterns that are rules on one agent line: dropped on a card, they
- *  open the rules panel at their group with a starting value in the draft. */
-export const LINE_PATTERNS = ["fanout", "loop", "approve", "ask", "wait", "rescue", "command"] as const;
-export type LinePattern = (typeof LINE_PATTERNS)[number];
 
 export interface RulesDraft {
   instruction: string;
@@ -67,18 +58,6 @@ export interface RulesDraft {
   maxOut: string;
   limits: LimitRow[];
 }
-
-/** Which group each draft field belongs to — what opens when a field has an error. */
-export const FIELD_GROUP: Record<keyof RulesDraft, RuleGroup | null> = {
-  instruction: null,
-  model: "call", effort: "call", run: "call", output: "call", schema: "call", inputs: "call", contextInputs: "call", reuse: "call",
-  verifyKind: "quality", verify: "quality",
-  retry: "failure", onFail: "failure", optional: "failure",
-  whenKind: "pattern", when: "pattern", route: "pattern", caseValue: "pattern", loop: "pattern", until: "pattern",
-  each: "pattern", eachPath: "pattern", max: "pattern", parallel: "pattern", delegate: "pattern",
-  approve: "people", preview: "people", ask: "people", waitKind: "people", wait: "people",
-  timeout: "limits", maxTurns: "limits", maxOut: "limits", limits: "limits",
-};
 
 const str = (n: number | undefined) => (n == null ? "" : String(n));
 
@@ -201,45 +180,127 @@ export function editsBetween(index: number, from: RulesDraft, to: RulesDraft): R
   return out;
 }
 
-/** A pattern dropped on a card, as a starting value in the draft: what the
- *  palette's block promises, for the person to finish and save. */
-export function applyLinePattern(d: RulesDraft, p: LinePattern, agents: string[], self: string): { draft: RulesDraft; group: RuleGroup; focus: keyof RulesDraft } {
-  switch (p) {
-    case "fanout":
-      return { draft: { ...d, each: d.each || "lines" }, group: "pattern", focus: "each" };
-    case "loop":
-      return { draft: { ...d, loop: d.loop || "3", until: d.until || "APPROVED" }, group: "pattern", focus: "loop" };
-    case "approve":
-      return { draft: { ...d, approve: true }, group: "people", focus: "approve" };
-    case "ask":
-      return { draft: d, group: "people", focus: "ask" };
-    case "wait":
-      return { draft: { ...d, waitKind: d.waitKind || "duration", wait: d.wait || "30m" }, group: "people", focus: "wait" };
-    case "rescue":
-      return { draft: { ...d, onFail: d.onFail || (agents.find((a) => a !== self) ?? "") }, group: "failure", focus: "onFail" };
-    case "command":
-      return { draft: d, group: "call", focus: "run" };
+// ---------- behaviors: what the inspector shows and the card picker adds ----------
+
+/** One thing an agent line can do, as the card picker offers it and the
+ *  inspector shows it: only the ones set, then "Add behavior". Each owns
+ *  draft fields; removing it clears them. `branch` (this card's own route
+ *  outcome) is shown when set and never offered: a route is made from the
+ *  agent that decides it. */
+export const BEHAVIORS = [
+  { id: "when", section: "control" },
+  { id: "route", section: "control" },
+  { id: "repeat", section: "control" },
+  { id: "each", section: "control" },
+  { id: "check", section: "quality" },
+  { id: "retry", section: "quality" },
+  { id: "onFail", section: "quality" },
+  { id: "optional", section: "quality" },
+  { id: "approve", section: "people" },
+  { id: "ask", section: "people" },
+  { id: "wait", section: "people" },
+  { id: "limits", section: "execution" },
+  { id: "model", section: "execution" },
+  { id: "inputs", section: "more" },
+  { id: "output", section: "more" },
+  { id: "reuse", section: "more" },
+  { id: "run", section: "more" },
+  { id: "delegate", section: "more" },
+  { id: "branch", section: "hidden" },
+] as const;
+export type BehaviorId = (typeof BEHAVIORS)[number]["id"];
+export type BehaviorSection = (typeof BEHAVIORS)[number]["section"];
+export const BEHAVIOR_SECTIONS = ["control", "quality", "people", "execution", "more"] as const;
+
+/** The draft fields each behavior owns. `route` owns none: it writes the
+ *  agents after this one (the route sheet), not this line. */
+export const BEHAVIOR_FIELDS: Record<BehaviorId, (keyof RulesDraft)[]> = {
+  when: ["whenKind", "when"],
+  route: [],
+  repeat: ["loop", "until"],
+  each: ["each", "eachPath", "max", "parallel"],
+  check: ["verifyKind", "verify"],
+  retry: ["retry"],
+  onFail: ["onFail"],
+  optional: ["optional"],
+  approve: ["approve", "preview"],
+  ask: ["ask"],
+  wait: ["waitKind", "wait"],
+  limits: ["timeout", "maxTurns", "maxOut", "limits"],
+  model: ["model", "effort"],
+  inputs: ["inputs", "contextInputs"],
+  output: ["output", "schema"],
+  reuse: ["reuse"],
+  run: ["run"],
+  delegate: ["delegate"],
+  branch: ["route", "caseValue"],
+};
+
+/** Is this behavior set in the draft? */
+export function behaviorSet(d: RulesDraft, id: BehaviorId): boolean {
+  switch (id) {
+    case "when": return d.whenKind !== "" ;
+    case "route": return false;
+    case "repeat": return d.loop.trim() !== "";
+    case "each": return d.each !== "";
+    case "check": return d.verifyKind !== "";
+    case "retry": return d.retry.trim() !== "" && d.retry.trim() !== "0";
+    case "onFail": return d.onFail.trim() !== "";
+    case "optional": return d.optional;
+    case "approve": return d.approve || d.preview.trim() !== "";
+    case "ask": return d.ask.trim() !== "";
+    case "wait": return d.waitKind !== "";
+    case "limits": return !!(d.timeout.trim() || d.maxTurns.trim() || d.maxOut.trim() || d.limits.length);
+    case "model": return !!(d.model.trim() || d.effort.trim());
+    case "inputs": return d.inputs.trim() !== "" || d.contextInputs;
+    case "output": return d.output;
+    case "reuse": return d.reuse;
+    case "run": return d.run.trim() !== "";
+    case "delegate": return d.delegate.length > 0;
+    case "branch": return d.route !== "";
   }
 }
 
-/** What a group has set, in the file's own words (`retry: 2 · on-fail: [[checker]]`)
- *  — the line a closed group shows. Flags come back as keys for the caller
- *  to say in the reader's language. */
-export function groupSummary(d: RulesDraft, g: RuleGroup): { lines: string[]; flags: ("optional" | "approve" | "reuse" | "else")[] } {
-  const o = optionsOf(d);
-  const pick = (...keys: string[]) => keys.filter((k) => o[k]).map((k) => `${k}: ${o[k]}`);
-  switch (g) {
-    case "call":
-      return { lines: pick("model", "effort", "run", "output", "inputs", "context"), flags: d.reuse ? ["reuse"] : [] };
-    case "quality":
-      return { lines: pick("verify"), flags: [] };
-    case "failure":
-      return { lines: pick("retry", "on-fail"), flags: d.optional ? ["optional"] : [] };
-    case "pattern":
-      return { lines: pick("when", "case", "loop", "until", "each", "max", "parallel", "delegate"), flags: d.route === "else" ? ["else"] : [] };
-    case "people":
-      return { lines: pick("ask", "wait", "preview"), flags: d.approve ? ["approve"] : [] };
-    case "limits":
-      return { lines: pick("timeout", "max_turns", "max_output_tokens", "limits"), flags: [] };
+/** The behaviors set in a draft, in picker order. */
+export function behaviorsOf(d: RulesDraft): BehaviorId[] {
+  return BEHAVIORS.map((b) => b.id).filter((id) => behaviorSet(d, id));
+}
+
+const EMPTY: Partial<RulesDraft> = {
+  whenKind: "", when: "", loop: "", until: "", each: "", eachPath: "", max: "", parallel: "", verifyKind: "", verify: "",
+  retry: "", onFail: "", optional: false, approve: false, preview: "", ask: "", waitKind: "", wait: "", timeout: "",
+  maxTurns: "", maxOut: "", limits: [], model: "", effort: "", inputs: "", contextInputs: false, output: false, schema: "",
+  reuse: false, run: "", delegate: [], route: "", caseValue: "",
+};
+
+/** The draft with a behavior taken off: its fields back to unset. */
+export function clearBehavior(d: RulesDraft, id: BehaviorId): RulesDraft {
+  const next = { ...d } as Record<string, unknown>;
+  for (const f of BEHAVIOR_FIELDS[id]) next[f] = (EMPTY as Record<string, unknown>)[f];
+  return next as unknown as RulesDraft;
+}
+
+/** The draft with a behavior just added: a starting value where one makes
+ *  the line valid on save, and the field to focus. */
+export function seedBehavior(d: RulesDraft, id: BehaviorId, agents: string[], self: string): { draft: RulesDraft; focus: keyof RulesDraft | null } {
+  switch (id) {
+    case "when": return { draft: { ...d, whenKind: d.whenKind || "marker" }, focus: "when" };
+    case "repeat": return { draft: { ...d, loop: d.loop || "3", until: d.until || "APPROVED" }, focus: "until" };
+    case "each": return { draft: { ...d, each: d.each || "lines" }, focus: "each" };
+    case "check": return { draft: { ...d, verifyKind: d.verifyKind || "judge" }, focus: "verify" };
+    case "retry": return { draft: { ...d, retry: behaviorSet(d, "retry") ? d.retry : "2" }, focus: "retry" };
+    case "onFail": return { draft: { ...d, onFail: d.onFail || (agents.find((a) => a !== self) ?? "") }, focus: "onFail" };
+    case "optional": return { draft: { ...d, optional: true }, focus: null };
+    case "approve": return { draft: { ...d, approve: true }, focus: "preview" };
+    case "ask": return { draft: d, focus: "ask" };
+    case "wait": return { draft: { ...d, waitKind: d.waitKind || "duration", wait: d.wait || "30m" }, focus: "wait" };
+    case "limits": return { draft: d, focus: "timeout" };
+    case "model": return { draft: d, focus: "model" };
+    case "inputs": return { draft: d, focus: "inputs" };
+    case "output": return { draft: { ...d, output: true }, focus: "schema" };
+    case "reuse": return { draft: { ...d, reuse: true }, focus: null };
+    case "run": return { draft: d, focus: "run" };
+    case "delegate": return { draft: d, focus: "delegate" };
+    default: return { draft: d, focus: null };
   }
 }
