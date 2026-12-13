@@ -380,7 +380,10 @@ export const MCP_TOOLS: McpTool[] = [
       method: "POST",
       path: `/v1/workspaces/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}/approve`,
       params: { workspace: s(a.workspace)!, runId: s(a.run_id)! },
-      body: { decision: s(a.decision), ...(s(a.note) ? { note: s(a.note) } : {}), ...(n(a.at) !== undefined ? { at: n(a.at) } : {}), ...(a.all === true ? { all: true } : {}) },
+      // `all` is always said: false holds the description's promise (nothing
+      // named and several waiting is a list, never a decision) at every API
+      // version the caller may be pinned to (Codex r3, 13 Dec 2026).
+      body: { decision: s(a.decision), ...(s(a.note) ? { note: s(a.note) } : {}), ...targetOf("decide_approval", a, false), all: a.all === true },
     }),
   },
   {
@@ -410,7 +413,7 @@ export const MCP_TOOLS: McpTool[] = [
       method: "POST",
       path: `/v1/workspaces/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}/message`,
       params: { workspace: s(a.workspace)!, runId: s(a.run_id)! },
-      body: { text: s(a.text), ...(n(a.at) !== undefined ? { at: n(a.at) } : {}), ...(s(a.agent) ? { agent: s(a.agent) } : {}) },
+      body: { text: s(a.text), ...targetOf("message_run", a, true) },
     }),
   },
   // Talking to koder (foldrun code) sessions, local or cloud, through the project's session inbox (FOL-495):
@@ -804,6 +807,18 @@ export async function listTools(req: NextRequest, readOnly: boolean, cursor?: un
 /** Arguments the tool's own schema refused: answered as a tool result with
  *  isError, so the model reads why and can try again. */
 export class ToolInputError extends Error {}
+
+/** The agent a call names, as it was sent: a target given as null or ""
+ *  is refused here, never dropped — a dropped one would act on no agent in
+ *  particular, or on every one (Codex r3). Anything else goes to the route
+ *  as is, and the route's 400 answers a bad one. */
+function targetOf(tool: string, a: Args, withAgent: boolean): { at?: unknown; agent?: unknown } {
+  if (a.at === null) throw new ToolInputError(`${tool}: \`at\` is the agent's index in the run, a whole number from 0 — leave it out to name none`);
+  if (withAgent && a.agent !== undefined && (typeof a.agent !== "string" || a.agent.trim() === "")) {
+    throw new ToolInputError(`${tool}: \`agent\` is the running agent's name — leave it out to name none`);
+  }
+  return { ...(a.at !== undefined ? { at: a.at } : {}), ...(withAgent && a.agent !== undefined ? { agent: a.agent } : {}) };
+}
 
 export class McpError extends Error {
   code: number;

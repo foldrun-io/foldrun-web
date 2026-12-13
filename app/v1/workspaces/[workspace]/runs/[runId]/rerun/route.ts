@@ -36,6 +36,12 @@ async function postOnce(
     const conflict = atConflict(body);
     if (conflict) return refuse(conflict, 400);
     const at = atOf(body);
+    // A number that was sent is used or refused, before any agent fallback:
+    // `{ agent, at: "2" }` must not quietly start at that agent's first place
+    // (Codex r3). A null was refused before 2026-12-14 too.
+    if (at !== undefined && !(Number.isInteger(at) && (at as number) >= 1)) {
+      return refuse(`at is where in the run to start, a whole number from 1 — not ${JSON.stringify(at)}`, 400);
+    }
     if (!body.agent && typeof at !== "number") {
       return refuse("expected { agent } or { at } — where to re-run from", 400);
     }

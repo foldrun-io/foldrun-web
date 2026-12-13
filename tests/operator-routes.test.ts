@@ -35,10 +35,10 @@ const run = (id: string, status: "running" | "completed") =>
 const { key: editor } = await createApiKey("acme", "ci", "ed@acme.test", undefined, "editor");
 const { key: viewer } = await createApiKey("acme", "look", "vi@acme.test", undefined, "viewer");
 const ctx = (runId: string) => ({ params: Promise.resolve({ workspace: "desk", runId }) });
-const req = (url: string, key: string, body: unknown) =>
+const req = (url: string, key: string, body: unknown, headers: Record<string, string> = {}) =>
   new NextRequest(`http://x${url}`, {
     method: "POST",
-    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 
@@ -150,6 +150,31 @@ test("message: names its step; with one running step that one; with two and none
   }
   assert.deepEqual(await pendingMessages("acme", "run-named"), [], "still nothing in the run-level inbox");
   assert.deepEqual((await pendingMessages("acme", "run-named", 1)).map((m) => m.text), ["by at", "by name"], "nor in the agent's");
+});
+
+test("message: a keyed refusal for naming none of two is replayed after one stops, and an older pin's null is left out", async () => {
+  resetOperatorMemory();
+  const { resetIdempotencyMemory } = await import("../server/idempotency.ts");
+  const { RESOLVED_VERSION_HEADER } = await import("../server/api-version.ts");
+  resetIdempotencyMemory();
+  runWith("run-amb", [step("writer", "running"), step("checker", "running")]);
+  const keyed = { "idempotency-key": "k-msg-amb" };
+  const first = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-amb/message", editor, { text: "which?" }, keyed), ctx("run-amb"));
+  assert.equal(first.status, 400);
+  runWith("run-amb", [step("writer", "running"), step("checker", "completed")]);
+  const retry = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-amb/message", editor, { text: "which?" }, keyed), ctx("run-amb"));
+  assert.equal(retry.status, 400, "the refusal again — not delivered to the one left running");
+  assert.equal(retry.headers.get("idempotent-replayed"), "true");
+  assert.deepEqual(await pendingMessages("acme", "run-amb"), []);
+  assert.deepEqual(await pendingMessages("acme", "run-amb", 0), []);
+
+  // Before 2026-12-14 a null `step` was read as left out: kept for those pins, refused for today's.
+  runWith("run-null", [step("done", "completed"), step("writer", "running")]);
+  const old = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-null/message", editor, { text: "old pin", step: null }, { [RESOLVED_VERSION_HEADER]: "2026-12-13" }), ctx("run-null"));
+  assert.equal(old.status, 200, await old.clone().text());
+  assert.equal((await pendingMessages("acme", "run-null"))[0].text, "old pin", "the run-level inbox, as before");
+  const now = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-null/message", editor, { text: "today", step: null }, { [RESOLVED_VERSION_HEADER]: "2026-12-14" }), ctx("run-null"));
+  assert.equal(now.status, 400);
 });
 
 test("answer: refused (409) when the question was closed, marked unanswered, or its step is no longer running", async () => {

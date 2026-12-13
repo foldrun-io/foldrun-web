@@ -192,3 +192,93 @@ test("a kept answer from the release before (old names, unmarked) replays in the
   const replay = await idempotent(req("POST", other, {}, { "idempotency-key": "k-other" }), async () => NextResponse.json({ ran: true }));
   assert.deepEqual(await replay.json(), { ok: true, steps: 3 });
 });
+
+// ---- Codex r3 ---------------------------------------------------------------
+
+test("a keyed approve refused for naming none of two is replayed as refused, even after one was decided", async () => {
+  resetIdempotencyMemory();
+  parkTwo("run-amb");
+  const key = { "idempotency-key": "k-amb" };
+  const first = await decide("run-amb", { decision: "approve" }, { ...key, [RESOLVED_VERSION_HEADER]: NOW });
+  assert.equal(first.status, 400);
+  // Someone else decides the first one; the transport retries the same request.
+  assert.equal((await decide("run-amb", { decision: "approve", at: 0 })).status, 200);
+  const retry = await decide("run-amb", { decision: "approve" }, { ...key, [RESOLVED_VERSION_HEADER]: NOW });
+  assert.equal(retry.status, 400, "the refusal, not a decision");
+  assert.equal(retry.headers.get("idempotent-replayed"), "true");
+  assert.equal(statuses("run-amb")[1], "awaiting-approval", "the second still waits");
+  // The same refusal for an older pin, its list in that pin's names.
+  const old = await decide("run-amb", { decision: "approve" }, { ...key, [RESOLVED_VERSION_HEADER]: OLD });
+  assert.equal(old.status, 400);
+  assert.match(await old.text(), /"waiting":\[\{"step":0,"agent":"writer"\},\{"step":1,"agent":"checker"\}\]/);
+});
+
+test("all: false asks for one at any pin: an older pin naming none of two is refused, as the MCP tool promises", async () => {
+  resetIdempotencyMemory();
+  parkTwo("run-allfalse");
+  const res = await decide("run-allfalse", { decision: "approve", all: false }, { [RESOLVED_VERSION_HEADER]: OLD });
+  assert.equal(res.status, 400);
+  assert.match(await res.text(), /"waiting":\[\{"step":0/);
+  assert.deepEqual(statuses("run-allfalse"), ["awaiting-approval", "awaiting-approval"]);
+  const { MCP_TOOLS } = await import("../server/mcp.ts");
+  const tool = MCP_TOOLS.find((t) => t.name === "decide_approval")!;
+  assert.equal((tool.call({ workspace: WS, run_id: "r", decision: "approve" })!.body as { all: boolean }).all, false, "the tool always says all");
+  assert.equal((tool.call({ workspace: WS, run_id: "r", decision: "approve", all: true })!.body as { all: boolean }).all, true);
+  assert.match(String(tool.description), /refused with the list unless `all` is true/);
+});
+
+test("MCP message_run and decide_approval: a target given as null or empty is refused, never dropped", async () => {
+  const { MCP_TOOLS, ToolInputError } = await import("../server/mcp.ts");
+  const msg = MCP_TOOLS.find((t) => t.name === "message_run")!;
+  const dec = MCP_TOOLS.find((t) => t.name === "decide_approval")!;
+  for (const bad of [{ at: null }, { agent: "" }, { agent: "  " }, { agent: null }]) {
+    assert.throws(() => msg.call({ workspace: WS, run_id: "r", text: "x", ...bad }), ToolInputError, JSON.stringify(bad));
+  }
+  assert.throws(() => dec.call({ workspace: WS, run_id: "r", decision: "approve", at: null }), ToolInputError);
+  assert.deepEqual(msg.call({ workspace: WS, run_id: "r", text: "x", at: -1 })!.body, { text: "x", at: -1 }, "a value the route refuses goes to the route as sent");
+  assert.deepEqual(msg.call({ workspace: WS, run_id: "r", text: "x" })!.body, { text: "x" });
+});
+
+test("rerun: a number that was sent is used or refused before the agent fallback", async () => {
+  resetIdempotencyMemory();
+  writeRun(TENANT, WS, { id: "run-twice", flow: "publish", status: "completed", startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), steps: [{ ...gate("writer", 1), status: "completed" }, { ...gate("writer", 2), status: "completed" }] } as never);
+  const send = (body: unknown) => rerun.POST(req("POST", `/v1/workspaces/${WS}/runs/run-twice/rerun`, body), ctx({ workspace: WS, runId: "run-twice" }));
+  const before = listRuns(TENANT, WS).length;
+  for (const body of [{ agent: "writer", at: "2" }, { agent: "writer", at: 0 }, { agent: "writer", at: null }, { agent: "writer", step: 1.5 }]) {
+    const res = await send(body);
+    assert.equal(res.status, 400, JSON.stringify(body));
+    assert.match(await res.text(), /whole number from 1/);
+  }
+  assert.equal(listRuns(TENANT, WS).length, before, "nothing started");
+});
+
+test("a kept answer is readable by a pod of the release before: body in that version's names, today's beside it", async () => {
+  resetIdempotencyMemory();
+  const { keptAnswersForTest } = await import("../server/idempotency.ts");
+  parkTwo("run-keep");
+  const ok = await decide("run-keep", { decision: "approve", at: 1 }, { "idempotency-key": "k-keep", [RESOLVED_VERSION_HEADER]: NOW });
+  assert.deepEqual(await ok.json(), { ok: true, decision: "approve", at: [1] });
+  const [kept] = keptAnswersForTest();
+  assert.deepEqual(JSON.parse(kept.body!), { ok: true, decision: "approve", steps: [1] }, "what an older pod replays as it is");
+  assert.deepEqual(JSON.parse(kept.canonical!), { ok: true, decision: "approve", at: [1] });
+});
+
+test("a refusal kept by the release before, in Anthropic's error body, replays its list in today's names", async () => {
+  resetIdempotencyMemory();
+  const { idempotent } = await import("../server/idempotency.ts");
+  const { NextResponse } = await import("next/server");
+  const url = `/v1/workspaces/${WS}/runs/run-x/message`;
+  const old = { type: "error", error: { type: "invalid_request_error", message: "2 steps are running — say which with { step }", running: [{ step: 0, agent: "a" }, { step: 1, agent: "b" }] } };
+  await idempotent(req("POST", url, { text: "hi" }, { "idempotency-key": "k-env" }), async () => NextResponse.json(old, { status: 400 }));
+  // As a pod of the release before kept it: its own bytes, no today's form beside them.
+  const { keptAnswersForTest } = await import("../server/idempotency.ts");
+  const [kept] = keptAnswersForTest() as { body?: string; canonical?: string }[];
+  kept.body = JSON.stringify(old);
+  delete kept.canonical;
+  const again = await idempotent(req("POST", url, { text: "hi" }, { "idempotency-key": "k-env", [RESOLVED_VERSION_HEADER]: NOW }), async () => NextResponse.json({ ran: true }));
+  assert.equal(again.status, 400);
+  // Replayed in this request's error shape (outside a request: the older, flat one); the list in today's names either way.
+  const body = (await again.json()) as { error: { running?: unknown } | string; running?: unknown };
+  const running = typeof body.error === "object" ? body.error.running : body.running;
+  assert.deepEqual(running, [{ at: 0, agent: "a" }, { at: 1, agent: "b" }]);
+});

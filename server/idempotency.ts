@@ -41,7 +41,7 @@ import { DATABASE_BUSY_MESSAGE, DATABASE_BUSY_RETRY_AFTER, databaseBusy, errorRe
 import { admit, Busy, type Door, type Permit } from "@/platform/admission";
 import type { Action } from "@/platform/permissions.ts";
 import { currentErrorShape, errorBody, legacyErrorBody } from "./error-shape.ts";
-import { currentBodyOf, versionedBody } from "./api-version.ts";
+import { CURRENT_API_VERSION, currentBodyOf, downgradeBody, releasedVersions, versionedBody } from "./api-version.ts";
 import { publicNameRoute, toPublic } from "./public-names.ts";
 
 /** A stored refusal in the shape THIS request is answered in: the first
@@ -103,8 +103,12 @@ interface Stored {
   type?: string;
   /** The answer's Location (a ?wait's 202 names the run to ask next), kept for its replay. */
   location?: string;
-  /** body is today's shape (versionedJson's, before any downgrade): a replay renders it for the retry's version. */
-  versioned?: boolean;
+  /** On a route whose names changed on 2026-12-14: the answer in today's
+   *  shape, which a replay renders for the retry's version. `body` then
+   *  holds it in the names of the version before, so a pod of the release
+   *  before — which replays `body` as it is — still answers an older pin
+   *  rightly while a deploy rolls (Codex r3, 13 Dec 2026). */
+  canonical?: string;
 }
 
 const memory = new Map<string, { v: Stored; until: number }>();
@@ -247,6 +251,11 @@ export function resetIdempotencyMemory(): void {
   memory.clear();
 }
 
+/** For tests: the finished answers kept in this process, as a pod would read them. */
+export function keptAnswersForTest(): { body?: string; canonical?: string; status?: number }[] {
+  return [...memory.values()].map((m) => m.v).filter((v) => v.state === "done");
+}
+
 const sha = (b: string | Uint8Array) => crypto.createHash("sha256").update(b).digest("hex");
 
 /** Query parameters that say how long to wait for the answer, not what is
@@ -337,9 +346,9 @@ async function keyed(req: NextRequest, id: string, url: NextRequest["nextUrl"], 
       return refuseWith("a request with this Idempotency-Key is still being answered — retry in a moment", 409, { retry_after: 1 }, { headers: { "retry-after": "1" } });
     }
     // The same request, whose answer is made again (its handler finds the same work and says what it is now).
-    if (prior.state === "fresh") return answer(id, fp, handler, opts, true);
-    const kept = prior.versioned
-      ? versionedReplay(req, prior.body ?? "", prior.status ?? 200)
+    if (prior.state === "fresh") return answer(req, id, fp, handler, opts, true);
+    const kept = prior.canonical !== undefined
+      ? versionedReplay(req, prior.canonical, prior.status ?? 200)
       : legacyReplay(req, prior.body ?? "", prior.status ?? 200, prior.type);
     return new NextResponse(replayedBody(kept, prior.status ?? 200, prior.type), {
       status: prior.status ?? 200,
@@ -347,7 +356,7 @@ async function keyed(req: NextRequest, id: string, url: NextRequest["nextUrl"], 
     });
   }
 
-  return answer(id, fp, handler, opts, false);
+  return answer(req, id, fp, handler, opts, false);
 }
 
 /** A kept answer in today's shape, rendered for the version this retry is
@@ -374,8 +383,28 @@ function legacyReplay(req: NextRequest, body: string, status: number, type: stri
   }
 }
 
+/** The newest version a pod of the release before knows: what `body` is kept in. */
+const LEGACY_VERSION = releasedVersions().filter((v) => v < CURRENT_API_VERSION).at(-1) ?? CURRENT_API_VERSION;
+
+/** On a route whose names changed, an answer's two kept forms: today's
+ *  (versionedJson's body before any downgrade; for a refusal, its text read
+ *  into today's names) and the version-before's, for `body`. Null for any
+ *  other route or an answer that is not JSON: kept as it is. */
+function keptForms(req: NextRequest, res: Response, text: string, type: string): { canonical: string; legacy: string } | null {
+  const method = req.method.toUpperCase();
+  const path = req.nextUrl.pathname;
+  if (!publicNameRoute(method, path) || !(type || "application/json").includes("json")) return null;
+  try {
+    const current = currentBodyOf(res);
+    const today = current !== undefined ? current : toPublic(method, path, JSON.parse(text));
+    return { canonical: JSON.stringify(today), legacy: JSON.stringify(downgradeBody(today, LEGACY_VERSION, { method, path, status: res.status })) };
+  } catch {
+    return null;
+  }
+}
+
 /** Run the handler under the claim `id` and keep what may be kept of its answer. */
-async function answer(id: string, fp: string, handler: () => Promise<Response>, opts: IdempotentOptions, again: boolean): Promise<Response> {
+async function answer(req: NextRequest, id: string, fp: string, handler: () => Promise<Response>, opts: IdempotentOptions, again: boolean): Promise<Response> {
   let res: Response;
   const beat = setInterval(() => void touch(id), HEARTBEAT_MS);
   beat.unref?.();
@@ -406,11 +435,12 @@ async function answer(id: string, fp: string, handler: () => Promise<Response>, 
     return res;
   }
   try {
-    const current = currentBodyOf(res);
-    const versioned = current !== undefined;
-    const body = withoutSecrets(versioned ? JSON.stringify(current) : await res.clone().text(), opts.secretFields);
-    if (body.length > MAX_STORED) await release(id);
-    else await store(id, { fp, state: "done", status: res.status, body, type: type || "application/json", ...(res.headers.get("location") ? { location: res.headers.get("location")! } : {}), ...(versioned ? { versioned: true } : {}) });
+    const text = await res.clone().text();
+    const kept = keptForms(req, res, text, type);
+    const body = withoutSecrets(kept?.legacy ?? text, opts.secretFields);
+    const canonical = kept ? withoutSecrets(kept.canonical, opts.secretFields) : undefined;
+    if (body.length + (canonical?.length ?? 0) > MAX_STORED) await release(id);
+    else await store(id, { fp, state: "done", status: res.status, body, type: type || "application/json", ...(res.headers.get("location") ? { location: res.headers.get("location")! } : {}), ...(canonical !== undefined ? { canonical } : {}) });
   } catch {
     await release(id);
   }

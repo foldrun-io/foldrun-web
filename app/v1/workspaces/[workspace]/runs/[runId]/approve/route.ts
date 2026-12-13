@@ -1,5 +1,5 @@
 import { atConflict, atOf, publicBody } from "@/server/public-names";
-import { NO_STEP_VERSION, pinnedBefore, versionedJson } from "@/server/api-version";
+import { NO_STEP_VERSION, pinnedBefore, versionedBody, versionedJson } from "@/server/api-version";
 // Approve or reject the steps a run is paused on, from the dashboard or an
 // API key.
 //
@@ -18,7 +18,7 @@ import { assertWorkspaceScope, errorResponse, refuseWith, requirePermission, req
 import { assertMayDecideApproval, decideApproval, deliverEvent } from "@/lib/approvals";
 import { decideApprovalQuestion, getQuestion } from "@/platform/operator-store";
 import { readRun } from "@/lib/store";
-import { idempotent, NO_REPLAY_HEADER } from "@/server/idempotency";
+import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
 
 async function postOnce(
@@ -156,8 +156,14 @@ async function postOnce(
     // decided with it (Codex r2, 13 Dec 2026). None found: an index no agent
     // has, so the decision finds nothing and says why (a budget gate, or
     // nothing waiting) rather than deciding whatever parked since.
+    //
+    // `all: false`, said out loud, asks for the same at any pin: the MCP tool
+    // sends it, so its one contract holds whatever version the caller is on.
+    // The refusal is kept for an Idempotency-Key like any answer: a retry
+    // after one of the two was decided elsewhere is told the same, and
+    // decides nothing (Codex r3, 13 Dec 2026).
     let target = at;
-    if (at === undefined && body.gate === undefined && body.all !== true && !pinnedBefore(req, NO_STEP_VERSION)) {
+    if (at === undefined && body.gate === undefined && body.all !== true && (body.all === false || !pinnedBefore(req, NO_STEP_VERSION))) {
       const run = readRun(tenant, workspace, runId);
       const waiting = (run?.steps ?? []).flatMap((s, i) =>
         s.status === "awaiting-approval" && s.waitFor !== "event" && !(s.budgetGate && !s.budgetGate.answeredAt) ? [{ at: i, agent: s.agent }] : [],
@@ -166,8 +172,7 @@ async function postOnce(
         return refuseWith(
           `${waiting.length} agents are waiting on a person — name one with { at }, or decide every one with { all: true }: ${waiting.map((w) => `${w.at} (${w.agent})`).join(", ")}`,
           400,
-          { waiting },
-          { headers: { [NO_REPLAY_HEADER]: "1" } },
+          versionedBody(req, publicBody(req, { waiting }), 400) as Record<string, unknown>,
         );
       }
       target = waiting.length === 1 ? waiting[0].at : -1;

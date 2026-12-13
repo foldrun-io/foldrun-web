@@ -1,5 +1,5 @@
 import { atConflict, atOf, publicBody } from "@/server/public-names";
-import { versionedBody, versionedJson } from "@/server/api-version";
+import { NO_STEP_VERSION, pinnedBefore, versionedBody, versionedJson } from "@/server/api-version";
 // Say something to a running agent. The message waits in the step's inbox
 // and reaches the model after its next tool call, as context — it never
 // changes the step's tools or permissions. Only a running step can be
@@ -15,7 +15,7 @@ import { actorOf, errorResponse, requirePermission, refuse, refuseWith } from "@
 import { sessionTurnRefusal } from "@/server/session-turn-guard";
 import { readRun } from "@/lib/store";
 import { MESSAGE_MAX, postMessage } from "@/platform/operator-store";
-import { idempotent, NO_REPLAY_HEADER } from "@/server/idempotency";
+import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
 
 async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: string; runId: string }> }) {
@@ -38,17 +38,19 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     }
     const running = run.steps.flatMap((s, i) => (s.status === "running" ? [{ step: i, agent: s.agent }] : []));
     // The refusals' list of running agents, in the caller's names (`at`, or
-    // `step` for an older pin). Not kept for an Idempotency-Key: it changed
-    // nothing, and a retry under another pin must read its own names.
-    const why = (message: string, status: number) =>
-      refuseWith(message, status, versionedBody(req, publicBody(req, { running }), status) as Record<string, unknown>, { headers: { [NO_REPLAY_HEADER]: "1" } });
+    // `step` for an older pin). Kept for an Idempotency-Key like any answer:
+    // a retry after one of the agents stopped is told the same, and the
+    // message is not delivered then (Codex r3); the replay renders the list
+    // in the retry's own names (server/idempotency.ts).
+    const why = (message: string, status: number) => refuseWith(message, status, versionedBody(req, publicBody(req, { running }), status) as Record<string, unknown>);
     // Which one: `at` (its index in the run, from 0), else `agent` (the
     // running agent of that name), else the older `step` (an index, or its digits).
     const conflict = atConflict(body);
     if (conflict) return refuse(conflict, 400);
     // A selector that was sent is used or refused — never dropped for the
     // run-wide inbox, which the next agent would read (Codex r2, 13 Dec 2026).
-    if (body.at === null || body.step === null) return refuse("at is a whole number from 0: the running agent's index in the run", 400);
+    // A pin before 2026-12-14 keeps what it had: a null `step` read as left out.
+    if ((body.at === null || body.step === null) && !pinnedBefore(req, NO_STEP_VERSION)) return refuse("at is a whole number from 0: the running agent's index in the run", 400);
     if (body.agent !== undefined && (typeof body.agent !== "string" || body.agent.trim() === "")) return refuse("agent is the running agent's name", 400);
     const asked = atOf(body);
     const named = (asked !== undefined && asked !== null) || (typeof body.agent === "string" && body.agent !== "");

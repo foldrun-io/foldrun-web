@@ -58,7 +58,8 @@ export const PUBLIC_NAME_ROUTES: PublicNameRoute[] = [
   { method: "POST", path: re(`${ws}\\/flows\\/[^/]+\\/run`), file: `${W}/flows/[flow]/run/route.ts`, renames: STARTED },
   { method: "POST", path: re(`${ws}\\/agents\\/[^/]+\\/run`), file: `${W}/agents/[agent]/run/route.ts`, renames: STARTED },
   { method: "POST", path: re(`${run}\\/rerun`), file: `${W}/runs/[runId]/rerun/route.ts`, renames: STARTED },
-  { method: "POST", path: re(`${run}\\/approve`), file: `${W}/runs/[runId]/approve/route.ts`, renames: DECIDED },
+  // waiting: the agents a decision that named none could not choose between (a 400's list).
+  { method: "POST", path: re(`${run}\\/approve`), file: `${W}/runs/[runId]/approve/route.ts`, renames: [...DECIDED, { from: "waiting[].step", to: "at" }] },
   { method: "POST", path: re(`${run}\\/message`), file: `${W}/runs/[runId]/message/route.ts`, renames: [{ from: "step", to: "at" }, { from: "running[].step", to: "at" }] },
   {
     method: "GET",
@@ -195,13 +196,24 @@ export function publicNameRoute(method: string, pathname: string): PublicNameRou
  *  a kept answer from before 2026-12-14, in today's names. */
 export function toPublic(method: string, pathname: string, body: unknown): unknown {
   const r = publicNameRoute(method, pathname);
-  return r ? renameToPublic(body, r.renames) : body;
+  return r ? withinError(body, (b) => renameToPublic(b, r.renames)) : body;
 }
 
 /** A route's answer with the old names back. */
 export function fromPublic(method: string, pathname: string, body: unknown): unknown {
   const r = publicNameRoute(method, pathname);
-  return r ? renameFromPublic(body, r.renames) : body;
+  return r ? withinError(body, (b) => renameFromPublic(b, r.renames)) : body;
+}
+
+/** `rename` on a body and, when it is Anthropic's error body
+ *  (`{ type: "error", error: { … } }`), on the figures inside `error` too:
+ *  a refusal's list (message's `running`, approve's `waiting`) lives there
+ *  (Codex r3, 13 Dec 2026). */
+function withinError(body: unknown, rename: (b: unknown) => unknown): unknown {
+  const out = rename(body);
+  if (!plain(out) || out.type !== "error" || !plain(out.error)) return out;
+  const inner = rename(out.error);
+  return inner === out.error ? out : { ...out, error: inner };
 }
 
 /** For a handler: its answer in today's names, by its own request. */
