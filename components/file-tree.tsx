@@ -81,7 +81,7 @@ function templateFor(rel: string): string {
     return `---\nname: ${rel.split("/")[1] ?? base}\ndescription: What this agent does.\nmodel: sonnet\ntools:\n  - files\n---\n\nInstructions for this agent.\n`;
   }
   if (rel.startsWith("flows/")) {
-    return `---\nname: ${base}\ntrigger: manual\n---\n\n1. [[agent-name]] — describe this step\n`;
+    return `---\nname: ${base}\ntrigger: manual\n---\n\n1. [[agent-name]] — what this agent should do\n`;
   }
   if (/scripts\//.test(rel)) {
     return `#!/usr/bin/env python3\n"""${base}"""\nimport argparse\n\np = argparse.ArgumentParser()\nargs = p.parse_args()\n`;

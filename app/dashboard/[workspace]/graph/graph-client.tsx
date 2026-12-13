@@ -349,7 +349,7 @@ function GraphView({
             ? { meta: $t("workspace.graph-graph-client.shared", { v0: String(plural(count("Contains", "scope"), $t("common.workspaceOne"), $t("common.workspaceOther"))), v1: String(count("Contains") - count("Contains", "scope")) }) }
             : { meta: `${plural(count("Contains", "agent"), "agent")} · ${plural(count("Contains", "flow"), "flow")}` };
         case "flow":
-          return { meta: runLine ?? $t("workspace.graph-graph-client.neverRan", { v0: String(plural(count("Steps"), "step")) }), title };
+          return { meta: runLine ?? $t("workspace.graph-graph-client.neverRan", { v0: String(plural(count($t("workspace.graph-graph-client.steps")), "agent")) }), title };
         case "agent":
           return { meta: runLine ?? $t("workspace.graph-graph-client.neverRan", { v0: String(plural(count($t("workspace.graph-graph-client.stepIn")), "flow")) }), title };
         case "tool": {

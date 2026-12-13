@@ -1,6 +1,6 @@
 {
   "page": {
-    "aRunIsAFlowS": "A run is a flow's steps in order, each handed to the agent it names. The demo pipeline runs in a minute.",
+    "aRunIsAFlowS": "A run calls a flow's agents in its patterns, each with the instruction on its line. The demo pipeline runs in a minute.",
     "allRuns": "All runs",
     "everyRunAcrossEveryWorkspaceIn": "Every run across every {@workspace.one} in this account.",
     "noRunsYet": "No runs yet",

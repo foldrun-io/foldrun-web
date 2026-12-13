@@ -93,7 +93,7 @@ export function startFrom(kind: string) {
           {
             value: "websocket",
             label: "WebSocket",
-            hint: "Open a ws:// or wss:// socket for the step — send messages, wait for a matching reply, read what arrived. Credentials resolve server-side.",
+            hint: "Open a ws:// or wss:// socket while the agent runs — send messages, wait for a matching reply, read what arrived. Credentials resolve server-side.",
             section: "Start from scratch",
           },
           {

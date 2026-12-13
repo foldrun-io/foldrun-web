@@ -6,7 +6,7 @@
     "atTheCapNewRunsAre": " · at the cap, new runs are refused until {turns}",
     "billing": "Billing",
     "billingSpendLimits": "Billing · Spend limits",
-    "everyCapHereIsTheBudget": "Every cap here is the <code>budget:</code> line in that {@workspace.one}'s <code>AGENTS.md</code>, editable in either place. A flow can also carry its own per-run <code>budget:</code>, and so can an agent — the most it may spend in one run. Both are hard caps that stop a step mid-turn, and both live in their own files.",
+    "everyCapHereIsTheBudget": "Every cap here is the <code>budget:</code> line in that {@workspace.one}'s <code>AGENTS.md</code>, editable in either place. A flow can also carry its own per-run <code>budget:</code>, and so can an agent — the most it may spend in one run. Both are hard caps that stop an agent mid-turn, and both live in their own files.",
     "howMuchMayBeSpentIn": "How much may be spent in a day, a week or a month before runs stop starting — and where the warnings sit. Unset is no limit.",
     "nextWeek": "next week",
     "noWorkspaceYet": "No {@workspace.other} yet",

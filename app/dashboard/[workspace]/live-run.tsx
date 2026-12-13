@@ -716,7 +716,7 @@ export function LiveRun({
             disabled={busy}
           >
             <RotateCcw aria-hidden />
-            {failedAt > 0 ? $t("workspace.live-run.rerunFromStep", { v0: String(failedAt + 1) }) : $t("workspace.live-run.rerun")}
+            {failedAt > 0 ? $t("workspace.live-run.rerunFromStep", { v0: `${failedAt + 1} · ${run.steps[failedAt]?.agent ?? ""}` }) : $t("workspace.live-run.rerun")}
           </Button>
         </Tooltip>
       )}
@@ -1099,7 +1099,7 @@ export function LiveRun({
               {finished && (
                 <Menu>
                   <MenuTrigger asChild>
-                    <Button size="icon-xs" variant="ghost" aria-label={$t("workspace.live-run.stepActions", { v0: String(i + 1) })} disabled={busy}>
+                    <Button size="icon-xs" variant="ghost" aria-label={$t("workspace.live-run.stepActions", { v0: `${i + 1} · ${step.agent}` })} disabled={busy}>
                       <Ellipsis aria-hidden />
                     </Button>
                   </MenuTrigger>

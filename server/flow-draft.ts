@@ -89,16 +89,16 @@ const sha256 = (s: string) => crypto.createHash("sha256").update(s, "utf8").dige
  *  write a file `foldrun check` accepts, and nothing it does not. */
 export const FLOW_REFERENCE = `# foldrun flow and agent files
 
-A flow is flows/<name>.md: YAML frontmatter, then a numbered list of steps.
-The number is the GROUP: steps with the same number run in parallel and the
-flow waits for all of them before the next number.
+A flow is flows/<name>.md: YAML frontmatter, then a numbered list of agents,
+one per line. The number is the GROUP: agents with the same number run in
+parallel and the flow waits for all of them before the next number.
 
 ---
 name: <name>             # same as the file name
 trigger: manual          # manual | schedule | webhook
 schedule: "0 9 * * 1"    # cron, only when trigger: schedule
 timezone: Australia/Sydney
-model: sonnet            # fable | opus | sonnet | haiku (the latest), opus-5.5 pins — a default for every step
+model: sonnet            # fable | opus | sonnet | haiku (the latest), opus-5.5 pins — a default for every agent in the flow
 effort: low              # low | medium | high
 overlap: skip            # skip | queue
 ---
@@ -110,10 +110,10 @@ overlap: skip            # skip | queue
 4!. [[publisher]] — Publish it.     (! = a human approves before it runs)
 
 [[name]] links an agent in agents/<name>/agent.md; [[flow:other]] runs another
-flow as a step. The text after the dash is the step's instruction. The run's
-task reaches step 1; each step's output reaches the next.
+flow inside this one. The text after the dash is the agent's instruction. The
+run's task reaches line 1; each agent's output reaches the next.
 
-Options, indented three spaces under a step, one per line:
+Rules, indented three spaces under an agent's line, one per line:
   approve: true | when: <MARKER> | case: <value> / else: true
   retry: 2 (max 5) | timeout: 900 (seconds) | wait: 30m | ask: <question>
   verify: judge: <claim in English> | verify: contains: <text>
@@ -375,7 +375,7 @@ UNSUPPORTED, with the sentence from the source that decides it.
 Never add a claim of your own, and never drop one silently — an unsupported
 claim stays in the list, marked, so the writer can leave it out on purpose.
 </file>
-<notes>Uses ${first} and ${second} as they are; adds one agent, fact-checker, for the check between them. Step 4 waits for a person before anything is sent.</notes>`;
+<notes>Uses ${first} and ${second} as they are; adds one agent, fact-checker, for the check between them. Line 4 waits for a person before anything is sent.</notes>`;
   return { text, costUsd: 0, supply: "mock" };
 };
 

@@ -132,7 +132,7 @@ test("a stale server snapshot does not replace what the stream showed", () => {
 });
 
 test("the tab title says the state, the step and the flow", () => {
-  assert.equal(tabTitle(run("running", [step("completed"), step("running"), step("pending")])), "● running · step 2/3 · leads-desk · foldrun");
+  assert.equal(tabTitle(run("running", [step("completed"), step("running"), step("pending")])), "● running · agent 2/3 · leads-desk · foldrun");
   assert.equal(tabTitle(run("awaiting-approval", [step("awaiting-approval")])), "◐ waiting · step 1/1 · leads-desk · foldrun");
   assert.equal(tabTitle(run("completed", [step("completed")])), "✓ completed · step 1/1 · leads-desk · foldrun");
   assert.equal(tabTitle(run("failed", [step("failed")], { stopRequested: true })), "■ stopped · step 1/1 · leads-desk · foldrun");

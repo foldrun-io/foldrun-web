@@ -12,7 +12,7 @@ test("the chip: slim through the pod, slim, full, or nothing on a record from be
     title: "runner image: slim — browses through the account's browser pod",
   });
   assert.equal(stepImage({ image: { variant: "slim" } })?.label, "slim");
-  assert.match(stepImage({ image: { variant: "slim" } })!.title, /no browser in the step/);
+  assert.match(stepImage({ image: { variant: "slim" } })!.title, /no browser in the agent's sandbox/);
   assert.deepEqual(stepImage({ image: { variant: "full", why: "re-run after the browser pod was lost" } }), {
     label: "full",
     title: "runner image: full — re-run after the browser pod was lost",
