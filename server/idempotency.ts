@@ -437,10 +437,18 @@ async function answer(req: NextRequest, id: string, fp: string, handler: () => P
   try {
     const text = await res.clone().text();
     const kept = keptForms(req, res, text, type);
-    const body = withoutSecrets(kept?.legacy ?? text, opts.secretFields);
+    // Each form is held to the limit on its own (Codex r4): adding forms
+    // must never cost a write its claim — a released claim lets a retry
+    // start the run again. The claim goes only when the answer as sent does
+    // not fit, as before; the version-before's form that does not fit gives
+    // way to the answer as sent, and today's that does not fit is left out
+    // (a replay then reads `body` into today's names, legacyReplay).
+    const sent = withoutSecrets(text, opts.secretFields);
+    const legacy = kept ? withoutSecrets(kept.legacy, opts.secretFields) : sent;
+    const body = legacy.length <= MAX_STORED ? legacy : sent;
     const canonical = kept ? withoutSecrets(kept.canonical, opts.secretFields) : undefined;
-    if (body.length + (canonical?.length ?? 0) > MAX_STORED) await release(id);
-    else await store(id, { fp, state: "done", status: res.status, body, type: type || "application/json", ...(res.headers.get("location") ? { location: res.headers.get("location")! } : {}), ...(canonical !== undefined ? { canonical } : {}) });
+    if (body.length > MAX_STORED) await release(id);
+    else await store(id, { fp, state: "done", status: res.status, body, type: type || "application/json", ...(res.headers.get("location") ? { location: res.headers.get("location")! } : {}), ...(canonical !== undefined && canonical.length <= MAX_STORED ? { canonical } : {}) });
   } catch {
     await release(id);
   }

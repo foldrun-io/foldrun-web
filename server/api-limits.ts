@@ -33,7 +33,7 @@ import { apiKeyFor } from "./auth.ts";
 import { ACCESS_PREFIX as MCP_ACCESS_PREFIX, APP_ACCESS_PREFIX, resolveAccessToken } from "./mcp-oauth.ts";
 import { verifySession, SESSION_COOKIE } from "./users.ts";
 import { supportExempt } from "./view-as.ts";
-import { resolveVersion, deprecationFor, deprecationHeaders, errorShapeFor, RESOLVED_VERSION_HEADER, ERROR_SHAPE_HEADER, CURRENT_API_VERSION, type ErrorShape } from "./api-version.ts";
+import { resolveVersion, deprecationFor, deprecationHeaders, errorShapeFor, RESOLVED_VERSION_HEADER, ERROR_SHAPE_HEADER, BOTH_NAMES_HEADER, CURRENT_API_VERSION, type ErrorShape } from "./api-version.ts";
 import { errorBody } from "./error-shape.ts";
 import { brandForHost } from "./locale-host.ts";
 
@@ -297,7 +297,12 @@ export async function apiGate(req: NextRequest): Promise<Gate> {
       requestHeaders: {},
     };
   }
-  return { headers, requestHeaders: { [RESOLVED_VERSION_HEADER]: version.version, [ERROR_SHAPE_HEADER]: shape } };
+  // A signed-in browser that did not say which version it reads: a tab
+  // opened before 2026-12-14's deploy may still be on the page that reads
+  // `steps` and `step`, so its answers carry those beside today's names.
+  // One release only (api-version.ts BOTH_NAMES_HEADER).
+  const bothNames = Boolean(caller && !caller.credential.startsWith("key:")) && !req.headers.get("foldrun-version");
+  return { headers, requestHeaders: { [RESOLVED_VERSION_HEADER]: version.version, [ERROR_SHAPE_HEADER]: shape, ...(bothNames ? { [BOTH_NAMES_HEADER]: "1" } : {}) } };
 }
 
 /**

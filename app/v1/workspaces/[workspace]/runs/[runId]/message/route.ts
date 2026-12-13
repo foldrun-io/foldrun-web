@@ -84,7 +84,11 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // nor the agent after it takes a message meant for this one. Nothing
     // named and one agent running: the run-level inbox, which that agent
     // reads whatever its lease carries.
-    const message = await postMessage(tenant, runId, text, await actorOf(req), named || running.length > 1 ? step : undefined);
+    // A pin before 2026-12-14 keeps its routing (Codex r4): one agent running
+    // is the run-level inbox even when named, as it always was — a lease that
+    // names no index drains only that one.
+    const own = running.length > 1 || (named && !pinnedBefore(req, NO_STEP_VERSION));
+    const message = await postMessage(tenant, runId, text, await actorOf(req), own ? step : undefined);
     return versionedJson(req, publicBody(req, { ok: true, step, message }));
   } catch (err) {
     return errorResponse(err);

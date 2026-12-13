@@ -24,7 +24,7 @@
 
 import { NextResponse } from "next/server";
 import { API_VERSION } from "./release.ts";
-import { PUBLIC_NAME_ROUTES, fromPublic } from "./public-names.ts";
+import { PUBLIC_NAME_ROUTES, fromPublic, withOldNamesBeside } from "./public-names.ts";
 
 export const CURRENT_API_VERSION = API_VERSION;
 
@@ -36,6 +36,12 @@ export const FIRST_API_VERSION = "2026-10-01";
  *  handler (versionedJson) need not resolve it again. Overwritten on every
  *  request — a caller cannot set it. */
 export const RESOLVED_VERSION_HEADER = "x-foldrun-resolved-version";
+
+/** Set by the proxy (server/api-limits.ts) for a signed-in browser that sent
+ *  no Foldrun-Version: a dashboard tab opened before the deploy of
+ *  2026-12-14 still reads `steps` and `step`, so its answers carry the old
+ *  names beside today's (Codex r4, 13 Dec 2026). One release only. */
+export const BOTH_NAMES_HEADER = "x-foldrun-both-names";
 
 /** From this version an /v1 refusal is Anthropic's error body,
  *  `{ type: "error", error: { type, message } }`, as /v1 answers
@@ -266,7 +272,14 @@ export function downgradeBody(
  *  its own response (an ETag over the bytes, say) instead of versionedJson. */
 export function versionedBody(req: Request, body: unknown, status = 200, changes: VersionChange[] = VERSION_CHANGES): unknown {
   const pinned = req.headers.get(RESOLVED_VERSION_HEADER) ?? CURRENT_API_VERSION;
-  return downgradeBody(body, pinned, { method: req.method.toUpperCase(), path: new URL(req.url).pathname, status }, changes);
+  const method = req.method.toUpperCase();
+  const path = new URL(req.url).pathname;
+  return oldNamesFor(req, method, path, downgradeBody(body, pinned, { method, path, status }, changes));
+}
+
+/** The old names beside today's, for a request the proxy marked (BOTH_NAMES_HEADER). */
+function oldNamesFor(req: Request, method: string, path: string, body: unknown): unknown {
+  return req.headers.get(BOTH_NAMES_HEADER) === "1" ? withOldNamesBeside(method, path, body) : body;
 }
 
 /**
@@ -281,7 +294,7 @@ export function versionedJson(
 ): NextResponse {
   const pinned = req.headers.get(RESOLVED_VERSION_HEADER) ?? CURRENT_API_VERSION;
   const url = new URL(req.url);
-  const out = downgradeBody(body, pinned, { method: req.method.toUpperCase(), path: url.pathname, status: init.status ?? 200 }, changes);
+  const out = oldNamesFor(req, req.method.toUpperCase(), url.pathname, downgradeBody(body, pinned, { method: req.method.toUpperCase(), path: url.pathname, status: init.status ?? 200 }, changes));
   const res = NextResponse.json(out, init);
   CURRENT_BODIES.set(res, body);
   return res;

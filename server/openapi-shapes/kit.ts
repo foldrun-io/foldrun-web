@@ -115,6 +115,10 @@ export const Run = obj({
     description: "one record per place in the flow the run reached: the agent, its group, status, result, tries and trail (`steps` for a caller pinned before 2026-12-14)",
     items: {
       ...obj({
+        reusedFrom: {
+          ...obj({ run: str(), at: { ...int, description: "the source agent's index in that run, from 0" }, time: str("when the answer was kept"), attempt: str() }),
+          description: "with reuse: true, the earlier run whose kept answer this agent took (`{ run, step, at }`, at the time, for a caller pinned before 2026-12-14)",
+        },
         tokens: Tokens,
         estimatedUsd: { type: "number", description: "on one run (GET …/runs/{runId}, FOL-658): the agent's part of the run's estimatedUsd — its own model and tool calls foldrun's door has finished (every attempt's, the one still going included) at what each is charged, plus its share of the run's own line at list price. Absent in the runs list" },
         chargedUsd: { type: ["number", "null"], description: "on one run (FOL-658): the agent's part of the run's chargedUsd once the run is settled (its calls' share of each posted line, wallet and plan credit, and its share of the run's own line); null until then. The agents sum to the run's chargedUsd less any call the door could not tie to one (calls from before 4 Dec 2026). Absent in the runs list" },

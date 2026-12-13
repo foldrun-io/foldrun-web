@@ -33,13 +33,21 @@ export interface PublicNameRoute {
 }
 
 /** A run record (GET …/runs/{id}, its stream, its ?wait answer). */
+/** Where a kept answer came from (`reuse: true`): the source agent's index
+ *  is `at`, as everywhere, so the time it was kept moves to `time` — listed
+ *  first, so `at` is free before the index takes it (and, undone, last). */
+const REUSED = (records: string): Rename[] => [
+  { from: `${records}[].reusedFrom.at`, to: "time" },
+  { from: `${records}[].reusedFrom.step`, to: "at" },
+];
 const RUN: Rename[] = [
   { from: "steps", to: "agents" },
   { from: "steps[].budgetGate.steps", to: "agents" },
+  ...REUSED("steps"),
   { from: "rerunOf.step", to: "at" },
 ];
 /** An answer that started a run: how many agents it has, or with ?wait each one. */
-const STARTED: Rename[] = [{ from: "steps", to: "agents" }];
+const STARTED: Rename[] = [{ from: "steps", to: "agents" }, ...REUSED("steps")];
 /** The gates a decision acted on: their indexes in the run, from 0. */
 const DECIDED: Rename[] = [{ from: "steps", to: "at" }];
 /** A parsed flow, one or a list. */
@@ -54,7 +62,7 @@ const W = "app/v1/workspaces/[workspace]";
 export const PUBLIC_NAME_ROUTES: PublicNameRoute[] = [
   { method: "GET", path: re(run), file: `${W}/runs/[runId]/route.ts`, renames: RUN },
   { method: "GET", path: re(`${run}\\/stream`), file: `${W}/runs/[runId]/stream/route.ts`, renames: RUN },
-  { method: "GET", path: re(`${ws}\\/runs`), file: `${W}/runs/route.ts`, renames: [{ from: "runs[].steps", to: "agents" }] },
+  { method: "GET", path: re(`${ws}\\/runs`), file: `${W}/runs/route.ts`, renames: [{ from: "runs[].steps", to: "agents" }, ...REUSED("runs[].steps")] },
   { method: "POST", path: re(`${ws}\\/flows\\/[^/]+\\/run`), file: `${W}/flows/[flow]/run/route.ts`, renames: STARTED },
   { method: "POST", path: re(`${ws}\\/agents\\/[^/]+\\/run`), file: `${W}/agents/[agent]/run/route.ts`, renames: STARTED },
   { method: "POST", path: re(`${run}\\/rerun`), file: `${W}/runs/[runId]/rerun/route.ts`, renames: STARTED },
@@ -172,7 +180,10 @@ export function renameToPublic(body: unknown, renames: Rename[]): unknown {
 export function renameFromPublic(body: unknown, renames: Rename[]): unknown {
   const renamed = new Map(renames.map((r) => [r.from, r.to]));
   let out = body;
-  for (const r of [...renames].sort((a, b) => segsOf(b.from).length - segsOf(a.from).length)) {
+  // Deepest first; among equals, the reverse of the forward order, so a
+  // name one rule freed and another took (reusedFrom's at) is given back
+  // in turn.
+  for (const r of [...renames].reverse().sort((a, b) => segsOf(b.from).length - segsOf(a.from).length)) {
     const segs = segsOf(r.from);
     const now = segs.slice(0, -1).map((seg, i) => {
       const prefix = segs.slice(0, i + 1).join(".").replace(/\[\]$/, "");
@@ -214,6 +225,25 @@ function withinError(body: unknown, rename: (b: unknown) => unknown): unknown {
   if (!plain(out) || out.type !== "error" || !plain(out.error)) return out;
   const inner = rename(out.error);
   return inner === out.error ? out : { ...out, error: inner };
+}
+
+/** Today's answer with the old names beside today's — for a browser page
+ *  that did not say which version it reads (a tab opened before the deploy
+ *  of 2026-12-14 keeps reading `steps` and `step` until it reloads). Only
+ *  adds: today's names win where both name a field (reusedFrom.at is the
+ *  index; the old page reads reusedFrom.step). One release only: the
+ *  BOTH_NAMES_HEADER rule in server/api-limits.ts goes in the next. */
+export function withOldNamesBeside(method: string, pathname: string, body: unknown): unknown {
+  const r = publicNameRoute(method, pathname);
+  return r ? beside(body, fromPublic(method, pathname, body)) : body;
+}
+
+function beside(now: unknown, old: unknown): unknown {
+  if (Array.isArray(now) && Array.isArray(old) && now.length === old.length) return now.map((x, i) => beside(x, old[i]));
+  if (!plain(now) || !plain(old)) return now;
+  const out: Obj = { ...old };
+  for (const [k, v] of Object.entries(now)) out[k] = Object.hasOwn(old, k) ? beside(v, old[k]) : v;
+  return out;
 }
 
 /** For a handler: its answer in today's names, by its own request. */

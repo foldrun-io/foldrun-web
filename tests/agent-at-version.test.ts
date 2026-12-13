@@ -33,8 +33,8 @@ test("a run record: today's names at the edge, the old ones for an older pin", (
   assert.deepEqual(now.rerunOf, { run: "r0", at: 2, instruction: "again" });
   assert.equal(now.agents[1].budgetGate.agents, 2);
   assert.equal(now.agents[1].budgetGate.steps, undefined);
-  // reusedFrom already has `at` (a time): left as it is, never overwritten.
-  assert.deepEqual(now.agents[0].reusedFrom, { run: "r0", step: 0, at: "2026-12-13T00:00:00Z" });
+  // reusedFrom: the source index is `at`, its time `time` (Codex r4).
+  assert.deepEqual(now.agents[0].reusedFrom, { run: "r0", at: 0, time: "2026-12-13T00:00:00Z" });
   assert.deepEqual(before, stored(), "the record passed in is never changed");
 
   assert.deepEqual(downgradeBody(now, OLD, ctx), stored(), "a pin before 2026-12-14 gets the record as it was");
@@ -178,4 +178,44 @@ test("an answer from a server one release behind reads in today's names: approva
   assert.deepEqual(cmp.comparison.agents, [{ at: 1, agent: "a", changes: [] }]);
   assert.equal(cmp.comparison.steps, undefined);
   assert.deepEqual(P.toPublic("GET", path, cmp), cmp);
+});
+
+test("reusedFrom: the source index is at, the time it was kept is time; older pins and the run pages get the record back", () => {
+  // The record core stores (store.ts StepRecord.reusedFrom), in a run, a runs list and a stream delta.
+  const rec = () => ({ id: "r", steps: [{ agent: "a", reusedFrom: { run: "r0", step: 1, attempt: "t1", at: "2026-12-13T01:02:03Z" } }] });
+  const one = { method: "GET", path: "/v1/workspaces/desk/runs/r", status: 200 };
+  const now = P.toPublic(one.method, one.path, rec()) as any;
+  assert.deepEqual(now.agents[0].reusedFrom, { run: "r0", at: 1, attempt: "t1", time: "2026-12-13T01:02:03Z" });
+  assert.deepEqual(downgradeBody(now, OLD, one), rec());
+  assert.deepEqual(P.runFromPublic(now), rec());
+
+  const list = { method: "GET", path: "/v1/workspaces/desk/runs", status: 200 };
+  const rows = P.toPublic(list.method, list.path, { runs: [rec()] }) as any;
+  assert.deepEqual(rows.runs[0].agents[0].reusedFrom, { run: "r0", at: 1, attempt: "t1", time: "2026-12-13T01:02:03Z" });
+  assert.deepEqual(downgradeBody(rows, OLD, list), { runs: [rec()] });
+
+  const stream = { method: "GET", path: "/v1/workspaces/desk/runs/r/stream", status: 200 };
+  const delta = { steps: { "0": { reusedFrom: { run: "r0", step: 0, at: "t" } } } };
+  const d = P.toPublic(stream.method, stream.path, delta) as any;
+  assert.deepEqual(d.agents["0"].reusedFrom, { run: "r0", at: 0, time: "t" });
+  assert.deepEqual(downgradeBody(d, OLD, stream), delta);
+});
+
+test("a page that said no version: the old names beside today's, today's winning where both name a field", () => {
+  const path = "/v1/approvals";
+  const now = P.toPublic("GET", path, { approvals: [{ runId: "r", step: 2, agent: "a", budget: { gate: "g", steps: 1 } }], questions: [{ id: "q", step: 0 }] });
+  const both = P.withOldNamesBeside("GET", path, now) as any;
+  assert.equal(both.approvals[0].at, 2);
+  assert.equal(both.approvals[0].step, 2, "an old banner still names its gate");
+  assert.deepEqual(both.approvals[0].budget, { gate: "g", agents: 1, steps: 1 });
+  assert.deepEqual(both.questions[0], { id: "q", at: 0, step: 0 });
+
+  const run = P.toPublic("GET", "/v1/workspaces/desk/runs/r", { id: "r", steps: [{ agent: "a", reusedFrom: { run: "r0", step: 1, at: "t" } }] });
+  const r = P.withOldNamesBeside("GET", "/v1/workspaces/desk/runs/r", run) as any;
+  assert.equal(r.steps[0].agent, "a", "an old live-run page reads run.steps");
+  assert.equal(r.agents[0].agent, "a");
+  assert.deepEqual(r.agents[0].reusedFrom, { run: "r0", at: 1, time: "t" });
+  assert.equal(r.steps[0].reusedFrom.step, 1);
+  assert.equal((P.runFromPublic(r) as any).steps[0].agent, "a", "the new page reads it too");
+  assert.deepEqual(P.toPublic("GET", path, both).approvals[0].at, 2);
 });

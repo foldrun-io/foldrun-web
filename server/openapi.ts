@@ -499,7 +499,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         items: obj({
           id: str(), kind: str("cache | big-result | retry-loop | timeout"), workspace: str(), agent: str(), tool: str(),
           title: str(), why: str(), fix: str(), credits: { type: ["integer", "null"], description: "about how many credits it cost in the window" }, ran: { ...int, description: "how many times the agent ran with it" },
-          evidence: { type: "array", items: obj({ workspace: str(), runId: str(), at: { ...int, description: "the agent's index in the run" } }) },
+          evidence: { type: "array", items: obj({ workspace: str(), runId: str(), at: { ...int, description: "where the agent is in the run, counted from 1 as the trace numbers it (the agents list index plus one)" } }) },
         }),
       },
     }),

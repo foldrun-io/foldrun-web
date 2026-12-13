@@ -175,6 +175,14 @@ test("message: a keyed refusal for naming none of two is replayed after one stop
   assert.equal((await pendingMessages("acme", "run-null"))[0].text, "old pin", "the run-level inbox, as before");
   const now = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-null/message", editor, { text: "today", step: null }, { [RESOLVED_VERSION_HEADER]: "2026-12-14" }), ctx("run-null"));
   assert.equal(now.status, 400);
+
+  // An older pin naming the one running agent keeps its routing: the run-level
+  // inbox, which a lease with no index drains too (Codex r4).
+  runWith("run-oldnamed", [step("done", "completed"), step("writer", "running")]);
+  const named = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-oldnamed/message", editor, { text: "old named", step: 1 }, { [RESOLVED_VERSION_HEADER]: "2026-12-13" }), ctx("run-oldnamed"));
+  assert.equal(named.status, 200);
+  assert.deepEqual((await pendingMessages("acme", "run-oldnamed")).map((m) => m.text), ["old named"]);
+  assert.deepEqual(await pendingMessages("acme", "run-oldnamed", 1), []);
 });
 
 test("answer: refused (409) when the question was closed, marked unanswered, or its step is no longer running", async () => {

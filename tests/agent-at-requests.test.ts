@@ -282,3 +282,47 @@ test("a refusal kept by the release before, in Anthropic's error body, replays i
   const running = typeof body.error === "object" ? body.error.running : body.running;
   assert.deepEqual(running, [{ at: 0, agent: "a" }, { at: 1, agent: "b" }]);
 });
+
+test("a signed-in page that said no version gets the old names beside today's; a key, or a page that says its version, does not", async () => {
+  const { BOTH_NAMES_HEADER } = await import("../server/api-version.ts");
+  resetIdempotencyMemory();
+  parkTwo("run-both");
+  const page = await decide("run-both", { decision: "approve", at: 0 }, { [BOTH_NAMES_HEADER]: "1" });
+  assert.deepEqual(await page.json(), { ok: true, decision: "approve", at: [0], steps: [0] });
+  parkTwo("run-one-name");
+  const key = await decide("run-one-name", { decision: "approve", at: 0 });
+  assert.deepEqual(await key.json(), { ok: true, decision: "approve", at: [0] });
+
+  // The proxy decides it: a session without Foldrun-Version only.
+  const { apiGate } = await import("../server/api-limits.ts");
+  const { createUser, mintSession, SESSION_COOKIE } = await import("../server/users.ts");
+  const person = await createUser("page@both.test", "a long enough password 1", "both-co", { request: "free" });
+  const cookie = `${SESSION_COOKIE}=${(await mintSession(person)).value}`;
+  const gate = (headers: Record<string, string>) => apiGate(new NextRequest("http://localhost/v1/approvals", { headers }));
+  assert.equal((await gate({ cookie })).requestHeaders[BOTH_NAMES_HEADER], "1", "a page that said no version");
+  assert.equal((await gate({ cookie, "foldrun-version": NOW })).requestHeaders[BOTH_NAMES_HEADER], undefined, "a page that says its version");
+  assert.equal((await gate({ authorization: `Bearer ${admin}` })).requestHeaders[BOTH_NAMES_HEADER], undefined, "a key never gets both");
+});
+
+test("a large kept answer keeps its claim as before: today's form is left out when it does not fit, never the claim", async () => {
+  resetIdempotencyMemory();
+  const { idempotent, keptAnswersForTest } = await import("../server/idempotency.ts");
+  const { versionedJson } = await import("../server/api-version.ts");
+  const url = `/v1/workspaces/${WS}/runs/run-big/rerun`;
+  // ~600 000 characters: under the limit once, over it twice.
+  const big = { ok: true, runId: "run-new", agents: Array.from({ length: 6000 }, (_, i) => ({ agent: "writer", result: "x".repeat(90), i })) };
+  let ran = 0;
+  const send = () =>
+    idempotent(req("POST", url, { at: 1 }, { "idempotency-key": "k-big" }), async () => {
+      ran++;
+      return versionedJson(req("POST", url, { at: 1 }), big);
+    });
+  assert.equal((await send()).status, 200);
+  const [kept] = keptAnswersForTest();
+  assert.ok(kept, "the claim is kept");
+  assert.ok(JSON.parse(kept.body!).steps, "body: the version-before's names");
+  const again = await send();
+  assert.equal(again.headers.get("idempotent-replayed"), "true");
+  assert.equal(ran, 1, "the run is not started again");
+  assert.equal(((await again.json()) as { agents: unknown[] }).agents.length, 6000);
+});
