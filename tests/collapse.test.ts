@@ -93,13 +93,13 @@ const read = (rel: string) => fs.readFileSync(path.join(import.meta.dirname, "..
 
 test("the Flows list never mounts a canvas per flow", () => {
   // UI refactor (Nov 2026): the list is a ResourceList of rows; one flow's
-  // canvas mounts only on its own page (?flow=), in its Steps tab — so a
-  // workspace with forty flows does not build forty canvases.
+  // canvas mounts only on its own page (?flow=) — so a workspace with
+  // forty flows does not build forty canvases. (No tabs since 13 Dec 2026.)
   const src = read("app/dashboard/[workspace]/flows/page.tsx");
   assert.match(src, /<ResourceList\b/);
   assert.equal(src.split("<FlowCanvas").length - 1, 1, "exactly one FlowCanvas, for the open flow");
-  const steps = src.indexOf('tab === "steps"');
-  assert.ok(steps !== -1 && src.indexOf("<FlowCanvas") > steps, "FlowCanvas sits inside the open flow's Steps tab");
+  const page = src.indexOf("// ---------- the list ----------");
+  assert.ok(page !== -1 && src.indexOf("<FlowCanvas") < page, "FlowCanvas sits in the open flow's page, never in the list");
 });
 
 test("every converted list uses the shared component", () => {

@@ -7,7 +7,7 @@
 // what it is allowed to do at the top, what it has produced underneath.
 
 import { STEP_STATUS_LABEL, labelOf } from "@/components/value-labels";
-import { $rich, $t } from "@/i18n";
+import { $t } from "@/i18n";
 import { AgentToolChips } from "@/components/agent-tools";
 import { agentToolEntries } from "@/server/agent-tools";
 import Link from "@foldrun/ui/react/link";
@@ -28,9 +28,8 @@ import { confinesBrowsing, wallsRestrictedSteps } from "@/platform/browse-confin
 import { searchDoorWanted } from "@/lib/search-egress";
 import { DOOR_CATEGORIES } from "@/platform/search-door";
 import { dnsWallEnabled } from "@/platform/run-dns";
-import { Bot, FilePen } from "lucide-react";
+import { Bot } from "lucide-react";
 import { Page, PageHeader, IconBox, Tag, Chip, Panel, SummaryCard, FactRow, SettingsCard, EmptyState } from "@foldrun/ui/react/page";
-import { PageTabs } from "@foldrun/ui/react/page-tabs";
 import { GuardedEditor } from "@/components/guarded-editor";
 import { Status } from "@/components/status";
 import { buttonVariants } from "@foldrun/ui/react/button";
@@ -70,7 +69,7 @@ export default async function AgentPage({
 }) {
   await requestLocale();
   const { workspace, agent } = await params;
-  const { tenant = "default", page: pageParam, tab = "overview" } = await searchParams;
+  const { tenant = "default", page: pageParam } = await searchParams;
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   const info = listAgents(tenant, workspace).find((a) => a.name === agent);
@@ -129,8 +128,6 @@ export default async function AgentPage({
 
   const amp = tenant !== "default" ? `&tenant=${tenant}` : "";
   const base = `/dashboard/${workspace}/agents/${encodeURIComponent(agent)}`;
-  // Edited here, on its own page (owner, 12 Dec 2026): Files is only a way in.
-  const editHref = `${base}?tab=edit${amp}`;
   const lastStep = steps[0];
 
   return (
@@ -152,24 +149,18 @@ export default async function AgentPage({
         description={info.description || $t("workspace.agents-agent-page.noDescription")}
         actions={
           <>
-            <Link href={editHref} className={buttonVariants({ variant: "secondary" })}>
-              <FilePen aria-hidden />
-              {$t("workspace.agents-agent-page.edit")}
-            </Link>
             <RunButton endpoint={`/v1/workspaces/${workspace}/agents/${agent}/run`} tenant={tenant} label={$t("workspace.agents-agent-page.run")} dialog />
           </>
         }
       />
-      <PageTabs
-        tabs={[
-          { label: $t("workspace.agents-agent-page.overview"), href: `${base}${qs}`, active: tab === "overview" },
-          { label: $t("workspace.agents-agent-page.activity"), href: `${base}?tab=activity${amp}`, active: tab === "activity", badge: steps.length || undefined },
-          { label: $t("workspace.agents-agent-page.edit"), href: editHref, active: tab === "edit" },
-          { label: $t("workspace.agents-agent-page.settings"), href: `${base}?tab=settings${amp}`, active: tab === "settings" },
-        ]}
-      />
+      {/* One page, no tabs (owner, 13 Dec 2026: "one pattern for all"):
+          its file open on the left, the rest on the right. */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Panel title={<span className="font-mono text-sm">{`${agent}/agent.md`}</span>} className="lg:sticky lg:top-4 lg:self-start">
+          <GuardedEditor workspace={workspace} tenant={tenant} path={`agents/${agent}/agent.md`} />
+        </Panel>
+        <div className="min-w-0 space-y-8">
 
-      {tab === "overview" && (
         <div className="space-y-8">
           <SummaryCard
             items={[
@@ -211,10 +202,10 @@ export default async function AgentPage({
             editable
           />
         </div>
-      )}
-
-      {tab === "activity" &&
-        (steps.length === 0 ? (
+          <section className="space-y-3">
+            <h2 className="text-base font-semibold text-fg">{$t("workspace.agents-agent-page.activity")}</h2>
+            
+        {(steps.length === 0 ? (
           <EmptyState
             icon={<Bot />}
             title={$t("workspace.agents-agent-page.thisAgentHasNotRunYet")}
@@ -244,24 +235,12 @@ export default async function AgentPage({
                 ))}
               </ul>
             </div>
-            <Pager text={listText()} base={base} page={activity.page} pages={activity.pages} total={activity.total} pageSize={PAGE_SIZE} tenantParam={`&tab=activity${amp}`} labels={newerOlder()} />
+            <Pager text={listText()} base={base} page={activity.page} pages={activity.pages} total={activity.total} pageSize={PAGE_SIZE} tenantParam={amp} labels={newerOlder()} />
           </>
         ))}
+          </section>
 
-      {tab === "edit" && <GuardedEditor workspace={workspace} tenant={tenant} path={`agents/${agent}/agent.md`} />}
-
-      {tab === "settings" && (
-        <div className="max-w-3xl">
-          <SettingsCard
-            title={$t("workspace.agents-agent-page.definition")}
-            description={<>{$rich("workspace.agents-agent-page.theAgentIsAgentsAgentMd", { agent: agent, span: (chunks) => <span className="font-mono">{chunks}</span> })}</>}
-            hint={$t("workspace.agents-agent-page.changesTakeEffectOnTheNext")}
-            footer={
-              <Link href={editHref} className={buttonVariants({ variant: "primary" })}>
-                {$t("workspace.agents-agent-page.edit")}
-              </Link>
-            }
-          />
+        <div>
           <SettingsCard
             title={$t("workspace.agents-agent-page.export")}
             description={$t("workspace.agents-agent-page.theAgentSFolderAsA")}
@@ -283,7 +262,8 @@ export default async function AgentPage({
             }
           />
         </div>
-      )}
+        </div>
+      </div>
     </Page>
   );
 }

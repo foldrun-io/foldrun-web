@@ -4,8 +4,9 @@
 //
 // Two views of one route: `/flows` is the list (what starts each flow, how
 // its last runs went, when it fires next), and `/flows?flow=<name>` is one
-// flow — its steps on the canvas, its runs and its settings, in tabs
-// (`&tab=runs|settings`). `?create=flows` opens the New flow dialog.
+// flow on one page, no tabs (owner, 13 Dec 2026): the flow on the canvas,
+// as a list or as its file, then its runs and its settings.
+// `?create=flows` opens the New flow dialog.
 
 import { $rich, $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
@@ -43,13 +44,12 @@ import { OUTCOME } from "@/components/outcome-model";
 import { runLite } from "@/server/run-lite";
 import { Page, PageHeader, IconBox, Tag, Fact, Panel, PanelList, SettingsCard, EmptyState, ResourceCard } from "@foldrun/ui/react/page";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
-import { PageTabs } from "@foldrun/ui/react/page-tabs";
 import { GuardedEditor } from "@/components/guarded-editor";
 import { FlowWayIn } from "@/components/flow-way-in";
 import { Status, StatusDot } from "@/components/status";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
-import { AlertTriangle, CircleDashed, Clock3, FilePen, Layers, Workflow, XCircle } from "lucide-react";
+import { AlertTriangle, CircleDashed, Clock3, Layers, Workflow, XCircle } from "lucide-react";
 import { FlowBoard } from "./flow-board";
 import { FlowCanvas } from "./flow-canvas";
 import { FlowView } from "./flow-view";
@@ -72,7 +72,7 @@ export default async function FlowsPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", flow: chosen, tab = "steps", file: chosenFile } = await searchParams;
+  const { tenant = "default", flow: chosen, file: chosenFile } = await searchParams;
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   const flows = listFlows(tenant, workspace);
@@ -168,7 +168,7 @@ export default async function FlowsPage({
       );
     }
     // trigger: websocket (FOL-686): the connection the platform holds for it.
-    const socket = f.trigger === "websocket" && tab === "settings" ? ((await readSocketStates(tenant, workspace)).find((x) => x.flow === f.name) ?? null) : null;
+    const socket = f.trigger === "websocket" ? ((await readSocketStates(tenant, workspace)).find((x) => x.flow === f.name) ?? null) : null;
     {
       const held = computeHeld(tenant, [workspace]);
       const warnings = warningsFor(f);
@@ -192,7 +192,7 @@ export default async function FlowsPage({
       // What the canvas draws under each step: the agent's team.
       // Which hooks may hold a call for a person (FOL-792): read from disk, so
       // only on the Steps tab and only for the agents this flow's steps name.
-      const stepAgents = tab === "steps" ? new Set(f.steps.filter((s) => !s.subflow).map((s) => s.agent)) : new Set<string>();
+      const stepAgents = new Set(f.steps.filter((s) => !s.subflow).map((s) => s.agent));
       const teams: AgentTeam[] = agents.map((a) => ({ name: a.name, description: a.description, model: a.model, effort: a.effort, tools: a.tools, consults: a.consults, subagents: a.subagents, askingHooks: stepAgents.has(a.name) ? askingStepHooks(tenant, workspace, a.name) : undefined }));
       const flowNames = flows.map((x) => x.name);
       let raw = "";
@@ -202,10 +202,7 @@ export default async function FlowsPage({
         /* the canvas starts from the parsed steps alone */
       }
       const self = `${base}?flow=${encodeURIComponent(f.name)}`;
-      // Edited here, on its own page (owner, 12 Dec 2026): Files is only a way in.
-      const editHref = `${self}&tab=edit&file=${encodeURIComponent(f.file)}${tenantParam}`;
       const callers = flows.filter((x) => x.steps.some((s) => s.subflow === f.name)).map((x) => x.name);
-      const compute = f.compute ? [f.compute.vcpu !== undefined ? `${f.compute.vcpu} vCPU` : null, f.compute.memGiB !== undefined ? `${f.compute.memGiB} GiB` : null, f.compute.diskGiB !== undefined ? $t("workspace.flows-page.gibDisk", { diskGiB: String(f.compute.diskGiB) }) : null].filter(Boolean).join(" · ") : null;
 
       return (
         <Page width="full">
@@ -244,27 +241,15 @@ export default async function FlowsPage({
             }
             actions={
               <>
-                <Link href={editHref} className={buttonVariants({ variant: "secondary" })}>
-                  <FilePen aria-hidden />
-                  {$t("workspace.flows-page.edit")}
-                </Link>
-                <FlowMoreMenu workspace={workspace} tenant={tenant} flow={f.name} file={f.file} deleteHref={`${self}&tab=settings${tenantParam}#delete`} />
+                <FlowMoreMenu workspace={workspace} tenant={tenant} flow={f.name} file={f.file} deleteHref={`${self}${tenantParam}#delete`} />
                 <RunButton endpoint={`/v1/workspaces/${workspace}/flows/${f.name}/run`} tenant={tenant} label={$t("workspace.flows-page.runFlow")} />
               </>
             }
           />
-          <PageTabs
-            tabs={[
-              { label: $t("workspace.flows-page.steps"), href: `${self}${tenantParam}`, active: tab === "steps", badge: warnings.length || undefined },
-              { label: $t("workspace.flows-page.runs"), href: `${self}&tab=runs${tenantParam}`, active: tab === "runs", badge: own.length || undefined },
-              { label: $t("workspace.flows-page.edit"), href: editHref, active: tab === "edit" },
-              { label: $t("workspace.flows-page.settings"), href: `${self}&tab=settings${tenantParam}`, active: tab === "settings" },
-            ]}
-          />
+          {/* One page, no tabs (owner, 13 Dec 2026: "one pattern for all"):
+              the flow (canvas, list or its file) on top, its runs and
+              settings below. */}
 
-          {tab === "edit" && <GuardedEditor workspace={workspace} tenant={tenant} path={`flows/${f.file}`} />}
-
-          {tab === "steps" && (
             <div className="space-y-6">
               {warnings.length > 0 && (
                 <Panel title={$t("workspace.flows-page.checks")} description={$t("workspace.flows-page.checkFindings", { n: warnings.length, kind: errors ? "problem" : "warning" })} flush>
@@ -282,6 +267,7 @@ export default async function FlowsPage({
                 </Panel>
               )}
               <FlowView
+                file={<GuardedEditor workspace={workspace} tenant={tenant} path={`flows/${f.file}`} />}
                 toolbar={
                   <>
                     <FlowAiDraft workspace={workspace} tenant={tenant} flow={f.name} />
@@ -331,10 +317,11 @@ export default async function FlowsPage({
                 }
               />
             </div>
-          )}
-
-          {tab === "runs" &&
-            (own.length === 0 ? (
+          <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <section className="min-w-0 space-y-3">
+              <h2 className="text-base font-semibold text-fg">{$t("workspace.flows-page.runs")}</h2>
+              
+            {(own.length === 0 ? (
               <EmptyState
                 icon={<Workflow />}
                 title={$t("workspace.flows-page.thisFlowHasNotRunYet")}
@@ -342,7 +329,7 @@ export default async function FlowsPage({
                 action={<RunButton endpoint={`/v1/workspaces/${workspace}/flows/${f.name}/run`} tenant={tenant} label={$t("workspace.flows-page.runFlow")} />}
               />
             ) : (
-              <div className="max-w-5xl space-y-3">
+              <div className="space-y-3">
                 <div className="overflow-hidden rounded-lg border border-line bg-surface">
                   <ul className="divide-y divide-line">
                     {own.slice(0, 25).map((r) => {
@@ -372,9 +359,11 @@ export default async function FlowsPage({
                 </div>
               </div>
             ))}
+            </section>
+            <section className="min-w-0 space-y-3">
+              <h2 className="text-base font-semibold text-fg">{$t("workspace.flows-page.settings")}</h2>
 
-          {tab === "settings" && (
-            <div className="max-w-3xl">
+            <div>
               <SettingsCard
                 title={$t("workspace.flows-page.trigger")}
                 description={
@@ -408,21 +397,6 @@ export default async function FlowsPage({
                 />
               </div>
               <SettingsCard
-                title={$t("workspace.flows-page.definition")}
-                description={
-                  <>
-                    {$rich("workspace.flows-page.theFlowIsFlowsFrontmatterThen", { file: f.file, span: (chunks) => <span className="font-mono">{chunks}</span> })}
-                    {compute ? $t("workspace.flows-page.eachRunMayHold", { compute: String(compute) }) : ""}
-                  </>
-                }
-                hint={$t("workspace.flows-page.changesTakeEffectOnTheNext")}
-                footer={
-                  <Link href={editHref} className={buttonVariants({ variant: "primary" })}>
-                    {$t("workspace.flows-page.edit")}
-                  </Link>
-                }
-              />
-              <SettingsCard
                 title={$t("workspace.flows-page.export")}
                 description={$t("workspace.flows-page.theFlowAsAZipThe")}
                 footer={<ExportLink workspace={workspace} kind="flow" name={f.name} label={$t("workspace.flows-page.exportZip")} className={buttonVariants({ variant: "secondary" })} />}
@@ -444,7 +418,8 @@ export default async function FlowsPage({
                 }
               />
             </div>
-          )}
+            </section>
+          </div>
         </Page>
       );
     }
