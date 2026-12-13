@@ -25,7 +25,7 @@ import { GallerySkills, galleryCopies, galleryCopyEntries, gallerySkillHrefs } f
 import { GalleryDrift } from "./gallery-drift";
 import { AssetMenu } from "../[workspace]/assets/asset-row";
 import { AssetBrowser } from "@/components/asset-drawer";
-import { assetOpenId, type AssetItem } from "@/components/asset-fields";
+import { assetOpenId, kindBlurb, type AssetItem } from "@/components/asset-fields";
 
 import { requestLocale } from "@/server/locale";
 import { listNoMatch, listText } from "@/components/list-text";
@@ -115,11 +115,11 @@ function UsedByPanel({ uses, kind, tenant }: { uses: LibraryUse[]; kind: Library
 // a capability on its own. Saying that on both pages is cheaper than
 // letting people discover it by granting a script that never runs.
 const BLURB: Record<LibraryKind, string> = localized(() => ({
-  skills: $t("library.page.capabilitiesInTheOpenAgentSkills"),
+  skills: kindBlurb("skills")!,
   scripts: $t("library.page.codeThatScriptToolsRunMounted"),
   memory: $t("library.page.whatAgentsHaveLearnedSharedAcross"),
   knowledge: $t("library.page.referenceMaterialYouGiveAgentsSpecs"),
-  tools: $t("library.page.whatAnAgentCanDoAn"),
+  tools: kindBlurb("tools")!,
   hooks: $t("library.page.yourOwnCodeAtEveryTool"),
 }));
 

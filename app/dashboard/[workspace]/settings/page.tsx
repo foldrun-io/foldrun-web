@@ -6,6 +6,7 @@
 import { readWorkspaceFileVia } from "@/lib/workspace-revisions";
 import { createHash } from "node:crypto";
 import { GuardedEditor } from "@/components/guarded-editor";
+import { MoreMenu } from "@/components/versions";
 import { $rich, $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
@@ -124,6 +125,8 @@ export default async function WorkspaceSettingsPage({
       <PageHeader
         className="mb-6"
         title={$t("workspace.settings-page.settings")}
+        // Versions of the project's own file (AGENTS.md), the one thing on this page that is a file.
+        actions={<MoreMenu target={{ tenant, source: { workspace }, path: projectFileName }} label={$t("components.versions.moreFor", { name: projectFileName })} />}
         description={
           <>
             {$rich("workspace.settings-page.whatBelongsToAloneKeysAccount", { workspace: workspace, span: (chunks) => <span className="font-mono text-fg-secondary">{chunks}</span>, link: (chunks) => <Link href={`/dashboard/settings${qs}`} className="font-medium text-link hover:underline">{chunks}</Link> })}

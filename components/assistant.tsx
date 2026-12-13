@@ -96,6 +96,13 @@ export function AssistantDock({ tenant }: { tenant: string }) {
   useEffect(() => {
     isOpen.current = open;
   }, [open]);
+  // Open, it docks beside the page on a wide screen: the page gives up the
+  // panel's width (globals.css) instead of sitting under it. Over the page,
+  // it hid the right-hand column of every two-column page (owner, 13 Dec 2026).
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-assistant-open", open);
+    return () => document.documentElement.removeAttribute("data-assistant-open");
+  }, [open]);
   // The listener below is set once; these say where it is and what it is
   // working in at the moment an event arrives.
   const at = useRef(pathname);

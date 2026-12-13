@@ -20,6 +20,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronRight, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { FileTree } from "./file-tree";
 import { InlineEditor } from "./inline-editor";
+import { shelfPath } from "./editor-context-model";
+import { MoreMenu } from "./versions";
 import { ToolTest } from "./tool-test";
 import type { TestOperation } from "@/server/graphql-ops";
 import { Page, Tag, Chip } from "@foldrun/ui/react/page";
@@ -166,10 +168,14 @@ export function EditorShell({
       {/* One card: the tree on the left, the open file on the right, and what
           it relates to beside it on a wide screen. It fills the window under
           the header, and each column scrolls on its own. */}
-      <div className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface md:h-[calc(100svh-17rem)] md:min-h-[30rem] md:flex-row">
+      {/* Laid out by the room the card has, not the window's: with the
+          assistant docked a wide window leaves a narrow page, and three
+          columns chosen by the window left the file almost no width (Codex). */}
+      <div className="@container">
+      <div className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface @xl:h-[calc(100svh-17rem)] @xl:min-h-[30rem] @xl:flex-row">
         <aside
           onClickCapture={guard}
-          className="flex shrink-0 flex-col border-line bg-sunken max-md:max-h-[40vh] max-md:border-b md:w-64 md:border-e"
+          className="flex shrink-0 flex-col border-line bg-sunken @max-xl:max-h-[40vh] @max-xl:border-b @xl:w-64 @xl:border-e"
         >
           <div className="shrink-0 p-2">
             <SearchField id="editor-tree-filter" size="sm" value={filter} onChange={setFilter} placeholder={$t("components.editor-shell.findAFile")} autoFocusKey={false} slashHint />
@@ -231,6 +237,13 @@ export function EditorShell({
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <div ref={setToolbar} className="flex flex-wrap items-center gap-2" />
                 {actions}
+                {/* The open file's Versions, as on every page that edits one. */}
+                {selected && content !== null && !viewer && (libraryKind || workspace) && (
+                  <MoreMenu
+                    target={{ tenant, source: libraryKind ? { libraryKind } : { workspace: workspace! }, path: shelfPath(selected, libraryKind) }}
+                    label={$t("components.versions.moreFor", { name: selected })}
+                  />
+                )}
                 {content !== null && lastChange && (
                   <Tooltip label={lastChange.at}>
                     <Link href={lastChange.href} className="hidden text-xs text-fg-muted hover:text-fg xl:inline">
@@ -243,7 +256,7 @@ export function EditorShell({
                     variant="ghost"
                     size="icon-sm"
                     onClick={() => setShowContext((v) => !v)}
-                    className="max-lg:hidden"
+                    className="@max-4xl:hidden"
                     aria-pressed={showContext}
                     aria-label={showContext ? $t("components.editor-shell.hideTheContextPanel") : $t("components.editor-shell.showTheContextPanel")}
                   >
@@ -282,7 +295,11 @@ export function EditorShell({
                 workspace={workspace}
                 libraryKind={libraryKind}
                 tenant={tenant}
-                path={selected}
+                // The tree names a library file with its shelf in front
+                // (tools/aweger/tool.md); the editor reads and saves it by its
+                // path on that shelf, as the library API does. Handed the tree's
+                // path, a save wrote library/tools/tools/aweger/tool.md.
+                path={shelfPath(selected, libraryKind)}
                 initialContent={content}
                 rows={40}
                 toolbarTarget={toolbar}
@@ -295,7 +312,7 @@ export function EditorShell({
 
         {/* What the file relates to. */}
         {showContext && (sections.length > 0 || (test && workspace)) && (
-          <aside className="w-72 shrink-0 overflow-y-auto border-s border-line max-lg:hidden">
+          <aside className="w-72 shrink-0 overflow-y-auto border-s border-line @max-4xl:hidden">
             {sections.map((s) => (
               <div key={s.title} className="border-b border-line px-4 py-3.5 last:border-b-0">
                 <p className="mb-2 text-[13px] font-medium text-fg">{s.title}</p>
@@ -332,6 +349,7 @@ export function EditorShell({
             )}
           </aside>
         )}
+      </div>
       </div>
     </Page>
   );

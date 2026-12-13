@@ -1,21 +1,21 @@
 "use client";
 
 // The "…" beside a flow's Run button: the smaller things done to a flow —
-// its saved versions, its .zip, and the way to delete it (which asks on the
+// its Versions, its .zip, and the way to delete it (which asks on the
 // Settings tab, where the danger card says what breaks).
 
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
-import { useEffect, useState } from "react";
-import { Download, History, MoreHorizontal, Trash2 } from "lucide-react";
+import { useEffect } from "react";
+import { Download, MoreHorizontal, Trash2 } from "lucide-react";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@foldrun/ui/react/menu";
 import { Button } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
-import { HistoryDrawer } from "@/components/flow-history";
+import { VersionsMenuItem, useVersions } from "@/components/versions";
 import { useCan } from "@/components/role";
 
 export function FlowMoreMenu({ workspace, tenant, flow, file, deleteHref }: { workspace: string; tenant: string; flow: string; file: string; deleteHref: string }) {
-  const [history, setHistory] = useState(false);
+  const versions = useVersions({ tenant, source: { workspace }, path: `flows/${file}` });
   const mayWrite = useCan("workspace:write");
   return (
     <>
@@ -26,12 +26,7 @@ export function FlowMoreMenu({ workspace, tenant, flow, file, deleteHref }: { wo
           </Button>
         </MenuTrigger>
         <MenuContent>
-          <Tooltip label={$t("workspace.flows-flow-actions.everySavedVersionOfFlows", { file: String(file) })} side="left">
-            <MenuItem onSelect={() => setHistory(true)}>
-              <History />
-              {$t("workspace.flows-flow-actions.versionHistory")}
-            </MenuItem>
-          </Tooltip>
+          <VersionsMenuItem onOpen={versions.open} />
           <Tooltip label={$t("workspace.flows-flow-actions.downloadThisFlowAndWhatIt")} side="left">
             <MenuItem asChild>
               <a href={`/v1/workspaces/${encodeURIComponent(workspace)}/export?kind=flow&name=${encodeURIComponent(flow)}`} download>
@@ -53,7 +48,7 @@ export function FlowMoreMenu({ workspace, tenant, flow, file, deleteHref }: { wo
           )}
         </MenuContent>
       </Menu>
-      {history && <HistoryDrawer workspace={workspace} tenant={tenant} flow={flow} file={file} onClose={() => setHistory(false)} />}
+      {versions.sheet}
     </>
   );
 }

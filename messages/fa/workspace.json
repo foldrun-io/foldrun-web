@@ -474,10 +474,8 @@
   "flows-flow-actions": {
     "deleteFlow": "حذف فلو…",
     "downloadThisFlowAndWhatIt": "دانلود این فلو و هر آنچه برای اجرا لازم دارد در یک فایل .zip",
-    "everySavedVersionOfFlows": "همه نسخه‌های ذخیره‌شده flows/{file}",
     "exportZip": "برون‌بری .zip",
-    "moreFor": "گزینه‌های بیشتر برای {flow}",
-    "versionHistory": "تاریخچه نسخه‌ها"
+    "moreFor": "گزینه‌های بیشتر برای {flow}"
   },
   "flows-agent-rules": {
     "rulesOf": "قوانین {label} در این فلو",
@@ -806,7 +804,7 @@
     "hidePreview": "پنهان کردن پیش‌نمایش",
     "live": "زنده",
     "loading": "در حال بارگذاری…",
-    "makesMainWhatItWasHere": "main را به وضعیتی که در اینجا داشت برمی‌گرداند. تغییرهای بعدی در تاریخچه می‌مانند.",
+    "makesMainWhatItWasHere": "main را به وضعیتی که در اینجا داشت برمی‌گرداند. تغییرهای بعدی در «نسخه‌ها» می‌مانند.",
     "notDeployed": "مستقر نشد: {v0}",
     "notDeployed2": "مستقر نشد",
     "notDeployedRunStillInFlight": "مستقر نشد: {length} {v1, plural, one {اجرا} other {اجرا}} هنوز در جریان است ({v2})؛ وقتی تمام شدند دوباره تلاش کنید",
@@ -815,12 +813,12 @@
     "rollBackTo": "به {v0} بازگردانی شود؟",
     "rollBackToThis": "بازگردانی به این نسخه",
     "rollingBack": "در حال بازگردانی…",
-    "theWorkspaceBecomesWhatItWas": "{@workspace.one} به وضعیتی که در «{message}» داشت برمی‌گردد. هرچه بعد از آن بوده در تاریخچه می‌ماند و به اجراها، state و storage دست زده نمی‌شود."
+    "theWorkspaceBecomesWhatItWas": "{@workspace.one} به وضعیتی که در «{message}» داشت برمی‌گردد. هرچه بعد از آن بوده در «نسخه‌ها» می‌ماند و به اجراها، state و storage دست زده نمی‌شود."
   },
   "history-page": {
     "everyChangeToThisWorkspaceSaves": "همه تغییرهای این {@workspace.one}، از ذخیره‌ها و استقرارها تا حذف‌ها، از جدید به قدیم. هر کدام را باز کنید تا diff آن را ببینید؛ به هر کدام هم می‌توانید بازگردانی کنید.",
     "history": "نسخه‌ها",
-    "historyStartsWithTheNextSave": "تاریخچه با ذخیره بعدی شروع می‌شود. از آن پس هر تغییر نگه داشته می‌شود: چه چیزی، از چه چیزی و به دست چه کسی تغییر کرد.",
+    "historyStartsWithTheNextSave": "نسخه‌ها با ذخیره بعدی شروع می‌شوند. از آن پس هر تغییر نگه داشته می‌شود: چه چیزی، از چه چیزی و به دست چه کسی تغییر کرد.",
     "noChangesRecordedYet": "هنوز تغییری ثبت نشده است",
     "searchChangesMessagePathAuthor": "جست‌وجوی تغییرها: پیام، مسیر، نویسنده…"
   },
