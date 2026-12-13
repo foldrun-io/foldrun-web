@@ -33,6 +33,8 @@ import { Segmented } from "@foldrun/ui/react/segmented";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 
 import { requestLocale } from "@/server/locale";
+import { projectIssues, filterIssues } from "@/server/issues";
+import { OpenIssuesBox } from "@/components/open-issues-box";
 export const dynamic = "force-dynamic";
 
 const WINDOWS = localizedList(() => [
@@ -71,6 +73,8 @@ export default async function ObservePage({
   // Independent of the window: a regression is a comparison between two
   // commits, whenever they ran.
   const trends = evalTrends(tenant, workspace);
+  // What is open now, whatever the window: the same count as this project's Issues page.
+  const openIssues = filterIssues(await projectIssues(tenant, workspace), "active").length;
   const qs = tenant !== "default" ? `?tenant=${tenant}` : "";
   const tenantParam = tenant !== "default" ? `&tenant=${tenant}` : "";
   const runHref = (runId: string) => `/dashboard/${workspace}/runs/${runId}${tenantParam.replace("&", "?")}`;
@@ -102,6 +106,7 @@ export default async function ObservePage({
       />
 
       <div className="space-y-8">
+        <OpenIssuesBox count={openIssues} href={`/dashboard/${workspace}/issues${qs}`} />
         {/* The thing no proxy-shaped observability tool can do: quality,
             attributed to the commit that changed it. Every eval run is stamped
             with the commit the workspace was running; a drop names the change.

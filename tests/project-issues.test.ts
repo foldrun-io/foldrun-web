@@ -50,3 +50,20 @@ test("a project that does not exist is a 404, as its Runs and Monitor pages are"
     (e: { digest?: string }) => String(e.digest ?? "").startsWith("NEXT_HTTP_ERROR_FALLBACK;404"),
   );
 });
+
+test("the Monitor pages' box says how many issues are open and links to the matching Issues page", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createElement } = await import("react");
+  const { OpenIssuesBox } = await import("../components/open-issues-box.tsx");
+  const html = (count: number, href: string) => renderToStaticMarkup(createElement(OpenIssuesBox, { count, href }));
+  assert.match(html(2, "/dashboard/a/issues"), /2 open issues/);
+  assert.match(html(2, "/dashboard/a/issues"), /href="\/dashboard\/a\/issues"/);
+  assert.match(html(1, "/dashboard/issues?tenant=acme"), /1 open issue</);
+  assert.match(html(0, "/dashboard/issues"), /0 open issues/);
+  // Both Monitor pages show it, each linking to its own Issues page.
+  const team = fs.readFileSync(new URL("../app/dashboard/observe/page.tsx", import.meta.url), "utf8");
+  const project = fs.readFileSync(new URL("../app/dashboard/[workspace]/observe/page.tsx", import.meta.url), "utf8");
+  assert.match(team, /<OpenIssuesBox count=\{openIssues\} href=\{`\/dashboard\/issues\$\{qs\}`\} \/>/);
+  assert.match(project, /<OpenIssuesBox count=\{openIssues\} href=\{`\/dashboard\/\$\{workspace\}\/issues\$\{qs\}`\} \/>/);
+  assert.match(project, /projectIssues\(tenant, workspace\)/, "a project's count is its own issues, not the team's");
+});

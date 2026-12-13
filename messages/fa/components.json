@@ -2354,5 +2354,9 @@
   },
   "guarded-editor": {
     "stay": "بمان"
+  },
+  "open-issues-box": {
+    "openIssues": "{count, plural, other {# مشکل باز}}",
+    "viewIssues": "مشکل‌ها"
   }
 }

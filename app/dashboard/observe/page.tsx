@@ -27,6 +27,8 @@ import { Segmented } from "@foldrun/ui/react/segmented";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 
 import { requestLocale } from "@/server/locale";
+import { accountIssues, filterIssues } from "@/server/issues";
+import { OpenIssuesBox } from "@/components/open-issues-box";
 export const dynamic = "force-dynamic";
 
 const WINDOWS = localizedList(() => [
@@ -152,6 +154,8 @@ export default async function AccountObservePage({ searchParams }: { searchParam
   const insights = cachedAccountInsights(tenant, scope, Math.min(days, 30), null, now);
   const platformRows = why.filter((c) => c.platform);
   const wrong = k.deskFailures + k.platformFailures;
+  // What is open now, whatever the window: the same count as the team's Issues page.
+  const openIssues = filterIssues(await accountIssues(tenant, scope, now), "active").length;
 
   return (
     <Page>
@@ -162,6 +166,7 @@ export default async function AccountObservePage({ searchParams }: { searchParam
       />
 
       <div className="space-y-8">
+        <OpenIssuesBox count={openIssues} href={`/dashboard/issues${qs}`} />
         {/* The one question first: is it the platform? */}
         {platformRows.length > 0 && (
           <Callout tone="info" className="px-4 py-3">

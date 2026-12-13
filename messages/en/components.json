@@ -2354,5 +2354,9 @@
   },
   "guarded-editor": {
     "stay": "Stay"
+  },
+  "open-issues-box": {
+    "openIssues": "{count, plural, one {# open issue} other {# open issues}}",
+    "viewIssues": "Issues"
   }
 }
