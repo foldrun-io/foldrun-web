@@ -242,7 +242,9 @@ const auditLines = (): { action: string; actor: string; detail: Record<string, u
 const PUB_FLOW = { path: "flows/publish.md", content: "---\nname: publish\ntrigger: manual\na2a:\n  publish: true\n---\n\n1. [[writer]] — write it\n" };
 const writer = (front: string) => ({ path: "agents/writer/agent.md", content: `---\nname: writer\ndescription: writes\n${front}---\n\nWrite.\n` });
 const POLICY_HOOKED = POLICY.replace("budget: 50\n", "budget: 50\nhooks: [guard]\n");
-const publishedTree = (agent = writer("tools: [read]\n"), agentsMd = POLICY_HOOKED) => [{ path: "AGENTS.md", content: agentsMd }, agent, PUB_FLOW];
+// The hook AGENTS.md names is there: a deploy naming a hook it lacks is refused before any policy check.
+const GUARD = [{ path: "hooks/guard/hook.md", content: "---\non: tool.before\n---\n" }, { path: "hooks/guard/run.mjs", content: "export default () => ({});\n" }];
+const publishedTree = (agent = writer("tools: [read]\n"), agentsMd = POLICY_HOOKED) => [{ path: "AGENTS.md", content: agentsMd }, agent, PUB_FLOW, ...GUARD];
 const resetPublished = (agent?: { path: string; content: string }, agentsMd?: string) =>
   assert.ok(deployWorkspace("acme", "desk", publishedTree(agent, agentsMd), { by: "admin@acme.test", message: "reset" }).applied);
 const errorOf = async (res: Response) => (await res.json()) as { error: string; code?: string };
