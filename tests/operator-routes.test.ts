@@ -142,6 +142,14 @@ test("message: names its step; with one running step that one; with two and none
   assert.deepEqual(await pendingMessages("acme", "run-named"), [], "nothing in the run-level inbox");
   const clash = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-named/message", editor, { text: "x", at: 1, step: 0 }), ctx("run-named"));
   assert.equal(clash.status, 400, "at and step that disagree are refused");
+
+  // A selector that was sent but cannot be read is a 400 — never the run-wide inbox (Codex r2).
+  for (const sel of [{ agent: 123 }, { agent: "" }, { at: "x" }, { at: null }, { step: null }, { at: 1, agent: "checker" }]) {
+    const res = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-named/message", editor, { text: "lost?", ...sel }), ctx("run-named"));
+    assert.equal(res.status, 400, JSON.stringify(sel));
+  }
+  assert.deepEqual(await pendingMessages("acme", "run-named"), [], "still nothing in the run-level inbox");
+  assert.deepEqual((await pendingMessages("acme", "run-named", 1)).map((m) => m.text), ["by at", "by name"], "nor in the agent's");
 });
 
 test("answer: refused (409) when the question was closed, marked unanswered, or its step is no longer running", async () => {

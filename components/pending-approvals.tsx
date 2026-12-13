@@ -17,6 +17,7 @@
 // so the gate cannot come back while the worker is still picking the run up.
 
 import { moneyAt } from "@/components/money";
+import { toPublic } from "@/server/public-names";
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useSearchParams } from "next/navigation";
@@ -70,6 +71,8 @@ export function announceDecision(runId: string, step?: number) {
 }
 
 const key = (g: { runId: string; at: number }) => `${g.runId}#${g.at}`;
+/** An agent's index in a run: a whole number from 0. */
+const isIndex = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
 
 function waitedFor(iso: string): string {
   const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
@@ -96,9 +99,14 @@ export function PendingApprovals() {
     const load = () =>
       fetch("/v1/approvals", { headers: { "x-foldrun-tenant": account } })
         .then((r) => (r.ok ? r.json() : { approvals: [] }))
-        .then((d) => {
+        .then((raw) => {
           if (!live) return;
-          setGates(d.approvals ?? []);
+          // Today's names whichever server answered: one a release behind
+          // (a rolling deploy) still says `step` where this one says `at`.
+          const d = toPublic("GET", "/v1/approvals", raw) as { approvals?: Gate[]; questions?: Question[] };
+          // A gate this banner cannot name (no index, not a budget gate) is
+          // not offered: a decision without its index would reach every gate.
+          setGates((d.approvals ?? []).filter((g) => g.budget || isIndex(g.at)));
           setQuestions(d.questions ?? []);
         })
         .catch(() => {});
@@ -137,6 +145,8 @@ export function PendingApprovals() {
   }, [gates]);
 
   const decide = async (g: Gate, decision: "approve" | "reject") => {
+    // Never a decision without its gate: a budget gate by its id, any other by its index.
+    if (!g.budget && !isIndex(g.at)) return;
     const k = key(g);
     setBusy((b) => new Set(b).add(k));
     try {

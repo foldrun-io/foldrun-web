@@ -189,7 +189,10 @@ export function publicNameRoute(method: string, pathname: string): PublicNameRou
   return PUBLIC_NAME_ROUTES.find((r) => r.method === m && r.path.test(pathname)) ?? null;
 }
 
-/** A route's answer in today's public names. */
+/** A route's answer in today's public names. Safe on an answer that is
+ *  already in them: only an old name that is there is renamed — so it also
+ *  reads an answer from a server one release behind (a rolling deploy) or
+ *  a kept answer from before 2026-12-14, in today's names. */
 export function toPublic(method: string, pathname: string, body: unknown): unknown {
   const r = publicNameRoute(method, pathname);
   return r ? renameToPublic(body, r.renames) : body;

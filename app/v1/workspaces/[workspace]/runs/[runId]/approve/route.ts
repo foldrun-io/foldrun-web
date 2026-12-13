@@ -150,6 +150,13 @@ async function postOnce(
     // refused with the list unless the caller said `all: true`. A caller
     // pinned before 2026-12-14 keeps what its version promised: nothing
     // named decides every one.
+    //
+    // The one found here is what is decided, by its index: the decision
+    // reads the run again, and a gate that parked in between must not be
+    // decided with it (Codex r2, 13 Dec 2026). None found: an index no agent
+    // has, so the decision finds nothing and says why (a budget gate, or
+    // nothing waiting) rather than deciding whatever parked since.
+    let target = at;
     if (at === undefined && body.gate === undefined && body.all !== true && !pinnedBefore(req, NO_STEP_VERSION)) {
       const run = readRun(tenant, workspace, runId);
       const waiting = (run?.steps ?? []).flatMap((s, i) =>
@@ -163,13 +170,14 @@ async function postOnce(
           { headers: { [NO_REPLAY_HEADER]: "1" } },
         );
       }
+      target = waiting.length === 1 ? waiting[0].at : -1;
     }
 
     const { steps } = await decideApproval(tenant, workspace, runId, {
       decision,
       note: body.note,
       reason: body.reason,
-      step: at,
+      step: target,
       ...(body.gate !== undefined ? { gate: body.gate as string } : {}),
       ...(body.raise !== undefined ? { raise: body.raise as number } : {}),
       // Who answered a budget gate, by name, for its record.

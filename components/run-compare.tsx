@@ -5,6 +5,7 @@
 // GET …/runs/<id>/compare, the route `foldrun report --compare` reads.
 
 import { $t } from "@/i18n";
+import { toPublic } from "@/server/public-names";
 import { useState } from "react";
 import Link from "@foldrun/ui/react/link";
 import type { RunComparison } from "@/lib/compare";
@@ -22,8 +23,11 @@ export function RunCompare({ workspace, runId, tenant }: { workspace: string; ru
   const load = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(runId)}/compare`, { headers: { "x-foldrun-tenant": tenant } });
-      const body = (await res.json().catch(() => ({}))) as { comparison?: Comparison; chosen?: string; error?: string };
+      const path = `/v1/workspaces/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(runId)}/compare`;
+      const res = await fetch(path, { headers: { "x-foldrun-tenant": tenant } });
+      // Today's names whichever server answered: one a release behind (a
+      // rolling deploy) says `steps` and `step` where this one says `agents` and `at`.
+      const body = toPublic("GET", path, await res.json().catch(() => ({}))) as { comparison?: Comparison; chosen?: string; error?: string };
       setState(res.ok && body.comparison ? { comparison: body.comparison, chosen: body.chosen ?? "" } : body.error ?? `${res.status}`);
     } catch (err) {
       setState(String(err));

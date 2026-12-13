@@ -164,3 +164,31 @@ test("an Idempotency-Key replay answers in the retry's own version, and the work
   assert.equal(n.steps, undefined);
   assert.equal(listRuns(TENANT, WS).length, before + 1, "one run started, not two");
 });
+
+test("a kept answer from the release before (old names, unmarked) replays in the retry's version, and nothing runs again", async () => {
+  resetIdempotencyMemory();
+  const { idempotent } = await import("../server/idempotency.ts");
+  const { NextResponse } = await import("next/server");
+  const url = `/v1/workspaces/${WS}/runs/run-legacy/approve`;
+  // What the release before 2026-12-14 kept: its own body, plain, in the old names.
+  const first = await idempotent(req("POST", url, { decision: "approve", step: 0 }, { "idempotency-key": "k-legacy" }), async () => NextResponse.json({ ok: true, decision: "approve", steps: [0] }));
+  assert.equal(first.status, 200);
+  let ran = 0;
+  const again = (version: string) =>
+    idempotent(req("POST", url, { decision: "approve", step: 0 }, { "idempotency-key": "k-legacy", [RESOLVED_VERSION_HEADER]: version }), async () => {
+      ran++;
+      return NextResponse.json({ ran: true });
+    });
+  const now = await again(NOW);
+  assert.equal(now.headers.get("idempotent-replayed"), "true");
+  assert.deepEqual(await now.json(), { ok: true, decision: "approve", at: [0] }, "today's names for today's pin");
+  const old = await again(OLD);
+  assert.deepEqual(await old.json(), { ok: true, decision: "approve", steps: [0] }, "the old names for the old pin");
+  assert.equal(ran, 0, "nothing ran again");
+
+  // A route whose names did not change replays byte for byte.
+  const other = `/v1/workspaces/${WS}/runs/run-legacy/stop`;
+  await idempotent(req("POST", other, {}, { "idempotency-key": "k-other" }), async () => NextResponse.json({ ok: true, steps: 3 }));
+  const replay = await idempotent(req("POST", other, {}, { "idempotency-key": "k-other" }), async () => NextResponse.json({ ran: true }));
+  assert.deepEqual(await replay.json(), { ok: true, steps: 3 });
+});

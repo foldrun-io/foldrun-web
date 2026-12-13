@@ -46,6 +46,10 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // running agent of that name), else the older `step` (an index, or its digits).
     const conflict = atConflict(body);
     if (conflict) return refuse(conflict, 400);
+    // A selector that was sent is used or refused — never dropped for the
+    // run-wide inbox, which the next agent would read (Codex r2, 13 Dec 2026).
+    if (body.at === null || body.step === null) return refuse("at is a whole number from 0: the running agent's index in the run", 400);
+    if (body.agent !== undefined && (typeof body.agent !== "string" || body.agent.trim() === "")) return refuse("agent is the running agent's name", 400);
     const asked = atOf(body);
     const named = (asked !== undefined && asked !== null) || (typeof body.agent === "string" && body.agent !== "");
     let step: number;
@@ -53,6 +57,9 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       const n = typeof asked === "number" ? asked : typeof asked === "string" && /^\d+$/.test(asked) ? Number(asked) : NaN;
       if (!Number.isInteger(n) || n < 0 || n >= run.steps.length) {
         return why(`nothing at ${String(asked)} in this run`, 400);
+      }
+      if (typeof body.agent === "string" && body.agent !== run.steps[n].agent) {
+        return why(`at ${n} is ${run.steps[n].agent}, not ${body.agent}`, 400);
       }
       if (run.steps[n].status !== "running") {
         return why(`${run.steps[n].agent} at ${n} is ${run.steps[n].status} — only a running agent can be written to`, 409);

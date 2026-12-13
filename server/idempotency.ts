@@ -42,6 +42,7 @@ import { admit, Busy, type Door, type Permit } from "@/platform/admission";
 import type { Action } from "@/platform/permissions.ts";
 import { currentErrorShape, errorBody, legacyErrorBody } from "./error-shape.ts";
 import { currentBodyOf, versionedBody } from "./api-version.ts";
+import { publicNameRoute, toPublic } from "./public-names.ts";
 
 /** A stored refusal in the shape THIS request is answered in: the first
  *  answer may have been made under another version or as a browser (one
@@ -337,7 +338,9 @@ async function keyed(req: NextRequest, id: string, url: NextRequest["nextUrl"], 
     }
     // The same request, whose answer is made again (its handler finds the same work and says what it is now).
     if (prior.state === "fresh") return answer(id, fp, handler, opts, true);
-    const kept = prior.versioned ? versionedReplay(req, prior.body ?? "", prior.status ?? 200) : (prior.body ?? "");
+    const kept = prior.versioned
+      ? versionedReplay(req, prior.body ?? "", prior.status ?? 200)
+      : legacyReplay(req, prior.body ?? "", prior.status ?? 200, prior.type);
     return new NextResponse(replayedBody(kept, prior.status ?? 200, prior.type), {
       status: prior.status ?? 200,
       headers: { "content-type": prior.type ?? "application/json", "idempotent-replayed": "true", ...(prior.location ? { location: prior.location } : {}) },
@@ -352,6 +355,20 @@ async function keyed(req: NextRequest, id: string, url: NextRequest["nextUrl"], 
 function versionedReplay(req: NextRequest, body: string, status: number): string {
   try {
     return JSON.stringify(versionedBody(req, JSON.parse(body), status));
+  } catch {
+    return body;
+  }
+}
+
+/** A kept answer from before answers were kept in today's shape (one from
+ *  the release before 2026-12-14, up to IDEMPOTENCY_TTL_SEC old): on a
+ *  route whose names changed it is read into today's names, then rendered
+ *  for this retry's version like any other; every other route's is byte
+ *  for byte. Nothing runs again (Codex r2, 13 Dec 2026). */
+function legacyReplay(req: NextRequest, body: string, status: number, type: string | undefined): string {
+  if (!(type ?? "application/json").includes("json") || !publicNameRoute(req.method, req.nextUrl.pathname)) return body;
+  try {
+    return JSON.stringify(versionedBody(req, toPublic(req.method, req.nextUrl.pathname, JSON.parse(body)), status));
   } catch {
     return body;
   }

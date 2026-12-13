@@ -164,3 +164,18 @@ test("at and the older step: the same number is one place; two numbers are refus
   assert.equal(P.atConflict({ step: 2 }), null);
   assert.match(P.atConflict({ at: 0, step: 1 })!, /disagree/);
 });
+
+test("an answer from a server one release behind reads in today's names: approvals, compare (the dashboard's readers)", () => {
+  const old = { approvals: [{ runId: "r", step: 2, agent: "a", budget: { gate: "g", steps: 1 } }, { runId: "r", step: 3, agent: "b" }], questions: [{ id: "q", step: 0 }] };
+  const now = P.toPublic("GET", "/v1/approvals", old) as any;
+  assert.deepEqual(now.approvals.map((g: any) => g.at), [2, 3]);
+  assert.equal(now.approvals[0].budget.agents, 1);
+  assert.equal(now.questions[0].at, 0);
+  assert.deepEqual(P.toPublic("GET", "/v1/approvals", now), now, "today's answer is left as it is");
+
+  const path = "/v1/workspaces/desk/runs/r%201/compare";
+  const cmp = P.toPublic("GET", path, { comparison: { base: "b", steps: [{ step: 1, agent: "a", changes: [] }] }, chosen: "x" }) as any;
+  assert.deepEqual(cmp.comparison.agents, [{ at: 1, agent: "a", changes: [] }]);
+  assert.equal(cmp.comparison.steps, undefined);
+  assert.deepEqual(P.toPublic("GET", path, cmp), cmp);
+});
