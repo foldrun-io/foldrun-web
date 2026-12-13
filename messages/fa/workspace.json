@@ -525,8 +525,8 @@
     "removeThisStep": "حذف این ایجنت از فلو",
     "retry": "retry ×{retry}",
     "run": "اجرا",
-    "runFromStep": "{name} از خط {stepNo} اجرا شود؟",
-    "runFromStepEarlierStepsAre": "اجرا از خط {v0}؛ ایجنت‌های پیش از آن رد می‌شوند",
+    "runFromStep": "{name} از شماره {stepNo} اجرا شود؟",
+    "runFromStepEarlierStepsAre": "اجرا از شماره {v0}؛ ایجنت‌های با شماره پیش از آن رد می‌شوند",
     "runInParallelWithTheStep": "اجرای موازی با ایجنت بالایی",
     "runsBetweenStepAndStep": "بین خط {at} و خط {v1} اجرا می‌شود",
     "runsFirstBeforeEverythingElse": "اول از همه و پیش از هر چیز دیگر اجرا می‌شود",
@@ -896,7 +896,7 @@
     "nCompletedRuns": "{n, plural, one {# اجرای انجام‌شده} other {# اجرای انجام‌شده}}",
     "nErrors": "{n, plural, one {# خطا} other {# خطا}}",
     "nRuns": "{n, plural, one {# اجرا} other {# اجرا}}",
-    "nSteps": "{n, plural, one {# ایجنت} other {# ایجنت}}",
+    "nSteps": "{n, plural, one {# فراخوانی ایجنت} other {# فراخوانی ایجنت}}",
     "nWarnings": "{n, plural, one {# هشدار} other {# هشدار}}",
     "neverRan": "هرگز اجرا نشده",
     "neverRan2": "هرگز اجرا نشده",
@@ -1072,7 +1072,6 @@
     "maxWidth767px": "(max-width: 767px)",
     "memory": "حافظه",
     "minimap": "نقشه کوچک",
-    "neverRan": "{v0} · هرگز اجرا نشده",
     "nothingConnectsToThisYet": "هنوز چیزی به این وصل نیست.",
     "nothingToGraphYet": "هنوز چیزی برای نمایش در گراف نیست",
     "openAgent": "باز کردن ایجنت",
@@ -1114,7 +1113,9 @@
     "zoomIn": "بزرگ‌نمایی (+)",
     "zoomIn2": "بزرگ‌نمایی",
     "zoomOut": "کوچک‌نمایی (−)",
-    "zoomOut2": "کوچک‌نمایی"
+    "zoomOut2": "کوچک‌نمایی",
+    "neverRanAgents": "{n, plural, one {# ایجنت} other {# ایجنت}} · هرگز اجرا نشده",
+    "neverRanFlows": "{n, plural, one {# فلو} other {# فلو}} · هرگز اجرا نشده"
   },
   "history-history-list": {
     "couldNotLoadThisRevision": "بارگذاری این نسخه ممکن نشد.",

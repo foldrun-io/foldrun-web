@@ -525,8 +525,8 @@
     "removeThisStep": "Remove this agent from the flow",
     "retry": "retry ×{retry}",
     "run": "Run",
-    "runFromStep": "Run {name} from line {stepNo}?",
-    "runFromStepEarlierStepsAre": "Run from line {v0} — the agents before it are skipped",
+    "runFromStep": "Run {name} from number {stepNo}?",
+    "runFromStepEarlierStepsAre": "Run from number {v0} — the agents numbered before it are skipped",
     "runInParallelWithTheStep": "Run in parallel with the agent above",
     "runsBetweenStepAndStep": "runs between line {at} and line {v1}",
     "runsFirstBeforeEverythingElse": "runs first, before everything else",
@@ -896,7 +896,7 @@
     "nCompletedRuns": "{n, plural, one {# completed run} other {# completed runs}}",
     "nErrors": "{n, plural, one {# error} other {# errors}}",
     "nRuns": "{n, plural, one {# run} other {# runs}}",
-    "nSteps": "{n, plural, one {# agent} other {# agents}}",
+    "nSteps": "{n, plural, one {# agent call} other {# agent calls}}",
     "nWarnings": "{n, plural, one {# warning} other {# warnings}}",
     "neverRan": "never ran",
     "neverRan2": "Never ran",
@@ -1072,7 +1072,6 @@
     "maxWidth767px": "(max-width: 767px)",
     "memory": "Memory",
     "minimap": "Minimap",
-    "neverRan": "{v0} · never ran",
     "nothingConnectsToThisYet": "Nothing connects to this yet.",
     "nothingToGraphYet": "Nothing to graph yet",
     "openAgent": "Open agent",
@@ -1114,7 +1113,9 @@
     "zoomIn": "Zoom in (+)",
     "zoomIn2": "Zoom in",
     "zoomOut": "Zoom out (−)",
-    "zoomOut2": "Zoom out"
+    "zoomOut2": "Zoom out",
+    "neverRanAgents": "{n, plural, one {# agent} other {# agents}} · never ran",
+    "neverRanFlows": "{n, plural, one {# flow} other {# flows}} · never ran"
   },
   "history-history-list": {
     "couldNotLoadThisRevision": "Could not load this revision.",
