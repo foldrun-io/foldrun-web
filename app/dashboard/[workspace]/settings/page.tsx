@@ -7,7 +7,6 @@ import { readWorkspaceFileVia } from "@/lib/workspace-revisions";
 import { createHash } from "node:crypto";
 import { GuardedEditor } from "@/components/guarded-editor";
 import { $rich, $t } from "@/i18n";
-import { HashTab } from "../../settings/anchor";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
 import path from "node:path";
@@ -27,7 +26,7 @@ import { defaultsOf, accountDefaultsFor } from "@/components/defaults-model";
 import { BudgetCard, TimezoneCard, NotifyCard, NetworkEnforceCard, OwnerCard, AlertsCard, JudgeCard, ComputeCard } from "@/components/defaults-cards";
 
 import { Page, PageHeader, SettingsCard, EmptyState, Chip, Tag } from "@foldrun/ui/react/page";
-import { PageTabs } from "@foldrun/ui/react/page-tabs";
+import { OnThisPage, PageSection } from "@/components/page-sections";
 import { CalendarClock, Webhook, Zap } from "lucide-react";
 import { WorkspaceIdentity } from "@/components/workspace-identity";
 import { AvatarEditor } from "@/components/avatar";
@@ -44,8 +43,6 @@ import { pauseView } from "@/server/pause";
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
 
-const TABS = ["general", "policies", "secrets", "triggers"] as const;
-type Tab = (typeof TABS)[number];
 
 export default async function WorkspaceSettingsPage({
   params,
@@ -56,8 +53,7 @@ export default async function WorkspaceSettingsPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", tab: tabParam, add } = await searchParams;
-  const tab: Tab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : "general";
+  const { tenant = "default", add } = await searchParams;
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   // With each secret's health, keyed as GET /v1/secrets keys it — an
@@ -122,8 +118,6 @@ export default async function WorkspaceSettingsPage({
     if (fs.existsSync(path.join(wsDir, projectFileName))) projectAgentsMdUnreadable = true;
   }
 
-  const base = `/dashboard/${workspace}/settings`;
-  const tabHref = (t: Tab) => (t === "general" ? `${base}${qs}` : `${base}?tab=${t}${rest}`);
 
   return (
     <Page className="pb-16">
@@ -136,28 +130,19 @@ export default async function WorkspaceSettingsPage({
           </>
         }
       />
-      {/* Old one-page links (`…/settings#governance`, `#secrets`, a bookmark,
-          a banner) land on the tab that section is on now. */}
-      <HashTab
-        sections={{
-          general: "general", provider: "general", repository: "general", export: "general", danger: "general",
-          governance: "policies", guardrail: "policies", observability: "policies", evaluation: "policies", pause: "policies",
-          secrets: "secrets", triggers: "triggers",
-        }}
-        current={tab}
-        base={`${base}${qs}`}
-        defaultTab="general"
-      />
-      <PageTabs
-        tabs={[
-          { label: $t("workspace.settings-page.general"), href: tabHref("general"), active: tab === "general" },
-          { label: $t("workspace.settings-page.policies"), href: tabHref("policies"), active: tab === "policies" },
-          { label: $t("workspace.settings-page.secrets"), href: tabHref("secrets"), active: tab === "secrets", badge: secrets.length || undefined },
-          { label: $t("workspace.settings-page.triggers"), href: tabHref("triggers"), active: tab === "triggers", badge: scheduled.length + hooks.length || undefined },
+      {/* One page, no tabs (owner, 13 Dec 2026): its parts stacked, linked
+          from the top; an old `?tab=` or `#section` link scrolls to its place. */}
+      <OnThisPage
+        label={$t("workspace.settings-page.settings")}
+        items={[
+          { id: "general", label: $t("workspace.settings-page.general") },
+          { id: "policies", label: $t("workspace.settings-page.policies") },
+          { id: "secrets", label: $t("workspace.settings-page.secrets"), badge: secrets.length || undefined },
+          { id: "triggers", label: $t("workspace.settings-page.triggers"), badge: scheduled.length + hooks.length || undefined },
         ]}
       />
 
-      {tab === "general" && (
+      <PageSection id="general" title={$t("workspace.settings-page.general")}>
         <div>
           <SettingsSection id="general">
             <WorkspaceIdentity
@@ -239,9 +224,9 @@ export default async function WorkspaceSettingsPage({
             />
           </SettingsSection>
         </div>
-      )}
+      </PageSection>
 
-      {tab === "policies" && (
+      <PageSection id="policies" title={$t("workspace.settings-page.policies")}>
         <div>
           <SettingsSection id="governance" title={$t("workspace.settings-page.governance")} description={$t("workspace.settings-page.whoAnswersForThisWorkspaceS")}>
             {halt.workspace || halt.account ? <PauseCard workspace={workspace} tenant={tenant} scope="workspace" own={halt.workspace ?? null} heldByAccount={halt.account} mayManage={managesWorkspace} /> : null}
@@ -290,9 +275,9 @@ export default async function WorkspaceSettingsPage({
             </SettingsSection>
           )}
         </div>
-      )}
+      </PageSection>
 
-      {tab === "secrets" && (
+      <PageSection id="secrets" title={$t("workspace.settings-page.secrets")}>
         <SettingsSection id="secrets" title={$t("workspace.settings-page.secrets")} description={$t("workspace.settings-page.credentialsThisWorkspaceSAgentsRead")}>
           <Connections
             tenant={tenant}
@@ -303,9 +288,9 @@ export default async function WorkspaceSettingsPage({
             heading={false}
           />
         </SettingsSection>
-      )}
+      </PageSection>
 
-      {tab === "triggers" && (
+      <PageSection id="triggers" title={$t("workspace.settings-page.triggers")}>
         <SettingsSection
           id="triggers"
           title={$t("workspace.settings-page.triggers")}
@@ -359,7 +344,7 @@ export default async function WorkspaceSettingsPage({
             </div>
           )}
         </SettingsSection>
-      )}
+      </PageSection>
     </Page>
   );
 }

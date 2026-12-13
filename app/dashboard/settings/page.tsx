@@ -32,7 +32,7 @@ import { SettingsShell, SettingsSection, StatusRow } from "@/components/settings
 import { SettingsCard, EmptyState, Chip, Tag, Callout } from "@foldrun/ui/react/page";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { CalendarClock, ScrollText } from "lucide-react";
-import { settingsTabs, SETTINGS_TABS, DOOR_TABS, isDoorTab, type SettingsTab } from "./tabs";
+import { settingsTabs, SETTINGS_TABS, isDoorTab, type SettingsTab } from "./tabs";
 import { CustomersCard } from "./customers";
 import { GitConnections } from "./git";
 import { TrackedCustomersCard } from "./tracked-customers";
@@ -68,7 +68,7 @@ function accountAgentsMd(tenant: string): string {
   }
 }
 import { BetaFeatures } from "./beta";
-import { SettingsAnchor } from "./anchor";
+import { OnThisPage, PageSection } from "@/components/page-sections";
 import { KeyManager, TickButton } from "./keys";
 import { gatewayKeysOnPlan, gatewayOffered, gatewayUrl, withGatewaySpend } from "@/server/gateway-keys";
 import { listSecrets } from "@/lib/secrets";
@@ -207,22 +207,37 @@ export default async function SettingsPage({
         </>
         )
       }
-      tabs={door ? undefined : tabs}
       above={connectedNote}
       // Each door's add, in the header as on every page that holds things
       // (owner, 11 Dec 2026); it opens the form already on the page.
       actions={door ? <DoorAddButton target={DOOR_ADD[door].target} label={DOOR_ADD[door].label} /> : undefined}
     >
-      <SettingsAnchor tenant={tenant} current={tab} tabs={[...tabs.map((t) => new URL(t.href, "http://x").searchParams.get("tab") ?? "general"), ...DOOR_TABS]} />
-      {tab === "general" && (await GeneralTab({ tenant, qs, session, isOwner }))}
-      {tab === "team" && session && (await TeamTab({ session, role, scope, workspaces: visibleWorkspaces.map((w) => w.name) }))}
-      {tab === "policies" && (await PoliciesTab({ tenant, scope, defaults, managesWorkspaces }))}
-      {tab === "models" && (await ModelsTab({ tenant, qs, scope, role, fm }))}
-      {door && (await ApiTab({ part: door, tenant, qs, scope, role, workspaces: visibleWorkspaces.map((w) => w.name) }))}
-      {tab === "secrets" && (await SecretsTab({ tenant, scope, role }))}
-      {tab === "git" && <GitConnections manage={role === null || can(role, "secrets:write")} />}
-      {tab === "schedules" && <SchedulesTab tenant={tenant} qs={qs} amp={amp} workspaces={visibleWorkspaces.map((w) => w.name)} />}
-      {tab === "security" && <SecurityTab tenant={tenant} qs={qs} />}
+      {door ? (
+        await ApiTab({ part: door, tenant, qs, scope, role, workspaces: visibleWorkspaces.map((w) => w.name) })
+      ) : (
+        <>
+          {/* One page, no tabs (owner, 13 Dec 2026): every part stacked under
+              its heading; an old `?tab=` or `#section` link scrolls to it. */}
+          <OnThisPage
+            label={$t("settings.page.settings")}
+            items={[
+              ...tabs.map((t) => {
+                const key = new URL(t.href, "http://x").searchParams.get("tab") ?? "general";
+                const away = t.href.startsWith("/dashboard/settings/");
+                return away ? { id: key, label: t.label, href: t.href } : { id: key, label: t.label };
+              }),
+            ]}
+          />
+          <PageSection id="general" title={$t("settings.tabs.general")}>{await GeneralTab({ tenant, qs, session, isOwner })}</PageSection>
+          {session && <PageSection id="team" title={$t("settings.tabs.team")}>{await TeamTab({ session, role, scope, workspaces: visibleWorkspaces.map((w) => w.name) })}</PageSection>}
+          <PageSection id="policies" title={$t("settings.tabs.policies")}>{await PoliciesTab({ tenant, scope, defaults, managesWorkspaces })}</PageSection>
+          <PageSection id="models" title={$t("settings.tabs.models")}>{await ModelsTab({ tenant, qs, scope, role, fm })}</PageSection>
+          <PageSection id="secrets" title={$t("settings.tabs.secrets")}>{await SecretsTab({ tenant, scope, role })}</PageSection>
+          <PageSection id="git" title={$t("settings.tabs.git")}><GitConnections manage={role === null || can(role, "secrets:write")} /></PageSection>
+          <PageSection id="schedules" title={$t("settings.tabs.schedules")}><SchedulesTab tenant={tenant} qs={qs} amp={amp} workspaces={visibleWorkspaces.map((w) => w.name)} /></PageSection>
+          <PageSection id="security" title={$t("settings.tabs.security")}><SecurityTab tenant={tenant} qs={qs} /></PageSection>
+        </>
+      )}
     </SettingsShell>
   );
 }

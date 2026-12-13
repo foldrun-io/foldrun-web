@@ -13,9 +13,7 @@ import { SettingsShell } from "@/components/settings-shell";
 import { EmptyState, Chip, type Tone } from "@foldrun/ui/react/page";
 import { Button, buttonVariants } from "@foldrun/ui/react/button";
 import { Download, ScrollText } from "lucide-react";
-import { settingsTabs } from "../tabs";
-import { verifySession, SESSION_COOKIE, viewerRole, viewerScope } from "@/server/users";
-import { cookies } from "next/headers";
+import { viewerRole, viewerScope } from "@/server/users";
 import { LocalTime } from "@/components/local-time";
 import { can } from "@/platform/permissions";
 import { scopeAllows } from "@/platform/scope";
@@ -112,13 +110,12 @@ export default async function AuditLogPage({
     return s ? `?${s}` : "";
   };
 
-  const session = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
-  const tabs = settingsTabs(tenant, { team: Boolean(session), active: "audit" });
+  const back = { href: `/dashboard/settings${tenant !== "default" ? `?tenant=${encodeURIComponent(tenant)}` : ""}`, label: $t("settings.page.settings") };
   const subtitle = $t("settings.audit-page.whoSignedInMintedAKey");
 
   if (!allowed) {
     return (
-      <SettingsShell title={$t("settings.audit-page.settings")} subtitle={subtitle} tabs={tabs}>
+      <SettingsShell title={$t("settings.tabs.auditLog")} subtitle={subtitle} back={back}>
         <EmptyState icon={<ScrollText />} title={$t("settings.audit-page.ownerAndAdminsOnly")} description={$t("settings.audit-page.theAuditLogIsForThe")} />
       </SettingsShell>
     );
@@ -145,7 +142,7 @@ export default async function AuditLogPage({
   const field = "grid min-w-0 gap-1.5 text-sm font-medium text-fg";
 
   return (
-    <SettingsShell title={$t("settings.audit-page.settings")} subtitle={subtitle} tabs={tabs}>
+    <SettingsShell title={$t("settings.tabs.auditLog")} subtitle={subtitle} back={back}>
       <section className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2 px-1">
           <div className="min-w-0">

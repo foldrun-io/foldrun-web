@@ -11,7 +11,7 @@ import { listWorkspaces } from "@/lib/store";
 import { scopeAllows, describeScope } from "@/platform/scope";
 import { SettingsCard, EmptyState } from "@foldrun/ui/react/page";
 import { UserRound } from "lucide-react";
-import { HashTab } from "../settings/anchor";
+import { OnThisPage, PageSection } from "@/components/page-sections";
 import { LocalTime } from "@/components/local-time";
 import { SettingsShell, SettingsSection } from "@/components/settings-shell";
 import { SignOutButton } from "../settings/session";
@@ -40,7 +40,7 @@ export default async function ProfilePage({
   searchParams: Promise<{ tenant?: string; tab?: string }>;
 }) {
   await requestLocale();
-  const { tenant = "default", tab: tabParam } = await searchParams;
+  const { tenant = "default" } = await searchParams;
   const qs = tenant !== "default" ? `?tenant=${tenant}` : "";
   const session = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
 
@@ -66,29 +66,24 @@ export default async function ProfilePage({
   const workspaces = listWorkspaces(session.tenant).map((w) => w.name).filter((w) => scopeAllows(scope, w));
   const me = members.find((m) => m.id === session.id);
 
-  const TABS = ["general", "security", "notifications", "team"] as const;
-  type Tab = (typeof TABS)[number];
-  const tab: Tab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : "general";
-  const base = "/dashboard/profile";
-  const amp = tenant !== "default" ? `&tenant=${tenant}` : "";
-  const href = (t: Tab) => (t === "general" ? `${base}${qs}` : `${base}?tab=${t}${amp}`);
-  // Old one-column anchors, each now on a tab (an unsubscribe page, a bookmark).
-  const SECTIONS: Record<string, Tab> = { you: "general", name: "general", email: "general", timezone: "general", appearance: "general", password: "security", mfa: "security", sessions: "security", "sign-ins": "security", notifications: "notifications", team: "team" };
 
   return (
     <SettingsShell
       title={$t("profile.page.profile")}
       subtitle={$t("profile.page.youOnThisInstallAndWho")}
       actions={<SignOutButton />}
-      tabs={[
-        { label: $t("profile.page.general"), href: href("general"), active: tab === "general" },
-        { label: $t("profile.page.security"), href: href("security"), active: tab === "security" },
-        { label: $t("profile.page.notifications"), href: href("notifications"), active: tab === "notifications" },
-        { label: $t("profile.page.team"), href: href("team"), active: tab === "team", badge: members.length },
-      ]}
     >
-      <HashTab sections={SECTIONS} current={tab} base={`${base}${qs}`} defaultTab="general" />
-      {tab === "general" && (
+      {/* One page, no tabs (owner, 13 Dec 2026); old `?tab=` and `#section` links scroll to their place. */}
+      <OnThisPage
+        label={$t("profile.page.profile")}
+        items={[
+          { id: "general", label: $t("profile.page.general") },
+          { id: "security", label: $t("profile.page.security") },
+          { id: "notifications", label: $t("profile.page.notifications") },
+          { id: "team", label: $t("profile.page.team"), badge: members.length },
+        ]}
+      />
+      <PageSection id="general" title={$t("profile.page.general")}>
         <>
           <SettingsCard id="you" title={$t("profile.page.you")} description={$t("profile.page.yourPictureIsShownWhereverYou")}>
             <div className="flex flex-wrap items-center gap-6">
@@ -116,9 +111,9 @@ export default async function ProfilePage({
             <AppearanceForm current={themePreference(session.prefs)} />
           </SettingsCard>
         </>
-      )}
+      </PageSection>
 
-      {tab === "security" && (
+      <PageSection id="security" title={$t("profile.page.security")}>
         <>
           <SettingsCard id="password" title={$t("profile.page.password")} description={$t("profile.page.changingItDoesNotEndSessions")}>
             <PasswordForm />
@@ -139,9 +134,9 @@ export default async function ProfilePage({
             <SignInList />
           </SettingsCard>
         </>
-      )}
+      </PageSection>
 
-      {tab === "notifications" && (
+      <PageSection id="notifications" title={$t("profile.page.notifications")}>
         <SettingsSection
           id="notifications"
           title={$t("profile.page.notifications")}
@@ -149,13 +144,13 @@ export default async function ProfilePage({
         >
           <NotificationPreferences workspaces={workspaces} />
         </SettingsSection>
-      )}
+      </PageSection>
 
-      {tab === "team" && (
+      <PageSection id="team" title={$t("profile.page.team")}>
         <SettingsSection id="team" title={$t("profile.page.team")} description={$t("profile.page.whoSharesThisAccountWhatEach")}>
           <TeamManager members={members} self={session.email} workspaces={workspaces} />
         </SettingsSection>
-      )}
+      </PageSection>
     </SettingsShell>
   );
 }

@@ -15,9 +15,6 @@ import { viewerRole, viewerScope } from "@/server/users";
 import { SettingsShell, SettingsSection } from "@/components/settings-shell";
 import { SettingsCard, EmptyState, Chip } from "@foldrun/ui/react/page";
 import { Archive } from "lucide-react";
-import { settingsTabs } from "../tabs";
-import { verifySession, SESSION_COOKIE } from "@/server/users";
-import { cookies } from "next/headers";
 import { LocalTime } from "@/components/local-time";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { RestoreWorkspace, RequestRestore } from "./controls";
@@ -44,11 +41,10 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
         return { name: w.name, history: Boolean(await headRevision(tenant, w.name)), lastChange: latest ? { at: latest.at, message: latest.message } : null };
       }),
   );
-  const session = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
   const yes = (on: boolean, good: string, bad: string) => <Chip tone={on ? "good" : "warn"}>{on ? good : bad}</Chip>;
 
   return (
-    <SettingsShell title={$t("settings.backups-page.settings")} subtitle={$t("settings.backups-page.howThisAccountIsBackedUp")} tabs={settingsTabs(tenant, { team: Boolean(session), active: "backups" })}>
+    <SettingsShell title={$t("settings.tabs.backups")} subtitle={$t("settings.backups-page.howThisAccountIsBackedUp")} back={{ href: `/dashboard/settings${tenant !== "default" ? `?tenant=${encodeURIComponent(tenant)}` : ""}`, label: $t("settings.page.settings") }}>
       <SettingsSection id="covered">
         <SettingsCard
           title={$t("settings.backups-page.whatIsBackedUp")}
