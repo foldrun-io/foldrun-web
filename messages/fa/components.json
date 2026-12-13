@@ -1055,7 +1055,8 @@
     "startRefused": "شروع را رد می‌کند ({hook}): {reason} — چیزی ساخته نمی‌شود",
     "startsRun": "{start, select, yes {اجرا شروع می‌شود} other {اجرایی شروع نمی‌شود}}",
     "test": "آزمایش",
-    "theEventIsNotJson": "رویداد در قالب JSON نیست"
+    "theEventIsNotJson": "رویداد در قالب JSON نیست",
+    "savesInstead": "به جای آن ذخیره می‌کند:"
   },
   "hooks-model": {
     "addedContext": "{hook} زمینه اضافه کرد",

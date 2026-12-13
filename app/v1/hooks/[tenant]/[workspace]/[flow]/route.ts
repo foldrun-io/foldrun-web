@@ -134,13 +134,17 @@ async function handle(req: NextRequest, ctx: Ctx) {
     // Cheap: each name's hook.md `on:` only (the project's over the library's), never its code, before the rate check (Codex S3 r4).
     // A hook folder that cannot be looked at is a passing fault: the sender is asked again.
     let startOnes: Set<string>;
+    // run.after and failure.before hooks on a flow are the runner's, not this door's (Codex).
+    let runnerOnes: Set<string>;
     try {
-      startOnes = new Set(named.filter((n) => hookOnOf(workspaceDir(tenant, workspace), libraryDir(tenant), n) === "run.before"));
+      const onOf = new Map(named.map((n) => [n, hookOnOf(workspaceDir(tenant, workspace), libraryDir(tenant), n)] as const));
+      startOnes = new Set(named.filter((n) => onOf.get(n) === "run.before"));
+      runnerOnes = new Set(named.filter((n) => onOf.get(n) === "run.after" || onOf.get(n) === "failure.before"));
     } catch (err) {
       log("error", { detail: err instanceof Error ? err.message : String(err) });
       return refuseWith("a hook of this flow could not be read — send it again", 503, { code: "hooks_unreadable" }, { headers: { "retry-after": "2" } });
     }
-    const doorNames = named.filter((n) => !startOnes.has(n));
+    const doorNames = named.filter((n) => !startOnes.has(n) && !runnerOnes.has(n));
     if (req.method === "GET" && !doorNames.length) {
       return refuse(`a GET reaches flow ${flowName} only through a webhook.before hook — name one in its hooks: (on: webhook.before)`, 405);
     }

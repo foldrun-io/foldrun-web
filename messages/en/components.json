@@ -1055,7 +1055,8 @@
     "startRefused": "refuses the start ({hook}): {reason} — nothing is made",
     "startsRun": "{start, select, yes {starts the run} other {starts no run}}",
     "test": "Test",
-    "theEventIsNotJson": "the event is not JSON"
+    "theEventIsNotJson": "the event is not JSON",
+    "savesInstead": "saves instead:"
   },
   "hooks-model": {
     "addedContext": "{hook} added context",

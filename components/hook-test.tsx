@@ -27,6 +27,8 @@ interface Answer {
   respond?: { status: number; headers: Record<string, string>; body: string };
   logs?: string[];
   reply?: string;
+  /** A memory.before hook's rewrite: what is saved instead. */
+  content?: string;
   note?: string;
   failure?: string;
   ms: number;
@@ -147,6 +149,12 @@ export function HookTest({
           {a.logs && a.logs.length > 0 && <pre className="whitespace-pre-wrap break-all font-mono text-xs text-fg-muted">{a.logs.join("\n")}</pre>}
           {a.context && <p>{$t("components.hook-test.context", { context: a.context })}</p>}
           {a.reply !== undefined && <p>{$t("components.hook-test.reply", { reply: a.reply })}</p>}
+          {a.content !== undefined && (
+            <div>
+              <p>{$t("components.hook-test.savesInstead")}</p>
+              <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-xs text-fg-muted">{a.content}</pre>
+            </div>
+          )}
           {a.note && <p>{$t("components.hook-test.note", { note: a.note })}</p>}
         </Callout>
       )}

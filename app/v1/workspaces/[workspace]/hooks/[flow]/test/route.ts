@@ -93,7 +93,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       // run_id and agent are what happened here, not the base every agent's event carries.
       const input = { ...given, run_id: typeof _r === "string" ? _r : "run-test", ...(def.on === "failure.before" && typeof _a === "string" ? { agent: _a } : {}) };
       const [result] = await runRunHooks([def], input as unknown as RunAfterInput, { key: tenant });
-      if (result?.did === "error" && /too many hooks/.test(result.text ?? "")) return versionedJson(req, { error: "busy — too many hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
+      if (result?.did === "error" && result.text === "not asked: too many hooks running at once") return versionedJson(req, { error: "busy — too many hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
       return versionedJson(req, {
         ok: result?.did !== "error",
         ...(result?.did === "refuse" ? { decision: "deny", reason: result.text } : {}),
