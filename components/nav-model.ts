@@ -129,8 +129,14 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
     back: { label: $t("components.nav-model.allWorkspace"), href: `/dashboard${first}` },
     sections: [
       {
+        items: [{ name: $t("components.nav-model.overview"), href: `${base}${first}`, icon: "overview", on: pathname === base }],
+      },
+      {
+        // Owner, 13 Dec 2026: what happened and what went wrong, one door each, no tabs.
+        // Issues is the team's list narrowed to this project, on the project's own address.
+        title: $t("components.nav-model.sectionMonitor"),
         items: [
-          { name: $t("components.nav-model.overview"), href: `${base}${first}`, icon: "overview", on: pathname === base },
+          { name: $t("components.nav-model.issues"), href: `${base}/issues${first}`, icon: "issues", on: at("/issues") },
           { name: $t("components.nav-model.runs"), href: `${base}/runs${first}`, icon: "runs", on: at("/runs") },
           { name: $t("components.nav-model.observe"), href: `${base}/observe${first}`, icon: "observe", on: at("/observe") },
         ],
@@ -193,8 +199,9 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
         items: [
           { name: $t("components.nav-model.files"), href: `${base}/edit${first}`, icon: "files", on: filesOn },
           { name: $t("components.nav-model.graph"), href: `${base}/graph${first}`, icon: "graph", on: at("/graph") },
+          // The project's file versions: who changed what, and restore (owner, 13 Dec 2026: "Versions", was History).
           { name: $t("components.nav-model.history"), href: `${base}/history${first}`, icon: "history", on: at("/history") },
-          { name: $t("components.nav-model.settings"), href: `${base}/settings${first}`, icon: "settings", on: at("/settings") },
+          { name: $t("components.nav-model.projectSettings"), href: `${base}/settings${first}`, icon: "settings", on: at("/settings") },
         ],
       },
     ],
@@ -229,34 +236,37 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
       {
         items: [
           { name: $t("components.nav-model.workspace"), href: `/dashboard${first}`, icon: "workspaces", on: pathname === "/dashboard" },
-          { name: $t("components.nav-model.runs"), href: `/dashboard/runs${first}`, icon: "runs", on: at("/runs") },
           { name: $t("components.nav-model.inbox"), href: `/dashboard/inbox${first}`, icon: "inbox", on: at("/inbox"), badge: counts.inbox || undefined },
+        ],
+      },
+      // Owner, 13 Dec 2026: what happened across every project, a door each, no tabs.
+      {
+        title: $t("components.nav-model.sectionMonitor"),
+        items: [
           { name: $t("components.nav-model.issues"), href: `/dashboard/issues${first}`, icon: "issues", on: at("/issues") },
+          { name: $t("components.nav-model.runs"), href: `/dashboard/runs${first}`, icon: "runs", on: at("/runs") },
           { name: $t("components.nav-model.observe"), href: `/dashboard/observe${first}`, icon: "observe", on: at("/observe") },
           // The whole account's calls: not offered to a member limited to some projects (FOL-650).
           ...(counts.accountWide === false ? [] : [{ name: $t("components.nav-model.diagnostics"), href: `/dashboard/diagnostics${first}`, icon: "observe" as const, on: at("/diagnostics") }]),
         ],
       },
-      // The team's shared kinds, a door each, as a project's are (owner,
-      // 4 Dec 2026): no Library page with tabs. Every project reads them.
+      // The team's shared kinds, a door each (owner, 4 Dec 2026): no Library
+      // page with tabs. Every project reads them. Owner, 13 Dec 2026: one
+      // "Shared library" section; memory and state belong to a project, so
+      // the team's Memory and State pages are no longer in the menu (their
+      // addresses still open: /dashboard/library?kind=memory, /dashboard/library/state).
       {
-        title: $t("components.nav-model.sectionCapabilities"),
+        title: $t("components.nav-model.sectionSharedLibrary"),
         items: [
           { name: $t("components.nav-model.tools"), href: lib("tools"), icon: "tools", on: libOn("tools") },
-          { name: $t("components.nav-model.hooks"), href: lib("hooks"), icon: "hooks", on: libOn("hooks") },
           { name: $t("components.nav-model.skills"), href: lib("skills"), icon: "skills", on: libOn("skills") },
+          { name: $t("components.nav-model.hooks"), href: lib("hooks"), icon: "hooks", on: libOn("hooks") },
+          { name: $t("components.nav-model.knowledge"), href: lib("knowledge"), icon: "knowledge", on: libOn("knowledge") },
         ],
       },
+      // Every project's storage/ in one view: not part of the shared library, a line of its own.
       {
-        title: $t("components.nav-model.sectionData"),
-        items: [
-          { name: $t("components.nav-model.knowledge"), href: lib("knowledge"), icon: "knowledge", on: libOn("knowledge") },
-          { name: $t("components.nav-model.memory"), href: lib("memory"), icon: "memory", on: libOn("memory") },
-          // Every project's state/ in one list, as Storage is (owner, 6 Dec 2026): not a shared kind, so its own page,
-          // under library/ so no project named "state" loses its address (Codex).
-          { name: $t("components.nav-model.state"), href: `/dashboard/library/state${first}`, icon: "state", on: at("/library/state") },
-          { name: $t("components.nav-model.storage"), href: `/dashboard/storage${first}`, icon: "storage", on: at("/storage") },
-        ],
+        items: [{ name: $t("components.nav-model.storage"), href: `/dashboard/storage${first}`, icon: "storage", on: at("/storage") }],
       },
       // The team's ways in and out (owner, 4 Dec 2026), as a project's are:
       // each a door of its own, on its old Settings address.
@@ -290,11 +300,11 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
       {
         title: $t("components.nav-model.sectionTeam"),
         items: [
-          { name: $t("components.nav-model.files"), href: `/dashboard/library/files${first}`, icon: "files", on: at("/library/files") },
-          { name: $t("components.nav-model.graph"), href: `/dashboard/graph${first}`, icon: "graph", on: at("/graph") },
           { name: $t("components.nav-model.usage"), href: `/dashboard/usage${first}`, icon: "usage", on: at("/usage") || at("/limits") },
           ...(counts.hosted ? [{ name: $t("components.nav-model.billing"), href: `/dashboard/billing${first}`, icon: "billing" as const, on: at("/billing") || at("/wallet") }] : []),
-          { name: $t("components.nav-model.settings"), href: `/dashboard/settings${first}`, icon: "settings", on: at("/settings") && !isDoorTab(settingsTab) },
+          { name: $t("components.nav-model.files"), href: `/dashboard/library/files${first}`, icon: "files", on: at("/library/files") },
+          { name: $t("components.nav-model.graph"), href: `/dashboard/graph${first}`, icon: "graph", on: at("/graph") },
+          { name: $t("components.nav-model.teamSettings"), href: `/dashboard/settings${first}`, icon: "settings", on: at("/settings") && !isDoorTab(settingsTab) },
         ],
       },
     ],

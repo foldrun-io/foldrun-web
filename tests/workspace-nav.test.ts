@@ -41,9 +41,41 @@ test("a repeated scope or kind is no scope or kind, as the page reads it", () =>
 test("the sections after the first carry a title", () => {
   const nav = workspaceNav("w", "/dashboard/w", new URLSearchParams(), "default");
   assert.equal(nav.sections[0].title, undefined);
-  assert.deepEqual(nav.sections.slice(1, 7).map((s) => s.title), ["Build", "Quality", "Capabilities", "Data", "In", "Out"]);
+  assert.deepEqual(nav.sections.slice(1, 8).map((s) => s.title), ["Monitor", "Build", "Quality", "Capabilities", "Data", "In", "Out"]);
   // The last is the product's noun for a project ({@workspace.One}), resolved.
-  assert.match(nav.sections[7].title ?? "", /^[^{}]+$/);
+  assert.equal(nav.sections[8].title, "Project");
+});
+
+// Owner, 13 Dec 2026: the project's menu, no tabs anywhere, every page one door.
+test("the project's menu, in the owner's order and words", () => {
+  const nav = workspaceNav("w", "/dashboard/w", new URLSearchParams(), "acme");
+  assert.deepEqual(
+    nav.sections.map((s) => [s.title ?? "", s.items.map((i) => i.name)]),
+    [
+      ["", ["Overview"]],
+      ["Monitor", ["Issues", "Runs", "Monitor"]],
+      ["Build", ["Flows", "Agents", "Triggers"]],
+      ["Quality", ["Checks", "Evals"]],
+      ["Capabilities", ["Tools", "Hooks", "Skills"]],
+      ["Data", ["Knowledge", "Memory", "State", "Storage"]],
+      ["In", ["Flow endpoints", "Service accounts"]],
+      ["Out", ["Flow notifications", "MCP servers", "Remote agents", "APIs & services"]],
+      ["Project", ["Files", "Graph", "Versions", "Project settings"]],
+    ],
+  );
+  const href = (icon: string) => nav.sections.flatMap((s) => s.items).find((i) => i.icon === icon)?.href;
+  // Issues is the team's list narrowed to this project, on the project's own address so the sidebar stays.
+  assert.equal(href("issues"), "/dashboard/w/issues?tenant=acme");
+  assert.equal(href("observe"), "/dashboard/w/observe?tenant=acme");
+  assert.equal(href("history"), "/dashboard/w/history?tenant=acme");
+  assert.equal(href("settings"), "/dashboard/w/settings?tenant=acme");
+});
+
+test("Issues, Monitor and Versions light on their own pages", () => {
+  assert.deepEqual(current("/dashboard/w/issues"), ["issues"]);
+  assert.deepEqual(current("/dashboard/w/issues", "status=resolved"), ["issues"]);
+  assert.deepEqual(current("/dashboard/w/observe"), ["observe"]);
+  assert.deepEqual(current("/dashboard/w/history"), ["history"]);
 });
 
 // In/Out S1 (FOL-786, plan foldrun-infra docs/in-out-plan.md): direction is

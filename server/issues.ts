@@ -3,7 +3,7 @@
 // issues.ts). One function, so Home, the Issues page, the API and the CLI
 // list the same issues.
 
-import { listAllRuns, listFlows, listWorkspaces } from "@/lib/store";
+import { listAllRuns, listFlows, listRuns, listWorkspaces } from "@/lib/store";
 import { foldIssues, type Issue } from "@/lib/issues";
 import { issueStates } from "@/platform/issues";
 import { scopeAllows } from "@/platform/scope";
@@ -34,6 +34,15 @@ export async function accountIssues(tenant: string, scope: string[] | null, now 
   const state = await adminState(tenant).catch(() => ({}));
   const missed = missedFires(tenant, workspaces, runs, now, (ws) => pauseWindows(state, ws));
   return foldIssues([...runs, ...missed], await issueStates(tenant), now, { autoClose: (ws, what) => autoClose.has(`${ws}\u0000${what}`) });
+}
+
+/** One project's issues, grouped from that project's runs alone (its Issues
+ *  page and its overview): a platform issue several projects share lists only
+ *  this project's runs, so no link or Doctor reaches another project's
+ *  (Codex review, 13 Dec 2026). The caller has checked the viewer may see it. */
+export async function projectIssues(tenant: string, workspace: string, now = Date.now(), lite?: RunLite[]): Promise<Issue[]> {
+  const runs = lite ?? listRuns(tenant, workspace).map((r) => runLite({ ...r, workspace }));
+  return accountIssues(tenant, null, now, runs, [workspace]);
 }
 
 export const ISSUE_STATUSES = ["active", "open", "acknowledged", "snoozed", "resolved", "all"] as const;

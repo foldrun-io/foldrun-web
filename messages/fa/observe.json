@@ -36,7 +36,7 @@
     "diagnosticsStatus": "وضعیت",
     "diagnosticsStop": "دلیل توقف",
     "diagnosticsTime": "مدت",
-    "diagnosticsTitle": "عیب‌یابی",
+    "diagnosticsTitle": "فراخوانی‌های مدل",
     "diagnosticsTokens": "توکن ورودی / خروجی",
     "diagnosticsToolCalls": "فراخوانی ابزار",
     "diagnosticsToolErrors": "خطای ابزار",

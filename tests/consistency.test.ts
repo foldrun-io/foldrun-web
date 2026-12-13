@@ -134,9 +134,11 @@ test("noun order is the same in the library, the asset pages and the navigation"
   assert.ok(!(nav.NOUN_ORDER as readonly string[]).includes("scripts"), "scripts is not a shelf any more — a tool folder holds its own code");
   assert.deepEqual([...nav.NOUN_ORDER], navigated, "the navigation's noun order differs from the asset pages");
   const nouns = (tabs: { label: string }[]) => tabs.map((t) => t.label.toLowerCase()).filter((l) => (navigated as string[]).includes(l));
-  // The team sidebar has a door per shared noun too, grouped the same way.
+  // The team sidebar has a door per shared noun too, except memory: memory
+  // belongs to a project (owner, 13 Dec 2026), so the team's Shared library
+  // holds tools, skills, hooks and knowledge; its memory page opens by address only.
   const teamDoors = nav.accountNav("/dashboard", "default").sections.flatMap((s) => s.items);
-  assert.deepEqual(nouns(teamDoors.map((d) => ({ label: d.name }))).sort(), [...navigated].sort(), "the team sidebar should hold every shared noun once");
+  assert.deepEqual(nouns(teamDoors.map((d) => ({ label: d.name }))).sort(), navigated.filter((k) => k !== "memory").sort(), "the team sidebar should hold every shared noun but memory once");
   const doors = nav.workspaceNav("w", "/dashboard/w", new URLSearchParams(), "default").sections.flatMap((s) => s.items);
   // The sidebar groups the doors by job (Capabilities: tools, hooks, skills;
   // Data: knowledge, memory), so it holds every noun once, not in noun order.

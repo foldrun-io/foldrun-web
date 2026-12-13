@@ -737,7 +737,7 @@
     "flows2": "{workspace} · فلوها",
     "graph": "{workspace} · گراف",
     "help": "راهنما",
-    "history": "{workspace} · تاریخچه",
+    "history": "{workspace} · نسخه‌ها",
     "hooks": "هوک‌ها",
     "invoices": "فاکتورها",
     "knowledge": "دانش",
@@ -754,7 +754,7 @@
     "runs": "اجراها",
     "runs2": "{workspace} · اجراها",
     "settings": "{workspace} · تنظیمات",
-    "settings2": "تنظیمات",
+    "settings2": "تنظیمات {@account.one}",
     "sharedKnowledge": "مشترک · دانش",
     "sharedMemory": "مشترک · حافظه",
     "sharedSkills": "مشترک · مهارت‌ها",
@@ -1238,9 +1238,9 @@
     "getStarted": "شروع کنید",
     "graph": "گراف",
     "help": "راهنما",
-    "history": "تاریخچه",
+    "history": "نسخه‌ها",
     "hooks": "هوک‌ها",
-    "inbox": "صندوق ورودی",
+    "inbox": "صندوق من",
     "issues": "مشکل‌ها",
     "knowledge": "دانش",
     "limits": "محدودیت‌ها",
@@ -1249,7 +1249,6 @@
     "overview": "نمای کلی",
     "profile": "پروفایل",
     "runs": "اجراها",
-    "settings": "تنظیمات",
     "skills": "مهارت‌ها",
     "state": "وضعیت",
     "storage": "فضای ذخیره‌سازی",
@@ -1259,7 +1258,7 @@
     "wallet": "کیف پول",
     "whatSNew": "تازه‌ها",
     "workspace": "{@workspace.Other}",
-    "diagnostics": "عیب‌یابی",
+    "diagnostics": "فراخوانی‌های مدل",
     "sectionBuild": "ساخت",
     "sectionCapabilities": "توانایی‌ها",
     "sectionQuality": "کیفیت",
@@ -1278,7 +1277,11 @@
     "flowNotifications": "اعلان‌های فلو",
     "apiEndpoints": "آدرس‌های API",
     "eventSubscriptions": "اشتراک رویدادها",
-    "serviceAccounts": "حساب‌های سرویس"
+    "serviceAccounts": "حساب‌های سرویس",
+    "teamSettings": "تنظیمات {@account.one}",
+    "projectSettings": "تنظیمات {@workspace.one}",
+    "sectionMonitor": "پایش",
+    "sectionSharedLibrary": "کتابخانه مشترک"
   },
   "new-menu": {
     "aProcedureAnyAgentCanFollow": "روالی که هر ایجنت می‌تواند دنبال کند",
@@ -1923,7 +1926,7 @@
     "docs": "مستندات",
     "help": "راهنما",
     "profile": "پروفایل",
-    "settings": "تنظیمات",
+    "settings": "تنظیمات {@account.one}",
     "signOut": "خروج",
     "signedInAs": "وارد شده با",
     "status": "وضعیت",
@@ -2351,5 +2354,9 @@
   },
   "guarded-editor": {
     "stay": "بمان"
+  },
+  "open-issues-box": {
+    "openIssues": "{count, plural, other {# مشکل باز}}",
+    "viewIssues": "مشکل‌ها"
   }
 }
