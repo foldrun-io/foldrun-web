@@ -24,7 +24,6 @@ import { RunButton } from "../../run-button";
 import { DeleteButton } from "../../manage";
 import { CreateButton } from "@/components/create";
 import { ExportLink, ImportPackageButton } from "@/components/package-buttons";
-import { FlowHistory } from "@/components/flow-history";
 import { FlowRunWith } from "@/components/flow-run-with";
 import { FlowAiDraft } from "@/components/flow-ai-draft";
 import { AskAiButton } from "@/components/assistant";
@@ -276,7 +275,6 @@ export default async function FlowsPage({
                 toolbar={
                   <>
                     <FlowAiDraft workspace={workspace} tenant={tenant} flow={f.name} />
-                    <FlowHistory workspace={workspace} tenant={tenant} flow={f.name} file={f.file} />
                     <FlowRunWith workspace={workspace} tenant={tenant} flow={f.name} />
                   </>
                 }

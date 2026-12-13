@@ -93,7 +93,9 @@ export function SmartTextarea({
     const el = ref.current;
     const at = next && next.items.length && el ? placeAt(el, text, cursor) : null;
     setCtx(at ? next : null);
+    // A list that changed under a highlighted item keeps a highlight on it (Codex).
     if (mayOpen || !at) setActive(0);
+    else setActive((a) => Math.min(a, next!.items.length - 1));
     if (at) setCaret(at);
   };
 
@@ -128,10 +130,21 @@ export function SmartTextarea({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // Rows per line's text at the current width: a keystroke measures only the
+  // line it changed, not the whole file (Codex).
+  const rowCache = useRef<{ width: number; rows: Map<string, number> }>({ width: -1, rows: new Map() });
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    setWraps(wrappedRows(el, value));
+    if (rowCache.current.width !== el.clientWidth) rowCache.current = { width: el.clientWidth, rows: new Map() };
+    const known = rowCache.current.rows;
+    setWraps(wrappedRows(el, value, known));
+    // Only the lines the file has now stay measured: typing makes a new key a
+    // keystroke, so the old ones go (Codex review).
+    if (known.size > 64) {
+      const now = new Set(value.split("\n"));
+      for (const k of known.keys()) if (!now.has(k)) known.delete(k);
+    }
   }, [value, width]);
   // Wide enough for the highest line number, so the text does not shift left
   // as a file crosses 100 lines.
@@ -296,10 +309,11 @@ export function SmartTextarea({
  */
 function placeAt(el: HTMLTextAreaElement, text: string, cursor: number): { top: number; left: number } | null {
   const mirror = mirrorOf(el);
-  mirror.textContent = text.slice(0, cursor);
+  // The rest of the caret's line goes in too: a word the caret is inside
+  // wraps whole, and the prefix alone would fit on the row above (Codex).
+  const end = text.indexOf("\n", cursor);
   const mark = document.createElement("span");
-  mark.textContent = "\u200b";
-  mirror.appendChild(mark);
+  mirror.append(text.slice(0, cursor), mark, text.slice(cursor, end === -1 ? undefined : end));
   document.body.appendChild(mirror);
   const lineTop = mark.offsetTop;
   const left = mark.offsetLeft;
@@ -321,6 +335,10 @@ function mirrorOf(el: HTMLTextAreaElement): HTMLDivElement {
   for (const prop of ["boxSizing", "width", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "tabSize", "textIndent", "wordSpacing"] as const) {
     mirror.style[prop] = style[prop];
   }
+  // The editor's own direction, not the page's: on a Persian page the
+  // textarea stays left to right, and the body the mirror sits in does not (Codex).
+  mirror.style.direction = style.direction;
+  mirror.style.textAlign = style.textAlign;
   // The textarea's width less its scrollbar: the rows wrap in what is left.
   mirror.style.width = `${el.clientWidth}px`;
   mirror.style.boxSizing = "border-box";
@@ -335,19 +353,27 @@ function mirrorOf(el: HTMLTextAreaElement): HTMLDivElement {
   return mirror;
 }
 
-/** Rows each line of `text` takes in the textarea, in order. */
-function wrappedRows(el: HTMLTextAreaElement, text: string): number[] {
-  const mirror = mirrorOf(el);
-  mirror.style.paddingTop = "0";
-  mirror.style.paddingBottom = "0";
+/** Rows each line of `text` takes in the textarea, in order. `known` holds
+ *  lines already measured at this width; only the others are laid out. */
+function wrappedRows(el: HTMLTextAreaElement, text: string, known: Map<string, number>): number[] {
   const lines = text.split("\n");
-  for (const line of lines) {
-    const d = document.createElement("div");
-    d.textContent = line || "\u200b";
-    mirror.appendChild(d);
+  // A short line of plain ASCII (one fixed width a character) cannot wrap:
+  // no layout for it. Anything else — tabs, Persian, wide characters — is measured.
+  const room = el.clientWidth - 2 * PADDING;
+  const fits = (line: string) => line.length * CHAR_WIDTH * 1.05 < room && /^[\x20-\x7e]*$/.test(line);
+  const todo = [...new Set(lines.filter((l) => !fits(l) && !known.has(l)))];
+  if (todo.length) {
+    const mirror = mirrorOf(el);
+    mirror.style.paddingTop = "0";
+    mirror.style.paddingBottom = "0";
+    for (const line of todo) {
+      const d = document.createElement("div");
+      d.textContent = line;
+      mirror.appendChild(d);
+    }
+    document.body.appendChild(mirror);
+    [...mirror.children].forEach((d, i) => known.set(todo[i]!, Math.max(1, Math.round((d as HTMLElement).offsetHeight / LINE_HEIGHT))));
+    document.body.removeChild(mirror);
   }
-  document.body.appendChild(mirror);
-  const out = [...mirror.children].map((d) => Math.max(1, Math.round((d as HTMLElement).offsetHeight / LINE_HEIGHT)));
-  document.body.removeChild(mirror);
-  return out;
+  return lines.map((l) => (fits(l) ? 1 : known.get(l) ?? 1));
 }

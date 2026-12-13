@@ -474,10 +474,8 @@
   "flows-flow-actions": {
     "deleteFlow": "Delete flow…",
     "downloadThisFlowAndWhatIt": "Download this flow and what it needs to run as a .zip",
-    "everySavedVersionOfFlows": "Every saved version of flows/{file}",
     "exportZip": "Export .zip",
-    "moreFor": "More for {flow}",
-    "versionHistory": "Version history"
+    "moreFor": "More for {flow}"
   },
   "flows-flow-board": {
     "add": "Add",
@@ -1112,7 +1110,7 @@
     "hidePreview": "Hide preview",
     "live": "Live",
     "loading": "Loading…",
-    "makesMainWhatItWasHere": "Makes main what it was here. Later changes stay in history.",
+    "makesMainWhatItWasHere": "Makes main what it was here. Later changes stay in Versions.",
     "notDeployed": "not deployed — {v0}",
     "notDeployed2": "not deployed",
     "notDeployedRunStillInFlight": "not deployed — {length} {v1, plural, one {run} other {runs}} still in flight ({v2}); try again when they finish",
@@ -1121,12 +1119,12 @@
     "rollBackTo": "Roll back to {v0}?",
     "rollBackToThis": "Roll back to this",
     "rollingBack": "Rolling back…",
-    "theWorkspaceBecomesWhatItWas": "The {@workspace.one} becomes what it was at \"{message}\". Everything after it is kept in history, and runs, state and storage are not touched."
+    "theWorkspaceBecomesWhatItWas": "The {@workspace.one} becomes what it was at \"{message}\". Everything after it is kept in Versions, and runs, state and storage are not touched."
   },
   "history-page": {
     "everyChangeToThisWorkspaceSaves": "Every change to this {@workspace.one} — saves, deploys, deletions — newest first. Open one to see its diff; roll back to any of them.",
     "history": "Versions",
-    "historyStartsWithTheNextSave": "History starts with the next save. From then on every change is kept: what changed, from what, by whom.",
+    "historyStartsWithTheNextSave": "Versions start with the next save. From then on every change is kept: what changed, from what, by whom.",
     "noChangesRecordedYet": "No changes recorded yet",
     "searchChangesMessagePathAuthor": "Search changes — message, path, author…"
   },

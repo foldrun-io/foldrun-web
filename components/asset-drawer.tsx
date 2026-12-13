@@ -53,6 +53,7 @@ import { Menu, MenuContent, MenuTrigger } from "@foldrun/ui/react/menu";
 import { cn } from "@foldrun/ui/react/cn";
 import { useCan, needs } from "@/components/role";
 import { InlineEditor } from "@/components/inline-editor";
+import { VERSION_RESTORED, VersionsMenuItem, useVersions, versionKey } from "@/components/versions";
 import { ToolTest } from "@/components/tool-test";
 import { HookTest } from "@/components/hook-test";
 import { Markdown } from "@/components/markdown";
@@ -485,6 +486,22 @@ function AssetDetail({
   // of the two must be saved first, as the Source tab asked.
   const manifestOpen = current === item.path;
 
+  // Versions of the file open here (in a folder, the one picked; else the entry's own).
+  const versionSource = item.account ? { libraryKind: item.kind } : { workspace };
+  const versions = useVersions({ tenant, source: versionSource, path: current ?? item.path });
+  // The definition restored from Versions: Settings reads the restored text,
+  // unless it holds unsaved edits of its own.
+  const definitionKey = versionKey(tenant, versionSource, item.path);
+  useEffect(() => {
+    const on = (e: Event) => {
+      if ((e as CustomEvent<{ key: string }>).detail?.key !== definitionKey || dirty) return;
+      setReloading(true);
+      setOverviewVersion((v) => v + 1);
+    };
+    window.addEventListener(VERSION_RESTORED, on);
+    return () => window.removeEventListener(VERSION_RESTORED, on);
+  }, [definitionKey, dirty]);
+
   const editor = (path: string) => (
     <InlineEditor
       key={sourceVersion}
@@ -610,9 +627,11 @@ function AssetDetail({
               </Button>
             </MenuTrigger>
             <MenuContent align="start">
+              <VersionsMenuItem onOpen={versions.open} />
               <AssetMenuItems actions={actions} onDone={onGone} />
             </MenuContent>
           </Menu>
+          {versions.sheet}
           {actions.status && (
             <span role="status" className={cn("text-xs font-medium", actions.status.failed ? "text-danger" : "text-fg-muted")}>
               {actions.status.text}

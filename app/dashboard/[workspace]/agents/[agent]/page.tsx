@@ -32,6 +32,7 @@ import { dnsWallEnabled } from "@/platform/run-dns";
 import { Bot } from "lucide-react";
 import { Page, PageHeader, IconBox, Tag, Chip, Panel, SummaryCard, FactRow, SettingsCard, EmptyState } from "@foldrun/ui/react/page";
 import { GuardedEditor } from "@/components/guarded-editor";
+import { MoreMenu } from "@/components/versions";
 import { Status } from "@/components/status";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import type { Outcome } from "@/components/outcome-model";
@@ -156,6 +157,7 @@ export default async function AgentPage({
         actions={
           <>
             <RunButton endpoint={`/v1/workspaces/${workspace}/agents/${agent}/run`} tenant={tenant} label={$t("workspace.agents-agent-page.run")} dialog />
+            <MoreMenu target={{ tenant, source: { workspace }, path: `agents/${agent}/agent.md` }} label={$t("components.versions.moreFor", { name: agent })} />
           </>
         }
       />

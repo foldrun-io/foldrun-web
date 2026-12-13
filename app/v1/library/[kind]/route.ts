@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenant, errorResponse, actorOf, requireAccountWide, refuse } from "@/server/api";
 import { startingFiles } from "@/server/starters";
@@ -13,6 +14,10 @@ import {
 import { idempotent } from "@/server/idempotency";
 import { jsonObject, optionalString } from "@/server/body";
 
+/** The bytes a reader saw, as a short name: what `ifMatch` on a write
+ *  compares, as the project's source route does. */
+const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
+
 function kindOf(raw: string): LibraryKind {
   if (!LIBRARY_KINDS.includes(raw as LibraryKind)) {
     throw new Error(`unknown library kind "${raw}" — expected ${LIBRARY_KINDS.join(" | ")}`);
@@ -25,7 +30,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     const tenant = await requireTenant(req);
     const kind = kindOf((await ctx.params).kind);
     const rel = req.nextUrl.searchParams.get("path");
-    if (rel) return NextResponse.json({ path: rel, content: readLibraryFile(tenant, kind, rel) });
+    if (rel) {
+      const content = readLibraryFile(tenant, kind, rel);
+      return NextResponse.json({ path: rel, content, sha256: sha256(content) });
+    }
     return NextResponse.json({ kind, entries: listLibrary(tenant, kind) });
   } catch (err) {
     return errorResponse(err);
@@ -87,7 +95,18 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ kind: strin
     if (body.ifMatch === null && libraryFileExists(tenant, kind, body.path)) {
       return refuse(`${body.path} already exists`, 409);
     }
-    writeLibraryFile(tenant, kind, body.path, body.content, { by });
+    // `ifMatch: <sha256>`: the hash GET answered when the caller read it. A
+    // file changed since (or gone) is refused, so a restore from Versions
+    // never overwrites a newer save.
+    if (typeof body.ifMatch === "string") {
+      const now = libraryFileExists(tenant, kind, body.path) ? sha256(readLibraryFile(tenant, kind, body.path)) : null;
+      if (now !== body.ifMatch) return refuse(`${body.path} changed since it was read`, 409);
+    } else if (body.ifMatch !== undefined && body.ifMatch !== null) {
+      return refuse("ifMatch is the sha256 GET answered, or null", 400);
+    }
+    // `message`: what the version is called in Versions (a restore names the one it came from).
+    const message = optionalString(body, "message");
+    writeLibraryFile(tenant, kind, body.path, body.content, { by, ...(message ? { message } : {}) });
     return NextResponse.json({ ok: true, path: body.path });
   } catch (err) {
     return errorResponse(err);

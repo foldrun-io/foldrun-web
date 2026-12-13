@@ -12,6 +12,7 @@ import { Ellipsis, FileText, Trash2 } from "lucide-react";
 import { Button } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@foldrun/ui/react/menu";
+import { VersionsMenuItem, useVersions } from "@/components/versions";
 import { useConfirm } from "@foldrun/ui/react/confirm";
 import { useCan } from "@/components/role";
 import { anchorId } from "@/components/collapse-model";
@@ -57,7 +58,7 @@ export function EvalRunButton({ workspace, tenant, name }: { workspace: string; 
   );
 }
 
-/** An eval's "…": its file in the editor, and Delete (writers only). */
+/** An eval's "…": its Versions, its file in the editor, and Delete (writers only). */
 export function EvalMenu({
   workspace,
   tenant,
@@ -75,6 +76,7 @@ export function EvalMenu({
   const [confirm, confirmDialog] = useConfirm();
   const mayWrite = useCan("workspace:write");
   const [error, setError] = useState<string | null>(null);
+  const versions = useVersions({ tenant, source: { workspace }, path: `evals/${file}` });
   const t = tenant !== "default" ? `&tenant=${tenant}` : "";
   const remove = async () => {
     if (!(await confirm({ title: confirmText, confirmLabel: $t("workspace.evals-eval-actions.delete") }))) return;
@@ -102,6 +104,7 @@ export function EvalMenu({
           </Button>
         </MenuTrigger>
         <MenuContent>
+          <VersionsMenuItem onOpen={versions.open} />
           <MenuItem asChild>
             <Link href={`/dashboard/${workspace}/edit?path=${encodeURIComponent(`evals/${file}`)}${t}`}>
               <FileText />{" "}{$t("workspace.evals-eval-actions.openInFiles")}
@@ -117,6 +120,7 @@ export function EvalMenu({
           )}
         </MenuContent>
       </Menu>
+      {versions.sheet}
     </>
   );
 }
