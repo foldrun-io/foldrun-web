@@ -270,6 +270,9 @@ const CODE_TOOL_HELP: Record<string, string> = localized(() => ({
 const T = "(?:http|script|mcp|graphql|websocket|grpc)";
 const SEGMENT = new RegExp(`^(${T}(?:(?:, | or )${T})*):\\s*`);
 const namesIn = (m: string) => m.split(/, | or /) as Transport[];
+/** Fields whose help line describes them by what they mean, not by a
+ *  "transport:" prefix (core 53, tools without transport:). */
+const FIELD_TRANSPORTS: Readonly<Record<string, Transport[]>> = { url: ["mcp", "graphql", "websocket"] };
 function transportsOf(help: string): Transport[] | null {
   const segs = help.split(";").map((x) => x.trim().match(SEGMENT)?.[1]).filter(Boolean) as string[];
   if (!segs.length) return null;
@@ -377,7 +380,7 @@ export function fieldsFor(kind: AssetKind, data: Record<string, unknown>): UiFie
     .filter((f) => !(kind === "hooks" && f.key === "tool" && !String(data.on ?? "").startsWith("tool.")))
     .filter((f) => {
       if (kind !== "tools") return true;
-      const only = transportsOf(f.help);
+      const only = FIELD_TRANSPORTS[f.key] ?? transportsOf(f.help);
       return !only || only.includes(transport as Transport);
     })
     // An older document names itself with `name:`; its Title box edits that.

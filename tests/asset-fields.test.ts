@@ -127,11 +127,12 @@ test("a gRPC tool's form: its own fields, the metadata headers, and methods: hel
   assert.match(setField(raw, "methods", [], { keepEmptyList: true }), /^methods: \[\]$/m);
 });
 
-test("a hook's on: is a choice of the six events, each with its label", async () => {
+test("a hook's on: is a choice of every hook event core knows, each with its label", async () => {
   const { fieldsFor } = await import("../components/asset-fields.ts");
   const fields = fieldsFor("hooks", { on: "tool.before" });
   const on = fields.find((f: { key: string }) => f.key === "on") as { options?: { value: string; label: string }[] } | undefined;
-  assert.deepEqual(on?.options?.map((o) => o.value).filter((v) => v), ["tool.before", "tool.after", "agent.before", "agent.after", "webhook.before", "run.before"]);
+  const { HOOK_EVENTS } = await import("../../foldrun-core/src/hooks.ts");
+  assert.deepEqual(on?.options?.map((o) => o.value).filter((v) => v), [...HOOK_EVENTS]);
   for (const o of on!.options!.filter((x) => x.value)) assert.notEqual(o.label, o.value, `${o.value} has a label`);
 });
 
