@@ -1495,7 +1495,8 @@
     "save": "ذخیرهٔ ایجنت",
     "saving": "در حال ذخیره…",
     "saveFailed": "ذخیره نشد: {why}",
-    "inheritedModel": "ارث‌بری‌شده"
+    "inheritedModel": "ارث‌بری‌شده",
+    "keepsModel": "همان {model} می‌ماند"
   },
   "flows-new-agent": {
     "title": "ایجنت جدید",

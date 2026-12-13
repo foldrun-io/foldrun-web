@@ -68,15 +68,18 @@ export function AgentDefinitionSheet({
   onSaved: () => void;
 }) {
   const [role, setRole] = useState(agent.description);
-  const [model, setModel] = useState(agent.model);
+  // What the file names, as text: absent is inherited (agent.model is then
+  // the default it runs on, not something to edit).
+  const declared = agent.declaredModel !== undefined ? String(agent.declaredModel) : "";
+  const [model, setModel] = useState(declared);
   const [tools, setTools] = useState(agent.tools);
   const [subagents, setSubagents] = useState(agent.subagents);
   const [consults, setConsults] = useState(agent.consults);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const changes = agentChanges(agent, { description: role, model, tools, subagents, consults });
+  const changes = agentChanges({ ...agent, model: declared }, { description: role, model, tools, subagents, consults });
   // Checked as the agents route checks it, before anything is sent.
-  const modelBad = model.trim() !== "" && model.trim() !== agent.model.trim() && modelWordProblem(model) !== null;
+  const modelBad = model.trim() !== "" && model.trim() !== declared.trim() && modelWordProblem(model) !== null;
   const others = agents.filter((a) => a !== agent.name);
   const q = tenant !== "default" ? `?tenant=${encodeURIComponent(tenant)}` : "";
 
@@ -141,7 +144,7 @@ export function AgentDefinitionSheet({
               options={MODELS}
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              placeholder={$t("workspace.flows-agent-definition.inheritedModel")}
+              placeholder={declared ? $t("workspace.flows-agent-definition.keepsModel", { model: declared }) : $t("workspace.flows-agent-definition.inheritedModel")}
               aria-label={$t("workspace.flows-agent-definition.model")}
               aria-invalid={modelBad}
               className={`font-mono ${modelBad ? "border-danger" : ""}`}

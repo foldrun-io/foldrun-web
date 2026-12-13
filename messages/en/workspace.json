@@ -1495,7 +1495,8 @@
     "save": "Save agent",
     "saving": "Saving…",
     "saveFailed": "Not saved: {why}",
-    "inheritedModel": "Inherited"
+    "inheritedModel": "Inherited",
+    "keepsModel": "Keeps {model}"
   },
   "flows-new-agent": {
     "title": "New agent",
