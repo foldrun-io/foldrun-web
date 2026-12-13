@@ -164,3 +164,12 @@ test("set model: the flow page's agent sheet — one name rewritten in place; a 
   assert.equal(added.status, 200, await added.clone().text());
   assert.match(fs.readFileSync(file, "utf8"), /^model: openai\/gpt-5\.5$/m);
 });
+
+test("set refuses 409, writing nothing, when a comment indented under the key would be lost", async () => {
+  const raw = "---\nname: w\ndescription: d\nmodel: haiku\n  # cheap on purpose\n---\n\nWrites.\n";
+  fs.writeFileSync(file, raw);
+  const r = await patch({ set: { key: "model", value: "opus" } });
+  assert.equal(r.status, 409, await r.clone().text());
+  assert.match(((await r.json()) as { error: string }).error, /a comment under model: would be lost/);
+  assert.equal(fs.readFileSync(file, "utf8"), raw);
+});

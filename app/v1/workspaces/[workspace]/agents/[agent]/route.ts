@@ -101,6 +101,11 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
         if (why) return refuse(why, 400);
       }
       next = setFrontmatterScalar(raw, key, key === "model" ? value.trim() : value);
+      // A comment indented under the key is read as part of its value by the
+      // line writer: refused rather than lost (comments are invisible to the
+      // read-back below).
+      const comments = (t: string) => (t.match(/^\s*#.*$/gm) ?? []).length;
+      if (comments(next) < comments(raw)) return refuse(`not saved — a comment under ${key}: would be lost. Edit the file itself`, 409);
       message = `set ${key}: on the canvas`;
     } else if (body.network !== undefined) {
       // Read by the same reader a run uses, so what is written is what runs.
