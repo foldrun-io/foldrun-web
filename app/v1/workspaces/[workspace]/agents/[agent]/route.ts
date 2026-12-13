@@ -1,7 +1,8 @@
 // PATCH one agent's team, line by line — what the flow canvas's docks post.
 //
 //   { list: { key: "subagents" | "agents" | "tools", name, action: "add" | "remove" } }
-//   { set:  { key: "description" | "sandbox", value } }   — sandbox: own | parent
+//   { set:  { key: "description" | "sandbox" | "model", value } }   — sandbox: own | parent;
+//                                                        model: a name core's modelWordProblem accepts
 //   { network: { level?, allow?, defaults? } | null }   — the sites its sandbox may reach; null inherits
 //   { remote: { action: "add", name, card, secret?, description? } | { action: "remove", name } }
 //                                                        — one outside A2A agent in its remotes: list
@@ -27,6 +28,7 @@ import { isDeepStrictEqual } from "node:util";
 import { jsonObject } from "@/server/body";
 import { keySpan, dropEmptyBlock } from "@/lib/frontmatter-text";
 import { readRemotes } from "@/lib/a2a-remotes";
+import { modelWordProblem } from "@/lib/model-names";
 
 /** The text with `remotes:` written as one flow line (JSON is YAML), or
  *  removed for an empty list; every other byte as it was. null when the list
@@ -53,7 +55,7 @@ function setRemotes(raw: string, list: Record<string, unknown>[]): string | null
   return [lines[0], ...edited, ...lines.slice(close)].join(eol);
 }
 
-const SCALAR_KEYS = ["description", "sandbox"];
+const SCALAR_KEYS = ["description", "sandbox", "model"];
 /** The values a scalar may take, where the schema fixes them. */
 const SCALAR_VALUES: Record<string, readonly string[]> = { sandbox: ["own", "parent"] };
 
@@ -92,7 +94,13 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
       if (typeof value !== "string" || !value.trim()) return refuse("expected a value", 400);
       const allowed = SCALAR_VALUES[key];
       if (allowed && !allowed.includes(value.trim())) return refuse(`${key} is one of ${allowed.join(", ")}`, 400);
-      next = setFrontmatterScalar(raw, key, value);
+      // The model is one word, checked as `foldrun agent link --model` checks
+      // it; which models an account may use is decided when a run starts.
+      if (key === "model") {
+        const why = modelWordProblem(value);
+        if (why) return refuse(why, 400);
+      }
+      next = setFrontmatterScalar(raw, key, key === "model" ? value.trim() : value);
       message = `set ${key}: on the canvas`;
     } else if (body.network !== undefined) {
       // Read by the same reader a run uses, so what is written is what runs.

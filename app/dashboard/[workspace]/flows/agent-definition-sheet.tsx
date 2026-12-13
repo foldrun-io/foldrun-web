@@ -3,7 +3,7 @@
 import { Callout } from "@foldrun/ui/react/page";
 
 // "Edit agent definition…": the agent's own file, not this flow — its role,
-// tools, sub-agents and the agents it consults — with its own "Save agent".
+// model, tools, sub-agents and the agents it consults — with its own "Save agent".
 // The agent is the project's: when other flows use it the sheet says so
 // before anything is written. Each change is the agents route's PATCH
 // ({ set } or { list }), so the file keeps every other line as it was.
@@ -14,15 +14,25 @@ import { buttonVariants } from "@foldrun/ui/react/button";
 import { Field } from "@foldrun/ui/react/page";
 import { Link } from "@foldrun/ui/react/link";
 import { Textarea, labelClass } from "@foldrun/ui/react/input";
+import { Combobox } from "@foldrun/ui/react/combobox";
+import { modelWordProblem } from "@/lib/model-names";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@foldrun/ui/react/dialog";
 import type { AgentTeam } from "@/components/flow-canvas-model";
 
+/** The names offered; any other model name may be typed. */
+const MODELS = ["haiku", "sonnet", "opus", "fable"];
+
 type Change = { set: { key: string; value: string } } | { list: { key: "tools" | "subagents" | "agents"; name: string; action: "add" | "remove" } };
 
-/** The writes that turn `from` into `to`, one per change. */
-export function agentChanges(from: Pick<AgentTeam, "description" | "tools" | "subagents" | "consults">, to: Pick<AgentTeam, "description" | "tools" | "subagents" | "consults">): Change[] {
+type Definition = Pick<AgentTeam, "description" | "tools" | "subagents" | "consults"> & { model?: string };
+
+/** The writes that turn `from` into `to`, one per change. An emptied model
+ *  is no change: the agent keeps the one its file names, or inherits. */
+export function agentChanges(from: Definition, to: Definition): Change[] {
   const out: Change[] = [];
   if (to.description.trim() && to.description.trim() !== from.description.trim()) out.push({ set: { key: "description", value: to.description.trim() } });
+  const model = (to.model ?? "").trim();
+  if (model && model !== (from.model ?? "").trim()) out.push({ set: { key: "model", value: model } });
   const lists: ["tools" | "subagents" | "agents", string[], string[]][] = [
     ["tools", from.tools, to.tools],
     ["subagents", from.subagents, to.subagents],
@@ -58,12 +68,15 @@ export function AgentDefinitionSheet({
   onSaved: () => void;
 }) {
   const [role, setRole] = useState(agent.description);
+  const [model, setModel] = useState(agent.model);
   const [tools, setTools] = useState(agent.tools);
   const [subagents, setSubagents] = useState(agent.subagents);
   const [consults, setConsults] = useState(agent.consults);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const changes = agentChanges(agent, { description: role, tools, subagents, consults });
+  const changes = agentChanges(agent, { description: role, model, tools, subagents, consults });
+  // Checked as the agents route checks it, before anything is sent.
+  const modelBad = model.trim() !== "" && model.trim() !== agent.model.trim() && modelWordProblem(model) !== null;
   const others = agents.filter((a) => a !== agent.name);
   const q = tenant !== "default" ? `?tenant=${encodeURIComponent(tenant)}` : "";
 
@@ -123,14 +136,28 @@ export function AgentDefinitionSheet({
           <Field label={$t("workspace.flows-agent-definition.role")} hint={$t("workspace.flows-agent-definition.roleHelp")}>
             <Textarea rows={2} value={role} onChange={(e) => setRole(e.target.value)} />
           </Field>
-          <Field label={$t("workspace.flows-agent-definition.model")} hint={$t("workspace.flows-agent-definition.modelHelp")}>
-            <p className="text-sm text-fg">
-              <span className="font-mono" dir="ltr">{agent.model || $t("workspace.flows-agent-definition.inheritedModel")}</span>{" "}
-              <Link className="text-info hover:underline" href={`/dashboard/${workspace}/agents/${encodeURIComponent(agent.name)}${q}`}>
-                {$t("workspace.flows-agent-definition.openAgent")}
-              </Link>
-            </p>
+          <Field label={$t("workspace.flows-agent-definition.model")} hint={modelBad ? undefined : $t("workspace.flows-agent-definition.modelHelp")}>
+            <Combobox
+              options={MODELS}
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              placeholder={$t("workspace.flows-agent-definition.inheritedModel")}
+              aria-label={$t("workspace.flows-agent-definition.model")}
+              aria-invalid={modelBad}
+              className={`font-mono ${modelBad ? "border-danger" : ""}`}
+              dir="ltr"
+            />
           </Field>
+          {modelBad && (
+            <p role="alert" className="-mt-3 text-[13px] leading-[18px] text-danger">
+              {$t("workspace.flows-agent-definition.modelInvalid")}
+            </p>
+          )}
+          <p className="-mt-3 text-sm">
+            <Link className="text-info hover:underline" href={`/dashboard/${workspace}/agents/${encodeURIComponent(agent.name)}${q}`}>
+              {$t("workspace.flows-agent-definition.openAgent")}
+            </Link>
+          </p>
           {pick($t("workspace.flows-agent-definition.tools"), [...new Set([...toolChoices, ...agent.tools])], tools, setTools)}
           {pick($t("workspace.flows-agent-definition.subagents"), others, subagents, setSubagents, $t("workspace.flows-agent-definition.subagentsHelp"))}
           {pick($t("workspace.flows-agent-definition.consults"), others, consults, setConsults, $t("workspace.flows-agent-definition.consultsHelp"))}
@@ -143,7 +170,7 @@ export function AgentDefinitionSheet({
             <button type="button" disabled={busy} onClick={() => onOpenChange(false)} className={buttonVariants({ variant: "ghost", size: "sm" })}>
               {$t("workspace.flows-agent-definition.cancel")}
             </button>
-            <button type="button" disabled={busy || !changes.length} onClick={() => void save()} className={buttonVariants({ variant: "primary", size: "sm" })}>
+            <button type="button" disabled={busy || !changes.length || modelBad} onClick={() => void save()} className={buttonVariants({ variant: "primary", size: "sm" })}>
               {busy ? $t("workspace.flows-agent-definition.saving") : $t("workspace.flows-agent-definition.save")}
             </button>
           </div>
