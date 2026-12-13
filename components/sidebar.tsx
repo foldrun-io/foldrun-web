@@ -114,7 +114,7 @@ export function useNav(): Nav & { workspace: string | null; tenant: string; titl
   const tenant = params.get("tenant") ?? "default";
   const workspace = workspaceOf(pathname);
   const nav = workspace ? workspaceNav(workspace, pathname, params, tenant) : accountNav(pathname, tenant, { inbox: unread ?? undefined, hosted, params, accountWide, manages });
-  return { ...nav, workspace, tenant, title: pageTitle(pathname) ?? nav.current?.name ?? (pathname === "/dashboard/settings" ? (params.get("tab") === "subscriptions" ? $t("components.nav-model.webhooks") : $t("components.nav-model.settings")) : null) };
+  return { ...nav, workspace, tenant, title: pageTitle(pathname) ?? nav.current?.name ?? (pathname === "/dashboard/settings" ? (params.get("tab") === "subscriptions" ? $t("components.nav-model.webhooks") : $t("components.nav-model.teamSettings")) : null) };
 }
 
 const rowClass = (on: boolean) =>

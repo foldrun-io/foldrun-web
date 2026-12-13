@@ -7,13 +7,36 @@ import { accountNav } from "../components/nav-model.ts";
 const items = (nav: ReturnType<typeof accountNav>) => nav.sections.flatMap((s) => s.items);
 const find = (nav: ReturnType<typeof accountNav>, name: string) => items(nav).find((i) => i.name === name);
 
-test("the sidebar ends with the team's Usage and Settings; Billing only on the hosted edition", () => {
+test("the sidebar ends with the team's section; Billing only on the hosted edition", () => {
   const community = accountNav("/dashboard", "default");
-  assert.deepEqual(items(community).map((i) => i.name).slice(-2), ["Usage", "Settings"]);
+  assert.deepEqual(items(community).map((i) => i.name).slice(-4), ["Usage", "Files", "Graph", "Team settings"]);
   assert.equal(find(community, "Billing"), undefined, "a community install has no Billing page");
   const hosted = accountNav("/dashboard", "default", { hosted: true });
-  assert.deepEqual(items(hosted).map((i) => i.name).slice(-3), ["Usage", "Billing", "Settings"]);
+  assert.deepEqual(items(hosted).map((i) => i.name).slice(-5), ["Usage", "Billing", "Files", "Graph", "Team settings"]);
   assert.equal(find(hosted, "Billing")?.href, "/dashboard/billing");
+});
+
+// Owner, 13 Dec 2026: the team's menu, no tabs anywhere, every page one door.
+// Memory and State belong to a project: not in the team's menu (their pages still open).
+test("the team's menu, in the owner's order and words", () => {
+  const nav = accountNav("/dashboard", "default", { hosted: true });
+  assert.deepEqual(
+    nav.sections.map((s) => [s.title ?? "", s.items.map((i) => i.name)]),
+    [
+      ["", ["Projects", "My Inbox"]],
+      ["Monitor", ["Issues", "Runs", "Monitor", "Model calls"]],
+      ["Shared library", ["Tools", "Skills", "Hooks", "Knowledge"]],
+      ["", ["Storage"]],
+      ["In", ["API keys", "Connected apps", "API endpoints"]],
+      ["Out", ["Event subscriptions", "MCP servers", "Remote agents", "APIs & services"]],
+      ["Team", ["Usage", "Billing", "Files", "Graph", "Team settings"]],
+    ],
+  );
+  assert.equal(find(nav, "My Inbox")?.href, "/dashboard/inbox");
+  assert.equal(find(nav, "Monitor")?.href, "/dashboard/observe");
+  assert.equal(find(nav, "Model calls")?.href, "/dashboard/diagnostics");
+  assert.equal(find(nav, "Storage")?.href, "/dashboard/storage");
+  for (const gone of ["Memory", "State", "Scripts"]) assert.equal(find(nav, gone), undefined, gone);
 });
 
 // The team's ways in and out (In/Out S1, FOL-786): In — API keys, Connected
@@ -34,20 +57,20 @@ test("In and Out list the team's doors, each on its Settings address, keeping th
     ["Remote agents", "/dashboard/library/connections?tab=remotes&tenant=acme"],
     ["APIs & services", "/dashboard/library/connections?tab=services&tenant=acme"],
   ]);
-  assert.equal(find(nav, "Settings")?.href, "/dashboard/settings?tenant=acme");
+  assert.equal(find(nav, "Team settings")?.href, "/dashboard/settings?tenant=acme");
 });
 
 test("on Settings' address exactly one door is current: the part shown, else Settings", () => {
   const on = (q: string) => items(accountNav("/dashboard/settings", "default", { params: new URLSearchParams(q) })).filter((i) => i.on).map((i) => i.name);
-  assert.deepEqual(on(""), ["Settings"]);
-  assert.deepEqual(on("tab=secrets"), ["Settings"]);
+  assert.deepEqual(on(""), ["Team settings"]);
+  assert.deepEqual(on("tab=secrets"), ["Team settings"]);
   assert.deepEqual(on("tab=api"), ["API keys"]);
   // The old MCP address opens Connected apps, so that door is current.
   assert.deepEqual(on("tab=mcp"), ["Connected apps"]);
   assert.deepEqual(on("tab=apps"), ["Connected apps"]);
   assert.deepEqual(on("tab=subscriptions"), ["Event subscriptions"]);
   // A repeated tab is none, as the page reads it: Settings, General.
-  assert.deepEqual(on("tab=api&tab=mcp"), ["Settings"]);
+  assert.deepEqual(on("tab=api&tab=mcp"), ["Team settings"]);
 });
 
 test("Billing is current on the billing and wallet pages", () => {
@@ -56,10 +79,10 @@ test("Billing is current on the billing and wallet pages", () => {
   }
 });
 
-test("Diagnostics is left out of the menu for a member limited to some projects (FOL-650)", () => {
-  assert.ok(find(accountNav("/dashboard", "default"), "Diagnostics"));
-  assert.ok(find(accountNav("/dashboard", "default", { accountWide: true }), "Diagnostics"));
-  assert.equal(find(accountNav("/dashboard", "default", { accountWide: false }), "Diagnostics"), undefined);
+test("Model calls is left out of the menu for a member limited to some projects (FOL-650)", () => {
+  assert.ok(find(accountNav("/dashboard", "default"), "Model calls"));
+  assert.ok(find(accountNav("/dashboard", "default", { accountWide: true }), "Model calls"));
+  assert.equal(find(accountNav("/dashboard", "default", { accountWide: false }), "Model calls"), undefined);
 });
 
 test("an old Settings anchor leads to the door its section now lives on", async () => {
@@ -84,7 +107,10 @@ test("the team's shared kinds are a door each, lit by ?kind=", () => {
   const on = (path: string, q = "") => doors(path, q).filter((d) => d.on).map((d) => d.name);
   assert.deepEqual(on("/dashboard/library", "kind=hooks"), ["Hooks"]);
   assert.deepEqual(on("/dashboard/library"), ["Skills"]);
-  assert.deepEqual(on("/dashboard/library/edit", "kind=memory"), ["Memory"]);
+  assert.deepEqual(on("/dashboard/library/edit", "kind=knowledge"), ["Knowledge"]);
+  // Memory is no longer a team door: its page still opens and lights nothing.
+  assert.deepEqual(on("/dashboard/library", "kind=memory"), []);
+  assert.deepEqual(on("/dashboard/library/state"), []);
   assert.deepEqual(on("/dashboard/library/files"), ["Files"]);
   assert.ok(!doors("/dashboard").some((d) => d.name === "Library"));
 });

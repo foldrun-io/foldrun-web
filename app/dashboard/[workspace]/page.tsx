@@ -214,7 +214,7 @@ export default async function ProjectPage({
         left={
           <>
             {checklist.show && <WorkspaceChecklist data={checklist} qs={qs} canHide={Boolean(person)} />}
-            <AttentionPanel items={needs} tenant={tenant} showWorkspace={false} accountWide={accountWide} issuesHref={`/dashboard/issues?workspace=${encodeURIComponent(workspace)}${tenantParam}`} />
+            <AttentionPanel items={needs} tenant={tenant} showWorkspace={false} accountWide={accountWide} issuesHref={`/dashboard/${workspace}/issues${qs}`} />
             <NowNext board={board} upcoming={upcoming} now={now} tenant={tenant} showWorkspace={false} runsHref={`/dashboard/${workspace}/runs${qs}`} />
             <SpendPanel
               dayUsd={spendWithin(lite, now, DAY_MS)}
