@@ -125,7 +125,8 @@ export default async function TriggersPage({
   const base = `/dashboard/${workspace}/triggers`;
   const sinceParam = days !== 7 ? `&since=${days}` : "";
   const tabHref = (t: string) => `${base}?tab=${t}${sinceParam}${tenantParam}`;
-  const flowHref = (name: string, t?: string) => `/dashboard/${workspace}/flows?flow=${encodeURIComponent(name)}${t ? `&tab=${t}` : ""}${tenantParam}`;
+  // One page per flow, no tabs: settings sit under its canvas.
+  const flowHref = (name: string) => `/dashboard/${workspace}/flows?flow=${encodeURIComponent(name)}${tenantParam}`;
   const fired = summary.reduce((n, f) => n + f.fired, 0);
   const started = summary.reduce((n, f) => n + f.started, 0);
 
@@ -181,7 +182,7 @@ export default async function TriggersPage({
         last: s?.lastFiredAt ? <LocalTime iso={s.lastFiredAt} options={WHEN} /> : next ? <span className="text-fg-muted">{$t("workspace.triggers-page.next", { next: next })}</span> : undefined,
       },
       action: t.info ? (
-        <Link href={flowHref(t.name, "settings")} className={buttonVariants({ variant: "secondary" })}>
+        <Link href={`${flowHref(t.name)}#trigger`} className={buttonVariants({ variant: "secondary" })}>
           {$t("workspace.triggers-page.change")}
         </Link>
       ) : undefined,

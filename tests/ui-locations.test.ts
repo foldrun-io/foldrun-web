@@ -30,13 +30,14 @@ function files(dir: string, keep: RegExp, out: string[] = []): string[] {
   return out;
 }
 
-// The tabs, as the pages draw them: the account's Settings (tabs.ts) and a
-// workspace's own Settings ("its Settings → Triggers").
+// The parts of each Settings page (tabs until 13 Dec 2026, now sections of
+// one page): the account's Settings (tabs.ts) and a workspace's own
+// Settings ("its Settings → Triggers").
 const tabsSrc = english(fs.readFileSync(path.join(WEB, "app/dashboard/settings/tabs.ts"), "utf8"));
 const wsSettings = english(fs.readFileSync(path.join(WEB, "app/dashboard/[workspace]/settings/page.tsx"), "utf8"));
 const TABS = new Set([
   ...[...tabsSrc.matchAll(/tab\("[a-z]+", "([^"]+)"\)/g), ...tabsSrc.matchAll(/label: "([^"]+)", href: `\$\{ROUTE/g)].map((m) => m[1]),
-  ...[...wsSettings.matchAll(/\{ label: "([^"]+)", href: tabHref/g)].map((m) => m[1]),
+  ...[...wsSettings.matchAll(/\{ id: "[a-z]+", label: "([^"]+)"/g)].map((m) => m[1]),
 ]);
 // What the Settings pages call their sections and cards.
 const settingsSrc = files(path.join(WEB, "app/dashboard/settings"), /\.tsx?$/)
