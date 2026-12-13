@@ -5,7 +5,8 @@
 // workspace's shadowing the library's by name; `recent` is every deny,
 // rewrite and failure a hook wrote into this workspace's runs, newest first.
 
-import { NextRequest, NextResponse } from "next/server";
+import { versionedJson } from "@/server/api-version";
+import { NextRequest } from "next/server";
 import { requireCaller, errorResponse, ApiError } from "@/server/api";
 import fs from "node:fs";
 import { listRuns, workspaceDir } from "@/lib/store";
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // How many runs to read back through, newest first: 1..500, 50 unasked.
     const runs = intParam(req.nextUrl.searchParams.get("runs"), 50, 1, 500);
     const all = req.nextUrl.searchParams.get("all") === "1";
-    return NextResponse.json({
+    return versionedJson(req, {
       // The account library's hooks are every workspace's: a caller scoped to
       // some workspaces sees the ones this workspace's runs use (turned on
       // here), not the rest of the library (FOL-237).

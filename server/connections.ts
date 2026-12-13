@@ -111,12 +111,12 @@ export interface FlowEndpoint {
   filter: boolean;
   /** `signature:` on a webhook flow: the scheme it verifies, else null. */
   signature: string | null;
-  /** Delivery hooks at the door (`hooks:` on a webhook flow), names as written. */
+  /** webhook.before hooks at the door (`hooks:` on a webhook flow), names as written. */
   hooks: string[];
-  /** Start hooks (on: start, In/Out S3) asked before each new run of the
+  /** run.before hooks (on: run.before, In/Out S3) asked before each new run of the
    *  flow: the account's, the project's and the flow's own, in order. */
   startHooks: string[];
-  /** Set when the start hooks cannot be worked out (a name with no hook, an unreadable AGENTS.md or flow): every start is refused until it is fixed. */
+  /** Set when the run.before hooks cannot be worked out (a name with no hook, an unreadable AGENTS.md or flow): every start is refused until it is fixed. */
   startHooksProblem?: string;
   /** A2A only: published to outside agents (`a2a: publish: true`). */
   published?: boolean;
@@ -166,7 +166,7 @@ export function waysIn(origin: string, tenant: string, workspaces: string[] | nu
 function endpointsOf(api: string, app: string, tenant: string, workspace: string, f: ReturnType<typeof listFlows>[number]): FlowEndpoint[] {
   const at = (kind: "hooks" | "inbox") => `${api}/v1/${kind}/${encodeURIComponent(tenant)}/${encodeURIComponent(workspace)}/${encodeURIComponent(f.name)}`;
   const rows: FlowEndpoint[] = [];
-  // The same resolver the doors use: a start hook named in the flow is not a delivery hook.
+  // The same resolver the doors use: a run.before hook named in the flow is not a webhook.before hook.
   const sh = startHooksOf(tenant, workspace, f);
   const startHooks = sh.names;
   const problem = sh.problem ? { startHooksProblem: sh.problem } : {};
@@ -186,7 +186,7 @@ export function flowWayIn(origin: string, tenant: string, workspace: string, flo
   return endpointsOf(api, app, tenant, workspace, flow);
 }
 
-/** The start hooks a flow's new runs ask, by name — and, when they cannot be
+/** The run.before hooks a flow's new runs ask, by name — and, when they cannot be
  *  worked out, why (every start is refused then; the page says so rather
  *  than "token only", Codex S3 r3). The page itself never fails on it. */
 function startHooksOf(tenant: string, workspace: string, flow: { hooks?: unknown; frontUnreadable?: true; frontProblems?: string[] }): { names: string[]; problem?: string } {

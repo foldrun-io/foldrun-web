@@ -195,7 +195,7 @@ async function postOnce(
       }
     }
 
-    // In/Out S3: the start hooks, asked inside admission once this request
+    // In/Out S3: the run.before hooks, asked inside admission once this request
     // is making a new run — a replay was answered above and never asks
     // again; overlap and foldrun's other refusals come first (Codex S3 r2).
     // Refused, the key is handed back (nothing was made, giveBackKey) and the

@@ -126,3 +126,11 @@ test("a gRPC tool's form: its own fields, the metadata headers, and methods: hel
   const raw = "---\ntransport: grpc\ntarget: a:1\nmethods:\n  - S/M\n---\n";
   assert.match(setField(raw, "methods", [], { keepEmptyList: true }), /^methods: \[\]$/m);
 });
+
+test("a hook's on: is a choice of the six events, each with its label", async () => {
+  const { fieldsFor } = await import("../components/asset-fields.ts");
+  const fields = fieldsFor("hooks", { on: "tool.before" });
+  const on = fields.find((f: { key: string }) => f.key === "on") as { options?: { value: string; label: string }[] } | undefined;
+  assert.deepEqual(on?.options?.map((o) => o.value).filter((v) => v), ["tool.before", "tool.after", "agent.before", "agent.after", "webhook.before", "run.before"]);
+  for (const o of on!.options!.filter((x) => x.value)) assert.notEqual(o.label, o.value, `${o.value} has a label`);
+});

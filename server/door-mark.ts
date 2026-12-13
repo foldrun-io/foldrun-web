@@ -1,6 +1,6 @@
 // The mark the run socket (server/run-socket.ts) puts on the loopback call it
 // makes to the REST route for a frame, so that route knows which door the
-// start came through (a start hook reads `door: "socket"`, In/Out S3). The
+// start came through (a run.before hook reads `door: "socket"`, In/Out S3). The
 // secret is made when the process starts, lives only in memory and is never
 // sent off this machine; serve.mts and the routes share it through
 // globalThis, so no request from outside can carry it.

@@ -209,10 +209,12 @@ const OPTION_LABEL: Record<string, string> = localized(() => ({
   graphql: $t("components.asset-fields.graphqlAGraphqlApi"),
   websocket: $t("components.asset-fields.websocketAWebsocket"),
   grpc: $t("components.asset-fields.grpcAGrpcService"),
-  "tool.call": $t("components.asset-fields.toolCallBeforeAToolRuns"),
-  "tool.result": $t("components.asset-fields.toolResultAfterAToolReturns"),
-  "step.start": $t("components.asset-fields.stepStartWhenAStepStarts"),
-  "step.end": $t("components.asset-fields.stepEndWhenAStepEnds"),
+  "tool.before": $t("components.asset-fields.toolBeforeBeforeAToolRuns"),
+  "tool.after": $t("components.asset-fields.toolAfterAfterAToolReturns"),
+  "agent.before": $t("components.asset-fields.agentBeforeWhenAnAgentStarts"),
+  "agent.after": $t("components.asset-fields.agentAfterWhenAnAgentEnds"),
+  "webhook.before": $t("components.asset-fields.webhookBeforeAtAFlowSWebhook"),
+  "run.before": $t("components.asset-fields.runBeforeBeforeANewRun"),
   allow: $t("components.asset-fields.allowMayRunInATest"),
   draft: "draft",
   stable: "stable",
@@ -257,7 +259,7 @@ function helpFor(help: string, transport: string): string {
 /** Where a schema help line is only the list of values the select shows. */
 const HELP: Record<string, string> = localized(() => ({
   transport: $t("components.asset-fields.whereTheWorkHappens"),
-  on: $t("components.asset-fields.theMomentInAStepIt"),
+  on: $t("components.asset-fields.theMomentItRunsAt"),
 }));
 
 const PRIMARY: Record<string, string[]> = {

@@ -1,4 +1,4 @@
-// A shared-agent turn is a door like any other (FOL-788): the project's `on: start` hook is asked before the turn
+// A shared-agent turn is a door like any other (FOL-788): the project's `on: run.before` hook is asked before the turn
 // is reserved, so a refusal is a 403 start_refused with no turn waiting and no run, and an allowed turn is taken.
 //
 //   FOLDRUN_TEST_DATABASE_URL=postgres://foldrun:test@localhost:55432/foldrun \
@@ -26,7 +26,7 @@ if (url) {
 
 const ORIGIN = "http://localhost:3900";
 
-test("a refused start hook stops a shared-agent turn before it is reserved; an allowed one waits", opts, async () => {
+test("a refused run.before hook stops a shared-agent turn before it is reserved; an allowed one waits", opts, async () => {
   const { migrate } = await import("@/platform/db.ts");
   await migrate();
   const { registerPlatform } = await import("@/lib/platform");
@@ -45,7 +45,7 @@ test("a refused start hook stops a shared-agent turn before it is reserved; an a
   fs.mkdirSync(path.join(dir, "agents", SHARED_AGENT_NAME), { recursive: true });
   fs.writeFileSync(path.join(dir, "agents", SHARED_AGENT_NAME, "agent.md"), `---\nname: coder\nhooks: [policy]\n---\nYou code.\n`);
   fs.mkdirSync(path.join(dir, "hooks", "policy"), { recursive: true });
-  fs.writeFileSync(path.join(dir, "hooks", "policy", "hook.md"), "---\non: start\n---\n");
+  fs.writeFileSync(path.join(dir, "hooks", "policy", "hook.md"), "---\non: run.before\n---\n");
   fs.writeFileSync(path.join(dir, "hooks", "policy", "run.mjs"), `export default (s) => s.task.includes("forbidden") ? { refuse: "no forbidden work via " + s.door } : { allow: true };\n`);
 
   // A turn already runs, so an allowed one queues (202) instead of starting a pod.

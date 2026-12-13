@@ -119,7 +119,7 @@ export async function POST(
     let run;
     try {
       // A run start, so the run-start door (FOL-477) — only where a run is made.
-      // In/Out S3: the start hooks first, only for a message that makes a new
+      // In/Out S3: the run.before hooks first, only for a message that makes a new
       // run (a duplicate is answered inside startDelivery and never asks).
       // The caller is the flow's token: the From line is the message's, not who sent it.
       // Asked inside admission, after foldrun's own refusals (Codex S3 r3).
@@ -162,7 +162,7 @@ export async function POST(
         return refuse(err.message, 403);
       }
       if (err instanceof StartHooksBusy) {
-        log("dropped", { detail: "start-hooks-busy: too many start hooks running at once", bytes: raw.length });
+        log("dropped", { detail: "start-hooks-busy: too many run.before hooks running at once", bytes: raw.length });
         return NextResponse.json({ error: err.message }, { status: 503, headers: { "retry-after": "2" } });
       }
       // Too many runs waiting: a 503 the sender retries, written down here.

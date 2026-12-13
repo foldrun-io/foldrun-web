@@ -18,7 +18,7 @@ const WHEN: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", hour:
 
 export function DeliveriesSection({ workspace, tenant, flows }: { workspace: string; tenant: string; flows: FlowInfo[] }) {
   const deliveries = readDeliveries(tenant, workspace, 50);
-  // A delivery hook that answered the sender itself (a URL check) refused nothing.
+  // A webhook.before hook that answered the sender itself (a URL check) refused nothing.
   const refused = deliveries.filter((d) => d.outcome !== "accepted" && d.outcome !== "dropped" && d.outcome !== "answered");
   // Flows that say which deliveries are theirs (`filter:`), for the Test box.
   const filtered = flows.filter((f) => f.filter != null).map((f) => ({ name: f.name, trigger: f.trigger, filter: f.filter }));

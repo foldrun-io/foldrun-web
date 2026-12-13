@@ -78,7 +78,7 @@ const NOT_IN_CLI: Record<string, string> = {
   "POST /v1/approve/[tenant]/[workspace]/[runId]": CALLBACK + "the signed approve link in an approval email (`foldrun approve` uses /runs/<id>/approve)",
   "POST /v1/events/[tenant]/[workspace]/[runId]": CALLBACK + "a run's event URL, for `wait: event`",
   "POST /v1/hooks/[tenant]/[workspace]/[flow]": CALLBACK + "a flow's webhook URL (`foldrun flow hook` prints it)",
-  "GET /v1/hooks/[tenant]/[workspace]/[flow]": CALLBACK + "a sender's URL check, answered by the flow's delivery hooks (`foldrun hook test` tries one)",
+  "GET /v1/hooks/[tenant]/[workspace]/[flow]": CALLBACK + "a sender's URL check, answered by the flow's webhook.before hooks (`foldrun hook test` tries one)",
   "POST /v1/inbox/[tenant]/[workspace]/[flow]": CALLBACK + "inbound mail for a flow",
   // FOL-94: `foldrun billing credit` is retired with it — it answers 404 to all.
   "POST /v1/billing": "answers 404 to every caller: credit by hand is the platform console's capped adjustment",
@@ -209,7 +209,7 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "GET /v1/signup/waitlist/estimate": SERVER("(auth)/signup/page.tsx; the waiting-list panel (FOL-770, UI later) calls the route from the browser"),
   "GET /v1/signup": SERVER("(auth)/signup/page.tsx → signupModesNow, the same resolver (server/signup.ts); the route is the public site's, served with CORS"),
   "POST /v1/hooks/[tenant]/[workspace]/[flow]": CALLBACK + "a flow's webhook URL",
-  "GET /v1/hooks/[tenant]/[workspace]/[flow]": CALLBACK + "a sender's URL check, answered by the flow's delivery hooks (the hook's Test tries one)",
+  "GET /v1/hooks/[tenant]/[workspace]/[flow]": CALLBACK + "a sender's URL check, answered by the flow's webhook.before hooks (the hook's Test tries one)",
   "POST /v1/inbox/[tenant]/[workspace]/[flow]": CALLBACK + "inbound mail for a flow",
   "GET /v1/keys": SERVER("settings/page.tsx → listApiKeys"),
   "POST /v1/library/[kind]": SEEN("components/create.tsx (New in the library)"),

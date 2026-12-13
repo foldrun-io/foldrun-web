@@ -1,8 +1,8 @@
-// Start hooks (on: start, In/Out S3) at every door that makes a run: REST
+// run.before hooks (on: run.before, In/Out S3) at every door that makes a run: REST
 // flow and agent starts, re-runs (one and bulk), A2A, webhooks and email.
 // A refusal makes nothing and is said to the caller; a replay of an accepted
-// start returns its run and never asks again; a start hook named among a
-// webhook flow's hooks: is not a delivery hook (a GET stays 405).
+// start returns its run and never asks again; a run.before hook named among a
+// webhook flow's hooks: is not a webhook.before hook (a GET stays 405).
 //
 //   node --import ./tests/register.mjs --test tests/start-hooks.test.ts
 
@@ -51,7 +51,7 @@ fs.writeFileSync(path.join(ws, "AGENTS.md"), `---\nname: ${WS}\n---\n`);
 fs.writeFileSync(path.join(ws, "agents/writer/agent.md"), "---\nname: writer\ndescription: writes\nhooks: [policy]\n---\n\nWrite.\n");
 // Refuses a task that says "forbidden"; writes what it saw into the refusal for the tests to read.
 const POLICY = `export default (s) => s.task.includes("forbidden") ? { refuse: "no forbidden work via " + s.door + " by " + s.caller.kind + " for " + s.target.kind + ":" + s.target.name } : { allow: true }`;
-function hook(name: string, code: string, on = "start") {
+function hook(name: string, code: string, on = "run.before") {
   fs.mkdirSync(path.join(ws, "hooks", name), { recursive: true });
   fs.writeFileSync(path.join(ws, "hooks", name, "hook.md"), `---\non: ${on}\n---\n`);
   fs.writeFileSync(path.join(ws, "hooks", name, "run.mjs"), code);
@@ -82,7 +82,7 @@ test("a REST flow start: allowed runs; refused is 403 start_refused, nothing mad
   assert.equal(body.code, "start_refused");
   assert.match(body.error, /policy: no forbidden work via rest by api-key for flow:open/);
   assert.equal(runs(), before + 1);
-  // A flow that names no start hook is not asked at all.
+  // A flow that names no run.before hook is not asked at all.
   assert.equal((await startFlow("bare", { task: "forbidden thing", test: true })).status, 200);
 });
 
@@ -127,7 +127,7 @@ test("fail-closed: a hook that throws, or a name with no hook, refuses the start
   assert.equal(runs(), before);
 });
 
-test("an agent's direct run asks the agent's own start hooks", async () => {
+test("an agent's direct run asks the agent's own run.before hooks", async () => {
   const call = (task: string) => agentRun.POST(new NextRequest(`http://localhost/v1/workspaces/${WS}/agents/writer/run`, { method: "POST", headers: json(), body: JSON.stringify({ task, test: true }) }), { params: Promise.resolve({ workspace: WS, agent: "writer" }) });
   const before = runs();
   const no = await call("forbidden");
@@ -162,7 +162,7 @@ test("a re-run asks too — one and in bulk, each item its own refusal", async (
 const hctx = (f: string) => ({ params: Promise.resolve({ tenant: T, workspace: WS, flow: f }) });
 const hurl = (f: string, base = "hooks") => `http://x/v1/${base}/${T}/${WS}/${f}?token=${webhookToken(T, WS, f)}`;
 
-test("a webhook: a start hook is not a delivery hook (GET stays 405); a refused delivery is 403 and logged", async () => {
+test("a webhook: a run.before hook is not a webhook.before hook (GET stays 405); a refused delivery is 403 and logged", async () => {
   assert.equal((await hookRoute.GET(new NextRequest(hurl("inbound"), { method: "GET" }), hctx("inbound"))).status, 405);
   const before = runs();
   const ok = await hookRoute.POST(new NextRequest(hurl("inbound"), { method: "POST", headers: { "content-type": "application/json" }, body: '{"x":"fine"}' }), hctx("inbound"));
@@ -175,7 +175,7 @@ test("a webhook: a start hook is not a delivery hook (GET stays 405); a refused 
   assert.equal(runs(), before + 1);
 });
 
-test("an email: refused by its start hook, nothing made", async () => {
+test("an email: refused by its run.before hook, nothing made", async () => {
   const before = runs();
   const no = await inbox.POST(new NextRequest(hurl("mail", "inbox"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", subject: "forbidden", text: "forbidden" }) }), hctx("mail"));
   assert.equal(no.status, 403);
@@ -208,14 +208,14 @@ test("A2A: a refused task is PERMISSION_DENIED with the hook's reason, and no ta
   assert.equal(runs(), before + 1);
 });
 
-test("the hook test route runs a start hook in the engine with a sample", async () => {
+test("the hook test route runs a run.before hook in the engine with a sample", async () => {
   const res = await hookTest.POST(new NextRequest(`http://localhost/v1/workspaces/${WS}/hooks/policy/test`, { method: "POST", headers: json(), body: JSON.stringify({ event: { door: "rest", target: { kind: "flow", name: "x" }, caller: { kind: "person" }, task: "forbidden", inputs: [] } }) }), { params: Promise.resolve({ workspace: WS, flow: "policy" }) });
   const body = (await res.json()) as { allow: boolean; refuse?: { reason: string } };
   assert.equal(body.allow, false);
   assert.match(body.refuse!.reason, /no forbidden work via rest/);
 });
 
-test("REST: overlap answers first (409 with the live run), no start hook asked; a flow whose frontmatter does not parse is refused", async (t) => {
+test("REST: overlap answers first (409 with the live run), no run.before hook asked; a flow whose frontmatter does not parse is refused", async (t) => {
   flow("single", "hooks: [policy]\noverlap: skip\n");
   t.after(() => hook("policy", POLICY));
   const first = await startFlow("single", { task: "fine" });
@@ -232,9 +232,9 @@ test("REST: overlap answers first (409 with the live run), no start hook asked; 
   assert.equal(runs(), before);
 });
 
-test("a debounced webhook keeps what its delivery hook chose, and which hooks were start hooks, for the burst", async (t) => {
+test("a debounced webhook keeps what its webhook.before hook chose, and which hooks were run.before hooks, for the burst", async (t) => {
   fs.mkdirSync(path.join(ws, "hooks", "shape"), { recursive: true });
-  fs.writeFileSync(path.join(ws, "hooks", "shape", "hook.md"), "---\non: delivery\n---\n");
+  fs.writeFileSync(path.join(ws, "hooks", "shape", "hook.md"), "---\non: webhook.before\n---\n");
   fs.writeFileSync(path.join(ws, "hooks", "shape", "run.mjs"), `export default () => ({ start: true, input: "shaped by the hook" })`);
   flow("deb", "trigger: webhook\ndebounce: 2m\nhooks: [shape, policy]\n");
   // What the door hands the trigger gate, which keeps it on the burst (platform trigger-gate mergeBurst).
@@ -258,7 +258,7 @@ test("a debounced webhook keeps what its delivery hook chose, and which hooks we
     return "revision" in r ? r.revision : r.unreadable;
   };
   assert.equal(given?.deliveryRevision, now());
-  // …and not once the delivery hook's code is another (the burst is then dropped at fire).
+  // …and not once the webhook.before hook's code is another (the burst is then dropped at fire).
   fs.writeFileSync(path.join(ws, "hooks", "shape", "run.mjs"), `export default () => ({ start: true, input: "shaped otherwise" })`);
   assert.notEqual(given?.deliveryRevision, now());
 });

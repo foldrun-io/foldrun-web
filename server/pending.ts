@@ -43,7 +43,7 @@ export interface PendingQuestion {
   question: string;
   options?: string[];
   askedAt: string;
-  /** FOL-167: not a question to type into — a tool.call hook asked a person
+  /** FOL-167: not a question to type into — a tool.before hook asked a person
    *  to approve one call. Decided with POST …/runs/<id>/approve {decision,
    *  gate: id}; `tool` and `hooks` are what the sandbox said about it. */
   approval?: { tool: string; hooks: string[] };

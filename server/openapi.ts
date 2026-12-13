@@ -325,9 +325,9 @@ const LEGACY_SHAPES: Record<string, Shape> = {
               url: str("the address without its token: a webhook's or inbox's URL, an A2A card's URL"),
               filter: bool,
               signature: { type: ["string", "null"], description: "the scheme a webhook flow verifies (signature:), else null" },
-              hooks: { type: "array", items: str(), description: "delivery hooks at the door, names as written" },
-              startHooks: { type: "array", items: str(), description: "start hooks (on: start) asked before each new run of the flow: the account's, the project's and the flow's own, in that order" },
-              startHooksProblem: str("set when its start hooks cannot be worked out (a name with no hook, an unreadable AGENTS.md or flow): every start is refused until it is fixed"),
+              hooks: { type: "array", items: str(), description: "webhook.before hooks at the door, names as written" },
+              startHooks: { type: "array", items: str(), description: "run.before hooks (on: run.before) asked before each new run of the flow: the account's, the project's and the flow's own, in that order" },
+              startHooksProblem: str("set when its run.before hooks cannot be worked out (a name with no hook, an unreadable AGENTS.md or flow): every start is refused until it is fixed"),
               published: { type: "boolean", description: "A2A only: published to outside agents" },
             }),
           },
@@ -946,10 +946,10 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "GET /v1/workspaces/{workspace}/runs/{runId}": ["202"],
   // The same waiting-cap refusal to a delivery is a 503 with Retry-After,
   // which a sender retries; out of funds or budget stays a 402.
-  // 403: a start hook (on: start, In/Out S3) refused the run.
+  // 403: a run.before hook (on: run.before, In/Out S3) refused the run.
   "POST /v1/hooks/{tenant}/{workspace}/{flow}": ["402", "403", "413", "503"],
-  // A GET reaches a flow only through its delivery hooks (405 without); 413
-  // past the body cap for a flow with delivery hooks; 503 when they are busy.
+  // A GET reaches a flow only through its webhook.before hooks (405 without); 413
+  // past the body cap for a flow with webhook.before hooks; 503 when they are busy.
   "GET /v1/hooks/{tenant}/{workspace}/{flow}": ["403", "405", "413", "503"],
   "POST /v1/inbox/{tenant}/{workspace}/{flow}": ["402", "403", "503"],
   // A new workspace past the plan's workspace count (server/workspace-cap.ts).

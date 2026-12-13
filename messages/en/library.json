@@ -70,6 +70,6 @@
     "usedBy": "Used by",
     "whatAgentsHaveLearnedSharedAcross": "What agents have learned, shared across {@workspace.other}. One fact per file; the index is generated.",
     "whatAnAgentCanDoAn": "What an agent can do — an API, a script, or an MCP server. One definition, granted by name with `tools: [name]`.",
-    "yourOwnCodeAtEveryTool": "Your own code at every tool call, step start or step end, on every model — one folder each, hook.md beside run.mjs. Turned on by name with `hooks: [name]`, or for every agent from an AGENTS.md."
+    "yourOwnCodeAtEveryTool": "Your own code before and after every tool call and every agent, on every model — one folder each, hook.md beside run.mjs. Turned on by name with `hooks: [name]`, or for every agent from an AGENTS.md."
   }
 }

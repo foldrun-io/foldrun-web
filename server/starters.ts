@@ -111,25 +111,25 @@ export function startFrom(kind: string) {
 }
 
 /** A new hook's run.mjs: allows everything, the contract in its comments —
- *  the same file `foldrun hook add` writes for a tool.call hook. */
+ *  the same file `foldrun hook add` writes for a tool.before hook. */
 export function hookRunStarter(name: string): string {
-  return `// ${name} — a foldrun hook (on: tool.call). Self-contained: Node's built-ins only,
-// no relative imports — it runs from a copy taken when the step starts.
+  return `// ${name} — a foldrun hook (on: tool.before). Self-contained: Node's built-ins only,
+// no relative imports — it runs from a copy taken when the agent starts.
 //
 // In:  one JSON object on stdin — the event:
 //        { event, hook, run_id, step, agent, workspace,
-//          tool: { name, input }        (tool.call, tool.result; + result on tool.result)
-//          prompt                       (step.start)
-//          reply                        (step.end) }
+//          tool: { name, input }        (tool.before, tool.after; + result on tool.after)
+//          prompt                       (agent.before)
+//          reply                        (agent.after) }
 // Out: one JSON object on stdout, the last line printed:
-//        tool.call    { decision: "allow" | "deny", reason, input, note }
+//        tool.before  { decision: "allow" | "deny", reason, input, note }
 //                     input replaces the tool's whole input; a deny needs a reason
-//        step.start   { context, note }   context is added to the step's prompt
-//        step.end     { reply, note }     reply replaces the step's reply
-//        tool.result  { note }            a line on the run's trail
+//        agent.before { context, note }   context is added to the agent's task
+//        agent.after  { reply, note }     reply replaces the agent's reply
+//        tool.after   { note }            a line on the run's trail
 // Exit 0 with an answer. Exit 2 denies, with stderr as the reason.
-// Anything else is a failure: a gate (tool.call, step.start) that fails
-// refuses; a watcher (tool.result, step.end) that fails is recorded.
+// Anything else is a failure: a gate (tool.before, agent.before) that fails
+// refuses; a watcher (tool.after, agent.after) that fails is recorded.
 // No secrets and no model key reach this process.
 
 let raw = "";

@@ -75,6 +75,33 @@ export interface VersionChange {
  */
 export const VERSION_CHANGES: VersionChange[] = [
   {
+    // Hook events follow one rule, <thing>.before / <thing>.after (owner,
+    // 13 Dec 2026): tool.call → tool.before, tool.result → tool.after,
+    // step.start → agent.before, step.end → agent.after, delivery →
+    // webhook.before, start → run.before. A CLI pinned earlier dispatches on
+    // the old names (`hook test --to` formats a start or delivery answer by
+    // them), so it gets them back.
+    version: "2026-12-13",
+    summary: "hook events are renamed tool.before, tool.after, agent.before, agent.after, webhook.before and run.before (were tool.call, tool.result, step.start, step.end, delivery and start) in GET …/hooks (`on`, recent `event`) and POST …/hooks/<name>/test (`on`); callers pinned earlier get the old names",
+    routes: [
+      { method: "GET", path: /^\/v1\/workspaces\/[^/]+\/hooks$/, file: "app/v1/workspaces/[workspace]/hooks/route.ts" },
+      { method: "POST", path: /^\/v1\/workspaces\/[^/]+\/hooks\/[^/]+\/test$/, file: "app/v1/workspaces/[workspace]/hooks/[flow]/test/route.ts" },
+    ],
+    downgrade(body) {
+      const old: Record<string, string> = { "tool.before": "tool.call", "tool.after": "tool.result", "agent.before": "step.start", "agent.after": "step.end", "webhook.before": "delivery", "run.before": "start" };
+      const walk = (v: unknown): unknown => {
+        if (Array.isArray(v)) return v.map(walk);
+        if (!v || typeof v !== "object") return v;
+        const out: Record<string, unknown> = {};
+        for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+          out[k] = (k === "on" || k === "event") && typeof x === "string" && Object.hasOwn(old, x) ? old[x] : walk(x);
+        }
+        return out;
+      };
+      return walk(body);
+    },
+  },
+  {
     // The old platform plans are removed (owner, 29 Nov 2026: "remove the
     // old plan we dont need any thing old plan"; FOL-396). The catalogue
     // loses `plans` (none had been sold since 27 Nov) and the wallet loses

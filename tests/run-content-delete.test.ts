@@ -82,7 +82,7 @@ test("one run's GET says why it failed, as the list does — class, message and 
   const one = await (await get(editor, "run-oom")).json();
   assert.equal(one.failure.class, "oom");
   assert.equal(one.failure.kind, "memory");
-  assert.equal(one.failure.message, "The step ran out of memory. Memory limit: 4 GiB; last recorded peak: 3.9 GiB.");
+  assert.equal(one.failure.message, "The agent ran out of memory. Memory limit: 4 GiB; last recorded peak: 3.9 GiB.");
   assert.match(one.failure.fix, /size:/);
   assert.equal(one.failure.reason, "sandbox ended: OOMKilled (exit 137)", "the step's own words stay beside it");
   const list = await (await listRoute.GET(new NextRequest(`http://localhost/v1/workspaces/${WS}/runs`, { headers: { authorization: `Bearer ${editor}` } }), { params: Promise.resolve({ workspace: WS }) })).json();
