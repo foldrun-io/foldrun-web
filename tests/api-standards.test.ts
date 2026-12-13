@@ -310,10 +310,11 @@ test("the API changelog: every pinnable version newest first, what each broke, w
   assert.equal(V.CURRENT_API_VERSION, "2026-12-13");
   assert.equal(V.apiChangelog().versions[0].changes.length, 1);
   assert.match(V.apiChangelog().versions[0].changes[0], /hook events are renamed/);
-  assert.match(V.apiChangelog().versions[1].changes[0], /walletUsd.*may be null/);
-  assert.match(V.apiChangelog().versions[2].changes[0], /Anthropic's error body/);
-  assert.match(V.apiChangelog().versions[3].changes[0], /ledger\.providerCostUsd/);
-  assert.deepEqual(V.apiChangelog().versions[4], { version: "2026-10-01", changes: [] });
+  assert.match(V.apiChangelog().versions[1].changes[0], /old platform plans are gone/);
+  assert.match(V.apiChangelog().versions[2].changes[0], /walletUsd.*may be null/);
+  assert.match(V.apiChangelog().versions[3].changes[0], /Anthropic's error body/);
+  assert.match(V.apiChangelog().versions[4].changes[0], /ledger\.providerCostUsd/);
+  assert.deepEqual(V.apiChangelog().versions[5], { version: "2026-10-01", changes: [] });
   // Older pins get a number where today's body may say null.
   const wallet = V.VERSION_CHANGES.find((c) => c.version === "2026-11-29")!;
   assert.deepEqual(wallet.downgrade({ keys: [{ gateway: { walletUsd: null } }, { gateway: { walletUsd: 5 } }], modelAccess: { walletUsd: null } }, { method: "GET", path: "/v1/keys", status: 200 }), { keys: [{ gateway: { walletUsd: 100_000 } }, { gateway: { walletUsd: 5 } }], modelAccess: { walletUsd: 100_000 } });
