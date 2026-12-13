@@ -161,9 +161,9 @@ test("prompt cache row: said for a step that wrote much of its input, naming the
     { agent: "writer", tokens: { input: 1000, output: 10, cacheRead: 950, cacheWrite: 50 }, promptLayers: layers("mon") },
     { agent: "writer", tokens: { input: 1000, output: 10, cacheRead: 0, cacheWrite: 800 }, promptLayers: layers("tue") },
   ] as unknown as StepRecord[];
-  assert.equal(promptCacheNote(steps, 0), "100% of input written to the cache — the agent's first step in this run");
+  assert.equal(promptCacheNote(steps, 0), "100% of input written to the cache — the first time this agent runs in this run");
   assert.equal(promptCacheNote(steps, 1), null);
-  assert.equal(promptCacheNote(steps, 2), "80% of input written to the cache — clock changed since step 2");
+  assert.equal(promptCacheNote(steps, 2), "80% of input written to the cache — clock changed since 2 · writer");
 });
 
 test("assistant meter: all input, with the share the cache served", () => {

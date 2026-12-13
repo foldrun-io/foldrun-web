@@ -45,7 +45,7 @@ const other = path.join(DATA, "bigcorp", "workspaces", "w");
 fs.mkdirSync(path.join(other, "agents/spy"), { recursive: true });
 fs.writeFileSync(path.join(other, "agents/spy/agent.md"), "---\nname: spy\n---\n\nSpy.\n");
 fs.mkdirSync(path.join(other, "hooks/guard"), { recursive: true });
-fs.writeFileSync(path.join(other, "hooks/guard/hook.md"), "---\non: tool.call\n---\n");
+fs.writeFileSync(path.join(other, "hooks/guard/hook.md"), "---\non: tool.before\n---\n");
 fs.writeFileSync(path.join(other, "hooks/guard/run.mjs"), "console.log('{}')\n");
 
 const { key: admin } = await createApiKey(TENANT, "admin", "owner@acme.test", undefined, "admin");

@@ -1,5 +1,5 @@
 // The start check (In/Out S3): before any NEW run is made at a door, the
-// account's, the project's and the target's start hooks (`on: start`) are
+// account's, the project's and the target's run.before hooks (`on: run.before`) are
 // asked whether it may happen. Each door calls checkStart at the branch that
 // has decided to make a run — after its own checks (who, which flow or
 // agent) and after a replay of an accepted start was answered, so a retry
@@ -23,7 +23,7 @@ export class StartRefused extends ApiError {
   code = "start_refused";
   hook: string;
   constructor(hook: string, reason: string) {
-    super(`refused by the start hook ${hook}: ${reason} — nothing was started`, 403);
+    super(`refused by the run.before hook ${hook}: ${reason} — nothing was started`, 403);
     this.hook = hook;
   }
 }
@@ -32,7 +32,7 @@ export class StartHooksBusy extends ApiError {
   code = "start_hooks_busy";
   retryAfter = 1;
   constructor() {
-    super("too many start hooks are running at once — nothing was started; try again in a second", 503);
+    super("too many run.before hooks are running at once — nothing was started; try again in a second", 503);
   }
 }
 
@@ -45,7 +45,7 @@ export function doorOf(req: { headers: Headers }): Extract<StartDoor, "rest" | "
 }
 
 /** Who is starting it, from the caller the route authenticated — as a
- *  function, so it is looked up only when a start hook will run. A person's
+ *  function, so it is looked up only when a run.before hook will run. A person's
  *  own `foldrun login` key is that person, verified as a member now (the
  *  same id and email as their browser); any other key is itself, by its own
  *  label, never its maker's address. */
@@ -66,7 +66,7 @@ export function callerOf(tenant: string, actor: Actor): () => Promise<StartCalle
 
 export type { StartCheck };
 
-/** Ask the start hooks; return when every one allowed it (or none is named). */
+/** Ask the run.before hooks; return when every one allowed it (or none is named). */
 export async function checkStart(c: StartCheck): Promise<void> {
   const v = await startVerdict(c);
   if (v.allow) return;
@@ -82,7 +82,7 @@ export async function checkStart(c: StartCheck): Promise<void> {
   // the team's to read: said in full to a team credential (rest, mcp, socket), and only that it failed to a door that
   // opens one flow (webhook, email, A2A); the audit line keeps the whole of it (Codex S3 r4).
   const team = c.door === "rest" || c.door === "mcp" || c.door === "socket";
-  throw new StartRefused(v.hook, v.failed && !team ? "the start hooks could not be checked, so nothing was started — the team can see why in its audit log" : v.reason);
+  throw new StartRefused(v.hook, v.failed && !team ? "the run.before hooks could not be checked, so nothing was started — the team can see why in its audit log" : v.reason);
 }
 
 /** A re-run's start check, as rerunFrom's beforeCreate: the target the source

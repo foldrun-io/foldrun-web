@@ -320,7 +320,7 @@ interface Reach {
   agents: string[] | null;
   /** Who turns a hook on at a level above one agent. */
   levels: string[];
-  /** Flows that name a hook in their own `hooks:` (a delivery or start hook). */
+  /** Flows that name a hook in their own `hooks:` (a webhook.before or run.before hook). */
   flows?: string[];
   /** Same-named entries nearer an agent, which run instead of this one. */
   overriddenBy: Entry[];
@@ -346,7 +346,7 @@ function reachOf(e: Entry, kind: Kind, agents: AgentInfo[], all: Entry[], hookOn
     }
     case "hooks": {
       const who = hookOn.get(`${e.account ? "account" : "workspace"}:${e.name}`) ?? [];
-      // `flows/<name>`: a flow that names it (its door's delivery hook, or a start hook) — a flow, not an agent (Codex S3 r2).
+      // `flows/<name>`: a flow that names it (its door's webhook.before hook, or a run.before hook) — a flow, not an agent (Codex S3 r2).
       const flows = who.filter((w) => w.startsWith("flows/")).map((w) => w.slice("flows/".length));
       return { ...base, agents: who.filter((w) => w !== "account" && w !== "workspace" && !w.startsWith("flows/")), levels: who.filter((w) => w === "account" || w === "workspace"), flows };
     }

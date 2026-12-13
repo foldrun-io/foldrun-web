@@ -11,7 +11,7 @@
 // hookTestRefusal) rather than spawn it in the web process; it spawns only on
 // a laptop, where every step already runs in-process.
 //
-// A delivery hook (on: delivery) is the exception: it never runs as a
+// A webhook.before hook (on: webhook.before) is the exception: it never runs as a
 // process anywhere — core door.ts runs it in a WebAssembly engine on a
 // throwaway thread, as the webhook route does — so it is tested here on
 // every install. The event is a request ({method, url, headers, body}) and
@@ -48,7 +48,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     if (r.errors.length) throw new ApiError(r.errors[0], 422);
     const def = r.hooks[0];
 
-    if (def.on === "delivery") {
+    if (def.on === "webhook.before") {
       const event = testEvent(def, workspace, body.event as Record<string, unknown> | undefined);
       const str = (v: unknown, d: string) => (typeof v === "string" ? v : d);
       const headers: Record<string, string> = {};
@@ -65,13 +65,13 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       // The account's share of the engine, as at the door: a Test is no way
       // around the cap on threads.
       const answer = await runDoorHook(def, request, { key: tenant });
-      if (answer.busy) return NextResponse.json({ error: "busy — too many delivery hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
+      if (answer.busy) return NextResponse.json({ error: "busy — too many webhook.before hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
       return NextResponse.json({ ...answer, hook: def.name, on: def.on, scope: def.scope, event });
     }
 
-    if (def.on === "start") {
-      // A start hook runs in the sandboxed engine at the door (In/Out S3), as a
-      // delivery hook does: testable here, within the account's share.
+    if (def.on === "run.before") {
+      // A run.before hook runs in the sandboxed engine at the door (In/Out S3), as a
+      // webhook.before hook does: testable here, within the account's share.
       const event = testEvent(def, workspace, body.event as Record<string, unknown> | undefined);
       const { event: _e, hook: _h, run_id: _r, step: _s, agent: _a, workspace: _w, ...given } = event;
       // The task cut and flagged exactly as at a real door, so a hook that reads taskTruncated answers here as it will there.

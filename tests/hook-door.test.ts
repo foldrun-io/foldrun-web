@@ -1,4 +1,4 @@
-// Delivery hooks at the webhook route (core door.ts): the customer's code at
+// webhook.before hooks at the webhook route (core door.ts): the customer's code at
 // the door answers before any run — a GET URL check, a refusal, the reply a
 // sender expects, a run — and anything wrong with it refuses.
 //
@@ -29,7 +29,7 @@ fs.writeFileSync(path.join(dir, "agents/a/agent.md"), "---\nname: a\n---\n\nDo i
 
 function hook(name: string, code: string, front = "") {
   fs.mkdirSync(path.join(dir, "hooks", name), { recursive: true });
-  fs.writeFileSync(path.join(dir, "hooks", name, "hook.md"), `---\non: delivery\n${front}---\n`);
+  fs.writeFileSync(path.join(dir, "hooks", name, "hook.md"), `---\non: webhook.before\n${front}---\n`);
   fs.writeFileSync(path.join(dir, "hooks", name, "run.mjs"), code);
 }
 function flow(name: string, hooks: string[] | null) {
@@ -63,7 +63,7 @@ flow("boom", ["boom"]);
 flow("bound", ["bound"]);
 flow("missing", ["no-such-hook"]);
 
-test("a GET without delivery hooks is refused; with one, the hook answers the challenge and starts nothing", async () => {
+test("a GET without webhook.before hooks is refused; with one, the hook answers the challenge and starts nothing", async () => {
   assert.equal((await get("plain", "&hub.challenge=x")).status, 405);
   const ok = await get("check", "&hub.verify_token=v-123&hub.challenge=chal-42");
   assert.equal(ok.status, 200);

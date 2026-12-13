@@ -60,7 +60,7 @@ async function postOnce(
       throw new ApiError("a payload releases a wait: event step — it does not answer a budget gate", 400);
     }
 
-    // FOL-167: a gate id that names a live approval — a tool.call hook asked
+    // FOL-167: a gate id that names a live approval — a tool.before hook asked
     // a person about one call, and the step is waiting on it right now. Its
     // own path: a person must decide (a key made by hand is not one), under
     // the flow's approvers: and the second-person rule, and the decision

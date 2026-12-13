@@ -422,7 +422,7 @@ export function createRunSocketDoor(opts: DoorOptions): RunSocketDoor {
       const c = new AbortController();
       this.controllers.add(c);
       try {
-        // The door mark last, so no header of the caller's stands in for it (a start hook reads door: socket).
+        // The door mark last, so no header of the caller's stands in for it (a run.before hook reads door: socket).
         return await callRoute(upstream(), method, path, { ...this.headers, ...extra, [DOOR_MARK_HEADER]: socketDoorMark() }, body, c.signal);
       } finally {
         this.controllers.delete(c);

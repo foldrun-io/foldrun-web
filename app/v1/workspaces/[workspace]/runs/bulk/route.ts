@@ -122,7 +122,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const done: { runId: string; ok: boolean; newRunId?: string; error?: string; code?: string; planLimit?: unknown }[] = [];
     // FOL-595: who asks for the re-runs pays for them (rerun/route.ts).
     const payer = body.action === "rerun" ? await payerOf(tenant, actor) : null;
-    // In/Out S3: each re-run asks the start hooks of its own flow or agent; a refusal is that item's.
+    // In/Out S3: each re-run asks the run.before hooks of its own flow or agent; a refusal is that item's.
     const startCheck = rerunCheck(tenant, workspace, doorOf(req), callerOf(tenant, actor));
     for (const run of matched) {
       try {

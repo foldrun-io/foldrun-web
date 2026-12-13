@@ -1,4 +1,4 @@
-// FOL-167: a tool.call hook asked a person to approve one call. It is decided
+// FOL-167: a tool.before hook asked a person to approve one call. It is decided
 // only on POST …/approve with `gate: <id>`, by a person (a signed-in member
 // or their own `foldrun login`), under the flow's approvers: and the rule
 // that nobody approves a run they started; /answer refuses it.

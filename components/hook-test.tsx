@@ -3,7 +3,7 @@
 // Test one hook on one event: what a step would hear back. On an install
 // that isolates runs the server refuses and says where to test instead —
 // a hook is the customer's code and only runs inside a step's sandbox there.
-// A delivery hook is tested everywhere: it runs in a sandboxed engine, and
+// A webhook.before hook is tested everywhere: it runs in a sandboxed engine, and
 // its answer is what the sender would hear (refused, a reply, a run or not).
 
 import { $t } from "@/i18n";
@@ -19,10 +19,10 @@ interface Answer {
   reason?: string;
   input?: Record<string, unknown> | string;
   context?: string;
-  /** A delivery hook's answer (on: delivery). */
+  /** A webhook.before hook's answer (on: webhook.before). */
   start?: boolean;
   refuse?: { status?: number; hook?: string; reason: string };
-  /** A start hook's answer (on: start): allowed, else refuse names the hook and why. */
+  /** A run.before hook's answer (on: run.before): allowed, else refuse names the hook and why. */
   allow?: boolean;
   respond?: { status: number; headers: Record<string, string>; body: string };
   logs?: string[];

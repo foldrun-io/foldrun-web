@@ -42,12 +42,12 @@ const READ = `let raw = ""; for await (const c of process.stdin) raw += c; const
 fs.mkdirSync(path.join(ws, "agents/writer"), { recursive: true });
 fs.writeFileSync(path.join(ws, "AGENTS.md"), "---\nname: desk\nhooks: [no-rm]\n---\n");
 fs.writeFileSync(path.join(ws, "agents/writer/agent.md"), "---\nname: writer\ndescription: Writes.\nhooks: [shout]\n---\n\nWrite.\n");
-hook(ws, "no-rm", "---\non: tool.call\ntool: Bash\ndescription: No rm -rf.\n---\n",
+hook(ws, "no-rm", "---\non: tool.before\ntool: Bash\ndescription: No rm -rf.\n---\n",
   `${READ}\nif (/rm -rf/.test(e.tool.input.command)) { process.stderr.write("rm -rf is not allowed"); process.exit(2); }\nconsole.log(JSON.stringify({ input: { command: e.tool.input.command + " --dry-run" } }));`);
-hook(ws, "leaky", "---\non: tool.result\n---\n", `console.log(JSON.stringify({ note: Object.keys(process.env).sort().join(",") }));`);
+hook(ws, "leaky", "---\non: tool.after\n---\n", `console.log(JSON.stringify({ note: Object.keys(process.env).sort().join(",") }));`);
 hook(ws, "broken", "---\non: run.end\n---\n", "");
-hook(lib, "shout", "---\non: step.end\n---\n", `${READ}\nconsole.log(JSON.stringify({ reply: String(e.reply).toUpperCase() }));`);
-hook(lib, "no-rm", "---\non: tool.call\n---\n", `console.log("{}")`);
+hook(lib, "shout", "---\non: agent.after\n---\n", `${READ}\nconsole.log(JSON.stringify({ reply: String(e.reply).toUpperCase() }));`);
+hook(lib, "no-rm", "---\non: tool.before\n---\n", `console.log("{}")`);
 
 // One run whose trail carries hook records, as step-exec writes them.
 fs.mkdirSync(path.join(ws, "runs"), { recursive: true });
@@ -56,9 +56,9 @@ fs.writeFileSync(path.join(ws, "runs", "r1.json"), JSON.stringify({
   steps: [{
     agent: "writer", status: "completed", instruction: "Write.",
     events: [
-      { t: "2026-10-11T01:00:01.000Z", type: "error", text: "hook no-rm denied Bash: rm -rf is not allowed", hook: { hook: "no-rm", event: "tool.call", did: "deny", tool: "Bash", reason: "rm -rf is not allowed", ms: 12 } },
-      { t: "2026-10-11T01:00:02.000Z", type: "info", text: "hook no-rm rewrote Bash", hook: { hook: "no-rm", event: "tool.call", did: "rewrite", tool: "Bash", ms: 9 } },
-      { t: "2026-10-11T01:00:03.000Z", type: "info", text: "hook shout added context to the step", hook: { hook: "shout", event: "step.start", did: "context", ms: 3 } },
+      { t: "2026-10-11T01:00:01.000Z", type: "error", text: "hook no-rm denied Bash: rm -rf is not allowed", hook: { hook: "no-rm", event: "tool.before", did: "deny", tool: "Bash", reason: "rm -rf is not allowed", ms: 12 } },
+      { t: "2026-10-11T01:00:02.000Z", type: "info", text: "hook no-rm rewrote Bash", hook: { hook: "no-rm", event: "tool.before", did: "rewrite", tool: "Bash", ms: 9 } },
+      { t: "2026-10-11T01:00:03.000Z", type: "info", text: "hook shout added context to the agent's task", hook: { hook: "shout", event: "agent.before", did: "context", ms: 3 } },
       { t: "2026-10-11T01:00:04.000Z", type: "text", text: "Done." },
     ],
   }],
@@ -82,7 +82,7 @@ test("a deny: exit 2 with stderr as the reason", async () => {
   const res = await post("no-rm", { event: { tool: { name: "Bash", input: { command: "rm -rf /" } } } });
   assert.equal(res.status, 200);
   const body = await res.json();
-  assert.equal(body.on, "tool.call");
+  assert.equal(body.on, "tool.before");
   assert.equal(body.scope, "workspace", "the workspace's hook shadows the library's of the same name");
   assert.equal(body.decision, "deny");
   assert.match(body.reason, /rm -rf is not allowed/);
@@ -100,7 +100,7 @@ test("no event: the sample for its on:, from the library when the workspace has 
   const body = await (await post("shout", {})).json();
   assert.equal(body.scope, "account");
   assert.equal(body.reply, "DONE.");
-  assert.deepEqual(testEvent({ name: "shout", on: "step.end" }, "desk", undefined).reply, HOOK_SAMPLE["step.end"].reply);
+  assert.deepEqual(testEvent({ name: "shout", on: "agent.after" }, "desk", undefined).reply, HOOK_SAMPLE["agent.after"].reply);
 });
 
 test("the hook's process sees no platform secret", async () => {
@@ -128,7 +128,7 @@ test("run:start: a viewer and no key are refused", async () => {
 
 test("an isolated install refuses rather than spawn customer code in the web process", async () => {
   const marker = path.join(DATA, "spawned");
-  hook(ws, "toucher", "---\non: step.start\n---\n", `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(marker)}, "x"); console.log("{}");`);
+  hook(ws, "toucher", "---\non: agent.before\n---\n", `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(marker)}, "x"); console.log("{}");`);
   for (const mode of ["k8s", "container"]) {
     process.env.FOLDRUN_RUN_ISOLATION = mode;
     try {

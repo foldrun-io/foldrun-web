@@ -26,8 +26,8 @@ fs.mkdirSync(path.join(ws, "flows"), { recursive: true });
 fs.writeFileSync(path.join(ws, "AGENTS.md"), "---\nname: sales\nhooks: [team-gate]\n---\n");
 const flow = (name: string, fm: string) => fs.writeFileSync(path.join(ws, "flows", `${name}.md`), `---\n${fm}\n---\n\n1. [[a]] — go\n`);
 flow("inbound", "trigger: webhook\nsignature: github\nsigningSecret: GH_SECRET\nfilter: {action: [opened]}\nhooks: [check-sender, office-hours]");
-// office-hours is a start hook: shown apart from the delivery hooks, with the project's own before it.
-for (const [name, on] of [["check-sender", "delivery"], ["office-hours", "start"], ["team-gate", "start"]] as const) {
+// office-hours is a run.before hook: shown apart from the webhook.before hooks, with the project's own before it.
+for (const [name, on] of [["check-sender", "webhook.before"], ["office-hours", "run.before"], ["team-gate", "run.before"]] as const) {
   fs.mkdirSync(path.join(ws, "hooks", name), { recursive: true });
   fs.writeFileSync(path.join(ws, "hooks", name, "hook.md"), `---\non: ${on}\n---\n`);
   fs.writeFileSync(path.join(ws, "hooks", name, "run.mjs"), "export default () => ({ allow: true })");
@@ -103,7 +103,7 @@ test("on CloudAgent: with its address set none is foldrun's; unset, foldrun's as
   }
 });
 
-test("a flow whose start hooks cannot be worked out says so, never \"token only\"", () => {
+test("a flow whose run.before hooks cannot be worked out says so, never \"token only\"", () => {
   flow("ghost", "trigger: email\nhooks: [no-such-hook]");
   const row = one("ghost", "email")!;
   assert.match(row.startHooksProblem ?? "", /no hook named no-such-hook/);

@@ -214,7 +214,7 @@ async function postOnce(
         if (owner !== null && owner !== person?.id) return { refusal: refuse(`messages: ${context} belongs to someone else — only its owner includes its messages in a turn; nothing was started`, 403) };
       }
       if (messageIds?.length && !context) return { refusal: refuse("messages: only a turn of a conversation includes them — give its `context`", 400) };
-      // In/Out S3: the start hooks, asked where a new run is made — a replayed
+      // In/Out S3: the run.before hooks, asked where a new run is made — a replayed
       // request id or Idempotency-Key never reaches here — inside admission,
       // after foldrun's own refusals (the waiting room, Codex S3 r3). Refused,
       // no run exists: the catch below lets the claimed messages and the

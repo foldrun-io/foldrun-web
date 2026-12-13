@@ -76,7 +76,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     if (!fs.existsSync(path.join(workspaceDir(tenant, workspace), "agents", SHARED_AGENT_NAME, "agent.md"))) {
       throw new ApiError(`the project has no ${SHARED_AGENT_NAME} agent yet — run \`foldrun code\` in it once (or \`foldrun sessions shared\`), which adds it`, 409);
     }
-    // The start hooks (on: start, FOL-788) are asked before the turn is reserved, so a refusal leaves no turn, no run
+    // The run.before hooks (on: run.before, FOL-788) are asked before the turn is reserved, so a refusal leaves no turn, no run
     // and nothing waiting: a turn that waits was allowed when it was sent, as a queued run is. The door is this
     // request's (rest, or the MCP tool's or run socket's own call).
     await checkStart({ tenant, workspace, door: doorOf(req), target: { kind: "agent", name: SHARED_AGENT_NAME }, targetHooks: agentHooks(tenant, workspace, SHARED_AGENT_NAME), caller: callerOf(tenant, who.actor), task: prompt });

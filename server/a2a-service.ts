@@ -339,7 +339,7 @@ async function settled(task: A2aTask, historyLength: number | undefined): Promis
  *  no task, so it is an error, not a REJECTED task. */
 function notAdmitted(err: unknown): A2aError {
   const status = (err as { status?: unknown })?.status;
-  // A start hook's refusal (In/Out S3): its own sentence is for the caller.
+  // A run.before hook's refusal (In/Out S3): its own sentence is for the caller.
   if (err instanceof StartRefused) return new A2aError(RPC.SERVER_ERROR, err.message, { reason: "PERMISSION_DENIED" });
   if (err instanceof StartHooksBusy) return new A2aError(RPC.SERVER_ERROR, "this agent is busy — send the message again in a moment (a new messageId is not needed)", { reason: "BUSY" });
   if (err instanceof AdmissionRefused && err.code === "overlap") {
@@ -533,7 +533,7 @@ async function claimAndStart(ctx: Ctx, sent: SendRequest, fingerprint: string, b
       // made) is a conversation scoped to this caller's key — its first id,
       // kept across rotations — so another caller's same contextId is not it.
       conversation: { context: runContext(task.contextId, ctx.principal), input: { text: sent.text, ...(sent.hasData ? { data: sent.data } : {}) } },
-      // In/Out S3: the start hooks, asked under admission's lock once no run
+      // In/Out S3: the run.before hooks, asked under admission's lock once no run
       // serves this task yet — a retried messageId never asks twice.
       beforeCreate: () =>
         checkStart({
