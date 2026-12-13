@@ -192,3 +192,23 @@ test("New hook writes hook.md and a run.mjs — hook.md alone is not a hook", ()
   assert.deepEqual(files.map((f) => f.file), ["hooks/guard/hook.md", "hooks/guard/run.mjs"]);
   assert.match(files[1].content, /decision: "allow"/);
 });
+
+test("run.after and failure.before are tested in the engine, as run.before is — even on an isolated install", async () => {
+  hook(ws, "no-401-retry", "---\non: failure.before\n---\n", "export default (f) => /401/.test(f.error) ? { refuse: 'a 401 does not mend itself: ' + f.agent + ' ' + f.next } : {}");
+  hook(ws, "report", "---\non: run.after\n---\n", "export default (r) => ({ note: r.target.name + ' ' + r.status + ' ' + r.run_id + ' ' + typeof process })");
+  process.env.FOLDRUN_RUN_ISOLATION = "k8s";
+  try {
+    const refused = await (await post("no-401-retry", {})).json();
+    assert.equal(refused.on, "failure.before");
+    assert.equal(refused.decision, "deny");
+    assert.equal(refused.reason, "a 401 does not mend itself: researcher retry");
+    const allowed = await (await post("no-401-retry", { event: { ...HOOK_SAMPLE["failure.before"], error: "timed out" } })).json();
+    assert.equal(allowed.ok, true);
+    assert.equal(allowed.decision, undefined);
+    const watched = await (await post("report", {})).json();
+    assert.equal(watched.ok, true);
+    assert.equal(watched.note, "leads completed run-test undefined", "the sample, in an engine with no Node");
+  } finally {
+    delete process.env.FOLDRUN_RUN_ISOLATION;
+  }
+});

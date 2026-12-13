@@ -120,16 +120,26 @@ export function hookRunStarter(name: string): string {
 //        { event, hook, run_id, step, agent, workspace,
 //          tool: { name, input }        (tool.before, tool.after; + result on tool.after)
 //          prompt                       (agent.before)
-//          reply                        (agent.after) }
+//          reply                        (agent.after)
+//          call, prompt | after_tools   (model.before)
+//          call, text, tool_calls       (model.after)
+//          delegation: { agent, task }  (subagent.before; + result on subagent.after)
+//          memory: { path, tool, content | old_string, new_string }  (memory.before)
+//          trigger                      (compaction.before) }
 // Out: one JSON object on stdout, the last line printed:
 //        tool.before  { decision: "allow" | "deny", reason, input, note }
 //                     input replaces the tool's whole input; a deny needs a reason
-//        agent.before { context, note }   context is added to the agent's task
+//        agent.before, model.before, subagent.before
+//                     { decision: "deny", reason } refuses; { context } adds to the task, the call or the job
+//        memory.before { decision: "deny", reason } or { content } — what is saved instead
+//        compaction.before { context }    what the summary must keep
 //        agent.after  { reply, note }     reply replaces the agent's reply
-//        tool.after   { note }            a line on the run's trail
+//        tool.after, model.after, subagent.after  { note }  a line on the run's trail
 // Exit 0 with an answer. Exit 2 denies, with stderr as the reason.
-// Anything else is a failure: a gate (tool.before, agent.before) that fails
-// refuses; a watcher (tool.after, agent.after) that fails is recorded.
+// Anything else is a failure: a gate (tool.before, agent.before, model.before,
+// subagent.before, memory.before) that fails refuses; a watcher that fails is
+// recorded. run.after and failure.before hooks are a function instead
+// (export default function (what) { … }), like run.before.
 // No secrets and no model key reach this process.
 
 let raw = "";
