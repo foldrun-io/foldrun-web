@@ -156,3 +156,10 @@ test("a tool's form never asks transport:, and what the tool is is worked out fr
   assert.equal(toolSort({}), null);
   assert.equal(toolTransport({ type: "http" }), "http");
 });
+
+test("a document that names itself with name: shows it in the Title box (13 Dec 2026)", async () => {
+  const { fieldsFor } = await import("../components/asset-fields.ts");
+  const f = fieldsFor("knowledge", { name: "legal", description: "x" }).filter((x) => x.primary);
+  assert.deepEqual(f.map((x) => x.key), ["name", "description"]);
+  assert.deepEqual(fieldsFor("knowledge", { title: "Legal" }).filter((x) => x.primary).map((x) => x.key), ["title", "description"]);
+});

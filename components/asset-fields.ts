@@ -372,7 +372,9 @@ export function fieldsFor(kind: AssetKind, data: Record<string, unknown>): UiFie
       const only = transportsOf(f.help);
       return !only || only.includes(transport as Transport);
     })
-    .map((f) => toUi(f, kind, transport, data[f.key]));
+    // An older document names itself with `name:`; its Title box edits that.
+    .map((f) => (f.key === "title" && data.title === undefined && typeof data.name === "string" ? { ...f, key: "name" } : f))
+    .map((f) => ({ ...toUi(f, kind, transport, data[f.key]), ...(f.key === "name" && (kind === "memory" || kind === "knowledge") ? { label: humanise("title"), primary: true } : {}) }));
 }
 
 /** Keys in the file that no field of the form owns — edited in Source. */
