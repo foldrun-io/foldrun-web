@@ -17,6 +17,8 @@ import { NextRequest } from "next/server";
 import { assertWorkspaceScope, errorResponse, refuseWith, versionedRefusal, requirePermission, requirePerson, ApiError } from "@/server/api";
 import { assertMayDecideApproval, decideApproval, deliverEvent } from "@/lib/approvals";
 import { decideApprovalQuestion, getQuestion } from "@/platform/operator-store";
+import { approvalInput, askApprovalAfter, askApprovalBefore } from "@/lib/platform-hooks";
+import { opsLog } from "@/lib/ops-log";
 import { readRun } from "@/lib/store";
 import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
@@ -113,7 +115,22 @@ async function postOnce(
         }
         assertMayDecideApproval(tenant, workspace, run, decision, { email: person.name, role: person.role });
         const reason = (typeof body.reason === "string" ? body.reason.trim() : "") || (typeof body.note === "string" ? body.note.trim() : "");
-        const out = await decideApprovalQuestion(tenant, runId, body.gate, { decision, by: person.name, ...(reason ? { reason } : {}) });
+        // approval.before: the project's own code may refuse this decision
+        // (core platform-hooks.ts); its lines ride the decision onto the
+        // asking agent's trail — the run's record is its runner's to write.
+        const hookInput = approvalInput(tenant, workspace, run, {
+          gate: { kind: "hook", agent: s.agent ?? null, at: typeof live.step === "number" ? live.step + 1 : null, id: body.gate, ...(live.approval?.tool ? { tool: live.approval.tool } : {}), question: live.question.slice(0, 1000) },
+          decision,
+          by: { email: person.name, role: person.role ?? null, via: "by a human" },
+          ...(reason ? { note: reason } : {}),
+        });
+        const before = await askApprovalBefore(tenant, workspace, run, hookInput);
+        if (!before.allow) {
+          for (const e of before.events) opsLog("info", "approval.hook", { tenant, workspace, runId, text: e.text.slice(0, 300) });
+          throw new ApiError(`${before.refuse?.failed ? `the approval.before hook ${before.refuse.hook} failed, so the decision was not taken` : `hook ${before.refuse?.hook} refused the ${decision === "approve" ? "approval" : "rejection"}`}: ${before.refuse?.reason ?? ""}`, 403);
+        }
+        const hookLines = before.events.filter((e) => e.hook).map((e) => ({ text: e.text, hook: e.hook! }));
+        const out = await decideApprovalQuestion(tenant, runId, body.gate, { decision, by: person.name, ...(reason ? { reason } : {}), ...(hookLines.length ? { hookLines } : {}) });
         if (!out.ok) {
           if (out.why === "already") {
             return refuseWith("that approval was already decided", 409, { decision: out.question?.decision ?? null, by: out.question?.by ?? null });
@@ -121,7 +138,12 @@ async function postOnce(
           if (out.why === "expired") throw new ApiError("this approval expired: the call stopped waiting for a decision and did not run — it reads \"expired\", and a decision now reaches nothing", 409);
           throw new ApiError(out.why === "closed" ? "the step stopped waiting on this approval (it timed out, or its try ended)" : "that approval is not waiting any more", out.why === "gone" ? 404 : 409);
         }
-        return versionedJson(req, publicBody(req, { ok: true, decision, gate: body.gate, ...(typeof live.step === "number" ? { steps: [live.step] } : { steps: [] }) }));
+        // approval.after: the decision is taken; its hooks watch. The agent
+        // may already have read the decision, so their lines are said in the
+        // answer and the ops log, not on the agent's trail.
+        const after = await askApprovalAfter(tenant, workspace, run, hookInput);
+        for (const e of after) opsLog("info", "approval.hook", { tenant, workspace, runId, text: e.text.slice(0, 300) });
+        return versionedJson(req, publicBody(req, { ok: true, decision, gate: body.gate, ...(typeof live.step === "number" ? { steps: [live.step] } : { steps: [] }), ...(after.length ? { hooks: after.map((e) => e.text) } : {}) }));
       }
     }
 

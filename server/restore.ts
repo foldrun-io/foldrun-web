@@ -23,6 +23,7 @@ import { admit } from "@/platform/admission";
 import { ApiError } from "./api.ts";
 import type { Actor } from "./auth.ts";
 import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, type PolicyEvent } from "./workspace-policy.ts";
+import { deployAfter, deployBefore } from "./deploy-hooks.ts";
 
 export interface RestoreFile {
   path: string;
@@ -143,6 +144,8 @@ async function restoreTree(
   // A restore is a deploy of an older tree: going back to before an admin
   // set a budget or network_enforce changes those keys, so it needs what
   // changing them needs (server/workspace-policy.ts, 30 Oct 2026).
+  // deploy.before: a restore is a deploy of an older tree (server/deploy-hooks.ts).
+  const hooked = await deployBefore({ tenant, workspace, actor: { kind: "key", name: opts.by, role: opts.actor?.role ?? "viewer" }, door: "restore", added: plan.added, updated: plan.updated, removed: plan.removed });
   const policyEvents = opts.actor ? assertMayChangeWorkspacePolicy(opts.actor, tenant, workspace, tree, "replace") : [];
   // The deploy writes the folder and records the change; where revisions are
   // on, that change is committed as a restore of the revision restored to
@@ -156,9 +159,11 @@ async function restoreTree(
       message: `restored to ${plan.to.id} (${plan.to.at})`,
       keepUntracked: true,
       expectRemoved: opts.expectRemoved,
+      expectChanges: hooked.expect,
     }),
   );
   if (result.applied) await flushRevisions({ tenant, workspace });
+  const hooks = result.applied ? await deployAfter(tenant, workspace, hooked, opts.by) : hooked.lines;
   return {
     applied: result.applied,
     plan: { ...plan, blockedBy: result.blockedBy },
@@ -166,5 +171,6 @@ async function restoreTree(
     ...(result.unexpectedRemovals ? { unexpectedRemovals: result.unexpectedRemovals } : {}),
     ...(result.issues?.length ? { issues: result.issues } : {}),
     ...(result.applied && policyEvents.length ? { policyEvents } : {}),
+    ...(hooks.length ? { hooks } : {}),
   };
 }

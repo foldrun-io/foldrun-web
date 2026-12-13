@@ -129,6 +129,9 @@ export type AuditAction =
   | "model.source_set"
   // What went live, and what went away.
   | "workspace.deployed"
+  /** deploy.before refused a deploy (server/deploy-hooks.ts); what deploy.after said. */
+  | "workspace.deploy_refused"
+  | "workspace.deploy_hooks"
   | "workspace.deleted"
   // A package taken out, or brought in (export/import routes).
   | "workspace.exported"

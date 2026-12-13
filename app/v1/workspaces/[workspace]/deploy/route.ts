@@ -21,6 +21,7 @@ import { withProjectRoom, workspaceCapRefusal } from "@/server/workspace-cap";
 import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";
 import fs from "node:fs";
 import { doorPermit, idempotent } from "@/server/idempotency";
+import { deployAfter, deployBefore } from "@/server/deploy-hooks";
 
 /** A deploy is markdown, so this is generous — and still finite. */
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -129,6 +130,10 @@ async function postOnce(
     // The plan's schedules and A2A (FOL-713 step 6) are asked first: an
     // await, so it cannot sit between the policy check and the write.
     await assertPlanLimitsOnWrite(tenant, workspace, files, "replace");
+    // deploy.before: the project's own code (the copy live now) may refuse
+    // this deploy, with its words (server/deploy-hooks.ts).
+    const willChange = planDeploy(tenant, workspace, files);
+    const hooked = await deployBefore({ tenant, workspace, actor, door: "deploy", commit, added: willChange.added, updated: willChange.updated, removed: willChange.removed });
 
     // A deploy that makes the project does it under the plan's project count
     // (FOL-713 step 6); to one that exists, withProjectRoom never refuses.
@@ -142,6 +147,7 @@ async function postOnce(
           commit,
           force: body.force === true,
           expectRemoved,
+          expectChanges: hooked.expect,
         }),
       };
     });
@@ -161,7 +167,12 @@ async function postOnce(
       await auditPolicyEvents(policyEvents, actor.name, tenant);
       void evaluateDeployed(tenant, workspace, result.commit).catch(() => {});
     }
+    // deploy.after: the new copy is live; its hooks watch (never a refusal).
+    const hooks = result.applied ? await deployAfter(tenant, workspace, hooked, actor.name) : hooked.lines;
 
+    if (!result.applied && result.changedSinceAsked) {
+      return refuseWith(`${workspace} changed while its deploy.before hooks were asked — nothing was deployed; deploy again`, 409, { ok: false, reason: "changed while asked" });
+    }
     if (!result.applied && result.unexpectedRemovals?.length) {
       return refuseWith(`this deploy would now also remove ${result.unexpectedRemovals.length} file(s) that were not confirmed`, 409, {
         ok: false,
@@ -204,6 +215,7 @@ async function postOnce(
       removed: result.removed,
       preserved: result.preserved,
       warnings: result.warnings,
+      ...(hooks.length ? { hooks } : {}),
     });
   } catch (err) {
     return errorResponse(err);
