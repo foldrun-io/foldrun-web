@@ -27,7 +27,7 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
   const bars = plan?.status === "active" ? allowanceLine(c.allowance) : null;
   return (
     <section className="mb-10">
-      <SectionTitle title={$t("usage.tabs.yourCredits")} description={bars ? $t("usage.tabs.oneCreditAllowanceFirst") : plan?.paysForTokens ? $t("usage.tabs.oneCreditOneWallet") : $t("usage.tabs.oneCreditIsOneCentTwo")} />
+      <SectionTitle title={$t("usage.tabs.yourCredits")} description={bars && !c.allowance?.monthUnset ? $t("usage.tabs.oneCreditAllowanceFirst") : plan?.paysForTokens ? $t("usage.tabs.oneCreditOneWallet") : $t("usage.tabs.oneCreditIsOneCentTwo")} />
       <StatGrid className="md:grid-cols-3 xl:grid-cols-3">
         {plan?.status === "active" && c.allowance?.credit ? (
           <Stat

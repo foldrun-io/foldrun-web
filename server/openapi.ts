@@ -180,7 +180,7 @@ const PricingCatalogueSchema: Schema = obj({
   subscriptions: arr(obj({
     id: str("starter | pro | max"), name: str(), priceUsd: { type: "number", description: "thirty days, USD — the console's gateway.plan_<size>_usd" },
     periodDays: int,
-    model: obj({ weekUsd: { type: ["number", "null"], description: "the model allowance in a 7-day window, USD at list prices" }, monthUsd: { type: ["number", "null"], description: "the same for the 30-day period; null: no monthly allowance set up, so the size's plan-covered calls are refused (FOL-780)" } }),
+    model: obj({ weekUsd: { type: ["number", "null"], description: "the model allowance in a 7-day window, USD at list prices" }, monthUsd: { type: ["number", "null"], description: "the same for the 30-day period; null: the size has no monthly allowance set by default (an account's own monthly cap may still give it one — credits.allowance.monthUnset on GET /v1/account/usage, and allowance.monthUnset on GET /v1/billing/coding-plan, say it for an account; FOL-780)" } }),
     storageGb: { type: "number", description: "GB of stored files the size includes; beyond it storage is charged by the GB-month" },
     fable: { type: "boolean", description: "Fable models are inside the allowance (the plan limits' fable_models figure while they hold, else Max only)" },
     upgradeTo: { type: ["string", "null"], description: "the size one up; null at the top" },
@@ -749,11 +749,12 @@ const LEGACY_SHAPES: Record<string, Shape> = {
           boughtOldestExpiresAt: nstr("when the oldest bought credit still unspent expires"),
           allowance: {
             ...nullable(obj({
-              windows: arr(obj({ name: str("month | week"), usedPct: { type: ["integer", "null"], description: "percent of the window's share used; null: counted, not limited" }, resetsAt: str(), capped: { type: "boolean", description: "with a plan credit: this window's share is a cap below the credit (a weekly cap, or a monthly cap under it); absent: not capped" } })),
+              windows: arr(obj({ name: str("month | week"), usedPct: { type: ["integer", "null"], description: "percent of the window's share used; null: counted, not limited — except a month while monthUnset is true" }, resetsAt: str(), capped: { type: "boolean", description: "with a plan credit: this window's share is a cap below the credit (a weekly cap, or a monthly cap under it); absent: not capped" } })),
               storageGb: { ...int, description: "the GB of stored files the plan includes" },
               extraUsage: { ...bool, description: "past the allowance, continue on the wallet" },
               room: { ...bool, description: "room for an automation now" },
               freeAt: nstr("when there is room again, if there is none now"),
+              monthUnset: { ...bool, description: "the plan has no monthly allowance set up for this account (FOL-780): every call it would cover is refused until one is, whatever room says; never \"not limited\". Absent from an older build" },
             })),
             description: "the live plan's allowance as bars (a percentage per window and when it resets); null without a live plan or when it cannot be read. A subscription has no plan credits: pots.planUsd is only what is left of an old grant",
           },
