@@ -1,5 +1,5 @@
 import { atConflict, atOf, publicBody } from "@/server/public-names";
-import { NO_STEP_VERSION, pinnedBefore, versionedBody, versionedJson } from "@/server/api-version";
+import { NO_STEP_VERSION, pinnedBefore, versionedJson } from "@/server/api-version";
 // Say something to a running agent. The message waits in the step's inbox
 // and reaches the model after its next tool call, as context — it never
 // changes the step's tools or permissions. Only a running step can be
@@ -11,7 +11,7 @@ import { NO_STEP_VERSION, pinnedBefore, versionedBody, versionedJson } from "@/s
 
 import { sharedRunRefusal } from "@/server/shared-agent";
 import { NextRequest } from "next/server";
-import { actorOf, errorResponse, requirePermission, refuse, refuseWith } from "@/server/api";
+import { actorOf, errorResponse, requirePermission, refuse, versionedRefusal } from "@/server/api";
 import { sessionTurnRefusal } from "@/server/session-turn-guard";
 import { readRun } from "@/lib/store";
 import { MESSAGE_MAX, postMessage } from "@/platform/operator-store";
@@ -42,7 +42,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // a retry after one of the agents stopped is told the same, and the
     // message is not delivered then (Codex r3); the replay renders the list
     // in the retry's own names (server/idempotency.ts).
-    const why = (message: string, status: number) => refuseWith(message, status, versionedBody(req, publicBody(req, { running }), status) as Record<string, unknown>);
+    const why = (message: string, status: number) => versionedRefusal(req, message, status, publicBody(req, { running }) as Record<string, unknown>);
     // Which one: `at` (its index in the run, from 0), else `agent` (the
     // running agent of that name), else the older `step` (an index, or its digits).
     const conflict = atConflict(body);

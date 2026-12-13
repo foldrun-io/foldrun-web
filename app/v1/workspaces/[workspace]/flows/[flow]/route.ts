@@ -85,19 +85,22 @@ const readsAs = (text: string, expect: string) =>
 /** The most edits one PATCH applies — the canvas sends one per selected step. */
 const MAX_EDITS = 200;
 
-/** The edits that name one line of the flow by its index. */
-const INDEXED_OPS = new Set(["options", "approve", "remove", "duplicate"]);
+/** The edits whose `at` is a place to put new lines (`{ rail | column }`),
+ *  not the index of a line: every other edit that carries `at` or `step`
+ *  names one line by its index (options, approve, remove, duplicate,
+ *  optional, instruction, and whatever core adds next — Codex r5). */
+const PLACED_OPS = new Set(["insert", "paste", "router"]);
 
 /** A PATCH body in the names the rewrite takes: `at` (the index of a line in
  *  the parsed flow, the API's name since 2026-12-14) becomes `step`; a body
  *  that still says `step` is read as it always was. Both may come (the
  *  dashboard sends both while a deploy rolls): `at` wins, as atOf reads it
  *  everywhere, and an `at` and `step` that disagree are refused. In an
- *  edit, `at` is the index only for the ops that name a line — insert and
- *  paste keep their `at: { rail | column }`. */
+ *  edit, `at` is the index for every op but those that place new lines —
+ *  insert and paste keep their `at: { rail | column }`. */
 function atAsStep(body: Record<string, unknown>): Record<string, unknown> {
   const edit = (e: unknown): unknown => {
-    if (!isObject(e) || !INDEXED_OPS.has(e.op as string) || e.at === undefined) return e;
+    if (!isObject(e) || PLACED_OPS.has(e.op as string) || e.at === undefined) return e;
     const conflict = atConflict(e);
     if (conflict) throw new ApiError(conflict, 400);
     const { at, ...rest } = e;

@@ -37,6 +37,7 @@ import { cacheClient } from "@/platform/cache";
 import { opsLog } from "@/lib/ops-log.ts";
 import { resolveTenant } from "./auth.ts";
 import { installKey } from "@/lib/webhook.ts";
+import { fingerprintBodyOf, isMcpInnerCall } from "./mcp-inner.ts";
 import { DATABASE_BUSY_MESSAGE, DATABASE_BUSY_RETRY_AFTER, databaseBusy, errorResponse, refuseWith, reportError, requirePermission } from "./api.ts";
 import { admit, Busy, type Door, type Permit } from "@/platform/admission";
 import type { Action } from "@/platform/permissions.ts";
@@ -328,7 +329,8 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
 }
 
 async function keyed(req: NextRequest, id: string, url: NextRequest["nextUrl"], handler: () => Promise<Response>, opts: IdempotentOptions): Promise<Response> {
-  const bytes = new Uint8Array(await req.clone().arrayBuffer());
+  const stated = isMcpInnerCall(req.headers) ? fingerprintBodyOf(req) : undefined;
+  const bytes = stated !== undefined ? new TextEncoder().encode(stated) : new Uint8Array(await req.clone().arrayBuffer());
   // Keyed, not a bare hash: the body of PUT /v1/secrets IS a secret, and a
   // plain sha256 of it in Redis for a day is a guessing target offline.
   const fp = sha(`${req.method} ${url.pathname}${requestQuery(url)}\n`) + crypto.createHmac("sha256", installKey()).update(bytes).digest("hex");

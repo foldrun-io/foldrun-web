@@ -326,3 +326,108 @@ test("a large kept answer keeps its claim as before: today's form is left out wh
   assert.equal(ran, 1, "the run is not started again");
   assert.equal(((await again.json()) as { agents: unknown[] }).agents.length, 6000);
 });
+
+// ---------------------------------------------------------------- Codex r5
+
+test("an MCP tool call retried across the deploy replays: it is fingerprinted on the body the release before sent", async () => {
+  const { MCP_TOOLS } = await import("../server/mcp.ts");
+  const { MCP_INNER_HEADER, mcpInnerSecret, fingerprintAs } = await import("../server/mcp-inner.ts");
+  const dec = MCP_TOOLS.find((t) => t.name === "decide_approval")!;
+  const msg = MCP_TOOLS.find((t) => t.name === "message_run")!;
+  // What the release before sent for the same arguments (origin/main server/mcp.ts).
+  assert.deepEqual(dec.call({ workspace: WS, run_id: "r", decision: "approve", at: 0 })!.fingerprint, { decision: "approve", step: 0 });
+  assert.deepEqual(dec.call({ workspace: WS, run_id: "r", decision: "reject", note: "no" })!.fingerprint, { decision: "reject", note: "no" });
+  assert.deepEqual(msg.call({ workspace: WS, run_id: "r", text: "x", at: 1 })!.fingerprint, { text: "x", step: 1 });
+
+  resetIdempotencyMemory();
+  parkTwo("run-mcp");
+  const key = { "idempotency-key": "k-mcp" };
+  // The release before: the MCP adapter's inner request was { decision, step }.
+  const before = await decide("run-mcp", { decision: "approve", step: 0 }, key);
+  assert.equal(before.status, 200, await before.clone().text());
+  // This release: the same tool call, the inner body now { decision, at, all }.
+  const c = dec.call({ workspace: WS, run_id: "run-mcp", decision: "approve", at: 0 })!;
+  const inner = req("POST", `/v1/workspaces/${WS}/runs/run-mcp/approve`, c.body, { ...key, [MCP_INNER_HEADER]: mcpInnerSecret() });
+  fingerprintAs(inner, c.fingerprint);
+  const again = await approve.POST(inner, ctx({ workspace: WS, runId: "run-mcp" }));
+  assert.equal(again.status, 200, await again.clone().text());
+  assert.equal(again.headers.get("idempotent-replayed"), "true", "replayed, not a 422");
+  assert.equal(statuses("run-mcp")[1], "awaiting-approval", "nothing decided twice");
+
+  // A request from outside cannot choose what it is fingerprinted on.
+  const outside = req("POST", `/v1/workspaces/${WS}/runs/run-mcp/approve`, { decision: "approve", at: 1 }, key);
+  fingerprintAs(outside, { decision: "approve", step: 0 });
+  assert.equal((await approve.POST(outside, ctx({ workspace: WS, runId: "run-mcp" }))).status, 422);
+});
+
+test("a null at beside a step that names one is refused at every pin, never the run-wide inbox or every gate", async () => {
+  resetIdempotencyMemory();
+  const message = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/message/route.ts")) as unknown as { POST: Handler };
+  writeRun(TENANT, WS, {
+    id: "run-null-at", flow: "publish", status: "running", startedAt: new Date().toISOString(), finishedAt: null,
+    steps: [{ ...gate("writer", 1), status: "running" }, { ...gate("checker", 1), status: "completed" }],
+  } as never);
+  const send = (body: unknown, v: string) =>
+    message.POST(req("POST", `/v1/workspaces/${WS}/runs/run-null-at/message`, body, { [RESOLVED_VERSION_HEADER]: v }), ctx({ workspace: WS, runId: "run-null-at" }));
+  for (const v of [OLD, NOW]) {
+    const res = await send({ text: "hello", at: null, step: 1 }, v);
+    assert.equal(res.status, 400, v);
+    assert.match(await res.text(), /at is null but the older step names 1/);
+  }
+  // An older pin's null step alone is still read as left out.
+  assert.equal((await send({ text: "hello", step: null }, OLD)).status, 200);
+
+  parkTwo("run-null-gate");
+  const d = await decide("run-null-gate", { decision: "approve", at: null, step: 1 }, { [RESOLVED_VERSION_HEADER]: OLD });
+  assert.equal(d.status, 400);
+  assert.deepEqual(statuses("run-null-gate"), ["awaiting-approval", "awaiting-approval"]);
+});
+
+test("flow edits: every op that names a line takes at (optional and instruction too), and a clash is refused single or batched", async () => {
+  resetIdempotencyMemory();
+  fs.writeFileSync(FLOW_FILE, FLOW);
+  const patch = (body: unknown) => flowRoute.PATCH(req("PATCH", `/v1/workspaces/${WS}/flows/publish`, body), ctx({ workspace: WS, flow: "publish" }));
+  for (const e of [{ op: "optional", on: true }, { op: "instruction", text: "changed" }]) {
+    for (const body of [{ edit: { ...e, at: 0, step: 1 } }, { edits: [{ ...e, at: 0, step: 1 }] }, { edit: { ...e, at: null, step: 1 } }]) {
+      const res = await patch(body);
+      assert.equal(res.status, 400, JSON.stringify(body));
+      assert.match(await res.text(), /at and the older step disagree|at is null but the older step/);
+      assert.equal(fs.readFileSync(FLOW_FILE, "utf8"), FLOW, "nothing changed");
+    }
+  }
+  // `at` alone reaches the rewrite as the line's index. The ops are core's
+  // newer flow-builder edits: where the core this runs against has them, the
+  // line `at` names changes; where it has not, core refuses the op by name —
+  // never an edit of an undefined line.
+  for (const body of [{ edit: { op: "instruction", at: 1, text: "changed" } }, { edits: [{ op: "instruction", at: 1, text: "changed" }] }]) {
+    const res = await patch(body);
+    const text = await res.text();
+    if (res.status === 200) {
+      assert.match(fs.readFileSync(FLOW_FILE, "utf8"), /1\. \[\[writer\]\] — one\n2\. \[\[writer\]\] — changed/, JSON.stringify(body));
+      fs.writeFileSync(FLOW_FILE, FLOW);
+    } else {
+      assert.match(text, /unknown pattern edit instruction/, text);
+    }
+  }
+  // insert and paste keep `at` as a place for new lines.
+  const ins = await patch({ edit: { op: "insert", target: "writer", instruction: "three", at: { rail: 2 } } });
+  assert.equal(ins.status, 200, await ins.clone().text());
+  fs.writeFileSync(FLOW_FILE, FLOW);
+});
+
+test("a browser's keyed refusal is kept in today's names: a retry that says its version gets that version's names only", async () => {
+  const { BOTH_NAMES_HEADER } = await import("../server/api-version.ts");
+  resetIdempotencyMemory();
+  parkTwo("run-browser-first");
+  const key = { "idempotency-key": "k-browser-first" };
+  const page = await decide("run-browser-first", { decision: "approve" }, { ...key, [BOTH_NAMES_HEADER]: "1" });
+  assert.equal(page.status, 400);
+  const shown = (await page.json()) as { waiting?: Record<string, unknown>[]; error?: { waiting?: Record<string, unknown>[] } };
+  assert.deepEqual(shown.error?.waiting?.[0] ?? shown.waiting?.[0], { at: 0, step: 0, agent: "writer" }, "the page gets both");
+  const now = await decide("run-browser-first", { decision: "approve" }, { ...key, [RESOLVED_VERSION_HEADER]: NOW });
+  assert.equal(now.status, 400);
+  assert.equal(now.headers.get("idempotent-replayed"), "true");
+  assert.match(await now.text(), /"waiting":\[\{"at":0,"agent":"writer"\},\{"at":1,"agent":"checker"\}\]/);
+  const old = await decide("run-browser-first", { decision: "approve" }, { ...key, [RESOLVED_VERSION_HEADER]: OLD });
+  assert.match(await old.text(), /"waiting":\[\{"step":0,"agent":"writer"\},\{"step":1,"agent":"checker"\}\]/);
+});

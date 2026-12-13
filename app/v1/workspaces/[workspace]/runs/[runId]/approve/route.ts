@@ -1,5 +1,5 @@
 import { atConflict, atOf, publicBody } from "@/server/public-names";
-import { NO_STEP_VERSION, pinnedBefore, versionedBody, versionedJson } from "@/server/api-version";
+import { NO_STEP_VERSION, pinnedBefore, versionedJson } from "@/server/api-version";
 // Approve or reject the steps a run is paused on, from the dashboard or an
 // API key.
 //
@@ -14,7 +14,7 @@ import { NO_STEP_VERSION, pinnedBefore, versionedBody, versionedJson } from "@/s
 import { sharedRunRefusal } from "@/server/shared-agent";
 import { sessionTurnRefusal } from "@/server/session-turn-guard";
 import { NextRequest } from "next/server";
-import { assertWorkspaceScope, errorResponse, refuseWith, requirePermission, requirePerson, ApiError } from "@/server/api";
+import { assertWorkspaceScope, errorResponse, refuseWith, versionedRefusal, requirePermission, requirePerson, ApiError } from "@/server/api";
 import { assertMayDecideApproval, decideApproval, deliverEvent } from "@/lib/approvals";
 import { decideApprovalQuestion, getQuestion } from "@/platform/operator-store";
 import { readRun } from "@/lib/store";
@@ -169,10 +169,11 @@ async function postOnce(
         s.status === "awaiting-approval" && s.waitFor !== "event" && !(s.budgetGate && !s.budgetGate.answeredAt) ? [{ at: i, agent: s.agent }] : [],
       );
       if (waiting.length > 1) {
-        return refuseWith(
+        return versionedRefusal(
+          req,
           `${waiting.length} agents are waiting on a person — name one with { at }, or decide every one with { all: true }: ${waiting.map((w) => `${w.at} (${w.agent})`).join(", ")}`,
           400,
-          versionedBody(req, publicBody(req, { waiting }), 400) as Record<string, unknown>,
+          publicBody(req, { waiting }) as Record<string, unknown>,
         );
       }
       target = waiting.length === 1 ? waiting[0].at : -1;

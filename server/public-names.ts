@@ -280,7 +280,11 @@ export function atOf(body: { at?: unknown; step?: unknown } | null | undefined):
  *  places, or null. Neither wins silently: a caller that meant one and
  *  got the other would act on the wrong agent. */
 export function atConflict(body: { at?: unknown; step?: unknown } | null | undefined): string | null {
-  if (!body || body.at === undefined || body.at === null || body.step === undefined || body.step === null) return null;
+  if (!body || body.at === undefined || body.step === undefined || body.step === null) return null;
+  // A null `at` beside a `step` that names a place does not leave the
+  // choice to `step`: `at` is read first, and a null there would name
+  // nothing — the run-wide inbox, or every gate (Codex r5).
+  if (body.at === null) return `at is null but the older step names ${JSON.stringify(body.step)} — send at alone`;
   if (String(body.at) === String(body.step)) return null;
   return `at and the older step disagree (${JSON.stringify(body.at)} and ${JSON.stringify(body.step)}) — send at alone`;
 }

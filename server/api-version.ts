@@ -90,7 +90,7 @@ export const VERSION_CHANGES: VersionChange[] = [
     // a caller pinned earlier the old names back. Requests take the new
     // names and still read the old ones.
     version: "2026-12-14",
-    summary: "no \"step\" in the API: a run's `steps` are `agents` (GET …/runs, …/runs/<id>, its stream, every start and ?wait answer), a flow's parsed `steps` are `agents` (GET …/<workspace>, …/flows, PATCH …/flows/<flow>, POST …/flows/draft), an index `step` is `at` (approvals, questions, message, compare, compute waits, insights evidence, hooks' recent, rerunOf; approve, the approve link and events answer `at` for `steps`), counts `steps` are `agents` (schedule, compute inUse, every usage bucket — totals, each project, its byFlow and byAgent — and bySize, budget gates) or `ran` on a row that is one agent (observe, insights), and compute's `stepVcpu`, `stepMemGiB`, `stepDiskGiB`, `stepDefault` are `agentVcpu`, `agentMemGiB`, `agentDiskGiB`, `agentDefault`; requests take `at` (and `agent` on message) and still read `step`, and an `at` and `step` that disagree are a 400; approve with nothing named decides the one agent waiting, and with several is a 400 listing them unless the body says `all: true`; callers pinned earlier get the old names and the old approve",
+    summary: "no \"step\" in the API: a run's `steps` are `agents` (GET …/runs, …/runs/<id>, its stream, every start and ?wait answer), a flow's parsed `steps` are `agents` (GET …/<workspace>, …/flows, PATCH …/flows/<flow>, POST …/flows/draft), an index `step` is `at` (approvals, questions, message, compare, compute waits, insights evidence, hooks' recent, rerunOf; approve, the approve link and events answer `at` for `steps`), counts `steps` are `agents` (schedule, compute inUse, every usage bucket — totals, each project, its byFlow and byAgent — and bySize, budget gates) or `ran` on a row that is one agent (observe, insights), and compute's `stepVcpu`, `stepMemGiB`, `stepDiskGiB`, `stepDefault` are `agentVcpu`, `agentMemGiB`, `agentDiskGiB`, `agentDefault`; requests take `at` (and `agent` on message) and still read `step`, and an `at` and `step` that disagree (a null `at` beside a `step` included) are a 400; approve with nothing named decides the one agent waiting, and with several is a 400 listing them unless the body says `all: true`; callers pinned earlier get the old names and the old approve",
     routes: PUBLIC_NAME_ROUTES.map(({ method, path, file }) => ({ method, path, file })),
     downgrade(body, ctx) {
       return fromPublic(ctx.method, ctx.path, body);
@@ -305,6 +305,15 @@ export function versionedJson(
  *  the version the retry asks for (Codex review, 13 Dec 2026). A key spans
  *  versions, so the bytes one caller got are not what another is promised. */
 const CURRENT_BODIES = new WeakMap<Response, unknown>();
+
+/** Mark `res` as carrying `body` in today's shape: a refusal whose figures
+ *  were rendered for the caller (server/api.ts versionedRefusal) keeps this
+ *  form for a replay, not the caller's — a browser's carries the old names
+ *  beside today's, which a pinned retry must not get (Codex r5). */
+export function keepCurrentBody<R extends Response>(res: R, body: unknown): R {
+  CURRENT_BODIES.set(res, body);
+  return res;
+}
 
 /** Today's body of a response versionedJson made; undefined for any other. */
 export function currentBodyOf(res: Response): unknown {

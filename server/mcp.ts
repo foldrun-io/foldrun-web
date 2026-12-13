@@ -34,7 +34,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { RESOLVED_VERSION_HEADER } from "./api-version.ts";
 import { versionInfo } from "./release.ts";
 import { publicOrigin } from "./auth-flows.ts";
-import { MCP_INNER_HEADER, mcpInnerSecret } from "./mcp-inner.ts";
+import { MCP_INNER_HEADER, fingerprintAs, mcpInnerSecret } from "./mcp-inner.ts";
 import { legacyErrorBody } from "./error-shape.ts";
 import { validateSchema, describeSchemaErrors } from "@/lib/json-schema";
 import { can } from "@/platform/permissions";
@@ -75,6 +75,8 @@ interface Call {
   then?: (body: unknown) => Call | null;
   /** Added to the caller's Idempotency-Key for this call: two POSTs of one tool call are two requests (Codex). */
   keySuffix?: string;
+  /** The body the Idempotency-Key is fingerprinted on, when not `body` (server/mcp-inner.ts fingerprintAs). */
+  fingerprint?: Json;
 }
 
 export interface McpTool {
@@ -384,6 +386,8 @@ export const MCP_TOOLS: McpTool[] = [
       // named and several waiting is a list, never a decision) at every API
       // version the caller may be pinned to (Codex r3, 13 Dec 2026).
       body: { decision: s(a.decision), ...(s(a.note) ? { note: s(a.note) } : {}), ...targetOf("decide_approval", a, false), all: a.all === true },
+      // The release before sent { decision, note?, step? } for the same call.
+      fingerprint: { decision: s(a.decision), ...(s(a.note) ? { note: s(a.note) } : {}), ...(n(a.at) !== undefined ? { step: n(a.at) } : {}), ...(a.all === true ? { all: true } : {}) },
     }),
   },
   {
@@ -414,6 +418,8 @@ export const MCP_TOOLS: McpTool[] = [
       path: `/v1/workspaces/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}/message`,
       params: { workspace: s(a.workspace)!, runId: s(a.run_id)! },
       body: { text: s(a.text), ...targetOf("message_run", a, true) },
+      // The release before sent { text, step? } for the same call.
+      fingerprint: { text: s(a.text), ...(n(a.at) !== undefined ? { step: n(a.at) } : {}), ...(a.agent !== undefined ? { agent: a.agent } : {}) },
     }),
   },
   // Talking to koder (foldrun code) sessions, local or cloud, through the project's session inbox (FOL-495):
@@ -914,6 +920,7 @@ async function callRoute(req: NextRequest, name: string, c: Call): Promise<{ isE
   // The mark that lets an AI app's OAuth token through to this one route.
   headers.set(MCP_INNER_HEADER, mcpInnerSecret());
   const inner = new NextRequest(url, { method: c.method, headers, ...(c.body ? { body: JSON.stringify(c.body) } : {}) });
+  if (c.fingerprint !== undefined) fingerprintAs(inner, c.fingerprint);
   const mod = await c.route();
   const handler = mod[c.method] as ((r: NextRequest, ctx: { params: Promise<Params> }) => Promise<Response>) | undefined;
   if (typeof handler !== "function") throw new McpError(RPC.INTERNAL, `${name}: ${c.method} ${c.path} is not served`);
