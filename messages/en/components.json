@@ -1260,6 +1260,7 @@
     "diagnostics": "Diagnostics",
     "sectionBuild": "Build",
     "sectionCapabilities": "Capabilities",
+    "sectionQuality": "Quality",
     "sectionData": "Data",
     "sectionProject": "{@workspace.One}",
     "sectionIn": "In",

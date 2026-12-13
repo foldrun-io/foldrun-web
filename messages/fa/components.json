@@ -1260,6 +1260,7 @@
     "diagnostics": "عیب‌یابی",
     "sectionBuild": "ساخت",
     "sectionCapabilities": "توانایی‌ها",
+    "sectionQuality": "کیفیت",
     "sectionData": "داده‌ها",
     "sectionProject": "{@workspace.One}",
     "sectionIn": "ورودی",
