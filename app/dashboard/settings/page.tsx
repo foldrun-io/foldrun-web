@@ -222,9 +222,10 @@ export default async function SettingsPage({
             label={$t("settings.page.settings")}
             items={[
               ...tabs.map((t) => {
-                const key = new URL(t.href, "http://x").searchParams.get("tab") ?? "general";
-                const away = t.href.startsWith("/dashboard/settings/");
-                return away ? { id: key, label: t.label, href: t.href } : { id: key, label: t.label };
+                const url = new URL(t.href, "http://x");
+                // Audit log and Backups are pages of their own: linked, not scrolled to.
+                const away = url.pathname.startsWith("/dashboard/settings/");
+                return away ? { id: url.pathname.split("/").pop()!, label: t.label, href: t.href } : { id: url.searchParams.get("tab") ?? "general", label: t.label };
               }),
             ]}
           />
