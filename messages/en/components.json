@@ -869,31 +869,31 @@
   "flow-canvas-model": {
     "agentsIsNotAnAgentIn": "agents: \"{c}\" is not an agent in this {@workspace.one}",
     "cannotRunFirst": "\"{v0}\" cannot run first — {why}",
-    "caseRoutesOnTheStepBefore": "case: routes on the agent before it",
-    "eachFansOutOverTheStep": "each: {each} fans out over the agent before it",
+    "caseRoutesOnTheAgentBefore": "case: routes on the agent before it",
+    "eachFansOutOverTheAgent": "each: {each} fans out over the agent before it",
     "elseIsTheRouteWhenNo": "else: is the route when no case: before it matched",
     "flowIsNotAFlowIn": "[[flow:{subflow}]] is not a flow in this {@workspace.one}",
-    "loop": "loop ×{loop}{v1}",
-    "loopWindsBackToTheStep": "loop: winds back to the agent before it",
+    "loopWindsBackToTheAgent": "loop: winds back to the agent before it",
     "needsApproval": "needs approval",
     "hookMayAsk": "hook may ask for approval",
     "hookMayAskTitle": "{hooks} may hold a tool call for a person to approve while the agent waits, its sandbox held",
     "noSuchColumn": "no such column",
     "nothingToRedo": "nothing to redo",
     "nothingToUndo": "nothing to undo",
-    "onFail": "on fail",
     "retry": "retry ×{retry}",
-    "runBetweenStepAndStep": "run between {rail} and {v1}",
-    "runFirst": "run first",
-    "runInParallelWithStep": "run in parallel with {v0}",
-    "runLast": "run last",
-    "seq": "seq:{src}-'>'{me}",
     "subagentsHasNoDescriptionTheModel": "subagents: \"{sub}\" has no description — the model picks a sub-agent by it",
     "subagentsIsNotAnAgentIn": "subagents: \"{sub}\" is not an agent in this {@workspace.one}",
     "subagentsIsThisAgentItself": "subagents: \"{sub}\" is this agent itself",
     "theFlowChangedOutsideTheCanvas": "the flow changed outside the canvas since your last edit — undo cleared",
     "theFlowChangedOutsideTheCanvas2": "the flow changed outside the canvas since your last edit — redo cleared",
-    "whenReadsTheStepBeforeIt": "when: reads the agent before it"
+    "whenReadsTheAgentBeforeIt": "when: reads the agent before it",
+    "badgeOptional": "optional",
+    "badgeFanOut": "fan out: {what}",
+    "badgeCheck": "check: {kind}",
+    "gateAsk": "asks: {question}",
+    "gateWait": "waits {wait}",
+    "gateWaitEvent": "waits for an event",
+    "badgeCheckCommand": "check: command"
   },
   "flow-history": {
     "andMore": " (and {v0} more)",
@@ -987,7 +987,8 @@
     "holdToHostsHelp": "Exact host names. It only narrows what each agent's network: allows; left empty, the run reaches no host. No web search, outside agents or vendor browser in this run.",
     "budget": "Budget for this run (USD)",
     "budgetPlaceholder": "the flow's",
-    "budgetHelp": "Once the run has spent it, it asks before it starts the next agent: continue once, with more, or stop. Empty: the flow's budget:."
+    "budgetHelp": "Once the run has spent it, it asks before it starts the next agent: continue once, with more, or stop. Empty: the flow's budget:.",
+    "runFlow": "Run flow"
   },
   "flow-write": {
     "thisFlowChangedSinceYouOpened": "this flow changed since you opened it — reload"
@@ -2389,5 +2390,29 @@
   "open-issues-box": {
     "openIssues": "{count, plural, one {# open issue} other {# open issues}}",
     "viewIssues": "Issues"
+  },
+  "flow-spine-model": {
+    "agentMissing": "[[{agent}]] is not an agent in this project",
+    "lockedRoute": "{label} is a route: moving into or out of it would change where outcomes go.",
+    "lockedDecider": "{label} decides the route after it: moving it would change what the route reads.",
+    "lockedLoop": "{label} repeats: moving into or out of it would change what it repeats.",
+    "lockedLoopTarget": "{label} is what a loop returns to: moving it would change what repeats.",
+    "insertFirst": "Add the first agent",
+    "insertBefore": "Insert before {label}",
+    "insertAfter": "Insert after {label}",
+    "alongside": "Alongside {label}",
+    "first": "First in the flow",
+    "before": "Before {label}",
+    "after": "After {label}",
+    "gapRoute": "Nothing can go here: {label} routes on the outcome of the agent just before it.",
+    "gapLoop": "Nothing can go here: {label} repeats from the agent just before it.",
+    "moveBefore": "Move before {label}",
+    "moveAfter": "Move after {label}",
+    "runAlongside": "Run alongside {label}",
+    "alreadyThere": "It is already there.",
+    "becomes": "Becomes {label}",
+    "becomesBeside": "Becomes {label}, alongside {others}",
+    "repeats": "Repeats {from} → {to}, at most {times, plural, one {# time} other {# times}}",
+    "repeatsUntil": "Repeats {from} → {to} until {until}, at most {times, plural, one {# time} other {# times}}"
   }
 }

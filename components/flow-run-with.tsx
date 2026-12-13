@@ -28,7 +28,7 @@ import { Checkbox, RadioGroup, RadioGroupItem } from "@foldrun/ui/react/choice";
 import { Popover, PopoverAnchor, PopoverContent } from "@foldrun/ui/react/popover";
 import { RunInputsPicker } from "@/components/run-inputs-picker";
 
-export function FlowRunWith({ workspace, tenant, flow }: { workspace: string; tenant: string; flow: string }) {
+export function FlowRunWith({ workspace, tenant, flow, primary = false }: { workspace: string; tenant: string; flow: string; /** The page's one Run button: "Run flow", its options in the panel. */ primary?: boolean }) {
   const router = useRouter();
   const headers = useMemo(() => ({ "x-foldrun-tenant": tenant }), [tenant]);
   const mayRun = useCan("run:start");
@@ -170,9 +170,9 @@ export function FlowRunWith({ workspace, tenant, flow }: { workspace: string; te
                 setOpen((o) => !o);
                 setMenu(false);
               }}
-              className={buttonVariants({ variant: "secondary", className: "rounded-e-none" })}
+              className={buttonVariants({ variant: primary ? "primary" : "secondary", size: "sm", className: "rounded-e-none" })}
             >
-              {$t("components.flow-run-with.runWith")}
+              {primary ? $t("components.flow-run-with.runFlow") : $t("components.flow-run-with.runWith")}
             </button>
           </span>
         </Tooltip>
@@ -182,7 +182,7 @@ export function FlowRunWith({ workspace, tenant, flow }: { workspace: string; te
               type="button"
               disabled={!mayRun}
               aria-label={$t("components.flow-run-with.pickASavedInputSet")}
-              className={buttonVariants({ variant: "secondary", size: "icon-sm", className: "-ms-px rounded-s-none" })}
+              className={buttonVariants({ variant: primary ? "primary" : "secondary", size: "icon-sm", className: "-ms-px rounded-s-none" })}
             >
               <ChevronDown aria-hidden />
             </button>

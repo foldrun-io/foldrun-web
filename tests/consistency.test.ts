@@ -780,7 +780,7 @@ test("nothing a person reads still names the pre-rename files/", () => {
   // Anything a person reads should name the directory the code actually uses.
   const surfaces = [
     "app/dashboard/help/page.tsx",
-    "app/dashboard/[workspace]/flows/flow-board.tsx",
+    "app/dashboard/[workspace]/flows/flow-spine.tsx",
     "../foldrun-site/src/pages/index.astro",
     "../foldrun-docs/src/pages/index.astro",
     "../foldrun-docs/scaling-adr.md",
