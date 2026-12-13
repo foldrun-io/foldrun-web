@@ -19,7 +19,7 @@ import { platform } from "@/lib/platform";
 import { workspaceBudgetStanding } from "@/platform/limits";
 import { AttentionPanel, Cells, NowNext, SpendPanel, outcomeRing } from "@/components/mission-control";
 import { needsList, flowStrips, nowBoard, spendWithin, fmtSpan, DAY_MS } from "@/components/mission-model";
-import { accountIssues } from "@/server/issues";
+import { projectIssues } from "@/server/issues";
 import { flowRows, agentRows, fmtIn, type NextFire } from "@/components/workspace-overview-model";
 import { parseCron, nextFire, upcomingRuns } from "@/platform/scheduler";
 import { fmtAgo, nowMs } from "@/components/overview-model";
@@ -75,7 +75,7 @@ export default async function ProjectPage({
   // platform issue, which is the account's.
   const accountWide = (await viewerScope()) === null;
   // This desk's issues, from its own runs (the page already checked access).
-  const needs = needsList(lite, await accountIssues(tenant, null, now, lite, [workspace]), now);
+  const needs = needsList(lite, await projectIssues(tenant, workspace, now, lite), now);
   const upcoming = upcomingRuns(tenant, 500).filter((u) => u.workspace === workspace);
   const rows = flowRows(flows, runs, now, nextFireAt, (r) => runCharge(r, charges));
   const strips = flowStrips(rows.map((f) => f.name), lite, now);

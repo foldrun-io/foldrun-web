@@ -12,7 +12,7 @@ import { Page, PageHeader, Chip, Tag, EmptyState, type Tone } from "@foldrun/ui/
 import { Segmented } from "@foldrun/ui/react/segmented";
 import { cn } from "@foldrun/ui/react/cn";
 import { viewerScope } from "@/server/users";
-import { accountIssues, filterIssues, ISSUE_STATUSES, type IssueFilter } from "@/server/issues";
+import { accountIssues, projectIssues, filterIssues, ISSUE_STATUSES, type IssueFilter } from "@/server/issues";
 import { IssueActions } from "@/components/issue-actions";
 import { LocalTime } from "@/components/local-time";
 import { Email, WithEmails } from "@/components/email";
@@ -47,7 +47,8 @@ export async function IssuesView({ tenant = "default", status: statusParam, work
   const status: IssueFilter = ISSUE_STATUSES.includes(statusParam as IssueFilter) ? (statusParam as IssueFilter) : "active";
   const now = nowMs();
   const scope = await viewerScope();
-  const all = await accountIssues(tenant, scope, now);
+  // A project's page groups that project's runs alone; the team's, every run the viewer may see.
+  const all = project && workspace ? await projectIssues(tenant, workspace, now) : await accountIssues(tenant, scope, now);
   const issues = filterIssues(all, status, workspace);
   const count = (s: IssueFilter) => filterIssues(all, s, workspace).length;
   const q = (s: IssueFilter) => {
