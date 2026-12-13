@@ -142,6 +142,11 @@ export interface FlowSpineProps {
 const MODE_KEY = "foldrun.flow.mode";
 // A picker opens under its +, clear of the top bar; above only when there is no room below.
 const PICKER_ROOM = { top: 72, bottom: 16, left: 8, right: 8 };
+/** Before a picker opens: bring what it opens from near the top, so the picker has room below it. */
+const roomBelow = (el: Element | null) => {
+  if (!el || el.getBoundingClientRect().bottom < window.innerHeight * 0.45) return;
+  el.scrollIntoView({ block: "start", behavior: "instant" });
+};
 
 /** An open picker: where it inserts, and for "Add alongside" the card it is anchored to. */
 type Picker = { target: DropTarget; from: "gap" | "card"; card?: number };
@@ -653,9 +658,15 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
       );
     }
     return (
-      <div className="relative flex h-10 items-center justify-center" data-gap={rail}>
+      <div className="relative flex h-10 scroll-mt-28 items-center justify-center" data-gap={rail}>
         <span className="absolute inset-y-0 start-1/2 w-px bg-line" aria-hidden />
-        <Popover open={open} onOpenChange={(o) => setPicker(o ? { target: { kind: "gap", rail }, from: "gap" } : null)}>
+        <Popover
+          open={open}
+          onOpenChange={(o) => {
+            setPicker(o ? { target: { kind: "gap", rail }, from: "gap" } : null);
+            if (o) requestAnimationFrame(() => roomBelow(root.current?.querySelector(`[data-gap="${rail}"]`) ?? null));
+          }}
+        >
           <Tooltip label={blocked ?? label}>
             <PopoverTrigger asChild>
               <button
@@ -707,7 +718,7 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
                 void select(c.index);
               }}
               className={cn(
-                "cursor-pointer rounded-lg border bg-surface p-4 shadow-sm transition-colors",
+                "cursor-pointer scroll-mt-28 rounded-lg border bg-surface p-4 shadow-sm transition-colors",
                 selected ? "border-accent ring-2 ring-accent" : "border-line hover:border-line-strong",
                 c.missing && "border-dashed",
                 dragging === c.index && "opacity-50",
@@ -783,6 +794,7 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
                     <MenuItem
                       onSelect={() => {
                         setPicker({ target: { kind: "column", column: g.n - 1 }, from: "card", card: c.index });
+                        requestAnimationFrame(() => roomBelow(root.current?.querySelector(`[data-card="${c.index}"]`) ?? null));
                       }}
                       disabled={!!g.locked}
                     >
