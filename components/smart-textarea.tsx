@@ -7,7 +7,7 @@
 // same everywhere and a field you learn in one file works in the next.
 
 import { $t } from "@/i18n";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { completionsAt, type CompletionContext, type Vocabulary } from "@/lib/completions";
 
 // Fixed by the textarea's own style below, so caret maths stays exact.
@@ -81,26 +81,20 @@ export function SmartTextarea({
       .catch(() => setVocab(EMPTY));
   }, [workspace, tenant]);
 
-  const refresh = (text: string, cursor: number) => {
-    const next = completionsAt(path, text, cursor, vocab);
-    setCtx(next && next.items.length ? next : null);
-    setActive(0);
-    if (!next) return;
-
-    // A textarea gives no caret coordinates, so measure: the line index times
-    // the line height, minus how far the box is scrolled. Exact because the
-    // font and line-height are fixed below.
+  // What core offers at the caret, asked as you type or click. A caret moved
+  // by the keyboard only closes or updates a list already open: opening one
+  // at every frontmatter line you arrow past would take the next ↓ for the
+  // list. And a list is only ever what core offers at the caret now — one
+  // left open after the caret moved into the prose sat over the body,
+  // offering fields where none belong (owner, 13 Dec 2026).
+  const refresh = (text: string, cursor: number, selectionEnd: number, mayOpen: boolean) => {
+    if (!mayOpen && !ctx) return;
+    const next = selectionEnd === cursor ? completionsAt(path, text, cursor, vocab) : null;
     const el = ref.current;
-    if (!el) return;
-    const before = text.slice(0, cursor);
-    const line = before.split("\n").length - 1;
-    const col = cursor - (before.lastIndexOf("\n") + 1);
-    const top = (line + 1) * LINE_HEIGHT - el.scrollTop + PADDING;
-    setCaret({
-      // Keep the list inside the box, and never let it cover the caret line.
-      top: Math.max(PADDING, Math.min(top, el.clientHeight - 40)),
-      left: Math.min(col * CHAR_WIDTH, Math.max(0, el.clientWidth - 320)),
-    });
+    const at = next && next.items.length && el ? placeAt(el, text, cursor) : null;
+    setCtx(at ? next : null);
+    if (mayOpen || !at) setActive(0);
+    if (at) setCaret(at);
   };
 
   const accept = (index: number) => {
@@ -120,6 +114,25 @@ export function SmartTextarea({
   };
 
   const lineCount = value.split("\n").length;
+
+  // How many rows each line takes on screen. The textarea wraps a long line
+  // onto several rows; a gutter of one number per row put every number after
+  // the first wrapped line beside the wrong text, and a save error's marked
+  // line with it. Measured at the textarea's width, again when it changes.
+  const [wraps, setWraps] = useState<number[] | null>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setWraps(wrappedRows(el, value));
+  }, [value, width]);
   // Wide enough for the highest line number, so the text does not shift left
   // as a file crosses 100 lines.
   const gutterWidth = Math.max(2, String(lineCount).length) * CHAR_WIDTH + 20;
@@ -145,7 +158,7 @@ export function SmartTextarea({
         className="absolute inset-y-0 start-0 select-none overflow-hidden border-e border-line-faint bg-sunken/70 py-3 pe-2 text-end font-mono text-xs tabular-nums text-fg-subtle"
       >
         {Array.from({ length: lineCount }, (_, i) => i + 1).map((n) => (
-          <div key={n} className={n === errorLine ? "font-semibold text-danger" : undefined}>
+          <div key={n} style={wraps?.[n - 1] && wraps[n - 1]! > 1 ? { height: wraps[n - 1]! * LINE_HEIGHT } : undefined} className={n === errorLine ? "font-semibold text-danger" : undefined}>
             {n}
           </div>
         ))}
@@ -159,16 +172,27 @@ export function SmartTextarea({
         onScroll={(e) => {
           // The gutter has no scrollbar of its own; it follows.
           if (gutterRef.current) gutterRef.current.scrollTop = e.currentTarget.scrollTop;
+          // An open list follows its caret, and closes once the caret is out of view.
+          if (ctx) {
+            const at = placeAt(e.currentTarget, e.currentTarget.value, e.currentTarget.selectionStart);
+            if (at) setCaret(at);
+            else setCtx(null);
+          }
         }}
         value={value}
         rows={rows ?? Math.min(28, Math.max(10, value.split("\n").length + 2))}
         spellCheck={false}
         onChange={(e) => {
           onChange(e.target.value);
-          refresh(e.target.value, e.target.selectionStart);
+          refresh(e.target.value, e.target.selectionStart, e.target.selectionEnd, true);
         }}
-        onClick={(e) => refresh(value, e.currentTarget.selectionStart)}
-        onBlur={() => setTimeout(() => setCtx(null), 120)}
+        onClick={(e) => refresh(e.currentTarget.value, e.currentTarget.selectionStart, e.currentTarget.selectionEnd, true)}
+        // Every other caret move (arrows, Home/End, a drag) re-asks an open
+        // list. The list's own ↑/↓ are taken before they move the caret.
+        onSelect={(e) => refresh(e.currentTarget.value, e.currentTarget.selectionStart, e.currentTarget.selectionEnd, false)}
+        // Leaving the box closes it; the list's own buttons act on mousedown,
+        // before this blur, so picking one still works.
+        onBlur={() => setCtx(null)}
         onKeyDown={(e) => {
           if (ctx) {
             if (e.key === "ArrowDown") {
@@ -223,6 +247,9 @@ export function SmartTextarea({
       {ctx && (
         <div
           style={{ top: caret.top, left: caret.left }}
+          // A press anywhere on the list (its scrollbar too) keeps the caret
+          // in the box, so the blur above does not close it under the pointer.
+          onMouseDown={(e) => e.preventDefault()}
           className="absolute z-20 max-h-64 w-80 overflow-auto rounded-lg border border-line bg-surface shadow-xl"
         >
           <p className="border-b border-line-faint px-3 py-1.5 text-xs font-medium text-fg-muted">
@@ -256,4 +283,71 @@ export function SmartTextarea({
       </div>
     </div>
   );
+}
+
+/**
+ * Where the list goes for a caret at `cursor`: under the caret's line, inside
+ * the box. Null when that line is scrolled out of view.
+ *
+ * Measured with a copy of the textarea's text up to the caret, laid out with
+ * the textarea's own width and wrapping, so a long line that wraps onto
+ * several rows is counted as the rows it takes on screen. Counting newlines
+ * put the list rows below a wrapped caret, over the prose.
+ */
+function placeAt(el: HTMLTextAreaElement, text: string, cursor: number): { top: number; left: number } | null {
+  const mirror = mirrorOf(el);
+  mirror.textContent = text.slice(0, cursor);
+  const mark = document.createElement("span");
+  mark.textContent = "\u200b";
+  mirror.appendChild(mark);
+  document.body.appendChild(mirror);
+  const lineTop = mark.offsetTop;
+  const left = mark.offsetLeft;
+  document.body.removeChild(mirror);
+  const top = lineTop - el.scrollTop;
+  // The caret's own line must be on screen for a list under it to make sense.
+  if (top < 0 || top + LINE_HEIGHT > el.clientHeight) return null;
+  return {
+    top: Math.min(top + LINE_HEIGHT, Math.max(PADDING, el.clientHeight - 40)),
+    left: Math.max(0, Math.min(left - PADDING, el.clientWidth - 320)),
+  };
+}
+
+/** An unseen copy of the textarea's box: same width, padding, font and
+ *  wrapping, so text laid out in it takes the rows it takes on screen. */
+function mirrorOf(el: HTMLTextAreaElement): HTMLDivElement {
+  const style = window.getComputedStyle(el);
+  const mirror = document.createElement("div");
+  for (const prop of ["boxSizing", "width", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "tabSize", "textIndent", "wordSpacing"] as const) {
+    mirror.style[prop] = style[prop];
+  }
+  // The textarea's width less its scrollbar: the rows wrap in what is left.
+  mirror.style.width = `${el.clientWidth}px`;
+  mirror.style.boxSizing = "border-box";
+  mirror.style.borderWidth = "0";
+  mirror.style.position = "absolute";
+  mirror.style.visibility = "hidden";
+  mirror.style.top = "0";
+  mirror.style.left = "-9999px";
+  mirror.style.whiteSpace = "pre-wrap";
+  mirror.style.overflowWrap = "break-word";
+  mirror.style.overflow = "hidden";
+  return mirror;
+}
+
+/** Rows each line of `text` takes in the textarea, in order. */
+function wrappedRows(el: HTMLTextAreaElement, text: string): number[] {
+  const mirror = mirrorOf(el);
+  mirror.style.paddingTop = "0";
+  mirror.style.paddingBottom = "0";
+  const lines = text.split("\n");
+  for (const line of lines) {
+    const d = document.createElement("div");
+    d.textContent = line || "\u200b";
+    mirror.appendChild(d);
+  }
+  document.body.appendChild(mirror);
+  const out = [...mirror.children].map((d) => Math.max(1, Math.round((d as HTMLElement).offsetHeight / LINE_HEIGHT)));
+  document.body.removeChild(mirror);
+  return out;
 }

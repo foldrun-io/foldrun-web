@@ -81,6 +81,15 @@ export function readFront(raw: string): { data: Record<string, unknown>; error: 
  *  lives in the account library — a workspace file and a shared one can have
  *  the same relative path, and must never open (or be saved, or deleted) as
  *  each other. */
+/** What a tool is and what a skill is, in one line, under the page's title:
+ *  the two are easily taken for each other, a skill with scripts most of all
+ *  (owner, 13 Dec 2026). Null for the other kinds, whose pages say it already. */
+export function kindBlurb(kind: string): string | null {
+  if (kind === "tools") return $t("components.asset-fields.toolsAre");
+  if (kind === "skills") return $t("components.asset-fields.skillsAre");
+  return null;
+}
+
 export function assetOpenId(item: { path: string; account?: boolean }): string {
   return `${item.account ? "shared:" : ""}${item.path}`;
 }

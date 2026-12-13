@@ -111,6 +111,7 @@
     "filesIn": "Files in <span>{folder}/</span>",
     "filesList": "Files",
     "filesHint": "Click a file to edit it here.",
+    "skillScript": "script the agent runs itself",
     "theDefinition": "definition",
     "createFile": "Create {file}",
     "runFileMissing": "This tool runs <span>{file}</span>, which is not written yet. Create it, then paste the code.",
@@ -125,6 +126,8 @@
     "theCode": "your code, runs on each call"
   },
   "asset-fields": {
+    "toolsAre": "Actions an agent calls, with inputs and an answer. {brand} runs the code.",
+    "skillsAre": "Know-how an agent reads when a task needs it. It may include scripts the agent runs itself.",
     "allowMayRunInATest": "allow — may run in a test run",
     "allowedTools": "Allowed tools",
     "arguments": "Arguments",

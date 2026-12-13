@@ -20,6 +20,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronRight, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { FileTree } from "./file-tree";
 import { InlineEditor } from "./inline-editor";
+import { shelfPath } from "./editor-context-model";
 import { ToolTest } from "./tool-test";
 import type { TestOperation } from "@/server/graphql-ops";
 import { Page, Tag, Chip } from "@foldrun/ui/react/page";
@@ -282,7 +283,11 @@ export function EditorShell({
                 workspace={workspace}
                 libraryKind={libraryKind}
                 tenant={tenant}
-                path={selected}
+                // The tree names a library file with its shelf in front
+                // (tools/aweger/tool.md); the editor reads and saves it by its
+                // path on that shelf, as the library API does. Handed the tree's
+                // path, a save wrote library/tools/tools/aweger/tool.md.
+                path={shelfPath(selected, libraryKind)}
                 initialContent={content}
                 rows={40}
                 toolbarTarget={toolbar}

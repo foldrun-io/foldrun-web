@@ -17,6 +17,7 @@ import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { Chip } from "@foldrun/ui/react/page";
 import { useCan, useViewerId } from "@/components/role";
 import { SmartTextarea } from "@/components/smart-textarea";
+import { isDefinitionFile, kindQualifiedPath } from "@/components/editor-context-model";
 import { CodeEditor, isCodePath } from "@/components/code-editor";
 import { HistoryPanel } from "@/components/history-panel";
 import { useConfirm } from "@foldrun/ui/react/confirm";
@@ -174,7 +175,13 @@ export function InlineEditor({
   // rendered preview, because there is nothing to render but a key/value block.
   // Markdown renumbers ordered lists, so a flow's `1. 1. 2.` would render as
   // `1. 2. 3.` — silently destroying the parallel groups the numbers encode.
-  const isFlow = path.startsWith("flows/");
+  const isFlow = !libraryKind && path.startsWith("flows/");
+  // What kind of file this is, read from its path the way core reads it
+  // (completions, the schema). A library file's own path is relative to its
+  // shelf — "aweger/tool.md" — so its shelf goes in front: without it core
+  // read every library tool, hook and skill as a knowledge note and offered
+  // a note's fields (owner, 13 Dec 2026). Reads and saves keep `path`.
+  const kindPath = kindQualifiedPath(path, libraryKind);
 
   // One file, two ways to look at it: the text you edit, and a reading view
   // of the same bytes. Tools included — they used to open into a generated
@@ -190,7 +197,7 @@ export function InlineEditor({
   // or YAML the reading view may as well not have existed. It is now a
   // control at the top, and the choice sticks: someone who works in Read
   // should not have to rediscover it on every file they open.
-  const isTool = /(^|\/)tools\//.test(path) || libraryKind === "tools";
+  const isTool = /(^|\/)tools\//.test(kindPath);
   // Read once, after hydration (false on the server, so the two agree) —
   // not on every render, where another tab's choice would switch this
   // editor while someone types in it (Codex).
@@ -442,7 +449,11 @@ export function InlineEditor({
 
   // The second view, or why this file hasn't got one. Computed here rather
   // than above so `content` is known to be loaded.
-  const alt: { label: string; node: ReactNode } | { label: string; why: string } | null = noViewSwitch
+  // A tool's or a hook's definition has nothing to read beyond its fields,
+  // which its page shows as a form: no Read, no switch (owner, 13 Dec 2026:
+  // no tabs).
+  const definition = isDefinitionFile(kindPath);
+  const alt: { label: string; node: ReactNode } | { label: string; why: string } | null = noViewSwitch || definition
     ? null
     : isFlow
       ? {
@@ -522,7 +533,7 @@ export function InlineEditor({
             errorLine={errorLineOf(error)}
             workspace={workspace}
             tenant={tenant}
-            path={path}
+            path={kindPath}
             value={content}
             onChange={(v) => mayWrite && setContent(v)}
             onSave={() => mayWrite && dirty && void save()}
