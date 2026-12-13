@@ -159,7 +159,9 @@ test("account usage: every bucket's count — totals, each project, its flows an
 
 test("at and the older step: the same number is one place; two numbers are refused", () => {
   assert.equal(P.atConflict({ at: 1, step: 1 }), null);
-  assert.equal(P.atConflict({ at: 1, step: "1" }), null);
+  // Digits are an index only where the route reads digits (message, the events link).
+  assert.equal(P.atConflict({ at: 1, step: "1" }, P.indexOrDigits), null);
+  assert.match(P.atConflict({ at: 1, step: "1" })!, /not "1"/);
   assert.equal(P.atConflict({ at: 1 }), null);
   assert.equal(P.atConflict({ step: 2 }), null);
   assert.match(P.atConflict({ at: 0, step: 1 })!, /disagree/);
