@@ -81,7 +81,13 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ kind: strin
     if (typeof body.path !== "string" || !body.path || typeof body.content !== "string") {
       return refuse("expected { path, content }", 400);
     }
-    writeLibraryFile(tenant, kind, body.path, body.content, { by: await actorOf(req) });
+    // `ifMatch: null`: the caller saw no file there (a new file, a missing
+    // run: program). One that exists is refused, never emptied (Codex, 13 Dec 2026).
+    const by = await actorOf(req);
+    if (body.ifMatch === null && libraryFileExists(tenant, kind, body.path)) {
+      return refuse(`${body.path} already exists`, 409);
+    }
+    writeLibraryFile(tenant, kind, body.path, body.content, { by });
     return NextResponse.json({ ok: true, path: body.path });
   } catch (err) {
     return errorResponse(err);

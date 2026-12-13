@@ -57,7 +57,11 @@ export function InlineEditor({
   bare = false,
   keepDraft = false,
   fileSha,
+  noViewSwitch = false,
 }: {
+  /** No Edit/Read switch: the host shows the reading view itself (a tool,
+   *  skill or document page, which has no tabs and no switches). */
+  noViewSwitch?: boolean;
   /** No rule and gap above it — the host already frames it (a drawer tab). */
   /** Keep unsaved text in this tab (sessionStorage) while it is dirty, and
    *  offer it back when the editor opens again: Back and Forward, a tab
@@ -438,7 +442,9 @@ export function InlineEditor({
 
   // The second view, or why this file hasn't got one. Computed here rather
   // than above so `content` is known to be loaded.
-  const alt: { label: string; node: ReactNode } | { label: string; why: string } | null = isFlow
+  const alt: { label: string; node: ReactNode } | { label: string; why: string } | null = noViewSwitch
+    ? null
+    : isFlow
       ? {
           label: $t("components.inline-editor.read"),
           why:

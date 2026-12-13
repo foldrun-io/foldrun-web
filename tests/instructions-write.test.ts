@@ -62,3 +62,11 @@ test("an editor may not install from the gallery or move a project file to share
 test("the account's AGENTS.md: an editor is refused", async () => {
   await refusal(await accountMd.PUT(req("/v1/account/agents-md", "PUT", editor, { content: "---\n---\n\nEveryone: be terse.\n" })));
 });
+
+test("ifMatch: null creates only: a file already in the library is refused, never emptied (13 Dec 2026)", async () => {
+  const file = path.join(DATA, T, "library", "knowledge", "keep.md");
+  assert.equal((await library.PUT(req("/v1/library/knowledge", "PUT", admin, { path: "keep.md", content: "# Keep\n", ifMatch: null }), kind)).status, 200);
+  const again = await library.PUT(req("/v1/library/knowledge", "PUT", admin, { path: "keep.md", content: "", ifMatch: null }), kind);
+  assert.equal(again.status, 409);
+  assert.equal(fs.readFileSync(file, "utf8"), "# Keep\n");
+});

@@ -41,6 +41,9 @@ export interface AssetItem {
   /** A shared tool that this workspace's own tool of the same name hides:
    *  a test by name would run that one instead. */
   overridden?: boolean;
+  /** Where the entry this one runs instead of lives: the team library's or
+   *  the project's (an agent's own over a project one). */
+  overrides?: "team" | "project";
   /** Hooks: what the Test tab needs. */
   hook?: { on?: string; tool?: string; timeoutSec?: number; sample?: string; error?: string; shadowed?: boolean };
   /** The quiet labels beside the name (transport, OKF type and state). */
@@ -235,6 +238,24 @@ const PLACEHOLDER: Record<string, string> = {
 
 const humanise = (k: string) => LABEL[k] ?? (k.charAt(0).toUpperCase() + k.slice(1)).replace(/[_-]/g, " ");
 
+/** A code tool's form asks four things only (owner + Codex, 13 Dec 2026):
+ *  run:, interpreter: and timeout: are read from tool.md — the program is
+ *  the folder's run file, the interpreter follows its extension, the
+ *  timeout has a default — and are edited there when ever needed. */
+export const CODE_TOOL_FORM = ["name", "description", "args", "secrets"] as const;
+const CODE_TOOL_LABEL: Record<string, string> = localized(() => ({
+  name: $t("components.asset-fields.toolName"),
+  description: $t("components.asset-fields.whatItDoesAndWhenToUseIt"),
+  args: $t("components.asset-fields.inputsTheAgentFillsIn"),
+  secrets: $t("components.asset-fields.secretsThisToolCanUse"),
+}));
+const CODE_TOOL_HELP: Record<string, string> = localized(() => ({
+  name: $t("components.asset-fields.toolNameHelp"),
+  description: $t("components.asset-fields.toolDescriptionHelp"),
+  args: $t("components.asset-fields.toolInputsHelp"),
+  secrets: $t("components.asset-fields.toolSecretsHelp"),
+}));
+
 /** Which transports a tool field belongs to, from its help line: "http: …",
  *  "http or mcp: …", "http, mcp or graphql: …", or "script: …; mcp: …" for a
  *  field several read. */
@@ -262,17 +283,19 @@ const HELP: Record<string, string> = localized(() => ({
   on: $t("components.asset-fields.theMomentItRunsAt"),
 }));
 
+/** The few fields each page's form asks (owner, 13 Dec 2026: "one pattern
+ *  for all"); everything else stays in the file's YAML, edited on the left. */
 const PRIMARY: Record<string, string[]> = {
-  tools: ["name", "description", "transport"],
-  "tools:http": ["base", "methods", "headers"],
-  "tools:script": ["run", "interpreter", "args", "secrets"],
-  "tools:mcp": ["command", "args", "url", "env"],
-  "tools:graphql": ["url", "headers", "operations", "mutations"],
-  "tools:websocket": ["url", "headers", "query", "protocols", "timeout"],
-  "tools:grpc": ["target", "proto", "headers", "methods"],
-  hooks: ["on", "tool", "description", "timeout"],
-  skills: ["name", "description", "when"],
-  docs: ["title", "description", "type", "status", "tags"],
+  tools: ["name", "description", "secrets"],
+  "tools:http": ["base"],
+  "tools:script": [...CODE_TOOL_FORM],
+  "tools:mcp": ["command", "url"],
+  "tools:graphql": ["url"],
+  "tools:websocket": ["url"],
+  "tools:grpc": ["target", "proto"],
+  hooks: ["on", "tool", "description"],
+  skills: ["name", "description"],
+  docs: ["title", "description"],
 };
 
 /** Flat maps of names to strings — editable as rows. Anything deeper is Source's. */
@@ -290,7 +313,8 @@ const DOC_FIELDS: FieldSpec[] = localizedList(() => [
 
 function toUi(f: FieldSpec, kind: AssetKind, transport: string, value: unknown): UiField {
   const types = Array.isArray(f.type) ? f.type : [f.type];
-  const help = HELP[f.key] ?? helpFor(f.help, transport);
+  const codeTool = kind === "tools" && transport === "script" && (CODE_TOOL_FORM as readonly string[]).includes(f.key);
+  const help = (codeTool ? CODE_TOOL_HELP[f.key] : undefined) ?? HELP[f.key] ?? helpFor(f.help, transport);
   // A closed set, or a help line that is nothing but one ("a | b | c").
   const fromHelp = !f.values && /^[\w.]+(?: \| [\w.]+)+$/.test(f.help) ? f.help.split(" | ") : null;
   const values = f.values ?? fromHelp;
@@ -318,24 +342,27 @@ function toUi(f: FieldSpec, kind: AssetKind, transport: string, value: unknown):
   const primary = [...(PRIMARY[primaryKey] ?? []), ...(kind === "tools" ? PRIMARY[`tools:${transport}`] ?? [] : [])];
   return {
     key: f.key,
-    label: humanise(f.key),
+    label: codeTool ? CODE_TOOL_LABEL[f.key] : humanise(f.key),
     help,
     control,
     options: values?.map((v) => ({ value: v, label: OPTION_LABEL[v] ?? v })),
     suggest: f.key === "run" ? "scripts" : f.key === "interpreter" ? "interpreters" : f.key === "command" ? "mcp" : f.key === "secrets" ? "secrets" : undefined,
     placeholder: PLACEHOLDER[f.key],
-    primary: primary.includes(f.key),
+    primary: codeTool || primary.includes(f.key),
     numeric: types.includes("number"),
   };
 }
 
 /** The form's fields for one file, in schema order, given what it says now. */
 export function fieldsFor(kind: AssetKind, data: Record<string, unknown>): UiField[] {
-  const transport = String(data.transport ?? data.type ?? "").toLowerCase();
+  const transport = kind === "tools" ? (toolTransport(data) ?? "") : String(data.transport ?? data.type ?? "").toLowerCase();
   const specs: readonly FieldSpec[] =
     kind === "tools" ? FRONTMATTER.tool : kind === "hooks" ? FRONTMATTER.hook : kind === "skills" ? FRONTMATTER.skill : kind === "memory" || kind === "knowledge" ? DOC_FIELDS : [];
   return specs
     .filter((f) => !f.legacy)
+    // `transport:` goes (owner, 13 Dec 2026): what a tool is follows from
+    // what it says (`run:`, `url:`, `command:`), so the form never asks it.
+    .filter((f) => !(kind === "tools" && f.key === "transport"))
     // The folder is a hook's name; saying it twice invites the two to differ.
     .filter((f) => !(kind === "hooks" && f.key === "name"))
     // A hook's `tool:` narrows tool events only.
@@ -345,14 +372,59 @@ export function fieldsFor(kind: AssetKind, data: Record<string, unknown>): UiFie
       const only = transportsOf(f.help);
       return !only || only.includes(transport as Transport);
     })
-    .map((f) => toUi(f, kind, transport, data[f.key]));
+    // An older document names itself with `name:`; its Title box edits that.
+    .map((f) => (f.key === "title" && data.title === undefined && typeof data.name === "string" ? { ...f, key: "name" } : f))
+    .map((f) => ({ ...toUi(f, kind, transport, data[f.key]), ...(f.key === "name" && (kind === "memory" || kind === "knowledge") ? { label: humanise("title"), primary: true } : {}) }));
 }
 
 /** Keys in the file that no field of the form owns — edited in Source. */
 export function otherKeys(kind: AssetKind, data: Record<string, unknown>, fields: UiField[]): string[] {
   const owned = new Set(fields.map((f) => f.key));
-  // The transport's older spelling is read, and Source is where it is changed.
-  return Object.keys(data).filter((k) => !owned.has(k) && !(kind === "tools" && k === "type" && !data.transport && owned.has("transport")));
+  // A tool's `transport:` (and its older spelling `type:`) is not asked any
+  // more: what the tool is follows from its other fields (toolSort).
+  return Object.keys(data).filter((k) => !owned.has(k) && !(kind === "tools" && (k === "transport" || k === "type")));
+}
+
+const TRANSPORTS: readonly Transport[] = ["http", "script", "mcp", "graphql", "websocket", "grpc"];
+
+/** How a tool connects: what it declares, else what its fields say — the
+ *  same order the list page reads (`command:`/`url:` MCP, `run:` code,
+ *  `base:` an API). */
+export function toolTransport(data: Record<string, unknown>): Transport | undefined {
+  const declared = String(data.transport ?? data.type ?? "").toLowerCase();
+  if ((TRANSPORTS as readonly string[]).includes(declared)) return declared as Transport;
+  // The runner's order (core parseToolDef): a command or url is an MCP
+  // server even beside a run:, then run: is code, then base: an API.
+  if (typeof data.command === "string" || typeof data.url === "string" || data.server) return "mcp";
+  if (typeof data.run === "string") return "script";
+  if (typeof data.base === "string") return "http";
+  return undefined;
+}
+
+const LANGUAGE_OF: Record<string, string> = { py: "Python", sh: "Shell", bash: "Shell", js: "JavaScript", mjs: "JavaScript", cjs: "JavaScript", ts: "TypeScript", mts: "TypeScript", rb: "Ruby", go: "Go", php: "PHP", pl: "Perl" };
+const INTERPRETER_OF: Record<string, string> = { python: "Python", python3: "Python", node: "JavaScript", bash: "Shell", sh: "Shell", ruby: "Ruby", deno: "TypeScript", bun: "TypeScript" };
+/** A language's name as the reader's language writes it ("Shell" is a word;
+ *  the programming languages' names stay as they are). */
+export const languageLabel = (language: string) => (language === "Shell" ? $t("components.asset-fields.shell") : language);
+
+/** What sort of tool this is, worked out — never asked (owner, 13 Dec 2026:
+ *  "the frontmatter needs to call the tool and what type the tool is who
+ *  cares?"). Your code (and its language, from `run:`'s extension or
+ *  `interpreter:`), an API (and its protocol) or an MCP server. One small
+ *  function, so core's toolSort() can take its place. */
+export type ToolSort = { sort: "code"; language?: string } | { sort: "api"; protocol: Transport } | { sort: "mcp" };
+export function toolSort(data: Record<string, unknown>, fallback?: Transport, files: string[] = []): ToolSort | null {
+  const transport = toolTransport(data) ?? fallback;
+  if (transport === "mcp") return { sort: "mcp" };
+  if (transport === "script") {
+    const run = typeof data.run === "string" ? data.run : files.find((f) => /(^|\/)run\.[a-z]+$/.test(f));
+    const ext = run ? /\.([a-z0-9]+)$/i.exec(run)?.[1].toLowerCase() : undefined;
+    const interp = typeof data.interpreter === "string" ? data.interpreter.split("/").pop() : undefined;
+    const language = (ext && LANGUAGE_OF[ext]) || (interp && INTERPRETER_OF[interp]) || undefined;
+    return { sort: "code", ...(language ? { language } : {}) };
+  }
+  if (transport) return { sort: "api", protocol: transport };
+  return null;
 }
 
 /** A value as the form's text box shows it. */
