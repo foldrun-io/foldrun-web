@@ -18,8 +18,9 @@
 // `secrets` are the values the tester typed: never the vault's, which a
 // hook could otherwise print back to whoever may press Test.
 
+import { versionedJson } from "@/server/api-version";
 import { runStartHooks, startTask, type StartInput } from "@/lib/start-hooks";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { requirePermission, errorResponse, ApiError } from "@/server/api";
 import { idempotent } from "@/server/idempotency";
 import { workspaceDir } from "@/lib/store";
@@ -65,8 +66,8 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       // The account's share of the engine, as at the door: a Test is no way
       // around the cap on threads.
       const answer = await runDoorHook(def, request, { key: tenant });
-      if (answer.busy) return NextResponse.json({ error: "busy — too many webhook.before hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
-      return NextResponse.json({ ...answer, hook: def.name, on: def.on, scope: def.scope, event });
+      if (answer.busy) return versionedJson(req, { error: "busy — too many webhook.before hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
+      return versionedJson(req, { ...answer, hook: def.name, on: def.on, scope: def.scope, event });
     }
 
     if (def.on === "run.before") {
@@ -79,13 +80,13 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       given.task = cut.task;
       given.taskTruncated = cut.taskTruncated;
       const answer = await runStartHooks([def], given as unknown as StartInput, { key: tenant });
-      if (answer.busy) return NextResponse.json({ error: "busy — too many hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
-      return NextResponse.json({ ...answer, hook: def.name, on: def.on, scope: def.scope, event: given });
+      if (answer.busy) return versionedJson(req, { error: "busy — too many hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
+      return versionedJson(req, { ...answer, hook: def.name, on: def.on, scope: def.scope, event: given });
     }
 
     const refusal = hookTestRefusal();
     // `failure` too, so a caller that prints an answer (the CLI) says why.
-    if (refusal) return NextResponse.json({ ...refusal, hook: def.name, on: def.on, scope: def.scope, failure: refusal.summary });
+    if (refusal) return versionedJson(req, { ...refusal, hook: def.name, on: def.on, scope: def.scope, failure: refusal.summary });
     // In-process, the hook runs here, beside the platform's own files: only
     // while the trust rule allows code in this process (platform
     // in-process-trust.ts; Codex r2).
@@ -98,7 +99,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const answer = await runHook(def, event, { cwd: root, env: process.env });
     // The hook's own answer at the top level (ok, decision, reason, input,
     // context, reply, note, failure, ms), with which hook and what it read.
-    return NextResponse.json({ ...answer, hook: def.name, on: def.on, scope: def.scope, event });
+    return versionedJson(req, { ...answer, hook: def.name, on: def.on, scope: def.scope, event });
   } catch (err) {
     return errorResponse(err);
   }
