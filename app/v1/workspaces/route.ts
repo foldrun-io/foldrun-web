@@ -116,7 +116,8 @@ async function postOnce(req: NextRequest) {
       // deploy.before / deploy.after, as at POST …/deploy (server/deploy-hooks.ts).
       const willChange = planDeploy(tenant, body.name, body.files);
       const hooked = await deployBefore({ tenant, workspace: body.name, actor, door: "deploy", added: willChange.added, updated: willChange.updated, removed: willChange.removed });
-      const result = deployWorkspace(tenant, body.name, body.files);
+      const result = deployWorkspace(tenant, body.name, body.files, { expectChanges: hooked.expect });
+      if (result.changedSinceAsked) return refuse(`${body.name} changed while its deploy.before hooks were asked — nothing was changed; try again`, 409);
       if (result.applied) await deployAfter(tenant, body.name, hooked, actor.name);
       if (!result.applied) {
         return refuseWith(

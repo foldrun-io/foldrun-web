@@ -159,6 +159,7 @@ async function restoreTree(
       message: `restored to ${plan.to.id} (${plan.to.at})`,
       keepUntracked: true,
       expectRemoved: opts.expectRemoved,
+      expectChanges: hooked.expect,
     }),
   );
   if (result.applied) await flushRevisions({ tenant, workspace });

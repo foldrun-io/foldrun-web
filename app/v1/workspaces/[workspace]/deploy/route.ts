@@ -147,6 +147,7 @@ async function postOnce(
           commit,
           force: body.force === true,
           expectRemoved,
+          expectChanges: hooked.expect,
         }),
       };
     });
@@ -169,6 +170,9 @@ async function postOnce(
     // deploy.after: the new copy is live; its hooks watch (never a refusal).
     const hooks = result.applied ? await deployAfter(tenant, workspace, hooked, actor.name) : hooked.lines;
 
+    if (!result.applied && result.changedSinceAsked) {
+      return refuseWith(`${workspace} changed while its deploy.before hooks were asked — nothing was deployed; deploy again`, 409, { ok: false, reason: "changed while asked" });
+    }
     if (!result.applied && result.unexpectedRemovals?.length) {
       return refuseWith(`this deploy would now also remove ${result.unexpectedRemovals.length} file(s) that were not confirmed`, 409, {
         ok: false,
