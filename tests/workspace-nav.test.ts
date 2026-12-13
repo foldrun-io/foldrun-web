@@ -41,9 +41,9 @@ test("a repeated scope or kind is no scope or kind, as the page reads it", () =>
 test("the sections after the first carry a title", () => {
   const nav = workspaceNav("w", "/dashboard/w", new URLSearchParams(), "default");
   assert.equal(nav.sections[0].title, undefined);
-  assert.deepEqual(nav.sections.slice(1, 6).map((s) => s.title), ["Build", "Capabilities", "Data", "In", "Out"]);
+  assert.deepEqual(nav.sections.slice(1, 7).map((s) => s.title), ["Build", "Quality", "Capabilities", "Data", "In", "Out"]);
   // The last is the product's noun for a project ({@workspace.One}), resolved.
-  assert.match(nav.sections[6].title ?? "", /^[^{}]+$/);
+  assert.match(nav.sections[7].title ?? "", /^[^{}]+$/);
 });
 
 // In/Out S1 (FOL-786, plan foldrun-infra docs/in-out-plan.md): direction is
@@ -62,7 +62,9 @@ test("In and Out list the project's doors in the plan's order", () => {
     ["Remote agents", "/dashboard/w/connections?tab=remotes&tenant=acme"],
     ["APIs & services", "/dashboard/w/connections?tab=services&tenant=acme"],
   ]);
-  assert.deepEqual(nav.sections.find((s) => s.title === "Build")!.items.map((i) => i.icon), ["flows", "agents", "evals", "triggers"]);
+  assert.deepEqual(nav.sections.find((s) => s.title === "Build")!.items.map((i) => i.icon), ["flows", "agents", "triggers"]);
+  // Owner, 13 Dec 2026: check (static, before running) and evals (scored over time) have a menu of their own.
+  assert.deepEqual(nav.sections.find((s) => s.title === "Quality")!.items.map((i) => i.icon), ["checks", "evals"]);
 });
 
 test("Flow endpoints lights on every one of its tabs, Triggers on both of its", () => {

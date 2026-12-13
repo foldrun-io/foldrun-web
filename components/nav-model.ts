@@ -140,9 +140,17 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
         items: [
           { name: $t("components.nav-model.flows"), href: `${base}/flows${first}`, icon: "flows", on: at("/flows") },
           { name: $t("components.nav-model.agents"), href: `${base}/agents${first}`, icon: "agents", on: at("/agents") },
-          { name: $t("components.nav-model.evals"), href: `${base}/evals${first}`, icon: "evals", on: at("/evals") },
           // What starts each flow on its own (schedule, watch, webhook…): part of building it, not a way in.
           { name: $t("components.nav-model.triggers"), href: `${base}/triggers${first}`, icon: "triggers", on: at("/triggers") },
+        ],
+      },
+      {
+        // Owner, 13 Dec 2026: check and evals have a menu of their own. Check is
+        // static (the files, before anything runs); evals score agents and flows over time.
+        title: $t("components.nav-model.sectionQuality"),
+        items: [
+          { name: $t("components.nav-model.checks"), href: `${base}/checks${first}`, icon: "checks", on: at("/checks") },
+          { name: $t("components.nav-model.evals"), href: `${base}/evals${first}`, icon: "evals", on: at("/evals") },
         ],
       },
       {
@@ -184,7 +192,6 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
         title: $t("components.nav-model.sectionProject"),
         items: [
           { name: $t("components.nav-model.files"), href: `${base}/edit${first}`, icon: "files", on: filesOn },
-          { name: $t("components.nav-model.checks"), href: `${base}/checks${first}`, icon: "checks", on: at("/checks") },
           { name: $t("components.nav-model.graph"), href: `${base}/graph${first}`, icon: "graph", on: at("/graph") },
           { name: $t("components.nav-model.history"), href: `${base}/history${first}`, icon: "history", on: at("/history") },
           { name: $t("components.nav-model.settings"), href: `${base}/settings${first}`, icon: "settings", on: at("/settings") },
