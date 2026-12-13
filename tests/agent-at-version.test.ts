@@ -217,5 +217,5 @@ test("a page that said no version: the old names beside today's, today's winning
   assert.deepEqual(r.agents[0].reusedFrom, { run: "r0", at: 1, time: "t" });
   assert.equal(r.steps[0].reusedFrom.step, 1);
   assert.equal((P.runFromPublic(r) as any).steps[0].agent, "a", "the new page reads it too");
-  assert.deepEqual(P.toPublic("GET", path, both).approvals[0].at, 2);
+  assert.deepEqual((P.toPublic("GET", path, both) as any).approvals[0].at, 2);
 });
