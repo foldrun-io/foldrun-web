@@ -854,12 +854,12 @@
   "flow-canvas-model": {
     "agentsIsNotAnAgentIn": "agents: \"{c}\" is not an agent in this {@workspace.one}",
     "cannotRunFirst": "\"{v0}\" cannot run first — {why}",
-    "caseRoutesOnTheStepBefore": "case: routes on the agent before it",
-    "eachFansOutOverTheStep": "each: {each} fans out over the agent before it",
+    "caseRoutesOnTheAgentBefore": "case: routes on the agent before it",
+    "eachFansOutOverTheAgent": "each: {each} fans out over the agent before it",
     "elseIsTheRouteWhenNo": "else: is the route when no case: before it matched",
     "flowIsNotAFlowIn": "[[flow:{subflow}]] is not a flow in this {@workspace.one}",
     "loop": "loop ×{loop}{v1}",
-    "loopWindsBackToTheStep": "loop: winds back to the agent before it",
+    "loopWindsBackToTheAgent": "loop: winds back to the agent before it",
     "needsApproval": "needs approval",
     "hookMayAsk": "hook may ask for approval",
     "hookMayAskTitle": "{hooks} may hold a tool call for a person to approve while the agent waits, its sandbox held",
@@ -868,9 +868,9 @@
     "nothingToUndo": "nothing to undo",
     "onFail": "on fail",
     "retry": "retry ×{retry}",
-    "runBetweenStepAndStep": "run between {rail} and {v1}",
+    "runBetweenAgentAndAgent": "run between {rail} and {v1}",
     "runFirst": "run first",
-    "runInParallelWithStep": "run in parallel with {v0}",
+    "runInParallelWithAgent": "run in parallel with {v0}",
     "runLast": "run last",
     "seq": "seq:{src}-'>'{me}",
     "subagentsHasNoDescriptionTheModel": "subagents: \"{sub}\" has no description — the model picks a sub-agent by it",
@@ -878,7 +878,9 @@
     "subagentsIsThisAgentItself": "subagents: \"{sub}\" is this agent itself",
     "theFlowChangedOutsideTheCanvas": "the flow changed outside the canvas since your last edit — undo cleared",
     "theFlowChangedOutsideTheCanvas2": "the flow changed outside the canvas since your last edit — redo cleared",
-    "whenReadsTheStepBeforeIt": "when: reads the agent before it"
+    "whenReadsTheAgentBeforeIt": "when: reads the agent before it",
+    "modelHere": "this agent's model in this flow",
+    "modelOfAgent": "the agent's own model"
   },
   "flow-history": {
     "andMore": " (and {v0} more)",

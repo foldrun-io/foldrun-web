@@ -226,7 +226,7 @@ export default async function FlowsPage({
             description={triggerLine(f)}
             meta={
               <>
-                <Fact label={$t("workspace.flows-page.steps")}>{f.steps.length}</Fact>
+                <Fact label={$t("workspace.flows-page.agents")}>{f.steps.length}</Fact>
                 {row?.nextFireAt && <Fact label={$t("workspace.flows-page.nextRun")}>{fmtIn(Date.parse(row.nextFireAt) - now)}</Fact>}
                 {preview && (
                   <Tooltip label={costTitle(preview)}>
@@ -466,7 +466,7 @@ export default async function FlowsPage({
       name: f.name,
       sub: (
         <>
-          {line} · {$t("workspace.flows-page.nSteps", { n: f.steps.length })}
+          {line} · {$t("workspace.flows-page.nAgents", { n: f.steps.length })}
           {problems && <span className={errors ? "text-danger" : "text-warning"}> · {problems}</span>}
         </>
       ),
@@ -488,7 +488,7 @@ export default async function FlowsPage({
           lines={[
             lastLine,
             ...(row?.nextFireAt ? [<><Clock3 /><span className="truncate">{$t("workspace.flows-page.next", { fmtIn: fmtIn(Date.parse(row.nextFireAt) - now) })}</span></>] : []),
-            <><Layers /><span className="truncate">{$t("workspace.flows-page.nSteps", { n: f.steps.length })}{preview ? $t("workspace.flows-page.usually", { cost: String(preview.cost) }) : ""}</span></>,
+            <><Layers /><span className="truncate">{$t("workspace.flows-page.nAgents", { n: f.steps.length })}{preview ? $t("workspace.flows-page.usually", { cost: String(preview.cost) }) : ""}</span></>,
             ...(problems ? [<><AlertTriangle /><span className={errors ? "truncate text-danger" : "truncate text-warning"}>{problems}</span></>] : []),
           ]}
         />
@@ -553,11 +553,11 @@ function NewFlowButton({ tenant, workspace }: { tenant: string; workspace: strin
       variants={{
         key: "pattern",
         choices: [
-          { value: "pipeline", label: $t("workspace.flows-page.basicFlow"), hint: $t("workspace.flows-page.stepsInOrderOneAgentEach"), section: $t("workspace.flows-page.startFromScratch") },
+          { value: "pipeline", label: $t("workspace.flows-page.basicFlow"), hint: $t("workspace.flows-page.agentsInOrderOneAgentEach"), section: $t("workspace.flows-page.startFromScratch") },
           { value: "review-loop", label: $t("workspace.flows-page.reviewLoop"), hint: $t("workspace.flows-page.aMakerAndACheckerThe"), section: $t("workspace.flows-page.startFromAnExample") },
-          { value: "fan-out", label: $t("workspace.flows-page.fanOut"), hint: $t("workspace.flows-page.oneStepRunsOncePerLine"), section: $t("workspace.flows-page.startFromAnExample") },
+          { value: "fan-out", label: $t("workspace.flows-page.fanOut"), hint: $t("workspace.flows-page.oneAgentRunsOncePerLine"), section: $t("workspace.flows-page.startFromAnExample") },
           { value: "debate", label: $t("workspace.flows-page.debate"), hint: $t("workspace.flows-page.twoAgentsTakePositionsAThird"), section: $t("workspace.flows-page.startFromAnExample") },
-          { value: "router", label: $t("workspace.flows-page.router"), hint: $t("workspace.flows-page.aTriageStepWhoseVerdictPicks"), section: $t("workspace.flows-page.startFromAnExample") },
+          { value: "router", label: $t("workspace.flows-page.router"), hint: $t("workspace.flows-page.aTriageAgentWhoseVerdictPicks"), section: $t("workspace.flows-page.startFromAnExample") },
         ],
       }}
     />

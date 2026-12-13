@@ -81,6 +81,8 @@ export interface Chip {
 
 export type StepNodeData = {
   index: number;
+  /** "3 · writer" (placeLabel): what the card, the rules panel and the menus call this line. */
+  label: string;
   group: number;
   column: number;
   step: FlowStep;
@@ -146,6 +148,21 @@ export interface CanvasLayout {
   columns: CanvasColumn[];
   width: number;
   height: number;
+}
+
+/** "3 · writer" — the place a person reads: the line's number in the flow
+ *  (its group), and a letter only when the same agent appears twice in one
+ *  group ("3a · writer", "3b · writer", in file order). Display only: edits
+ *  address the line by its index. */
+export function placeLabel(steps: Pick<FlowStep, "agent" | "subflow" | "group">[], index: number): string {
+  const s = steps[index];
+  if (!s) return "";
+  const order = [...new Set(steps.map((x) => x.group))].sort((a, b) => a - b);
+  const n = order.indexOf(s.group) + 1;
+  const name = s.subflow ? `flow:${s.subflow}` : s.agent;
+  const twins = steps.map((x, i) => ({ x, i })).filter(({ x }) => x.group === s.group && (x.subflow ? `flow:${x.subflow}` : x.agent) === name);
+  const letter = twins.length > 1 ? String.fromCharCode(97 + twins.findIndex(({ i }) => i === index)) : "";
+  return `${n}${letter} · ${name}`;
 }
 
 export const stepId = (i: number) => `step-${i}`;
@@ -325,13 +342,21 @@ export function buildCanvas(input: CanvasInput): CanvasLayout {
       for (const t of team) problems.push({ message: t.message, level: "error" });
       const data: StepNodeData = {
         index: i,
+        label: placeLabel(steps, i),
         group,
         column,
         step: s,
         agent,
         // A command step calls no model (FOL-667): no model chip.
         model: s.run ? null : (s.model ?? agent?.model ?? null),
-        chips: [...stepChips(s), ...askingHookChips(agent, s.run !== undefined)],
+        // The model leads the chips: a long id wraps with them instead of crowding the card's last row.
+        chips: [
+          ...(!s.subflow && !s.run && (s.model ?? agent?.model)
+            ? [{ label: String(s.model ?? agent?.model), tone: "default" as const, title: s.model ? $t("components.flow-canvas-model.modelHere") : $t("components.flow-canvas-model.modelOfAgent") }]
+            : []),
+          ...stepChips(s),
+          ...askingHookChips(agent, s.run !== undefined),
+        ],
         problems,
         mayAsk: s.run === undefined && !!agent?.tools.includes("ask"),
         toolCount: agent?.tools.length ?? 0,
@@ -448,10 +473,10 @@ export function dropTarget(columns: CanvasColumn[], x: number): DropTarget | nul
 
 /** Words for a drop target — what releasing here will do. */
 export function describeDrop(t: DropTarget, columns: number): string {
-  if (t.kind === "column") return $t("components.flow-canvas-model.runInParallelWithStep", { v0: String(t.column + 1) });
+  if (t.kind === "column") return $t("components.flow-canvas-model.runInParallelWithAgent", { v0: String(t.column + 1) });
   if (t.rail === 0) return $t("components.flow-canvas-model.runFirst");
   if (t.rail >= columns) return $t("components.flow-canvas-model.runLast");
-  return $t("components.flow-canvas-model.runBetweenStepAndStep", { rail: String(t.rail), v1: String(t.rail + 1) });
+  return $t("components.flow-canvas-model.runBetweenAgentAndAgent", { rail: String(t.rail), v1: String(t.rail + 1) });
 }
 
 export function groupsOf(steps: FlowStep[]): Groups {
@@ -462,11 +487,11 @@ export function groupsOf(steps: FlowStep[]): Groups {
 
 /** Options that read the previous group's result, so cannot run first. */
 export function needsPrevious(s: FlowStep): string | null {
-  if (s.case) return $t("components.flow-canvas-model.caseRoutesOnTheStepBefore");
+  if (s.case) return $t("components.flow-canvas-model.caseRoutesOnTheAgentBefore");
   if (s.else) return $t("components.flow-canvas-model.elseIsTheRouteWhenNo");
-  if (s.when && !/^rows of /.test(s.when)) return $t("components.flow-canvas-model.whenReadsTheStepBeforeIt");
-  if (s.loop != null) return $t("components.flow-canvas-model.loopWindsBackToTheStep");
-  if (s.each === "lines" || s.each === "items") return $t("components.flow-canvas-model.eachFansOutOverTheStep", { each: String(s.each) });
+  if (s.when && !/^rows of /.test(s.when)) return $t("components.flow-canvas-model.whenReadsTheAgentBeforeIt");
+  if (s.loop != null) return $t("components.flow-canvas-model.loopWindsBackToTheAgent");
+  if (s.each === "lines" || s.each === "items") return $t("components.flow-canvas-model.eachFansOutOverTheAgent", { each: String(s.each) });
   return null;
 }
 

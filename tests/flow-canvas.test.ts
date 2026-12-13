@@ -111,7 +111,7 @@ test("model: case/else labelled, loop is a back-edge, on-fail a rescuer, team hu
   const pub = c.nodes.find((n) => n.id === "step-6")!;
   if (pub.kind === "step") assert.equal(pub.data.fanOut, true);
   const send = c.nodes.find((n) => n.id === "step-7")!;
-  if (send.kind === "step") assert.deepEqual(send.data.chips.map((x) => x.label), ["needs approval", "asks: Which list?"]);
+  if (send.kind === "step") assert.deepEqual(send.data.chips.map((x) => x.label), ["default", "needs approval", "asks: Which list?"]); // the model leads the chips
 });
 
 test("model: nodes never overlap, a column's team included", () => {
@@ -281,7 +281,7 @@ test("round trip: Fan-out, Evaluator loop, Approval, Ask, Wait, Rescue show on t
   const c = canvasOf(raw);
   const w = stepNode(c, "writer");
   assert.equal(w.data.fanOut, true);
-  assert.deepEqual(w.data.chips.map((x) => x.label), ["needs approval", "asks: Which tone?", "wait: event", "each: items ×4", "verify"]);
+  assert.deepEqual(w.data.chips.map((x) => x.label), ["max", "needs approval", "asks: Which tone?", "wait: event", "each: items ×4", "verify"]);
   const loop = c.edges.find((e) => e.kind === "loop" && e.source === w.id)!;
   assert.equal(loop.label, "loop ×2 until DONE");
   assert.ok(c.edges.some((e) => e.kind === "onfail" && e.source === w.id && e.target === `${w.id}:rescuer:fixer`));

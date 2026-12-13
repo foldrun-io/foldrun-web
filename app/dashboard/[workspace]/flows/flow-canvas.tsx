@@ -54,7 +54,7 @@ import { InlineEditor } from "@/components/inline-editor";
 import { humanSchedule } from "@/components/schedule-human";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
-import { Command as CommandIcon, FileCode2, Keyboard, Map as MapIcon, Redo2, Settings2, Undo2 } from "lucide-react";
+import { Command as CommandIcon, FileCode2, Keyboard, Map as MapIcon, Redo2, Undo2 } from "lucide-react";
 import {
   buildCanvas,
   dropTarget,
@@ -72,6 +72,7 @@ import {
   planRedo,
   emptyHistory,
   fitViewport,
+  placeLabel,
   COL_GAP,
   NODE_W,
   type AgentTeam,
@@ -89,11 +90,11 @@ import {
 } from "@/components/flow-canvas-model";
 import { useRunOverlay } from "./use-run-overlay";
 import { FIND_EVENT } from "@/components/find";
-import { StepOptionsEditor } from "./step-options";
+import { AgentRules } from "./agent-rules";
+import { LINE_PATTERNS, type LinePattern } from "@/components/agent-rules-model";
 import { staleFlow } from "@/components/flow-write";
 import { removalImpact } from "@/lib/step-removal";
 import { TriggerEditor } from "./trigger-editor";
-import { InstructionEditor } from "./flow-board";
 import { usePrompt, type PromptField } from "@foldrun/ui/react/prompt";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@foldrun/ui/react/dialog";
 import { Kbd } from "@foldrun/ui/react/input";
@@ -106,20 +107,54 @@ type Pattern =
 
 type Payload = { kind: "agent"; name: string } | { kind: "pattern"; pattern: Pattern };
 
-const PATTERNS: { pattern: Pattern; label: string; hint: string; where: "gap" | "column" | "step" | "dock" }[] = localizedList(() => [
-  { pattern: "chain", label: $t("workspace.flows-flow-canvas.chain"), hint: $t("workspace.flows-flow-canvas.aNewStepAfterTheOne"), where: "gap" },
-  { pattern: "parallel", label: $t("workspace.flows-flow-canvas.parallel"), hint: $t("workspace.flows-flow-canvas.runBesideAStepDropOnto"), where: "column" },
-  { pattern: "router", label: $t("workspace.flows-flow-canvas.router"), hint: $t("workspace.flows-flow-canvas.aTriageStepThenCaseElse"), where: "gap" },
-  { pattern: "fanout", label: $t("workspace.flows-flow-canvas.fanOut22"), hint: $t("workspace.flows-flow-canvas.eachOncePerLineItemOr"), where: "step" },
-  { pattern: "loop", label: $t("workspace.flows-flow-canvas.evaluatorLoop"), hint: $t("workspace.flows-flow-canvas.loopUntilTheCriticSaysSo"), where: "step" },
-  { pattern: "approve", label: $t("workspace.flows-flow-canvas.approvalGate"), hint: $t("workspace.flows-flow-canvas.aPersonApprovesFirstOntoA"), where: "step" },
-  { pattern: "ask", label: $t("workspace.flows-flow-canvas.askAPersonBefore"), hint: $t("workspace.flows-flow-canvas.askAQuestionAtTheGate"), where: "step" },
-  { pattern: "wait", label: $t("workspace.flows-flow-canvas.wait"), hint: $t("workspace.flows-flow-canvas.wait30mOrForAnEvent"), where: "step" },
-  { pattern: "rescue", label: $t("workspace.flows-flow-canvas.rescue"), hint: $t("workspace.flows-flow-canvas.onFailAnotherAgentTakesOver"), where: "step" },
-  { pattern: "command", label: $t("workspace.flows-flow-canvas.runCommand"), hint: $t("workspace.flows-flow-canvas.runCommandHint"), where: "step" },
-  { pattern: "workers", label: $t("workspace.flows-flow-canvas.orchestratorWorkers"), hint: $t("workspace.flows-flow-canvas.ontoAStepSSubAgents"), where: "dock" },
-  { pattern: "consult", label: $t("workspace.flows-flow-canvas.consult"), hint: $t("workspace.flows-flow-canvas.ontoAStepSConsultsDock"), where: "dock" },
+/** Where a palette block goes: between two agents (its own place), beside
+ *  one (the same place, side by side), on one (a rule of that line, opened in
+ *  the rules panel), or on its team (its own file's subagents:/agents:). */
+type Where = "between" | "beside" | "on" | "team";
+
+const PALETTE: { where: Where; title: string; help: string; items: { pattern: Pattern; label: string; hint: string }[] }[] = localizedList(() => [
+  {
+    where: "between",
+    title: $t("workspace.flows-flow-canvas.paletteBetween"),
+    help: $t("workspace.flows-flow-canvas.paletteBetweenHelp"),
+    items: [
+      { pattern: "chain", label: $t("workspace.flows-flow-canvas.patternChain"), hint: $t("workspace.flows-flow-canvas.patternChainHint") },
+      { pattern: "router", label: $t("workspace.flows-flow-canvas.patternRouter"), hint: $t("workspace.flows-flow-canvas.patternRouterHint") },
+      { pattern: "subflow", label: $t("workspace.flows-flow-canvas.patternSubflow"), hint: $t("workspace.flows-flow-canvas.patternSubflowHint") },
+    ],
+  },
+  {
+    where: "beside",
+    title: $t("workspace.flows-flow-canvas.paletteBeside"),
+    help: $t("workspace.flows-flow-canvas.paletteBesideHelp"),
+    items: [{ pattern: "parallel", label: $t("workspace.flows-flow-canvas.patternParallel"), hint: $t("workspace.flows-flow-canvas.patternParallelHint") }],
+  },
+  {
+    where: "on",
+    title: $t("workspace.flows-flow-canvas.paletteOn"),
+    help: $t("workspace.flows-flow-canvas.paletteOnHelp"),
+    items: [
+      { pattern: "fanout", label: $t("workspace.flows-flow-canvas.patternFanout"), hint: $t("workspace.flows-flow-canvas.patternFanoutHint") },
+      { pattern: "loop", label: $t("workspace.flows-flow-canvas.patternLoop"), hint: $t("workspace.flows-flow-canvas.patternLoopHint") },
+      { pattern: "rescue", label: $t("workspace.flows-flow-canvas.patternRescue"), hint: $t("workspace.flows-flow-canvas.patternRescueHint") },
+      { pattern: "approve", label: $t("workspace.flows-flow-canvas.patternApprove"), hint: $t("workspace.flows-flow-canvas.patternApproveHint") },
+      { pattern: "ask", label: $t("workspace.flows-flow-canvas.patternAsk"), hint: $t("workspace.flows-flow-canvas.patternAskHint") },
+      { pattern: "wait", label: $t("workspace.flows-flow-canvas.patternWait"), hint: $t("workspace.flows-flow-canvas.patternWaitHint") },
+      { pattern: "command", label: $t("workspace.flows-flow-canvas.patternCommand"), hint: $t("workspace.flows-flow-canvas.patternCommandHint") },
+    ],
+  },
+  {
+    where: "team",
+    title: $t("workspace.flows-flow-canvas.paletteTeam"),
+    help: $t("workspace.flows-flow-canvas.paletteTeamHelp"),
+    items: [
+      { pattern: "workers", label: $t("workspace.flows-flow-canvas.patternWorkers"), hint: $t("workspace.flows-flow-canvas.patternWorkersHint") },
+      { pattern: "consult", label: $t("workspace.flows-flow-canvas.patternConsult"), hint: $t("workspace.flows-flow-canvas.patternConsultHint") },
+    ],
+  },
 ]);
+const patternLabel = (p: Pattern) => PALETTE.flatMap((g) => g.items).find((x) => x.pattern === p)?.label ?? p;
+const isLinePattern = (p: Pattern): p is LinePattern => (LINE_PATTERNS as readonly string[]).includes(p);
 
 // ---------- node components ----------
 
@@ -292,18 +327,13 @@ function StepNode({ id, data, selected }: NodeProps<StepRF>) {
       <Handle type="source" position={Position.Bottom} id="team" style={{ ...HIDDEN_HANDLE, left: 20 }} />
 
       <div className="flex h-6 items-center gap-1.5">
-        <span className="font-mono text-[10px] text-fg-subtle">{data.column + 1}</span>
-        <Tooltip label={name}>
+        <Tooltip label={data.label}>
           <span className={`min-w-0 truncate text-sm font-medium ${s.subflow ? "text-emerald-700" : "text-fg"}`}>
+            <span className="font-mono text-[11px] font-normal text-fg-subtle">{data.label.split(" · ")[0]} · </span>
             {name}
           </span>
         </Tooltip>
         {data.missing && <KitChip tone="bad" className="h-4 px-1 text-[10px]">{$t("workspace.flows-flow-canvas.notFound")}</KitChip>}
-        {data.model && !s.subflow && (
-          <Tag className="ms-auto h-4 px-1 text-[10px]" hint={s.model ? $t("workspace.flows-flow-canvas.thisStepSModel") : $t("workspace.flows-flow-canvas.theAgentSModel")}>
-            {data.model}
-          </Tag>
-        )}
         {/* The step's menu: on hover, on keyboard focus, always on the
             selected step — right-click opens the same menu. */}
         <Tooltip label={$t("workspace.flows-flow-canvas.runFromHereTestAlonePause")}>
@@ -314,25 +344,25 @@ function StepNode({ id, data, selected }: NodeProps<StepRF>) {
             const r = e.currentTarget.getBoundingClientRect();
             ctx.openMenu(data.index, { x: r.right, y: r.bottom + 2 });
           }}
-          aria-label={$t("workspace.flows-flow-canvas.actionsForStep", { v0: String(data.column + 1), name: String(name) })}
+          aria-label={$t("workspace.flows-flow-canvas.actionsFor", { label: data.label })}
           aria-haspopup="menu"
-          className={`nodrag shrink-0 rounded px-1 text-sm leading-none text-fg-subtle hover:bg-muted hover:text-fg focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-gray-500 group-hover/step:opacity-100 ${
-            data.model && !s.subflow ? "" : "ms-auto"
-          } ${selected ? "opacity-100" : "opacity-0"}`}
+          className={`nodrag ms-auto shrink-0 rounded px-1 text-sm leading-none text-fg-subtle hover:bg-muted hover:text-fg focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-gray-500 group-hover/step:opacity-100 ${
+            selected ? "opacity-100" : "opacity-0"
+          }`}
         >
           ⋯
         </button>
         </Tooltip>
         {/* Delete: on hover, on keyboard focus, and always on the selected
             step — Delete/Backspace does the same. Confirmed first. */}
-        <Tooltip label={$t("workspace.flows-flow-canvas.deleteThisStep", { subflow: s.subflow ? "yes" : "no", agent: s.agent ?? "" })}>
+        <Tooltip label={$t("workspace.flows-flow-canvas.deleteThisAgent", { subflow: s.subflow ? "yes" : "no", agent: s.agent ?? "" })}>
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             ctx.removeStep(data.index);
           }}
-          aria-label={$t("workspace.flows-flow-canvas.deleteStep", { v0: String(data.column + 1), name: String(name) })}
+          aria-label={$t("workspace.flows-flow-canvas.removeLabel", { label: data.label })}
           className={`nodrag shrink-0 rounded px-1 text-sm leading-none text-fg-subtle hover:bg-red-50 hover:text-red-700 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-red-500 group-hover/step:opacity-100 ${
             selected ? "opacity-100" : "opacity-0"
           }`}
@@ -361,8 +391,8 @@ function StepNode({ id, data, selected }: NodeProps<StepRF>) {
       )}
       {!s.subflow && (
         <div className="mt-1 flex h-[22px] items-center gap-1.5 text-[10.5px] text-fg-muted">
-          <span>{$t("workspace.flows-flow-canvas.tool", { toolCount: data.toolCount })}</span>
-          {data.agent?.effort && <span>· {data.agent.effort}</span>}
+          <span className="shrink-0">{$t("workspace.flows-flow-canvas.tool", { toolCount: data.toolCount })}</span>
+          {(s.effort ?? data.agent?.effort) && <span className="shrink-0">· {s.effort ?? data.agent?.effort}</span>}
           <Tooltip label={data.mayAsk ? $t("workspace.flows-flow-canvas.toolsIncludesAskThisAgentMay") : $t("workspace.flows-flow-canvas.letThisAgentAskYouMid")}>
           <button
             type="button"
@@ -445,8 +475,8 @@ function SummaryNode({ data, selected }: NodeProps<SummaryRF>) {
       <Handle type="target" position={Position.Top} id="loop-in" style={{ ...HIDDEN_HANDLE, left: "30%" }} />
       <div className="flex h-6 items-center gap-1.5">
         <span className="font-mono text-[10px] text-fg-subtle">{data.column + 1}</span>
-        <span className="text-sm font-medium text-fg">{$t("workspace.flows-flow-canvas.stepsInParallel", { length: String(data.steps.length) })}</span>
-        <Tooltip label={$t("workspace.flows-flow-canvas.showEveryStepOfThisGroup")}>
+        <span className="text-sm font-medium text-fg">{$t("workspace.flows-flow-canvas.agentsInParallel", { length: String(data.steps.length) })}</span>
+        <Tooltip label={$t("workspace.flows-flow-canvas.showEveryAgentOfThisGroup")}>
           <button
             type="button"
             onClick={() => ctx.unfold(data.group)}
@@ -477,7 +507,7 @@ function ChildNode({ data, width, height }: NodeProps<ChildRF>) {
           ? "border-gray-900 text-fg"
           : "border-dotted border-gray-500 text-fg-secondary";
   return (
-    <Tooltip label={data.problem ?? (data.kind === "sub" ? $t("workspace.flows-flow-canvas.subAgentOf", { owner: String(data.owner) }) : data.kind === "consult" ? $t("workspace.flows-flow-canvas.ownerConsults", { owner: String(data.owner), name: data.name }) : $t("workspace.flows-flow-canvas.takesOverWhenTheStepFails"))}>
+    <Tooltip label={data.problem ?? (data.kind === "sub" ? $t("workspace.flows-flow-canvas.subAgentOf", { owner: String(data.owner) }) : data.kind === "consult" ? $t("workspace.flows-flow-canvas.ownerConsults", { owner: String(data.owner), name: data.name }) : $t("workspace.flows-flow-canvas.takesOverWhenTheAgentFails"))}>
     <div
       style={{ width, height }}
       className={`flex items-center gap-1 rounded-md border bg-surface px-1.5 text-[11px] shadow-sm ${style}`}
@@ -596,7 +626,7 @@ function toRF(n: CanvasNode): Node {
       draggable: false,
       width: n.w,
       height: n.h,
-      ariaLabel: $t("workspace.flows-flow-canvas.stepStepsInParallelFolded", { v0: String(n.data.column + 1), length: String(n.data.steps.length) }),
+      ariaLabel: $t("workspace.flows-flow-canvas.agentAgentsInParallelFolded", { v0: String(n.data.column + 1), length: String(n.data.steps.length) }),
     };
   if (n.kind === "step")
     return {
@@ -607,7 +637,7 @@ function toRF(n: CanvasNode): Node {
       draggable: true,
       width: n.w,
       height: n.h,
-      ariaLabel: $t("workspace.flows-flow-canvas.stepEnterToSelectThenUse", { v0: String(n.data.column + 1), v1: n.data.step.subflow ? $t("workspace.flows-flow-canvas.flowNamed", { name: n.data.step.subflow }) : n.data.step.agent }),
+      ariaLabel: $t("workspace.flows-flow-canvas.agentEnterToSelect", { label: n.data.label }),
     };
   return { id: n.id, type: "child", position: { x: n.x, y: n.y }, data: { ...n.data, kind: n.kind }, draggable: false, width: n.w, height: n.h, selectable: false };
 }
@@ -666,13 +696,13 @@ function typing(t: EventTarget | null): boolean {
 const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
 const SHORTCUTS: [string, string][] = localizedList(() => [
-  [`${MOD}K`, $t("workspace.flows-flow-canvas.commandPaletteAddAStepOr")],
+  [`${MOD}K`, $t("workspace.flows-flow-canvas.commandPaletteAddAnAgentOr")],
   [`${MOD}Z`, $t("workspace.flows-flow-canvas.undoTheLastEditMadeOn")],
   [`Shift+${MOD}Z`, "redo"],
-  [`${MOD}D`, $t("workspace.flows-flow-canvas.duplicateTheSelectedStep")],
-  [`${MOD}C / ${MOD}V`, $t("workspace.flows-flow-canvas.copyTheSelectedStepsMarkdownPaste")],
-  ["Delete", $t("workspace.flows-flow-canvas.deleteTheSelectedStepsAsksFirst")],
-  ["Shift+click, Shift+drag", $t("workspace.flows-flow-canvas.selectSeveralStepsDragThemTogether")],
+  [`${MOD}D`, $t("workspace.flows-flow-canvas.duplicateTheSelectedAgent")],
+  [`${MOD}C / ${MOD}V`, $t("workspace.flows-flow-canvas.copyTheSelectedAgentsMarkdownPaste")],
+  ["Delete", $t("workspace.flows-flow-canvas.deleteTheSelectedAgentsAsksFirst")],
+  ["Shift+click, Shift+drag", $t("workspace.flows-flow-canvas.selectSeveralAgentsDragThemTogether")],
   ["M", $t("workspace.flows-flow-canvas.showOrHideTheMinimap")],
   ["Esc", $t("workspace.flows-flow-canvas.clearTheSelectionCloseAMenu")],
   ["?", "this sheet"],
@@ -716,7 +746,19 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
   const [confirmRaw, confirmDialog] = useConfirm();
   const [status, setStatus] = useState<{ text: string; tone: "good" | "bad" | "default" } | null>(null);
   const [selection, setSelection] = useState<string[]>([]);
-  const [panel, setPanel] = useState<"options" | "instruction" | "agent" | "trigger" | null>(null);
+  const [panel, setPanel] = useState<"trigger" | null>(null);
+  // A pattern dropped on a card: the rules panel opens with its value in the draft.
+  const [preset, setPreset] = useState<{ index: number; pattern: LinePattern; nonce: number } | null>(null);
+  // The rules panel holds edits not saved yet: selecting another card asks first.
+  // Unsaved rules: the ref for the selection guard (an effect), the state for drawing.
+  const rulesDirty = useRef(false);
+  const [rulesUnsaved, setRulesUnsaved] = useState(false);
+  const markRulesDirty = (d: boolean) => {
+    rulesDirty.current = d;
+    setRulesUnsaved(d);
+  };
+  const presetSeq = useRef(0);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [drag, setDrag] = useState<Record<string, { x: number; y: number }>>({});
   const [target, setTarget] = useState<DropTarget | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -833,6 +875,36 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
   const selectedSteps = selection.filter((id) => id.startsWith("step-") && drawn.has(id)).map((id) => Number(id.slice(5))).filter((i) => steps[i]).sort((a, b) => a - b);
   const selectedStep = selectedSteps.length === 1 ? selectedSteps[0] : null;
   const selectOnly = (ids: string[]) => setSelection(ids);
+
+  // The line the rules panel shows. It follows the selection, except that a
+  // panel holding unsaved rules asks before it lets go of them.
+  const [inspected, setInspected] = useState<number | null>(null);
+  useEffect(() => {
+    if (selectedStep === inspected) return;
+    if (inspected != null && rulesDirty.current && steps[inspected]) {
+      const was = inspected;
+      void (async () => {
+        const drop = await confirm({
+          title: $t("workspace.flows-flow-canvas.discardRulesTitle", { label: placeLabel(steps, was) }),
+          body: $t("workspace.flows-flow-canvas.discardRulesBody"),
+          confirmLabel: $t("workspace.flows-flow-canvas.discardRules"),
+          cancelLabel: $t("workspace.flows-flow-canvas.keepEditing"),
+        });
+        if (drop) {
+          markRulesDirty(false);
+          setInspected(selectedStep);
+        } else {
+          // Kept editing: a pattern dropped on the other card is dropped too.
+          setPreset(null);
+          setSelection([`step-${was}`]);
+        }
+      })();
+      return;
+    }
+    markRulesDirty(false);
+    setInspected(selectedStep);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the selection only
+  }, [selectedStep]);
 
   // --- the opening view: fitted once the pane has a real width (a card
   // body mounts hidden), again when the drawing changes — until the person
@@ -959,94 +1031,18 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
       fields: [{ name: "agent", label: $t("workspace.flows-flow-canvas.agent"), type: "select", required: true, options: agentNames.map((a) => ({ value: a, label: a })) }, ...extra],
     });
 
-  // --- step-level patterns ---
+  // --- patterns on one agent line: a rule, opened in the rules panel ---
+  const openRules = (index: number, pattern?: LinePattern) => {
+    selectOnly([`step-${index}`]);
+    setPanel(null);
+    if (pattern) setPreset({ index, pattern, nonce: ++presetSeq.current });
+  };
   const applyStepPattern = async (index: number, pattern: Pattern) => {
-    const s = steps[index];
-    const label = s.subflow ? `flow:${s.subflow}` : s.agent;
-    switch (pattern) {
-      case "fanout": {
-        const v = await prompt({
-          title: $t("workspace.flows-flow-canvas.fanOut", { label: String(label) }),
-          body: $t("workspace.flows-flow-canvas.theStepRunsOncePerItem"),
-          submit: $t("workspace.flows-flow-canvas.fanOut2"),
-          fields: [
-            { name: "each", label: $t("workspace.flows-flow-canvas.oncePer"), type: "select", required: true, initial: s.each === "rows" ? "rows" : (s.each ?? "lines"), options: [
-              { value: "lines", label: $t("workspace.flows-flow-canvas.lineOfThePreviousResult") },
-              { value: "items", label: $t("workspace.flows-flow-canvas.itemOfThePreviousStepS") },
-              { value: "rows", label: $t("workspace.flows-flow-canvas.rowOfACsvFile") },
-            ] },
-            { name: "path", label: $t("workspace.flows-flow-canvas.csvPathRowsOnly"), type: "text", placeholder: "workspace/storage/leads.csv", initial: s.eachPath ?? "" },
-            { name: "max", label: $t("workspace.flows-flow-canvas.atMost120Optional"), type: "text", placeholder: "10", initial: s.max != null ? String(s.max) : "" },
-          ],
-        });
-        if (!v) return;
-        if (v.each === "rows" && !v.path.trim()) return refuse($t("workspace.flows-flow-canvas.rowsNeedsTheCsvSPath"));
-        return flowEdit({ op: "options", step: index, set: { each: v.each === "rows" ? $t("workspace.flows-flow-canvas.rowsOf", { v0: String(v.path.trim()) }) : v.each, max: v.max || null } });
-      }
-      case "loop": {
-        const v = await prompt({
-          title: $t("workspace.flows-flow-canvas.evaluatorLoopOn", { label: String(label) }),
-          body: $t("workspace.flows-flow-canvas.whenThisStepSReplyLacks"),
-          submit: $t("workspace.flows-flow-canvas.loop"),
-          fields: [
-            { name: "loop", label: $t("workspace.flows-flow-canvas.extraCyclesAtMost15"), type: "text", required: true, initial: s.loop != null ? String(s.loop) : "3" },
-            { name: "until", label: $t("workspace.flows-flow-canvas.untilTheReplySays"), type: "text", required: true, initial: s.until ?? "APPROVED" },
-            { name: "judge", label: $t("workspace.flows-flow-canvas.alsoJudgeOptionalAClaimA"), type: "text", placeholder: $t("workspace.flows-flow-canvas.theDraftCitesEverySource"), initial: s.verify?.startsWith("judge: ") ? s.verify.slice(7) : "" },
-          ],
-        });
-        if (!v) return;
-        const set: Record<string, string | null> = { loop: v.loop, until: v.until };
-        if (v.judge.trim()) set.verify = `judge: ${v.judge.trim()}`;
-        return flowEdit({ op: "options", step: index, set });
-      }
-      case "approve":
-        return flowEdit({ op: "approve", step: index, on: !s.approve });
-      case "ask": {
-        const v = await prompt({
-          title: $t("workspace.flows-flow-canvas.askAPersonBefore2", { label: String(label) }),
-          body: $t("workspace.flows-flow-canvas.theRunStopsAtThisStep"),
-          submit: s.ask ? $t("workspace.flows-flow-canvas.save") : $t("workspace.flows-flow-canvas.ask"),
-          fields: [{ name: "q", label: $t("workspace.flows-flow-canvas.questionEmptyRemovesIt"), type: "text", initial: s.ask ?? "" }],
-        });
-        if (!v) return;
-        return flowEdit({ op: "options", step: index, set: { ask: v.q.trim() || null } });
-      }
-      case "wait": {
-        const v = await prompt({
-          title: $t("workspace.flows-flow-canvas.waitBefore", { label: String(label) }),
-          submit: $t("workspace.flows-flow-canvas.save"),
-          fields: [{ name: "w", label: $t("workspace.flows-flow-canvas.90s30m4h3dOrEvent"), type: "text", placeholder: "30m", initial: s.waitFor === "event" ? "event" : s.waitSecs != null ? `${s.waitSecs}s` : "" }],
-        });
-        if (!v) return;
-        return flowEdit({ op: "options", step: index, set: { wait: v.w.trim() || null } });
-      }
-      case "rescue": {
-        const v = await prompt({
-          title: $t("workspace.flows-flow-canvas.rescue2", { label: String(label) }),
-          body: $t("workspace.flows-flow-canvas.whenTheStepFailsThisAgent"),
-          submit: $t("workspace.flows-flow-canvas.save"),
-          fields: [{ name: "a", label: $t("workspace.flows-flow-canvas.rescuer"), type: "select", initial: s.onFail ?? "", options: agentNames.filter((a) => a !== s.agent).map((a) => ({ value: a, label: a })) }],
-        });
-        if (!v) return;
-        return flowEdit({ op: "options", step: index, set: { "on-fail": v.a || null } });
-      }
-      case "command": {
-        // run: (FOL-667) — the step runs this command in its agent's sandbox in place of the model.
-        const v = await prompt({
-          title: $t("workspace.flows-flow-canvas.runCommandTitle", { label: String(label) }),
-          body: $t("workspace.flows-flow-canvas.runCommandBody"),
-          submit: $t("workspace.flows-flow-canvas.save"),
-          fields: [{ name: "c", label: $t("workspace.flows-flow-canvas.runCommandField"), type: "text", placeholder: $t("workspace.flows-flow-canvas.runCommandPlaceholder"), initial: s.run ?? "" }],
-        });
-        if (!v) return;
-        return flowEdit({ op: "options", step: index, set: { run: v.c.trim() || null } });
-      }
-      case "parallel": {
-        const v = await pickAgent($t("workspace.flows-flow-canvas.runBeside", { label: String(label) }), [{ name: "instruction", label: $t("workspace.flows-flow-canvas.whatItShouldDoOptional"), type: "text" }]);
-        if (!v) return;
-        return flowEdit({ op: "insert", target: v.agent, instruction: v.instruction, at: { column: nodeColumn(index) } });
-      }
-    }
+    if (isLinePattern(pattern)) return openRules(index, pattern);
+    if (pattern !== "parallel") return;
+    const v = await pickAgent($t("workspace.flows-flow-canvas.runBeside", { label: placeLabel(steps, index) }), [{ name: "instruction", label: $t("workspace.flows-flow-canvas.whatItShouldDoOptional"), type: "text" }]);
+    if (!v) return;
+    return flowEdit({ op: "insert", target: v.agent, instruction: v.instruction, at: { column: nodeColumn(index) } });
   };
 
   const nodeColumn = (index: number) => layout.columns.findIndex((c) => c.steps.includes(index));
@@ -1114,7 +1110,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
           ))}
         </ul>
       ),
-      confirmLabel: $t("workspace.flows-flow-canvas.deleteStep2"),
+      confirmLabel: $t("workspace.flows-flow-canvas.deleteAgent2"),
     });
     if (!ok) return;
     selectOnly([]);
@@ -1129,18 +1125,18 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
     if (!indices.length) return;
     const names = indices.map((i) => `${nodeColumn(i) + 1} · ${steps[i].subflow ? `flow: ${steps[i].subflow}` : steps[i].agent}`);
     const ok = await confirm({
-      title: $t("workspace.flows-flow-canvas.deleteStepsFrom", { length: String(indices.length), flow: String(flow) }),
+      title: $t("workspace.flows-flow-canvas.deleteAgentsFrom", { length: String(indices.length), flow: String(flow) }),
       body: (
         <>
           <ul className="list-disc space-y-0.5 ps-4">
             {names.map((n) => (
-              <li key={n}>{$t("workspace.flows-flow-canvas.step", { n: n })}</li>
+              <li key={n}>{$t("workspace.flows-flow-canvas.placeNumber", { n: n })}</li>
             ))}
           </ul>
           <p className="mt-2">{$t("workspace.flows-flow-canvas.theirAgentsFilesStayOneEdit", { MOD: MOD })}</p>
         </>
       ),
-      confirmLabel: $t("workspace.flows-flow-canvas.deleteSteps", { length: String(indices.length) }),
+      confirmLabel: $t("workspace.flows-flow-canvas.deleteAgents", { length: String(indices.length) }),
     });
     if (!ok) return;
     selectOnly([]);
@@ -1160,14 +1156,14 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
   // --- copy, paste, duplicate ---
   const copySteps = async (indices: number[]) => {
     const text = stepsMarkdown(raw, steps, indices);
-    if (!text) return refuse($t("workspace.flows-flow-canvas.nothingToCopySelectAStep"));
+    if (!text) return refuse($t("workspace.flows-flow-canvas.nothingToCopySelectAnAgent"));
     keep(text);
     try {
       await navigator.clipboard.writeText(text);
     } catch {
       // kept for Paste on this page; the system clipboard refused
     }
-    flash(indices.length === 1 ? $t("workspace.flows-flow-canvas.stepCopied") : $t("workspace.flows-flow-canvas.stepsCopied", { length: String(indices.length) }));
+    flash(indices.length === 1 ? $t("workspace.flows-flow-canvas.agentCopied") : $t("workspace.flows-flow-canvas.agentsCopied", { length: String(indices.length) }));
   };
 
   /** Pasted after the selection (its last column), else at the end. */
@@ -1180,7 +1176,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
         t = null;
       }
     }
-    if (!t || !looksLikeSteps(t)) return refuse($t("workspace.flows-flow-canvas.nothingToPasteCopyAStep"));
+    if (!t || !looksLikeSteps(t)) return refuse($t("workspace.flows-flow-canvas.nothingToPasteCopyAnAgent"));
     const anchor = after ?? (selectedSteps.length ? Math.max(...selectedSteps.map(nodeColumn)) + 1 : layout.columns.length);
     await flowEdit({ op: "paste", text: t, at: { rail: anchor } });
   };
@@ -1211,7 +1207,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
     if (!test) {
       const ok = await confirm({
         title: $t("workspace.flows-flow-canvas.runNow", { flow: String(flow) }),
-        body: $t("workspace.flows-flow-canvas.aLiveRunEveryStepRuns"),
+        body: $t("workspace.flows-flow-canvas.aLiveRunEveryAgentRuns"),
         confirmLabel: $t("workspace.flows-flow-canvas.runFlow"),
         destructive: false,
       });
@@ -1230,7 +1226,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
     if (!last || !v) return;
     if (!last.test) {
       const ok = await confirm({
-        title: $t("workspace.flows-flow-canvas.runAgainFromStep", { flow: String(flow), v1: String(nodeColumn(index) + 1) }),
+        title: $t("workspace.flows-flow-canvas.runAgainFromAgent", { flow: String(flow), v1: String(nodeColumn(index) + 1) }),
         body: $t("workspace.flows-flow-canvas.aNewLiveRunFromThe", { id: String(last.id) }),
         confirmLabel: $t("workspace.flows-flow-canvas.runFromHere"),
         destructive: false,
@@ -1260,8 +1256,8 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
         : false;
   const testBlocked = (index: number): string | false => {
     const s = steps[index];
-    if (!s) return $t("workspace.flows-flow-canvas.noSuchStep");
-    if (s.subflow) return $t("workspace.flows-flow-canvas.aFlowXStepIsA");
+    if (!s) return $t("workspace.flows-flow-canvas.noSuchAgent");
+    if (s.subflow) return $t("workspace.flows-flow-canvas.aFlowXAgentIsA");
     if (!teams[s.agent]) return $t("workspace.flows-flow-canvas.isNotAnAgentInThis3", { agent: String(s.agent) });
     return false;
   };
@@ -1276,7 +1272,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
       case "chain":
       case "parallel": {
         if (p.pattern === "parallel" && t.kind !== "column") return refuse($t("workspace.flows-flow-canvas.parallelJoinsAColumnDropIt"));
-        const v = await pickAgent(p.pattern === "chain" ? $t("workspace.flows-flow-canvas.chainAStep") : $t("workspace.flows-flow-canvas.runInParallel"), [
+        const v = await pickAgent(p.pattern === "chain" ? $t("workspace.flows-flow-canvas.chainAnAgent") : $t("workspace.flows-flow-canvas.runInParallel"), [
           { name: "instruction", label: $t("workspace.flows-flow-canvas.whatItShouldDoOptional"), type: "text" },
         ], describeDrop(t, layout.columns.length));
         if (!v) return;
@@ -1287,7 +1283,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
       case "subflow": {
         if (!otherFlows.length) return refuse($t("workspace.flows-flow-canvas.thereIsNoOtherFlowIn"));
         const v = await prompt({
-          title: $t("workspace.flows-flow-canvas.runAnotherFlowAsAStep"),
+          title: $t("workspace.flows-flow-canvas.runAnotherFlowAsAnAgent"),
           body: describeDrop(t, layout.columns.length),
           submit: $t("workspace.flows-flow-canvas.add"),
           fields: [{ name: "f", label: $t("workspace.flows-flow-canvas.flow"), type: "select", required: true, options: otherFlows.map((f) => ({ value: f, label: f })) }],
@@ -1299,7 +1295,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
         const opts = agentNames.map((a) => ({ value: a, label: a }));
         const v = await prompt({
           title: $t("workspace.flows-flow-canvas.router"),
-          body: $t("workspace.flows-flow-canvas.aTriageStepThenAColumn"),
+          body: $t("workspace.flows-flow-canvas.aTriageAgentThenAColumn"),
           submit: $t("workspace.flows-flow-canvas.addRouter"),
           fields: [
             { name: "router", label: $t("workspace.flows-flow-canvas.triageAgent"), type: "select", required: true, options: opts },
@@ -1319,7 +1315,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
         return flowEdit({ op: "router", router: v.router, instruction: v.instruction, rail, cases, else: v.else || undefined });
       }
       default:
-        return refuse($t("workspace.flows-flow-canvas.dropOntoAStep", { v0: String(PATTERNS.find((x) => x.pattern === p.pattern)?.label ?? p.pattern) }));
+        return refuse($t("workspace.flows-flow-canvas.dropOntoAnAgent", { v0: String(patternLabel(p.pattern)) }));
     }
   };
 
@@ -1382,7 +1378,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
     const indices = (dragged.length ? dragged : [node]).filter((n) => n.id.startsWith("step-")).map((n) => Number(n.id.slice(5)));
     if (!indices.length) return;
     const t = dropTarget(layout.columns, node.position.x + NODE_W / 2);
-    if (!t) return refuse($t("workspace.flows-flow-canvas.aStepGoesBetweenColumnsOr"));
+    if (!t) return refuse($t("workspace.flows-flow-canvas.anAgentGoesBetweenColumnsOr"));
     const plan = indices.length > 1 ? planMoveMany(steps, indices, t) : planMove(steps, indices[0], t);
     if ("noop" in plan) return;
     if ("refused" in plan) return refuse(plan.refused);
@@ -1431,51 +1427,44 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
   const buildCommands = (): Command[] => {
     const list: Command[] = [];
     const sel = selectedStep;
-    const selName = sel != null ? `${nodeColumn(sel) + 1} · ${steps[sel].subflow ?? steps[sel].agent}` : null;
+    const selName = sel != null ? placeLabel(steps, sel) : null;
     const end: DropTarget = { kind: "gap", rail: layout.columns.length };
     const after: DropTarget = sel != null ? { kind: "gap", rail: nodeColumn(sel) + 1 } : end;
-    list.push({ id: "add", label: sel != null ? $t("workspace.flows-flow-canvas.addAStepAfterStep", { selName: String(selName) }) : $t("workspace.flows-flow-canvas.addAStepAtTheEnd"), run: () => void insertAt(after, { kind: "pattern", pattern: "chain" }) });
-    list.push({ id: "router", label: sel != null ? $t("workspace.flows-flow-canvas.addARouterAfterStep", { selName: String(selName) }) : $t("workspace.flows-flow-canvas.addARouterAtTheEnd"), run: () => void insertAt(after, { kind: "pattern", pattern: "router" }) });
-    if (otherFlows.length) list.push({ id: "subflow", label: $t("workspace.flows-flow-canvas.runAnotherFlowAsAStep"), run: () => void insertAt(after, { kind: "pattern", pattern: "subflow" }) });
-    for (const [p, l] of [
-      ["fanout", "Fan-out"],
-      ["loop", "Evaluator loop"],
-      ["approve", $t("workspace.flows-flow-canvas.approvalGatePauseBefore")],
-      ["ask", $t("workspace.flows-flow-canvas.askAPersonBefore")],
-      ["wait", "Wait before"],
-      ["rescue", $t("workspace.flows-flow-canvas.rescueOnFailure")],
-      ["command", $t("workspace.flows-flow-canvas.runCommandMenu")],
-      ["parallel", $t("workspace.flows-flow-canvas.addAStepBeside")],
-    ] as [Pattern, string][]) {
+    list.push({ id: "add", label: sel != null ? $t("workspace.flows-flow-canvas.addAnAgentAfterAgent", { selName: String(selName) }) : $t("workspace.flows-flow-canvas.addAnAgentAtTheEnd"), run: () => void insertAt(after, { kind: "pattern", pattern: "chain" }) });
+    list.push({ id: "router", label: sel != null ? $t("workspace.flows-flow-canvas.addARouterAfterAgent", { selName: String(selName) }) : $t("workspace.flows-flow-canvas.addARouterAtTheEnd"), run: () => void insertAt(after, { kind: "pattern", pattern: "router" }) });
+    if (otherFlows.length) list.push({ id: "subflow", label: $t("workspace.flows-flow-canvas.runAnotherFlowAsAnAgent"), run: () => void insertAt(after, { kind: "pattern", pattern: "subflow" }) });
+    if (sel != null) list.push({ id: "rules", label: $t("workspace.flows-flow-canvas.editRulesOf", { selName: String(selName) }), run: () => openRules(sel) });
+    for (const p of [...LINE_PATTERNS, "parallel"] as Pattern[]) {
+      const l = patternLabel(p);
       list.push({
         id: `pattern-${p}`,
-        label: sel != null ? $t("workspace.flows-flow-canvas.onStep", { l: String(l), selName: String(selName) }) : `${l}…`,
-        disabled: sel == null ? $t("workspace.flows-flow-canvas.selectOneStepFirst") : false,
+        label: sel != null ? $t("workspace.flows-flow-canvas.onAgent", { l: String(l), selName: String(selName) }) : `${l}…`,
+        disabled: sel == null ? $t("workspace.flows-flow-canvas.selectOneAgentFirst") : false,
         run: () => sel != null && void applyStepPattern(sel, p),
       });
     }
     list.push({ id: "run", label: $t("workspace.flows-flow-canvas.run", { flow: String(flow) }), hint: $t("workspace.flows-flow-canvas.asksFirstALiveRun"), run: () => void startFlow(false) });
     list.push({ id: "test", label: $t("workspace.flows-flow-canvas.testRun", { flow: String(flow) }), hint: $t("workspace.flows-flow-canvas.nothingOutwardHappens"), run: () => void startFlow(true) });
     if (sel != null) {
-      list.push({ id: "run-from", label: $t("workspace.flows-flow-canvas.runFromStep", { selName: String(selName) }), disabled: runFromBlocked(sel), run: () => void runFromHere(sel) });
-      list.push({ id: "test-step", label: $t("workspace.flows-flow-canvas.testStepAlone", { selName: String(selName) }), disabled: testBlocked(sel), run: () => void testStep(sel) });
+      list.push({ id: "run-from", label: $t("workspace.flows-flow-canvas.runFromAgent", { selName: String(selName) }), disabled: runFromBlocked(sel), run: () => void runFromHere(sel) });
+      list.push({ id: "test-step", label: $t("workspace.flows-flow-canvas.testAgentAlone", { selName: String(selName) }), disabled: testBlocked(sel), run: () => void testStep(sel) });
     }
     list.push({ id: "undo", label: $t("workspace.flows-flow-canvas.undo"), keys: `${MOD}Z`, disabled: history.past.length ? false : $t("workspace.flows-flow-canvas.nothingToUndo"), run: () => void travel(false) });
     list.push({ id: "redo", label: $t("workspace.flows-flow-canvas.redo"), keys: $t("workspace.flows-flow-canvas.shiftZ", { MOD: String(MOD) }), disabled: history.future.length ? false : $t("workspace.flows-flow-canvas.nothingToRedo"), run: () => void travel(true) });
-    const none = selectedSteps.length ? false : $t("workspace.flows-flow-canvas.selectAStepFirst");
-    list.push({ id: "dup", label: $t("workspace.flows-flow-canvas.duplicateStep"), keys: `${MOD}D`, disabled: selectedStep == null ? $t("workspace.flows-flow-canvas.selectOneStepFirst") : false, run: () => selectedStep != null && void duplicate(selectedStep) });
-    list.push({ id: "copy", label: selectedSteps.length > 1 ? $t("workspace.flows-flow-canvas.copySteps", { length: String(selectedSteps.length) }) : $t("workspace.flows-flow-canvas.copyStep"), keys: `${MOD}C`, disabled: none, run: () => void copySteps(selectedSteps) });
-    list.push({ id: "paste", label: $t("workspace.flows-flow-canvas.pasteSteps"), keys: `${MOD}V`, run: () => void pasteSteps(null) });
-    list.push({ id: "delete", label: selectedSteps.length > 1 ? $t("workspace.flows-flow-canvas.deleteSteps", { length: String(selectedSteps.length) }) : $t("workspace.flows-flow-canvas.deleteStep2"), keys: $t("workspace.flows-flow-canvas.del"), disabled: none, run: () => void removeSelection(selectedSteps) });
+    const none = selectedSteps.length ? false : $t("workspace.flows-flow-canvas.selectAnAgentFirst");
+    list.push({ id: "dup", label: $t("workspace.flows-flow-canvas.duplicateAgent"), keys: `${MOD}D`, disabled: selectedStep == null ? $t("workspace.flows-flow-canvas.selectOneAgentFirst") : false, run: () => selectedStep != null && void duplicate(selectedStep) });
+    list.push({ id: "copy", label: selectedSteps.length > 1 ? $t("workspace.flows-flow-canvas.copyAgents", { length: String(selectedSteps.length) }) : $t("workspace.flows-flow-canvas.copyAgent"), keys: `${MOD}C`, disabled: none, run: () => void copySteps(selectedSteps) });
+    list.push({ id: "paste", label: $t("workspace.flows-flow-canvas.pasteAgents"), keys: `${MOD}V`, run: () => void pasteSteps(null) });
+    list.push({ id: "delete", label: selectedSteps.length > 1 ? $t("workspace.flows-flow-canvas.deleteAgents", { length: String(selectedSteps.length) }) : $t("workspace.flows-flow-canvas.deleteAgent2"), keys: $t("workspace.flows-flow-canvas.del"), disabled: none, run: () => void removeSelection(selectedSteps) });
     list.push({ id: "minimap", label: minimap ? $t("workspace.flows-flow-canvas.hideTheMinimap") : $t("workspace.flows-flow-canvas.showTheMinimap"), keys: "M", run: toggleMinimap });
     for (const c of layout.columns) {
       if (c.steps.length < 2) continue;
       const shut = collapsed.includes(c.group);
-      list.push({ id: `fold-${c.group}`, label: $t("workspace.flows-flow-canvas.parallelStepSteps", { v0: String(shut ? $t("workspace.flows-flow-canvas.unfold") : $t("workspace.flows-flow-canvas.fold")), v1: String(c.column + 1), length: String(c.steps.length) }), run: () => (shut ? unfold(c.group) : fold(c.group)) });
+      list.push({ id: `fold-${c.group}`, label: $t("workspace.flows-flow-canvas.parallelAgentAgents", { v0: String(shut ? $t("workspace.flows-flow-canvas.unfold") : $t("workspace.flows-flow-canvas.fold")), v1: String(c.column + 1), length: String(c.steps.length) }), run: () => (shut ? unfold(c.group) : fold(c.group)) });
     }
     layout.columns.forEach((c) =>
       c.steps.forEach((i) =>
-        list.push({ id: `go-${i}`, label: $t("workspace.flows-flow-canvas.goToStep", { v0: String(c.column + 1), v1: String(steps[i].subflow ? `flow: ${steps[i].subflow}` : steps[i].agent) }), run: () => goTo(i) }),
+        list.push({ id: `go-${i}`, label: $t("workspace.flows-flow-canvas.goTo", { label: placeLabel(steps, i) }), run: () => goTo(i) }),
       ),
     );
     list.push({ id: "keys", label: $t("workspace.flows-flow-canvas.keyboardShortcuts"), keys: "?", run: () => setSheet(true) });
@@ -1571,6 +1560,16 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
         }
     : null;
 
+  /** A palette block clicked instead of dragged: it goes where it would be
+   *  dropped for the selected agent (or at the end, for a new place). */
+  const placePattern = async (where: Where, p: Pattern) => {
+    const one = selectedStep;
+    if (where === "between") return insertAt({ kind: "gap", rail: one != null ? nodeColumn(one) + 1 : layout.columns.length }, { kind: "pattern", pattern: p });
+    if (one == null) return refuse($t("workspace.flows-flow-canvas.selectOneAgentFor", { v0: patternLabel(p) }));
+    if (where === "team") return addToTeam(one, p === "workers" ? "sub" : "consult");
+    return applyStepPattern(one, p);
+  };
+
   const beginDrag = (e: DragEvent, p: Payload) => {
     payloadRef.current = p;
     e.dataTransfer.effectAllowed = "copy";
@@ -1583,7 +1582,10 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
   };
   const paletteItem = "cursor-grab select-none rounded-md border bg-surface px-2 py-1 text-start text-xs transition-colors hover:bg-sunken active:cursor-grabbing";
 
-  const sel = selectedStep != null ? steps[selectedStep] : null;
+  // The rules panel's line: the one inspected, while it is still selected (or held by its unsaved edits).
+  const rules = inspected != null && (inspected === selectedStep || rulesUnsaved) ? inspected : null;
+  // With the rules panel open the palette folds to one button, so the drawing keeps its room.
+  const paletteFolded = rules != null && !paletteOpen;
   const tool = buttonVariants({ variant: "ghost", size: "icon-sm" });
   const recent = runs.slice(0, 14).reverse();
 
@@ -1597,7 +1599,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
         <NodeMenu
           at={menu}
           step={steps[menu.index]}
-          column={nodeColumn(menu.index)}
+          label={placeLabel(steps, menu.index)}
           folded={layout.columns[nodeColumn(menu.index)]?.steps.length > 1 ? layout.columns[nodeColumn(menu.index)].group : null}
           runFrom={runFromBlocked(menu.index)}
           testAlone={testBlocked(menu.index)}
@@ -1608,7 +1610,8 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
             setMenu(null);
             if (what === "run-from") void runFromHere(i);
             else if (what === "test") void testStep(i);
-            else if (what === "pause") void flowEdit({ op: "approve", step: i, on: !steps[i].approve });
+            else if (what === "rules") openRules(i);
+            else if (what === "pause") openRules(i, "approve");
             else if (what === "duplicate") void duplicate(i);
             else if (what === "copy") void copySteps([i]);
             else if (what === "paste") void pasteSteps(null, nodeColumn(i) + 1);
@@ -1621,7 +1624,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
         className="flex min-h-5 flex-wrap items-center gap-3 text-xs"
         onPointerDown={() => touch(me)}
       >
-        <Tooltip label={editing ? $t("workspace.flows-flow-canvas.closeFlows", { file: String(file) }) : $t("workspace.flows-flow-canvas.editFlowsHereFrontmatterStepsThe", { file: String(file) })}>
+        <Tooltip label={editing ? $t("workspace.flows-flow-canvas.closeFlows", { file: String(file) }) : $t("workspace.flows-flow-canvas.editFlowsHereFrontmatterAgentsThe", { file: String(file) })}>
           <button
             type="button"
             onClick={() => setEditing((e) => !e)}
@@ -1637,10 +1640,25 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
         )}
       </div>
       {editing && <InlineEditor workspace={workspace} tenant={tenant} path={`flows/${file}`} />}
-      <div className="mt-3 flex flex-col gap-4 md:flex-row" data-canvas-root={me} onPointerDown={() => touch(me)} onFocus={() => touch(me)}>
-        <aside className="w-full shrink-0 space-y-4 rounded-lg border border-line bg-surface p-3 md:w-56 md:self-start" aria-label={$t("workspace.flows-flow-canvas.paletteDragOntoTheCanvas")}>
+      <div className="mt-3 flex flex-col gap-4 md:flex-row md:flex-wrap xl:flex-nowrap" data-canvas-root={me} onPointerDown={() => touch(me)} onFocus={() => touch(me)}>
+        {paletteFolded ? (
+          <div className="shrink-0 md:self-start">
+            <Tooltip label={$t("workspace.flows-flow-canvas.addToFlowHint")}>
+              <button type="button" onClick={() => setPaletteOpen(true)} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                + {$t("workspace.flows-flow-canvas.addToFlow")}
+              </button>
+            </Tooltip>
+          </div>
+        ) : (
+        <aside className="w-full shrink-0 space-y-4 rounded-lg border border-line bg-surface p-3 md:sticky md:top-3 md:max-h-[calc(100vh-1.5rem)] md:w-60 md:self-start md:overflow-y-auto" aria-label={$t("workspace.flows-flow-canvas.paletteDragOntoTheCanvas")}>
+          {rules != null && (
+            <button type="button" onClick={() => setPaletteOpen(false)} className={`${buttonVariants({ variant: "ghost", size: "xs" })} float-end`}>
+              {$t("workspace.flows-flow-canvas.hidePalette")}
+            </button>
+          )}
           <div>
             <p className="text-[13px] font-medium text-fg-muted">{$t("workspace.flows-flow-canvas.agents")}</p>
+            <p className="mt-0.5 text-[11px] leading-4 text-fg-subtle">{$t("workspace.flows-flow-canvas.paletteAgentsHelp")}</p>
             <div className="mt-2 flex flex-wrap gap-1">
               {agents.map((a) => (
                 <Tooltip key={a.name} label={`${a.model} · ${a.description || $t("workspace.flows-flow-canvas.noDescription")}`}>
@@ -1681,37 +1699,32 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
               </Tooltip>
             </div>
           </div>
-          <div>
-            <p className="text-[13px] font-medium text-fg-muted">{$t("workspace.flows-flow-canvas.flows2")}</p>
-            <Tooltip label={$t("workspace.flows-flow-canvas.flowXAnotherFlowOfThis")}>
-              <div
-                draggable
-                onDragStart={(e) => beginDrag(e, { kind: "pattern", pattern: "subflow" })}
-                onDragEnd={endDrag}
-                className={`${paletteItem} mt-2 border-dashed border-emerald-500 text-emerald-800`}
-              >
-                {$t("workspace.flows-flow-canvas.runAnotherFlow")}
-              </div>
-            </Tooltip>
-          </div>
-          <div>
-            <p className="text-[13px] font-medium text-fg-muted">{$t("workspace.flows-flow-canvas.patterns")}</p>
-            <div className="mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-2">
-              {PATTERNS.map((p) => (
-                <Tooltip key={p.pattern} label={p.hint}>
-                  <div
-                    draggable
-                    onDragStart={(e) => beginDrag(e, { kind: "pattern", pattern: p.pattern })}
-                    onDragEnd={endDrag}
-                    className={`${paletteItem} border-line`}
-                  >
-                    <span className="block font-medium leading-tight text-fg">{p.label}</span>
-                  </div>
-                </Tooltip>
-              ))}
-            </div>
-          </div>
+          {PALETTE.map((g) => (
+            <section key={g.where} aria-labelledby={`${me}-palette-${g.where}`}>
+              <p id={`${me}-palette-${g.where}`} className="text-[13px] font-medium text-fg-muted">{g.title}</p>
+              <p className="mt-0.5 text-[11px] leading-4 text-fg-subtle">{g.help}</p>
+              <ul className="mt-2 space-y-1">
+                {g.items.map((p) => (
+                  <li key={p.pattern}>
+                    <button
+                      type="button"
+                      draggable
+                      onDragStart={(e) => beginDrag(e, { kind: "pattern", pattern: p.pattern })}
+                      onDragEnd={endDrag}
+                      onClick={() => void placePattern(g.where, p.pattern)}
+                      data-pattern={p.pattern}
+                      className={`${paletteItem} block w-full ${p.pattern === "subflow" ? "border-dashed border-emerald-500" : "border-line"}`}
+                    >
+                      <span className="block font-medium leading-tight text-fg">{p.label}</span>
+                      <span className="mt-0.5 block text-[11px] leading-4 text-fg-muted">{p.hint}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </aside>
+        )}
 
         <div className="min-w-0 flex-1">
           {/* The toolbar: what the run overlay shows, and the controls. */}
@@ -1758,7 +1771,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
               <span className="font-medium text-info">{$t("workspace.flows-flow-canvas.release", { target: describeDrop(target, layout.columns.length) })}</span>
             ) : selectedSteps.length > 1 ? (
               <span className="font-medium text-fg-secondary">
-                {$t("workspace.flows-flow-canvas.stepsSelectedDragThemTogetherC", { length: String(selectedSteps.length), MOD: MOD })}
+                {$t("workspace.flows-flow-canvas.agentsSelectedDragThemTogetherC", { length: String(selectedSteps.length), MOD: MOD })}
               </span>
             ) : (
               <span>{$t("workspace.flows-flow-canvas.dragANodeBetweenColumnsTo")}</span>
@@ -1882,104 +1895,34 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
             </div>
           )}
 
-          {sel && selectedStep != null && (
-            <div className="mt-3 rounded-lg border border-line bg-surface p-4" aria-label={$t("workspace.flows-flow-canvas.selectedStep")}>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-sm font-medium text-fg">
-                  {$t("workspace.flows-flow-canvas.step2", { selectedStep: String(nodeColumn(selectedStep) + 1) })}{" "}{sel.subflow ? `flow: ${sel.subflow}` : sel.agent}
-                </span>
-                <span className="ms-auto flex flex-wrap gap-1">
-                  <button type="button" className={buttonVariants({ variant: "secondary", size: "xs" })} aria-pressed={panel === "options"} onClick={() => setPanel(panel === "options" ? null : "options")}><Settings2 aria-hidden />{$t("workspace.flows-flow-canvas.options")}</button>
-                  <button type="button" className={buttonVariants({ variant: "secondary", size: "xs" })} onClick={() => setPanel(panel === "instruction" ? null : "instruction")}>{$t("workspace.flows-flow-canvas.instruction")}</button>
-                  {!sel.subflow && (
-                    <button type="button" className={buttonVariants({ variant: "secondary", size: "xs" })} onClick={() => setPanel(panel === "agent" ? null : "agent")}>{$t("workspace.flows-flow-canvas.agentFile")}</button>
-                  )}
-                  <button
-                    type="button"
-                    className={buttonVariants({ variant: "danger-outline", size: "xs" })}
-                    onClick={() => void removeStepAt(selectedStep)}
-                  >
-                    {$t("workspace.flows-flow-canvas.deleteStep2")}
-                  </button>
-                </span>
-              </div>
-              {/* Every palette block, reachable without a mouse. */}
-              <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3" role="group" aria-label={$t("workspace.flows-flow-canvas.addAPatternToThisStep")}>
-                {([
-                  ["fanout", "Fan-out…"],
-                  ["loop", "Evaluator loop…"],
-                  ["approve", sel.approve ? $t("workspace.flows-flow-canvas.removeApproval") : $t("workspace.flows-flow-canvas.approvalGate")],
-                  ["ask", $t("workspace.flows-flow-canvas.askAPerson")],
-                  ["wait", "Wait…"],
-                  ["rescue", "Rescue…"],
-                  ["command", `${$t("workspace.flows-flow-canvas.runCommand")}…`],
-                  ["parallel", "Add beside…"],
-                ] as [Pattern, string][]).map(([p, l]) => (
-                  <button key={p} type="button" className={buttonVariants({ variant: "secondary", size: "xs" })} onClick={() => void applyStepPattern(selectedStep, p)}>
-                    {l}
-                  </button>
-                ))}
-                <button type="button" className={buttonVariants({ variant: "secondary", size: "xs" })} onClick={() => void insertAt({ kind: "gap", rail: nodeColumn(selectedStep) + 1 }, { kind: "pattern", pattern: "chain" })}>
-                  {$t("workspace.flows-flow-canvas.addAfter")}
-                </button>
-                <button type="button" className={buttonVariants({ variant: "secondary", size: "xs" })} onClick={() => void insertAt({ kind: "gap", rail: nodeColumn(selectedStep) + 1 }, { kind: "pattern", pattern: "router" })}>
-                  {$t("workspace.flows-flow-canvas.routerAfter")}
-                </button>
-                {!sel.subflow && (
-                  <>
-                    <button type="button" className={buttonVariants({ variant: "secondary", size: "xs" })} onClick={() => void addToTeam(selectedStep, "sub")}>{$t("workspace.flows-flow-canvas.subAgent")}</button>
-                    <button type="button" className={buttonVariants({ variant: "secondary", size: "xs" })} onClick={() => void addToTeam(selectedStep, "consult")}>{$t("workspace.flows-flow-canvas.consult2")}</button>
-                  </>
-                )}
-              </div>
-              {panel === "options" && (
-                <StepOptionsEditor
-                  key={selectedStep}
-                  workspace={workspace}
-                  flow={flow}
-                  index={selectedStep}
-                  step={sel}
-                  tenant={tenant}
-                  expect={raw || undefined}
-                  onClose={() => setPanel(null)}
-                  onSaved={(w) => setHistory((h) => recordEdit(h, w.before, w.text))}
-                  agentTools={sel.subflow ? [] : (teams[sel.agent]?.tools ?? undefined)}
-                />
-              )}
-              {panel === "instruction" && (
-                <InstructionEditor
-                  key={selectedStep}
-                  workspace={workspace}
-                  tenant={tenant}
-                  file={file}
-                  value={sel.instruction ?? ""}
-                  onCancel={() => setPanel(null)}
-                  onSave={async (text) => {
-                    if (await flowPatch({ step: selectedStep, instruction: text })) setPanel(null);
-                  }}
-                />
-              )}
-              {panel === "agent" && !sel.subflow && (
-                <div className="mt-3 rounded-lg border border-line bg-sunken px-3 pb-3">
-                  <p className="pt-2 text-xs text-fg-muted">
-                    <span className="font-mono text-fg-subtle">{$t("workspace.flows-flow-canvas.agentsAgentMd", { agent: sel.agent })}</span>
-                    {(() => {
-                      const others = (usedBy[sel.agent] ?? []).filter((f) => f !== flow);
-                      return others.length ? (
-                        <>
-                          {" "}{$rich("workspace.flows-flow-canvas.alsoUsedByChangesHereReach", { join: others.join(", "), span: (chunks) => <span className="font-medium text-fg-tertiary">{chunks}</span>, length: others.length })}
-                        </>
-                      ) : (
-                        <> {$t("workspace.flows-flow-canvas.thisTermSAgentItCan")}</>
-                      );
-                    })()}
-                  </p>
-                  <InlineEditor key={sel.agent} workspace={workspace} tenant={tenant} path={`agents/${sel.agent}/agent.md`} />
-                </div>
-              )}
-            </div>
-          )}
         </div>
+
+        {rules != null && steps[rules] && (
+          <aside
+            className="w-full shrink-0 rounded-lg border border-line bg-surface p-3 xl:sticky xl:top-3 xl:max-h-[calc(100vh-1.5rem)] xl:w-[380px] xl:self-start xl:overflow-y-auto"
+            aria-label={$t("workspace.flows-flow-canvas.rulesPanel")}
+          >
+            <AgentRules
+              key={`${rules}:${steps[rules].agent}:${steps[rules].subflow ?? ""}`}
+              workspace={workspace}
+              flow={flow}
+              tenant={tenant}
+              index={rules}
+              step={steps[rules]}
+              label={placeLabel(steps, rules)}
+              agents={agentNames}
+              agentTools={steps[rules].subflow ? [] : (teams[steps[rules].agent]?.tools ?? undefined)}
+              expect={raw || undefined}
+              preset={preset && preset.index === rules ? preset : null}
+              onPresetApplied={() => setPreset(null)}
+              onSaved={(w) => setHistory((h) => recordEdit(h, w.before, w.text))}
+              onDirtyChange={markRulesDirty}
+              onClose={() => selectOnly([])}
+              onRemove={() => void removeStepAt(rules)}
+              compact
+            />
+          </aside>
+        )}
       </div>
     </CanvasCtx.Provider>
   );
@@ -2044,7 +1987,7 @@ function RunPicker({
         </Tooltip>
       )}
       {mode === "watch" && (
-        <Tooltip label={$t("workspace.flows-flow-canvas.stopShowingThisRunIdleSteps")}>
+        <Tooltip label={$t("workspace.flows-flow-canvas.stopShowingThisRunIdleAgents")}>
           <button type="button" onClick={onClear} className="rounded px-1 text-fg-subtle hover:bg-muted hover:text-fg" aria-label={$t("workspace.flows-flow-canvas.stopShowingThisRun")}>
             ×
           </button>
@@ -2056,12 +1999,12 @@ function RunPicker({
 
 // ---------- the node menu ----------
 
-type MenuAction = "run-from" | "test" | "pause" | "duplicate" | "copy" | "paste" | "fold" | "delete";
+type MenuAction = "rules" | "run-from" | "test" | "pause" | "duplicate" | "copy" | "paste" | "fold" | "delete";
 
 function NodeMenu({
   at,
   step,
-  column,
+  label,
   folded,
   runFrom,
   testAlone,
@@ -2071,7 +2014,7 @@ function NodeMenu({
 }: {
   at: { x: number; y: number };
   step: FlowStep;
-  column: number;
+  label: string;
   folded: number | null;
   runFrom: string | false;
   testAlone: string | false;
@@ -2122,20 +2065,21 @@ function NodeMenu({
     <div
       ref={ref}
       role="menu"
-      aria-label={$t("workspace.flows-flow-canvas.step3", { v0: String(column + 1), v1: String(step.subflow ?? step.agent) })}
+      aria-label={label}
       style={{ position: "fixed", left: Math.max(8, left - 220), top: Math.max(8, top) }}
       className="z-50 w-56 rounded-lg border border-line bg-surface p-1 shadow-menu"
     >
       <p className="truncate px-2 pb-1 pt-1 text-xs font-medium text-fg-muted">
-        {$t("workspace.flows-flow-canvas.step4", { column: String(column + 1) })}{" "}{step.subflow ? `flow: ${step.subflow}` : step.agent}
+        {label}
       </p>
-      {item("run-from", $t("workspace.flows-flow-canvas.runFromHere"), { disabled: runFrom, hint: lastRun ? $t("workspace.flows-flow-canvas.aNewRunFromEarlierSteps", { id: String(lastRun.id) }) : undefined })}
-      {item("test", $t("workspace.flows-flow-canvas.testThisStepAlone"), { disabled: testAlone, hint: $t("workspace.flows-flow-canvas.runsThisAgentOnceWithThis") })}
-      {item("pause", <>{$t("workspace.flows-flow-canvas.pauseBefore", { value: step.approve ? "✓ " : "" })}</>, { hint: step.approve ? $t("workspace.flows-flow-canvas.removeTheApprovalGateTheApprove") : $t("workspace.flows-flow-canvas.aPersonApprovesBeforeThisStep") })}
+      {item("rules", $t("workspace.flows-flow-canvas.editRules"), { hint: $t("workspace.flows-flow-canvas.editRulesHint") })}
+      {item("run-from", $t("workspace.flows-flow-canvas.runFromHere"), { disabled: runFrom, hint: lastRun ? $t("workspace.flows-flow-canvas.aNewRunFromEarlierAgents", { id: String(lastRun.id) }) : undefined })}
+      {item("test", $t("workspace.flows-flow-canvas.testThisAgentAlone"), { disabled: testAlone, hint: $t("workspace.flows-flow-canvas.runsThisAgentOnceWithThis") })}
+      {item("pause", <>{$t("workspace.flows-flow-canvas.pauseBefore", { value: step.approve ? "✓ " : "" })}</>, { hint: $t("workspace.flows-flow-canvas.approvalInRules") })}
       <div className="-mx-1 my-1 h-px bg-line-faint" />
       {item("duplicate", <>{$rich("workspace.flows-flow-canvas.duplicateD", { MOD: MOD, span: (chunks) => <span className="ms-auto text-fg-subtle">{chunks}</span> })}</>, { hint: $t("workspace.flows-flow-canvas.aCopyBesideItInThe") })}
-      {item("copy", <>{$rich("workspace.flows-flow-canvas.copyC", { MOD: MOD, span: (chunks) => <span className="ms-auto text-fg-subtle">{chunks}</span> })}</>, { hint: $t("workspace.flows-flow-canvas.theStepSMarkdownOptionsAnd") })}
-      {item("paste", <>{$rich("workspace.flows-flow-canvas.pasteAfterV", { MOD: MOD, span: (chunks) => <span className="ms-auto text-fg-subtle">{chunks}</span> })}</>, { hint: $t("workspace.flows-flow-canvas.copiedStepsAsTheNextStep") })}
+      {item("copy", <>{$rich("workspace.flows-flow-canvas.copyC", { MOD: MOD, span: (chunks) => <span className="ms-auto text-fg-subtle">{chunks}</span> })}</>, { hint: $t("workspace.flows-flow-canvas.theAgentSMarkdownOptionsAnd") })}
+      {item("paste", <>{$rich("workspace.flows-flow-canvas.pasteAfterV", { MOD: MOD, span: (chunks) => <span className="ms-auto text-fg-subtle">{chunks}</span> })}</>, { hint: $t("workspace.flows-flow-canvas.copiedAgentsAsTheNextAgent") })}
       {folded != null && item("fold", $t("workspace.flows-flow-canvas.foldThisParallelGroup"), { hint: $t("workspace.flows-flow-canvas.drawTheGroupAsOneNode") })}
       <div className="-mx-1 my-1 h-px bg-line-faint" />
       {item("delete", <>{$rich("workspace.flows-flow-canvas.deleteDel", { span: (chunks) => <span className="ms-auto opacity-70">{chunks}</span> })}</>, { danger: true, hint: $t("workspace.flows-flow-canvas.asksFirstTheAgentFileStays") })}
@@ -2190,7 +2134,7 @@ function CommandPalette({ commands, onClose }: { commands: Command[]; onClose: (
               run(list[pick]);
             }
           }}
-          placeholder={$t("workspace.flows-flow-canvas.addAStepRunGoTo")}
+          placeholder={$t("workspace.flows-flow-canvas.addAnAgentRunGoTo")}
           aria-label={$t("workspace.flows-flow-canvas.searchCommands")}
           className="w-full border-b border-line bg-surface px-4 py-3 text-sm text-fg outline-none placeholder:text-fg-subtle"
         />

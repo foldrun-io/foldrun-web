@@ -20,7 +20,8 @@ import { IconButton, Tooltip } from "@foldrun/ui/react/tooltip";
 import { Chip, Tag } from "@foldrun/ui/react/page";
 import { ArrowDown, ArrowUp, ChevronsUp, FileCode2, GripVertical, Play, Plus, Settings2, X } from "lucide-react";
 import { buttonVariants } from "@foldrun/ui/react/button";
-import { StepOptionsEditor } from "./step-options";
+import { AgentRules } from "./agent-rules";
+import { placeLabel } from "@/components/flow-canvas-model";
 import { InlineEditor } from "@/components/inline-editor";
 import { SmartTextarea } from "@/components/smart-textarea";
 import type { FlowStep } from "@/lib/store";
@@ -73,7 +74,7 @@ function Rail({
       ? $t("workspace.flows-flow-board.runsFirstBeforeEverythingElse")
       : at >= count
         ? $t("workspace.flows-flow-board.runsLastAfterEverythingElse")
-        : $t("workspace.flows-flow-board.runsBetweenStepAndStep", { at: String(at), v1: String(at + 1) });
+        : $t("workspace.flows-flow-board.runsBetweenAgentAndAgent", { at: String(at), v1: String(at + 1) });
   return (
     <div
       onDragOver={(e) => {
@@ -204,8 +205,8 @@ export function FlowBoard({
   const runFrom = async (stepNo: number) => {
     if (
       !(await confirm({
-        title: $t("workspace.flows-flow-board.runFromStep", { name: String(name), stepNo: String(stepNo) }),
-        body: $t("workspace.flows-flow-board.stepsBeforeWillBeSkippedThis", { stepNo: String(stepNo) }),
+        title: $t("workspace.flows-flow-board.runFromAgent", { name: String(name), stepNo: String(stepNo) }),
+        body: $t("workspace.flows-flow-board.agentsBeforeWillBeSkippedThis", { stepNo: String(stepNo) }),
         confirmLabel: $t("workspace.flows-flow-board.run"),
       }))
     )
@@ -293,7 +294,7 @@ export function FlowBoard({
         </button>
         {dragging !== null && (
           <span className="text-fg-muted">
-            {$t("workspace.flows-flow-board.dropOnAStepToRun")}
+            {$t("workspace.flows-flow-board.dropOnAnAgentToRun")}
           </span>
         )}
         {status && (
@@ -333,7 +334,7 @@ export function FlowBoard({
                 {g > 0 && (
                   <span className="opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                     <IconButton
-                      label={$t("workspace.flows-flow-board.runFromStepEarlierStepsAre", { v0: String(g + 1) })}
+                      label={$t("workspace.flows-flow-board.runFromAgentEarlierAgentsAre", { v0: String(g + 1) })}
                       side="right"
                       onClick={() => void runFrom(steps[group[0]].group)}
                     >
@@ -425,20 +426,20 @@ export function FlowBoard({
                           </IconButton>
                           {g > 0 && (
                             <IconButton
-                              label={$t("workspace.flows-flow-board.runInParallelWithTheStep")}
+                              label={$t("workspace.flows-flow-board.runInParallelWithTheAgent")}
                               onClick={() => apply(joinGroup(groups, index, groups[g - 1][0]))}
                             >
                               <ChevronsUp className="size-3.5" />
                             </IconButton>
                           )}
                           <IconButton
-                            label={$t("workspace.flows-flow-board.stepOptionsModelRetriesLoopsFan")}
+                            label={$t("workspace.flows-flow-board.agentOptionsModelRetriesLoopsFan")}
                             onClick={() => setOptionsFor(optionsFor === index ? null : index)}
                           >
                             <Settings2 className="size-3.5" />
                           </IconButton>
                           <IconButton
-                            label={$t("workspace.flows-flow-board.removeThisStep")}
+                            label={$t("workspace.flows-flow-board.removeThisAgent")}
                             tone="danger"
                             onClick={async () => {
                               if (
@@ -465,7 +466,7 @@ export function FlowBoard({
                           onSave={(text) => void saveInstruction(index, text)}
                         />
                       ) : (
-                        <Tooltip label={$t("workspace.flows-flow-board.editWhatThisStepTellsThe")}>
+                        <Tooltip label={$t("workspace.flows-flow-board.editWhatThisAgentTellsThe")}>
                           <button
                             type="button"
                             onClick={() => setInstructionFor(index)}
@@ -504,15 +505,19 @@ export function FlowBoard({
                         </div>
                       )}
                       {optionsFor === index && (
-                        <StepOptionsEditor
-                          workspace={workspace}
-                          flow={flow}
-                          index={index}
-                          step={s}
-                          tenant={tenant}
-                          expect={() => seen.current}
-                          onClose={() => setOptionsFor(null)}
-                        />
+                        <div className="mt-2 rounded-lg border border-line bg-sunken p-3">
+                          <AgentRules
+                            workspace={workspace}
+                            flow={flow}
+                            index={index}
+                            step={s}
+                            label={placeLabel(steps, index)}
+                            agents={knownAgents}
+                            tenant={tenant}
+                            expect={() => seen.current}
+                            onClose={() => setOptionsFor(null)}
+                          />
+                        </div>
                       )}
                     </div>
                   );
@@ -628,7 +633,7 @@ function AddStep({
         className={cn(buttonVariants({ variant: "dashed", size: "lg" }), "mt-3")}
       >
         <Plus className="size-4" aria-hidden />
-        {$t("workspace.flows-flow-board.addStep")}
+        {$t("workspace.flows-flow-board.addAgent")}
       </button>
     );
   }
@@ -670,7 +675,7 @@ function AddStep({
       <Input
         value={instruction}
         onChange={(e) => setInstruction(e.target.value)}
-        placeholder={$t("workspace.flows-flow-board.whatThisStepShouldDoOptional")}
+        placeholder={$t("workspace.flows-flow-board.whatThisAgentShouldDoOptional")}
         className="min-w-0 flex-1"
       />
       <button className={buttonVariants({ variant: "primary", size: "md" })} disabled={!target}>
