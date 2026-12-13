@@ -238,6 +238,24 @@ const PLACEHOLDER: Record<string, string> = {
 
 const humanise = (k: string) => LABEL[k] ?? (k.charAt(0).toUpperCase() + k.slice(1)).replace(/[_-]/g, " ");
 
+/** A code tool's form asks four things only (owner + Codex, 13 Dec 2026):
+ *  run:, interpreter: and timeout: are read from tool.md — the program is
+ *  the folder's run file, the interpreter follows its extension, the
+ *  timeout has a default — and are edited there when ever needed. */
+export const CODE_TOOL_FORM = ["name", "description", "args", "secrets"] as const;
+const CODE_TOOL_LABEL: Record<string, string> = localized(() => ({
+  name: $t("components.asset-fields.toolName"),
+  description: $t("components.asset-fields.whatItDoesAndWhenToUseIt"),
+  args: $t("components.asset-fields.inputsTheAgentFillsIn"),
+  secrets: $t("components.asset-fields.secretsThisToolCanUse"),
+}));
+const CODE_TOOL_HELP: Record<string, string> = localized(() => ({
+  name: $t("components.asset-fields.toolNameHelp"),
+  description: $t("components.asset-fields.toolDescriptionHelp"),
+  args: $t("components.asset-fields.toolInputsHelp"),
+  secrets: $t("components.asset-fields.toolSecretsHelp"),
+}));
+
 /** Which transports a tool field belongs to, from its help line: "http: …",
  *  "http or mcp: …", "http, mcp or graphql: …", or "script: …; mcp: …" for a
  *  field several read. */
@@ -265,17 +283,19 @@ const HELP: Record<string, string> = localized(() => ({
   on: $t("components.asset-fields.theMomentItRunsAt"),
 }));
 
+/** The few fields each page's form asks (owner, 13 Dec 2026: "one pattern
+ *  for all"); everything else stays in the file's YAML, edited on the left. */
 const PRIMARY: Record<string, string[]> = {
-  tools: ["name", "description", "transport"],
-  "tools:http": ["base", "methods", "headers"],
-  "tools:script": ["run", "interpreter", "args", "secrets"],
-  "tools:mcp": ["command", "args", "url", "env"],
-  "tools:graphql": ["url", "headers", "operations", "mutations"],
-  "tools:websocket": ["url", "headers", "query", "protocols", "timeout"],
-  "tools:grpc": ["target", "proto", "headers", "methods"],
-  hooks: ["on", "tool", "description", "timeout"],
-  skills: ["name", "description", "when"],
-  docs: ["title", "description", "type", "status", "tags"],
+  tools: ["name", "description", "secrets"],
+  "tools:http": ["base"],
+  "tools:script": [...CODE_TOOL_FORM],
+  "tools:mcp": ["command", "url"],
+  "tools:graphql": ["url"],
+  "tools:websocket": ["url"],
+  "tools:grpc": ["target", "proto"],
+  hooks: ["on", "tool", "description"],
+  skills: ["name", "description"],
+  docs: ["title", "description"],
 };
 
 /** Flat maps of names to strings — editable as rows. Anything deeper is Source's. */
@@ -293,7 +313,8 @@ const DOC_FIELDS: FieldSpec[] = localizedList(() => [
 
 function toUi(f: FieldSpec, kind: AssetKind, transport: string, value: unknown): UiField {
   const types = Array.isArray(f.type) ? f.type : [f.type];
-  const help = HELP[f.key] ?? helpFor(f.help, transport);
+  const codeTool = kind === "tools" && transport === "script" && (CODE_TOOL_FORM as readonly string[]).includes(f.key);
+  const help = (codeTool ? CODE_TOOL_HELP[f.key] : undefined) ?? HELP[f.key] ?? helpFor(f.help, transport);
   // A closed set, or a help line that is nothing but one ("a | b | c").
   const fromHelp = !f.values && /^[\w.]+(?: \| [\w.]+)+$/.test(f.help) ? f.help.split(" | ") : null;
   const values = f.values ?? fromHelp;
@@ -321,13 +342,13 @@ function toUi(f: FieldSpec, kind: AssetKind, transport: string, value: unknown):
   const primary = [...(PRIMARY[primaryKey] ?? []), ...(kind === "tools" ? PRIMARY[`tools:${transport}`] ?? [] : [])];
   return {
     key: f.key,
-    label: humanise(f.key),
+    label: codeTool ? CODE_TOOL_LABEL[f.key] : humanise(f.key),
     help,
     control,
     options: values?.map((v) => ({ value: v, label: OPTION_LABEL[v] ?? v })),
     suggest: f.key === "run" ? "scripts" : f.key === "interpreter" ? "interpreters" : f.key === "command" ? "mcp" : f.key === "secrets" ? "secrets" : undefined,
     placeholder: PLACEHOLDER[f.key],
-    primary: primary.includes(f.key),
+    primary: codeTool || primary.includes(f.key),
     numeric: types.includes("number"),
   };
 }

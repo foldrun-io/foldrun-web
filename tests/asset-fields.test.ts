@@ -117,7 +117,7 @@ test("a gRPC tool's form: its own fields, the metadata headers, and methods: hel
   const keys = fields.map((f) => f.key);
   for (const k of ["target", "proto", "reflection", "services", "plaintext", "max_messages", "headers", "methods", "rate", "timeout"]) assert.ok(keys.includes(k), k);
   for (const k of ["base", "url", "operations", "run", "command"]) assert.ok(!keys.includes(k), `${k} is not a gRPC tool's`);
-  assert.deepEqual(fields.filter((f) => f.primary).map((f) => f.key).sort(), ["description", "headers", "methods", "name", "proto", "target"]);
+  assert.deepEqual(fields.filter((f) => f.primary).map((f) => f.key).sort(), ["description", "name", "proto", "target"]);
   assert.match(fields.find((f) => f.key === "methods")!.help, /Service\/Method/);
   // An HTTP tool keeps its own: no gRPC field shows there.
   const http = fieldsFor("tools", { transport: "http", base: "https://x" }).map((f) => f.key);

@@ -36,7 +36,6 @@ import {
   FileCode,
   FileText,
   MoreHorizontal,
-  Pencil,
   Play,
   Plus,
   Sparkles,
@@ -67,7 +66,6 @@ import {
   fieldsFor,
   otherKeys,
   readFront,
-  setBody,
   setField,
   splitDoc,
   toYaml,
@@ -79,7 +77,6 @@ import {
   editableInPlace,
 } from "@/components/asset-fields";
 import { dump } from "js-yaml";
-import { Disclosure } from "@foldrun/ui/react/disclosure";
 import { Combobox } from "@foldrun/ui/react/combobox";
 
 const KIND_ICON: Record<string, LucideIcon> = { tools: Wrench, hooks: Webhook, skills: Sparkles, memory: Brain, knowledge: BookOpen, scripts: FileCode, state: Bookmark };
@@ -343,8 +340,6 @@ function AssetDetail({
   // A folder: which file the editor shows (null: none yet). `tab=source`
   // opens the definition, as the Source tab did.
   const [selected, setSelected] = useState<string | null | undefined>(folder ? (focus === "source" ? item.path : undefined) : null);
-  // One file: whether its raw text is open below the form or reading view.
-  const [showSource, setShowSource] = useState(focus === "source" || item.kind === "scripts");
 
   useEffect(() => {
     if (item.kind === "scripts") return;
@@ -471,7 +466,7 @@ function AssetDetail({
       : $t("components.asset-drawer.thisProject");
   const kindLabel = kindLabelOf(item, data);
   // The form (tools, hooks) saves with the footer; prose saves in its editor.
-  const hasForm = item.kind === "tools" || item.kind === "hooks";
+  const hasForm = item.kind !== "state" && item.kind !== "scripts";
   // Only while the form has something to say: a save bar under a page that
   // also holds the editor's own Save read as a second, unexplained one.
   const showFooter = hasForm && !loadError && content !== null && (dirty || state !== null);
@@ -491,8 +486,8 @@ function AssetDetail({
       // A save of the definition is read back into the form; a save of the code is not its business.
       onSaved={() => path === item.path && setOverviewVersion((v) => v + 1)}
       hideSibling
-      noViewSwitch
-      rows={folder ? 24 : 18}
+      noViewSwitch={!path.endsWith(".md")}
+      rows={24}
       bare
     />
   );
@@ -523,7 +518,6 @@ function AssetDetail({
           )}
           <fieldset disabled={(sourceDirty && manifestOpen) || !mayWrite} className="min-w-0 space-y-6 disabled:opacity-70">
             <SettingsForm key={formVersion} item={item} content={content} onChange={edit} workspace={workspace} tenant={tenant} file={manifestName} />
-            {item.kind !== "hooks" && <BodyField key={`b${formVersion}`} item={item} content={content} onChange={edit} />}
           </fieldset>
         </>
       )}
@@ -644,40 +638,27 @@ function AssetDetail({
               </Panel>
             )}
             <div className="min-w-0 space-y-6">
-              {reading}
               {settings}
               {test}
               {usedBy}
             </div>
           </div>
         ) : (
-          // One file: what it says (or its settings), its text on demand, then the rest.
-          <div className="mx-auto max-w-4xl space-y-6">
-            {reading}
-            {settings}
+          // One file: the same page as a folder (owner, 13 Dec 2026: "one
+          // pattern for all") — the file open on the left, the rest on the right.
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             {!hookUnreadable && (
-              <Panel
-                title={manifestName}
-                actions={
-                  item.kind !== "scripts" && (
-                    <Button variant="secondary" size="sm" onClick={() => setShowSource((v) => !v)} aria-expanded={showSource}>
-                      <Pencil />{" "}{showSource ? $t("components.asset-drawer.hideSource") : $t("components.asset-drawer.editSource")}
-                    </Button>
-                  )
-                }
-              >
-                {showSource ? (
-                  <>
-                    {dirty && formDirtyCallout}
-                    <div hidden={dirty}>{editor(item.path)}</div>
-                  </>
-                ) : (
-                  <p className="text-xs text-fg-muted">{$t("components.asset-drawer.editSourceHint")}</p>
-                )}
+              <Panel title={<span className="font-mono text-sm">{manifestName}</span>} className="lg:sticky lg:top-4 lg:self-start">
+                {dirty && hasForm && formDirtyCallout}
+                <div hidden={dirty && hasForm}>{editor(item.path)}</div>
               </Panel>
             )}
-            {test}
-            {usedBy}
+            <div className="min-w-0 space-y-6">
+              {item.kind === "state" && reading}
+              {settings}
+              {test}
+              {usedBy}
+            </div>
           </div>
         )}
       </div>
@@ -820,7 +801,11 @@ function FileList({
               >
                 <FileCode className="size-3.5 shrink-0 text-fg-subtle" aria-hidden />
                 <span className="min-w-0 truncate">{label}</span>
-                {f === item.path && <span className="ms-auto font-sans text-xs text-fg-subtle">{$t("components.asset-drawer.theDefinition")}</span>}
+                {f === item.path ? (
+                  <span className="ms-auto font-sans text-xs text-fg-subtle">{$t("components.asset-drawer.theDefinition")}</span>
+                ) : runFile && f === `${folder.folder}/${runFile.replace(/^\.\//, "")}` ? (
+                  <span className="ms-auto font-sans text-xs text-fg-subtle">{$t("components.asset-drawer.theCode")}</span>
+                ) : null}
               </button>
             </li>
           );
@@ -1045,10 +1030,6 @@ function SettingsForm({
   const fields = useMemo(() => fieldsFor(item.kind, data), [item.kind, data]);
   const others = otherKeys(item.kind, data, fields);
   const vocab = useVocabulary(workspace, tenant, item.kind === "tools");
-  // Which optional fields sit up top is decided once, from the file as it
-  // was opened: typing a first character into a "More settings" field (or
-  // clearing one up top) must not move the control mid-entry and drop focus.
-  const [setAtOpen] = useState(() => new Set(Object.keys(readFront(content).data ?? {})));
   const [safeAtOpen] = useState(() => editableInPlace(content));
 
   if (error) {
@@ -1087,8 +1068,10 @@ function SettingsForm({
   const graphqlTool = item.kind === "tools" && toolTransport(data) === "graphql";
   const grpcTool = item.kind === "tools" && toolTransport(data) === "grpc";
   const set = (key: string, value: unknown) => onChange(setField(content, key, value, { keepEmptyList: (graphqlTool && key === "operations") || (grpcTool && (key === "services" || key === "methods")) }));
-  const shown = fields.filter((f) => f.primary || setAtOpen.has(f.key));
-  const more = fields.filter((f) => !shown.includes(f));
+  // The few fields that matter; the rest stays in the file's YAML (owner,
+  // 13 Dec 2026), named below so nothing set there is hidden.
+  const shown = fields.filter((f) => f.primary);
+  const rest = [...fields.filter((f) => !f.primary && data[f.key] !== undefined).map((f) => f.key), ...others];
 
   return (
     <div className="space-y-6">
@@ -1097,21 +1080,9 @@ function SettingsForm({
           <FieldRow key={f.key} field={f} value={data[f.key]} onChange={(v) => set(f.key, v)} vocab={vocab} />
         ))}
       </div>
-      {more.length > 0 && (
-        <Disclosure className="rounded-lg border border-line" summaryClassName="flex items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-fg" marker={false} summary={<>{$t("components.asset-drawer.moreSettings")}
-            <span className="text-xs font-normal text-fg-muted">
-              {$rich("components.asset-drawer.optionalShowHide", { length: String(more.length), span: (chunks) => <span className="group-data-[state=open]/disclosure:hidden">{chunks}</span>, span2: (chunks) => <span className="hidden group-data-[state=open]/disclosure:inline">{chunks}</span> })}
-            </span></>}>
-          <div className="space-y-5 border-t border-line px-4 py-4">
-            {more.map((f) => (
-              <FieldRow key={f.key} field={f} value={data[f.key]} onChange={(v) => set(f.key, v)} vocab={vocab} />
-            ))}
-          </div>
-        </Disclosure>
-      )}
-      {others.length > 0 && (
+      {rest.length > 0 && (
         <p className="text-xs text-fg-muted">
-          {$rich("components.asset-drawer.alsoInThisFileEditedIn", { join: others.join(", "), file, span: (chunks) => <span className="font-mono">{chunks}</span> })}
+          {$rich("components.asset-drawer.alsoInThisFileEditedIn", { join: rest.join(", "), file, span: (chunks) => <span className="font-mono">{chunks}</span> })}
         </p>
       )}
     </div>
@@ -1284,35 +1255,6 @@ function MapEditor({ id, entries, onChange }: { id: string; entries: [string, st
 }
 
 /** The prose under the settings: a tool's guide, a skill's or a document's text. */
-function BodyField({ item, content, onChange }: { item: AssetItem; content: string; onChange: (next: string) => void }) {
-  const { body } = splitDoc(content);
-  // The blank line after the frontmatter is the file's, not the text's.
-  const lead = body.startsWith("\n") ? "\n" : "";
-  const label = item.kind === "tools" ? $t("components.asset-drawer.guide") : item.kind === "skills" ? $t("components.asset-drawer.instructions") : $t("components.asset-drawer.text");
-  const help =
-    item.kind === "tools"
-      ? $t("components.asset-drawer.whatTheAgentReadsAboutThis")
-      : item.kind === "skills"
-        ? $t("components.asset-drawer.theProcedureAnAgentFollowsWhen")
-        : $t("components.asset-drawer.whatAgentsReadInMarkdown");
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor="f-body" className="text-sm font-medium text-fg">
-        {label}
-      </label>
-      <Textarea
-        id="f-body"
-        value={body.slice(lead.length)}
-        onChange={(e) => onChange(setBody(content, lead + e.target.value))}
-        rows={item.kind === "tools" ? 8 : 18}
-        spellCheck
-        className="font-mono text-[13px] leading-relaxed"
-      />
-      <p className="text-xs text-fg-muted">{help}</p>
-    </div>
-  );
-}
-
 // ---- Overview: reading prose ----------------------------------------------
 
 function ReadingView({ item, content }: { item: AssetItem; content: string }) {

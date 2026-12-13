@@ -77,11 +77,12 @@ test("old ?tab= links still land: source opens the definition in the editor", ()
   assert.ok(!/role="tab/.test(html));
 });
 
-test("a single file (knowledge) is one page too: what it says, Edit source, Used by", () => {
+test("a single file (knowledge) is the same page: its file on the left, Settings and Used by on the right (one pattern for all)", () => {
   const html = page({ path: "knowledge/prices.md", name: "prices", description: "", kind: "knowledge" });
   assert.ok(!/role="tab/.test(html));
-  assert.match(html, /What it says/);
-  assert.match(html, /Edit source/);
+  assert.match(html, />prices\.md</);
+  assert.match(html, /Settings/);
+  assert.ok(!/Edit source|What it says|More settings/.test(html), "no second way to the same text");
   assert.match(html, /Used by/);
   assert.ok(!html.includes("Add file"), "a single file has no folder to add to");
 });
