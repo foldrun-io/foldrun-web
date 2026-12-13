@@ -180,7 +180,7 @@ const PricingCatalogueSchema: Schema = obj({
   subscriptions: arr(obj({
     id: str("starter | pro | max"), name: str(), priceUsd: { type: "number", description: "thirty days, USD — the console's gateway.plan_<size>_usd" },
     periodDays: int,
-    model: obj({ weekUsd: { type: ["number", "null"], description: "the model allowance in a 7-day window, USD at list prices" }, monthUsd: { type: ["number", "null"], description: "the same for the 30-day period" } }),
+    model: obj({ weekUsd: { type: ["number", "null"], description: "the model allowance in a 7-day window, USD at list prices" }, monthUsd: { type: ["number", "null"], description: "the same for the 30-day period; null: no monthly allowance set up, so the size's plan-covered calls are refused (FOL-780)" } }),
     storageGb: { type: "number", description: "GB of stored files the size includes; beyond it storage is charged by the GB-month" },
     fable: { type: "boolean", description: "Fable models are inside the allowance (the plan limits' fable_models figure while they hold, else Max only)" },
     upgradeTo: { type: ["string", "null"], description: "the size one up; null at the top" },
