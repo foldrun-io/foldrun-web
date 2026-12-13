@@ -389,7 +389,7 @@ test("inputs (FOL-163): run_agent / run_flow hand storage files to the run — h
     const run = one.data.run ?? one.data;
     assert.equal(run.inputs[0].path, "in/brief.pdf");
     assert.match(run.inputs[0].sha, /^[0-9a-f]{64}$/);
-    assert.equal(run.steps[0].inputsTurn, true);
+    assert.equal(run.agents[0].inputsTurn, true);
     assert.ok(storage.readIndex("acme", "desk").files.some((f) => f.path === `${storage.RUN_INPUTS_PREFIX}${a.data.runId}/in/brief.pdf`), "held for the run");
     assert.ok(!storage.listStorage("acme", "desk").some((f) => f.path.startsWith(".foldrun/")), "the hold is not one of the workspace's files");
 

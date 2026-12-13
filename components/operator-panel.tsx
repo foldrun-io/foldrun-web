@@ -97,7 +97,7 @@ export function OperatorPanel({
       const res = await fetch(`${base}/message`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ text, ...(typeof stepIndex === "number" ? { step: stepIndex } : {}) }),
+        body: JSON.stringify({ text, ...(typeof stepIndex === "number" ? { at: stepIndex } : {}) }),
       });
       const body = await res.json().catch(() => ({}));
       if (res.ok) {

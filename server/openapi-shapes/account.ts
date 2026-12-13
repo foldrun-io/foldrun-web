@@ -167,13 +167,13 @@ const LastCheck = { ...nullable(obj({ checkedAt: str(), results: arr(ProviderChe
 // ---------------------------------------------------------------- approvals, assistant, audit
 
 const PendingGate = obj({
-  workspace: str(), runId: str(), flow: str(), step: { ...int, description: "index into the run's steps" }, agent: str(),
-  question: str("the ask: text, else the step's instruction"), asked: { ...bool, description: "the flow wrote an ask:" },
+  workspace: str(), runId: str(), flow: str(), at: { ...int, description: "the agent's index in the run, from 0" }, agent: str(),
+  question: str("the ask: text, else the agent's instruction"), asked: { ...bool, description: "the flow wrote an ask:" },
   startedAt: str(), waitingSince: str(),
 });
 const PendingQuestion = obj({
   kind: str("question"), id: str("what POST …/runs/<id>/answer takes as question"), workspace: str(), runId: str(), flow: str(), agent: str(),
-  step: int, question: str(), options: arr(str()), askedAt: str(),
+  at: { ...int, description: "the asking agent's index in the run, from 0" }, question: str(), options: arr(str()), askedAt: str(),
 });
 
 const ConversationSummary = obj({ id: str("c_…"), workspace: str(), title: str(), updatedAt: str(), messages: { ...int, description: "how many" }, unsaved: { ...int, description: "proposed files not saved yet" } });
@@ -391,7 +391,7 @@ export const SHAPES: Record<string, Shape> = {
       [],
     ),
     response: {
-      ...obj({ ok: bool, decision: str("approve | reject"), steps: arr(int, "the step indexes decided") }),
+      ...obj({ ok: bool, decision: str("approve | reject"), at: arr(int, "the indexes in the run (from 0) of the agents decided") }),
       description: "for a JSON body or Accept: application/json; a browser form post (form-encoded, same fields) gets an HTML page",
     },
   },

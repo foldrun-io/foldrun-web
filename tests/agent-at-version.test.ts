@@ -1,0 +1,134 @@
+// The 2026-12-14 VersionChange: no "step" in the API. Today's answers say
+// `agents` and `at` (server/public-names.ts); a caller pinned earlier gets
+// `steps` and `step` back, as the CLI (pinned 2026-10-01) reads them.
+//
+//   node --import ./tests/register.mjs --test tests/agent-at-version.test.ts
+
+import test from "node:test";
+import assert from "node:assert/strict";
+const { downgradeBody, VERSION_CHANGES, CURRENT_API_VERSION } = await import("../server/api-version.ts");
+const P = await import("../server/public-names.ts");
+
+const OLD = "2026-12-13";
+const NOW = "2026-12-14";
+
+/** A run record as core stores it. */
+const stored = () => ({
+  id: "r1",
+  flow: "daily",
+  status: "awaiting-approval",
+  rerunOf: { run: "r0", step: 2, instruction: "again" },
+  steps: [
+    { agent: "a", group: 1, status: "completed", reusedFrom: { run: "r0", step: 0, at: "2026-12-13T00:00:00Z" } },
+    { agent: "b", group: 2, status: "awaiting-approval", budgetGate: { id: "bg-1", at: "2026-12-13T00:00:00Z", steps: 2, spentUsd: 1, ceilingUsd: 2 } },
+  ],
+});
+
+test("a run record: today's names at the edge, the old ones for an older pin", () => {
+  const ctx = { method: "GET", path: "/v1/workspaces/desk/runs/r1", status: 200 };
+  const before = stored();
+  const now = P.toPublic(ctx.method, ctx.path, before) as Record<string, any>;
+  assert.equal(now.steps, undefined);
+  assert.equal(now.agents.length, 2);
+  assert.deepEqual(now.rerunOf, { run: "r0", at: 2, instruction: "again" });
+  assert.equal(now.agents[1].budgetGate.agents, 2);
+  assert.equal(now.agents[1].budgetGate.steps, undefined);
+  // reusedFrom already has `at` (a time): left as it is, never overwritten.
+  assert.deepEqual(now.agents[0].reusedFrom, { run: "r0", step: 0, at: "2026-12-13T00:00:00Z" });
+  assert.deepEqual(before, stored(), "the record passed in is never changed");
+
+  assert.deepEqual(downgradeBody(now, OLD, ctx), stored(), "a pin before 2026-12-14 gets the record as it was");
+  assert.deepEqual(downgradeBody(now, NOW, ctx), now, "today's pin: today's names");
+  assert.deepEqual(P.runFromPublic(now), stored(), "what the run page reads back");
+});
+
+test("a stream delta's agents are keyed by index, and renamed the same way", () => {
+  const ctx = { method: "GET", path: "/v1/workspaces/desk/runs/r1/stream", status: 200 };
+  const delta = { id: "r1", status: "running", steps: { "1": { agent: "b", budgetGate: { id: "g", steps: 3 }, events: [], from: 4 } } };
+  const now = P.toPublic(ctx.method, ctx.path, delta) as Record<string, any>;
+  assert.deepEqual(now.agents["1"].budgetGate, { id: "g", agents: 3 });
+  assert.deepEqual(downgradeBody(now, OLD, ctx), delta);
+});
+
+test("starts, decisions and messages", () => {
+  const start = { method: "POST", path: "/v1/workspaces/desk/flows/daily/run", status: 200 };
+  assert.deepEqual(P.toPublic(start.method, start.path, { ok: true, runId: "r", steps: 3 }), { ok: true, runId: "r", agents: 3 });
+  const waited = { ok: true, steps: [{ agent: "a", status: "completed" }] };
+  for (const path of ["/v1/workspaces/desk/agents/x/run", "/v1/workspaces/desk/runs/r/rerun", "/v1/workspaces/desk/runs/r"]) {
+    const ctx = { method: path.endsWith("/r") ? "GET" : "POST", path, status: 202 };
+    const now = P.toPublic(ctx.method, path, waited);
+    assert.deepEqual(now, { ok: true, agents: [{ agent: "a", status: "completed" }] }, path);
+    assert.deepEqual(downgradeBody(now, OLD, ctx), waited, path);
+  }
+  for (const path of ["/v1/workspaces/desk/runs/r/approve", "/v1/approve/acct/desk/r", "/v1/events/acct/desk/r"]) {
+    const now = P.toPublic("POST", path, { ok: true, decision: "approve", steps: [1] });
+    assert.deepEqual(now, { ok: true, decision: "approve", at: [1] }, path);
+    assert.deepEqual(downgradeBody(now, OLD, { method: "POST", path, status: 200 }), { ok: true, decision: "approve", steps: [1] }, path);
+  }
+  const msg = { method: "POST", path: "/v1/workspaces/desk/runs/r/message", status: 200 };
+  assert.deepEqual(P.toPublic(msg.method, msg.path, { ok: true, step: 1, message: { at: "t" } }), { ok: true, at: 1, message: { at: "t" } });
+  assert.deepEqual(downgradeBody({ ok: true, at: 1, message: { at: "t" } }, OLD, msg), { ok: true, step: 1, message: { at: "t" } }, "the message's own time stays `at`");
+  assert.deepEqual(P.toPublic(msg.method, msg.path, { running: [{ step: 0, agent: "a" }] }), { running: [{ at: 0, agent: "a" }] });
+});
+
+test("account answers: approvals, compute, usage, insights, observe, schedule", () => {
+  const approvals = { approvals: [{ runId: "r", step: 1, agent: "a", budget: { gate: "g", steps: 2 } }], questions: [{ id: "q", step: 0 }] };
+  const a = { method: "GET", path: "/v1/approvals", status: 200 };
+  const now = P.toPublic(a.method, a.path, approvals);
+  assert.deepEqual(now, { approvals: [{ runId: "r", at: 1, agent: "a", budget: { gate: "g", agents: 2 } }], questions: [{ id: "q", at: 0 }] });
+  assert.deepEqual(downgradeBody(now, OLD, a), approvals);
+
+  const compute = {
+    compute: { vcpu: 8, stepVcpu: 2, stepMemGiB: 4, stepDiskGiB: 20, stepDefault: ["stepVcpu", "stepMemGiB"] },
+    inUse: { vcpu: 1, steps: 1 },
+    workspaces: [{ workspace: "w", inUse: { steps: 1 } }],
+    runs: [{ runId: "r", inUse: { steps: 1 } }],
+    waiting: [{ runId: "r", step: 3, agent: "b" }],
+  };
+  const c = { method: "GET", path: "/v1/account/usage/compute", status: 200 };
+  const cn = P.toPublic(c.method, c.path, compute) as Record<string, any>;
+  assert.deepEqual(cn.compute, { vcpu: 8, agentVcpu: 2, agentMemGiB: 4, agentDiskGiB: 20, agentDefault: ["agentVcpu", "agentMemGiB"] });
+  assert.deepEqual([cn.inUse.agents, cn.workspaces[0].inUse.agents, cn.runs[0].inUse.agents, cn.waiting[0].at], [1, 1, 1, 3]);
+  assert.deepEqual(downgradeBody(cn, OLD, c), compute);
+  assert.deepEqual(P.fromPublic(c.method, c.path, cn), compute, "what the compute card reads back");
+
+  const cases: [string, unknown, unknown][] = [
+    ["/v1/account/usage", { compute: { bySize: [{ size: "small", steps: 4 }] } }, { compute: { bySize: [{ size: "small", agents: 4 }] } }],
+    ["/v1/insights", { insights: [{ agent: "a", steps: 2, evidence: [{ runId: "r", step: 1 }] }] }, { insights: [{ agent: "a", ran: 2, evidence: [{ runId: "r", at: 1 }] }] }],
+    ["/v1/observe", { agents: [{ agent: "a", steps: 5 }] }, { agents: [{ agent: "a", ran: 5 }] }],
+    ["/v1/workspaces/desk/observe", { steps: 9, agents: [{ agent: "a", steps: 5 }] }, { ran: 9, agents: [{ agent: "a", ran: 5 }] }],
+    ["/v1/schedule", { scheduled: [{ flow: "f", steps: 3 }] }, { scheduled: [{ flow: "f", agents: 3 }] }],
+    ["/v1/workspaces/desk", { name: "desk", agents: [{ name: "a" }], flows: [{ name: "f", steps: [{ agent: "a" }] }] }, { name: "desk", agents: [{ name: "a" }], flows: [{ name: "f", agents: [{ agent: "a" }] }] }],
+    ["/v1/workspaces/desk/flows", { flows: [{ name: "f", steps: [] }] }, { flows: [{ name: "f", agents: [] }] }],
+    ["/v1/workspaces/desk/hooks", { hooks: [], recent: [{ runId: "r", step: 2 }] }, { hooks: [], recent: [{ runId: "r", at: 2 }] }],
+    ["/v1/workspaces/desk/runs", { runs: [{ id: "r", steps: [{ agent: "a" }] }], next: null }, { runs: [{ id: "r", agents: [{ agent: "a" }] }], next: null }],
+    ["/v1/workspaces/desk/runs/r/compare", { comparison: { steps: [{ step: 1, agent: "a", changes: [] }] } }, { comparison: { agents: [{ at: 1, agent: "a", changes: [] }] } }],
+  ];
+  for (const [path, old, now2] of cases) {
+    assert.deepEqual(P.toPublic("GET", path, old), now2, path);
+    assert.deepEqual(downgradeBody(now2, OLD, { method: "GET", path, status: 200 }), old, path);
+    assert.deepEqual(downgradeBody(now2, NOW, { method: "GET", path, status: 200 }), now2, path);
+  }
+  const patch = { method: "PATCH", path: "/v1/workspaces/desk/flows/daily", status: 200 };
+  assert.deepEqual(P.toPublic(patch.method, patch.path, { ok: true, flow: { name: "daily", at: null, steps: [] } }), { ok: true, flow: { name: "daily", at: null, agents: [] } });
+});
+
+test("routes outside the table and the onboarding checklist keep their steps", () => {
+  assert.deepEqual(P.toPublic("GET", "/v1/me/onboarding", { steps: [{ id: "x" }] }), { steps: [{ id: "x" }] });
+  assert.deepEqual(downgradeBody({ steps: [1] }, OLD, { method: "GET", path: "/v1/account/diagnostics/trace", status: 200 }), { steps: [1] });
+});
+
+test("one VersionChange, the current version, every route of the table", () => {
+  assert.equal(CURRENT_API_VERSION, NOW);
+  const c = VERSION_CHANGES.find((x) => x.version === NOW)!;
+  assert.ok(c, "a 2026-12-14 change");
+  assert.equal(c.routes.length, P.PUBLIC_NAME_ROUTES.length);
+  assert.equal(VERSION_CHANGES.filter((x) => x.version === NOW).length, 1);
+});
+
+test("a request's number in the flow: `at`, else the older `step`", () => {
+  assert.equal(P.atOf({ at: 2 }), 2);
+  assert.equal(P.atOf({ step: 3 }), 3);
+  assert.equal(P.atOf({ at: 0, step: 3 }), 0, "at wins");
+  assert.equal(P.atOf({}), undefined);
+});

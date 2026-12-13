@@ -63,7 +63,7 @@ test("a step's URL opens that step; the per-run token, another step's index or a
 
   const ok = await post(id, u.pathname + u.search);
   assert.equal(ok.status, 200, await ok.clone().text());
-  assert.deepEqual((await ok.json()).steps, [0]);
+  assert.deepEqual((await ok.json()).at, [0]);
   assert.equal(readRun("acme", "desk", id)!.steps[0].eventPayload, "paid");
   assert.equal((await post(id, u.pathname + u.search)).status, 409, "a spent URL is a 409, not a second release");
 });
@@ -77,5 +77,5 @@ test("a step parked under the old per-run URL is still released by it", async ()
   } as never);
   const res = await post(id, new URL(old, "http://x").pathname + new URL(old, "http://x").search);
   assert.equal(res.status, 200, await res.clone().text());
-  assert.deepEqual((await res.json()).steps, [0]);
+  assert.deepEqual((await res.json()).at, [0]);
 });

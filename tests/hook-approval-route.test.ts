@@ -61,7 +61,7 @@ test("a person approves by naming the gate; the call's question carries the deci
   const q = await ask("run-1");
   const res = await approve("run-1", ed, { decision: "approve", gate: q.id });
   assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
-  assert.deepEqual(await res.json(), { ok: true, decision: "approve", gate: q.id, steps: [0] });
+  assert.deepEqual(await res.json(), { ok: true, decision: "approve", gate: q.id, at: [0] });
   const stored = await getQuestion("acme", "run-1", q.id);
   assert.equal(stored?.decision, "approve");
   assert.equal(stored?.by, "ed@acme.test");

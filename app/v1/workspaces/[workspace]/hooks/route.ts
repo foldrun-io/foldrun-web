@@ -1,3 +1,4 @@
+import { publicBody } from "@/server/public-names";
 // The hooks a workspace's agents can turn on, and what they did lately.
 //
 // Static beside hooks/[flow]/ (a flow's webhook URL, and a hook's Test):
@@ -22,13 +23,13 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // How many runs to read back through, newest first: 1..500, 50 unasked.
     const runs = intParam(req.nextUrl.searchParams.get("runs"), 50, 1, 500);
     const all = req.nextUrl.searchParams.get("all") === "1";
-    return versionedJson(req, {
+    return versionedJson(req, publicBody(req, {
       // The account library's hooks are every workspace's: a caller scoped to
       // some workspaces sees the ones this workspace's runs use (turned on
       // here), not the rest of the library (FOL-237).
       hooks: listWorkspaceHooks(tenant, workspace).filter((h) => actor.workspaces === null || h.scope === "workspace" || h.onFor.length > 0 || h.onFlows.length > 0),
       recent: hookActivity(listRuns(tenant, workspace).slice(0, runs), { limit: 200, loud: !all }),
-    });
+    }));
   } catch (err) {
     return errorResponse(err);
   }

@@ -98,8 +98,8 @@ export const SOCKET_OPS = {
   follow: { method: "GET", route: "/v1/workspaces/{workspace}/runs/{run}/stream", about: "its events from now on (`after`: the last cursor you had; `delta: true` for deltas), until `done`" },
   unfollow: { method: null, route: null, about: "stop following `run`" },
   answer: { method: "POST", route: "/v1/workspaces/{workspace}/runs/{run}/answer", about: "answer a question the run's agent asked: body {question, answer}" },
-  approve: { method: "POST", route: "/v1/workspaces/{workspace}/runs/{run}/approve", about: "release (or reject) a gate: body {decision, note?, reason?, step?, payload?}" },
-  message: { method: "POST", route: "/v1/workspaces/{workspace}/runs/{run}/message", about: "say something to a running step: body {text, step?}" },
+  approve: { method: "POST", route: "/v1/workspaces/{workspace}/runs/{run}/approve", about: "release (or reject) a gate: body {decision, note?, reason?, at?, payload?}" },
+  message: { method: "POST", route: "/v1/workspaces/{workspace}/runs/{run}/message", about: "say something to a running agent: body {text, at?, agent?}" },
   stop: { method: "POST", route: "/v1/workspaces/{workspace}/runs/{run}/stop", about: "stop the run" },
   ping: { method: null, route: null, about: "answered with `pong`" },
 } as const;

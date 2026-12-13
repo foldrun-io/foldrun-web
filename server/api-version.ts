@@ -24,6 +24,7 @@
 
 import { NextResponse } from "next/server";
 import { API_VERSION } from "./release.ts";
+import { PUBLIC_NAME_ROUTES, fromPublic } from "./public-names.ts";
 
 export const CURRENT_API_VERSION = API_VERSION;
 
@@ -74,6 +75,21 @@ export interface VersionChange {
  * CURRENT_API_VERSION too.
  */
 export const VERSION_CHANGES: VersionChange[] = [
+  {
+    // No "step" in the API (owner, 13 Dec 2026, five-parts-and-hooks-plan.md):
+    // a number in the flow is `at`, an agent's name `agent`, a run's
+    // per-agent records and a count of them `agents`, a count on a row that
+    // is itself one agent `ran`, a per-agent limit `agentX`. One table
+    // (server/public-names.ts) renames each route's answer and, here, gives
+    // a caller pinned earlier the old names back. Requests take the new
+    // names and still read the old ones.
+    version: "2026-12-14",
+    summary: "no \"step\" in the API: a run's `steps` are `agents` (GET …/runs, …/runs/<id>, its stream, every start and ?wait answer), a flow's parsed `steps` are `agents` (GET …/<workspace>, …/flows, PATCH …/flows/<flow>, POST …/flows/draft), an index `step` is `at` (approvals, questions, message, compare, compute waits, insights evidence, hooks' recent, rerunOf; approve, the approve link and events answer `at` for `steps`), counts `steps` are `agents` (schedule, compute inUse, usage bySize, budget gates) or `ran` on a row that is one agent (observe, insights), and compute's `stepVcpu`, `stepMemGiB`, `stepDiskGiB`, `stepDefault` are `agentVcpu`, `agentMemGiB`, `agentDiskGiB`, `agentDefault`; requests take `at` (and `agent` on message) and still read `step`; callers pinned earlier get the old names",
+    routes: PUBLIC_NAME_ROUTES.map(({ method, path, file }) => ({ method, path, file })),
+    downgrade(body, ctx) {
+      return fromPublic(ctx.method, ctx.path, body);
+    },
+  },
   {
     // Hook events follow one rule, <thing>.before / <thing>.after (owner,
     // 13 Dec 2026): tool.call → tool.before, tool.result → tool.after,
@@ -313,6 +329,11 @@ export const DEPRECATIONS: Deprecation[] = [
  * API does: that is a VersionChange.
  */
 export const SCHEMA_CORRECTIONS: { method: string; path: string; reason: string }[] = [
+  {
+    method: "DELETE",
+    path: "/v1/workspaces/{workspace}/flows/draft",
+    reason: "the documented answer (ok, flow) has not been sent since the route's sunset on 5 Nov 2026 (FOL-75): it answers 410 and nothing else; the shared flow schema's steps → agents rename reaches it only on paper (corrected 14 Dec 2026)",
+  },
   {
     method: "POST",
     path: "/v1/keys",

@@ -1,3 +1,5 @@
+import { atOf, publicBody } from "@/server/public-names";
+import { versionedJson } from "@/server/api-version";
 // Approve or reject the steps a run is paused on, from the dashboard or an
 // API key.
 //
@@ -11,7 +13,7 @@
 
 import { sharedRunRefusal } from "@/server/shared-agent";
 import { sessionTurnRefusal } from "@/server/session-turn-guard";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { assertWorkspaceScope, errorResponse, refuseWith, requirePermission, requirePerson, ApiError } from "@/server/api";
 import { assertMayDecideApproval, decideApproval, deliverEvent } from "@/lib/approvals";
 import { decideApprovalQuestion, getQuestion } from "@/platform/operator-store";
@@ -32,6 +34,7 @@ async function postOnce(
       decision?: unknown;
       reason?: string;
       note?: string;
+      at?: number;
       step?: number;
       payload?: unknown;
       gate?: unknown;
@@ -44,8 +47,10 @@ async function postOnce(
     if (body.decision !== "approve" && body.decision !== "reject" && !(body.decision === undefined && body.payload !== undefined)) {
       throw new ApiError('decision must be "approve" or "reject"', 400);
     }
-    if (body.step !== undefined && !(Number.isInteger(body.step) && (body.step as number) >= 0)) {
-      throw new ApiError("step must be a step's index, a whole number from 0", 400);
+    // `at`: which waiting agent, its index in the run from 0; the older `step` is still read.
+    const at = atOf(body) as number | undefined;
+    if (at !== undefined && !(Number.isInteger(at) && at >= 0)) {
+      throw new ApiError("at must be an agent's index in the run, a whole number from 0", 400);
     }
     const decision: "approve" | "reject" = body.decision === "reject" ? "reject" : "approve";
     // FOL-669: a budget gate is answered by naming it; raise continues with
@@ -74,7 +79,7 @@ async function postOnce(
       const live = await getQuestion(tenant, runId, body.gate);
       if (live?.kind === "approval") {
         if (body.raise !== undefined) throw new ApiError("raise answers a budget gate — this gate is a call waiting for approval", 400);
-        if (body.step !== undefined && body.step !== live.step) throw new ApiError(`step ${body.step} is not the step waiting on that approval`, 409);
+        if (at !== undefined && at !== live.step) throw new ApiError(`the agent at ${at} is not the one waiting on that approval`, 409);
         const { actor: person } = await requirePerson(req, "run:start", { cliLogin: true });
         // A login's key keeps the scope it was made with; the person's own
         // may have narrowed since (removed from this project).
@@ -105,7 +110,7 @@ async function postOnce(
           if (out.why === "expired") throw new ApiError("this approval expired: the call stopped waiting for a decision and did not run — it reads \"expired\", and a decision now reaches nothing", 409);
           throw new ApiError(out.why === "closed" ? "the step stopped waiting on this approval (it timed out, or its try ended)" : "that approval is not waiting any more", out.why === "gone" ? 404 : 409);
         }
-        return NextResponse.json({ ok: true, decision, gate: body.gate, ...(typeof live.step === "number" ? { steps: [live.step] } : { steps: [] }) });
+        return versionedJson(req, publicBody(req, { ok: true, decision, gate: body.gate, ...(typeof live.step === "number" ? { steps: [live.step] } : { steps: [] }) }));
       }
     }
 
@@ -115,26 +120,26 @@ async function postOnce(
       if (!run) throw new ApiError("run not found", 404);
       const onEvent = run.steps
         .map((s, i) => ({ s, i }))
-        .filter(({ s, i }) => s.status === "awaiting-approval" && s.waitFor === "event" && (body.step === undefined || body.step === i));
+        .filter(({ s, i }) => s.status === "awaiting-approval" && s.waitFor === "event" && (at === undefined || at === i));
       if (onEvent.length === 0) {
         throw new ApiError(
-          body.step === undefined
-            ? "a payload is for a step waiting on wait: event, and this run has none waiting"
-            : `step ${body.step} is not waiting on wait: event — a payload is only for such a step`,
+          at === undefined
+            ? "a payload is for an agent waiting on wait: event, and this run has none waiting"
+            : `the agent at ${at} is not waiting on wait: event — a payload is only for such an agent`,
           400,
         );
       }
       const text = typeof body.payload === "string" ? body.payload : JSON.stringify(body.payload);
       if (text.length > 20_000) throw new ApiError("payload is at most 20000 characters", 400);
-      const { steps } = await deliverEvent(tenant, workspace, runId, text, { by: `by ${actor.name}`, step: body.step });
-      return NextResponse.json({ ok: true, decision, steps });
+      const { steps } = await deliverEvent(tenant, workspace, runId, text, { by: `by ${actor.name}`, step: at });
+      return versionedJson(req, publicBody(req, { ok: true, decision, steps }));
     }
 
     const { steps } = await decideApproval(tenant, workspace, runId, {
       decision,
       note: body.note,
       reason: body.reason,
-      step: body.step,
+      step: at,
       ...(body.gate !== undefined ? { gate: body.gate as string } : {}),
       ...(body.raise !== undefined ? { raise: body.raise as number } : {}),
       // Who answered a budget gate, by name, for its record.
@@ -149,7 +154,7 @@ async function postOnce(
       actor: actor.kind === "user" || !actor.name.startsWith("key:") ? { email: actor.name, role: actor.role } : { email: null, role: actor.role },
     });
 
-    return NextResponse.json({ ok: true, decision, steps });
+    return versionedJson(req, publicBody(req, { ok: true, decision, steps }));
   } catch (err) {
     return errorResponse(err);
   }

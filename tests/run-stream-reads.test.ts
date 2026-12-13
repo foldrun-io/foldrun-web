@@ -128,8 +128,8 @@ test("?delta=1: the whole record first with a cursor, then only what changed; a 
   const delta = /id: (v1\.3)\nevent: delta\ndata: (.*)\n/.exec(a.state.text);
   assert.ok(delta, a.state.text.slice(-400));
   const body = JSON.parse(delta![2]!);
-  assert.equal(body.steps["0"].from, 2);
-  assert.deepEqual(body.steps["0"].events.map((e: { text: string }) => e.text), ["line 2"], "only the new event");
+  assert.equal(body.agents["0"].from, 2);
+  assert.deepEqual(body.agents["0"].events.map((e: { text: string }) => e.text), ["line 2"], "only the new event");
   a.close();
 
   fs.writeFileSync(f, rec("running", 5));
@@ -137,7 +137,7 @@ test("?delta=1: the whole record first with a cursor, then only what changed; a 
   await sleep(600);
   assert.doesNotMatch(b.state.text, /event: run\n/, "a resume is not the whole record again");
   const resumed = JSON.parse(/event: delta\ndata: (.*)\n/.exec(b.state.text)![1]!);
-  assert.deepEqual(resumed.steps["0"].events.map((e: { text: string }) => e.text), ["line 3", "line 4"]);
+  assert.deepEqual(resumed.agents["0"].events.map((e: { text: string }) => e.text), ["line 3", "line 4"]);
   b.close();
 
   const c = await open("v1.9");

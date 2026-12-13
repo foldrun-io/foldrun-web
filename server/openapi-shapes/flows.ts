@@ -45,7 +45,7 @@ const Flow: Schema = {
     live: bool, description: nullable(str()),
     owner: nullable(str()), ownerFrom: nullable(str("flow | workspace | account")),
     frontProblems: arr(str()),
-    steps: arr(FlowStep),
+    agents: arr(FlowStep, "the flow's lines, parsed: each the agent it calls and its rules"),
   }),
   additionalProperties: true,
 };
@@ -57,13 +57,12 @@ const PatternEdit: Schema = obj(
     target: str("insert: the agent (or flow, with subflow) of the new step"),
     subflow: bool,
     instruction: str(),
-    at: { type: "object", description: "insert, paste: { rail: n } (its own group there; 0 is before every group) or { column: n } (join that group)" },
+    at: { type: ["object", "integer"], description: "insert, paste: { rail: n } (its own group there; 0 is before every group) or { column: n } (join that group); options, approve, remove, duplicate: the line's index in the parsed flow's agents, from 0" },
     options: { type: "object", additionalProperties: { type: ["string", "null"] }, description: "insert: step options to write (ask, wait, on-fail, each, max, loop, until, verify, case, else, when, retry, approve)" },
     router: str("router: the triage step's agent"),
     rail: int,
     cases: arr(obj({ value: str(), target: str() }), "router: one case: branch each"),
     else: str("router: the agent for the else: branch"),
-    step: { ...int, description: "options, approve, remove, duplicate: the step's index in the parsed steps" },
     set: { type: "object", additionalProperties: { type: ["string", "null"] }, description: "options: the options to set; null removes one" },
     on: { ...bool, description: "approve: the `!` marker on or off" },
     text: str("paste: copied step markdown"),
@@ -94,14 +93,14 @@ const EDIT_FLOW: Shape = {
       schedule: str("a cron expression the scheduler can fire, for schedule"),
       timezone: str(),
     }),
-    step: { ...int, description: "an index into the flow's parsed steps; with instruction or options" },
-    instruction: str("with step: that step's new instruction"),
+    at: { ...int, description: "an index into the flow's parsed agents, from 0; with instruction or options" },
+    instruction: str("with at: that line's new instruction"),
     options: {
       type: "object",
       additionalProperties: { type: ["string", "number", "null"] },
-      description: "with step: model, effort, retry, timeout, verify, when, case, else, loop, until, each, max, limits; null removes one",
+      description: "with at: model, effort, retry, timeout, verify, when, case, else, loop, until, each, max, limits; null removes one",
     },
-    groups: arr(arr(int), "the new arrangement, as indices into the parsed steps: [[0], [1, 2], [3]]"),
+    groups: arr(arr(int), "the new arrangement, as indices into the parsed agents: [[0], [1, 2], [3]]"),
     expect: EXPECT,
   }),
   response: obj({
@@ -139,7 +138,7 @@ const HookEntry = obj(
 );
 
 const HookActivity = obj({
-  runId: str(), flow: str(), agent: str(), step: { ...int, description: "1-based" }, t: str(),
+  runId: str(), flow: str(), agent: str(), at: { ...int, description: "the agent's number in the run, from 1" }, t: str(),
   record: { ...obj({ hook: str(), event: str(), did: str("deny | rewrite | error | context | reply | note …"), tool: str(), reason: str(), ms: int }), additionalProperties: true },
 });
 

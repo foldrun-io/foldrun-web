@@ -115,8 +115,8 @@ test("message: names its step; with one running step that one; with two and none
   const none = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-par/message", editor, { text: "hi" }), ctx("run-par"));
   assert.equal(none.status, 400);
   const body = await none.json();
-  assert.deepEqual(body.running.map((r: { step: number }) => r.step), [0, 1]);
-  const ok = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-par/message", editor, { text: "for the checker", step: 1 }), ctx("run-par"));
+  assert.deepEqual(body.running.map((r: { at: number }) => r.at), [0, 1]);
+  const ok = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-par/message", editor, { text: "for the checker", at: 1 }), ctx("run-par"));
   assert.equal(ok.status, 200);
   assert.equal((await pendingMessages("acme", "run-par", 1))[0].text, "for the checker");
   assert.deepEqual(await pendingMessages("acme", "run-par", 0), [], "the other step's inbox is untouched");
@@ -162,5 +162,5 @@ test("approvals: a closed question is not listed; a question names the step that
   const body = await res.json();
   assert.deepEqual(body.questions.map((q: { question: string }) => q.question), ["new?"]);
   assert.equal(body.questions[0].agent, "checker");
-  assert.equal(body.questions[0].step, 1);
+  assert.equal(body.questions[0].at, 1);
 });

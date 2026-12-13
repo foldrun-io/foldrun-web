@@ -981,7 +981,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
         });
         if (!v) return;
         if (v.each === "rows" && !v.path.trim()) return refuse($t("workspace.flows-flow-canvas.rowsNeedsTheCsvSPath"));
-        return flowEdit({ op: "options", step: index, set: { each: v.each === "rows" ? $t("workspace.flows-flow-canvas.rowsOf", { v0: String(v.path.trim()) }) : v.each, max: v.max || null } });
+        return flowEdit({ op: "options", at: index, set: { each: v.each === "rows" ? $t("workspace.flows-flow-canvas.rowsOf", { v0: String(v.path.trim()) }) : v.each, max: v.max || null } });
       }
       case "loop": {
         const v = await prompt({
@@ -997,10 +997,10 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
         if (!v) return;
         const set: Record<string, string | null> = { loop: v.loop, until: v.until };
         if (v.judge.trim()) set.verify = `judge: ${v.judge.trim()}`;
-        return flowEdit({ op: "options", step: index, set });
+        return flowEdit({ op: "options", at: index, set });
       }
       case "approve":
-        return flowEdit({ op: "approve", step: index, on: !s.approve });
+        return flowEdit({ op: "approve", at: index, on: !s.approve });
       case "ask": {
         const v = await prompt({
           title: $t("workspace.flows-flow-canvas.askAPersonBefore2", { label: String(label) }),
@@ -1009,7 +1009,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
           fields: [{ name: "q", label: $t("workspace.flows-flow-canvas.questionEmptyRemovesIt"), type: "text", initial: s.ask ?? "" }],
         });
         if (!v) return;
-        return flowEdit({ op: "options", step: index, set: { ask: v.q.trim() || null } });
+        return flowEdit({ op: "options", at: index, set: { ask: v.q.trim() || null } });
       }
       case "wait": {
         const v = await prompt({
@@ -1018,7 +1018,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
           fields: [{ name: "w", label: $t("workspace.flows-flow-canvas.90s30m4h3dOrEvent"), type: "text", placeholder: "30m", initial: s.waitFor === "event" ? "event" : s.waitSecs != null ? `${s.waitSecs}s` : "" }],
         });
         if (!v) return;
-        return flowEdit({ op: "options", step: index, set: { wait: v.w.trim() || null } });
+        return flowEdit({ op: "options", at: index, set: { wait: v.w.trim() || null } });
       }
       case "rescue": {
         const v = await prompt({
@@ -1028,7 +1028,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
           fields: [{ name: "a", label: $t("workspace.flows-flow-canvas.rescuer"), type: "select", initial: s.onFail ?? "", options: agentNames.filter((a) => a !== s.agent).map((a) => ({ value: a, label: a })) }],
         });
         if (!v) return;
-        return flowEdit({ op: "options", step: index, set: { "on-fail": v.a || null } });
+        return flowEdit({ op: "options", at: index, set: { "on-fail": v.a || null } });
       }
       case "command": {
         // run: (FOL-667) — the step runs this command in its agent's sandbox in place of the model.
@@ -1039,7 +1039,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
           fields: [{ name: "c", label: $t("workspace.flows-flow-canvas.runCommandField"), type: "text", placeholder: $t("workspace.flows-flow-canvas.runCommandPlaceholder"), initial: s.run ?? "" }],
         });
         if (!v) return;
-        return flowEdit({ op: "options", step: index, set: { run: v.c.trim() || null } });
+        return flowEdit({ op: "options", at: index, set: { run: v.c.trim() || null } });
       }
       case "parallel": {
         const v = await pickAgent($t("workspace.flows-flow-canvas.runBeside", { label: String(label) }), [{ name: "instruction", label: $t("workspace.flows-flow-canvas.whatItShouldDoOptional"), type: "text" }]);
@@ -1119,7 +1119,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
     if (!ok) return;
     selectOnly([]);
     setPanel(null);
-    await flowEdit({ op: "remove", step: index });
+    await flowEdit({ op: "remove", at: index });
   };
 
   /** Delete several: one confirm, one write — removals highest index first,
@@ -1145,7 +1145,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
     if (!ok) return;
     selectOnly([]);
     setPanel(null);
-    await flowPatch({ edits: [...indices].sort((a, b) => b - a).map((step) => ({ op: "remove", step })) });
+    await flowPatch({ edits: [...indices].sort((a, b) => b - a).map((at) => ({ op: "remove", at })) });
   };
 
   const toggleAsk = async (index: number) => {
@@ -1185,7 +1185,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
     await flowEdit({ op: "paste", text: t, at: { rail: anchor } });
   };
 
-  const duplicate = (index: number) => flowEdit({ op: "duplicate", step: index });
+  const duplicate = (index: number) => flowEdit({ op: "duplicate", at: index });
 
   // --- runs ---
   const qs = tenant !== "default" ? `?tenant=${encodeURIComponent(tenant)}` : "";
@@ -1237,7 +1237,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
       });
       if (!ok) return;
     }
-    const data = await post(`/v1/workspaces/${workspace}/runs/${last.id}/rerun`, { step: v.runStep });
+    const data = await post(`/v1/workspaces/${workspace}/runs/${last.id}/rerun`, { at: v.runStep });
     if (data?.runId) {
       setPicked(data.runId);
       router.refresh();
@@ -1608,7 +1608,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
             setMenu(null);
             if (what === "run-from") void runFromHere(i);
             else if (what === "test") void testStep(i);
-            else if (what === "pause") void flowEdit({ op: "approve", step: i, on: !steps[i].approve });
+            else if (what === "pause") void flowEdit({ op: "approve", at: i, on: !steps[i].approve });
             else if (what === "duplicate") void duplicate(i);
             else if (what === "copy") void copySteps([i]);
             else if (what === "paste") void pasteSteps(null, nodeColumn(i) + 1);

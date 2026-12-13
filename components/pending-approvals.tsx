@@ -38,18 +38,20 @@ interface Question {
   approval?: { tool: string; hooks: string[] };
 }
 
+/** One gate of GET /v1/approvals, in the API's names: `at` is the waiting
+ *  agent's index in the run (from 0). */
 interface Gate {
   workspace: string;
   runId: string;
   flow: string;
-  step: number;
+  at: number;
   agent: string;
   question: string;
   asked: boolean;
   startedAt: string;
   waitingSince: string;
   /** FOL-669: the run's budget holds this gate — answered by naming it. */
-  budget?: { gate: string; spentUsd: number; ceilingUsd: number; steps: number; creditsPerUsd?: number };
+  budget?: { gate: string; spentUsd: number; ceilingUsd: number; agents: number; creditsPerUsd?: number };
 }
 
 // Every 20 s while the tab is looked at; every 60 s while it is not. A
@@ -67,7 +69,7 @@ export function announceDecision(runId: string, step?: number) {
   window.dispatchEvent(new CustomEvent(DECIDED_EVENT, { detail: { runId, step } }));
 }
 
-const key = (g: { runId: string; step: number }) => `${g.runId}#${g.step}`;
+const key = (g: { runId: string; at: number }) => `${g.runId}#${g.at}`;
 
 function waitedFor(iso: string): string {
   const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
@@ -114,7 +116,7 @@ export function PendingApprovals() {
     document.addEventListener("visibilitychange", onVisibility);
     const onDecided = (e: Event) => {
       const { runId, step } = (e as CustomEvent<{ runId?: string; step?: number }>).detail ?? {};
-      if (runId) setGates((cur) => cur.filter((g) => g.runId !== runId || (step !== undefined && g.step !== step)));
+      if (runId) setGates((cur) => cur.filter((g) => g.runId !== runId || (step !== undefined && g.at !== step)));
       load();
     };
     window.addEventListener(DECIDED_EVENT, onDecided);
@@ -142,11 +144,11 @@ export function PendingApprovals() {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": account },
         // A budget gate is answered by naming it (FOL-669): continue once, or stop.
-        body: JSON.stringify(g.budget ? { decision, gate: g.budget.gate } : { decision, step: g.step }),
+        body: JSON.stringify(g.budget ? { decision, gate: g.budget.gate } : { decision, at: g.at }),
       });
       // 409 is "already decided" — by the run page, an email link, someone
       // else. Either way the gate is gone, and that is what the banner shows.
-      if (res.ok || res.status === 409) announceDecision(g.runId, g.step);
+      if (res.ok || res.status === 409) announceDecision(g.runId, g.at);
     } finally {
       setBusy((b) => {
         const n = new Set(b);
@@ -262,7 +264,7 @@ export function PendingApprovals() {
                 <Tag mono className="h-5">{g.agent}</Tag>
                 {g.budget ? (
                   <span className="min-w-0 flex-1 truncate text-fg-secondary">
-                    {$t("components.pending-approvals.budgetSpent", { spent: moneyAt(g.budget.spentUsd, g.budget.creditsPerUsd), budget: moneyAt(g.budget.ceilingUsd, g.budget.creditsPerUsd), steps: g.budget.steps })}
+                    {$t("components.pending-approvals.budgetSpent", { spent: moneyAt(g.budget.spentUsd, g.budget.creditsPerUsd), budget: moneyAt(g.budget.ceilingUsd, g.budget.creditsPerUsd), steps: g.budget.agents })}
                   </span>
                 ) : (
                   <Tooltip label={g.question}>

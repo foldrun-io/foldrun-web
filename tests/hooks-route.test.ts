@@ -164,7 +164,7 @@ test("the listing: both scopes, shadowing, who turns each on, and recent denies 
   assert.match(by("broken", "workspace").error, /on:/);
   assert.deepEqual(body.recent.map((r: { record: { did: string } }) => r.record.did), ["rewrite", "deny"], "loud only, newest first");
   assert.equal(body.recent[0].runId, "r1");
-  assert.equal(body.recent[0].step, 1);
+  assert.equal(body.recent[0].at, 1);
 });
 
 test("model: tally, badges, and the trace keeps the hook on its line", () => {

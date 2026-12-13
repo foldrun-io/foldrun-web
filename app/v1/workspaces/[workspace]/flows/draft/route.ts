@@ -1,3 +1,5 @@
+import { publicBody } from "@/server/public-names";
+import { versionedJson } from "@/server/api-version";
 // POST /v1/workspaces/<ws>/flows/draft { description, flow? }
 //
 // A model drafts a flow file (and any agent files it needs) from a sentence;
@@ -12,7 +14,7 @@
 // DELETE went on 5 Nov 2026 (FOL-75): a DELETE here answers 410, pointing at
 // PATCH { edit }.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { errorResponse, requirePermission, refuse } from "@/server/api";
 import { draftFlow } from "@/server/flow-draft";
 import * as flowRoute from "../[flow]/route";
@@ -40,7 +42,7 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
       description: body.description,
       flow: typeof body.flow === "string" && body.flow ? body.flow : null,
     });
-    return NextResponse.json({ ok: result.issues.every((i) => i.level !== "error"), ...result });
+    return versionedJson(req, publicBody(req, { ok: result.issues.every((i) => i.level !== "error"), ...result }));
   } catch (err) {
     return errorResponse(err);
   }
@@ -52,7 +54,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
 
 // Gone (FOL-75, sunset 5 Nov 2026): removing a step is PATCH { edit }.
 export async function DELETE() {
-  return refuse('removing a step is PATCH { edit: { op: "remove", step } } — this DELETE went on 5 Nov 2026', 410);
+  return refuse('removing an agent from a flow is PATCH { edit: { op: "remove", at } } — this DELETE went on 5 Nov 2026', 410);
 }
 
 /** At most once per Idempotency-Key — server/idempotency.ts. */

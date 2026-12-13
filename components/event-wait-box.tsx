@@ -69,7 +69,7 @@ export function EventWaitBox({
       headers: { "content-type": "application/json", "x-foldrun-tenant": tenant, "idempotency-key": crypto.randomUUID() },
       body: JSON.stringify({
         decision,
-        step: index,
+        at: index,
         ...(decision === "reject" ? { reason: $t("components.event-wait-box.rejectedWhileWaitingForItsEvent") } : { payload: parsed.body }),
       }),
     });

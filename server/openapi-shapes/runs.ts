@@ -97,13 +97,13 @@ export const SHAPES: Record<string, Shape> = {
       decision: str('approve | reject — required, except that a payload alone means approve'),
       reason: str("why, on a reject"),
       note: str("kept with the decision"),
-      step: { ...int, description: "one step's index in the run's steps, from 0; omitted, every step waiting" },
-      payload: { description: "releases a step parked on wait: event with this (a string, or JSON that is stringified), at most 20000 characters; not with a reject" },
+      at: { ...int, description: "one waiting agent's index in the run, from 0; omitted, every one waiting" },
+      payload: { description: "releases an agent parked on wait: event with this (a string, or JSON that is stringified), at most 20000 characters; not with a reject" },
     }),
     response: obj({
       ok: bool,
       decision: str("approve | reject"),
-      steps: arr(int, "the indexes of the steps decided or released"),
+      at: arr(int, "the indexes in the run (from 0) of the agents decided or released"),
     }),
   },
   "GET /v1/workspaces/{workspace}/runs/{runId}/archive": {
@@ -310,13 +310,14 @@ export const SHAPES: Record<string, Shape> = {
     body: obj(
       {
         text: str("at most 4000 characters, trimmed"),
-        step: { type: ["integer", "string"], description: "the running step's index in the run's steps; required when several steps run at once" },
+        at: { ...int, description: "the running agent's index in the run, from 0; this or agent is required when several agents run at once" },
+        agent: str("the running agent's name (refused when two of that name run at once: say at)"),
       },
       ["text"],
     ),
     response: obj({
       ok: bool,
-      step: { ...int, description: "the step it went to" },
+      at: { ...int, description: "the index in the run (from 0) of the agent it went to" },
       message: obj({ text: str(), by: { type: ["string", "null"] }, at: str() }),
     }),
   },

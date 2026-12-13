@@ -94,7 +94,7 @@ export const Run = obj({
   id: str(), flow: str(), status: str("queued | running | awaiting-approval | completed | failed | stopped"),
   startedAt: str(), finishedAt: str(), test: bool,
   verdict: { type: ["string", "null"], description: "GOOD | QUIET | BLOCKED | BAD, the word the run's summary leads with; null for none" },
-  costUsd: { type: "number", description: "the run's token cost at the models' list prices, its steps' costUsd summed — the same in the runs list, the run's own answer and its wait verdict; not the bill (chargedUsd)" },
+  costUsd: { type: "number", description: "the run's token cost at the models' list prices, its agents' costUsd summed — the same in the runs list, the run's own answer and its wait verdict; not the bill (chargedUsd)" },
   outcome: str("in the runs list, the run's own answer and its wait verdict: running | queued | waiting | good | done | quiet | blocked | bad | failed | stopped — the one outcome every surface shows"),
   failure: { ...Failure, type: ["object", "null"], description: "why it failed (FOL-124) — in the runs list and on one run; null when it did not" },
   chargedUsd: { type: ["number", "null"], description: "in the runs list: what the account was charged for the run, in USD (one credit is one cent); null until the ledger settles it (its own line and every model call it made). With plan credit included; costUsd is the token cost at the model's list price" },
@@ -110,14 +110,15 @@ export const Run = obj({
   budgetStop: { ...obj({ at: str(), by: str(), spentUsd: { type: "number" }, ceilingUsd: { type: "number" } }), description: "a person (or approve_within:) stopped the run at a budget gate" },
   request: str("the request id the run was started under (FOL-482), when the client sent one"),
   inputs: { type: "array", items: obj({ path: str("the storage path it was handed"), sha: str("sha256 of the bytes held for the run"), size: { type: "integer" }, mime: str() }), description: "the files the run was handed (FOL-163); the held copy downloads at …/storage/download?path=.foldrun/run-inputs/<runId>/<path>" },
-  steps: {
+  agents: {
     type: "array",
+    description: "one record per place in the flow the run reached: the agent, its group, status, result, tries and trail (`steps` for a caller pinned before 2026-12-14)",
     items: {
       ...obj({
         tokens: Tokens,
-        estimatedUsd: { type: "number", description: "on one run (GET …/runs/{runId}, FOL-658): the step's part of the run's estimatedUsd — its own model and tool calls foldrun's door has finished (every attempt's, the one still going included) at what each is charged, plus its share of the run's own line at list price. Absent in the runs list" },
-        chargedUsd: { type: ["number", "null"], description: "on one run (FOL-658): the step's part of the run's chargedUsd once the run is settled (its calls' share of each posted line, wallet and plan credit, and its share of the run's own line); null until then. The steps sum to the run's chargedUsd less any call the door could not tie to one step (calls from before 4 Dec 2026). Absent in the runs list" },
-        failure: { ...StepFailure, type: ["object", "null"], description: "a failed step only: why it failed, in the run's fixed kinds (FOL-657). Absent on any other step of the full run; null on one in a ?wait=true answer" },
+        estimatedUsd: { type: "number", description: "on one run (GET …/runs/{runId}, FOL-658): the agent's part of the run's estimatedUsd — its own model and tool calls foldrun's door has finished (every attempt's, the one still going included) at what each is charged, plus its share of the run's own line at list price. Absent in the runs list" },
+        chargedUsd: { type: ["number", "null"], description: "on one run (FOL-658): the agent's part of the run's chargedUsd once the run is settled (its calls' share of each posted line, wallet and plan credit, and its share of the run's own line); null until then. The agents sum to the run's chargedUsd less any call the door could not tie to one (calls from before 4 Dec 2026). Absent in the runs list" },
+        failure: { ...StepFailure, type: ["object", "null"], description: "a failed agent only: why it failed, in the run's fixed kinds (FOL-657). Absent on any other agent of the full run; null on one in a ?wait=true answer" },
         tries: { type: "array", description: "one row per attempt", items: { ...obj({ failure: { ...StepFailure, type: ["object", "null"], description: "a failed attempt only: why that attempt failed, in the same kinds (FOL-657); null on another attempt in a ?wait=true answer" } }), additionalProperties: true } },
         roomWait: RoomWait,
         placementWait: PlacementWait,

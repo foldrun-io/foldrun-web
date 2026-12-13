@@ -61,10 +61,10 @@ test("an unknown step is refused and the file is unchanged", async () => {
 });
 
 test("remove: the step and its options go, the groups renumber, the agent file stays", async () => {
-  const res = await patch({ edit: { op: "remove", step: 1 } });
+  const res = await patch({ edit: { op: "remove", at: 1 } });
   assert.equal(res.status, 200, await res.clone().text());
-  const body = (await res.json()) as { flow: { steps: { agent: string; group: number }[] } };
-  assert.deepEqual(body.flow.steps.map((s) => `${s.group}:${s.agent}`), ["1:researcher", "2:writer"]);
+  const body = (await res.json()) as { flow: { agents: { agent: string; group: number }[] } };
+  assert.deepEqual(body.flow.agents.map((s) => `${s.group}:${s.agent}`), ["1:researcher", "2:writer"]);
   const out = fs.readFileSync(file, "utf8");
   assert.doesNotMatch(out, /watchdog|retry: 2/);
   assert.match(out, /^2\. \[\[writer\]\] — write it$/m);

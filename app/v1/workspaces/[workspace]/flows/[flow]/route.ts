@@ -1,3 +1,5 @@
+import { publicBody } from "@/server/public-names";
+import { versionedJson } from "@/server/api-version";
 // PATCH a flow's arrangement — what the drag-and-drop board on the flows page
 // posts. The body is the new grouping, as indices into the flow's parsed
 // steps: [[0], [1, 2], [3]] means "step 0, then 1 and 2 in parallel, then 3".
@@ -5,7 +7,7 @@
 // Nothing but the step numbers changes on disk, so a rearrangement is a clean
 // one-line-per-step diff in git.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -83,6 +85,28 @@ const readsAs = (text: string, expect: string) =>
 /** The most edits one PATCH applies — the canvas sends one per selected step. */
 const MAX_EDITS = 200;
 
+/** The edits that name one line of the flow by its index. */
+const INDEXED_OPS = new Set(["options", "approve", "remove", "duplicate"]);
+
+/** A PATCH body in the names the rewrite takes: `at` (the index of a line in
+ *  the parsed flow, the API's name since 2026-12-14) becomes `step`; a body
+ *  that still says `step` is read as it always was. In an edit, `at` is the
+ *  index only for the ops that name a line — insert and paste keep their
+ *  `at: { rail | column }`. */
+function atAsStep(body: Record<string, unknown>): Record<string, unknown> {
+  const edit = (e: unknown): unknown => {
+    if (!isObject(e) || !INDEXED_OPS.has(e.op as string) || typeof e.at !== "number" || e.step !== undefined) return e;
+    const { at, ...rest } = e;
+    return { ...rest, step: at };
+  };
+  const out: Record<string, unknown> = { ...body };
+  if (typeof out.at === "number" && out.step === undefined) out.step = out.at;
+  delete out.at;
+  if (out.edit !== undefined) out.edit = edit(out.edit);
+  if (Array.isArray(out.edits)) out.edits = out.edits.map(edit);
+  return out;
+}
+
 /** What is wrong with a PATCH body's field types, or null. Only the fields
  *  given are checked; which shape applies is decided after. */
 function patchShapeError(body: Record<string, unknown>): string | null {
@@ -102,7 +126,7 @@ function patchShapeError(body: Record<string, unknown>): string | null {
   if (body.a2a !== undefined && body.a2a !== null && !isObject(body.a2a)) return "a2a must be an object or null";
   if (body.instruction !== undefined && typeof body.instruction !== "string") return "instruction must be a string";
   if (body.groups !== undefined && (!Array.isArray(body.groups) || body.groups.some((g) => !Array.isArray(g) || g.some((i) => typeof i !== "number")))) {
-    return "groups must be arrays of step numbers";
+    return "groups must be arrays of numbers in the flow";
   }
   return null;
 }
@@ -117,7 +141,7 @@ export async function PATCH(
     // An object, or 400; and each shape's fields are checked for type before
     // use (30 Oct 2026) — `edits: [null]` or a numeric `trigger.schedule`
     // used to throw a TypeError deep in the rewrite and answer 500.
-    const body = (await jsonObject(req, { optional: true })) as {
+    const body = atAsStep((await jsonObject(req, { optional: true })) as Record<string, unknown>) as {
       groups?: number[][];
       trigger?: { trigger?: string; schedule?: string; timezone?: string };
       step?: number;
@@ -138,7 +162,7 @@ export async function PATCH(
     if (!file) return refuse("flow not found", 404);
     const before = fs.readFileSync(file, "utf8");
     const wrote = (text: string) =>
-      NextResponse.json({ ok: true, flow: parseFlow(path.basename(file), text), before, text });
+      versionedJson(req, publicBody(req, { ok: true, flow: parseFlow(path.basename(file), text), before, text }));
     // `expect` on any shape: the text the caller's step indices were read
     // from, or its sha256. A stale canvas, or a CLI that waited at y/N while
     // someone else edited, would otherwise hit whichever step has that index
@@ -244,7 +268,7 @@ export async function PATCH(
     }
 
     if (!Array.isArray(body.groups) || body.groups.some((g) => !Array.isArray(g))) {
-      return refuse("expected { groups }, { trigger }, { step, options }, { step, instruction }, { edit }, { edits }, { compute }, { a2a } or { restore, expect }", 400);
+      return refuse("expected { groups }, { trigger }, { at, options }, { at, instruction }, { edit }, { edits }, { compute }, { a2a } or { restore, expect }", 400);
     }
 
     const rewritten = reorderFlowSteps(before, body.groups);
