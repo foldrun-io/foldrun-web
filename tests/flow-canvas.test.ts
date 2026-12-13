@@ -23,6 +23,7 @@ import {
   routeSummary,
   agentSlug,
   entryMatches,
+  pickerScroll,
   type SpineGroup,
 } from "../components/flow-spine-model.ts";
 
@@ -333,4 +334,21 @@ test("FOL-792: a card whose agent runs a hook that may ask carries the gate, nam
   assert.match(cmd!.title ?? "", /deletes/);
   assert.doesNotMatch(cmd!.title ?? "", /spend/);
   assert.ok(!gatesOf(3).some((x) => x.label === hook));
+});
+
+test("a picker scrolls only by what it lacks below its +, never the + under the top bar", () => {
+  const room = { top: 72, bottom: 16 };
+  const at = (anchorTop: number, picker: number, viewport = 1080) => pickerScroll({ anchorTop, anchorBottom: anchorTop + 28, viewport, picker, offset: 6, room });
+  // Room enough below (a + at 600 on a 1080 screen, a 400px picker): no jump at all.
+  assert.equal(at(600, 400), 0);
+  // Just fits: 600 + 28 + 6 + 430 + 16 = 1080.
+  assert.equal(at(600, 430), 0);
+  // 20px short: scrolls 20, not to the top.
+  assert.equal(at(600, 450), 20);
+  // Far short, near the bottom: scrolls the shortfall (1000+28+6+512+16-1080 = 482).
+  assert.equal(at(1000, 512), 482);
+  // A short screen: never further than brings the + to the top bar (200 - 72).
+  assert.equal(at(200, 512, 600), 128);
+  // Already at the top bar: nothing to gain.
+  assert.equal(at(60, 512, 600), 0);
 });

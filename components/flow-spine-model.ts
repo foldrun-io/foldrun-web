@@ -272,3 +272,21 @@ export function insertedIndex(steps: FlowStep[], target: DropTarget): number {
 }
 
 export { needsPrevious };
+
+/**
+ * How far to scroll so a picker opening under its anchor fits below it: the
+ * shortfall between the room under the anchor and the picker's real height,
+ * and never so far that the anchor goes under the top bar. 0 when it fits.
+ */
+export function pickerScroll(p: {
+  anchorTop: number;
+  anchorBottom: number;
+  viewport: number;
+  picker: number;
+  offset: number;
+  room: { top: number; bottom: number };
+}): number {
+  const short = p.anchorBottom + p.offset + p.picker + p.room.bottom - p.viewport;
+  if (short <= 0) return 0;
+  return Math.max(0, Math.ceil(Math.min(short, p.anchorTop - p.room.top)));
+}

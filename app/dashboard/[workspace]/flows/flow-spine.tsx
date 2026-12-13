@@ -62,6 +62,7 @@ import {
   matchAgents,
   moveBlocked,
   moveOptions,
+  pickerScroll,
   placeWords,
   routeSummary,
   type MoveOption,
@@ -142,10 +143,29 @@ export interface FlowSpineProps {
 const MODE_KEY = "foldrun.flow.mode";
 // A picker opens under its +, clear of the top bar; above only when there is no room below.
 const PICKER_ROOM = { top: 72, bottom: 16, left: 8, right: 8 };
-/** Before a picker opens: bring what it opens from near the top, so the picker has room below it. */
+const PICKER_OFFSET = 6; // the kit's PopoverContent sideOffset
+/** The nearest ancestor that scrolls, else the page. */
+const scrollerOf = (el: Element): Element => {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const y = getComputedStyle(p).overflowY;
+    if ((y === "auto" || y === "scroll") && p.scrollHeight > p.clientHeight) return p;
+  }
+  return document.scrollingElement ?? document.documentElement;
+};
+/**
+ * Once a picker is open: if it does not fit under its anchor, scroll by the
+ * shortfall only (the open panel's real height, up to its 32rem cap), so it
+ * sits under the + and not flipped over the header.
+ */
 const roomBelow = (el: Element | null) => {
-  if (!el || el.getBoundingClientRect().bottom < window.innerHeight * 0.45) return;
-  el.scrollIntoView({ block: "start", behavior: "instant" });
+  const panel = document.querySelector("[data-spine-picker] [role=group]");
+  if (!el || !(panel instanceof HTMLElement)) return;
+  const list = panel.querySelector<HTMLElement>("[data-picker-list]");
+  const cap = 32 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const wanted = Math.min(cap, panel.offsetHeight + (list ? list.scrollHeight - list.clientHeight : 0));
+  const r = el.getBoundingClientRect();
+  const by = pickerScroll({ anchorTop: r.top, anchorBottom: r.bottom, viewport: window.innerHeight, picker: wanted, offset: PICKER_OFFSET, room: PICKER_ROOM });
+  if (by > 0) scrollerOf(el).scrollBy({ top: by, behavior: "instant" });
 };
 
 /** An open picker: where it inserts, and for "Add alongside" the card it is anchored to. */
@@ -679,7 +699,7 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
               </button>
             </PopoverTrigger>
           </Tooltip>
-          <PopoverContent side="bottom" collisionPadding={PICKER_ROOM} align="center" className="w-[min(24rem,calc(100vw-2rem))] p-0">
+          <PopoverContent data-spine-picker side="bottom" collisionPadding={PICKER_ROOM} align="center" className="w-[min(24rem,calc(100vw-2rem))] p-0">
             <PickerPanel placeholder={$t("workspace.flows-spine.findAgentOrPattern")} label={label} sections={pickerSections({ target: { kind: "gap", rail }, from: "gap" })} />
           </PopoverContent>
         </Popover>
@@ -834,7 +854,7 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
               )}
             </article>
           </PopoverAnchor>
-          <PopoverContent side="bottom" collisionPadding={PICKER_ROOM} align="start" className="w-[min(24rem,calc(100vw-2rem))] p-0">
+          <PopoverContent data-spine-picker side="bottom" collisionPadding={PICKER_ROOM} align="start" className="w-[min(24rem,calc(100vw-2rem))] p-0">
             <PickerPanel
               placeholder={$t("workspace.flows-spine.findAgent")}
               label={$t("workspace.flows-spine.addAlongside")}
@@ -1075,7 +1095,7 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
                     {$t("workspace.flows-spine.addAgent")}
                   </button>
                 </PopoverTrigger>
-                <PopoverContent side="bottom" collisionPadding={PICKER_ROOM} align="center" className="w-[min(24rem,calc(100vw-2rem))] p-0">
+                <PopoverContent data-spine-picker side="bottom" collisionPadding={PICKER_ROOM} align="center" className="w-[min(24rem,calc(100vw-2rem))] p-0">
                   <PickerPanel
                     placeholder={$t("workspace.flows-spine.findAgentOrPattern")}
                     label={$t("workspace.flows-spine.addAgent")}

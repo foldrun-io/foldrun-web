@@ -69,7 +69,7 @@ export function PickerPanel({ placeholder, label, sections, footer }: { placehol
           }}
         />
       </div>
-      <div id={id} ref={list} className="min-h-0 flex-1 overflow-y-auto p-1">
+      <div id={id} ref={list} data-picker-list className="min-h-0 flex-1 overflow-y-auto p-1">
         {shown.map((s) => {
           const shut = s.collapsed && !q.trim() && !expanded.includes(s.key);
           return (
