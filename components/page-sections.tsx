@@ -11,10 +11,10 @@ import { ScrollToSection } from "./scroll-to-section";
 export type SectionLink = { id: string; label: string; href?: string; badge?: number };
 
 /** The links at the top of a page of sections: an in-page `#id`, or another page. */
-export function OnThisPage({ items, label }: { items: SectionLink[]; label: string }) {
+export function OnThisPage({ items, label, routes }: { items: SectionLink[]; label: string; routes?: Record<string, string> }) {
   return (
     <nav aria-label={label} className="mb-8 flex flex-wrap gap-x-4 gap-y-2 border-b border-line pb-4 text-sm">
-      <ScrollToSection />
+      <ScrollToSection routes={routes} />
       {items.map((i) => (
         <Link key={i.id} href={i.href ?? `#part-${i.id}`} className="text-fg-secondary hover:text-fg hover:underline">
           {i.label}

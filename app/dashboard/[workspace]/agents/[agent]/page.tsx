@@ -12,6 +12,7 @@ import { AgentToolChips } from "@/components/agent-tools";
 import { agentToolEntries } from "@/server/agent-tools";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import { Pager } from "@foldrun/ui/react/pager";
 import { paginate, pageFrom, PAGE_SIZE } from "@foldrun/ui/react/paging";
 import { notFound } from "next/navigation";
@@ -90,8 +91,13 @@ export default async function AgentPage({
   // A file saved with frontmatter that does not parse ("Save anyway") still
   // opens its page, so the Edit tab can repair it (Codex).
   let ownNetworkRaw: unknown;
+  // The file's bytes as the editor's key: a change made on the right (the
+  // network card) reloads the editor on the left (Codex, 13 Dec 2026).
+  let agentRevision = "";
   try {
-    ownNetworkRaw = configMatter(fs.readFileSync(agentFile, "utf8")).data.network;
+    const text = fs.readFileSync(agentFile, "utf8");
+    agentRevision = createHash("sha256").update(text).digest("hex").slice(0, 16);
+    ownNetworkRaw = configMatter(text).data.network;
   } catch {
     ownNetworkRaw = undefined;
   }
@@ -157,7 +163,7 @@ export default async function AgentPage({
           its file open on the left, the rest on the right. */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title={<span className="font-mono text-sm">{`${agent}/agent.md`}</span>} className="lg:sticky lg:top-4 lg:self-start">
-          <GuardedEditor workspace={workspace} tenant={tenant} path={`agents/${agent}/agent.md`} />
+          <GuardedEditor key={agentRevision} workspace={workspace} tenant={tenant} path={`agents/${agent}/agent.md`} />
         </Panel>
         <div className="min-w-0 space-y-8">
 

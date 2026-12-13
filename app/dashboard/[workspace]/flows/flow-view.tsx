@@ -5,7 +5,7 @@
 // width starts on the list, where a left-to-right canvas has no room.
 
 import { $t } from "@/i18n";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { FileText, ListOrdered, Network } from "lucide-react";
 import { Segmented } from "@foldrun/ui/react/segmented";
 
@@ -46,10 +46,17 @@ function choose(v: View) {
   window.dispatchEvent(new Event(EVENT));
 }
 
-export function FlowView({ canvas, list, file, toolbar }: { canvas: ReactNode; list: ReactNode; file?: ReactNode; toolbar?: ReactNode }) {
+export function FlowView({ canvas, list, file, toolbar, start }: { canvas: ReactNode; list: ReactNode; file?: ReactNode; toolbar?: ReactNode; start?: View }) {
   // null on the server and the first client render: the choice lives in the
   // browser, so nothing is drawn until it is known — no flash of the wrong tab.
   const view = useSyncExternalStore<View | null>(subscribe, read, () => null);
+  useEffect(() => {
+    if (start) choose(start);
+  }, [start]);
+  // Once opened, the file's editor stays mounted (hidden when another view
+  // shows): switching views never drops its unsaved text (Codex, 13 Dec 2026).
+  const [fileOpened, setFileOpened] = useState(false);
+  if (view === "file" && file && !fileOpened) setFileOpened(true);
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -66,7 +73,8 @@ export function FlowView({ canvas, list, file, toolbar }: { canvas: ReactNode; l
         />
         {toolbar && <div className="ms-auto flex flex-wrap items-center gap-2">{toolbar}</div>}
       </div>
-      {view === null ? <div className="h-[300px]" /> : view === "canvas" ? canvas : view === "file" && file ? file : list}
+      {view === null ? <div className="h-[300px]" /> : view === "canvas" ? canvas : view === "file" && file ? null : list}
+      {file && fileOpened && <div hidden={view !== "file"}>{file}</div>}
     </div>
   );
 }

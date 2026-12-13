@@ -6,16 +6,18 @@
 
 import { useEffect } from "react";
 
-export function ScrollToSection() {
+/** `routes`: anchors that live on another page now (`#api-keys` → API keys). */
+export function ScrollToSection({ routes }: { routes?: Record<string, string> }) {
   useEffect(() => {
     const hash = decodeURIComponent(window.location.hash.replace(/^#/, ""));
     const tab = new URLSearchParams(window.location.search).get("tab");
     if (!hash && !tab) return;
     const t = setTimeout(() => {
       const el = hash ? document.getElementById(hash) : document.getElementById(`part-${tab}`);
-      el?.scrollIntoView({ block: "start" });
+      if (el) el.scrollIntoView({ block: "start" });
+      else if (hash && routes?.[hash]) window.location.replace(routes[hash]);
     }, 100);
     return () => clearTimeout(t);
-  }, []);
+  }, [routes]);
   return null;
 }

@@ -182,7 +182,7 @@ export default async function TriggersPage({
         last: s?.lastFiredAt ? <LocalTime iso={s.lastFiredAt} options={WHEN} /> : next ? <span className="text-fg-muted">{$t("workspace.triggers-page.next", { next: next })}</span> : undefined,
       },
       action: t.info ? (
-        <Link href={flowHref(t.name)} className={buttonVariants({ variant: "secondary" })}>
+        <Link href={`${flowHref(t.name)}#trigger`} className={buttonVariants({ variant: "secondary" })}>
           {$t("workspace.triggers-page.change")}
         </Link>
       ) : undefined,

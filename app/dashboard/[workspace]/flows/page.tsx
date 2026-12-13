@@ -12,7 +12,7 @@ import { $rich, $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
 import path from "node:path";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { workspaceDir, listAgents, listFlows, listRuns, parseProvider, accountDir, runCost, workspaceTools, type FlowInfo, type RunRecord } from "@/lib/store";
 import { lintFlow } from "@/lib/flow-lint";
 import { libraryTools } from "@/lib/library";
@@ -72,7 +72,7 @@ export default async function FlowsPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", flow: chosen, file: chosenFile } = await searchParams;
+  const { tenant = "default", flow: chosen, file: chosenFile, tab } = await searchParams;
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   const flows = listFlows(tenant, workspace);
@@ -150,6 +150,9 @@ export default async function FlowsPage({
     // A link that names a file means that file: gone, it is "no such flow",
     // never another flow that took the old name (Codex).
     const f = chosenFile ? flows.find((x) => x.file === chosenFile) : flows.find((x) => x.name === chosen);
+    // The page edits the file in place (File view): pin it in the address,
+    // so a rename saved there keeps this flow open (Codex, 13 Dec 2026).
+    if (f && !chosenFile) redirect(`${base}?flow=${encodeURIComponent(f.name)}&file=${encodeURIComponent(f.file)}${tab === "edit" ? "&tab=edit" : ""}${tenantParam}`);
     if (!f) {
       return (
         <Page>
@@ -268,6 +271,8 @@ export default async function FlowsPage({
               )}
               <FlowView
                 file={<GuardedEditor workspace={workspace} tenant={tenant} path={`flows/${f.file}`} />}
+                // An old Edit-tab link opens the file.
+                start={tab === "edit" ? "file" : undefined}
                 toolbar={
                   <>
                     <FlowAiDraft workspace={workspace} tenant={tenant} flow={f.name} />
@@ -365,6 +370,7 @@ export default async function FlowsPage({
 
             <div>
               <SettingsCard
+                id="trigger"
                 title={$t("workspace.flows-page.trigger")}
                 description={
                   <>
