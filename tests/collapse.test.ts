@@ -91,15 +91,16 @@ test("anchor ids are safe in a URL", () => {
 // component, not a hand-rolled chevron and a useState each.
 const read = (rel: string) => fs.readFileSync(path.join(import.meta.dirname, "..", rel), "utf8");
 
-test("the Flows list never mounts a canvas per flow", () => {
+test("the Flows list never mounts a flow builder per flow", () => {
   // UI refactor (Nov 2026): the list is a ResourceList of rows; one flow's
-  // canvas mounts only on its own page (?flow=) — so a workspace with
-  // forty flows does not build forty canvases. (No tabs since 13 Dec 2026.)
+  // builder mounts only on its own page (?flow=) — so a workspace with
+  // forty flows does not build forty. (No tabs since 13 Dec 2026; the
+  // spine builder, FlowSpine, replaced the canvas on the flow page.)
   const src = read("app/dashboard/[workspace]/flows/page.tsx");
   assert.match(src, /<ResourceList\b/);
-  assert.equal(src.split("<FlowCanvas").length - 1, 1, "exactly one FlowCanvas, for the open flow");
+  assert.equal(src.split("<FlowSpine").length - 1, 1, "exactly one FlowSpine, for the open flow");
   const page = src.indexOf("// ---------- the list ----------");
-  assert.ok(page !== -1 && src.indexOf("<FlowCanvas") < page, "FlowCanvas sits in the open flow's page, never in the list");
+  assert.ok(page !== -1 && src.indexOf("<FlowSpine") < page, "FlowSpine sits in the open flow's page, never in the list");
 });
 
 test("every converted list uses the shared component", () => {
