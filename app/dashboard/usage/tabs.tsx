@@ -213,7 +213,7 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
           rows={[
             ["vCPU", rates.vcpuUsdPerHour, "per vCPU-hour"],
             ["RAM", rates.ramUsdPerGibHour, "per GiB-hour"],
-            ["Step disk", rates.diskUsdPerGibMonth, "per GiB-month"],
+            [$t("usage.tabs.sandboxDisk"), rates.diskUsdPerGibMonth, "per GiB-month"],
             [$t("usage.tabs.storageOverYourPlanSAllowance"), rates.storageUsdPerGbMonth, "per GB-month"],
             [$t("usage.tabs.trafficIn"), rates.networkInUsdPerGb, $t("usage.tabs.perGb")],
             [$t("usage.tabs.trafficOut"), rates.networkOutUsdPerGb, $t("usage.tabs.perGb")],

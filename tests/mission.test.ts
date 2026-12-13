@@ -58,7 +58,7 @@ test("attention: the newest bad run per desk and flow, counted, and recoveries d
   assert.deepEqual(list.map((a) => `${a.kind}:${a.run?.id}`), ["waiting:w", "failed:f2", "blocked:b"]);
   assert.equal(list[1].count, 2);
   assert.equal(list[1].reason, "writer: timeout again");
-  assert.match(list[0].reason, /step 4 · publisher/);
+  assert.match(list[0].reason, /4 · publisher/);
   assert.equal(list[2].reason, "BLOCKED — balance empty");
 });
 

@@ -229,7 +229,7 @@
     "vault": "the account's encrypted secrets (the vault)",
     "database": "the database: people, keys, sessions, the ledger and balances, the queue, the audit log",
     "storageBytes": "storage file bytes, which live in object storage (S3/R2) and are not copied by the nightly job",
-    "sandbox": "anything only inside a sandbox while a step runs",
+    "sandbox": "anything only inside a sandbox while an agent runs",
     "providers": "data held by model providers and connected services",
     "schedule": "nightly at 03:30, the server's time"
   },

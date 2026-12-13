@@ -30,7 +30,7 @@ test("frontmatter reads as chips", () => {
   assert.deepEqual(chipsFor("agent", { model: "sonnet", tools: ["a", "b", "c"], agents: ["x"] }).map((c) => c.label), ["sonnet", "3 tools", "asks 1"]);
   const limited = chipsFor("agent", { model: "fast", limits: { "web.search": 40, calls: 300 } });
   assert.deepEqual(limited.map((c) => c.label), ["fast", "2 limits"]);
-  assert.equal(limited[1].title, "per step: web.search 40, calls 300");
+  assert.equal(limited[1].title, "each time the agent runs: web.search 40, calls 300");
   assert.deepEqual(chipsFor("flow", { trigger: "schedule", schedule: "0 5 * * 1", budget: 4 }).map((c) => c.label), ["schedule", "0 5 * * 1", "budget $4"]);
   assert.deepEqual(chipsFor("knowledge", { type: "Reference", status: "stable" }).map((c) => c.label), ["Reference", "stable"]);
   assert.deepEqual(chipsFor("other", { anything: 1 }), []);

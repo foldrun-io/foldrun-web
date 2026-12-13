@@ -361,7 +361,7 @@ export function assertPublishedFlowsKept(
     throw refusal(
       `this would widen what ${said.join(", ")}${effect.widened.length > 3 ? `, and ${effect.widened.length - 3} more` : ""} may reach — ` +
         `${effect.widened.length === 1 ? "that flow is" : "those flows are"} published over A2A, and an admin approved what ${effect.widened.length === 1 ? "its agents" : "their agents"} could do when publishing. ` +
-        `Widening that needs the admin role (workspace:manage); your role is ${actor.role}. Leave those agents' tools, secrets, network, hooks and steps as they are and the rest of the change goes through, or ask an admin to make it.`,
+        `Widening that needs the admin role (workspace:manage); your role is ${actor.role}. Leave those agents' tools, secrets, network, hooks and flow lines as they are and the rest of the change goes through, or ask an admin to make it.`,
       403,
       "a2a_widening",
     );
@@ -369,7 +369,7 @@ export function assertPublishedFlowsKept(
   if (effect.stale.length) {
     const s = effect.stale[0]!;
     throw refusal(
-      `a2a: accept_risk in ${s.flow} names ${s.agents.join(", ")}, which no step of ${s.flow} runs — an acceptance names an agent of the flow, so it never waits to cover whatever is given that name next. Take ${s.agents.length === 1 ? "it" : "them"} out`,
+      `a2a: accept_risk in ${s.flow} names ${s.agents.join(", ")}, which ${s.flow} never calls — an acceptance names an agent of the flow, so it never waits to cover whatever is given that name next. Take ${s.agents.length === 1 ? "it" : "them"} out`,
       400,
       "a2a_accept_risk",
     );

@@ -27,7 +27,7 @@
   },
   "page": {
     "7Days": "7 days",
-    "aWorkspaceHoldsItsOwnAgents": "A {@workspace.one} holds its own agents, flows, secrets and runs. Start with the demo: a four-step pipeline you can run in a minute.",
+    "aWorkspaceHoldsItsOwnAgents": "A {@workspace.one} holds its own agents, flows, secrets and runs. Start with the demo: a pipeline of four agents you can run in a minute.",
     "account": "Account",
     "agentFlow": "{agents} {v1, plural, one {agent} other {agents}} · {flows} {v3, plural, one {flow} other {flows}}",
     "agentsFlows": "{agents} agents · {flows} flows",
@@ -49,7 +49,7 @@
   "run-button": {
     "cancel": "Cancel",
     "dismiss": "Dismiss",
-    "everyStepRunsSendsAreRefused": "Every step runs; sends are refused or sunk, send-capable secrets are withheld, and state/ and storage/ writes are kept under the run instead",
+    "everyStepRunsSendsAreRefused": "Every agent runs; sends are refused or sunk, send-capable secrets are withheld, and state/ and storage/ writes are kept under the run instead",
     "run": "Run",
     "runStarted": "Run started",
     "runWith": "Run with…",

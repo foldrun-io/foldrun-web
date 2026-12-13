@@ -181,7 +181,7 @@ export async function inboxFor(
       title: b ? `${g.flow} — spent ${formatMoney(b.spentUsd, b.creditsPerUsd)} of its ${formatMoney(b.ceilingUsd, b.creditsPerUsd)} budget` : `${g.flow} — ${g.agent} waits for approval`,
       subject: `${g.flow} — ${g.agent}`,
       detail: b
-        ? `it asks before it starts ${b.steps === 1 ? "its next step" : `its next ${b.steps} steps`}: continue once, with more, or stop`
+        ? `it asks before it starts ${b.steps === 1 ? "its next agent" : `its next ${b.steps} agents`}: continue once, with more, or stop`
         : g.question.split("\n")[0].slice(0, 240),
       at: g.waitingSince,
       href: runHref(g.workspace, g.runId, tenant),

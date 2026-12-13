@@ -149,7 +149,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "inbox",
     title: "Inbox",
     description:
-      "What waits on the person across their workspaces, newest first: approvals (a run parked on a gate), questions an agent is asking mid-step, open issues, proposed fixes and their failed runs. Each item has an id, kind, workspace, title and detail. By default the items assigned to them and the runs they started.",
+      "What waits on the person across their workspaces, newest first: approvals (a run parked on a gate), questions an agent is asking mid-run, open issues, proposed fixes and their failed runs. Each item has an id, kind, workspace, title and detail. By default the items assigned to them and the runs they started.",
     inputSchema: obj({
       bucket: { type: "string", enum: ["mine", "started", "team", "all"], description: "mine: assigned to you; started: runs you started; team: the rest; all" },
       kind: { type: "string", enum: ["approval", "question", "issue", "proposal", "run"], description: "only this kind" },
@@ -162,7 +162,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "list_approvals",
     title: "Waiting approvals and questions",
     description:
-      "Every gate waiting on a person across the account (workspace, runId, step, agent, question, waitingSince) and, under `questions`, every question an agent is asking mid-step (id, runId, question, options). Decide a gate with decide_approval; answer a question with answer_question.",
+      "Every gate waiting on a person across the account (workspace, runId, step, agent, question, waitingSince) and, under `questions`, every question an agent is asking mid-run (id, runId, question, options). Decide a gate with decide_approval; answer a question with answer_question.",
     inputSchema: obj({}),
     read: true,
     call: () => ({ route: R.approvals, method: "GET", path: "/v1/approvals" }),
@@ -170,7 +170,7 @@ export const MCP_TOOLS: McpTool[] = [
   {
     name: "list_flows",
     title: "List flows",
-    description: "A workspace's flows: name, trigger, schedule, steps and the agents that run them.",
+    description: "A workspace's flows: name, trigger, schedule and the agents they call, in order.",
     inputSchema: obj({ workspace: WS }, ["workspace"]),
     read: true,
     call: (a) => ({ route: R.flows, method: "GET", path: `/v1/workspaces/${enc(s(a.workspace)!)}/flows`, params: { workspace: s(a.workspace)! } }),
@@ -179,7 +179,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "list_runs",
     title: "List runs",
     description:
-      "A workspace's recent runs, newest first: id, flow, status, outcome (running, waiting, good, done, quiet, blocked, bad, failed, stopped), the one-line summary, and which step failed and why.",
+      "A workspace's recent runs, newest first: id, flow, status, outcome (running, waiting, good, done, quiet, blocked, bad, failed, stopped), the one-line summary, and which agent failed and why.",
     inputSchema: obj(
       {
         workspace: WS,
@@ -210,7 +210,7 @@ export const MCP_TOOLS: McpTool[] = [
   {
     name: "get_run",
     title: "Get a run",
-    description: "One run in full: every step, its agent, status, output, cost and timing, the gate or question it waits on, and why it failed.",
+    description: "One run in full: every agent it ran, with status, output, cost and timing, the gate or question it waits on, and why it failed.",
     inputSchema: obj({ workspace: WS, run_id: RUN }, ["workspace", "run_id"]),
     read: true,
     call: (a) => ({ route: R.run, method: "GET", path: `/v1/workspaces/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}`, params: { workspace: s(a.workspace)!, runId: s(a.run_id)! } }),
@@ -317,7 +317,7 @@ export const MCP_TOOLS: McpTool[] = [
         task: str("the run's input, in words"),
         test: { type: "boolean", description: "a test run: nothing outward, state untouched" },
         context: str("a conversation this run is a turn of — any id you choose (1–200 printable characters, no spaces). The run first reads the earlier runs started with the same context: what each was asked and answered. Reuse it for a follow-up"),
-        inputs: { type: "array", items: { type: "string" }, description: "files to hand the run — storage paths, as the workspace's storage lists them (at most 20, 100 MiB together). The step finds them in inputs/ and can read images and PDFs; upload a file to storage first" },
+        inputs: { type: "array", items: { type: "string" }, description: "files to hand the run — storage paths, as the workspace's storage lists them (at most 20, 100 MiB together). The first agent finds them in inputs/ and can read images and PDFs; upload a file to storage first" },
         customer: str("which of your own users this run is for — an opaque id you choose (never personal data); limits and blocks follow it"),
       },
       ["workspace", "flow"],
@@ -344,7 +344,7 @@ export const MCP_TOOLS: McpTool[] = [
         test: { type: "boolean", description: "a test run: nothing outward, state untouched" },
         snapshot: str("a folder to work on: the snapshot id `foldrun snapshot push` printed. The agent finds it in snapshot/; when the run ends, its outputs hold snapshot.patch (the change, as a git patch) — get_run lists them"),
         context: str("a conversation this run is a turn of — any id you choose (1–200 printable characters, no spaces). The run first reads the earlier runs started with the same context: what each was asked and answered. Reuse it for a follow-up"),
-        inputs: { type: "array", items: { type: "string" }, description: "files to hand the run — storage paths, as the workspace's storage lists them (at most 20, 100 MiB together). The step finds them in inputs/ and can read images and PDFs; upload a file to storage first" },
+        inputs: { type: "array", items: { type: "string" }, description: "files to hand the run — storage paths, as the workspace's storage lists them (at most 20, 100 MiB together). The first agent finds them in inputs/ and can read images and PDFs; upload a file to storage first" },
         customer: str("which of your own users this run is for — an opaque id you choose (never personal data); limits and blocks follow it"),
       },
       ["workspace", "agent", "task"],
@@ -362,14 +362,14 @@ export const MCP_TOOLS: McpTool[] = [
     name: "decide_approval",
     title: "Approve or reject a gate",
     description:
-      "Release a run parked on a person: approve lets it carry on, reject stops it there. `note` is kept on the run as why. `step` picks one of several waiting gates (its index from 0). This is the person's decision — make it only when the user has said so.",
+      "Release a run parked on a person: approve lets it carry on, reject stops it there. `note` is kept on the run as why. `step` picks one of several waiting gates (its index in the run, from 0). This is the person's decision — make it only when the user has said so.",
     inputSchema: obj(
       {
         workspace: WS,
         run_id: RUN,
         decision: { type: "string", enum: ["approve", "reject"] },
         note: str("why, kept on the run"),
-        step: { type: "integer", minimum: 0, description: "which waiting step, when several are" },
+        step: { type: "integer", minimum: 0, description: "which waiting agent (its index in the run), when several are" },
       },
       ["workspace", "run_id", "decision"],
     ),
@@ -386,7 +386,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "answer_question",
     title: "Answer an agent's question",
     description:
-      "Answer a question an agent asked mid-step; it is waiting in its sandbox and carries on within seconds. `question` is the question's id from list_approvals or inbox. The first answer wins.",
+      "Answer a question an agent asked mid-run; it is waiting in its sandbox and carries on within seconds. `question` is the question's id from list_approvals or inbox. The first answer wins.",
     inputSchema: obj({ workspace: WS, run_id: RUN, question: str("the question's id"), answer: str("the answer, in words or one of its options") }, ["workspace", "run_id", "question", "answer"]),
     read: false,
     call: (a) => ({
@@ -401,8 +401,8 @@ export const MCP_TOOLS: McpTool[] = [
     name: "message_run",
     title: "Message a running agent",
     description:
-      "Say something to a running agent (at most 4,000 characters). It reaches the model after its next tool call, as context; it never changes the step's tools. `step` picks one when several steps run at once.",
-    inputSchema: obj({ workspace: WS, run_id: RUN, text: str("what to tell it"), step: { type: "integer", minimum: 0, description: "the step's index, when several are running" } }, ["workspace", "run_id", "text"]),
+      "Say something to a running agent (at most 4,000 characters). It reaches the model after its next tool call, as context; it never changes the agent's tools. `step` picks one when several agents run at once.",
+    inputSchema: obj({ workspace: WS, run_id: RUN, text: str("what to tell it"), step: { type: "integer", minimum: 0, description: "the agent's index in the run, when several are running" } }, ["workspace", "run_id", "text"]),
     read: false,
     call: (a) => ({
       route: R.message,
