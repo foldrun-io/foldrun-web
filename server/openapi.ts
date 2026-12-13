@@ -385,7 +385,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "PATCH /v1/workspaces/{workspace}/agents/{agent}": {
     body: obj({
       list: obj({ key: str("subagents | agents | tools"), name: str(), action: str("add | remove") }),
-      set: obj({ key: str("description | sandbox"), value: str("for sandbox: own | parent") }),
+      set: obj({ key: str("description | sandbox | model"), value: str("for sandbox: own | parent; for model: fable, opus, sonnet, haiku, a pinned version (opus-5.5), a full id or provider/model — a retired word (fast, default, max) is refused") }),
       network: {
         type: ["object", "string", "array", "null"],
         description: "the sites its sandbox may reach: open | trusted | none, a list of sites, or { level, allow, defaults }; null inherits",

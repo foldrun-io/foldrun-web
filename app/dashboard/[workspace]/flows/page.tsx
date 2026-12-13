@@ -195,7 +195,7 @@ export default async function FlowsPage({
       // Which hooks may hold a call for a person (FOL-792): read from disk, so
       // only on the Steps tab and only for the agents this flow's steps name.
       const stepAgents = new Set(f.steps.filter((s) => !s.subflow).map((s) => s.agent));
-      const teams: AgentTeam[] = agents.map((a) => ({ name: a.name, description: a.description, model: a.model, effort: a.effort, tools: a.tools, consults: a.consults, subagents: a.subagents, askingHooks: stepAgents.has(a.name) ? askingStepHooks(tenant, workspace, a.name) : undefined }));
+      const teams: AgentTeam[] = agents.map((a) => ({ name: a.name, description: a.description, model: a.model, ...(a.declaredModel !== undefined ? { declaredModel: a.declaredModel } : {}), effort: a.effort, tools: a.tools, consults: a.consults, subagents: a.subagents, askingHooks: stepAgents.has(a.name) ? askingStepHooks(tenant, workspace, a.name) : undefined }));
       const flowNames = flows.map((x) => x.name);
       let raw = "";
       try {

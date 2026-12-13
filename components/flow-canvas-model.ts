@@ -19,6 +19,8 @@ export interface AgentTeam {
   name: string;
   description: string;
   model: string;
+  /** Its own `model:` as written; absent when it inherits. The agent sheet edits this. */
+  declaredModel?: string;
   effort: string | null;
   tools: string[];
   consults: string[];

@@ -1480,7 +1480,8 @@
     "role": "Role",
     "roleHelp": "What it is for. Other agents pick a sub-agent by this.",
     "model": "Model",
-    "modelHelp": "Changed on the agent's own page.",
+    "modelHelp": "What it runs on wherever a flow does not name another. Haiku, Sonnet, Opus or Fable is the latest of each; a pinned version (opus-5.5), a full model id or provider/model works too.",
+    "modelInvalid": "Not a model name. Write one word: haiku, sonnet, opus, fable, a pinned version such as opus-5.5, or provider/model.",
     "openAgent": "Open the agent",
     "tools": "Tools",
     "subagents": "Sub-agents",
@@ -1492,7 +1493,8 @@
     "save": "Save agent",
     "saving": "Saving…",
     "saveFailed": "Not saved: {why}",
-    "inheritedModel": "Inherited"
+    "inheritedModel": "Inherited",
+    "keepsModel": "Keeps {model}"
   },
   "flows-new-agent": {
     "title": "New agent",
