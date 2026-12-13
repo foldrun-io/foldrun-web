@@ -858,7 +858,7 @@
     "eachFansOutOverTheAgent": "each: {each} fans out over the agent before it",
     "elseIsTheRouteWhenNo": "else: is the route when no case: before it matched",
     "flowIsNotAFlowIn": "[[flow:{subflow}]] is not a flow in this {@workspace.one}",
-    "loop": "loop ×{loop}{v1}",
+    "loop": "↺ loop ×{loop}",
     "loopWindsBackToTheAgent": "loop: winds back to the agent before it",
     "needsApproval": "needs approval",
     "hookMayAsk": "hook may ask for approval",
@@ -879,8 +879,14 @@
     "theFlowChangedOutsideTheCanvas": "the flow changed outside the canvas since your last edit — undo cleared",
     "theFlowChangedOutsideTheCanvas2": "the flow changed outside the canvas since your last edit — redo cleared",
     "whenReadsTheAgentBeforeIt": "when: reads the agent before it",
-    "modelHere": "this agent's model in this flow",
-    "modelOfAgent": "the agent's own model"
+    "badgeOptional": "optional",
+    "badgeFanOut": "fan out: {what}",
+    "badgeCheck": "check: {kind}",
+    "gateAsk": "asks: {question}",
+    "gateWait": "waits {wait}",
+    "gateWaitEvent": "waits for an event",
+    "loopUntil": "↺ loop ×{loop} until {until}",
+    "badgeCheckCommand": "check: command"
   },
   "flow-history": {
     "andMore": " (and {v0} more)",

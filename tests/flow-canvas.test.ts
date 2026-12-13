@@ -16,6 +16,7 @@ import {
   groupsOf,
   teamProblems,
   stepChips,
+  stepGates,
   type AgentTeam,
   type CanvasLayout,
 } from "../components/flow-canvas-model.ts";
@@ -82,7 +83,7 @@ test("model: one column per group, parallel stacked, trigger first", () => {
   assert.ok(c.edges.some((e) => e.source === "trigger" && e.target === "step-0"));
 });
 
-test("model: case/else labelled, loop is a back-edge, on-fail a rescuer, team hung below", () => {
+test("model: case/else labelled, loop is a back-edge, on-fail a rescuer; the team is not drawn", () => {
   const f = parse(FLOW);
   const c = buildCanvas({ trigger: "manual", steps: f.steps, agents: AGENTS, flows: [] });
   const labels = c.edges.filter((e) => e.label).map((e) => `${e.kind}:${e.label}`);
@@ -102,16 +103,20 @@ test("model: case/else labelled, loop is a back-edge, on-fail a rescuer, team hu
     assert.equal(writer.data.model, "max");
     assert.equal(writer.data.toolCount, 2);
   }
-  const sub = c.nodes.find((n) => n.id === "step-4:sub:researcher")!;
-  assert.ok(sub.y > writer.y + writer.h, "sub-agent sits below its step");
-  assert.deepEqual(
-    c.edges.filter((e) => e.source === "step-4" && (e.kind === "delegate" || e.kind === "consult")).map((e) => `${e.kind}:${e.label}`),
-    ["delegate:sub-agent", "consult:consults"],
-  );
+  // The team is the agent's own, edited in the rules panel: no boxes or wires on the canvas.
+  assert.ok(!c.nodes.some((n) => n.kind === "sub" || n.kind === "consult"));
+  assert.ok(!c.edges.some((e) => e.kind === "delegate" || e.kind === "consult"));
+  const rescuer = c.nodes.find((n) => n.id === "step-6:rescuer:fixer")!;
+  const pubNode = c.nodes.find((n) => n.id === "step-6")!;
+  assert.ok(rescuer.y > pubNode.y + pubNode.h, "the rescue hangs below the card it takes over from");
   const pub = c.nodes.find((n) => n.id === "step-6")!;
   if (pub.kind === "step") assert.equal(pub.data.fanOut, true);
   const send = c.nodes.find((n) => n.id === "step-7")!;
-  if (send.kind === "step") assert.deepEqual(send.data.chips.map((x) => x.label), ["default", "needs approval", "asks: Which list?"]); // the model leads the chips
+  if (send.kind === "step") {
+    // Gates are the card's strip; the agent's own model is not repeated on it.
+    assert.deepEqual(send.data.gates.map((g) => `${g.kind}:${g.label}`), ["approve:needs approval", "ask:asks: Which list?"]);
+    assert.deepEqual(send.data.chips, []);
+  }
 });
 
 test("model: nodes never overlap, a column's team included", () => {
@@ -158,9 +163,12 @@ test("model: validation — missing agent, sub-agent without description or not 
     assert.equal(n0.data.missing, true);
     assert.equal(n0.data.problems[0].level, "error");
   }
-  if (n1.kind === "step") assert.equal(n1.data.problems.filter((p) => p.level === "error").length, 5);
-  const quiet = c.nodes.find((n) => n.id === "step-1:sub:quiet")!;
-  if (quiet.kind === "sub") assert.match(quiet.data.problem!, /no description/);
+  if (n1.kind === "step") {
+    assert.equal(n1.data.problems.filter((p) => p.level === "error").length, 5);
+    // The team's problems still reach the card, though the team is not drawn.
+    assert.ok(n1.data.problems.some((p) => /no description/.test(p.message)));
+    assert.equal(n1.data.problems[0].level, "error", "the worst first");
+  }
 });
 
 test("model: a [[flow:x]] step is a subflow node and says when x is missing", () => {
@@ -176,11 +184,14 @@ test("model: a [[flow:x]] step is a subflow node and says when x is missing", ()
 });
 
 test("chips: every compact option", () => {
-  const f = parse("1. [[a]]\n2?. [[b]] — x\n   wait: 30m\n   verify: judge: fine\n   retry: 2\n   when: GO\n   delegate: [[a]], [[c]]\n   each: rows of ../../storage/x.csv\n3. [[c]]\n   wait: event\n");
+  const f = parse("1. [[a]]\n2?. [[b]] — x\n   wait: 30m\n   verify: judge: fine\n   retry: 2\n   when: GO\n   delegate: [[a]], [[c]]\n   each: rows of ../../storage/x.csv\n   model: anthropic/claude-haiku-4.5\n   timeout: 15m\n3. [[c]]\n   wait: event\n   verify: npm test\n");
   assert.deepEqual(stepChips(f.steps[1]).map((c) => c.label), [
-    "optional", "wait 30m", "when: GO", "each: rows of ../../storage…", "verify", "retry ×2", "delegate: a, c",
+    "optional", "when: GO", "fan out: rows of ../../storage/x…", "check: judge", "retry ×2", "delegate → a, c", "timeout 15m", "model: claude-haiku-4.5",
   ]);
-  assert.deepEqual(stepChips(f.steps[2]).map((c) => c.label), ["wait: event"]);
+  // A wait is a gate, not a badge; a shell check is "check: command".
+  assert.deepEqual(stepChips(f.steps[2]).map((c) => c.label), ["check: command"]);
+  assert.deepEqual(stepGates(f.steps[1], null).map((g) => g.label), ["waits 30m"]);
+  assert.deepEqual(stepGates(f.steps[2], null).map((g) => g.label), ["waits for an event"]);
 });
 
 // ---------- dropping and moving ----------
@@ -281,13 +292,14 @@ test("round trip: Fan-out, Evaluator loop, Approval, Ask, Wait, Rescue show on t
   const c = canvasOf(raw);
   const w = stepNode(c, "writer");
   assert.equal(w.data.fanOut, true);
-  assert.deepEqual(w.data.chips.map((x) => x.label), ["max", "needs approval", "asks: Which tone?", "wait: event", "each: items ×4", "verify"]);
+  assert.deepEqual(w.data.chips.map((x) => x.label), ["fan out: items ×4", "check: judge"]);
+  assert.deepEqual(w.data.gates.map((g) => g.kind), ["approve", "ask", "wait"]);
   const loop = c.edges.find((e) => e.kind === "loop" && e.source === w.id)!;
-  assert.equal(loop.label, "loop ×2 until DONE");
+  assert.equal(loop.label, "↺ loop ×2 until DONE");
   assert.ok(c.edges.some((e) => e.kind === "onfail" && e.source === w.id && e.target === `${w.id}:rescuer:fixer`));
 });
 
-test("round trip: dock edits (sub-agent, consult, may ask) redraw the team", () => {
+test("round trip: team edits (sub-agent, consult, may ask) reach the card's data, never its drawing", () => {
   const md = "---\nname: writer # lead\ntools: [read]\n---\n\nWrite.\n";
   let file = editFrontmatterList(md, "subagents", "researcher", "add");
   file = editFrontmatterList(file, "agents", "editor", "add");
@@ -296,9 +308,9 @@ test("round trip: dock edits (sub-agent, consult, may ask) redraw the team", () 
   const writer: AgentTeam = { ...AGENTS.writer, tools: front.tools, subagents: front.subagents, consults: front.agents };
   const c = canvasOf("1. [[writer]]\n", { ...AGENTS, writer });
   assert.equal(stepNode(c, "writer").data.mayAsk, true);
-  assert.deepEqual(c.edges.filter((e) => e.kind === "delegate" || e.kind === "consult").map((e) => e.target), [
-    "step-0:sub:researcher", "step-0:consult:editor",
-  ]);
+  assert.deepEqual(stepNode(c, "writer").data.agent?.subagents, ["researcher"]);
+  assert.deepEqual(stepNode(c, "writer").data.agent?.consults, ["editor"]);
+  assert.equal(c.edges.filter((e) => e.kind === "delegate" || e.kind === "consult").length, 0);
   const removed = editFrontmatterList(file, "subagents", "researcher", "remove");
   assert.deepEqual(matter(removed).data.subagents, []);
   assert.equal(matter(removed).content, matter(md).content);
@@ -312,13 +324,14 @@ test("FOL-792: a step whose agent runs a hook that may ask carries the badge, na
     edits: agent("edits", { askingHooks: [{ name: "edits", bash: false }] }),
   };
   const c = buildCanvas({ trigger: "manual", steps: f.steps, agents, flows: [] });
+  // The hook is a gate: it may hold the agent for a person.
   const chipsOf = (i: number) => {
     const n = c.nodes.find((x) => x.kind === "step" && x.data.index === i);
-    return n && n.kind === "step" ? n.data.chips : [];
+    return n && n.kind === "step" ? n.data.gates : [];
   };
   const badge = chipsOf(0).find((x) => x.label === $t("components.flow-canvas-model.hookMayAsk"));
   assert.ok(badge, "the guarded step shows it");
-  assert.equal(badge!.tone, "warning");
+  assert.equal(badge!.kind, "hook");
   assert.match(badge!.title ?? "", /deletes, spend/);
   assert.ok(!chipsOf(1).some((x) => x.label === $t("components.flow-canvas-model.hookMayAsk")), "an agent with no asking hook shows nothing");
   const cmd = chipsOf(2).find((x) => x.label === $t("components.flow-canvas-model.hookMayAsk"));

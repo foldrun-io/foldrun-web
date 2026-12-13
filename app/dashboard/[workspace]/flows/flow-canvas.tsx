@@ -50,11 +50,10 @@ import {
 import type { FlowStep } from "@/lib/store";
 import { Chip as KitChip, Tag } from "@foldrun/ui/react/page";
 import { useConfirm } from "@foldrun/ui/react/confirm";
-import { InlineEditor } from "@/components/inline-editor";
 import { humanSchedule } from "@/components/schedule-human";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
-import { Command as CommandIcon, FileCode2, Keyboard, Map as MapIcon, Redo2, Undo2 } from "lucide-react";
+import { Clock, Command as CommandIcon, Hand, HelpCircle, Map as MapIcon, MessageCircleQuestion, Redo2, ShieldAlert, Undo2 } from "lucide-react";
 import {
   buildCanvas,
   dropTarget,
@@ -87,6 +86,7 @@ import {
   type RunLite,
   type History,
   type Chip,
+  type Gate,
 } from "@/components/flow-canvas-model";
 import { useRunOverlay } from "./use-run-overlay";
 import { FIND_EVENT } from "@/components/find";
@@ -163,9 +163,7 @@ interface Ctx {
   dropOnStep: (index: number, zone: "body" | "sub" | "consult") => void;
   hover: (id: string | null) => void;
   hovered: string | null;
-  toggleAsk: (index: number) => void;
-  addToDock: (index: number, dock: "sub" | "consult") => void;
-  removeChild: (parent: number, kind: "sub" | "consult", name: string) => void;
+  openRules: (index: number) => void;
   removeStep: (index: number) => void;
   openTrigger: () => void;
   openMenu: (index: number, at: { x: number; y: number }) => void;
@@ -278,164 +276,141 @@ function acceptDrag(e: DragEvent, ok: boolean) {
   e.dataTransfer.dropEffect = "copy";
 }
 
+const GATE_ICON: Record<Gate["kind"], typeof Hand> = { approve: Hand, ask: MessageCircleQuestion, wait: Clock, hook: ShieldAlert };
+
 function StepNode({ id, data, selected }: NodeProps<StepRF>) {
   const ctx = useCtx();
   const s = data.step;
   const name = s.subflow ? `flow: ${s.subflow}` : s.agent;
   const errors = data.problems.filter((p) => p.level === "error").length;
-  const zone = (z: "body" | "sub" | "consult") => ({
+  // One drop zone, the card: an agent goes beside it, a line pattern opens
+  // its rules, Workers / Consult open the rules panel's Team group.
+  const zone = {
     onDragOver: (e: DragEvent) => {
       const p = ctx.payload();
-      const ok = !!p && (z === "body"
-        ? p.kind === "agent" || (p.kind === "pattern" && ["fanout", "loop", "approve", "ask", "wait", "rescue", "command", "parallel"].includes(p.pattern))
-        : p.kind === "agent" || (p.kind === "pattern" && p.pattern === (z === "sub" ? "workers" : "consult")));
+      const ok = !!p && (p.kind === "agent" || (p.kind === "pattern" && ["fanout", "loop", "approve", "ask", "wait", "rescue", "command", "parallel", "workers", "consult"].includes(p.pattern)));
       acceptDrag(e, ok);
-      if (ok) ctx.hover(`${id}:${z}`);
+      if (ok) ctx.hover(`${id}:body`);
     },
     onDragLeave: () => ctx.hover(null),
     onDrop: (e: DragEvent) => {
       e.preventDefault();
       e.stopPropagation();
       ctx.hover(null);
-      ctx.dropOnStep(data.index, z);
+      ctx.dropOnStep(data.index, "body");
     },
-  });
-  const lit = (z: string) => ctx.hovered === `${id}:${z}`;
+  };
+  const lit = ctx.hovered === `${id}:body`;
   const paint = data.run && data.runMode === "watch" ? STATUS_NODE[data.run.status] : "";
+  const [number] = data.label.split(" · ");
+  const worst = data.problems[0];
+  const action = `nodrag shrink-0 rounded px-1.5 text-base leading-none text-fg-subtle focus-visible:opacity-100 focus-visible:outline-2 group-hover/step:opacity-100 group-focus-within/step:opacity-100 ${selected ? "opacity-100" : "opacity-0"}`;
   return (
     <div
-      {...zone("body")}
+      {...zone}
       style={{ width: NODE_W, height: data.h }}
       data-step={data.index}
       data-run-status={data.run?.status ?? undefined}
-      className={`group/step relative rounded-lg border bg-surface px-2.5 py-1.5 text-start shadow-sm transition-shadow ${
+      className={`group/step relative flex flex-col rounded-xl border bg-surface px-3.5 py-2 text-start shadow-sm transition-shadow ${
         s.subflow ? "border-dashed border-emerald-500" : errors ? "border-red-400" : "border-line-strong"
-      } ${paint} ${selected ? "!ring-2 !ring-gray-900" : ""} ${lit("body") ? "ring-2 ring-sky-500" : ""}`}
+      } ${paint} ${selected ? "!ring-2 !ring-gray-900" : ""} ${lit ? "ring-2 ring-sky-500" : ""}`}
     >
       {data.run && data.runMode && <RunStrip v={data.run} mode={data.runMode} now={data.now} />}
-      {/* Fan-out: the step runs once per item, so it is drawn as a stack. */}
+      {/* Fan-out: the agent runs once per item, so it is drawn as a stack. */}
       {data.fanOut && (
         <>
-          <span aria-hidden className="absolute inset-0 -z-10 translate-x-1.5 translate-y-1.5 rounded-lg border border-line-strong bg-surface" />
-          <span aria-hidden className="absolute inset-0 -z-20 translate-x-3 translate-y-3 rounded-lg border border-line bg-surface" />
+          <span aria-hidden className="absolute inset-0 -z-10 translate-x-1.5 translate-y-1.5 rounded-xl border border-line-strong bg-surface" />
+          <span aria-hidden className="absolute inset-0 -z-20 translate-x-3 translate-y-3 rounded-xl border border-line bg-surface" />
         </>
       )}
       <Handle type="target" position={Position.Left} id="in" style={HIDDEN_HANDLE} />
       <Handle type="source" position={Position.Right} id="out" style={HIDDEN_HANDLE} />
       <Handle type="source" position={Position.Top} id="loop-out" style={{ ...HIDDEN_HANDLE, left: "70%" }} />
       <Handle type="target" position={Position.Top} id="loop-in" style={{ ...HIDDEN_HANDLE, left: "30%" }} />
-      <Handle type="source" position={Position.Bottom} id="team" style={{ ...HIDDEN_HANDLE, left: 20 }} />
+      <Handle type="source" position={Position.Bottom} id="team" style={{ ...HIDDEN_HANDLE, left: 24 }} />
 
-      <div className="flex h-6 items-center gap-1.5">
+      {/* The gates: what stands before this agent runs, where the run reaches it. */}
+      {data.gates.length > 0 && (
+        <div className="-mx-1 mb-1.5 flex h-6 items-center gap-1 overflow-hidden" data-gates>
+          {data.gates.map((g, i) => {
+            const Icon = GATE_ICON[g.kind];
+            return (
+              <KitChip key={i} tone="warn" hint={g.title ?? g.label} className="min-w-0 shrink">
+                <Icon aria-hidden />
+                <span className="truncate">{g.label}</span>
+              </KitChip>
+            );
+          })}
+        </div>
+      )}
+      <div className="flex h-7 items-center gap-1">
         <Tooltip label={data.label}>
-          <span className={`min-w-0 truncate text-sm font-medium ${s.subflow ? "text-emerald-700" : "text-fg"}`}>
-            <span className="font-mono text-[11px] font-normal text-fg-subtle">{data.label.split(" · ")[0]} · </span>
+          <span className={`min-w-0 truncate text-[15px] font-semibold ${s.subflow ? "text-emerald-700" : "text-fg"}`}>
+            <span className="font-mono text-[13px] font-normal text-fg-subtle">{number} · </span>
             {name}
           </span>
         </Tooltip>
-        {data.missing && <KitChip tone="bad" className="h-4 px-1 text-[10px]">{$t("workspace.flows-flow-canvas.notFound")}</KitChip>}
-        {/* The step's menu: on hover, on keyboard focus, always on the
-            selected step — right-click opens the same menu. */}
+        {data.missing && <KitChip tone="bad" className="h-5 px-1.5 text-[11px]">{$t("workspace.flows-flow-canvas.notFound")}</KitChip>}
+        {/* Its menu and delete: on hover, on keyboard focus, always on the
+            selected card — right-click and Delete do the same. */}
         <Tooltip label={$t("workspace.flows-flow-canvas.runFromHereTestAlonePause")}>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            const r = e.currentTarget.getBoundingClientRect();
-            ctx.openMenu(data.index, { x: r.right, y: r.bottom + 2 });
-          }}
-          aria-label={$t("workspace.flows-flow-canvas.actionsFor", { label: data.label })}
-          aria-haspopup="menu"
-          className={`nodrag ms-auto shrink-0 rounded px-1 text-sm leading-none text-fg-subtle hover:bg-muted hover:text-fg focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-gray-500 group-hover/step:opacity-100 ${
-            selected ? "opacity-100" : "opacity-0"
-          }`}
-        >
-          ⋯
-        </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              ctx.openMenu(data.index, { x: r.right, y: r.bottom + 2 });
+            }}
+            aria-label={$t("workspace.flows-flow-canvas.actionsFor", { label: data.label })}
+            aria-haspopup="menu"
+            className={`${action} ms-auto hover:bg-muted hover:text-fg focus-visible:outline-gray-500`}
+          >
+            ⋯
+          </button>
         </Tooltip>
-        {/* Delete: on hover, on keyboard focus, and always on the selected
-            step — Delete/Backspace does the same. Confirmed first. */}
         <Tooltip label={$t("workspace.flows-flow-canvas.deleteThisAgent", { subflow: s.subflow ? "yes" : "no", agent: s.agent ?? "" })}>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            ctx.removeStep(data.index);
-          }}
-          aria-label={$t("workspace.flows-flow-canvas.removeLabel", { label: data.label })}
-          className={`nodrag shrink-0 rounded px-1 text-sm leading-none text-fg-subtle hover:bg-red-50 hover:text-red-700 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-red-500 group-hover/step:opacity-100 ${
-            selected ? "opacity-100" : "opacity-0"
-          }`}
-        >
-          ×
-        </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              ctx.removeStep(data.index);
+            }}
+            aria-label={$t("workspace.flows-flow-canvas.removeLabel", { label: data.label })}
+            className={`${action} hover:bg-red-50 hover:text-red-700 focus-visible:outline-red-500`}
+          >
+            ×
+          </button>
         </Tooltip>
       </div>
       {s.instruction && (
         <Tooltip label={s.instruction}>
-          <p className="line-clamp-2 h-8 text-[11px] leading-4 text-fg-muted">
-            {s.instruction}
-          </p>
+          <p className="line-clamp-2 h-10 text-[13px] leading-5 text-fg-muted">{s.instruction}</p>
         </Tooltip>
       )}
       {data.chips.length > 0 && (
-        <div className="mt-1 flex flex-wrap gap-1">
+        <div className="mt-1.5 flex flex-wrap gap-1.5" data-badges>
           {data.chips.map((c) => (
             <Tooltip key={c.label} label={c.title ?? c.label}>
-              <span className={`inline-flex h-[18px] max-w-full items-center truncate rounded px-1.5 text-[10.5px] font-medium ${CHIP_TONE[c.tone]}`}>
+              <span className={`inline-flex h-5 max-w-full items-center truncate rounded-md px-2 text-xs font-medium ${CHIP_TONE[c.tone]}`}>
                 {c.label}
               </span>
             </Tooltip>
           ))}
         </div>
       )}
-      {!s.subflow && (
-        <div className="mt-1 flex h-[22px] items-center gap-1.5 text-[10.5px] text-fg-muted">
-          <span className="shrink-0">{$t("workspace.flows-flow-canvas.tool", { toolCount: data.toolCount })}</span>
-          {(s.effort ?? data.agent?.effort) && <span className="shrink-0">· {s.effort ?? data.agent?.effort}</span>}
-          <Tooltip label={data.mayAsk ? $t("workspace.flows-flow-canvas.toolsIncludesAskThisAgentMay") : $t("workspace.flows-flow-canvas.letThisAgentAskYouMid")}>
+      {worst && (
+        <Tooltip label={data.problems.map((p) => p.message).join("\n")}>
           <button
             type="button"
-            onClick={() => ctx.toggleAsk(data.index)}
-            disabled={!data.agent}
-            className={`nodrag ms-auto rounded px-1.5 py-px font-medium ${
-              data.mayAsk ? "bg-amber-100 text-amber-900 hover:bg-amber-200" : "border border-dashed border-line-strong text-fg-subtle hover:text-fg-secondary"
-            }`}
+            onClick={() => ctx.openRules(data.index)}
+            className={`nodrag mt-auto flex h-5 w-full min-w-0 items-center gap-1.5 text-start text-xs font-medium ${worst.level === "error" ? "text-red-700" : "text-amber-700"}`}
           >
-            {data.mayAsk ? $t("workspace.flows-flow-canvas.mayAskYou") : $t("workspace.flows-flow-canvas.canAskMeOff")}
+            <span aria-hidden className={`inline-block size-1.5 shrink-0 rounded-full ${worst.level === "error" ? "bg-red-500" : "bg-amber-500"}`} />
+            <span className="truncate">{worst.message}</span>
+            {data.problems.length > 1 && <span className="ms-auto shrink-0 text-fg-subtle">{$t("workspace.flows-flow-canvas.moreProblems", { n: data.problems.length - 1 })}</span>}
           </button>
-          </Tooltip>
-        </div>
-      )}
-      {!s.subflow && (
-        <div className="mt-1 grid h-6 grid-cols-2 gap-1">
-          {(["sub", "consult"] as const).map((z) => (
-            <Tooltip key={z} label={z === "sub" ? $t("workspace.flows-flow-canvas.dropAnAgentHereToDelegate") : $t("workspace.flows-flow-canvas.dropAnAgentHereToConsult")}>
-            <button
-              type="button"
-              {...zone(z)}
-              onClick={() => ctx.addToDock(data.index, z)}
-              disabled={!data.agent}
-              className={`nodrag rounded border border-dashed text-[10.5px] ${
-                lit(z) ? "border-sky-500 bg-sky-50 text-sky-800" : "border-line-strong text-fg-subtle hover:border-gray-400 hover:text-fg-secondary"
-              }`}
-            >
-              + {z === "sub" ? $t("values.linkKind.subAgent") : $t("values.linkKind.consult")}
-            </button>
-            </Tooltip>
-          ))}
-        </div>
-      )}
-      {data.problems.map((p, i) => (
-        <Tooltip key={i} label={p.message}>
-          <p
-            className={`mt-0.5 flex h-4 items-center gap-1 truncate text-[10.5px] font-medium ${p.level === "error" ? "text-red-700" : "text-amber-700"}`}
-          >
-            <span aria-hidden className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${p.level === "error" ? "bg-red-500" : "bg-amber-500"}`} />
-            <span className="truncate">{p.message}</span>
-          </p>
         </Tooltip>
-      ))}
+      )}
     </div>
   );
 }
@@ -496,38 +471,18 @@ function SummaryNode({ data, selected }: NodeProps<SummaryRF>) {
   );
 }
 
+/** The rescue agent: a dashed branch below the card it takes over from. */
 function ChildNode({ data, width, height }: NodeProps<ChildRF>) {
-  const ctx = useCtx();
-  const style =
-    data.kind === "rescuer"
-      ? "border-dashed border-red-400 text-red-800"
-      : data.problem || data.missing
-        ? "border-red-400 text-red-800"
-        : data.kind === "sub"
-          ? "border-gray-900 text-fg"
-          : "border-dotted border-gray-500 text-fg-secondary";
   return (
-    <Tooltip label={data.problem ?? (data.kind === "sub" ? $t("workspace.flows-flow-canvas.subAgentOf", { owner: String(data.owner) }) : data.kind === "consult" ? $t("workspace.flows-flow-canvas.ownerConsults", { owner: String(data.owner), name: data.name }) : $t("workspace.flows-flow-canvas.takesOverWhenTheAgentFails"))}>
-    <div
-      style={{ width, height }}
-      className={`flex items-center gap-1 rounded-md border bg-surface px-1.5 text-[11px] shadow-sm ${style}`}
-    >
-      <Handle type="target" position={Position.Left} id="in" style={HIDDEN_HANDLE} />
-      <span className="shrink-0 text-[9.5px] text-fg-subtle">{data.kind === "sub" ? "sub-agent" : data.kind === "consult" ? "consults" : $t("workspace.flows-flow-canvas.onFail")}</span>
-      <span className="min-w-0 flex-1 truncate font-medium">{data.name}</span>
-      {data.kind !== "rescuer" && (
-        <Tooltip label={$t("workspace.flows-flow-canvas.removeFromS", { name: String(data.name), owner: String(data.owner), v2: String(data.kind === "sub" ? "subagents:" : "agents:") })}>
-          <button
-            type="button"
-            aria-label={$t("workspace.flows-flow-canvas.removeFromS", { name: String(data.name), owner: String(data.owner), v2: String(data.kind === "sub" ? $t("workspace.flows-flow-canvas.subAgents") : $t("workspace.flows-flow-canvas.consults")) })}
-            onClick={() => ctx.removeChild(data.parent, data.kind as "sub" | "consult", data.name)}
-            className="nodrag rounded px-1 text-fg-muted hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-red-500"
-          >
-            ×
-          </button>
-        </Tooltip>
-      )}
-    </div>
+    <Tooltip label={$t("workspace.flows-flow-canvas.takesOverWhenTheAgentFails")}>
+      <div
+        style={{ width, height }}
+        className={`flex items-center gap-1.5 rounded-lg border border-dashed bg-surface px-2.5 text-[13px] shadow-sm ${data.missing ? "border-red-500 text-red-800" : "border-red-400 text-fg"}`}
+      >
+        <Handle type="target" position={Position.Left} id="in" style={HIDDEN_HANDLE} />
+        <span className="shrink-0 text-xs text-red-700">{$t("workspace.flows-flow-canvas.rescueBy")}</span>
+        <span className="min-w-0 flex-1 truncate font-medium">{data.name}</span>
+      </div>
     </Tooltip>
   );
 }
@@ -567,7 +522,7 @@ function LoopEdge({ id, sourceX, sourceY, targetX, targetY, label, style, marker
         <EdgeLabelRenderer>
           <div
             style={{ transform: $t("workspace.flows-flow-canvas.translate5050TranslatePxPx", { v0: String((sourceX + targetX) / 2), v1: String(top + lift * 0.22) }) }}
-            className="nodrag nopan pointer-events-none absolute rounded bg-amber-50 px-1 text-[10px] font-medium text-amber-900"
+            className="nodrag nopan pointer-events-none absolute rounded-md bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900 ring-1 ring-amber-200"
           >
             {label}
           </div>
@@ -587,24 +542,24 @@ const FLOWC = "var(--color-emerald-600)";
 function edgeStyle(e: CanvasEdge): Partial<Edge> {
   const label = e.label;
   const labelProps = label
-    ? { label, labelStyle: { fontSize: 10, fontWeight: 500 }, labelBgPadding: [3, 1] as [number, number], labelBgBorderRadius: 3 }
+    ? { label, labelStyle: { fontSize: 12, fontWeight: 500 }, labelBgPadding: [6, 3] as [number, number], labelBgBorderRadius: 6 }
     : {};
   switch (e.kind) {
     case "seq":
-      return { type: "default", style: { stroke: FLOWC, strokeWidth: 1.3 }, markerEnd: { type: MarkerType.ArrowClosed, color: FLOWC, width: 14, height: 14 } };
+      return { type: "default", style: { stroke: FLOWC, strokeWidth: 1.6 }, markerEnd: { type: MarkerType.ArrowClosed, color: FLOWC, width: 16, height: 16 } };
     case "case":
     case "else":
       return {
         type: "default",
         ...labelProps,
         labelBgStyle: { fill: "var(--color-blue-50)" },
-        style: { stroke: "var(--color-blue-600)", strokeWidth: 1.3 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: "var(--color-blue-600)", width: 14, height: 14 },
+        style: { stroke: "var(--color-blue-600)", strokeWidth: 1.6 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "var(--color-blue-600)", width: 16, height: 16 },
       };
     case "loop":
-      return { type: "loop", label, style: { stroke: "var(--color-amber-600)", strokeWidth: 1.4 }, markerEnd: { type: MarkerType.ArrowClosed, color: "var(--color-amber-600)", width: 14, height: 14 } };
+      return { type: "loop", label, style: { stroke: "var(--color-amber-600)", strokeWidth: 1.8 }, markerEnd: { type: MarkerType.ArrowClosed, color: "var(--color-amber-600)", width: 16, height: 16 } };
     case "onfail":
-      return { type: "smoothstep", style: { stroke: "var(--color-red-600)", strokeWidth: 1.4, strokeDasharray: "5 4" } };
+      return { type: "smoothstep", style: { stroke: "var(--color-red-600)", strokeWidth: 1.6, strokeDasharray: "6 4" }, markerEnd: { type: MarkerType.ArrowClosed, color: "var(--color-red-600)", width: 14, height: 14 } };
     // Down the spine, then right into the child. The edge's label ("sub-agent",
     // "consults", "on fail") is drawn where the line lands, at the start of
     // the child — on a shared spine a mid-edge label would sit on its sibling.
@@ -739,7 +694,7 @@ export function FlowCanvas(props: FlowCanvasProps) {
 
 type Command = { id: string; label: string; hint?: string; keys?: string; disabled?: string | false; run: () => void };
 
-function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, steps, agents, knownFlows, warnings, usedBy, raw = "", runs = [] }: FlowCanvasProps) {
+function Canvas({ workspace, tenant, flow, trigger, schedule, timezone, steps, agents, knownFlows, warnings, usedBy, raw = "", runs = [] }: FlowCanvasProps) {
   const router = useRouter();
   const rf = useReactFlow();
   const me = useId();
@@ -748,7 +703,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
   const [selection, setSelection] = useState<string[]>([]);
   const [panel, setPanel] = useState<"trigger" | null>(null);
   // A pattern dropped on a card: the rules panel opens with its value in the draft.
-  const [preset, setPreset] = useState<{ index: number; pattern: LinePattern; nonce: number } | null>(null);
+  const [preset, setPreset] = useState<{ index: number; pattern: LinePattern | "team"; nonce: number } | null>(null);
   // The rules panel holds edits not saved yet: selecting another card asks first.
   // Unsaved rules: the ref for the selection guard (an effect), the state for drawing.
   const rulesDirty = useRef(false);
@@ -762,7 +717,6 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
   const [drag, setDrag] = useState<Record<string, { x: number; y: number }>>({});
   const [target, setTarget] = useState<DropTarget | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
   const [menu, setMenu] = useState<{ index: number; x: number; y: number } | null>(null);
   const [palette, setPalette] = useState<Command[] | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -917,6 +871,29 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
     return () => ro.disconnect();
   }, []);
   const fit = useMemo(() => fitViewport(layout, paneW || 960), [layout, paneW]);
+  // A wide flow scrolls sideways — Shift + wheel, or a sideways trackpad
+  // swipe — only while there is more of it that way. A plain vertical wheel
+  // stays the page's.
+  useEffect(() => {
+    const el = paneRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      const sideways = e.shiftKey ? e.deltaY || e.deltaX : Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : 0;
+      if (!sideways) return;
+      const vp = rf.getViewport();
+      const drawn = layout.width * vp.zoom;
+      // Nothing more that way: the flow fits, and the wheel is left alone.
+      if (drawn <= el.clientWidth - 48) return;
+      const min = Math.min(0, el.clientWidth - drawn - 48);
+      const x = Math.max(min, Math.min(24, vp.x - sideways));
+      if (x === vp.x) return;
+      e.preventDefault();
+      moved.current = true;
+      void rf.setViewport({ ...vp, x });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [rf, layout.width]);
   const shape = `${layout.width}x${layout.height}:${layout.nodes.length}`;
   useEffect(() => {
     if (!paneW || moved.current) return;
@@ -1032,7 +1009,14 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
     });
 
   // --- patterns on one agent line: a rule, opened in the rules panel ---
-  const openRules = (index: number, pattern?: LinePattern) => {
+  /** The rules panel's Team group — only where there is a team: an agent
+   *  that is found, not a subflow or a command. */
+  const openTeam = (index: number) => {
+    const s = steps[index];
+    if (!s || s.subflow || s.run !== undefined || !teams[s.agent]) return refuse($t("workspace.flows-flow-canvas.noTeamHere"));
+    openRules(index, "team");
+  };
+  const openRules = (index: number, pattern?: LinePattern | "team") => {
     selectOnly([`step-${index}`]);
     setPanel(null);
     if (pattern) setPreset({ index, pattern, nonce: ++presetSeq.current });
@@ -1329,7 +1313,8 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
       return addToTeam(index, zone);
     }
     if (p.kind === "agent") return flowEdit({ op: "insert", target: p.name, at: { column: nodeColumn(index) } });
-    if (p.pattern === "workers" || p.pattern === "consult") return addToTeam(index, p.pattern === "workers" ? "sub" : "consult");
+    // The team is the agent's own: its group in the rules panel, opened.
+    if (p.pattern === "workers" || p.pattern === "consult") return openTeam(index);
     if (p.pattern === "chain" || p.pattern === "router" || p.pattern === "subflow") {
       return insertAt({ kind: "gap", rail: nodeColumn(index) + 1 }, p);
     }
@@ -1393,9 +1378,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
     dropOnStep: (i, z) => void dropOnStep(i, z),
     hover: setHovered,
     hovered,
-    toggleAsk: (i) => void toggleAsk(i),
-    addToDock: (i, d) => void addToTeam(i, d),
-    removeChild: (p, k, n) => void removeChild(p, k, n),
+    openRules: (i) => openRules(i),
     removeStep: (i) => void removeStepAt(i),
     openTrigger: () => {
       selectOnly(["trigger"]);
@@ -1566,7 +1549,7 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
     const one = selectedStep;
     if (where === "between") return insertAt({ kind: "gap", rail: one != null ? nodeColumn(one) + 1 : layout.columns.length }, { kind: "pattern", pattern: p });
     if (one == null) return refuse($t("workspace.flows-flow-canvas.selectOneAgentFor", { v0: patternLabel(p) }));
-    if (where === "team") return addToTeam(one, p === "workers" ? "sub" : "consult");
+    if (where === "team") return openTeam(one);
     return applyStepPattern(one, p);
   };
 
@@ -1620,26 +1603,11 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
           }}
         />
       )}
-      <div
-        className="flex min-h-5 flex-wrap items-center gap-3 text-xs"
-        onPointerDown={() => touch(me)}
-      >
-        <Tooltip label={editing ? $t("workspace.flows-flow-canvas.closeFlows", { file: String(file) }) : $t("workspace.flows-flow-canvas.editFlowsHereFrontmatterAgentsThe", { file: String(file) })}>
-          <button
-            type="button"
-            onClick={() => setEditing((e) => !e)}
-            aria-expanded={editing}
-            className={buttonVariants({ variant: "secondary", size: "xs" })}
-          >
-            <FileCode2 aria-hidden />
-            {editing ? $t("workspace.flows-flow-canvas.close") : $t("workspace.flows-flow-canvas.edit")} <span className="font-mono">{$t("workspace.flows-flow-canvas.flows", { file: file })}</span>
-          </button>
-        </Tooltip>
-        {status && (
+      {status && (
+        <div className="flex flex-wrap items-center gap-3 text-xs" onPointerDown={() => touch(me)}>
           <KitChip tone={status.tone}>{status.text}</KitChip>
-        )}
-      </div>
-      {editing && <InlineEditor workspace={workspace} tenant={tenant} path={`flows/${file}`} />}
+        </div>
+      )}
       <div className="mt-3 flex flex-col gap-4 md:flex-row md:flex-wrap xl:flex-nowrap" data-canvas-root={me} onPointerDown={() => touch(me)} onFocus={() => touch(me)}>
         {paletteFolded ? (
           <div className="shrink-0 md:self-start">
@@ -1759,28 +1727,29 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
                   <CommandIcon />
                 </button>
               </Tooltip>
-              <Tooltip label={$t("workspace.flows-flow-canvas.keyboardShortcuts2")}>
-                <button type="button" className={tool} onClick={() => setSheet(true)} aria-label={$t("workspace.flows-flow-canvas.keyboardShortcuts")}>
-                  <Keyboard />
+              <Tooltip label={$t("workspace.flows-flow-canvas.howToUseTheCanvas")}>
+                <button type="button" className={tool} onClick={() => setSheet(true)} aria-label={$t("workspace.flows-flow-canvas.howToUseTheCanvas")}>
+                  <HelpCircle />
                 </button>
               </Tooltip>
             </span>
           </div>
-          <div className="mb-2 flex min-h-5 items-center gap-2 text-xs text-fg-muted">
-            {target ? (
-              <span className="font-medium text-info">{$t("workspace.flows-flow-canvas.release", { target: describeDrop(target, layout.columns.length) })}</span>
-            ) : selectedSteps.length > 1 ? (
-              <span className="font-medium text-fg-secondary">
-                {$t("workspace.flows-flow-canvas.agentsSelectedDragThemTogetherC", { length: String(selectedSteps.length), MOD: MOD })}
-              </span>
-            ) : (
-              <span>{$t("workspace.flows-flow-canvas.dragANodeBetweenColumnsTo")}</span>
-            )}
-          </div>
+          {/* Feedback while dragging or holding several; the how-to is behind (?). */}
+          {(target || selectedSteps.length > 1) && (
+            <div className="pointer-events-none absolute start-3 top-2 z-10 rounded-md bg-surface/95 px-2 py-1 text-xs shadow-sm ring-1 ring-line">
+              {target ? (
+                <span className="font-medium text-info">{$t("workspace.flows-flow-canvas.release", { target: describeDrop(target, layout.columns.length) })}</span>
+              ) : (
+                <span className="font-medium text-fg-secondary">
+                  {$t("workspace.flows-flow-canvas.agentsSelectedDragThemTogetherC", { length: String(selectedSteps.length), MOD: MOD })}
+                </span>
+              )}
+            </div>
+          )}
           <div
             ref={paneRef}
             style={{ height: full ? "100vh" : fit.height }}
-            className="rounded-lg border border-line bg-paper"
+            className="relative rounded-lg border border-line bg-paper"
             data-canvas={flow}
             onDragOver={onPaneDragOver}
             onDrop={onPaneDrop}
@@ -1835,6 +1804,29 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
               proOptions={{ hideAttribution: true }}
               aria-label={$t("workspace.flows-flow-canvas.canvasForFlow", { flow: String(flow) })}
             >
+              {/* Side by side: a column of agents that run at the same time,
+                  drawn as one band. Not a router's alternatives (case/else):
+                  only one of those runs. */}
+              <ViewportPortal>
+                {layout.columns
+                  .filter((c) => c.steps.length > 1 && !c.steps.some((i) => steps[i].case || steps[i].else))
+                  .map((c) => {
+                    const ns = layout.nodes.filter((n) => n.kind !== "trigger" && n.x >= c.x && n.x < c.x + c.w);
+                    if (ns.length < 2) return null;
+                    const top = Math.min(...ns.map((n) => n.y)) - 34;
+                    const bottom = Math.max(...ns.map((n) => n.y + n.h)) + 12;
+                    return (
+                      <div
+                        key={c.column}
+                        style={{ position: "absolute", left: c.x - 12, top, width: c.w + 24, height: bottom - top }}
+                        className="pointer-events-none rounded-2xl border border-dashed border-line-strong"
+                        data-side-by-side={c.group}
+                      >
+                        <span className="absolute start-3 top-1 text-xs font-medium text-fg-muted">{$t("workspace.flows-flow-canvas.sideBySide")}</span>
+                      </div>
+                    );
+                  })}
+              </ViewportPortal>
               {band && (
                 <ViewportPortal>
                   <div
@@ -1919,6 +1911,19 @@ function Canvas({ workspace, tenant, flow, file, trigger, schedule, timezone, st
               onDirtyChange={markRulesDirty}
               onClose={() => selectOnly([])}
               onRemove={() => void removeStepAt(rules)}
+              // The agent's team: its own file, saved at once, apart from this flow's Save.
+              team={
+                steps[rules].subflow || steps[rules].run !== undefined || !teams[steps[rules].agent]
+                  ? null
+                  : {
+                      subagents: teams[steps[rules].agent].subagents,
+                      consults: teams[steps[rules].agent].consults,
+                      mayAsk: teams[steps[rules].agent].tools.includes("ask"),
+                      onAdd: (kind) => void addToTeam(rules, kind),
+                      onRemove: (kind, name) => void removeChild(rules, kind, name),
+                      onToggleAsk: () => void toggleAsk(rules),
+                    }
+              }
               compact
             />
           </aside>
@@ -2166,7 +2171,9 @@ function ShortcutSheet({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent hideClose size="sm" className="max-w-md p-5">
         <DialogTitle className="text-base font-semibold text-fg">{$t("workspace.flows-flow-canvas.canvasShortcuts")}</DialogTitle>
-        <DialogDescription className="mt-1">{$t("workspace.flows-flow-canvas.forTheCanvasYouLastClicked")}</DialogDescription>
+        <DialogDescription className="mt-1">{$t("workspace.flows-flow-canvas.dragANodeBetweenColumnsTo")}</DialogDescription>
+        <p className="mt-2 text-[13px] text-fg-tertiary">{$t("workspace.flows-flow-canvas.panHint")}</p>
+        <p className="mt-3 text-xs font-medium text-fg-muted">{$t("workspace.flows-flow-canvas.forTheCanvasYouLastClicked")}</p>
         <dl className="mt-4 space-y-2 text-[13px]">
           {SHORTCUTS.map(([k, what]) => (
             <div key={k} className="flex gap-3">

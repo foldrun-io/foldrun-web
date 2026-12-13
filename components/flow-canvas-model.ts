@@ -60,15 +60,17 @@ export interface CanvasInput {
 
 export const TRIGGER_W = 150;
 export const TRIGGER_H = 56;
-export const NODE_W = 248;
-export const COL_GAP = 128;
+// Cards are drawn to be read at the zoom the canvas opens at (never below
+// FIT_MIN): a wide flow scrolls sideways rather than shrinking (owner, 13 Dec 2026).
+export const NODE_W = 280;
+export const COL_GAP = 104;
 export const TOP = 64; // room above the first row for loop back-edges
 export const LEFT = 16;
 /** The team hangs under its step as a tree: a spine down the left, one
  *  child per row, indented — so no edge crosses another child. */
 export const CHILD_INDENT = 40;
 export const CHILD_W = NODE_W - CHILD_INDENT;
-export const CHILD_H = 28;
+export const CHILD_H = 34;
 const CHILD_ROW_GAP = 8;
 const CHILD_DROP = 14; // from the step's bottom to the first child
 const STACK_GAP = 32; // between parallel steps in one column
@@ -76,6 +78,15 @@ const STACK_GAP = 32; // between parallel steps in one column
 export interface Chip {
   label: string;
   tone: "default" | "warning" | "info" | "success" | "error";
+  title?: string;
+}
+
+/** A person (or a wait) stands before the agent runs: approval, a question,
+ *  a pause, a hook that may hold a call. Drawn as one strip on the card's
+ *  top edge, where the run reaches it. */
+export interface Gate {
+  kind: "approve" | "ask" | "wait" | "hook";
+  label: string;
   title?: string;
 }
 
@@ -89,7 +100,10 @@ export type StepNodeData = {
   agent: AgentTeam | null;
   /** The model this step runs on: the step's own, else the agent's. */
   model: string | null;
+  /** The rules on this line the card shows as badges. Routing (case/else),
+   *  the loop and the rescue are drawn as connections instead. */
   chips: Chip[];
+  gates: Gate[];
   problems: { message: string; level: "error" | "warn" }[];
   mayAsk: boolean;
   toolCount: number;
@@ -180,29 +194,50 @@ export function humanWait(secs: number): string {
 
 const clip = (s: string, n = 22) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-/** The compact options a node shows. Routing (case/else) and the loop are
- *  drawn as edges, not chips, so they are not repeated here. */
+/** A model id as a person reads it: no provider prefix. */
+export const shortModel = (m: string) => m.replace(/^[a-z0-9-]+\//i, "");
+
+/** The badges a card shows: the rules this flow line sets, one each.
+ *  Routing (case/else), the loop and the rescue are connections; the gates
+ *  (approve, ask, wait) are the card's gate strip (stepGates). The model
+ *  shows only when this line overrides the agent's. */
 export function stepChips(s: FlowStep): Chip[] {
   const out: Chip[] = [];
-  // run: (FOL-667) — the command, first: it is what this step does in place of a model.
-  if (s.run) out.push({ label: `run: ${clip(s.run, 18)}`, tone: "info", title: s.run });
-  if (s.approve) out.push({ label: $t("components.flow-canvas-model.needsApproval"), tone: "warning" });
-  if (s.optional) out.push({ label: "optional", tone: "default" });
-  if (s.ask) out.push({ label: `asks: ${clip(s.ask, 18)}`, tone: "warning", title: s.ask });
-  if (s.waitFor === "event") out.push({ label: "wait: event", tone: "info" });
-  else if (s.waitSecs != null) out.push({ label: `wait ${humanWait(s.waitSecs)}`, tone: "info" });
-  if (s.when) out.push({ label: `when: ${clip(s.when, 16)}`, tone: "info", title: s.when });
+  // run: (FOL-667) — the command, first: it is what this line does in place of a model.
+  if (s.run) out.push({ label: `run: ${clip(s.run, 22)}`, tone: "info", title: s.run });
+  if (s.optional) out.push({ label: $t("components.flow-canvas-model.badgeOptional"), tone: "default" });
+  if (s.when) out.push({ label: `when: ${clip(s.when, 18)}`, tone: "info", title: s.when });
   if (s.each) {
-    const what = s.each === "rows" ? `rows${s.eachPath ? ` of ${clip(s.eachPath, 14)}` : ""}` : s.each;
-    out.push({ label: `each: ${what}${s.max != null ? ` ×${s.max}` : ""}`, tone: "info", title: s.eachPath });
+    const what = s.each === "rows" ? `rows${s.eachPath ? ` of ${clip(s.eachPath, 16)}` : ""}` : s.each;
+    out.push({ label: $t("components.flow-canvas-model.badgeFanOut", { what: `${what}${s.max != null ? ` ×${s.max}` : ""}` }), tone: "info", title: s.eachPath });
   }
-  if (s.verify) out.push({ label: "verify", tone: "success", title: s.verify });
+  if (s.verify) {
+    // A kind written in the file is shown as written; a shell command has no prefix, so it is named.
+    const kind = s.verify.match(/^(judge|contains|not-contains|matches|file):/)?.[1];
+    out.push({ label: kind ? $t("components.flow-canvas-model.badgeCheck", { kind }) : $t("components.flow-canvas-model.badgeCheckCommand"), tone: "success", title: s.verify });
+  }
   if (s.retry != null && s.retry > 0) out.push({ label: $t("components.flow-canvas-model.retry", { retry: String(s.retry) }), tone: "default" });
-  if (s.timeout != null) out.push({ label: `timeout ${humanWait(s.timeout)}`, tone: "default" });
-  if (s.delegate?.length) out.push({ label: `delegate: ${clip(s.delegate.join(", "), 18)}`, tone: "info", title: s.delegate.join(", ") });
+  if (s.delegate?.length) out.push({ label: `delegate → ${clip(s.delegate.join(", "), 18)}`, tone: "info", title: s.delegate.join(", ") });
   if (s.output === "json") out.push({ label: "output: json", tone: "default" });
+  if (s.timeout != null) out.push({ label: `timeout ${humanWait(s.timeout)}`, tone: "default" });
+  if (s.maxTurns != null) out.push({ label: `max_turns ${s.maxTurns}`, tone: "default" });
   const limits = limitsChip(s.limits);
   if (limits) out.push({ label: limits, tone: "default", title: Object.entries(s.limits ?? {}).map(([k, n]) => `${k}: ${n}`).join(", ") });
+  const model = s.models?.length ? s.models.map(shortModel).join(" → ") : s.model ? shortModel(s.model) : "";
+  if (model && !s.run) out.push({ label: `model: ${clip(model, 22)}`, tone: "default", title: s.models?.join(", ") ?? s.model });
+  if (s.effort) out.push({ label: `effort: ${s.effort}`, tone: "default" });
+  return out;
+}
+
+/** What stands before the agent runs: approval, a question, a wait, a hook
+ *  of its agent that may hold a call for a person. */
+export function stepGates(s: FlowStep, agent: AgentTeam | null): Gate[] {
+  const out: Gate[] = [];
+  if (s.approve) out.push({ kind: "approve", label: $t("components.flow-canvas-model.needsApproval") });
+  if (s.ask) out.push({ kind: "ask", label: $t("components.flow-canvas-model.gateAsk", { question: clip(s.ask, 26) }), title: s.ask });
+  if (s.waitFor === "event") out.push({ kind: "wait", label: $t("components.flow-canvas-model.gateWaitEvent") });
+  else if (s.waitSecs != null) out.push({ kind: "wait", label: $t("components.flow-canvas-model.gateWait", { wait: humanWait(s.waitSecs) }) });
+  for (const c of askingHookChips(agent, s.run !== undefined)) out.push({ kind: "hook", label: c.label, title: c.title });
   return out;
 }
 
@@ -239,7 +274,7 @@ export function teamProblems(agent: AgentTeam, agents: Record<string, AgentTeam>
 // ---------- layout ----------
 
 /** Rough rendered width of a chip, in px — for row wrapping, not pixels. */
-const chipWidth = (label: string) => Math.ceil(label.length * 6.1) + 14;
+const chipWidth = (label: string) => Math.ceil(label.length * 6.9) + 18;
 
 function chipRows(chips: Chip[], inner: number): number {
   if (!chips.length) return 0;
@@ -247,25 +282,24 @@ function chipRows(chips: Chip[], inner: number): number {
   let used = 0;
   for (const c of chips) {
     const w = Math.min(chipWidth(c.label), inner);
-    if (used && used + 4 + w > inner) {
+    if (used && used + 6 + w > inner) {
       rows++;
       used = w;
-    } else used += (used ? 4 : 0) + w;
+    } else used += (used ? 6 : 0) + w;
   }
   return rows;
 }
 
 /** The height a step node is drawn at. The node renders at exactly this
  *  height, so the stacking below never overlaps. */
-export function stepHeight(d: Pick<StepNodeData, "chips" | "problems" | "step" | "agent">): number {
-  let h = 12 + 24; // padding + header
-  if (d.step.instruction) h += 32; // two clamped lines
-  const rows = chipRows(d.chips, NODE_W - 20);
-  if (rows) h += rows * 22 + 4;
-  if (!d.step.subflow) h += 26; // team line: tools, may-ask toggle
-  if (!d.step.subflow) h += 28; // the docks
-  h += d.problems.length * 18;
-  return h + 8;
+export function stepHeight(d: Pick<StepNodeData, "chips" | "gates" | "problems" | "step">): number {
+  let h = 16 + 28; // padding + header ("3 · writer")
+  if (d.gates.length) h += 30; // the gate strip
+  if (d.step.instruction) h += 40; // two clamped lines
+  const rows = chipRows(d.chips, NODE_W - 28);
+  if (rows) h += rows * 26 + 6;
+  if (d.problems.length) h += 22; // the worst one; the rest on hover
+  return h + 4;
 }
 
 export function buildCanvas(input: CanvasInput): CanvasLayout {
@@ -349,15 +383,10 @@ export function buildCanvas(input: CanvasInput): CanvasLayout {
         agent,
         // A command step calls no model (FOL-667): no model chip.
         model: s.run ? null : (s.model ?? agent?.model ?? null),
-        // The model leads the chips: a long id wraps with them instead of crowding the card's last row.
-        chips: [
-          ...(!s.subflow && !s.run && (s.model ?? agent?.model)
-            ? [{ label: String(s.model ?? agent?.model), tone: "default" as const, title: s.model ? $t("components.flow-canvas-model.modelHere") : $t("components.flow-canvas-model.modelOfAgent") }]
-            : []),
-          ...stepChips(s),
-          ...askingHookChips(agent, s.run !== undefined),
-        ],
-        problems,
+        chips: stepChips(s),
+        gates: stepGates(s, agent),
+        // The worst first: the card shows one, the rest on hover.
+        problems: [...problems.filter((p) => p.level === "error"), ...problems.filter((p) => p.level !== "error")],
         mayAsk: s.run === undefined && !!agent?.tools.includes("ask"),
         toolCount: agent?.tools.length ?? 0,
         missing,
@@ -368,22 +397,16 @@ export function buildCanvas(input: CanvasInput): CanvasLayout {
       nodes.push({ id, kind: "step", x, y, w: NODE_W, h, data });
       y += h;
 
-      // The agent's team, hung below the step it serves.
-      const children: { kind: "sub" | "consult" | "rescuer"; name: string }[] = [];
-      if (agent) {
-        for (const n of agent.subagents) children.push({ kind: "sub", name: n });
-        for (const n of agent.consults) children.push({ kind: "consult", name: n });
-      }
-      if (s.onFail) children.push({ kind: "rescuer", name: s.onFail });
-      // A command step uses its agent's sandbox, not its team (FOL-667): only a rescuer hangs off it.
-      if (s.run !== undefined) children.splice(0, children.length, ...children.filter((c) => c.kind === "rescuer"));
+      // The rescue, a dashed branch below the card it takes over from. The
+      // agent's team (sub-agents, consults) is not drawn: it is the agent's
+      // own, edited in the rules panel's Team group or on the agent's page.
+      const children: { kind: "rescuer"; name: string }[] = s.onFail ? [{ kind: "rescuer", name: s.onFail }] : [];
       if (children.length) {
         y += CHILD_DROP;
         children.forEach((c, k) => {
           const cx = x + CHILD_INDENT;
           const cy = y + k * (CHILD_H + CHILD_ROW_GAP);
           const cid = `${id}:${c.kind}:${c.name}`;
-          const problem = team.find((t) => t.name === c.name && (c.kind === "sub" ? t.kind === "sub" : t.kind === "consult"))?.message ?? null;
           nodes.push({
             id: cid,
             kind: c.kind,
@@ -391,14 +414,14 @@ export function buildCanvas(input: CanvasInput): CanvasLayout {
             y: cy,
             w: CHILD_W,
             h: CHILD_H,
-            data: { name: c.name, parent: i, owner: s.agent, missing: !agents[c.name], problem: c.kind === "rescuer" ? null : problem },
+            data: { name: c.name, parent: i, owner: s.agent, missing: !agents[c.name], problem: null },
           });
           edges.push({
             id: `e:${cid}`,
             source: id,
             target: cid,
-            kind: c.kind === "sub" ? "delegate" : c.kind === "consult" ? "consult" : "onfail",
-            label: c.kind === "sub" ? "sub-agent" : c.kind === "consult" ? "consults" : $t("components.flow-canvas-model.onFail"),
+            kind: "onfail",
+            label: $t("components.flow-canvas-model.onFail"),
           });
         });
         y += children.length * (CHILD_H + CHILD_ROW_GAP) - CHILD_ROW_GAP;
@@ -441,7 +464,9 @@ export function buildCanvas(input: CanvasInput): CanvasLayout {
           source: me,
           target: back,
           kind: "loop",
-          label: $t("components.flow-canvas-model.loop", { loop: String(s.loop), v1: String(s.until ? ` until ${clip(s.until, 14)}` : "") }),
+          label: s.until
+            ? $t("components.flow-canvas-model.loopUntil", { loop: String(s.loop), until: clip(s.until, 16) })
+            : $t("components.flow-canvas-model.loop", { loop: String(s.loop) }),
         });
       }
     }
@@ -941,7 +966,7 @@ export function pickRuns<T extends { status: string }>(runs: T[]): { live: T | n
 /** The smallest zoom the canvas opens at when the whole flow must fit —
  *  a 5-step flow fits the canvas of a 1280px-wide page; past this it opens at the
  *  trigger and you pan. */
-export const FIT_MIN = 0.4;
+export const FIT_MIN = 0.9;
 /** Room kept above the first row for a node's run strip. */
 const STRIP_ROOM = 30;
 /** The zoom buttons' column, with a margin. */

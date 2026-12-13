@@ -250,7 +250,7 @@ export default async function FlowsPage({
             }
           />
           {/* One page, no tabs (owner, 13 Dec 2026: "one pattern for all"):
-              the flow (canvas, list or its file) on top, its runs and
+              the flow (its canvas; its file under Edit) on top, its runs and
               settings below. */}
 
             <div className="space-y-6">
@@ -271,8 +271,10 @@ export default async function FlowsPage({
               )}
               <FlowView
                 file={<GuardedEditor workspace={workspace} tenant={tenant} path={`flows/${f.file}`} />}
+                fileName={f.file}
                 // An old Edit-tab link opens the file.
-                start={tab === "edit" ? "file" : undefined}
+                startEditing={tab === "edit"}
+                version={raw}
                 toolbar={
                   <>
                     <FlowAiDraft workspace={workspace} tenant={tenant} flow={f.name} />

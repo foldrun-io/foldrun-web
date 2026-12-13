@@ -1,80 +1,90 @@
 "use client";
 
-// Canvas or List — the same flow, two ways to edit it. The canvas is the
-// default; the choice is remembered per viewer (this browser), and a phone
-// width starts on the list, where a left-to-right canvas has no room.
+// One page for a flow, no tabs (owner, 13 Dec 2026: "NO TABS anywhere"):
+// the canvas is the page; the file opens in place under "Edit flows/x.md";
+// a narrow screen, where a left-to-right drawing has no room, gets the same
+// flow as a list instead — chosen by the width, never a switch to find.
 
 import { $t } from "@/i18n";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { FileText, ListOrdered, Network } from "lucide-react";
-import { Segmented } from "@foldrun/ui/react/segmented";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { FileCode2 } from "lucide-react";
+import { buttonVariants } from "@foldrun/ui/react/button";
+import { Tooltip } from "@foldrun/ui/react/tooltip";
 
-type View = "canvas" | "list" | "file";
-const KEY = "foldrun.flows.view";
-const EVENT = "foldrun:flows-view";
-// When storage is refused (a private window, blocked site data) the choice
-// still holds for this page's life.
-let memory: View | null = null;
-
-function read(): View {
-  try {
-    const v = localStorage.getItem(KEY);
-    if (v === "canvas" || v === "list" || v === "file") return v;
-  } catch {
-    // storage unavailable — fall through to memory and the width rule
-  }
-  if (memory) return memory;
-  return window.matchMedia($t("workspace.flows-flow-view.maxWidth639px")).matches ? "list" : "canvas";
-}
+const NARROW = "(max-width: 767px)";
 
 function subscribe(cb: () => void) {
-  window.addEventListener("storage", cb);
-  window.addEventListener(EVENT, cb);
-  return () => {
-    window.removeEventListener("storage", cb);
-    window.removeEventListener(EVENT, cb);
+  const m = window.matchMedia(NARROW);
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+}
+
+export function FlowView({
+  canvas,
+  list,
+  file,
+  fileName,
+  toolbar,
+  startEditing,
+  version = "",
+}: {
+  canvas: ReactNode;
+  list: ReactNode;
+  /** The flow file's editor, opened in place. */
+  file: ReactNode;
+  /** "weekly.md": what the button names, so it reads as a file to open. */
+  fileName: string;
+  toolbar?: ReactNode;
+  /** An old Edit-tab link (`?tab=edit`) opens the file. */
+  startEditing?: boolean;
+  /** The file's text as the page last read it: a closed editor reopens on
+   *  this, never on text an edit on the canvas has since replaced. */
+  version?: string;
+}) {
+  // null on the server and the first client render: nothing is drawn until
+  // the width is known, so neither view flashes in place of the other.
+  const narrow = useSyncExternalStore<boolean | null>(subscribe, () => window.matchMedia(NARROW).matches, () => null);
+  const [editing, setEditing] = useState(!!startEditing);
+  // Once opened the editor stays mounted (hidden when closed): closing it
+  // never drops unsaved text, and neither does the width changing. Reopened
+  // after the file changed elsewhere, it starts again from the new text.
+  const [opened, setOpened] = useState(!!startEditing);
+  const [editorKey, setEditorKey] = useState(version);
+  if (editing && !opened) setOpened(true);
+  const toggle = () => {
+    if (!editing && editorKey !== version) setEditorKey(version);
+    setEditing((e) => !e);
   };
-}
-
-function choose(v: View) {
-  memory = v;
-  try {
-    localStorage.setItem(KEY, v);
-  } catch {
-    // remembered in memory only
-  }
-  window.dispatchEvent(new Event(EVENT));
-}
-
-export function FlowView({ canvas, list, file, toolbar, start }: { canvas: ReactNode; list: ReactNode; file?: ReactNode; toolbar?: ReactNode; start?: View }) {
-  // null on the server and the first client render: the choice lives in the
-  // browser, so nothing is drawn until it is known — no flash of the wrong tab.
-  const view = useSyncExternalStore<View | null>(subscribe, read, () => null);
-  useEffect(() => {
-    if (start) choose(start);
-  }, [start]);
-  // Once opened, the file's editor stays mounted (hidden when another view
-  // shows): switching views never drops its unsaved text (Codex, 13 Dec 2026).
-  const [fileOpened, setFileOpened] = useState(false);
-  if (view === "file" && file && !fileOpened) setFileOpened(true);
+  // Each view mounts when first shown and then stays (hidden at the other
+  // width): crossing the breakpoint never drops a rules draft.
+  const [seen, setSeen] = useState<{ canvas: boolean; list: boolean }>({ canvas: false, list: false });
+  if (narrow !== null && !seen[narrow ? "list" : "canvas"]) setSeen((v) => ({ ...v, [narrow ? "list" : "canvas"]: true }));
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Segmented
-          role="tablist"
-          label={$t("workspace.flows-flow-view.howToShowThisFlow")}
-          value={view ?? ""}
-          onChange={(v) => choose(v as View)}
-          items={[
-            { key: "canvas", label: $t("workspace.flows-flow-view.canvas"), icon: <Network aria-hidden /> },
-            { key: "list", label: $t("workspace.flows-flow-view.list"), icon: <ListOrdered aria-hidden /> },
-            ...(file ? [{ key: "file", label: $t("workspace.flows-flow-view.file"), icon: <FileText aria-hidden /> }] : []),
-          ]}
-        />
+        <Tooltip
+          label={
+            editing
+              ? $t("workspace.flows-flow-canvas.closeFlows", { file: fileName })
+              : $t("workspace.flows-flow-canvas.editFlowsHereFrontmatterAgentsThe", { file: fileName })
+          }
+        >
+          <button type="button" onClick={toggle} aria-expanded={editing} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+            <FileCode2 aria-hidden />
+            {editing ? $t("workspace.flows-flow-canvas.close") : $t("workspace.flows-flow-canvas.edit")}{" "}
+            <span className="font-mono">{$t("workspace.flows-flow-canvas.flows", { file: fileName })}</span>
+          </button>
+        </Tooltip>
         {toolbar && <div className="ms-auto flex flex-wrap items-center gap-2">{toolbar}</div>}
       </div>
-      {view === null ? <div className="h-[300px]" /> : view === "canvas" ? canvas : view === "file" && file ? null : list}
-      {file && fileOpened && <div hidden={view !== "file"}>{file}</div>}
+      {opened && (
+        <div key={editorKey} hidden={!editing} className="mb-4">
+          {file}
+        </div>
+      )}
+      {narrow === null && <div className="h-[300px]" />}
+      {seen.canvas && <div hidden={narrow !== false}>{canvas}</div>}
+      {seen.list && <div hidden={narrow !== true}>{list}</div>}
     </div>
   );
 }

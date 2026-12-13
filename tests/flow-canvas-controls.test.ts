@@ -303,14 +303,16 @@ test("planMoveMany: refuses to put a case: step first", () => {
 
 // ---------- the opening view ----------
 
-test("fitViewport: a 5-step flow fits a laptop-width pane; the pane is as tall as the drawing", async () => {
+test("fitViewport: a short flow fits at a readable zoom; the pane is as tall as the drawing", async () => {
   const { buildCanvas, fitViewport, FIT_MIN } = await import("../components/flow-canvas-model.ts");
-  const five = parseFlow("f.md", "1. [[a]] — x\n2. [[b]] — x\n3. [[c]] — x\n4. [[d]] — x\n5. [[e]] — x\n").steps;
+  // Cards are drawn to be read: a flow never opens below FIT_MIN (0.9) to fit — it scrolls sideways.
+  assert.ok(FIT_MIN >= 0.9);
+  const five = parseFlow("f.md", "1. [[a]] — x\n2. [[b]] — x\n3. [[c]] — x\n").steps;
   const layout = buildCanvas({ trigger: "manual", steps: five, agents: {}, flows: [] });
-  const v = fitViewport(layout, 900);
+  const v = fitViewport(layout, 1400);
   assert.ok(v.fits, `zoom ${v.zoom}`);
   for (const n of layout.nodes) {
-    assert.ok(n.x * v.zoom + v.x >= 0 && (n.x + n.w) * v.zoom + v.x <= 900, `${n.id} outside the pane`);
+    assert.ok(n.x * v.zoom + v.x >= 0 && (n.x + n.w) * v.zoom + v.x <= 1400, `${n.id} outside the pane`);
     assert.ok(n.y * v.zoom + v.y >= 0 && (n.y + n.h) * v.zoom + v.y <= v.height, `${n.id} below the pane`);
   }
   assert.ok(v.height < 300, `no empty band: ${v.height}px`);

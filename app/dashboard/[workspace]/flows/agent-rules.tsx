@@ -23,7 +23,6 @@ import { Combobox } from "@foldrun/ui/react/combobox";
 import { Disclosure } from "@foldrun/ui/react/disclosure";
 import { limitProblems, limitKeyProblem, limitCountProblem, type LimitRow } from "@/components/step-limits-model";
 import {
-  RULE_GROUPS,
   VERIFY_KINDS,
   draftOf,
   editsBetween,
@@ -116,7 +115,7 @@ export interface AgentRulesProps {
    *  A function is read at save time. */
   expect?: string | (() => string | undefined);
   /** A pattern dropped on the card: its starting value, put in the draft. */
-  preset?: { pattern: LinePattern; nonce: number } | null;
+  preset?: { pattern: LinePattern | "team"; nonce: number } | null;
   /** The preset is in the draft: the caller lets go of it, so it is not applied twice. */
   onPresetApplied?: () => void;
   /** The file either side of the write — the canvas keeps it for undo. */
@@ -127,6 +126,17 @@ export interface AgentRulesProps {
   onRemove?: () => void;
   /** Laid out narrow, beside the canvas. */
   compact?: boolean;
+  /** The agent's team — sub-agents, consults, whether it may ask you —
+   *  from its own file, saved at once (not by this panel's Save). None for
+   *  a subflow, a command or an agent that is not found. */
+  team?: {
+    subagents: string[];
+    consults: string[];
+    mayAsk: boolean;
+    onAdd: (kind: "sub" | "consult") => void;
+    onRemove: (kind: "sub" | "consult", name: string) => void;
+    onToggleAsk: () => void;
+  } | null;
 }
 
 export function AgentRules({
@@ -146,6 +156,7 @@ export function AgentRules({
   onClose,
   onRemove,
   compact,
+  team,
 }: AgentRulesProps) {
   const router = useRouter();
   const saved = useMemo(() => draftOf(step), [step]);
@@ -155,7 +166,9 @@ export function AgentRules({
   // made by anyone since the draft was opened is refused (409), not written over.
   const readExpect = () => (typeof expect === "function" ? expect() : expect);
   const [baseExpect, setBaseExpect] = useState<string | undefined>(readExpect);
-  const [open, setOpen] = useState<Set<RuleGroup>>(() => new Set(RULE_GROUPS.filter((g) => hasAny(saved, g))));
+  // One group open at a time, none at first: each shows its summary shut
+  // (owner, 13 Dec 2026: "only open the one the user clicks").
+  const [open, setOpen] = useState<RuleGroup | "team" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
@@ -178,10 +191,15 @@ export function AgentRules({
   // A pattern dropped on the card: its value in the draft, its group open, its field focused.
   useEffect(() => {
     if (!preset) return;
+    if (preset.pattern === "team") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- a dropped Workers / Consult opens the team
+      setOpen("team");
+      onPresetApplied?.();
+      return;
+    }
     const r = applyLinePattern(draft, preset.pattern, agents, step.agent);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- a dropped pattern is an edit to the draft
     setDraft(r.draft);
-    setOpen((o) => new Set([...o, r.group]));
+    setOpen(r.group);
     focusRef.current = r.focus;
     onPresetApplied?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -208,7 +226,7 @@ export function AgentRules({
 
   async function save() {
     if (limitIssues.length) {
-      setOpen((o) => new Set([...o, "limits"]));
+      setOpen("limits");
       return setError(`limits: ${limitIssues[0]}`);
     }
     const edits = editsBetween(index, base, draft);
@@ -239,18 +257,13 @@ export function AgentRules({
     const parts = [...s.flags.map((f) => FLAG[f]), ...s.lines];
     return parts.length ? parts.join(" · ") : $t("workspace.flows-agent-rules.nothingSet");
   };
-  const toggleGroup = (g: RuleGroup, v: boolean) => setOpen((o) => {
-    const n = new Set(o);
-    if (v) n.add(g);
-    else n.delete(g);
-    return n;
-  });
+  const toggleGroup = (g: RuleGroup | "team", v: boolean) => setOpen((o) => (v ? g : o === g ? null : o));
   const grid = compact ? "grid grid-cols-2 gap-x-2 gap-y-3" : "grid grid-cols-2 gap-x-3 gap-y-3 lg:grid-cols-4";
 
   const group = (g: RuleGroup, body: ReactNode) => (
     <Disclosure
       key={g}
-      open={open.has(g)}
+      open={open === g}
       onOpenChange={(v) => toggleGroup(g, v)}
       className="border-t border-line py-2"
       summaryClassName="py-1"
@@ -605,6 +618,65 @@ export function AgentRules({
         </>,
       )}
 
+      {team && (
+        <Disclosure
+          open={open === "team"}
+          onOpenChange={(v) => toggleGroup("team", v)}
+          className="border-t border-line py-2"
+          summaryClassName="py-1"
+          contentClassName="pt-2"
+          summary={
+            <span className="flex min-w-0 flex-1 flex-col" data-rule-group="team">
+              <span className="text-[13px] font-medium text-fg">{$t("workspace.flows-agent-rules.groupTeam")}</span>
+              <span className="truncate font-mono text-[11px] text-fg-secondary">
+                {[
+                  team.subagents.length ? `subagents: ${team.subagents.join(", ")}` : "",
+                  team.consults.length ? `agents: ${team.consults.join(", ")}` : "",
+                  team.mayAsk ? "tools: ask" : "",
+                ].filter(Boolean).join(" · ") || $t("workspace.flows-agent-rules.nothingSet")}
+              </span>
+            </span>
+          }
+        >
+          <p className="mb-2 text-[11px] leading-4 text-fg-subtle">{$t("workspace.flows-agent-rules.groupTeamHint", { agent: step.agent })}</p>
+          <div className="space-y-3" data-rule="team">
+            {(["sub", "consult"] as const).map((kind) => {
+              const names = kind === "sub" ? team.subagents : team.consults;
+              return (
+                <div key={kind}>
+                  <p className="text-xs font-medium text-fg">{kind === "sub" ? $t("workspace.flows-agent-rules.teamWorkers") : $t("workspace.flows-agent-rules.teamConsults")}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    {names.map((n) => (
+                      <span key={n} className="inline-flex h-6 items-center gap-1 rounded-md border border-line bg-surface ps-2 text-xs text-fg">
+                        {n}
+                        <button
+                          type="button"
+                          onClick={() => team.onRemove(kind, n)}
+                          aria-label={$t("workspace.flows-agent-rules.teamRemove", { name: n })}
+                          className="rounded px-1.5 text-fg-subtle hover:bg-danger-soft hover:text-danger"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => team.onAdd(kind)}
+                      className="rounded border border-dashed border-line-strong px-2 py-0.5 text-xs text-fg-muted hover:border-fg-subtle hover:text-fg"
+                    >
+                      {kind === "sub" ? $t("workspace.flows-agent-rules.teamAddWorker") : $t("workspace.flows-agent-rules.teamAddConsult")}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+            <div className="grid grid-cols-2">
+              <Toggle checked={team.mayAsk} onChange={() => team.onToggleAsk()} label={$t("workspace.flows-agent-rules.teamMayAsk")} help={$t("workspace.flows-agent-rules.teamMayAskHelp")} />
+            </div>
+          </div>
+        </Disclosure>
+      )}
+
       <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-line bg-surface pt-3">
         <button type="button" onClick={() => void save()} disabled={busy || !dirty || limitIssues.length > 0} className={buttonVariants({ variant: "primary", size: "sm" })}>
           {busy ? $t("workspace.flows-agent-rules.saving") : $t("workspace.flows-agent-rules.save")}
@@ -618,9 +690,4 @@ export function AgentRules({
       </div>
     </div>
   );
-}
-
-function hasAny(d: RulesDraft, g: RuleGroup): boolean {
-  const s = groupSummary(d, g);
-  return s.lines.length > 0 || s.flags.length > 0;
 }

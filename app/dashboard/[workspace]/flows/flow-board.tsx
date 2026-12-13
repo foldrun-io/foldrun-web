@@ -18,7 +18,7 @@ import { Select } from "@foldrun/ui/react/select";
 import { cn } from "@foldrun/ui/react/cn";
 import { IconButton, Tooltip } from "@foldrun/ui/react/tooltip";
 import { Chip, Tag } from "@foldrun/ui/react/page";
-import { ArrowDown, ArrowUp, ChevronsUp, FileCode2, GripVertical, Play, Plus, Settings2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsUp, GripVertical, Play, Plus, Settings2, X } from "lucide-react";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { AgentRules } from "./agent-rules";
 import { placeLabel } from "@/components/flow-canvas-model";
@@ -142,7 +142,6 @@ export function FlowBoard({
 }) {
   const router = useRouter();
   const [confirm, confirmDialog] = useConfirm();
-  const [editing, setEditing] = useState(false);
   const [groups, setGroups] = useState<Groups>(() => toGroups(steps));
   // Two copies of the same fact, deliberately. `draggingRef` is authoritative
   // for the drag handlers, because React state set inside onDragStart hasn't
@@ -279,19 +278,6 @@ export function FlowBoard({
     <div>
       {confirmDialog}
       <div className="mb-3 flex min-h-5 flex-wrap items-center gap-3 text-xs">
-        {/* The card's header already names the flow; this is the way into
-            its file. It names the path so it reads as a file you can open,
-            not a section to collapse (nobody found the editor when it named
-            nothing). */}
-        <button
-          type="button"
-          onClick={() => setEditing((e) => !e)}
-          aria-expanded={editing}
-          className={buttonVariants({ variant: "secondary", size: "xs" })}
-        >
-          <FileCode2 aria-hidden />
-          {editing ? $t("workspace.flows-flow-board.close") : $t("workspace.flows-flow-board.edit")} <span className="font-mono">{$t("workspace.flows-flow-board.flows", { file: file })}</span>
-        </button>
         {dragging !== null && (
           <span className="text-fg-muted">
             {$t("workspace.flows-flow-board.dropOnAnAgentToRun")}
@@ -535,11 +521,6 @@ export function FlowBoard({
         onAdd={(target, subflow, instruction) => mutate({ op: "insert", target, subflow, instruction, at: { rail: groups.length } })}
       />
 
-      {/* The board covers arrangement; the file covers everything else —
-          frontmatter, per-step options, the prose above the list. */}
-      {editing && (
-        <InlineEditor workspace={workspace} tenant={tenant} path={`flows/${file}`} />
-      )}
     </div>
   );
 }
