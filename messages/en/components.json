@@ -172,7 +172,8 @@
     "toolNameHelp": "The name the agent calls it by",
     "toolDescriptionHelp": "The agent reads this to decide when to call the tool",
     "toolInputsHelp": "Each one: its name, and what the agent should provide. Your code gets it as --name value",
-    "toolSecretsHelp": "Vault secrets your code may use; their values are never shown here"
+    "toolSecretsHelp": "Vault secrets your code may use; their values are never shown here",
+    "shell": "Shell"
   },
   "assistant": {
     "answersFromTheFoldrunDocsNothing": "Answers from the {brand} docs. Nothing is saved until you press Save.",

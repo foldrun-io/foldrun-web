@@ -335,7 +335,8 @@ function reachOf(e: Entry, kind: Kind, agents: AgentInfo[], all: Entry[], hookOn
   const rank = (x: Entry) => (x.account ? 0 : x.owner ? 2 : 1);
   const twins = all.filter((x) => x !== e && x.name === e.name && (!x.owner || !e.owner || x.owner === e.owner));
   const overriddenBy = twins.filter((x) => rank(x) > rank(e));
-  const overrides = twins.find((x) => rank(x) < rank(e)) ?? null;
+  // The one right beneath it: removing this one exposes that one, not the account's.
+  const overrides = twins.filter((x) => rank(x) < rank(e)).sort((a, b) => rank(b) - rank(a))[0] ?? null;
   const base = { levels: [] as string[], overriddenBy, overrides };
   if (e.owner) return { ...base, agents: [e.owner] };
   switch (kind) {

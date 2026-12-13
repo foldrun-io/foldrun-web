@@ -393,15 +393,19 @@ const TRANSPORTS: readonly Transport[] = ["http", "script", "mcp", "graphql", "w
 export function toolTransport(data: Record<string, unknown>): Transport | undefined {
   const declared = String(data.transport ?? data.type ?? "").toLowerCase();
   if ((TRANSPORTS as readonly string[]).includes(declared)) return declared as Transport;
-  if (data.command || data.server) return "mcp";
-  if (data.run) return "script";
-  if (data.base) return "http";
-  if (data.url) return "mcp";
+  // The runner's order (core parseToolDef): a command or url is an MCP
+  // server even beside a run:, then run: is code, then base: an API.
+  if (typeof data.command === "string" || typeof data.url === "string" || data.server) return "mcp";
+  if (typeof data.run === "string") return "script";
+  if (typeof data.base === "string") return "http";
   return undefined;
 }
 
 const LANGUAGE_OF: Record<string, string> = { py: "Python", sh: "Shell", bash: "Shell", js: "JavaScript", mjs: "JavaScript", cjs: "JavaScript", ts: "TypeScript", mts: "TypeScript", rb: "Ruby", go: "Go", php: "PHP", pl: "Perl" };
 const INTERPRETER_OF: Record<string, string> = { python: "Python", python3: "Python", node: "JavaScript", bash: "Shell", sh: "Shell", ruby: "Ruby", deno: "TypeScript", bun: "TypeScript" };
+/** A language's name as the reader's language writes it ("Shell" is a word;
+ *  the programming languages' names stay as they are). */
+export const languageLabel = (language: string) => (language === "Shell" ? $t("components.asset-fields.shell") : language);
 
 /** What sort of tool this is, worked out — never asked (owner, 13 Dec 2026:
  *  "the frontmatter needs to call the tool and what type the tool is who

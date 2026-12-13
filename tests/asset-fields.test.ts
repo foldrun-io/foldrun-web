@@ -163,3 +163,11 @@ test("a document that names itself with name: shows it in the Title box (13 Dec 
   assert.deepEqual(f.map((x) => x.key), ["name", "description"]);
   assert.deepEqual(fieldsFor("knowledge", { title: "Legal" }).filter((x) => x.primary).map((x) => x.key), ["title", "description"]);
 });
+
+test("what a tool is follows the runner's order: a url beside run: is still an MCP server (Codex, 13 Dec 2026)", async () => {
+  const { toolTransport, toolSort } = await import("../components/asset-fields.ts");
+  assert.equal(toolTransport({ url: "https://x/mcp", run: "run.py" }), "mcp");
+  assert.equal(toolTransport({ command: "npx", run: "run.py" }), "mcp");
+  assert.equal(toolTransport({ run: "run.py", base: "https://a" }), "script");
+  assert.deepEqual(toolSort({ url: "https://x/mcp", run: "run.py" }), { sort: "mcp" });
+});

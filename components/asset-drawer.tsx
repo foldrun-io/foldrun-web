@@ -65,6 +65,7 @@ import {
   asText,
   fieldsFor,
   otherKeys,
+  languageLabel,
   readFront,
   setField,
   splitDoc,
@@ -278,7 +279,7 @@ function kindLabelOf(item: AssetItem, data: Record<string, unknown> | null): str
   if (!sort) return KIND_LABEL.tools;
   if (sort.sort === "mcp") return $t("components.asset-drawer.sortMcp");
   if (sort.sort === "api") return $t("components.asset-drawer.sortApi", { protocol: labelOf(API_KIND_LABEL, sort.protocol) });
-  return sort.language ? $t("components.asset-drawer.sortCode", { language: sort.language }) : $t("components.asset-drawer.sortCodeAny");
+  return sort.language ? $t("components.asset-drawer.sortCode", { language: languageLabel(sort.language) }) : $t("components.asset-drawer.sortCodeAny");
 }
 
 function AssetDetail({
@@ -328,6 +329,7 @@ function AssetDetail({
   // Bumped when the form saved or discarded, so a mounted editor drops its
   // cached copy and reads the file again.
   const [sourceVersion, setSourceVersion] = useState(0);
+  const [reloading, setReloading] = useState(false);
   // Bumped whenever `content` is replaced wholesale, so list and map
   // editors re-read their rows.
   const [formVersion, setFormVersion] = useState(0);
@@ -356,8 +358,13 @@ function AssetDetail({
         setSaved(d.content ?? "");
         setFormVersion((v) => v + 1);
         setLoadError(null);
+        setReloading(false);
       })
-      .catch((err: Error) => live && setLoadError(err.message));
+      .catch((err: Error) => {
+        if (!live) return;
+        setLoadError(err.message);
+        setReloading(false);
+      });
     return () => {
       live = false;
     };
@@ -401,7 +408,9 @@ function AssetDetail({
     if (res.ok) {
       setSaved(content);
       setState({ kind: "saved" });
-      setSourceVersion((v) => v + 1);
+      // Only the definition's editor reloads: a program open beside it keeps
+      // its unsaved text (Codex, 13 Dec 2026).
+      if (current === item.path) setSourceVersion((v) => v + 1);
       router.refresh();
     } else {
       const d = (await res.json().catch(() => ({}))) as { error?: string; issues?: { level: string }[] };
@@ -484,8 +493,13 @@ function AssetDetail({
       libraryKind={item.account ? item.kind : undefined}
       onDirtyChange={setSourceDirty}
       // A save of the definition is read back into the form; a save of the code is not its business.
-      onSaved={() => path === item.path && setOverviewVersion((v) => v + 1)}
-      hideSibling
+      onSaved={() => {
+        if (path !== item.path) return;
+        // Settings waits for the saved bytes before it may be edited again.
+        setReloading(true);
+        setOverviewVersion((v) => v + 1);
+      }}
+      hideSibling={Boolean(folder)}
       noViewSwitch={!path.endsWith(".md")}
       rows={24}
       bare
@@ -516,7 +530,7 @@ function AssetDetail({
           {sourceDirty && manifestOpen && (
             <Callout tone="warning" role="status" className="mb-4 text-[13px]">{$t("components.asset-drawer.sourceHasUnsavedChangesSaveOr", { file: manifestName })}</Callout>
           )}
-          <fieldset disabled={(sourceDirty && manifestOpen) || !mayWrite} className="min-w-0 space-y-6 disabled:opacity-70">
+          <fieldset disabled={(sourceDirty && manifestOpen) || reloading || !mayWrite} className="min-w-0 space-y-6 disabled:opacity-70">
             <SettingsForm key={formVersion} item={item} content={content} onChange={edit} workspace={workspace} tenant={tenant} file={manifestName} />
           </fieldset>
         </>
@@ -748,7 +762,8 @@ function FileList({
   const files = [...folder.files, ...made.filter((f) => !folder.files.includes(f))];
   // The program `run:` names, when it is not written yet: one click makes it.
   const runRel = runFile && !/^(workspace|account|shared|library)\//.test(runFile) && !runFile.includes("..") ? runFile.replace(/^\.\//, "") : null;
-  const missingRun = runRel && !files.includes(`${folder.folder}/${runRel}`) ? runRel : null;
+  // The list holds the folder's own files: a run: in a subfolder is not judged missing.
+  const missingRun = runRel && !runRel.includes("/") && !files.includes(`${folder.folder}/${runRel}`) ? runRel : null;
 
   const addFile = async (name: string) => {
     const base = name.trim();
@@ -766,8 +781,14 @@ function FileList({
     const res = await fetch(writeUrl, {
       method: "PUT",
       headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
-      body: JSON.stringify({ path: rel, content: "" }),
+      // Create only: a stale list must never empty a file that is there.
+      body: JSON.stringify({ path: rel, content: "", ifMatch: null }),
     });
+    if (res.status === 409) {
+      setAddError($t("components.asset-drawer.thatFileAlreadyExists"));
+      router.refresh();
+      return;
+    }
     if (!res.ok) {
       const d = await res.json().catch(() => ({}));
       setAddError(d.error ?? $t("components.asset-drawer.failed", { status: String(res.status) }));

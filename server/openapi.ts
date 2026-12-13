@@ -963,6 +963,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "POST /v1/library/gallery": ["404"],
   // A skill, tool or hook by that name is already in the library.
   "POST /v1/library/{kind}": ["409"],
+  // ifMatch: null and the file is already there: creating is not overwriting.
+  "PUT /v1/library/{kind}": ["409"],
   // No saved OAuth client for the secret's provider (needsClient: true).
   "POST /v1/oauth/reconnect": ["404"],
   "GET /v1/me/onboarding": ["404"],
