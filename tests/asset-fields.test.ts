@@ -107,8 +107,8 @@ test("a WebSocket tool's form shows its own fields first, each with its websocke
   const keys = fields.map((f: { key: string }) => f.key);
   for (const k of ["url", "headers", "query", "protocols", "timeout"]) assert.ok(keys.includes(k), `${k} in ${keys.join(", ")}`);
   assert.ok(!keys.includes("base") && !keys.includes("operations") && !keys.includes("command"), `no other transport's fields: ${keys.join(", ")}`);
-  const transport = fields.find((f: { key: string }) => f.key === "transport") as { options?: { value: string }[] } | undefined;
-  assert.ok(transport?.options?.some((o) => o.value === "websocket"), "websocket is offered as a transport");
+  // transport: is never asked (owner, 13 Dec 2026): it still picks the fields.
+  assert.ok(!keys.includes("transport"), "transport is not in the form");
 });
 
 test("a gRPC tool's form: its own fields, the metadata headers, and methods: help in its own words (FOL-680)", async () => {
@@ -117,7 +117,7 @@ test("a gRPC tool's form: its own fields, the metadata headers, and methods: hel
   const keys = fields.map((f) => f.key);
   for (const k of ["target", "proto", "reflection", "services", "plaintext", "max_messages", "headers", "methods", "rate", "timeout"]) assert.ok(keys.includes(k), k);
   for (const k of ["base", "url", "operations", "run", "command"]) assert.ok(!keys.includes(k), `${k} is not a gRPC tool's`);
-  assert.deepEqual(fields.filter((f) => f.primary).map((f) => f.key).sort(), ["description", "headers", "methods", "name", "proto", "target", "transport"]);
+  assert.deepEqual(fields.filter((f) => f.primary).map((f) => f.key).sort(), ["description", "headers", "methods", "name", "proto", "target"]);
   assert.match(fields.find((f) => f.key === "methods")!.help, /Service\/Method/);
   // An HTTP tool keeps its own: no gRPC field shows there.
   const http = fieldsFor("tools", { transport: "http", base: "https://x" }).map((f) => f.key);
@@ -133,4 +133,26 @@ test("a hook's on: is a choice of the six events, each with its label", async ()
   const on = fields.find((f: { key: string }) => f.key === "on") as { options?: { value: string; label: string }[] } | undefined;
   assert.deepEqual(on?.options?.map((o) => o.value).filter((v) => v), ["tool.before", "tool.after", "agent.before", "agent.after", "webhook.before", "run.before"]);
   for (const o of on!.options!.filter((x) => x.value)) assert.notEqual(o.label, o.value, `${o.value} has a label`);
+});
+
+test("a tool's form never asks transport:, and what the tool is is worked out from its fields (13 Dec 2026)", async () => {
+  const { fieldsFor, otherKeys, toolSort, toolTransport } = await import("../components/asset-fields.ts");
+  // A code tool with no transport: still gets the code fields, and no transport field.
+  const code = fieldsFor("tools", { name: "x", run: "run.py" });
+  const keys = code.map((f) => f.key);
+  assert.ok(!keys.includes("transport"), keys.join(", "));
+  assert.ok(keys.includes("run") && keys.includes("interpreter"), keys.join(", "));
+  // An old file that still says transport: is not told "edit it elsewhere" either.
+  const data = { name: "x", transport: "script", run: "run.py" };
+  assert.ok(!otherKeys("tools", data, fieldsFor("tools", data)).includes("transport"));
+  assert.ok(!otherKeys("tools", { name: "x", type: "http", base: "https://a" }, fieldsFor("tools", { name: "x", type: "http", base: "https://a" })).includes("type"));
+  // The badge's words come from the fields.
+  assert.deepEqual(toolSort({ run: "run.py" }), { sort: "code", language: "Python" });
+  assert.deepEqual(toolSort({ transport: "script", interpreter: "node", run: "tool" }), { sort: "code", language: "JavaScript" });
+  assert.deepEqual(toolSort({ base: "https://api.example.com" }), { sort: "api", protocol: "http" });
+  assert.deepEqual(toolSort({ transport: "graphql", url: "https://x/graphql" }), { sort: "api", protocol: "graphql" });
+  assert.deepEqual(toolSort({ command: "npx" }), { sort: "mcp" });
+  assert.deepEqual(toolSort({}, "script", ["tools/x/tool.md", "tools/x/run.sh"]), { sort: "code", language: "Shell" });
+  assert.equal(toolSort({}), null);
+  assert.equal(toolTransport({ type: "http" }), "http");
 });

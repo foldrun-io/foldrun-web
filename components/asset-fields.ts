@@ -41,6 +41,9 @@ export interface AssetItem {
   /** A shared tool that this workspace's own tool of the same name hides:
    *  a test by name would run that one instead. */
   overridden?: boolean;
+  /** Where the entry this one runs instead of lives: the team library's or
+   *  the project's (an agent's own over a project one). */
+  overrides?: "team" | "project";
   /** Hooks: what the Test tab needs. */
   hook?: { on?: string; tool?: string; timeoutSec?: number; sample?: string; error?: string; shadowed?: boolean };
   /** The quiet labels beside the name (transport, OKF type and state). */
@@ -331,11 +334,14 @@ function toUi(f: FieldSpec, kind: AssetKind, transport: string, value: unknown):
 
 /** The form's fields for one file, in schema order, given what it says now. */
 export function fieldsFor(kind: AssetKind, data: Record<string, unknown>): UiField[] {
-  const transport = String(data.transport ?? data.type ?? "").toLowerCase();
+  const transport = kind === "tools" ? (toolTransport(data) ?? "") : String(data.transport ?? data.type ?? "").toLowerCase();
   const specs: readonly FieldSpec[] =
     kind === "tools" ? FRONTMATTER.tool : kind === "hooks" ? FRONTMATTER.hook : kind === "skills" ? FRONTMATTER.skill : kind === "memory" || kind === "knowledge" ? DOC_FIELDS : [];
   return specs
     .filter((f) => !f.legacy)
+    // `transport:` goes (owner, 13 Dec 2026): what a tool is follows from
+    // what it says (`run:`, `url:`, `command:`), so the form never asks it.
+    .filter((f) => !(kind === "tools" && f.key === "transport"))
     // The folder is a hook's name; saying it twice invites the two to differ.
     .filter((f) => !(kind === "hooks" && f.key === "name"))
     // A hook's `tool:` narrows tool events only.
@@ -351,8 +357,47 @@ export function fieldsFor(kind: AssetKind, data: Record<string, unknown>): UiFie
 /** Keys in the file that no field of the form owns — edited in Source. */
 export function otherKeys(kind: AssetKind, data: Record<string, unknown>, fields: UiField[]): string[] {
   const owned = new Set(fields.map((f) => f.key));
-  // The transport's older spelling is read, and Source is where it is changed.
-  return Object.keys(data).filter((k) => !owned.has(k) && !(kind === "tools" && k === "type" && !data.transport && owned.has("transport")));
+  // A tool's `transport:` (and its older spelling `type:`) is not asked any
+  // more: what the tool is follows from its other fields (toolSort).
+  return Object.keys(data).filter((k) => !owned.has(k) && !(kind === "tools" && (k === "transport" || k === "type")));
+}
+
+const TRANSPORTS: readonly Transport[] = ["http", "script", "mcp", "graphql", "websocket", "grpc"];
+
+/** How a tool connects: what it declares, else what its fields say — the
+ *  same order the list page reads (`command:`/`url:` MCP, `run:` code,
+ *  `base:` an API). */
+export function toolTransport(data: Record<string, unknown>): Transport | undefined {
+  const declared = String(data.transport ?? data.type ?? "").toLowerCase();
+  if ((TRANSPORTS as readonly string[]).includes(declared)) return declared as Transport;
+  if (data.command || data.server) return "mcp";
+  if (data.run) return "script";
+  if (data.base) return "http";
+  if (data.url) return "mcp";
+  return undefined;
+}
+
+const LANGUAGE_OF: Record<string, string> = { py: "Python", sh: "Shell", bash: "Shell", js: "JavaScript", mjs: "JavaScript", cjs: "JavaScript", ts: "TypeScript", mts: "TypeScript", rb: "Ruby", go: "Go", php: "PHP", pl: "Perl" };
+const INTERPRETER_OF: Record<string, string> = { python: "Python", python3: "Python", node: "JavaScript", bash: "Shell", sh: "Shell", ruby: "Ruby", deno: "TypeScript", bun: "TypeScript" };
+
+/** What sort of tool this is, worked out — never asked (owner, 13 Dec 2026:
+ *  "the frontmatter needs to call the tool and what type the tool is who
+ *  cares?"). Your code (and its language, from `run:`'s extension or
+ *  `interpreter:`), an API (and its protocol) or an MCP server. One small
+ *  function, so core's toolSort() can take its place. */
+export type ToolSort = { sort: "code"; language?: string } | { sort: "api"; protocol: Transport } | { sort: "mcp" };
+export function toolSort(data: Record<string, unknown>, fallback?: Transport, files: string[] = []): ToolSort | null {
+  const transport = toolTransport(data) ?? fallback;
+  if (transport === "mcp") return { sort: "mcp" };
+  if (transport === "script") {
+    const run = typeof data.run === "string" ? data.run : files.find((f) => /(^|\/)run\.[a-z]+$/.test(f));
+    const ext = run ? /\.([a-z0-9]+)$/i.exec(run)?.[1].toLowerCase() : undefined;
+    const interp = typeof data.interpreter === "string" ? data.interpreter.split("/").pop() : undefined;
+    const language = (ext && LANGUAGE_OF[ext]) || (interp && INTERPRETER_OF[interp]) || undefined;
+    return { sort: "code", ...(language ? { language } : {}) };
+  }
+  if (transport) return { sort: "api", protocol: transport };
+  return null;
 }
 
 /** A value as the form's text box shows it. */

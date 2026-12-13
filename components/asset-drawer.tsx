@@ -3,24 +3,28 @@
 // The page of one tool, hook, skill, memory or knowledge file.
 //
 // A list row used to expand into the raw file — frontmatter and all — with a
-// Save button under it: a developer's editor jammed into a list. Then it was a
-// drawer beside the list. Now, as a flow and an agent do, each one has its own
-// page in place of the list (owner, 5 Dec 2026: "list page each has its
-// internal page"), with a reading view and an editor:
+// Save button under it. Then it was a drawer, then a page with tabs
+// (Overview / Test / Source / Used by). The owner opened a Python tool and
+// could not find where its code goes: the folder's files and "+ Add file"
+// were hidden behind Source. No tabs anywhere (owner, 13 Dec 2026), so the
+// page is one page, top to bottom:
 //
-//   Overview  what it is, its settings as a form built from the frontmatter
-//             schema (or, for prose, a reading view with an Edit toggle)
-//   Test      tools and hooks: the real call, as before
-//   Source    the whole file (and a folder's other files) for power users
-//   Used by   who uses it, where it is overridden
+//   header    the name, what it is ("Your code · Python", worked out from
+//             the file, never asked), where it lives, what it overrides
+//   folder    a folder tool, hook or skill: its files on the left (the
+//             definition first, "+ Add file"), a click opens one in the
+//             editor right there; on the right, stacked: Settings, Test it,
+//             Used by. Narrow screens stack the two columns.
+//   one file  knowledge, memory, state, a flat tool: the reading view or the
+//             settings form, an "Edit source" button for the raw text, then
+//             the same stacked sections.
 //
-//   History   every saved version, and "use this version"
-//
-// The URL carries it (`?open=<path>&tab=<tab>`), so a page can be linked,
-// and Back returns to the list. Opening is a history push the router hears
-// without a server round trip, so the page is instant.
+// The URL carries it (`?open=<path>`), so a page can be linked, and Back
+// returns to the list. Old links keep working: `tab=source` opens the
+// definition in the editor, `tab=test` and `tab=usage` scroll to those
+// sections. Every saved version is the editor's History.
 
-import { $rich, $t, localized } from "@/i18n";
+import { $rich, $t } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -32,6 +36,7 @@ import {
   FileCode,
   FileText,
   MoreHorizontal,
+  Pencil,
   Play,
   Plus,
   Sparkles,
@@ -42,21 +47,20 @@ import {
 } from "lucide-react";
 import { Button } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
-import { IconBox, Tag, Callout } from "@foldrun/ui/react/page";
+import { IconBox, Tag, Callout, Panel } from "@foldrun/ui/react/page";
 import { Input, Textarea } from "@foldrun/ui/react/input";
 import { Select } from "@foldrun/ui/react/select";
 import { Menu, MenuContent, MenuTrigger } from "@foldrun/ui/react/menu";
 import { cn } from "@foldrun/ui/react/cn";
-import { PageTabs } from "@foldrun/ui/react/page-tabs";
 import { useCan, needs } from "@/components/role";
 import { InlineEditor } from "@/components/inline-editor";
 import { ToolTest } from "@/components/tool-test";
 import { HookTest } from "@/components/hook-test";
 import { Markdown } from "@/components/markdown";
+import { API_KIND_LABEL, labelOf } from "@/components/value-labels";
 import { useAssetActions, AssetMenuItems } from "@/app/dashboard/[workspace]/assets/asset-row";
 import {
   KIND_LABEL,
-  TRANSPORT_LABEL,
   asList,
   asMap,
   asText,
@@ -67,6 +71,8 @@ import {
   setField,
   splitDoc,
   toYaml,
+  toolSort,
+  toolTransport,
   type AssetItem,
   type UiField,
   assetOpenId,
@@ -78,17 +84,15 @@ import { Combobox } from "@foldrun/ui/react/combobox";
 
 const KIND_ICON: Record<string, LucideIcon> = { tools: Wrench, hooks: Webhook, skills: Sparkles, memory: Brain, knowledge: BookOpen, scripts: FileCode, state: Bookmark };
 
-type TabId = "overview" | "test" | "source" | "usage";
-const TAB_LABEL: Record<TabId, string> = localized(() => ({ overview: $t("components.asset-drawer.overview"), test: $t("components.asset-drawer.test"), source: $t("components.asset-drawer.source"), usage: $t("components.asset-drawer.usedBy") }));
+/** Where an old `?tab=` link lands: a file opened, or a section scrolled to. */
+type Focus = "source" | "test" | "usage" | null;
+const focusOf = (tab: string | null): Focus => (tab === "source" || tab === "test" || tab === "usage" ? tab : null);
 
-function tabsOf(item: AssetItem): TabId[] {
-  if (item.kind === "scripts") return ["source", "usage"];
-  // A document or a state file is one page, as a flow is: what it says on top, the
-  // file below in the editor (Edit/Read, Save, History). No Source tab: it is the editor.
-  if (item.kind === "state") return ["overview"];
-  if (item.kind === "tools" || item.kind === "hooks") return ["overview", "test", "source", "usage"];
-  return ["overview", "usage"];
-}
+/** The section ids `tab=test` and `tab=usage` scroll to. */
+const SECTION_ID = { test: "asset-test", usage: "asset-used-by" } as const;
+
+/** Tools and hooks can be called once from their page. */
+const hasTest = (item: AssetItem) => item.kind === "tools" || item.kind === "hooks";
 
 /** Whether Test can run from here, or only explain where to test it. */
 function testable(item: AssetItem, workspace: string): boolean {
@@ -98,10 +102,28 @@ function testable(item: AssetItem, workspace: string): boolean {
   return item.kind === "hooks" && Boolean(h && !h.error && !h.shadowed && h.on && h.sample);
 }
 
-/** Opens in a reading view with an Edit toggle, rather than as a settings form. */
+/** Opens in a reading view with an Edit button, rather than as a settings form. */
 const isProse = (item: AssetItem) => item.kind === "skills" || item.kind === "memory" || item.kind === "knowledge" || item.kind === "state";
 
-/** What closing asks first, set by the open drawer. */
+/** A folder entry's files, the definition first; null for a single file. */
+export function folderOf(item: Pick<AssetItem, "path" | "files">): { folder: string; files: string[] } | null {
+  if (!item.files?.length || !item.path.includes("/")) return null;
+  const folder = item.path.slice(0, item.path.lastIndexOf("/"));
+  const files = [item.path, ...item.files.filter((f) => f !== item.path)];
+  return { folder, files };
+}
+
+/** The file a folder page opens first: the code a tool or hook runs (what
+ *  the owner came to paste), a skill's SKILL.md, else none — a tool with
+ *  only its definition shows that in Settings. */
+function firstFile(item: AssetItem, files: string[], run?: string): string | null {
+  if (item.kind === "skills") return item.path;
+  const folder = item.path.slice(0, item.path.lastIndexOf("/"));
+  if (run && files.includes(`${folder}/${run.replace(/^\.\//, "")}`)) return `${folder}/${run.replace(/^\.\//, "")}`;
+  return files.find((f) => f !== item.path && /\/run\.[a-z0-9]+$/i.test(f)) ?? null;
+}
+
+/** What closing asks first, set by the open page. */
 type Guard = { mayClose: () => Promise<boolean>; asking: () => boolean; dirty: () => boolean };
 
 /**
@@ -128,11 +150,9 @@ export function AssetBrowser({
   const params = useSearchParams();
   const openPath = params.get("open");
   const item = openPath ? (items.find((i) => assetOpenId(i) === openPath) ?? null) : null;
-  const tabs = item ? tabsOf(item) : [];
-  const asked = params.get("tab") as TabId | null;
-  const tab: TabId = asked && tabs.includes(asked) ? asked : (tabs[0] ?? "overview");
-  // Whether this drawer was opened by a click here: then closing is Back, so
-  // the history holds no drawer-less copy of the page. Opened from a link or
+  const asked = params.get("tab");
+  // Whether this page was opened by a click here: then closing is Back, so
+  // the history holds no page-less copy of the list. Opened from a link or
   // a reload, closing replaces the entry instead.
   const pushed = useRef(false);
   const guard = useRef<Guard | null>(null);
@@ -158,10 +178,9 @@ export function AssetBrowser({
       window.history.replaceState(null, "", urlWith({ open: null, tab: null }));
     }
   };
-  const setTab = (t: TabId) => window.history.replaceState(null, "", urlWith({ tab: t === tabs[0] ? null : t }));
 
-  // Browser Back closes the drawer by taking `open` out of the URL. With
-  // unsaved edits that would drop them silently, so put the drawer's URL back
+  // Browser Back closes the page by taking `open` out of the URL. With
+  // unsaved edits that would drop them silently, so put the page's URL back
   // and ask first; only a "Discard" goes back for real.
   const lastUrl = useRef<string | null>(null);
   const skipPop = useRef(false);
@@ -242,9 +261,7 @@ export function AssetBrowser({
             item={item}
             workspace={workspace}
             tenant={tenant}
-            tab={tab}
-            tabs={tabs}
-            setTab={setTab}
+            focus={focusOf(asked)}
             guardRef={guard}
             onGone={close}
             back={{ label: backLabel, go: () => void requestClose() }}
@@ -257,13 +274,21 @@ export function AssetBrowser({
   );
 }
 
+/** What the header says the entry is: a tool's sort, worked out; a kind's name otherwise. */
+function kindLabelOf(item: AssetItem, data: Record<string, unknown> | null): string {
+  if (item.kind !== "tools") return KIND_LABEL[item.kind];
+  const sort = toolSort(data ?? {}, item.transport, item.files);
+  if (!sort) return KIND_LABEL.tools;
+  if (sort.sort === "mcp") return $t("components.asset-drawer.sortMcp");
+  if (sort.sort === "api") return $t("components.asset-drawer.sortApi", { protocol: labelOf(API_KIND_LABEL, sort.protocol) });
+  return sort.language ? $t("components.asset-drawer.sortCode", { language: sort.language }) : $t("components.asset-drawer.sortCodeAny");
+}
+
 function AssetDetail({
   item,
   workspace,
   tenant,
-  tab,
-  tabs,
-  setTab,
+  focus,
   guardRef,
   onGone,
   back,
@@ -271,9 +296,7 @@ function AssetDetail({
   item: AssetItem;
   workspace: string;
   tenant: string;
-  tab: TabId;
-  tabs: TabId[];
-  setTab: (t: TabId) => void;
+  focus: Focus;
   guardRef: React.RefObject<Guard | null>;
   onGone: () => void;
   back: { label: string; go: () => void };
@@ -299,25 +322,29 @@ function AssetDetail({
     : `/v1/workspaces/${workspace}/source?path=${encodeURIComponent(item.path)}`;
   const writeUrl = item.account ? `/v1/library/${item.kind}` : `/v1/workspaces/${workspace}/source`;
 
-  // The definition file, as the Overview form and the reading view edit it.
+  // The definition file, as the Settings form and the reading view edit it.
   const [content, setContent] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  // Bumped when Source saved, so Overview reads the file again.
+  // Bumped when the editor saved the definition, so the form reads it again.
   const [overviewVersion, setOverviewVersion] = useState(0);
-  // Bumped when Overview saved or discarded, so a mounted Source editor
-  // drops its cached copy and reads the file again.
+  // Bumped when the form saved or discarded, so a mounted editor drops its
+  // cached copy and reads the file again.
   const [sourceVersion, setSourceVersion] = useState(0);
   // Bumped whenever `content` is replaced wholesale, so list and map
   // editors re-read their rows.
   const [formVersion, setFormVersion] = useState(0);
   const [sourceDirty, setSourceDirty] = useState(false);
-  const [visitedSource, setVisitedSource] = useState(tab === "source");
   const [state, setState] = useState<{ kind: "saving" | "saved" } | { kind: "error"; text: string; refused: boolean } | null>(null);
 
-  // Once opened, Source stays mounted (hidden) so its unsaved text survives
-  // a look at another tab.
-  if (tab === "source" && !visitedSource) setVisitedSource(true);
+  const folder = folderOf(item);
+  const prose = isProse(item);
+  const manifestName = item.path.slice(item.path.lastIndexOf("/") + 1);
+  // A folder: which file the editor shows (null: none yet). `tab=source`
+  // opens the definition, as the Source tab did.
+  const [selected, setSelected] = useState<string | null | undefined>(folder ? (focus === "source" ? item.path : undefined) : null);
+  // One file: whether its raw text is open below the form or reading view.
+  const [showSource, setShowSource] = useState(focus === "source" || item.kind === "scripts");
 
   useEffect(() => {
     if (item.kind === "scripts") return;
@@ -341,6 +368,26 @@ function AssetDetail({
     };
   }, [readUrl, tenant, item.kind, overviewVersion]);
 
+  const data = useMemo(() => (content === null ? null : readFront(content).data), [content]);
+  const runFile = typeof data?.run === "string" ? data.run : undefined;
+
+  // The first file to show is known once the definition is read (its `run:`).
+  if (folder && selected === undefined && (content !== null || loadError)) setSelected(firstFile(item, folder.files, runFile));
+  const current = folder ? (selected ?? null) : item.path;
+
+  // An old `?tab=test` or `?tab=usage` link: scroll to that section, once
+  // the form above it has loaded (scrolled earlier, it is pushed back down).
+  const scrolled = useRef(false);
+  const settled = content !== null || loadError !== null || item.kind === "scripts";
+  useEffect(() => {
+    if ((focus !== "test" && focus !== "usage") || !settled || scrolled.current) return;
+    const t = setTimeout(() => {
+      scrolled.current = true;
+      document.getElementById(SECTION_ID[focus])?.scrollIntoView({ block: "start" });
+    }, 150);
+    return () => clearTimeout(t);
+  }, [focus, settled]);
+
   const dirty = content !== null && content !== saved;
   const edit = (next: string) => {
     setContent(next);
@@ -362,11 +409,11 @@ function AssetDetail({
       setSourceVersion((v) => v + 1);
       router.refresh();
     } else {
-      const data = (await res.json().catch(() => ({}))) as { error?: string; issues?: { level: string }[] };
+      const d = (await res.json().catch(() => ({}))) as { error?: string; issues?: { level: string }[] };
       setState({
         kind: "error",
-        text: data.error ?? $t("components.asset-drawer.saveFailed", { status: String(res.status) }),
-        refused: res.status === 422 && (data.issues ?? []).some((i) => i.level === "error"),
+        text: d.error ?? $t("components.asset-drawer.saveFailed", { status: String(res.status) }),
+        refused: res.status === 422 && (d.issues ?? []).some((i) => i.level === "error"),
       });
     }
   };
@@ -376,10 +423,10 @@ function AssetDetail({
     setFormVersion((v) => v + 1);
   };
 
-  // ⌘S saves the form too, as it does in Source.
+  // ⌘S saves the form too, as it does in the editor — unless the editor has focus and its own edits.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s" && tab === "overview" && dirty && mayWrite) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s" && dirty && !sourceDirty && mayWrite) {
         e.preventDefault();
         void save();
       }
@@ -396,29 +443,124 @@ function AssetDetail({
     return () => window.removeEventListener("beforeunload", stop);
   }, [dirty]);
 
+  const discardQuestion = () => ({ title: $t("components.asset-drawer.discardUnsavedChanges"), body: $t("components.asset-drawer.yourEditsToHaveNotBeen", { name: String(item.name) }), confirmLabel: $t("components.asset-drawer.discard") });
   useEffect(() => {
     guardRef.current = {
       asking: () => asking.current,
       dirty: () => dirty || sourceDirty,
-      mayClose: async () =>
-        !(dirty || sourceDirty) ||
-        (await ask({ title: $t("components.asset-drawer.discardUnsavedChanges"), body: $t("components.asset-drawer.yourEditsToHaveNotBeen", { name: String(item.name) }), confirmLabel: $t("components.asset-drawer.discard") })),
+      mayClose: async () => !(dirty || sourceDirty) || (await ask(discardQuestion())),
     };
     return () => {
       guardRef.current = null;
     };
   });
 
+  // Another file of the folder: the editor holds one, so its unsaved text is asked about first.
+  const pick = async (f: string) => {
+    if (f === current) return;
+    if (sourceDirty && !(await ask(discardQuestion()))) return;
+    setSourceDirty(false);
+    setSelected(f);
+  };
+
   const Icon = KIND_ICON[item.kind] ?? FileText;
-  const scope = item.account ? $t("components.asset-drawer.shared") : item.owner ? $t("components.asset-drawer.agent", { owner: String(item.owner) }) : $t("components.asset-drawer.workspace");
-  const kindLabel = item.kind === "tools" && item.transport ? `${KIND_LABEL.tools} · ${TRANSPORT_LABEL[item.transport]}` : KIND_LABEL[item.kind];
-  const prose = isProse(item);
-  const showFooter = tab === "overview" && item.kind !== "scripts" && !loadError && !prose; // a document's Save is its editor's
+  const scope = item.account
+    ? $t("components.asset-drawer.teamLibrary")
+    : item.owner
+      ? $t("components.asset-drawer.agent", { owner: String(item.owner) })
+      : $t("components.asset-drawer.thisProject");
+  const kindLabel = kindLabelOf(item, data);
+  // The form (tools, hooks) saves with the footer; prose saves in its editor.
+  const hasForm = item.kind === "tools" || item.kind === "hooks";
+  // Only while the form has something to say: a save bar under a page that
+  // also holds the editor's own Save read as a second, unexplained one.
+  const showFooter = hasForm && !loadError && content !== null && (dirty || state !== null);
+  const hookUnreadable = Boolean(loadError && item.kind === "hooks");
+  // The definition open in the editor while the form has unsaved edits: one
+  // of the two must be saved first, as the Source tab asked.
+  const manifestOpen = current === item.path;
+
+  const editor = (path: string) => (
+    <InlineEditor
+      key={sourceVersion}
+      workspace={workspace || undefined}
+      tenant={tenant}
+      path={path}
+      libraryKind={item.account ? item.kind : undefined}
+      onDirtyChange={setSourceDirty}
+      // A save of the definition is read back into the form; a save of the code is not its business.
+      onSaved={() => path === item.path && setOverviewVersion((v) => v + 1)}
+      hideSibling
+      noViewSwitch
+      rows={folder ? 24 : 18}
+      bare
+    />
+  );
+
+  const formDirtyCallout = (
+    <Callout tone="warning" role="status" className="mb-3 text-[13px]" actions={
+      <span className="flex gap-2">
+        <Button size="xs" variant="secondary" onClick={discard}>{$t("components.asset-drawer.discard")}</Button>
+        <Button size="xs" variant="primary" onClick={() => void save()} disabled={!mayWrite}>{$t("components.asset-drawer.save")}</Button>
+      </span>
+    }>
+      {$t("components.asset-drawer.overviewHasUnsavedChangesSaveOr", { file: manifestName })}
+    </Callout>
+  );
+
+  // ---- the sections ----
+
+  const settings = hasForm && !hookUnreadable && (
+    <Panel title={$t("components.asset-drawer.settings")}>
+      {loadError ? (
+        <Callout tone="warning" role="status" className="text-[13px]">{loadError}</Callout>
+      ) : content === null ? (
+        <OverviewSkeleton />
+      ) : (
+        <>
+          {sourceDirty && manifestOpen && (
+            <Callout tone="warning" role="status" className="mb-4 text-[13px]">{$t("components.asset-drawer.sourceHasUnsavedChangesSaveOr", { file: manifestName })}</Callout>
+          )}
+          <fieldset disabled={(sourceDirty && manifestOpen) || !mayWrite} className="min-w-0 space-y-6 disabled:opacity-70">
+            <SettingsForm key={formVersion} item={item} content={content} onChange={edit} workspace={workspace} tenant={tenant} file={manifestName} />
+            {item.kind !== "hooks" && <BodyField key={`b${formVersion}`} item={item} content={content} onChange={edit} />}
+          </fieldset>
+        </>
+      )}
+    </Panel>
+  );
+
+  // What a document, a skill or a state file says, read as it reads.
+  const reading = prose && (
+    <Panel title={$t("components.asset-drawer.whatItSays")}>
+      {loadError ? (
+        <Callout tone="warning" role="status" className="text-[13px]">{loadError}</Callout>
+      ) : content === null ? (
+        <OverviewSkeleton />
+      ) : item.kind === "state" ? (
+        <StateView path={item.path} content={content} />
+      ) : (
+        <ReadingView item={item} content={content} />
+      )}
+    </Panel>
+  );
+
+  const test = hasTest(item) && (
+    <Panel id={SECTION_ID.test} title={$t("components.asset-drawer.testIt")}>
+      <TestPane item={item} workspace={workspace} tenant={tenant} stale={dirty || sourceDirty} />
+    </Panel>
+  );
+
+  const usedBy = (
+    <Panel id={SECTION_ID.usage} title={$t("components.asset-drawer.usedBy")}>
+      {item.usedBy ?? <p className="text-sm text-fg-muted">{$t("components.asset-drawer.nothingRecordsWhoUsesThis")}</p>}
+    </Panel>
+  );
 
   return (
     <div className="flex flex-1 flex-col">
       {actions.confirmDialog}
-      <header className="border-b border-line px-5 pt-4 sm:px-6">
+      <header className="border-b border-line px-5 py-4 sm:px-6">
         <Button variant="ghost" size="sm" className="-ms-2 mb-3" onClick={back.go}>
           <ArrowLeft />{" "}{back.label}
         </Button>
@@ -430,16 +572,24 @@ function AssetDetail({
             <h1 className="truncate text-lg font-semibold text-fg">{item.name}</h1>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               <Tag>{kindLabel}</Tag>
-              <Tag>{scope}</Tag>
-              {/* A document's OKF type and state; a tool's is in its kind. */}
+              <span className="text-xs text-fg-muted">{scope}</span>
+              {item.overrides && (
+                <span className="text-xs text-fg-muted">
+                  {"· "}
+                  {item.overrides === "team"
+                    ? $t("components.asset-drawer.overridesTeam", { name: String(item.name) })
+                    : $t("components.asset-drawer.overridesProject", { name: String(item.name) })}
+                </span>
+              )}
+              {/* A document's OKF type and state; a tool's is in its sort. */}
               {(item.kind === "memory" || item.kind === "knowledge") && item.badges}
             </div>
           </div>
         </div>
         <p className="mt-3 line-clamp-2 text-sm text-fg-muted">{item.description || $t("components.asset-drawer.noDescriptionYet")}</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          {tabs.includes("test") && tab !== "test" && testable(item, workspace) && (
-            <Button variant="secondary" size="sm" onClick={() => setTab("test")}>
+          {hasTest(item) && testable(item, workspace) && (
+            <Button variant="secondary" size="sm" onClick={() => document.getElementById(SECTION_ID.test)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
               <Play />{" "}{$t("components.asset-drawer.test")}
             </Button>
           )}
@@ -459,80 +609,77 @@ function AssetDetail({
             </span>
           )}
         </div>
-        {tabs.length > 1 && (<PageTabs className="-mx-2 mb-0 mt-3 border-b-0 px-0 sm:-mx-2 sm:px-0" tabs={tabs.map((t) => ({ key: t, label: TAB_LABEL[t] }))} value={tab} onChange={setTab} />)}
       </header>
 
       <div className="min-h-0 flex-1 px-5 py-5 sm:px-6">
-        {/* Kept mounted while another tab shows: an unsaved draft in the editor survives a look at Used by. */}
-        <div hidden={tab !== "overview"}>
-        {(loadError ? (
-            item.kind === "hooks" ? <HookFacts item={item} why={loadError} /> : <Callout tone="warning" role="status" className="mb-4 text-[13px]">{loadError}</Callout>
-          ) : content === null ? (
-            <OverviewSkeleton />
-          ) : (
-            <>
-              {sourceDirty && !prose && (
-                <Callout tone="warning" role="status" className="mb-4 text-[13px]">{$t("components.asset-drawer.sourceHasUnsavedChangesSaveOr")}</Callout>
-              )}
-              {item.notice && <div className="mb-4">{item.notice}</div>}
-              {prose ? (
-                <div className="space-y-6">
-                  {/* What it says, as the flow's board does for a flow. */}
-                  <section className="rounded-xl border border-line bg-surface p-5">
-                    {item.kind === "state" ? <StateView path={item.path} content={content} /> : <ReadingView item={item} content={content} />}
-                  </section>
-                  {/* The file itself, in the flow page's editor: Edit/Read, line numbers, Save, History. */}
-                  <InlineEditor
-                    workspace={item.account ? undefined : workspace}
-                    tenant={tenant}
-                    path={item.path}
-                    libraryKind={item.account ? item.kind : undefined}
-                    initialContent={content}
-                    rows={18}
-                    onDirtyChange={setSourceDirty}
-                    onSaved={() => setOverviewVersion((v) => v + 1)}
-                  />
-                </div>
-              ) : (
-                <fieldset disabled={sourceDirty || !mayWrite} className="min-w-0 space-y-6 disabled:opacity-70">
-                  <SettingsForm key={formVersion} item={item} content={content} onChange={edit} workspace={workspace} tenant={tenant} />
-                  {item.kind !== "hooks" && (
-                    <BodyField key={`b${formVersion}`} item={item} content={content} onChange={edit} />
-                  )}
-                </fieldset>
-              )}
-            </>
-          ))}
-        </div>
+        {item.notice && <div className="mb-5">{item.notice}</div>}
+        {hookUnreadable && <div className="mb-5"><HookFacts item={item} why={loadError!} /></div>}
 
-        {tab === "test" && <TestPane item={item} workspace={workspace} tenant={tenant} stale={dirty || sourceDirty} />}
-
-        {tab === "source" && dirty && (
-          <Callout tone="warning" role="status" className="mb-4 text-[13px]" actions={
-            <span className="flex gap-2">
-              <Button size="xs" variant="secondary" onClick={discard}>{$t("components.asset-drawer.discard")}</Button>
-              <Button size="xs" variant="primary" onClick={() => void save()} disabled={!mayWrite}>{$t("components.asset-drawer.save")}</Button>
-            </span>
-          }>
-            {$t("components.asset-drawer.overviewHasUnsavedChangesSaveOr")}
-          </Callout>
-        )}
-        {tab === "source" && loadError && item.kind === "hooks" && <HookFacts item={item} why={loadError} brief />}
-        {visitedSource && !(loadError && item.kind === "hooks") && (
-          <div hidden={tab !== "source" || dirty}>
-            <SourcePane
-              key={sourceVersion}
-              item={item}
-              workspace={workspace}
-              tenant={tenant}
-              onDirtyChange={setSourceDirty}
-              onSaved={() => setOverviewVersion((v) => v + 1)}
-            />
+        {folder ? (
+          // A folder: its files and the editor on the left, the rest stacked on the right.
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            {!hookUnreadable && (
+              <Panel
+                title={$rich("components.asset-drawer.filesIn", { folder: folder.folder, span: (chunks) => <span className="font-mono text-sm">{chunks}</span> })}
+                className="lg:sticky lg:top-4 lg:self-start"
+              >
+                <FileList
+                  item={item}
+                  folder={folder}
+                  current={current}
+                  runFile={runFile}
+                  onPick={(f) => void pick(f)}
+                  workspace={workspace}
+                  tenant={tenant}
+                />
+                {current ? (
+                  <div className="mt-4 border-t border-line pt-4">
+                    {manifestOpen && dirty && formDirtyCallout}
+                    {/* Kept mounted under the callout, so its own unsaved text survives. */}
+                    <div hidden={manifestOpen && dirty}>{editor(current)}</div>
+                  </div>
+                ) : (
+                  <p className="mt-3 text-xs text-fg-muted">{$t("components.asset-drawer.filesHint")}</p>
+                )}
+              </Panel>
+            )}
+            <div className="min-w-0 space-y-6">
+              {reading}
+              {settings}
+              {test}
+              {usedBy}
+            </div>
+          </div>
+        ) : (
+          // One file: what it says (or its settings), its text on demand, then the rest.
+          <div className="mx-auto max-w-4xl space-y-6">
+            {reading}
+            {settings}
+            {!hookUnreadable && (
+              <Panel
+                title={manifestName}
+                actions={
+                  item.kind !== "scripts" && (
+                    <Button variant="secondary" size="sm" onClick={() => setShowSource((v) => !v)} aria-expanded={showSource}>
+                      <Pencil />{" "}{showSource ? $t("components.asset-drawer.hideSource") : $t("components.asset-drawer.editSource")}
+                    </Button>
+                  )
+                }
+              >
+                {showSource ? (
+                  <>
+                    {dirty && formDirtyCallout}
+                    <div hidden={dirty}>{editor(item.path)}</div>
+                  </>
+                ) : (
+                  <p className="text-xs text-fg-muted">{$t("components.asset-drawer.editSourceHint")}</p>
+                )}
+              </Panel>
+            )}
+            {test}
+            {usedBy}
           </div>
         )}
-
-        {tab === "usage" && (item.usedBy ?? <p className="text-sm text-fg-muted">{$t("components.asset-drawer.nothingRecordsWhoUsesThis")}</p>)}
-
       </div>
 
       {showFooter && (
@@ -586,6 +733,155 @@ function AssetDetail({
     </div>
   );
 }
+
+/** A folder's files, the definition first, and "+ Add file". A click opens
+ *  one in the editor under the list. */
+function FileList({
+  item,
+  folder,
+  current,
+  runFile,
+  onPick,
+  workspace,
+  tenant,
+}: {
+  item: AssetItem;
+  folder: { folder: string; files: string[] };
+  current: string | null;
+  runFile?: string;
+  onPick: (file: string) => void;
+  workspace: string;
+  tenant: string;
+}) {
+  const router = useRouter();
+  const { account, kind } = item;
+  // "+ Add file" inside a folder: the code, a helper module, a requirements file.
+  const [adding, setAdding] = useState(false);
+  const [newFile, setNewFile] = useState("");
+  const [addError, setAddError] = useState<string | null>(null);
+  // Files written here before the server's list catches up.
+  const [made, setMade] = useState<string[]>([]);
+  const writeUrl = account ? `/v1/library/${kind}` : `/v1/workspaces/${workspace}/source`;
+  // Adding a file is a write: to the shared library, instructions:write.
+  const mayAdd = useCan(account ? "instructions:write" : "workspace:write");
+  const files = [...folder.files, ...made.filter((f) => !folder.files.includes(f))];
+  // The program `run:` names, when it is not written yet: one click makes it.
+  const runRel = runFile && !/^(workspace|account|shared|library)\//.test(runFile) && !runFile.includes("..") ? runFile.replace(/^\.\//, "") : null;
+  const missingRun = runRel && !files.includes(`${folder.folder}/${runRel}`) ? runRel : null;
+
+  const addFile = async (name: string) => {
+    const base = name.trim();
+    if (!base) return;
+    if (!/^[a-zA-Z0-9_][a-zA-Z0-9_./-]*\.[a-z0-9]+$/.test(base) || base.includes("..")) {
+      setAddError($t("components.asset-drawer.aFileNameWithAnExtension"));
+      return;
+    }
+    const rel = `${folder.folder}/${base}`;
+    if (files.includes(rel)) {
+      setAddError($t("components.asset-drawer.thatFileAlreadyExists"));
+      return;
+    }
+    setAddError(null);
+    const res = await fetch(writeUrl, {
+      method: "PUT",
+      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      body: JSON.stringify({ path: rel, content: "" }),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setAddError(d.error ?? $t("components.asset-drawer.failed", { status: String(res.status) }));
+      return;
+    }
+    setAdding(false);
+    setNewFile("");
+    setMade((m) => [...m, rel]);
+    onPick(rel);
+    router.refresh();
+  };
+
+  return (
+    <div className="space-y-2">
+      <ul className="space-y-0.5" aria-label={$t("components.asset-drawer.filesList")}>
+        {files.map((f) => {
+          // Relative to the folder: the frontmatter name is not the folder
+          // name (page_check sits in page-check/).
+          const label = f.startsWith(`${folder.folder}/`) ? f.slice(folder.folder.length + 1) : f;
+          const on = current === f;
+          return (
+            <li key={f}>
+              <button
+                type="button"
+                onClick={() => onPick(f)}
+                aria-current={on ? "true" : undefined}
+                className={cn(
+                  "flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-start font-mono text-[13px] transition-colors",
+                  on ? "bg-muted text-fg" : "text-fg-secondary hover:bg-muted hover:text-fg",
+                )}
+              >
+                <FileCode className="size-3.5 shrink-0 text-fg-subtle" aria-hidden />
+                <span className="min-w-0 truncate">{label}</span>
+                {f === item.path && <span className="ms-auto font-sans text-xs text-fg-subtle">{$t("components.asset-drawer.theDefinition")}</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {missingRun && mayAdd && (
+        <Callout role="status" className="text-[13px]" actions={
+          <Button size="xs" variant="primary" onClick={() => void addFile(missingRun)}>
+            <Plus />{" "}{$t("components.asset-drawer.createFile", { file: missingRun })}
+          </Button>
+        }>
+          {$rich("components.asset-drawer.runFileMissing", { file: missingRun, span: (chunks) => <span className="font-mono">{chunks}</span> })}
+        </Callout>
+      )}
+      {!adding && mayAdd && (
+        <Tooltip label={$t("components.asset-drawer.addAnotherFileToThisFolder")}>
+          <span className="inline-flex">
+            <Button variant="ghost" size="sm" onClick={() => setAdding(true)}>
+              <Plus />{" "}{$t("components.asset-drawer.addFile")}
+            </Button>
+          </span>
+        </Tooltip>
+      )}
+      {adding && (
+        <form
+          className="flex flex-wrap items-center gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void addFile(newFile);
+          }}
+        >
+          <Input
+            autoFocus
+            value={newFile}
+            onChange={(e) => setNewFile(e.target.value)}
+            placeholder="helpers.py"
+            spellCheck={false}
+            aria-label={$t("components.asset-drawer.newFileName")}
+            className="h-8 w-44 px-2 py-0 font-mono text-xs"
+          />
+          <Button type="submit" variant="primary" size="sm">
+            {$t("components.asset-drawer.add")}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setAdding(false);
+              setAddError(null);
+            }}
+          >
+            {$t("components.asset-drawer.cancel")}
+          </Button>
+          {addError && <span className="w-full text-xs text-danger">{addError}</span>}
+        </form>
+      )}
+      {!adding && addError && <p className="text-xs text-danger">{addError}</p>}
+    </div>
+  );
+}
+
 
 /** CSV/TSV rows: quoted fields may hold the separator, a doubled quote is one. */
 function parseDelimited(text: string, sep: string): string[][] {
@@ -735,12 +1031,15 @@ function SettingsForm({
   onChange,
   workspace,
   tenant,
+  file,
 }: {
   item: AssetItem;
   content: string;
   onChange: (next: string) => void;
   workspace: string;
   tenant: string;
+  /** The definition's own name (tool.md, hook.md), where the raw text is edited. */
+  file: string;
 }) {
   const { data, error } = useMemo(() => readFront(content), [content]);
   const fields = useMemo(() => fieldsFor(item.kind, data), [item.kind, data]);
@@ -755,7 +1054,7 @@ function SettingsForm({
   if (error) {
     return (
       <Callout tone="warning" role="status" className="mb-4 text-[13px]">
-        {$t("components.asset-drawer.theSettingsAtTheTopOf", { error: error })}
+        {$t("components.asset-drawer.theSettingsAtTheTopOf", { error: error, file })}
       </Callout>
     );
   }
@@ -766,7 +1065,7 @@ function SettingsForm({
     return (
       <div className="space-y-4">
         <Callout tone="warning" role="status" className="mb-4 text-[13px]">
-          {$t("components.asset-drawer.thisFileTChangeWithoutRewriting")}
+          {$t("components.asset-drawer.thisFileTChangeWithoutRewriting", { file })}
         </Callout>
         <dl className="divide-y divide-line overflow-hidden rounded-lg border border-line">
           {Object.entries(data).map(([k, v]) => (
@@ -785,8 +1084,8 @@ function SettingsForm({
   // offer the generic query tool. (An http tool reads `[]` as no list, so
   // its key is removed as before.)
   // A gRPC tool's `services:` and `methods:` likewise (FOL-680).
-  const graphqlTool = String(data.transport ?? "").toLowerCase() === "graphql";
-  const grpcTool = String(data.transport ?? "").toLowerCase() === "grpc";
+  const graphqlTool = item.kind === "tools" && toolTransport(data) === "graphql";
+  const grpcTool = item.kind === "tools" && toolTransport(data) === "grpc";
   const set = (key: string, value: unknown) => onChange(setField(content, key, value, { keepEmptyList: (graphqlTool && key === "operations") || (grpcTool && (key === "services" || key === "methods")) }));
   const shown = fields.filter((f) => f.primary || setAtOpen.has(f.key));
   const more = fields.filter((f) => !shown.includes(f));
@@ -812,7 +1111,7 @@ function SettingsForm({
       )}
       {others.length > 0 && (
         <p className="text-xs text-fg-muted">
-          {$rich("components.asset-drawer.alsoInThisFileEditedIn", { join: others.join(", "), span: (chunks) => <span className="font-mono">{chunks}</span> })}
+          {$rich("components.asset-drawer.alsoInThisFileEditedIn", { join: others.join(", "), file, span: (chunks) => <span className="font-mono">{chunks}</span> })}
         </p>
       )}
     </div>
@@ -1089,148 +1388,3 @@ function TestPane({ item, workspace, tenant, stale }: { item: AssetItem; workspa
   );
 }
 
-// ---- Source ----------------------------------------------------------------
-
-function SourcePane({
-  item,
-  workspace,
-  tenant,
-  onDirtyChange,
-  onSaved,
-}: {
-  item: AssetItem;
-  workspace: string;
-  tenant: string;
-  onDirtyChange: (dirty: boolean) => void;
-  onSaved: () => void;
-}) {
-  const router = useRouter();
-  const { files, path, account, kind } = item;
-  // Which file of a folder tool is being edited — the definition first,
-  // because that is what the tool *is*.
-  const [editing, setEditing] = useState<string | null>(null);
-  // "+ Add file" inside a folder: a helper module, a requirements file.
-  const [adding, setAdding] = useState(false);
-  const [newFile, setNewFile] = useState("");
-  const [addError, setAddError] = useState<string | null>(null);
-  const writeUrl = account ? `/v1/library/${kind}` : `/v1/workspaces/${workspace}/source`;
-  // Adding a file is a write: to the shared library, instructions:write.
-  const mayAdd = useCan(account ? "instructions:write" : "workspace:write");
-
-  // The folder it lives in, for adding to it: `tools/x/tool.md` → `tools/x`.
-  const folder = files?.length ? path.slice(0, path.lastIndexOf("/")) : null;
-  const addFile = async () => {
-    const base = newFile.trim();
-    if (!folder || !base) return;
-    if (!/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*\.[a-z0-9]+$/.test(base)) {
-      setAddError($t("components.asset-drawer.aFileNameWithAnExtension"));
-      return;
-    }
-    const rel = `${folder}/${base}`;
-    if (files?.includes(rel)) {
-      setAddError($t("components.asset-drawer.thatFileAlreadyExists"));
-      return;
-    }
-    setAddError(null);
-    const res = await fetch(writeUrl, {
-      method: "PUT",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
-      body: JSON.stringify({ path: rel, content: "" }),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setAddError(data.error ?? $t("components.asset-drawer.failed", { status: String(res.status) }));
-      return;
-    }
-    setAdding(false);
-    setNewFile("");
-    setEditing(rel);
-    router.refresh();
-  };
-
-  return (
-    <div className="space-y-3">
-      {files && files.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1">
-          {files.map((f) => {
-            // Relative to the folder: the frontmatter name is not the folder
-            // name (page_check sits in page-check/).
-            const label = folder && f.startsWith(`${folder}/`) ? f.slice(folder.length + 1) : f;
-            const on = (editing ?? files[0]) === f;
-            return (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setEditing(f)}
-                aria-pressed={on}
-                className={cn(
-                  "inline-flex h-7 items-center rounded-md border px-2.5 font-mono text-xs transition-colors",
-                  on ? "border-line-strong bg-surface text-fg" : "border-transparent text-fg-muted hover:bg-muted hover:text-fg",
-                )}
-              >
-                {label}
-              </button>
-            );
-          })}
-          {folder && !adding && mayAdd && (
-            <Tooltip label={$t("components.asset-drawer.addAnotherFileToThisFolder")}>
-              <button
-                type="button"
-                onClick={() => setAdding(true)}
-                className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-fg-muted hover:bg-muted hover:text-fg"
-              >
-                <Plus className="size-3.5" aria-hidden />{" "}{$t("components.asset-drawer.addFile")}
-              </button>
-            </Tooltip>
-          )}
-          {adding && (
-            <form
-              className="flex flex-wrap items-center gap-1"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void addFile();
-              }}
-            >
-              <Input
-                autoFocus
-                value={newFile}
-                onChange={(e) => setNewFile(e.target.value)}
-                placeholder="helpers.py"
-                spellCheck={false}
-                aria-label={$t("components.asset-drawer.newFileName")}
-                className="h-7 w-36 px-2 py-0 font-mono text-xs"
-              />
-              <Button type="submit" variant="primary" size="xs" className="h-7 px-2.5">
-                {$t("components.asset-drawer.add")}
-              </Button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAdding(false);
-                  setAddError(null);
-                }}
-                className="h-7 px-1.5 text-xs text-fg-muted hover:text-fg"
-              >
-                {$t("components.asset-drawer.cancel")}
-              </button>
-              {addError && <span className="text-xs text-danger">{addError}</span>}
-            </form>
-          )}
-        </div>
-      )}
-      {/* One editor mounted across a folder's files: it caches each and
-          switches without a refetch. */}
-      <InlineEditor
-        workspace={workspace || undefined}
-        tenant={tenant}
-        path={files?.length ? (editing ?? files[0]) : path}
-        libraryKind={account ? kind : undefined}
-        onDirtyChange={onDirtyChange}
-        onSaved={onSaved}
-        hideSibling={Boolean(files && files.length > 1)}
-        rows={22}
-        bare
-      />
-    </div>
-  );
-}

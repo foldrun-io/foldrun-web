@@ -143,7 +143,7 @@ function folderFiles(dir: string, prefix: string, depth = 0): string[] {
   }
   // The definition first: it is what the tool *is*, and what a reader opens
   // the row to check.
-  const manifest = (f: string) => Number(f.endsWith("/tool.md") || f.endsWith("/hook.md"));
+  const manifest = (f: string) => Number(f.endsWith("/tool.md") || f.endsWith("/hook.md") || f.endsWith("/SKILL.md"));
   return out.sort((a, b) => manifest(b) - manifest(a));
 }
 
@@ -184,6 +184,8 @@ function collect(dir: string, kind: Kind, agents: string[]): Entry[] {
           name: meta.name || entry,
           description: meta.description,
           owner,
+          // A skill is a folder too: its page lists the files beside SKILL.md.
+          files: folderFiles(full, `${prefix}${kind}/${rel}`),
         });
       } else if (kind === "tools" && isDir) {
         // A folder tool is one entry, named by its manifest — the same shape
@@ -498,6 +500,8 @@ export default async function ProjectAssetsPage({
       files: e.files,
       scriptArgs: e.scriptArgs,
       graphqlOps: e.graphqlOps,
+      // The header's "overrides the team's crm".
+      overrides: reach.get(e.path)?.overrides ? (reach.get(e.path)!.overrides!.account ? "team" : "project") : undefined,
       // The test resolves a tool by name, workspace first.
       overridden: kind === "tools" && e.account ? all.some((x) => !x.account && !x.owner && x.name === e.name) : undefined,
       hook: h ? { on: h.on, tool: h.tool, timeoutSec: h.timeoutSec, error: h.error, shadowed: h.shadowed, sample: h.on ? JSON.stringify(HOOK_SAMPLE[h.on], null, 2) : undefined } : undefined,

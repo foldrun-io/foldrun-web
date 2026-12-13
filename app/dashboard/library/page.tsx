@@ -174,8 +174,8 @@ export default async function LibraryPage({
       kind,
       account: true,
       transport: e.transport,
-      // A folder tool or hook is one thing with several files; Source edits them all.
-      files: kind === "tools" && e.path.endsWith("/tool.md") ? folderFiles(tenant, e.path) : kind === "hooks" ? e.files : undefined,
+      // A folder tool, hook or skill is one thing with several files; its page lists and edits them all.
+      files: kind === "tools" && e.path.endsWith("/tool.md") ? folderFiles(tenant, e.path) : kind === "hooks" || (kind === "skills" && e.path.endsWith("/SKILL.md")) ? e.files : undefined,
       usedBy: <UsedByPanel uses={usage.get(e.name) ?? []} kind={kind} tenant={tenant} />,
       notice: d ? <GalleryDrift tenant={tenant} name={d.entry.name} status={d.status} /> : undefined,
     };
