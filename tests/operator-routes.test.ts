@@ -183,6 +183,20 @@ test("message: a keyed refusal for naming none of two is replayed after one stop
   assert.equal(named.status, 200);
   assert.deepEqual((await pendingMessages("acme", "run-oldnamed")).map((m) => m.text), ["old named"]);
   assert.deepEqual(await pendingMessages("acme", "run-oldnamed", 1), []);
+
+  // `at` and `agent` are new: an older pin using them gets today's routing,
+  // the named agent's own inbox (Codex r6), and a null `at` is refused.
+  runWith("run-oldagent", [step("done", "completed"), step("writer", "running")]);
+  const OLD_PIN = { [RESOLVED_VERSION_HEADER]: "2026-12-13" };
+  const byName = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-oldagent/message", editor, { text: "by name", agent: "writer" }, OLD_PIN), ctx("run-oldagent"));
+  assert.equal(byName.status, 200, await byName.clone().text());
+  const byAt = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-oldagent/message", editor, { text: "by at", at: 1 }, OLD_PIN), ctx("run-oldagent"));
+  assert.equal(byAt.status, 200);
+  assert.deepEqual(await pendingMessages("acme", "run-oldagent"), [], "nothing in the run-wide inbox");
+  assert.deepEqual((await pendingMessages("acme", "run-oldagent", 1)).map((m) => m.text), ["by name", "by at"]);
+  const nullAt = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-oldagent/message", editor, { text: "null at", at: null }, OLD_PIN), ctx("run-oldagent"));
+  assert.equal(nullAt.status, 400, "a null at is refused at an older pin too");
+  assert.deepEqual((await pendingMessages("acme", "run-oldagent", 1)).length, 2);
 });
 
 test("answer: refused (409) when the question was closed, marked unanswered, or its step is no longer running", async () => {

@@ -238,9 +238,20 @@ export function withOldNamesBeside(method: string, pathname: string, body: unkno
   return r ? beside(body, fromPublic(method, pathname, body)) : body;
 }
 
+/** A JSON object as such: not a Date, a Map or a class instance, which
+ *  serialize their own way and must reach the caller as they are. */
+const record = (v: unknown): v is Obj => {
+  if (!plain(v)) return false;
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+};
+
 function beside(now: unknown, old: unknown): unknown {
+  // What no rule renamed is the same value on both sides: as it is (Codex
+  // r6 — a YAML date in a flow's filter is a Date, and spread it is `{}`).
+  if (now === old) return now;
   if (Array.isArray(now) && Array.isArray(old) && now.length === old.length) return now.map((x, i) => beside(x, old[i]));
-  if (!plain(now) || !plain(old)) return now;
+  if (!record(now) || !record(old)) return now;
   const out: Obj = { ...old };
   for (const [k, v] of Object.entries(now)) out[k] = Object.hasOwn(old, k) ? beside(v, old[k]) : v;
   return out;
@@ -276,15 +287,30 @@ export function atOf(body: { at?: unknown; step?: unknown } | null | undefined):
   return body.at !== undefined ? body.at : body.step;
 }
 
-/** The refusal for a body whose `at` and older `step` name different
- *  places, or null. Neither wins silently: a caller that meant one and
- *  got the other would act on the wrong agent. */
-export function atConflict(body: { at?: unknown; step?: unknown } | null | undefined): string | null {
+/** An index as most routes take it in a JSON body: a whole number from 0. */
+export const wholeIndex = (v: unknown): number | undefined => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : undefined);
+/** An index as the message route and query strings take it: a whole number, or its digits. */
+export const indexOrDigits = (v: unknown): number | undefined =>
+  typeof v === "string" ? (/^\d{1,9}$/.test(v) ? Number(v) : undefined) : wholeIndex(v);
+
+/** The refusal for a body whose `at` and older `step` do not name one
+ *  place, or null. Each that was sent is read the way the route reads an
+ *  index (`parse`), and the two are compared as indexes (Codex r6: `at: 1`
+ *  and `step: "01"` agree where the route takes digits; `step: [1]` is no
+ *  index, never quietly dropped beside an `at`). Neither wins silently: a
+ *  caller that meant one and got the other would act on the wrong agent.
+ *  Either alone is left to the route's own check; a `step: null` alone is
+ *  an older pin's "left out". */
+export function atConflict(body: { at?: unknown; step?: unknown } | null | undefined, parse: (v: unknown) => number | undefined = wholeIndex): string | null {
   if (!body || body.at === undefined || body.step === undefined || body.step === null) return null;
   // A null `at` beside a `step` that names a place does not leave the
   // choice to `step`: `at` is read first, and a null there would name
   // nothing — the run-wide inbox, or every gate (Codex r5).
   if (body.at === null) return `at is null but the older step names ${JSON.stringify(body.step)} — send at alone`;
-  if (String(body.at) === String(body.step)) return null;
+  const at = parse(body.at);
+  const step = parse(body.step);
+  if (at === undefined) return `at is an agent's index in the run — not ${JSON.stringify(body.at)}`;
+  if (step === undefined) return `step (the older name of at) is an agent's index in the run — not ${JSON.stringify(body.step)}; send at alone`;
+  if (at === step) return null;
   return `at and the older step disagree (${JSON.stringify(body.at)} and ${JSON.stringify(body.step)}) — send at alone`;
 }

@@ -431,3 +431,41 @@ test("a browser's keyed refusal is kept in today's names: a retry that says its 
   const old = await decide("run-browser-first", { decision: "approve" }, { ...key, [RESOLVED_VERSION_HEADER]: OLD });
   assert.match(await old.text(), /"waiting":\[\{"step":0,"agent":"writer"\},\{"step":1,"agent":"checker"\}\]/);
 });
+
+// ---------------------------------------------------------------- Codex r6
+
+test("at and step are compared as the indexes the route reads: digits agree where the route takes digits, a non-index is a 400", async () => {
+  const { atConflict, indexOrDigits } = await import("../server/public-names.ts");
+  assert.equal(atConflict({ at: 1, step: "01" }, indexOrDigits), null);
+  assert.equal(atConflict({ at: "1", step: 1 }, indexOrDigits), null);
+  assert.match(String(atConflict({ at: 1, step: [1] }, indexOrDigits)), /step .* is an agent's index in the run — not \[1\]/);
+  assert.match(String(atConflict({ at: 1, step: "01" })), /not "01"/, "where the route takes numbers only, digits are not an index");
+  assert.match(String(atConflict({ at: [1], step: 1 })), /at is an agent's index in the run — not \[1\]/);
+  assert.match(String(atConflict({ at: 0, step: 1 })), /disagree/);
+
+  resetIdempotencyMemory();
+  const message = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/message/route.ts")) as unknown as { POST: Handler };
+  writeRun(TENANT, WS, {
+    id: "run-digits", flow: "publish", status: "running", startedAt: new Date().toISOString(), finishedAt: null,
+    steps: [{ ...gate("writer", 1), status: "running" }, { ...gate("checker", 1), status: "running" }],
+  } as never);
+  const send = (body: unknown) => message.POST(req("POST", `/v1/workspaces/${WS}/runs/run-digits/message`, body, { [RESOLVED_VERSION_HEADER]: NOW }), ctx({ workspace: WS, runId: "run-digits" }));
+  const ok = await send({ text: "hi", at: 1, step: "01" });
+  assert.equal(ok.status, 200, await ok.clone().text());
+  assert.equal(((await ok.json()) as { at: number }).at, 1);
+  const bad = await send({ text: "hi", at: 1, step: [1] });
+  assert.equal(bad.status, 400);
+  parkTwo("run-array-step");
+  assert.equal((await decide("run-array-step", { decision: "approve", at: 0, step: [0] })).status, 400);
+  assert.deepEqual(statuses("run-array-step"), ["awaiting-approval", "awaiting-approval"]);
+});
+
+test("a browser's old names beside today's leave every other value as it is (a YAML date stays a date)", async () => {
+  const { withOldNamesBeside } = await import("../server/public-names.ts");
+  const day = new Date("2026-12-14T00:00:00Z");
+  const body = { flows: [{ name: "f", filter: { day }, agents: [{ agent: "writer" }] }] };
+  const both = withOldNamesBeside("GET", `/v1/workspaces/${WS}/flows`, body) as { flows: { filter: { day: unknown }; steps?: unknown }[] };
+  assert.equal(both.flows[0].filter.day, day, "the same Date, not a spread {}");
+  assert.equal(JSON.parse(JSON.stringify(both)).flows[0].filter.day, "2026-12-14T00:00:00.000Z");
+  assert.ok(both.flows[0].steps, "the old name is beside");
+});

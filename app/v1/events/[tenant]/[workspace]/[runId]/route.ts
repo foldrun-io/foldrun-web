@@ -1,4 +1,4 @@
-import { atConflict, publicBody } from "@/server/public-names";
+import { atConflict, indexOrDigits, publicBody } from "@/server/public-names";
 import { versionedJson } from "@/server/api-version";
 // Release a run parked on `wait: event`. POST here with whatever the outside
 // world has to say — a reply, a payment, a "done" — and the waiting step
@@ -30,7 +30,7 @@ export async function POST(
     const presented = req.nextUrl.searchParams.get("token") ?? "";
     // `?at=` (the agent's index in the run, from 0); the older `?step=` is still read.
     const q = req.nextUrl.searchParams;
-    const conflict = atConflict({ at: q.get("at") ?? undefined, step: q.get("step") ?? undefined });
+    const conflict = atConflict({ at: q.get("at") ?? undefined, step: q.get("step") ?? undefined }, indexOrDigits);
     if (conflict) return refuse(conflict, 400);
     const rawStep = q.get("at") ?? q.get("step");
     const step = rawStep !== null && /^\d{1,4}$/.test(rawStep) ? Number(rawStep) : null;

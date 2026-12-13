@@ -1,4 +1,4 @@
-import { atConflict, atOf, publicBody } from "@/server/public-names";
+import { atConflict, atOf, indexOrDigits, publicBody } from "@/server/public-names";
 import { NO_STEP_VERSION, pinnedBefore, versionedJson } from "@/server/api-version";
 // Say something to a running agent. The message waits in the step's inbox
 // and reaches the model after its next tool call, as context — it never
@@ -45,12 +45,13 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const why = (message: string, status: number) => versionedRefusal(req, message, status, publicBody(req, { running }) as Record<string, unknown>);
     // Which one: `at` (its index in the run, from 0), else `agent` (the
     // running agent of that name), else the older `step` (an index, or its digits).
-    const conflict = atConflict(body);
+    const conflict = atConflict(body, indexOrDigits);
     if (conflict) return refuse(conflict, 400);
     // A selector that was sent is used or refused — never dropped for the
     // run-wide inbox, which the next agent would read (Codex r2, 13 Dec 2026).
-    // A pin before 2026-12-14 keeps what it had: a null `step` read as left out.
-    if ((body.at === null || body.step === null) && !pinnedBefore(req, NO_STEP_VERSION)) return refuse("at is a whole number from 0: the running agent's index in the run", 400);
+    // A pin before 2026-12-14 keeps what it had: a null `step` read as left
+    // out. `at` is new, so a null there is refused at every pin (Codex r6).
+    if (body.at === null || (body.step === null && !pinnedBefore(req, NO_STEP_VERSION))) return refuse("at is a whole number from 0: the running agent's index in the run", 400);
     if (body.agent !== undefined && (typeof body.agent !== "string" || body.agent.trim() === "")) return refuse("agent is the running agent's name", 400);
     const asked = atOf(body);
     const named = (asked !== undefined && asked !== null) || (typeof body.agent === "string" && body.agent !== "");
@@ -87,7 +88,12 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // A pin before 2026-12-14 keeps its routing (Codex r4): one agent running
     // is the run-level inbox even when named, as it always was — a lease that
     // names no index drains only that one.
-    const own = running.length > 1 || (named && !pinnedBefore(req, NO_STEP_VERSION));
+    // Only what an older pin could send keeps it — the older `step`, or
+    // nothing named; `at` and `agent` are new and always reach that
+    // agent's own inbox (Codex r6), so a message named for one agent is
+    // never read by the one after it.
+    const newSelector = (body.at !== undefined && body.at !== null) || (typeof body.agent === "string" && body.agent !== "");
+    const own = running.length > 1 || newSelector || (named && !pinnedBefore(req, NO_STEP_VERSION));
     const message = await postMessage(tenant, runId, text, await actorOf(req), own ? step : undefined);
     return versionedJson(req, publicBody(req, { ok: true, step, message }));
   } catch (err) {
