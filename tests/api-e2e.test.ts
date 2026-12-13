@@ -433,7 +433,7 @@ test("waiting on a run that fails answers 200, ok false, with the failure (FOL-1
   const body = await run.json();
   assert.equal(body.ok, false);
   assert.equal(body.status, "failed");
-  assert.equal(body.steps[0].status, "failed");
+  assert.equal(body.agents[0].status, "failed");
   assert.equal(body.failure?.agent, "writer");
 
   // The same verdict is available on the run itself, so a caller whose
@@ -634,10 +634,10 @@ test("the approvals banner lists gates, not runs, and a decided gate leaves at o
   };
   fs.writeFileSync(path.join(runsDir, `${run.id}.json`), JSON.stringify(run, null, 2));
 
-  const listed = (await (await api("/v1/approvals")).json()) as { approvals: { runId: string; step: number; agent: string; question: string; asked: boolean }[] };
+  const listed = (await (await api("/v1/approvals")).json()) as { approvals: { runId: string; at: number; agent: string; question: string; asked: boolean }[] };
   const ours = listed.approvals.filter((a) => a.runId === run.id);
   assert.equal(ours.length, 2, "one entry per waiting step");
-  assert.deepEqual(ours.map((a) => [a.step, a.agent, a.question, a.asked]), [
+  assert.deepEqual(ours.map((a) => [a.at, a.agent, a.question, a.asked]), [
     [0, "writer", "Ship the Sydney batch?", true],
     [1, "mailer", "Send the newsletter?", true],
   ]);
@@ -646,20 +646,21 @@ test("the approvals banner lists gates, not runs, and a decided gate leaves at o
   // this test — exactly the window the banner used to get wrong).
   const decided = await api(`/v1/workspaces/hello/runs/${run.id}/approve`, {
     method: "POST",
-    body: JSON.stringify({ decision: "approve", step: 0 }),
+    body: JSON.stringify({ decision: "approve", at: 0 }),
   });
   assert.equal(decided.status, 200, await decided.text());
   const record = JSON.parse(fs.readFileSync(path.join(runsDir, `${run.id}.json`), "utf8"));
   assert.equal(record.status, "awaiting-approval", "the run is still parked until a worker resumes it");
 
-  const after = (await (await api("/v1/approvals")).json()) as { approvals: { runId: string; step: number }[] };
+  const after = (await (await api("/v1/approvals")).json()) as { approvals: { runId: string; at: number }[] };
   assert.deepEqual(
-    after.approvals.filter((a) => a.runId === run.id).map((a) => a.step),
+    after.approvals.filter((a) => a.runId === run.id).map((a) => a.at),
     [1],
     "the decided gate is gone; the other still waits",
   );
 
   // Deciding it again is a 409, which the banner treats as "already gone".
+  // The older `step` is still read in a request.
   const again = await api(`/v1/workspaces/hello/runs/${run.id}/approve`, {
     method: "POST",
     body: JSON.stringify({ decision: "approve", step: 0 }),

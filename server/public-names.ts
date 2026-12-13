@@ -89,7 +89,19 @@ export const PUBLIC_NAME_ROUTES: PublicNameRoute[] = [
       { from: "waiting[].step", to: "at" },
     ],
   },
-  { method: "GET", path: /^\/v1\/account\/usage$/, file: "app/v1/account/usage/route.ts", renames: [{ from: "compute.bySize[].steps", to: "agents" }] },
+  {
+    method: "GET",
+    path: /^\/v1\/account\/usage$/,
+    file: "app/v1/account/usage/route.ts",
+    // Every usage bucket counts the agents that ran (platform usage.ts UsageBucket.steps).
+    renames: [
+      { from: "compute.bySize[].steps", to: "agents" },
+      { from: "totals.steps", to: "agents" },
+      { from: "workspaces[].steps", to: "agents" },
+      { from: "workspaces[].byFlow[].steps", to: "agents" },
+      { from: "workspaces[].byAgent[].steps", to: "agents" },
+    ],
+  },
   {
     method: "GET",
     path: /^\/v1\/insights$/,
@@ -211,8 +223,19 @@ export function flowAnswerFromPublic<T = unknown>(body: unknown): T {
 }
 
 /** A number in the flow a request names: `at`, else the older `step` (still
- *  read, never refused). */
+ *  read). Both may come — the dashboard sends both while a deploy rolls, so
+ *  an older server that reads only `step` still decides the same one — and
+ *  `at` wins; when they disagree the request is refused first (atConflict). */
 export function atOf(body: { at?: unknown; step?: unknown } | null | undefined): unknown {
   if (!body) return undefined;
   return body.at !== undefined ? body.at : body.step;
+}
+
+/** The refusal for a body whose `at` and older `step` name different
+ *  places, or null. Neither wins silently: a caller that meant one and
+ *  got the other would act on the wrong agent. */
+export function atConflict(body: { at?: unknown; step?: unknown } | null | undefined): string | null {
+  if (!body || body.at === undefined || body.at === null || body.step === undefined || body.step === null) return null;
+  if (String(body.at) === String(body.step)) return null;
+  return `at and the older step disagree (${JSON.stringify(body.at)} and ${JSON.stringify(body.step)}) — send at alone`;
 }

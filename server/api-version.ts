@@ -84,7 +84,7 @@ export const VERSION_CHANGES: VersionChange[] = [
     // a caller pinned earlier the old names back. Requests take the new
     // names and still read the old ones.
     version: "2026-12-14",
-    summary: "no \"step\" in the API: a run's `steps` are `agents` (GET …/runs, …/runs/<id>, its stream, every start and ?wait answer), a flow's parsed `steps` are `agents` (GET …/<workspace>, …/flows, PATCH …/flows/<flow>, POST …/flows/draft), an index `step` is `at` (approvals, questions, message, compare, compute waits, insights evidence, hooks' recent, rerunOf; approve, the approve link and events answer `at` for `steps`), counts `steps` are `agents` (schedule, compute inUse, usage bySize, budget gates) or `ran` on a row that is one agent (observe, insights), and compute's `stepVcpu`, `stepMemGiB`, `stepDiskGiB`, `stepDefault` are `agentVcpu`, `agentMemGiB`, `agentDiskGiB`, `agentDefault`; requests take `at` (and `agent` on message) and still read `step`; callers pinned earlier get the old names",
+    summary: "no \"step\" in the API: a run's `steps` are `agents` (GET …/runs, …/runs/<id>, its stream, every start and ?wait answer), a flow's parsed `steps` are `agents` (GET …/<workspace>, …/flows, PATCH …/flows/<flow>, POST …/flows/draft), an index `step` is `at` (approvals, questions, message, compare, compute waits, insights evidence, hooks' recent, rerunOf; approve, the approve link and events answer `at` for `steps`), counts `steps` are `agents` (schedule, compute inUse, every usage bucket — totals, each project, its byFlow and byAgent — and bySize, budget gates) or `ran` on a row that is one agent (observe, insights), and compute's `stepVcpu`, `stepMemGiB`, `stepDiskGiB`, `stepDefault` are `agentVcpu`, `agentMemGiB`, `agentDiskGiB`, `agentDefault`; requests take `at` (and `agent` on message) and still read `step`, and an `at` and `step` that disagree are a 400; approve with nothing named decides the one agent waiting, and with several is a 400 listing them unless the body says `all: true`; callers pinned earlier get the old names and the old approve",
     routes: PUBLIC_NAME_ROUTES.map(({ method, path, file }) => ({ method, path, file })),
     downgrade(body, ctx) {
       return fromPublic(ctx.method, ctx.path, body);
@@ -236,6 +236,16 @@ export function resolveVersion(header: string | null, pin: string | null | undef
   return { version: CURRENT_API_VERSION };
 }
 
+/** The version that took "step" out of the API: from it on, a decision
+ *  that names no agent decides one only when one is waiting. */
+export const NO_STEP_VERSION = "2026-12-14";
+
+/** Is the caller of `req` pinned before `version`? A request with no
+ *  resolved version (a test calling a route directly) is today's. */
+export function pinnedBefore(req: Request, version: string): boolean {
+  return (req.headers.get(RESOLVED_VERSION_HEADER) ?? CURRENT_API_VERSION) < version;
+}
+
 /** Today's body, downgraded for a caller pinned to `pinned`: every change
  *  released after the pin that touches this route, newest first. */
 export function downgradeBody(
@@ -272,7 +282,20 @@ export function versionedJson(
   const pinned = req.headers.get(RESOLVED_VERSION_HEADER) ?? CURRENT_API_VERSION;
   const url = new URL(req.url);
   const out = downgradeBody(body, pinned, { method: req.method.toUpperCase(), path: url.pathname, status: init.status ?? 200 }, changes);
-  return NextResponse.json(out, init);
+  const res = NextResponse.json(out, init);
+  CURRENT_BODIES.set(res, body);
+  return res;
+}
+
+/** Each versioned answer's body in today's shape, before any downgrade:
+ *  an Idempotency-Key keeps this one, and its replay is rendered again for
+ *  the version the retry asks for (Codex review, 13 Dec 2026). A key spans
+ *  versions, so the bytes one caller got are not what another is promised. */
+const CURRENT_BODIES = new WeakMap<Response, unknown>();
+
+/** Today's body of a response versionedJson made; undefined for any other. */
+export function currentBodyOf(res: Response): unknown {
+  return CURRENT_BODIES.get(res);
 }
 
 // ------------------------------------------------------------- deprecation

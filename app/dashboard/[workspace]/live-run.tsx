@@ -494,7 +494,7 @@ export function LiveRun({
       const res = await fetch(`/v1/workspaces/${workspace}/runs/${run.id}/rerun`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
-        body: JSON.stringify({ at: step + 1, ...(instruction !== undefined ? { instruction } : {}) }),
+        body: JSON.stringify({ at: step + 1, step: step + 1, ...(instruction !== undefined ? { instruction } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as { runId?: string };
       if (res.ok && data.runId) {
@@ -613,6 +613,7 @@ export function LiveRun({
         body: JSON.stringify({
           decision,
           at: step,
+          step,
           // The same words serve both verbs: guidance if the step proceeds,
           // the reason on the record if it doesn't.
           ...(note ? (decision === "approve" ? { note } : { reason: note }) : {}),

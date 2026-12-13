@@ -84,6 +84,7 @@ export function StepOptionsEditor({
       expect: typeof expect === "function" ? expect() : expect,
       body: {
         at: index,
+        step: index,
         options: {
           model: opt(model),
           effort: opt(effort),

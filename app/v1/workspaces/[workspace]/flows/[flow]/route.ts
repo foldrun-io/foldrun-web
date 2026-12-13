@@ -1,4 +1,4 @@
-import { publicBody } from "@/server/public-names";
+import { atConflict, publicBody } from "@/server/public-names";
 import { versionedJson } from "@/server/api-version";
 // PATCH a flow's arrangement — what the drag-and-drop board on the flows page
 // posts. The body is the new grouping, as indices into the flow's parsed
@@ -90,17 +90,23 @@ const INDEXED_OPS = new Set(["options", "approve", "remove", "duplicate"]);
 
 /** A PATCH body in the names the rewrite takes: `at` (the index of a line in
  *  the parsed flow, the API's name since 2026-12-14) becomes `step`; a body
- *  that still says `step` is read as it always was. In an edit, `at` is the
- *  index only for the ops that name a line — insert and paste keep their
- *  `at: { rail | column }`. */
+ *  that still says `step` is read as it always was. Both may come (the
+ *  dashboard sends both while a deploy rolls): `at` wins, as atOf reads it
+ *  everywhere, and an `at` and `step` that disagree are refused. In an
+ *  edit, `at` is the index only for the ops that name a line — insert and
+ *  paste keep their `at: { rail | column }`. */
 function atAsStep(body: Record<string, unknown>): Record<string, unknown> {
   const edit = (e: unknown): unknown => {
-    if (!isObject(e) || !INDEXED_OPS.has(e.op as string) || typeof e.at !== "number" || e.step !== undefined) return e;
+    if (!isObject(e) || !INDEXED_OPS.has(e.op as string) || e.at === undefined) return e;
+    const conflict = atConflict(e);
+    if (conflict) throw new ApiError(conflict, 400);
     const { at, ...rest } = e;
     return { ...rest, step: at };
   };
   const out: Record<string, unknown> = { ...body };
-  if (typeof out.at === "number" && out.step === undefined) out.step = out.at;
+  const conflict = atConflict(out);
+  if (conflict) throw new ApiError(conflict, 400);
+  if (out.at !== undefined) out.step = out.at;
   delete out.at;
   if (out.edit !== undefined) out.edit = edit(out.edit);
   if (Array.isArray(out.edits)) out.edits = out.edits.map(edit);

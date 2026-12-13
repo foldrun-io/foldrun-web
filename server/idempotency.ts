@@ -41,6 +41,7 @@ import { DATABASE_BUSY_MESSAGE, DATABASE_BUSY_RETRY_AFTER, databaseBusy, errorRe
 import { admit, Busy, type Door, type Permit } from "@/platform/admission";
 import type { Action } from "@/platform/permissions.ts";
 import { currentErrorShape, errorBody, legacyErrorBody } from "./error-shape.ts";
+import { currentBodyOf, versionedBody } from "./api-version.ts";
 
 /** A stored refusal in the shape THIS request is answered in: the first
  *  answer may have been made under another version or as a browser (one
@@ -101,6 +102,8 @@ interface Stored {
   type?: string;
   /** The answer's Location (a ?wait's 202 names the run to ask next), kept for its replay. */
   location?: string;
+  /** body is today's shape (versionedJson's, before any downgrade): a replay renders it for the retry's version. */
+  versioned?: boolean;
 }
 
 const memory = new Map<string, { v: Stored; until: number }>();
@@ -334,13 +337,24 @@ async function keyed(req: NextRequest, id: string, url: NextRequest["nextUrl"], 
     }
     // The same request, whose answer is made again (its handler finds the same work and says what it is now).
     if (prior.state === "fresh") return answer(id, fp, handler, opts, true);
-    return new NextResponse(replayedBody(prior.body ?? "", prior.status ?? 200, prior.type), {
+    const kept = prior.versioned ? versionedReplay(req, prior.body ?? "", prior.status ?? 200) : (prior.body ?? "");
+    return new NextResponse(replayedBody(kept, prior.status ?? 200, prior.type), {
       status: prior.status ?? 200,
       headers: { "content-type": prior.type ?? "application/json", "idempotent-replayed": "true", ...(prior.location ? { location: prior.location } : {}) },
     });
   }
 
   return answer(id, fp, handler, opts, false);
+}
+
+/** A kept answer in today's shape, rendered for the version this retry is
+ *  answered in; byte for byte when it does not read as JSON. */
+function versionedReplay(req: NextRequest, body: string, status: number): string {
+  try {
+    return JSON.stringify(versionedBody(req, JSON.parse(body), status));
+  } catch {
+    return body;
+  }
 }
 
 /** Run the handler under the claim `id` and keep what may be kept of its answer. */
@@ -375,9 +389,11 @@ async function answer(id: string, fp: string, handler: () => Promise<Response>, 
     return res;
   }
   try {
-    const body = withoutSecrets(await res.clone().text(), opts.secretFields);
+    const current = currentBodyOf(res);
+    const versioned = current !== undefined;
+    const body = withoutSecrets(versioned ? JSON.stringify(current) : await res.clone().text(), opts.secretFields);
     if (body.length > MAX_STORED) await release(id);
-    else await store(id, { fp, state: "done", status: res.status, body, type: type || "application/json", ...(res.headers.get("location") ? { location: res.headers.get("location")! } : {}) });
+    else await store(id, { fp, state: "done", status: res.status, body, type: type || "application/json", ...(res.headers.get("location") ? { location: res.headers.get("location")! } : {}), ...(versioned ? { versioned: true } : {}) });
   } catch {
     await release(id);
   }

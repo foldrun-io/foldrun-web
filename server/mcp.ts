@@ -362,7 +362,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "decide_approval",
     title: "Approve or reject a gate",
     description:
-      "Release a run parked on a person: approve lets it carry on, reject stops it there. `note` is kept on the run as why. `at` picks one of several waiting gates (its index in the run, from 0). This is the person's decision — make it only when the user has said so.",
+      "Release a run parked on a person: approve lets it carry on, reject stops it there. `note` is kept on the run as why. `at` picks one of several waiting gates (its index in the run, from 0); with several waiting and no `at`, the call is refused with the list unless `all` is true. This is the person's decision — make it only when the user has said so.",
     inputSchema: obj(
       {
         workspace: WS,
@@ -370,6 +370,7 @@ export const MCP_TOOLS: McpTool[] = [
         decision: { type: "string", enum: ["approve", "reject"] },
         note: str("why, kept on the run"),
         at: { type: "integer", minimum: 0, description: "which waiting agent (its index in the run, from 0), when several are" },
+        all: { type: "boolean", description: "true: decide every agent waiting on a person at once" },
       },
       ["workspace", "run_id", "decision"],
     ),
@@ -379,7 +380,7 @@ export const MCP_TOOLS: McpTool[] = [
       method: "POST",
       path: `/v1/workspaces/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}/approve`,
       params: { workspace: s(a.workspace)!, runId: s(a.run_id)! },
-      body: { decision: s(a.decision), ...(s(a.note) ? { note: s(a.note) } : {}), ...(n(a.at) !== undefined ? { at: n(a.at) } : {}) },
+      body: { decision: s(a.decision), ...(s(a.note) ? { note: s(a.note) } : {}), ...(n(a.at) !== undefined ? { at: n(a.at) } : {}), ...(a.all === true ? { all: true } : {}) },
     }),
   },
   {

@@ -70,6 +70,7 @@ export function EventWaitBox({
       body: JSON.stringify({
         decision,
         at: index,
+        step: index,
         ...(decision === "reject" ? { reason: $t("components.event-wait-box.rejectedWhileWaitingForItsEvent") } : { payload: parsed.body }),
       }),
     });

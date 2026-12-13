@@ -1,4 +1,4 @@
-import { atOf, publicBody } from "@/server/public-names";
+import { atConflict, atOf, publicBody } from "@/server/public-names";
 import { versionedJson } from "@/server/api-version";
 import { readRun } from "@/lib/store";
 // Re-run a finished flow from one of its steps, as a new run. The body picks
@@ -33,6 +33,8 @@ async function postOnce(
     permit = await admit("run_start", tenant);
     const body = (await jsonObject(req, { optional: true })) as { agent?: string; at?: number; step?: number; instruction?: string };
     // `at` (1-based, the number in the run); the older `step` is still read.
+    const conflict = atConflict(body);
+    if (conflict) return refuse(conflict, 400);
     const at = atOf(body);
     if (!body.agent && typeof at !== "number") {
       return refuse("expected { agent } or { at } — where to re-run from", 400);

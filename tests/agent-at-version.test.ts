@@ -132,3 +132,35 @@ test("a request's number in the flow: `at`, else the older `step`", () => {
   assert.equal(P.atOf({ at: 0, step: 3 }), 0, "at wins");
   assert.equal(P.atOf({}), undefined);
 });
+
+test("account usage: every bucket's count — totals, each project, its flows and agents, compute by size", () => {
+  // The shape platform usage.ts accountUsage() answers, trimmed to what is renamed.
+  const bucket = (runs: number, steps: number) => ({ runs, steps, tokenCostUsd: 0.5 });
+  const stored = {
+    tenant: "acme",
+    totals: { ...bucket(3, 7), storageBytes: 10 },
+    workspaces: [
+      { workspace: "desk", ...bucket(3, 7), byFlow: { daily: bucket(2, 5), steps: bucket(1, 2) }, byAgent: { writer: bucket(3, 4), checker: bucket(1, 3) }, storage: { sourceBytes: 1, filesBytes: 2, runsBytes: 3 } },
+    ],
+    compute: { bySize: [{ size: "small", steps: 4 }] },
+  };
+  const ctx = { method: "GET", path: "/v1/account/usage", status: 200 };
+  const now = P.toPublic(ctx.method, ctx.path, structuredClone(stored)) as any;
+  assert.deepEqual(now.totals, { runs: 3, agents: 7, tokenCostUsd: 0.5, storageBytes: 10 });
+  assert.equal(now.workspaces[0].agents, 7);
+  assert.equal(now.workspaces[0].steps, undefined);
+  assert.deepEqual(now.workspaces[0].byFlow.daily, { runs: 2, agents: 5, tokenCostUsd: 0.5 });
+  assert.deepEqual(now.workspaces[0].byFlow.steps, { runs: 1, agents: 2, tokenCostUsd: 0.5 }, "a flow named steps keeps its name; its count is renamed");
+  assert.deepEqual(Object.values(now.workspaces[0].byAgent).map((b: any) => b.agents), [4, 3]);
+  assert.equal(now.compute.bySize[0].agents, 4);
+  assert.deepEqual(downgradeBody(now, OLD, ctx), stored, "a pin before 2026-12-14 gets every count as steps");
+  assert.deepEqual(downgradeBody(now, NOW, ctx), now);
+});
+
+test("at and the older step: the same number is one place; two numbers are refused", () => {
+  assert.equal(P.atConflict({ at: 1, step: 1 }), null);
+  assert.equal(P.atConflict({ at: 1, step: "1" }), null);
+  assert.equal(P.atConflict({ at: 1 }), null);
+  assert.equal(P.atConflict({ step: 2 }), null);
+  assert.match(P.atConflict({ at: 0, step: 1 })!, /disagree/);
+});

@@ -130,6 +130,18 @@ test("message: names its step; with one running step that one; with two and none
   // One running step: the run-level inbox, which that step reads whether or
   // not its lease names its step.
   assert.equal((await pendingMessages("acme", "run-one"))[0].text, "only you");
+
+  // Named — by at or by name — it goes to that agent's own inbox even when it
+  // is the only one running: the agent after it must not read it (Codex, 13 Dec).
+  runWith("run-named", [step("done", "completed"), step("writer", "running")]);
+  const byAt = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-named/message", editor, { text: "by at", at: 1 }), ctx("run-named"));
+  assert.equal(byAt.status, 200);
+  const byName = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-named/message", editor, { text: "by name", agent: "writer" }), ctx("run-named"));
+  assert.equal(byName.status, 200);
+  assert.deepEqual((await pendingMessages("acme", "run-named", 1)).map((m) => m.text), ["by at", "by name"]);
+  assert.deepEqual(await pendingMessages("acme", "run-named"), [], "nothing in the run-level inbox");
+  const clash = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-named/message", editor, { text: "x", at: 1, step: 0 }), ctx("run-named"));
+  assert.equal(clash.status, 400, "at and step that disagree are refused");
 });
 
 test("answer: refused (409) when the question was closed, marked unanswered, or its step is no longer running", async () => {

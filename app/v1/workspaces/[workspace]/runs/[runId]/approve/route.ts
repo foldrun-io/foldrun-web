@@ -1,5 +1,5 @@
-import { atOf, publicBody } from "@/server/public-names";
-import { versionedJson } from "@/server/api-version";
+import { atConflict, atOf, publicBody } from "@/server/public-names";
+import { NO_STEP_VERSION, pinnedBefore, versionedJson } from "@/server/api-version";
 // Approve or reject the steps a run is paused on, from the dashboard or an
 // API key.
 //
@@ -18,7 +18,7 @@ import { assertWorkspaceScope, errorResponse, refuseWith, requirePermission, req
 import { assertMayDecideApproval, decideApproval, deliverEvent } from "@/lib/approvals";
 import { decideApprovalQuestion, getQuestion } from "@/platform/operator-store";
 import { readRun } from "@/lib/store";
-import { idempotent } from "@/server/idempotency";
+import { idempotent, NO_REPLAY_HEADER } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
 
 async function postOnce(
@@ -39,6 +39,7 @@ async function postOnce(
       payload?: unknown;
       gate?: unknown;
       raise?: unknown;
+      all?: unknown;
     };
     // Only the two words the docs name. Until 30 Oct 2026 anything but the
     // exact "reject" approved — `"deny"`, `"REJECT"`, a typo'd key — so a
@@ -48,7 +49,17 @@ async function postOnce(
       throw new ApiError('decision must be "approve" or "reject"', 400);
     }
     // `at`: which waiting agent, its index in the run from 0; the older `step` is still read.
+    const conflict = atConflict(body);
+    if (conflict) throw new ApiError(conflict, 400);
     const at = atOf(body) as number | undefined;
+    // `all: true` decides every agent waiting on a person at once — said, never
+    // assumed (Codex review, 13 Dec 2026): a page that lost its selector (one
+    // loaded before a deploy reads `step` where the answer now says `at`)
+    // would otherwise decide them all.
+    if (body.all !== undefined && typeof body.all !== "boolean") throw new ApiError("all is true or false: true decides every agent waiting on a person", 400);
+    if (body.all === true && (at !== undefined || body.gate !== undefined || body.payload !== undefined)) {
+      throw new ApiError("all decides every waiting agent — it does not go with at, gate or payload", 400);
+    }
     if (at !== undefined && !(Number.isInteger(at) && at >= 0)) {
       throw new ApiError("at must be an agent's index in the run, a whole number from 0", 400);
     }
@@ -133,6 +144,25 @@ async function postOnce(
       if (text.length > 20_000) throw new ApiError("payload is at most 20000 characters", 400);
       const { steps } = await deliverEvent(tenant, workspace, runId, text, { by: `by ${actor.name}`, step: at });
       return versionedJson(req, publicBody(req, { ok: true, decision, steps }));
+    }
+
+    // Nothing named: one agent waiting on a person is decided; several are
+    // refused with the list unless the caller said `all: true`. A caller
+    // pinned before 2026-12-14 keeps what its version promised: nothing
+    // named decides every one.
+    if (at === undefined && body.gate === undefined && body.all !== true && !pinnedBefore(req, NO_STEP_VERSION)) {
+      const run = readRun(tenant, workspace, runId);
+      const waiting = (run?.steps ?? []).flatMap((s, i) =>
+        s.status === "awaiting-approval" && s.waitFor !== "event" && !(s.budgetGate && !s.budgetGate.answeredAt) ? [{ at: i, agent: s.agent }] : [],
+      );
+      if (waiting.length > 1) {
+        return refuseWith(
+          `${waiting.length} agents are waiting on a person — name one with { at }, or decide every one with { all: true }: ${waiting.map((w) => `${w.at} (${w.agent})`).join(", ")}`,
+          400,
+          { waiting },
+          { headers: { [NO_REPLAY_HEADER]: "1" } },
+        );
+      }
     }
 
     const { steps } = await decideApproval(tenant, workspace, runId, {

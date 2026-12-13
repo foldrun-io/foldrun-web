@@ -1,4 +1,4 @@
-import { atOf, publicBody } from "@/server/public-names";
+import { atConflict, atOf, publicBody } from "@/server/public-names";
 import { versionedBody, versionedJson } from "@/server/api-version";
 // Say something to a running agent. The message waits in the step's inbox
 // and reaches the model after its next tool call, as context — it never
@@ -15,7 +15,7 @@ import { actorOf, errorResponse, requirePermission, refuse, refuseWith } from "@
 import { sessionTurnRefusal } from "@/server/session-turn-guard";
 import { readRun } from "@/lib/store";
 import { MESSAGE_MAX, postMessage } from "@/platform/operator-store";
-import { idempotent } from "@/server/idempotency";
+import { idempotent, NO_REPLAY_HEADER } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
 
 async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: string; runId: string }> }) {
@@ -37,11 +37,17 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       return refuse(`the run is ${run.status} — only a running agent can be written to`, 409);
     }
     const running = run.steps.flatMap((s, i) => (s.status === "running" ? [{ step: i, agent: s.agent }] : []));
-    // The refusals' list of running agents, in the caller's names (`at`, or `step` for an older pin).
-    const why = (message: string, status: number) => refuseWith(message, status, versionedBody(req, publicBody(req, { running }), status) as Record<string, unknown>);
+    // The refusals' list of running agents, in the caller's names (`at`, or
+    // `step` for an older pin). Not kept for an Idempotency-Key: it changed
+    // nothing, and a retry under another pin must read its own names.
+    const why = (message: string, status: number) =>
+      refuseWith(message, status, versionedBody(req, publicBody(req, { running }), status) as Record<string, unknown>, { headers: { [NO_REPLAY_HEADER]: "1" } });
     // Which one: `at` (its index in the run, from 0), else `agent` (the
     // running agent of that name), else the older `step` (an index, or its digits).
+    const conflict = atConflict(body);
+    if (conflict) return refuse(conflict, 400);
     const asked = atOf(body);
+    const named = (asked !== undefined && asked !== null) || (typeof body.agent === "string" && body.agent !== "");
     let step: number;
     if (asked !== undefined && asked !== null) {
       const n = typeof asked === "number" ? asked : typeof asked === "string" && /^\d+$/.test(asked) ? Number(asked) : NaN;
@@ -64,10 +70,12 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     } else {
       return why(`${running.length} agents are running — say which with { at } or { agent }: ${running.map((r) => `${r.step} (${r.agent})`).join(", ")}`, 400);
     }
-    // One step running: the run-level inbox, which that step reads whatever
-    // its lease carries. Several: the step's own inbox, which only a lease
-    // naming that step reads — so a sibling never takes it.
-    const message = await postMessage(tenant, runId, text, await actorOf(req), running.length > 1 ? step : undefined);
+    // Named (`at`, `agent`, `step`) or one of several running: that agent's
+    // own inbox, which only a lease naming it reads — so neither a sibling
+    // nor the agent after it takes a message meant for this one. Nothing
+    // named and one agent running: the run-level inbox, which that agent
+    // reads whatever its lease carries.
+    const message = await postMessage(tenant, runId, text, await actorOf(req), named || running.length > 1 ? step : undefined);
     return versionedJson(req, publicBody(req, { ok: true, step, message }));
   } catch (err) {
     return errorResponse(err);

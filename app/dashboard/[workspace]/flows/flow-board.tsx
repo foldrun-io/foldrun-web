@@ -248,7 +248,7 @@ export function FlowBoard({
   const saveInstruction = async (index: number, instruction: string) => {
     setStatus($t("workspace.flows-flow-board.saving"));
     try {
-      await write("PATCH", { at: index, instruction });
+      await write("PATCH", { at: index, step: index, instruction });
       setStatus("saved");
       setInstructionFor(null);
       setTimeout(() => setStatus(null), 1500);
@@ -447,7 +447,7 @@ export function FlowBoard({
                                   confirmLabel: $t("workspace.flows-flow-board.remove"),
                                 })
                               ) {
-                                void mutate({ op: "remove", at: index });
+                                void mutate({ op: "remove", at: index, step: index });
                               }
                             }}
                           >

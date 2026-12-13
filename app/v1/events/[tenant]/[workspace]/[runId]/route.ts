@@ -1,4 +1,4 @@
-import { publicBody } from "@/server/public-names";
+import { atConflict, publicBody } from "@/server/public-names";
 import { versionedJson } from "@/server/api-version";
 // Release a run parked on `wait: event`. POST here with whatever the outside
 // world has to say — a reply, a payment, a "done" — and the waiting step
@@ -29,7 +29,10 @@ export async function POST(
     const { tenant, workspace, runId } = await ctx.params;
     const presented = req.nextUrl.searchParams.get("token") ?? "";
     // `?at=` (the agent's index in the run, from 0); the older `?step=` is still read.
-    const rawStep = req.nextUrl.searchParams.get("at") ?? req.nextUrl.searchParams.get("step");
+    const q = req.nextUrl.searchParams;
+    const conflict = atConflict({ at: q.get("at") ?? undefined, step: q.get("step") ?? undefined });
+    if (conflict) return refuse(conflict, 400);
+    const rawStep = q.get("at") ?? q.get("step");
     const step = rawStep !== null && /^\d{1,4}$/.test(rawStep) ? Number(rawStep) : null;
     // A run that is not there, a name the store refuses and a wrong token
     // are one answer: the token is the only credential, and a stranger

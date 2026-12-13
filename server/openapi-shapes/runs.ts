@@ -97,7 +97,8 @@ export const SHAPES: Record<string, Shape> = {
       decision: str('approve | reject — required, except that a payload alone means approve'),
       reason: str("why, on a reject"),
       note: str("kept with the decision"),
-      at: { ...int, description: "one waiting agent's index in the run, from 0; omitted, every one waiting" },
+      at: { ...int, description: "one waiting agent's index in the run, from 0; omitted, the one waiting — with several, 400 listing them in waiting unless all is true (a pin before 2026-12-14: every one waiting)" },
+      all: { type: "boolean", description: "true decides every agent waiting on a person at once; not with at, gate or payload" },
       payload: { description: "releases an agent parked on wait: event with this (a string, or JSON that is stringified), at most 20000 characters; not with a reject" },
     }),
     response: obj({

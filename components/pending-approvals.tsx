@@ -144,7 +144,9 @@ export function PendingApprovals() {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": account },
         // A budget gate is answered by naming it (FOL-669): continue once, or stop.
-        body: JSON.stringify(g.budget ? { decision, gate: g.budget.gate } : { decision, at: g.at }),
+        // `step` beside `at` while a deploy rolls: a server that reads only `step`
+        // must still decide this one gate, never every waiting one.
+        body: JSON.stringify(g.budget ? { decision, gate: g.budget.gate } : { decision, at: g.at, step: g.at }),
       });
       // 409 is "already decided" — by the run page, an email link, someone
       // else. Either way the gate is gone, and that is what the banner shows.
