@@ -138,7 +138,9 @@ export function hookRunStarter(name: string): string {
 // Exit 0 with an answer. Exit 2 denies, with stderr as the reason.
 // Anything else is a failure: a gate (tool.before, agent.before, model.before,
 // subagent.before, memory.before) that fails refuses; a watcher that fails is
-// recorded. run.after and failure.before hooks are a function instead
+// recorded. run.after, failure.before and the platform's hooks
+// (approval.before/after, secret.before, network.before, notify.before,
+// deploy.before/after) are a function instead
 // (export default function (what) { … }), like run.before.
 // No secrets and no model key reach this process.
 

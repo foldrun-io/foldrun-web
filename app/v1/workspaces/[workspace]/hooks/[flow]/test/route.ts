@@ -20,6 +20,7 @@
 
 import { versionedJson } from "@/server/api-version";
 import { runStartHooks, runRunHooks, startTask, type RunAfterInput, type StartInput } from "@/lib/start-hooks";
+import { isPlatformEvent, runPlatformHooks } from "@/lib/platform-hooks";
 import { NextRequest } from "next/server";
 import { requirePermission, errorResponse, ApiError } from "@/server/api";
 import { idempotent } from "@/server/idempotency";
@@ -98,6 +99,28 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
         ok: result?.did !== "error",
         ...(result?.did === "refuse" ? { decision: "deny", reason: result.text } : {}),
         ...(result?.did === "note" ? { note: result.text } : {}),
+        ...(result?.did === "error" ? { failure: result.text } : {}),
+        ms: result?.ms ?? 0,
+        hook: def.name, on: def.on, scope: def.scope, event: input,
+      });
+    }
+
+    if (isPlatformEvent(def.on)) {
+      // The platform's own hooks (approval.*, secret.before, network.before,
+      // notify.before, deploy.*) run in the same sandboxed engine (core
+      // platform-hooks.ts): testable here, within the account's share, on a
+      // sample of what happened. Nothing is decided, sent or deployed.
+      const event = testEvent(def, workspace, body.event as Record<string, unknown> | undefined);
+      const { event: _e, hook: _h, run_id: _r, step: _s, agent: _a, workspace: _w, ...given } = event;
+      const input = { ...given, ...(typeof _r === "string" ? { run_id: _r } : {}), ...(typeof _a === "string" ? { agent: _a } : {}) };
+      const v = await runPlatformHooks([def], def.on, input, { key: tenant, failClosed: true });
+      const result = v.results[0];
+      if (result?.did === "error" && /too many hooks/.test(result.text ?? "")) return versionedJson(req, { error: "busy — too many hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
+      return versionedJson(req, {
+        ok: result?.did !== "error",
+        ...(result?.did === "refuse" ? { decision: "deny", reason: result.text } : {}),
+        ...(result?.did === "note" || result?.did === "rewrite" ? { note: result.text } : {}),
+        ...(v.body ? { body: v.body } : {}),
         ...(result?.did === "error" ? { failure: result.text } : {}),
         ms: result?.ms ?? 0,
         hook: def.name, on: def.on, scope: def.scope, event: input,

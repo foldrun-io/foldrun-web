@@ -10,7 +10,8 @@ import { demoWorkspaceFiles, DEMO_WORKSPACE } from "@/platform/demo-workspace";
 import { idempotent } from "@/server/idempotency";
 import { admit, type Permit } from "@/platform/admission";
 import { withProjectLock, workspaceCapRefusal } from "@/server/workspace-cap";
-import { deployWorkspace } from "@/lib/deploy";
+import { deployWorkspace, planDeploy } from "@/lib/deploy";
+import { deployAfter, deployBefore } from "@/server/deploy-hooks";
 import { audit } from "@/server/audit";
 import { jsonObject } from "@/server/body";
 
@@ -112,7 +113,11 @@ async function postOnce(req: NextRequest) {
       // deploy's gate (30 Oct 2026): the checks a deploy refuses on, the
       // refusal while a run is reading the files, and the audit entry.
       // saveWorkspace straight from here skipped all three.
+      // deploy.before / deploy.after, as at POST …/deploy (server/deploy-hooks.ts).
+      const willChange = planDeploy(tenant, body.name, body.files);
+      const hooked = await deployBefore({ tenant, workspace: body.name, actor, door: "deploy", added: willChange.added, updated: willChange.updated, removed: willChange.removed });
       const result = deployWorkspace(tenant, body.name, body.files);
+      if (result.applied) await deployAfter(tenant, body.name, hooked, actor.name);
       if (!result.applied) {
         return refuseWith(
           result.issues.length

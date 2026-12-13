@@ -7,6 +7,7 @@ import { audit } from "@/server/audit";
 import { readPackage, planImport, applyImport, PackageError } from "@/lib/package";
 import { doorPermit, idempotent } from "@/server/idempotency";
 import { withProjectRoom, workspaceCapRefusal } from "@/server/workspace-cap";
+import { deployAfter, deployBefore } from "@/server/deploy-hooks";
 import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";
 
 // Import a package (what …/export downloads) into this workspace — or, for
@@ -51,6 +52,8 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // flows meet the published-flow checks too (FOL-112).
     const written = new Set([...plan.added, ...(flag("overwrite") ? plan.overwritten : [])]);
     await assertPlanLimitsOnWrite(tenant, workspace, pkg.files.filter((f) => written.has(f.path)), "merge");
+    // deploy.before: an import writes the project as a whole (server/deploy-hooks.ts).
+    const hooked = await deployBefore({ tenant, workspace, actor, door: "import", added: plan.added, updated: flag("overwrite") ? plan.overwritten : [], removed: [] });
     // `expect`: the permission and plan checks above were for this answer to
     // "is it new?" — if that changed since, applyImport refuses.
     const started = new Date().toISOString();
@@ -88,7 +91,8 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // folder is already changed, so a store that is down only leaves it queued.
     const flushed = await flushRevisions({ tenant, workspace });
     const revision = result.revision ? await importRevision(tenant, workspace, result.revision, result.written, by, started, flushed.pending) : null;
-    return NextResponse.json({ ok: true, ...result, revision });
+    const hooks = await deployAfter(tenant, workspace, hooked, actor.name);
+    return NextResponse.json({ ok: true, ...result, revision, ...(hooks.length ? { hooks } : {}) });
   } catch (err) {
     // A write that failed is the server's fault, and its message is a Node
     // error naming the data path (30 Oct 2026): logged by reportError, and
