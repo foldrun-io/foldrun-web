@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
 
 /** RFC 9728 §5.1: where an app finds how to sign in — claude.ai starts its OAuth flow from this. */
 const challenge = (req: NextRequest, error?: string) => ({
-  "www-authenticate": `Bearer realm="${BRAND_NAMES[hostBrand(req)]}", resource_metadata="${resourceMetadataUrl(publicOrigin(req))}", scope="${SCOPES.join(" ")}"${error ? `, error="${error}"` : ""}`,
+  "www-authenticate": `Bearer realm="${BRAND_NAMES[hostBrand(req)]}", resource_metadata="${resourceMetadataUrl(publicOrigin(req), req.headers)}", scope="${SCOPES.join(" ")}"${error ? `, error="${error}"` : ""}`,
 });
 
 export async function POST(req: NextRequest) {

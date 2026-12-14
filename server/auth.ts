@@ -1065,7 +1065,7 @@ async function resolveMcpAccessToken(req: NextRequest, presented: string): Promi
  */
 async function resolveAppAccessToken(req: NextRequest, presented: string): Promise<AuthResult> {
   const origin = publicOrigin(req);
-  const challenge = (error: string, extra = "") => `Bearer realm="${brandForHost(req.headers.get("host")) === "cloudagent" ? "CloudAgent" : "foldrun"}", error="${error}", resource_metadata="${apiResourceMetadataUrl(origin, req.headers.get("host"))}"${extra}`;
+  const challenge = (error: string, extra = "") => `Bearer realm="${brandForHost(req.headers.get("host")) === "cloudagent" ? "CloudAgent" : "foldrun"}", error="${error}", resource_metadata="${apiResourceMetadataUrl(origin, req.headers)}"${extra}`;
   const invalid = (message: string): AuthResult => {
     if (!keyRefusalsLogged.has(req)) {
       keyRefusalsLogged.add(req);
