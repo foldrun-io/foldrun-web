@@ -88,12 +88,13 @@ test("a trusted proxy's forwarded host, and a default port spelled out, still fi
   process.env.FOLDRUN_TRUST_PROXY = "1";
   try {
     assert.equal(m.protectedResourceMetadata(FR, "foldrun", h({ host: "10.0.0.5:3000", "x-forwarded-host": "api.foldrun.example" })).resource, "https://api.foldrun.example/v1/mcp");
+    // Untrusted, the forwarded header is not believed.
+    delete process.env.FOLDRUN_TRUST_PROXY;
+    assert.equal(m.protectedResourceMetadata(FR, "foldrun", h({ host: "10.0.0.5:3000", "x-forwarded-host": "api.foldrun.example" })).resource, "https://dash.foldrun.example/v1/mcp");
   } finally {
     if (was === undefined) delete process.env.FOLDRUN_TRUST_PROXY;
     else process.env.FOLDRUN_TRUST_PROXY = was;
   }
-  // Untrusted, the forwarded header is not believed.
-  assert.equal(m.protectedResourceMetadata(FR, "foldrun", h({ host: "10.0.0.5:3000", "x-forwarded-host": "api.foldrun.example" })).resource, "https://dash.foldrun.example/v1/mcp");
   const api = process.env.FOLDRUN_PUBLIC_API_URL;
   process.env.FOLDRUN_PUBLIC_API_URL = "http://api.lan.example";
   try {
