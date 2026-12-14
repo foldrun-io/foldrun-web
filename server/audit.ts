@@ -136,6 +136,8 @@ export type AuditAction =
   // A package taken out, or brought in (export/import routes).
   | "workspace.exported"
   | "workspace.imported"
+  // One skill brought in from elsewhere, reviewed and converted (server/skill-import.ts).
+  | "skill.import"
   // A folder sent from someone's machine for a run to work on (snapshots).
   | "snapshot.saved"
   // Support opened this account read-only, and the view ended. The customer

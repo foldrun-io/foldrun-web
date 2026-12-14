@@ -22,6 +22,9 @@ const NOT_IN_CLI: Record<string, string> = {
   // Feedback (4 Dec 2026): koder sends reports and lists the person's own; the CLI half lands in a follow-up. Take
   // these out in the same change as the CLI's call.
   "GET /v1/feedback": "koder sends reports (POST); listing what was sent is not in the CLI yet",
+  // Import a skill (14 Dec 2026, foldrun-infra docs/skill-import-plan.md): `foldrun import --library` is being built
+  // beside this route on the CLI's skill-import branch. Take this out in the same change as the CLI's call.
+  "POST /v1/library/skills/import": "`foldrun import <skill> --library` calls it; that CLI half lands with the CLI's skill-import change",
   // FOL-690: koder's shared mode and `foldrun sessions shared send|watch` follow it through sharedStream(url, flags)(path, …)
   // in commands.mjs, a curried call this scan cannot evaluate. Take it out if the CLI calls it through remoteFetch.
   "GET /v1/workspaces/[workspace]/sessions/[context]/owner": "whether a session is registered: scripts ask it; foldrun code registers with POST and needs no read",

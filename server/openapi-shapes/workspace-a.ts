@@ -1,7 +1,7 @@
 // OpenAPI request/response schemas: /v1/workspaces, and /v1/workspaces/{workspace}/<agents|assets|assistant|check|deploy|evals|export|import|… up to 'l'>.
 // Written from what each handler validates and answers (30 Oct 2026).
 
-import { type Shape, type Schema, obj, str, bool, int, arr, nullable, Proposal, Failure, WaitedStep } from "./kit.ts";
+import { type Shape, type Schema, obj, str, bool, int, arr, nullable, Proposal, Failure, WaitedStep, SkillImportProps, SkillImportQuery } from "./kit.ts";
 
 const num: Schema = { type: "number" };
 
@@ -105,7 +105,7 @@ const Grade = obj({
 const RevisionFile = obj({ path: str(), before: nullable(str("null: the file did not exist")), after: nullable(str("null: the change deleted it")) });
 
 const ImportPlanProps: Record<string, Schema> = {
-  kind: str("workspace | flow | agent"), name: str(), from: str("the workspace it was exported from"), workspace: str(),
+  kind: str("workspace | flow | agent | skill"), name: str(), from: str("the workspace it was exported from"), workspace: str(),
   creates: { ...bool, description: "the workspace does not exist yet and the import makes it" },
   added: arr(str()), overwritten: arr(str("exists with different text — written only with overwrite=1")), unchanged: arr(str()),
   skipped: arr(str("in the zip, not written")),
@@ -325,15 +325,17 @@ export const SHAPES: Record<string, Shape> = {
     }),
   },
   "POST /v1/workspaces/{workspace}/import": {
-    noBody: "the body is the package itself — the .zip GET …/export answers — sent as application/zip with a Content-Length, at most 20 MB; not JSON",
+    noBody: "the body is the package itself — the .zip GET …/export answers — or, with kind=skill, one skill as a .skill or .zip; sent as application/zip with a Content-Length, at most 20 MB; not JSON",
     query: [
-      { name: "dryRun", description: "1: what it would add, overwrite and still need; writes nothing" },
+      { name: "dryRun", description: "1: what it would add, overwrite and still need (kind=skill: the review and the plan); writes nothing" },
       { name: "overwrite", description: "1: replace files that differ (otherwise 409)" },
+      ...SkillImportQuery.filter((q) => q.name !== "dryRun" && q.name !== "overwrite"),
     ],
     response: obj({
       ok: { ...bool, description: "applied" },
       dryRun: { ...bool, description: "dryRun=1 only" },
       ...ImportPlanProps,
+      ...SkillImportProps,
       written: arr(str(), "applied: the paths written"),
       revision: nullable(str("applied: the History revision, for undo")),
     }),

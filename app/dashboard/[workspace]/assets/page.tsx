@@ -10,6 +10,7 @@ import { BookOpen, Bookmark, Brain, FileCode, Sparkles, Webhook, Wrench } from "
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
 import { kindOne } from "@/components/kind-words";
 import { CreateButton, CreateFirstLink, CreateStateButton } from "@/components/create";
+import { ImportSkillButton } from "@/components/import-skill";
 import { LocalTime } from "@/components/local-time";
 import { kindsAt } from "@/lib/kinds";
 import { startFrom } from "@/server/starters";
@@ -563,6 +564,8 @@ export default async function ProjectAssetsPage({
                 variants={startFrom(kind)}
               />
             )}
+            {/* A skill from elsewhere (Claude Code, Codex, a .skill), reviewed first. */}
+            {kind === "skills" && <ImportSkillButton tenant={tenant} workspace={workspace} />}
           </>
         }
       />

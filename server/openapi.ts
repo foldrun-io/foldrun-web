@@ -956,7 +956,10 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // A new workspace past the plan's workspace count (server/workspace-cap.ts).
   "POST /v1/workspaces": ["402"],
   "POST /v1/workspaces/{workspace}/deploy": ["402"],
-  "POST /v1/workspaces/{workspace}/import": ["402"],
+  // kind=skill (server/skill-import.ts): no such project (404), stale or a
+  // clash (409), a blocking finding in the security review (422).
+  "POST /v1/workspaces/{workspace}/import": ["402", "404", "409", "422"],
+  "POST /v1/library/skills/import": ["409", "411", "413", "422"],
   // Found by the hosted fuzz run (FOL-199, 16 Nov 2026), each by design:
   // no saved OAuth client, gallery tool or workspace by the name in the body.
   "POST /v1/oauth/start": ["404"],

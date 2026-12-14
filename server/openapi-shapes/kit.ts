@@ -212,3 +212,50 @@ export const WaitedStep = obj({
   roomWait: RoomWait,
   placementWait: PlacementWait,
 });
+
+/** Importing one skill (server/skill-import.ts): the query both doors take,
+ *  and the fields of the dry run's and the install's answers. */
+export const SkillImportQuery = [
+  { name: "kind", description: "skill: import one skill (only on the project's import; the library's route is skills already)" },
+  { name: "dryRun", description: "1: review it and answer the plan; writes nothing" },
+  { name: "as", description: "a new name for it (kebab-case, at most 64): for a clash, or a name you prefer" },
+  { name: "overwrite", description: "1: replace the files of a skill already in that folder (nothing is deleted)" },
+  { name: "expect", description: "install: the digest the dry run answered — refused (409 stale) when what would be written differs" },
+  { name: "expectPlan", description: "install with overwrite: the planDigest the dry run answered — refused (409 stale) when the folder changed since" },
+  { name: "from", description: "claude | codex | plain: where it came from, over what its files say" },
+];
+const SkillFinding = obj({
+  rule: str("the check's rule id (skill/network, secret/hardcoded, import/left-out …)"),
+  level: { type: "string", enum: ["block", "confirm", "info"], description: "block: cannot be installed; confirm: installing accepts it; info: said, nothing to decide" },
+  file: str("relative to the skill's folder"),
+  line: int,
+  message: str(),
+}, ["rule", "level", "file", "message"]);
+export const SkillImportProps: Record<string, Schema> = {
+  originalName: str("kind=skill: what it was called where it came from"),
+  source: str("kind=skill: claude | codex | plain"),
+  target: str("kind=skill: project | library"),
+  dir: str("kind=skill: its folder, skills/<name> or library/skills/<name>"),
+  findings: arr(SkillFinding, "kind=skill: the security review, block first"),
+  conversion: arr(obj({ file: str(), change: str(), reason: str() }), "kind=skill: every change made to it, and every file left out, with why"),
+  files: arr(obj({ path: str("relative to the skill's folder"), bytes: int }), "kind=skill dry run: the files it would write, converted"),
+  left: arr(str(), "kind=skill dry run: its files that are not written (see conversion)"),
+  digest: str("kind=skill: sha256 of what would be written — install with expect=<digest>"),
+  planDigest: str("kind=skill dry run: the folder as it is now — with overwrite, install with expectPlan=<planDigest>"),
+  plan: obj({ add: arr(str()), overwrite: arr(str("there with other text: written only with overwrite=1")), unchanged: arr(str()), keep: arr(str("already in the folder, not in the import: kept")) }, ["add", "overwrite", "unchanged", "keep"]),
+  clash: { ...obj({ folder: bool, otherSkill: { type: ["string", "null"] } }), type: ["object", "null"], description: "kind=skill dry run: the name is taken — by a skill in this folder (overwrite replaces its files), or by another skill elsewhere (only as helps)" },
+  blocking: { ...bool, description: "kind=skill dry run: a blocking finding stands — it cannot be installed" },
+  installable: { ...bool, description: "kind=skill dry run: an install with these options would go through" },
+  refusal: { type: ["string", "null"], description: "kind=skill dry run: why it would not" },
+  accepted: arr(obj({ rule: str(), file: str(), line: int }), "kind=skill install: the findings it was installed with (kept in its .import.json)"),
+};
+export const SkillImportAnswer: Schema = obj({
+  ok: { ...bool, description: "installed" },
+  dryRun: { ...bool, description: "dryRun=1 only" },
+  kind: str("skill"),
+  name: str("the name it is (or would be) installed under"),
+  workspace: str("the project, for a project import"),
+  ...SkillImportProps,
+  written: arr(str(), "installed: the paths written, relative to dir"),
+  revision: nullable(str("installed: the History revision, for undo")),
+});

@@ -44,6 +44,9 @@ export const ISSUE_STATUS_LABEL: Readonly<Record<string, string>> = localized(()
 
 export const SWITCH_LABEL: Readonly<Record<string, string>> = localized(() => ({ "on": $t("values.switch.on"), "off": $t("values.switch.off") }));
 
+/** Where an imported skill came from (core skill-import.ts SkillSourceKind). */
+export const SKILL_SOURCE_LABEL: Readonly<Record<string, string>> = localized(() => ({ "claude": $t("values.skillSource.claude"), "codex": $t("values.skillSource.codex"), "plain": $t("values.skillSource.plain") }));
+
 export const ROLE_LABEL: Readonly<Record<string, string>> = localized(() => ({ "viewer": $t("values.role.viewer"), "editor": $t("values.role.editor"), "admin": $t("values.role.admin"), "owner": $t("values.role.owner") }));
 
 export const PROVIDER_VERDICT_LABEL: Readonly<Record<string, string>> = localized(() => ({ "ok": $t("values.providerVerdict.ok"), "credential": $t("values.providerVerdict.credential"), "not-found": $t("values.providerVerdict.notFound"), "busy": $t("values.providerVerdict.busy"), "unreachable": $t("values.providerVerdict.unreachable"), "provider-error": $t("values.providerVerdict.providerError") }));
