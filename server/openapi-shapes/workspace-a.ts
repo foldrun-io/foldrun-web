@@ -326,6 +326,7 @@ export const SHAPES: Record<string, Shape> = {
   },
   "POST /v1/workspaces/{workspace}/import": {
     noBody: "the body is the package itself — the .zip GET …/export answers — or, with kind=skill, one skill as a .skill or .zip (at most 10 MB, the API's body limit); sent as application/zip with a Content-Length, at most 20 MB; not JSON",
+    bodyMedia: { type: "application/zip", schema: { type: "string", format: "binary" }, description: "the package (.zip from …/export), or with kind=skill one skill as a .skill or .zip; with a Content-Length" },
     query: [
       { name: "dryRun", description: "1: what it would add, overwrite and still need (kind=skill: the review and the plan); writes nothing" },
       { name: "overwrite", description: "1: replace files that differ (otherwise 409)" },

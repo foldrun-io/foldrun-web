@@ -31,5 +31,12 @@ export async function POST(req: NextRequest) {
   const declared = req.headers.get("content-length");
   if (declared === null) return refuse("send the .skill or .zip with a Content-Length", 411);
   if (Number(declared) > SKILL_IMPORT_MAX_BODY) return refuse(`the skill is larger than ${SKILL_IMPORT_MAX_BODY / 1024 / 1024} MB`, 413);
+  // Account-wide before a stored answer is replayed too: a caller narrowed to
+  // some projects since its first request reads no library review.
+  try {
+    await requireAccountWide(req, "instructions:write");
+  } catch (err) {
+    return errorResponse(err);
+  }
   return idempotent(req, () => postOnce(req), { door: { at: "upload", needs: "instructions:write" } });
 }

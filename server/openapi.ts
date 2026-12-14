@@ -1139,6 +1139,9 @@ export function openapiDocument(origin?: string): Schema {
         ...(open ? { security: [] } : SESSION_ONLY.has(`${method} ${r.path}`) ? { security: [{ session: [] }] } : auth ? { security: auth.security } : {}),
         ...(deprecated ? { deprecated: true } : {}),
         ...(shape?.body && method !== "GET" ? { requestBody: { required: true, content: { "application/json": { schema: shape.body } } } } : {}),
+        ...(!shape?.body && shape?.bodyMedia && method !== "GET"
+          ? { requestBody: { required: true, ...(shape.bodyMedia.description ? { description: shape.bodyMedia.description } : {}), content: { [shape.bodyMedia.type]: { schema: shape.bodyMedia.schema ?? { type: "string", format: "binary" } } } } }
+          : {}),
         responses: {
           ...successOf(shape),
           "400": E,

@@ -17,6 +17,9 @@ export type Shape = {
   media?: { type: string; schema?: Schema; description?: string };
   status?: "200" | "201" | "202" | "204" | "302" | "303" | "307";
   noBody?: string;
+  /** A request body that is not JSON (an archive): its media type, emitted
+   *  as a required requestBody beside the `noBody` sentence. */
+  bodyMedia?: { type: string; schema?: Schema; description?: string };
   noResponse?: string;
   /** A success sent with no body at all (no Content-Type): what it means.
    *  RFC 7009 revocation answers so. */
@@ -215,6 +218,8 @@ export const WaitedStep = obj({
 
 /** Importing one skill (server/skill-import.ts): the query both doors take,
  *  and the fields of the dry run's and the install's answers. */
+/** The skill itself, as the request body of both import routes. */
+export const SkillArchiveBody = { type: "application/zip", schema: { type: "string", format: "binary" }, description: "one skill as a .skill or .zip (SKILL.md at its top or in its one top folder), with a Content-Length, at most 10 MB" };
 export const SkillImportQuery = [
   { name: "kind", description: "skill: import one skill (only on the project's import; the library's route is skills already)" },
   { name: "dryRun", description: "1: review it and answer the plan; writes nothing" },

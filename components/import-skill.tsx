@@ -184,7 +184,8 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
   const infos = group("info");
   const nameTaken = !!review?.clash;
   const newName = as.trim();
-  const canInstall = !!review && !busy && !review.blocking && review.installable && (confirms.length === 0 || ack);
+  // A name typed but not reviewed yet holds Install: it would go in under the reviewed one.
+  const canInstall = !!review && !busy && !review.blocking && review.installable && (confirms.length === 0 || ack) && newName === reviewed.as;
 
   return (
     <>
@@ -333,7 +334,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
             </button>
             {!done && (
               <button type="button" onClick={install} disabled={!canInstall} className={buttonVariants({ variant: "primary", size: "md" })}>
-                {busy && review ? $t("components.import-skill.installing") : review?.blocking ? $t("components.import-skill.cannotInstall") : $t("components.import-skill.install")}
+                {installing ? $t("components.import-skill.installing") : busy && review ? $t("components.import-skill.reviewing") : review?.blocking ? $t("components.import-skill.cannotInstall") : $t("components.import-skill.install")}
               </button>
             )}
           </footer>
