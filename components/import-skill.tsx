@@ -157,7 +157,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
       setInstalling(false);
       // Stale or taken since the review: review it again as it stands now
       // (a fresh plan to read and tick), and say why.
-      if ((err as { status?: number }).status === 409) {
+      if ((err as { status?: number }).status === 409 || (err as { status?: number }).status === 422) {
         await check(file, reviewed);
         setError(message);
         return;
@@ -244,7 +244,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
 
                 {/* A review refused (a skill with no name it can use, a name to change): name it and review again. */}
                 {!review && !busy && file && error && (
-                  <NameField value={as} onChange={setAs} placeholder="my-skill" disabled={busy || !NAME.test(newName)} onUse={() => void check(file, { as: newName, overwrite: false })} />
+                  <NameField value={as} onChange={setAs} busy={busy} placeholder="my-skill" disabled={busy || !NAME.test(newName)} onUse={() => void check(file, { as: newName, overwrite: false })} />
                 )}
 
                 {review && (
@@ -297,16 +297,19 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
                       </section>
                     )}
 
-                    {nameTaken && (
+                    {(nameTaken || (!review.installable && !review.blocking)) && (
                       <section className="space-y-2 rounded-md border border-line bg-sunken px-3 py-3">
                         <p className="text-xs text-fg-secondary">
                           {review.clash?.otherSkill
                             ? $t("components.import-skill.takenElsewhere", { name: review.name, where: review.clash.otherSkill })
-                            : $t("components.import-skill.takenHere", { name: review.name, dir: review.dir })}
+                            : review.clash
+                              ? $t("components.import-skill.takenHere", { name: review.name, dir: review.dir })
+                              : review.refusal}
                         </p>
                         <NameField
                           value={as}
                           onChange={setAs}
+                          busy={busy}
                           placeholder={`${review.name}-2`}
                           disabled={busy || !NAME.test(newName) || !file}
                           onUse={() => {
@@ -330,8 +333,8 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
                       </section>
                     )}
 
-                    {/* Why it would not install, unless the groups above already say it. */}
-                    {review.refusal && !review.installable && blocks.length === 0 && <p className="text-xs text-warning">{review.refusal}</p>}
+                    {/* Why an overwrite would not go through (the name panel says the rest). */}
+                    {review.refusal && !review.installable && blocks.length === 0 && review.clash?.folder && reviewed.overwrite && <p className="text-xs text-warning">{review.refusal}</p>}
 
                     {confirms.length > 0 && !review.blocking && (
                       <label className="flex items-center gap-2 text-xs text-fg">
@@ -377,14 +380,14 @@ function PathList({ title, paths }: { title: string; paths: string[] }) {
 }
 
 /** A new name for the skill, and the button that reviews it again under it. */
-function NameField({ value, onChange, placeholder, disabled, onUse }: { value: string; onChange: (v: string) => void; placeholder: string; disabled: boolean; onUse: () => void }) {
+function NameField({ value, onChange, busy, placeholder, disabled, onUse }: { value: string; onChange: (v: string) => void; busy: boolean; placeholder: string; disabled: boolean; onUse: () => void }) {
   return (
     <div className="flex items-end gap-2">
       <div className="min-w-0 flex-1">
         <label className={labelClass} htmlFor="skill-as">
           {$t("components.import-skill.newName")}
         </label>
-        <Input id="skill-as" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="mt-1 w-full font-mono" />
+        <Input id="skill-as" value={value} disabled={busy} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="mt-1 w-full font-mono" />
       </div>
       <button type="button" disabled={disabled} onClick={onUse} className={buttonVariants({ variant: "secondary", size: "md" })}>
         {$t("components.import-skill.useName")}

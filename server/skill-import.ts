@@ -160,7 +160,9 @@ export async function importSkill(req: NextRequest, tenant: string, actor: strin
       const scope = "workspace" in where ? where.workspace : "@library";
       const paths = result.written.map((p) => `skills/${result.name}/${p}`);
       const flushed = await flushRevisions({ tenant, workspace: scope });
-      revision = await importRevision(tenant, scope, revision, paths, actor, started, flushed.pending);
+      // Matched by its message too: a script only made executable is written
+      // but not in the revision (its text is the same).
+      revision = await importRevision(tenant, scope, revision, paths, actor, started, flushed.pending, `import skill ${result.name} from ${result.source === "plain" ? "file" : result.source}`);
     }
     return NextResponse.json({
       ok: true,
@@ -215,10 +217,10 @@ function failed(err: unknown): Response {
  *  actor, since the import started, that changed every file it wrote. Null
  *  when that cannot be told: still queued, or not found (never the newest
  *  revision of someone else's — Codex review, 13 Nov 2026). */
-export async function importRevision(tenant: string, workspace: string, local: string, written: string[], by: string | undefined, since: string, pending: number): Promise<string | null> {
+export async function importRevision(tenant: string, workspace: string, local: string, written: string[], by: string | undefined, since: string, pending: number, message?: string): Promise<string | null> {
   const rows = await listRevisions(tenant, workspace, { limit: 20 });
   if (rows.some((r) => r.id === local)) return local;
   if (pending > 0) return null;
-  const hit = rows.find((r) => r.at >= since && (!by || r.by === by) && written.every((p) => r.paths.includes(p)));
+  const hit = rows.find((r) => r.at >= since && (!by || r.by === by) && ((message !== undefined && r.message === message) || written.every((p) => r.paths.includes(p))));
   return hit?.id ?? null;
 }
