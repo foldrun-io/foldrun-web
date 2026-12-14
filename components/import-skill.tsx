@@ -84,6 +84,9 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Installed | null>(null);
   const [over, setOver] = useState(false);
+  // An install on its way: the write is not taken back by closing, so the
+  // dialog stays until its answer lands.
+  const [installing, setInstalling] = useState(false);
   const picker = useFilePicker({ accept: ACCEPT, onFiles: ([f]) => f && choose(f) });
 
   const send = async (f: File, q: URLSearchParams) => {
@@ -134,6 +137,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
     if (!file || !review) return;
     const mine = ++ask.current;
     setBusy(true);
+    setInstalling(true);
     setError(null);
     try {
       const q = new URLSearchParams({ expect: review.digest });
@@ -151,10 +155,12 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
       if (mine === ask.current) setError(err instanceof Error ? err.message : String(err));
     } finally {
       if (mine === ask.current) setBusy(false);
+      setInstalling(false);
     }
   };
 
   const close = () => {
+    if (installing) return;
     ask.current++;
     setOpen(false);
     setBusy(false);
@@ -211,19 +217,24 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
                     e.preventDefault();
                     setOver(false);
                     const f = e.dataTransfer.files?.[0];
-                    if (f) choose(f);
+                    if (f && !installing) choose(f);
                   }}
                   className={cn("flex flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong bg-sunken px-4 py-5 text-center transition-shadow", over && "ring-2 ring-focus")}
                 >
                   <Upload className="size-5 text-fg-muted" aria-hidden />
                   <p className="text-xs text-fg-secondary">{file ? file.name : $t("components.import-skill.drop")}</p>
-                  <button type="button" onClick={picker.open} disabled={busy} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                  <button type="button" onClick={picker.open} disabled={installing} className={buttonVariants({ variant: "secondary", size: "sm" })}>
                     {file ? $t("components.import-skill.another") : $t("components.import-skill.choose")}
                   </button>
                   {picker.input}
                 </div>
 
                 {busy && !review && <p className="text-xs text-fg-muted">{$t("components.import-skill.reviewing")}</p>}
+
+                {/* A review refused (a skill with no name it can use, a name to change): name it and review again. */}
+                {!review && !busy && file && error && (
+                  <NameField value={as} onChange={setAs} placeholder="my-skill" disabled={busy || !NAME.test(newName)} onUse={() => void check(file, { as: newName, overwrite: false })} />
+                )}
 
                 {review && (
                   <div className="space-y-4" data-testid="skill-review">
@@ -274,25 +285,16 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
                             ? $t("components.import-skill.takenElsewhere", { name: review.name, where: review.clash.otherSkill })
                             : $t("components.import-skill.takenHere", { name: review.name, dir: review.dir })}
                         </p>
-                        <div className="flex items-end gap-2">
-                          <div className="min-w-0 flex-1">
-                            <label className={labelClass} htmlFor="skill-as">
-                              {$t("components.import-skill.newName")}
-                            </label>
-                            <Input id="skill-as" value={as} onChange={(e) => setAs(e.target.value)} placeholder={`${review.name}-2`} className="mt-1 w-full font-mono" />
-                          </div>
-                          <button
-                            type="button"
-                            disabled={busy || !NAME.test(newName) || !file}
-                            onClick={() => {
-                              setOverwrite(false);
-                              if (file) void check(file, { as: newName, overwrite: false });
-                            }}
-                            className={buttonVariants({ variant: "secondary", size: "md" })}
-                          >
-                            {$t("components.import-skill.useName")}
-                          </button>
-                        </div>
+                        <NameField
+                          value={as}
+                          onChange={setAs}
+                          placeholder={`${review.name}-2`}
+                          disabled={busy || !NAME.test(newName) || !file}
+                          onUse={() => {
+                            setOverwrite(false);
+                            if (file) void check(file, { as: newName, overwrite: false });
+                          }}
+                        />
                         {review.clash?.folder && !review.clash.otherSkill && (
                           <label className="flex items-center gap-2 text-xs text-fg-secondary">
                             <Checkbox
@@ -326,7 +328,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
           </div>
 
           <footer className="flex justify-end gap-2 border-t border-line-faint px-5 py-3">
-            <button type="button" onClick={close} className={buttonVariants({ variant: "secondary", size: "md" })}>
+            <button type="button" onClick={close} disabled={installing} className={buttonVariants({ variant: "secondary", size: "md" })}>
               {done ? $t("components.import-skill.close") : $t("components.import-skill.cancel")}
             </button>
             {!done && (
@@ -338,6 +340,23 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** A new name for the skill, and the button that reviews it again under it. */
+function NameField({ value, onChange, placeholder, disabled, onUse }: { value: string; onChange: (v: string) => void; placeholder: string; disabled: boolean; onUse: () => void }) {
+  return (
+    <div className="flex items-end gap-2">
+      <div className="min-w-0 flex-1">
+        <label className={labelClass} htmlFor="skill-as">
+          {$t("components.import-skill.newName")}
+        </label>
+        <Input id="skill-as" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="mt-1 w-full font-mono" />
+      </div>
+      <button type="button" disabled={disabled} onClick={onUse} className={buttonVariants({ variant: "secondary", size: "md" })}>
+        {$t("components.import-skill.useName")}
+      </button>
+    </div>
   );
 }
 

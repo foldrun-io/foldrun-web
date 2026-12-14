@@ -455,7 +455,7 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({ ok: bool, path: str("the first file written, relative to the kind's folder") }),
   },
   "POST /v1/library/skills/import": {
-    noBody: "the body is one skill as a .skill or .zip (SKILL.md at its top or in its one top folder), sent as application/zip with a Content-Length, at most 20 MB; not JSON",
+    noBody: "the body is one skill as a .skill or .zip (SKILL.md at its top or in its one top folder), sent as application/zip with a Content-Length, at most 10 MB; not JSON",
     query: SkillImportQuery.filter((q) => q.name !== "kind"),
     response: SkillImportAnswer,
   },

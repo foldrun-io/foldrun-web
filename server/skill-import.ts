@@ -33,9 +33,11 @@ import { flushRevisions } from "@/lib/workspace-revisions";
 import { listRevisions } from "@/lib/history";
 import { audit } from "@/server/audit";
 import { refuse, refuseWith, reportError } from "@/server/api";
+import { API_BODY_LIMIT_BYTES } from "@/server/body-limit";
 
-/** The most an upload may be: the same as a package's. */
-export const SKILL_IMPORT_MAX_BODY = 20 * 1024 * 1024;
+/** The most an upload may be: what any /v1 body may be (the proxy refuses
+ *  more before a route runs, server/body-limit.ts). */
+export const SKILL_IMPORT_MAX_BODY = API_BODY_LIMIT_BYTES;
 
 const SOURCES: readonly SkillSourceKind[] = ["claude", "codex", "plain"];
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
