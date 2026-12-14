@@ -34,3 +34,26 @@ export type SignInFailure = "state" | "denied" | "unverified" | "unavailable" | 
 export function signInFailed(req: NextRequest, why: SignInFailure): NextResponse {
   return NextResponse.redirect(new URL(`/login?error=${why}`, publicOrigin(req)), 303);
 }
+
+/** Step one's answer: a page that sends the browser on to the provider,
+ *  never a redirect. The button is a form, and a browser judges a form's
+ *  redirect by the page's CSP `form-action 'self'`, so a 303 to github.com or
+ *  gitlab.com was blocked (13 Dec 2026, dash.cloudagent.ir); a page's own
+ *  refresh is a new navigation, which form-action does not govern, and it
+ *  holds whatever policy the page that held the button had (Next's
+ *  client-side navigation keeps the previous document's). The link is there
+ *  for a browser that ignores the refresh. */
+export function forwardToProvider(url: string, name: string): NextResponse {
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const body = `<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=${esc(url)}"><title>${esc(name)}</title></head><body><p><a href="${esc(url)}">${esc(name)}</a></p></body></html>`;
+  return new NextResponse(body, {
+    status: 200,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" },
+  });
+}
+
+/** The provider address a forwardToProvider page sends the browser to. */
+export function forwardedUrl(html: string): string | null {
+  const m = /<meta http-equiv="refresh" content="0;url=([^"]+)">/.exec(html);
+  return m ? m[1]!.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : null;
+}

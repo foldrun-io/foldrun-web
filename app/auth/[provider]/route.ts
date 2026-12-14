@@ -5,7 +5,9 @@
 // that only this provider's callback reads (server/sign-in-providers.ts).
 //
 //   POST /auth/{github|gitlab}   form: mode=login|signup, next=/path
-//     → 303 to the provider; 404 when this host's brand has no registration
+//     → 200, a page that sends the browser on to the provider (never a
+//       redirect: the page's CSP form-action 'self' blocks a form's
+//       redirect off-site; server/provider-pages.ts forwardToProvider); 404 when this host's brand has no registration
 //       with it (the button is not shown then either).
 
 import { NextRequest, NextResponse } from "next/server";
@@ -13,8 +15,8 @@ import { rateLimit } from "@/platform/cache";
 import { clientIp } from "@/server/limits";
 import { foreignForm } from "@/server/csrf";
 import { hostBrand, linkOrigin } from "@/server/brand";
-import { authorizeUrl, isProvider, pkce, providerConfig, seal } from "@/server/sign-in-providers";
-import { STATE_COOKIE, STATE_KIND, STATE_TTL_MS, safeNext, signInFailed, stateCookieOptions } from "@/server/provider-pages";
+import { authorizeUrl, isProvider, pkce, providerConfig, seal, PROVIDER_NAMES } from "@/server/sign-in-providers";
+import { STATE_COOKIE, STATE_KIND, STATE_TTL_MS, forwardToProvider, safeNext, signInFailed, stateCookieOptions } from "@/server/provider-pages";
 import crypto from "node:crypto";
 
 const PER_IP = { limit: 30, windowSec: 15 * 60 };
@@ -39,7 +41,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ provider: 
   const { verifier, challenge } = pkce();
   const state = crypto.randomBytes(24).toString("base64url");
   const redirectUri = `${linkOrigin(req, brand)}/auth/${provider}/callback`;
-  const res = NextResponse.redirect(authorizeUrl(c, { redirectUri, state, challenge }), 303);
+  const res = forwardToProvider(authorizeUrl(c, { redirectUri, state, challenge }), PROVIDER_NAMES[c.provider]);
   res.cookies.set(STATE_COOKIE, seal(STATE_KIND, { p: provider, b: brand, st: state, v: verifier, n: next, r: redirectUri }, STATE_TTL_MS), stateCookieOptions(req, provider, STATE_TTL_MS));
   return res;
 }

@@ -33,6 +33,7 @@ const providers = await import("../server/sign-in-providers.ts");
 const flow = await import("../server/provider-sign-in.ts");
 const ids = await import("@/platform/sign-in-identities");
 const start = await import("../app/auth/[provider]/route.ts");
+const { forwardedUrl } = await import("../server/provider-pages.ts");
 const callback = await import("../app/auth/[provider]/callback/route.ts");
 const list = await import("../app/v1/auth/providers/route.ts");
 const deviceStart = await import("../app/v1/auth/providers/[provider]/device/route.ts");
@@ -96,7 +97,8 @@ const params = (provider: string) => ({ params: Promise.resolve({ provider }) })
 async function begin(provider: string, host = FOLDRUN, fields: Record<string, string> = { mode: "login" }) {
   const res = await start.POST(new NextRequest(`https://${host}/auth/${provider}`, { method: "POST", headers: { host, origin: `https://${host}`, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields).toString() }), params(provider));
   const cookie = res.headers.getSetCookie().find((c) => c.startsWith("foldrun_signin_state="));
-  return { res, cookie: cookie?.split(";")[0] ?? "", to: res.headers.get("location") ?? "" };
+  const to = res.status === 200 ? (forwardedUrl(await res.clone().text()) ?? "") : (res.headers.get("location") ?? "");
+  return { res, cookie: cookie?.split(";")[0] ?? "", to };
 }
 
 /** Step two, as the provider sends the browser back. */
@@ -135,7 +137,12 @@ test("each brand's host uses its own registration, and only what that brand has"
     assert.deepEqual(providers.offeredProviders("foldrun"), ["github"]);
     assert.deepEqual(providers.offeredProviders("cloudagent"), ["github", "gitlab"]);
     const f = await begin("github", FOLDRUN);
-    assert.equal(f.res.status, 303);
+    // A page that forwards, never a redirect: a browser blocks a form's
+    // redirect to another site under the page's form-action 'self'.
+    assert.equal(f.res.status, 200);
+    assert.equal(f.res.headers.get("location"), null);
+    assert.match(f.res.headers.get("content-type") ?? "", /^text\/html/);
+    assert.equal(f.res.headers.get("cache-control"), "no-store");
     const fu = new URL(f.to);
     assert.equal(fu.origin + fu.pathname, "https://github.com/login/oauth/authorize");
     assert.equal(fu.searchParams.get("client_id"), "foldrun-github-id");
@@ -172,7 +179,7 @@ test("a form from another site starts nothing; one from the install's own addres
   assert.equal((await form({ host: FOLDRUN, "sec-fetch-site": "cross-site" })).status, 403);
   assert.equal((await form({ host: FOLDRUN })).status, 403, "a form that does not say where it came from");
   // The proxy hands the platform an inside Host; the page's Origin is the install's public address.
-  assert.equal((await form({ host: "10.0.0.7:3000", origin: "https://dash.foldrun.test" })).status, 303);
+  assert.equal((await form({ host: "10.0.0.7:3000", origin: "https://dash.foldrun.test" })).status, 200);
 });
 
 test("the state must be ours: a wrong one, none, or a missing cookie are refused", async () => {
@@ -418,4 +425,12 @@ test("sealed values: tampered, expired or of another kind are refused", () => {
   assert.equal(providers.unseal("another-kind", t), null);
   assert.equal(providers.unseal("a-kind", t.slice(0, -2) + (t.endsWith("A") ? "B" : "A")), null);
   assert.equal(providers.unseal("a-kind", providers.seal("a-kind", { x: 1 }, -1)), null);
+});
+
+test("the forwarding page escapes the provider's address, and reads back to the same address", async () => {
+  const { forwardToProvider } = await import("../server/provider-pages.ts");
+  const url = `https://gitlab.test/oauth/authorize?a=1&b="x"&c='y'&d=<z>`;
+  const html = await forwardToProvider(url, "GitLab").text();
+  assert.ok(!html.includes(`"x"`) && !html.includes("<z>"), html);
+  assert.equal(forwardedUrl(html), url);
 });
