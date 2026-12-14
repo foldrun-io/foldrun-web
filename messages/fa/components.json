@@ -2430,13 +2430,14 @@
     "install": "نصب",
     "installing": "در حال نصب…",
     "cannotInstall": "نصب‌شدنی نیست",
-    "installed": "<code>{name}</code> در <code>{dir}</code> نصب شد: {n, plural, one {# فایل} other {# فایل}} نوشته شد. «تاریخچه» می‌تواند آن را برگرداند.",
+    "installed": "<code>{name}</code> در <code>{dir}</code> نصب شد: {n, plural, one {# فایل} other {# فایل}} نوشته شد.",
     "close": "بستن",
     "cancel": "انصراف",
     "replaces": "جایگزینی، {n, plural, one {# فایل} other {# فایل}} را در پوشه عوض می‌کند",
     "keeps": "از پیش در پوشه است و بخشی از مهارت می‌ماند ({n, plural, one {# فایل} other {# فایل}}؛ همراه آن بررسی شد)",
     "unchanged": "{n, plural, one {# فایل} other {# فایل}} از پیش یکسان است",
     "keepsUnreviewed": "از پیش در پوشه است ({n, plural, one {# فایل} other {# فایل}}): جایگزینی آن‌ها را نگه می‌دارد و وقتی آن را برگزینید بررسی می‌شوند",
-    "unreadable": "پاسخ خوانده نشد؛ دوباره تلاش کنید"
+    "unreadable": "پاسخ خوانده نشد؛ دوباره تلاش کنید",
+    "inHistory": "این تغییر در «تاریخچه» ثبت شد."
   }
 }

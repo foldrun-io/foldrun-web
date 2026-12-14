@@ -2430,13 +2430,14 @@
     "install": "Install",
     "installing": "Installing…",
     "cannotInstall": "Cannot install",
-    "installed": "Installed <code>{name}</code> into <code>{dir}</code>: {n, plural, one {# file} other {# files}} written. History can undo it.",
+    "installed": "Installed <code>{name}</code> into <code>{dir}</code>: {n, plural, one {# file} other {# files}} written.",
     "close": "Close",
     "cancel": "Cancel",
     "replaces": "Overwrite replaces {n, plural, one {# file} other {# files}} in the folder",
     "keeps": "Already in the folder and kept as part of the skill ({n, plural, one {# file} other {# files}}; reviewed with it)",
     "unchanged": "{n, plural, one {# file is} other {# files are}} already the same",
     "keepsUnreviewed": "Already in the folder ({n, plural, one {# file} other {# files}}): an overwrite keeps them, and they are reviewed when you choose it",
-    "unreadable": "The answer could not be read — try again"
+    "unreadable": "The answer could not be read — try again",
+    "inHistory": "The change is in History."
   }
 }

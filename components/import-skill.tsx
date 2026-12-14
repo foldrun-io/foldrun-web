@@ -58,6 +58,7 @@ interface Installed {
   name: string;
   dir: string;
   written: string[];
+  revision: string | null;
 }
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -152,7 +153,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
       const r = await send(file, q);
       if (mine !== ask.current) return;
       if (typeof r.name !== "string" || !Array.isArray(r.written)) throw new Error($t("components.import-skill.unreadable"));
-      setDone({ name: r.name, dir: r.dir, written: r.written ?? [] });
+      setDone({ name: r.name, dir: r.dir, written: r.written ?? [], revision: typeof r.revision === "string" ? r.revision : null });
       setReview(null);
       router.refresh();
     } catch (err) {
@@ -221,6 +222,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
             {done ? (
               <p className="text-fg" data-testid="skill-installed">
                 {$rich("components.import-skill.installed", { name: done.name, dir: done.dir, n: done.written.length, code: (c) => <span className="font-mono">{c}</span> })}
+                {done.revision && <> {$t("components.import-skill.inHistory")}</>}
               </p>
             ) : (
               <>
