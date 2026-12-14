@@ -27,7 +27,7 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
   const bars = plan?.status === "active" ? allowanceLine(c.allowance) : null;
   return (
     <section className="mb-10">
-      <SectionTitle title={$t("usage.tabs.yourCredits")} description={bars ? $t("usage.tabs.oneCreditAllowanceFirst") : plan?.paysForTokens ? $t("usage.tabs.oneCreditOneWallet") : $t("usage.tabs.oneCreditIsOneCentTwo")} />
+      <SectionTitle title={$t("usage.tabs.yourCredits")} description={bars && c.allowance?.monthUnset ? $t("usage.tabs.oneCreditIsOneCent") : bars ? $t("usage.tabs.oneCreditAllowanceFirst") : plan?.paysForTokens ? $t("usage.tabs.oneCreditOneWallet") : $t("usage.tabs.oneCreditIsOneCentTwo")} />
       <StatGrid className="md:grid-cols-3 xl:grid-cols-3">
         {plan?.status === "active" && c.allowance?.credit ? (
           <Stat
@@ -38,8 +38,9 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
         ) : bars ? (
           <Stat
             label={$t("usage.tabs.planAllowance")}
-            value={bars.monthPct === null ? $t("usage.tabs.noLimitThisMonth") : $t("usage.tabs.usedThisMonth", { pct: bars.monthPct })}
-            sub={bars.monthResetsAt ? <>{$rich("usage.tabs.theMonthResets", { localTime: $el(<LocalTime iso={bars.monthResetsAt} />) })}</> : undefined}
+            // No monthly allowance set up (FOL-780): said as it is, never "no limit".
+            value={c.allowance?.monthUnset ? $t("usage.tabs.monthAllowanceNotConfiguredTitle") : bars.monthPct === null ? $t("usage.tabs.noLimitThisMonth") : $t("usage.tabs.usedThisMonth", { pct: bars.monthPct })}
+            sub={c.allowance?.monthUnset ? $t("usage.tabs.planCoveredUsageUnavailable") : bars.monthResetsAt ? <>{$rich("usage.tabs.theMonthResets", { localTime: $el(<LocalTime iso={bars.monthResetsAt} />) })}</> : undefined}
           />
         ) : (
           <Stat
@@ -235,7 +236,9 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
               cells: [
                 <span key="n" className="font-medium">{p.name}{p.id === planId && <Chip tone="good" className="ms-2">{$t("usage.tabs.yours")}</Chip>}</span>,
                 $t("usage.tabs.per30Days", { usd: usd(p.priceUsd) }),
-                p.model.monthUsd === null ? $t("usage.tabs.notLimited") : usd(p.model.monthUsd),
+                // No monthly allowance set for the size (FOL-780): its plan-covered
+                // calls are refused, never "not limited".
+                p.model.monthUsd === null ? <span key="m" className="text-fg-subtle">{$t("usage.tabs.monthAllowanceNotConfigured")}</span> : usd(p.model.monthUsd),
               ],
             }))}
           />
