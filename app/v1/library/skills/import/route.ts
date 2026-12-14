@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import type { Permit } from "@/platform/admission";
-import { requireAccountWide, errorResponse, actorOf, refuse } from "@/server/api";
+import { requireAccountWide, errorResponse, refuse } from "@/server/api";
 import { doorPermit, idempotent } from "@/server/idempotency";
 import { importSkill, SKILL_IMPORT_MAX_BODY } from "@/server/skill-import";
 
@@ -15,9 +15,10 @@ import { importSkill, SKILL_IMPORT_MAX_BODY } from "@/server/skill-import";
 async function postOnce(req: NextRequest) {
   let permit: Permit | undefined;
   try {
-    const { tenant } = await requireAccountWide(req, "instructions:write");
+    const { tenant, actor } = await requireAccountWide(req, "instructions:write");
     permit = await doorPermit(req, "upload", tenant);
-    return await importSkill(req, tenant, await actorOf(req), { library: true });
+    // The actor the write was authorized as is the one recorded.
+    return await importSkill(req, tenant, actor.name, { library: true });
   } catch (err) {
     return errorResponse(err);
   } finally {

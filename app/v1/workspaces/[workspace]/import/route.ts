@@ -31,7 +31,9 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // making a new one needs manage, checked below once we know it is new.
     const { tenant, actor } = await requirePermission(req, "workspace:write");
     permit = await doorPermit(req, "upload", tenant);
-    if (req.nextUrl.searchParams.get("kind") === "skill") return await importSkill(req, tenant, await actorOf(req), { workspace });
+    // The actor the write was authorized as is the one recorded (not a session
+    // cookie sent beside a key).
+    if (req.nextUrl.searchParams.get("kind") === "skill") return await importSkill(req, tenant, actor.name, { workspace });
     const bytes = Buffer.from(await req.arrayBuffer());
     if (bytes.length > MAX_BODY) return refuse(`the package is larger than ${MAX_BODY / 1024 / 1024} MB`, 413);
     if (bytes.length === 0) return refuse("send the .zip as the request body", 400);

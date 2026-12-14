@@ -158,8 +158,10 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
       // Stale or taken since the review: review it again as it stands now
       // (a fresh plan to read and tick), and say why.
       if ((err as { status?: number }).status === 409 || (err as { status?: number }).status === 422) {
+        const again = ask.current + 1;
         await check(file, reviewed);
-        setError(message);
+        // Unless that review was itself overtaken (another file, closed).
+        if (ask.current === again) setError(message);
         return;
       }
       setError(message);

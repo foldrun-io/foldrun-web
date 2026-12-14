@@ -221,6 +221,11 @@ export async function importRevision(tenant: string, workspace: string, local: s
   const rows = await listRevisions(tenant, workspace, { limit: 20 });
   if (rows.some((r) => r.id === local)) return local;
   if (pending > 0) return null;
-  const hit = rows.find((r) => r.at >= since && (!by || r.by === by) && ((message !== undefined && r.message === message) || written.every((p) => r.paths.includes(p))));
-  return hit?.id ?? null;
+  const mine = rows.filter((r) => r.at >= since && (!by || r.by === by));
+  const hit = mine.find((r) => written.every((p) => r.paths.includes(p)));
+  if (hit) return hit.id;
+  // By its message only when exactly one revision says it: two imports of
+  // the same name at once could each be the other's.
+  const said = message === undefined ? [] : mine.filter((r) => r.message === message);
+  return said.length === 1 ? said[0]!.id : null;
 }
