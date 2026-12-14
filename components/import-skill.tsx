@@ -15,7 +15,7 @@
 // Routes: server/skill-import.ts. Plan: foldrun-infra docs/skill-import-plan.md.
 
 import { $rich, $t } from "@/i18n";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Upload } from "lucide-react";
 import { buttonVariants } from "@foldrun/ui/react/button";
@@ -71,7 +71,13 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [review, setReview] = useState<Review | null>(null);
+  // The name being typed, and the one the review on screen was made with:
+  // Install sends what was reviewed, never the draft.
   const [as, setAs] = useState("");
+  const [reviewed, setReviewed] = useState<{ as: string; overwrite: boolean }>({ as: "", overwrite: false });
+  // Each review asked for has a number; only the newest one's answer lands
+  // (a slower answer for an earlier file, or one after close, is dropped).
+  const ask = useRef(0);
   const [overwrite, setOverwrite] = useState(false);
   const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -92,6 +98,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
 
   /** The review, again, for these choices (a new name, overwrite). */
   const check = async (f: File, opts: { as: string; overwrite: boolean }) => {
+    const mine = ++ask.current;
     setBusy(true);
     setError(null);
     setAck(false);
@@ -99,12 +106,18 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
       const q = new URLSearchParams({ dryRun: "1" });
       if (opts.as) q.set("as", opts.as);
       if (opts.overwrite) q.set("overwrite", "1");
-      setReview((await send(f, q)) as Review);
+      const r = (await send(f, q)) as Review;
+      if (mine !== ask.current) return;
+      setReview(r);
+      setReviewed(opts);
+      // What was ticked was for the findings shown before: read these again.
+      setAck(false);
     } catch (err) {
+      if (mine !== ask.current) return;
       setReview(null);
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(false);
+      if (mine === ask.current) setBusy(false);
     }
   };
 
@@ -112,34 +125,40 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
     setFile(f);
     setAs("");
     setOverwrite(false);
+    setReview(null);
     setDone(null);
     void check(f, { as: "", overwrite: false });
   };
 
   const install = async () => {
     if (!file || !review) return;
+    const mine = ++ask.current;
     setBusy(true);
     setError(null);
     try {
       const q = new URLSearchParams({ expect: review.digest });
-      if (as) q.set("as", as);
-      if (overwrite) {
+      if (reviewed.as) q.set("as", reviewed.as);
+      if (reviewed.overwrite) {
         q.set("overwrite", "1");
         q.set("expectPlan", review.planDigest);
       }
       const r = await send(file, q);
+      if (mine !== ask.current) return;
       setDone({ name: r.name, dir: r.dir, written: r.written ?? [] });
       setReview(null);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (mine === ask.current) setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(false);
+      if (mine === ask.current) setBusy(false);
     }
   };
 
   const close = () => {
+    ask.current++;
     setOpen(false);
+    setBusy(false);
+    setReviewed({ as: "", overwrite: false });
     setFile(null);
     setReview(null);
     setAs("");
@@ -248,7 +267,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
                       </ul>
                     </section>
 
-                    {nameTaken && !review.blocking && (
+                    {nameTaken && (
                       <section className="space-y-2 rounded-md border border-line bg-sunken px-3 py-3">
                         <p className="text-xs text-fg-secondary">
                           {review.clash?.otherSkill
@@ -290,11 +309,12 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
                       </section>
                     )}
 
-                    {review.refusal && !review.blocking && !nameTaken && <p className="text-xs text-warning">{review.refusal}</p>}
+                    {/* Why it would not install, unless the groups above already say it. */}
+                    {review.refusal && !review.installable && blocks.length === 0 && <p className="text-xs text-warning">{review.refusal}</p>}
 
                     {confirms.length > 0 && !review.blocking && (
                       <label className="flex items-center gap-2 text-xs text-fg">
-                        <Checkbox checked={ack} onCheckedChange={(c: boolean) => setAck(c)} />
+                        <Checkbox checked={ack} disabled={busy} onCheckedChange={(c: boolean) => setAck(c)} />
                         {$t("components.import-skill.ack")}
                       </label>
                     )}

@@ -69,8 +69,8 @@ export interface SkillDryRun {
 }
 
 /**
- * One import, after the route has checked who may write where. `subject` is
- * what the audit log names (the project, or "library").
+ * One import, after the route has checked who may write where. `actor` is
+ * who the revision, the record and the audit event name.
  */
 export async function importSkill(req: NextRequest, tenant: string, actor: string, where: SkillImportWhere): Promise<Response> {
   const q = req.nextUrl.searchParams;
@@ -149,12 +149,16 @@ export async function importSkill(req: NextRequest, tenant: string, actor: strin
         digest: result.digest,
       },
     });
+    // Committed as a revision before the answer (when revisions are on), as
+    // the package import does; the id History knows it by (the library's
+    // history is the scope "@library", its paths relative to library/), or
+    // null while it cannot be told.
     let revision = result.revision;
-    if ("workspace" in where && revision) {
-      // Committed as a revision before the answer (when revisions are on), as
-      // the package import does; the id History knows it by.
-      const flushed = await flushRevisions({ tenant, workspace: where.workspace });
-      revision = await importRevision(tenant, where.workspace, revision, result.written.map((p) => `${result.dir}/${p}`), actor, started, flushed.pending);
+    if (revision) {
+      const scope = "workspace" in where ? where.workspace : "@library";
+      const paths = result.written.map((p) => `skills/${result.name}/${p}`);
+      const flushed = await flushRevisions({ tenant, workspace: scope });
+      revision = await importRevision(tenant, scope, revision, paths, actor, started, flushed.pending);
     }
     return NextResponse.json({
       ok: true,
@@ -192,7 +196,11 @@ function failed(err: unknown): Response {
   // A write that failed is the server's fault; its message names data paths
   // (30 Oct 2026): logged, and the caller hears only what reportError lets through.
   if (err instanceof PackageError && err.status >= 500 && err.cause !== undefined) {
-    return refuse(`the import could not be written, and nothing was kept: ${reportError(err.cause).message}`, err.status);
+    // Core says which files it could not put back (paths inside the skill's
+    // folder): said, so nobody takes a half-written folder for an untouched one.
+    const left = /could not be put back: (.*?) — /.exec(err.message)?.[1];
+    const why = reportError(err.cause).message;
+    return refuse(left ? `the import could not be written, and these files could not be put back: ${left} — ${why}` : `the import could not be written, and nothing was kept: ${why}`, err.status);
   }
   if (err instanceof PackageError) return refuse(err.message, err.status);
   throw err;
