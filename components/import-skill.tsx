@@ -94,7 +94,8 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
     const r = workspace
       ? await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/import?kind=skill&${q.toString()}`, init)
       : await fetch(`/v1/library/skills/import?${q.toString()}`, { method: "POST", headers: init.headers, body: f });
-    const body = await r.json().catch(() => ({}));
+    const body = await r.json().catch(() => null);
+    if (r.ok && (!body || typeof body !== "object")) throw new Error(`HTTP ${r.status}`);
     if (!r.ok) throw Object.assign(new Error(typeof body.error === "string" ? body.error : (body.error?.message ?? `HTTP ${r.status}`)), { status: r.status });
     return body;
   };
@@ -111,6 +112,8 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
       if (opts.overwrite) q.set("overwrite", "1");
       const r = (await send(f, q)) as Review;
       if (mine !== ask.current) return;
+      // A review is only one with its findings, plan and digest.
+      if (!Array.isArray(r.findings) || !Array.isArray(r.files) || !r.plan || typeof r.digest !== "string") throw new Error($t("components.import-skill.unreadable"));
       setReview(r);
       setReviewed(opts);
       // What was ticked was for the findings shown before: read these again.
@@ -148,6 +151,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
       }
       const r = await send(file, q);
       if (mine !== ask.current) return;
+      if (typeof r.name !== "string" || !Array.isArray(r.written)) throw new Error($t("components.import-skill.unreadable"));
       setDone({ name: r.name, dir: r.dir, written: r.written ?? [] });
       setReview(null);
       router.refresh();
@@ -294,7 +298,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
                     {(review.plan.overwrite.length > 0 || review.plan.keep.length > 0) && (
                       <section className="space-y-1 text-xs">
                         {review.plan.overwrite.length > 0 && <PathList title={$t("components.import-skill.replaces", { n: review.plan.overwrite.length })} paths={review.plan.overwrite} />}
-                        {review.plan.keep.length > 0 && <PathList title={$t("components.import-skill.keeps", { n: review.plan.keep.length })} paths={review.plan.keep} />}
+                        {review.plan.keep.length > 0 && <PathList title={reviewed.overwrite ? $t("components.import-skill.keeps", { n: review.plan.keep.length }) : $t("components.import-skill.keepsUnreviewed", { n: review.plan.keep.length })} paths={review.plan.keep} />}
                         {review.plan.unchanged.length > 0 && <p className="text-fg-muted">{$t("components.import-skill.unchanged", { n: review.plan.unchanged.length })}</p>}
                       </section>
                     )}

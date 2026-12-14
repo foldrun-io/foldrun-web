@@ -2419,7 +2419,7 @@
     "count": "{n, plural, one {# finding} other {# findings}}",
     "clean": "The review found nothing to flag.",
     "conversionTitle": "What was changed so it works here",
-    "filesTitle": "{n, plural, one {# file} other {# files}} to write",
+    "filesTitle": "The skill's {n, plural, one {# file} other {# files}}, as converted",
     "bytes": "{n, plural, one {# byte} other {# bytes}}",
     "takenElsewhere": "Another skill is already called {name} ({where}). Give this one a new name.",
     "takenHere": "{dir} already holds a skill called {name}. Give this one a new name, or overwrite its files.",
@@ -2435,6 +2435,8 @@
     "cancel": "Cancel",
     "replaces": "Overwrite replaces {n, plural, one {# file} other {# files}} in the folder",
     "keeps": "Already in the folder and kept as part of the skill ({n, plural, one {# file} other {# files}}; reviewed with it)",
-    "unchanged": "{n, plural, one {# file is} other {# files are}} already the same"
+    "unchanged": "{n, plural, one {# file is} other {# files are}} already the same",
+    "keepsUnreviewed": "Already in the folder ({n, plural, one {# file} other {# files}}): an overwrite keeps them, and they are reviewed when you choose it",
+    "unreadable": "The answer could not be read — try again"
   }
 }

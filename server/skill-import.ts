@@ -222,8 +222,10 @@ export async function importRevision(tenant: string, workspace: string, local: s
   if (rows.some((r) => r.id === local)) return local;
   if (pending > 0) return null;
   const mine = rows.filter((r) => r.at >= since && (!by || r.by === by));
-  const hit = mine.find((r) => written.every((p) => r.paths.includes(p)));
-  if (hit) return hit.id;
+  // One revision that holds every file written is this import's; two such
+  // (imports of the same skill at once) cannot be told apart.
+  const hits = mine.filter((r) => written.every((p) => r.paths.includes(p)));
+  if (hits.length) return hits.length === 1 ? hits[0]!.id : null;
   // By its message only when exactly one revision says it: two imports of
   // the same name at once could each be the other's.
   const said = message === undefined ? [] : mine.filter((r) => r.message === message);
