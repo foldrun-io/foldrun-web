@@ -81,3 +81,25 @@ test("the discovery documents vary by Host and the front header, since their res
     assert.match(res.headers.get("vary") ?? "", /x-foldrun-front/i, path);
   }
 });
+
+test("a trusted proxy's forwarded host, and a default port spelled out, still find the alias (Codex)", () => {
+  assert.equal(m.protectedResourceMetadata(FR, "foldrun", h({ host: "api.foldrun.example." })).resource, "https://api.foldrun.example/v1/mcp");
+  const was = process.env.FOLDRUN_TRUST_PROXY;
+  process.env.FOLDRUN_TRUST_PROXY = "1";
+  try {
+    assert.equal(m.protectedResourceMetadata(FR, "foldrun", h({ host: "10.0.0.5:3000", "x-forwarded-host": "api.foldrun.example" })).resource, "https://api.foldrun.example/v1/mcp");
+  } finally {
+    if (was === undefined) delete process.env.FOLDRUN_TRUST_PROXY;
+    else process.env.FOLDRUN_TRUST_PROXY = was;
+  }
+  // Untrusted, the forwarded header is not believed.
+  assert.equal(m.protectedResourceMetadata(FR, "foldrun", h({ host: "10.0.0.5:3000", "x-forwarded-host": "api.foldrun.example" })).resource, "https://dash.foldrun.example/v1/mcp");
+  const api = process.env.FOLDRUN_PUBLIC_API_URL;
+  process.env.FOLDRUN_PUBLIC_API_URL = "http://api.lan.example";
+  try {
+    assert.equal(m.protectedResourceMetadata("http://dash.lan.example", "foldrun", h({ host: "api.lan.example:80" })).resource, "http://api.lan.example/v1/mcp");
+    assert.equal(m.protectedResourceMetadata("http://dash.lan.example", "foldrun", h({ host: "api.lan.example:8080" })).resource, "http://dash.lan.example/v1/mcp");
+  } finally {
+    process.env.FOLDRUN_PUBLIC_API_URL = api;
+  }
+});

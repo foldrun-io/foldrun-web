@@ -212,7 +212,16 @@ export function issuerOf(origin: string): { issuer: string; resource: string; ap
 export type ResourceKind = "mcp" | "api";
 
 type HeadersLike = { get(name: string): string | null };
-const bareHost = (h: string) => h.toLowerCase().replace(/\.?(:443)?$/, "");
+/** Whether `host` (a Host header) is `alias`'s authority: its scheme's default
+ *  port spelled or not, a trailing dot dropped, case aside (Codex). */
+const sameAuthority = (alias: string, host: string) => {
+  try {
+    const a = new URL(alias);
+    return new URL(`${a.protocol}//${host.trim().replace(/\.(?=(:\d+)?$)/, "")}`).host.toLowerCase() === a.host.toLowerCase();
+  } catch {
+    return false;
+  }
+};
 const asHeaders = (at: string | HeadersLike | null | undefined): HeadersLike | null =>
   at == null ? null : typeof at === "string" ? { get: (n: string) => (n === "host" ? at : null) } : at;
 
@@ -246,9 +255,11 @@ export function aliasReached(origin: string, at?: string | HeadersLike | null): 
     const front = iranFrontUrl();
     if (front && aliases.includes(front)) return front;
   }
-  const host = h.get("host");
+  // Behind a proxy the operator trusts, the host it saw (as browserHost reads it).
+  const forwarded = process.env.FOLDRUN_TRUST_PROXY === "1" ? h.get("x-forwarded-host")?.split(",")[0]?.trim() : "";
+  const host = forwarded || h.get("host");
   if (!host) return null;
-  return aliases.find((a) => new URL(a).host.toLowerCase() === bareHost(host)) ?? null;
+  return aliases.find((a) => sameAuthority(a, host)) ?? null;
 }
 
 /** One resource indicator, compared the way RFC 8707 §2 asks (an absolute

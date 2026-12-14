@@ -14,7 +14,7 @@ import { OPEN_CORS, preflight } from "@/server/mcp-oauth-http";
 export const dynamic = "force-dynamic";
 
 export function GET(req: NextRequest) {
-  return NextResponse.json(apiResourceMetadata(publicOrigin(req), hostBrand(req), req.headers), { headers: { ...OPEN_CORS, "cache-control": "public, max-age=300", vary: "host, x-foldrun-front" } });
+  return NextResponse.json(apiResourceMetadata(publicOrigin(req), hostBrand(req), req.headers), { headers: { ...OPEN_CORS, "cache-control": "public, max-age=300", vary: "host, x-forwarded-host, x-foldrun-front" } });
 }
 
 export const OPTIONS = preflight;
