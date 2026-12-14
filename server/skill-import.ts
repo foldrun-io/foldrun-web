@@ -222,12 +222,15 @@ export async function importRevision(tenant: string, workspace: string, local: s
   if (rows.some((r) => r.id === local)) return local;
   if (pending > 0) return null;
   const mine = rows.filter((r) => r.at >= since && (!by || r.by === by));
-  // One revision that holds every file written is this import's; two such
-  // (imports of the same skill at once) cannot be told apart.
-  const hits = mine.filter((r) => written.every((p) => r.paths.includes(p)));
-  if (hits.length) return hits.length === 1 ? hits[0]!.id : null;
-  // By its message only when exactly one revision says it: two imports of
-  // the same name at once could each be the other's.
-  const said = message === undefined ? [] : mine.filter((r) => r.message === message);
+  if (message === undefined) {
+    const hit = mine.find((r) => written.every((p) => r.paths.includes(p)));
+    return hit?.id ?? null;
+  }
+  // A skill import's row says its message and touches only files it wrote
+  // (a script only made executable is written but not in it). One such row
+  // is this import's; two (the same skill imported twice at once) cannot be
+  // told apart, so none is named.
+  const ours = new Set(written);
+  const said = mine.filter((r) => r.message === message && r.paths.length > 0 && r.paths.every((p) => ours.has(p)));
   return said.length === 1 ? said[0]!.id : null;
 }
