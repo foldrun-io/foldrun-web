@@ -238,6 +238,10 @@ export function aliasReached(origin: string, at?: string | HeadersLike | null): 
   const h = asHeaders(at);
   if (!h) return null;
   const aliases = apiAliases(origin);
+  // Known limit (Codex): with two fronts set (only while one replaces another,
+  // CLAUDE.md "Changing the Iran front") every front sends the same header and
+  // CloudFront drops the viewer's Host, so the first front is named; a client
+  // on the second is told the first's name until the old one is removed.
   if ((h.get(FRONT_HEADER) ?? "").trim().toLowerCase() === "ir") {
     const front = iranFrontUrl();
     if (front && aliases.includes(front)) return front;

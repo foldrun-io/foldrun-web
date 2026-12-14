@@ -71,3 +71,13 @@ test("an unknown Host, or a front header with no front set, falls back to the is
     process.env.FOLDRUN_IRAN_API_URL = was;
   }
 });
+
+test("the discovery documents vary by Host and the front header, since their resource does", async () => {
+  const { NextRequest } = await import("next/server");
+  for (const path of ["oauth-protected-resource/route.ts", "oauth-protected-resource/v1/route.ts", "oauth-protected-resource/v1/mcp/route.ts"]) {
+    const route = await import(`@/app/.well-known/${path}`);
+    const res = route.GET(new NextRequest("https://api.foldrun.example/.well-known/x", { headers: { host: "api.foldrun.example" } }));
+    assert.match(res.headers.get("vary") ?? "", /host/i, path);
+    assert.match(res.headers.get("vary") ?? "", /x-foldrun-front/i, path);
+  }
+});
