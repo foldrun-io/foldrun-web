@@ -43,6 +43,7 @@ import { APP_SCOPE_LIST, isAppScope, roleAllows, roleCeiling, writes, type AppSc
 import { apiOrigin } from "./auth-flows.ts";
 import { configuredBrandApi } from "./brand.ts";
 import { brandForHost } from "./locale-host.ts";
+import { FRONT_HEADER, iranFrontUrl, iranFronts } from "@/platform/network-front";
 import { BRAND_NAMES, type Brand } from "@/platform/team-brand";
 
 export const SCOPES = ["mcp:read", "mcp:write"] as const;
@@ -210,6 +211,42 @@ export function issuerOf(origin: string): { issuer: string; resource: string; ap
 
 export type ResourceKind = "mcp" | "api";
 
+type HeadersLike = { get(name: string): string | null };
+const bareHost = (h: string) => h.toLowerCase().replace(/\.?(:443)?$/, "");
+const asHeaders = (at: string | HeadersLike | null | undefined): HeadersLike | null =>
+  at == null ? null : typeof at === "string" ? { get: (n: string) => (n === "host" ? at : null) } : at;
+
+/** The install's other names for this issuer's API — the same server, where
+ *  an AI app or an OAuth app may also connect: foldrun's API address
+ *  (FOLDRUN_PUBLIC_API_URL) and its Iran fronts beside foldrun's issuer;
+ *  CloudAgent's API address beside CloudAgent's (configuredBrandApi). The
+ *  fronts forward to foldrun's API host, so they are never CloudAgent's. */
+export function apiAliases(origin: string): string[] {
+  const { issuer } = issuerOf(origin);
+  const list = brandForHost(new URL(origin).host) === "cloudagent" ? [configuredBrandApi("cloudagent")] : [apiOrigin(), ...iranFronts()];
+  return [...new Set(list.filter((a): a is string => !!a && a !== issuer))];
+}
+
+/** Which of those names this request reached, or null (the issuer's own).
+ *  RFC 9728 §3.3: an app checks that the metadata's `resource` is the URL it
+ *  connected to, so discovery must answer with that name (an AI app given
+ *  api.foldrun.io/v1/mcp was told dash.foldrun.io/v1/mcp and stopped, 15 Dec
+ *  2026). Through a front by its header (the front forwards with the API's
+ *  Host), else by Host. A spoofed header only changes the name this caller is
+ *  told: every name here is the same server and issuer. */
+export function aliasReached(origin: string, at?: string | HeadersLike | null): string | null {
+  const h = asHeaders(at);
+  if (!h) return null;
+  const aliases = apiAliases(origin);
+  if ((h.get(FRONT_HEADER) ?? "").trim().toLowerCase() === "ir") {
+    const front = iranFrontUrl();
+    if (front && aliases.includes(front)) return front;
+  }
+  const host = h.get("host");
+  if (!host) return null;
+  return aliases.find((a) => new URL(a).host.toLowerCase() === bareHost(host)) ?? null;
+}
+
 /** One resource indicator, compared the way RFC 8707 §2 asks (an absolute
  *  URI, no fragment; scheme and host without regard to case, no trailing
  *  slash): which of ours it names, or null. The REST API may also be named
@@ -231,11 +268,15 @@ export function resourceKind(asked: string, origin: string): ResourceKind | null
   if (same(api)) return "api";
   const apiHost = apiOrigin();
   if (apiHost && same(`${apiHost}/v1`)) return "api";
-  // CloudAgent's own API address names the same API (server/brand.ts).
-  // Only at CloudAgent's own issuer: a token from foldrun's issuer would name
-  // foldrun's /v1 and CloudAgent's API would refuse it (Codex r6).
-  const brandApi = brandForHost(new URL(origin).host) === "cloudagent" ? configuredBrandApi("cloudagent") : null;
-  if (brandApi && same(`${brandApi}/v1`)) return "api";
+  // The issuer's other names (apiAliases): CloudAgent's own API address only
+  // at CloudAgent's own issuer — a token from foldrun's issuer would name
+  // foldrun's /v1 and CloudAgent's API would refuse it (Codex r6) — and
+  // foldrun's API address and fronts at foldrun's. Each names the same /v1
+  // and /v1/mcp; the grant still records the issuer's own (authorizeRequest).
+  for (const alias of apiAliases(origin)) {
+    if (same(`${alias}/v1`)) return "api";
+    if (same(`${alias}/v1/mcp`)) return "mcp";
+  }
   return null;
 }
 
@@ -255,14 +296,14 @@ function assertResource(form: URLSearchParams, kind: ResourceKind, origin: strin
 const kindOf = (g: { api?: true }): ResourceKind => (g.api ? "api" : "mcp");
 
 /** RFC 9728 for the REST API (FOL-682). */
-export function apiResourceMetadata(origin: string, brand: Brand = "foldrun", host?: string | null) {
+export function apiResourceMetadata(origin: string, brand: Brand = "foldrun", at?: string | HeadersLike | null) {
   const { issuer, api } = issuerOf(origin);
-  // Asked on CloudAgent's own API host: that host's /v1 is the resource
-  // (discovery names it, resourceKind accepts it); the issuer stays its dashboard.
-  const brandApi = configuredBrandApi(brand);
-  const onBrandApi = !!brandApi && !!host && new URL(brandApi).host.toLowerCase() === host.toLowerCase().replace(/\.?(:443)?$/, "");
+  // Asked at another name of the API (aliasReached): that name's /v1 is the
+  // resource (discovery names it, resourceKind accepts it); the issuer stays
+  // its dashboard.
+  const alias = aliasReached(origin, at);
   return {
-    resource: onBrandApi ? `${brandApi}/v1` : api,
+    resource: alias ? `${alias}/v1` : api,
     authorization_servers: [issuer],
     scopes_supported: [...APP_SCOPE_LIST],
     bearer_methods_supported: ["header"],
@@ -271,20 +312,23 @@ export function apiResourceMetadata(origin: string, brand: Brand = "foldrun", ho
   };
 }
 
-export const apiResourceMetadataUrl = (origin: string, host?: string | null) => {
-  // On CloudAgent's own API host: that host's metadata, which names its /v1.
-  const brandApi = configuredBrandApi("cloudagent");
-  if (brandApi && host && new URL(brandApi).host.toLowerCase() === host.toLowerCase().replace(/\.?(:443)?$/, "")) return `${brandApi}/.well-known/oauth-protected-resource/v1`;
-  return `${issuerOf(origin).issuer}/.well-known/oauth-protected-resource/v1`;
-};
+/** Where the REST API's metadata is, at the name this request reached. */
+export const apiResourceMetadataUrl = (origin: string, at?: string | HeadersLike | null) =>
+  `${aliasReached(origin, at) ?? issuerOf(origin).issuer}/.well-known/oauth-protected-resource/v1`;
 
-export const resourceMetadataUrl = (origin: string) => `${issuerOf(origin).issuer}/.well-known/oauth-protected-resource/v1/mcp`;
+/** Where /v1/mcp's metadata is, at the name this request reached: a 401's
+ *  WWW-Authenticate names it, and the app reads `resource` there. */
+export const resourceMetadataUrl = (origin: string, at?: string | HeadersLike | null) =>
+  `${aliasReached(origin, at) ?? issuerOf(origin).issuer}/.well-known/oauth-protected-resource/v1/mcp`;
 
-/** RFC 9728 — what /v1/mcp is, and who signs in for it. */
-export function protectedResourceMetadata(origin: string, brand: Brand = "foldrun") {
+/** RFC 9728 — what /v1/mcp is, and who signs in for it. Asked at another
+ *  name of the API (aliasReached), that name's /v1/mcp is the resource; the
+ *  issuer, where the person signs in, stays the dashboard. */
+export function protectedResourceMetadata(origin: string, brand: Brand = "foldrun", at?: string | HeadersLike | null) {
   const { issuer, resource } = issuerOf(origin);
+  const alias = aliasReached(origin, at);
   return {
-    resource,
+    resource: alias ? `${alias}/v1/mcp` : resource,
     authorization_servers: [issuer],
     scopes_supported: [...SCOPES],
     bearer_methods_supported: ["header"],
@@ -322,6 +366,8 @@ export function authorizationServerMetadata(origin: string) {
  *  2025-03-26 revision did not send it). */
 export function resourceMatches(asked: string | null | undefined, origin: string): boolean {
   if (asked === null || asked === undefined || asked === "") return true;
+  // Another name of the same /v1/mcp (apiAliases) is ours too.
+  if (resourceKind(asked, origin) === "mcp") return true;
   const ours = issuerOf(origin).resource;
   try {
     const a = new URL(asked);
