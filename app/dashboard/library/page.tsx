@@ -19,6 +19,7 @@ import { Page, PageHeader, EmptyState, Tag, Chip, Panel } from "@foldrun/ui/reac
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
 import { BookOpen, Brain, FileCode, Sparkles, Webhook, Wrench } from "lucide-react";
 import { CreateButton } from "@/components/create";
+import { ImportSkillButton } from "@/components/import-skill";
 import { startFrom } from "@/server/starters";
 import { galleryDrift } from "@/platform/gallery";
 import { GallerySkills, galleryCopies, galleryCopyEntries, gallerySkillHrefs } from "@/components/gallery-skills";
@@ -215,15 +216,19 @@ export default async function LibraryPage({
         title={libraryKindTitle(kind)}
         description={BLURB[kind]}
         actions={
-          <CreateButton
-            kind={kind}
-            tenant={tenant}
-            scopes={["account"]}
-            // "From scratch, or from one of these." A blank tool file is a
-            // name and nothing else; a working definition to edit is a much
-            // better starting point, and the shelf below already has five.
-            variants={startFrom(kind)}
-          />
+          <>
+            <CreateButton
+              kind={kind}
+              tenant={tenant}
+              scopes={["account"]}
+              // "From scratch, or from one of these." A blank tool file is a
+              // name and nothing else; a working definition to edit is a much
+              // better starting point, and the shelf below already has five.
+              variants={startFrom(kind)}
+            />
+            {/* A skill from elsewhere (Claude Code, Codex, a .skill), reviewed first. */}
+            {kind === "skills" && <ImportSkillButton tenant={tenant} />}
+          </>
         }
         className="mb-6"
       />

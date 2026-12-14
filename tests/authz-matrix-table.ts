@@ -138,6 +138,8 @@ export const TABLE: Row[] = [
   ["GET", "/v1/library/{kind}/history", "viewer wide", { params: { kind: "knowledge" } }],
   ["GET", "/v1/library/gallery", "viewer"],
   ["POST", "/v1/library/gallery", "admin wide"],
+  // Import one skill into the library (server/skill-import.ts): a library write, so the same rule as POST /v1/library/{kind}.
+  ["POST", "/v1/library/skills/import", "admin wide"],
   ["GET", "/v1/avatars/{kind}/{id}", "viewer", { params: { kind: "account", id: A.tenant }, ok: [200, 404] }],
   ["PUT", "/v1/avatars/{kind}/{id}", "admin wide", { params: { kind: "account", id: A.tenant } }],
   ["DELETE", "/v1/avatars/{kind}/{id}", "admin wide", { params: { kind: "account", id: A.tenant } }],

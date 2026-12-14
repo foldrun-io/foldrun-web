@@ -248,5 +248,10 @@
   },
   "historyNote": {
     "start": "نسخه‌ها از اینجا شروع می‌شوند"
+  },
+  "skillSource": {
+    "claude": "از Claude Code",
+    "codex": "از Codex",
+    "plain": "یک مهارت ساده"
   }
 }

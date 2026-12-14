@@ -248,5 +248,10 @@
   },
   "historyNote": {
     "start": "versions start here"
+  },
+  "skillSource": {
+    "claude": "from Claude Code",
+    "codex": "from Codex",
+    "plain": "a plain skill"
   }
 }
