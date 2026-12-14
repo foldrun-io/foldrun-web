@@ -95,7 +95,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
       ? await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/import?kind=skill&${q.toString()}`, init)
       : await fetch(`/v1/library/skills/import?${q.toString()}`, { method: "POST", headers: init.headers, body: f });
     const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(typeof body.error === "string" ? body.error : (body.error?.message ?? `HTTP ${r.status}`));
+    if (!r.ok) throw Object.assign(new Error(typeof body.error === "string" ? body.error : (body.error?.message ?? `HTTP ${r.status}`)), { status: r.status });
     return body;
   };
 
@@ -152,7 +152,17 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
       setReview(null);
       router.refresh();
     } catch (err) {
-      if (mine === ask.current) setError(err instanceof Error ? err.message : String(err));
+      if (mine !== ask.current) return;
+      const message = err instanceof Error ? err.message : String(err);
+      setInstalling(false);
+      // Stale or taken since the review: review it again as it stands now
+      // (a fresh plan to read and tick), and say why.
+      if ((err as { status?: number }).status === 409) {
+        await check(file, reviewed);
+        setError(message);
+        return;
+      }
+      setError(message);
     } finally {
       if (mine === ask.current) setBusy(false);
       setInstalling(false);
@@ -279,6 +289,14 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
                       </ul>
                     </section>
 
+                    {(review.plan.overwrite.length > 0 || review.plan.keep.length > 0) && (
+                      <section className="space-y-1 text-xs">
+                        {review.plan.overwrite.length > 0 && <PathList title={$t("components.import-skill.replaces", { n: review.plan.overwrite.length })} paths={review.plan.overwrite} />}
+                        {review.plan.keep.length > 0 && <PathList title={$t("components.import-skill.keeps", { n: review.plan.keep.length })} paths={review.plan.keep} />}
+                        {review.plan.unchanged.length > 0 && <p className="text-fg-muted">{$t("components.import-skill.unchanged", { n: review.plan.unchanged.length })}</p>}
+                      </section>
+                    )}
+
                     {nameTaken && (
                       <section className="space-y-2 rounded-md border border-line bg-sunken px-3 py-3">
                         <p className="text-xs text-fg-secondary">
@@ -341,6 +359,20 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** Paths in the skill's folder under a heading: what an overwrite replaces or keeps. */
+function PathList({ title, paths }: { title: string; paths: string[] }) {
+  return (
+    <div>
+      <h3 className="font-medium text-fg-secondary">{title}</h3>
+      <ul className="mt-0.5 max-h-28 space-y-0.5 overflow-y-auto font-mono text-fg-tertiary">
+        {paths.map((p) => (
+          <li key={p} className="truncate">{p}</li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

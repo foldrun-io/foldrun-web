@@ -2432,6 +2432,9 @@
     "cannotInstall": "Cannot install",
     "installed": "Installed <code>{name}</code> into <code>{dir}</code>: {n, plural, one {# file} other {# files}} written. History can undo it.",
     "close": "Close",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "replaces": "Overwrite replaces {n, plural, one {# file} other {# files}} in the folder",
+    "keeps": "Already in the folder and kept as part of the skill ({n, plural, one {# file} other {# files}}; reviewed with it)",
+    "unchanged": "{n, plural, one {# file is} other {# files are}} already the same"
   }
 }
