@@ -10,6 +10,7 @@
 
 import { $rich, $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { notFound, redirect } from "next/navigation";
@@ -24,7 +25,6 @@ import { RunButton } from "../../run-button";
 import { DeleteButton } from "../../manage";
 import { CreateButton } from "@/components/create";
 import { ExportLink, ImportPackageButton } from "@/components/package-buttons";
-import { FlowHistory } from "@/components/flow-history";
 import { FlowRunWith } from "@/components/flow-run-with";
 import { FlowAiDraft } from "@/components/flow-ai-draft";
 import { AskAiButton } from "@/components/assistant";
@@ -44,16 +44,15 @@ import { OUTCOME } from "@/components/outcome-model";
 import { runLite } from "@/server/run-lite";
 import { Page, PageHeader, IconBox, Tag, Fact, Panel, PanelList, SettingsCard, EmptyState, ResourceCard } from "@foldrun/ui/react/page";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
-import { GuardedEditor } from "@/components/guarded-editor";
 import { FlowWayIn } from "@/components/flow-way-in";
 import { Status, StatusDot } from "@/components/status";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { AlertTriangle, CircleDashed, Clock3, Layers, Workflow, XCircle } from "lucide-react";
-import { FlowBoard } from "./flow-board";
-import { FlowCanvas } from "./flow-canvas";
-import { FlowView } from "./flow-view";
+import { FlowSpine } from "./flow-spine";
 import { TriggerEditor } from "./trigger-editor";
+import { OnThisPage, PageSection } from "@/components/page-sections";
+import { BUILT_IN_TOOLS } from "@/lib/completions";
 import { FlowHashRedirect, FlowMoreMenu } from "./flow-actions";
 import { triggerLine, triggerWord } from "./trigger-line";
 import { SocketStateView } from "../triggers/socket-state";
@@ -196,7 +195,7 @@ export default async function FlowsPage({
       // Which hooks may hold a call for a person (FOL-792): read from disk, so
       // only on the Steps tab and only for the agents this flow's steps name.
       const stepAgents = new Set(f.steps.filter((s) => !s.subflow).map((s) => s.agent));
-      const teams: AgentTeam[] = agents.map((a) => ({ name: a.name, description: a.description, model: a.model, effort: a.effort, tools: a.tools, consults: a.consults, subagents: a.subagents, askingHooks: stepAgents.has(a.name) ? askingStepHooks(tenant, workspace, a.name) : undefined }));
+      const teams: AgentTeam[] = agents.map((a) => ({ name: a.name, description: a.description, model: a.model, ...(a.declaredModel !== undefined ? { declaredModel: a.declaredModel } : {}), effort: a.effort, tools: a.tools, consults: a.consults, subagents: a.subagents, askingHooks: stepAgents.has(a.name) ? askingStepHooks(tenant, workspace, a.name) : undefined }));
       const flowNames = flows.map((x) => x.name);
       let raw = "";
       try {
@@ -208,7 +207,7 @@ export default async function FlowsPage({
       const callers = flows.filter((x) => x.steps.some((s) => s.subflow === f.name)).map((x) => x.name);
 
       return (
-        <Page width="full">
+        <Page>
           <PageHeader
             back={{ href: `${base}${qs}`, label: $t("workspace.flows-page.flows") }}
             icon={
@@ -226,7 +225,7 @@ export default async function FlowsPage({
             description={triggerLine(f)}
             meta={
               <>
-                <Fact label={$t("workspace.flows-page.steps")}>{f.steps.length}</Fact>
+                <Fact label={$t("workspace.flows-page.agents")}>{f.steps.length}</Fact>
                 {row?.nextFireAt && <Fact label={$t("workspace.flows-page.nextRun")}>{fmtIn(Date.parse(row.nextFireAt) - now)}</Fact>}
                 {preview && (
                   <Tooltip label={costTitle(preview)}>
@@ -245,17 +244,54 @@ export default async function FlowsPage({
             actions={
               <>
                 <FlowMoreMenu workspace={workspace} tenant={tenant} flow={f.name} file={f.file} deleteHref={`${self}${tenantParam}#delete`} />
-                <RunButton endpoint={`/v1/workspaces/${workspace}/flows/${f.name}/run`} tenant={tenant} label={$t("workspace.flows-page.runFlow")} />
+                <FlowRunWith workspace={workspace} tenant={tenant} flow={f.name} primary />
               </>
             }
           />
+          <OnThisPage
+            label={$t("workspace.flows-page.onThisPage")}
+            items={[
+              { id: "flow", label: $t("workspace.flows-page.sectionFlow") },
+              ...(warnings.length ? [{ id: "checks", label: $t("workspace.flows-page.checks"), badge: warnings.length }] : []),
+              { id: "trigger", label: $t("workspace.flows-page.trigger") },
+              { id: "runs", label: $t("workspace.flows-page.runs"), badge: own.length },
+              { id: "settings", label: $t("workspace.flows-page.settings") },
+            ]}
+          />
           {/* One page, no tabs (owner, 13 Dec 2026: "one pattern for all"):
-              the flow (canvas, list or its file) on top, its runs and
-              settings below. */}
-
-            <div className="space-y-6">
-              {warnings.length > 0 && (
-                <Panel title={$t("workspace.flows-page.checks")} description={$t("workspace.flows-page.checkFindings", { n: warnings.length, kind: errors ? "problem" : "warning" })} flush>
+              the flow itself (Visual or Text) first, then its checks,
+              trigger, runs and settings, each an ordinary section. */}
+          <PageSection id="flow" title={$t("workspace.flows-page.sectionFlow")}>
+            <FlowSpine
+              workspace={workspace}
+              tenant={tenant}
+              flow={f.name}
+              trigger={f.trigger ?? "manual"}
+              schedule={f.schedule}
+              steps={f.steps}
+              agents={teams}
+              knownFlows={flowNames}
+              // The same warnings the Checks panel lists, placed on
+              // the agent they are about.
+              warnings={warnings.map((w) => ({ step: w.step, message: w.message, level: w.level }))}
+              usedBy={usedBy}
+              // The file itself (every write expects it, undo starts
+              // from it) and the recent runs, cut down to what the run
+              // overlay draws.
+              raw={raw}
+              rawSha={createHash("sha256").update(raw).digest("hex")}
+              runs={history.map(liteRun)}
+              flowModel={f.model ?? null}
+              toolChoices={BUILT_IN_TOOLS}
+              file={f.file}
+              // An old Edit-tab link opens the file.
+              startText={tab === "edit"}
+              extras={<FlowAiDraft workspace={workspace} tenant={tenant} flow={f.name} />}
+            />
+          </PageSection>
+          {warnings.length > 0 && (
+            <PageSection id="checks" title={$t("workspace.flows-page.checks")}>
+              <Panel title={$t("workspace.flows-page.checkFindings", { n: warnings.length, kind: errors ? "problem" : "warning" })} flush>
                   <PanelList>
                     {warnings.map((w, i) => (
                       <li key={i} className="flex min-w-0 gap-3 px-5 py-3">
@@ -268,70 +304,32 @@ export default async function FlowsPage({
                     ))}
                   </PanelList>
                 </Panel>
-              )}
-              <FlowView
-                file={<GuardedEditor workspace={workspace} tenant={tenant} path={`flows/${f.file}`} />}
-                // An old Edit-tab link opens the file.
-                start={tab === "edit" ? "file" : undefined}
-                toolbar={
+            </PageSection>
+          )}
+          <PageSection id="trigger" title={$t("workspace.flows-page.trigger")}>
+            <div>
+              <SettingsCard
+                id="trigger"
+                title={$t("workspace.flows-page.howItStarts")}
+                description={
                   <>
-                    <FlowAiDraft workspace={workspace} tenant={tenant} flow={f.name} />
-                    <FlowHistory workspace={workspace} tenant={tenant} flow={f.name} file={f.file} />
-                    <FlowRunWith workspace={workspace} tenant={tenant} flow={f.name} />
+                    {$rich("workspace.flows-page.keptAsTriggerInFile", { f: triggerLine(f), scheduled: f.schedule ? "yes" : "no", schedule: f.schedule ?? "", span: (chunks) => <span className="font-mono">{chunks}</span> })}
                   </>
                 }
-                canvas={
-                  <FlowCanvas
-                    workspace={workspace}
-                    tenant={tenant}
-                    flow={f.name}
-                    file={f.file}
-                    trigger={f.trigger ?? "manual"}
-                    schedule={f.schedule}
-                    timezone={f.timezone}
-                    steps={f.steps}
-                    agents={teams}
-                    knownFlows={flowNames}
-                    // The same warnings the Checks panel lists, placed on
-                    // the step they are about.
-                    warnings={warnings.map((w) => ({ step: w.step, message: w.message, level: w.level }))}
-                    usedBy={usedBy}
-                    // The file itself (copy slices it, undo starts from it)
-                    // and the recent runs, cut down to what the run overlay
-                    // draws.
-                    raw={raw}
-                    runs={history.map(liteRun)}
-                  />
-                }
-                list={
-                  // Remount when the flow's shape changes, so the board's
-                  // step indices never outlive the steps they point at.
-                  <FlowBoard
-                    name={f.name}
-                    usedBy={usedBy}
-                    key={f.steps.map((s) => `${s.group}:${s.subflow ?? s.agent}`).join("|")}
-                    workspace={workspace}
-                    tenant={tenant}
-                    flow={f.name}
-                    file={f.file}
-                    steps={f.steps}
-                    raw={raw}
-                    knownAgents={agents.map((a) => a.name)}
-                    knownFlows={flowNames}
-                  />
-                }
-              />
+                hint={f.trigger === "webhook" || f.trigger === "email" || f.trigger === "storage" || f.trigger === "websocket" ? <Link href={`/dashboard/${workspace}/triggers${qs}`} className="text-link hover:underline">{$t("workspace.flows-page.whatFiredAndWhatWasHeld")}</Link> : $t("workspace.flows-page.savedToTheFlowFileAt")}
+              >
+                {socket && <div className="mb-4"><SocketStateView state={socket} /></div>}
+                {(f.trigger === "webhook" || f.trigger === "email") && <FlowWayIn tenant={tenant} workspace={workspace} flow={f} />}
+                <TriggerEditor workspace={workspace} tenant={tenant} flow={f.name} trigger={f.trigger ?? "manual"} schedule={f.schedule} timezone={f.timezone} />
+              </SettingsCard>
             </div>
-          <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <section className="min-w-0 space-y-3">
-              <h2 className="text-base font-semibold text-fg">{$t("workspace.flows-page.runs")}</h2>
-              
+          </PageSection>
+          <PageSection id="runs" title={$t("workspace.flows-page.runs")}>
             {(own.length === 0 ? (
               <EmptyState
                 icon={<Workflow />}
                 title={$t("workspace.flows-page.thisFlowHasNotRunYet")}
                 description={$t("workspace.flows-page.runItHereFromTheCli")}
-                action={<RunButton endpoint={`/v1/workspaces/${workspace}/flows/${f.name}/run`} tenant={tenant} label={$t("workspace.flows-page.runFlow")} />}
               />
             ) : (
               <div className="space-y-3">
@@ -364,25 +362,9 @@ export default async function FlowsPage({
                 </div>
               </div>
             ))}
-            </section>
-            <section className="min-w-0 space-y-3">
-              <h2 className="text-base font-semibold text-fg">{$t("workspace.flows-page.settings")}</h2>
-
+          </PageSection>
+          <PageSection id="settings" title={$t("workspace.flows-page.settings")}>
             <div>
-              <SettingsCard
-                id="trigger"
-                title={$t("workspace.flows-page.trigger")}
-                description={
-                  <>
-                    {$rich("workspace.flows-page.keptAsTriggerInFile", { f: triggerLine(f), scheduled: f.schedule ? "yes" : "no", schedule: f.schedule ?? "", span: (chunks) => <span className="font-mono">{chunks}</span> })}
-                  </>
-                }
-                hint={f.trigger === "webhook" || f.trigger === "email" || f.trigger === "storage" || f.trigger === "websocket" ? <Link href={`/dashboard/${workspace}/triggers${qs}`} className="text-link hover:underline">{$t("workspace.flows-page.whatFiredAndWhatWasHeld")}</Link> : $t("workspace.flows-page.savedToTheFlowFileAt")}
-              >
-                {socket && <div className="mb-4"><SocketStateView state={socket} /></div>}
-                {(f.trigger === "webhook" || f.trigger === "email") && <FlowWayIn tenant={tenant} workspace={workspace} flow={f} />}
-                <TriggerEditor workspace={workspace} flow={f.name} trigger={f.trigger ?? "manual"} schedule={f.schedule} timezone={f.timezone} />
-              </SettingsCard>
               <SettingsCard
                 title={$t("workspace.flows-page.outsideAgentsA2a")}
                 description={f.a2a?.publish ? $t("workspace.flows-page.publishedAnOutsideAgentWithAn", { v0: String(f.a2a.publicCard ? $t("workspace.flows-page.withAPublicCard") : "") }) : $t("workspace.flows-page.notPublishedPublishingLetsAnotherCompany")}
@@ -424,8 +406,7 @@ export default async function FlowsPage({
                 }
               />
             </div>
-            </section>
-          </div>
+          </PageSection>
         </Page>
       );
     }
@@ -466,7 +447,7 @@ export default async function FlowsPage({
       name: f.name,
       sub: (
         <>
-          {line} · {$t("workspace.flows-page.nSteps", { n: f.steps.length })}
+          {line} · {$t("workspace.flows-page.nAgents", { n: f.steps.length })}
           {problems && <span className={errors ? "text-danger" : "text-warning"}> · {problems}</span>}
         </>
       ),
@@ -488,7 +469,7 @@ export default async function FlowsPage({
           lines={[
             lastLine,
             ...(row?.nextFireAt ? [<><Clock3 /><span className="truncate">{$t("workspace.flows-page.next", { fmtIn: fmtIn(Date.parse(row.nextFireAt) - now) })}</span></>] : []),
-            <><Layers /><span className="truncate">{$t("workspace.flows-page.nSteps", { n: f.steps.length })}{preview ? $t("workspace.flows-page.usually", { cost: String(preview.cost) }) : ""}</span></>,
+            <><Layers /><span className="truncate">{$t("workspace.flows-page.nAgents", { n: f.steps.length })}{preview ? $t("workspace.flows-page.usually", { cost: String(preview.cost) }) : ""}</span></>,
             ...(problems ? [<><AlertTriangle /><span className={errors ? "truncate text-danger" : "truncate text-warning"}>{problems}</span></>] : []),
           ]}
         />
@@ -553,11 +534,11 @@ function NewFlowButton({ tenant, workspace }: { tenant: string; workspace: strin
       variants={{
         key: "pattern",
         choices: [
-          { value: "pipeline", label: $t("workspace.flows-page.basicFlow"), hint: $t("workspace.flows-page.stepsInOrderOneAgentEach"), section: $t("workspace.flows-page.startFromScratch") },
+          { value: "pipeline", label: $t("workspace.flows-page.basicFlow"), hint: $t("workspace.flows-page.agentsInOrderOneAgentEach"), section: $t("workspace.flows-page.startFromScratch") },
           { value: "review-loop", label: $t("workspace.flows-page.reviewLoop"), hint: $t("workspace.flows-page.aMakerAndACheckerThe"), section: $t("workspace.flows-page.startFromAnExample") },
-          { value: "fan-out", label: $t("workspace.flows-page.fanOut"), hint: $t("workspace.flows-page.oneStepRunsOncePerLine"), section: $t("workspace.flows-page.startFromAnExample") },
+          { value: "fan-out", label: $t("workspace.flows-page.fanOut"), hint: $t("workspace.flows-page.oneAgentRunsOncePerLine"), section: $t("workspace.flows-page.startFromAnExample") },
           { value: "debate", label: $t("workspace.flows-page.debate"), hint: $t("workspace.flows-page.twoAgentsTakePositionsAThird"), section: $t("workspace.flows-page.startFromAnExample") },
-          { value: "router", label: $t("workspace.flows-page.router"), hint: $t("workspace.flows-page.aTriageStepWhoseVerdictPicks"), section: $t("workspace.flows-page.startFromAnExample") },
+          { value: "router", label: $t("workspace.flows-page.router"), hint: $t("workspace.flows-page.aTriageAgentWhoseVerdictPicks"), section: $t("workspace.flows-page.startFromAnExample") },
         ],
       }}
     />

@@ -1,3 +1,5 @@
+import { atConflict, indexOrDigits, publicBody } from "@/server/public-names";
+import { versionedJson } from "@/server/api-version";
 // Release a run parked on `wait: event`. POST here with whatever the outside
 // world has to say — a reply, a payment, a "done" — and the waiting step
 // runs with that body as its event payload.
@@ -14,7 +16,7 @@
 // carried before then still releases a step parked under it.
 
 import { errorResponse, refuse } from "@/server/api";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { clientIp, refuseWhenLimited, BAD_CALLBACK_TOKENS } from "@/server/limits";
 import { deliverEvent, eventGatesFor } from "@/lib/approvals";
 import { readRun } from "@/lib/store";
@@ -26,7 +28,11 @@ export async function POST(
   try {
     const { tenant, workspace, runId } = await ctx.params;
     const presented = req.nextUrl.searchParams.get("token") ?? "";
-    const rawStep = req.nextUrl.searchParams.get("step");
+    // `?at=` (the agent's index in the run, from 0); the older `?step=` is still read.
+    const q = req.nextUrl.searchParams;
+    const conflict = atConflict({ at: q.get("at") ?? undefined, step: q.get("step") ?? undefined }, indexOrDigits);
+    if (conflict) return refuse(conflict, 400);
+    const rawStep = q.get("at") ?? q.get("step");
     const step = rawStep !== null && /^\d{1,4}$/.test(rawStep) ? Number(rawStep) : null;
     // A run that is not there, a name the store refuses and a wrong token
     // are one answer: the token is the only credential, and a stranger
@@ -59,7 +65,7 @@ export async function POST(
     for (const gate of gates) {
       steps = steps.concat((await deliverEvent(tenant, workspace, runId, payload, { step: gate })).steps);
     }
-    return NextResponse.json({ ok: true, runId, steps });
+    return versionedJson(req, publicBody(req, { ok: true, runId, steps }));
   } catch (err) {
     return errorResponse(err);
   }

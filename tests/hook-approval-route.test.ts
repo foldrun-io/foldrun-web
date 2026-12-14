@@ -61,7 +61,7 @@ test("a person approves by naming the gate; the call's question carries the deci
   const q = await ask("run-1");
   const res = await approve("run-1", ed, { decision: "approve", gate: q.id });
   assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
-  assert.deepEqual(await res.json(), { ok: true, decision: "approve", gate: q.id, steps: [0] });
+  assert.deepEqual(await res.json(), { ok: true, decision: "approve", gate: q.id, at: [0] });
   const stored = await getQuestion("acme", "run-1", q.id);
   assert.equal(stored?.decision, "approve");
   assert.equal(stored?.by, "ed@acme.test");
@@ -188,4 +188,42 @@ test("FOL-796: a decision after the call's wait is refused 409 and the gate read
   const stored = await getQuestion("acme", "run-late", q.id);
   assert.equal(stored?.answer, "expired");
   assert.equal(stored?.decision, undefined);
+});
+
+test("approval.before refuses a held call's approval with its words; its note rides the decision; a rejection goes through a broken hook; answers are asked too", async () => {
+  resetOperatorMemory();
+  fs.mkdirSync(path.join(ws, "hooks/two-eyes"), { recursive: true });
+  fs.writeFileSync(path.join(ws, "hooks/two-eyes/hook.md"), "---\non: approval.before\n---\n");
+  fs.writeFileSync(path.join(ws, "hooks/two-eyes/run.mjs"), "export default (a) => a.by.email === 'ed@acme.test' && a.decision !== 'reject' ? { refuse: 'ed does not approve ' + a.gate.kind + ' ' + (a.gate.tool ?? a.gate.question) } : { note: 'seen by ' + a.by.email }");
+  fs.writeFileSync(path.join(ws, "AGENTS.md"), "---\nname: desk\nhooks: [two-eyes]\n---\n");
+  try {
+    run("run-h1");
+    const q = await ask("run-h1");
+    const no = await approve("run-h1", ed, { decision: "approve", gate: q.id });
+    assert.equal(no.status, 403);
+    const said = await no.json();
+    assert.match(typeof said.error === "string" ? said.error : said.error.message, /hook two-eyes refused the approval: ed does not approve hook Bash/);
+    assert.equal((await getQuestion("acme", "run-h1", q.id))?.decision, undefined, "nothing was decided");
+    const yes = await approve("run-h1", owner, { decision: "approve", gate: q.id });
+    assert.equal(yes.status, 200);
+    const stored = await getQuestion("acme", "run-h1", q.id);
+    assert.equal(stored?.decision, "approve");
+    assert.deepEqual(stored?.hookLines?.map((l) => [l.hook.event, l.hook.did, l.text]), [["approval.before", "note", "hook two-eyes (approval.before): seen by owner@acme.test"]]);
+
+    // A hook that fails holds an approval, never a rejection.
+    fs.writeFileSync(path.join(ws, "hooks/two-eyes/run.mjs"), "export default () => { throw new Error('bug') }");
+    const q2 = await ask("run-h1", "go-1");
+    assert.equal((await approve("run-h1", owner, { decision: "approve", gate: q2.id })).status, 403);
+    assert.equal((await approve("run-h1", owner, { decision: "reject", gate: q2.id })).status, 200);
+
+    // An agent's question answered on /answer is a decision too.
+    fs.writeFileSync(path.join(ws, "hooks/two-eyes/run.mjs"), "export default (a) => a.decision === 'answer' && /prod/.test(a.answer) ? { refuse: 'not prod' } : {}");
+    const plain = await postQuestion("acme", "run-h1", { question: "Which database?", step: 0, attempt: "go-1" });
+    const answer = (text: string) => answerRoute.POST(post(`/v1/workspaces/desk/runs/run-h1/answer`, ed, { question: plain.id, answer: text }), ctx("run-h1"));
+    assert.equal((await answer("prod")).status, 403);
+    assert.equal((await answer("staging")).status, 200);
+    assert.equal((await getQuestion("acme", "run-h1", plain.id))?.answer, "staging");
+  } finally {
+    fs.writeFileSync(path.join(ws, "AGENTS.md"), "---\nname: desk\n---\n");
+  }
 });

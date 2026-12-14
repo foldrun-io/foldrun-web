@@ -105,14 +105,14 @@ test("a live build: the estimate counts the fixer's try still waiting on a perso
   near(r.estimatedUsd, 19.8, "the estimate is the door's, the try in flight and the second model counted once");
   assert.equal(r.chargedUsd, null);
   assert.equal(r.creditsPerUsd, null, "no console rate in this edition: clients show dollars");
-  const by = Object.fromEntries(r.steps.map((s: { agent: string; meterId: string; estimatedUsd: number }) => [s.meterId, s.estimatedUsd]));
+  const by = Object.fromEntries(r.agents.map((s: { agent: string; meterId: string; estimatedUsd: number }) => [s.meterId, s.estimatedUsd]));
   near(by["m-fix2"], 8.76, "the fixer's second pass, its try in flight included, by meter though its index moved");
   near(by["m-verify"], 1.69, "the verifier and its second model");
   near(by["m-ui1"] + by["m-ui2"] + by["m-ui3"], 3.5, "the ui-checker jobs");
-  near(r.steps.reduce((n: number, s: { estimatedUsd: number }) => n + s.estimatedUsd, 0), r.estimatedUsd, "the steps sum to the run");
-  assert.ok(r.steps.every((s: { chargedUsd: unknown }) => s.chargedUsd === null), "nothing charged until it settles");
-  assert.equal(r.steps[4].agent, "fixer", "the steps the caller reads are the record's, money merged in");
-  assert.equal(r.steps[4].tries.length, 1);
+  near(r.agents.reduce((n: number, s: { estimatedUsd: number }) => n + s.estimatedUsd, 0), r.estimatedUsd, "the agents sum to the run");
+  assert.ok(r.agents.every((s: { chargedUsd: unknown }) => s.chargedUsd === null), "nothing charged until it settles");
+  assert.equal(r.agents[4].agent, "fixer", "the steps the caller reads are the record's, money merged in");
+  assert.equal(r.agents[4].tries.length, 1);
 });
 
 test("a settled build: each step's charge is its part of each posted line — wallet and plan credit apart, a waived line nothing — summing to the run's", async () => {
@@ -147,7 +147,7 @@ test("a settled build: each step's charge is its part of each posted line — wa
   const r = await get(RUN);
   assert.equal(r.settled, true);
   near(r.chargedUsd, 0.98 + 6.78 + 3.46 + 2.8, "the run's charge: its line, its calls' lines and the plan's part");
-  const [p, f, v] = r.steps as { chargedUsd: number; estimatedUsd: number }[];
+  const [p, f, v] = r.agents as { chargedUsd: number; estimatedUsd: number }[];
   // The run line (compute, $0.98) goes by the steps' weights; with no
   // billing here every step weighs nothing on it, so it is tied to no step.
   near(p.chargedUsd, 1.48, "the planner's call from line 1's wallet part");
@@ -166,7 +166,7 @@ test("rows from before the door named the step: the run's estimate still holds t
   await usage.closeCall(held.id, { tokens: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.5 });
   const r = await get(RUN);
   near(r.estimatedUsd, 0.5, "the door's row, not the record's $0.20");
-  near(r.steps[0].estimatedUsd, 0.2, "an unnamed row ties to no step: the step shows what it reported");
+  near(r.agents[0].estimatedUsd, 0.2, "an unnamed row ties to no step: the step shows what it reported");
 });
 
 test("the door's rows are used only with the full record they were read for, never a summary of the same run (Codex)", async () => {
@@ -198,9 +198,9 @@ test("Codex r3: a retry's calls add to the earlier try's, a row keeps the margin
   await calls(RUN, "c-a", 2, [0.000001], { margin: 1.5 });
   await calls(RUN, "c-b", 3, [0.000001], { margin: 1.5 });
   const r = await get(RUN);
-  near(r.steps[0].estimatedUsd, 8, "both tries' calls, not the larger of report and rows");
-  near(r.steps[1].estimatedUsd, 10, "the row's own charge, not the report repriced");
-  const sum = r.steps.reduce((n: number, s: { estimatedUsd: number }) => n + Math.round(s.estimatedUsd * 1e6), 0);
+  near(r.agents[0].estimatedUsd, 8, "both tries' calls, not the larger of report and rows");
+  near(r.agents[1].estimatedUsd, 10, "the row's own charge, not the report repriced");
+  const sum = r.agents.reduce((n: number, s: { estimatedUsd: number }) => n + Math.round(s.estimatedUsd * 1e6), 0);
   assert.equal(sum, Math.round(r.estimatedUsd * 1e6), "steps sum to the run in whole micro-dollars");
 });
 

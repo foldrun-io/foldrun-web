@@ -17,9 +17,9 @@ import { CURRENT_API_VERSION, deprecationFor } from "./api-version.ts";
 
 import { type Schema, type Shape, obj, str, bool, int, arr, GENERIC, Issue, Run, EffectiveFlag, Failure, WaitedStep } from "./openapi-shapes/kit.ts";
 
-/** A start's `steps`: how many it has, or with ?wait=true each step's
+/** A start's `agents`: how many the run has, or with ?wait=true each one's
  *  verdict (server/wait.ts, FOL-657); and the verdict's other fields. */
-const startedSteps: Schema = { oneOf: [int, arr(WaitedStep)], description: "how many steps the run has; with wait: each step, why it failed and each try's (FOL-657)" };
+const startedAgents: Schema = { oneOf: [int, arr(WaitedStep)], description: "how many agents the run has; with wait: each one, why it failed and each try's (FOL-657)" };
 const waitVerdict = {
   status: str("with wait: the run's status"), result: { type: ["string", "null"], description: "with wait: what it produced" },
   failure: { ...Failure, type: ["object", "null"] }, costUsd: { type: "number" }, timedOut: bool, awaitingApproval: bool,
@@ -249,7 +249,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   },
   "POST /v1/workspaces/{workspace}/flows/{flow}/run": {
     body: obj({ task: str("delivered to the first step"), tags: { type: "array", items: str() }, from: int, test: bool, fresh: { type: "boolean", description: "run every reuse: step fresh, looking up no kept answer; the answers are still kept for the next run (FOL-668)" }, context: str("a conversation this run is a turn of: 1–200 printable ASCII characters; its first step reads the earlier runs of the same context (FOL-162). Not with from"), customer: str("which of your own users this run is for (FOL-168): an opaque id, 1–128 of letters, digits and . _ : @ -; never personal data. Limits and blocks follow it, and the model provider is told a hash of it as its end-user id"), inputs: { type: "array", items: str(), description: "files to hand the run: storage paths, as GET …/storage lists them — at most 20, 100 MiB together; staged at agents/<name>/inputs/ for the first step; not with from, held as they are now (FOL-163). Needs the k8s or container sandbox (409 otherwise); 404 names a path with no stored file" }, allowedHosts: { type: "array", items: str(), maxItems: 50, description: "the hosts every step of this run may reach, exact names such as preview-42.example.com (no wildcard, address or port), at most 50 (FOL-695). It only narrows: a host must also be one the agent's network: allows. [] reaches no host. Refused at the egress proxy and the sandbox's wall; the run's steps get no web search, no outside agents (remotes:), and only foldrun's own browser. A rerun is held to the same list. Needs the hosted sandbox; a step is refused before it runs on an install that cannot hold it" }, budget: { type: ["number", "null"], minimum: 0.01, maximum: 100000, description: "this run's own budget in USD, over the flow's budget: (FOL-669); null: none for this run. Once the run has spent it, it asks a person before it starts the next step (POST …/runs/<id>/approve with the gate: continue once, raise, or reject). A step already started finishes" } }),
-    response: obj({ ok: bool, runId: str(), steps: startedSteps, ...waitVerdict, test: bool, started: bool, reason: str(), context: str("the context, when one was given"), inputs: { type: "array", items: str(), description: "the storage paths it was handed, when any" }, customer: str("the end customer, when one was named"), allowedHosts: { type: "array", items: str(), description: "the hosts the run is held to, when a list was given (FOL-695)" }, budget: { type: ["number", "null"], description: "the run's own budget, when the start set one (FOL-669)" } }),
+    response: obj({ ok: bool, runId: str(), agents: startedAgents, ...waitVerdict, test: bool, started: bool, reason: str(), context: str("the context, when one was given"), inputs: { type: "array", items: str(), description: "the storage paths it was handed, when any" }, customer: str("the end customer, when one was named"), allowedHosts: { type: "array", items: str(), description: "the hosts the run is held to, when a list was given (FOL-695)" }, budget: { type: ["number", "null"], description: "the run's own budget, when the start set one (FOL-669)" } }),
     query: [{ name: "wait", description: "true answers when the run stops" }],
   },
   "POST /v1/workspaces/{workspace}/deploy": {
@@ -385,7 +385,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "PATCH /v1/workspaces/{workspace}/agents/{agent}": {
     body: obj({
       list: obj({ key: str("subagents | agents | tools"), name: str(), action: str("add | remove") }),
-      set: obj({ key: str("description | sandbox"), value: str("for sandbox: own | parent") }),
+      set: obj({ key: str("description | sandbox | model"), value: str("for sandbox: own | parent; for model: fable, opus, sonnet, haiku, a pinned version (opus-5.5), a full id or provider/model — a retired word (fast, default, max) is refused") }),
       network: {
         type: ["object", "string", "array", "null"],
         description: "the sites its sandbox may reach: open | trusted | none, a list of sites, or { level, allow, defaults }; null inherits",
@@ -458,16 +458,16 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "DELETE /v1/secrets": { body: obj({ name: str(), workspace: str() }, ["name"]), response: obj({ ok: bool, revoked: OAuthRevoked }) },
   "POST /v1/workspaces/{workspace}/runs/{runId}/rerun": {
     body: obj({
-      step: { ...int, description: "1-based step to start from" },
-      agent: str("or: the first step this agent runs"),
-      instruction: str("what that step is told this once, in place of the flow's — the new run records it in rerunOf"),
+      at: { ...int, description: "where to start from: the number in the run, from 1 (the trace's numbering)" },
+      agent: str("or: the first place this agent runs"),
+      instruction: str("what the agent it starts from is told this once, in place of the flow's — the new run records it in rerunOf"),
     }),
-    response: obj({ ok: bool, runId: str(), from: str(), steps: startedSteps, ...waitVerdict }),
+    response: obj({ ok: bool, runId: str(), from: str(), agents: startedAgents, ...waitVerdict }),
   },
   "GET /v1/workspaces/{workspace}/runs/{runId}/compare": {
     query: [{ name: "with", description: "the run to compare with; unasked, the newest earlier run of the flow that finished well, else the run this one re-ran" }],
     response: obj({
-      comparison: { ...GENERIC, description: "{ base, run, revisionChanged, changedFiles (null when unknown), steps: [{ step, agent, base, run, changes }] } — each side { status, instruction, model, secs, tokensIn, tokensOut, modelCalls, tools, toolErrors, errors, said }" },
+      comparison: { ...GENERIC, description: "{ base, run, revisionChanged, changedFiles (null when unknown), agents: [{ at (from 1), agent, base, run, changes }] } — each side { status, instruction, model, secs, tokensIn, tokensOut, modelCalls, tools, toolErrors, errors, said }" },
       chosen: str("named | last good | re-run source"),
     }),
   },
@@ -498,8 +498,8 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         type: "array",
         items: obj({
           id: str(), kind: str("cache | big-result | retry-loop | timeout"), workspace: str(), agent: str(), tool: str(),
-          title: str(), why: str(), fix: str(), credits: { type: ["integer", "null"], description: "about how many credits it cost in the window" }, steps: int,
-          evidence: { type: "array", items: obj({ workspace: str(), runId: str(), step: int }) },
+          title: str(), why: str(), fix: str(), credits: { type: ["integer", "null"], description: "about how many credits it cost in the window" }, ran: { ...int, description: "how many times the agent ran with it" },
+          evidence: { type: "array", items: obj({ workspace: str(), runId: str(), at: { ...int, description: "where the agent is in the run, counted from 1 as the trace numbers it (the agents list index plus one)" } }) },
         }),
       },
     }),
@@ -664,16 +664,16 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "GET /v1/account/usage/compute": {
     response: obj({
       compute: obj({
-        vcpu: { type: ["number", "null"], description: "cores all running steps may hold together; null is no cap" },
-        memGiB: { type: ["number", "null"], description: "GiB all running steps may hold together; null is no cap" },
-        stepVcpu: { type: ["number", "null"], description: "the most one step may hold, in cores" },
-        stepMemGiB: { type: ["number", "null"], description: "the most one step may hold, in GiB" },
-        diskGiB: { type: ["number", "null"], description: "GiB of disk (ephemeral-storage limits) all running steps may be allowed together; null is no cap" },
-        stepDiskGiB: { type: ["number", "null"], description: "the most disk one step may be allowed, in GiB" },
+        vcpu: { type: ["number", "null"], description: "cores all running agents may hold together; null is no cap" },
+        memGiB: { type: ["number", "null"], description: "GiB all running agents may hold together; null is no cap" },
+        agentVcpu: { type: ["number", "null"], description: "the most one running agent may hold, in cores" },
+        agentMemGiB: { type: ["number", "null"], description: "the most one running agent may hold, in GiB" },
+        diskGiB: { type: ["number", "null"], description: "GiB of disk (ephemeral-storage limits) all running agents may be allowed together; null is no cap" },
+        agentDiskGiB: { type: ["number", "null"], description: "the most disk one running agent may be allowed, in GiB" },
         source: { type: ["string", "null"], description: "plan | account | install, or null with no pool" },
-        stepDefault: { type: "array", items: { type: "string" }, description: "the step figures (stepVcpu, stepMemGiB, stepDiskGiB) that are the default for an account whose plan sets none — on the hosted platform the entry plan's; absent when none is" },
+        agentDefault: { type: "array", items: { type: "string" }, description: "the per-agent figures (agentVcpu, agentMemGiB, agentDiskGiB) that are the default for an account whose plan sets none — on the hosted platform the entry plan's; absent when none is" },
       }),
-      inUse: obj({ vcpu: { type: "number" }, memGiB: { type: "number" }, diskGiB: { type: "number" }, steps: { type: "integer" } }),
+      inUse: obj({ vcpu: { type: "number" }, memGiB: { type: "number" }, diskGiB: { type: "number" }, agents: { type: "integer", description: "running agents holding it" } }),
       runsWaiting: obj({
         waiting: { type: ["integer", "null"], description: "the account's runs waiting for their turn now — lined up, back for room, or out of a gate and waiting for a worker (not those asleep on a wait: timer); null for a caller scoped to some workspaces" },
         limit: { type: ["integer", "null"], description: "new runs are refused (409, code waiting_cap) while this many wait; null is no limit" },
@@ -682,11 +682,11 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       }, ["limit", "source"]),
       workspaces: {
         type: "array",
-        description: "each workspace the caller sees: its own pool (its AGENTS.md compute:, null figures for none) and what its running steps hold",
+        description: "each workspace the caller sees: its own pool (its AGENTS.md compute:, null figures for none) and what its running agents hold",
         items: obj({
           workspace: { type: "string" },
           pool: obj({ vcpu: { type: ["number", "null"] }, memGiB: { type: ["number", "null"] }, diskGiB: { type: ["number", "null"] } }),
-          inUse: obj({ vcpu: { type: "number" }, memGiB: { type: "number" }, diskGiB: { type: "number" }, steps: { type: "integer" } }),
+          inUse: obj({ vcpu: { type: "number" }, memGiB: { type: "number" }, diskGiB: { type: "number" }, agents: { type: "integer", description: "running agents holding it" } }),
         }),
       },
       runs: {
@@ -697,17 +697,17 @@ const LEGACY_SHAPES: Record<string, Shape> = {
           runId: { type: "string" },
           flow: { type: "string" },
           pool: obj({ vcpu: { type: ["number", "null"] }, memGiB: { type: ["number", "null"] }, diskGiB: { type: ["number", "null"] } }),
-          inUse: obj({ vcpu: { type: "number" }, memGiB: { type: "number" }, diskGiB: { type: "number" }, steps: { type: "integer" } }),
+          inUse: obj({ vcpu: { type: "number" }, memGiB: { type: "number" }, diskGiB: { type: "number" }, agents: { type: "integer", description: "running agents holding it" } }),
         }),
       },
       waiting: {
         type: "array",
-        description: "steps waiting for room to start, oldest first — in a driver or with their run in the queue; a wait never fails a step",
+        description: "agents waiting for room to start, oldest first — in a driver or with their run in the queue; a wait never fails one",
         items: obj({
           workspace: { type: "string" },
           runId: { type: "string" },
           flow: { type: "string" },
-          step: { type: "integer", description: "its index in the run's steps" },
+          at: { type: "integer", description: "its index in the run, from 0" },
           agent: { type: "string" },
           since: { type: "string", description: "when it first found no room — its place in line" },
           why: { type: "string" },
@@ -791,7 +791,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         })),
         planFee: { ...nullable(obj({ usd: { type: "number" }, credits: { type: "number" }, label: str(), includedCredits: { type: "number" } })), description: "the monthly plan fee as its own line; null for a caller limited to some workspaces and on Free" },
         bySize: arr(obj({
-          size: str("small | large | heavy | unrecorded"), steps: int, hours: { type: "number" },
+          size: str("small | large | heavy | unrecorded"), agents: { ...int, description: "how many times an agent ran at this size" }, hours: { type: "number" },
           vcpu: { type: "number" }, memGiB: { type: "number" }, diskGiB: { type: "number" },
           creditsPerHour: { type: ["number", "null"] },
         })),
@@ -1060,7 +1060,7 @@ const EXTRA_STATUSES: Record<string, string[]> = {
  *  verdict so far (FOL-657). */
 const WAITED_202: Schema = {
   description: "With wait: not finished yet — still going at the timeout (timedOut) or waiting on a person (awaitingApproval); ask again",
-  content: { "application/json": { schema: obj({ ok: bool, runId: str(), ...waitVerdict, steps: arr(WaitedStep) }) } },
+  content: { "application/json": { schema: obj({ ok: bool, runId: str(), ...waitVerdict, agents: arr(WaitedStep) }) } },
 };
 
 const EXTRA_SUCCESS_FOR: Record<string, Record<string, Schema>> = {

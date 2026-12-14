@@ -1,4 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { publicBody } from "@/server/public-names";
+import { versionedJson } from "@/server/api-version";
+import { NextRequest } from "next/server";
 import { admit as admitAtDoor, Busy, type Permit } from "@/platform/admission";
 import { cliLoginPerson, errorResponse, payerOf, starterOf, requirePermission, ApiError, refuse, refuseWith } from "@/server/api";
 import fs from "node:fs";
@@ -431,7 +433,7 @@ async function postOnce(
       ...(turn ? { session: { turn: true, replies: turn.replies } } : {}),
     };
     if (wantsWait(req)) return await waitAndRespond(req, tenant, workspace, run, actor, receipt);
-    return NextResponse.json({ ok: true, runId: run.id, test: run.test === true, ...(run.snapshot ? { snapshot: run.snapshot.id } : {}), ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...receipt });
+    return versionedJson(req, publicBody(req, { ok: true, runId: run.id, test: run.test === true, ...(run.snapshot ? { snapshot: run.snapshot.id } : {}), ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...receipt }));
   } catch (err) {
     if (err instanceof SessionMessagesUnavailable) return refuse(err.message, 503);
     // The folder went between the check and the pin: the run was undone.

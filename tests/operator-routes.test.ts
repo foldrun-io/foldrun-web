@@ -35,10 +35,10 @@ const run = (id: string, status: "running" | "completed") =>
 const { key: editor } = await createApiKey("acme", "ci", "ed@acme.test", undefined, "editor");
 const { key: viewer } = await createApiKey("acme", "look", "vi@acme.test", undefined, "viewer");
 const ctx = (runId: string) => ({ params: Promise.resolve({ workspace: "desk", runId }) });
-const req = (url: string, key: string, body: unknown) =>
+const req = (url: string, key: string, body: unknown, headers: Record<string, string> = {}) =>
   new NextRequest(`http://x${url}`, {
     method: "POST",
-    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 
@@ -115,8 +115,8 @@ test("message: names its step; with one running step that one; with two and none
   const none = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-par/message", editor, { text: "hi" }), ctx("run-par"));
   assert.equal(none.status, 400);
   const body = await none.json();
-  assert.deepEqual(body.running.map((r: { step: number }) => r.step), [0, 1]);
-  const ok = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-par/message", editor, { text: "for the checker", step: 1 }), ctx("run-par"));
+  assert.deepEqual(body.running.map((r: { at: number }) => r.at), [0, 1]);
+  const ok = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-par/message", editor, { text: "for the checker", at: 1 }), ctx("run-par"));
   assert.equal(ok.status, 200);
   assert.equal((await pendingMessages("acme", "run-par", 1))[0].text, "for the checker");
   assert.deepEqual(await pendingMessages("acme", "run-par", 0), [], "the other step's inbox is untouched");
@@ -130,6 +130,73 @@ test("message: names its step; with one running step that one; with two and none
   // One running step: the run-level inbox, which that step reads whether or
   // not its lease names its step.
   assert.equal((await pendingMessages("acme", "run-one"))[0].text, "only you");
+
+  // Named — by at or by name — it goes to that agent's own inbox even when it
+  // is the only one running: the agent after it must not read it (Codex, 13 Dec).
+  runWith("run-named", [step("done", "completed"), step("writer", "running")]);
+  const byAt = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-named/message", editor, { text: "by at", at: 1 }), ctx("run-named"));
+  assert.equal(byAt.status, 200);
+  const byName = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-named/message", editor, { text: "by name", agent: "writer" }), ctx("run-named"));
+  assert.equal(byName.status, 200);
+  assert.deepEqual((await pendingMessages("acme", "run-named", 1)).map((m) => m.text), ["by at", "by name"]);
+  assert.deepEqual(await pendingMessages("acme", "run-named"), [], "nothing in the run-level inbox");
+  const clash = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-named/message", editor, { text: "x", at: 1, step: 0 }), ctx("run-named"));
+  assert.equal(clash.status, 400, "at and step that disagree are refused");
+
+  // A selector that was sent but cannot be read is a 400 — never the run-wide inbox (Codex r2).
+  for (const sel of [{ agent: 123 }, { agent: "" }, { at: "x" }, { at: null }, { step: null }, { at: 1, agent: "checker" }]) {
+    const res = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-named/message", editor, { text: "lost?", ...sel }), ctx("run-named"));
+    assert.equal(res.status, 400, JSON.stringify(sel));
+  }
+  assert.deepEqual(await pendingMessages("acme", "run-named"), [], "still nothing in the run-level inbox");
+  assert.deepEqual((await pendingMessages("acme", "run-named", 1)).map((m) => m.text), ["by at", "by name"], "nor in the agent's");
+});
+
+test("message: a keyed refusal for naming none of two is replayed after one stops, and an older pin's null is left out", async () => {
+  resetOperatorMemory();
+  const { resetIdempotencyMemory } = await import("../server/idempotency.ts");
+  const { RESOLVED_VERSION_HEADER } = await import("../server/api-version.ts");
+  resetIdempotencyMemory();
+  runWith("run-amb", [step("writer", "running"), step("checker", "running")]);
+  const keyed = { "idempotency-key": "k-msg-amb" };
+  const first = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-amb/message", editor, { text: "which?" }, keyed), ctx("run-amb"));
+  assert.equal(first.status, 400);
+  runWith("run-amb", [step("writer", "running"), step("checker", "completed")]);
+  const retry = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-amb/message", editor, { text: "which?" }, keyed), ctx("run-amb"));
+  assert.equal(retry.status, 400, "the refusal again — not delivered to the one left running");
+  assert.equal(retry.headers.get("idempotent-replayed"), "true");
+  assert.deepEqual(await pendingMessages("acme", "run-amb"), []);
+  assert.deepEqual(await pendingMessages("acme", "run-amb", 0), []);
+
+  // Before 2026-12-14 a null `step` was read as left out: kept for those pins, refused for today's.
+  runWith("run-null", [step("done", "completed"), step("writer", "running")]);
+  const old = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-null/message", editor, { text: "old pin", step: null }, { [RESOLVED_VERSION_HEADER]: "2026-12-13" }), ctx("run-null"));
+  assert.equal(old.status, 200, await old.clone().text());
+  assert.equal((await pendingMessages("acme", "run-null"))[0].text, "old pin", "the run-level inbox, as before");
+  const now = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-null/message", editor, { text: "today", step: null }, { [RESOLVED_VERSION_HEADER]: "2026-12-14" }), ctx("run-null"));
+  assert.equal(now.status, 400);
+
+  // An older pin naming the one running agent keeps its routing: the run-level
+  // inbox, which a lease with no index drains too (Codex r4).
+  runWith("run-oldnamed", [step("done", "completed"), step("writer", "running")]);
+  const named = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-oldnamed/message", editor, { text: "old named", step: 1 }, { [RESOLVED_VERSION_HEADER]: "2026-12-13" }), ctx("run-oldnamed"));
+  assert.equal(named.status, 200);
+  assert.deepEqual((await pendingMessages("acme", "run-oldnamed")).map((m) => m.text), ["old named"]);
+  assert.deepEqual(await pendingMessages("acme", "run-oldnamed", 1), []);
+
+  // `at` and `agent` are new: an older pin using them gets today's routing,
+  // the named agent's own inbox (Codex r6), and a null `at` is refused.
+  runWith("run-oldagent", [step("done", "completed"), step("writer", "running")]);
+  const OLD_PIN = { [RESOLVED_VERSION_HEADER]: "2026-12-13" };
+  const byName = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-oldagent/message", editor, { text: "by name", agent: "writer" }, OLD_PIN), ctx("run-oldagent"));
+  assert.equal(byName.status, 200, await byName.clone().text());
+  const byAt = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-oldagent/message", editor, { text: "by at", at: 1 }, OLD_PIN), ctx("run-oldagent"));
+  assert.equal(byAt.status, 200);
+  assert.deepEqual(await pendingMessages("acme", "run-oldagent"), [], "nothing in the run-wide inbox");
+  assert.deepEqual((await pendingMessages("acme", "run-oldagent", 1)).map((m) => m.text), ["by name", "by at"]);
+  const nullAt = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-oldagent/message", editor, { text: "null at", at: null }, OLD_PIN), ctx("run-oldagent"));
+  assert.equal(nullAt.status, 400, "a null at is refused at an older pin too");
+  assert.deepEqual((await pendingMessages("acme", "run-oldagent", 1)).length, 2);
 });
 
 test("answer: refused (409) when the question was closed, marked unanswered, or its step is no longer running", async () => {
@@ -162,5 +229,5 @@ test("approvals: a closed question is not listed; a question names the step that
   const body = await res.json();
   assert.deepEqual(body.questions.map((q: { question: string }) => q.question), ["new?"]);
   assert.equal(body.questions[0].agent, "checker");
-  assert.equal(body.questions[0].step, 1);
+  assert.equal(body.questions[0].at, 1);
 });

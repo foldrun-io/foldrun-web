@@ -101,7 +101,7 @@ test("GET /v1/approvals lists a budget gate once for its group, with its figures
   const r = await approvals.GET(req("https://app.example.test/v1/approvals", undefined, "GET"));
   const mine = (await r.json()).approvals.filter((a: { runId: string }) => a.runId === runId);
   assert.equal(mine.length, 1);
-  assert.deepEqual(mine[0].budget, { gate, spentUsd: 2.4, ceilingUsd: 2, steps: 2 });
+  assert.deepEqual(mine[0].budget, { gate, spentUsd: 2.4, ceilingUsd: 2, agents: 2 });
 });
 
 test("approve names the gate: raise continues every held step with more; a plain approve is refused while it waits", async () => {
@@ -113,7 +113,7 @@ test("approve names the gate: raise continues every held step with more; a plain
   assert.equal((await decide(runId, { decision: "approve", gate, raise: "3" })).status, 400);
   const ok = await decide(runId, { decision: "approve", gate, raise: 3 });
   assert.equal(ok.status, 200, await ok.clone().text());
-  assert.deepEqual((await ok.json()).steps, [1, 2]);
+  assert.deepEqual((await ok.json()).at, [1, 2]);
   const run = readRun("acme", "desk", runId)!;
   assert.equal(run.budgetUsd, 5.4);
   for (const s of run.steps.slice(1)) {
@@ -138,7 +138,7 @@ test("reject at a budget gate stops the run: held steps skipped, the stop on the
 test("a gate opened with the console's credits rate carries it to the approvals list and its stop text", async () => {
   const { runId, gate } = parkedAtBudget(100);
   const listed = (await (await approvals.GET(req("https://app.example.test/v1/approvals", undefined, "GET"))).json()).approvals.find((a: { runId: string }) => a.runId === runId);
-  assert.deepEqual(listed.budget, { gate, spentUsd: 2.4, ceilingUsd: 2, steps: 2, creditsPerUsd: 100 });
+  assert.deepEqual(listed.budget, { gate, spentUsd: 2.4, ceilingUsd: 2, agents: 2, creditsPerUsd: 100 });
   assert.equal((await decide(runId, { decision: "reject", gate })).status, 200);
   assert.match(readRun("acme", "desk", runId)!.steps[1].events.at(-1)!.text, /^over budget — 240 credits spent of the run's 200 credits budget/);
 });

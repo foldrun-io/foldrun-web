@@ -71,7 +71,7 @@ const AccountObservation = obj({
     lastBad: { ...nullable(ObserveRunRef), description: "the newest run that went wrong" },
   }), "every workspace, worst first; one that did not run comes last"),
   agents: arr(obj({
-    workspace: str(), agent: str(), steps: int, failed: int, retried: int, costUsd: num,
+    workspace: str(), agent: str(), ran: { ...int, description: "how many times it ran" }, failed: int, retried: int, costUsd: num,
     chargedUsd: nullable(num), seconds: ObserveSampled,
   }), "agents to watch: most failures, then retries, then charged; at most 10"),
   tools: arr(obj({
@@ -106,10 +106,10 @@ export const SHAPES: Record<string, Shape> = {
   "POST /v1/events/{tenant}/{workspace}/{runId}": {
     query: [
       { name: "token", description: "the event URL's token — the only credential" },
-      { name: "step", description: "the parked step's index, as the event URL carries it (since 30 Oct 2026): the token is that step's, for one park, and releases it alone. A URL without it (made before then) still releases a step parked under it" },
+      { name: "at", description: "the parked agent's index in the run, from 0 (an event URL carries it as step, also read): the token is that agent's, for one park, and releases it alone. A URL without it (made before 30 Oct 2026) still releases an agent parked under it" },
     ],
     body: { description: "anything — read as text, the first 20,000 characters become the waiting step's event payload" },
-    response: obj({ ok: bool, runId: str(), steps: arr(int, "the step indexes released") }),
+    response: obj({ ok: bool, runId: str(), at: arr(int, "the indexes in the run (from 0) of the agents released") }),
   },
   "GET /v1/healthz": {
     response: obj({
@@ -172,7 +172,7 @@ export const SHAPES: Record<string, Shape> = {
       scheduled: arr(
         obj({
           workspace: str(), project: str("deprecated — use workspace"), flow: str(), schedule: str("the cron line"),
-          timezone: str("UTC when the flow names none"), steps: int,
+          timezone: str("UTC when the flow names none"), agents: { ...int, description: "how many agents the flow calls (its lines)" },
           valid: { ...bool, description: "the cron parses" },
           upcoming: arr(str(), "the next three fire times, ISO; [] when invalid"),
         }),

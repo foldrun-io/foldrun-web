@@ -24,3 +24,22 @@ export function isMcpInnerCall(headers: Headers): boolean {
   const b = Buffer.from(mcpInnerSecret());
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
+
+// What an in-process call's Idempotency-Key is fingerprinted on, when that is
+// not the bytes it sends (server/idempotency.ts). A tool whose request
+// changed shape with a release (decide_approval and message_run, 2026-12-14:
+// `step` became `at`, `all` is always said) is fingerprinted on the shape the
+// release before sent for the same tool call, so a retry of an unchanged
+// call across a deploy replays its answer instead of a 422 (Codex r5).
+// Only an in-process call can carry one: nothing from outside reaches this map.
+const f = globalThis as { __foldrunMcpFingerprint?: WeakMap<Request, string> };
+f.__foldrunMcpFingerprint ??= new WeakMap();
+
+export function fingerprintAs(req: Request, body: unknown): void {
+  f.__foldrunMcpFingerprint!.set(req, JSON.stringify(body));
+}
+
+/** The body an in-process call is fingerprinted on, or undefined: its own bytes. */
+export function fingerprintBodyOf(req: Request): string | undefined {
+  return f.__foldrunMcpFingerprint!.get(req);
+}

@@ -97,7 +97,7 @@ for (const [what, start] of [["agent run", startAgent], ["flow run", startFlow]]
     assert.equal(body.status, "failed");
     assert.equal(body.failure?.agent, "writer");
     assert.match(body.failure?.reason ?? "", /^no model key/);
-    assert.equal(body.steps[0].status, "failed");
+    assert.equal(body.agents[0].status, "failed");
   });
 
   test(`${what} ?wait: a completed run is still 200, ok, with no failure`, async () => {

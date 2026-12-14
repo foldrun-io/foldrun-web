@@ -135,6 +135,21 @@ export const HOOK_SAMPLE: Record<HookDef["on"], Record<string, unknown>> = {
   "agent.after": { reply: "Done." },
   "webhook.before": { method: "POST", url: "https://example.com/v1/hooks/acme/sales/inbound?token=test", headers: { "content-type": "application/json" }, body: '{"event":"test"}', secrets: {} },
   "run.before": { door: "rest", account: "acme", project: "sales", target: { kind: "flow", name: "leads" }, caller: { kind: "person", id: "u_1", email: "ana@example.com" }, task: "Find three leads.", taskTruncated: false, inputs: [], test: true },
+  "model.before": { call: 2, after_tools: ["Read"] },
+  "model.after": { call: 1, model: "claude-sonnet-5-5", stop_reason: "tool_use", text: "Let me read it.", tool_calls: [{ name: "Read", input: { file_path: "notes.md" } }] },
+  "subagent.before": { delegation: { agent: "researcher", task: "Find three sources.", sandbox: "shared" } },
+  "subagent.after": { delegation: { agent: "researcher", task: "Find three sources.", sandbox: "shared" }, result: "Three sources: …" },
+  "memory.before": { memory: { path: "memory/prices.md", tool: "Write", content: "Prices rise in May." } },
+  "compaction.before": { trigger: "auto", calls: 40 },
+  "run.after": { account: "acme", project: "sales", run_id: "run-test", target: { kind: "flow", name: "leads" }, status: "completed", stopped: false, test: true, summary: "Found three leads.", startedAt: "2026-12-13T09:00:00.000Z", finishedAt: "2026-12-13T09:02:00.000Z", costUsd: 0.12, agents: [{ agent: "researcher", status: "completed", attempts: 1 }] },
+  "failure.before": { account: "acme", project: "sales", run_id: "run-test", target: { kind: "flow", name: "leads" }, agent: "researcher", at: 1, attempt: 1, attempts: 3, next: "retry", error: "the API said 401 Unauthorized", test: true },
+  "approval.before": { account: "acme", project: "sales", run_id: "run-test", target: { kind: "flow", name: "leads" }, gate: { kind: "approve", agent: "publisher", at: 3 }, decision: "approve", by: { email: "bo@example.com", role: "editor", via: "by a human" }, startedBy: "ana@example.com", note: "Looks right.", test: true },
+  "approval.after": { account: "acme", project: "sales", run_id: "run-test", target: { kind: "flow", name: "leads" }, gate: { kind: "approve", agent: "publisher", at: 3 }, decision: "approve", by: { email: "bo@example.com", role: "editor", via: "by a human" }, startedBy: "ana@example.com", note: "Looks right.", test: true },
+  "secret.before": { account: "acme", project: "sales", run_id: "run-test", agent: "researcher", target: { kind: "flow", name: "leads" }, test: true, secret: "CRM_TOKEN", host: "api.crm.example", method: "POST", path: "/v1/contacts" },
+  "network.before": { account: "acme", project: "sales", run_id: "run-test", agent: "researcher", target: { kind: "flow", name: "leads" }, test: true, host: "api.crm.example", port: 443 },
+  "notify.before": { account: "acme", project: "sales", kind: "run", status: "failed", channel: "webhook", to: "hooks.slack.com", run_id: "run-test", flow: "leads", body: { text: "✗ leads failed at researcher — sales/run-test · $0.0400", status: "failed" }, test: true },
+  "deploy.before": { account: "acme", project: "sales", door: "deploy", by: { name: "ana@example.com", role: "editor", person: true }, commit: null, isNew: false, files: { added: ["flows/weekly.md"], updated: ["AGENTS.md"], removed: [], truncated: false } },
+  "deploy.after": { account: "acme", project: "sales", door: "deploy", by: { name: "ana@example.com", role: "editor", person: true }, commit: null, isNew: false, files: { added: ["flows/weekly.md"], updated: ["AGENTS.md"], removed: [], truncated: false } },
 };
 
 /** The whole event a Test hands the hook: the fields every step's event

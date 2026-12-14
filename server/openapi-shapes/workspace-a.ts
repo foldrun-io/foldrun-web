@@ -152,7 +152,7 @@ export const SHAPES: Record<string, Shape> = {
       status: str("with wait: the run's status"), result: nullable(str("with wait: what it produced")),
       failure: nullable(Failure), costUsd: num,
       outcome: str("with wait: the one outcome the runs list gives — stopped for a run a person stopped, whose status stays failed"),
-      steps: arr(WaitedStep, "with wait: each step, why it failed and each try's (FOL-657)"),
+      agents: arr(WaitedStep, "with wait: each agent, why it failed and each try's (FOL-657)"),
       timedOut: bool, awaitingApproval: bool,
     }),
   },

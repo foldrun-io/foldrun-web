@@ -81,6 +81,15 @@ export function readFront(raw: string): { data: Record<string, unknown>; error: 
  *  lives in the account library — a workspace file and a shared one can have
  *  the same relative path, and must never open (or be saved, or deleted) as
  *  each other. */
+/** What a tool is and what a skill is, in one line, under the page's title:
+ *  the two are easily taken for each other, a skill with scripts most of all
+ *  (owner, 13 Dec 2026). Null for the other kinds, whose pages say it already. */
+export function kindBlurb(kind: string): string | null {
+  if (kind === "tools") return $t("components.asset-fields.toolsAre");
+  if (kind === "skills") return $t("components.asset-fields.skillsAre");
+  return null;
+}
+
 export function assetOpenId(item: { path: string; account?: boolean }): string {
   return `${item.account ? "shared:" : ""}${item.path}`;
 }
@@ -218,6 +227,21 @@ const OPTION_LABEL: Record<string, string> = localized(() => ({
   "agent.after": $t("components.asset-fields.agentAfterWhenAnAgentEnds"),
   "webhook.before": $t("components.asset-fields.webhookBeforeAtAFlowSWebhook"),
   "run.before": $t("components.asset-fields.runBeforeBeforeANewRun"),
+  "model.before": $t("components.asset-fields.modelBeforeBeforeEachModelCall"),
+  "model.after": $t("components.asset-fields.modelAfterAfterEachModelReply"),
+  "subagent.before": $t("components.asset-fields.subagentBeforeWhenWorkIsHandedOn"),
+  "subagent.after": $t("components.asset-fields.subagentAfterWhenTheWorkComesBack"),
+  "memory.before": $t("components.asset-fields.memoryBeforeBeforeALessonIsSaved"),
+  "compaction.before": $t("components.asset-fields.compactionBeforeBeforeAConversationIsShortened"),
+  "run.after": $t("components.asset-fields.runAfterWhenARunEnds"),
+  "failure.before": $t("components.asset-fields.failureBeforeBeforeARetryOrRescue"),
+  "approval.before": $t("components.asset-fields.approvalBeforeBeforeADecisionStands"),
+  "approval.after": $t("components.asset-fields.approvalAfterWhenAPersonHasDecided"),
+  "secret.before": $t("components.asset-fields.secretBeforeBeforeASecretIsFilledIn"),
+  "network.before": $t("components.asset-fields.networkBeforeWhenTheSandboxReachesASite"),
+  "notify.before": $t("components.asset-fields.notifyBeforeBeforeAnAlertLeaves"),
+  "deploy.before": $t("components.asset-fields.deployBeforeBeforeADeployGoesLive"),
+  "deploy.after": $t("components.asset-fields.deployAfterWhenADeployIsLive"),
   allow: $t("components.asset-fields.allowMayRunInATest"),
   draft: "draft",
   stable: "stable",
@@ -262,6 +286,9 @@ const CODE_TOOL_HELP: Record<string, string> = localized(() => ({
 const T = "(?:http|script|mcp|graphql|websocket|grpc)";
 const SEGMENT = new RegExp(`^(${T}(?:(?:, | or )${T})*):\\s*`);
 const namesIn = (m: string) => m.split(/, | or /) as Transport[];
+/** Fields whose help line describes them by what they mean, not by a
+ *  "transport:" prefix (core 53, tools without transport:). */
+const FIELD_TRANSPORTS: Readonly<Record<string, Transport[]>> = { url: ["mcp", "graphql", "websocket"] };
 function transportsOf(help: string): Transport[] | null {
   const segs = help.split(";").map((x) => x.trim().match(SEGMENT)?.[1]).filter(Boolean) as string[];
   if (!segs.length) return null;
@@ -369,7 +396,7 @@ export function fieldsFor(kind: AssetKind, data: Record<string, unknown>): UiFie
     .filter((f) => !(kind === "hooks" && f.key === "tool" && !String(data.on ?? "").startsWith("tool.")))
     .filter((f) => {
       if (kind !== "tools") return true;
-      const only = transportsOf(f.help);
+      const only = FIELD_TRANSPORTS[f.key] ?? transportsOf(f.help);
       return !only || only.includes(transport as Transport);
     })
     // An older document names itself with `name:`; its Title box edits that.

@@ -53,7 +53,7 @@ const patch = (body: unknown) =>
     { params: Promise.resolve({ workspace: WS, flow: "morning" }) },
   );
 
-type Wrote = { before: string; text: string; flow: { steps: { agent: string }[] } };
+type Wrote = { before: string; text: string; flow: { agents: { agent: string }[] } };
 
 test("an edit answers with the text before and after it", async () => {
   const res = await patch({ edit: { op: "approve", step: 2, on: true } });
@@ -88,10 +88,10 @@ test("restore is refused with 409 when the file changed since — and the file s
 });
 
 test("edits: several removals in one write (a selection deleted), highest index first", async () => {
-  const res = await patch({ edits: [{ op: "remove", step: 3 }, { op: "remove", step: 1 }] });
+  const res = await patch({ edits: [{ op: "remove", at: 3 }, { op: "remove", at: 1 }] });
   assert.equal(res.status, 200, await res.clone().text());
   const body = (await res.json()) as Wrote;
-  assert.deepEqual(body.flow.steps.map((s) => s.agent), ["researcher", "writer"]);
+  assert.deepEqual(body.flow.agents.map((s) => s.agent), ["researcher", "writer"]);
   assert.equal(body.before, FLOW);
   fs.writeFileSync(file, FLOW);
 });

@@ -11,6 +11,7 @@
 // The rules — what counts as live, which cards open, which record is newer
 // — live in components/live-run-model.ts, where tests can reach them.
 
+import { runFromPublic } from "@/server/public-names";
 import { FAILURE_KIND_LABEL, LINK_STATE_LABEL, PLACEMENT_WAIT_LABEL, labelOf } from "@/components/value-labels";
 import { attemptFailure, stepFailure } from "@/lib/failure";
 import { $el, $rich, $t } from "@/i18n";
@@ -274,7 +275,7 @@ export function LiveRun({
     try {
       const res = await fetch(`/v1/workspaces/${workspace}/runs/${initial.id}`, { signal: abort.signal });
       if (!res.ok) return;
-      const fresh = (await res.json()) as { steps: { meterId?: string; estimatedUsd?: number; chargedUsd?: number | null }[] };
+      const fresh = runFromPublic<{ steps: { meterId?: string; estimatedUsd?: number; chargedUsd?: number | null }[] }>(await res.json());
       if (!m.alive || gen !== m.gen || !fresh.steps.every((s) => typeof s.estimatedUsd === "number")) return;
       setMoney({ steps: fresh.steps.map((s) => ({ estimatedUsd: s.estimatedUsd ?? 0, chargedUsd: s.chargedUsd ?? null })), meters: fresh.steps.map((s) => s.meterId) });
     } catch {
@@ -348,7 +349,7 @@ export function LiveRun({
     source.onopen = () => setLink("live");
     source.addEventListener("run", (e) => {
       try {
-        const next = JSON.parse((e as MessageEvent).data) as RunRecord;
+        const next = runFromPublic<RunRecord>(JSON.parse((e as MessageEvent).data));
         setRun((held) => newer(held, next));
       } catch {
         // ignore a partial frame; the next one supersedes it
@@ -493,7 +494,7 @@ export function LiveRun({
       const res = await fetch(`/v1/workspaces/${workspace}/runs/${run.id}/rerun`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
-        body: JSON.stringify({ step: step + 1, ...(instruction !== undefined ? { instruction } : {}) }),
+        body: JSON.stringify({ at: step + 1, step: step + 1, ...(instruction !== undefined ? { instruction } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as { runId?: string };
       if (res.ok && data.runId) {
@@ -611,6 +612,7 @@ export function LiveRun({
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
         body: JSON.stringify({
           decision,
+          at: step,
           step,
           // The same words serve both verbs: guidance if the step proceeds,
           // the reason on the record if it doesn't.

@@ -53,6 +53,7 @@ import { Menu, MenuContent, MenuTrigger } from "@foldrun/ui/react/menu";
 import { cn } from "@foldrun/ui/react/cn";
 import { useCan, needs } from "@/components/role";
 import { InlineEditor } from "@/components/inline-editor";
+import { VERSION_RESTORED, VersionsMenuItem, useVersions, versionKey } from "@/components/versions";
 import { ToolTest } from "@/components/tool-test";
 import { HookTest } from "@/components/hook-test";
 import { Markdown } from "@/components/markdown";
@@ -76,6 +77,7 @@ import {
   type UiField,
   assetOpenId,
   editableInPlace,
+  kindBlurb,
 } from "@/components/asset-fields";
 import { dump } from "js-yaml";
 import { Combobox } from "@foldrun/ui/react/combobox";
@@ -484,6 +486,22 @@ function AssetDetail({
   // of the two must be saved first, as the Source tab asked.
   const manifestOpen = current === item.path;
 
+  // Versions of the file open here (in a folder, the one picked; else the entry's own).
+  const versionSource = item.account ? { libraryKind: item.kind } : { workspace };
+  const versions = useVersions({ tenant, source: versionSource, path: current ?? item.path });
+  // The definition restored from Versions: Settings reads the restored text,
+  // unless it holds unsaved edits of its own.
+  const definitionKey = versionKey(tenant, versionSource, item.path);
+  useEffect(() => {
+    const on = (e: Event) => {
+      if ((e as CustomEvent<{ key: string }>).detail?.key !== definitionKey || dirty) return;
+      setReloading(true);
+      setOverviewVersion((v) => v + 1);
+    };
+    window.addEventListener(VERSION_RESTORED, on);
+    return () => window.removeEventListener(VERSION_RESTORED, on);
+  }, [definitionKey, dirty]);
+
   const editor = (path: string) => (
     <InlineEditor
       key={sourceVersion}
@@ -595,6 +613,7 @@ function AssetDetail({
           </div>
         </div>
         <p className="mt-3 line-clamp-2 text-sm text-fg-muted">{item.description || $t("components.asset-drawer.noDescriptionYet")}</p>
+        {kindBlurb(item.kind) && <p className="mt-1 text-xs text-fg-subtle">{kindBlurb(item.kind)}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {hasTest(item) && testable(item, workspace) && (
             <Button variant="secondary" size="sm" onClick={() => document.getElementById(SECTION_ID.test)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
@@ -608,9 +627,11 @@ function AssetDetail({
               </Button>
             </MenuTrigger>
             <MenuContent align="start">
+              <VersionsMenuItem onOpen={versions.open} />
               <AssetMenuItems actions={actions} onDone={onGone} />
             </MenuContent>
           </Menu>
+          {versions.sheet}
           {actions.status && (
             <span role="status" className={cn("text-xs font-medium", actions.status.failed ? "text-danger" : "text-fg-muted")}>
               {actions.status.text}
@@ -619,17 +640,21 @@ function AssetDetail({
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 px-5 py-5 sm:px-6">
+      {/* Columns by the room this page has, not the window's: with the
+          assistant docked beside it a wide window leaves a narrow page, and
+          a two-column grid chosen by the window clipped Settings off its
+          right edge (owner, 13 Dec 2026). */}
+      <div className="@container min-h-0 min-w-0 flex-1 px-5 py-5 sm:px-6">
         {item.notice && <div className="mb-5">{item.notice}</div>}
         {hookUnreadable && <div className="mb-5"><HookFacts item={item} why={loadError!} /></div>}
 
         {folder ? (
           // A folder: its files and the editor on the left, the rest stacked on the right.
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid gap-6 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             {!hookUnreadable && (
               <Panel
                 title={$rich("components.asset-drawer.filesIn", { folder: folder.folder, span: (chunks) => <span className="font-mono text-sm">{chunks}</span> })}
-                className="lg:sticky lg:top-4 lg:self-start"
+                className="min-w-0 @4xl:sticky @4xl:top-4 @4xl:self-start"
               >
                 <FileList
                   item={item}
@@ -660,9 +685,9 @@ function AssetDetail({
         ) : (
           // One file: the same page as a folder (owner, 13 Dec 2026: "one
           // pattern for all") — the file open on the left, the rest on the right.
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid gap-6 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             {!hookUnreadable && (
-              <Panel title={<span className="font-mono text-sm">{manifestName}</span>} className="lg:sticky lg:top-4 lg:self-start">
+              <Panel title={<span className="font-mono text-sm">{manifestName}</span>} className="min-w-0 @4xl:sticky @4xl:top-4 @4xl:self-start">
                 {dirty && hasForm && formDirtyCallout}
                 <div hidden={dirty && hasForm}>{editor(item.path)}</div>
               </Panel>
@@ -826,6 +851,9 @@ function FileList({
                   <span className="ms-auto font-sans text-xs text-fg-subtle">{$t("components.asset-drawer.theDefinition")}</span>
                 ) : runFile && f === `${folder.folder}/${runFile.replace(/^\.\//, "")}` ? (
                   <span className="ms-auto font-sans text-xs text-fg-subtle">{$t("components.asset-drawer.theCode")}</span>
+                ) : kind === "skills" && f.startsWith(`${folder.folder}/scripts/`) ? (
+                  // Not a tool: nothing grants it, the agent runs it itself while it follows the skill.
+                  <span className="ms-auto shrink-0 font-sans text-xs text-fg-subtle">{$t("components.asset-drawer.skillScript")}</span>
                 ) : null}
               </button>
             </li>

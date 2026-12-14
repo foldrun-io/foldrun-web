@@ -90,6 +90,16 @@ html[lang="fa"] * {
 [dir="rtl"] :is(pre, .cm-editor, [data-ltr]) {
   text-align: left;
 }
+/* The assistant (components/assistant.tsx) docks on a wide screen: while it
+   is open the page column gives up its width, 440px as its panel is, so the
+   page reflows beside it instead of sitting under it. Narrower, it covers
+   the page as a sheet, as on a phone. */
+@media (min-width: 80rem) {
+  html[data-assistant-open] [data-assistant-room] {
+    padding-inline-end: 440px;
+  }
+}
+
 /* A canvas places its nodes by pixel from the left; the words inside a node
    still read in their own direction. */
 [dir="rtl"] .react-flow {

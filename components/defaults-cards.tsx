@@ -5,6 +5,7 @@
 // same SettingsForm, posting to the scope's PATCH. A workspace shows what
 // it would inherit from the account beside each empty field.
 
+import { fromPublic } from "@/server/public-names";
 import { $rich, $t, localized, localizedList } from "@/i18n";
 import { useEffect, useState } from "react";
 import { SettingsForm, useSettingsForm } from "./settings-form";
@@ -227,7 +228,8 @@ export function ComputeCard({
     if (!res0.ok) throw new Error(d.error ?? `${res0.status}`);
     if (level === "account") {
       const res = await fetch("/v1/account/usage/compute", { headers: { "x-foldrun-tenant": tenant } }).catch(() => null);
-      const fresh = res && res.ok ? ((await res.json().catch(() => null)) as { compute?: PoolRow; inUse?: HeldRow; waiting?: RoomWaitRow[]; runsWaiting?: RunsWaitingRow } | null) : null;
+      // The API's names (agentVcpu, inUse.agents, waiting[].at) read back into the rows the page drew from the server.
+      const fresh = res && res.ok ? (fromPublic("GET", "/v1/account/usage/compute", await res.json().catch(() => null)) as { compute?: PoolRow; inUse?: HeldRow; waiting?: RoomWaitRow[]; runsWaiting?: RunsWaitingRow } | null) : null;
       if (fresh?.compute && fresh.inUse) setLive({ pool: fresh.compute, inUse: fresh.inUse, waiting: fresh.waiting ?? [], runsWaiting: fresh.runsWaiting ?? runsWaiting, at: Date.now() });
     }
     // The flow route answers the flow; the settings routes, the defaults.

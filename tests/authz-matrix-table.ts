@@ -134,6 +134,8 @@ export const TABLE: Row[] = [
   ["POST", "/v1/library/{kind}", "admin wide", { params: { kind: "knowledge" } }],
   ["PUT", "/v1/library/{kind}", "admin wide", { params: { kind: "knowledge" } }],
   ["DELETE", "/v1/library/{kind}", "admin wide", { params: { kind: "knowledge" } }],
+  // A library file's versions: the same reading as GET /v1/library/{kind}, so the same row and the same known gap.
+  ["GET", "/v1/library/{kind}/history", "viewer wide", { params: { kind: "knowledge" } }],
   ["GET", "/v1/library/gallery", "viewer"],
   ["POST", "/v1/library/gallery", "admin wide"],
   ["GET", "/v1/avatars/{kind}/{id}", "viewer", { params: { kind: "account", id: A.tenant }, ok: [200, 404] }],
@@ -441,6 +443,8 @@ export const KNOWN_GAPS: Record<string, string> = {
   // INFO. The library is what every workspace inherits, so a caller limited to one workspace already uses it from there; only its writes (and the account's AGENTS.md, read and write) are account-wide. Product call: close the read too, or document it.
   "GET /v1/library/{kind} as scopedKey": "library read is open to a workspace-limited caller",
   "GET /v1/library/{kind} as scopedSession": "library read is open to a workspace-limited caller",
+  "GET /v1/library/{kind}/history as scopedKey": "library read is open to a workspace-limited caller (its versions, as the read)",
+  "GET /v1/library/{kind}/history as scopedSession": "library read is open to a workspace-limited caller (its versions, as the read)",
 };
 
 /**

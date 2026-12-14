@@ -9,6 +9,7 @@
 // is cut down to RunLite (flow-canvas-model.ts) before it is held, so a
 // long run's events never sit in canvas state.
 
+import { runFromPublic } from "@/server/public-names";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { liteRun, type RunLite } from "@/components/flow-canvas-model";
@@ -45,7 +46,7 @@ export function useRunOverlay(workspace: string, tenant: string, runId: string |
     let last = "";
     source.addEventListener("run", (e) => {
       try {
-        const next = liteRun(JSON.parse((e as MessageEvent).data));
+        const next = liteRun(runFromPublic(JSON.parse((e as MessageEvent).data)));
         setHeld(next);
         // A status change is news for the rest of the page — the card's
         // run dots, the cost line — so refresh once per transition.
@@ -73,7 +74,7 @@ export function useRunOverlay(workspace: string, tenant: string, runId: string |
     fetch(`/v1/workspaces/${workspace}/runs/${runId}`, { headers: { "x-foldrun-tenant": tenant } })
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => {
-        const run = body?.run ?? body;
+        const run = runFromPublic<Parameters<typeof liteRun>[0] | null>(body?.run ?? body);
         if (!gone && run?.steps) setHeld(liteRun(run));
       })
       .catch(() => {});

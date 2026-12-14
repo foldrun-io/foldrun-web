@@ -12,6 +12,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { actorOf, errorResponse, requirePermission, refuse, refuseWith } from "@/server/api";
 import { readRun } from "@/lib/store";
 import { ANSWER_MAX, answerQuestion, getQuestion } from "@/platform/operator-store";
+import { approvalInput, askApprovalAfter, askApprovalBefore } from "@/lib/platform-hooks";
+import { opsLog } from "@/lib/ops-log";
 import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
 
@@ -50,14 +52,37 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       }
     }
     const by = await actorOf(req);
-    const res = await answerQuestion(tenant, runId, id, answer, by);
+    // approval.before: an answer is a person's decision too (core
+    // platform-hooks.ts) — the project's code may refuse it; its lines ride
+    // the answer onto the asking agent's trail. Only for an answer that would
+    // be taken: one already given is answered below as before.
+    const idx = typeof q.step === "number" ? q.step : run.steps.findIndex((s) => s.questions?.some((x) => x.id === id));
+    const hookInput = approvalInput(tenant, workspace, run, {
+      gate: { kind: "question", agent: idx >= 0 ? run.steps[idx]?.agent ?? null : null, at: idx >= 0 ? idx + 1 : null, id, question: q.question.slice(0, 1000) },
+      decision: "answer",
+      by: { email: actor.kind === "user" || !actor.name.startsWith("key:") ? actor.name : null, role: actor.role ?? null, via: "by a human" },
+      answer,
+    });
+    let hookLines: { text: string; hook: NonNullable<import("@/lib/store").RunEvent["hook"]> }[] = [];
+    if (q.answer === undefined) {
+      const before = await askApprovalBefore(tenant, workspace, run, hookInput);
+      if (!before.allow) {
+        for (const e of before.events) opsLog("info", "approval.hook", { tenant, workspace, runId, text: e.text.slice(0, 300) });
+        return refuse(`${before.refuse?.failed ? `the approval.before hook ${before.refuse.hook} failed, so the answer was not taken` : `hook ${before.refuse?.hook} refused the answer`}: ${before.refuse?.reason ?? ""}`, 403);
+      }
+      hookLines = before.events.filter((e) => e.hook).map((e) => ({ text: e.text, hook: e.hook! }));
+    }
+    const res = await answerQuestion(tenant, runId, id, answer, by, hookLines.length ? hookLines : undefined);
     if (!res) return refuse("no such question on this run — it may have expired", 404);
     if (res.approval) return refuse("this is a call waiting for approval — decide it with POST …/approve {decision, gate: <id>}", 409);
     if (res.closed) return refuse("the agent is no longer waiting on this question — it stopped waiting (closed)", 409);
     if (res.already) {
       return refuseWith("already answered", 409, { answer: res.question.answer, by: res.question.by ?? null, answeredAt: res.question.answeredAt });
     }
-    return NextResponse.json({ ok: true, question: id, answer: res.question.answer, by });
+    // approval.after: the answer is taken; its hooks watch (lines in the answer and the ops log).
+    const after = await askApprovalAfter(tenant, workspace, run, hookInput);
+    for (const e of after) opsLog("info", "approval.hook", { tenant, workspace, runId, text: e.text.slice(0, 300) });
+    return NextResponse.json({ ok: true, question: id, answer: res.question.answer, by, ...(after.length ? { hooks: after.map((e) => e.text) } : {}) });
   } catch (err) {
     return errorResponse(err);
   }

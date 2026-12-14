@@ -62,8 +62,8 @@ test("foldDiff numbers both sides and folds unchanged stretches beyond the conte
 });
 
 test("a restore says which revision it brought back", () => {
-  assert.equal(restoreMessage({ id: "20260930-abc", commit: null }), "restored 20260930-abc from history");
-  assert.equal(restoreMessage({ id: "x", commit: "0123456789abcdef" }), "restored 0123456 from history");
+  assert.equal(restoreMessage({ id: "20260930-abc", commit: null }), "restored 20260930-abc from Versions");
+  assert.equal(restoreMessage({ id: "x", commit: "0123456789abcdef" }), "restored 0123456 from Versions");
 });
 
 // ---------------------------------------------------------------- routes

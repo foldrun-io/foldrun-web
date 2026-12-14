@@ -1,3 +1,5 @@
+import { publicBody } from "@/server/public-names";
+import { versionedJson } from "@/server/api-version";
 // Approve where the notification lands.
 //
 // A run parked at a gate emails a link here. GET shows what is waiting and
@@ -214,7 +216,7 @@ export async function POST(req: NextRequest, ctx: Params) {
       by: approver ? `via emailed link (${approver})` : "via emailed link",
       link: presented,
     });
-    if (wantsJson) return NextResponse.json({ ok: true, decision, steps });
+    if (wantsJson) return versionedJson(req, publicBody(req, { ok: true, decision, steps }));
     return page(
       `${run.flow} — ${decision === "approve" ? "approved" : "rejected"}`,
       `<h1>${decision === "approve" ? "Approved" : "Rejected"}</h1>` +

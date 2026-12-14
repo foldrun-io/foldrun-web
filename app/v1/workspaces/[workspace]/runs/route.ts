@@ -1,4 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { publicBody } from "@/server/public-names";
+import { versionedJson } from "@/server/api-version";
+import { NextRequest } from "next/server";
 import { requireCaller, errorResponse, ApiError } from "@/server/api";
 import { runFor } from "@/server/run-links";
 import { requireWorkspace } from "@/lib/storage";
@@ -52,7 +54,7 @@ export async function GET(
     // List view stays light: step results/events are on GET /runs/<id>.
     // Redacted for the caller as one run is (FOL-657, Codex): a failure's
     // explanation, kept whole in the index, may quote a release link.
-    return NextResponse.json(runFor({
+    return versionedJson(req, publicBody(req, runFor({
       runs: runs.map((r) => ({
         id: r.id,
         flow: r.flow,
@@ -97,7 +99,7 @@ export async function GET(
         steps: r.steps.map((s) => ({ agent: s.agent, status: s.status, costUsd: s.costUsd, tokens: s.tokens ?? null })),
       })),
       next,
-    }, actor));
+    }, actor)));
   } catch (err) {
     return errorResponse(err);
   }

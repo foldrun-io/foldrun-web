@@ -422,6 +422,25 @@ export const SHAPES: Record<string, Shape> = {
       }), "with no ?path"),
       path: str("with ?path"),
       content: str("with ?path: the file's text"),
+      sha256: str("with ?path: the text's sha256 — PUT's ifMatch"),
+    }),
+  },
+  "GET /v1/library/{kind}/history": {
+    query: [
+      { name: "path", description: "versions that touched this file, relative to the kind's folder; with id, that version narrowed to it" },
+      { name: "id", description: "one version in full, with each file's line diff (404 when it touched no file on this shelf)" },
+      { name: "limit", description: "without id: 1–500, default 100" },
+    ],
+    response: obj({
+      revisions: arr(obj({ id: str(), at: str(), by: str(), message: str(), commit: nullable(str()), paths: arr(str("relative to the kind's folder")) }), "without id: newest first"),
+      id: str("with id: the version"), at: str(), by: str("a signed-in email, api-key, agent:<name>, deploy or system"), message: str(),
+      commit: nullable(str()),
+      files: arr(obj({
+        path: str("relative to the kind's folder"),
+        before: nullable(str("null: the file did not exist")),
+        after: nullable(str("null: the change deleted it")),
+        diff: arr(obj({ kind: str("same | add | del"), text: str() })),
+      })),
     }),
   },
   "POST /v1/library/{kind}": {
@@ -436,7 +455,15 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({ ok: bool, path: str("the first file written, relative to the kind's folder") }),
   },
   "PUT /v1/library/{kind}": {
-    body: obj({ path: str("relative to the kind's folder"), content: str() }, ["path", "content"]),
+    body: obj(
+      {
+        path: str("relative to the kind's folder"),
+        content: str(),
+        message: str("what the version is called in Versions"),
+        ifMatch: nullable(str("the sha256 GET answered: a file changed since is refused (409); null: refused when the file exists")),
+      },
+      ["path", "content"],
+    ),
     response: obj({ ok: bool, path: str() }),
   },
   "DELETE /v1/library/{kind}": {

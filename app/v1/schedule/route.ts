@@ -1,3 +1,5 @@
+import { publicBody } from "@/server/public-names";
+import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { requireCaller, errorResponse, requireAccountWide } from "@/server/api";
 import { listWorkspaces, listFlows } from "@/lib/store";
@@ -58,7 +60,7 @@ export async function GET(req: NextRequest) {
         });
       }
     }
-    return NextResponse.json({ scheduled });
+    return versionedJson(req, publicBody(req, { scheduled }));
   } catch (err) {
     return errorResponse(err);
   }

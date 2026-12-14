@@ -1,3 +1,5 @@
+import { publicBody } from "@/server/public-names";
+import { versionedBody } from "@/server/api-version";
 // Server-sent events for one run.
 //
 // The run record is an append-only JSON file the runner rewrites after every
@@ -168,11 +170,13 @@ export async function GET(
             // answered with the whole record again.
             const base = lastCounts ?? resume;
             const d = deltaMode && base !== null ? deltaSince(run, base, lastHeaders) : null;
+            // In the caller's names (2026-12-14: a run's `steps` are `agents`;
+            // a caller pinned earlier gets `steps`), as GET …/runs/{id} answers.
             if (d) {
-              send("delta", JSON.stringify(d.delta), cursorOf(run));
+              send("delta", JSON.stringify(versionedBody(req, publicBody(req, d.delta))), cursorOf(run));
               lastHeaders = d.headers;
             } else {
-              send("run", raw, cursorOf(run));
+              send("run", JSON.stringify(versionedBody(req, publicBody(req, run))), cursorOf(run));
               lastHeaders = deltaMode ? deltaSince(run, [])?.headers : undefined;
             }
             lastCounts = deltaMode ? run.steps.map((st: { events?: unknown[] }) => (st.events ?? []).length) : null;

@@ -164,7 +164,7 @@ test("the listing: both scopes, shadowing, who turns each on, and recent denies 
   assert.match(by("broken", "workspace").error, /on:/);
   assert.deepEqual(body.recent.map((r: { record: { did: string } }) => r.record.did), ["rewrite", "deny"], "loud only, newest first");
   assert.equal(body.recent[0].runId, "r1");
-  assert.equal(body.recent[0].step, 1);
+  assert.equal(body.recent[0].at, 1);
 });
 
 test("model: tally, badges, and the trace keeps the hook on its line", () => {
@@ -191,4 +191,56 @@ test("New hook writes hook.md and a run.mjs — hook.md alone is not a hook", ()
   const files = startingFiles("hooks", "guard");
   assert.deepEqual(files.map((f) => f.file), ["hooks/guard/hook.md", "hooks/guard/run.mjs"]);
   assert.match(files[1].content, /decision: "allow"/);
+});
+
+test("run.after and failure.before are tested in the engine, as run.before is — even on an isolated install", async () => {
+  hook(ws, "no-401-retry", "---\non: failure.before\n---\n", "export default (f) => /401/.test(f.error) ? { refuse: 'a 401 does not mend itself: ' + f.agent + ' ' + f.next } : {}");
+  hook(ws, "report", "---\non: run.after\n---\n", "export default (r) => ({ note: r.target.name + ' ' + r.status + ' ' + r.run_id + ' ' + typeof process })");
+  process.env.FOLDRUN_RUN_ISOLATION = "k8s";
+  try {
+    const refused = await (await post("no-401-retry", {})).json();
+    assert.equal(refused.on, "failure.before");
+    assert.equal(refused.decision, "deny");
+    assert.equal(refused.reason, "a 401 does not mend itself: researcher retry");
+    const allowed = await (await post("no-401-retry", { event: { ...HOOK_SAMPLE["failure.before"], error: "timed out" } })).json();
+    assert.equal(allowed.ok, true);
+    assert.equal(allowed.decision, undefined);
+    const watched = await (await post("report", {})).json();
+    assert.equal(watched.ok, true);
+    assert.equal(watched.note, "leads completed run-test undefined", "the sample, in an engine with no Node");
+  } finally {
+    delete process.env.FOLDRUN_RUN_ISOLATION;
+  }
+});
+
+test("the platform's hooks are tested in the engine on their samples: refuse, rewrite a notify body, watch", async () => {
+  hook(ws, "two-eyes", "---\non: approval.before\n---\n", "export default (a) => a.by.email === a.startedBy ? { refuse: 'someone else approves ' + a.gate.kind } : { note: 'ok by ' + a.by.email }");
+  hook(ws, "no-crm-delete", "---\non: secret.before\n---\n", "export default (s) => s.method === 'DELETE' ? { refuse: 'no deletes with ' + s.secret } : {}");
+  hook(ws, "only-crm", "---\non: network.before\n---\n", "export default (n) => n.host.endsWith('crm.example') ? {} : { refuse: n.host + ' is not ours' }");
+  hook(ws, "tag", "---\non: notify.before\n---\n", "export default (n) => ({ body: { ...n.body, text: '[sales] ' + n.body.text } })");
+  hook(ws, "freeze", "---\non: deploy.before\n---\n", "export default (d) => d.files.removed.length ? { refuse: 'nothing is removed this week' } : {}");
+  hook(ws, "seen", "---\non: deploy.after\n---\n", "export default (d) => ({ note: d.door + ' by ' + d.by.name })");
+  process.env.FOLDRUN_RUN_ISOLATION = "k8s";
+  try {
+    const ok = await (await post("two-eyes", {})).json();
+    assert.equal(ok.on, "approval.before");
+    assert.equal(ok.note, "ok by bo@example.com");
+    const own = await (await post("two-eyes", { event: { ...HOOK_SAMPLE["approval.before"], by: { email: "ana@example.com", role: "editor", via: "by a human" } } })).json();
+    assert.equal(own.decision, "deny");
+    assert.equal(own.reason, "someone else approves approve");
+    assert.equal((await (await post("no-crm-delete", { event: { ...HOOK_SAMPLE["secret.before"], method: "DELETE" } })).json()).reason, "no deletes with CRM_TOKEN");
+    assert.equal((await (await post("only-crm", {})).json()).ok, true);
+    assert.equal((await (await post("only-crm", { event: { ...HOOK_SAMPLE["network.before"], host: "evil.example" } })).json()).reason, "evil.example is not ours");
+    const tagged = await (await post("tag", {})).json();
+    assert.match(tagged.body.text, /^\[sales\] ✗ leads failed/);
+    assert.equal((await (await post("freeze", { event: { ...HOOK_SAMPLE["deploy.before"], files: { added: [], updated: [], removed: ["flows/a.md"], truncated: false } } })).json()).reason, "nothing is removed this week");
+    assert.equal((await (await post("seen", {})).json()).note, "deploy by ana@example.com");
+    // A failing hook says why.
+    hook(ws, "broken-gate", "---\non: approval.before\n---\n", "export default () => { throw new Error('bug') }");
+    const failed = await (await post("broken-gate", {})).json();
+    assert.equal(failed.ok, false);
+    assert.match(failed.failure, /bug/);
+  } finally {
+    delete process.env.FOLDRUN_RUN_ISOLATION;
+  }
 });

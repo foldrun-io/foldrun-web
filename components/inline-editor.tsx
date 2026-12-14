@@ -17,9 +17,9 @@ import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { Chip } from "@foldrun/ui/react/page";
 import { useCan, useViewerId } from "@/components/role";
 import { SmartTextarea } from "@/components/smart-textarea";
+import { isDefinitionFile, kindQualifiedPath } from "@/components/editor-context-model";
 import { CodeEditor, isCodePath } from "@/components/code-editor";
-import { HistoryPanel } from "@/components/history-panel";
-import { useConfirm } from "@foldrun/ui/react/confirm";
+import { VERSION_RESTORED, versionKey } from "@/components/versions";
 import { Markdown, Frontmatter } from "@/components/markdown";
 import { useHydrated } from "@/components/browser-value";
 
@@ -165,16 +165,20 @@ export function InlineEditor({
   // Keyed to the exact path and text that was refused: switching file or
   // editing it again means a fresh, checked save (Codex review).
   const [refused, setRefused] = useState<string | null>(null);
-  // Past versions of this file. Workspace files only for now: the library
-  // records history too, but its panel needs a route of its own.
-  const [showHistory, setShowHistory] = useState(false);
-  const [confirm, confirmDialog] = useConfirm();
+  // Past versions live in one place, the page's ••• → Versions (owner,
+  // 13 Dec 2026), never under the editor. A restore there is read back here.
 
   // Tools are structured config, not prose — fields beat both raw text and a
   // rendered preview, because there is nothing to render but a key/value block.
   // Markdown renumbers ordered lists, so a flow's `1. 1. 2.` would render as
   // `1. 2. 3.` — silently destroying the parallel groups the numbers encode.
-  const isFlow = path.startsWith("flows/");
+  const isFlow = !libraryKind && path.startsWith("flows/");
+  // What kind of file this is, read from its path the way core reads it
+  // (completions, the schema). A library file's own path is relative to its
+  // shelf — "aweger/tool.md" — so its shelf goes in front: without it core
+  // read every library tool, hook and skill as a knowledge note and offered
+  // a note's fields (owner, 13 Dec 2026). Reads and saves keep `path`.
+  const kindPath = kindQualifiedPath(path, libraryKind);
 
   // One file, two ways to look at it: the text you edit, and a reading view
   // of the same bytes. Tools included — they used to open into a generated
@@ -190,7 +194,7 @@ export function InlineEditor({
   // or YAML the reading view may as well not have existed. It is now a
   // control at the top, and the choice sticks: someone who works in Read
   // should not have to rediscover it on every file they open.
-  const isTool = /(^|\/)tools\//.test(path) || libraryKind === "tools";
+  const isTool = /(^|\/)tools\//.test(kindPath);
   // Read once, after hydration (false on the server, so the two agree) —
   // not on every render, where another tab's choice would switch this
   // editor while someone types in it (Codex).
@@ -376,6 +380,46 @@ export function InlineEditor({
     };
   }, [readUrl, path, tenant, hasInitial, projectFile]);
 
+  // A version restored from the page's Versions sheet: a clean editor takes
+  // the restored text and its version; one holding unsaved text keeps it and
+  // says why its save may now be refused.
+  const restoredKey = accountFile ? null : versionKey(tenant, libraryKind ? { libraryKind } : workspace ? { workspace } : null, path);
+  // What the editor holds now, read when a restore's answer lands: typing or
+  // another file picked while it was on its way wins over it (Codex review).
+  const live = useRef({ path, dirty });
+  useEffect(() => {
+    live.current = { path, dirty };
+  }, [path, dirty]);
+  useEffect(() => {
+    if (!restoredKey) return;
+    const on = (e: Event) => {
+      if ((e as CustomEvent<{ key: string }>).detail?.key !== restoredKey) return;
+      if (dirty) {
+        setError($t("components.inline-editor.restoredWhileEditing"));
+        return;
+      }
+      const asked = path;
+      fetch(readUrl, { headers: { "x-foldrun-tenant": tenant } })
+        .then((r) => (r.ok ? (r.json() as Promise<{ content?: string; sha256?: string }>) : null))
+        .then((d) => {
+          if (live.current.path !== asked) return;
+          if (live.current.dirty) {
+            setError($t("components.inline-editor.restoredWhileEditing"));
+            return;
+          }
+          if (!d || typeof d.content !== "string") return;
+          if (typeof d.sha256 === "string") readSha.current.set(path, d.sha256);
+          cache.current.set(path, d.content);
+          setContent(d.content);
+          setSaved(d.content);
+          setError(null);
+        })
+        .catch(() => setError($t("components.inline-editor.couldNotLoadThisFile")));
+    };
+    window.addEventListener(VERSION_RESTORED, on);
+    return () => window.removeEventListener(VERSION_RESTORED, on);
+  }, [restoredKey, dirty, readUrl, tenant, path]);
+
   const save = async (anyway = false) => {
     if (content === null) return;
     setStatus($t("components.inline-editor.saving"));
@@ -442,7 +486,11 @@ export function InlineEditor({
 
   // The second view, or why this file hasn't got one. Computed here rather
   // than above so `content` is known to be loaded.
-  const alt: { label: string; node: ReactNode } | { label: string; why: string } | null = noViewSwitch
+  // A tool's or a hook's definition has nothing to read beyond its fields,
+  // which its page shows as a form: no Read, no switch (owner, 13 Dec 2026:
+  // no tabs).
+  const definition = isDefinitionFile(kindPath);
+  const alt: { label: string; node: ReactNode } | { label: string; why: string } | null = noViewSwitch || definition
     ? null
     : isFlow
       ? {
@@ -522,7 +570,7 @@ export function InlineEditor({
             errorLine={errorLineOf(error)}
             workspace={workspace}
             tenant={tenant}
-            path={path}
+            path={kindPath}
             value={content}
             onChange={(v) => mayWrite && setContent(v)}
             onSave={() => mayWrite && dirty && void save()}
@@ -598,38 +646,11 @@ export function InlineEditor({
                 </button>
               </Tooltip>
             )}
-            {workspace && !libraryKind && (
-              <Tooltip label={$t("components.inline-editor.everySavedVersionOfThisFile")}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowHistory((v) => !v)}
-                  aria-pressed={showHistory}
-                  className={showHistory ? "bg-muted text-fg" : undefined}
-                >
-                  {$t("components.inline-editor.history")}
-                </Button>
-              </Tooltip>
-            )}
             {!toolbarTarget && <span className="ms-auto font-mono text-xs text-fg-subtle">{path}</span>}
           </div>
         );
         return toolbarTarget ? createPortal(bar, toolbarTarget) : bar;
       })()}
-      {showHistory && workspace && !libraryKind && (
-        <HistoryPanel
-          workspace={workspace}
-          tenant={tenant}
-          path={path}
-          onUse={async (text) => {
-            // An older version over unsaved edits loses them: ask first.
-            if (dirty && !(await confirm({ title: $t("components.inline-editor.replaceUnsavedTitle"), body: $t("components.inline-editor.replaceUnsavedBody"), confirmLabel: $t("components.inline-editor.replaceUnsavedConfirm") }))) return;
-            setContent(text);
-            setStatus(null);
-          }}
-        />
-      )}
-      {confirmDialog}
       {/* ⌘S and the suggestions are invisible until someone tries them, so the
           hint is not decoration. Editing an account file additionally changes
           every workspace at once, and nothing else here says so — the path

@@ -34,7 +34,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { RESOLVED_VERSION_HEADER } from "./api-version.ts";
 import { versionInfo } from "./release.ts";
 import { publicOrigin } from "./auth-flows.ts";
-import { MCP_INNER_HEADER, mcpInnerSecret } from "./mcp-inner.ts";
+import { MCP_INNER_HEADER, fingerprintAs, mcpInnerSecret } from "./mcp-inner.ts";
 import { legacyErrorBody } from "./error-shape.ts";
 import { validateSchema, describeSchemaErrors } from "@/lib/json-schema";
 import { can } from "@/platform/permissions";
@@ -75,6 +75,8 @@ interface Call {
   then?: (body: unknown) => Call | null;
   /** Added to the caller's Idempotency-Key for this call: two POSTs of one tool call are two requests (Codex). */
   keySuffix?: string;
+  /** The body the Idempotency-Key is fingerprinted on, when not `body` (server/mcp-inner.ts fingerprintAs). */
+  fingerprint?: Json;
 }
 
 export interface McpTool {
@@ -162,7 +164,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "list_approvals",
     title: "Waiting approvals and questions",
     description:
-      "Every gate waiting on a person across the account (workspace, runId, step, agent, question, waitingSince) and, under `questions`, every question an agent is asking mid-run (id, runId, question, options). Decide a gate with decide_approval; answer a question with answer_question.",
+      "Every gate waiting on a person across the account (workspace, runId, at, agent, question, waitingSince) and, under `questions`, every question an agent is asking mid-run (id, runId, question, options). Decide a gate with decide_approval; answer a question with answer_question.",
     inputSchema: obj({}),
     read: true,
     call: () => ({ route: R.approvals, method: "GET", path: "/v1/approvals" }),
@@ -362,14 +364,15 @@ export const MCP_TOOLS: McpTool[] = [
     name: "decide_approval",
     title: "Approve or reject a gate",
     description:
-      "Release a run parked on a person: approve lets it carry on, reject stops it there. `note` is kept on the run as why. `step` picks one of several waiting gates (its index in the run, from 0). This is the person's decision — make it only when the user has said so.",
+      "Release a run parked on a person: approve lets it carry on, reject stops it there. `note` is kept on the run as why. `at` picks one of several waiting gates (its index in the run, from 0); with several waiting and no `at`, the call is refused with the list unless `all` is true. This is the person's decision — make it only when the user has said so.",
     inputSchema: obj(
       {
         workspace: WS,
         run_id: RUN,
         decision: { type: "string", enum: ["approve", "reject"] },
         note: str("why, kept on the run"),
-        step: { type: "integer", minimum: 0, description: "which waiting agent (its index in the run), when several are" },
+        at: { type: "integer", minimum: 0, description: "which waiting agent (its index in the run, from 0), when several are" },
+        all: { type: "boolean", description: "true: decide every agent waiting on a person at once" },
       },
       ["workspace", "run_id", "decision"],
     ),
@@ -379,7 +382,12 @@ export const MCP_TOOLS: McpTool[] = [
       method: "POST",
       path: `/v1/workspaces/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}/approve`,
       params: { workspace: s(a.workspace)!, runId: s(a.run_id)! },
-      body: { decision: s(a.decision), ...(s(a.note) ? { note: s(a.note) } : {}), ...(n(a.step) !== undefined ? { step: n(a.step) } : {}) },
+      // `all` is always said: false holds the description's promise (nothing
+      // named and several waiting is a list, never a decision) at every API
+      // version the caller may be pinned to (Codex r3, 13 Dec 2026).
+      body: { decision: s(a.decision), ...(s(a.note) ? { note: s(a.note) } : {}), ...targetOf("decide_approval", a, false), all: a.all === true },
+      // The release before sent { decision, note?, step? } for the same call.
+      fingerprint: { decision: s(a.decision), ...(s(a.note) ? { note: s(a.note) } : {}), ...(n(a.at) !== undefined ? { step: n(a.at) } : {}), ...(a.all === true ? { all: true } : {}) },
     }),
   },
   {
@@ -401,15 +409,17 @@ export const MCP_TOOLS: McpTool[] = [
     name: "message_run",
     title: "Message a running agent",
     description:
-      "Say something to a running agent (at most 4,000 characters). It reaches the model after its next tool call, as context; it never changes the agent's tools. `step` picks one when several agents run at once.",
-    inputSchema: obj({ workspace: WS, run_id: RUN, text: str("what to tell it"), step: { type: "integer", minimum: 0, description: "the agent's index in the run, when several are running" } }, ["workspace", "run_id", "text"]),
+      "Say something to a running agent (at most 4,000 characters). It reaches the model after its next tool call, as context; it never changes the agent's tools. `at` (its index in the run, from 0) or `agent` (its name) picks one when several agents run at once.",
+    inputSchema: obj({ workspace: WS, run_id: RUN, text: str("what to tell it"), at: { type: "integer", minimum: 0, description: "the agent's index in the run, from 0, when several are running" }, agent: str("the running agent's name, when several are running") }, ["workspace", "run_id", "text"]),
     read: false,
     call: (a) => ({
       route: R.message,
       method: "POST",
       path: `/v1/workspaces/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}/message`,
       params: { workspace: s(a.workspace)!, runId: s(a.run_id)! },
-      body: { text: s(a.text), ...(n(a.step) !== undefined ? { step: n(a.step) } : {}) },
+      body: { text: s(a.text), ...targetOf("message_run", a, true) },
+      // The release before sent { text, step? } for the same call.
+      fingerprint: { text: s(a.text), ...(n(a.at) !== undefined ? { step: n(a.at) } : {}), ...(a.agent !== undefined ? { agent: a.agent } : {}) },
     }),
   },
   // Talking to koder (foldrun code) sessions, local or cloud, through the project's session inbox (FOL-495):
@@ -651,8 +661,10 @@ async function workspaceTargets(req: NextRequest, workspace: string): Promise<Ta
     readRoute(req, { route: R.agents, method: "GET", path: `${p}/agents`, query: { activity: "0" }, params }),
   ]);
   const out: Target[] = [];
-  for (const f of ((flows as { flows?: unknown[] } | null)?.flows ?? []) as { name?: unknown; description?: unknown; steps?: unknown[]; a2a?: unknown }[]) {
-    if (typeof f?.name !== "string" || (Array.isArray(f.steps) && f.steps.length === 0)) continue;
+  for (const f of ((flows as { flows?: unknown[] } | null)?.flows ?? []) as { name?: unknown; description?: unknown; agents?: unknown[]; steps?: unknown[]; a2a?: unknown }[]) {
+    // A flow's lines are `agents` since 2026-12-14 (`steps` for a caller pinned earlier).
+    const lines = Array.isArray(f?.agents) ? f.agents : f?.steps;
+    if (typeof f?.name !== "string" || (Array.isArray(lines) && lines.length === 0)) continue;
     const input = flowInput(f);
     if (input === false) continue; // a schema nothing passes: a tool that can never be called
     out.push({ kind: "flow", workspace, name: f.name, description: typeof f.description === "string" ? f.description : null, input });
@@ -802,6 +814,18 @@ export async function listTools(req: NextRequest, readOnly: boolean, cursor?: un
  *  isError, so the model reads why and can try again. */
 export class ToolInputError extends Error {}
 
+/** The agent a call names, as it was sent: a target given as null or ""
+ *  is refused here, never dropped — a dropped one would act on no agent in
+ *  particular, or on every one (Codex r3). Anything else goes to the route
+ *  as is, and the route's 400 answers a bad one. */
+function targetOf(tool: string, a: Args, withAgent: boolean): { at?: unknown; agent?: unknown } {
+  if (a.at === null) throw new ToolInputError(`${tool}: \`at\` is the agent's index in the run, a whole number from 0 — leave it out to name none`);
+  if (withAgent && a.agent !== undefined && (typeof a.agent !== "string" || a.agent.trim() === "")) {
+    throw new ToolInputError(`${tool}: \`agent\` is the running agent's name — leave it out to name none`);
+  }
+  return { ...(a.at !== undefined ? { at: a.at } : {}), ...(withAgent && a.agent !== undefined ? { agent: a.agent } : {}) };
+}
+
 export class McpError extends Error {
   code: number;
   constructor(code: number, message: string) {
@@ -837,11 +861,20 @@ function checkArgs(tool: McpTool, args: Args): void {
  *  API version the proxy resolved, and who is calling (for the audit). */
 const CARRIED = ["authorization", "idempotency-key", RESOLVED_VERSION_HEADER, "user-agent", "x-forwarded-for", "x-real-ip", "x-forwarded-proto", "x-forwarded-host"];
 
+/** The tools whose `at` was called `step` before 2026-12-14. */
+const AT_WAS_STEP = new Set(["decide_approval", "message_run"]);
+
 /** Run one tool as its route, with the caller's own request headers. */
 export async function callTool(req: NextRequest, name: string, args: Args, readOnly: boolean): Promise<{ content: { type: "text"; text: string }[]; isError: boolean }> {
   const tool = MCP_TOOLS.find((t) => t.name === name) ?? (await targetToolFor(req, name));
   if (!tool) throw new McpError(RPC.PARAMS, `no tool named ${name}`);
   if (readOnly && !tool.read) throw new McpError(RPC.PARAMS, `${name} acts, and this connection is read-only`);
+  // `step` was these tools' name for `at` until 2026-12-14: a client that
+  // kept the old schema is still read, never refused.
+  if (AT_WAS_STEP.has(tool.name) && args.step !== undefined && args.at === undefined) {
+    const { step, ...rest } = args;
+    args = { ...rest, at: step };
+  }
   checkArgs(tool, args);
   let c: Call | null;
   try {
@@ -887,6 +920,7 @@ async function callRoute(req: NextRequest, name: string, c: Call): Promise<{ isE
   // The mark that lets an AI app's OAuth token through to this one route.
   headers.set(MCP_INNER_HEADER, mcpInnerSecret());
   const inner = new NextRequest(url, { method: c.method, headers, ...(c.body ? { body: JSON.stringify(c.body) } : {}) });
+  if (c.fingerprint !== undefined) fingerprintAs(inner, c.fingerprint);
   const mod = await c.route();
   const handler = mod[c.method] as ((r: NextRequest, ctx: { params: Promise<Params> }) => Promise<Response>) | undefined;
   if (typeof handler !== "function") throw new McpError(RPC.INTERNAL, `${name}: ${c.method} ${c.path} is not served`);

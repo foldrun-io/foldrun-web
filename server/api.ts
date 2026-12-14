@@ -4,6 +4,7 @@
 import { freshen } from "@/server/fresh";
 import { opsLog, opsError, errorFields } from "@/lib/ops-log.ts";
 import { errorBody } from "./error-shape.ts";
+import { keepCurrentBody, versionedBody } from "./api-version.ts";
 import { platform } from "@/lib/platform";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveTenant, sessionOf, listApiKeys, accountMoved, ACCOUNT_MOVED, type Actor } from "./auth.ts";
@@ -548,6 +549,14 @@ export function refuse(message: string, status: number) {
  *  in the old body, inside `error` in Anthropic's (server/error-shape.ts). */
 export function refuseWith(message: string, status: number, extra: Record<string, unknown> = {}, init: ResponseInit = {}) {
   return NextResponse.json(errorBody(message, status, extra), { ...init, status });
+}
+
+/** refuseWith whose figures (`extra`, in today's names) are rendered for the
+ *  caller's version, as versionedJson renders an answer; an Idempotency-Key
+ *  keeps the refusal in today's names and renders it again for each retry. */
+export function versionedRefusal(req: Request, message: string, status: number, extra: Record<string, unknown>) {
+  const res = refuseWith(message, status, versionedBody(req, extra, status) as Record<string, unknown>);
+  return keepCurrentBody(res, errorBody(message, status, extra));
 }
 
 /** The run a failed start left behind (platform queue.ts runLeft, FOL-729:

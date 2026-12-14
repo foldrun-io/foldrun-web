@@ -47,3 +47,51 @@ test("breadcrumbs carry the folder prefix each one opens", () => {
     { label: "agent.md", prefix: "agents/writer/agent.md" },
   ]);
 });
+
+// A library file's path is relative to its shelf ("aweger/tool.md"); core
+// reads its kind from the path, so without the shelf in front a tool, hook
+// or skill was read as a knowledge note and offered a note's fields
+// (owner, 13 Dec 2026). Every shelf gets its own list.
+test("a library file is completed as its own kind, not as a note", async () => {
+  const { completionsAt } = await import("../../foldrun-core/src/completions.ts");
+  const { kindQualifiedPath } = await import("../components/editor-context-model.ts");
+  const vocab = { docs: [], agents: [], flows: [], skills: [], tools: [], secrets: [], scripts: [], types: [] };
+  const titleAt = (kind: string, rel: string) => completionsAt(kindQualifiedPath(rel, kind), "---\n\n---\nbody\n", 4, vocab)?.title ?? null;
+  assert.equal(titleAt("tools", "aweger/tool.md"), "tool fields");
+  assert.equal(titleAt("tools", "slugify.md"), "tool fields");
+  assert.equal(titleAt("hooks", "guard/hook.md"), "hook fields");
+  assert.equal(titleAt("skills", "plain-english/SKILL.md"), "skill fields");
+  assert.equal(titleAt("knowledge", "legal.md"), "note fields");
+  assert.equal(titleAt("memory", "lesson.md"), "note fields");
+  // The bug itself: the bare shelf path reads as a note.
+  assert.equal(completionsAt("aweger/tool.md", "---\n\n---\n", 4, vocab)?.title, "note fields");
+  // Below the closing --- core offers nothing, so no list shows over the prose.
+  assert.equal(completionsAt(kindQualifiedPath("aweger/tool.md", "tools"), "---\nname: a\n---\nbo", 18, vocab), null);
+});
+
+test("a project file's path already says its kind", async () => {
+  const { kindQualifiedPath } = await import("../components/editor-context-model.ts");
+  assert.equal(kindQualifiedPath("tools/x/tool.md"), "tools/x/tool.md");
+  assert.equal(kindQualifiedPath("x/tool.md", "tools"), "tools/x/tool.md");
+});
+
+// The Files editor's tree names a library file with its shelf in front; the
+// editor saves by the shelf path. Handed the tree's path, a save wrote
+// library/tools/tools/aweger/tool.md.
+test("the tree's library path becomes the shelf path the API takes", async () => {
+  const { shelfPath } = await import("../components/editor-context-model.ts");
+  assert.equal(shelfPath("tools/aweger/tool.md", "tools"), "aweger/tool.md");
+  assert.equal(shelfPath("skills/tone/SKILL.md", "skills"), "tone/SKILL.md");
+  assert.equal(shelfPath("tools/x/tool.md"), "tools/x/tool.md");
+});
+
+test("a tool's or hook's definition has no reading view; prose keeps one", async () => {
+  const { isDefinitionFile } = await import("../components/editor-context-model.ts");
+  assert.equal(isDefinitionFile("tools/aweger/tool.md"), true);
+  assert.equal(isDefinitionFile("tools/slugify.md"), true);
+  assert.equal(isDefinitionFile("hooks/guard/hook.md"), true);
+  assert.equal(isDefinitionFile("tools/aweger/README.md"), false);
+  assert.equal(isDefinitionFile("skills/tone/SKILL.md"), false);
+  assert.equal(isDefinitionFile("knowledge/legal.md"), false);
+  assert.equal(isDefinitionFile("agents/writer/agent.md"), false);
+});

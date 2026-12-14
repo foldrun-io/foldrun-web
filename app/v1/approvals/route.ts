@@ -1,3 +1,5 @@
+import { publicBody } from "@/server/public-names";
+import { versionedJson } from "@/server/api-version";
 // Gates waiting on a person, across every workspace the caller can see.
 //
 // This exists for the dashboard's global banner: an email notification can be
@@ -17,7 +19,7 @@
 //
 // Now the unit is the step that is actually waiting, with its question.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { errorResponse, requireCaller } from "@/server/api";
 import { pendingForPeople, type PendingGate, type PendingQuestion } from "@/server/pending";
 
@@ -28,7 +30,7 @@ export type { PendingGate, PendingQuestion };
 export async function GET(req: NextRequest) {
   try {
     const { tenant, actor } = await requireCaller(req);
-    return NextResponse.json(await pendingForPeople(tenant, actor.workspaces));
+    return versionedJson(req, publicBody(req, await pendingForPeople(tenant, actor.workspaces)));
   } catch (err) {
     return errorResponse(err);
   }

@@ -19,7 +19,8 @@
 // hook could otherwise print back to whoever may press Test.
 
 import { versionedJson } from "@/server/api-version";
-import { runStartHooks, startTask, type StartInput } from "@/lib/start-hooks";
+import { runStartHooks, runRunHooks, startTask, type RunAfterInput, type StartInput } from "@/lib/start-hooks";
+import { isPlatformEvent, runPlatformHooks } from "@/lib/platform-hooks";
 import { NextRequest } from "next/server";
 import { requirePermission, errorResponse, ApiError } from "@/server/api";
 import { idempotent } from "@/server/idempotency";
@@ -82,6 +83,48 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       const answer = await runStartHooks([def], given as unknown as StartInput, { key: tenant });
       if (answer.busy) return versionedJson(req, { error: "busy — too many hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
       return versionedJson(req, { ...answer, hook: def.name, on: def.on, scope: def.scope, event: given });
+    }
+
+    if (def.on === "run.after" || def.on === "failure.before") {
+      // The runner's own hooks run in the same sandboxed engine as run.before
+      // hooks (core start-hooks.ts runRunHooks): testable here, within the
+      // account's share, on a sample of what happened.
+      const event = testEvent(def, workspace, body.event as Record<string, unknown> | undefined);
+      const { event: _e, hook: _h, run_id: _r, step: _s, agent: _a, workspace: _w, ...given } = event;
+      // run_id and agent are what happened here, not the base every agent's event carries.
+      const input = { ...given, run_id: typeof _r === "string" ? _r : "run-test", ...(def.on === "failure.before" && typeof _a === "string" ? { agent: _a } : {}) };
+      const [result] = await runRunHooks([def], input as unknown as RunAfterInput, { key: tenant });
+      if (result?.did === "error" && result.text === "not asked: too many hooks running at once") return versionedJson(req, { error: "busy — too many hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
+      return versionedJson(req, {
+        ok: result?.did !== "error",
+        ...(result?.did === "refuse" ? { decision: "deny", reason: result.text } : {}),
+        ...(result?.did === "note" ? { note: result.text } : {}),
+        ...(result?.did === "error" ? { failure: result.text } : {}),
+        ms: result?.ms ?? 0,
+        hook: def.name, on: def.on, scope: def.scope, event: input,
+      });
+    }
+
+    if (isPlatformEvent(def.on)) {
+      // The platform's own hooks (approval.*, secret.before, network.before,
+      // notify.before, deploy.*) run in the same sandboxed engine (core
+      // platform-hooks.ts): testable here, within the account's share, on a
+      // sample of what happened. Nothing is decided, sent or deployed.
+      const event = testEvent(def, workspace, body.event as Record<string, unknown> | undefined);
+      const { event: _e, hook: _h, run_id: _r, step: _s, agent: _a, workspace: _w, ...given } = event;
+      const input = { ...given, ...(typeof _r === "string" ? { run_id: _r } : {}), ...(typeof _a === "string" ? { agent: _a } : {}) };
+      const v = await runPlatformHooks([def], def.on, input, { key: tenant, failClosed: true });
+      const result = v.results[0];
+      if (result?.did === "error" && /too many hooks/.test(result.text ?? "")) return versionedJson(req, { error: "busy — too many hooks running; try again" }, { status: 503, headers: { "retry-after": "2" } });
+      return versionedJson(req, {
+        ok: result?.did !== "error",
+        ...(result?.did === "refuse" ? { decision: "deny", reason: result.text } : {}),
+        ...(result?.did === "note" || result?.did === "rewrite" ? { note: result.text } : {}),
+        ...(v.body ? { body: v.body } : {}),
+        ...(result?.did === "error" ? { failure: result.text } : {}),
+        ms: result?.ms ?? 0,
+        hook: def.name, on: def.on, scope: def.scope, event: input,
+      });
     }
 
     const refusal = hookTestRefusal();

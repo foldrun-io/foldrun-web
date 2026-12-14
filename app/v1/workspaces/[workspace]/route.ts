@@ -1,3 +1,5 @@
+import { publicBody } from "@/server/public-names";
+import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { captureProjectRuns } from "@/platform/tracked-customers";
 import { requireTenant, errorResponse, requirePermission, actorOf, ApiError, refuse, assertWorkspaceScope } from "@/server/api";
@@ -65,12 +67,12 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     if (!fs.existsSync(workspaceDir(tenant, workspace))) {
       return refuse("workspace not found", 404);
     }
-    return NextResponse.json({
+    return versionedJson(req, publicBody(req, {
       name: workspace,
       agents: listAgents(tenant, workspace),
       flows: listFlows(tenant, workspace),
       files: listWorkspaceFiles(tenant, workspace),
-    });
+    }));
   } catch (err) {
     return errorResponse(err);
   }

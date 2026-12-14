@@ -309,3 +309,14 @@ test("a door that changed while a delivery was checked: 503 with code door_chang
     });
   }
 });
+
+test("a webhook flow that names run.after or failure.before hooks still takes deliveries: they are the runner's, not the door's (Codex)", async () => {
+  hook("ended", "export default () => ({})", "run.after");
+  hook("retrygate", "export default () => ({})", "failure.before");
+  flow("watched", "trigger: webhook\nhooks: [ended, retrygate]\n");
+  const before = runs();
+  const ok = await hookRoute.POST(new NextRequest(hurl("watched"), { method: "POST", headers: { "content-type": "application/json" }, body: '{"x":"fine"}' }), hctx("watched"));
+  assert.equal(ok.status, 200, await ok.clone().text());
+  assert.equal(runs(), before + 1);
+  assert.equal((await hookRoute.GET(new NextRequest(hurl("watched"), { method: "GET" }), hctx("watched"))).status, 405);
+});

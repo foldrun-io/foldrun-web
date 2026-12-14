@@ -142,3 +142,34 @@ test("remote: a comment inside the list is refused, not lost (Codex)", async () 
   assert.equal(r.status, 409, await r.clone().text());
   assert.equal(fs.readFileSync(file, "utf8"), raw);
 });
+
+test("set model: the flow page's agent sheet — one name rewritten in place; a retired word or a sentence is refused (14 Dec 2026)", async () => {
+  const raw = "---\nname: w\ndescription: d\n# what it runs on\nmodel: haiku\ntools: [read]\n---\n\nWrites.\n";
+  fs.writeFileSync(file, raw);
+  const ok = await patch({ set: { key: "model", value: " opus-5.5 " } });
+  assert.equal(ok.status, 200, await ok.clone().text());
+  assert.equal(fs.readFileSync(file, "utf8"), raw.replace("model: haiku", "model: opus-5.5"));
+  for (const [value, why] of [
+    ["fast", /"fast" is no longer a model name — name the model: `haiku`/],
+    ["opus please", /is not a model name/],
+    ["opus\nsecrets: [X]", /is not a model name/],
+  ] as const) {
+    const bad = await patch({ set: { key: "model", value } });
+    assert.equal(bad.status, 400, value);
+    assert.match(((await bad.json()) as { error: string }).error, why);
+  }
+  assert.equal(fs.readFileSync(file, "utf8"), raw.replace("model: haiku", "model: opus-5.5"), "a refused name leaves the file as it was");
+  fs.writeFileSync(file, "---\nname: w\ndescription: d\n---\n\nWrites.\n");
+  const added = await patch({ set: { key: "model", value: "openai/gpt-5.5" } });
+  assert.equal(added.status, 200, await added.clone().text());
+  assert.match(fs.readFileSync(file, "utf8"), /^model: openai\/gpt-5\.5$/m);
+});
+
+test("set refuses 409, writing nothing, when a comment indented under the key would be lost", async () => {
+  const raw = "---\nname: w\ndescription: d\nmodel: haiku\n  # cheap on purpose\n---\n\nWrites.\n";
+  fs.writeFileSync(file, raw);
+  const r = await patch({ set: { key: "model", value: "opus" } });
+  assert.equal(r.status, 409, await r.clone().text());
+  assert.match(((await r.json()) as { error: string }).error, /a comment under model: would be lost/);
+  assert.equal(fs.readFileSync(file, "utf8"), raw);
+});

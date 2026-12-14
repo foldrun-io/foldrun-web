@@ -222,7 +222,7 @@
   },
   "backupItem": {
     "sourceAll": "every {@workspace.one}'s source: agents, flows, knowledge, skills, tools, memory",
-    "gitHistory": "each {@workspace.one}'s git history",
+    "gitHistory": "each {@workspace.one}'s versions",
     "stateRuns": "state/ and run records",
     "storageIndex": "the storage index (which files exist); the file bytes are in object storage, not in this archive",
     "storageFiles": "storage/ files",
@@ -247,6 +247,6 @@
     "code_run": "code_run: the account's keys and MCP may run bash in a cloud sandbox of its own (POST /v1/code, the code_run server tool), charged at compute prices. Off until the account is in the beta or the operator turns it on."
   },
   "historyNote": {
-    "start": "history starts here"
+    "start": "versions start here"
   }
 }

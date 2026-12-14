@@ -16,7 +16,7 @@ import { crossSiteWrite, jsonOnly } from "@/server/csrf";
 import { bodyTooLarge } from "@/server/body-limit";
 import { apiGate, a2aGate, errorShapeOf } from "@/server/api-limits";
 import { A2A_BODY_BYTES, A2aError, RPC, rpcErrorBody } from "@/server/a2a-protocol";
-import { ERROR_SHAPE_HEADER, RESOLVED_VERSION_HEADER } from "@/server/api-version";
+import { BOTH_NAMES_HEADER, ERROR_SHAPE_HEADER, RESOLVED_VERSION_HEADER } from "@/server/api-version";
 import { errorBody } from "@/server/error-shape";
 import { versionHeaders } from "@/server/release";
 import { storeOrigin } from "@/lib/storage";
@@ -173,6 +173,7 @@ async function a2aIngress(req: NextRequest): Promise<NextResponse> {
   const forwarded = new Headers(req.headers);
   forwarded.delete("cookie");
   forwarded.delete(RESOLVED_VERSION_HEADER);
+  forwarded.delete(BOTH_NAMES_HEADER);
   const res = NextResponse.next({ request: { headers: forwarded } });
   for (const [k, v] of Object.entries(gate.headers)) res.headers.set(k, v);
   return res;
@@ -260,6 +261,7 @@ export async function proxy(incoming: NextRequest) {
     const forwarded = new Headers(req.headers);
     forwarded.delete(RESOLVED_VERSION_HEADER);
     forwarded.delete(ERROR_SHAPE_HEADER);
+    forwarded.delete(BOTH_NAMES_HEADER);
     // An OAuth app's token (an AI app's /v1/mcp one, or FOL-682's for the
     // REST API) is the app's whole credential: the session cookie that rides
     // beside it in a browser is taken off, so no route behind — those that

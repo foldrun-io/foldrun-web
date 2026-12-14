@@ -1,10 +1,12 @@
+import { publicBody } from "@/server/public-names";
+import { versionedJson } from "@/server/api-version";
 // A run beside another of the same flow (FOL-72 step 6): which files changed
 // between the revisions they ran, and step by step what differs. `?with=`
 // names the other run; unasked it is the newest earlier run of the flow that
 // finished well, else the run this one re-ran.
 
 import { sharedRunRefusal } from "@/server/shared-agent";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { requireTenant, errorResponse, ApiError, refuse } from "@/server/api";
 import { listRunSummaries, readRun, runDisplayStatus, runVerdict } from "@/lib/store";
 import { outcomeOf, isSuccess } from "@/lib/outcome";
@@ -33,7 +35,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // Older first, so "changed" reads forwards in time.
     const [older, newer] = base.startedAt <= run.startedAt ? [base, run] : [run, base];
     const files = await changedPathsBetween(tenant, workspace, older.revision ?? null, newer.revision ?? null);
-    return NextResponse.json({ comparison: compareRuns(base, run, files), chosen: named ? "named" : baseId === run.rerunOf?.run ? "re-run source" : "last good" });
+    return versionedJson(req, publicBody(req, { comparison: compareRuns(base, run, files), chosen: named ? "named" : baseId === run.rerunOf?.run ? "re-run source" : "last good" }));
   } catch (err) {
     return errorResponse(err);
   }

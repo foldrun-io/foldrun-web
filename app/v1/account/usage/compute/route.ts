@@ -1,3 +1,5 @@
+import { publicBody } from "@/server/public-names";
+import { versionedJson } from "@/server/api-version";
 // The account's compute at every level: the pool its running steps may hold
 // together and the most one step may hold (cores, GiB and disk), each
 // workspace's and live run's own pool and what it holds, and the steps
@@ -8,7 +10,7 @@
 // at once. `runsWaiting`: how many runs wait for their turn and the most
 // that may before a new one is refused (FOL-100).
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { requireCaller, errorResponse } from "@/server/api";
 import { accountCompute, computeHeld, roomWaiting, waitingRunCount, waitingRunsCap, workspaceCompute } from "@/platform/limits";
 import { listWorkspaces } from "@/lib/store";
@@ -29,7 +31,7 @@ export async function GET(req: NextRequest) {
     // are refused while this many wait. The count is the account's, so a
     // caller scoped to some workspaces gets the limit and not the count.
     const cap = await waitingRunsCap(tenant);
-    return NextResponse.json({
+    return versionedJson(req, publicBody(req, {
       compute: await accountCompute(tenant),
       inUse: held.total,
       workspaces: names.map((workspace) => ({ workspace, pool: workspaceCompute(tenant, workspace), inUse: held.workspaces[workspace] ?? { vcpu: 0, memGiB: 0, diskGiB: 0, steps: 0 } })),
@@ -41,7 +43,7 @@ export async function GET(req: NextRequest) {
         source: cap.source,
         ...(cap.slots !== undefined ? { slots: cap.slots } : {}),
       },
-    });
+    }));
   } catch (err) {
     return errorResponse(err);
   }

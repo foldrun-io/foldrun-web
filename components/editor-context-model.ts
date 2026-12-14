@@ -146,3 +146,24 @@ export function crumbs(path: string): { label: string; prefix: string }[] {
   const parts = path.split("/");
   return parts.map((label, i) => ({ label, prefix: parts.slice(0, i + 1).join("/") }));
 }
+
+/** The path that says what kind of file this is. A library file's path is
+ *  relative to its shelf (the library API's own form), so the shelf is put
+ *  in front: `aweger/tool.md` on the tools shelf is `tools/aweger/tool.md`,
+ *  which core reads as a tool. Any other file's path already says it. */
+export function kindQualifiedPath(path: string, libraryKind?: string): string {
+  return libraryKind ? `${libraryKind}/${path}` : path;
+}
+
+/** The reverse, for a tree that names library files with their shelf in
+ *  front: the path on that shelf, which the library API reads and writes. */
+export function shelfPath(path: string, libraryKind?: string): string {
+  return libraryKind && path.startsWith(`${libraryKind}/`) ? path.slice(libraryKind.length + 1) : path;
+}
+
+/** A tool's or a hook's definition (kind-qualified path): its fields are
+ *  the whole of it and its page shows them as a form, so there is nothing
+ *  for a reading view to add. */
+export function isDefinitionFile(kindPath: string): boolean {
+  return /^(tools\/([^/]+\/tool\.md|[^/]+\.md)|hooks\/[^/]+\/hook\.md)$/.test(kindPath.replace(/^(workspace|library)\//, ""));
+}

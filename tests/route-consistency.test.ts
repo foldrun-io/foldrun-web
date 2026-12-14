@@ -132,13 +132,13 @@ test("approve with a payload releases a wait: event step as the caller, and is a
   park("run-event", [step({ status: "completed", waitFor: undefined }), step({ waitFor: "event", group: 2 })]);
   assert.equal((await send("run-event", { decision: "reject", payload: "x" }, "k-rej")).status, 400);
   assert.equal((await send("run-event", { decision: "approve", step: 0, payload: "x" }, "k-0")).status, 400);
-  const ok = await send("run-event", { decision: "approve", step: 1, payload: { status: "paid" } });
+  const ok = await send("run-event", { decision: "approve", at: 1, payload: { status: "paid" } });
   assert.equal(ok.status, 200);
-  assert.deepEqual(((await ok.json()) as { steps: number[] }).steps, [1]);
+  assert.deepEqual(((await ok.json()) as { at: number[] }).at, [1]);
   const released = readRun(TENANT, "desk", "run-event")!.steps[1];
   assert.equal(released.eventPayload, '{"status":"paid"}');
   assert.ok(released.events.some((e) => /approved by /.test(e.text) && !/external event/.test(e.text)), JSON.stringify(released.events));
-  const replay = await send("run-event", { decision: "approve", step: 1, payload: { status: "paid" } });
+  const replay = await send("run-event", { decision: "approve", at: 1, payload: { status: "paid" } });
   assert.equal(replay.headers.get("idempotent-replayed"), "true");
 });
 

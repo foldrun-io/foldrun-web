@@ -5,6 +5,8 @@
 // One definition, shared by the flow and agent run routes, so the two cannot
 // disagree about what a waited run returns.
 
+import { versionedJson } from "./api-version.ts";
+import { publicBody } from "./public-names.ts";
 import { NextResponse, type NextRequest } from "next/server";
 import { errorBody } from "./error-shape.ts";
 import { runFor } from "./run-links.ts";
@@ -161,10 +163,10 @@ export async function waitAndRespond(
   if (timedOut) {
     // Where to ask next: the run, in its workspace (RFC 9110 §10.2.2 for a 202).
     const location = `/v1/workspaces/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(run.id)}`;
-    return NextResponse.json({ ...body, timedOut: true }, { status: 202, headers: { location } });
+    return versionedJson(req, publicBody(req, { ...body, timedOut: true }), { status: 202, headers: { location } });
   }
   if (run.status === "awaiting-approval") {
-    return NextResponse.json({ ...body, awaitingApproval: true }, { status: 202 });
+    return versionedJson(req, publicBody(req, { ...body, awaitingApproval: true }), { status: 202 });
   }
-  return NextResponse.json(body, { status: 200 });
+  return versionedJson(req, publicBody(req, body), { status: 200 });
 }

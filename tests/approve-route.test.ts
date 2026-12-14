@@ -56,7 +56,7 @@ test("a step link: the page shows the gate and its terms; the POST decides it; a
   assert.equal(readRun("acme", "desk", "run-1")!.steps[0].status, "awaiting-approval", "a GET decides nothing");
   const done = await post("run-1", token);
   assert.equal(done.status, 200);
-  assert.deepEqual(await done.json(), { ok: true, decision: "approve", steps: [0] });
+  assert.deepEqual(await done.json(), { ok: true, decision: "approve", at: [0] });
   assert.equal(readRun("acme", "desk", "run-1")!.steps[0].status, "pending");
   const again = await post("run-1", token);
   assert.equal(again.status, 409);

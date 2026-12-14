@@ -14,6 +14,7 @@ import { listSecrets } from "@/lib/secrets";
 import { EditorShell, type ContextSection } from "@/components/editor-shell";
 import { kindOf, chipsFor, secretRefs, DOC_FOR, type FileKind } from "@/components/editor-context-model";
 import { nowMs } from "@/components/overview-model";
+import { kindBlurb } from "@/components/asset-fields";
 import { EmptyState, PageHeader } from "@foldrun/ui/react/page";
 import { FileText } from "lucide-react";
 
@@ -117,7 +118,7 @@ export default async function LibraryEditPage({
         <>
           <PageHeader
             title={libraryKindTitle(kind)}
-            description={$t("library.edit-page.sharedWithEveryWorkspaceInThis")}
+            description={kindBlurb(kind) ?? $t("library.edit-page.sharedWithEveryWorkspaceInThis")}
             back={{ href: `/dashboard/library?kind=${kind}${rest}`, label: $t("library.edit-page.backToTheShelf") }}
             className="mb-6"
           />

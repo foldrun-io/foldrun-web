@@ -37,10 +37,13 @@ import { cacheClient } from "@/platform/cache";
 import { opsLog } from "@/lib/ops-log.ts";
 import { resolveTenant } from "./auth.ts";
 import { installKey } from "@/lib/webhook.ts";
+import { fingerprintBodyOf, isMcpInnerCall } from "./mcp-inner.ts";
 import { DATABASE_BUSY_MESSAGE, DATABASE_BUSY_RETRY_AFTER, databaseBusy, errorResponse, refuseWith, reportError, requirePermission } from "./api.ts";
 import { admit, Busy, type Door, type Permit } from "@/platform/admission";
 import type { Action } from "@/platform/permissions.ts";
 import { currentErrorShape, errorBody, legacyErrorBody } from "./error-shape.ts";
+import { CURRENT_API_VERSION, currentBodyOf, downgradeBody, releasedVersions, versionedBody } from "./api-version.ts";
+import { publicNameRoute, toPublic } from "./public-names.ts";
 
 /** A stored refusal in the shape THIS request is answered in: the first
  *  answer may have been made under another version or as a browser (one
@@ -101,6 +104,12 @@ interface Stored {
   type?: string;
   /** The answer's Location (a ?wait's 202 names the run to ask next), kept for its replay. */
   location?: string;
+  /** On a route whose names changed on 2026-12-14: the answer in today's
+   *  shape, which a replay renders for the retry's version. `body` then
+   *  holds it in the names of the version before, so a pod of the release
+   *  before — which replays `body` as it is — still answers an older pin
+   *  rightly while a deploy rolls (Codex r3, 13 Dec 2026). */
+  canonical?: string;
 }
 
 const memory = new Map<string, { v: Stored; until: number }>();
@@ -243,6 +252,11 @@ export function resetIdempotencyMemory(): void {
   memory.clear();
 }
 
+/** For tests: the finished answers kept in this process, as a pod would read them. */
+export function keptAnswersForTest(): { body?: string; canonical?: string; status?: number }[] {
+  return [...memory.values()].map((m) => m.v).filter((v) => v.state === "done");
+}
+
 const sha = (b: string | Uint8Array) => crypto.createHash("sha256").update(b).digest("hex");
 
 /** Query parameters that say how long to wait for the answer, not what is
@@ -315,7 +329,8 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
 }
 
 async function keyed(req: NextRequest, id: string, url: NextRequest["nextUrl"], handler: () => Promise<Response>, opts: IdempotentOptions): Promise<Response> {
-  const bytes = new Uint8Array(await req.clone().arrayBuffer());
+  const stated = isMcpInnerCall(req.headers) ? fingerprintBodyOf(req) : undefined;
+  const bytes = stated !== undefined ? new TextEncoder().encode(stated) : new Uint8Array(await req.clone().arrayBuffer());
   // Keyed, not a bare hash: the body of PUT /v1/secrets IS a secret, and a
   // plain sha256 of it in Redis for a day is a guessing target offline.
   const fp = sha(`${req.method} ${url.pathname}${requestQuery(url)}\n`) + crypto.createHmac("sha256", installKey()).update(bytes).digest("hex");
@@ -333,18 +348,65 @@ async function keyed(req: NextRequest, id: string, url: NextRequest["nextUrl"], 
       return refuseWith("a request with this Idempotency-Key is still being answered — retry in a moment", 409, { retry_after: 1 }, { headers: { "retry-after": "1" } });
     }
     // The same request, whose answer is made again (its handler finds the same work and says what it is now).
-    if (prior.state === "fresh") return answer(id, fp, handler, opts, true);
-    return new NextResponse(replayedBody(prior.body ?? "", prior.status ?? 200, prior.type), {
+    if (prior.state === "fresh") return answer(req, id, fp, handler, opts, true);
+    const kept = prior.canonical !== undefined
+      ? versionedReplay(req, prior.canonical, prior.status ?? 200)
+      : legacyReplay(req, prior.body ?? "", prior.status ?? 200, prior.type);
+    return new NextResponse(replayedBody(kept, prior.status ?? 200, prior.type), {
       status: prior.status ?? 200,
       headers: { "content-type": prior.type ?? "application/json", "idempotent-replayed": "true", ...(prior.location ? { location: prior.location } : {}) },
     });
   }
 
-  return answer(id, fp, handler, opts, false);
+  return answer(req, id, fp, handler, opts, false);
+}
+
+/** A kept answer in today's shape, rendered for the version this retry is
+ *  answered in; byte for byte when it does not read as JSON. */
+function versionedReplay(req: NextRequest, body: string, status: number): string {
+  try {
+    return JSON.stringify(versionedBody(req, JSON.parse(body), status));
+  } catch {
+    return body;
+  }
+}
+
+/** A kept answer from before answers were kept in today's shape (one from
+ *  the release before 2026-12-14, up to IDEMPOTENCY_TTL_SEC old): on a
+ *  route whose names changed it is read into today's names, then rendered
+ *  for this retry's version like any other; every other route's is byte
+ *  for byte. Nothing runs again (Codex r2, 13 Dec 2026). */
+function legacyReplay(req: NextRequest, body: string, status: number, type: string | undefined): string {
+  if (!(type ?? "application/json").includes("json") || !publicNameRoute(req.method, req.nextUrl.pathname)) return body;
+  try {
+    return JSON.stringify(versionedBody(req, toPublic(req.method, req.nextUrl.pathname, JSON.parse(body)), status));
+  } catch {
+    return body;
+  }
+}
+
+/** The newest version a pod of the release before knows: what `body` is kept in. */
+const LEGACY_VERSION = releasedVersions().filter((v) => v < CURRENT_API_VERSION).at(-1) ?? CURRENT_API_VERSION;
+
+/** On a route whose names changed, an answer's two kept forms: today's
+ *  (versionedJson's body before any downgrade; for a refusal, its text read
+ *  into today's names) and the version-before's, for `body`. Null for any
+ *  other route or an answer that is not JSON: kept as it is. */
+function keptForms(req: NextRequest, res: Response, text: string, type: string): { canonical: string; legacy: string } | null {
+  const method = req.method.toUpperCase();
+  const path = req.nextUrl.pathname;
+  if (!publicNameRoute(method, path) || !(type || "application/json").includes("json")) return null;
+  try {
+    const current = currentBodyOf(res);
+    const today = current !== undefined ? current : toPublic(method, path, JSON.parse(text));
+    return { canonical: JSON.stringify(today), legacy: JSON.stringify(downgradeBody(today, LEGACY_VERSION, { method, path, status: res.status })) };
+  } catch {
+    return null;
+  }
 }
 
 /** Run the handler under the claim `id` and keep what may be kept of its answer. */
-async function answer(id: string, fp: string, handler: () => Promise<Response>, opts: IdempotentOptions, again: boolean): Promise<Response> {
+async function answer(req: NextRequest, id: string, fp: string, handler: () => Promise<Response>, opts: IdempotentOptions, again: boolean): Promise<Response> {
   let res: Response;
   const beat = setInterval(() => void touch(id), HEARTBEAT_MS);
   beat.unref?.();
@@ -375,9 +437,20 @@ async function answer(id: string, fp: string, handler: () => Promise<Response>, 
     return res;
   }
   try {
-    const body = withoutSecrets(await res.clone().text(), opts.secretFields);
+    const text = await res.clone().text();
+    const kept = keptForms(req, res, text, type);
+    // Each form is held to the limit on its own (Codex r4): adding forms
+    // must never cost a write its claim — a released claim lets a retry
+    // start the run again. The claim goes only when the answer as sent does
+    // not fit, as before; the version-before's form that does not fit gives
+    // way to the answer as sent, and today's that does not fit is left out
+    // (a replay then reads `body` into today's names, legacyReplay).
+    const sent = withoutSecrets(text, opts.secretFields);
+    const legacy = kept ? withoutSecrets(kept.legacy, opts.secretFields) : sent;
+    const body = legacy.length <= MAX_STORED ? legacy : sent;
+    const canonical = kept ? withoutSecrets(kept.canonical, opts.secretFields) : undefined;
     if (body.length > MAX_STORED) await release(id);
-    else await store(id, { fp, state: "done", status: res.status, body, type: type || "application/json", ...(res.headers.get("location") ? { location: res.headers.get("location")! } : {}) });
+    else await store(id, { fp, state: "done", status: res.status, body, type: type || "application/json", ...(res.headers.get("location") ? { location: res.headers.get("location")! } : {}), ...(canonical !== undefined && canonical.length <= MAX_STORED ? { canonical } : {}) });
   } catch {
     await release(id);
   }
