@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
     // whether the person looking may give it — false when no one is signed
     // in here, or their role or workspaces do not reach the whole account.
     const user = await sessionUser(req).catch(() => null);
-    logCliLoginViewed({ signin: row.code, phase: row.status, signedIn: Boolean(user && !(user instanceof Response)), sameNetwork: here && row.requestedFrom ? here === row.requestedFrom : null });
+    logCliLoginViewed(row.code, { phase: row.status, signedIn: Boolean(user && !(user instanceof Response)), sameNetwork: here && row.requestedFrom ? here === row.requestedFrom : null });
     const person = user && !(user instanceof Response) ? { role: (await roleOfUser(user.tenant, user.id)) ?? "viewer", workspaces: await allowedWorkspaces(user.tenant, user.id) } : null;
     const modelAccess = { offered: person ? mayGrantModels(person) : false, ...CLI_MODEL_GRANT };
     return versionedJson(req, { ...row, sameNetwork: here && row.requestedFrom ? here === row.requestedFrom : null, modelAccess });
@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
       credential: sessionCredential(user),
       recheck: async () => ({ role: (await roleOfUser(user.tenant, user.id)) ?? "viewer", workspaces: await allowedWorkspaces(user.tenant, user.id) }),
     });
-    logCliLoginDecided({ signin: String(body.code ?? "").toUpperCase(), kind: decision, outcome, tenant: user.tenant });
+    logCliLoginDecided(String(body.code ?? ""), { kind: decision, outcome, tenant: user.tenant });
     if (outcome === "too-old") {
       // `code` lets the approval page say it in the page's language (FOL-777: English on the Persian page).
       return refuseWith("this sign-in request is more than ten minutes old, so it can no longer be approved — approve only a code you started yourself just now; run `foldrun login` again", 410, { code: "too_old" });

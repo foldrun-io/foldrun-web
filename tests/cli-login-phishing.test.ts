@@ -21,7 +21,7 @@ process.env.FOLDRUN_SKIP_BREACH_CHECK = "1";
 process.env.FOLDRUN_OPEN_SIGNUP = "1";
 
 const { NextRequest } = await import("next/server");
-const { beginCliLogin, decideCliLogin, describeCliLogin, requestOrigin, APPROVE_WINDOW_MS } = await import("../server/cli-login.ts");
+const { beginCliLogin, decideCliLogin, describeCliLogin, requestOrigin, APPROVE_WINDOW_MS, pollCliLogin, signinRef } = await import("../server/cli-login.ts");
 const { createUser, mintSession, SESSION_COOKIE } = await import("../server/users.ts");
 const loginRoute = await import("../app/v1/cli/login/route.ts");
 const authorizeRoute = await import("../app/v1/cli/authorize/route.ts");
@@ -31,8 +31,13 @@ await (await import("./people-fixture.ts")).ensurePeople("acme", [{ email: "owne
 const file = () => path.join(process.env.FOLDRUN_DATA!, "cli-logins.json");
 /** Make a request look `ms` old, as if it had waited that long. */
 const age = (code: string, ms: number) => {
-  const rows = JSON.parse(fs.readFileSync(file(), "utf8")) as { code: string; createdAt: string }[];
-  for (const r of rows) if (r.code === code) r.createdAt = new Date(Date.now() - ms).toISOString();
+  const rows = JSON.parse(fs.readFileSync(file(), "utf8")) as { code: string; createdAt: string; expiresAt: string }[];
+  // Both ends move together: a request that waited is one whose expiry came closer too (Codex).
+  for (const r of rows)
+    if (r.code === code) {
+      r.createdAt = new Date(Date.parse(r.createdAt) - ms).toISOString();
+      r.expiresAt = new Date(Date.parse(r.expiresAt) - ms).toISOString();
+    }
   fs.writeFileSync(file(), JSON.stringify(rows));
 };
 
@@ -117,14 +122,19 @@ test("FOL-777: the approval page says a stale request in the page's language, an
   assert.doesNotMatch(page, /value=\{[^}]*fromUrl/);
 });
 
-test("a request can be approved for its whole life: a person who first signs in by email code is not refused at minute six (15 Dec 2026)", async () => {
+test("ten minutes to approve — a person who first signs in by email code is not refused at minute six — and a key approved in the last second is still collected (15 Dec 2026)", async () => {
   const r = await beginCliLogin("laptop");
-  assert.equal(Date.parse(r.expiresAt) - Date.parse(r.createdAt), APPROVE_WINDOW_MS);
+  assert.equal(Date.parse(r.expiresAt) - Date.parse(r.createdAt), APPROVE_WINDOW_MS + 60_000);
   age(r.code, 7 * 60 * 1000);
   assert.equal(await decideCliLogin(r.code, "approve", person), "approved");
+  const last = await beginCliLogin("laptop");
+  age(last.code, APPROVE_WINDOW_MS - 1000);
+  assert.equal(await decideCliLogin(last.code, "approve", person), "approved");
+  age(last.code, 2000); // the CLI's next poll comes after the window has closed
+  assert.equal((await pollCliLogin(last.id)).status, "approved");
 });
 
-test("a sign-in's start, its page and the decision are in the ops log by code, so a failed one can be traced (15 Dec 2026)", async () => {
+test("a sign-in's start, its page and the decision are in the ops log by a keyed reference — never its code, id or machine name (15 Dec 2026, Codex)", async () => {
   const lines: string[] = [];
   const log = console.log;
   console.log = (...a: unknown[]) => void lines.push(a.map(String).join(" "));
@@ -134,10 +144,12 @@ test("a sign-in's start, its page and the decision are in the ops log by code, s
     assert.equal(view.status, 200);
     const all = lines.join("\n");
     assert.match(all, /cli\.login\.start/);
-    assert.match(all, new RegExp(r.code));
-    assert.match(all, /nika-pc/);
     assert.match(all, /cli\.login\.viewed/);
-    assert.doesNotMatch(all, new RegExp(r.id), "the secret request id is never logged");
+    assert.match(all, new RegExp(signinRef(r.code)));
+    assert.equal(signinRef(r.code.replace("-", "").toLowerCase()), signinRef(r.code), "a code typed any way finds the same line");
+    assert.doesNotMatch(all, new RegExp(r.code));
+    assert.doesNotMatch(all, new RegExp(r.id));
+    assert.doesNotMatch(all, /nika-pc/);
   } finally {
     console.log = log;
   }
