@@ -127,6 +127,14 @@ function fromOurEdge(req: Pick<NextRequest, "headers">): boolean {
   return relay !== "" && brandForHost(req.headers.get("host")) === "cloudagent" && sameSecret(got, relay);
 }
 
+/** This request's host has a trusted edge configured at all: the general stamp, or the relay's on a
+ *  CloudAgent host. An unstamped request to such a host is a stranger, not an install with no edge. */
+export function edgeConfigured(req: Pick<NextRequest, "headers">): boolean {
+  if (process.env.FOLDRUN_TRUST_PROXY !== "cloudflare") return false;
+  if (process.env.FOLDRUN_EDGE_SECRET) return true;
+  return !!process.env.FOLDRUN_RELAY_SECRET && brandForHost(req.headers.get("host")) === "cloudagent";
+}
+
 /** The edge stamp against the secret, in constant time for equal lengths. */
 function sameSecret(got: string | null, secret: string): boolean {
   return sameToken(got, secret);
