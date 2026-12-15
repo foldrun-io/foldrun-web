@@ -241,8 +241,10 @@ export function logCliLoginLookedUp(code: string, f: { phase: string; signedIn: 
 /** Said in the ops log when a person decides about a request: approve or deny, and what came of it — no
  *  account name (Codex). A code that matched nothing is said by its outcome alone: the input is never
  *  logged. */
-export function logCliLoginDecided(code: string, f: { kind: string; outcome: string }): void {
-  bestEffort(() => opsLog("info", "cli.login.decided", f.outcome === "not-found" ? f : { signin: signinRef(code), ...f }));
+export async function logCliLoginDecided(code: string | null, f: { kind: string; outcome: string }, o: { matched?: boolean } = {}): Promise<void> {
+  // A refusal before the request was looked up: its reference only when the code names one (Codex).
+  const matched = o.matched ?? (code ? Boolean(await describeCliLogin(code).catch(() => null)) : false);
+  bestEffort(() => opsLog("info", "cli.login.decided", !matched || !code || f.outcome === "not-found" ? f : { signin: signinRef(code), ...f }));
 }
 
 /** What the browser needs to show before the person decides: the machine,

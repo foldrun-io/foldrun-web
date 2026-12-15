@@ -155,13 +155,17 @@ test("a sign-in's start, link, lookup and decision are in the ops log by one key
     assert.equal(moved.status, 412);
     await post(r.code);
     await post("ZZZZ-9999");
+    // A refusal before any lookup, for a code that names nothing: its outcome alone (Codex).
+    await authorizeRoute.POST(new NextRequest("http://x/v1/cli/authorize", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ code: "YYYY-8888", decision: "approve", shown: { role: "viewer" } }) }));
     const ev = (name: string) => lines.filter((l) => l.includes(`cli.login.${name}`));
     for (const name of ["start", "opened", "looked_up"]) {
       assert.equal(ev(name).length, 1, name);
       assert.match(ev(name)[0], new RegExp(ref), name);
     }
     const decided = ev("decided");
-    assert.equal(decided.length, 3);
+    assert.equal(decided.length, 4);
+    assert.match(decided[3], /account-moved/);
+    assert.doesNotMatch(decided[3], /signin|YYYY/);
     assert.match(decided[0], new RegExp(ref));
     assert.match(decided[0], /account-moved/);
     assert.match(decided[1], new RegExp(ref));
