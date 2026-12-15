@@ -185,6 +185,7 @@ const PricingCatalogueSchema: Schema = obj({
     fable: { type: "boolean", description: "Fable models are inside the allowance (the plan limits' fable_models figure while they hold, else Max only)" },
     upgradeTo: { type: ["string", "null"], description: "the size one up; null at the top" },
   }), "the one subscription's sizes on sale, smallest first; a size the console has no price for is not listed"),
+  plansSold: { ...obj({ foldrun: bool, cloudagent: bool }), description: "which brands' teams may buy a subscription (the console's billing.plan_brands; CloudAgent only since 15 Dec 2026): a brand marked false pays as it goes from the wallet and its site shows no plan" },
   contact: obj({ label: str() }),
   meters: arr(obj({ meter: str("vcpu | ram | disk | storage | network | network_in | network_out (network is deprecated: the dearer way; network_in and network_out are per GB of 10^9 bytes received and sent)"), unit: str(), usd: { type: "number" }, over: str("what the rate applies over, when it is not every unit") })),
   tools: arr(obj({
