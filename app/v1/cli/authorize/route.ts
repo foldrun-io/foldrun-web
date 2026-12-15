@@ -71,6 +71,7 @@ export async function POST(req: NextRequest) {
     // that, never to a role the person was given since (FOL-464, Codex).
     const shown = (body.shown ?? null) as { role?: unknown; models?: unknown } | null;
     if (decision === "approve" && shown && typeof shown === "object" && typeof shown.role === "string" && shown.role !== role) {
+      logCliLoginDecided(String(body.code ?? ""), { kind: decision, outcome: "account-moved" });
       return refuseWith("your role or projects here changed since this page was drawn — reload it to see what you would be granting", ACCOUNT_MOVED, { code: "account_moved" });
     }
     // Whether the page said this sign-in calls foldrun's models: a yes is to
@@ -82,6 +83,7 @@ export async function POST(req: NextRequest) {
       const grants = mayGrantModels({ role, workspaces });
       const saidModels = shown && typeof shown === "object" && typeof shown.models === "boolean" ? shown.models : body.models === false ? false : undefined;
       if (saidModels !== undefined && saidModels !== grants) {
+        logCliLoginDecided(String(body.code ?? ""), { kind: decision, outcome: "account-moved" });
         return refuseWith("what this sign-in may do changed since this page was drawn — reload it to see what you would be granting", ACCOUNT_MOVED, { code: "account_moved" });
       }
     }

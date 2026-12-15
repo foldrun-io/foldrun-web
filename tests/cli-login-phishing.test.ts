@@ -150,6 +150,9 @@ test("a sign-in's start, link, lookup and decision are in the ops log by one key
     assert.equal((await authorizeRoute.GET(new NextRequest(`http://localhost/v1/cli/authorize?code=${r.code}`))).status, 200);
     const post = (code: string) =>
       authorizeRoute.POST(new NextRequest("http://x/v1/cli/authorize", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ code, decision: "deny" }) }));
+    // Approving under a role the page did not show is refused and traced (Codex).
+    const moved = await authorizeRoute.POST(new NextRequest("http://x/v1/cli/authorize", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ code: r.code, decision: "approve", shown: { role: "viewer" } }) }));
+    assert.equal(moved.status, 412);
     await post(r.code);
     await post("ZZZZ-9999");
     const ev = (name: string) => lines.filter((l) => l.includes(`cli.login.${name}`));
@@ -158,11 +161,13 @@ test("a sign-in's start, link, lookup and decision are in the ops log by one key
       assert.match(ev(name)[0], new RegExp(ref), name);
     }
     const decided = ev("decided");
-    assert.equal(decided.length, 2);
+    assert.equal(decided.length, 3);
     assert.match(decided[0], new RegExp(ref));
-    assert.match(decided[0], /denied/);
-    assert.match(decided[1], /not-found/);
-    assert.doesNotMatch(decided[1], /signin|ZZZZ/, "a code that matched nothing is said by its outcome alone");
+    assert.match(decided[0], /account-moved/);
+    assert.match(decided[1], new RegExp(ref));
+    assert.match(decided[1], /denied/);
+    assert.match(decided[2], /not-found/);
+    assert.doesNotMatch(decided[2], /signin|ZZZZ/, "a code that matched nothing is said by its outcome alone");
     const all = lines.join("\n");
     for (const secret of [r.code, r.code.replace("-", ""), r.id, "nika-pc", "acme-trace", "trace@"]) assert.ok(!all.includes(secret), secret);
   } finally {
