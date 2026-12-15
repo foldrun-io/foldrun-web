@@ -99,7 +99,7 @@ export function CodeLogin({ link, providers, passkeys = true, mobile = null }: {
 
   async function post(path: string, body: Record<string, string>) {
     const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const payload = (await res.json().catch(() => ({}))) as { error?: string; workspace?: string; mfa?: boolean; challenge?: string };
+    const payload = (await res.json().catch(() => ({}))) as { error?: string; code?: string; minutes?: number; workspace?: string; mfa?: boolean; challenge?: string };
     return { ok: res.ok, payload };
   }
 
@@ -109,7 +109,7 @@ export function CodeLogin({ link, providers, passkeys = true, mobile = null }: {
     setError(null);
     try {
       const { ok, payload } = await post("/v1/auth/login/code", who());
-      if (!ok) setError(payload.error ?? $t("auth.auth-form.somethingWentWrongTryAgain"));
+      if (!ok) setError(payload.code === "send_budget_full" && payload.minutes ? $t("auth.code-signup.busyTryLater", { minutes: payload.minutes }) : (payload.error ?? $t("auth.auth-form.somethingWentWrongTryAgain")));
       else {
         setSent(true);
         setCode("");

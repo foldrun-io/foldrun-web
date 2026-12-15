@@ -48,8 +48,8 @@ export function AuthForm({ mode, invite, inviteEmail, setup, link, codeSignIn }:
       body: JSON.stringify({ email }),
     });
     if (!res.ok) {
-      const payload = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new Error(payload.error ?? $t("auth.auth-form.somethingWentWrongTryAgain"));
+      const payload = (await res.json().catch(() => ({}))) as { error?: string; code?: string; minutes?: number };
+      throw new Error(payload.code === "send_budget_full" && payload.minutes ? $t("auth.code-signup.busyTryLater", { minutes: payload.minutes }) : (payload.error ?? $t("auth.auth-form.somethingWentWrongTryAgain")));
     }
     setCodeAsked(true);
     setCanResend(false);
