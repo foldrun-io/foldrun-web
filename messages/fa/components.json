@@ -1755,7 +1755,11 @@
     "main": "اصلی"
   },
   "smart-textarea": {
-    "toMoveTabOrEnterTo": "↑↓ برای جابه‌جایی · tab یا enter برای درج · esc برای بستن"
+    "toMoveTabOrEnterTo": "↑↓ برای جابه‌جایی · tab یا enter برای درج · esc برای بستن",
+    "modelPlanCredit": "{in}/{out} برای هر میلیون توکن · اعتبار اشتراک",
+    "modelTopUps": "{in}/{out} برای هر میلیون توکن · از اعتبار کیف پول",
+    "modelTopUpToUse": "{in}/{out} برای هر میلیون توکن · برای استفاده، افزایش اعتبار",
+    "modelNotAvailable": "{in}/{out} برای هر میلیون توکن · فعلاً در دسترس نیست"
   },
   "status-banner": {
     "incident": "رخداد",

@@ -1,0 +1,52 @@
+// The editor's model: list is foldrun's catalogue, by real name, with what
+// each costs and who pays (owner, 16 Dec 2026).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cachedModelCompletions, modelCompletions, resetModelCompletionsCacheForTests, usd } from "../server/model-completions.ts";
+import type { FoldrunModelsView } from "../../foldrun-platform/src/model-choice.ts";
+
+const row = (o: Partial<FoldrunModelsView["catalog"][number]>) => ({
+  id: "anthropic/claude-sonnet-5-5", provider: "anthropic", providerTitle: "Anthropic", model: "claude-sonnet-5-5",
+  inputPerMTok: 2.4, outputPerMTok: 12, cacheReadPerMTok: null, cacheWritePerMTok: null,
+  available: true, covered: true, api: { available: true, covered: true }, ...o,
+}) as FoldrunModelsView["catalog"][number];
+
+const view = (catalog: FoldrunModelsView["catalog"]) => ({ catalog }) as FoldrunModelsView;
+
+test("every catalogue model is offered by its provider/model name, with its price, who pays and whether it can run", () => {
+  const got = modelCompletions(view([
+    row({}),
+    row({ id: "bedrock/global.moonshotai.kimi-k3.1", provider: "bedrock", providerTitle: "Amazon Bedrock", model: "global.moonshotai.kimi-k3.1", inputPerMTok: 3.6, outputPerMTok: 18, covered: false, walletOnly: true }),
+    row({ id: "openai/gpt-6-luna", provider: "openai", providerTitle: "OpenAI", model: "gpt-6-luna", inputPerMTok: 0.12, outputPerMTok: 0.6, covered: false, available: false, topUp: true }),
+    row({ id: "gemini/x", provider: "gemini", providerTitle: "Google Gemini", model: "x", covered: false, available: false }),
+  ]));
+  assert.deepEqual(got.map((m) => [m.id, m.hint]), [
+    ["anthropic/claude-sonnet-5-5", "$2.4/$12 per MTok · plan credit"],
+    ["bedrock/global.moonshotai.kimi-k3.1", "$3.6/$18 per MTok · top-ups"],
+    ["openai/gpt-6-luna", "$0.12/$0.6 per MTok · top-ups · top up to use"],
+    ["gemini/x", "$2.4/$12 per MTok · top-ups · not available now"],
+  ]);
+  assert.deepEqual(got[2].facts, { in: "$0.12", out: "$0.6", payer: "topups", state: "topup" });
+  assert.deepEqual(modelCompletions(view([])), [], "an empty catalogue offers nothing, not a fixed list");
+});
+
+test("a price under a cent is shown as it is, never as $0 (Codex review)", () => {
+  assert.equal(usd(0.004), "$0.004");
+  assert.equal(usd(0.000123), "$0.000123");
+  assert.equal(usd(0), "$0");
+  assert.equal(usd(4.8), "$4.8");
+});
+
+test("the list is read once a minute per team, not on every editor (Codex review)", async () => {
+  resetModelCompletionsCacheForTests();
+  let reads = 0;
+  const load = async () => (reads++, view([row({})]));
+  await cachedModelCompletions("t1", load, 1_000);
+  await cachedModelCompletions("t1", load, 30_000);
+  assert.equal(reads, 1);
+  await cachedModelCompletions("t2", load, 30_000);
+  assert.equal(reads, 2, "each team its own");
+  await cachedModelCompletions("t1", load, 62_000);
+  assert.equal(reads, 3, "read again after the minute");
+  resetModelCompletionsCacheForTests();
+});

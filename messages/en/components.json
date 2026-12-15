@@ -1755,7 +1755,11 @@
     "main": "Main"
   },
   "smart-textarea": {
-    "toMoveTabOrEnterTo": "↑↓ to move · tab or enter to insert · esc to dismiss"
+    "toMoveTabOrEnterTo": "↑↓ to move · tab or enter to insert · esc to dismiss",
+    "modelPlanCredit": "{in}/{out} per MTok · plan credit",
+    "modelTopUps": "{in}/{out} per MTok · top-ups",
+    "modelTopUpToUse": "{in}/{out} per MTok · top up to use",
+    "modelNotAvailable": "{in}/{out} per MTok · not available now"
   },
   "status-banner": {
     "incident": "Incident",

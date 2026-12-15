@@ -15,6 +15,23 @@ const LINE_HEIGHT = 20;
 const CHAR_WIDTH = 7.2;
 const PADDING = 12;
 
+type ModelFacts = { in: string; out: string; payer: "plan" | "topups"; state: "ok" | "topup" | "off" };
+
+/** A catalogue model's hint in the reader's language, from the facts the
+ *  vocabulary sends (its price, who pays, whether it can run); a list from
+ *  elsewhere (a provider's own catalogue) keeps its hint. */
+function modelHint(m: { id: string; hint: string; facts?: ModelFacts }): { id: string; hint: string } {
+  const f = m.facts;
+  if (!f) return m;
+  const values = { in: f.in, out: f.out };
+  const hint =
+    f.state === "topup" ? $t("components.smart-textarea.modelTopUpToUse", values)
+    : f.state === "off" ? $t("components.smart-textarea.modelNotAvailable", values)
+    : f.payer === "plan" ? $t("components.smart-textarea.modelPlanCredit", values)
+    : $t("components.smart-textarea.modelTopUps", values);
+  return { id: m.id, hint };
+}
+
 const EMPTY: Vocabulary = {
   docs: [],
   agents: [],
@@ -77,7 +94,7 @@ export function SmartTextarea({
     if (!workspace) return;
     fetch(`/v1/workspaces/${workspace}/vocabulary`, { headers: { "x-foldrun-tenant": tenant } })
       .then((r) => (r.ok ? r.json() : EMPTY))
-      .then(setVocab)
+      .then((v: Vocabulary) => setVocab({ ...v, models: v.models?.map(modelHint) }))
       .catch(() => setVocab(EMPTY));
   }, [workspace, tenant]);
 
@@ -283,7 +300,7 @@ export function SmartTextarea({
                   }`}
                 >
                   <span className="font-mono font-medium text-fg">{item.label}</span>
-                  {item.hint && <span className="truncate text-fg-muted">{item.hint}</span>}
+                  {item.hint && <span className="min-w-0 break-words text-fg-muted">{item.hint}</span>}
                 </button>
               </li>
             ))}

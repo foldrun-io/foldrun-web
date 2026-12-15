@@ -17,6 +17,9 @@ import type { Vocabulary } from "@/lib/completions";
 import { configMatter } from "@/lib/matter";
 import { parseProvider, accountDir } from "@/lib/store";
 import { readCatalog, refreshCatalogSoon, catalogCompletions } from "@/lib/catalog";
+import { foldrunModelsView } from "@/platform/model-choice";
+import { cachedModelCompletions } from "@/server/model-completions";
+import { accountModelSupply } from "@/server/account-model";
 
 const listScripts = (dir: string, prefix: string) => {
   if (!fs.existsSync(dir)) return [];
@@ -129,6 +132,15 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     if (provider?.baseUrl) {
       vocab.models = catalogCompletions(readCatalog(provider.baseUrl));
       refreshCatalogSoon(provider.baseUrl);
+    } else {
+      // foldrun's own catalogue, every model by its real name (owner, 16 Dec
+      // 2026: "no need to keep claude at the top … fully dynamic"): what it
+      // costs and who pays, beside each. Unreadable: no list, never a failure.
+      // Only where a step runs on foldrun's models (chosen, or the team's
+      // subscription): on its own key, a provider: block or the platform's
+      // credential, foldrun's names would fail at run time (Codex review).
+      const supply = accountModelSupply(tenant);
+      if (supply === "foldrun" || supply === "subscription") vocab.models = await cachedModelCompletions(tenant, foldrunModelsView).catch(() => []);
     }
     return NextResponse.json(vocab);
   } catch (err) {
