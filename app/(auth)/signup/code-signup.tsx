@@ -41,7 +41,7 @@ export function CodeSignup({ mobile = null }: { mobile?: Brand | null }) {
 
   async function post(path: string, body: Record<string, string>) {
     const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const payload = (await res.json().catch(() => ({}))) as { error?: string; workspace?: string | null; phone?: boolean };
+    const payload = (await res.json().catch(() => ({}))) as { error?: string; code?: string; minutes?: number; workspace?: string | null; phone?: boolean };
     return { ok: res.ok, payload };
   }
 
@@ -51,7 +51,7 @@ export function CodeSignup({ mobile = null }: { mobile?: Brand | null }) {
     setError(null);
     try {
       const { ok, payload } = await post("/v1/auth/signup/code", mobile ? { email, phone } : { email });
-      if (!ok) setError(payload.error ?? $t("auth.auth-form.somethingWentWrongTryAgain"));
+      if (!ok) setError(payload.code === "send_budget_full" && payload.minutes ? $t("auth.code-signup.busyTryLater", { minutes: payload.minutes }) : (payload.error ?? $t("auth.auth-form.somethingWentWrongTryAgain")));
       else {
         setSent(true);
         setTexted(Boolean(payload.phone));

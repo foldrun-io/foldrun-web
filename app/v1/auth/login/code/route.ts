@@ -36,6 +36,7 @@ import crypto from "node:crypto";
 import { hostBrand } from "@/server/brand";
 import { normalisePhone } from "@/server/phone-numbers";
 import { smsAvailable, smsSendAllowed } from "@/server/sms";
+import { LOGIN_MAIL_BUDGET, sendBudgetFullResponse, sendBudgetWait } from "@/server/send-budget";
 
 const EMAIL = /^[^@\s:,]+@[^@\s:,]+\.[^@\s:,]+$/;
 /** Codes mailed per address, per caller, and in all, an hour. Over any of them
@@ -46,7 +47,7 @@ const EMAIL = /^[^@\s:,]+@[^@\s:,]+\.[^@\s:,]+$/;
 const PER_ADDRESS = { limit: 6, windowSec: 3600 };
 const PER_ADDRESS_ALL_CALLERS = { limit: 30, windowSec: 3600 };
 const PER_IP = { limit: 20, windowSec: 3600 };
-const INSTALL = { limit: 300, windowSec: 3600 };
+const INSTALL = LOGIN_MAIL_BUDGET;
 /** One caller's share of reset links mailed in place of a code (FOL-315),
  *  charged on every admitted code request whatever the address, so its state
  *  says nothing about which addresses are unverified. */
@@ -82,6 +83,9 @@ export async function POST(req: NextRequest) {
     if (!phone && (!EMAIL.test(email) || email.length > 254)) return refuse("enter an email address", 400);
     // The limits' keys: the address as before; a number only as a hash, never in the cache whole.
     const limitKey = phone ? `sms-${crypto.createHash("sha256").update(`foldrun-sms:${phone}`).digest("hex").slice(0, 32)}` : email;
+    // A full install budget is said now, not after an answer of "sent" (FOL-781).
+    const full = await sendBudgetWait("sign-in", { mail: !phone, sms: Boolean(phone) });
+    if (full.which) return sendBudgetFullResponse("sign-in", full.which, full.wait);
     const held = req.cookies.get(CHALLENGE_COOKIE)?.value ?? "";
     const challenge = CHALLENGE.test(held) ? held : newChallenge();
     const ip = clientIp(req);
@@ -123,7 +127,7 @@ export async function POST(req: NextRequest) {
         await requestCode(phone, challenge, Date.now(), () => smsSendAllowed(phone, ip, brand), undefined, brand, "sms");
         return;
       }
-      await requestCode(email, challenge, Date.now(), async () => (await rateLimit("login-code:sends", INSTALL.limit, INSTALL.windowSec)).allowed, unverified, page);
+      await requestCode(email, challenge, Date.now(), async () => (await rateLimit(INSTALL.key, INSTALL.limit, INSTALL.windowSec)).allowed, unverified, page);
     });
     const res = NextResponse.json({ ok: true });
     res.cookies.set(CHALLENGE_COOKIE, challenge, {
