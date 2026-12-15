@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { admit, type Permit } from "@/platform/admission";
+import { assertStorageFunded } from "@/platform/entitlement";
 import { requireTenant, errorResponse, requirePermission, actorOf, refuse } from "@/server/api";
 import {
   listStorage,
@@ -94,6 +95,9 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // reaches here cut short and looking whole (server/body-limit.ts).
     const cut = bodyCut(req.headers.get("content-length"), bytes.length);
     if (cut) return refuse(cut.error, cut.status);
+    // Storage past the plan is the top-ups' once plan credit pays Claude
+    // only (FOL-784): a new file waits while they cannot pay another day.
+    await assertStorageFunded(tenant, bytes.length);
     const file = await putFile(tenant, workspace, rel, bytes, await actor(req));
     return NextResponse.json({ file });
   } catch (err) {
