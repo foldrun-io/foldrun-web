@@ -414,3 +414,44 @@ test("Profile: a number is added by its texted code, is one person's only, needs
   const src = fs.readFileSync(new URL("../app/v1/auth/reset/route.ts", import.meta.url), "utf8");
   assert.match(src, /clearUserPhone\(user\.id\)/);
 });
+
+test("a full install budget of texts or mails is said to the caller with when to retry, logged, and counts nothing (FOL-781)", opts, async () => {
+  const w = await world();
+  const { rateLimit, rateLimitPeek } = await import("@/platform/cache");
+  const lines: string[] = [];
+  const realWarn = console.warn;
+  console.warn = (...a: unknown[]) => { lines.push(a.map(String).join(" ")); };
+  try {
+    // Sign-up texts full: the answer is a 429 with Retry-After and the minutes, not "sent".
+    for (let i = 0; i < 300; i++) await rateLimit("sms:install:sign-up", 300, 3600);
+    const email = `full${Date.now().toString(36)}@signup.test`;
+    const res = await w.signupCode.POST(w.req("/v1/auth/signup/code", { body: { email, phone: "0912 123 0077" }, host: CA, ip: freshIp() }));
+    await Promise.all([...w.signupCode.inflight]);
+    assert.equal(res.status, 429);
+    const body = (await res.json()) as { code: string; retry_after: number; minutes: number; error: string };
+    assert.equal(body.code, "send_budget_full");
+    assert.equal(Number(res.headers.get("retry-after")), body.retry_after);
+    assert.ok(body.retry_after > 0 && body.retry_after <= 3600);
+    assert.equal(body.minutes, Math.ceil(body.retry_after / 60));
+    assert.match(body.error, /try again in \d+ minutes?/);
+    assert.equal(mails.filter((m) => m.to === email).length, 0, "nothing was sent");
+    assert.ok(lines.some((l) => l.includes("auth.send_budget_full") && l.includes("flow=sign-up") && l.includes("kind=sms") && l.includes("secs=")), `logged: ${lines.join(" | ")}`);
+    // The peek counted nothing: the bucket still reads full, not over.
+    assert.equal((await rateLimitPeek("sms:install:sign-up", 300, 3600)).remaining, 0);
+    // The sign-in bucket is its own: a sign-in text still goes.
+    const p = await w.person({ phone: "+989121230078" });
+    const ok = await w.askLogin({ phone: "09121230078" }, w.browser(), CA, freshIp());
+    assert.equal(ok.status, 200);
+    assert.equal(lastText().to.endsWith("9121230078"), true);
+    void p;
+    // Mail full on sign-in: said, not "sent".
+    for (let i = 0; i < 300; i++) await rateLimit("login-code:sends", 300, 3600);
+    const mailFull = await w.askLogin({ email: "someone@nowhere.test" }, w.browser(), IO, freshIp());
+    assert.equal(mailFull.status, 429);
+    assert.equal(((await mailFull.json()) as { code: string }).code, "send_budget_full");
+    assert.ok(lines.some((l) => l.includes("flow=sign-in") && l.includes("kind=mail")));
+    // And with room, the answer stays the one for every address.
+  } finally {
+    console.warn = realWarn;
+  }
+});

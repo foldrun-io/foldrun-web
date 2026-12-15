@@ -35,6 +35,7 @@ import { platformSend } from "@/server/email";
 import { BRAND_NAMES } from "@/platform/team-brand";
 import { CODE_MS, CODE_LIFETIME_TEXT } from "@/server/code-lifetime";
 import { codeGateBlocked, codeGateKey } from "@/server/code-gate";
+import { SIGNUP_MAIL_BUDGET, sendBudgetFullResponse, sendBudgetWait } from "@/server/send-budget";
 
 const EMAIL = /^[^@\s:,]+@[^@\s:,]+\.[^@\s:,]+$/;
 /** The password sign-up's own limits (POST /v1/auth/signup), shared: another door to the same thing. */
@@ -42,7 +43,7 @@ const PER_EMAIL = { limit: 5, windowSec: 15 * 60 };
 const PER_IP = { limit: 20, windowSec: 15 * 60 };
 /** Sign-up's own hourly mail budget: anyone may ask, for any address, so it
  *  never draws on the sign-in codes' (login/code's "login-code:sends"). */
-const INSTALL = { limit: 300, windowSec: 3600 };
+const INSTALL = SIGNUP_MAIL_BUDGET;
 
 /** The sign-up code mail: the code in the body only, never the subject. */
 const signupMailText = (code: string, brand: string) =>
@@ -85,6 +86,10 @@ export async function POST(req: NextRequest) {
     const byEmail = await rateLimit(`signup:email:${email}`, PER_EMAIL.limit, PER_EMAIL.windowSec);
     if (!byEmail.allowed) return tooManyAttempts(byEmail.retryAfter);
 
+    // A full install budget is said now, not after an answer of "sent" (FOL-781).
+    const full = await sendBudgetWait("sign-up", { mail: true, sms: Boolean(phone) });
+    if (full.which) return sendBudgetFullResponse("sign-up", full.which, full.wait);
+
     const held = req.cookies.get(SIGNUP_COOKIE)?.value ?? "";
     const challenge = CHALLENGE.test(held) ? held : newChallenge();
     const gate = codeGateKey(req);
@@ -100,7 +105,7 @@ export async function POST(req: NextRequest) {
       if ("why" in issued) return;
       // Every message must go, within its budget, or the codes are no codes.
       // The text (the costly one) is asked first, then the mail.
-      if ((phone && !numberTaken && !(await smsSendAllowed(phone, ip, brand, "sign-up"))) || !(await rateLimit("signup-code:sends", INSTALL.limit, INSTALL.windowSec)).allowed) {
+      if ((phone && !numberTaken && !(await smsSendAllowed(phone, ip, brand, "sign-up"))) || !(await rateLimit(INSTALL.key, INSTALL.limit, INSTALL.windowSec)).allowed) {
         await markContactSent("signup", issued.binding, false);
         return;
       }
