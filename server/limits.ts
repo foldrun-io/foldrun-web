@@ -60,8 +60,7 @@ export const clearLimit = rateLimitReset;
  */
 export function clientIp(req: Pick<NextRequest, "headers">): string | null {
   if (process.env.FOLDRUN_TRUST_PROXY === "cloudflare") {
-    const secret = process.env.FOLDRUN_EDGE_SECRET ?? "";
-    if (!sameSecret(req.headers.get("x-foldrun-edge"), secret)) return null;
+    if (!fromOurEdge(req)) return null;
     return cloudagentVisitor(req) ?? (req.headers.get("cf-connecting-ip")?.trim() || null);
   }
   if (process.env.FOLDRUN_TRUST_PROXY === "1") {
@@ -84,7 +83,7 @@ export function clientIp(req: Pick<NextRequest, "headers">): string | null {
  */
 export function edgeClientIp(req: Pick<NextRequest, "headers">): string | null {
   if (process.env.FOLDRUN_TRUST_PROXY !== "cloudflare") return null;
-  if (!sameSecret(req.headers.get("x-foldrun-edge"), process.env.FOLDRUN_EDGE_SECRET ?? "")) return null;
+  if (!fromOurEdge(req)) return null;
   const visitor = cloudagentVisitor(req);
   if (visitor) return visitor;
   const ip = req.headers.get("cf-connecting-ip")?.trim() ?? "";
@@ -112,6 +111,28 @@ function cloudagentVisitor(req: Pick<NextRequest, "headers">): string | null {
   if (!ipRanges(String(setting("network.arvan_ranges") ?? "")).has(peer)) return null;
   const ip = req.headers.get("ar-real-ip")?.trim() ?? "";
   return net.isIP(ip) && !ip.includes("%") ? ip : null;
+}
+
+/**
+ * The request came through one of our edges: x-foldrun-edge equals our Cloudflare zone's stamp
+ * (FOLDRUN_EDGE_SECRET) on any host, or CloudAgent's relay's own stamp (FOLDRUN_RELAY_SECRET, 15 Dec
+ * 2026: Arvan → CloudAgent's Arvan server → the ALB, foldrun-infra prod/cloudagent-relay) on a
+ * CloudAgent host only. The relay holds only its own secret, so a stolen copy proves nothing on
+ * foldrun's names, and the ALB forwards it only from the relay's address for CloudAgent's names.
+ */
+function fromOurEdge(req: Pick<NextRequest, "headers">): boolean {
+  const got = req.headers.get("x-foldrun-edge");
+  if (sameSecret(got, process.env.FOLDRUN_EDGE_SECRET ?? "")) return true;
+  const relay = process.env.FOLDRUN_RELAY_SECRET ?? "";
+  return relay !== "" && brandForHost(req.headers.get("host")) === "cloudagent" && sameSecret(got, relay);
+}
+
+/** This request's host has a trusted edge configured at all: the general stamp, or the relay's on a
+ *  CloudAgent host. An unstamped request to such a host is a stranger, not an install with no edge. */
+export function edgeConfigured(req: Pick<NextRequest, "headers">): boolean {
+  if (process.env.FOLDRUN_TRUST_PROXY !== "cloudflare") return false;
+  if (process.env.FOLDRUN_EDGE_SECRET) return true;
+  return !!process.env.FOLDRUN_RELAY_SECRET && brandForHost(req.headers.get("host")) === "cloudagent";
 }
 
 /** The edge stamp against the secret, in constant time for equal lengths. */

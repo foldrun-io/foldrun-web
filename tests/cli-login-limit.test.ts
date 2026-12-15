@@ -96,3 +96,11 @@ test("clientIp: cloudflare reads cf-connecting-ip only with the edge stamp; 1 ke
   await withEnv({ FOLDRUN_TRUST_PROXY: "1" }, async () => assert.equal(clientIp(req(both)), "6.6.6.6"));
   await withEnv({ FOLDRUN_TRUST_PROXY: undefined }, async () => assert.equal(clientIp(req(both)), null));
 });
+
+test("relay-only CloudAgent host (no general stamp set): unstamped requests share the bucket; foldrun's host still has no edge", () =>
+  withEnv({ FOLDRUN_TRUST_PROXY: "cloudflare", FOLDRUN_EDGE_SECRET: undefined, FOLDRUN_RELAY_SECRET: "relay-secret-for-tests", FOLDRUN_CLOUDAGENT_HOSTS: "dash.cloudagent.example" }, async () => {
+    let limited = false;
+    for (let i = 0; i < 12 && !limited; i++) limited = (await ask({ host: "dash.cloudagent.example", "cf-connecting-ip": `198.51.100.${i}` })).status === 429;
+    assert.ok(limited, "the CloudAgent host's unstamped requests are limited together");
+    for (let i = 0; i < 12; i++) assert.notEqual((await ask({ host: "dash.foldrun.example" })).status, 429, "foldrun's host: no edge configured, no shared count");
+  }));

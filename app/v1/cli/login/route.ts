@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { beginCliLogin, requestOrigin, POLL_SECONDS } from "@/server/cli-login";
 import { errorResponse } from "@/server/api";
-import { clientIp, refuseWhenLimited } from "@/server/limits";
+import { clientIp, refuseWhenLimited, edgeConfigured } from "@/server/limits";
 import { publicOrigin } from "@/server/auth-flows";
 import { jsonObject } from "@/server/body";
 
@@ -22,10 +22,11 @@ const PER_IP = { limit: 10, windowSec: 10 * 60 };
  *  anywhere else (no trusted proxy, or no secret): nothing reports the
  *  caller, so a shared count would lock every person out together — leave
  *  it to the install-wide cap, as before. */
-function callerKey(ip: string | null): string | null {
+function callerKey(ip: string | null, req: NextRequest): string | null {
   if (ip) return `cli-login:ip:${ip}`;
-  const edge = process.env.FOLDRUN_TRUST_PROXY === "cloudflare" && !!process.env.FOLDRUN_EDGE_SECRET;
-  return edge ? "cli-login:unstamped" : null;
+  // A host with a trusted edge (the general stamp, or the relay's on CloudAgent's names) that got an
+  // unstamped request: one shared bucket, never no limit at all (Codex, 15 Dec 2026).
+  return edgeConfigured(req) ? "cli-login:unstamped" : null;
 }
 
 export async function POST(req: NextRequest) {
@@ -34,7 +35,7 @@ export async function POST(req: NextRequest) {
     // without a per-caller limit one client could hold all 200 and lock
     // every person out of `foldrun login` (FOL-94). The caller as signup and
     // login read it — the trusted proxy's word, never a raw header.
-    const key = callerKey(clientIp(req));
+    const key = callerKey(clientIp(req), req);
     if (key) {
       const limited = await refuseWhenLimited(key, PER_IP.limit, PER_IP.windowSec);
       if (limited) return limited;

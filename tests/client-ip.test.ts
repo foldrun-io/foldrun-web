@@ -10,7 +10,7 @@ const req = (h: Record<string, string>) => ({ headers: new Headers(h) });
 const SECRET = "a-long-edge-secret-for-the-test-only";
 
 function withEnv(env: Record<string, string | undefined>, fn: () => void) {
-  const before = { FOLDRUN_TRUST_PROXY: process.env.FOLDRUN_TRUST_PROXY, FOLDRUN_EDGE_SECRET: process.env.FOLDRUN_EDGE_SECRET };
+  const before = { FOLDRUN_TRUST_PROXY: process.env.FOLDRUN_TRUST_PROXY, FOLDRUN_EDGE_SECRET: process.env.FOLDRUN_EDGE_SECRET, FOLDRUN_RELAY_SECRET: process.env.FOLDRUN_RELAY_SECRET };
   for (const [k, v] of Object.entries(env)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   try { fn(); } finally {
     for (const [k, v] of Object.entries(before)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
@@ -164,4 +164,34 @@ test("x-cloudagent-client-ip (the retired Worker's header) means nothing any mor
       assert.equal(read(stamped("dash.cloudagent.example", "185.143.233.7", { "x-cloudagent-client-ip": "5.160.1.2" })), "185.143.233.7");
     }
   });
+});
+
+// CloudAgent's relay (15 Dec 2026): its own stamp, FOLDRUN_RELAY_SECRET, counts on CloudAgent's hosts
+// only; the general stamp keeps working everywhere.
+const RELAY = "a-different-relay-secret-for-the-test-only";
+test("the relay's own stamp: a CloudAgent host only, the visitor from ar-real-ip as before", async () => {
+  const { edgeClientIp } = await import("@/server/limits");
+  withCloudAgent({ FOLDRUN_TRUST_PROXY: "cloudflare", FOLDRUN_EDGE_SECRET: SECRET, FOLDRUN_RELAY_SECRET: RELAY }, () => {
+    const viaRelay = (host: string, extra: Record<string, string> = {}) => req({ host, "cf-connecting-ip": "185.143.233.7", "x-foldrun-edge": RELAY, ...extra });
+    for (const read of [clientIp, edgeClientIp]) {
+      assert.equal(read(viaRelay("dash.cloudagent.example", { "ar-real-ip": "5.160.1.2" })), "5.160.1.2");
+      assert.equal(read(viaRelay("dash.cloudagent.example")), "185.143.233.7", "no ar-real-ip: the peer");
+      assert.equal(read(viaRelay("dash.foldrun.example", { "ar-real-ip": "5.160.1.2" })), null, "foldrun's host: the relay's stamp proves nothing");
+      assert.equal(read(viaRelay("", { "ar-real-ip": "5.160.1.2" })), null, "no host");
+      assert.equal(read(stamped("dash.cloudagent.example", "185.143.233.7", { "ar-real-ip": "5.160.1.2" })), "5.160.1.2", "the general stamp still counts");
+      assert.equal(read(req({ host: "dash.cloudagent.example", "cf-connecting-ip": "185.143.233.7", "x-foldrun-edge": RELAY.replace(/.$/, "x") })), null, "a wrong relay stamp");
+    }
+  });
+});
+
+test("no relay secret set (or an empty one): an empty or missing stamp proves nothing", async () => {
+  const { edgeClientIp } = await import("@/server/limits");
+  for (const relay of [undefined, ""]) {
+    withCloudAgent({ FOLDRUN_TRUST_PROXY: "cloudflare", FOLDRUN_EDGE_SECRET: SECRET, FOLDRUN_RELAY_SECRET: relay }, () => {
+      for (const read of [clientIp, edgeClientIp]) {
+        assert.equal(read(req({ host: "dash.cloudagent.example", "cf-connecting-ip": "185.143.233.7", "x-foldrun-edge": "" })), null, `relay ${JSON.stringify(relay)}`);
+        assert.equal(read(req({ host: "dash.cloudagent.example", "cf-connecting-ip": "185.143.233.7" })), null);
+      }
+    });
+  }
 });
