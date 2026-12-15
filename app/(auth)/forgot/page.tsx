@@ -1,7 +1,7 @@
 // "I forgot my password." One field; the answer is the same whatever you
 // type, because this page must not be a way to learn who has an account.
-import { $t } from "@/i18n";
-import { RESET_LIFETIME_TEXT } from "@/server/lifetimes";
+import { $t, currentLocale } from "@/i18n";
+import { RESET_TTL_MS, lifetimeText } from "@/server/lifetimes";
 import { ForgotForm } from "./form";
 import { AuthCard } from "../brand";
 
@@ -16,7 +16,7 @@ export default async function ForgotPage() {
   return (
     <AuthCard
       title={$t("auth.forgot-page.resetYourPassword")}
-      hint={$t("auth.forgot-page.enterYourEmailAndWeWill", { lifetime: RESET_LIFETIME_TEXT })}
+      hint={$t("auth.forgot-page.enterYourEmailAndWeWill", { lifetime: lifetimeText(RESET_TTL_MS, currentLocale()) })}
       footer={
         <a href="/login" className="hover:text-fg">
           {$t("auth.forgot-page.backToSignIn")}

@@ -49,6 +49,7 @@ import { installKey } from "../../foldrun-core/src/webhook.ts";
 import { platformSend } from "@/server/email";
 import { teamBrand, BRAND_NAMES, type Brand } from "@/platform/team-brand";
 import { CODE_MS, codeMailText } from "@/server/code-lifetime";
+import { signInCodeMail } from "@/server/mail-fa";
 import { sendSmsCode } from "@/server/sms";
 
 /** How the code travels (FOL-531): by mail to the address, or by text to the
@@ -163,11 +164,12 @@ async function markSent(userId: string, binding: string, sent: boolean, now: num
 /** Mail it. The code is in the body only, never the subject, never logged. */
 async function mailCode(tenant: string, to: string, code: string, brand?: Brand): Promise<boolean> {
   const b = brand ?? (await teamBrand(tenant));
+  const fa = b === "cloudagent" ? signInCodeMail(code, BRAND_NAMES[b]) : null;
   const res = await platformSend(
     tenant,
     to,
-    `Your ${BRAND_NAMES[b]} sign-in code`,
-    codeMailText(code, BRAND_NAMES[b]),
+    fa?.subject ?? `Your ${BRAND_NAMES[b]} sign-in code`,
+    fa?.text ?? codeMailText(code, BRAND_NAMES[b]),
     undefined,
     "security",
     undefined,

@@ -4,8 +4,8 @@
 // endpoint, and keeping them in one component keeps their behaviour —
 // errors, redirect, disabled state — from drifting apart.
 
-import { $t } from "@/i18n";
-import { CODE_LIFETIME_TEXT } from "@/server/code-lifetime";
+import { $t, currentLocale } from "@/i18n";
+import { CODE_MS, lifetimeText } from "@/server/code-lifetime";
 import { useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 
@@ -183,7 +183,7 @@ export function AuthForm({ mode, invite, inviteEmail, setup, link, codeSignIn }:
       </Field>}
       {!challenge && viaCode && codeAsked && (
         <>
-          <Callout tone="info">{$t("auth.auth-form.ifThatAddressCanSignIn", { lifetime: CODE_LIFETIME_TEXT })}</Callout>
+          <Callout tone="info">{$t("auth.auth-form.ifThatAddressCanSignIn", { lifetime: lifetimeText(CODE_MS, currentLocale()) })}</Callout>
           <Field label={$t("auth.auth-form.codeFromYourEmail")}>
             <Input name="code" inputMode="numeric" autoComplete="one-time-code" autoFocus required pattern="[0-9 ]{6,7}" placeholder="123 456" />
           </Field>

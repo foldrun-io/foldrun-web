@@ -34,6 +34,7 @@ import { assertSignupAllowed } from "@/platform/signup";
 import { platformSend } from "@/server/email";
 import { BRAND_NAMES } from "@/platform/team-brand";
 import { CODE_MS, CODE_LIFETIME_TEXT } from "@/server/code-lifetime";
+import { signUpCodeMail } from "@/server/mail-fa";
 import { codeGateBlocked, codeGateKey } from "@/server/code-gate";
 
 const EMAIL = /^[^@\s:,]+@[^@\s:,]+\.[^@\s:,]+$/;
@@ -105,7 +106,8 @@ export async function POST(req: NextRequest) {
         return;
       }
       const name = BRAND_NAMES[brand];
-      const mailed = await platformSend("", email, `Your ${name} sign-up code`, signupMailText(issued.emailCode!, name), undefined, "security", undefined, brand);
+      const fa = brand === "cloudagent" ? signUpCodeMail(issued.emailCode!, name) : null;
+      const mailed = await platformSend("", email, fa?.subject ?? `Your ${name} sign-up code`, fa?.text ?? signupMailText(issued.emailCode!, name), undefined, "security", undefined, brand);
       const texted = phone && !numberTaken ? await sendSmsCode(brand, phone, issued.phoneCode!) : true;
       if (!mailed.ok) opsLog("warn", "auth.signup_code_not_sent", { reason: "mail" });
       await markContactSent("signup", issued.binding, mailed.ok && texted);
