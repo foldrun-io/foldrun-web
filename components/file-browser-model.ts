@@ -20,7 +20,21 @@ export interface BrowserFile {
   /** `user:<email>`, `run:<runId>:<agent>`, or whatever the store recorded. */
   by: string;
   share: BrowserShare | null;
+  /** Why the run that saved it marked it (FOL-808): it holds one of the
+   *  run's secrets. No share link serves it; only editors and above open it. */
+  secret?: string | null;
 }
+/** What a file's secret mark says (FOL-808), so the page words it in the
+ *  reader's language: core writes the reason as one English sentence. */
+export type SecretReason = { kind: "named"; name: string } | { kind: "shape" } | { kind: "moved" } | { kind: "unchecked" };
+export function secretReason(mark: string): SecretReason {
+  const named = /^it holds the secret (.+)$/.exec(mark);
+  if (named) return { kind: "named", name: named[1]! };
+  if (/looks like a credential/.test(mark)) return { kind: "shape" };
+  if (/picked up on another machine/.test(mark)) return { kind: "moved" };
+  return { kind: "unchecked" };
+}
+
 export interface BrowserDesk {
   workspace: string;
   files: BrowserFile[];

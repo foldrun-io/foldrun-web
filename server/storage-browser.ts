@@ -40,7 +40,7 @@ export async function browserDesks(tenant: string, workspaces: string[], reader:
     }
     desks.push({
       workspace,
-      files: files.map((r) => ({ workspace, path: r.path, size: r.size, mime: r.mime, updatedAt: r.updatedAt, by: r.by, share: shared.get(r.path) ?? null })),
+      files: files.map((r) => ({ workspace, path: r.path, size: r.size, mime: r.mime, updatedAt: r.updatedAt, by: r.by, share: shared.get(r.path) ?? null, secret: r.secret ?? null })),
     });
   }
   return { desks, canShare };

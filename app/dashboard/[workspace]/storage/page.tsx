@@ -17,7 +17,7 @@ import { ShareList } from "@/components/share-list";
 import { browserDesks, dashboardShareReader } from "@/server/storage-browser";
 import { listShares, shareUrl, shareId, maskToken, readerSeesToken } from "@/platform/shares";
 import { can } from "@/platform/permissions";
-import { viewerRole } from "@/server/users";
+import { viewerRole, viewerSeesTokens } from "@/server/users";
 
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
@@ -86,7 +86,7 @@ export default async function WorkspaceFilesPage({
         meta={<StorageUsage used={used} quotaMb={quotaMb} count={count} driver={driver} />}
         actions={<UploadZone workspace={workspace} tenant={tenant} maxMb={Number(process.env.FOLDRUN_STORAGE_MAX_MB ?? 512)} />}
       />
-      <FileBrowser desks={desks} tenant={tenant} now={nowMs()} canShare={canShare} single />
+      <FileBrowser desks={desks} tenant={tenant} now={nowMs()} canShare={canShare} canOpenSecrets={canRevoke && (await viewerSeesTokens())} single />
       {(canShare || shares.length > 0) && (
         <ShareList rows={shares} workspace={workspace} tenant={tenant} now={nowMs()} canRevoke={canRevoke} />
       )}
