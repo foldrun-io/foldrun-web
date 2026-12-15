@@ -331,7 +331,7 @@ test("sign-up without a password: email and mobile codes together, the person ma
   await Promise.all([...w.signupCode.inflight]);
   assert.deepEqual(await start.json(), { ok: true, phone: true });
   const mail = mails.filter((m) => m.to === email).at(-1)!;
-  assert.match(mail.subject, /CloudAgent sign-up code/);
+  assert.match(mail.subject, /کد ثبت‌نام شما در CloudAgent/);
   assert.doesNotMatch(mail.subject, /\d{6}/);
   const emailCode = mail.text.match(/\b(\d{6})\b/)![1];
   assert.equal(lastText().provider, "kavenegar");
