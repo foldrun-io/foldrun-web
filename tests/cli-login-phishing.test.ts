@@ -135,7 +135,11 @@ test("ten minutes to approve — a person who first signs in by email code is no
 });
 
 test("a sign-in's start, link, lookup and decision are in the ops log by one keyed reference — never its code, id, machine or account (15 Dec 2026, Codex)", async () => {
-  const page = await import("../app/(auth)/cli/authorize/page.tsx");
+  const { logCliLoginOpened } = await import("../server/cli-login.ts");
+  // The page says `opened` after it is sent (after()), which needs a request scope: the logger is called
+  // here as the page calls it, and the page is held to calling it that way.
+  const pageSrc = fs.readFileSync(path.join(import.meta.dirname, "../app/(auth)/cli/authorize/page.tsx"), "utf8");
+  assert.match(pageSrc, /after\(\(\) => logCliLoginOpened\(linked\)/);
   const user = await createUser("trace@acme-trace.test", "a long enough password 1", "acme-trace", { request: "free" });
   const cookie = `${SESSION_COOKIE}=${(await mintSession(user)).value}`;
   const lines: string[] = [];
@@ -146,7 +150,7 @@ test("a sign-in's start, link, lookup and decision are in the ops log by one key
     const ref = signinRef(r.code);
     assert.match(ref, /^[0-9a-f]{16}$/);
     assert.equal(signinRef(r.code.replace("-", "").toLowerCase()), ref, "a code typed any way finds the same lines");
-    await page.default({ searchParams: Promise.resolve({ code: r.code }) }).catch(() => {});
+    await logCliLoginOpened(r.code);
     assert.equal((await authorizeRoute.GET(new NextRequest(`http://localhost/v1/cli/authorize?code=${r.code}`))).status, 200);
     const post = (code: string) =>
       authorizeRoute.POST(new NextRequest("http://x/v1/cli/authorize", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ code, decision: "deny" }) }));

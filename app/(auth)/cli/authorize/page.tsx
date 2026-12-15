@@ -1,5 +1,6 @@
 import { $t } from "@/i18n";
 import { Suspense } from "react";
+import { after } from "next/server";
 import { AuthCard } from "../../brand";
 import { CliAuthorize } from "./authorize";
 import { logCliLoginOpened } from "@/server/cli-login";
@@ -19,8 +20,9 @@ export default async function CliAuthorizePage({ searchParams }: { searchParams:
   // The link was opened (15 Dec 2026): said in the ops log, by the request's keyed reference, when its code
   // names a request that is waiting — so a sign-in whose page never opened reads apart from one whose
   // person got stuck before typing the code (Codex). Never stops the page.
+  // After the page is sent (Next's after()): the lookup never takes the person's approval time (Codex).
   const linked = (await searchParams).code;
-  if (typeof linked === "string" && linked) await logCliLoginOpened(linked).catch(() => {});
+  if (typeof linked === "string" && linked) after(() => logCliLoginOpened(linked).catch(() => {}));
   return (
     <AuthCard>
       <Suspense>
