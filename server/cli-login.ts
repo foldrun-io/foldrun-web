@@ -13,7 +13,8 @@
 // is handed over by a single DELETE … RETURNING, so two polls can never both
 // collect it), else in `<dataRoot>/cli-logins.json`, 0600 like keys.json
 // beside it — a request has to be findable by whichever web process the
-// browser lands on. They are short-lived: ten minutes, and gone the moment
+// browser lands on. They are short-lived: eleven minutes (ten to approve, one
+// more to hand the key over), and gone the moment
 // the key is collected. The minted key waits encrypted, under the account's
 // key, in either store.
 
@@ -38,6 +39,8 @@ import { createApiKey, revokeApiKey, coarseIp, CLI_KEY_DAYS, CLI_MODEL_GRANT, ty
 import { gatewayOffered } from "./gateway-keys.ts";
 import { can } from "@/platform/permissions.ts";
 import { clientIp } from "./limits.ts";
+import { opsLog } from "../../foldrun-core/src/ops-log.ts";
+import { installKey } from "../../foldrun-core/src/webhook.ts";
 
 /** A `foldrun login` key ends after CLI_KEY_DAYS unless the CLI renews it
  *  (FOL-71) — before, it lived until someone revoked it by hand. */
@@ -45,13 +48,24 @@ const cliKeyLife = () => ({ expiresAt: new Date(Date.now() + CLI_KEY_DAYS * 86_4
 import type { Role } from "@/platform/permissions.ts";
 
 const file = () => path.join(dataRoot(), "cli-logins.json");
-const TTL_MS = 10 * 60 * 1000;
-/** How old a request may be and still be approved (RFC 8628 §5.4). A person
- *  signing in their own terminal confirms within a minute or two; a code
- *  someone else started has to be carried to the victim first, so a short
- *  window is what makes that phishing hard. Denying stays open the whole
- *  TTL (30 Oct 2026). */
-export const APPROVE_WINDOW_MS = 5 * 60 * 1000;
+/** How long a request lives: the approval window and one minute more, so a key approved in its last second
+ *  is still there for the CLI's next poll (Codex, 15 Dec 2026). */
+const TTL_MS = 11 * 60 * 1000;
+/** How old a request may be and still be approved (RFC 8628 §5.4): ten
+ *  minutes (owner, 15 Dec 2026), the request's life but the minute it keeps to hand a key over. It was five (30 Oct
+ *  2026) while the request lived ten, so a person who first had to sign in to
+ *  the dashboard (an email code) was refused at minute six while the CLI went
+ *  on waiting to minute ten (14 Dec 2026, a tester). Ten is still short for a
+ *  code carried to someone else (GitHub's device sign-in allows fifteen). */
+export const APPROVE_WINDOW_MS = 10 * 60 * 1000;
+
+/** A sign-in's name in the ops log (15 Dec 2026: a failed one could not be traced): the code, keyed-hashed
+ *  under the install key — never the code itself, which a person with log access could approve or deny
+ *  (Codex). Support hashes the code a person reports (`signinRef("XC3A-ATGE")` in a web pod) and finds its
+ *  start, whether its page was opened, and its decision. */
+export function signinRef(code: string): string {
+  return crypto.createHmac("sha256", installKey()).update(`foldrun-cli-login:${normaliseCode(code)}`).digest("hex").slice(0, 16);
+}
 /** How long the CLI is told to wait between polls. */
 export const POLL_SECONDS = 3;
 /** The most requests one install keeps at once — the endpoint is open. */
@@ -174,7 +188,7 @@ export async function beginCliLogin(hostname: string, from: { network?: string |
         createdAt: new Date(row.createdAt),
         expiresAt: new Date(row.expiresAt),
       });
-      if (inserted) return row; // else the code was taken: draw another
+      if (inserted) return started(row); // else the code was taken: draw another
     }
   }
   const rows = read().filter((r) => live(r, now));
@@ -190,7 +204,47 @@ export async function beginCliLogin(hostname: string, from: { network?: string |
     status: "pending",
   };
   write([...rows, row]);
+  return started(row);
+}
+
+/** Said in the ops log when a sign-in starts: its reference and the asking country (never the machine's
+ *  name, which is the person's own — Codex). */
+function started(row: CliLogin): CliLogin {
+  bestEffort(() => opsLog("info", "cli.login.start", { signin: signinRef(row.code), country: row.requestedCountry?.toLowerCase() ?? null }));
   return row;
+}
+
+/** A trace line never changes what a sign-in answers: an install key that cannot be read (signinRef) skips
+ *  the line, and nothing is logged in its place (Codex). */
+function bestEffort(say: () => void): void {
+  try {
+    say();
+  } catch {
+    /* no line */
+  }
+}
+
+/** Said in the ops log when the approval page is opened from the CLI's link and its code names a request
+ *  that is waiting. A start with no `opened` after it is a link that never opened in a browser. */
+export async function logCliLoginOpened(code: string): Promise<void> {
+  const row = await describeCliLogin(code);
+  if (row && row.status === "pending") bestEffort(() => opsLog("info", "cli.login.opened", { signin: signinRef(row.code) }));
+}
+
+/** Said in the ops log when the code a person typed is looked up and names a request: its state, whether
+ *  a person is signed in there and on the network that asked. `opened` with no `looked_up` after it is a
+ *  person who did not get as far as typing the code (signing in first, most often). */
+export function logCliLoginLookedUp(code: string, f: { phase: string; signedIn: boolean; sameNetwork: boolean | null }): void {
+  bestEffort(() => opsLog("info", "cli.login.looked_up", { signin: signinRef(code), ...f }));
+}
+
+/** Said in the ops log when a person decides about a request: approve or deny, and what came of it — no
+ *  account name (Codex). A code that matched nothing is said by its outcome alone: the input is never
+ *  logged. */
+export async function logCliLoginDecided(code: string | null, f: { kind: string; outcome: string }, o: { matched?: boolean } = {}): Promise<void> {
+  // A refusal before the request was looked up: its reference only when the code names one (Codex).
+  const matched = o.matched ?? (code ? Boolean(await describeCliLogin(code).catch(() => null)) : false);
+  bestEffort(() => opsLog("info", "cli.login.decided", !matched || !code || f.outcome === "not-found" ? f : { signin: signinRef(code), ...f }));
 }
 
 /** What the browser needs to show before the person decides: the machine,
@@ -228,7 +282,7 @@ export function mayGrantModels(person: { role: Role; workspaces?: string[] | nul
  *  to untick, so `models` from an older page is read and ignored. */
 const loginModels = (person: { role: Role; workspaces?: string[] | null }, _models?: boolean | undefined) => (mayGrantModels(person) ? { models: CLI_MODEL_GRANT } : {});
 
-/** Too old to approve: past APPROVE_WINDOW_MS since the CLI asked. */
+/** Too old to approve: past APPROVE_WINDOW_MS (the request's whole life) since the CLI asked. */
 const tooOldToApprove = (createdAt: string | Date, now = Date.now()) => now - new Date(createdAt).getTime() > APPROVE_WINDOW_MS;
 
 /**

@@ -387,7 +387,7 @@ export const SHAPES: Record<string, Shape> = {
       requestedFrom: nstr("the network the CLI asked from, coarsened (a.b.c.0/24 or an IPv6 /48); null when not known"),
       requestedCountry: nstr("two-letter country of that request, when the install sits behind Cloudflare; null otherwise"),
       sameNetwork: { type: ["boolean", "null"], description: "the browser looking is on the network that asked; null when either side is not known" },
-      approveBy: str("the request can be approved until then — five minutes after it was made"),
+      approveBy: str("the request can be approved until then — ten minutes after it was made"),
       modelAccess: obj({
         offered: { ...bool, description: "the signed-in person looking may let this sign-in also call foldrun's models (an admin of every workspace, on the hosted platform); false when no one is signed in" },
         capUsd: { type: ["number", "null"] },
@@ -400,7 +400,7 @@ export const SHAPES: Record<string, Shape> = {
     body: obj(
       {
         code: str("the XXXX-XXXX code `foldrun login` printed"),
-        decision: str("approve | deny; omitted, approve. Approving a request more than five minutes old is refused with 410"),
+        decision: str("approve | deny; omitted, approve. Approving a request more than ten minutes old is refused with 410"),
         models: { ...bool, description: "with approve: the person's yes to model access (the limits GET shows) — the same key may also call foldrun's models; omitted or false, a platform key only. Ignored for a person who may not give it" },
         shown: { ...obj({ role: str() }), description: "the role the consent page showed; 412 when the person's role has changed since" },
       },
@@ -414,7 +414,7 @@ export const SHAPES: Record<string, Shape> = {
       id: str("the secret the CLI polls GET /v1/cli/login/{id} with — never show it"),
       code: str("XXXX-XXXX, what the person confirms"),
       verifyUrl: str("the page the person confirms on"),
-      expiresAt: str("ten minutes from now"),
+      expiresAt: str("eleven minutes from now: poll until then — the request can be approved for ten minutes (`approveBy` on GET /v1/cli/authorize), and a key approved at the end is kept a minute more to be collected"),
       interval: { ...int, description: "seconds to wait between polls" },
     }),
   },

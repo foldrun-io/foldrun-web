@@ -52,7 +52,7 @@ export function CliAuthorize() {
   // request" before the answer.
   const request = !whole ? null : found?.code === key ? found.request : undefined;
   const [error, setError] = useState<string | null>(null);
-  // The refusal of a request older than five minutes, said in the page's language (FOL-777).
+  // The refusal of a request older than ten minutes, said in the page's language (FOL-777).
   const [tooOld, setTooOld] = useState(false);
   const [done, setDone] = useState<"approved" | "denied" | null>(null);
   const [busy, setBusy] = useState(false);

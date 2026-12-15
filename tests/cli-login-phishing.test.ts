@@ -3,7 +3,7 @@
 //  - the approval page is told where the request came from (the trusted
 //    proxy's address, coarsely; a country behind Cloudflare) and whether
 //    the browser looking is on that network;
-//  - a request older than five minutes cannot be approved (410), though it
+//  - a request older than ten minutes cannot be approved (410), though it
 //    can still be denied.
 // The file store; the database path stores the same two columns (0031).
 //
@@ -21,7 +21,7 @@ process.env.FOLDRUN_SKIP_BREACH_CHECK = "1";
 process.env.FOLDRUN_OPEN_SIGNUP = "1";
 
 const { NextRequest } = await import("next/server");
-const { beginCliLogin, decideCliLogin, describeCliLogin, requestOrigin, APPROVE_WINDOW_MS } = await import("../server/cli-login.ts");
+const { beginCliLogin, decideCliLogin, describeCliLogin, requestOrigin, APPROVE_WINDOW_MS, pollCliLogin, signinRef } = await import("../server/cli-login.ts");
 const { createUser, mintSession, SESSION_COOKIE } = await import("../server/users.ts");
 const loginRoute = await import("../app/v1/cli/login/route.ts");
 const authorizeRoute = await import("../app/v1/cli/authorize/route.ts");
@@ -31,8 +31,13 @@ await (await import("./people-fixture.ts")).ensurePeople("acme", [{ email: "owne
 const file = () => path.join(process.env.FOLDRUN_DATA!, "cli-logins.json");
 /** Make a request look `ms` old, as if it had waited that long. */
 const age = (code: string, ms: number) => {
-  const rows = JSON.parse(fs.readFileSync(file(), "utf8")) as { code: string; createdAt: string }[];
-  for (const r of rows) if (r.code === code) r.createdAt = new Date(Date.now() - ms).toISOString();
+  const rows = JSON.parse(fs.readFileSync(file(), "utf8")) as { code: string; createdAt: string; expiresAt: string }[];
+  // Both ends move together: a request that waited is one whose expiry came closer too (Codex).
+  for (const r of rows)
+    if (r.code === code) {
+      r.createdAt = new Date(Date.parse(r.createdAt) - ms).toISOString();
+      r.expiresAt = new Date(Date.parse(r.expiresAt) - ms).toISOString();
+    }
   fs.writeFileSync(file(), JSON.stringify(rows));
 };
 
@@ -93,7 +98,7 @@ test("the route answers 410 for a stale approval, with what to do", async () => 
   }));
   assert.equal(res.status, 410);
   const body = (await res.json()) as { error: string; code?: string };
-  assert.match(body.error, /five minutes/);
+  assert.match(body.error, /ten minutes/);
   // The page says it in its own language from this code (FOL-777: English on the Persian page).
   assert.equal(body.code, "too_old");
 });
@@ -115,4 +120,65 @@ test("FOL-777: the approval page says a stale request in the page's language, an
   // better; this repository has no React renderer in its tests.
   assert.match(page, /<Input\s+value=\{code\}/);
   assert.doesNotMatch(page, /value=\{[^}]*fromUrl/);
+});
+
+test("ten minutes to approve — a person who first signs in by email code is not refused at minute six — and a key approved in the last second is still collected (15 Dec 2026)", async () => {
+  const r = await beginCliLogin("laptop");
+  assert.equal(Date.parse(r.expiresAt) - Date.parse(r.createdAt), APPROVE_WINDOW_MS + 60_000);
+  age(r.code, 7 * 60 * 1000);
+  assert.equal(await decideCliLogin(r.code, "approve", person), "approved");
+  const last = await beginCliLogin("laptop");
+  age(last.code, APPROVE_WINDOW_MS - 1000);
+  assert.equal(await decideCliLogin(last.code, "approve", person), "approved");
+  age(last.code, 2000); // the CLI's next poll comes after the window has closed
+  assert.equal((await pollCliLogin(last.id)).status, "approved");
+});
+
+test("a sign-in's start, link, lookup and decision are in the ops log by one keyed reference — never its code, id, machine or account (15 Dec 2026, Codex)", async () => {
+  const { logCliLoginOpened } = await import("../server/cli-login.ts");
+  // The page says `opened` after it is sent (after()), which needs a request scope: the logger is called
+  // here as the page calls it, and the page is held to calling it that way.
+  const pageSrc = fs.readFileSync(path.join(import.meta.dirname, "../app/(auth)/cli/authorize/page.tsx"), "utf8");
+  assert.match(pageSrc, /after\(\(\) => logCliLoginOpened\(linked\)/);
+  const user = await createUser("trace@acme-trace.test", "a long enough password 1", "acme-trace", { request: "free" });
+  const cookie = `${SESSION_COOKIE}=${(await mintSession(user)).value}`;
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (...a: unknown[]) => void lines.push(a.map(String).join(" "));
+  try {
+    const r = await beginCliLogin("nika-pc");
+    const ref = signinRef(r.code);
+    assert.match(ref, /^[0-9a-f]{16}$/);
+    assert.equal(signinRef(r.code.replace("-", "").toLowerCase()), ref, "a code typed any way finds the same lines");
+    await logCliLoginOpened(r.code);
+    assert.equal((await authorizeRoute.GET(new NextRequest(`http://localhost/v1/cli/authorize?code=${r.code}`))).status, 200);
+    const post = (code: string) =>
+      authorizeRoute.POST(new NextRequest("http://x/v1/cli/authorize", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ code, decision: "deny" }) }));
+    // Approving under a role the page did not show is refused and traced (Codex).
+    const moved = await authorizeRoute.POST(new NextRequest("http://x/v1/cli/authorize", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ code: r.code, decision: "approve", shown: { role: "viewer" } }) }));
+    assert.equal(moved.status, 412);
+    await post(r.code);
+    await post("ZZZZ-9999");
+    // A refusal before any lookup, for a code that names nothing: its outcome alone (Codex).
+    await authorizeRoute.POST(new NextRequest("http://x/v1/cli/authorize", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ code: "YYYY-8888", decision: "approve", shown: { role: "viewer" } }) }));
+    const ev = (name: string) => lines.filter((l) => l.includes(`cli.login.${name}`));
+    for (const name of ["start", "opened", "looked_up"]) {
+      assert.equal(ev(name).length, 1, name);
+      assert.match(ev(name)[0], new RegExp(ref), name);
+    }
+    const decided = ev("decided");
+    assert.equal(decided.length, 4);
+    assert.match(decided[3], /account-moved/);
+    assert.doesNotMatch(decided[3], /signin|YYYY/);
+    assert.match(decided[0], new RegExp(ref));
+    assert.match(decided[0], /account-moved/);
+    assert.match(decided[1], new RegExp(ref));
+    assert.match(decided[1], /denied/);
+    assert.match(decided[2], /not-found/);
+    assert.doesNotMatch(decided[2], /signin|ZZZZ/, "a code that matched nothing is said by its outcome alone");
+    const all = lines.join("\n");
+    for (const secret of [r.code, r.code.replace("-", ""), r.id, "nika-pc", "acme-trace", "trace@"]) assert.ok(!all.includes(secret), secret);
+  } finally {
+    console.log = log;
+  }
 });

@@ -9,7 +9,7 @@
 // Device-code phishing (RFC 8628 §5.4): someone runs `foldrun login`, sends
 // a person the link and waits for them to approve it. So the page shows
 // where the request came from beside a plain warning, and a request older
-// than five minutes cannot be approved (410) — long enough to confirm one's
+// than ten minutes cannot be approved (410) — long enough to confirm one's
 // own terminal, short for a code carried to someone else (30 Oct 2026).
 //
 // A session, never a key: a key authorising another key would let a leaked
@@ -19,7 +19,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { versionedJson } from "@/server/api-version";
 import { roleOfUser, allowedWorkspaces } from "@/server/users";
-import { describeCliLogin, decideCliLogin, requestOrigin, mayGrantModels } from "@/server/cli-login";
+import { describeCliLogin, decideCliLogin, requestOrigin, mayGrantModels, logCliLoginLookedUp, logCliLoginDecided } from "@/server/cli-login";
 import { CLI_MODEL_GRANT, sessionCredential } from "@/server/auth";
 import { errorResponse, sessionUser, refuse, refuseWith } from "@/server/api";
 import { ACCOUNT_MOVED } from "@/server/auth";
@@ -37,6 +37,7 @@ export async function GET(req: NextRequest) {
     // whether the person looking may give it — false when no one is signed
     // in here, or their role or workspaces do not reach the whole account.
     const user = await sessionUser(req).catch(() => null);
+    logCliLoginLookedUp(row.code, { phase: row.status, signedIn: Boolean(user && !(user instanceof Response)), sameNetwork: here && row.requestedFrom ? here === row.requestedFrom : null });
     const person = user && !(user instanceof Response) ? { role: (await roleOfUser(user.tenant, user.id)) ?? "viewer", workspaces: await allowedWorkspaces(user.tenant, user.id) } : null;
     const modelAccess = { offered: person ? mayGrantModels(person) : false, ...CLI_MODEL_GRANT };
     return versionedJson(req, { ...row, sameNetwork: here && row.requestedFrom ? here === row.requestedFrom : null, modelAccess });
@@ -46,6 +47,15 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  // Every answer to a valid decision is traced once (15 Dec 2026, Codex), from the body as this route reads
+  // it: a request whose body is not a decision is no attempt, and is not traced.
+  let seen: { code: string; kind: "approve" | "deny" } | null = null;
+  let traced = false;
+  const trace = async (outcome: string, matched?: boolean) => {
+    if (!seen || traced) return;
+    traced = true;
+    await logCliLoginDecided(seen.code, { kind: seen.kind, outcome }, { matched });
+  };
   try {
     const user = await sessionUser(req);
     if (user instanceof Response) return user;
@@ -61,6 +71,7 @@ export async function POST(req: NextRequest) {
     if (decision !== "approve" && decision !== "deny") {
       return refuse("expected { decision: \"approve\" | \"deny\" } (or none, to approve)", 400);
     }
+    seen = { code: body.code, kind: decision };
     // The person's yes to model access, shown its limits on the page. Absent
     // is no: a sign-in approved without the page's word is a platform key.
     if (body.models !== undefined && typeof body.models !== "boolean") return refuse("models is true or false", 400);
@@ -70,6 +81,7 @@ export async function POST(req: NextRequest) {
     // that, never to a role the person was given since (FOL-464, Codex).
     const shown = (body.shown ?? null) as { role?: unknown; models?: unknown } | null;
     if (decision === "approve" && shown && typeof shown === "object" && typeof shown.role === "string" && shown.role !== role) {
+      await trace("account-moved");
       return refuseWith("your role or projects here changed since this page was drawn — reload it to see what you would be granting", ACCOUNT_MOVED, { code: "account_moved" });
     }
     // Whether the page said this sign-in calls foldrun's models: a yes is to
@@ -81,6 +93,7 @@ export async function POST(req: NextRequest) {
       const grants = mayGrantModels({ role, workspaces });
       const saidModels = shown && typeof shown === "object" && typeof shown.models === "boolean" ? shown.models : body.models === false ? false : undefined;
       if (saidModels !== undefined && saidModels !== grants) {
+        await trace("account-moved");
         return refuseWith("what this sign-in may do changed since this page was drawn — reload it to see what you would be granting", ACCOUNT_MOVED, { code: "account_moved" });
       }
     }
@@ -89,15 +102,17 @@ export async function POST(req: NextRequest) {
       credential: sessionCredential(user),
       recheck: async () => ({ role: (await roleOfUser(user.tenant, user.id)) ?? "viewer", workspaces: await allowedWorkspaces(user.tenant, user.id) }),
     });
+    await trace(outcome, outcome !== "not-found");
     if (outcome === "too-old") {
       // `code` lets the approval page say it in the page's language (FOL-777: English on the Persian page).
-      return refuseWith("this sign-in request is more than five minutes old, so it can no longer be approved — approve only a code you started yourself just now; run `foldrun login` again", 410, { code: "too_old" });
+      return refuseWith("this sign-in request is more than ten minutes old, so it can no longer be approved — approve only a code you started yourself just now; run `foldrun login` again", 410, { code: "too_old" });
     }
     if (outcome === "not-found") {
       return refuse("no such sign-in request — it may have expired or already been decided", 404);
     }
     return NextResponse.json({ ok: true, status: outcome });
   } catch (err) {
+    await trace("refused").catch(() => {});
     return errorResponse(err);
   }
 }
