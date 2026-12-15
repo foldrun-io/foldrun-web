@@ -25,7 +25,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
     const gone = await removePasskey(me.id, id);
     if (!gone) return refuse("no such passkey", 404);
     await audit("passkey.removed", { actor: me.email, tenant: me.tenant, subject: gone.id, detail: { name: gone.name } });
-    sendSecurityNotice(me.tenant, me.email, "a passkey was removed from your sign-in", clientIp(req), pageBrand(req));
+    sendSecurityNotice(me.tenant, me.email, { en: "a passkey was removed from your sign-in", fa: "یک کلید عبور از ورود شما حذف شد" }, clientIp(req), pageBrand(req));
     return NextResponse.json({ ok: true });
   } catch (err) {
     return errorResponse(err);

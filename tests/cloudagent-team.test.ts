@@ -146,13 +146,16 @@ test("CloudAgent's own sender, once the install names one; foldrun's stays its o
   } finally {
     delete process.env.FOLDRUN_CLOUDAGENT_EMAIL_FROM;
   }
-  sendSecurityNotice("ca-team", "x3@example.com", "your password was changed", null);
-  const n = await mailTo("x3@example.com", /password was changed/);
-  assert.equal(n.subject, "CloudAgent: your password was changed");
-  assert.match(n.text, /on the CloudAgent account/);
-  sendSecurityNotice("ca-team", "x4@example.com", (name) => `a new API key that may also call ${name}'s models was created`, null);
-  assert.equal((await mailTo("x4@example.com", /new API key/)).subject, "CloudAgent: a new API key that may also call CloudAgent's models was created");
-  sendSecurityNotice("fr-team", "x5@example.com", (name) => `a new API key that may also call ${name}'s models was created`, null);
+  const said = { en: "your password was changed", fa: "رمز عبور شما تغییر کرد" };
+  sendSecurityNotice("ca-team", "x3@example.com", said, null);
+  const n = await mailTo("x3@example.com", /رمز عبور شما تغییر کرد/);
+  assert.equal(n.subject, "CloudAgent: رمز عبور شما تغییر کرد");
+  assert.match(n.text, /در حساب CloudAgent/);
+  assert.doesNotMatch(`${n.subject}\n${n.text}`, /foldrun| was /i);
+  const key = { en: (name: string) => `a new API key that may also call ${name}'s models was created`, fa: (name: string) => `یک کلید API جدید ساخته شد که می‌تواند مدل‌های ${name} را هم صدا بزند` };
+  sendSecurityNotice("ca-team", "x4@example.com", key, null);
+  assert.equal((await mailTo("x4@example.com", /کلید API/)).subject, "CloudAgent: یک کلید API جدید ساخته شد که می‌تواند مدل‌های CloudAgent را هم صدا بزند");
+  sendSecurityNotice("fr-team", "x5@example.com", key, null);
   assert.equal((await mailTo("x5@example.com", /new API key/)).subject, "foldrun: a new API key that may also call foldrun's models was created", "foldrun's words as they were");
 });
 

@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
       throw e;
     }
     await audit("passkey.added", { actor: me.email, tenant: me.tenant, subject: made.id, detail: { name: made.name } });
-    sendSecurityNotice(me.tenant, me.email, "a passkey was added to your sign-in", clientIp(req), pageBrand(req));
+    sendSecurityNotice(me.tenant, me.email, { en: "a passkey was added to your sign-in", fa: "یک کلید عبور به ورود شما اضافه شد" }, clientIp(req), pageBrand(req));
     return NextResponse.json({ passkey: passkeyView(made, relyingParty(req).rpId) }, { status: 201 });
   } catch (err) {
     return errorResponse(err);

@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
       else if (streak.remaining === 0) {
         // The tenth wrong one: say so once, to the address the account has.
         await audit("mfa.locked", { actor: user.email, tenant: user.tenant, detail: { after: MFA_PAUSE.after } });
-        sendSecurityNotice(user.tenant, user.email, `${MFA_PAUSE.after} wrong two-step codes in a row were entered after your password, so codes from the app are paused for up to a day (a backup code still signs in)`, clientIp(req), pageBrand(req));
+        sendSecurityNotice(user.tenant, user.email, { en: `${MFA_PAUSE.after} wrong two-step codes in a row were entered after your password, so codes from the app are paused for up to a day (a backup code still signs in)`, fa: `${MFA_PAUSE.after} کد دومرحله‌ای اشتباه پشت‌سرهم بعد از رمز عبور شما وارد شد، پس کدهای برنامه تا یک روز متوقف است (کد پشتیبان همچنان وارد می‌کند)` }, clientIp(req), pageBrand(req));
       }
     } else if (await consumeBackupCode(user.id, hashBackup(code))) how = "backup";
     if (!how) {

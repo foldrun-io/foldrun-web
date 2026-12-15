@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
     // This browser keeps its own.
     const ended = await endSessions(me.id, sessionIdOf(req.cookies.get(SESSION_COOKIE)?.value) ?? undefined);
     await audit("mfa.enabled", { actor: me.email, tenant: me.tenant, detail: { otherSessionsEnded: ended, cliKeysEnded: cliKeysEnded.length } });
-    sendSecurityNotice(me.tenant, me.email, "two-step sign-in was turned on", clientIp(req), pageBrand(req));
+    sendSecurityNotice(me.tenant, me.email, { en: "two-step sign-in was turned on", fa: "ورود دومرحله‌ای روشن شد" }, clientIp(req), pageBrand(req));
     return NextResponse.json({ ok: true, backup, otherSessionsEnded: ended });
   } catch (err) {
     return errorResponse(err);

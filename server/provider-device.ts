@@ -33,7 +33,7 @@ export async function secondFactor(user: UserRecord, raw: string, at: { ip: stri
       if (streak.remaining === 0) {
         // The tenth wrong one: said once, to the address the account has, as the browser's step says it.
         await audit("mfa.locked", { actor: user.email, tenant: user.tenant, detail: { after: PAUSE.after, via: "cli" } });
-        sendSecurityNotice(user.tenant, user.email, `${PAUSE.after} wrong two-step codes in a row were entered in a terminal sign-in, so codes from the app are paused for up to a day (a backup code still signs in)`, at.ip, at.brand);
+        sendSecurityNotice(user.tenant, user.email, { en: `${PAUSE.after} wrong two-step codes in a row were entered in a terminal sign-in, so codes from the app are paused for up to a day (a backup code still signs in)`, fa: `${PAUSE.after} کد دومرحله‌ای اشتباه پشت‌سرهم در ورود از ترمینال وارد شد، پس کدهای برنامه تا یک روز متوقف است (کد پشتیبان همچنان وارد می‌کند)` }, at.ip, at.brand);
       }
       return "wrong";
     }

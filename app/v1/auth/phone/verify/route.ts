@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
     const before = await phoneOf(me.id);
     if ((await setUserPhone(me.id, verdict.phone)) === "taken") return refuseWith("this number belongs to another login", 409, { code: "phone_taken" });
     await audit("phone.added", { actor: me.email, tenant: me.tenant, subject: me.id, detail: { phone: maskPhone(verdict.phone), ...(before ? { replaced: maskPhone(before) } : {}) } });
-    sendSecurityNotice(me.tenant, me.email, `the mobile number ${maskPhone(verdict.phone)} was added to your sign-in${before ? ` in place of ${maskPhone(before)}` : ""}`, clientIp(req), pageBrand(req));
+    sendSecurityNotice(me.tenant, me.email, { en: `the mobile number ${maskPhone(verdict.phone)} was added to your sign-in${before ? ` in place of ${maskPhone(before)}` : ""}`, fa: `شماره موبایل ${maskPhone(verdict.phone)} به ورود شما اضافه شد${before ? ` و جای ${maskPhone(before)} را گرفت` : ""}` }, clientIp(req), pageBrand(req));
     return NextResponse.json({ ok: true, phone: verdict.phone });
   } catch (err) {
     return errorResponse(err);

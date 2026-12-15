@@ -339,14 +339,23 @@ export function sendRestoreRequestNotice(
  * when it was not them, which is the point (ASVS 2.2.3). Never awaited by a
  * route: a mail outage must not fail the change it reports.
  */
-export function sendSecurityNotice(tenant: string, to: string, said: string | ((brand: string) => string), ip: string | null, brand?: Brand): void {
+export type Said = string | ((brand: string) => string);
+export function sendSecurityNotice(tenant: string, to: string, said: Said | { en: Said; fa: Said }, ip: string | null, brand?: Brand): void {
   void brandOf(tenant, brand)
-    .then((b) => ({ b, what: typeof said === "function" ? said(BRAND_NAMES[b]) : said }))
-    .then(({ b, what }) =>
-      platformSend(tenant, to, `${BRAND_NAMES[b]}: ${what}`,
+    .then((b) => {
+      const one = typeof said === "object" ? (b === "cloudagent" ? said.fa : said.en) : said;
+      return { b, what: typeof one === "function" ? one(BRAND_NAMES[b]) : one };
+    })
+    .then(({ b, what }) => {
+      if (b === "cloudagent") {
+        const m = fa.securityNoticeMail(what, to, ip, BRAND_NAMES[b]);
+        return platformSend(tenant, to, m.subject, m.text, undefined, "security", undefined, b);
+      }
+      return platformSend(tenant, to, `${BRAND_NAMES[b]}: ${what}`,
         `${what[0].toUpperCase()}${what.slice(1)} on the ${BRAND_NAMES[b]} account ${to}${ip ? ` (from ${ip})` : ""}, at ${new Date().toUTCString()}.\n\n` +
         `If this was you, there is nothing to do.\n` +
         `If it was not, reset your password now from the sign-in page ("Forgot password"), then check Profile → Sessions and API keys.\n`,
-        undefined, "security", undefined, b))
+        undefined, "security", undefined, b);
+    })
     .catch((err) => opsError("email.security_notice_failed", err));
 }

@@ -109,7 +109,7 @@ export async function POST(req: NextRequest) {
           const who = await findUser(email);
           if (!who) return;
           await audit("login.throttled", { actor: who.email, tenant: who.tenant, detail: { after: PER_ACCOUNT_ALL_CALLERS.limit } });
-          sendSecurityNotice(who.tenant, who.email, `${PER_ACCOUNT_ALL_CALLERS.limit} sign-ins with a wrong password were tried in a quarter hour from several addresses, so password sign-in is paused for up to fifteen minutes`, ip, pageBrand(req));
+          sendSecurityNotice(who.tenant, who.email, { en: `${PER_ACCOUNT_ALL_CALLERS.limit} sign-ins with a wrong password were tried in a quarter hour from several addresses, so password sign-in is paused for up to fifteen minutes`, fa: `${PER_ACCOUNT_ALL_CALLERS.limit} تلاش ورود با رمز عبور اشتباه در یک ربع ساعت از چند نشانی انجام شد، پس ورود با رمز عبور تا پانزده دقیقه متوقف است` }, ip, pageBrand(req));
         })().catch((err) => opsError("auth.throttle_notice_failed", err));
       }
       return refuse("wrong email or password", 401);
