@@ -400,6 +400,9 @@ export function FileBrowser({
     if (r.ok) { patch(f, null); setPreviewKey(null); setToast($t("components.file-browser.deleted")); router.refresh(); } else setToast($t("components.file-browser.deleteFailed", { status: String(r.status) }));
   };
 
+  /** A file marked as holding a secret that this reader may not open. */
+  const closed = (f: BrowserFile) => Boolean(f.secret) && !canOpenSecrets;
+
   // Keys in the preview: Esc closes, ← → move through what is listed.
   useEffect(() => {
     if (!current) return;
@@ -410,14 +413,14 @@ export function FileBrowser({
       if (e.key === "Escape") setPreviewKey(null);
       // A file this reader may not open (FOL-808) is stepped over.
       const step = (by: number) => {
-        for (let j = i + by; j >= 0 && j < files.length; j += by) if (!closed(files[j]!)) return setPreviewKey(keyOf(files[j]!));
+        for (let j = i + by; j >= 0 && j < files.length; j += by) if (!(files[j]!.secret && !canOpenSecrets)) return setPreviewKey(keyOf(files[j]!));
       };
       if (e.key === "ArrowRight" && i >= 0) step(1);
       else if (e.key === "ArrowLeft" && i > 0) step(-1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, files]);
+  }, [current, files, canOpenSecrets]);
 
   const qs = tenant !== "default" ? `?tenant=${tenant}` : "";
   const uploadable = workspaces ?? desks.map((d) => d.workspace);
@@ -446,8 +449,6 @@ export function FileBrowser({
     },
   });
 
-  /** A file marked as holding a secret that this reader may not open. */
-  const closed = (f: BrowserFile) => Boolean(f.secret) && !canOpenSecrets;
   const fileMenu = (f: BrowserFile) => (
     <Menu>
       <MenuTrigger asChild>
