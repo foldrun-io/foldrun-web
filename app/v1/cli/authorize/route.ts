@@ -47,22 +47,18 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  // Every way this answers a person who pressed a button is traced once (15 Dec 2026, Codex): the code and
-  // the word read from a copy of the body, so a refusal before the body is parsed is traced too.
-  const peek = (await req.clone().json().catch(() => null)) as { code?: unknown; decision?: unknown } | null;
-  const peekCode = typeof peek?.code === "string" && peek.code ? peek.code : null;
-  const peekKind = peek?.decision === "deny" ? "deny" : "approve";
+  // Every answer to a valid decision is traced once (15 Dec 2026, Codex), from the body as this route reads
+  // it: a request whose body is not a decision is no attempt, and is not traced.
+  let seen: { code: string; kind: "approve" | "deny" } | null = null;
   let traced = false;
   const trace = async (outcome: string, matched?: boolean) => {
+    if (!seen || traced) return;
     traced = true;
-    await logCliLoginDecided(peekCode, { kind: peekKind, outcome }, { matched });
+    await logCliLoginDecided(seen.code, { kind: seen.kind, outcome }, { matched });
   };
   try {
     const user = await sessionUser(req);
-    if (user instanceof Response) {
-      if (user.status === ACCOUNT_MOVED) await trace("account-moved");
-      return user;
-    }
+    if (user instanceof Response) return user;
     if (!user) return refuse("sign in first", 401);
     // A JSON object with a string code, or 400: a `null` body, or a code
     // that is not a string, used to reach the lookup and answer 500.
@@ -75,6 +71,7 @@ export async function POST(req: NextRequest) {
     if (decision !== "approve" && decision !== "deny") {
       return refuse("expected { decision: \"approve\" | \"deny\" } (or none, to approve)", 400);
     }
+    seen = { code: body.code, kind: decision };
     // The person's yes to model access, shown its limits on the page. Absent
     // is no: a sign-in approved without the page's word is a platform key.
     if (body.models !== undefined && typeof body.models !== "boolean") return refuse("models is true or false", 400);
@@ -115,7 +112,7 @@ export async function POST(req: NextRequest) {
     }
     return NextResponse.json({ ok: true, status: outcome });
   } catch (err) {
-    if (!traced) await trace("refused").catch(() => {});
+    await trace("refused").catch(() => {});
     return errorResponse(err);
   }
 }
