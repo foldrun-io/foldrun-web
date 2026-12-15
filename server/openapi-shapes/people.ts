@@ -414,7 +414,7 @@ export const SHAPES: Record<string, Shape> = {
       id: str("the secret the CLI polls GET /v1/cli/login/{id} with — never show it"),
       code: str("XXXX-XXXX, what the person confirms"),
       verifyUrl: str("the page the person confirms on"),
-      expiresAt: str("ten minutes from now"),
+      expiresAt: str("eleven minutes from now: poll until then — the request can be approved for ten minutes (`approveBy` on GET /v1/cli/authorize), and a key approved at the end is kept a minute more to be collected"),
       interval: { ...int, description: "seconds to wait between polls" },
     }),
   },

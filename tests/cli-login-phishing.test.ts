@@ -134,22 +134,37 @@ test("ten minutes to approve — a person who first signs in by email code is no
   assert.equal((await pollCliLogin(last.id)).status, "approved");
 });
 
-test("a sign-in's start, its page and the decision are in the ops log by a keyed reference — never its code, id or machine name (15 Dec 2026, Codex)", async () => {
+test("a sign-in's start, link, lookup and decision are in the ops log by one keyed reference — never its code, id, machine or account (15 Dec 2026, Codex)", async () => {
+  const page = await import("../app/(auth)/cli/authorize/page.tsx");
+  const user = await createUser("trace@acme-trace.test", "a long enough password 1", "acme-trace", { request: "free" });
+  const cookie = `${SESSION_COOKIE}=${(await mintSession(user)).value}`;
   const lines: string[] = [];
   const log = console.log;
   console.log = (...a: unknown[]) => void lines.push(a.map(String).join(" "));
   try {
     const r = await beginCliLogin("nika-pc");
-    const view = await authorizeRoute.GET(new NextRequest(`http://localhost/v1/cli/authorize?code=${r.code}`));
-    assert.equal(view.status, 200);
+    const ref = signinRef(r.code);
+    assert.match(ref, /^[0-9a-f]{16}$/);
+    assert.equal(signinRef(r.code.replace("-", "").toLowerCase()), ref, "a code typed any way finds the same lines");
+    await page.default({ searchParams: Promise.resolve({ code: r.code }) }).catch(() => {});
+    assert.equal((await authorizeRoute.GET(new NextRequest(`http://localhost/v1/cli/authorize?code=${r.code}`))).status, 200);
+    const post = (code: string) =>
+      authorizeRoute.POST(new NextRequest("http://x/v1/cli/authorize", { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ code, decision: "deny" }) }));
+    await post(r.code);
+    await post("ZZZZ-9999");
+    const ev = (name: string) => lines.filter((l) => l.includes(`cli.login.${name}`));
+    for (const name of ["start", "opened", "looked_up"]) {
+      assert.equal(ev(name).length, 1, name);
+      assert.match(ev(name)[0], new RegExp(ref), name);
+    }
+    const decided = ev("decided");
+    assert.equal(decided.length, 2);
+    assert.match(decided[0], new RegExp(ref));
+    assert.match(decided[0], /denied/);
+    assert.match(decided[1], /not-found/);
+    assert.doesNotMatch(decided[1], /signin|ZZZZ/, "a code that matched nothing is said by its outcome alone");
     const all = lines.join("\n");
-    assert.match(all, /cli\.login\.start/);
-    assert.match(all, /cli\.login\.viewed/);
-    assert.match(all, new RegExp(signinRef(r.code)));
-    assert.equal(signinRef(r.code.replace("-", "").toLowerCase()), signinRef(r.code), "a code typed any way finds the same line");
-    assert.doesNotMatch(all, new RegExp(r.code));
-    assert.doesNotMatch(all, new RegExp(r.id));
-    assert.doesNotMatch(all, /nika-pc/);
+    for (const secret of [r.code, r.code.replace("-", ""), r.id, "nika-pc", "acme-trace", "trace@"]) assert.ok(!all.includes(secret), secret);
   } finally {
     console.log = log;
   }

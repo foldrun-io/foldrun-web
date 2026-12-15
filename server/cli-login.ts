@@ -214,16 +214,24 @@ function started(row: CliLogin): CliLogin {
   return row;
 }
 
-/** Said in the ops log when the approval page asks about a request that exists (signed in or not): its
- *  state, whether a person is signed in there and on the network that asked. A start with no `viewed`
- *  after it is a page that never opened. */
-export function logCliLoginViewed(code: string, f: { phase: string; signedIn: boolean; sameNetwork: boolean | null }): void {
-  opsLog("info", "cli.login.viewed", { signin: signinRef(code), ...f });
+/** Said in the ops log when the approval page is opened from the CLI's link and its code names a request
+ *  that is waiting. A start with no `opened` after it is a link that never opened in a browser. */
+export async function logCliLoginOpened(code: string): Promise<void> {
+  const row = await describeCliLogin(code);
+  if (row && row.status === "pending") opsLog("info", "cli.login.opened", { signin: signinRef(row.code) });
 }
 
-/** Said in the ops log when a person decides about a request that exists: approve or deny, and what came
- *  of it. A code that matched nothing is said by its outcome alone: the input is never logged (Codex). */
-export function logCliLoginDecided(code: string, f: { kind: string; outcome: string; tenant: string }): void {
+/** Said in the ops log when the code a person typed is looked up and names a request: its state, whether
+ *  a person is signed in there and on the network that asked. `opened` with no `looked_up` after it is a
+ *  person who did not get as far as typing the code (signing in first, most often). */
+export function logCliLoginLookedUp(code: string, f: { phase: string; signedIn: boolean; sameNetwork: boolean | null }): void {
+  opsLog("info", "cli.login.looked_up", { signin: signinRef(code), ...f });
+}
+
+/** Said in the ops log when a person decides about a request: approve or deny, and what came of it — no
+ *  account name (Codex). A code that matched nothing is said by its outcome alone: the input is never
+ *  logged. */
+export function logCliLoginDecided(code: string, f: { kind: string; outcome: string }): void {
   opsLog("info", "cli.login.decided", f.outcome === "not-found" ? f : { signin: signinRef(code), ...f });
 }
 
