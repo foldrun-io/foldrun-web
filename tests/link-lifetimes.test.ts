@@ -55,7 +55,7 @@ test("no mail or page types a link's lifetime by hand", () => {
   for (const k of ["RESET_LIFETIME_TEXT", "VERIFY_LIFETIME_TEXT", "SIGNUP_LINK_LIFETIME_TEXT"]) assert.ok(mail.includes("${" + k + "}"), k);
   const msg = read("../messages/en/auth.json");
   assert.match(msg, /link that works once, for \{lifetime\}\./);
-  assert.match(read("../app/(auth)/forgot/page.tsx"), /lifetime: RESET_LIFETIME_TEXT/);
+  assert.match(read("../app/(auth)/forgot/page.tsx"), /lifetime: lifetimeText\(RESET_TTL_MS, currentLocale\(\)\)/);
 });
 
 test("each mail says the lifetime its token really has", async () => {
