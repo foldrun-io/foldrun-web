@@ -9,7 +9,7 @@
 // Device-code phishing (RFC 8628 §5.4): someone runs `foldrun login`, sends
 // a person the link and waits for them to approve it. So the page shows
 // where the request came from beside a plain warning, and a request older
-// than five minutes cannot be approved (410) — long enough to confirm one's
+// than ten minutes cannot be approved (410) — long enough to confirm one's
 // own terminal, short for a code carried to someone else (30 Oct 2026).
 //
 // A session, never a key: a key authorising another key would let a leaked
@@ -19,7 +19,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { versionedJson } from "@/server/api-version";
 import { roleOfUser, allowedWorkspaces } from "@/server/users";
-import { describeCliLogin, decideCliLogin, requestOrigin, mayGrantModels } from "@/server/cli-login";
+import { describeCliLogin, decideCliLogin, requestOrigin, mayGrantModels, logCliLoginViewed, logCliLoginDecided } from "@/server/cli-login";
 import { CLI_MODEL_GRANT, sessionCredential } from "@/server/auth";
 import { errorResponse, sessionUser, refuse, refuseWith } from "@/server/api";
 import { ACCOUNT_MOVED } from "@/server/auth";
@@ -37,6 +37,7 @@ export async function GET(req: NextRequest) {
     // whether the person looking may give it — false when no one is signed
     // in here, or their role or workspaces do not reach the whole account.
     const user = await sessionUser(req).catch(() => null);
+    logCliLoginViewed({ signin: row.code, phase: row.status, signedIn: Boolean(user && !(user instanceof Response)), sameNetwork: here && row.requestedFrom ? here === row.requestedFrom : null });
     const person = user && !(user instanceof Response) ? { role: (await roleOfUser(user.tenant, user.id)) ?? "viewer", workspaces: await allowedWorkspaces(user.tenant, user.id) } : null;
     const modelAccess = { offered: person ? mayGrantModels(person) : false, ...CLI_MODEL_GRANT };
     return versionedJson(req, { ...row, sameNetwork: here && row.requestedFrom ? here === row.requestedFrom : null, modelAccess });
@@ -89,9 +90,10 @@ export async function POST(req: NextRequest) {
       credential: sessionCredential(user),
       recheck: async () => ({ role: (await roleOfUser(user.tenant, user.id)) ?? "viewer", workspaces: await allowedWorkspaces(user.tenant, user.id) }),
     });
+    logCliLoginDecided({ signin: String(body.code ?? "").toUpperCase(), kind: decision, outcome, tenant: user.tenant });
     if (outcome === "too-old") {
       // `code` lets the approval page say it in the page's language (FOL-777: English on the Persian page).
-      return refuseWith("this sign-in request is more than five minutes old, so it can no longer be approved — approve only a code you started yourself just now; run `foldrun login` again", 410, { code: "too_old" });
+      return refuseWith("this sign-in request is more than ten minutes old, so it can no longer be approved — approve only a code you started yourself just now; run `foldrun login` again", 410, { code: "too_old" });
     }
     if (outcome === "not-found") {
       return refuse("no such sign-in request — it may have expired or already been decided", 404);

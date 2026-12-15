@@ -3,7 +3,7 @@
 //  - the approval page is told where the request came from (the trusted
 //    proxy's address, coarsely; a country behind Cloudflare) and whether
 //    the browser looking is on that network;
-//  - a request older than five minutes cannot be approved (410), though it
+//  - a request older than ten minutes cannot be approved (410), though it
 //    can still be denied.
 // The file store; the database path stores the same two columns (0031).
 //
@@ -93,7 +93,7 @@ test("the route answers 410 for a stale approval, with what to do", async () => 
   }));
   assert.equal(res.status, 410);
   const body = (await res.json()) as { error: string; code?: string };
-  assert.match(body.error, /five minutes/);
+  assert.match(body.error, /ten minutes/);
   // The page says it in its own language from this code (FOL-777: English on the Persian page).
   assert.equal(body.code, "too_old");
 });
@@ -115,4 +115,30 @@ test("FOL-777: the approval page says a stale request in the page's language, an
   // better; this repository has no React renderer in its tests.
   assert.match(page, /<Input\s+value=\{code\}/);
   assert.doesNotMatch(page, /value=\{[^}]*fromUrl/);
+});
+
+test("a request can be approved for its whole life: a person who first signs in by email code is not refused at minute six (15 Dec 2026)", async () => {
+  const r = await beginCliLogin("laptop");
+  assert.equal(Date.parse(r.expiresAt) - Date.parse(r.createdAt), APPROVE_WINDOW_MS);
+  age(r.code, 7 * 60 * 1000);
+  assert.equal(await decideCliLogin(r.code, "approve", person), "approved");
+});
+
+test("a sign-in's start, its page and the decision are in the ops log by code, so a failed one can be traced (15 Dec 2026)", async () => {
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (...a: unknown[]) => void lines.push(a.map(String).join(" "));
+  try {
+    const r = await beginCliLogin("nika-pc");
+    const view = await authorizeRoute.GET(new NextRequest(`http://localhost/v1/cli/authorize?code=${r.code}`));
+    assert.equal(view.status, 200);
+    const all = lines.join("\n");
+    assert.match(all, /cli\.login\.start/);
+    assert.match(all, new RegExp(r.code));
+    assert.match(all, /nika-pc/);
+    assert.match(all, /cli\.login\.viewed/);
+    assert.doesNotMatch(all, new RegExp(r.id), "the secret request id is never logged");
+  } finally {
+    console.log = log;
+  }
 });

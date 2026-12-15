@@ -932,7 +932,7 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // cannot be read (409); the vault could not be updated (503).
   "PATCH /v1/workspaces/{workspace}": ["409", "503"],
   "DELETE /v1/workspaces/{workspace}": ["409", "503"],
-  // A sign-in code older than five minutes can no longer be approved.
+  // A sign-in code older than ten minutes can no longer be approved.
   "POST /v1/cli/authorize": ["410"],
   // The install sends no mail (code mail_not_configured), or it is already your address.
   "POST /v1/auth/email": ["409"],

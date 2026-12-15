@@ -38,6 +38,7 @@ import { createApiKey, revokeApiKey, coarseIp, CLI_KEY_DAYS, CLI_MODEL_GRANT, ty
 import { gatewayOffered } from "./gateway-keys.ts";
 import { can } from "@/platform/permissions.ts";
 import { clientIp } from "./limits.ts";
+import { opsLog } from "../../foldrun-core/src/ops-log.ts";
 
 /** A `foldrun login` key ends after CLI_KEY_DAYS unless the CLI renews it
  *  (FOL-71) — before, it lived until someone revoked it by hand. */
@@ -46,12 +47,18 @@ import type { Role } from "@/platform/permissions.ts";
 
 const file = () => path.join(dataRoot(), "cli-logins.json");
 const TTL_MS = 10 * 60 * 1000;
-/** How old a request may be and still be approved (RFC 8628 §5.4). A person
- *  signing in their own terminal confirms within a minute or two; a code
- *  someone else started has to be carried to the victim first, so a short
- *  window is what makes that phishing hard. Denying stays open the whole
- *  TTL (30 Oct 2026). */
-export const APPROVE_WINDOW_MS = 5 * 60 * 1000;
+/** How old a request may be and still be approved (RFC 8628 §5.4): the whole
+ *  life of the request, ten minutes (owner, 15 Dec 2026). It was five (30 Oct
+ *  2026) while the request lived ten, so a person who first had to sign in to
+ *  the dashboard (an email code) was refused at minute six while the CLI went
+ *  on waiting to minute ten (14 Dec 2026, a tester). Ten is still short for a
+ *  code carried to someone else (GitHub's device sign-in allows fifteen). */
+export const APPROVE_WINDOW_MS = TTL_MS;
+
+/** A request's reference in the ops log: not its secret id, which the CLI
+ *  polls with, but a hash of it — the start and the expiry of one request
+ *  read as one line apart (15 Dec 2026: a failed sign-in could not be traced). */
+const logRef = (id: string) => crypto.createHash("sha256").update(id).digest("hex").slice(0, 12);
 /** How long the CLI is told to wait between polls. */
 export const POLL_SECONDS = 3;
 /** The most requests one install keeps at once — the endpoint is open. */
@@ -174,7 +181,7 @@ export async function beginCliLogin(hostname: string, from: { network?: string |
         createdAt: new Date(row.createdAt),
         expiresAt: new Date(row.expiresAt),
       });
-      if (inserted) return row; // else the code was taken: draw another
+      if (inserted) return started(row); // else the code was taken: draw another
     }
   }
   const rows = read().filter((r) => live(r, now));
@@ -190,7 +197,25 @@ export async function beginCliLogin(hostname: string, from: { network?: string |
     status: "pending",
   };
   write([...rows, row]);
+  return started(row);
+}
+
+/** Said in the ops log when a sign-in starts: which machine, from where, and its code — the code a person
+ *  reports from a screenshot finds it (15 Dec 2026). */
+function started(row: CliLogin): CliLogin {
+  opsLog("info", "cli.login.start", { ref: logRef(row.id), signin: row.code, hostname: row.hostname, country: row.requestedCountry?.toLowerCase() ?? null });
   return row;
+}
+
+/** Said in the ops log when the approval page asks about a code (signed in or not): the code, the
+ *  request's state, whether a person is signed in there and on the network that asked. */
+export function logCliLoginViewed(f: { signin: string; phase: string; signedIn: boolean; sameNetwork: boolean | null }): void {
+  opsLog("info", "cli.login.viewed", f);
+}
+
+/** Said in the ops log when a person decides: approve or deny, and what came of it. */
+export function logCliLoginDecided(f: { signin: string; kind: string; outcome: string; tenant: string }): void {
+  opsLog("info", "cli.login.decided", f);
 }
 
 /** What the browser needs to show before the person decides: the machine,
@@ -228,7 +253,7 @@ export function mayGrantModels(person: { role: Role; workspaces?: string[] | nul
  *  to untick, so `models` from an older page is read and ignored. */
 const loginModels = (person: { role: Role; workspaces?: string[] | null }, _models?: boolean | undefined) => (mayGrantModels(person) ? { models: CLI_MODEL_GRANT } : {});
 
-/** Too old to approve: past APPROVE_WINDOW_MS since the CLI asked. */
+/** Too old to approve: past APPROVE_WINDOW_MS (the request's whole life) since the CLI asked. */
 const tooOldToApprove = (createdAt: string | Date, now = Date.now()) => now - new Date(createdAt).getTime() > APPROVE_WINDOW_MS;
 
 /**
@@ -327,6 +352,7 @@ export async function pollCliLogin(id: string): Promise<
 > {
   if (databaseEnabled()) {
     const got = await pollCliLoginDb(id);
+    if (got.state === "expired") opsLog("info", "cli.login.expired", { ref: logRef(id) });
     if (got.state !== "decided") return { status: got.state };
     const grant = got.row.grant ? open(got.row.grant as unknown as SealedGrant) : null;
     if (got.row.status === "denied" || !grant) return { status: "denied" };
@@ -337,6 +363,7 @@ export async function pollCliLogin(id: string): Promise<
   if (!row) return { status: "expired" };
   if (!live(row)) {
     write(rows.filter((r) => r !== row));
+    opsLog("info", "cli.login.expired", { ref: logRef(id) });
     return { status: "expired" };
   }
   if (row.status === "pending" || row.status === "approving") return { status: "pending" };
