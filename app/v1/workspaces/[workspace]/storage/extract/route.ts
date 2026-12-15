@@ -3,7 +3,8 @@ import { ApiError, actorOf, errorResponse, refuse, requirePermission } from "@/s
 import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
 import { answerFor, chargeFor, credentialOf, waitSeconds } from "@/server/extract";
-import { getFile, readFileBytes, requireWorkspace } from "@/lib/storage";
+import { getFile, readRecordBytes, requireWorkspace } from "@/lib/storage";
+import { assertMayReadFile } from "@/server/secret-files";
 import { extractMaxBytes, parseExtractOptions, startExtractJob, waitForJob } from "@/platform/extract";
 
 // A stored file to text (12 Nov 2026; foldrun-docs extract.md).
@@ -43,9 +44,13 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     if (write && /\.txt$/i.test(rel)) throw new ApiError(`${rel} is already text — nothing to write beside it (send write: false to read it)`, 400);
     const record = getFile(tenant, workspace, rel);
     if (!record) return refuse(`no file ${rel} in ${workspace}'s storage`, 404);
+    assertMayReadFile(record, actor);
+    // Its text would hold the same secret with no mark, beside it or in a job
+    // any member may read (FOL-808): an editor downloads the file instead.
+    if (record.secret) throw new ApiError(`${rel} holds a secret (${record.secret}); its text is not extracted — download it to read it`, 409);
     const max = extractMaxBytes();
     if (record.size > max) return refuse(`${rel} is ${(record.size / 1024 / 1024).toFixed(1)} MB; text is extracted from files of at most ${Math.round(max / 1024 / 1024)} MB`, 413);
-    const bytes = await readFileBytes(tenant, workspace, rel);
+    const bytes = await readRecordBytes(tenant, workspace, record);
     if (!bytes) return refuse(`no file ${rel} in ${workspace}'s storage`, 404);
     const job = await startExtractJob({
       tenant,

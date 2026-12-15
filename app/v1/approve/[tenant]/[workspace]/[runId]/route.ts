@@ -17,7 +17,7 @@ import { versionedJson } from "@/server/api-version";
 // the run, for as long as the run lived, past any approvers: list.
 
 import { NextRequest, NextResponse } from "next/server";
-import { readFileBytes } from "@/lib/storage";
+import { getFile, readRecordBytes } from "@/lib/storage";
 import { readRun, type RunRecord } from "@/lib/store";
 import { checkApproveLink, decideApproval, readApproveLink } from "@/lib/approvals";
 import { errorResponse, reportError, refuse } from "@/server/api";
@@ -141,7 +141,23 @@ export async function GET(req: NextRequest, ctx: Params) {
         previews.push(`<p class="muted">${esc(rel)} — open the dashboard to see this file</p>`);
         continue;
       }
-      const bytes = await readFileBytes(tenant, workspace, rel).catch(() => null);
+      // A file a run saved holding one of its secrets is never put on a page
+      // a link opens (FOL-808).
+      // Only a record read whole and unmarked is shown; a lookup that fails
+      // shows nothing of the file.
+      const record = (() => {
+        try {
+          return getFile(tenant, workspace, rel);
+        } catch {
+          return undefined;
+        }
+      })();
+      if (record === undefined || record?.secret) {
+        previews.push(`<p class="muted">${esc(rel)} — ${record?.secret ? `holds a secret (${esc(record.secret)}); ` : ""}open the dashboard to see this file</p>`);
+        continue;
+      }
+      if (!record) continue;
+      const bytes = await readRecordBytes(tenant, workspace, record).catch(() => null);
       if (!bytes) continue;
       const text = bytes.toString("utf8");
       const shown = text.length > 12_000 ? `${text.slice(0, 12_000)}\n… (${text.length - 12_000} more characters in the dashboard)` : text;

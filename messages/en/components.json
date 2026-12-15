@@ -690,7 +690,15 @@
     "uploadingToOf": "Uploading {name} to {workspace} · {done} of {total}",
     "viewSource": "view source",
     "worksFor7Days": ", works for 7 days",
-    "yourBrowserCannotThisFormatItself": "Your browser cannot {media, select, yes {play} other {show}} this format itself. Download it to open it."
+    "yourBrowserCannotThisFormatItself": "Your browser cannot {media, select, yes {play} other {show}} this format itself. Download it to open it.",
+    "holdsASecret": "Holds a secret",
+    "secretNoShare": "This file holds a secret, so it cannot be shared",
+    "secretWhyNamed": "A run saved this file with its secret {name} in it.",
+    "secretWhyShape": "A run saved this file with what looks like a credential or a private key in it.",
+    "secretWhyMoved": "A run saved this file after it moved to another machine, before its secrets could be checked again.",
+    "secretWhyUnchecked": "A run saved this file and it could not be checked for secrets.",
+    "secretWhatItMeans": "It is kept as written; no share link serves it and only editors and above can open it. Take the secret out and save the file again.",
+    "secretNoExtract": "This file holds a secret, so its text is not extracted — download it to read it"
   },
   "file-browser-model": {
     "all": "All",

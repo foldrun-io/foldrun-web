@@ -1033,6 +1033,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "* /v1/workspaces/{workspace}/snapshots": ["411", "413"],
   "* /v1/workspaces/{workspace}/source": ["422"],
   "* /v1/workspaces/{workspace}/storage/download": ["206", "416"],
+  // FOL-808: a file a run saved holding a secret: its text is not extracted.
+  "POST /v1/workspaces/{workspace}/storage/extract": ["409"],
   "* /v1/workspaces": ["409"],
   "* /v1/account/agents-md": ["409", "413"],
   "* /v1/account/model": ["409"],

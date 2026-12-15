@@ -30,6 +30,7 @@ import {
   FileVideo,
   Folder,
   HardDrive,
+  KeyRound,
   Link2,
   Mail,
   ScanText,
@@ -64,8 +65,7 @@ import {
   type BrowserFilter,
   type BrowserShare,
   type FileKind,
-  type ServerPreview,
-} from "@/components/file-browser-model";
+  type ServerPreview, secretReason } from "@/components/file-browser-model";
 import { Markdown } from "@/components/markdown";
 import { relFor, uploadFile } from "@/components/upload";
 import { useFilePicker } from "@foldrun/ui/react/file-button";
@@ -112,6 +112,20 @@ function Thumb({ f, size = "size-9" }: { f: BrowserFile; size?: string }) {
   );
 }
 
+
+/** Why a file is marked as holding a secret, in the reader's language (FOL-808). */
+function secretWhy(mark: string): string {
+  const r = secretReason(mark);
+  const why =
+    r.kind === "named"
+      ? $t("components.file-browser.secretWhyNamed", { name: r.name })
+      : r.kind === "shape"
+        ? $t("components.file-browser.secretWhyShape")
+        : r.kind === "moved"
+          ? $t("components.file-browser.secretWhyMoved")
+          : $t("components.file-browser.secretWhyUnchecked");
+  return `${why} ${$t("components.file-browser.secretWhatItMeans")}`;
+}
 
 function SharePill({ share, now }: { share: BrowserShare | null; now: number }) {
   const s = shareState(share, now);
@@ -198,7 +212,11 @@ export function FileBrowser({
   single = false,
   toolbarExtra,
   workspaces,
+  canOpenSecrets = false,
 }: {
+  /** Whether the reader may open a file marked as holding a secret
+   *  (FOL-808): editors and above. */
+  canOpenSecrets?: boolean;
   /** Every desk a file may be uploaded to — the toolbar's Upload offers them
    *  all, the empty ones included. Defaults to the desks listed. */
   workspaces?: string[];
@@ -382,6 +400,9 @@ export function FileBrowser({
     if (r.ok) { patch(f, null); setPreviewKey(null); setToast($t("components.file-browser.deleted")); router.refresh(); } else setToast($t("components.file-browser.deleteFailed", { status: String(r.status) }));
   };
 
+  /** A file marked as holding a secret that this reader may not open. */
+  const closed = (f: BrowserFile) => Boolean(f.secret) && !canOpenSecrets;
+
   // Keys in the preview: Esc closes, ← → move through what is listed.
   useEffect(() => {
     if (!current) return;
@@ -390,12 +411,16 @@ export function FileBrowser({
       if (t && ["INPUT", "TEXTAREA"].includes(t.tagName)) return;
       const i = files.findIndex((f) => keyOf(f) === keyOf(current));
       if (e.key === "Escape") setPreviewKey(null);
-      else if (e.key === "ArrowRight" && i >= 0 && i < files.length - 1) setPreviewKey(keyOf(files[i + 1]));
-      else if (e.key === "ArrowLeft" && i > 0) setPreviewKey(keyOf(files[i - 1]));
+      // A file this reader may not open (FOL-808) is stepped over.
+      const step = (by: number) => {
+        for (let j = i + by; j >= 0 && j < files.length; j += by) if (!(files[j]!.secret && !canOpenSecrets)) return setPreviewKey(keyOf(files[j]!));
+      };
+      if (e.key === "ArrowRight" && i >= 0) step(1);
+      else if (e.key === "ArrowLeft" && i > 0) step(-1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, files]);
+  }, [current, files, canOpenSecrets]);
 
   const qs = tenant !== "default" ? `?tenant=${tenant}` : "";
   const uploadable = workspaces ?? desks.map((d) => d.workspace);
@@ -432,17 +457,23 @@ export function FileBrowser({
         </Button>
       </MenuTrigger>
       <MenuContent>
-        <MenuItem onSelect={() => setPreviewKey(keyOf(f))}>
+        <MenuItem disabled={closed(f)} onSelect={() => setPreviewKey(keyOf(f))}>
           <Eye />{" "}{$t("components.file-browser.preview")}
         </MenuItem>
-        <MenuItem asChild>
-          <a href={downloadHref(f)}>
+        {closed(f) ? (
+          <MenuItem disabled>
             <Download />{" "}{$t("components.file-browser.download")}
-          </a>
-        </MenuItem>
-        <Tooltip label={shareTitle(f)} side="left">
+          </MenuItem>
+        ) : (
+          <MenuItem asChild>
+            <a href={downloadHref(f)}>
+              <Download />{" "}{$t("components.file-browser.download")}
+            </a>
+          </MenuItem>
+        )}
+        <Tooltip label={f.secret ? $t("components.file-browser.secretNoShare") : shareTitle(f)} side="left">
           <div>
-            <MenuItem disabled={!canShare || busy === keyOf(f)} onSelect={() => void share(f)}>
+            <MenuItem disabled={!canShare || busy === keyOf(f) || Boolean(f.secret)} onSelect={() => void share(f)}>
               {isShared(f) ? <Link2 /> : <Share2 />} {shareLabel(f)}
             </MenuItem>
           </div>
@@ -474,6 +505,14 @@ export function FileBrowser({
             {showDir && !at.desk && <span className="font-normal text-fg-muted">{f.workspace} · </span>}
             {showDir && dir && <span className="font-normal text-fg-muted">{dir}</span>}
             {name}
+            {f.secret && (
+              <Tooltip label={secretWhy(f.secret)}>
+                <span className="ms-2 inline-flex items-center gap-1 text-xs font-normal text-danger">
+                  <KeyRound className="size-3.5" aria-hidden />
+                  {$t("components.file-browser.holdsASecret")}
+                </span>
+              </Tooltip>
+            )}
           </>
         }
         sub={
@@ -487,7 +526,7 @@ export function FileBrowser({
         ageTitle={f.updatedAt}
         sharing={<SharePill share={f.share} now={now} />}
         action={fileMenu(f)}
-        onOpen={() => setPreviewKey(keyOf(f))}
+        onOpen={() => { if (!closed(f)) setPreviewKey(keyOf(f)); }}
         active={previewKey === keyOf(f)}
       />
     );
@@ -762,9 +801,9 @@ export function FileBrowser({
               <a href={downloadHref(current)} className={buttonVariants({ variant: "secondary", size: "md" })}>
                 <Download />{" "}{$t("components.file-browser.download")}
               </a>
-              <Tooltip label={shareTitle(current)}>
+              <Tooltip label={current.secret ? $t("components.file-browser.secretNoShare") : shareTitle(current)}>
                 <span className="inline-flex">
-                  <Button variant={isShared(current) ? "secondary" : "primary"} size="md" disabled={!canShare || busy === keyOf(current)} onClick={() => void share(current)}>
+                  <Button variant={isShared(current) ? "secondary" : "primary"} size="md" disabled={!canShare || busy === keyOf(current) || Boolean(current.secret)} onClick={() => void share(current)}>
                     {isShared(current) ? <Link2 /> : <Share2 />} {shareLabel(current)}
                   </Button>
                 </span>
@@ -774,9 +813,9 @@ export function FileBrowser({
                   {$t("components.file-browser.stopSharing2")}
                 </Button>
               )}
-              <Tooltip label={isText(current) ? $t("components.file-browser.thisIsAlreadyText") : $t("components.file-browser.readItsTextOcrDocumentsSpeech")}>
+              <Tooltip label={current.secret ? $t("components.file-browser.secretNoExtract") : isText(current) ? $t("components.file-browser.thisIsAlreadyText") : $t("components.file-browser.readItsTextOcrDocumentsSpeech")}>
                 <span className="inline-flex">
-                  <Button variant="secondary" size="md" disabled={isText(current) || busy === `extract:${keyOf(current)}`} onClick={() => void extract(current)}>
+                  <Button variant="secondary" size="md" disabled={isText(current) || Boolean(current.secret) || busy === `extract:${keyOf(current)}`} onClick={() => void extract(current)}>
                     <ScanText /> {busy === `extract:${keyOf(current)}` ? $t("components.file-browser.extracting") : $t("components.file-browser.extractText")}
                   </Button>
                 </span>
