@@ -17,6 +17,7 @@ import { accountMail } from "@/lib/notify";
 import { platform } from "@/lib/platform";
 
 import { sendMail, type MailCategory } from "@/lib/mail";
+import * as fa from "./mail-fa.ts";
 import { teamBrand, installMailFor, BRAND_NAMES, type Brand } from "@/platform/team-brand";
 export { brandedMail, senderFor } from "@/platform/team-brand";
 
@@ -107,6 +108,10 @@ export async function platformSend(
  *  reading it may not have — and then the one thing to do is nothing. */
 export async function sendResetEmail(tenant: string, to: string, url: string, ip: string | null, brand?: Brand) {
   const b = await brandOf(tenant, brand);
+  if (b === "cloudagent") {
+    const m = fa.resetMail(to, url, ip, BRAND_NAMES[b]);
+    return platformSend(tenant, to, m.subject, m.text, undefined, "security", undefined, b);
+  }
   return platformSend(tenant, to, `Reset your ${BRAND_NAMES[b]} password`,
     `Someone — hopefully you — asked to reset the password for ${to}${ip ? ` (from ${ip})` : ""}.\n\n` +
     `Set a new one here. The link works once and for ${RESET_LIFETIME_TEXT}:\n${url}\n\n` +
@@ -119,6 +124,10 @@ export async function sendResetEmail(tenant: string, to: string, url: string, ip
  *  the reset link instead: setting a password there verifies the address. */
 export async function sendUnverifiedCodeEmail(tenant: string, to: string, url: string, ip: string | null, brand?: Brand) {
   const b = await brandOf(tenant, brand);
+  if (b === "cloudagent") {
+    const m = fa.unverifiedCodeMail(to, url, ip, BRAND_NAMES[b]);
+    return platformSend(tenant, to, m.subject, m.text, undefined, "security", undefined, b);
+  }
   return platformSend(tenant, to, `Set your ${BRAND_NAMES[b]} password to sign in`,
     `Someone — hopefully you — asked for a sign-in code for ${to}${ip ? ` (from ${ip})` : ""}.\n\n` +
     `This address is not confirmed yet, so a code cannot sign you in. Set a password here instead; it also confirms ` +
@@ -139,16 +148,18 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
  * button carries the URL; the same URL is repeated small underneath,
  * because a mail client that blocks HTML still has to be usable.
  */
-function linkEmail(opts: { lead: string; button: string; url: string; after: string }): string {
+function linkEmail(opts: { lead: string; button: string; url: string; after: string; fa?: boolean }): string {
   const u = esc(opts.url);
-  return `<div style="margin:0;padding:24px;background:#f8f8f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+  const rtl = opts.fa ? ' dir="rtl" lang="fa"' : "";
+  const font = opts.fa ? "Tahoma,Vazirmatn,Arial,sans-serif" : "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
+  return `<div${rtl} style="margin:0;padding:24px;background:#f8f8f7;font-family:${font}">
   <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e8e8e6;border-radius:12px;padding:28px">
     <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:#1a1a19">${opts.lead}</p>
     <a href="${u}" style="display:inline-block;padding:11px 20px;background:#1a1a19;color:#ffffff;font-size:14px;font-weight:500;text-decoration:none;border-radius:8px">${esc(opts.button)}</a>
     <p style="margin:20px 0 0;font-size:13px;line-height:1.55;color:#6b6b68">${opts.after}</p>
     <p style="margin:18px 0 0;padding-top:16px;border-top:1px solid #eeeeec;font-size:11px;line-height:1.5;color:#9a9a96">
-      If the button does not work, paste this into your browser:<br>
-      <span style="word-break:break-all;color:#9a9a96">${u}</span>
+      ${opts.fa ? "اگر دکمه کار نکرد، این نشانی را در مرورگر بچسبانید:" : "If the button does not work, paste this into your browser:"}<br>
+      <span dir="ltr" style="word-break:break-all;color:#9a9a96">${u}</span>
     </p>
   </div>
 </div>`;
@@ -164,6 +175,10 @@ function linkEmail(opts: { lead: string; button: string; url: string; after: str
 export async function sendVerifyEmail(tenant: string, to: string, url: string, opts?: { trialCredits?: number; brand?: Brand }) {
   const b = await brandOf(tenant, opts?.brand);
   const trial = opts?.trialCredits;
+  if (b === "cloudagent") {
+    const m = fa.verifyMail(to, url, BRAND_NAMES[b], trial);
+    return platformSend(tenant, to, m.subject, m.text, linkEmail({ lead: m.lead, button: m.button, url, after: esc(m.after), fa: true }), "security", undefined, b);
+  }
   // What clicking DOES, rather than what it enables later. The old copy said
   // it "lets you reset your password later and receive notifications" —
   // true, dull, and not the reason: confirming is what turns the account on.
@@ -200,6 +215,10 @@ export async function sendVerifyEmail(tenant: string, to: string, url: string, o
 export async function sendSignupLinkEmail(tenant: string, to: string, url: string, brand?: Brand) {
   const b = await brandOf(tenant, brand);
   const name = BRAND_NAMES[b];
+  if (b === "cloudagent") {
+    const m = fa.signupLinkMail(to, url, name);
+    return platformSend(tenant, to, m.subject, m.text, linkEmail({ lead: m.lead, button: m.button, url, after: esc(m.after), fa: true }), "account", undefined, b);
+  }
   return platformSend(
     tenant,
     to,
@@ -224,6 +243,10 @@ export async function sendSignupLinkEmail(tenant: string, to: string, url: strin
 export async function sendEmailChangedNotice(tenant: string, oldAddress: string, newAddress: string, brand?: Brand) {
   const b = await brandOf(tenant, brand);
   const name = BRAND_NAMES[b];
+  if (b === "cloudagent") {
+    const m = fa.emailChangedMail(oldAddress, newAddress, tenant, name);
+    return platformSend(tenant, oldAddress, m.subject, m.text, undefined, "security", undefined, b);
+  }
   return platformSend(tenant, oldAddress, `Your ${name} login address was changed`,
     `The login for your ${name} account "${tenant}" was just changed from ${oldAddress} to ${newAddress}.\n\n` +
     `If that was you, there is nothing to do.\n\n` +
@@ -239,6 +262,10 @@ export async function sendEmailChangedNotice(tenant: string, oldAddress: string,
 export async function sendEmailChangeConfirm(tenant: string, to: string, from: string, url: string, about?: string, brand?: Brand) {
   const b = await brandOf(tenant, brand);
   const name = BRAND_NAMES[b];
+  if (b === "cloudagent") {
+    const m = fa.emailChangeConfirmMail(to, from, url, name);
+    return platformSend(tenant, to, m.subject, m.text, linkEmail({ lead: esc(m.lead), button: m.button, url, after: esc(m.after), fa: true }), "security", about, b);
+  }
   const lead = `Someone signed in as ${from} asked to move their ${name} login to ${to}.`;
   const after = `Nothing changes until you click. The link works once and for ${VERIFY_LIFETIME_TEXT}. If you did not ask for this, ignore it.`;
   return platformSend(
@@ -263,6 +290,10 @@ export async function sendEmailChangeConfirm(tenant: string, to: string, from: s
 export async function sendEmailTakenNotice(tenant: string, to: string, from: string, brand?: Brand) {
   const b = await brandOf(tenant, brand);
   const name = BRAND_NAMES[b];
+  if (b === "cloudagent") {
+    const m = fa.emailTakenMail(to, from, name);
+    return platformSend(tenant, to, m.subject, m.text, undefined, "security", undefined, b);
+  }
   return platformSend(tenant, to, `Your ${name} login address was not changed`,
     `Someone signed in as ${from} asked to move their ${name} login to ${to}, but ${to} already has a ${name} login, so nothing was changed.\n\n` +
     `If that was you, sign in with ${to} instead, or pick another address. If it was not you, ignore this.\n`,

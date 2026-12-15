@@ -87,8 +87,8 @@ test("a team made on a CloudAgent host is CloudAgent's: its mail, its links, /v1
   const res = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "ali@example.com", password: PW, account: "ca-team" }));
   assert.equal(res.status, 200);
   assert.equal(await teamBrand("ca-team"), "cloudagent");
-  const m = await mailTo("ali@example.com", /Confirm your email/);
-  assert.equal(m.subject, "Confirm your email for CloudAgent");
+  const m = await mailTo("ali@example.com", /تأیید/);
+  assert.equal(m.subject, "ایمیل خود را برای CloudAgent تأیید کنید");
   assert.equal(m.from, "CloudAgent <hello@foldrun.io>", "foldrun's address, named CloudAgent, while CloudAgent has no sender of its own");
   assert.ok(m.text.includes(`${CLOUDAGENT}/verify?token=`), "the link goes to CloudAgent's address");
   assert.doesNotMatch(`${m.subject}\n${m.text}\n${m.html}`, /foldrun\.test|foldrun /i, "no foldrun in a CloudAgent team's mail");
@@ -120,8 +120,8 @@ test("a reset for a CloudAgent team is CloudAgent's, even asked on foldrun's hos
   on();
   const res = await forgot.POST(post(`${FOLDRUN}/v1/auth/forgot`, { email: "ali@example.com" }));
   assert.equal(res.status, 200);
-  const m = await mailTo("ali@example.com", /password/);
-  assert.equal(m.subject, "Reset your CloudAgent password");
+  const m = await mailTo("ali@example.com", /بازنشانی/);
+  assert.equal(m.subject, "بازنشانی رمز عبور CloudAgent");
   assert.equal(m.from, "CloudAgent <hello@foldrun.io>");
   assert.ok(m.text.includes(`${CLOUDAGENT}/reset?token=`), m.text);
 });
@@ -130,8 +130,8 @@ test("a reset asked on CloudAgent's host is CloudAgent's, and ends there, for a 
   on();
   const res = await forgot.POST(post(`${CLOUDAGENT}/v1/auth/forgot`, { email: "jane@example.com" }));
   assert.equal(res.status, 200);
-  const m = await mailTo("jane@example.com", /password/);
-  assert.equal(m.subject, "Reset your CloudAgent password");
+  const m = await mailTo("jane@example.com", /بازنشانی/);
+  assert.equal(m.subject, "بازنشانی رمز عبور CloudAgent");
   assert.ok(m.text.includes(`${CLOUDAGENT}/reset?token=`));
 });
 
@@ -140,7 +140,7 @@ test("CloudAgent's own sender, once the install names one; foldrun's stays its o
   process.env.FOLDRUN_CLOUDAGENT_EMAIL_FROM = "CloudAgent <hello@cloudagent.test>";
   try {
     await sendResetEmail("ca-team", "x1@example.com", `${CLOUDAGENT}/reset?token=t`, null);
-    assert.equal((await mailTo("x1@example.com", /password/)).from, "CloudAgent <hello@cloudagent.test>");
+    assert.equal((await mailTo("x1@example.com", /بازنشانی/)).from, "CloudAgent <hello@cloudagent.test>");
     await sendResetEmail("fr-team", "x2@example.com", `${FOLDRUN}/reset?token=t`, null);
     assert.equal((await mailTo("x2@example.com", /password/)).from, "foldrun <hello@foldrun.io>");
   } finally {
@@ -176,13 +176,13 @@ test("with the CloudAgent settings unset, every host is foldrun's: no brand reco
   assert.equal(m.from, "foldrun <hello@foldrun.io>");
   assert.ok(m.text.includes(`${FOLDRUN}/verify?token=`), "FOLDRUN_PUBLIC_URL, as always");
   // A team recorded as CloudAgent keeps its brand's name, but with no CloudAgent address its links stay on the install's.
-  const resets = () => mails.filter((x) => x.to.includes("ali@example.com") && /password/.test(x.subject));
+  const resets = () => mails.filter((x) => x.to.includes("ali@example.com") && /password|بازنشانی/.test(x.subject));
   const had = resets().length;
   await forgot.POST(post(`${FOLDRUN}/v1/auth/forgot`, { email: "ali@example.com" }));
   for (let i = 0; i < 200 && resets().length === had; i++) await new Promise((r) => setTimeout(r, 10));
   const last = resets().at(-1)!;
   assert.equal(resets().length, had + 1);
-  assert.equal(last.subject, "Reset your CloudAgent password");
+  assert.equal(last.subject, "بازنشانی رمز عبور CloudAgent");
   assert.ok(last.text.includes(`${FOLDRUN}/reset?token=`), "no CloudAgent address set: the install's");
   on();
 });
