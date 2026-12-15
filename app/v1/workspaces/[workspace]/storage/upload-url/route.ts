@@ -3,6 +3,7 @@ import { ApiError, errorResponse, requirePermission } from "@/server/api";
 import { uploadUrl } from "@/lib/storage";
 import { idempotent, NO_REPLAY_HEADER } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
+import { assertStorageFunded } from "@/platform/entitlement";
 
 // Phase one of an upload: ask where to put the bytes.
 //
@@ -36,7 +37,13 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     }
     // A presigned PUT: a live credential for a few minutes, so a replay is not kept (a retry with the same
     // Idempotency-Key signs a fresh one, which is safe).
-    return NextResponse.json({ url: await uploadUrl(tenant, workspace, body.path, body.sha, body.size as number | undefined) }, { headers: { [NO_REPLAY_HEADER]: "1" } });
+    return NextResponse.json({ url: await uploadUrl(tenant, workspace, body.path, body.sha, body.size as number | undefined, {
+      // Storage past the plan is the top-ups' once plan credit pays Claude
+      // only (FOL-784): no URL while they cannot pay another day of what is
+      // stored — asked after the store's own checks, before it signs one;
+      // without a size, the registration asks on the measured length.
+      admit: (n) => assertStorageFunded(tenant, n),
+    }) }, { headers: { [NO_REPLAY_HEADER]: "1" } });
   } catch (err) {
     return errorResponse(err);
   }

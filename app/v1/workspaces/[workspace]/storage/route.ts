@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { admit, type Permit } from "@/platform/admission";
+import { assertStorageFunded } from "@/platform/entitlement";
 import { requireTenant, errorResponse, requirePermission, actorOf, refuse } from "@/server/api";
 import {
   listStorage,
@@ -71,7 +72,10 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // browser saying an upload finished is not evidence that it did, and
     // `size` is not the size: the record, the per-file limit and the quota
     // use the length the store reports (30 Oct 2026).
-    const file = await registerUpload(tenant, workspace, body.path, body.sha, body.size, await actor(req));
+    // Storage past the plan is the top-ups' once plan credit pays Claude
+    // only (FOL-784): asked by the store on the length it measured, after
+    // its own limits (an older client's URL carries no signed length).
+    const file = await registerUpload(tenant, workspace, body.path, body.sha, body.size, await actor(req), { admit: (n) => assertStorageFunded(tenant, n) });
     return NextResponse.json({ file });
   } catch (err) {
     return errorResponse(err);
@@ -94,7 +98,11 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // reaches here cut short and looking whole (server/body-limit.ts).
     const cut = bodyCut(req.headers.get("content-length"), bytes.length);
     if (cut) return refuse(cut.error, cut.status);
-    const file = await putFile(tenant, workspace, rel, bytes, await actor(req));
+    // Storage past the plan is the top-ups' once plan credit pays Claude
+    // only (FOL-784): a new file waits while they cannot pay another day.
+    // Asked by the store after the project's 404 and its own limits, on
+    // what the file adds (a retry of the same bytes adds nothing).
+    const file = await putFile(tenant, workspace, rel, bytes, await actor(req), { admit: (n) => assertStorageFunded(tenant, n) });
     return NextResponse.json({ file });
   } catch (err) {
     return errorResponse(err);
@@ -122,3 +130,4 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
 export async function POST(...args: Parameters<typeof postOnce>) {
   return idempotent(args[0], () => postOnce(...args));
 }
+

@@ -603,7 +603,8 @@ export function errorResponse(err: unknown) {
   // text, since idempotency.ts imports this file): the retry is taken again.
   const code = internal ? null : (err as { code?: unknown } | null)?.code;
   // A run.before hook's refusal (In/Out S3) is its policy now: a retry under the same key asks again.
-  const now = code === "plan_limit" || code === "customer_new_rate" || code === "busy_account" || code === "start_refused";
+  // A wallet with too little topped up (wallet_only_unfunded, FOL-784) is lifted by a top-up: asked again too.
+  const now = code === "plan_limit" || code === "customer_new_rate" || code === "busy_account" || code === "start_refused" || code === "wallet_only_unfunded";
   const headers = { ...(retry ? { "retry-after": retry } : {}), ...(challenge ? { "www-authenticate": challenge } : {}), ...(now ? { "x-foldrun-no-replay": "1" } : {}), ...(keep ? { "x-foldrun-keep-replay": "1" } : {}) };
   const extra = internal ? { ...(retry ? { retry_after: Number(retry) } : {}), ...(left ? { runId: left } : {}) } : { ...refusalFields(err), ...(unreadable && retry ? { retry_after: Number(retry) } : {}) };
   return NextResponse.json(errorBody(message, status, extra), { status, ...(retry || challenge || now || keep ? { headers } : {}) });
