@@ -192,7 +192,7 @@ async function postOnce(req: NextRequest) {
       subject: record.id,
       detail: { label: record.label, prefix: record.prefix, role: record.role, workspaces: record.workspaces ?? null, expiresAt: record.expiresAt ?? null, ...access },
     });
-    if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, modelAccess ? (name) => `a new API key that may also call ${name}'s models was created` : "a new API key was created", clientIp(req), pageBrand(req));
+    if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, { en: modelAccess ? (name: string) => `a new API key that may also call ${name}'s models was created` : "a new API key was created", fa: modelAccess ? (name: string) => `یک کلید API جدید ساخته شد که می‌تواند مدل‌های ${name} را هم صدا بزند` : "یک کلید API جدید ساخته شد" }, clientIp(req), pageBrand(req));
     return versionedJson(req, { ok: true, key, id: record.id, prefix: record.prefix, role: record.role, workspaces: record.workspaces ?? null, expiresAt: record.expiresAt ?? null, ...access, ...(modelAccess ? { gatewayUrl: brandAddress(gatewayUrl(req), discoveryBrand(req), "gateway") } : {}) });
   } catch (err) {
     return errorResponse(err);
@@ -304,7 +304,7 @@ async function mintA2aKey(
     subject: record.id,
     detail: { label: record.label, prefix: record.prefix, purpose: "a2a", workspace, flows, maxTasks, expiresAt: record.expiresAt ?? null, ...(owner ? { serviceAccount: owner.serviceAccount, serviceAccountName: owner.name } : {}) },
   });
-  if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, "a new A2A key was created", clientIp(req), pageBrand(req));
+  if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, { en: "a new A2A key was created", fa: "یک کلید A2A جدید ساخته شد" }, clientIp(req), pageBrand(req));
   return NextResponse.json({
     ok: true,
     key,
@@ -427,7 +427,7 @@ async function mintGatewayKey(
     subject: record.id,
     detail: { label: record.label, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, ...(askedLogin ? { asked: "login" } : {}), expiresAt: record.expiresAt ?? null },
   });
-  if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, "a new gateway key was created", clientIp(req), pageBrand(req));
+  if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, { en: "a new gateway key was created", fa: "یک کلید گیت‌وی جدید ساخته شد" }, clientIp(req), pageBrand(req));
   return versionedJson(req, { ok: true, key, id: record.id, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, ...(askedLogin ? { plan: body.plan === "max" ? "max" : "pro", note: ONE_KEY_NOTE } : {}), expiresAt: record.expiresAt ?? null, gatewayUrl: brandAddress(gatewayUrl(req), discoveryBrand(req), "gateway") });
 }
 

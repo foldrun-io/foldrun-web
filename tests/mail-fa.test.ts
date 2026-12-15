@@ -65,3 +65,19 @@ test("the code mails and the link mails take CloudAgent's Persian text, foldrun'
   const email = read("server/email.ts");
   for (const f of ["resetMail", "unverifiedCodeMail", "verifyMail", "signupLinkMail", "emailChangedMail", "emailChangeConfirmMail", "emailTakenMail"]) assert.ok(email.includes(`fa.${f}(`), f);
 });
+
+test("a security notice is Persian on CloudAgent, with no English sentence and no foldrun; every caller gives both languages", async () => {
+  const m = fa.securityNoticeMail("رمز عبور شما تغییر کرد", "a@b.ir", "1.2.3.4", "CloudAgent");
+  assert.match(m.subject, /^CloudAgent: رمز عبور/);
+  assert.match(m.text, /1\.2\.3\.4/);
+  assert.doesNotMatch(m.text.replace(/\S+@\S+/g, ""), /[A-Za-z]{4,}.*(was|your|reset)|foldrun/i);
+  const { default: fs } = await import("node:fs");
+  const { default: path } = await import("node:path");
+  const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === "node_modules" ? [] : walk(path.join(d, e.name))) : /\.tsx?$/.test(e.name) ? [path.join(d, e.name)] : []));
+  const root = path.join(import.meta.dirname, "..");
+  for (const f of [...walk(path.join(root, "app")), ...walk(path.join(root, "server"))]) {
+    if (f.endsWith("server/email.ts")) continue;
+    const src = fs.readFileSync(f, "utf8");
+    for (const call of src.matchAll(/sendSecurityNotice\(([^;]*)/g)) assert.match(call[1], /\{ en: [\s\S]*fa: /, `${path.relative(root, f)}: a notice needs its Persian words`);
+  }
+});

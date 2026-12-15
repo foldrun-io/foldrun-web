@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     // All but this one — the browser that asked keeps its session.
     const ended = await endSessions(user.id, sessionIdOf(cookie) ?? undefined);
     await audit("password.changed", { actor: user.email, tenant: user.tenant, detail: { otherSessionsEnded: ended, cliKeysEnded: cliKeysEnded.length } });
-    sendSecurityNotice(user.tenant, user.email, "your password was changed", clientIp(req), pageBrand(req));
+    sendSecurityNotice(user.tenant, user.email, { en: "your password was changed", fa: "رمز عبور شما تغییر کرد" }, clientIp(req), pageBrand(req));
     return NextResponse.json({
       ok: true,
       otherSessionsEnded: ended,

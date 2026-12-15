@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
     await clearLimit(`mfa-disable:${me.id}`);
     await setMfa(me.id, null);
     await audit("mfa.disabled", { actor: me.email, tenant: me.tenant });
-    sendSecurityNotice(me.tenant, me.email, "two-step sign-in was turned off", clientIp(req), pageBrand(req));
+    sendSecurityNotice(me.tenant, me.email, { en: "two-step sign-in was turned off", fa: "ورود دومرحله‌ای خاموش شد" }, clientIp(req), pageBrand(req));
     return NextResponse.json({ ok: true });
   } catch (err) {
     return errorResponse(err);

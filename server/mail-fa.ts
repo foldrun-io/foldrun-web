@@ -119,3 +119,15 @@ export function emailTakenMail(to: string, from: string, name: string): FaMail {
       `اگر خودتان بوده‌اید، به‌جای آن با ${to} وارد شوید یا نشانی دیگری انتخاب کنید. اگر شما نبوده‌اید، نادیده بگیرید.\n`,
   };
 }
+
+/** "Your sign-in changed": `what` is the Persian phrase the caller gave ("رمز عبور شما تغییر کرد"). */
+export function securityNoticeMail(what: string, to: string, ip: string | null, name: string): FaMail {
+  const at = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" }).format(new Date());
+  return {
+    subject: `${name}: ${what}`,
+    text:
+      `${what} در حساب ${name} با نشانی ${to}${via(ip)}، ${at} (UTC).\n\n` +
+      `اگر خودتان بوده‌اید، کاری لازم نیست.\n` +
+      `اگر شما نبوده‌اید، همین حالا از صفحه ورود «فراموشی رمز عبور» را بزنید و بعد در پروفایل، نشست‌ها و کلیدهای API را بررسی کنید.\n`,
+  };
+}

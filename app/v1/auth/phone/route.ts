@@ -88,7 +88,7 @@ export async function DELETE(req: NextRequest) {
     const had = databaseEnabled() ? await clearUserPhone(me.id) : null;
     if (had) {
       await audit("phone.removed", { actor: me.email, tenant: me.tenant, subject: me.id, detail: { phone: maskPhone(had) } });
-      sendSecurityNotice(me.tenant, me.email, `the mobile number ${maskPhone(had)} was removed from your sign-in`, clientIp(req), pageBrand(req));
+      sendSecurityNotice(me.tenant, me.email, { en: `the mobile number ${maskPhone(had)} was removed from your sign-in`, fa: `شماره موبایل ${maskPhone(had)} از ورود شما حذف شد` }, clientIp(req), pageBrand(req));
     }
     return NextResponse.json({ ok: true });
   } catch (err) {
