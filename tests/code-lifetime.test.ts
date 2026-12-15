@@ -33,7 +33,7 @@ test("the sign-in page takes the lifetime as a value, not as typed digits", () =
   assert.ok(text, "the message exists");
   assert.match(text, /\{lifetime\}/);
   assert.doesNotMatch(text, /\d+ minutes/);
-  assert.match(read("../app/(auth)/auth-form.tsx"), /lifetime: CODE_LIFETIME_TEXT/);
+  assert.match(read("../app/(auth)/auth-form.tsx"), /lifetime: lifetimeText\(CODE_MS, currentLocale\(\)\)/);
 });
 
 test("the API docs, where they sit beside this checkout, say the same lifetime", { skip: !fs.existsSync(new URL("../../foldrun-docs/api.md", import.meta.url)) }, () => {
