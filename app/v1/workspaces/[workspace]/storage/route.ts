@@ -10,8 +10,6 @@ import {
   usedBytes,
   driverFor,
   requireWorkspace,
-  getFile,
-  blobKey,
 } from "@/lib/storage";
 import { bodyCut } from "@/server/body-limit";
 import { idempotent } from "@/server/idempotency";
@@ -75,16 +73,9 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // `size` is not the size: the record, the per-file limit and the quota
     // use the length the store reports (30 Oct 2026).
     // Storage past the plan is the top-ups' once plan credit pays Claude
-    // only (FOL-784): judged on the length the store reports (an older
-    // client's URL carries no signed length). Refused, the object is left
-    // where it is, unnamed and outside the account's storage: once topped
-    // up, the same registration takes it without sending the bytes again.
-    requireWorkspace(tenant, workspace);
-    if (/^[0-9a-f]{64}$/.test(body.sha)) {
-      const measured = await driverFor(tenant, workspace).size(blobKey(tenant, workspace, body.sha));
-      if (measured !== null) await assertStorageFunded(tenant, addedBytes(tenant, workspace, body.path, measured));
-    }
-    const file = await registerUpload(tenant, workspace, body.path, body.sha, body.size, await actor(req));
+    // only (FOL-784): asked by the store on the length it measured, after
+    // its own limits (an older client's URL carries no signed length).
+    const file = await registerUpload(tenant, workspace, body.path, body.sha, body.size, await actor(req), { admit: (n) => assertStorageFunded(tenant, n) });
     return NextResponse.json({ file });
   } catch (err) {
     return errorResponse(err);
@@ -109,11 +100,9 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
     if (cut) return refuse(cut.error, cut.status);
     // Storage past the plan is the top-ups' once plan credit pays Claude
     // only (FOL-784): a new file waits while they cannot pay another day.
-    // A missing project is still a 404 first (Codex review), and only what
-    // the file adds over the one it replaces is asked about.
-    requireWorkspace(tenant, workspace);
-    await assertStorageFunded(tenant, addedBytes(tenant, workspace, rel, bytes.length));
-    const file = await putFile(tenant, workspace, rel, bytes, await actor(req));
+    // Asked by the store after the project's 404 and its own limits, on
+    // what the file adds (a retry of the same bytes adds nothing).
+    const file = await putFile(tenant, workspace, rel, bytes, await actor(req), { admit: (n) => assertStorageFunded(tenant, n) });
     return NextResponse.json({ file });
   } catch (err) {
     return errorResponse(err);
@@ -142,13 +131,3 @@ export async function POST(...args: Parameters<typeof postOnce>) {
   return idempotent(args[0], () => postOnce(...args));
 }
 
-/** What a file of `size` bytes at `rel` adds to what the project stores: its
- *  length less the file it replaces (FOL-784, Codex review: a retry of the
- *  same file adds nothing). A path the store refuses is left to the write. */
-function addedBytes(tenant: string, workspace: string, rel: string, size: number): number {
-  try {
-    return Math.max(0, size - (getFile(tenant, workspace, rel)?.size ?? 0));
-  } catch {
-    return size;
-  }
-}
