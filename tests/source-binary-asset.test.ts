@@ -21,7 +21,7 @@ const { createApiKey } = await import("../server/auth.ts");
 const { key } = await createApiKey("acme", "ci", "ci@acme.test", undefined, "admin", null);
 const shelf = { params: Promise.resolve({ kind: "skills" }) };
 const desk = { params: Promise.resolve({ workspace: "desk" }) };
-const request = (route: string, body?: object, method = body ? "PUT" : "GET", version: string | null = "2026-12-17") =>
+const request = (route: string, body?: object, method = body ? "PUT" : "GET", version: string | null = "2026-12-18") =>
   new NextRequest(`http://x/v1/${route}`, {
     method,
     headers: { ...(version ? { "foldrun-version": version } : {}), authorization: `Bearer ${key}`, "content-type": "application/json" },
@@ -160,7 +160,7 @@ test("older and headerless pulls omit attachments, refuse direct reads and prese
   ];
   const write = (files: object[], version: string | null, dryRun = false) =>
     deploy.POST(request("workspaces/desk/deploy", { files, dryRun }, "POST", version), desk);
-  assert.equal((await write([...base, { path: file, ...encoded }], "2026-12-17")).status, 200);
+  assert.equal((await write([...base, { path: file, ...encoded }], "2026-12-18")).status, 200);
   await putLibrary({ path: "brand/SKILL.md", content: definition.content });
   await putLibrary({ path: asset, ...encoded });
   for (const version of [null, "2026-10-01", "2026-12-16"]) {
@@ -170,7 +170,7 @@ test("older and headerless pulls omit attachments, refuse direct reads and prese
       await write([...base, { path: file, ...encoded, content: "AA==" }], version),
     ]) {
       assert.equal(res.status, 400);
-      assert.match(await res.text(), /Foldrun-Version: 2026-12-17/);
+      assert.match(await res.text(), /Foldrun-Version: 2026-12-18/);
     }
     const legacy = await write([...base, { path: file, content: bytes.toString("utf8") }], version);
     assert.equal(legacy.status, 422);
@@ -198,7 +198,7 @@ test("older and headerless pulls omit attachments, refuse direct reads and prese
       assert.deepEqual(fs.readFileSync(path.join(root, "acme/workspaces/desk", file)), bytes);
     }
   }
-  const modern = await write(base, "2026-12-17");
+  const modern = await write(base, "2026-12-18");
   assert.ok((await modern.json()).removed.includes(file));
   assert.ok(!fs.existsSync(path.join(root, "acme/workspaces/desk", file)));
 });

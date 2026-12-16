@@ -430,12 +430,12 @@ test("OpenAPI lists the credit refusal at extraction submission and polling", ()
 
 test("headerless API keys pull and deploy under the last contract without attachments", async () => {
   const { key } = await createApiKey("no-attachment-pin", "ci", "ci@acme.test", undefined, "admin", null);
-  assert.equal((await apiGate(req("GET", "/v1/workspaces/desk/source", key))).headers["foldrun-version"], "2026-12-16");
+  assert.equal((await apiGate(req("GET", "/v1/workspaces/desk/source", key))).headers["foldrun-version"], "2026-12-17");
   await updateAdminState("no-attachment-pin", { apiVersion: V.CURRENT_API_VERSION }, "test", "api-version");
   resetApiGateCaches();
   for (const [method, route] of [["GET", "/v1/workspaces/desk/source"], ["GET", "/v1/library/skills"], ["GET", "/v1/library/gallery"], ["POST", "/v1/workspaces/desk/deploy"]]) {
-    assert.equal((await apiGate(req(method, route, key))).headers["foldrun-version"], "2026-12-16");
-    assert.equal((await apiGate(req(method, route, key, { "foldrun-version": "2026-12-17" }))).headers["foldrun-version"], "2026-12-17");
+    assert.equal((await apiGate(req(method, route, key))).headers["foldrun-version"], "2026-12-17");
+    assert.equal((await apiGate(req(method, route, key, { "foldrun-version": "2026-12-18" }))).headers["foldrun-version"], "2026-12-18");
   }
   await updateAdminState("no-attachment-pin", { apiVersion: V.FIRST_API_VERSION }, "test", "api-version");
   resetApiGateCaches();

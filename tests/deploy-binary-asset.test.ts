@@ -28,7 +28,7 @@ const deploy = (files: object[]) =>
   POST(
     new NextRequest("http://x/v1/workspaces/desk/deploy", {
       method: "POST",
-      headers: { "foldrun-version": "2026-12-17", authorization: `Bearer ${key}`, "content-type": "application/json" },
+      headers: { "foldrun-version": "2026-12-18", authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify({ files }),
     }),
     { params: Promise.resolve({ workspace: "desk" }) },

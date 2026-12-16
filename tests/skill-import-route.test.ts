@@ -189,10 +189,10 @@ test("the preview counts decoded attachment bytes", async () => {
       await lib.POST(post("/v1/library/skills/import?dryRun=1", admin, body, headers)),
     ]) {
       assert.equal(response.status, 400);
-      assert.match(await response.text(), /Foldrun-Version: 2026-12-17/);
+      assert.match(await response.text(), /Foldrun-Version: 2026-12-18/);
     }
   }
-  const res = await project("&dryRun=1", body, admin, { "foldrun-version": "2026-12-17" });
+  const res = await project("&dryRun=1", body, admin, { "foldrun-version": "2026-12-18" });
   assert.equal(res.status, 200, await res.clone().text());
   assert.deepEqual((await res.json()).files.find((f: { path: string }) => f.path === "logo.png"), { path: "logo.png", bytes: 2 });
 });

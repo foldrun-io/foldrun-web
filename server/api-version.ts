@@ -103,7 +103,7 @@ export function attachmentDefault(method: string, path: string): string | null {
 export const VERSION_CHANGES: VersionChange[] = [
   {
     version: SKILL_ATTACHMENTS_VERSION,
-    summary: "skill attachments are base64 files in source, library and gallery reads. Earlier pins omit them, refuse individual reads and keep omitted attachments on deploy. Deploying attachment paths and writing encoded files require Foldrun-Version: 2026-12-17 or later.",
+    summary: "skill attachments are base64 files in source, library and gallery reads. Earlier pins omit them, refuse individual reads and keep omitted attachments on deploy. Deploying attachment paths and writing encoded files require Foldrun-Version: 2026-12-18 or later.",
     routes: attachmentReads,
     downgrade(body, ctx) {
       if (ctx.status !== 200 || !body || typeof body !== "object") return body;
