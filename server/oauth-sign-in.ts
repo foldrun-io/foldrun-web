@@ -167,7 +167,7 @@ const sealKey = (secret: string) => crypto.createHash("sha256").update(`foldrun-
 /** AES-256-GCM under a key from the install's own secret; base64url, for a URL. */
 export function sealAuthorize(r: AuthorizeRequest, secret: string): string {
   const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv("aes-256-gcm", sealKey(secret), iv);
+  const c = crypto.createCipheriv("aes-256-gcm", sealKey(secret), iv, { authTagLength: 16 });
   const body = Buffer.concat([c.update(JSON.stringify({ v: 1, ...r }), "utf8"), c.final()]);
   return Buffer.concat([iv, c.getAuthTag(), body]).toString("base64url");
 }
@@ -178,7 +178,8 @@ export function openAuthorize(sealed: unknown, secret: string, now = Date.now())
   try {
     const raw = Buffer.from(sealed, "base64url");
     if (raw.length < 29) return null;
-    const d = crypto.createDecipheriv("aes-256-gcm", sealKey(secret), raw.subarray(0, 12));
+    // The tag's length pinned (semgrep gcm-no-tag-length): a shorter tag is refused, never checked as one.
+    const d = crypto.createDecipheriv("aes-256-gcm", sealKey(secret), raw.subarray(0, 12), { authTagLength: 16 });
     d.setAuthTag(raw.subarray(12, 28));
     const o = JSON.parse(Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString("utf8")) as Partial<AuthorizeRequest> & { v?: number };
     if (o.v !== 1 || typeof o.until !== "number" || o.until <= now) return null;
