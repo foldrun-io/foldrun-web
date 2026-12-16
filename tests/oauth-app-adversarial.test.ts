@@ -117,7 +117,6 @@ async function connect(opts: { cookie?: string; redirects?: string[]; redirect?:
 
 const listWs = (t: string) => getAs(workspacesRoute.GET, `${API}/workspaces`, bearer(t));
 const getWs = (t: string, ws = "desk") => getAs(workspaceRoute.GET, `${API}/workspaces/${ws}`, bearer(t), { workspace: ws });
-const errOf = async (res: Response) => ((await res.json()) as { error?: string }).error;
 
 test("redirect URIs are matched exactly, at the approval page and again at the token request", async () => {
   const client = await newClient();
