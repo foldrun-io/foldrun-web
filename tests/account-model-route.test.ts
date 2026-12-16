@@ -93,3 +93,98 @@ test("an operator's account may store a login token (its own subscription)", asy
     await del();
   }
 });
+
+test("vocabulary offers models its supply can resolve when the catalogue is unavailable", async (t) => {
+  const vocab = await import("../app/v1/workspaces/[workspace]/vocabulary/route.ts");
+  const root = path.join(process.env.FOLDRUN_DATA!, "acme/workspaces/blog");
+  fs.mkdirSync(path.join(root, "agents/writer"), { recursive: true });
+  fs.writeFileSync(path.join(root, "agents/writer/agent.md"), "Write.");
+  const projectFile = path.join(root, "project.md");
+  const accountFile = path.join(process.env.FOLDRUN_DATA!, "acme", "project.md");
+  const { familyCompletions } = await import("../server/model-completions.ts");
+  const families = familyCompletions().map((m) => m.id);
+  const read = async () => {
+    const req = new NextRequest("http://x/v1/workspaces/blog/vocabulary", { headers: h(admin) });
+    const res = await vocab.GET(req, { params: Promise.resolve({ workspace: "blog" }) });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.deepEqual(body.agents, ["writer"]);
+    return body.models.map((m: { id: string }) => m.id);
+  };
+  const calls: string[] = [];
+  const publicList = "https://openrouter.ai/api/v1/models";
+  t.mock.method(platform, "fetchUntrusted", async (url: string) => {
+    calls.push(url);
+    if (url === "https://account.example/v1/models") return Response.json({ data: [{ id: "account-model" }] });
+    if (url === "https://project.example/v1/models") return Response.json({ data: [{ id: "project-model" }] });
+    return new Response(null, { status: 401 });
+  });
+  assert.deepEqual(await read(), []);
+  registerPlatform({ platformKeyAllowed: () => true });
+  try {
+    assert.deepEqual(await read(), families);
+    const own = platform.ownModelKeys;
+    registerPlatform({ ownModelKeys: () => false });
+    try {
+      fs.writeFileSync(projectFile, "---\nprovider:\n  name: anthropic\n---");
+      assert.deepEqual(await read(), [], "the runner refuses a written provider when own keys are off");
+      fs.unlinkSync(projectFile);
+      assert.deepEqual(await read(), families);
+    } finally {
+      registerPlatform({ ownModelKeys: own });
+    }
+  } finally {
+    registerPlatform({ platformKeyAllowed: (t) => t !== "acme" });
+  }
+  const configured = await put({ provider: "openrouter", apiKey: "fixture-key" });
+  assert.equal(configured.status, 200);
+  try {
+    assert.deepEqual(await read(), [], "OpenRouter needs its own model IDs");
+    assert.deepEqual(calls, [publicList]);
+    fs.writeFileSync(accountFile, "---\nprovider:\n  format: openai\n  base_url: https://account.example/v1\n---");
+    assert.deepEqual(await read(), ["account-model"]);
+    fs.writeFileSync(projectFile, "---\nprovider:\n  format: responses\n  base_url: https://project.example/v1\n---");
+    assert.deepEqual(await read(), ["project-model"]);
+    assert.deepEqual(calls, [publicList, "https://account.example/v1/models", "https://project.example/v1/models"]);
+    fs.writeFileSync(projectFile, "---\nprovider:\n  format: openai\n  base_url: https://private.example/v1\n---");
+    assert.deepEqual(await read(), []);
+    assert.equal(calls.at(-1), "https://private.example/v1/models");
+    fs.writeFileSync(projectFile, "---\nprovider:\n  name: openai\n  models: {sonnet: configured-model}\n---");
+    const tried = calls.length;
+    assert.deepEqual(await read(), ["configured-model"]);
+    fs.unlinkSync(projectFile);
+    fs.unlinkSync(accountFile);
+    assert.equal((await put({ provider: "openai", apiKey: "fixture-key" })).status, 200);
+    assert.deepEqual(await read(), []);
+    assert.equal(calls.length, tried, "no anonymous request to OpenAI's authenticated listing");
+    assert.equal((await put({ provider: "anthropic", apiKey: "fixture-key" })).status, 200);
+    assert.deepEqual(await read(), families);
+  } finally {
+    await del();
+  }
+});
+
+test("older vocabulary pins keep the shared arrays their editors read", async () => {
+  const { GET } = await import("../app/v1/workspaces/[workspace]/vocabulary/route.ts");
+  const { AGENT_LOCAL_VERSION, RESOLVED_VERSION_HEADER, releasedVersions } = await import("../server/api-version.ts");
+  const root = path.join(process.env.FOLDRUN_DATA!, "acme/workspaces/pinned");
+  for (const file of ["agents/writer/agent.md", "scripts/shared.py", "agents/writer/scripts/private.py", "agents/writer/skills/edit/SKILL.md", "skills/manual/SKILL.md"]) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), file.endsWith("SKILL.md") ? "---\ndescription: Review\ndisable-model-invocation: true\n---" : "");
+  }
+  const read = async (version?: string) => {
+    const headers = { ...h(admin), ...(version && { [RESOLVED_VERSION_HEADER]: version }) };
+    const res = await GET(new NextRequest("http://x/v1/workspaces/pinned/vocabulary", { headers }), { params: Promise.resolve({ workspace: "pinned" }) });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const current = await read();
+  assert.deepEqual(current.scripts, ["workspace/scripts/shared.py"]);
+  assert.deepEqual(current.skills, []);
+  assert.deepEqual(current.agentLocal, [{ agent: "writer", scripts: ["scripts/private.py"], skills: [{ name: "edit", modelMayStart: false }] }]);
+  for (const version of releasedVersions().filter((v) => v < AGENT_LOCAL_VERSION)) {
+    const old = await read(version);
+    assert.deepEqual(old.scripts, ["scripts/private.py", "workspace/scripts/shared.py"]);
+    assert.deepEqual(old.skills, ["edit", "manual"]);
+  }
+});

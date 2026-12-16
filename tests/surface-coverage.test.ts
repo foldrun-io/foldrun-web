@@ -120,6 +120,7 @@ const SEEN = (where: string) => `reached by a call the scanner cannot evaluate: 
 
 /** Operations the dashboard does not call through /v1, and why. */
 const NOT_IN_DASHBOARD: Record<string, string> = {
+  "GET /v1/schemas/[kind]": "External YAML editors download this schema. The dashboard imports the same field definitions from core.",
   "POST /v1/auth/providers/[provider]/device": "the terminal's device sign-in (`foldrun login --with github|gitlab`); the browser signs in through /auth/<provider> and its callback",
   "POST /v1/auth/providers/[provider]/device/token": "polled by `foldrun login --with github|gitlab`; the browser's sign-in ends at /auth/<provider>/callback",
   "GET /v1/auth/providers": "the sign-in pages read the same list on the server (offeredProviders), with no request to make",

@@ -62,3 +62,16 @@ test("what the nightly fuzz checks: an SSE stream is described event by event, a
   assert.equal(doc.paths["/v1/mcp/oauth/revoke"].post.responses["200"].content, undefined, "RFC 7009: 200 with an empty body, no Content-Type (ST104, ST109)");
   assert.ok(doc.paths["/v1/workspaces/{workspace}/runs/{runId}/promote"].post.responses["409"], "a run with no task on record (ST103)");
 });
+
+test("vocabulary describes private scripts and skill policies for each owning agent", () => {
+  type Property = { type: string; items: Property; properties: Record<string, Property> };
+  const schema = SHAPES["GET /v1/workspaces/{workspace}/vocabulary"].response as Property;
+  const scopes = schema.properties.agentLocal;
+  assert.equal(scopes.type, "array");
+  const owner = scopes.items.properties;
+  assert.equal(owner.agent.type, "string");
+  assert.equal(owner.scripts.items.type, "string");
+  const policy = owner.skills.items.properties;
+  assert.equal(policy.name.type, "string");
+  assert.equal(policy.modelMayStart.type, "boolean");
+});

@@ -7,13 +7,11 @@
 // bracket matching, no indent-on-enter. That is not a nicety for someone
 // writing a tool; it is the difference between an editor and a form field.
 //
-// CodeMirror, for program files only. Markdown stays on SmartTextarea, which
-// owns the [[ ]] and frontmatter completions and is the right tool for prose.
-// Splitting by extension rather than replacing everything keeps the two
-// completion systems from having to be merged, and keeps this bundle out of
-// every page that never opens a program.
-
 import { useEffect, useEffectEvent, useRef } from "react";
+import type { CompletionContext } from "@codemirror/autocomplete";
+import type { Vocabulary } from "@/lib/completions";
+import { markdownExtensions, projectCompletion } from "./markdown-completion";
+import { useVocabulary } from "./smart-textarea";
 import { EditorView, basicSetup } from "codemirror";
 import { EditorState, Compartment } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
@@ -132,6 +130,8 @@ const highlight = HighlightStyle.define([
 
 export function CodeEditor({
   path,
+  tenant,
+  workspace,
   value,
   onChange,
   onSave,
@@ -143,6 +143,8 @@ export function CodeEditor({
   onCursorLine,
 }: {
   path: string;
+  tenant?: string;
+  workspace?: string;
   value: string;
   onChange: (next: string) => void;
   onSave?: () => void;
@@ -158,6 +160,10 @@ export function CodeEditor({
   /** The line the cursor is on (1-based), as it moves. */
   onCursorLine?: (line: number) => void;
 }) {
+  const markdown = path.endsWith(".md");
+  const pendingRef = useRef<Promise<Vocabulary | null> | null>(null);
+  const vocab = useVocabulary(markdown && !readOnly ? workspace : undefined, tenant, pendingRef);
+  const complete = useEffectEvent((ctx: CompletionContext) => projectCompletion(path, ctx, vocab, pendingRef.current));
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // The latest callbacks, called by extensions that were built once.
@@ -174,6 +180,7 @@ export function CodeEditor({
       doc: value,
       extensions: [
         basicSetup,
+        ...(markdown && !readOnly ? markdownExtensions(complete) : []),
         EditorState.readOnly.of(readOnly),
         EditorView.editable.of(!readOnly),
         keymap.of([
@@ -204,7 +211,7 @@ export function CodeEditor({
     };
     // The document is seeded once; later `value` changes come from us.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path]);
+  }, [path, flow, readOnly]);
 
   // A value that changed from outside — a reload, a reset — is pushed in
   // without disturbing an editor whose text already matches.

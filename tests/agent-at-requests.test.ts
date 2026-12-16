@@ -26,7 +26,7 @@ process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const { resetIdempotencyMemory } = await import("../server/idempotency.ts");
-const { RESOLVED_VERSION_HEADER } = await import("../server/api-version.ts");
+const { CURRENT_API_VERSION: NOW, CREDIT_ERROR_VERSION, RESOLVED_VERSION_HEADER } = await import("../server/api-version.ts");
 type Handler = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 const approve = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/approve/route.ts")) as unknown as { POST: Handler };
 const rerun = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/rerun/route.ts")) as unknown as { POST: Handler };
@@ -46,7 +46,6 @@ fs.writeFileSync(FLOW_FILE, FLOW);
 const { key: admin } = await createApiKey(TENANT, "admin", "owner@acme.test", undefined, "admin");
 
 const OLD = "2026-12-13";
-const NOW = "2026-12-16";
 const ctx = (params: Record<string, string>) => ({ params: Promise.resolve(params) });
 const req = (method: string, url: string, body: unknown, headers: Record<string, string> = {}) =>
   new NextRequest(`http://localhost${url}`, {
@@ -259,17 +258,19 @@ test("rerun: a number that was sent is used or refused before the agent fallback
   assert.equal(listRuns(TENANT, WS).length, before, "nothing started");
 });
 
-test("a kept answer is readable by a pod of the release before: body in that version's names, today's beside it", async () => {
+test("a kept answer is readable by a pod from before the 2026-12-14 rename: body in that version's names, today's beside it", async () => {
   resetIdempotencyMemory();
   const { keptAnswersForTest } = await import("../server/idempotency.ts");
   parkTwo("run-keep");
   const ok = await decide("run-keep", { decision: "approve", at: 1 }, { "idempotency-key": "k-keep", [RESOLVED_VERSION_HEADER]: NOW });
   assert.deepEqual(await ok.json(), { ok: true, decision: "approve", at: [1] });
   const [kept] = keptAnswersForTest();
-  assert.deepEqual(JSON.parse(kept.body!), { ok: true, decision: "approve", at: [1] }, "the previous release already used at");
-  const replay = await decide("run-keep", { decision: "approve", at: 1 }, { "idempotency-key": "k-keep", [RESOLVED_VERSION_HEADER]: OLD });
-  assert.equal(replay.headers.get("idempotent-replayed"), "true");
-  assert.deepEqual(await replay.json(), { ok: true, decision: "approve", steps: [1] });
+  assert.deepEqual(JSON.parse(kept.body!), { ok: true, decision: "approve", steps: [1] });
+  for (const pin of [OLD, CREDIT_ERROR_VERSION, NOW]) {
+    const replay = await decide("run-keep", { decision: "approve", at: 1 }, { "idempotency-key": "k-keep", [RESOLVED_VERSION_HEADER]: pin });
+    assert.equal(replay.headers.get("idempotent-replayed"), "true");
+    assert.deepEqual(await replay.json(), { ok: true, decision: "approve", [pin === OLD ? "steps" : "at"]: [1] });
+  }
   assert.deepEqual(JSON.parse(kept.canonical!), { ok: true, decision: "approve", at: [1] });
 });
 
@@ -314,27 +315,32 @@ test("a signed-in page that said no version gets the old names beside today's; a
   assert.equal((await gate({ authorization: `Bearer ${admin}` })).requestHeaders[BOTH_NAMES_HEADER], undefined, "a key never gets both");
 });
 
-test("a large kept answer keeps its claim as before: today's form is left out when it does not fit, never the claim", async () => {
-  resetIdempotencyMemory();
+test("a large kept answer keeps its claim whether both forms fit separately or only the legacy form fits", async () => {
   const { idempotent, keptAnswersForTest } = await import("../server/idempotency.ts");
   const { versionedJson } = await import("../server/api-version.ts");
   const url = `/v1/workspaces/${WS}/runs/run-big/rerun`;
-  // ~600 000 characters: under the limit once, over it twice.
-  const big = { ok: true, runId: "run-new", agents: Array.from({ length: 6000 }, (_, i) => ({ agent: "writer", result: "x".repeat(90), i })) };
-  let ran = 0;
-  const send = () =>
-    idempotent(req("POST", url, { at: 1 }, { "idempotency-key": "k-big" }), async () => {
-      ran++;
-      return versionedJson(req("POST", url, { at: 1 }), big);
-    });
-  assert.equal((await send()).status, 200);
-  const [kept] = keptAnswersForTest();
-  assert.ok(kept, "the claim is kept");
-  assert.equal(JSON.parse(kept.body!).agents.length, 6000, "the previous release already used agents");
-  const again = await send();
-  assert.equal(again.headers.get("idempotent-replayed"), "true");
-  assert.equal(ran, 1, "the run is not started again");
-  assert.equal(((await again.json()) as { agents: unknown[] }).agents.length, 6000);
+  for (const size of [600_000, 1_000_001]) {
+    resetIdempotencyMemory();
+    // "steps" takes one character less than "agents". At the boundary,
+    // only the legacy form fits and the replay has to read it back.
+    const big = { ok: true, runId: "run-new", agents: Array.from({ length: 6000 }, (_, i) => ({ agent: "writer", result: "", i })) };
+    big.agents[0].result = "x".repeat(size - JSON.stringify(big).length);
+    let ran = 0;
+    const send = () =>
+      idempotent(req("POST", url, { at: 1 }, { "idempotency-key": "k-big" }), async () => {
+        ran++;
+        return versionedJson(req("POST", url, { at: 1 }), big);
+      });
+    assert.equal((await send()).status, 200);
+    const [kept] = keptAnswersForTest();
+    assert.ok(kept, "the claim is kept");
+    assert.deepEqual(JSON.parse(kept.body!).steps, big.agents);
+    assert.equal(kept.canonical?.length, size === 600_000 ? size : undefined);
+    const again = await send();
+    assert.equal(again.headers.get("idempotent-replayed"), "true");
+    assert.equal(ran, 1, "the run is not started again");
+    assert.deepEqual(await again.json(), big);
+  }
 });
 
 // ---------------------------------------------------------------- Codex r5

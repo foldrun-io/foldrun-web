@@ -107,6 +107,8 @@ export function FlowText({
     <div>
       {confirmDialog}
       <CodeEditor
+        workspace={workspace}
+        tenant={tenant}
         path={`flows/${file}`}
         flow
         value={draft}

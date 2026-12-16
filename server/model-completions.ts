@@ -20,14 +20,18 @@ export function usd(v: number): string {
 
 export type ModelCompletion = { id: string; hint: string; facts: ModelFacts };
 
-/** The family names (`fable`, `opus`, `sonnet`, `haiku`): what `model:`
- *  offers where the runner sends them to Claude itself and foldrun's
- *  catalogue is not offered or could not be read (the vocabulary route
- *  decides which teams). The hint promises no version. So the editor never
- *  offers nothing there (16 Dec 2026: an empty list read as "frontmatter is
- *  broken"). */
+/** Model family choices when the supply has no catalogue IDs to show. */
 export function familyCompletions(): { id: string; hint: string; family: true }[] {
   return CLAUDE_FAMILIES.map((f) => ({ id: f, hint: "model family", family: true as const }));
+}
+
+/** The runner's configured provider/model IDs when the billing catalogue is
+ * unavailable. Claude's own supply can also resolve its family aliases. */
+export function supplyCompletions(supply: import("@/lib/model-supply").SupplyAnswer | undefined) {
+  if (supply?.kind !== "foldrun") return [];
+  const ids = [...new Set(Object.values(supply.tiers).filter(Boolean))];
+  return ids.length ? ids.map((id) => ({ id: `${supply.provider}/${id}`, hint: supply.provider }))
+    : supply.provider === "anthropic" ? familyCompletions() : [];
 }
 
 /** One completion per catalogue model: its `provider/model` name as a step

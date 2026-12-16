@@ -92,7 +92,8 @@ export function accountModelSupply(tenant: string): "account" | "provider" | "pl
   if (parseProvider(readAgentsMdKeys(accountDir(tenant)).provider)?.baseUrl) return "provider";
   // A live Claude Code plan: its runs go on Claude, on the plan (16 Nov 2026).
   if (onSubscription(tenant)) return "subscription";
-  return platform.platformKeyAllowed(tenant) ? "platform" : "none";
+  if (platform.platformKeyAllowed(tenant)) return "platform";
+  return platform.modelSupply?.(tenant)?.kind === "foldrun" ? "foldrun" : "none";
 }
 
 /** The presets a person can pick, for the form: name, title, and whether the

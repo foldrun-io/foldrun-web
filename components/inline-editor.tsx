@@ -558,6 +558,8 @@ export function InlineEditor({
           // indent-aware Enter. Prose keeps the textarea that owns the [[ ]]
           // and frontmatter completions.
           <CodeEditor
+            workspace={workspace}
+            tenant={tenant}
             path={path}
             value={content}
             onChange={(v) => mayWrite && setContent(v)}

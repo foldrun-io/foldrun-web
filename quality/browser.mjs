@@ -78,6 +78,16 @@ await step("the workspace's runs page lists the run", async () => {
   await page.getByText(/hello/i).first().waitFor({ timeout: 30000 });
   await violations("runs");
 });
+await step("Enter on a blank flow frontmatter line opens the field menu", async () => {
+  await page.goto(`${base}/dashboard/${ws}/flows?flow=hello&tab=edit`);
+  const editor = page.locator(".cm-content[contenteditable=true]");
+  await editor.press("Control+Home");
+  await editor.press("End");
+  await editor.press("Enter");
+  await page.getByRole("listbox").getByText("trigger", { exact: true }).waitFor();
+  await editor.press("Escape");
+  await editor.press("Control+z");
+});
 await step("the settings page renders", async () => {
   // Not "network idle": a dashboard page may hold a live connection open.
   policed(await page.goto(`${base}/dashboard/settings`, { waitUntil: "domcontentloaded" }), "/dashboard/settings");
