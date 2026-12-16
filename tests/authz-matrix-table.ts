@@ -142,9 +142,9 @@ export const TABLE: Row[] = [
   ["POST", "/v1/library/{kind}", "admin wide", { params: { kind: "knowledge" } }],
   ["PUT", "/v1/library/{kind}", "admin wide", { params: { kind: "knowledge" } }],
   ["DELETE", "/v1/library/{kind}", "admin wide", { params: { kind: "knowledge" } }],
-  // A library file's versions: the same reading as GET /v1/library/{kind}, so the same row and the same known gap.
+  // A library file's versions: the same reading as GET /v1/library/{kind}, so the same row (the library read takes every workspace, C-1.1).
   ["GET", "/v1/library/{kind}/history", "viewer wide", { params: { kind: "knowledge" } }],
-  ["GET", "/v1/library/gallery", "viewer"],
+  ["GET", "/v1/library/gallery", "viewer wide"],
   ["POST", "/v1/library/gallery", "admin wide"],
   // Import one skill into the library (server/skill-import.ts): a library write, so the same rule as POST /v1/library/{kind}.
   ["POST", "/v1/library/skills/import", "admin wide"],
@@ -455,11 +455,6 @@ export const IN_FLUX = new Set(["GET /v1/version", "GET /v1/healthz"]);
 
 /** Known gaps: a cell that is wrong by the design above and has not been fixed — each with why, so it is never silent. Keyed `METHOD path as caller`. */
 export const KNOWN_GAPS: Record<string, string> = {
-  // INFO. The library is what every workspace inherits, so a caller limited to one workspace already uses it from there; only its writes (and the account's AGENTS.md, read and write) are account-wide. Product call: close the read too, or document it.
-  "GET /v1/library/{kind} as scopedKey": "library read is open to a workspace-limited caller",
-  "GET /v1/library/{kind} as scopedSession": "library read is open to a workspace-limited caller",
-  "GET /v1/library/{kind}/history as scopedKey": "library read is open to a workspace-limited caller (its versions, as the read)",
-  "GET /v1/library/{kind}/history as scopedSession": "library read is open to a workspace-limited caller (its versions, as the read)",
 };
 
 /**

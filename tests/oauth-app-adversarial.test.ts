@@ -102,11 +102,11 @@ function requestQuery(clientId: string, challenge: string | null, extra: Record<
 const ask = (request: string, cookie = ownerCookie) => getAs(authorize.GET, `${ORIGIN}/v1/mcp/oauth/authorize?request=${encodeURIComponent(request)}`, { cookie });
 const approve = (request: string, extra: Record<string, unknown> = {}, cookie = ownerCookie) => postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", ...extra }, { cookie });
 
-async function connect(opts: { cookie?: string; redirects?: string[]; redirect?: string; scope?: string } = {}) {
+async function connect(opts: { cookie?: string; redirects?: string[]; redirect?: string; scope?: string; workspaces?: string[] } = {}) {
   const redirect = opts.redirect ?? CALLBACK;
   const client = await newClient(opts.redirects ?? [redirect]);
   const { verifier, challenge } = pkce();
-  const ok = await approve(requestQuery(client.client_id, challenge, { redirect_uri: redirect, ...(opts.scope ? { scope: opts.scope } : {}) }), {}, opts.cookie);
+  const ok = await approve(requestQuery(client.client_id, challenge, { redirect_uri: redirect, ...(opts.scope ? { scope: opts.scope } : {}) }), opts.workspaces ? { workspaces: opts.workspaces } : {}, opts.cookie);
   const body = (await ok.json()) as { redirect?: string; error?: string };
   assert.ok(body.redirect, body.error);
   const code = new URL(body.redirect!).searchParams.get("code")!;
@@ -281,4 +281,15 @@ test("an app's token is not a bearer anywhere else: query string, another prefix
   assert.equal(cross.status, 400, "an app's code is not a sign-in's");
   const tok = await tokenForm({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, client_id: t.client.client_id, code_verifier: w.verifier });
   assert.equal(tok.status, 200, "and that try did not spend it");
+});
+
+test("an app limited to some projects cannot read the account library; one with every project can", async () => {
+  const some = await connect({ scope: "workspaces:read", workspaces: ["desk"] });
+  const all = await connect({ scope: "workspaces:read" });
+  const libRoute = await mod("../app/v1/library/[kind]/route.ts");
+  const lib = (t: string) => getAs(libRoute.GET, `${API}/library/tools`, bearer(t), { kind: "tools" });
+  const refused = await lib(some.access_token);
+  assert.equal(refused.status, 403);
+  assert.match(await refused.text(), /every workspace/);
+  assert.equal((await lib(all.access_token)).status, 200);
 });

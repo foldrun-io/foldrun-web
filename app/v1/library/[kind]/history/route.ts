@@ -11,7 +11,7 @@
 // restore is itself a version.
 
 import { NextRequest, NextResponse } from "next/server";
-import { requireTenant, errorResponse, refuse } from "@/server/api";
+import { requireAccountWide, errorResponse, refuse } from "@/server/api";
 import { intParam } from "@/server/query";
 import { LIBRARY_KINDS, type LibraryKind } from "@/lib/library";
 import { diffLines, listRevisions, readRevision } from "@/lib/history";
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     const raw = (await ctx.params).kind;
     if (!LIBRARY_KINDS.includes(raw as LibraryKind)) return refuse(`unknown library kind "${raw}" — expected ${LIBRARY_KINDS.join(" | ")}`, 404);
     const kind = raw as LibraryKind;
-    const tenant = await requireTenant(req);
+    const tenant = (await requireAccountWide(req, "workspace:read")).tenant;
     const id = req.nextUrl.searchParams.get("id");
     const rel = req.nextUrl.searchParams.get("path");
     if (rel !== null && (!rel || rel.startsWith("/") || rel.split("/").includes(".."))) return refuse("illegal path", 400);
