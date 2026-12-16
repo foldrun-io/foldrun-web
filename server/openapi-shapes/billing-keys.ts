@@ -150,6 +150,8 @@ const PARTNER_TOPUPS: Record<string, Shape> = {
 // account since 23 Nov 2026): Pro or Max, paid from the wallet for thirty
 // days and renewed from it.
 const PLAN_NAME = { type: "string", enum: ["starter", "pro", "max"] } as Schema;
+// Credits are always spendable. Keep the old boolean on every API pin (owner, 16 Dec 2026).
+const legacyExtraUsage = { ...bool, deprecated: true, description: "Always true. Wallet spending is automatic up to the monthly limit." };
 const CodingPlan = obj(
   {
     plan: PLAN_NAME,
@@ -161,8 +163,8 @@ const CodingPlan = obj(
     periodEnd: str("ISO time; renewed from the wallet then, unless cancelled"),
     priceUsd: num,
     renew: bool,
-    extraUsage: { type: "boolean", description: "past the plan's allowance, continue on the wallet — pay as you go (off: wait for the reset)" } as Schema,
-    extraUsageCapUsd: { ...nullable(num), description: "the most pay as you go may spend in a period, in USD; null: no limit beyond the balance" } as Schema,
+    extraUsage: legacyExtraUsage,
+    extraUsageCapUsd: { ...nullable(num), description: "the most the wallet may spend in a period, in USD; null: no limit beyond the balance" } as Schema,
   },
   ["plan", "status", "periodStart", "periodEnd", "priceUsd", "renew"],
 );
@@ -171,7 +173,7 @@ const CodingPlan = obj(
 const PlanAllowance = obj({
   windows: { type: "array", items: obj({ name: { type: "string", enum: ["month", "week"] } as Schema, usedPct: nullable(num), resetsAt: str("ISO time") }) } as Schema,
   storageGb: { type: "number", description: "GB of stored files the plan includes" } as Schema,
-  extraUsage: bool,
+  extraUsage: legacyExtraUsage,
   room: { type: "boolean", description: "whether a new automation would run inside the plan now" } as Schema,
   freeAt: nullable(str("ISO time: when there is room again")),
 });
@@ -189,9 +191,9 @@ const Entitlement = {
   },
   required: ["kind"],
 } as Schema;
-// Pay as you go this period: the switch, its limit, and what it spent.
+// Wallet spending and limit this period.
 const ExtraUsage = obj(
-  { on: bool, capUsd: nullable(num), spentUsd: { ...nullable(num), description: "spent this period; null to a member or key scoped to some projects" } as Schema, heldUsd: { ...nullable(num), description: "held by calls in flight; null as spentUsd" } as Schema, periodStart: str("ISO time"), periodEnd: str("ISO time") },
+  { on: legacyExtraUsage, wallet: { ...bool, description: "True for a wallet-only team, whose period is a UTC calendar month." }, capUsd: nullable(num), spentUsd: { ...nullable(num), description: "spent this period; null to a member or key scoped to some projects" } as Schema, heldUsd: { ...nullable(num), description: "held by calls in flight; null as spentUsd" } as Schema, periodStart: str("ISO time"), periodEnd: str("ISO time") },
   ["on", "capUsd", "spentUsd", "heldUsd", "periodStart", "periodEnd"],
 );
 const PlanOffer = obj({
@@ -219,9 +221,8 @@ const CODING_PLANS: Record<string, Shape> = {
     response: obj({ plan: CodingPlan, chargedUsd: num }),
   },
   "PATCH /v1/billing/coding-plan": {
-    // At least one of the two (400 otherwise); a limit alone leaves the switch as it is.
-    body: { ...obj({ extraUsage: bool, extraUsageCapUsd: { ...nullable(num), description: "USD a period, 0.01–100000; null: no limit" } as Schema }), anyOf: [{ required: ["extraUsage"] }, { required: ["extraUsageCapUsd"] }] } as Schema,
-    response: obj({ plan: CodingPlan, allowance: nullable(PlanAllowance), extraUsage: nullable(ExtraUsage) }),
+    body: { ...obj({ extraUsage: { ...bool, deprecated: true, description: "Accepted and ignored, including false." }, extraUsageCapUsd: { ...nullable(num), description: "USD a period, 0.01–100000; null: no limit" } as Schema }), anyOf: [{ required: ["extraUsage"] }, { required: ["extraUsageCapUsd"] }] } as Schema,
+    response: obj({ plan: nullable(CodingPlan), allowance: nullable(PlanAllowance), extraUsage: nullable(ExtraUsage) }),
   },
   "DELETE /v1/billing/coding-plan": { noBody: "stops the renewal; the plan runs to the end of its period", response: obj({ plan: nullable(CodingPlan) }) },
   "POST /v1/billing/partner/plans": {

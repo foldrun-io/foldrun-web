@@ -410,8 +410,7 @@ async function mintGatewayKey(
   const capUsd = usdLimit(body.capUsd, "capUsd");
   const dailyUsd = usdLimit(body.dailyUsd, "dailyUsd");
   // No limit of its own is the normal key (owner, 28 Nov 2026: "we are selling subscriptions, so why should
-  // coding agent and our script set limits"): the plan pays, then the wallet as the account's extra usage
-  // (its switch and cap) allows. Unsaid: no wallet amount of its own, the account's pay-as-you-go rules;
+  // coding agent and our script set limits"): the plan pays, then the wallet up to the account's monthly limit. Unsaid: no wallet amount of its own, the account's pay-as-you-go rules;
   // 0 the plan alone.
   const walletUsd = walletBudget(body.walletUsd);
   const m = body.models === undefined ? { models: null } : checkModels(body.models, false);

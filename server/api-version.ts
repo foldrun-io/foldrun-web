@@ -375,6 +375,11 @@ export const DEPRECATIONS: Deprecation[] = [
  */
 export const SCHEMA_CORRECTIONS: { method: string; path: string; reason: string }[] = [
   {
+    method: "PATCH",
+    path: "/v1/billing/coding-plan",
+    reason: "plan was documented as always an object. Since wallet-only billing shipped on 27 Nov 2026 (FOL-385), PATCH has returned null for wallet-only teams and a plan object for subscribers (corrected 16 Dec 2026)",
+  },
+  {
     method: "DELETE",
     path: "/v1/workspaces/{workspace}/flows/draft",
     reason: "the documented answer (ok, flow) has not been sent since the route's sunset on 5 Nov 2026 (FOL-75): it answers 410 and nothing else; the shared flow schema's steps → agents rename reaches it only on paper (corrected 14 Dec 2026)",

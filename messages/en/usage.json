@@ -144,7 +144,7 @@
     "planCoveredUsageUnavailable": "Monthly allowance isn't configured. Plan-covered usage is unavailable.",
     "theMonthResets": "The month resets <localTime></localTime>",
     "oneCreditIsOneCent": "One credit is one cent.",
-    "oneCreditAllowanceFirst": "One credit is one cent. Work goes on your plan's allowance first; bought credits are your wallet, for extra usage past it and for what the plan does not cover.",
+    "oneCreditAllowanceFirst": "One credit is one cent. Subscription credit pays for Claude tokens on /v1/messages first. Wallet credits pay for everything else and take over when subscription credit runs out.",
     "thisInstallDoesNotChargeFor": "This install does not charge for sandbox time, storage or network, so there are no rates to show.",
     "tokensBilledByYourProvider0": "Tokens billed by your provider, 0 credits here",
     "tokensOnFoldrunSModelsProvider": "Tokens on {brand}'s models (provider price × {margin})",

@@ -754,7 +754,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
             ...nullable(obj({
               windows: arr(obj({ name: str("month | week"), usedPct: { type: ["integer", "null"], description: "percent of the window's share used; null: counted, not limited — except a month while monthUnset is true" }, resetsAt: str(), capped: { type: "boolean", description: "with a plan credit: this window's share is a cap below the credit (a weekly cap, or a monthly cap under it); absent: not capped" } })),
               storageGb: { ...int, description: "the GB of stored files the plan includes" },
-              extraUsage: { ...bool, description: "past the allowance, continue on the wallet" },
+              extraUsage: { ...bool, description: "always true for compatibility, credits pay automatically past the allowance" },
               room: { ...bool, description: "room for an automation now" },
               freeAt: nstr("when there is room again, if there is none now"),
               monthUnset: { ...bool, description: "the plan has no monthly allowance set up for this account (FOL-780): every call it would cover is refused until one is, whatever room says; never \"not limited\". Absent from an older build" },
@@ -843,7 +843,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       overdraft: { ...obj({ limitUsd: { type: ["number", "null"], description: "how far below zero; null is no floor" } }), type: ["object", "null"], description: "the platform's allowance to run below zero, when there is one" },
       notices: { type: "array", items: { type: "string" }, description: "what the account should be told, worded by the server" },
       creditsPerUsd: { type: ["number", "null"], description: "the console's credits per US dollar (billing.credits_per_usd; 1 credit = $0.01 is 100), so a client shows this answer's USD amounts as credits; null: show dollars" },
-      paysFrom: { ...obj({ plan: { type: "array", items: { type: "string" } }, topUps: { type: "array", items: { type: "string" } }, paygMeans: str(), toppedUpUsd: { type: "number", description: "what top-ups hold now (the bought pot), in USD" }, minTopUpUsd: { type: "number", description: "the least one top-up may be" } }), description: "which pot pays what once plan credit pays Claude only (plan: claude; topUps: tools, compute, network, storage, other-models; pay as you go means Claude past the plan), to a caller with every project; absent under the older rule" },
+      paysFrom: { ...obj({ plan: { type: "array", items: { type: "string" } }, topUps: { type: "array", items: { type: "string" } }, paygMeans: str(), toppedUpUsd: { type: "number", description: "what top-ups hold now (the bought pot), in USD" }, minTopUpUsd: { type: "number", description: "the least one top-up may be" } }), description: "which pot pays what once plan credit pays Claude only (plan: claude; topUps: tools, compute, network, storage, other-models; credits automatically cover Claude past the plan), to a caller with every project; absent under the older rule" },
       entries: { type: "array", items: GENERIC, description: "the newest 100 ledger lines, newest first; a caller limited to some workspaces sees only theirs" },
     }),
   },
