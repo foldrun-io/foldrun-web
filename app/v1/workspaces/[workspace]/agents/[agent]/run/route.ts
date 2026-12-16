@@ -440,7 +440,7 @@ async function postOnce(
     if (err instanceof SnapshotRefused) return refuse(err.message, 404);
     // An input deleted between the check and the hold: the run was undone.
     if (err instanceof MissingInput) return refuse(missingText("this workspace", err.path), 404);
-    return errorResponse(err);
+    return errorResponse(err, req);
   } finally {
     await permit?.release();
   }

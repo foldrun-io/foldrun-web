@@ -306,16 +306,17 @@ test("the API changelog: every pinnable version newest first, what each broke, w
   // walletUsd may be null (2026-11-29), Anthropic's error body (2026-11-22),
   // the usage-ledger change on 2026-10-26, then the first version, which
   // stays pinnable (every CLI so far sends it).
-  assert.deepEqual(V.apiChangelog().versions.map((v) => v.version), [V.CURRENT_API_VERSION, "2026-12-13", "2026-11-30", "2026-11-29", "2026-11-22", "2026-10-26", V.FIRST_API_VERSION]);
-  assert.equal(V.CURRENT_API_VERSION, "2026-12-14");
+  assert.deepEqual(V.apiChangelog().versions.map((v) => v.version), [V.CURRENT_API_VERSION, "2026-12-14", "2026-12-13", "2026-11-30", "2026-11-29", "2026-11-22", "2026-10-26", V.FIRST_API_VERSION]);
+  assert.equal(V.CURRENT_API_VERSION, "2026-12-16");
   assert.equal(V.apiChangelog().versions[0].changes.length, 1);
-  assert.match(V.apiChangelog().versions[0].changes[0], /no "step" in the API/);
-  assert.match(V.apiChangelog().versions[1].changes[0], /hook events are renamed/);
-  assert.match(V.apiChangelog().versions[2].changes[0], /old platform plans are gone/);
-  assert.match(V.apiChangelog().versions[3].changes[0], /walletUsd.*may be null/);
-  assert.match(V.apiChangelog().versions[4].changes[0], /Anthropic's error body/);
-  assert.match(V.apiChangelog().versions[5].changes[0], /ledger\.providerCostUsd/);
-  assert.deepEqual(V.apiChangelog().versions[6], { version: "2026-10-01", changes: [] });
+  assert.match(V.apiChangelog().versions[0].changes[0], /credits_empty/);
+  assert.match(V.apiChangelog().versions[1].changes[0], /no "step" in the API/);
+  assert.match(V.apiChangelog().versions[2].changes[0], /hook events are renamed/);
+  assert.match(V.apiChangelog().versions[3].changes[0], /old platform plans are gone/);
+  assert.match(V.apiChangelog().versions[4].changes[0], /walletUsd.*may be null/);
+  assert.match(V.apiChangelog().versions[5].changes[0], /Anthropic's error body/);
+  assert.match(V.apiChangelog().versions[6].changes[0], /ledger\.providerCostUsd/);
+  assert.deepEqual(V.apiChangelog().versions[7], { version: "2026-10-01", changes: [] });
   // Older pins get a number where today's body may say null.
   const wallet = V.VERSION_CHANGES.find((c) => c.version === "2026-11-29")!;
   assert.deepEqual(wallet.downgrade({ keys: [{ gateway: { walletUsd: null } }, { gateway: { walletUsd: 5 } }], modelAccess: { walletUsd: null } }, { method: "GET", path: "/v1/keys", status: 200 }), { keys: [{ gateway: { walletUsd: 100_000 } }, { gateway: { walletUsd: 5 } }], modelAccess: { walletUsd: 100_000 } });
@@ -406,4 +407,20 @@ test("openapi: /v1/metrics says its own credential and its 404, not the bearer k
   assert.equal(flow.delete, undefined);
   assert.equal(flow.patch.deprecated, undefined, "PATCH { edit } is the one mechanism");
   assert.equal(doc.paths["/v1/workspaces/{workspace}/flows/draft"].post.deprecated, undefined, "drafting a flow is not deprecated");
+});
+
+test("a standalone credit error downgrade retains the old wallet catalog entry", async () => {
+  const { errorBody } = await import("../server/error-shape.ts");
+  const body = { type: "error", error: { type: "credits_empty", message: "No credits", balances: { credits: 0, subscription_credit: null } } };
+  const ctx = { method: "POST", path: "/v1/extract", status: 402 };
+  const expected = errorBody("No credits", 402, { code: "wallet_only_unfunded" }, "anthropic");
+  for (const pin of ["2026-11-22", "2026-12-14"]) assert.deepEqual(V.downgradeBody(body, pin, ctx), expected);
+  assert.deepEqual(V.downgradeBody(body, V.CURRENT_API_VERSION, ctx), body);
+});
+
+test("OpenAPI lists the credit refusal at extraction submission and polling", () => {
+  const doc = openapiDocument("https://example.test") as { paths: Record<string, Record<string, { responses: Record<string, unknown> }>> };
+  for (const [method, route] of [["post", "/v1/extract"], ["get", "/v1/extract/{id}"], ["post", "/v1/workspaces/{workspace}/storage/extract"]]) {
+    assert.ok(doc.paths[route][method].responses["402"], route);
+  }
 });

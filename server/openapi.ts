@@ -1027,7 +1027,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "* /v1/billing/partner/topups": ["404"],
   "* /v1/billing/stripe": ["404"],
   "* /v1/events/{tenant}/{workspace}/{runId}": ["409"],
-  "* /v1/extract": ["411", "413"],
+  "* /v1/extract": ["402", "411", "413"],
+  "GET /v1/extract/{id}": ["402"],
   "* /v1/oauth/clients": ["404"],
   "* /v1/oauth/discover": ["422"],
   "* /v1/pricing": ["204", "304", "404"],
@@ -1058,7 +1059,7 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "* /v1/workspaces/{workspace}/source": ["422"],
   "* /v1/workspaces/{workspace}/storage/download": ["206", "416"],
   // FOL-808: a file a run saved holding a secret: its text is not extracted.
-  "POST /v1/workspaces/{workspace}/storage/extract": ["409"],
+  "POST /v1/workspaces/{workspace}/storage/extract": ["402", "409"],
   "* /v1/workspaces": ["409"],
   "* /v1/account/agents-md": ["409", "413"],
   "* /v1/account/model": ["409"],
@@ -1239,9 +1240,13 @@ export function openapiDocument(origin?: string): Schema {
             type: str('"error"'),
             error: obj(
               {
-                type: str("Anthropic's error type, by status: invalid_request_error, authentication_error, billing_error, permission_error, not_found_error, request_too_large, rate_limit_error, api_error, overloaded_error"),
+                type: str("Anthropic's error type, by status: invalid_request_error, authentication_error, billing_error, credits_empty, subscription_credit_used, permission_error, not_found_error, request_too_large, rate_limit_error, api_error, overloaded_error"),
                 message: str("What to do first, then why — enough on its own: a client may show only this"),
                 code: str("Where a caller can act on it — as `code` below"),
+                needs: obj({ balance: str("credits or subscription_credit"), name: str("Requested model, tool or run") }, ["balance"]),
+                balances: obj({ credits: int, subscription_credit: { type: ["integer", "null"] } }, ["credits", "subscription_credit"]),
+                plan_adds: { ...obj({ credits: int, subscription_credit: int }, ["credits", "subscription_credit"]), type: ["object", "null"] },
+                top_up_url: str("The team's billing page"),
                 retry_after: int,
                 foldrun: obj(
                   {

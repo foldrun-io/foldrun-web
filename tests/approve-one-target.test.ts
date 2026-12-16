@@ -49,7 +49,7 @@ fs.writeFileSync(path.join(dir, "AGENTS.md"), `---\nname: ${WS}\n---\n`);
 const { key } = await createApiKey(TENANT, "admin", "owner@acme.test", undefined, "admin");
 
 const gate = (agent: string, status = "awaiting-approval") => ({ agent, instruction: "do it", group: 1, optional: false, approve: true, status, events: [], result: null, costUsd: 0 });
-const decide = (id: string, body: unknown, version = "2026-12-14") =>
+const decide = (id: string, body: unknown, version = "2026-12-16") =>
   approve.POST(
     new NextRequest(`http://localhost/v1/workspaces/${WS}/runs/${id}/approve`, {
       method: "POST",

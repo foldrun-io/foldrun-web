@@ -54,7 +54,7 @@ async function postOnce(
     if (wantsWait(req)) return await waitAndRespond(req, tenant, workspace, run, actor);
     return versionedJson(req, publicBody(req, { ok: true, runId: run.id, from: runId, steps: run.steps.length }));
   } catch (err) {
-    return errorResponse(err);
+    return errorResponse(err, req);
   } finally {
     await permit?.release();
   }

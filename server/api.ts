@@ -3,8 +3,9 @@
 
 import { freshen } from "@/server/fresh";
 import { opsLog, opsError, errorFields } from "@/lib/ops-log.ts";
-import { errorBody } from "./error-shape.ts";
-import { keepCurrentBody, versionedBody } from "./api-version.ts";
+import type { CreditError } from "@/platform/billing.ts";
+import { currentErrorShape, errorVersion, errorBody } from "./error-shape.ts";
+import { keepCurrentBody, versionedBody, versionedJson, CREDIT_ERROR_VERSION, RESOLVED_VERSION_HEADER, ERROR_SHAPE_VERSION } from "./api-version.ts";
 import { platform } from "@/lib/platform";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveTenant, sessionOf, listApiKeys, accountMoved, ACCOUNT_MOVED, type Actor } from "./auth.ts";
@@ -580,7 +581,7 @@ function leftRun(err: unknown): string | null {
   return null;
 }
 
-export function errorResponse(err: unknown) {
+export function errorResponse(err: unknown, req?: Request) {
   const reported = reportError(err);
   const { status, internal } = reported;
   let { message } = reported;
@@ -613,6 +614,23 @@ export function errorResponse(err: unknown) {
   // Idempotency-Key's replay (idempotency.ts NO_REPLAY_HEADER; named here as
   // text, since idempotency.ts imports this file): the retry is taken again.
   const code = internal ? null : (err as { code?: unknown } | null)?.code;
+  const credit = status === 402 && err instanceof Error ? (err as { creditError?: CreditError }).creditError : undefined;
+  if (credit) {
+    const init = { status, headers: { "x-foldrun-no-replay": "1" } };
+    const requestPin = errorVersion();
+    const pin = req?.headers.get(RESOLVED_VERSION_HEADER) ?? requestPin;
+    const old = pin && pin < CREDIT_ERROR_VERSION;
+    // The dashboard and pre-Anthropic pins still read a string error.
+    if ((pin && pin < ERROR_SHAPE_VERSION) || (requestPin && currentErrorShape() === "legacy")) {
+      return NextResponse.json(errorBody(old ? message : credit.message, status, old ? { code } : credit, "legacy"), init);
+    }
+    // Render the original catalog advice in the caller's brand before
+    // downgrading. Current callers never receive these legacy fields.
+    const legacy = old ? errorBody(message, status, { code }, "anthropic") : undefined;
+    if (legacy && !req) return NextResponse.json(legacy, init);
+    const body = { type: "error", error: credit, ...(legacy ? { legacy } : {}) };
+    return req ? versionedJson(req, body, init) : NextResponse.json(body, init);
+  }
   // A run.before hook's refusal (In/Out S3) is its policy now: a retry under the same key asks again.
   // A wallet with too little topped up (wallet_only_unfunded, FOL-784) is lifted by a top-up: asked again too.
   const now = code === "plan_limit" || code === "customer_new_rate" || code === "busy_account" || code === "start_refused" || code === "wallet_only_unfunded";

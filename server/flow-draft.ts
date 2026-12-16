@@ -29,7 +29,7 @@ import { sdkEnv } from "@/lib/step-exec";
 import { withModelEnv } from "@/lib/model-env";
 import { recordRunCost } from "@/platform/ledger";
 import { billing } from "@/platform/billing";
-import { requireSubscription } from "@/platform/entitlement";
+import { creditFailure, requireSubscription } from "@/platform/entitlement";
 import { draftModelEnv, mergedIssues, FLOW_PATH, AGENT_PATH, type DraftFile, type DraftIssue } from "@/platform/assistant/shared";
 
 export { draftModelEnv, mergedIssues, type DraftFile, type DraftIssue };
@@ -426,7 +426,7 @@ export async function draftFlow(
   // A subscription first (23 Nov 2026): a balance alone does not pay.
   if (supplyIsPlatform) {
     await requireSubscription(tenant);
-    await billing().assertFunds(tenant);
+    await billing().assertFunds(tenant).catch((err) => creditFailure(tenant, err, "flow draft"));
   }
 
   let cost = 0;

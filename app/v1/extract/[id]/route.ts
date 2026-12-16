@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, refuse, requireCaller } from "@/server/api";
-import { jobView, mayRead } from "@/server/extract";
+import { needsCredits } from "@/platform/entitlement";
+import { CREDIT_ERROR_VERSION, pinnedBefore } from "@/server/api-version";
+import { answerFor, jobView, mayRead } from "@/server/extract";
 import { getJob, isExtractJobId } from "@/platform/extract";
 
 // One extraction, polled (12 Nov 2026): what POST /v1/extract or
@@ -21,8 +23,12 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     if (!isExtractJobId(id)) return refuse("no such extraction", 404);
     const job = await getJob(tenant, id);
     if (!job || !mayRead(actor, job)) return refuse("no such extraction", 404);
+    // A detached request learns of a failed hold here (owner, 16 Dec 2026).
+    if (job.error?.status === 402 && needsCredits(job.error.code) && !pinnedBefore(req, CREDIT_ERROR_VERSION)) {
+      return await answerFor(job);
+    }
     return NextResponse.json(jobView(job));
   } catch (err) {
-    return errorResponse(err);
+    return errorResponse(err, req);
   }
 }

@@ -11,6 +11,7 @@
 
 import { NextResponse } from "next/server";
 import { ApiError, errorResponse, payerOf } from "./api.ts";
+import { creditFailure } from "@/platform/entitlement.ts";
 import { scopeAllows } from "@/platform/scope.ts";
 import { ExtractError, extractPriced, type ExtractCharge, type ExtractJob } from "@/platform/extract.ts";
 import { listApiKeys, type Actor } from "./auth.ts";
@@ -31,7 +32,7 @@ export function waitSeconds(raw: unknown): number {
 /** The credential a job is started by: the rate limit's key, and who may read it. */
 export const credentialOf = (actor: Actor) => `${actor.kind}:${actor.id}`;
 
-/** Who pays for an extraction this caller starts (FOL-569): the account, on the plan's credit, then the wallet, as
+/** Who pays for an extraction this caller starts (FOL-569): the account, from credits, as
  *  one job per credential (`api:<kind>:<id>`, its line on the ledger), the person behind it named where known. A
  *  key that carries a model grant pays as its tool calls at the gateway do — its own job and limits (Codex
  *  review: a key held to the plan, or to a budget, is held to it here too). */
@@ -78,7 +79,7 @@ export function jobView(job: ExtractJob) {
 }
 
 /** What a POST answers once it has waited: the text, the job to poll, or the refusal. */
-export function answerFor(job: ExtractJob | null, extra: (job: ExtractJob) => Record<string, unknown> = () => ({})) {
+export async function answerFor(job: ExtractJob | null, extra: (job: ExtractJob) => Record<string, unknown> = () => ({})) {
   if (!job) return errorResponse(new ApiError("the extraction was lost — ask again", 500));
   if (job.status === "running") {
     // Retry-After: when polling is worth it again.
@@ -86,7 +87,9 @@ export function answerFor(job: ExtractJob | null, extra: (job: ExtractJob) => Re
   }
   if (job.status === "failed" || !job.result) {
     const e = job.error ?? { status: 500, code: "internal", message: "the extraction failed on our side" };
-    return errorResponse(new ExtractError(e.status, e.code, e.message, e.status === 429 || e.status === 503 ? 15 : undefined));
+    const err = new ExtractError(e.status, e.code, e.message, e.status === 429 || e.status === 503 ? 15 : undefined);
+    if (e.status === 402) return creditFailure(job.tenant, err, "extract");
+    return errorResponse(err);
   }
   return NextResponse.json({ ...job.result, ...extra(job) });
 }

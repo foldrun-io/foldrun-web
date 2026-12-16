@@ -173,7 +173,7 @@ test("message: a keyed refusal for naming none of two is replayed after one stop
   const old = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-null/message", editor, { text: "old pin", step: null }, { [RESOLVED_VERSION_HEADER]: "2026-12-13" }), ctx("run-null"));
   assert.equal(old.status, 200, await old.clone().text());
   assert.equal((await pendingMessages("acme", "run-null"))[0].text, "old pin", "the run-level inbox, as before");
-  const now = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-null/message", editor, { text: "today", step: null }, { [RESOLVED_VERSION_HEADER]: "2026-12-14" }), ctx("run-null"));
+  const now = await messageRoute.POST(req("/v1/workspaces/desk/runs/run-null/message", editor, { text: "today", step: null }, { [RESOLVED_VERSION_HEADER]: "2026-12-16" }), ctx("run-null"));
   assert.equal(now.status, 400);
 
   // An older pin naming the one running agent keeps its routing: the run-level

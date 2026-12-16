@@ -10,7 +10,8 @@ const { downgradeBody, VERSION_CHANGES, CURRENT_API_VERSION } = await import("..
 const P = await import("../server/public-names.ts");
 
 const OLD = "2026-12-13";
-const NOW = "2026-12-14";
+const NOW = CURRENT_API_VERSION;
+const NAMES_VERSION = "2026-12-14";
 
 /** A run record as core stores it. */
 const stored = () => ({
@@ -119,11 +120,11 @@ test("routes outside the table and the onboarding checklist keep their steps", (
 });
 
 test("one VersionChange, the current version, every route of the table", () => {
-  assert.equal(CURRENT_API_VERSION, NOW);
-  const c = VERSION_CHANGES.find((x) => x.version === NOW)!;
+  assert.ok(CURRENT_API_VERSION >= NAMES_VERSION);
+  const c = VERSION_CHANGES.find((x) => x.version === NAMES_VERSION)!;
   assert.ok(c, "a 2026-12-14 change");
   assert.equal(c.routes.length, P.PUBLIC_NAME_ROUTES.length);
-  assert.equal(VERSION_CHANGES.filter((x) => x.version === NOW).length, 1);
+  assert.equal(VERSION_CHANGES.filter((x) => x.version === NAMES_VERSION).length, 1);
 });
 
 test("a request's number in the flow: `at`, else the older `step`", () => {

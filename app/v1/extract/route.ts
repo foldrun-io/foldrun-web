@@ -19,8 +19,8 @@ import { extractMaxBytes, parseExtractOptions, startExtractJob, waitForJob } fro
 // again comes back at once (`cached: true`). Starting one takes what
 // starting a run takes (run:start). A file in a workspace's storage is
 // …/storage/extract, which also writes `<file>.txt` beside it. Charged per
-// page, scanned page and minute of audio or video read (FOL-569), from the
-// plan's credit, then the wallet; a failed or cached read is free.
+// page, scanned page and minute of audio or video read (FOL-569), from
+// credits. A failed or cached read is free.
 
 const tooBig = (max: number) => refuse(`text is extracted from files of at most ${Math.round(max / 1024 / 1024)} MB`, 413);
 
@@ -40,9 +40,9 @@ async function postOnce(req: NextRequest) {
     if (cut) return refuse(cut.error, cut.status);
     const job = await startExtractJob({ tenant, workspace: null, actor: credentialOf(actor), bytes, options: { ...options }, charge: await chargeFor(tenant, actor) });
     await permit.release();
-    return answerFor(await waitForJob(tenant, job.id, wait, req.signal));
+    return await answerFor(await waitForJob(tenant, job.id, wait, req.signal));
   } catch (err) {
-    return errorResponse(err);
+    return errorResponse(err, req);
   } finally {
     await permit?.release();
   }

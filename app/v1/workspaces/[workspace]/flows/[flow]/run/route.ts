@@ -269,7 +269,7 @@ async function postOnce(
     if (wantsWait(req)) return await waitAndRespond(req, tenant, workspace, run, actor, run.allowedHosts ? { allowedHosts: run.allowedHosts } : {});
     return versionedJson(req, publicBody(req, { ok: true, runId: run.id, steps: run.steps.length, test: run.test === true, ...(run.context ? { context: run.context.id } : {}), ...(run.inputs?.length ? { inputs: run.inputs.map((f) => f.path) } : {}), ...(run.customer ? { customer: run.customer } : {}), ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}), ...(run.budgetFrom === "run" ? { budget: run.budgetUsd ?? null } : {}) }));
   } catch (err) {
-    return errorResponse(err);
+    return errorResponse(err, req);
   } finally {
     await permit?.release();
   }
