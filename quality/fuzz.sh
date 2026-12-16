@@ -23,7 +23,10 @@ QUALITY_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$QUALITY_DIR/.state/env"
 IMAGE=${QUALITY_SCHEMATHESIS_IMAGE:-schemathesis/schemathesis:stable}
 log="$QUALITY_DIR/.state/fuzz.log"
-docker run --rm --network host "$IMAGE" run "$QUALITY_URL/v1/openapi.json" \
+# fuzz-hooks.py teaches Schemathesis to send a .zip body (two import routes).
+docker run --rm --network host \
+  -v "$QUALITY_DIR/fuzz-hooks.py:/quality/fuzz-hooks.py:ro" -e SCHEMATHESIS_HOOKS=/quality/fuzz-hooks.py \
+  "$IMAGE" run "$QUALITY_URL/v1/openapi.json" \
   --header "Authorization: Bearer $QUALITY_TOKEN" \
   --checks not_a_server_error,response_schema_conformance,status_code_conformance \
   --exclude-path-regex "${QUALITY_FUZZ_EXCLUDE:-^/v1/(keys|account|team|auth|me/mfa|admin|billing)}" \
@@ -59,7 +62,11 @@ if kinds.get("ST101", 0) > placed:
     server["(server errors the per-case parse could not place)"] += kinds["ST101"] - placed
 if kinds.get("ST103", 0) and not undocumented:
     undocumented["(undocumented statuses the per-case parse could not place)"] = kinds["ST103"]
-if re.search(r"(?m)^\s*(Errors|Execution errors?):", log): other["errors during the run"] = 1
+# The summary's "Errors:" block names each kind (e.g. "Serialization not
+# possible: 2"); shown here so the job log says which, not only the file.
+errs = re.search(r"(?m)^\s*(?:Errors|Execution errors?):\n((?:[ \t]+\S[^\n]*\n?)+)", log)
+if errs: other["errors during the run: " + "; ".join(re.sub(r"^\W+", "", l.strip()) for l in errs.group(1).splitlines())] = 1
+elif re.search(r"(?m)^\s*(Errors|Execution errors?):", log): other["errors during the run"] = 1
 ops = re.search(r"Tested: (\d+)", log)
 cases = re.search(r"(\d+) generated", log)
 print(f"fuzz: {ops.group(1) if ops else '?'} operations, {cases.group(1) if cases else '?'} requests; "

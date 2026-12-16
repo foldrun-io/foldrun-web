@@ -25,11 +25,63 @@ const { openapiDocument } = await import("../server/openapi.ts");
 
 type Doc = { paths: Record<string, Record<string, { responses?: Record<string, unknown> }>> };
 
+/** The arguments of each call to `fn(` in src, split at its top-level
+ *  commas: strings, template literals (with `${…}` inside) and brackets are
+ *  stepped over, so a message with commas or several lines is one argument. */
+export function callArgs(src: string, fn: string): string[][] {
+  const out: string[][] = [];
+  const re = new RegExp(`\\b${fn}\\(`, "g");
+  while (re.exec(src)) {
+    const args: string[] = [];
+    let cur = "";
+    const stack = [")"];
+    for (let i = re.lastIndex; i < src.length && stack.length; i++) {
+      const c = src[i];
+      const top = stack[stack.length - 1];
+      if (top === '"' || top === "'" || top === "`") {
+        cur += c;
+        if (c === "\\") cur += src[++i] ?? "";
+        else if (c === top) stack.pop();
+        else if (top === "`" && c === "$" && src[i + 1] === "{") {
+          cur += "{";
+          i++;
+          stack.push("}");
+        }
+        continue;
+      }
+      if (c === '"' || c === "'" || c === "`") stack.push(c);
+      else if (c === "(") stack.push(")");
+      else if (c === "[") stack.push("]");
+      else if (c === "{") stack.push("}");
+      else if (c === top) {
+        stack.pop();
+        if (!stack.length) break;
+      } else if (c === "," && stack.length === 1) {
+        args.push(cur.trim());
+        cur = "";
+        continue;
+      }
+      cur += c;
+    }
+    args.push(cur.trim());
+    out.push(args);
+  }
+  return out;
+}
+
 /** The statuses a route file writes, read from its source. */
 export function statusesIn(src: string): Set<string> {
   const codes = new Set<string>();
   for (const m of src.matchAll(/status:\s*(\d{3})\b/g)) codes.add(m[1]);
   for (const m of src.matchAll(/refuse\([^;]*?,\s*(\d{3})\s*\)/g)) codes.add(m[1]);
+  // refuseWith(message, status, extra?, init?): the 426 of the run socket
+  // went unseen by the two patterns above and failed the nightly fuzz every
+  // night (16 Dec 2026). A status chosen in the argument (`a ? 403 : 502`)
+  // counts each literal; a named constant is not read.
+  for (const args of callArgs(src, "refuseWith")) {
+    const status = (args[1] ?? "").replace(/(["'`])(?:\\.|(?!\1)[^\\])*\1/g, "");
+    for (const m of status.matchAll(/\b([1-5]\d{2})\b/g)) codes.add(m[1]);
+  }
   return codes;
 }
 
@@ -45,6 +97,16 @@ function routeFiles(dir: string, out: string[] = []): string[] {
 test("the sweep reads the statuses a route writes", () => {
   const src = 'return refuse("taken", 409);\nreturn NextResponse.json(x, { status: 202 });\n// status 418 in a comment is not one';
   assert.deepEqual([...statusesIn(src)].sort(), ["202", "409"]);
+});
+
+test("the sweep reads refuseWith's status past a message with commas, lines and templates", () => {
+  const src = [
+    'return refuseWith(`open it, here ${a ? `(${b}, c)` : ""}`, 426, socketHowTo(), { headers: { upgrade: "websocket" } });',
+    'return refuseWith(\n  x.length\n    ? "one, two"\n    : `three ${y}`,\n  409,\n  { ok: false },\n);',
+    'return refuseWith(err.message, err.reason === "unverified, 404" ? 403 : 502, { code });',
+    "return refuseWith(NAME_TAKEN, status, { code: 418 });",
+  ].join("\n");
+  assert.deepEqual([...statusesIn(src)].sort(), ["403", "409", "426", "502"]);
 });
 
 test("every status a route returns on purpose is in the OpenAPI document", () => {

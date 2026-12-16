@@ -975,6 +975,12 @@ export async function handleMessage(req: NextRequest, msg: unknown, readOnly: bo
   }
   const m = msg as { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown };
   const hasId = "id" in m && m.id !== undefined;
+  // An id JSON-RPC does not allow (false, an object, 1.5) is never echoed:
+  // the answer names no request, id null, as the spec says for an id that
+  // could not be read (the nightly fuzz got `"id": false` back, 8 Dec 2026).
+  if (hasId && !(m.id === null || typeof m.id === "string" || Number.isSafeInteger(m.id))) {
+    return rpcError(null, RPC.INVALID_REQUEST, "id is a string or a whole number");
+  }
   // A notification (no id) or a client's response to us: nothing to answer.
   if (!hasId || typeof m.method !== "string") {
     if (hasId && typeof m.method !== "string" && !("result" in m) && !("error" in m)) return rpcError(m.id, RPC.INVALID_REQUEST, "expected a method");
