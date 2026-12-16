@@ -52,6 +52,13 @@ element placed inside one is `$el(<LocalTime … />)`. The product's nouns are
 defined once in `messages/en/terms.json` and written `{@workspace.one}` in a
 message ("Project" today), so renaming a noun is one edit.
 
+One exception (owner, 17 Dec 2026: "no translation for frontmatter"): the
+frontmatter and flow-option autocomplete in the editors (`completionsAt` in
+core, shown by SmartTextarea and the flow Text editor) shows core's field
+names, values and hints as they are, in English, on every brand and language.
+They describe file syntax, like a code editor's hints; do not route them
+through the language files.
+
 - `tests/i18n.test.ts` fails on a key that is missing, unused or does not
   resolve, and on new text written in code (the ratchet against
   `tests/i18n-baseline.json`, which may only shrink).
