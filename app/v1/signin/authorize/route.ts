@@ -36,7 +36,9 @@ export async function GET(req: NextRequest) {
     }
     // Refused for too many starts: said back to the app, which is waiting at its redirect (Codex), not to the browser.
     if (await limitSignInStart(req)) return back("temporarily_unavailable", "too many sign-ins started from this address — wait a few minutes and try again");
-    const row = await beginCliLogin(q.get("hostname") ?? "", requestOrigin(req), { pkce: true });
+    // The install's 200 waiting sign-ins full: said back to the app too (Codex), never only to the browser.
+    const row = await beginCliLogin(q.get("hostname") ?? "", requestOrigin(req), { pkce: true }).catch(() => null);
+    if (!row) return back("temporarily_unavailable", "too many sign-ins are waiting — try again in a few minutes");
     const sealed = sealAuthorize(
       { code: row.code, id: row.id, clientId: CLI_CLIENT_ID, redirectUri, challenge: q.get("code_challenge")!, state, until: Date.parse(row.createdAt) + APPROVE_WINDOW_MS },
       signInSecret(),

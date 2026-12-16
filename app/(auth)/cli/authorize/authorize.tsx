@@ -91,7 +91,7 @@ export function CliAuthorize() {
   // A link's code is filled in only when it names Claude Desktop's request.
   useEffect(() => {
     if (appRequest || !fromUrl) return;
-    fetch(`/v1/cli/authorize?code=${encodeURIComponent(fromUrl)}`)
+    fetch(`/v1/cli/authorize?code=${encodeURIComponent(fromUrl)}&peek=1`)
       .then(async (r) => (r.ok ? ((await r.json()) as Request) : null))
       .then((r) => {
         if (r?.hostname !== DESKTOP_HOST) return;

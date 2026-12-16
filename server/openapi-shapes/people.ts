@@ -377,7 +377,7 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({ ok: bool, removed: { ...bool, description: "false when there was no picture" } }),
   },
   "GET /v1/cli/authorize": {
-    query: [{ name: "code", description: "the XXXX-XXXX code `foldrun login` printed" }],
+    query: [{ name: "code", description: "the XXXX-XXXX code `foldrun login` printed" }, { name: "peek", description: "1: the page asking which kind of request a link names, before anything is typed (not logged as a lookup)" }],
     response: obj({
       code: str("the code, normalised"),
       hostname: str("the machine that asked, as the CLI named it"),
@@ -403,10 +403,11 @@ export const SHAPES: Record<string, Shape> = {
         decision: str("approve | deny; omitted, approve. Approving a request more than ten minutes old is refused with 410"),
         models: { ...bool, description: "with approve: the person's yes to model access (the limits GET shows) — the same key may also call foldrun's models; omitted or false, a platform key only. Ignored for a person who may not give it" },
         shown: { ...obj({ role: str() }), description: "the role the consent page showed; 412 when the person's role has changed since" },
+        request: str("an app's OAuth sign-in: the sealed request /v1/signin/authorize put in the page's address; required to approve one, refused (410) when altered, another sign-in's or older than ten minutes"),
       },
       ["code"],
     ),
-    response: obj({ ok: bool, status: str("approved | denied") }),
+    response: obj({ ok: bool, status: str("approved | denied"), redirect: str("with request: where the browser goes next — the app's redirect with the authorization code, or error=access_denied, and its state") }),
   },
   "POST /v1/cli/login": {
     body: obj({ hostname: str("the machine asking, for the key's label; letters, digits, . _ - and at most 64 kept; omitted, unknown") }),

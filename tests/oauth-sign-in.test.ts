@@ -237,3 +237,12 @@ test("the sign-in routes are open in the OpenAPI document, and a sealed approval
   assert.ok(next.length > 400);
   assert.equal(safeNext(next), next);
 });
+
+test("a full install says so back to the app, and the keys page tells Claude Desktop's key from the CLI's", async () => {
+  const fs2 = await import("node:fs");
+  const page = fs2.readFileSync(new URL("../app/dashboard/settings/keys.tsx", import.meta.url), "utf8");
+  assert.match(page, /k\.origin === "cli-login" && k\.label === "Claude Desktop"/);
+  assert.match(page, /!desktopKey\(k\) && \(\s*<Tooltip label=\{\$t\("settings\.keys\.mintedByFoldrunLoginOnThat"\)\}/);
+  const route = fs2.readFileSync(new URL("../app/v1/signin/authorize/route.ts", import.meta.url), "utf8");
+  assert.match(route, /if \(!row\) return back\("temporarily_unavailable"/);
+});

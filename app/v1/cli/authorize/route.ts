@@ -41,7 +41,9 @@ export async function GET(req: NextRequest) {
     // whether the person looking may give it — false when no one is signed
     // in here, or their role or workspaces do not reach the whole account.
     const user = await sessionUser(req).catch(() => null);
-    logCliLoginLookedUp(row.code, { phase: row.status, signedIn: Boolean(user && !(user instanceof Response)), sameNetwork: here && row.requestedFrom ? here === row.requestedFrom : null });
+    // `peek=1`: the page asking which kind of request a link names (to fill Claude Desktop's code in), before
+    // anyone typed anything — not a lookup of a typed code (Codex).
+    if (req.nextUrl.searchParams.get("peek") !== "1") logCliLoginLookedUp(row.code, { phase: row.status, signedIn: Boolean(user && !(user instanceof Response)), sameNetwork: here && row.requestedFrom ? here === row.requestedFrom : null });
     const person = user && !(user instanceof Response) ? { role: (await roleOfUser(user.tenant, user.id)) ?? "viewer", workspaces: await allowedWorkspaces(user.tenant, user.id) } : null;
     const modelAccess = { offered: person ? mayGrantModels(person) : false, ...CLI_MODEL_GRANT };
     return versionedJson(req, { ...row, sameNetwork: here && row.requestedFrom ? here === row.requestedFrom : null, modelAccess });
