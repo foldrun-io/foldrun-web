@@ -102,6 +102,22 @@ test("the driver's own error, unwrapped, is masked the same way; an ordinary mes
   assert.equal(databaseFault(Object.assign(new Error("x"), { code: "EPIPE" })), null);
 });
 
+test("text the database refuses as text (22021, 22P05) is the caller's 400 with fixed words, never the value", () => {
+  for (const code of ["22021", "22P05"]) {
+    const pgErr = new DatabaseError('invalid byte sequence for encoding "UTF8": 0x00', 0, "error");
+    Object.assign(pgErr, { code, severity: "ERROR" });
+    const wrapped = new DrizzleQueryError('select * from "conversations" where "workspace" = $1', ["ws\u0000" + EMAIL], pgErr);
+    const answer = errorStatus(wrapped);
+    assert.equal(answer.status, 400);
+    assert.equal(answer.internal, false);
+    assert.ok(!answer.message.includes(EMAIL) && !answer.message.includes("select"), answer.message);
+  }
+  // Any other data error stays a server fault.
+  const other = new DatabaseError("division by zero", 0, "error");
+  Object.assign(other, { code: "22012", severity: "ERROR" });
+  assert.equal(errorStatus(other).status, 500);
+});
+
 test(
   "two signups for one address at once against Postgres: the loser's answer has no SQL and no values",
   { skip: url ? false : "set FOLDRUN_TEST_DATABASE_URL to run against Postgres" },

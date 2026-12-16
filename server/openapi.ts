@@ -958,6 +958,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "GET /v1/workspaces/{workspace}/socket": ["426"],
   // The person's email already has a login not yet linked to that provider.
   "POST /v1/auth/providers/{provider}/device/token": ["409"],
+  // A flow that is not a webhook or email flow has no token to rotate (409).
+  "POST /v1/workspaces/{workspace}/hooks/{flow}/rotate": ["409"],
   // ?wait=true on one run: 202 while it is still going or parked (FOL-657).
   "GET /v1/workspaces/{workspace}/runs/{runId}": ["202"],
   // The same waiting-cap refusal to a delivery is a 503 with Retry-After,
