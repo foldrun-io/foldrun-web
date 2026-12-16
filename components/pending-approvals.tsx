@@ -53,6 +53,9 @@ interface Gate {
   waitingSince: string;
   /** FOL-669: the run's budget holds this gate — answered by naming it. */
   budget?: { gate: string; spentUsd: number; ceilingUsd: number; agents: number; creditsPerUsd?: number };
+  /** FOL-793: this opening's id — named, so the answer reaches this gate and
+   *  never one that opened at the same agent since. */
+  gate?: string;
 }
 
 // Every 20 s while the tab is looked at; every 60 s while it is not. A
@@ -156,7 +159,7 @@ export function PendingApprovals() {
         // A budget gate is answered by naming it (FOL-669): continue once, or stop.
         // `step` beside `at` while a deploy rolls: a server that reads only `step`
         // must still decide this one gate, never every waiting one.
-        body: JSON.stringify(g.budget ? { decision, gate: g.budget.gate } : { decision, at: g.at, step: g.at }),
+        body: JSON.stringify(g.budget ? { decision, gate: g.budget.gate } : g.gate ? { decision, gate: g.gate, at: g.at } : { decision, at: g.at, step: g.at }),
       });
       // 409 is "already decided" — by the run page, an email link, someone
       // else. Either way the gate is gone, and that is what the banner shows.

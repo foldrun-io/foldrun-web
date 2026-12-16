@@ -973,6 +973,7 @@
     "budgetContinueOnce": "Continue once",
     "budgetContinueWithMore": "Continue with more",
     "budgetNotSent": "The answer did not go through. Try again.",
+    "gateNotDecided": "That gate was not decided: {reason}",
     "budgetRaiseLabelCredits": "Continue with more (credits)",
     "stepCharged": "charged {amount}",
     "stepEstimated": "≈ {amount}",

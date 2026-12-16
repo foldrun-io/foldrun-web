@@ -67,9 +67,10 @@ async function postOnce(
     }
     const decision: "approve" | "reject" = body.decision === "reject" ? "reject" : "approve";
     // FOL-669: a budget gate is answered by naming it; raise continues with
-    // more. Checked again, with the gate, in core's decision.
+    // more. FOL-793: a `!` / `ask:` gate's opening may be named too (sg-…),
+    // and then only that opening is decided. Checked again in core.
     if (body.gate !== undefined && !(typeof body.gate === "string" && /^[\w-]{1,80}$/.test(body.gate))) {
-      throw new ApiError("gate is a budget gate's id, as the run's step or the inbox gives it", 400);
+      throw new ApiError("gate is a gate's id, as the run's agent or the inbox gives it: an approval gate (sg-…), a budget gate (bg-…) or a call waiting for approval (q_…)", 400);
     }
     if (body.raise !== undefined && (typeof body.raise !== "number" || !Number.isFinite(body.raise))) {
       throw new ApiError("raise is an amount in USD", 400);
@@ -188,12 +189,12 @@ async function postOnce(
     if (at === undefined && body.gate === undefined && body.all !== true && (body.all === false || !pinnedBefore(req, NO_STEP_VERSION))) {
       const run = readRun(tenant, workspace, runId);
       const waiting = (run?.steps ?? []).flatMap((s, i) =>
-        s.status === "awaiting-approval" && s.waitFor !== "event" && !(s.budgetGate && !s.budgetGate.answeredAt) ? [{ at: i, agent: s.agent }] : [],
+        s.status === "awaiting-approval" && s.waitFor !== "event" && !(s.budgetGate && !s.budgetGate.answeredAt) ? [{ at: i, agent: s.agent, ...(s.gate && !s.gate.answer ? { gate: s.gate.id } : {}) }] : [],
       );
       if (waiting.length > 1) {
         return versionedRefusal(
           req,
-          `${waiting.length} agents are waiting on a person — name one with { at }, or decide every one with { all: true }: ${waiting.map((w) => `${w.at} (${w.agent})`).join(", ")}`,
+          `${waiting.length} agents are waiting on a person — name one with { at }${waiting.some((w) => w.gate) ? " or { gate }" : ""}, or decide every one with { all: true }: ${waiting.map((w) => `${w.at} (${w.agent}${w.gate ? `, gate ${w.gate}` : ""})`).join(", ")}`,
           400,
           publicBody(req, { waiting }) as Record<string, unknown>,
         );

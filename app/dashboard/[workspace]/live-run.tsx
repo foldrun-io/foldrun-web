@@ -603,22 +603,35 @@ export function LiveRun({
     }
   };
 
+  // FOL-793: a decision the platform refused (the gate was answered, or the
+  // agent stopped there again since) is said, never announced as made.
+  const [gateError, setGateError] = useState<Record<number, { gate: string | null; text: string }>>({});
   const decide = async (decision: "approve" | "reject", step: number) => {
     setBusy(true);
+    setGateError(({ [step]: _gone, ...rest }) => rest);
     try {
       const note = (notes[step] ?? "").trim();
-      await fetch(`/v1/workspaces/${workspace}/runs/${run.id}/approve`, {
+      // FOL-793: the opening on screen, by its id — a click never decides a
+      // gate that opened at the same agent since the page was drawn.
+      const open = run.steps[step]?.gate;
+      const res = await fetch(`/v1/workspaces/${workspace}/runs/${run.id}/approve`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
         body: JSON.stringify({
           decision,
           at: step,
-          step,
+          ...(open && !open.answer ? { gate: open.id } : { step }),
           // The same words serve both verbs: guidance if the step proceeds,
           // the reason on the record if it doesn't.
           ...(note ? (decision === "approve" ? { note } : { reason: note }) : {}),
         }),
       });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        const reason = typeof body?.error === "string" ? body.error : typeof body?.error?.message === "string" ? body.error.message : String(res.status);
+        setGateError((e) => ({ ...e, [step]: { gate: open?.id ?? null, text: $t("workspace.live-run.gateNotDecided", { reason }) } }));
+        return;
+      }
       // The stream stays open through a gate and paints the resume itself;
       // a refresh here would only hand the panel a snapshot from before the
       // worker moved. The banner is a separate poll and would otherwise
@@ -1378,6 +1391,11 @@ export function LiveRun({
                 </Button>
               </span>
             </Callout>
+          )}
+          {/* A refused decision stays said after its gate closed, beside the
+              opening it was for — never beside one that opened since. */}
+          {gateError[i] && (step.status !== "awaiting-approval" || (step.gate?.id ?? null) === gateError[i].gate) && (
+            <span className="block text-[13px] text-danger" role="alert">{gateError[i].text}</span>
           )}
 
           {/* What went in and what came out, as facts beside each other —

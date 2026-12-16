@@ -99,6 +99,8 @@ export const SHAPES: Record<string, Shape> = {
       note: str("kept with the decision"),
       at: { ...int, description: "one waiting agent's index in the run, from 0; omitted, the one waiting — with several, 400 listing them in waiting unless all is true (a pin before 2026-12-14: every one waiting)" },
       all: { type: "boolean", description: "true decides every agent waiting on a person at once; not with at, gate or payload" },
+      gate: str("the gate to decide by its id: an approval gate's opening (sg-…, decides that opening only; 409 once it was answered or the agent has stopped there again), a budget gate (bg-…) or a call a hook holds (q_…)"),
+      raise: { type: "number", description: "with a budget gate's id: continue with this much more, in USD" },
       payload: { description: "releases an agent parked on wait: event with this (a string, or JSON that is stringified), at most 20000 characters; not with a reject" },
     }),
     response: obj({

@@ -235,6 +235,13 @@ test("MCP message_run and decide_approval: a target given as null or empty is re
     assert.throws(() => msg.call({ workspace: WS, run_id: "r", text: "x", ...bad }), ToolInputError, JSON.stringify(bad));
   }
   assert.throws(() => dec.call({ workspace: WS, run_id: "r", decision: "approve", at: null }), ToolInputError);
+  // FOL-793: a gate named empty or null is refused too; a real one is sent, and fingerprinted.
+  for (const bad of [{ gate: "" }, { gate: "  " }, { gate: null }]) {
+    assert.throws(() => dec.call({ workspace: WS, run_id: "r", decision: "approve", ...bad }), ToolInputError, JSON.stringify(bad));
+  }
+  const named = dec.call({ workspace: WS, run_id: "r", decision: "approve", gate: "sg-0000000000000001" })!;
+  assert.equal((named.body as { gate?: string }).gate, "sg-0000000000000001");
+  assert.equal((named.fingerprint as { gate?: string }).gate, "sg-0000000000000001");
   assert.deepEqual(msg.call({ workspace: WS, run_id: "r", text: "x", at: -1 })!.body, { text: "x", at: -1 }, "a value the route refuses goes to the route as sent");
   assert.deepEqual(msg.call({ workspace: WS, run_id: "r", text: "x" })!.body, { text: "x" });
 });

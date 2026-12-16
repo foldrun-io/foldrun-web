@@ -96,3 +96,34 @@ test("an older pin still decides every one waiting, and all: true does", async (
   assert.deepEqual(seen, [{ step: undefined }]);
   assert.deepEqual(((await res.json()) as { steps: number[] }).steps, [0, 1]);
 });
+
+// FOL-793: a `!` gate's opening named by its id decides that opening only;
+// a second answer to it, or its id once the agent has parked again, is a 409.
+test("a gate named by its id decides that opening; a second answer, or the id after a new opening, is refused", async () => {
+  seen.length = 0;
+  const g = (agent: string, id: string) => ({ ...gate(agent), gate: { id, kind: "step", openedAt: new Date().toISOString() } });
+  writeRun(TENANT, WS, { id: "run-gate", flow: "f", status: "awaiting-approval", startedAt: new Date().toISOString(), finishedAt: null, steps: [g("writer", "sg-0000000000000001"), g("checker", "sg-0000000000000002")] } as never);
+  const res = await decide("run-gate", { decision: "approve", gate: "sg-0000000000000002", at: 1 });
+  assert.equal(res.status, 200, await res.clone().text());
+  assert.deepEqual(((await res.json()) as { at: number[] }).at, [1]);
+  assert.deepEqual(readRun(TENANT, WS, "run-gate")!.steps.map((s) => s.status), ["awaiting-approval", "pending"], "only the named opening was decided");
+  const again = await decide("run-gate", { decision: "reject", gate: "sg-0000000000000002" });
+  assert.equal(again.status, 409, await again.clone().text());
+  assert.match(await again.text(), /already answered/);
+  // A wrong at for the named gate decides nothing.
+  const wrongAt = await decide("run-gate", { decision: "approve", gate: "sg-0000000000000001", at: 1 });
+  assert.equal(wrongAt.status, 409, await wrongAt.clone().text());
+  // The first agent parks again under a new id: the old one reaches nothing.
+  const run = readRun(TENANT, WS, "run-gate")!;
+  run.steps[0] = g("writer", "sg-0000000000000003") as never;
+  writeRun(TENANT, WS, run);
+  const stale = await decide("run-gate", { decision: "approve", gate: "sg-0000000000000001" });
+  assert.equal(stale.status, 409, await stale.clone().text());
+  assert.equal(readRun(TENANT, WS, "run-gate")!.steps[0].status, "awaiting-approval");
+  // The several-waiting refusal names each gate's id.
+  writeRun(TENANT, WS, { id: "run-two", flow: "f", status: "awaiting-approval", startedAt: new Date().toISOString(), finishedAt: null, steps: [g("writer", "sg-0000000000000004"), g("checker", "sg-0000000000000005")] } as never);
+  const two = await decide("run-two", { decision: "approve" });
+  assert.equal(two.status, 400);
+  const body = (await two.json()) as { waiting: { at: number; gate?: string }[] };
+  assert.deepEqual(body.waiting.map((w) => w.gate), ["sg-0000000000000004", "sg-0000000000000005"]);
+});
