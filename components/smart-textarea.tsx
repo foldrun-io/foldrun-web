@@ -7,7 +7,7 @@
 // same everywhere and a field you learn in one file works in the next.
 
 import { $t } from "@/i18n";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject, type KeyboardEvent } from "react";
 import { completionsAt, type CompletionContext, type Vocabulary } from "@/lib/completions";
 
 // Fixed by the textarea's own style below, so caret maths stays exact.
@@ -43,6 +43,35 @@ const EMPTY: Vocabulary = {
   scripts: [],
   types: [],
 };
+
+export function useVocabulary(workspace?: string, tenant?: string, pendingRef?: RefObject<Promise<Vocabulary | null> | null>) {
+  const [loaded, setLoaded] = useState<{ workspace: string; tenant: string; vocab: Vocabulary }>();
+  useEffect(() => {
+    if (!workspace || !tenant) return;
+    const controller = new AbortController();
+    const request = fetch(`/v1/workspaces/${workspace}/vocabulary`, {
+      headers: { "x-foldrun-tenant": tenant }, signal: controller.signal,
+    })
+      .then((r) => r.ok ? r.json() : EMPTY)
+      .then((v: Vocabulary) => {
+        if (controller.signal.aborted) return null;
+        const vocab = { ...v, models: v.models?.map(modelHint) };
+        setLoaded({ workspace, tenant, vocab });
+        return vocab;
+      })
+      .catch(() => null);
+    if (pendingRef) pendingRef.current = request;
+    return () => {
+      controller.abort();
+      if (pendingRef) pendingRef.current = null;
+    };
+  }, [workspace, tenant, pendingRef]);
+  // Keep the resolved request available until this scope's state has rendered.
+  useEffect(() => {
+    if (pendingRef && loaded?.workspace === workspace && loaded?.tenant === tenant) pendingRef.current = null;
+  }, [pendingRef, loaded, workspace, tenant]);
+  return loaded && loaded.workspace === workspace && loaded.tenant === tenant ? loaded.vocab : EMPTY;
+}
 
 export function SmartTextarea({
   workspace,
@@ -83,21 +112,12 @@ export function SmartTextarea({
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
-  const [vocab, setVocab] = useState<Vocabulary>(EMPTY);
+  const vocab = useVocabulary(workspace, tenant);
   const [ctx, setCtx] = useState<CompletionContext | null>(null);
   const [active, setActive] = useState(0);
   // Where the caret is, so the list appears next to what you're typing rather
   // than pinned to the top of the box.
   const [caret, setCaret] = useState({ top: 0, left: 0 });
-
-  // One fetch per editor mount; the vocabulary changes far slower than typing.
-  useEffect(() => {
-    if (!workspace) return;
-    fetch(`/v1/workspaces/${workspace}/vocabulary`, { headers: { "x-foldrun-tenant": tenant } })
-      .then((r) => (r.ok ? r.json() : EMPTY))
-      .then((v: Vocabulary) => setVocab({ ...v, models: v.models?.map(modelHint) }))
-      .catch(() => setVocab(EMPTY));
-  }, [workspace, tenant]);
 
   // What core offers at the caret, asked as you type or click. A caret moved
   // by the keyboard only closes or updates a list already open: opening one
@@ -123,7 +143,7 @@ export function SmartTextarea({
     const item = ctx.items[index];
     if (!item) return;
     const insert = item.insert ?? item.label;
-    const next = value.slice(0, ctx.from) + insert + value.slice(el.selectionStart);
+    const next = value.slice(0, ctx.from) + insert + value.slice(ctx.to ?? el.selectionStart);
     onChange(next);
     setCtx(null);
     requestAnimationFrame(() => {

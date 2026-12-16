@@ -2,7 +2,7 @@
 // each costs and who pays (owner, 16 Dec 2026).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cachedModelCompletions, familyCompletions, modelCompletions, resetModelCompletionsCacheForTests, usd } from "../server/model-completions.ts";
+import { cachedModelCompletions, familyCompletions, supplyCompletions, modelCompletions, resetModelCompletionsCacheForTests, usd } from "../server/model-completions.ts";
 import type { FoldrunModelsView } from "../../foldrun-platform/src/model-choice.ts";
 
 const row = (o: Partial<FoldrunModelsView["catalog"][number]>) => ({
@@ -56,10 +56,9 @@ test("where foldrun's catalogue is not the supply, model: still offers the famil
   assert.ok(familyCompletions().every((m) => m.family === true && m.hint));
 });
 
-test("the vocabulary route falls back to the family names when the catalogue is not the supply or is empty", async () => {
-  const fs = await import("node:fs");
-  const src = fs.readFileSync(new URL("../app/v1/workspaces/[workspace]/vocabulary/route.ts", import.meta.url), "utf8");
-  assert.match(src, /familiesRun = supply === "platform" \|\| supply === "subscription"\n/, "where the runner sends them to Claude");
-  assert.match(src, /own\.format === "anthropic"\s+&& \(own\.baseUrl === null \|\| own\.baseUrl\.replace\(/, "an own key only when it is Anthropic's");
-  assert.match(src, /vocab\.models = catalogue\.length \? catalogue : familiesRun \? familyCompletions\(\) : \[\]/);
+test("a runnable supply keeps its configured names if the catalogue read fails", () => {
+  assert.deepEqual(supplyCompletions({ kind: "foldrun", provider: "bedrock", tiers: { fast: "first", max: "next", default: "first" } })
+    .map((m) => m.id), ["bedrock/first", "bedrock/next"]);
+  assert.deepEqual(supplyCompletions({ kind: "foldrun", provider: "anthropic", tiers: {} }), familyCompletions());
+  assert.deepEqual(supplyCompletions({ kind: "none" }), []);
 });

@@ -23,11 +23,14 @@
 // date is set, `Sunset` (RFC 8594), from DEPRECATIONS below.
 
 import { NextResponse } from "next/server";
+import type { Vocabulary } from "@/lib/completions";
 import { catalogError } from "@/platform/error-catalog";
 import { API_VERSION } from "./release.ts";
 import { PUBLIC_NAME_ROUTES, fromPublic, withOldNamesBeside } from "./public-names.ts";
 
 export const CURRENT_API_VERSION = API_VERSION;
+export const AGENT_LOCAL_VERSION = "2026-12-17";
+export const CREDIT_ERROR_VERSION = "2026-12-16";
 
 /** The first dated version, which callers (every CLI up to now) pin. It
  *  stays answerable for its support window whatever changes follow. */
@@ -81,8 +84,22 @@ export interface VersionChange {
  * Every breaking change, newest first. Adding one means a new
  * CURRENT_API_VERSION too.
  */
-export const CREDIT_ERROR_VERSION = "2026-12-16";
 export const VERSION_CHANGES: VersionChange[] = [
+  {
+    version: AGENT_LOCAL_VERSION,
+    summary: "workspace vocabulary groups private scripts and skills by agent in agentLocal; older pins keep all names in scripts and skills",
+    routes: [{ method: "GET", path: /^\/v1\/workspaces\/[^/]+\/vocabulary$/, file: "app/v1/workspaces/[workspace]/vocabulary/route.ts" }],
+    downgrade(body, { status }) {
+      const vocab = body as Vocabulary | null;
+      if (status !== 200 || !Array.isArray(vocab?.agentLocal)) return body;
+      const { agentLocal, ...shared } = vocab;
+      return {
+        ...shared,
+        scripts: [...shared.scripts, ...agentLocal.flatMap((scope) => scope.scripts)].sort(),
+        skills: [...new Set([...shared.skills, ...agentLocal.flatMap((scope) => scope.skills.map((skill) => skill.name))])].sort(),
+      };
+    },
+  },
   {
     // The common refusal path renders these through versionedJson
     // (owner, 16 Dec 2026). Only old pins get the meter's original code.

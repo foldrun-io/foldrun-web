@@ -119,7 +119,7 @@ test("routes outside the table and the onboarding checklist keep their steps", (
   assert.deepEqual(downgradeBody({ steps: [1] }, OLD, { method: "GET", path: "/v1/account/diagnostics/trace", status: 200 }), { steps: [1] });
 });
 
-test("one VersionChange, the current version, every route of the table", () => {
+test("one VersionChange for the public names, every route of the table", () => {
   assert.ok(CURRENT_API_VERSION >= NAMES_VERSION);
   const c = VERSION_CHANGES.find((x) => x.version === NAMES_VERSION)!;
   assert.ok(c, "a 2026-12-14 change");

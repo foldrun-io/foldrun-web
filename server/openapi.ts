@@ -63,6 +63,7 @@ import { jsonOnly } from "./csrf.ts";
 /** Routes that carry their own proof (a token in the URL, a signature) or
  *  none at all — everything else takes the bearer key or the session. */
 const OPEN = [
+  /^\/v1\/schemas\/[^/]+$/,
   /^\/v1\/healthz$/, /^\/v1\/version$/, /^\/v1\/openapi\.json$/, /^\/v1\/asyncapi\.json$/,
   /^\/v1\/status(\/history)?$/,
   /^\/v1\/signup(\/spots|\/waitlist(\/estimate)?)?$/, /^\/v1\/pricing$/,

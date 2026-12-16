@@ -42,8 +42,8 @@ import { DATABASE_BUSY_MESSAGE, DATABASE_BUSY_RETRY_AFTER, databaseBusy, errorRe
 import { admit, Busy, type Door, type Permit } from "@/platform/admission";
 import type { Action } from "@/platform/permissions.ts";
 import { currentErrorShape, errorBody, legacyErrorBody } from "./error-shape.ts";
-import { CURRENT_API_VERSION, currentBodyOf, downgradeBody, releasedVersions, versionedBody } from "./api-version.ts";
-import { publicNameRoute, toPublic } from "./public-names.ts";
+import { currentBodyOf, versionedBody } from "./api-version.ts";
+import { fromPublic, publicNameRoute, toPublic } from "./public-names.ts";
 
 /** A stored refusal in the shape THIS request is answered in: the first
  *  answer may have been made under another version or as a browser (one
@@ -106,8 +106,8 @@ interface Stored {
   location?: string;
   /** On a route whose names changed on 2026-12-14: the answer in today's
    *  shape, which a replay renders for the retry's version. `body` then
-   *  holds it in the names of the version before, so a pod of the release
-   *  before — which replays `body` as it is — still answers an older pin
+   *  holds the pre-rename names, so a pod from before 2026-12-14
+   *  — which replays `body` as it is — still answers an older pin
    *  rightly while a deploy rolls (Codex r3, 13 Dec 2026). */
   canonical?: string;
 }
@@ -392,13 +392,9 @@ function legacyReplay(req: NextRequest, body: string, status: number, type: stri
   }
 }
 
-/** The newest version a pod of the release before knows: what `body` is kept in. */
-const LEGACY_VERSION = releasedVersions().filter((v) => v < CURRENT_API_VERSION).at(-1) ?? CURRENT_API_VERSION;
-
-/** On a route whose names changed, an answer's two kept forms: today's
- *  (versionedJson's body before any downgrade; for a refusal, its text read
- *  into today's names) and the version-before's, for `body`. Null for any
- *  other route or an answer that is not JSON: kept as it is. */
+/** Pre-rename pods replay `body` verbatim. Keep its pre-2026-12-14 names
+ *  across later API bumps. Pods that understand `canonical` render it for
+ *  the caller, or convert the legacy body back with toPublic. */
 function keptForms(req: NextRequest, res: Response, text: string, type: string): { canonical: string; legacy: string } | null {
   const method = req.method.toUpperCase();
   const path = req.nextUrl.pathname;
@@ -406,7 +402,7 @@ function keptForms(req: NextRequest, res: Response, text: string, type: string):
   try {
     const current = currentBodyOf(res);
     const today = current !== undefined ? current : toPublic(method, path, JSON.parse(text));
-    return { canonical: JSON.stringify(today), legacy: JSON.stringify(downgradeBody(today, LEGACY_VERSION, { method, path, status: res.status })) };
+    return { canonical: JSON.stringify(today), legacy: JSON.stringify(fromPublic(method, path, today)) };
   } catch {
     return null;
   }
@@ -449,7 +445,7 @@ async function answer(req: NextRequest, id: string, fp: string, handler: () => P
     // Each form is held to the limit on its own (Codex r4): adding forms
     // must never cost a write its claim — a released claim lets a retry
     // start the run again. The claim goes only when the answer as sent does
-    // not fit, as before; the version-before's form that does not fit gives
+    // not fit, as before; a legacy form that does not fit gives
     // way to the answer as sent, and today's that does not fit is left out
     // (a replay then reads `body` into today's names, legacyReplay).
     const sent = withoutSecrets(text, opts.secretFields);

@@ -144,18 +144,20 @@ test("GET …/vocabulary and …/hooks: the account library's names only to a ca
   fs.writeFileSync(path.join(lib, "skills", "lib-skill", "SKILL.md"), "---\nname: lib-skill\ndescription: x\n---\nbody\n");
   for (const [root, name] of [[lib, "lib-hook-unused"], [lib, "lib-hook-used"], [path.join(DATA, "acme", "workspaces", "mine"), "own-hook"]] as const) {
     fs.mkdirSync(path.join(root, "hooks", name), { recursive: true });
-    fs.writeFileSync(path.join(root, "hooks", name, "hook.md"), `---\nname: ${name}\non: pre-tool\n---\n`);
+    fs.writeFileSync(path.join(root, "hooks", name, "hook.md"), `---\nname: ${name}\non: tool.before\n---\n`);
     fs.writeFileSync(path.join(root, "hooks", name, "run.mjs"), "process.stdout.write('{}')\n");
   }
   fs.writeFileSync(path.join(DATA, "acme", "workspaces", "mine", "AGENTS.md"), "---\nname: mine\nhooks: [lib-hook-used]\n---\n");
   const vocab = async (key: string) =>
-    JSON.parse(await text(await vocabularyRoute.GET(call(key, "/v1/workspaces/mine/vocabulary"), { params: Promise.resolve({ workspace: "mine" }) }))) as { scripts: string[]; skills: string[] };
+    JSON.parse(await text(await vocabularyRoute.GET(call(key, "/v1/workspaces/mine/vocabulary"), { params: Promise.resolve({ workspace: "mine" }) }))) as { scripts: string[]; skills: string[]; hooks: { name: string; on: string }[] };
   const wide = await vocab(everyWs);
   assert.ok(wide.scripts.includes("account/scripts/library-only.sh"));
   assert.ok(wide.skills.includes("lib-skill"));
+  assert.deepEqual(wide.hooks.map((h) => h.name), ["lib-hook-unused", "lib-hook-used", "own-hook"]);
   const narrow = await vocab(oneWs);
   assert.ok(!narrow.scripts.some((x) => x.startsWith("account/")), "no library script");
   assert.ok(!narrow.skills.includes("lib-skill"), "no library skill");
+  assert.deepEqual(narrow.hooks, [{ name: "own-hook", on: "tool.before" }]);
 
   const hooksRoute = await import("../app/v1/workspaces/[workspace]/hooks/route.ts");
   const hooks = async (key: string) =>

@@ -272,6 +272,7 @@ export const TABLE: Row[] = [
   ["GET", "/v1/network/bytes", "none"],
   ["POST", "/v1/network/bytes", "none"],
   ["GET", "/v1/openapi.json", "none"],
+  ["GET", "/v1/schemas/{kind}", "none", { params: { kind: "agent" } }],
   ["GET", "/v1/asyncapi.json", "none"],
   ["GET", "/v1/pricing", "none", { ok: [200, 404] }],
   ["GET", "/v1/signup", "none"],

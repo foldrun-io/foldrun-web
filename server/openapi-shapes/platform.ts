@@ -179,6 +179,10 @@ export const SHAPES: Record<string, Shape> = {
     query: [{ name: "days", description: "the window in days, 1–365 (default 7)" }],
     response: AccountObservation,
   },
+  "GET /v1/schemas/{kind}": {
+    response: obj({ $schema: str(), title: str(), type: str(), properties: { type: "object", additionalProperties: true }, additionalProperties: bool },
+      ["$schema", "title", "type", "properties", "additionalProperties"]),
+  },
   "GET /v1/openapi.json": {
     response: { ...obj({ openapi: str("3.1.0"), info: { type: "object", additionalProperties: true }, paths: { type: "object", additionalProperties: true }, components: { type: "object", additionalProperties: true } }), additionalProperties: true, description: "this document" },
   },
