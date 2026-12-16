@@ -1,11 +1,11 @@
-import { createHash } from "node:crypto";
+import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, actorOf, requireAccountWide, refuse } from "@/server/api";
 import { startingFiles } from "@/server/starters";
 import {
   LIBRARY_KINDS,
   listLibrary,
-  readLibraryFile,
+  readLibraryFileSent,
   writeLibraryFile,
   libraryFileExists,
   deleteLibraryPath,
@@ -13,10 +13,7 @@ import {
 } from "@/lib/library";
 import { idempotent } from "@/server/idempotency";
 import { jsonObject, optionalString } from "@/server/body";
-
-/** The bytes a reader saw, as a short name: what `ifMatch` on a write
- *  compares, as the project's source route does. */
-const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
+import { fileSha256, requireAttachmentVersion, writeContent } from "@/server/source-file";
 
 function kindOf(raw: string): LibraryKind {
   if (!LIBRARY_KINDS.includes(raw as LibraryKind)) {
@@ -32,10 +29,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     const kind = kindOf((await ctx.params).kind);
     const rel = req.nextUrl.searchParams.get("path");
     if (rel) {
-      const content = readLibraryFile(tenant, kind, rel);
-      return NextResponse.json({ path: rel, content, sha256: sha256(content) });
+      const file = readLibraryFileSent(tenant, kind, rel);
+      return versionedJson(req, { path: rel, ...file, sha256: fileSha256(file) });
     }
-    return NextResponse.json({ kind, entries: listLibrary(tenant, kind) });
+    return versionedJson(req, { kind, entries: listLibrary(tenant, kind) });
   } catch (err) {
     return errorResponse(err);
   }
@@ -75,7 +72,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ kind: string 
     if (clash) {
       return refuse(`${clash.file} already exists — pick another name`, 409);
     }
-    for (const f of files) writeLibraryFile(tenant, kind, f.file, f.content);
+    for (const f of files) writeLibraryFile(tenant, kind, f.file, writeContent(`${kind}/${f.file}`, f.content, f.encoding));
     return NextResponse.json({ ok: true, path: files[0].file });
   } catch (err) {
     return errorResponse(err);
@@ -90,6 +87,8 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ kind: strin
     if (typeof body.path !== "string" || !body.path || typeof body.content !== "string") {
       return refuse("expected { path, content }", 400);
     }
+    if (body.encoding !== undefined) requireAttachmentVersion(req);
+    const content = writeContent(`${kind}/${body.path}`, body.content, body.encoding);
     // `ifMatch: null`: the caller saw no file there (a new file, a missing
     // run: program). One that exists is refused, never emptied (Codex, 13 Dec 2026).
     const by = await actorOf(req);
@@ -100,14 +99,14 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ kind: strin
     // file changed since (or gone) is refused, so a restore from Versions
     // never overwrites a newer save.
     if (typeof body.ifMatch === "string") {
-      const now = libraryFileExists(tenant, kind, body.path) ? sha256(readLibraryFile(tenant, kind, body.path)) : null;
+      const now = libraryFileExists(tenant, kind, body.path) ? fileSha256(readLibraryFileSent(tenant, kind, body.path)) : null;
       if (now !== body.ifMatch) return refuse(`${body.path} changed since it was read`, 409);
     } else if (body.ifMatch !== undefined && body.ifMatch !== null) {
       return refuse("ifMatch is the sha256 GET answered, or null", 400);
     }
     // `message`: what the version is called in Versions (a restore names the one it came from).
     const message = optionalString(body, "message");
-    writeLibraryFile(tenant, kind, body.path, body.content, { by, ...(message ? { message } : {}) });
+    writeLibraryFile(tenant, kind, body.path, content, { by, ...(message ? { message } : {}) });
     return NextResponse.json({ ok: true, path: body.path });
   } catch (err) {
     return errorResponse(err);

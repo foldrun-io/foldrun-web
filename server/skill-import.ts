@@ -28,6 +28,7 @@ import {
   type SkillReview,
   type SkillSourceKind,
 } from "@/lib/skill-import";
+import { requireAttachmentVersion } from "./source-file.ts";
 import { PackageError } from "@/lib/package";
 import { flushRevisions } from "@/lib/workspace-revisions";
 import { listRevisions } from "@/lib/history";
@@ -104,10 +105,11 @@ export async function importSkill(req: NextRequest, tenant: string, actor: strin
     return failed(err);
   }
 
+  if (review.files.some((f) => f.encoding !== undefined)) requireAttachmentVersion(req);
+
   try {
     if (flag("dryRun")) {
       const plan = planSkillImport(tenant, where, review, { overwrite });
-      const sizes = new Map(review.files.map((f) => [f.path, Buffer.byteLength(f.content, "utf8")]));
       const answer: SkillDryRun = {
         kind: "skill",
         dryRun: true,
@@ -119,7 +121,7 @@ export async function importSkill(req: NextRequest, tenant: string, actor: strin
         dir: plan.dir,
         findings: plan.findings,
         conversion: plan.conversion,
-        files: review.files.map((f) => ({ path: f.path, bytes: sizes.get(f.path) ?? 0 })),
+        files: review.files.map((f) => ({ path: f.path, bytes: Buffer.byteLength(f.content, f.encoding ?? "utf8") })),
         left: plan.left,
         digest: plan.digest,
         planDigest: plan.planDigest,

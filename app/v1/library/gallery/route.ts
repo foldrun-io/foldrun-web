@@ -1,7 +1,8 @@
+import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, actorOf, requireAccountWide, refuse } from "@/server/api";
 import { GALLERY, galleryDrift, galleryFiles, galleryTool, writeGalleryCopy } from "@/platform/gallery";
-import { libraryFileExists, readLibraryFile } from "@/lib/library";
+import { libraryFileExists, readLibraryFileSent } from "@/lib/library";
 import { idempotent } from "@/server/idempotency";
 import { jsonObject, optionalString } from "@/server/body";
 
@@ -15,7 +16,7 @@ import { jsonObject, optionalString } from "@/server/body";
 export async function GET(req: NextRequest) {
   try {
     const tenant = (await requireAccountWide(req, "workspace:read")).tenant;
-    const reader = (kind: "tools" | "skills") => (rel: string) => (libraryFileExists(tenant, kind, rel) ? readLibraryFile(tenant, kind, rel) : null);
+    const reader = (kind: "tools" | "skills") => (rel: string) => (libraryFileExists(tenant, kind, rel) ? readLibraryFileSent(tenant, kind, rel) : null);
     const tools = GALLERY.map((t) => ({
       name: t.name,
       kind: t.kind,
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest) {
       files: galleryFiles(t),
       installed: t.kind === "tools" || t.kind === "skills" ? (galleryDrift(t.file, reader(t.kind), t.kind)?.status ?? null) : null,
     }));
-    return NextResponse.json({ tools });
+    return versionedJson(req, { tools });
   } catch (err) {
     return errorResponse(err);
   }

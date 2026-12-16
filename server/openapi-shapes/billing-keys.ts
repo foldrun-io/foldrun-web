@@ -1,7 +1,7 @@
 // OpenAPI request/response schemas: /v1/billing*, /v1/keys*, /v1/secrets*, /v1/oauth/*, /v1/library/*, /v1/identity.
 // Written from what each handler validates and answers (30 Oct 2026).
 
-import { type Schema, type Shape, obj, str, bool, int, arr, nullable, OK, SkillArchiveBody, SkillImportAnswer, SkillImportQuery } from "./kit.ts";
+import { type Schema, type Shape, obj, str, bool, int, arr, nullable, OK, FileEncoding, SkillArchiveBody, SkillImportAnswer, SkillImportQuery } from "./kit.ts";
 
 const num = { type: "number" };
 
@@ -422,8 +422,9 @@ export const SHAPES: Record<string, Shape> = {
         updatedAt: str(),
       }), "with no ?path"),
       path: str("with ?path"),
-      content: str("with ?path: the file's text"),
-      sha256: str("with ?path: the text's sha256 — PUT's ifMatch"),
+      content: str("with ?path: UTF-8 text or a base64 skill attachment"),
+      encoding: FileEncoding,
+      sha256: str("with ?path: SHA-256 of the file bytes for PUT's ifMatch"),
     }),
   },
   "GET /v1/library/{kind}/history": {
@@ -466,6 +467,7 @@ export const SHAPES: Record<string, Shape> = {
       {
         path: str("relative to the kind's folder"),
         content: str(),
+        encoding: FileEncoding,
         message: str("what the version is called in Versions"),
         ifMatch: nullable(str("the sha256 GET answered: a file changed since is refused (409); null: refused when the file exists")),
       },
@@ -483,7 +485,7 @@ export const SHAPES: Record<string, Shape> = {
         name: str(),
         kind: str("scripts | tools | skills — the library shelf it installs onto"),
         title: str(), description: str(),
-        files: arr(obj({ kind: str("scripts | tools | skills"), file: str(), content: str() }), "definition and program (a skill: SKILL.md and its references), whole"),
+        files: arr(obj({ kind: str("scripts | tools | skills"), file: str(), content: str(), encoding: FileEncoding }), "definition and program (a skill: SKILL.md and its references), whole"),
         installed: { type: ["string", "null"], description: "current | differs — this account's copy; null when not installed (always null for a script)" },
       })),
     }),

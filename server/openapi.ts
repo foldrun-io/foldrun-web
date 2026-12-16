@@ -17,7 +17,7 @@ import { ROUTES as ALL_ROUTES } from "./openapi-routes.ts";
 import { billing, freeBilling } from "@/platform/billing";
 import { CURRENT_API_VERSION, deprecationFor } from "./api-version.ts";
 
-import { type Schema, type Shape, obj, str, bool, int, arr, GENERIC, Issue, Run, EffectiveFlag, Failure, WaitedStep } from "./openapi-shapes/kit.ts";
+import { type Schema, type Shape, obj, str, bool, int, arr, GENERIC, Issue, Run, EffectiveFlag, Failure, WaitedStep, FileEncoding } from "./openapi-shapes/kit.ts";
 
 /** A start's `agents`: how many the run has, or with ?wait=true each one's
  *  verdict (server/wait.ts, FOL-657); and the verdict's other fields. */
@@ -264,7 +264,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         // An array of { path, content } — the route refuses anything else. It
         // was documented as a path → content map until 30 Oct 2026 (a
         // SCHEMA_CORRECTIONS entry in server/api-version.ts says so).
-        files: { type: "array", items: obj({ path: str(), content: str() }, ["path", "content"]), description: "every file of the workspace; at most 10 MB of content in all" },
+        files: { type: "array", items: obj({ path: str(), content: str(), encoding: str("base64: content is the file's bytes in base64 (a skill's attachment: an image, a PDF); absent: UTF-8 text") }, ["path", "content"]), description: "every file of the workspace; at most 10 MB of content in all" },
         commit: { type: ["string", "null"] }, force: bool, dryRun: bool,
         expectRemoved: { type: "array", items: str(), description: "the removals a person confirmed" },
       },
@@ -344,7 +344,9 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "GET /v1/workspaces/{workspace}/source": {
     query: [{ name: "path", description: "one file; omitted, the tree" }],
     response: obj({
-      path: str("with ?path="), content: str("with ?path="), sha256: str("with ?path=: what PUT's ifMatch takes"),
+      path: str("with ?path="), content: str("with ?path=: UTF-8 text or a base64 skill attachment"),
+      encoding: FileEncoding,
+      sha256: str("with ?path=: SHA-256 of the file bytes for PUT's ifMatch"),
       files: { type: "array", items: str(), description: "without ?path=: every file's workspace-relative path (runs/ and outputs/ left out)" },
     }),
   },
@@ -353,6 +355,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       {
         path: str(),
         content: str(),
+        encoding: FileEncoding,
         message: str("the revision's note"),
         ifMatch: { type: ["string", "null"], description: "sha256 from a GET; null: the caller saw no file there. 409 (with the current sha256, or null) if that is no longer so" },
         check: { type: "boolean", description: "refuse (422, with the issues, nothing written) when the file has an error a deploy would refuse" },

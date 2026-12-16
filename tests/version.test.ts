@@ -237,7 +237,9 @@ test("urls: the install's API and dashboard addresses, open to anyone, null wher
     process.env.FOLDRUN_PUBLIC_API_URL = "https://api.foldrun.dev/";
     process.env.FOLDRUN_PUBLIC_URL = "https://dash.foldrun.dev";
     const open = await (await versionGET(new NextRequest("http://localhost/v1/version"))).json();
-    assert.deepEqual(Object.keys(open).sort(), ["api", "urls", "version"], "a stranger still gets only the name, plus the addresses");
+    assert.deepEqual(Object.keys(open).sort(), ["api", "capabilities", "urls", "version"]);
+    assert.equal(open.capabilities.skillAttachments, true);
+    assert.equal(open.capabilities.skillEffort, true);
     assert.deepEqual({ api: open.urls.api, app: open.urls.app }, { api: "https://api.foldrun.dev", app: "https://dash.foldrun.dev" });
     assert.equal(open.urls.gateway, process.env.FOLDRUN_GATEWAY_URL?.trim().replace(/\/+$/, "") || null, "FOL-402: where the models are, for Claude Code's status line to find without a key");
     const full = await (await versionGET(authed())).json();

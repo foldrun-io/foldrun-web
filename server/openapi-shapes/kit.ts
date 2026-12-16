@@ -219,6 +219,11 @@ export const WaitedStep = obj({
   placementWait: PlacementWait,
 });
 
+export const FileEncoding: Schema = {
+  type: "string", enum: ["base64"],
+  description: "Only for a skill attachment. Encode its bytes as standard base64 with padding and no whitespace. Omit for UTF-8 text.",
+};
+
 /** Importing one skill (server/skill-import.ts): the query both doors take,
  *  and the fields of the dry run's and the install's answers. */
 /** The skill itself, as the request body of both import routes. */

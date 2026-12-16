@@ -91,7 +91,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
   const picker = useFilePicker({ accept: ACCEPT, onFiles: ([f]) => f && choose(f) });
 
   const send = async (f: File, q: URLSearchParams) => {
-    const init = { method: "POST", headers: { "content-type": "application/zip", "x-foldrun-tenant": tenant }, body: f };
+    const init = { method: "POST", headers: { "content-type": "application/zip", "foldrun-version": "2026-12-17", "x-foldrun-tenant": tenant }, body: f };
     const r = workspace
       ? await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/import?kind=skill&${q.toString()}`, init)
       : await fetch(`/v1/library/skills/import?${q.toString()}`, { method: "POST", headers: init.headers, body: f });

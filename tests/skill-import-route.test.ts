@@ -176,3 +176,23 @@ test("an Idempotency-Key replays the install", async () => {
   assert.equal(second.status, 200);
   assert.deepEqual(await second.json(), await first.json());
 });
+
+test("the preview counts decoded attachment bytes", async () => {
+  const body = new Uint8Array(zip([
+    { path: "print/SKILL.md", data: Buffer.from(SKILL("Print it.", "print")) },
+    { path: "print/logo.png", data: Buffer.from([0, 255]) },
+  ]));
+  for (const version of [null, "2026-12-16"]) {
+    const headers: Record<string, string> = version ? { "foldrun-version": version } : {};
+    for (const response of [
+      await project("&dryRun=1", body, admin, headers),
+      await lib.POST(post("/v1/library/skills/import?dryRun=1", admin, body, headers)),
+    ]) {
+      assert.equal(response.status, 400);
+      assert.match(await response.text(), /Foldrun-Version: 2026-12-18/);
+    }
+  }
+  const res = await project("&dryRun=1", body, admin, { "foldrun-version": "2026-12-18" });
+  assert.equal(res.status, 200, await res.clone().text());
+  assert.deepEqual((await res.json()).files.find((f: { path: string }) => f.path === "logo.png"), { path: "logo.png", bytes: 2 });
+});

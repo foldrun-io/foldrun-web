@@ -2,7 +2,8 @@
 //
 // A caller says which contract it was written against with
 // `Foldrun-Version: YYYY-MM-DD`. Without the header it gets its account's
-// pin (API keys → API), and without a pin, the current version. Every API
+// pin (API keys → API), and without a pin, the current version. Headerless
+// clients keep the pre-attachment contract on reads and deploys. Every API
 // response says which one it was answered under, in `Foldrun-Version`.
 //
 // The current version is API_VERSION in server/release.ts — one constant, the
@@ -22,6 +23,7 @@
 // it. A route on its way out carries `Deprecation` (RFC 9745) and, once the
 // date is set, `Sunset` (RFC 8594), from DEPRECATIONS below.
 
+import { isSkillAsset } from "@/lib/deploy-file";
 import { NextResponse } from "next/server";
 import type { Vocabulary } from "@/lib/completions";
 import { catalogError } from "@/platform/error-catalog";
@@ -84,7 +86,46 @@ export interface VersionChange {
  * Every breaking change, newest first. Adding one means a new
  * CURRENT_API_VERSION too.
  */
+export const SKILL_ATTACHMENTS_VERSION = "2026-12-18";
+const attachmentReads = [
+  { method: "GET", path: /^\/v1\/workspaces\/[^/]+\/source$/, file: "app/v1/workspaces/[workspace]/source/route.ts" },
+  { method: "GET", path: /^\/v1\/library\/skills$/, file: "app/v1/library/[kind]/route.ts" },
+  { method: "GET", path: /^\/v1\/library\/gallery$/, file: "app/v1/library/gallery/route.ts" },
+];
+
+/** Headerless clients predate attachment decoding. Keep their pull and
+ *  replacement deploy on the same contract, even without an account pin. */
+export function attachmentDefault(method: string, path: string): string | null {
+  const deploy = method === "POST" && /^\/v1\/workspaces\/[^/]+\/deploy$/.test(path);
+  return deploy || attachmentReads.some((r) => r.method === method && r.path.test(path)) ? AGENT_LOCAL_VERSION : null;
+}
+
 export const VERSION_CHANGES: VersionChange[] = [
+  {
+    version: SKILL_ATTACHMENTS_VERSION,
+    summary: "skill attachments are base64 files in source, library and gallery reads. Earlier pins omit them, refuse individual reads and keep omitted attachments on deploy. Deploying attachment paths and writing encoded files require Foldrun-Version: 2026-12-18 or later.",
+    routes: attachmentReads,
+    downgrade(body, ctx) {
+      if (ctx.status !== 200 || !body || typeof body !== "object") return body;
+      const data = body as {
+        path?: string; encoding?: string; files?: string[];
+        entries?: { files?: string[] }[];
+        tools?: { files: { kind: string; file: string; encoding?: string }[] }[];
+      };
+      if (data.encoding === "base64") {
+        // The route's errorResponse renders the original reader's 400 in
+        // the caller's error shape. Never return a successful base64 string.
+        throw new Error(ctx.path.endsWith("/source") ? `not an editable path: ${data.path}` : `unsupported file type: ${data.path}`);
+      }
+      if (data.files) return { ...data, files: data.files.filter((p) => !isSkillAsset(p)) };
+      if (data.entries) return { ...data, entries: data.entries.map((e) =>
+        e.files ? { ...e, files: e.files.filter((p) => !isSkillAsset(`skills/${p}`)) } : e) };
+      if (data.tools) return { ...data, tools: data.tools.map((t) => ({
+        ...t, files: t.files.filter((f) => !f.encoding && !isSkillAsset(`${f.kind}/${f.file}`)),
+      })) };
+      return body;
+    },
+  },
   {
     version: AGENT_LOCAL_VERSION,
     summary: "workspace vocabulary groups private scripts and skills by agent in agentLocal; older pins keep all names in scripts and skills",
@@ -283,10 +324,15 @@ export function resolveVersion(header: string | null, pin: string | null | undef
  *  that names no agent decides one only when one is waiting. */
 export const NO_STEP_VERSION = "2026-12-14";
 
-/** Is the caller of `req` pinned before `version`? A request with no
- *  resolved version (a test calling a route directly) is today's. */
+// The proxy resolves the contract. Direct route calls have no proxy.
+function requestVersion(req: Request): string {
+  return req.headers.get(RESOLVED_VERSION_HEADER) ?? (req.headers.get("foldrun-version")?.trim() ||
+    attachmentDefault(req.method, new URL(req.url).pathname) || CURRENT_API_VERSION);
+}
+
+/** Is the caller of `req` pinned before `version`? */
 export function pinnedBefore(req: Request, version: string): boolean {
-  return (req.headers.get(RESOLVED_VERSION_HEADER) ?? CURRENT_API_VERSION) < version;
+  return requestVersion(req) < version;
 }
 
 /** Today's body, downgraded for a caller pinned to `pinned`: every change
@@ -308,7 +354,7 @@ export function downgradeBody(
 /** The body a caller pinned by `req` is promised, for a route that writes
  *  its own response (an ETag over the bytes, say) instead of versionedJson. */
 export function versionedBody(req: Request, body: unknown, status = 200, changes: VersionChange[] = VERSION_CHANGES): unknown {
-  const pinned = req.headers.get(RESOLVED_VERSION_HEADER) ?? CURRENT_API_VERSION;
+  const pinned = requestVersion(req);
   const method = req.method.toUpperCase();
   const path = new URL(req.url).pathname;
   return oldNamesFor(req, method, path, downgradeBody(body, pinned, { method, path, status }, changes));
@@ -329,7 +375,7 @@ export function versionedJson(
   init: ResponseInit = {},
   changes: VersionChange[] = VERSION_CHANGES,
 ): NextResponse {
-  const pinned = req.headers.get(RESOLVED_VERSION_HEADER) ?? CURRENT_API_VERSION;
+  const pinned = requestVersion(req);
   const url = new URL(req.url);
   const out = oldNamesFor(req, req.method.toUpperCase(), url.pathname, downgradeBody(body, pinned, { method: req.method.toUpperCase(), path: url.pathname, status: init.status ?? 200 }, changes));
   const res = NextResponse.json(out, init);

@@ -303,18 +303,24 @@ test("the API changelog: every pinnable version newest first, what each broke, w
   assert.deepEqual(log.versions[0], { version: "2027-01-15", changes: ["runs: finishedAt is endedAt"] });
   assert.ok(log.versions.some((v) => v.version === V.CURRENT_API_VERSION));
   assert.deepEqual(log.deprecations, [{ route: "DELETE /v1/old", deprecatedAt: "2026-11-01", sunsetAt: "2027-05-01", link: null }]);
-  assert.deepEqual(V.apiChangelog().versions.map((v) => v.version), [V.CURRENT_API_VERSION, "2026-12-16", "2026-12-14", "2026-12-13", "2026-11-30", "2026-11-29", "2026-11-22", "2026-10-26", V.FIRST_API_VERSION]);
-  assert.equal(V.CURRENT_API_VERSION, "2026-12-17");
+  // Newest first: skill attachments, agent-local vocabulary, credit refusals, no "step" in the API,
+  // renamed hook events, the old platform plans gone, a key's
+  // walletUsd may be null (2026-11-29), Anthropic's error body (2026-11-22),
+  // the usage-ledger change on 2026-10-26, then the first version, which
+  // stays pinnable (every CLI so far sends it).
+  assert.deepEqual(V.apiChangelog().versions.map((v) => v.version), [V.CURRENT_API_VERSION, "2026-12-17", "2026-12-16", "2026-12-14", "2026-12-13", "2026-11-30", "2026-11-29", "2026-11-22", "2026-10-26", V.FIRST_API_VERSION]);
+  assert.equal(V.CURRENT_API_VERSION, "2026-12-18");
   assert.equal(V.apiChangelog().versions[0].changes.length, 1);
-  assert.match(V.apiChangelog().versions[0].changes[0], /agentLocal/);
-  assert.match(V.apiChangelog().versions[1].changes[0], /credits_empty/);
-  assert.match(V.apiChangelog().versions[2].changes[0], /no "step" in the API/);
-  assert.match(V.apiChangelog().versions[3].changes[0], /hook events are renamed/);
-  assert.match(V.apiChangelog().versions[4].changes[0], /old platform plans are gone/);
-  assert.match(V.apiChangelog().versions[5].changes[0], /walletUsd.*may be null/);
-  assert.match(V.apiChangelog().versions[6].changes[0], /Anthropic's error body/);
-  assert.match(V.apiChangelog().versions[7].changes[0], /ledger\.providerCostUsd/);
-  assert.deepEqual(V.apiChangelog().versions[8], { version: "2026-10-01", changes: [] });
+  assert.match(V.apiChangelog().versions[0].changes[0], /skill attachments/);
+  assert.match(V.apiChangelog().versions[1].changes[0], /agentLocal/);
+  assert.match(V.apiChangelog().versions[2].changes[0], /credits_empty/);
+  assert.match(V.apiChangelog().versions[3].changes[0], /no "step" in the API/);
+  assert.match(V.apiChangelog().versions[4].changes[0], /hook events are renamed/);
+  assert.match(V.apiChangelog().versions[5].changes[0], /old platform plans are gone/);
+  assert.match(V.apiChangelog().versions[6].changes[0], /walletUsd.*may be null/);
+  assert.match(V.apiChangelog().versions[7].changes[0], /Anthropic's error body/);
+  assert.match(V.apiChangelog().versions[8].changes[0], /ledger\.providerCostUsd/);
+  assert.deepEqual(V.apiChangelog().versions[9], { version: "2026-10-01", changes: [] });
   // Older pins get a number where today's body may say null.
   const wallet = V.VERSION_CHANGES.find((c) => c.version === "2026-11-29")!;
   assert.deepEqual(wallet.downgrade({ keys: [{ gateway: { walletUsd: null } }, { gateway: { walletUsd: 5 } }], modelAccess: { walletUsd: null } }, { method: "GET", path: "/v1/keys", status: 200 }), { keys: [{ gateway: { walletUsd: 100_000 } }, { gateway: { walletUsd: 5 } }], modelAccess: { walletUsd: 100_000 } });
@@ -421,4 +427,18 @@ test("OpenAPI lists the credit refusal at extraction submission and polling", ()
   for (const [method, route] of [["post", "/v1/extract"], ["get", "/v1/extract/{id}"], ["post", "/v1/workspaces/{workspace}/storage/extract"]]) {
     assert.ok(doc.paths[route][method].responses["402"], route);
   }
+});
+
+test("headerless API keys pull and deploy under the last contract without attachments", async () => {
+  const { key } = await createApiKey("no-attachment-pin", "ci", "ci@acme.test", undefined, "admin", null);
+  assert.equal((await apiGate(req("GET", "/v1/workspaces/desk/source", key))).headers["foldrun-version"], "2026-12-17");
+  await updateAdminState("no-attachment-pin", { apiVersion: V.CURRENT_API_VERSION }, "test", "api-version");
+  resetApiGateCaches();
+  for (const [method, route] of [["GET", "/v1/workspaces/desk/source"], ["GET", "/v1/library/skills"], ["GET", "/v1/library/gallery"], ["POST", "/v1/workspaces/desk/deploy"]]) {
+    assert.equal((await apiGate(req(method, route, key))).headers["foldrun-version"], "2026-12-17");
+    assert.equal((await apiGate(req(method, route, key, { "foldrun-version": "2026-12-18" }))).headers["foldrun-version"], "2026-12-18");
+  }
+  await updateAdminState("no-attachment-pin", { apiVersion: V.FIRST_API_VERSION }, "test", "api-version");
+  resetApiGateCaches();
+  assert.equal((await apiGate(req("GET", "/v1/workspaces/desk/source", key))).headers["foldrun-version"], V.FIRST_API_VERSION);
 });

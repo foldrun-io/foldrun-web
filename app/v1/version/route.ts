@@ -1,6 +1,7 @@
 // What this install is running. Open, like /v1/healthz: a CLI asks it before
 // it has a key (`foldrun version`), and a dashboard tab polls it to notice a
-// deploy. A stranger gets the release's name and the API's date — both are
+// deploy. The release name and API date are public, as are the supported
+// capabilities. The name and date are
 // also in every response's X-Foldrun-Version / X-Foldrun-Api headers, which
 // the CLI's version check needs before it signs in. The commit shas, the
 // release time, the packages and the runner's engines go to a caller with a
@@ -38,5 +39,7 @@ export async function GET(req: NextRequest) {
   // Every route is under /v1, at urls.api for programs (23 Nov 2026,
   // server/v1-path.ts): nothing to discover but the addresses.
   const body = (await mayReadProbeDetail(req)) ? { ...info, urls, ...(notice ? { notice } : {}) } : { version: info.version, api: info.api, urls, ...(notice ? { notice } : {}) };
-  return NextResponse.json(body, { headers: { "cache-control": "no-store" } });
+  // Discovery hints only. Attachment clients pin the actual request too.
+  const capabilities = { skillAttachments: true, skillEffort: true };
+  return NextResponse.json({ ...body, capabilities }, { headers: { "cache-control": "no-store" } });
 }

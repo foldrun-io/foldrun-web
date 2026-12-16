@@ -9,6 +9,8 @@
 // Same gate as every other path: the workspace is validated before any of it
 // is live, and the swap is refused while a run is still reading the files.
 
+import { requireAttachmentVersion } from "@/server/source-file";
+import { pinnedBefore, SKILL_ATTACHMENTS_VERSION } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import type { Permit } from "@/platform/admission";
 import { flushRevisions } from "@/lib/workspace-revisions";
@@ -25,6 +27,19 @@ import { deployAfter, deployBefore } from "@/server/deploy-hooks";
 
 /** A deploy is markdown, so this is generous — and still finite. */
 const MAX_BYTES = 10 * 1024 * 1024;
+
+// Answer validation failures before calling any project hooks. Check again
+// on apply in case the live files changed while the hooks ran.
+function refusedPlan(plan: ReturnType<typeof planDeploy>) {
+  const { issues, warnings, blockedBy } = plan;
+  return refuseWith(
+    issues.length
+      ? `${issues.length} problem${issues.length === 1 ? "" : "s"} did not check out — nothing was deployed`
+      : `runs are in flight (${blockedBy.join(", ")}) — nothing was deployed; try again when they finish`,
+    422,
+    { ok: false, reason: issues.length ? "did not check out" : "runs in flight", issues, warnings, blockedBy },
+  );
+}
 
 async function postOnce(
   req: NextRequest,
@@ -48,6 +63,7 @@ async function postOnce(
       return refuse("expected { files: [{ path, content }] }", 400);
     }
 
+    const keepSkillAssets = pinnedBefore(req, SKILL_ATTACHMENTS_VERSION);
     const files: DeployFile[] = [];
     let bytes = 0;
     for (const entry of body.files) {
@@ -60,11 +76,14 @@ async function postOnce(
         return refuse("every file needs a string path and string content", 400);
       }
       const f = entry as DeployFile;
-      bytes += f.content.length;
+      // A skill's attachment (an image, a PDF) rides as base64; core checks it is one and that it decodes.
+      if (f.encoding !== undefined) requireAttachmentVersion(req);
+      if (f.encoding !== undefined && f.encoding !== "base64") return refuse(`${f.path}: encoding is "base64" or absent`, 400);
+      bytes += Buffer.byteLength(f.content, f.encoding ?? "utf8");
       if (bytes > MAX_BYTES) {
         return refuse("deploy is too large", 413);
       }
-      files.push({ path: f.path, content: f.content });
+      files.push({ path: f.path, content: f.content, ...(f.encoding ? { encoding: f.encoding } : {}) });
     }
 
     // A path that names no file ("", ".", "knowledge/") or that is also a
@@ -93,7 +112,7 @@ async function postOnce(
     // A dry run answers the same question without touching anything — the
     // shape a CI check wants before it decides whether to merge.
     if (body.dryRun === true) {
-      const plan = planDeploy(tenant, workspace, files);
+      const plan = planDeploy(tenant, workspace, files, { keepSkillAssets });
       // What the real deploy would be refused for by the workspace's policy
       // (an editor's policy key or a2a: change, a widened agent behind a
       // published flow, a secret-and-code agent with no accept_risk), so a
@@ -132,7 +151,8 @@ async function postOnce(
     await assertPlanLimitsOnWrite(tenant, workspace, files, "replace");
     // deploy.before: the project's own code (the copy live now) may refuse
     // this deploy, with its words (server/deploy-hooks.ts).
-    const willChange = planDeploy(tenant, workspace, files);
+    const willChange = planDeploy(tenant, workspace, files, { keepSkillAssets });
+    if (willChange.issues.length) return refusedPlan(willChange);
     const hooked = await deployBefore({ tenant, workspace, actor, door: "deploy", commit, added: willChange.added, updated: willChange.updated, removed: willChange.removed });
 
     // A deploy that makes the project does it under the plan's project count
@@ -146,6 +166,7 @@ async function postOnce(
         result: deployWorkspace(tenant, workspace, files, {
           commit,
           force: body.force === true,
+          keepSkillAssets,
           expectRemoved,
           expectChanges: hooked.expect,
         }),
@@ -182,26 +203,7 @@ async function postOnce(
       });
     }
 
-    if (!result.applied) {
-      // 422: understood and refused, which is different from malformed. The
-      // body says which, because the caller is a script that has to decide
-      // between "fix your markdown" and "try again in a minute".
-      // A sentence too (one API, 22 Nov 2026): Anthropic's body has one,
-      // and in the old body it is a field added beside `reason`.
-      return refuseWith(
-        result.issues.length
-          ? `${result.issues.length} problem${result.issues.length === 1 ? "" : "s"} did not check out — nothing was deployed`
-          : `runs are in flight (${result.blockedBy.join(", ")}) — nothing was deployed; try again when they finish`,
-        422,
-        {
-          ok: false,
-          reason: result.issues.length ? "did not check out" : "runs in flight",
-          issues: result.issues,
-          warnings: result.warnings,
-          blockedBy: result.blockedBy,
-        },
-      );
-    }
+    if (!result.applied) return refusedPlan(result);
 
     // Committed as a revision before the answer (when revisions are on): the
     // folder is already changed, so a store that is down only leaves it queued.

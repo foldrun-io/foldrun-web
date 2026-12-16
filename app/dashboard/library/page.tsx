@@ -9,7 +9,7 @@ import {
   listLibrary,
   libraryUsage,
   libraryDir,
-  readLibraryFile,
+  readLibraryFileSent,
   libraryFileExists,
   LIBRARY_KINDS,
   type LibraryKind,
@@ -156,7 +156,7 @@ export default async function LibraryPage({
   // that says when the copy has fallen behind.
   const drift = new Map(
     kind === "tools" || kind === "skills"
-      ? entries.map((e) => [e.path, galleryDrift(e.path, (rel) => (libraryFileExists(tenant, kind, rel) ? readLibraryFile(tenant, kind, rel) : null), kind)] as const)
+      ? entries.map((e) => [e.path, galleryDrift(e.path, (rel) => (libraryFileExists(tenant, kind, rel) ? readLibraryFileSent(tenant, kind, rel) : null), kind)] as const)
       : [],
   );
   const tenantParam = tenant !== "default" ? `&tenant=${tenant}` : "";
