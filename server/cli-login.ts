@@ -235,8 +235,14 @@ export async function beginCliLogin(
   }
   const all = read();
   const rows = all.filter((r) => live(r, now));
-  await revokeUncollected(all.filter((r) => !live(r, now) && r.status === "approved" && r.grant).map((r) => r.grant as unknown as Record<string, unknown>));
-  if (rows.length >= MAX_PENDING) throw new SignInsFull();
+  // Revoked only after the write below (Codex): no await between this read and that write, so a start or an
+  // approval at the same moment is not overwritten by a stale copy.
+  const uncollected = all.filter((r) => !live(r, now) && r.status === "approved" && r.grant).map((r) => r.grant as unknown as Record<string, unknown>);
+  if (rows.length >= MAX_PENDING) {
+    write(rows);
+    await revokeUncollected(uncollected);
+    throw new SignInsFull();
+  }
   const row: CliLogin = {
     id: newId(),
     code: newCode(new Set(rows.map((r) => r.code))),
@@ -248,6 +254,7 @@ export async function beginCliLogin(
     status: "pending",
   };
   write([...rows, row]);
+  await revokeUncollected(uncollected);
   return started(row);
 }
 

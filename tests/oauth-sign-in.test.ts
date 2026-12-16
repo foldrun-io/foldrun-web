@@ -268,3 +268,26 @@ test("a key approved for an app that never came back is revoked when its request
   assert.equal((await decide({ code: d.code, decision: "deny", request: d.request })).status, 200);
   assert.ok(!JSON.parse(fs.readFileSync(file, "utf8")).some((r: { code: string }) => r.code === d.code));
 });
+
+test("a NUL in a token request is a bad request, and Desktop's verification link says it is Desktop's", async () => {
+  const res = await token.POST(post("https://api.example.test/v1/signin/token", form({ grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: "ab\u0000cd" })));
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, "invalid_request");
+  const v = verify.GET(new NextRequest("https://api.example.test/v1/signin/verify", { headers: { host: "api.example.test" } }));
+  assert.equal(new URL(v.headers.get("location")!).searchParams.get("from"), "desktop");
+});
+
+test("two sign-ins started at once while an uncollected one is swept both stay waiting", async () => {
+  const { beginCliLogin } = await import("../server/cli-login.ts");
+  const t = await start();
+  assert.equal((await decide({ code: t.code, decision: "approve", request: t.request })).status, 200);
+  const { dataRoot } = await import("@/lib/paths.ts");
+  const file = path.join(dataRoot(), "cli-logins.json");
+  const rows = JSON.parse(fs.readFileSync(file, "utf8"));
+  for (const r of rows) r.expiresAt = new Date(Date.now() - 1000).toISOString();
+  fs.writeFileSync(file, JSON.stringify(rows));
+  const [a, b] = await Promise.all([beginCliLogin("one", {}), beginCliLogin("two", {})]);
+  const now = JSON.parse(fs.readFileSync(file, "utf8")).map((r: { code: string }) => r.code);
+  assert.ok(now.includes(a.code), "the first start is kept");
+  assert.ok(now.includes(b.code), "and the second");
+});

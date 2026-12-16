@@ -131,7 +131,7 @@ export async function oauthParams(req: Request): Promise<Record<string, string> 
       if (!o || typeof o !== "object" || Array.isArray(o)) return null;
       const out: Record<string, string> = {};
       for (const [k, v] of Object.entries(o)) if (typeof v === "string") out[k] = v;
-      return out;
+      return clean(out);
     } catch {
       return null;
     }
@@ -142,8 +142,11 @@ export async function oauthParams(req: Request): Promise<Record<string, string> 
     if (k in out) return null;
     out[k] = v;
   }
-  return out;
+  return clean(out);
 }
+
+/** A NUL is no OAuth value (Codex): refused here as a bad request, not passed on to a store that errors on it. */
+const clean = (o: Record<string, string>) => (Object.values(o).some((v) => v.includes("\u0000")) ? null : o);
 
 /** What the CLI asked for when it opened the authorize page: carried through the person's browser sealed,
  *  so the page can neither read nor change where the code goes or which verifier collects it. */

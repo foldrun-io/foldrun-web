@@ -8,6 +8,8 @@ import { normaliseCode } from "@/server/cli-login";
 
 export function GET(req: NextRequest) {
   const page = new URL("/cli/authorize", publicOrigin(req));
+  // Only the page's words (Claude Desktop's, not the CLI's); whether the code is Desktop's is the server's answer.
+  page.searchParams.set("from", "desktop");
   const code = req.nextUrl.searchParams.get("code");
   if (code && code.length <= 32) page.searchParams.set("code", normaliseCode(code));
   return NextResponse.redirect(page, { status: 302, headers: { "cache-control": "no-store" } });

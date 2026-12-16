@@ -71,7 +71,9 @@ export function CliAuthorize() {
   const [tooOld, setTooOld] = useState(false);
   const [done, setDone] = useState<"approved" | "denied" | null>(null);
   const [busy, setBusy] = useState(false);
-  const desktop = request?.hostname === DESKTOP_HOST;
+  // Which words: the request's own kind once it is found (the server's answer decides); before that, or for a
+  // code that has ended, what the link says it came from (Claude Desktop's verification link says so, Codex).
+  const desktop = request ? request.hostname === DESKTOP_HOST : params.get("from") === "desktop";
   // What was approved, kept with the decision: the box may be emptied after.
   const [doneDesktop, setDoneDesktop] = useState(false);
 
