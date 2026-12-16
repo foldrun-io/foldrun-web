@@ -493,7 +493,7 @@ export const SHAPES: Record<string, Shape> = {
         user_code: str("XXXX-XXXX, what the person compares"),
         verification_uri: str("on the address the app was given: /v1/signin/verify"),
         verification_uri_complete: str("the same with the code: the approval page opens with it filled in"),
-        expires_in: { ...int, description: "seconds the sign-in can still be approved (ten minutes from its start)" },
+        expires_in: { ...int, description: "seconds to keep polling: the row's eleven minutes, a minute past the ten it can be approved in" },
         interval: { ...int, description: "seconds to wait between polls" },
       },
       ["device_code", "user_code", "verification_uri", "expires_in", "interval"],
