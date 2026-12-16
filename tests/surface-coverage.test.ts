@@ -19,6 +19,12 @@ const CALLBACK = "called by something else holding its own proof, not by a perso
 
 /** Operations the CLI does not call, and why. */
 const NOT_IN_CLI: Record<string, string> = {
+  "GET /v1/messages/batches": "CLI verbs in foldrun-cli feat/batches-fast-cli",
+  "POST /v1/messages/batches": "CLI verbs in foldrun-cli feat/batches-fast-cli",
+  "GET /v1/messages/batches/[id]": "CLI verbs in foldrun-cli feat/batches-fast-cli",
+  "DELETE /v1/messages/batches/[id]": "CLI verbs in foldrun-cli feat/batches-fast-cli",
+  "POST /v1/messages/batches/[id]/cancel": "CLI verbs in foldrun-cli feat/batches-fast-cli",
+  "GET /v1/messages/batches/[id]/results": "CLI verbs in foldrun-cli feat/batches-fast-cli",
   // Feedback (4 Dec 2026): koder sends reports and lists the person's own; the CLI half lands in a follow-up. Take
   // these out in the same change as the CLI's call.
   "GET /v1/feedback": "koder sends reports (POST); listing what was sent is not in the CLI yet",
@@ -120,6 +126,12 @@ const SEEN = (where: string) => `reached by a call the scanner cannot evaluate: 
 
 /** Operations the dashboard does not call through /v1, and why. */
 const NOT_IN_DASHBOARD: Record<string, string> = {
+  "GET /v1/messages/batches": SERVER("Usage → Batches uses listBatches for the signed-in team"),
+  "POST /v1/messages/batches": "Submission takes a model key and a Messages payload through the API or CLI",
+  "GET /v1/messages/batches/[id]": SERVER("Usage → Batches opens getBatch and batchView"),
+  "DELETE /v1/messages/batches/[id]": "The dashboard manages processing and downloads; permanent deletion is a gateway API operation",
+  "POST /v1/messages/batches/[id]/cancel": SERVER("The Batches detail form calls cancelBatch for the signed-in team"),
+  "GET /v1/messages/batches/[id]/results": SERVER("The Batches download streams batchResults for the signed-in team"),
   "GET /v1/schemas/[kind]": "External YAML editors download this schema. The dashboard imports the same field definitions from core.",
   "POST /v1/auth/providers/[provider]/device": "the terminal's device sign-in (`foldrun login --with github|gitlab`); the browser signs in through /auth/<provider> and its callback",
   "POST /v1/auth/providers/[provider]/device/token": "polled by `foldrun login --with github|gitlab`; the browser's sign-in ends at /auth/<provider>/callback",

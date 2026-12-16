@@ -1,4 +1,28 @@
 {
+  "batches": {
+    "title": "Batches",
+    "batch": "Batch ID",
+    "status": "Status",
+    "processing": "Processing",
+    "succeeded": "Succeeded",
+    "errored": "Errored",
+    "canceled": "Canceled",
+    "expired": "Expired",
+    "created": "Created",
+    "ended": "Ended",
+    "expires": "Expires",
+    "empty": "This team has no message batches.",
+    "detail": "Batch details",
+    "back": "All batches",
+    "older": "Older batches",
+    "cancel": "Cancel batch",
+    "download": "Download results (.jsonl)",
+    "cancelInitiated": "Cancellation requested",
+    "archived": "Results archived",
+    "access": "Sign in with access to every {@workspace.one} to view this team’s batches.",
+    "pricing": "{brand} charges batched requests at the same rates as individual requests.",
+    "unavailable": "This batch is no longer available."
+  },
   "error": {
     "usage": "Usage"
   },
@@ -74,6 +98,9 @@
     "unattributedMember": "Not tied to a member (automation, or before 30 Nov)"
   },
   "tabs": {
+    "fast": "Fast",
+    "fastTopUps": "Fast · top-ups only",
+    "fastPrice": "Fast mode (top-ups only) · {input} input / {output} output per million tokens",
     "0Credits": "0 credits",
     "aDefaultStepVcpuGibCosts": "An agent at the default size ({vcpu} vCPU, {memGiB} GiB) costs about {fmtCredits} credits an hour. Plan credits roll over up to twice the monthly amount on paid plans.",
     "billed": "Billed",

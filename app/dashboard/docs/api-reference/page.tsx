@@ -8,10 +8,12 @@ import { GENERIC } from "@/server/openapi-shapes/kit";
 import Link from "@foldrun/ui/react/link";
 import { Chip, Page, PageHeader, Panel, Tag } from "@foldrun/ui/react/page";
 import { openapiDocument } from "@/server/openapi";
+import { gatewayUrl } from "@/server/gateway-keys";
+import { headers } from "next/headers";
 import { Disclosure } from "@foldrun/ui/react/disclosure";
 
 import { requestLocale } from "@/server/locale";
-import { sendToBrandDocs } from "@/server/brand";
+import { brandAddress, discoveryBrand, sendToBrandDocs } from "@/server/brand";
 // Per request, not prerendered (28 Oct 2026): the enforced CSP's nonce is
 // minted per request, and a static page cannot carry one. The markdown ships
 // in the image beside the app for this (foldrun-infra Dockerfile).
@@ -22,6 +24,7 @@ type Op = {
   description?: string;
   tags?: string[];
   security?: unknown[];
+  servers?: { url: string }[];
   parameters?: { $ref?: string; name?: string; in?: string }[];
   requestBody?: { content: Record<string, { schema: unknown }> };
   responses?: Record<string, { content?: Record<string, { schema: unknown }> }>;
@@ -41,7 +44,9 @@ const GENERIC_DESC = GENERIC.description;
 export default async function ApiReference() {
   await requestLocale();
   await sendToBrandDocs("api");
-  const doc = openapiDocument() as { info: { version: string; description: string }; paths: Record<string, Record<string, Op>> };
+  const req = { headers: await headers() };
+  const gateway = brandAddress(gatewayUrl(req), discoveryBrand(req), "gateway");
+  const doc = openapiDocument(undefined, gateway) as { info: { version: string; description: string }; paths: Record<string, Record<string, Op>> };
   const byTag = new Map<string, { path: string; method: string; op: Op }[]>();
   for (const [p, item] of Object.entries(doc.paths)) {
     for (const [method, op] of Object.entries(item)) {
@@ -82,7 +87,7 @@ export default async function ApiReference() {
                   <li key={`${method} ${path}`} id={`${method}-${path}`} className="px-5 py-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <Tag mono className={`h-5 border-transparent px-1.5 font-semibold uppercase ${METHOD_TONE[method] ?? ""}`}>{method}</Tag>
-                      <code className="break-all font-mono text-xs text-fg">{path}</code>
+                      <code className="break-all font-mono text-xs text-fg">{op.servers?.[0]?.url.replace(/\/$/, "")}{path}</code>
                       {op.security && op.security.length === 0 && <Chip className="h-5">{$t("docs.api-reference-page.noKey")}</Chip>}
                       {idem && <Chip className="h-5">{$t("docs.api-reference-page.idempotencyKey")}</Chip>}
                     </div>

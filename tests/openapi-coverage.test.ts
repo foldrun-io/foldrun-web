@@ -14,6 +14,30 @@ const { SHAPES, documentedOperations, openapiDocument } = await import("../serve
 
 const WRITES = new Set(["POST", "PUT", "PATCH"]);
 
+test("batch operations describe account refusals, submission parameters and retry behavior", () => {
+  type Op = { description: string; parameters: { name: string; in: string; required?: boolean; schema: { type: string } }[]; responses: Record<string, unknown> };
+  const doc = openapiDocument(undefined, "https://gateway.example.test") as { info: { description: string }; paths: Record<string, Record<string, Op>> };
+  const base = "/v1/messages/batches";
+  const submission = doc.paths[base].post;
+  assert.match(doc.info.description, /Idempotency-Key[^.]*where listed/i);
+  assert.match(submission.description, /ignores `Idempotency-Key`.*another batch/i);
+  for (const [path, ops] of Object.entries(doc.paths).filter(([path]) => path.startsWith(base))) {
+    for (const [method, op] of Object.entries(ops)) {
+      assert.ok(op.responses["423"], `${method} ${path}`);
+      assert.equal(Boolean(op.responses["402"]), op === submission);
+      const headers = op.parameters.filter(p => p.in === "header");
+      assert.deepEqual(headers.map(h => h.name).sort(), op === submission ? ["anthropic-beta", "anthropic-workspace-id", "foldrun-server-tools", "x-foldrun-customer"] : []);
+      const beta = op.parameters.find(p => p.in === "query" && p.name === "beta");
+      assert.equal(beta?.schema.type, op === submission ? "boolean" : undefined);
+      assert.ok(!beta?.required);
+      for (const h of headers) {
+        assert.equal(h.schema.type, "string");
+        assert.ok(!h.required, h.name);
+      }
+    }
+  }
+});
+
 test("every operation has a response schema, or a reason it has none", () => {
   const missing = documentedOperations().filter((op) => {
     const s = SHAPES[op];

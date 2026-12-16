@@ -1,4 +1,9 @@
 {
+  "batchStatus": {
+    "inProgress": "In progress",
+    "canceling": "Canceling",
+    "ended": "Ended"
+  },
   "deliveryStatus": {
     "delivered": "delivered",
     "failed": "failed",

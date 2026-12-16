@@ -1,4 +1,9 @@
 {
+  "batchStatus": {
+    "inProgress": "در حال پردازش",
+    "canceling": "در حال لغو",
+    "ended": "پایان‌یافته"
+  },
   "deliveryStatus": {
     "delivered": "تحویل شد",
     "failed": "ناموفق",

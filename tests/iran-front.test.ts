@@ -27,6 +27,7 @@ process.env.FOLDRUN_TRUST_PROXY = "cloudflare";
 const { NextRequest } = await import("next/server");
 const { addressFor, fromIran, iranFrontUrl } = await import("../server/iran-front.ts");
 const { gatewayUrl } = await import("../server/gateway-keys.ts");
+const openapi = await import("../app/v1/openapi.json/route.ts");
 const settings = await import("../../foldrun-platform/src/settings.ts");
 const { errorBody } = await import("../server/error-shape.ts");
 const { createApiKey } = await import("../server/auth.ts");
@@ -65,6 +66,26 @@ test("a caller in Iran (Cloudflare's country) is given the front; others the ins
 test("a request the front carried keeps the front (Cloudflare sees CloudFront's country)", async () => {
   assert.equal((await apiOf({ "x-foldrun-front": "ir", "cf-ipcountry": "DE" })).api, "https://d123.cloudfront.net");
   assert.equal(gatewayUrl(req({ "x-foldrun-front": "ir" })), "https://d123.cloudfront.net");
+});
+
+test("OpenAPI publishes the caller's batch gateway only on installs with one", async () => {
+  const document = async (headers: Record<string, string>) => {
+    const res = await openapi.GET(new NextRequest("https://api.example.test/v1/openapi.json", { headers }));
+    assert.equal(res.headers.get("cache-control"), "no-store");
+    return (await res.json()).paths;
+  };
+  const base = "/v1/messages/batches";
+  const local = await document({ "cf-ipcountry": "DE" });
+  assert.deepEqual(local[base].post.servers, [{ url: "https://api.example.test" }]);
+  const iran = await document({ "x-foldrun-front": "ir" });
+  assert.deepEqual(iran[base].post.servers, [{ url: "https://d123.cloudfront.net" }]);
+  const gateway = process.env.FOLDRUN_GATEWAY_URL!;
+  delete process.env.FOLDRUN_GATEWAY_URL;
+  try {
+    assert.deepEqual(Object.keys(await document({ "x-foldrun-front": "ir" })).filter(path => path.startsWith(base)), []);
+  } finally {
+    process.env.FOLDRUN_GATEWAY_URL = gateway;
+  }
 });
 
 test("the country is believed only behind Cloudflare with the edge stamp", () => {

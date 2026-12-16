@@ -4,10 +4,14 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { openapiDocument } from "@/server/openapi";
+import { brandAddress, discoveryBrand } from "@/server/brand";
+import { gatewayUrl } from "@/server/gateway-keys";
 import { publicOrigin } from "@/server/auth-flows";
 
 export async function GET(req: NextRequest) {
-  return NextResponse.json(openapiDocument(publicOrigin(req)), {
-    headers: { "cache-control": "public, max-age=300" },
+  const brand = discoveryBrand(req);
+  const gateway = brandAddress(gatewayUrl(req), brand, "gateway");
+  return NextResponse.json(openapiDocument(publicOrigin(req), gateway), {
+    headers: { "cache-control": "no-store" },
   });
 }

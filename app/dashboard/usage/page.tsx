@@ -10,6 +10,8 @@ import { PageTabs } from "@foldrun/ui/react/page-tabs";
 import { Segmented } from "@foldrun/ui/react/segmented";
 import { billing } from "@/platform/billing";
 import { fmtTokens, periodQuery } from "@/components/usage-format";
+import { BatchesTab } from "./batches";
+import { gatewayOffered } from "@/server/gateway-keys";
 import { CreditsBlock, TokensTab, ComputeTab, RatesTab } from "./tabs";
 import { accountUsage, spendHistory, type UsageBucket, type SpendSeries } from "@/platform/usage";
 import { LocalTime } from "@/components/local-time";
@@ -121,6 +123,7 @@ function SpendTable({ title, rows, unit }: { title: string; rows: SpendSeries[];
 const TABS = localizedList(() => ([
   { key: "overview", label: $t("usage.page.overview") },
   { key: "tokens", label: $t("usage.page.tokens") },
+  { key: "batches", label: $t("usage.batches.title") },
   { key: "compute", label: $t("usage.page.compute") },
   { key: "rates", label: $t("usage.page.rates") },
 ] as const));
@@ -144,13 +147,33 @@ function periodDays(days: number): [string | undefined, string | undefined] {
 export default async function UsagePage({
   searchParams,
 }: {
-  searchParams: Promise<{ tenant?: string; tab?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ tenant?: string; tab?: string; batch?: string; after?: string; from?: string; to?: string }>;
 }) {
   await requestLocale();
-  const { tenant = "default", tab: rawTab, from, to } = await searchParams;
-  const tab: TabKey = TABS.some((t) => t.key === rawTab) ? (rawTab as TabKey) : "overview";
+  const { tenant = "default", tab: rawTab, batch, after, from, to } = await searchParams;
   // A member scoped to some workspaces sees those, as GET /v1/account/usage answers.
   const scope = await viewerScope();
+  const tabs = TABS.filter(t => t.key !== "batches" || (scope === null && gatewayOffered()));
+  const tab: TabKey = tabs.find(t => t.key === rawTab)?.key ?? "overview";
+  const hosted = platform.edition() === "hosted";
+  const title = hosted ? $t("usage.page.billing") : $t("usage.page.usage");
+  const navigation = (
+    <>
+      <BillingTabs current="usage" tenant={tenant} hosted={hosted} />
+      <PageTabs
+        label={$t("usage.page.usage")}
+        className="mb-6"
+        tabs={tabs.map((t) => ({ label: t.label, href: periodQuery(tenant, t.key, from, to), active: t.key === tab }))}
+      />
+    </>
+  );
+  if (tab === "batches") return (
+    <Page className="pb-16">
+      <PageHeader title={title} />
+      {navigation}
+      <BatchesTab tenant={tenant} batch={batch} after={after} from={from} to={to} />
+    </Page>
+  );
   // The period bounds Tokens and Compute, as ?from&to do the API's; a bad day
   // is said, and the month so far shown.
   let periodError: string | null = null;
@@ -181,19 +204,14 @@ export default async function UsagePage({
   return (
     <Page className="pb-16">
       <PageHeader
-        title={platform.edition() === "hosted" ? $t("usage.page.billing") : $t("usage.page.usage")}
+        title={title}
         description={
           <>
             {$rich("usage.page.everythingThisAccountHasConsumedFrom", { localTime: $el(<LocalTime iso={u.generatedAt} />) })}
           </>
         }
       />
-      <BillingTabs current="usage" tenant={tenant} hosted={platform.edition() === "hosted"} />
-      <PageTabs
-        label={$t("usage.page.usage")}
-        className="mb-6"
-        tabs={TABS.map((t) => ({ label: t.label, href: periodQuery(tenant, t.key, from, to), active: t.key === tab }))}
-      />
+      {navigation}
       {periodError && (
         <Callout tone="warning" role="alert" className="mb-4">
           {$t("usage.page.showingTo", { periodError: periodError, from: u.period.from, to: u.period.to })}

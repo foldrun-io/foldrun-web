@@ -118,19 +118,27 @@ const AccountModel = obj({
   choiceVersion: { ...int, description: "the choice's version, for PUT's ifVersion (0: never chosen)" },
 });
 
+const tokenRates = { inputPerMTok: num, outputPerMTok: num, cacheReadPerMTok: nullable(num), cacheWritePerMTok: nullable(num) };
+const customerRates = {
+  ...tokenRates,
+  over: obj({ overPromptTokens: { ...num, description: "Prompt token threshold above which these rates apply" }, ...tokenRates },
+    ["overPromptTokens", ...Object.keys(tokenRates)]),
+};
+
+export const CustomerModelPrice = obj({ provider: str(), model: str(), ...customerRates, fast: obj(customerRates) });
+
 const FoldrunModels = obj({
   offered: { ...bool, description: "the platform offers foldrun's models: hosted, switched on, a provider ready" },
   refused: nstr("why this account cannot run on them now; null when it can"),
   providers: arr(obj({ name: str(), title: str(), available: bool, reason: nstr("why not, when not available"), tiers: { type: "object", additionalProperties: str(), description: "fast | default | max → the model id it runs, and a Claude family (fable, opus, sonnet, haiku) → its own id where it is not its tier's; empty: the provider's own" } })),
-  prices: arr(obj({ provider: str(), model: str(), inputPerMTok: num, outputPerMTok: num, cacheReadPerMTok: nullable(num), cacheWritePerMTok: nullable(num), over: obj({ overPromptTokens: { ...num, description: "the line: a call whose prompt (input, cache read and cache write tokens) is over it is priced on these, output too" }, inputPerMTok: num, outputPerMTok: num, cacheReadPerMTok: nullable(num), cacheWritePerMTok: nullable(num) }, ["overPromptTokens", "inputPerMTok", "outputPerMTok", "cacheReadPerMTok", "cacheWritePerMTok"]) }), "USD per million tokens, as the account pays; `over`: a longer prompt's prices, where the model has them (Claude Haiku 5.5)"),
+  prices: arr(CustomerModelPrice, "USD per million tokens, as the account pays; `over`: a longer prompt's prices, where the model has them (Claude Haiku 5.5)"),
   dailyCapUsd: { ...nullable(num), description: "the day's cap (UTC) in what the account pays; null: none" },
   spentTodayUsd: { ...num, description: "spent today (UTC) on foldrun's models, in what the account pays" },
   catalog: arr(
     obj({
       id: str("provider/model — what a model: line, /model or a gateway call names to run on it"),
       provider: str(), providerTitle: str(), model: str("the id the provider knows"),
-      inputPerMTok: num, outputPerMTok: num, cacheReadPerMTok: nullable(num), cacheWritePerMTok: nullable(num),
-      over: obj({ overPromptTokens: { ...num, description: "the line: a call whose prompt (input, cache read and cache write tokens) is over it is priced on these, output too" }, inputPerMTok: num, outputPerMTok: num, cacheReadPerMTok: nullable(num), cacheWritePerMTok: nullable(num) }, ["overPromptTokens", "inputPerMTok", "outputPerMTok", "cacheReadPerMTok", "cacheWritePerMTok"]),
+      ...customerRates,
       available: { ...bool, description: "its provider can be had on this platform now" },
       covered: { ...bool, description: "this account's subscription pays for it now on its cloud steps: a live plan, its provider in plans.auto_providers (or Claude on the subscription's logins), and not a model the plan leaves out (Fable on a plan whose fable_models is off); the gateway still decides each call" },
       api: {
