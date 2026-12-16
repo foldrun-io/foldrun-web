@@ -27,6 +27,11 @@ export interface PendingGate {
   /** FOL-669: the run's budget holds this gate — one entry for the group it
    *  holds. Answered with POST …/runs/<id>/approve {decision, gate, raise?}. */
   budget?: { gate: string; spentUsd: number; ceilingUsd: number; steps: number; creditsPerUsd?: number };
+  /** FOL-793: this opening's id (a `!` or `ask:` gate) — what POST
+   *  …/runs/<id>/approve {decision, gate} names, so the answer reaches the
+   *  gate the person saw and never one that opened since. Absent on a step
+   *  that parked before gates had ids. */
+  gate?: string;
 }
 
 /** A question an agent asked mid-step (tools: [ask]) — its sandbox is live
@@ -93,6 +98,7 @@ export async function pendingForPeople(tenant: string, scope: string[] | null): 
           asked: Boolean(s.ask?.trim()),
           startedAt: r.startedAt,
           waitingSince: s.waitingSince ?? r.startedAt,
+          ...(s.gate && !s.gate.answer ? { gate: s.gate.id } : {}),
         });
       });
     }

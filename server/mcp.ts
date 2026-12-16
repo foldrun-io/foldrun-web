@@ -164,7 +164,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "list_approvals",
     title: "Waiting approvals and questions",
     description:
-      "Every gate waiting on a person across the account (workspace, runId, at, agent, question, waitingSince) and, under `questions`, every question an agent is asking mid-run (id, runId, question, options). Decide a gate with decide_approval; answer a question with answer_question.",
+      "Every gate waiting on a person across the account (workspace, runId, at, agent, question, waitingSince, gate) and, under `questions`, every question an agent is asking mid-run (id, runId, question, options). Decide a gate with decide_approval; answer a question with answer_question.",
     inputSchema: obj({}),
     read: true,
     call: () => ({ route: R.approvals, method: "GET", path: "/v1/approvals" }),
@@ -364,7 +364,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "decide_approval",
     title: "Approve or reject a gate",
     description:
-      "Release a run parked on a person: approve lets it carry on, reject stops it there. `note` is kept on the run as why. `at` picks one of several waiting gates (its index in the run, from 0); with several waiting and no `at`, the call is refused with the list unless `all` is true. This is the person's decision — make it only when the user has said so.",
+      "Release a run parked on a person: approve lets it carry on, reject stops it there. `note` is kept on the run as why. `at` picks one of several waiting gates (its index in the run, from 0); with several waiting and no `at`, the call is refused with the list unless `all` is true. `gate` (from list_approvals) names one gate's opening, so the decision never reaches one that opened since. This is the person's decision — make it only when the user has said so.",
     inputSchema: obj(
       {
         workspace: WS,
@@ -372,6 +372,7 @@ export const MCP_TOOLS: McpTool[] = [
         decision: { type: "string", enum: ["approve", "reject"] },
         note: str("why, kept on the run"),
         at: { type: "integer", minimum: 0, description: "which waiting agent (its index in the run, from 0), when several are" },
+        gate: str("the gate's id (sg-…, from list_approvals): decides that opening only, refused when it was answered or the agent has stopped there again since"),
         all: { type: "boolean", description: "true: decide every agent waiting on a person at once" },
       },
       ["workspace", "run_id", "decision"],
@@ -385,9 +386,9 @@ export const MCP_TOOLS: McpTool[] = [
       // `all` is always said: false holds the description's promise (nothing
       // named and several waiting is a list, never a decision) at every API
       // version the caller may be pinned to (Codex r3, 13 Dec 2026).
-      body: { decision: s(a.decision), ...(s(a.note) ? { note: s(a.note) } : {}), ...targetOf("decide_approval", a, false), all: a.all === true },
+      body: { decision: s(a.decision), ...(s(a.note) ? { note: s(a.note) } : {}), ...targetOf("decide_approval", a, false), ...gateOf(a), all: a.all === true },
       // The release before sent { decision, note?, step? } for the same call.
-      fingerprint: { decision: s(a.decision), ...(s(a.note) ? { note: s(a.note) } : {}), ...(n(a.at) !== undefined ? { step: n(a.at) } : {}), ...(a.all === true ? { all: true } : {}) },
+      fingerprint: { decision: s(a.decision), ...(s(a.note) ? { note: s(a.note) } : {}), ...(n(a.at) !== undefined ? { step: n(a.at) } : {}), ...(a.all === true ? { all: true } : {}), ...gateOf(a) },
     }),
   },
   {
@@ -824,6 +825,14 @@ function targetOf(tool: string, a: Args, withAgent: boolean): { at?: unknown; ag
     throw new ToolInputError(`${tool}: \`agent\` is the running agent's name — leave it out to name none`);
   }
   return { ...(a.at !== undefined ? { at: a.at } : {}), ...(withAgent && a.agent !== undefined ? { agent: a.agent } : {}) };
+}
+
+/** decide_approval's `gate`: named, it must be an id — an empty or null one
+ *  is refused, never dropped (a dropped one would decide whatever waits). */
+function gateOf(a: Args): { gate?: string } {
+  if (a.gate === undefined) return {};
+  if (typeof a.gate !== "string" || a.gate.trim() === "") throw new ToolInputError("decide_approval: `gate` is a gate's id from list_approvals — leave it out to name none");
+  return { gate: a.gate.trim() };
 }
 
 export class McpError extends Error {
