@@ -20,7 +20,8 @@ type ModelFacts = { in: string; out: string; payer: "plan" | "topups"; state: "o
 /** A catalogue model's hint in the reader's language, from the facts the
  *  vocabulary sends (its price, who pays, whether it can run); a list from
  *  elsewhere (a provider's own catalogue) keeps its hint. */
-function modelHint(m: { id: string; hint: string; facts?: ModelFacts }): { id: string; hint: string } {
+function modelHint(m: { id: string; hint: string; facts?: ModelFacts; family?: boolean }): { id: string; hint: string } {
+  if (m.family) return { id: m.id, hint: $t("components.smart-textarea.modelFamilyLatest") };
   const f = m.facts;
   if (!f) return m;
   const values = { in: f.in, out: f.out };
