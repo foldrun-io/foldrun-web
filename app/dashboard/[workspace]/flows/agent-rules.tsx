@@ -372,7 +372,7 @@ export function AgentRules({
     ),
     limits: () => (
       <>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3">
           <div data-rule="timeout">
             <Field label={$t("workspace.flows-agent-rules.timeout")}>
               <Input value={draft.timeout} onChange={(e) => set("timeout", e.target.value)} placeholder="15m" className="font-mono" dir="ltr" />
@@ -381,11 +381,6 @@ export function AgentRules({
           <div data-rule="maxTurns">
             <Field label={$t("workspace.flows-agent-rules.maxTurns")}>
               <Input value={draft.maxTurns} onChange={(e) => set("maxTurns", e.target.value)} inputMode="numeric" placeholder="40" />
-            </Field>
-          </div>
-          <div data-rule="maxOut">
-            <Field label={$t("workspace.flows-agent-rules.maxOut")}>
-              <Input value={draft.maxOut} onChange={(e) => set("maxOut", e.target.value)} inputMode="numeric" />
             </Field>
           </div>
         </div>

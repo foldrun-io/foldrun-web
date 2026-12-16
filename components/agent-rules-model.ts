@@ -55,7 +55,6 @@ export interface RulesDraft {
   // limits
   timeout: string;
   maxTurns: string;
-  maxOut: string;
   limits: LimitRow[];
 }
 
@@ -108,7 +107,6 @@ export function draftOf(s: FlowStep): RulesDraft {
     wait: s.waitSecs != null ? humanWait(s.waitSecs) : "",
     timeout: s.timeout != null ? humanWait(s.timeout) : "",
     maxTurns: str(s.maxTurns),
-    maxOut: str(s.maxOutputTokens),
     limits: limitRows(s.limits),
   };
 }
@@ -152,7 +150,6 @@ export function optionsOf(d: RulesDraft): Record<string, string> {
     wait: d.waitKind === "event" ? "event" : d.waitKind === "duration" ? t(d.wait) : "",
     timeout: t(d.timeout),
     max_turns: t(d.maxTurns),
-    max_output_tokens: t(d.maxOut),
     limits: limitsText(d.limits) ?? "",
   };
 }
@@ -226,7 +223,7 @@ export const BEHAVIOR_FIELDS: Record<BehaviorId, (keyof RulesDraft)[]> = {
   approve: ["approve", "preview"],
   ask: ["ask"],
   wait: ["waitKind", "wait"],
-  limits: ["timeout", "maxTurns", "maxOut", "limits"],
+  limits: ["timeout", "maxTurns", "limits"],
   model: ["model", "effort"],
   inputs: ["inputs", "contextInputs"],
   output: ["output", "schema"],
@@ -250,7 +247,7 @@ export function behaviorSet(d: RulesDraft, id: BehaviorId): boolean {
     case "approve": return d.approve || d.preview.trim() !== "";
     case "ask": return d.ask.trim() !== "";
     case "wait": return d.waitKind !== "";
-    case "limits": return !!(d.timeout.trim() || d.maxTurns.trim() || d.maxOut.trim() || d.limits.length);
+    case "limits": return !!(d.timeout.trim() || d.maxTurns.trim() || d.limits.length);
     case "model": return !!(d.model.trim() || d.effort.trim());
     case "inputs": return d.inputs.trim() !== "" || d.contextInputs;
     case "output": return d.output;
@@ -269,7 +266,7 @@ export function behaviorsOf(d: RulesDraft): BehaviorId[] {
 const EMPTY: Partial<RulesDraft> = {
   whenKind: "", when: "", loop: "", until: "", each: "", eachPath: "", max: "", parallel: "", verifyKind: "", verify: "",
   retry: "", onFail: "", optional: false, approve: false, preview: "", ask: "", waitKind: "", wait: "", timeout: "",
-  maxTurns: "", maxOut: "", limits: [], model: "", effort: "", inputs: "", contextInputs: false, output: false, schema: "",
+  maxTurns: "", limits: [], model: "", effort: "", inputs: "", contextInputs: false, output: false, schema: "",
   reuse: false, run: "", delegate: [], route: "", caseValue: "",
 };
 
