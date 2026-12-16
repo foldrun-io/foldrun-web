@@ -14,6 +14,25 @@ const { SHAPES, documentedOperations, openapiDocument } = await import("../serve
 
 const WRITES = new Set(["POST", "PUT", "PATCH"]);
 
+test("batch operations describe account refusals and the conditional submission headers", () => {
+  type Op = { parameters: { name: string; in: string; required?: boolean; schema: { type: string } }[]; responses: Record<string, unknown> };
+  const doc = openapiDocument(undefined, "https://gateway.example.test") as { paths: Record<string, Record<string, Op>> };
+  const base = "/v1/messages/batches";
+  const submission = doc.paths[base].post;
+  for (const [path, ops] of Object.entries(doc.paths).filter(([path]) => path.startsWith(base))) {
+    for (const [method, op] of Object.entries(ops)) {
+      assert.ok(op.responses["423"], `${method} ${path}`);
+      assert.equal(Boolean(op.responses["402"]), op === submission);
+      const headers = op.parameters.filter(p => p.in === "header");
+      assert.deepEqual(headers.map(h => h.name).sort(), op === submission ? ["anthropic-workspace-id", "x-foldrun-customer"] : []);
+      for (const h of headers) {
+        assert.equal(h.schema.type, "string");
+        assert.ok(!h.required, h.name);
+      }
+    }
+  }
+});
+
 test("every operation has a response schema, or a reason it has none", () => {
   const missing = documentedOperations().filter((op) => {
     const s = SHAPES[op];

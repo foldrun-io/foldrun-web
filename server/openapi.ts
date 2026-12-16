@@ -1141,7 +1141,7 @@ const OP_AUTH: Record<string, { security: Schema[]; refusals: string[] }> = {
 };
 
 export function openapiDocument(origin?: string, gateway?: string | null): Schema {
-  const paths = batchPaths(gateway);
+  const paths = gateway ? batchPaths(gateway) : {};
   for (const r of ROUTES) {
     const item: Record<string, Schema> = {};
     const params = [...r.path.matchAll(/\{([a-zA-Z]+)\}/g)].map((m) => ({ name: m[1], in: "path", required: true, schema: { type: "string" } }));

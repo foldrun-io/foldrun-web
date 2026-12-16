@@ -18,13 +18,17 @@ mock.module(new URL("../server/users.ts", import.meta.url).href, { namedExports:
     : null,
 } });
 const platform = await import("@/platform/message-batches");
+const gateway = await import("@/platform/gateway-door");
+const saveExtras = mock.fn(async (..._args: Parameters<typeof gateway.saveExtras>) => {});
+mock.module(import.meta.resolve("@/platform/gateway-door"), { namedExports: { ...gateway, saveExtras } });
 const now = new Date();
 const record: Awaited<ReturnType<typeof platform.getBatch>> = {
   id, tenant, keyId: "key", customer: null, headers: {}, apiVersion: null, search: "",
   status: "in_progress", counts: { processing: 1, succeeded: 0, errored: 0, expired: 0, canceled: 0 },
   createdAt: now, endedAt: null, expiresAt: now, cancelInitiatedAt: null, purged: false,
 };
-const line = JSON.stringify({ custom_id: "a", result: { type: "canceled" } }) + "\n";
+const toolExtras: [string, Record<string, unknown>][] = [["call_abc", { google: { thought_signature: "signature" } }]];
+const line = JSON.stringify({ custom_id: "a", result: { type: "succeeded", message: { content: [{ type: "tool_use", id: "call_abc" }] } } }) + "\n";
 const get = (team: string, batch: string) => {
   assert.equal(team, tenant);
   if (batch !== id) throw new platform.BatchError(404, "missing");
@@ -33,13 +37,13 @@ const get = (team: string, batch: string) => {
 mock.module(import.meta.resolve("@/platform/message-batches"), { namedExports: {
   ...platform,
   getBatch: async (team: string, batch: string) => get(team, batch),
-  batchResults: (team: string, batch: string) => {
+  batchResults: async (team: string, batch: string, restore: NonNullable<Parameters<typeof platform.batchResults>[2]>) => {
     get(team, batch);
-    return (async function* () { yield line; })();
+    return (async function* () { await restore(toolExtras); yield line; })();
   },
   listBatches: async (team: string, query: URLSearchParams) => {
     assert.equal(team, tenant);
-    assert.equal(query.get("after_id"), "msgbatch_first");
+    assert.deepEqual([...query], [["after_id", "msgbatch_first"]]);
     return { data: [platform.batchView(record, "")], has_more: true, last_id: id };
   },
 } });
@@ -48,9 +52,14 @@ const { GET } = await import("../app/dashboard/usage/batches/[id]/results/route.
 const detail = async () => renderToStaticMarkup(await BatchesTab({ tenant, batch: id }));
 const download = (team: string, batch = id) => GET(new NextRequest(`https://dash.example.test/dashboard/usage/batches/${batch}/results?tenant=${team}`), { params: Promise.resolve({ id: batch }) });
 
-test("batch list links to the detail and the next cursor", async () => {
-  const html = renderToStaticMarkup(await BatchesTab({ tenant, after: "msgbatch_first" }));
-  assert.ok(html.includes(`batch=${id}`) && html.includes(`after=${id}`));
+test("batch navigation carries the usage period through detail, pagination and back links", async () => {
+  const period = { from: "2026-11-01", to: "2026-11-07" };
+  const html = renderToStaticMarkup(await BatchesTab({ tenant, after: "msgbatch_first", ...period }));
+  const list = "/dashboard/usage?tenant=team&amp;tab=batches&amp;from=2026-11-01&amp;to=2026-11-07";
+  assert.ok(html.includes(`href="${list}&amp;batch=${id}"`));
+  assert.ok(html.includes(`href="${list}&amp;after=${id}"`));
+  assert.ok(html.includes(`href="${list}"`));
+  assert.ok(renderToStaticMarkup(await BatchesTab({ tenant, batch: id, ...period })).includes(`href="${list}"`));
   assert.match(html, /In progress/);
 });
 
@@ -85,4 +94,5 @@ test("download enforces team access and streams a JSONL attachment", async () =>
   assert.equal(result.headers.get("content-disposition"), `attachment; filename="${id}.jsonl"`);
   assert.match(result.headers.get("cache-control") ?? "", /no-store/);
   assert.equal(await result.text(), line);
+  assert.deepEqual(saveExtras.mock.calls.map(call => call.arguments), [[tenant, toolExtras]]);
 });

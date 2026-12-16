@@ -1,7 +1,14 @@
 import { $t, localized } from "@/i18n";
+import type { CustomerModelPrice } from "@/platform/billing";
 // How the Usage page writes its figures, so the tabs agree (FOL-125).
 
 export const fmtTokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+
+export function longPromptPrice(over: NonNullable<CustomerModelPrice["over"]>, usd: (n: number) => string) {
+  const values = { tokens: fmtTokens(over.overPromptTokens), input: usd(over.inputPerMTok), output: usd(over.outputPerMTok) };
+  return over.cacheReadPerMTok === null ? $t("usage.tabs.overPrompt", values)
+    : $t("usage.tabs.overPromptCache", { ...values, cacheRead: usd(over.cacheReadPerMTok) });
+}
 
 /** Credits are whole at a glance and exact when small: "12,340", "0.35". */
 export function fmtCredits(n: number): string {

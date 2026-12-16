@@ -347,7 +347,7 @@ const { billing, freeBilling } = await import("@/platform/billing");
 const mixedEdition = billingPresent !== (billing() !== freeBilling) ? "web and platform are different editions here (one has foldrun-admin laid over it)" : false;
 
 test("the spec offers exactly the operations this build serves — no billing route without billing", { skip: mixedEdition }, () => {
-  const doc = openapiDocument("https://example.test") as { paths: Record<string, Record<string, unknown>> };
+  const doc = openapiDocument("https://example.test", "https://gateway.example.test") as { paths: Record<string, Record<string, unknown>> };
   const offered = Object.entries(doc.paths).flatMap(([p, item]) => Object.keys(item).map((m) => `${m.toUpperCase()} ${p}`)).sort();
   const served = [...gen.walkRoutes(), ...V1_BATCH_ROUTES]
     .flatMap((r) => r.methods.filter((m) => m !== "HEAD").map((m) => `${m} ${gen.openapiPath(r.path)}`))

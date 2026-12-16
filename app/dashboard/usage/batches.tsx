@@ -36,10 +36,12 @@ function missingBatch(error: unknown) {
   throw error;
 }
 
-export async function BatchesTab({ tenant, batch, after }: { tenant: string; batch?: string; after?: string }) {
+export async function BatchesTab({ tenant, batch, after, from, to }: {
+  tenant: string; batch?: string; after?: string; from?: string; to?: string;
+}) {
   const viewer = await batchViewer(tenant);
   if (!viewer) return <Callout tone="warning">{$t("usage.batches.access")}</Callout>;
-  const list = periodQuery(tenant, "batches");
+  const list = periodQuery(tenant, "batches", from, to);
   const back = <Link className="underline" href={list}>{$t("usage.batches.back")}</Link>;
   const unavailable = <><Callout tone="warning" className="mb-4">{$t("usage.batches.unavailable")}</Callout>{back}</>;
   if (!batch) {

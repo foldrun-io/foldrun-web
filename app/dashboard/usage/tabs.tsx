@@ -11,7 +11,7 @@ import { LocalTime } from "@/components/local-time";
 import { toolUnitLabel } from "@/components/value-labels";
 import { moneyAt, usd, usdExact } from "@/components/money";
 import { creditsRate } from "@/lib/run-budget";
-import { METER_NAMES, SUPPLY_NAMES, allowanceLine, fmtCredits, fmtQuantity, fmtTokens, rateUnit } from "@/components/usage-format";
+import { METER_NAMES, SUPPLY_NAMES, allowanceLine, fmtCredits, fmtQuantity, fmtTokens, longPromptPrice, rateUnit } from "@/components/usage-format";
 import type { UsageBreakdowns } from "@/platform/usage-breakdown";
 import type { MeterRates, PricingCatalogue } from "@/platform/billing";
 
@@ -292,7 +292,7 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
                   <span key="m">
                     <span className="font-mono text-sm">{model}</span>
                     {m === fast && <Chip className="ms-2" tone="info">{$t("usage.tabs.fastTopUps")}</Chip>}
-                    {m.over && <span className="block text-xs text-fg-subtle">{m.over.cacheReadPerMTok === null ? $t("usage.tabs.overPrompt", { tokens: fmtTokens(m.over.overPromptTokens), input: usd(m.over.inputPerMTok), output: usd(m.over.outputPerMTok) }) : $t("usage.tabs.overPromptCache", { tokens: fmtTokens(m.over.overPromptTokens), input: usd(m.over.inputPerMTok), output: usd(m.over.outputPerMTok), cacheRead: usd(m.over.cacheReadPerMTok) })}</span>}
+                    {m.over && <span className="block text-xs text-fg-subtle">{longPromptPrice(m.over, usd)}</span>}
                   </span>,
                   usd(m.inputPerMTok),
                   usd(m.outputPerMTok),

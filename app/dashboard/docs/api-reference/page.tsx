@@ -8,6 +8,7 @@ import { GENERIC } from "@/server/openapi-shapes/kit";
 import Link from "@foldrun/ui/react/link";
 import { Chip, Page, PageHeader, Panel, Tag } from "@foldrun/ui/react/page";
 import { openapiDocument } from "@/server/openapi";
+import { gatewayUrl } from "@/server/gateway-keys";
 import { Disclosure } from "@foldrun/ui/react/disclosure";
 
 import { requestLocale } from "@/server/locale";
@@ -41,7 +42,7 @@ const GENERIC_DESC = GENERIC.description;
 export default async function ApiReference() {
   await requestLocale();
   await sendToBrandDocs("api");
-  const doc = openapiDocument() as { info: { version: string; description: string }; paths: Record<string, Record<string, Op>> };
+  const doc = openapiDocument(undefined, gatewayUrl()) as { info: { version: string; description: string }; paths: Record<string, Record<string, Op>> };
   const byTag = new Map<string, { path: string; method: string; op: Op }[]>();
   for (const [p, item] of Object.entries(doc.paths)) {
     for (const [method, op] of Object.entries(item)) {

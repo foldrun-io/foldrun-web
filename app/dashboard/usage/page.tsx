@@ -171,7 +171,7 @@ export default async function UsagePage({
     <Page className="pb-16">
       <PageHeader title={title} />
       {navigation}
-      <BatchesTab tenant={tenant} batch={batch} after={after} />
+      <BatchesTab tenant={tenant} batch={batch} after={after} from={from} to={to} />
     </Page>
   );
   // The period bounds Tokens and Compute, as ?from&to do the API's; a bad day

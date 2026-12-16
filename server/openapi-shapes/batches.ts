@@ -44,7 +44,11 @@ export const BATCH_SHAPES: Record<string, Operation> = {
     response: obj({ data: arr(batch), has_more: bool, first_id: nullableId, last_id: nullableId }, ["data", "has_more", "first_id", "last_id"]),
   },
   [`POST ${base}`]: {
-    summary: "Submit Messages requests at the same rates as direct calls", errors: [400, 413],
+    summary: "Submit Messages requests at the same rates as direct calls", errors: [400, 402, 413],
+    headers: [
+      { name: "x-foldrun-customer", description: "End customer ID. Required when the key requires an end customer." },
+      { name: "anthropic-workspace-id", description: "Project containing the referenced files. Required for file-backed requests when the key can access multiple projects." },
+    ],
     body: obj({ requests: { type: "array", minItems: 1, items: obj({
       custom_id: customId, params: { ...params, description: "Messages parameters. Streaming, speed, fallbacks and async tools are unavailable in batches." },
     }, ["custom_id", "params"]) } }, ["requests"]), response: batch,
@@ -65,7 +69,7 @@ export const BATCH_SHAPES: Record<string, Operation> = {
 
 // The gateway authenticates model keys and answers with Anthropic errors.
 // The dashboard's version pin, cookie auth and rate headers do not apply.
-export function batchPaths(gateway?: string | null) {
+export function batchPaths(gateway: string) {
   const paths: Record<string, Record<string, Schema>> = {};
   for (const { path, methods } of V1_BATCH_ROUTES) {
     const ops: Record<string, Schema> = {};
@@ -76,15 +80,16 @@ export function batchPaths(gateway?: string | null) {
       ops[method.toLowerCase()] = {
         operationId: method.toLowerCase() + path.split("/").filter(Boolean).map(s => s.replace(/[{}]/g, "")).map(s => s[0].toUpperCase() + s.slice(1)).join(""),
         summary: shape.summary, tags: ["Message Batches"], security: [{ gatewayKey: [] }, { bearer: [] }],
-        ...(gateway ? { servers: [{ url: gateway }] } : {}),
+        servers: [{ url: gateway }],
         parameters: [
           ...(path.includes("{id}") ? [{ name: "id", in: "path", required: true, schema: id }] : []),
           ...(shape.query ?? []).map(q => ({ ...q, in: "query" })),
+          ...(shape.headers ?? []).map(h => ({ ...h, in: "header", schema: str() })),
         ],
         ...(shape.body ? { requestBody: { required: true, content: { "application/json": { schema: shape.body } } } } : {}),
         responses: {
           "200": { description: media?.description ?? "OK", content: { [media?.type ?? "application/json"]: { schema: media?.schema ?? shape.response } } },
-          ...Object.fromEntries([...shape.errors, 401, 403, 429, 503].map(status => [status, error])),
+          ...Object.fromEntries([...shape.errors, 401, 403, 423, 429, 503].map(status => [status, error])),
         },
       };
     }

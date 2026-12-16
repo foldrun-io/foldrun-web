@@ -6,12 +6,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { openapiDocument } from "@/server/openapi";
 import { brandAddress, discoveryBrand } from "@/server/brand";
 import { gatewayUrl } from "@/server/gateway-keys";
-import { apiOrigin, publicOrigin } from "@/server/auth-flows";
+import { publicOrigin } from "@/server/auth-flows";
 
 export async function GET(req: NextRequest) {
   const brand = discoveryBrand(req);
-  const gateway = brandAddress(gatewayUrl(), brand, "gateway") ?? brandAddress(apiOrigin(), brand, "api");
+  const gateway = brandAddress(gatewayUrl(req), brand, "gateway");
   return NextResponse.json(openapiDocument(publicOrigin(req), gateway), {
-    headers: { "cache-control": "public, max-age=300" },
+    headers: { "cache-control": "no-store" },
   });
 }

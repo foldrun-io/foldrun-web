@@ -255,7 +255,7 @@ function resolveBase(explicit) {
 /** The OpenAPI document and the version registry of the tree at `dir`. */
 function describe(dir) {
   const code = `
-    const doc = (await import(${JSON.stringify(pathToFileURL(path.join(dir, "server/openapi.ts")).href)})).openapiDocument();
+    const doc = (await import(${JSON.stringify(pathToFileURL(path.join(dir, "server/openapi.ts")).href)})).openapiDocument(undefined, "https://gateway.example.test");
     const v = await import(${JSON.stringify(pathToFileURL(path.join(dir, "server/api-version.ts")).href)});
     const re = (r) => ({ method: r.method, path: r.path.source });
     console.log(JSON.stringify({
