@@ -59,7 +59,7 @@ function idempotentOf(src) {
     const end = rest.search(/^\}/m);
     // `return idempotent(…)`, or as the fallback of the returned expression
     // (`return (await notOffered(req)) ?? idempotent(…)`, billing's checkout, 16 Dec 2026).
-    if (/\breturn\b[^;]*?\bidempotent\(/.test(end === -1 ? rest : rest.slice(0, end))) out.push(m[1]);
+    if (/\breturn\b[^;]*?\b(?:idempotent|idempotentSkillUpload)\(/.test(end === -1 ? rest : rest.slice(0, end))) out.push(m[1]);
   }
   return out;
 }

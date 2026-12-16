@@ -196,9 +196,14 @@ export interface IdempotentOptions {
   /** What else the request is about that the URL does not say (a project
    *  named in a header): a key used again for another is a different
    *  request, never the first one's answer. */
-  scope?: string;
+  scope?: string | { resolve: () => Promise<string>; candidates: string[] };
   /** The bytes that make the request the same request, when the body's own
    *  bytes differ between two sends of it (a multipart boundary). */
+  /** Confirm a previously applied write from its stored 503 receipt. A
+   * successful confirmation replaces that receipt with the final answer. */
+  confirmReplay?: (body: string) => Promise<Response | null>;
+  /** When validating multipart scope is required even on an internal call. */
+  useRouteFingerprint?: boolean;
   fingerprint?: (req: NextRequest) => Promise<Uint8Array>;
 }
 
@@ -311,7 +316,9 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
   if (auth.tenant === null) return handler();
 
   const url = req.nextUrl;
-  const id = sha(`${auth.tenant}\n${auth.actor.kind}:${auth.actor.id}\n${req.method} ${url.pathname}${opts.scope ? `\n${opts.scope}` : ""}\n${key}`).slice(0, 40);
+  const scopeId = (scope?: string) => sha(`${auth.tenant}\n${auth.actor.kind}:${auth.actor.id}\n${req.method} ${url.pathname}${scope ? `\n${scope}` : ""}\n${key}`).slice(0, 40);
+  let id: string | undefined;
+  const claimId = async () => id ??= scopeId(typeof opts.scope === "object" ? await opts.scope.resolve() : opts.scope);
   // The door first (opts.door): a full one reads no body and claims no key.
   let permit: Permit | undefined;
   if (opts.door) {
@@ -323,12 +330,19 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
     try {
       permit = await admit(opts.door.at, auth.tenant);
     } catch (err) {
-      if (!(err instanceof Busy) || !(await claimed(id))) return errorResponse(err);
+      if (!(err instanceof Busy)) return errorResponse(err);
+      // A multipart body may select its shelf. At a full door, open it only
+      // when one of the possible shelves already has this key.
+      if (typeof opts.scope === "object") {
+        const hits = await Promise.all(opts.scope.candidates.map(scope => claimed(scopeId(scope))));
+        if (!hits.some(Boolean)) return errorResponse(err);
+      }
+      if (!await claimed(await claimId())) return errorResponse(err);
     }
     if (permit) taken.set(req, permit);
   }
   try {
-    return await keyed(req, id, url, handler, opts);
+    return await keyed(req, await claimId(), url, handler, opts);
   } finally {
     taken.delete(req);
     await permit?.release();
@@ -336,7 +350,7 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
 }
 
 async function keyed(req: NextRequest, id: string, url: NextRequest["nextUrl"], handler: () => Promise<Response>, opts: IdempotentOptions): Promise<Response> {
-  const stated = isMcpInnerCall(req.headers) ? fingerprintBodyOf(req) : undefined;
+  const stated = !opts.useRouteFingerprint && isMcpInnerCall(req.headers) ? fingerprintBodyOf(req) : undefined;
   const bytes = stated !== undefined ? new TextEncoder().encode(stated) : opts.fingerprint ? await opts.fingerprint(req) : new Uint8Array(await req.clone().arrayBuffer());
   // Keyed, not a bare hash: the body of PUT /v1/secrets IS a secret, and a
   // plain sha256 of it in Redis for a day is a guessing target offline.
@@ -356,6 +370,14 @@ async function keyed(req: NextRequest, id: string, url: NextRequest["nextUrl"], 
     }
     // The same request, whose answer is made again (its handler finds the same work and says what it is now).
     if (prior.state === "fresh") return answer(req, id, fp, handler, opts, true);
+    if (prior.status === 503 && prior.body && opts.confirmReplay) {
+      const confirmed = await opts.confirmReplay(prior.body);
+      if (confirmed?.ok) {
+        const res = await answer(req, id, fp, async () => confirmed, opts, true);
+        res.headers.set("idempotent-replayed", "true");
+        return res;
+      }
+    }
     const kept = prior.canonical !== undefined
       ? versionedReplay(req, prior.canonical, prior.status ?? 200)
       : legacyReplay(req, prior.body ?? "", prior.status ?? 200, prior.type);

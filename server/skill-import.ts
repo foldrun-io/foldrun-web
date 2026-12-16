@@ -1,3 +1,4 @@
+import { withSourceLock } from "@/lib/source-lock";
 // Import a skill: the HTTP half of core skill-import.ts (plan: foldrun-infra
 // docs/skill-import-plan.md). Two doors answer the same way:
 //
@@ -136,7 +137,8 @@ export async function importSkill(req: NextRequest, tenant: string, actor: strin
 
     if (!expect) return refuseWith("install with expect=<digest> from the dry run (dryRun=1) — what you reviewed is what is written", 400, { code: "bad-request" });
     const started = new Date().toISOString();
-    const result = applySkillImport(tenant, where, review, { expect, ...(expectPlan ? { expectPlan } : {}), overwrite, by: actor });
+    const result = await withSourceLock(tenant, "workspace" in where ? where.workspace : "@library", async () =>
+      applySkillImport(tenant, where, review, { expect, ...(expectPlan ? { expectPlan } : {}), overwrite, by: actor }));
     const subject = "workspace" in where ? where.workspace : "library";
     await audit("skill.import", {
       actor,

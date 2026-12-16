@@ -132,6 +132,14 @@ export const TABLE: Row[] = [
   // The Files API (Anthropic's shape) on a project's storage: the project is
   // the key's own or anthropic-workspace-id's, so a team-wide caller with no
   // header may get 400 naming it.
+  ["GET", "/v1/skills", "viewer", { ok: [200, 400, 404] }],
+  ["POST", "/v1/skills", "editor"],
+  ["GET", "/v1/skills/{id}", "viewer", { ok: [200, 400, 404] }],
+  ["DELETE", "/v1/skills/{id}", "editor"],
+  ["GET", "/v1/skills/{id}/versions", "viewer", { ok: [200, 400, 404] }],
+  ["POST", "/v1/skills/{id}/versions", "editor"],
+  ["GET", "/v1/skills/{id}/versions/{version}", "viewer", { ok: [200, 400, 404] }],
+  ["DELETE", "/v1/skills/{id}/versions/{version}", "editor"],
   ["GET", "/v1/files", "viewer", { ok: [200, 400, 404] }],
   ["POST", "/v1/files", "editor"],
   ["GET", "/v1/files/{id}", "viewer", { params: { id: "file_aaaaaaaaaaaaaaaaaaaaaaaa" }, ok: [200, 400, 404] }],

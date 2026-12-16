@@ -43,7 +43,7 @@ const call = (key: string, body: unknown) =>
 test("a skill folder moves whole, and the answer names every file", async () => {
   put("skills/tone/SKILL.md", "---\nname: tone\ndescription: x\n---\nBe kind.\n");
   put("skills/tone/examples.md", "# e\n");
-  const logo = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0]);
+  const logo = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]);
   put("skills/tone/logo.png", logo);
   const dry = await call(admin, { path: "skills/tone/SKILL.md", dryRun: true });
   assert.equal(dry.status, 200, await dry.clone().text());
