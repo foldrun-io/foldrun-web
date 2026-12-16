@@ -109,7 +109,7 @@ export async function POST(req: NextRequest) {
     }
     const outcome = await decideCliLogin(body.code, decision, { tenant: user.tenant, email: user.email, role, workspaces }, {
       models: body.models === true,
-      ...(asked ? { pkce: { clientId: asked.clientId, redirectUri: asked.redirectUri, challenge: asked.challenge } } : {}),
+      ...(asked ? { pkce: { clientId: asked.clientId, redirectUri: asked.redirectUri, challenge: asked.challenge }, pkceRow: asked.id } : {}),
       credential: sessionCredential(user),
       recheck: async () => ({ role: (await roleOfUser(user.tenant, user.id)) ?? "viewer", workspaces: await allowedWorkspaces(user.tenant, user.id) }),
     });

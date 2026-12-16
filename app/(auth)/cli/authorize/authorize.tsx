@@ -40,6 +40,8 @@ export function CliAuthorize() {
   // on the code in its link and sends the browser back to the app; nothing is typed — the code only reaches
   // the computer that asked, and only its verifier collects the key.
   const appRequest = params.get("request");
+  // The app gets its code by a paste (no browser on its computer): only the words differ.
+  const paste = params.get("paste") === "1";
   // Never filled in from the link: typing the code the terminal shows is the
   // proof that the terminal is yours. A link with the code in it can be sent
   // by anyone who ran `foldrun login` themselves (device-code phishing). Not
@@ -176,7 +178,9 @@ export function CliAuthorize() {
       <h1 className="mb-1 text-xl font-semibold text-fg">{$t("auth.cli-authorize-authorize.signInTheCli")}</h1>
       <p className="mb-6 text-sm text-fg-muted">
         {appRequest
-          ? $rich("auth.cli-authorize-authorize.appAsks", { span: (chunks) => <span className="font-mono">{chunks}</span> })
+          ? paste
+            ? $rich("auth.cli-authorize-authorize.appAsksPaste", { span: (chunks) => <span className="font-mono">{chunks}</span> })
+            : $rich("auth.cli-authorize-authorize.appAsks", { span: (chunks) => <span className="font-mono">{chunks}</span> })
           : desktop
             ? $t("auth.cli-authorize-authorize.desktopAsks")
             : $rich("auth.cli-authorize-authorize.aTerminalRanFoldrunLoginAnd", { span: (chunks) => <span className="font-mono">{chunks}</span> })}

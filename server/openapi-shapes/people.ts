@@ -473,12 +473,12 @@ export const SHAPES: Record<string, Shape> = {
   },
   "GET /v1/signin/authorize": {
     query: [
-      { name: "response_type", description: "code" },
-      { name: "client_id", description: "the CLI's client id (server/oauth-sign-in.ts CLI_CLIENT_ID)" },
-      { name: "redirect_uri", description: "http://localhost:<port>/callback (or 127.0.0.1, [::1]), or the dashboard's /cli/callback" },
-      { name: "code_challenge", description: "PKCE, S256: 43 characters of base64url" },
-      { name: "code_challenge_method", description: "S256" },
-      { name: "state", description: "the app's own; echoed back, at most 512 characters" },
+      { name: "response_type", description: "code", required: true },
+      { name: "client_id", description: "the CLI's client id (server/oauth-sign-in.ts CLI_CLIENT_ID)", required: true },
+      { name: "redirect_uri", description: "http://localhost:<port>/callback (or 127.0.0.1, [::1]), or the dashboard's /cli/callback", required: true },
+      { name: "code_challenge", description: "PKCE, S256: 43 characters of base64url", required: true },
+      { name: "code_challenge_method", description: "S256", required: true },
+      { name: "state", description: "the app's own; echoed back, at most 512 characters", required: true },
       { name: "scope", description: "read and not needed: the key is at the person's role" },
       { name: "hostname", description: "the machine asking, for the key's label" },
     ],

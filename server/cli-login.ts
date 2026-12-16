@@ -77,6 +77,10 @@ export function signinRef(code: string): string {
 export const POLL_SECONDS = 3;
 /** The install's own secret, for what a sign-in carries through a browser sealed (oauth-sign-in.ts). */
 export const signInSecret = (): string => installKey();
+/** An app's OAuth sign-in row (/v1/signin/authorize) is told apart by its id from the start (Codex): a device
+ *  or CLI code's id is hex alone, so `pk` never begins one. Approving such a row needs its sealed request. */
+export const PKCE_ID_PREFIX = "pk";
+const isPkceRow = (id: string) => id.startsWith(PKCE_ID_PREFIX);
 /** The most requests one install keeps at once — the endpoint is open. */
 const MAX_PENDING = 200;
 
@@ -177,8 +181,9 @@ export async function beginCliLogin(
   from: { network?: string | null; country?: string | null } = {},
   /** Claude Desktop's device sign-in (oauth-sign-in.ts): its row and key carry Desktop's name, which no
    *  machine name a caller sends can take (its key would be labelled as Desktop's). */
-  opts: { desktop?: boolean } = {},
+  opts: { desktop?: boolean; pkce?: boolean } = {},
 ): Promise<CliLogin> {
+  const newId = () => (opts.pkce ? PKCE_ID_PREFIX + crypto.randomBytes(23).toString("hex") : crypto.randomBytes(24).toString("hex"));
   const now = Date.now();
   const named = hostname.replace(/[^\w.-]/g, "").slice(0, 64) || "unknown";
   const cleanHost = opts.desktop ? DESKTOP_HOST : named.toLowerCase() === DESKTOP_HOST.toLowerCase() ? `${named.slice(0, 60)}-cli` : named;
@@ -188,7 +193,7 @@ export async function beginCliLogin(
     if ((await sweepCliLoginsDb()) >= MAX_PENDING) throw new Error("too many sign-in requests waiting — try again in a few minutes");
     for (;;) {
       const row: CliLogin = {
-        id: crypto.randomBytes(24).toString("hex"),
+        id: newId(),
         code: newCode(new Set()),
         hostname: cleanHost,
         requestedFrom,
@@ -213,7 +218,7 @@ export async function beginCliLogin(
   const rows = read().filter((r) => live(r, now));
   if (rows.length >= MAX_PENDING) throw new Error("too many sign-in requests waiting — try again in a few minutes");
   const row: CliLogin = {
-    id: crypto.randomBytes(24).toString("hex"),
+    id: newId(),
     code: newCode(new Set(rows.map((r) => r.code))),
     hostname: cleanHost,
     requestedFrom,
@@ -316,7 +321,7 @@ export async function decideCliLogin(
   /** The person's yes to model access on the approval page (one key): the
    *  sign-in may also call foldrun's models, within CLI_MODEL_GRANT. Absent
    *  or false: a platform key, as every sign-in was before. */
-  opts: { models?: boolean; recheck?: () => Promise<{ role: Role; workspaces: string[] | null }>; credential?: PersonCredential; pkce?: PkceBinding } = {},
+  opts: { models?: boolean; recheck?: () => Promise<{ role: Role; workspaces: string[] | null }>; credential?: PersonCredential; pkce?: PkceBinding; pkceRow?: string } = {},
 ): Promise<"approved" | "denied" | "not-found" | "too-old"> {
   const door = (record: { id: string; expiresAt?: string | null; gateway?: unknown }): Pick<Grant, "keyId" | "expiresAt" | "models" | "via" | "pkce"> => ({ keyId: record.id, expiresAt: record.expiresAt ?? null, models: Boolean(record.gateway), ...(opts.pkce ? { via: "pkce" as const, pkce: opts.pkce } : { via: "device" as const }) });
   if (databaseEnabled()) {
@@ -324,6 +329,8 @@ export async function decideCliLogin(
     const row = await findCliLoginByCodeDb(c);
     if (!row || row.status !== "pending") return "not-found";
     if (decision === "deny") return (await decideCliLoginDb(c, "denied", null)) ? "denied" : "not-found";
+    // An app's OAuth row is approved only with its own sealed request, and a code row never with one (Codex).
+    if (isPkceRow(row.id) !== Boolean(opts.pkce) || (opts.pkceRow !== undefined && opts.pkceRow !== row.id)) return "not-found";
     if (tooOldToApprove(row.createdAt)) return "too-old";
     // Win the request first, then mint: two approvals at once used to mint
     // two keys, and the loser's lived on, delivered to nobody (FOL-94).
@@ -365,6 +372,7 @@ export async function decideCliLogin(
     write(rows);
     return "denied";
   }
+  if (isPkceRow(row.id) !== Boolean(opts.pkce) || (opts.pkceRow !== undefined && opts.pkceRow !== row.id)) return "not-found";
   if (tooOldToApprove(row.createdAt)) return "too-old";
   const role: Role = person.role === "owner" ? "admin" : person.role;
   // Claimed before the key exists, as on the database path.

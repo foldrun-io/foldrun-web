@@ -107,7 +107,11 @@ test("an authorization code is never collected at the device door, nor without i
   const t = await start();
   const other = await start();
   assert.equal((await decide({ code: t.code, decision: "approve", request: other.request })).status, 410);
-  assert.equal((await decide({ code: t.code, decision: "approve", request: t.request.slice(0, -2) + "AA" })).status, 410);
+  const last = t.request.at(-1);
+  assert.equal((await decide({ code: t.code, decision: "approve", request: t.request.slice(0, -1) + (last === "A" ? "B" : "A") })).status, 410);
+  // Nor without one: an app's row is approved only with its sealed request.
+  assert.equal((await decide({ code: t.code, decision: "approve" })).status, 404);
+  assert.equal((await decide({ code: t.code, decision: "approve", request: t.request })).status, 200);
 });
 
 test("deny sends the browser back with access_denied and the state", async () => {
@@ -122,6 +126,8 @@ test("deny sends the browser back with access_denied and the state", async () =>
 test("redirects: the person's own computer or the dashboard's paste page, never another site; a bad one is never followed", async () => {
   const dash = "https://dash.example.test";
   assert.ok(allowedRedirect("http://localhost:1234/callback", dash));
+  // The string as given, so the token request's same string matches.
+  assert.equal(allowedRedirect("http://localhost:80/callback", dash), "http://localhost:80/callback");
   assert.ok(allowedRedirect("http://127.0.0.1:1234/callback", dash));
   assert.ok(allowedRedirect("http://[::1]:1234/callback", dash));
   assert.ok(allowedRedirect("https://dash.example.test/cli/callback", dash));

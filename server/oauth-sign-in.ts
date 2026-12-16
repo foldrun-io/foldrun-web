@@ -71,10 +71,12 @@ export function allowedRedirect(raw: unknown, dashboard: string): string | null 
     return null;
   }
   if (u.username || u.password || u.hash) return null;
-  if (u.protocol === "http:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]") && u.pathname === "/callback" && !u.search) return u.toString();
+  // The string as given, once it checks (Codex): the token request must send the very same one (RFC 6749
+  // §4.1.3), and a parser's spelling of it (`:80` dropped) would not match.
+  if (u.protocol === "http:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]") && u.pathname === "/callback" && !u.search) return raw;
   try {
     const own = new URL(PASTE_CALLBACK_PATH, dashboard);
-    if (u.origin === own.origin && u.pathname === own.pathname && !u.search) return u.toString();
+    if (u.origin === own.origin && u.pathname === own.pathname && !u.search) return raw;
   } catch {
     /* no dashboard address */
   }

@@ -34,9 +34,9 @@ export async function GET(req: NextRequest) {
     if (q.get("code_challenge_method") !== "S256" || !validChallenge(q.get("code_challenge"))) {
       return back("invalid_request", "PKCE is required: code_challenge (S256, 43 characters) with code_challenge_method=S256");
     }
-    const limited = await limitSignInStart(req);
-    if (limited) return limited;
-    const row = await beginCliLogin(q.get("hostname") ?? "", requestOrigin(req));
+    // Refused for too many starts: said back to the app, which is waiting at its redirect (Codex), not to the browser.
+    if (await limitSignInStart(req)) return back("temporarily_unavailable", "too many sign-ins started from this address — wait a few minutes and try again");
+    const row = await beginCliLogin(q.get("hostname") ?? "", requestOrigin(req), { pkce: true });
     const sealed = sealAuthorize(
       { code: row.code, id: row.id, clientId: CLI_CLIENT_ID, redirectUri, challenge: q.get("code_challenge")!, state, until: Date.parse(row.createdAt) + APPROVE_WINDOW_MS },
       signInSecret(),
@@ -44,6 +44,8 @@ export async function GET(req: NextRequest) {
     const page = new URL("/cli/authorize", dashboard);
     page.searchParams.set("code", row.code);
     page.searchParams.set("request", sealed);
+    // Only the page's words: the code comes back to be pasted, not to a waiting terminal (the redirect is sealed).
+    if (new URL(redirectUri).origin === new URL(dashboard).origin) page.searchParams.set("paste", "1");
     return NextResponse.redirect(page, { status: 302, headers: { "cache-control": "no-store", "referrer-policy": "no-referrer" } });
   } catch (err) {
     return errorResponse(err);
