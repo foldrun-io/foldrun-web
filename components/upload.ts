@@ -23,11 +23,11 @@ export async function uploadFile(workspace: string, tenant: string, file: File, 
   const sha = await sha256Of(file);
   const ask = await fetch(`${base}/upload-url`, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ path: rel, sha, size: file.size }) });
   if (!ask.ok) throw new Error(await said(ask, $t("components.upload.thePlatformRefused", { rel: String(rel), status: String(ask.status) })));
-  const { url } = (await ask.json()) as { url: string | null };
+  const { url, uploadId } = (await ask.json()) as { url: string | null; uploadId?: string };
   if (url) {
     const put = await fetch(url, { method: "PUT", body: file });
     if (!put.ok) throw new Error($t("components.upload.theStorageServiceRefused", { rel: String(rel), status: String(put.status) }));
-    const done = await fetch(base, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ path: rel, sha, size: file.size }) });
+    const done = await fetch(base, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ path: rel, sha, size: file.size, uploadId }) });
     if (!done.ok) throw new Error(await said(done, $t("components.upload.couldNotRecord", { rel: String(rel) })));
   } else {
     const put = await fetch(`${base}?path=${encodeURIComponent(rel)}`, { method: "PUT", headers, body: file });

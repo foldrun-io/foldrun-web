@@ -385,7 +385,8 @@ export const SHAPES: Record<string, Shape> = {
     body: obj({
       path: str("where it goes under storage/"),
       sha: str("sha256 of the bytes already PUT to the presigned URL"),
-      size: { ...int, description: "bytes; required, but the record takes the length the store reports" },
+      size: { ...int, description: "the uploaded length in bytes, verified for signed uploads" },
+      uploadId: str("returned by upload-url; when omitted, uses the newest unconsumed, unexpired ticket matching path, sha and size"),
     }, ["path", "sha", "size"]),
     response: obj({ file: FileRecord }),
   },
@@ -427,10 +428,10 @@ export const SHAPES: Record<string, Shape> = {
   "POST /v1/workspaces/{workspace}/storage/upload-url": {
     body: obj({
       path: str("where it goes under storage/"),
-      sha: str("sha256 of the file — the object's key"),
+      sha: str("SHA-256 of the file (lowercase hex), verified at registration"),
       size: { ...int, description: "its length in bytes: checked against the limits and signed into the URL; optional for older clients" },
     }, ["path", "sha"]),
-    response: obj({ url: nullable(str("a presigned PUT, then POST ../storage to register it; null: no object store — PUT the bytes to ../storage?path= instead")) }),
+    response: obj({ url: nullable(str("a presigned PUT, then POST ../storage to register it; null: no object store — PUT the bytes to ../storage?path= instead")), uploadId: str("returned with a signed URL, pass it back when registering") }),
   },
   "POST /v1/workspaces/{workspace}/tools/{tool}/test": {
     body: obj({

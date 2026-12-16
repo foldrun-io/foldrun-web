@@ -65,17 +65,11 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     permit = await admit("upload", tenant);
     // An object with string path and sha, or 400 — a `null` body was a 500.
     const body = await jsonObject(req);
-    if (typeof body.path !== "string" || !body.path || typeof body.sha !== "string" || !body.sha || typeof body.size !== "number") {
-      return refuse("expected { path, sha, size }", 400);
+    if (typeof body.path !== "string" || !body.path || typeof body.sha !== "string" || !body.sha || typeof body.size !== "number" || (body.uploadId !== undefined && typeof body.uploadId !== "string")) {
+      return refuse("expected { path, sha, size, uploadId? }", 400);
     }
-    // registerUpload HEADs the object before it believes any of this — the
-    // browser saying an upload finished is not evidence that it did, and
-    // `size` is not the size: the record, the per-file limit and the quota
-    // use the length the store reports (30 Oct 2026).
-    // Storage past the plan is the top-ups' once plan credit pays Claude
-    // only (FOL-784): asked by the store on the length it measured, after
-    // its own limits (an older client's URL carries no signed length).
-    const file = await registerUpload(tenant, workspace, body.path, body.sha, body.size, await actor(req), { admit: (n) => assertStorageFunded(tenant, n) });
+    // Signed uploads are registered against the issued id and measured snapshot.
+    const file = await registerUpload(tenant, workspace, body.path, body.sha, body.size, await actor(req), { uploadId: body.uploadId as string | undefined, admit: (n) => assertStorageFunded(tenant, n) });
     return NextResponse.json({ file });
   } catch (err) {
     return errorResponse(err);
