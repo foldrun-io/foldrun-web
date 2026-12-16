@@ -154,7 +154,6 @@ budget: 5                  # the most one run may spend, USD — checked between
             ["parallel: 3", $t("help.page.withEachHowManyInstancesRun")],
             ["schema: {...} or schema: path.json", $t("help.page.withOutputJsonAJsonSchema")],
             ["max_turns: 20", $t("help.page.howManyModelTurnsTheStep")],
-            ["max_output_tokens: 16000", $t("help.page.theLongestOneModelReplyMay")],
             ["limits: {web.search: 10}", $t("help.page.howManyCallsTheStepMay")],
             ["when: READY", $t("help.page.runOnlyIfALineOf")],
             ["when: rows of workspace/storage/x.csv", $t("help.page.runOnlyIfThatCsvHas")],

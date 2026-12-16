@@ -183,7 +183,6 @@ export default async function AgentPage({
           <Panel title={$t("workspace.agents-agent-page.whatItMayDo")} description={$t("workspace.agents-agent-page.itsFrontmatterIsTheWholeContract")}>
             <div className="flex flex-wrap gap-1.5">
               {info.effort ? <Chip>{$t("workspace.agents-agent-page.effort", { effort: info.effort })}</Chip> : null}
-              {info.maxOutputTokens ? <Chip>{$t("workspace.agents-agent-page.longestReplyTokens", { maxOutputTokens: String(info.maxOutputTokens) })}</Chip> : null}
               <AgentToolChips entries={agentToolEntries(tenant, workspace, agent, info.tools)} apis={info.apis.map((a) => a.name)} consults={info.consults} subagents={info.subagents ?? []} />
               {info.secrets.map((s) => <Chip key={s} tone="warn">{s}</Chip>)}
             </div>

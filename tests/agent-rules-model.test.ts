@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseFlow } from "../../foldrun-core/src/store.ts";
-import { applyPatternEdit, type PatternEdit } from "../../foldrun-core/src/flow-patterns.ts";
+import { applyPatternEdit, RULE_OPTION_KEYS, type PatternEdit } from "../../foldrun-core/src/flow-patterns.ts";
 import { draftOf, editsBetween, optionsOf, BEHAVIORS, behaviorsOf, behaviorSet, clearBehavior, seedBehavior, type RulesDraft } from "../components/agent-rules-model.ts";
 import { placeLabel } from "../components/flow-canvas-model.ts";
 
@@ -21,6 +21,11 @@ trigger: manual
 
 const steps = (raw: string) => parseFlow("desk.md", raw).steps;
 const apply = (raw: string, edits: PatternEdit[]) => edits.reduce((r, e) => applyPatternEdit(r, e), raw);
+
+test("the panel only offers options the flow writer accepts", () => {
+  const keys = Object.keys(optionsOf(draftOf(steps(FLOW)[1])));
+  assert.deepEqual(keys.filter((key) => !RULE_OPTION_KEYS.includes(key)), []);
+});
 
 test("every rule written by the panel reads back the same, and clearing them restores the line", () => {
   const before = draftOf(steps(FLOW)[1]);
