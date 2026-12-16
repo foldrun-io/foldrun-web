@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { requireTenant, errorResponse, actorOf, requireAccountWide, refuse } from "@/server/api";
+import { errorResponse, actorOf, requireAccountWide, refuse } from "@/server/api";
 import { startingFiles } from "@/server/starters";
 import {
   LIBRARY_KINDS,
@@ -27,7 +27,8 @@ function kindOf(raw: string): LibraryKind {
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: string }> }) {
   try {
-    const tenant = await requireTenant(req);
+    // The library is every workspace's: a key or app limited to some workspaces reads none of it.
+    const tenant = (await requireAccountWide(req, "workspace:read")).tenant;
     const kind = kindOf((await ctx.params).kind);
     const rel = req.nextUrl.searchParams.get("path");
     if (rel) {
