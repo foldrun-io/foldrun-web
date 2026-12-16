@@ -48,7 +48,10 @@ function statusLiterals(node: ts.Node, out: Set<string>): void {
     }
     return; // a comparison or arithmetic: no status of its own
   }
-  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node) || ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) return;
+  // An inline lookup (`({ gone: 410, busy: 409 })[why]`): its values, never its index.
+  if (ts.isElementAccessExpression(node)) return statusLiterals(node.expression, out);
+  if (ts.isPropertyAssignment(node)) return statusLiterals(node.initializer, out);
+  if (ts.isPropertyAccessExpression(node) || ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) return;
   ts.forEachChild(node, (c) => statusLiterals(c, out));
 }
 
@@ -63,7 +66,9 @@ export function statusesIn(src: string): Set<string> {
   // is not read.
   const file = ts.createSourceFile("route.ts", src, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
   const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "refuseWith" && node.arguments[1]) {
+    const callee = ts.isCallExpression(node) ? node.expression : null;
+    const name = callee && (ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : null);
+    if (ts.isCallExpression(node) && name === "refuseWith" && node.arguments[1]) {
       statusLiterals(node.arguments[1], codes);
     }
     ts.forEachChild(node, visit);
@@ -95,8 +100,10 @@ test("the sweep reads refuseWith's status past a message with commas, lines and 
     "return refuseWith(msg, upstream.status === 418 ? 409 : 400, extra);",
     "return refuseWith(msg, err?.status === 417 ? 404 : 410, extra);",
     "return refuseWith(msg, Math.max(401, err?.status ?? 0));",
+    "return api.refuseWith(msg, 413);",
+    "return refuseWith(msg, ({ missing: 405, busy: 422, 499: 400 } as const)[reason]);",
   ].join("\n");
-  assert.deepEqual([...statusesIn(src)].sort(), ["400", "401", "403", "404", "409", "410", "426", "502"]);
+  assert.deepEqual([...statusesIn(src)].sort(), ["400", "401", "403", "404", "405", "409", "410", "413", "422", "426", "502"]);
 });
 
 test("every status a route returns on purpose is in the OpenAPI document", () => {
