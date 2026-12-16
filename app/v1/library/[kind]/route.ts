@@ -13,7 +13,7 @@ import {
 } from "@/lib/library";
 import { idempotent } from "@/server/idempotency";
 import { jsonObject, optionalString } from "@/server/body";
-import { fileSha256, writeContent } from "@/server/source-file";
+import { fileSha256, requireAttachmentVersion, writeContent } from "@/server/source-file";
 
 function kindOf(raw: string): LibraryKind {
   if (!LIBRARY_KINDS.includes(raw as LibraryKind)) {
@@ -87,6 +87,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ kind: strin
     if (typeof body.path !== "string" || !body.path || typeof body.content !== "string") {
       return refuse("expected { path, content }", 400);
     }
+    if (body.encoding !== undefined) requireAttachmentVersion(req);
     const content = writeContent(`${kind}/${body.path}`, body.content, body.encoding);
     // `ifMatch: null`: the caller saw no file there (a new file, a missing
     // run: program). One that exists is refused, never emptied (Codex, 13 Dec 2026).

@@ -51,6 +51,12 @@ test("deploy.before refuses with its words and nothing is written; deploy.after'
   const firstBody = await first.json();
   assert.ok(firstBody.hooks.some((l: string) => /^hook told \(deploy\.after\): live: .*flows\/publish\.md/.test(l)), JSON.stringify(firstBody.hooks));
 
+  // The old CLI ships attachment bytes as text. Refuse before the hook
+  // that would otherwise veto this removal and obscure the upgrade advice.
+  const legacy = await deploy({ files: files({ "skills/print/badge.png": "�" }, ["flows/publish.md"]) });
+  assert.equal(legacy.status, 422);
+  assert.match(await legacy.text(), /update the CLI/i);
+
   const refused = await deploy({ files: files({}, ["flows/publish.md"]) });
   assert.equal(refused.status, 403);
   assert.match(said(await refused.json()), /hook freeze refused this deploy: publish stays — ci@acme\.test via deploy/);

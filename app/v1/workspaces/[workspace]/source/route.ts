@@ -4,7 +4,7 @@ import { flushRevisions, readWorkspaceFileSentVia } from "@/lib/workspace-revisi
 import { requireTenant, errorResponse, actorOf, requirePermission, refuse, refuseWith, ApiError } from "@/server/api";
 import { requireWorkspace } from "@/lib/storage";
 import { jsonObject } from "@/server/body";
-import { fileSha256, writeContent } from "@/server/source-file";
+import { fileSha256, requireAttachmentVersion, writeContent } from "@/server/source-file";
 import { readWorkspaceFile, readWorkspaceFileSent, writeWorkspaceFile, deleteWorkspacePath, listWorkspaceFiles, renameWorkspaceFile, assertEditablePath } from "@/lib/store";
 import { saveCheck } from "@/server/checks";
 import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";
@@ -41,6 +41,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
     if (typeof body.path !== "string" || !body.path || typeof body.content !== "string") {
       return refuse("expected { path, content, encoding?, message?, ifMatch?, check? }", 400);
     }
+    if (body.encoding !== undefined) requireAttachmentVersion(req);
     const content = writeContent(body.path, body.content, body.encoding);
     const { tenant, actor } = await requirePermission(req, "workspace:write");
     // Every await before the check, so nothing lands between the check and

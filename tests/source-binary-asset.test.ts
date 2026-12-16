@@ -164,6 +164,19 @@ test("older and headerless pulls omit attachments, refuse direct reads and prese
   await putLibrary({ path: "brand/SKILL.md", content: definition.content });
   await putLibrary({ path: asset, ...encoded });
   for (const version of [null, "2026-10-01", "2026-12-16"]) {
+    for (const res of [
+      await source.PUT(request("workspaces/desk/source", { path: file, ...encoded, content: "AA==" }, "PUT", version), desk),
+      await library.PUT(request("library/skills", { path: asset, ...encoded, content: "AA==" }, "PUT", version), shelf),
+      await write([...base, { path: file, ...encoded, content: "AA==" }], version),
+    ]) {
+      assert.equal(res.status, 400);
+      assert.match(await res.text(), /Foldrun-Version: 2026-12-17/);
+    }
+    const legacy = await write([...base, { path: file, content: bytes.toString("utf8") }], version);
+    assert.equal(legacy.status, 422);
+    assert.match(await legacy.text(), /update the CLI/i);
+    assert.deepEqual(fs.readFileSync(path.join(root, "acme/library/skills", asset)), bytes);
+    assert.deepEqual(fs.readFileSync(path.join(root, "acme/workspaces/desk", file)), bytes);
     const read = (route: string) => request(route, undefined, "GET", version);
     const listing = await source.GET(read("workspaces/desk/source"), desk);
     const files = (await listing.json()).files;

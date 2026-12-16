@@ -28,6 +28,7 @@ import {
   type SkillReview,
   type SkillSourceKind,
 } from "@/lib/skill-import";
+import { requireAttachmentVersion } from "./source-file.ts";
 import { PackageError } from "@/lib/package";
 import { flushRevisions } from "@/lib/workspace-revisions";
 import { listRevisions } from "@/lib/history";
@@ -103,6 +104,8 @@ export async function importSkill(req: NextRequest, tenant: string, actor: strin
     if (err instanceof PackageError && err.status === 400) return refuseWith(err.message, 400, { code: "bad-archive" });
     return failed(err);
   }
+
+  if (review.files.some((f) => f.encoding !== undefined)) requireAttachmentVersion(req);
 
   try {
     if (flag("dryRun")) {
