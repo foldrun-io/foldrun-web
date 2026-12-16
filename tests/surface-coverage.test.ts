@@ -149,7 +149,7 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "POST /v1/billing/partner/signups": CALLBACK + "foldrun.ir's signed storefront calls (a sign-up link for a customer with no account); the person opens the account on /signup",
   "POST /v1/billing/partner/plans": CALLBACK + "foldrun.ir's signed storefront calls (coding plans); people buy at foldrun.ir",
   "POST /v1/billing/coding-plan": SEEN("billing/plans/coding-plan.tsx passes the method in"),
-  "PATCH /v1/billing/coding-plan": SEEN("billing/plans/coding-plan.tsx passes the method in (the extra-usage switch)"),
+  "PATCH /v1/billing/coding-plan": SEEN("billing/plans/coding-plan.tsx passes the method in (the monthly spending limit)"),
   "DELETE /v1/billing/coding-plan": SEEN("billing/plans/coding-plan.tsx passes the method in"),
   "POST /v1/extract": "a file sent whole from the caller's own machine (the CLI's `foldrun text`, a script); the dashboard extracts a file already in storage — Storage → a file → Extract text (POST …/storage/extract, components/file-browser.tsx)",
   "POST /v1/workspaces/[workspace]/snapshots": "a folder from the caller's own machine, sent by the CLI or an AI app over MCP; a browser has no folder to send",
