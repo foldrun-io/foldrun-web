@@ -23,7 +23,7 @@ export function startingFiles(
    *  shape, and defaulted rather than required so an older client that does
    *  not send it still creates a working tool. */
   language?: string,
-): { file: string; content: string }[] {
+): { file: string; content: string; encoding?: "base64" }[] {
   if (kind === "tools" && from === "graphql") return graphqlToolStarter(name);
   if (kind === "tools" && from === "websocket") return websocketToolStarter(name);
   if (kind === "tools" && from === "grpc") return grpcToolStarter(name);
@@ -35,7 +35,7 @@ export function startingFiles(
     const seed = galleryTemplate(kind, from, name);
     // An unknown seed falls back to the blank one: the name is what they
     // actually asked for. A folder tool seeds more than one file.
-    if (seed) return seed.map((f) => ({ file: `${kind}/${f.file}`, content: f.content }));
+    if (seed) return seed.map((f) => ({ ...f, file: `${kind}/${f.file}` }));
   }
   if (kind === "tools") return toolStarter(name, "http");
   // A hook is a folder: hook.md alone is not a hook (core readHookDef

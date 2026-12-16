@@ -20,9 +20,9 @@ const route = await import("../app/v1/workspaces/[workspace]/source/share/route.
 await createUser("owner@share.test", "a long and unusual passphrase 42!", "share-co", { request: "free" });
 const ws = path.join(process.env.FOLDRUN_DATA!, "share-co", "workspaces", "desk");
 const lib = path.join(process.env.FOLDRUN_DATA!, "share-co", "library");
-const put = (rel: string, text: string) => {
+const put = (rel: string, content: string | Buffer) => {
   fs.mkdirSync(path.dirname(path.join(ws, rel)), { recursive: true });
-  fs.writeFileSync(path.join(ws, rel), text);
+  fs.writeFileSync(path.join(ws, rel), content);
 };
 fs.mkdirSync(ws, { recursive: true });
 fs.writeFileSync(path.join(ws, "AGENTS.md"), "---\nname: desk\n---\n");
@@ -43,6 +43,8 @@ const call = (key: string, body: unknown) =>
 test("a skill folder moves whole, and the answer names every file", async () => {
   put("skills/tone/SKILL.md", "---\nname: tone\ndescription: x\n---\nBe kind.\n");
   put("skills/tone/examples.md", "# e\n");
+  const logo = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0]);
+  put("skills/tone/logo.png", logo);
   const dry = await call(admin, { path: "skills/tone/SKILL.md", dryRun: true });
   assert.equal(dry.status, 200, await dry.clone().text());
   assert.equal((await dry.json()).moved, false);
@@ -51,17 +53,18 @@ test("a skill folder moves whole, and the answer names every file", async () => 
   assert.equal(r.status, 200, await r.clone().text());
   const body = await r.json();
   assert.equal(body.unit, "skills/tone");
-  assert.deepEqual(body.files.map((f: { to: string }) => f.to), ["tone/SKILL.md", "tone/examples.md"]);
+  assert.deepEqual(body.files.map((f: { to: string }) => f.to), ["tone/SKILL.md", "tone/examples.md", "tone/logo.png"]);
+  assert.deepEqual(fs.readFileSync(path.join(lib, "skills/tone/logo.png")), logo);
   assert.ok(fs.existsSync(path.join(lib, "skills/tone/examples.md")));
   assert.equal(fs.existsSync(path.join(ws, "skills/tone")), false);
 });
 
-test("a folder with a file the library cannot hold is refused 409 and nothing moves", async () => {
+test("a skill with invalid UTF-8 in a text file is refused 409 and nothing moves", async () => {
   put("skills/art/SKILL.md", "---\nname: art\ndescription: x\n---\nDraw.\n");
-  put("skills/art/logo.png", "\x89PNG");
+  put("skills/art/notes.md", Buffer.from([0xff]));
   const r = await call(admin, { path: "skills/art" });
   assert.equal(r.status, 409);
-  assert.match((await r.json()).error, /logo\.png/);
+  assert.match((await r.json()).error, /notes\.md/);
   assert.ok(fs.existsSync(path.join(ws, "skills/art/SKILL.md")));
 });
 

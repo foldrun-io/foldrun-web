@@ -57,7 +57,9 @@ function idempotentOf(src) {
   for (const m of src.matchAll(/^export (?:async )?function (POST|PUT|PATCH|DELETE)\b/gm)) {
     const rest = src.slice(m.index);
     const end = rest.search(/^\}/m);
-    if (/\breturn idempotent\(/.test(end === -1 ? rest : rest.slice(0, end))) out.push(m[1]);
+    // `return idempotent(…)`, or as the fallback of the returned expression
+    // (`return (await notOffered(req)) ?? idempotent(…)`, billing's checkout, 16 Dec 2026).
+    if (/\breturn\b[^;]*?\bidempotent\(/.test(end === -1 ? rest : rest.slice(0, end))) out.push(m[1]);
   }
   return out;
 }

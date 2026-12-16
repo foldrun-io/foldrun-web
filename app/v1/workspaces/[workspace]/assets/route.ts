@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
+import { writeContent } from "@/server/source-file";
 import { startingFiles } from "@/server/starters";
 import { errorResponse, requirePermission, actorOf, refuse } from "@/server/api";
 import { assertSafeName, workspaceDir, writeWorkspaceFile } from "@/lib/store";
@@ -115,7 +116,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // an editor may not add it.
     await assertPlanLimitsOnWrite(tenant, workspace, starters.map((f) => ({ path: prefix + f.file, content: f.content })), "merge");
     const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, starters.map((f) => ({ path: prefix + f.file, content: f.content })), "merge");
-    for (const f of starters) writeWorkspaceFile(tenant, workspace, prefix + f.file, f.content, { by });
+    for (const f of starters) writeWorkspaceFile(tenant, workspace, prefix + f.file, writeContent(prefix + f.file, f.content, f.encoding), { by });
     await auditPolicyEvents(policyEvents, actor.name, tenant);
     // Agents, flows and evals have pages of their own; the link is for the kinds the assets page shows.
     const page = kind === "agents" || kind === "flows" || kind === "evals" ? {} : { dashboard: pageOf(workspace, tenant, kind, rel) };

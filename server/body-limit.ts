@@ -4,18 +4,20 @@
 // `experimental.proxyClientMaxBodySize`, and passes anything larger on CUT
 // OFF — the route reads a truncated body and cannot tell. On 2026-09-25 a
 // 30 MB PUT to /storage was stored as its first 10 MB and answered 200. So
-// the limit is named once here, handed to Next in next.config.ts, and the
-// proxy refuses a larger Content-Length with a 413 before any route runs.
+// Next buffers up to the deploy limit. The proxy checks Content-Length
+// against the limit for each route and returns 413 before the route runs.
 // Big files do not come through here at all: /storage/upload-url hands the
 // client a signed URL to the object store.
 export const API_BODY_LIMIT_BYTES = 10 * 1024 * 1024;
+// Base64 expands a 10 MiB deploy to 13⅓ MiB, before the paths and JSON.
+export const DEPLOY_BODY_LIMIT_BYTES = 16 * 1024 * 1024;
 
 /** The refusal for a declared body over the limit, or null. */
-export function bodyTooLarge(contentLength: string | null): string | null {
+export function bodyTooLarge(contentLength: string | null, limit = API_BODY_LIMIT_BYTES): string | null {
   const n = Number(contentLength);
-  if (!contentLength || !Number.isFinite(n) || n <= API_BODY_LIMIT_BYTES) return null;
+  if (!contentLength || !Number.isFinite(n) || n <= limit) return null;
   return (
-    `request body is ${(n / 1024 / 1024).toFixed(1)} MB; the API takes at most ${API_BODY_LIMIT_BYTES / 1024 / 1024} MB per request. ` +
+    `request body is ${(n / 1024 / 1024).toFixed(1)} MB; the API takes at most ${limit / 1024 / 1024} MB per request. ` +
     `For a large file, POST /v1/workspaces/<ws>/storage/upload-url and PUT the bytes to the URL it returns.`
   );
 }

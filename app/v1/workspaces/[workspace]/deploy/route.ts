@@ -60,11 +60,13 @@ async function postOnce(
         return refuse("every file needs a string path and string content", 400);
       }
       const f = entry as DeployFile;
-      bytes += f.content.length;
+      // A skill's attachment (an image, a PDF) rides as base64; core checks it is one and that it decodes.
+      if (f.encoding !== undefined && f.encoding !== "base64") return refuse(`${f.path}: encoding is "base64" or absent`, 400);
+      bytes += Buffer.byteLength(f.content, f.encoding ?? "utf8");
       if (bytes > MAX_BYTES) {
         return refuse("deploy is too large", 413);
       }
-      files.push({ path: f.path, content: f.content });
+      files.push({ path: f.path, content: f.content, ...(f.encoding ? { encoding: f.encoding } : {}) });
     }
 
     // A path that names no file ("", ".", "knowledge/") or that is also a

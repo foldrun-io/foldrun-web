@@ -1,17 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { flushRevisions, readWorkspaceFileVia } from "@/lib/workspace-revisions";
+import { flushRevisions, readWorkspaceFileSentVia } from "@/lib/workspace-revisions";
 import { requireTenant, errorResponse, actorOf, requirePermission, refuse, refuseWith, ApiError } from "@/server/api";
 import { requireWorkspace } from "@/lib/storage";
 import { jsonObject } from "@/server/body";
-import { createHash } from "node:crypto";
-import { readWorkspaceFile, writeWorkspaceFile, deleteWorkspacePath, listWorkspaceFiles, renameWorkspaceFile, assertEditablePath } from "@/lib/store";
+import { fileSha256, writeContent } from "@/server/source-file";
+import { readWorkspaceFile, readWorkspaceFileSent, writeWorkspaceFile, deleteWorkspacePath, listWorkspaceFiles, renameWorkspaceFile, assertEditablePath } from "@/lib/store";
 import { saveCheck } from "@/server/checks";
 import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";
-
-/** The bytes a reader saw, as a short name: what `ifMatch` on a write
- *  compares against, so a restore or a save from a stale page is refused
- *  instead of overwriting a change made since. */
-const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
 async function tenantOf(req: NextRequest) {
   return await requireTenant(req);
@@ -25,11 +20,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // proposals, storage), not an empty list that reads as "nothing here".
     requireWorkspace(tenant, workspace);
     const rel = req.nextUrl.searchParams.get("path");
-    if (!rel) return NextResponse.json({ files: listWorkspaceFiles(tenant, workspace) });
-    // The head's bytes when `revisions.read` is on and it has the file; the
-    // folder otherwise (core workspace-revisions.ts readWorkspaceFileVia).
-    const content = await readWorkspaceFileVia(tenant, workspace, rel);
-    return NextResponse.json({ path: rel, content, sha256: sha256(content) });
+    if (!rel) return NextResponse.json({ files: listWorkspaceFiles(tenant, workspace, { skillAssets: true }) });
+    const file = await readWorkspaceFileSentVia(tenant, workspace, rel);
+    return NextResponse.json({ path: rel, ...file, sha256: fileSha256(file) });
   } catch (err) {
     return errorResponse(err);
   }
@@ -43,11 +36,11 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
     const { workspace } = await ctx.params;
     // A JSON object, its path a string (FOL-199: a number reached the store
     // and core threw ERR_INVALID_ARG_TYPE, a 500).
-    const raw = await jsonObject(req);
-    if (typeof raw.path !== "string" || !raw.path || typeof raw.content !== "string") {
-      return refuse("expected { path, content, message?, ifMatch?, check? }", 400);
+    const body = await jsonObject(req);
+    if (typeof body.path !== "string" || !body.path || typeof body.content !== "string") {
+      return refuse("expected { path, content, encoding?, message?, ifMatch?, check? }", 400);
     }
-    const body = raw as { path: string; content: string; message?: unknown; ifMatch?: unknown; check?: unknown };
+    const content = writeContent(body.path, body.content, body.encoding);
     const { tenant, actor } = await requirePermission(req, "workspace:write");
     // Every await before the check, so nothing lands between the check and
     // the synchronous write below (Codex review, FOL-112).
@@ -61,13 +54,12 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // `ifMatch: null` says the caller saw no file there: one created since
     // is refused the same way.
     if (body.ifMatch !== undefined) {
-      let current: string | null = null;
+      let now: string | null = null;
       try {
-        current = readWorkspaceFile(tenant, workspace, body.path);
+        now = fileSha256(readWorkspaceFileSent(tenant, workspace, body.path));
       } catch {
-        current = null;
+        now = null;
       }
-      const now = current === null ? null : sha256(current);
       if (body.ifMatch === null ? now !== null : typeof body.ifMatch !== "string" || now !== body.ifMatch) {
         return refuseWith(`${body.path} changed since it was loaded — reload to see the change, then try again`, 409, { sha256: now });
       }
@@ -89,15 +81,14 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // `message` rides the revision — what the CLI's --message and a
     // commit message are for: the why, beside the who.
     const message = typeof body.message === "string" ? body.message.trim().slice(0, 200) : "";
-    writeWorkspaceFile(tenant, workspace, body.path, body.content, {
+    writeWorkspaceFile(tenant, workspace, body.path, content, {
       by,
       ...(message ? { message } : {}),
     });
+    const sha256 = fileSha256(readWorkspaceFileSent(tenant, workspace, body.path));
     await auditPolicyEvents(policyEvents, actor.name, tenant);
-    // Committed as a revision before the answer (when revisions are on): the
-    // folder is already changed, so a store that is down only leaves it queued.
     await flushRevisions({ tenant, workspace });
-    return NextResponse.json({ ok: true, path: body.path, sha256: sha256(body.content), issues });
+    return NextResponse.json({ ok: true, path: body.path, sha256, issues });
   } catch (err) {
     return errorResponse(err);
   }

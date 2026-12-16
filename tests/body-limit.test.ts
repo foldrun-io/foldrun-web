@@ -69,3 +69,15 @@ test("storage PUT: a chunked body is refused and nothing is stored", async () =>
   assert.equal(getFile("default", "desk", "big.jsonl"), null);
   assert.equal((await send("small.txt", Buffer.from("hello"), 5)).status, 200);
 });
+
+test("the proxy admits a base64 10 MiB deploy while retaining the storage limit", async () => {
+  const bytes = 4 * Math.ceil(API_BODY_LIMIT_BYTES / 3) + 1024;
+  const deploy = (size: number) => proxy(new NextRequest("https://app.example.test/v1/workspaces/desk/deploy", {
+    method: "POST", headers: { "content-length": String(size), authorization: "Bearer mda_x" },
+  }));
+  assert.equal((await deploy(bytes)).status, 200);
+  const tooBig = await deploy(16 * 1024 * 1024 + 1);
+  assert.equal(tooBig.status, 413);
+  assert.match(await tooBig.text(), /at most 16 MB/);
+  assert.equal((await proxy(put(bytes))).status, 413);
+});

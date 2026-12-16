@@ -13,7 +13,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifySession, SESSION_COOKIE, hasUsers } from "@/server/users";
 import { crossSiteWrite, jsonOnly } from "@/server/csrf";
-import { bodyTooLarge } from "@/server/body-limit";
+import { bodyTooLarge, DEPLOY_BODY_LIMIT_BYTES } from "@/server/body-limit";
 import { apiGate, a2aGate, errorShapeOf } from "@/server/api-limits";
 import { A2A_BODY_BYTES, A2aError, RPC, rpcErrorBody } from "@/server/a2a-protocol";
 import { BOTH_NAMES_HEADER, ERROR_SHAPE_HEADER, RESOLVED_VERSION_HEADER } from "@/server/api-version";
@@ -254,7 +254,8 @@ export async function proxy(incoming: NextRequest) {
     if (notJson) return harden(stamped(await proxyRefusal(req, notJson, 415)), req, nonce);
     // Over the limit Next would hand the route a truncated body, silently
     // (server/body-limit.ts). Refuse it whole instead.
-    const tooBig = bodyTooLarge(req.headers.get("content-length"));
+    const deploy = req.method === "POST" && /^\/v1\/workspaces\/[^/]+\/deploy\/?$/.test(req.nextUrl.pathname);
+    const tooBig = bodyTooLarge(req.headers.get("content-length"), deploy ? DEPLOY_BODY_LIMIT_BYTES : undefined);
     if (tooBig) return harden(stamped(await proxyRefusal(req, tooBig, 413)), req, nonce);
     // API version, rate limit, deprecation — server/api-limits.ts.
     const gate = await apiGate(req);

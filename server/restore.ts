@@ -16,7 +16,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { deployWorkspace, planDeploy, type DeployIssue } from "@/lib/deploy";
-import { diffLines, headRevision, resolveRevision, snapshotAt, type DiffOp } from "@/lib/history";
+import { diffLines, headRevision, resolveRevision, restoreSnapshot, type DiffOp } from "@/lib/history";
+import { fileBytes, isSkillAsset } from "@/lib/deploy-file";
+import { sha256 } from "./source-file.ts";
 import { workspaceDir } from "@/lib/store";
 import { asRestoreOf, flushRevisions } from "@/lib/workspace-revisions";
 import { admit } from "@/platform/admission";
@@ -52,11 +54,11 @@ export interface RestorePlan {
   warnings: DeployIssue[];
 }
 
-function readCurrent(tenant: string, workspace: string, rel: string): string {
+function readCurrent(tenant: string, workspace: string, rel: string): Buffer | undefined {
   try {
-    return fs.readFileSync(path.join(workspaceDir(tenant, workspace), rel), "utf8");
+    return fs.readFileSync(path.join(workspaceDir(tenant, workspace), rel));
   } catch {
-    return "";
+    return undefined;
   }
 }
 
@@ -69,25 +71,30 @@ async function target(tenant: string, workspace: string, to: string) {
 }
 
 async function treeOf(tenant: string, workspace: string, id: string) {
-  const files = await snapshotAt(tenant, workspace, id);
-  if (!files) throw new ApiError(`revision ${id} holds no snapshot to restore`, 409);
-  return files;
+  const snapshot = await restoreSnapshot(tenant, workspace, id);
+  if (!snapshot) throw new ApiError(`revision ${id} holds no snapshot to restore`, 409);
+  return snapshot;
 }
 
 /** What restoring to `to` would change, with a diff per file. Writes nothing. */
 export async function planRestore(tenant: string, workspace: string, to: string, opts: { diffs?: boolean } = {}): Promise<RestorePlan> {
   const point = await target(tenant, workspace, to);
-  const files = await treeOf(tenant, workspace, point.id);
+  const { files, trackSkillAssets } = await treeOf(tenant, workspace, point.id);
   // History holds source; what an agent wrote into its own folder at run
   // time (a browser profile, a PDF it downloaded) was never in a snapshot,
   // so a restore leaves it where it is rather than deleting it.
-  const plan = planDeploy(tenant, workspace, files, { keepUntracked: true });
-  const want = new Map(files.map((f) => [f.path, f.content]));
-  const withDiff = (rel: string, change: RestoreFile["change"]): RestoreFile => ({
-    path: rel,
-    change,
-    diff: opts.diffs === false ? [] : diffLines(change === "added" ? "" : readCurrent(tenant, workspace, rel), change === "removed" ? "" : (want.get(rel) ?? "")),
-  });
+  const plan = planDeploy(tenant, workspace, files, { keepUntracked: true, trackSkillAssets });
+  const want = new Map(files.map((f) => [f.path, f]));
+  const withDiff = (rel: string, change: RestoreFile["change"]): RestoreFile => {
+    if (opts.diffs === false) return { path: rel, change, diff: [] };
+    const before = change === "added" ? undefined : readCurrent(tenant, workspace, rel);
+    const target = want.get(rel);
+    const after = target && fileBytes(target);
+    const show = (bytes?: Buffer) => !bytes ? "" : isSkillAsset(rel)
+      ? `(binary file, ${bytes.length} bytes, sha256 ${sha256(bytes)})`
+      : bytes.toString("utf8");
+    return { path: rel, change, diff: diffLines(show(before), show(after)) };
+  };
   return {
     workspace,
     to: point,
@@ -136,7 +143,7 @@ async function restoreTree(
   plan: RestorePlan,
   opts: { by: string; expectRemoved?: string[]; actor?: Pick<Actor, "role"> },
 ): Promise<{ applied: boolean; plan: RestorePlan; main: string | null; unexpectedRemovals?: string[]; issues?: unknown[]; policyEvents?: PolicyEvent[] }> {
-  const tree = await treeOf(tenant, workspace, plan.to.id);
+  const { files: tree, trackSkillAssets } = await treeOf(tenant, workspace, plan.to.id);
   // An older tree may bring back schedules or a publication the plan no
   // longer allows (FOL-713 step 6): asked whoever restores, before the
   // policy check (an await must not sit between that check and the write).
@@ -158,6 +165,7 @@ async function restoreTree(
       by: opts.by,
       message: `restored to ${plan.to.id} (${plan.to.at})`,
       keepUntracked: true,
+      trackSkillAssets,
       expectRemoved: opts.expectRemoved,
       expectChanges: hooked.expect,
     }),

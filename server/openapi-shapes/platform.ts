@@ -307,9 +307,10 @@ export const SHAPES: Record<string, Shape> = {
     }),
   },
   "GET /v1/version": {
-    // Without a credential only `version`, `api` and `urls` are sent; the rest needs a key, a session or the scraper's token.
+    // Without a credential only `version`, `api`, `capabilities` and `urls` are sent; the rest needs a key, a session or the scraper's token.
     response: obj({
       version: str("vYYYY.MM.DD.N, or dev"), released_at: nstr(), build: nstr(), api: str("the current API version, YYYY-MM-DD"),
+      capabilities: obj({ skillAttachments: { type: "boolean" }, skillEffort: { type: "boolean" } }),
       components: Components,
       packages: obj({ core: nstr(), cli: nstr() }),
       browsers: { type: ["array", "null"], items: str(), description: "the browser engines the runner image has; null when the deploy did not say" },

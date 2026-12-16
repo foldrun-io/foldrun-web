@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { NextConfig } from "next";
-import { API_BODY_LIMIT_BYTES } from "./server/body-limit";
+import { DEPLOY_BODY_LIMIT_BYTES } from "./server/body-limit";
 
 // The dashboard compiles the runtime straight from its source: `@/lib/*` is
 // ../foldrun-core/src/* (see tsconfig paths) and `@/docs-index` is
@@ -20,7 +20,7 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: root,
   // The same number proxy.ts refuses above (server/body-limit.ts): Next
   // truncates a body past this silently, so the proxy says 413 first.
-  experimental: { proxyClientMaxBodySize: API_BODY_LIMIT_BYTES },
+  experimental: { proxyClientMaxBodySize: DEPLOY_BODY_LIMIT_BYTES },
   // No "X-Powered-By: Next.js" on every response (27 Oct 2026, ZAP 10037):
   // naming the framework helps nobody but someone matching it to a CVE.
   poweredByHeader: false,

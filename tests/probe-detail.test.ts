@@ -74,7 +74,7 @@ test("version: a stranger gets the name and the API date — no shas, no release
   // `urls` (21 Nov 2026): the install's public addresses, open on purpose —
   // a CLI asks them before it has a key (tests/version.test.ts); `paths`
   // (23 Nov 2026) the prefixes there, as open.
-  assert.deepEqual(Object.keys(body).sort(), ["api", "urls", "version"]);
+  assert.deepEqual(Object.keys(body).sort(), ["api", "capabilities", "urls", "version"]);
   assert.equal(body.version, "v2026.11.01.3");
   const text = JSON.stringify(body);
   for (const leak of ["aaaaaaa", "2026-11-01T05", "released_at", "build", "components", "packages", "browsers"]) assert.ok(!text.includes(leak), leak);
