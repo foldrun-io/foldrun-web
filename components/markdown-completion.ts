@@ -39,6 +39,6 @@ export function markdownExtensions(source: CompletionSource) {
       }
       return tr;
     }),
-    EditorState.languageData.of(() => [{ closeBrackets: { brackets: [] } }]),
+    EditorState.languageData.of(() => [{ closeBrackets: { brackets: ["(", "{", "'", '"'] } }]),
   ];
 }
