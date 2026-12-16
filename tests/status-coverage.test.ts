@@ -18,6 +18,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 process.env.FOLDRUN_DATA ??= fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-status-coverage-"));
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -25,48 +26,30 @@ const { openapiDocument } = await import("../server/openapi.ts");
 
 type Doc = { paths: Record<string, Record<string, { responses?: Record<string, unknown> }>> };
 
-/** The arguments of each call to `fn(` in src, split at its top-level
- *  commas: strings, template literals (with `${…}` inside) and brackets are
- *  stepped over, so a message with commas or several lines is one argument. */
-export function callArgs(src: string, fn: string): string[][] {
-  const out: string[][] = [];
-  const re = new RegExp(`\\b${fn}\\(`, "g");
-  while (re.exec(src)) {
-    const args: string[] = [];
-    let cur = "";
-    const stack = [")"];
-    for (let i = re.lastIndex; i < src.length && stack.length; i++) {
-      const c = src[i];
-      const top = stack[stack.length - 1];
-      if (top === '"' || top === "'" || top === "`") {
-        cur += c;
-        if (c === "\\") cur += src[++i] ?? "";
-        else if (c === top) stack.pop();
-        else if (top === "`" && c === "$" && src[i + 1] === "{") {
-          cur += "{";
-          i++;
-          stack.push("}");
-        }
-        continue;
-      }
-      if (c === '"' || c === "'" || c === "`") stack.push(c);
-      else if (c === "(") stack.push(")");
-      else if (c === "[") stack.push("]");
-      else if (c === "{") stack.push("}");
-      else if (c === top) {
-        stack.pop();
-        if (!stack.length) break;
-      } else if (c === "," && stack.length === 1) {
-        args.push(cur.trim());
-        cur = "";
-        continue;
-      }
-      cur += c;
-    }
-    args.push(cur.trim());
-    out.push(args);
+/** The status literals an expression can evaluate to: a number literal,
+ *  each branch of a conditional (never its condition), either side of
+ *  `??` / `||`, and the arguments of a call such as Math.max(400, x). A
+ *  comparison is a boolean, never a status, so nothing inside one counts. */
+function statusLiterals(node: ts.Node, out: Set<string>): void {
+  if (ts.isNumericLiteral(node)) {
+    if (/^[1-5]\d{2}$/.test(node.text)) out.add(node.text);
+    return;
   }
-  return out;
+  if (ts.isConditionalExpression(node)) {
+    statusLiterals(node.whenTrue, out);
+    statusLiterals(node.whenFalse, out);
+    return;
+  }
+  if (ts.isBinaryExpression(node)) {
+    const k = node.operatorToken.kind;
+    if (k === ts.SyntaxKind.QuestionQuestionToken || k === ts.SyntaxKind.BarBarToken || k === ts.SyntaxKind.AmpersandAmpersandToken) {
+      statusLiterals(node.left, out);
+      statusLiterals(node.right, out);
+    }
+    return; // a comparison or arithmetic: no status of its own
+  }
+  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node) || ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) return;
+  ts.forEachChild(node, (c) => statusLiterals(c, out));
 }
 
 /** The statuses a route file writes, read from its source. */
@@ -74,16 +57,18 @@ export function statusesIn(src: string): Set<string> {
   const codes = new Set<string>();
   for (const m of src.matchAll(/status:\s*(\d{3})\b/g)) codes.add(m[1]);
   for (const m of src.matchAll(/refuse\([^;]*?,\s*(\d{3})\s*\)/g)) codes.add(m[1]);
-  // refuseWith(message, status, extra?, init?): the 426 of the run socket
-  // went unseen by the two patterns above and failed the nightly fuzz every
-  // night (16 Dec 2026). A status chosen in the argument (`a ? 403 : 502`)
-  // counts each literal of its branches, not of its condition; a named
-  // constant is not read.
-  for (const args of callArgs(src, "refuseWith")) {
-    const bare = (args[1] ?? "").replace(/(["'`])(?:\\.|(?!\1)[^\\])*\1/g, "");
-    const status = bare.includes("?") ? bare.slice(bare.indexOf("?") + 1) : bare;
-    for (const m of status.matchAll(/\b([1-5]\d{2})\b/g)) codes.add(m[1]);
-  }
+  // refuseWith(message, status, extra?, init?), read with TypeScript's own
+  // parser: the 426 of the run socket went unseen by the two patterns above
+  // and failed the nightly fuzz every night (16 Dec 2026). A named constant
+  // is not read.
+  const file = ts.createSourceFile("route.ts", src, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "refuseWith" && node.arguments[1]) {
+      statusLiterals(node.arguments[1], codes);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
   return codes;
 }
 
@@ -108,8 +93,10 @@ test("the sweep reads refuseWith's status past a message with commas, lines and 
     'return refuseWith(err.message, err.reason === "unverified, 404" ? 403 : 502, { code });',
     "return refuseWith(NAME_TAKEN, status, { code: 418 });",
     "return refuseWith(msg, upstream.status === 418 ? 409 : 400, extra);",
+    "return refuseWith(msg, err?.status === 417 ? 404 : 410, extra);",
+    "return refuseWith(msg, Math.max(401, err?.status ?? 0));",
   ].join("\n");
-  assert.deepEqual([...statusesIn(src)].sort(), ["400", "403", "409", "426", "502"]);
+  assert.deepEqual([...statusesIn(src)].sort(), ["400", "401", "403", "404", "409", "410", "426", "502"]);
 });
 
 test("every status a route returns on purpose is in the OpenAPI document", () => {

@@ -3,10 +3,10 @@
 # requests from /v1/openapi.json — valid and hostile — and this fails on any
 # 5xx or any status code the document does not list. Routes that would
 # destroy the test's own footing (keys, the account, the team, sign-in) are
-# left out; everything else is fair game, on a throwaway stack. So is a
-# project's pause: DELETE is not fuzzed, so a fuzzed POST …/pause left the
-# test's own project paused, and every run start after it was a 423 instead
-# of a start (the 423 itself is documented; tests/pause.test.ts covers pause).
+# left out; everything else is fair game, on a throwaway stack. So is
+# pausing a project (its GET stays in): DELETE is not fuzzed, so a fuzzed
+# POST …/pause left the test's own project paused, and every run start after
+# it was a 423 instead of a start (the 423 itself is documented).
 #
 # One exception, named: TRACE, TRACK and CONNECT. The Fetch standard forbids
 # them, Node's Request refuses to construct one, and Next.js answers 500
@@ -32,7 +32,8 @@ docker run --rm --network host \
   "$IMAGE" run "$QUALITY_URL/v1/openapi.json" \
   --header "Authorization: Bearer $QUALITY_TOKEN" \
   --checks not_a_server_error,response_schema_conformance,status_code_conformance \
-  --exclude-path-regex "${QUALITY_FUZZ_EXCLUDE:-^/v1/(keys|account|team|auth|me/mfa|admin|billing)|^/v1/workspaces/\{workspace\}/pause\$}" \
+  --exclude-path-regex "${QUALITY_FUZZ_EXCLUDE:-^/v1/(keys|account|team|auth|me/mfa|admin|billing)}" \
+  --exclude-name "POST /v1/workspaces/{workspace}/pause" \
   --exclude-method DELETE \
   --max-examples "${1:-25}" \
   --request-timeout 30 \
