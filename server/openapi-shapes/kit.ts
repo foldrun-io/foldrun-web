@@ -13,7 +13,10 @@ export type Schema = Record<string, unknown>;
 export type Shape = {
   body?: Schema;
   response?: Schema;
-  query?: { name: string; description: string; required?: boolean }[];
+  query?: { name: string; description: string; required?: boolean; schema?: Schema }[];
+  /** Request headers the operation reads beside the standard ones (the
+   *  Files API's anthropic-workspace-id). */
+  headers?: { name: string; description: string; required?: boolean }[];
   media?: { type: string; schema?: Schema; description?: string };
   status?: "200" | "201" | "202" | "204" | "302" | "303" | "307";
   noBody?: string;

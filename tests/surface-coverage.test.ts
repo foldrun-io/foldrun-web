@@ -274,6 +274,12 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "GET /v1/workspaces/[workspace]/shares": SERVER("[workspace]/storage → server/storage-browser.ts listShares"),
   "DELETE /v1/workspaces/[workspace]/storage": SEEN("components/file-browser.tsx (Delete)"),
   "GET /v1/workspaces/[workspace]/storage/preview": SEEN("components/file-browser.tsx (Preview)"),
+  // The Files API (16 Dec 2026): Anthropic's /v1/files over a project's storage. Each file is a stored file under api-files/<id>/, which the Storage page lists, opens and deletes through the storage routes.
+  "GET /v1/files": "Anthropic's Files API for programs; the Storage page lists the same files under api-files/ (…/storage)",
+  "POST /v1/files": "Anthropic's Files API for programs; the Storage page uploads through …/storage",
+  "GET /v1/files/[id]": "Anthropic's Files API for programs; the Storage page shows each file under api-files/<id>/",
+  "DELETE /v1/files/[id]": "Anthropic's Files API for programs; the Storage page deletes the file under api-files/<id>/ (…/storage DELETE)",
+  "GET /v1/files/[id]/content": "Anthropic's Files API for programs; the Storage page downloads the file under api-files/<id>/ (…/storage/download)",
   "GET /s/[token]": CALLBACK + "a share link, opened by whoever has it",
   "HEAD /s/[token]": CALLBACK + "a share link, opened by whoever has it",
 };

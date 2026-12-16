@@ -10,6 +10,7 @@
 //   /v1/workspaces/<ws>/…, or ?workspace=<ws>    that workspace
 //   /v1/workspaces (list, create)                 the account's workspaces
 //   /v1/library…, /v1/account/agents-md          the account shelf (@library)
+//   /v1/files…                                    its project, once resolved (freshenProject)
 //
 // One indexed read of the heads when nothing moved; a sync only when it did.
 // Bounded: past FRESH_MS the request is answered from the copy it has, and a
@@ -25,6 +26,10 @@ const WS = /^\/v1\/workspaces\/([^/]+)/;
 
 /** What a request names, for the sync: a workspace, the account, the shelf, or nothing. */
 export function freshTarget(pathname: string, workspaceParam: string | null): { workspace: string } | { account: true } | null {
+  // The Files API's project is settled after the caller is known and its
+  // scope checked (server/files-api.ts calls freshenProject), never from a
+  // raw header before (Codex review).
+  if (pathname === "/v1/files" || pathname.startsWith("/v1/files/")) return null;
   const m = pathname.match(WS);
   if (m) return { workspace: decodeURIComponent(m[1]) };
   if (workspaceParam) return { workspace: workspaceParam };
@@ -37,7 +42,17 @@ export async function freshen(req: NextRequest, tenant: string): Promise<void> {
   if (!mirrorOn()) return;
   const t = freshTarget(req.nextUrl.pathname, req.nextUrl.searchParams.get("workspace"));
   if (!t) return;
-  const work = "account" in t ? syncTenantFromHeads(tenant) : syncFromHeads(tenant, t.workspace);
+  await bounded("account" in t ? syncTenantFromHeads(tenant) : syncFromHeads(tenant, t.workspace));
+}
+
+/** One project brought level, for a route that settles which only after the
+ *  caller is known (the Files API). */
+export async function freshenProject(tenant: string, workspace: string): Promise<void> {
+  if (!mirrorOn()) return;
+  await bounded(syncFromHeads(tenant, workspace));
+}
+
+async function bounded(work: Promise<unknown>): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     work.catch(() => {}),

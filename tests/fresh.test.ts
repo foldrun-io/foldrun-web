@@ -13,6 +13,7 @@ test("a workspace route syncs that workspace; ?workspace= names one too", () => 
 
 test("the list and create route syncs the account; the shelf's routes sync @library", () => {
   assert.deepEqual(freshTarget("/v1/workspaces", null), { account: true });
+  assert.equal(freshTarget("/v1/files", null), null, "the Files API brings its project level once the caller is known (freshenProject)");
   assert.deepEqual(freshTarget("/v1/library/skills", null), { workspace: "@library" });
   assert.deepEqual(freshTarget("/v1/account/agents-md", null), { workspace: "@library" });
 });
