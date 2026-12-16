@@ -64,9 +64,9 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       charge: await chargeFor(tenant, actor),
       ...(write ? { write: { path: `${record.path}.txt`, by: await writer(req) } } : {}),
     });
-    return answerFor(await waitForJob(tenant, job.id, wait, req.signal), (j) => ({ wrote: j.wrote }));
+    return await answerFor(await waitForJob(tenant, job.id, wait, req.signal), (j) => ({ wrote: j.wrote }));
   } catch (err) {
-    return errorResponse(err);
+    return errorResponse(err, req);
   }
 }
 

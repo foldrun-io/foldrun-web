@@ -11,7 +11,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external.js";
-import { ERROR_SHAPE_HEADER, type ErrorShape } from "./api-version.ts";
+import { RESOLVED_VERSION_HEADER, ERROR_SHAPE_HEADER, type ErrorShape } from "./api-version.ts";
 import { actionFirst, brandedError, foldrunError } from "@/platform/error-catalog";
 import { sayInBrand } from "@/platform/brand-words";
 import { brandForHost, type Brand } from "./locale-host.ts";
@@ -42,6 +42,11 @@ export function currentErrorShape(): ErrorShape {
   const scoped = scope.getStore();
   if (scoped) return scoped;
   return requestHeaders()?.get(ERROR_SHAPE_HEADER) === "anthropic" ? "anthropic" : "legacy";
+}
+
+/** The resolved pin for a shared catch without a Request argument. */
+export function errorVersion(): string | null {
+  return requestHeaders()?.get(RESOLVED_VERSION_HEADER) ?? null;
 }
 
 /** Anthropic's error types, by HTTP status

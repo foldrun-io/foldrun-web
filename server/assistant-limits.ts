@@ -9,7 +9,7 @@
 import type { NextResponse } from "next/server";
 import { paidByPlatform } from "@/platform/assistant/engine";
 import { billing } from "@/platform/billing";
-import { requireSubscription } from "@/platform/entitlement";
+import { creditFailure, requireSubscription } from "@/platform/entitlement";
 import { refuseWhenLimited } from "@/server/limits";
 
 /** Replies per person (or key) per hour — each is a model call with tools. */
@@ -40,7 +40,7 @@ export async function refuseAssistantJob(
   // A subscription first (23 Nov 2026): a balance alone does not pay.
   if (platformPays) {
     await requireSubscription(tenant);
-    await billing().assertFunds(tenant);
+    await billing().assertFunds(tenant).catch((err) => creditFailure(tenant, err, "assistant"));
   }
   return null;
 }

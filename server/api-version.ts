@@ -23,6 +23,7 @@
 // date is set, `Sunset` (RFC 8594), from DEPRECATIONS below.
 
 import { NextResponse } from "next/server";
+import { catalogError } from "@/platform/error-catalog";
 import { API_VERSION } from "./release.ts";
 import { PUBLIC_NAME_ROUTES, fromPublic, withOldNamesBeside } from "./public-names.ts";
 
@@ -80,7 +81,26 @@ export interface VersionChange {
  * Every breaking change, newest first. Adding one means a new
  * CURRENT_API_VERSION too.
  */
+export const CREDIT_ERROR_VERSION = "2026-12-16";
 export const VERSION_CHANGES: VersionChange[] = [
+  {
+    // The common refusal path renders these through versionedJson
+    // (owner, 16 Dec 2026). Only old pins get the meter's original code.
+    version: CREDIT_ERROR_VERSION,
+    summary: "out-of-credits refusals are HTTP 402 with error.type credits_empty or subscription_credit_used, both balances and a top-up link",
+    routes: [
+      ...PUBLIC_NAME_ROUTES.filter(({ file }) => /\/(?:run|rerun)\/route\.ts$/.test(file)),
+      { method: "POST", path: /^\/v1\/(?:workspaces\/[^/]+\/storage\/)?extract$/, file: "server/api.ts" },
+    ],
+    downgrade(body, ctx) {
+      const e = (body as { error?: { type?: string; message?: string; code?: string } } | null)?.error;
+      if (ctx.status !== 402 || (e?.type !== "credits_empty" && e?.type !== "subscription_credit_used")) return body;
+      const legacy = (body as { legacy?: unknown }).legacy;
+      if (legacy) return legacy;
+      const code = e.code ?? (e.type === "subscription_credit_used" ? "allowance_used" : "wallet_only_unfunded");
+      return { type: "error", error: catalogError("billing_error", e.message ?? "", code, 402) };
+    },
+  },
   {
     // No "step" in the API (owner, 13 Dec 2026, five-parts-and-hooks-plan.md):
     // a number in the flow is `at`, an agent's name `agent`, a run's

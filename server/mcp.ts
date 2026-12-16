@@ -942,6 +942,13 @@ async function callRoute(req: NextRequest, name: string, c: Call): Promise<{ isE
     // not JSON: returned as the text it is
   }
   if (!res.ok) {
+    // Keep the 402 body in a tool error on MCP’s HTTP 200 transport.
+    // Text-only clients get the same sentence (owner, 16 Dec 2026).
+    const error = (body as { error?: { type?: string; message?: string } } | null)?.error;
+    if (res.status === 402 && (error?.type === "credits_empty" || error?.type === "subscription_credit_used") && error.message) {
+      const result = { content: [{ type: "text" as const, text: error.message }], isError: true, structuredContent: body };
+      return { isError: true, status: res.status, body, result };
+    }
     // Either error body (one API, 22 Nov 2026): the route answers in the
     // MCP caller's shape — Anthropic's for a current key — so its sentence
     // and findings are read from where each body keeps them.

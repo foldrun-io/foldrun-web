@@ -46,7 +46,7 @@ fs.writeFileSync(FLOW_FILE, FLOW);
 const { key: admin } = await createApiKey(TENANT, "admin", "owner@acme.test", undefined, "admin");
 
 const OLD = "2026-12-13";
-const NOW = "2026-12-14";
+const NOW = "2026-12-16";
 const ctx = (params: Record<string, string>) => ({ params: Promise.resolve(params) });
 const req = (method: string, url: string, body: unknown, headers: Record<string, string> = {}) =>
   new NextRequest(`http://localhost${url}`, {
@@ -266,7 +266,10 @@ test("a kept answer is readable by a pod of the release before: body in that ver
   const ok = await decide("run-keep", { decision: "approve", at: 1 }, { "idempotency-key": "k-keep", [RESOLVED_VERSION_HEADER]: NOW });
   assert.deepEqual(await ok.json(), { ok: true, decision: "approve", at: [1] });
   const [kept] = keptAnswersForTest();
-  assert.deepEqual(JSON.parse(kept.body!), { ok: true, decision: "approve", steps: [1] }, "what an older pod replays as it is");
+  assert.deepEqual(JSON.parse(kept.body!), { ok: true, decision: "approve", at: [1] }, "the previous release already used at");
+  const replay = await decide("run-keep", { decision: "approve", at: 1 }, { "idempotency-key": "k-keep", [RESOLVED_VERSION_HEADER]: OLD });
+  assert.equal(replay.headers.get("idempotent-replayed"), "true");
+  assert.deepEqual(await replay.json(), { ok: true, decision: "approve", steps: [1] });
   assert.deepEqual(JSON.parse(kept.canonical!), { ok: true, decision: "approve", at: [1] });
 });
 
@@ -327,7 +330,7 @@ test("a large kept answer keeps its claim as before: today's form is left out wh
   assert.equal((await send()).status, 200);
   const [kept] = keptAnswersForTest();
   assert.ok(kept, "the claim is kept");
-  assert.ok(JSON.parse(kept.body!).steps, "body: the version-before's names");
+  assert.equal(JSON.parse(kept.body!).agents.length, 6000, "the previous release already used agents");
   const again = await send();
   assert.equal(again.headers.get("idempotent-replayed"), "true");
   assert.equal(ran, 1, "the run is not started again");
