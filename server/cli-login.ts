@@ -29,7 +29,7 @@ import { databaseEnabled } from "@/platform/db.ts";
 import {
   CLI_REVOKE_RETRY_MS,
   sweepCliLoginsUncollectedDb,
-  listUncollectedCliLoginsDb,
+  revokeUncollectedCliLoginsDb,
   deleteCliLoginDb,
   insertCliLoginDb,
   findCliLoginByCodeDb,
@@ -225,9 +225,7 @@ export async function beginCliLogin(
   if (databaseEnabled()) {
     const swept = await sweepCliLoginsUncollectedDb();
     for (const grant of swept.uncollected) await revokeUncollected(grant);
-    for (const { code, grant } of await listUncollectedCliLoginsDb()) {
-      if (await revokeUncollected(grant)) await deleteCliLoginDb(code);
-    }
+    await revokeUncollectedCliLoginsDb(revokeUncollected);
     if (swept.waiting >= MAX_PENDING) throw new SignInsFull();
     for (;;) {
       const row: CliLogin = {
@@ -470,6 +468,9 @@ export async function pollCliLogin(
   };
   if (databaseEnabled()) {
     const got = await pollCliLoginDb(id);
+    // A late poll still revokes the key nobody collected, at once rather than at the next sign-in (Codex); a revoke
+    // that fails leaves the row for the next sweep.
+    if (got.state === "expired") await revokeUncollectedCliLoginsDb(revokeUncollected, { id }).catch(() => 0);
     if (got.state !== "decided") return { status: got.state };
     const grant = got.row.grant ? open(got.row.grant as unknown as SealedGrant) : null;
     if (got.row.status === "denied" || !grant) return { status: "denied" };
