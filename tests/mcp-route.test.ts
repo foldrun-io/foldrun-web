@@ -141,6 +141,8 @@ test("notifications are accepted with no body; malformed messages are JSON-RPC e
   }
   assert.equal(((await (await post({ jsonrpc: "2.0", id: "a-1", method: "ping" })).json()) as Rpc).id, "a-1");
   assert.equal(((await (await post({ jsonrpc: "2.0", id: 7, method: "ping" })).json()) as Rpc).id, 7);
+  // Any whole number, past 2^53 too (Codex review): the document sets no maximum.
+  assert.equal(((await (await post({ jsonrpc: "2.0", id: 2 ** 53, method: "ping" })).json()) as Rpc).id, 2 ** 53);
 });
 
 test("tools/list offers every tool, and read-only mode only the ones that read", async () => {

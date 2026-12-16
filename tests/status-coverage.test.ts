@@ -77,9 +77,11 @@ export function statusesIn(src: string): Set<string> {
   // refuseWith(message, status, extra?, init?): the 426 of the run socket
   // went unseen by the two patterns above and failed the nightly fuzz every
   // night (16 Dec 2026). A status chosen in the argument (`a ? 403 : 502`)
-  // counts each literal; a named constant is not read.
+  // counts each literal of its branches, not of its condition; a named
+  // constant is not read.
   for (const args of callArgs(src, "refuseWith")) {
-    const status = (args[1] ?? "").replace(/(["'`])(?:\\.|(?!\1)[^\\])*\1/g, "");
+    const bare = (args[1] ?? "").replace(/(["'`])(?:\\.|(?!\1)[^\\])*\1/g, "");
+    const status = bare.includes("?") ? bare.slice(bare.indexOf("?") + 1) : bare;
     for (const m of status.matchAll(/\b([1-5]\d{2})\b/g)) codes.add(m[1]);
   }
   return codes;
@@ -105,8 +107,9 @@ test("the sweep reads refuseWith's status past a message with commas, lines and 
     'return refuseWith(\n  x.length\n    ? "one, two"\n    : `three ${y}`,\n  409,\n  { ok: false },\n);',
     'return refuseWith(err.message, err.reason === "unverified, 404" ? 403 : 502, { code });',
     "return refuseWith(NAME_TAKEN, status, { code: 418 });",
+    "return refuseWith(msg, upstream.status === 418 ? 409 : 400, extra);",
   ].join("\n");
-  assert.deepEqual([...statusesIn(src)].sort(), ["403", "409", "426", "502"]);
+  assert.deepEqual([...statusesIn(src)].sort(), ["400", "403", "409", "426", "502"]);
 });
 
 test("every status a route returns on purpose is in the OpenAPI document", () => {
