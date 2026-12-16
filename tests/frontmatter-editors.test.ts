@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
 import { GET } from "../app/v1/schemas/[kind]/route.ts";
 import { frontmatterJsonSchema, schemaKinds } from "@/lib/frontmatter-json-schema";
-import { completionStatus, CompletionContext } from "@codemirror/autocomplete";
+import { closeBrackets, completionStatus, CompletionContext, insertBracket } from "@codemirror/autocomplete";
 import { insertNewlineAndIndent } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { completionsAt, type Vocabulary } from "@/lib/completions";
@@ -99,4 +99,46 @@ test("accepting a completion replaces the token across the caret", () => {
     const item = cm.options.find((i) => i.label === label)!;
     assert.equal(doc.slice(0, cm.from) + item.apply + doc.slice(cm.to ?? ctx.pos), expected);
   }
+});
+
+test("accepting a flow value replaces the scalar and preserves the YAML comment", () => {
+  const vocab: Vocabulary = { agents: [], flows: [], scripts: [], secrets: [], tools: [], types: [], skills: [], models: [{ id: "bed-new-model", hint: "" }] };
+  for (const [marked, label, expected] of [
+    ["trigger:| manual", "manual", "trigger: manual"],
+    ['schedule: |"*/5 * * * *" # keep', "0 * * * *", 'schedule: "0 * * * *" # keep'],
+    ["schedule: '0 |4 * * *'  # keep", "0 * * * *", 'schedule: "0 * * * *"  # keep'],
+    ["model: bed|rock:0 # keep", "bed-new-model", "model: bed-new-model # keep"],
+  ]) {
+    const doc = "---\n" + marked.replace("|", "") + "\n---";
+    const ctx = new CompletionContext(EditorState.create({ doc }), 4 + marked.indexOf("|"), false);
+    const cm = markdownCompletion("flows/f.md", ctx, vocab)!;
+    const item = cm.options.find((i) => i.label === label)!;
+    assert.equal(doc.slice(0, cm.from) + item.apply + doc.slice(cm.to), "---\n" + expected + "\n---");
+  }
+});
+
+test("flow value suggestions respect the field and its parent", () => {
+  const vocab: Vocabulary = { agents: ["writer"], flows: ["publish"], scripts: [], secrets: [], tools: [], types: [], skills: [] };
+  const choices = (doc: string, path = "flows/publish.md") => markdownCompletion(path,
+    new CompletionContext(EditorState.create({ doc }), doc.length, false), vocab)?.options.map((o) => o.label);
+  for (const doc of [
+    "---\nname: h", "---\nfilter:\n  trigger: ", "---\nprovider:\n  name: h",
+    "---\ntools: [", "---\ndelegate: [[", "---\ntrigger: [[",
+    "1. [[writer]]\n   trigger: ", "   context: ", "1. [[writer]]\n   schema:\n     context: ",
+  ]) {
+    assert.equal(choices(doc), undefined, doc);
+  }
+  assert.ok(choices("---\nprovider:\n  name: h", "AGENTS.md")?.includes("huggingface"));
+  assert.ok(choices("---\nprovider:\n  fallback:\n    name: h", "AGENTS.md")?.includes("huggingface"));
+  assert.ok(choices("Read: [[")?.includes("writer"));
+  assert.ok(choices("---\ntrigger: ")?.includes("manual"));
+  assert.ok(choices("1. [[writer]]\n   context: ")?.includes("inputs"));
+});
+
+test("the flow editor pairs quotes, parentheses and braces while core closes links", () => {
+  const state = EditorState.create({ extensions: [closeBrackets(), markdownExtensions(() => null)] });
+  for (const [open, close] of [["(", ")"], ["{", "}"], ["'", "'"], ['"', '"']]) {
+    assert.equal(insertBracket(state, open)?.newDoc.toString(), open + close);
+  }
+  assert.equal(insertBracket(state, "["), null);
 });
