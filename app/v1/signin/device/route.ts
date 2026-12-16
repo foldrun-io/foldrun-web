@@ -8,26 +8,28 @@
 
 import { NextRequest } from "next/server";
 import { beginCliLogin, requestOrigin, POLL_SECONDS, SignInsFull } from "@/server/cli-login";
-import { oauthError } from "@/server/oauth-sign-in";
 import { errorResponse } from "@/server/api";
 import { limitSignInStart } from "@/server/sign-in-limit";
 import { signInBase } from "@/server/sign-in-base";
 
+function busy(description: string, after: number): Response {
+  return new Response(JSON.stringify({ error: "temporarily_unavailable", error_description: description, retry_after: after }), {
+    status: 429,
+    headers: { "content-type": "application/json", "cache-control": "no-store", "retry-after": String(after) },
+  });
+}
+
 export async function POST(req: NextRequest) {
   try {
-    // Refusals in OAuth's shape, which Desktop reads (Codex), with the wait the limit gives.
+    // Refusals in OAuth's shape, which Desktop reads (Codex), each a 429 with its wait in the header and the body
+    // (the API's rate-limit answer: error, retry_after).
     const limited = await limitSignInStart(req);
-    if (limited) {
-      const res = oauthError("temporarily_unavailable", "too many sign-ins started from this address — wait a few minutes and try again", 429);
-      const after = limited.headers.get("retry-after");
-      if (after) res.headers.set("retry-after", after);
-      return res;
-    }
+    if (limited) return busy("too many sign-ins started from this address — wait a few minutes and try again", Number(limited.headers.get("retry-after")) || 60);
     let row;
     try {
       row = await beginCliLogin("", requestOrigin(req), { desktop: true });
     } catch (err) {
-      if (err instanceof SignInsFull) return oauthError("temporarily_unavailable", "too many sign-ins are waiting — try again in a few minutes", 503);
+      if (err instanceof SignInsFull) return busy("too many sign-ins are waiting — try again in a few minutes", 60);
       throw err;
     }
     const base = signInBase(req);
