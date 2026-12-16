@@ -16,10 +16,11 @@ import { platform } from "@/lib/platform";
 import type { Vocabulary } from "@/lib/completions";
 import { configMatter } from "@/lib/matter";
 import { parseProvider, accountDir } from "@/lib/store";
+import { providerPreset } from "@/lib/providers";
 import { readCatalog, refreshCatalogSoon, catalogCompletions } from "@/lib/catalog";
 import { foldrunModelsView } from "@/platform/model-choice";
-import { cachedModelCompletions } from "@/server/model-completions";
-import { accountModelSupply } from "@/server/account-model";
+import { cachedModelCompletions, familyCompletions } from "@/server/model-completions";
+import { accountModelSupply, describeAccountModel } from "@/server/account-model";
 
 const listScripts = (dir: string, prefix: string) => {
   if (!fs.existsSync(dir)) return [];
@@ -139,8 +140,22 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
       // Only where a step runs on foldrun's models (chosen, or the team's
       // subscription): on its own key, a provider: block or the platform's
       // credential, foldrun's names would fail at run time (Codex review).
+      // Where it is not offered or cannot be read, the family names below
+      // (16 Dec 2026: an empty model: list read as "frontmatter is broken").
       const supply = accountModelSupply(tenant);
-      if (supply === "foldrun" || supply === "subscription") vocab.models = await cachedModelCompletions(tenant, foldrunModelsView).catch(() => []);
+      const catalogue = supply === "foldrun" || supply === "subscription"
+        ? await cachedModelCompletions(tenant, foldrunModelsView).catch(() => [])
+        : [];
+      // Family names only where the runner sends them to Claude itself: the
+      // platform's credential, the Claude login pool, or the team's own
+      // Anthropic key on Anthropic's own address. A foldrun supply of another provider or an own key of
+      // one (kimi, qwen: Anthropic format, their own ids) may not run them,
+      // so nothing is offered there rather than a wrong name (Codex review).
+      const own = supply === "account" ? describeAccountModel(tenant) : null;
+      const familiesRun = supply === "platform" || supply === "subscription"
+        || (own !== null && (own.provider ?? "anthropic") === "anthropic" && own.format === "anthropic"
+          && (own.baseUrl === null || own.baseUrl.replace(/\/+$/, "") === providerPreset("anthropic")?.baseUrl?.replace(/\/+$/, "")));
+      vocab.models = catalogue.length ? catalogue : familiesRun ? familyCompletions() : [];
     }
     return NextResponse.json(vocab);
   } catch (err) {

@@ -1759,7 +1759,8 @@
     "modelPlanCredit": "{in}/{out} برای هر میلیون توکن · اعتبار اشتراک",
     "modelTopUps": "{in}/{out} برای هر میلیون توکن · از اعتبار کیف پول",
     "modelTopUpToUse": "{in}/{out} برای هر میلیون توکن · برای استفاده، افزایش اعتبار",
-    "modelNotAvailable": "{in}/{out} برای هر میلیون توکن · فعلاً در دسترس نیست"
+    "modelNotAvailable": "{in}/{out} برای هر میلیون توکن · فعلاً در دسترس نیست",
+    "modelFamilyLatest": "خانوادهٔ مدل"
   },
   "status-banner": {
     "incident": "رخداد",

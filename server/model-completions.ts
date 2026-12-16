@@ -2,6 +2,7 @@
 // every model by its real name, nothing fixed at the top).
 
 import type { FoldrunModelsView } from "@/platform/model-choice";
+import { CLAUDE_FAMILIES } from "@/lib/model-names";
 
 /** What the dashboard words a model's hint from (messages, never here): its
  *  price per million tokens in and out, who pays, and whether it can run. */
@@ -18,6 +19,16 @@ export function usd(v: number): string {
 }
 
 export type ModelCompletion = { id: string; hint: string; facts: ModelFacts };
+
+/** The family names (`fable`, `opus`, `sonnet`, `haiku`): what `model:`
+ *  offers where the runner sends them to Claude itself and foldrun's
+ *  catalogue is not offered or could not be read (the vocabulary route
+ *  decides which teams). The hint promises no version. So the editor never
+ *  offers nothing there (16 Dec 2026: an empty list read as "frontmatter is
+ *  broken"). */
+export function familyCompletions(): { id: string; hint: string; family: true }[] {
+  return CLAUDE_FAMILIES.map((f) => ({ id: f, hint: "model family", family: true as const }));
+}
 
 /** One completion per catalogue model: its `provider/model` name as a step
  *  writes it, with the facts the dashboard words in the reader's language
