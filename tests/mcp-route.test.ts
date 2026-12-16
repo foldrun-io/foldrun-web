@@ -129,6 +129,20 @@ test("notifications are accepted with no body; malformed messages are JSON-RPC e
 
   assert.equal((await rpc("resources/list")).error!.code, -32601);
   assert.equal((await (await post({ jsonrpc: "1.0", id: 3, method: "ping" })).json() as Rpc).error!.code, -32600);
+
+  // An id JSON-RPC does not allow is never echoed back (nightly fuzz, 8 Dec
+  // 2026: `"id": false` came back and broke the documented id type).
+  for (const id of [false, true, { a: 1 }, [1], 1.5]) {
+    for (const body of [{ jsonrpc: "2.0", id }, { jsonrpc: "2.0", id, method: "ping" }]) {
+      const r = (await (await post(body)).json()) as Rpc;
+      assert.equal(r.id, null, JSON.stringify(body));
+      assert.equal(r.error!.code, -32600, JSON.stringify(body));
+    }
+  }
+  assert.equal(((await (await post({ jsonrpc: "2.0", id: "a-1", method: "ping" })).json()) as Rpc).id, "a-1");
+  assert.equal(((await (await post({ jsonrpc: "2.0", id: 7, method: "ping" })).json()) as Rpc).id, 7);
+  // Any whole number, past 2^53 too (Codex review): the document sets no maximum.
+  assert.equal(((await (await post({ jsonrpc: "2.0", id: 2 ** 53, method: "ping" })).json()) as Rpc).id, 2 ** 53);
 });
 
 test("tools/list offers every tool, and read-only mode only the ones that read", async () => {

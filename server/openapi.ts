@@ -941,19 +941,34 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // waiting_cap, FOL-100); a flow start also for overlap: skip. 402: every
   // new run is admitted against the balance and the `budget:` files
   // (platform queue.ts admitNow → reservations.ts), and refused past them.
-  "POST /v1/workspaces/{workspace}/flows/{flow}/run": ["202", "402", "409"],
-  "POST /v1/workspaces/{workspace}/agents/{agent}/run": ["202", "402", "409", "413", "503"],
-  "POST /v1/workspaces/{workspace}/runs/{runId}/rerun": ["202", "402", "409"],
+  // 423: the account or the project is paused or suspended (platform
+  // admin.ts RunsPaused / AccountSuspended, thrown where a run is lined up).
+  // The nightly fuzz pauses its own project with POST …/pause and never
+  // resumes it (DELETE is not fuzzed), so every start after that is a 423
+  // (rerun on 8 Dec 2026).
+  // agents/run 410: the Idempotency-Key's run is no longer kept.
+  "POST /v1/workspaces/{workspace}/flows/{flow}/run": ["202", "402", "409", "423"],
+  "POST /v1/workspaces/{workspace}/agents/{agent}/run": ["202", "402", "409", "410", "413", "423", "503"],
+  "POST /v1/workspaces/{workspace}/runs/{runId}/rerun": ["202", "402", "409", "423"],
+  // The snapshot asked for is no longer kept (SnapshotRefused).
+  "GET /v1/workspaces/{workspace}/shared-agent/revision": ["410"],
+  // A plain GET (no upgrade) by a caller who may open the run socket: how to
+  // open it (FOL-687). The nightly fuzz failed on it every night until
+  // tests/status-coverage.test.ts read refuseWith's status too (16 Dec 2026).
+  "GET /v1/workspaces/{workspace}/socket": ["426"],
+  // The person's email already has a login not yet linked to that provider.
+  "POST /v1/auth/providers/{provider}/device/token": ["409"],
   // ?wait=true on one run: 202 while it is still going or parked (FOL-657).
   "GET /v1/workspaces/{workspace}/runs/{runId}": ["202"],
   // The same waiting-cap refusal to a delivery is a 503 with Retry-After,
   // which a sender retries; out of funds or budget stays a 402.
   // 403: a run.before hook (on: run.before, In/Out S3) refused the run.
-  "POST /v1/hooks/{tenant}/{workspace}/{flow}": ["402", "403", "413", "503"],
+  // 423: the account or project is paused or suspended (as a flow start).
+  "POST /v1/hooks/{tenant}/{workspace}/{flow}": ["402", "403", "413", "423", "503"],
   // A GET reaches a flow only through its webhook.before hooks (405 without); 413
   // past the body cap for a flow with webhook.before hooks; 503 when they are busy.
-  "GET /v1/hooks/{tenant}/{workspace}/{flow}": ["403", "405", "413", "503"],
-  "POST /v1/inbox/{tenant}/{workspace}/{flow}": ["402", "403", "503"],
+  "GET /v1/hooks/{tenant}/{workspace}/{flow}": ["403", "405", "413", "423", "503"],
+  "POST /v1/inbox/{tenant}/{workspace}/{flow}": ["402", "403", "423", "503"],
   // A new workspace past the plan's workspace count (server/workspace-cap.ts).
   "POST /v1/workspaces": ["402"],
   "POST /v1/workspaces/{workspace}/deploy": ["402"],
