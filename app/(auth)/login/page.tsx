@@ -11,6 +11,7 @@ import { smsAvailable } from "@/server/sms";
 import { requestBrand, requestLocale } from "@/server/locale";
 import { offeredProviders, PROVIDER_NAMES } from "@/server/sign-in-providers";
 import { LINK_COOKIE, pendingLinkOf } from "@/server/provider-sign-in";
+import { safeNext } from "@/server/provider-pages";
 
 export async function generateMetadata() {
   await requestLocale();
@@ -46,6 +47,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <Suspense>
         {viaCode ? (
           <CodeLogin
+            // No cookie to fit here: the MCP consent's whole query (up to 8,000) rides in next (16 Dec 2026).
+            next={safeNext(next, 10_000)}
             mobile={mobile}
             link={link ? { email: link.email, provider: PROVIDER_NAMES[link.provider] } : undefined}
             providers={<ProviderChoices providers={link ? [] : providers} mode="login" next={next} failure={failure} />}

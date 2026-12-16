@@ -217,6 +217,10 @@ test("OAuth bodies: form or JSON, a parameter given twice is refused", async () 
   assert.deepEqual(await oauthParams(post("https://x/t", "a=1&b=2")), { a: "1", b: "2" });
   assert.deepEqual(await oauthParams(post("https://x/t", '{"a":"1","n":2}', "application/json")), { a: "1" });
   assert.equal(await oauthParams(post("https://x/t", "a=1&a=2")), null);
+  assert.equal(await oauthParams(post("https://x/t", '{"a":"1","a":"2"}', "application/json")), null);
+  assert.equal(await oauthParams(post("https://x/t", '{"a":1,"\\u0061":"2"}', "application/json")), null);
+  const a = '":{\\}';
+  assert.deepEqual(await oauthParams(post("https://x/t", JSON.stringify({ a, nested: [{ a }] }), "application/json")), { a });
 });
 
 test("the token says what the key may do: no inference scope for a key without the model grant", async () => {
@@ -276,6 +280,39 @@ test("a NUL in a token request is a bad request, and Desktop's verification link
   const v = verify.GET(new NextRequest("https://api.example.test/v1/signin/verify", { headers: { host: "api.example.test" } }));
   assert.equal(new URL(v.headers.get("location")!).searchParams.get("from"), "desktop");
 });
+
+for (const trigger of ["start", "late poll"]) {
+  test(`a failed revoke on a ${trigger} leaves the expired approval for the next sweep`, async () => {
+    const { beginCliLogin, pollCliLogin } = await import("../server/cli-login.ts");
+    const { dataRoot } = await import("@/lib/paths.ts");
+    const file = path.join(dataRoot(), "cli-logins.json");
+    const keys = path.join(dataRoot(), "keys.json");
+    const rows = () => JSON.parse(fs.readFileSync(file, "utf8")) as import("../server/cli-login.ts").CliLogin[];
+    const t = await start();
+    assert.equal((await decide({ code: t.code, decision: "approve", request: t.request })).status, 200);
+    const all = rows();
+    const row = all.find((r) => r.code === t.code)!;
+    const keyId = row.grant!.keyId;
+    const key = async () => (await listApiKeys("signin")).find((k) => k.id === keyId)!;
+    row.expiresAt = new Date(Date.now() - 1000).toISOString();
+    fs.writeFileSync(file, JSON.stringify(all));
+
+    // Make the real revoke throw on its first read, then repair the test store (16 Dec 2026).
+    const saved = fs.readFileSync(keys);
+    fs.writeFileSync(keys, "{");
+    try {
+      if (trigger === "start") await beginCliLogin("first");
+      else assert.deepEqual(await pollCliLogin(row.id, "pkce"), { status: "expired" });
+    } finally {
+      fs.writeFileSync(keys, saved);
+    }
+    assert.ok(rows().some((r) => r.id === row.id && r.grant?.keyId === keyId));
+    assert.ok(!(await key()).revokedAt);
+    await beginCliLogin("retry");
+    assert.ok((await key()).revokedAt);
+    assert.ok(!rows().some((r) => r.id === row.id));
+  });
+}
 
 test("two sign-ins started at once while an uncollected one is swept both stay waiting", async () => {
   const { beginCliLogin } = await import("../server/cli-login.ts");

@@ -19,7 +19,6 @@
 // "Resend" opens are kept in session storage, never the code.
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
 import { Button } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
 import { Field, Callout } from "@foldrun/ui/react/page";
@@ -54,8 +53,7 @@ function clearPending() {
   try { sessionStorage.removeItem(PENDING); } catch { /* nothing kept */ }
 }
 
-export function CodeLogin({ link, providers, passkeys = true, mobile = null }: { link?: { email: string; provider: string }; providers?: ReactNode; passkeys?: boolean; mobile?: Brand | null } = {}) {
-  const next = useSearchParams().get("next") ?? "/dashboard";
+export function CodeLogin({ next, link, providers, passkeys = true, mobile = null }: { next: string; link?: { email: string; provider: string }; providers?: ReactNode; passkeys?: boolean; mobile?: Brand | null }) {
   const [email, setEmail] = useState(link?.email ?? "");
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");

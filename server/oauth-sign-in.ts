@@ -120,6 +120,25 @@ export function oauthError(error: string, description: string, status = 400): Re
   });
 }
 
+// In valid JSON each outer colon names one field. JSON.parse merges repeated names,
+// even when one spelling uses an escape (16 Dec 2026).
+function topLevelFields(text: string): number {
+  let depth = 0;
+  let fields = 0;
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === "\\") i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === "{" || c === "[") depth++;
+    else if (c === "}" || c === "]") depth--;
+    else if (c === ":" && depth === 1) fields++;
+  }
+  return fields;
+}
+
 /** A request body as OAuth sends it: form-encoded (RFC 6749), or JSON (Claude Code's own token call). */
 export async function oauthParams(req: Request): Promise<Record<string, string> | null> {
   const text = await req.text().catch(() => null);
@@ -129,6 +148,7 @@ export async function oauthParams(req: Request): Promise<Record<string, string> 
     try {
       const o = JSON.parse(text) as unknown;
       if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+      if (topLevelFields(text) !== Object.keys(o).length) return null;
       const out: Record<string, string> = {};
       for (const [k, v] of Object.entries(o)) if (typeof v === "string") out[k] = v;
       return clean(out);
