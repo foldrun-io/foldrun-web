@@ -244,5 +244,27 @@ test("a full install says so back to the app, and the keys page tells Claude Des
   assert.match(page, /k\.origin === "cli-login" && k\.label === "Claude Desktop"/);
   assert.match(page, /!desktopKey\(k\) && \(\s*<Tooltip label=\{\$t\("settings\.keys\.mintedByFoldrunLoginOnThat"\)\}/);
   const route = fs2.readFileSync(new URL("../app/v1/signin/authorize/route.ts", import.meta.url), "utf8");
-  assert.match(route, /if \(!row\) return back\("temporarily_unavailable"/);
+  assert.match(route, /err instanceof SignInsFull\) return back\("temporarily_unavailable"/);
+});
+
+test("a key approved for an app that never came back is revoked when its request ends; a denied app request frees its place", async () => {
+  const { beginCliLogin } = await import("../server/cli-login.ts");
+  const before = new Set((await listApiKeys("signin")).map((k) => k.id));
+  const t = await start();
+  assert.equal((await decide({ code: t.code, decision: "approve", request: t.request })).status, 200);
+  const minted = (await listApiKeys("signin")).filter((k) => !before.has(k.id) && !k.revokedAt);
+  assert.equal(minted.length, 1);
+  // The request ends uncollected (the terminal closed): age every waiting row, then the next sign-in sweeps it.
+  const { dataRoot } = await import("@/lib/paths.ts");
+  const file = path.join(dataRoot(), "cli-logins.json");
+  const rows = JSON.parse(fs.readFileSync(file, "utf8"));
+  for (const r of rows) r.expiresAt = new Date(Date.now() - 1000).toISOString();
+  fs.writeFileSync(file, JSON.stringify(rows));
+  await beginCliLogin("other", {});
+  const after = await listApiKeys("signin");
+  for (const k of minted) assert.ok(after.find((a) => a.id === k.id)?.revokedAt, "the uncollected key is revoked");
+  // Deny: the app's row is gone at once (nothing will poll it).
+  const d = await start();
+  assert.equal((await decide({ code: d.code, decision: "deny", request: d.request })).status, 200);
+  assert.ok(!JSON.parse(fs.readFileSync(file, "utf8")).some((r: { code: string }) => r.code === d.code));
 });

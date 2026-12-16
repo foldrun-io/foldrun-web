@@ -27,7 +27,8 @@ import { dataRoot } from "@/lib/paths.ts";
 import { encryptValue, decryptValue } from "@/lib/secrets.ts";
 import { databaseEnabled } from "@/platform/db.ts";
 import {
-  sweepCliLoginsDb,
+  sweepCliLoginsUncollectedDb,
+  deleteCliLoginDb,
   insertCliLoginDb,
   findCliLoginByCodeDb,
   decideCliLoginDb,
@@ -145,6 +146,21 @@ function write(rows: CliLogin[]) {
 
 const live = (r: CliLogin, now = Date.now()) => Date.parse(r.expiresAt) > now;
 
+/** The install's waiting sign-ins are full: told apart from a store that failed (Codex). */
+export class SignInsFull extends Error {
+  constructor() {
+    super("too many sign-in requests waiting — try again in a few minutes");
+  }
+}
+
+/** Keys a person approved that no app came back for before the request ended (a terminal closed after its
+ *  browser approved): revoked as the request is swept, so none stays live with nobody holding it (Codex). */
+async function revokeUncollected(grants: Record<string, unknown>[]): Promise<void> {
+  for (const g of grants) {
+    if (typeof g.tenant === "string" && typeof g.keyId === "string") await revokeApiKey(g.tenant, g.keyId).catch(() => {});
+  }
+}
+
 // Unambiguous characters only: no 0/O, 1/I/L, so a code read aloud or
 // typed from a phone screen is the code that was shown.
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -190,7 +206,9 @@ export async function beginCliLogin(
   const requestedFrom = from.network ?? null;
   const requestedCountry = from.country && /^[A-Z]{2}$/.test(from.country) ? from.country : null;
   if (databaseEnabled()) {
-    if ((await sweepCliLoginsDb()) >= MAX_PENDING) throw new Error("too many sign-in requests waiting — try again in a few minutes");
+    const swept = await sweepCliLoginsUncollectedDb();
+    await revokeUncollected(swept.uncollected);
+    if (swept.waiting >= MAX_PENDING) throw new SignInsFull();
     for (;;) {
       const row: CliLogin = {
         id: newId(),
@@ -215,8 +233,10 @@ export async function beginCliLogin(
       if (inserted) return started(row); // else the code was taken: draw another
     }
   }
-  const rows = read().filter((r) => live(r, now));
-  if (rows.length >= MAX_PENDING) throw new Error("too many sign-in requests waiting — try again in a few minutes");
+  const all = read();
+  const rows = all.filter((r) => live(r, now));
+  await revokeUncollected(all.filter((r) => !live(r, now) && r.status === "approved" && r.grant).map((r) => r.grant as unknown as Record<string, unknown>));
+  if (rows.length >= MAX_PENDING) throw new SignInsFull();
   const row: CliLogin = {
     id: newId(),
     code: newCode(new Set(rows.map((r) => r.code))),
@@ -328,7 +348,12 @@ export async function decideCliLogin(
     const c = normaliseCode(code);
     const row = await findCliLoginByCodeDb(c);
     if (!row || row.status !== "pending") return "not-found";
-    if (decision === "deny") return (await decideCliLoginDb(c, "denied", null)) ? "denied" : "not-found";
+    if (decision === "deny") {
+      if (!(await decideCliLoginDb(c, "denied", null))) return "not-found";
+      // An app's OAuth row: nothing will poll it to learn the answer, so it goes now rather than hold a place (Codex).
+      if (isPkceRow(row.id)) await deleteCliLoginDb(c).catch(() => {});
+      return "denied";
+    }
     // An app's OAuth row is approved only with its own sealed request, and a code row never with one (Codex).
     if (isPkceRow(row.id) !== Boolean(opts.pkce) || (opts.pkceRow !== undefined && opts.pkceRow !== row.id)) return "not-found";
     if (tooOldToApprove(row.createdAt)) return "too-old";
@@ -369,7 +394,7 @@ export async function decideCliLogin(
   if (!row) return "not-found";
   if (decision === "deny") {
     row.status = "denied";
-    write(rows);
+    write(isPkceRow(row.id) ? rows.filter((r) => r !== row) : rows);
     return "denied";
   }
   if (isPkceRow(row.id) !== Boolean(opts.pkce) || (opts.pkceRow !== undefined && opts.pkceRow !== row.id)) return "not-found";
@@ -422,6 +447,10 @@ export async function pollCliLogin(
   };
   if (databaseEnabled()) {
     const got = await pollCliLoginDb(id);
+    if (got.state === "expired") {
+      if (got.uncollected) await revokeUncollected([got.uncollected]);
+      return { status: "expired" };
+    }
     if (got.state !== "decided") return { status: got.state };
     const grant = got.row.grant ? open(got.row.grant as unknown as SealedGrant) : null;
     if (got.row.status === "denied" || !grant) return { status: "denied" };
@@ -432,6 +461,7 @@ export async function pollCliLogin(
   if (!row) return { status: "expired" };
   if (!live(row)) {
     write(rows.filter((r) => r !== row));
+    if (row.status === "approved" && row.grant) await revokeUncollected([row.grant as unknown as Record<string, unknown>]);
     return { status: "expired" };
   }
   if (row.status === "pending" || row.status === "approving") return { status: "pending" };

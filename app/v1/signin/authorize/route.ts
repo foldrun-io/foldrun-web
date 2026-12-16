@@ -9,7 +9,7 @@
 // own computer or the dashboard's paste page is answered here and never followed (RFC 6749 §4.1.2.1).
 
 import { NextRequest, NextResponse } from "next/server";
-import { beginCliLogin, requestOrigin, signInSecret, APPROVE_WINDOW_MS } from "@/server/cli-login";
+import { beginCliLogin, requestOrigin, signInSecret, APPROVE_WINDOW_MS, SignInsFull } from "@/server/cli-login";
 import { publicOrigin } from "@/server/auth-flows";
 import { errorResponse } from "@/server/api";
 import { limitSignInStart } from "@/server/sign-in-limit";
@@ -36,9 +36,18 @@ export async function GET(req: NextRequest) {
     }
     // Refused for too many starts: said back to the app, which is waiting at its redirect (Codex), not to the browser.
     if (await limitSignInStart(req)) return back("temporarily_unavailable", "too many sign-ins started from this address — wait a few minutes and try again");
-    // The install's 200 waiting sign-ins full: said back to the app too (Codex), never only to the browser.
-    const row = await beginCliLogin(q.get("hostname") ?? "", requestOrigin(req), { pkce: true }).catch(() => null);
-    if (!row) return back("temporarily_unavailable", "too many sign-ins are waiting — try again in a few minutes");
+    // The code to be pasted: this browser may be on another computer than the terminal (SSH), so its network is
+    // not shown as where the sign-in was asked from (Codex). A loopback browser is the terminal's own computer.
+    const paste = new URL(redirectUri).origin === new URL(dashboard).origin;
+    let row;
+    try {
+      row = await beginCliLogin(q.get("hostname") ?? "", paste ? {} : requestOrigin(req), { pkce: true });
+    } catch (err) {
+      // The install's waiting sign-ins full: said back to the app, which is waiting at its redirect (Codex). A store
+      // that failed is the server error it is.
+      if (err instanceof SignInsFull) return back("temporarily_unavailable", "too many sign-ins are waiting — try again in a few minutes");
+      throw err;
+    }
     const sealed = sealAuthorize(
       { code: row.code, id: row.id, clientId: CLI_CLIENT_ID, redirectUri, challenge: q.get("code_challenge")!, state, until: Date.parse(row.createdAt) + APPROVE_WINDOW_MS },
       signInSecret(),
@@ -47,7 +56,7 @@ export async function GET(req: NextRequest) {
     page.searchParams.set("code", row.code);
     page.searchParams.set("request", sealed);
     // Only the page's words: the code comes back to be pasted, not to a waiting terminal (the redirect is sealed).
-    if (new URL(redirectUri).origin === new URL(dashboard).origin) page.searchParams.set("paste", "1");
+    if (paste) page.searchParams.set("paste", "1");
     return NextResponse.redirect(page, { status: 302, headers: { "cache-control": "no-store", "referrer-policy": "no-referrer" } });
   } catch (err) {
     return errorResponse(err);

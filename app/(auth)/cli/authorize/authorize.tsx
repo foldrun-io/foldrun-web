@@ -220,7 +220,9 @@ export function CliAuthorize() {
           </dl>
           {request.sameNetwork === false && (
             <Callout tone="danger" className="mt-3 p-2 text-xs">
-              {$rich("auth.cli-authorize-authorize.thisRequestCameFromADifferent", { span: (chunks) => <span className="font-mono">{chunks}</span> })}
+              {desktop
+                ? $t("auth.cli-authorize-authorize.desktopOtherNetwork")
+                : $rich("auth.cli-authorize-authorize.thisRequestCameFromADifferent", { span: (chunks) => <span className="font-mono">{chunks}</span> })}
             </Callout>
           )}
           {/* koder is locked to the platform (owner, 29 Nov 2026): a sign-in that may call foldrun's models
@@ -248,7 +250,13 @@ export function CliAuthorize() {
         </div>
       )}
 
-      {tooOld && <p className="mt-3 text-sm text-danger">{$rich("auth.cli-authorize-authorize.tooOld", { span: (chunks) => <span className="font-mono">{chunks}</span> })}</p>}
+      {tooOld && (
+        <p className="mt-3 text-sm text-danger">
+          {desktop
+            ? $t("auth.cli-authorize-authorize.desktopTooOld")
+            : $rich("auth.cli-authorize-authorize.tooOld", { span: (chunks) => <span className="font-mono">{chunks}</span> })}
+        </p>
+      )}
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}
     </>
   );
