@@ -193,6 +193,13 @@ export interface IdempotentOptions {
    *  asks of the caller first — a caller it would refuse never holds a permit
    *  (Codex r1 #6). */
   door?: { at: Door; needs: Action };
+  /** What else the request is about that the URL does not say (a project
+   *  named in a header): a key used again for another is a different
+   *  request, never the first one's answer. */
+  scope?: string;
+  /** The bytes that make the request the same request, when the body's own
+   *  bytes differ between two sends of it (a multipart boundary). */
+  fingerprint?: (req: NextRequest) => Promise<Uint8Array>;
 }
 
 /** The permit idempotent() took for this request, until its handler asks. */
@@ -304,7 +311,7 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
   if (auth.tenant === null) return handler();
 
   const url = req.nextUrl;
-  const id = sha(`${auth.tenant}\n${auth.actor.kind}:${auth.actor.id}\n${req.method} ${url.pathname}\n${key}`).slice(0, 40);
+  const id = sha(`${auth.tenant}\n${auth.actor.kind}:${auth.actor.id}\n${req.method} ${url.pathname}${opts.scope ? `\n${opts.scope}` : ""}\n${key}`).slice(0, 40);
   // The door first (opts.door): a full one reads no body and claims no key.
   let permit: Permit | undefined;
   if (opts.door) {
@@ -330,7 +337,7 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
 
 async function keyed(req: NextRequest, id: string, url: NextRequest["nextUrl"], handler: () => Promise<Response>, opts: IdempotentOptions): Promise<Response> {
   const stated = isMcpInnerCall(req.headers) ? fingerprintBodyOf(req) : undefined;
-  const bytes = stated !== undefined ? new TextEncoder().encode(stated) : new Uint8Array(await req.clone().arrayBuffer());
+  const bytes = stated !== undefined ? new TextEncoder().encode(stated) : opts.fingerprint ? await opts.fingerprint(req) : new Uint8Array(await req.clone().arrayBuffer());
   // Keyed, not a bare hash: the body of PUT /v1/secrets IS a secret, and a
   // plain sha256 of it in Redis for a day is a guessing target offline.
   const fp = sha(`${req.method} ${url.pathname}${requestQuery(url)}\n`) + crypto.createHmac("sha256", installKey()).update(bytes).digest("hex");

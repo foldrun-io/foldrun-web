@@ -84,6 +84,21 @@ const AccountObservation = obj({
   }), "one per day, oldest first, zero-filled; a week at least"),
 });
 
+/** The Files API's project: Anthropic's workspace header, a project name here. */
+const ProjectHeader = [{ name: "anthropic-workspace-id", description: "the project's name; needed only by a key that reaches more than one project" }];
+
+/** Anthropic's FileMetadata (core src/api-files.ts). */
+const ApiFile: Schema = obj({
+  type: str("file"),
+  id: str("file_…"),
+  created_at: str("RFC 3339"),
+  filename: str(),
+  mime_type: str(),
+  size_bytes: int,
+  downloadable: bool,
+  expires_at: nullable(str("RFC 3339; null when it never expires")),
+}, ["type", "id", "created_at", "filename", "mime_type", "size_bytes", "downloadable", "expires_at"]);
+
 export const SHAPES: Record<string, Shape> = {
   "GET /v1/changelog": {
     query: [{ name: "limit", description: "releases, default 10, 1–50" }],
@@ -502,6 +517,40 @@ export const SHAPES: Record<string, Shape> = {
       wrote: { type: ["string", "null"], description: "a storage job's: the .txt path written; null until it is" },
       createdAt: str(), finishedAt: { type: ["string", "null"] },
     }, ["id", "status", "createdAt", "finishedAt"]),
+  },
+  // The Files API in Anthropic's shape (16 Dec 2026), on a project's storage.
+  "GET /v1/files": {
+    headers: ProjectHeader,
+    query: [
+      { name: "limit", description: "1–1000, default 20" },
+      { name: "page", description: "the next_page of the previous answer" },
+      { name: "after_id", description: "the files older than this one (the beta SDK's paging)" },
+      { name: "before_id", description: "the files newer than this one" },
+      { name: "ids[]", description: "up to 100 file ids, the parameter repeated; not with page, limit, after_id or before_id", schema: { type: "array", items: { type: "string" }, maxItems: 100 } },
+    ],
+    response: obj({
+      data: arr(ApiFile),
+      next_page: nullable(str("page_…: pass it back as page")),
+      has_more: bool,
+      first_id: nullable(str()),
+      last_id: nullable(str()),
+    }, ["data", "next_page", "has_more", "first_id", "last_id"]),
+  },
+  "POST /v1/files": {
+    headers: ProjectHeader,
+    noBody: "multipart/form-data: a part named file (with a filename), and optional expires_in_seconds (3600–7776000).",
+    bodyMedia: {
+      type: "multipart/form-data",
+      schema: obj({ file: { type: "string", format: "binary", description: "the file, with its filename" }, expires_in_seconds: { type: "integer", minimum: 3600, maximum: 7776000 } }, ["file"]),
+      description: "the file to keep in the project's storage",
+    },
+    response: ApiFile,
+  },
+  "GET /v1/files/{id}": { headers: ProjectHeader, response: ApiFile },
+  "DELETE /v1/files/{id}": { headers: ProjectHeader, response: obj({ id: str(), type: str("file_deleted") }, ["id", "type"]) },
+  "GET /v1/files/{id}/content": {
+    headers: ProjectHeader,
+    media: { type: "*/*", schema: { type: "string", format: "binary" }, description: "the file's bytes as an attachment, under the file's own type (its mime_type; nosniff); 404 once it has expired" },
   },
   "GET /s/{token}": {
     media: { type: "application/octet-stream", description: "the shared file itself, streamed, under its own content type; every failure is the same 404" },

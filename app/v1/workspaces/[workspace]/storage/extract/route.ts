@@ -3,7 +3,7 @@ import { ApiError, actorOf, errorResponse, refuse, requirePermission } from "@/s
 import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
 import { answerFor, chargeFor, credentialOf, waitSeconds } from "@/server/extract";
-import { getFile, readRecordBytes, requireWorkspace } from "@/lib/storage";
+import { isApiFilesPath, getFile, readRecordBytes, requireWorkspace } from "@/lib/storage";
 import { assertMayReadFile } from "@/server/secret-files";
 import { extractMaxBytes, parseExtractOptions, startExtractJob, waitForJob } from "@/platform/extract";
 
@@ -42,6 +42,9 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const wait = waitSeconds(body.wait);
     requireWorkspace(tenant, workspace);
     if (write && /\.txt$/i.test(rel)) throw new ApiError(`${rel} is already text — nothing to write beside it (send write: false to read it)`, 400);
+    // Only the Files API writes under api-files/ (core assertNotApiFiles):
+    // said before any work is paid for, not after.
+    if (write && isApiFilesPath(rel)) throw new ApiError(`${rel} is a Files API file: its text cannot be written beside it (send write: false to read it)`, 409);
     const record = getFile(tenant, workspace, rel);
     if (!record) return refuse(`no file ${rel} in ${workspace}'s storage`, 404);
     assertMayReadFile(record, actor);

@@ -898,6 +898,10 @@ const IDEMPOTENT_ROUTES = new Set(ROUTES.flatMap((r) => (r.idempotent ?? []).map
 /** Statuses a route answers by design that the general rules above do not
  *  cover — found by the API fuzz (quality/fuzz.sh, 27 Oct 2026). */
 const EXTRA_STATUSES: Record<string, string[]> = {
+  // The Files API: 404 a project the header names that does not exist; 413 a file over the store's limit.
+  // 402 storage past the plan unfunded, 409 the same key still at work, 503 the upload door full.
+  "GET /v1/files": ["404"],
+  "POST /v1/files": ["402", "404", "409", "413", "503"],
   // FOL-534: 409 sign-up is open (sign up instead); 404 a self-hosted install keeps no waiting list.
   "POST /v1/signup/waitlist": ["404", "409"],
   // Plan limits slice 1b: every id an add named was refused by the plan's figure.
@@ -1144,7 +1148,8 @@ export function openapiDocument(origin?: string): Schema {
       const deprecated = deprecationFor(method, r.path.replace(/\{[a-zA-Z]+\}/g, "x")) !== null;
       const parameters: Schema[] = [
         ...params,
-        ...(shape?.query ?? []).map((q) => ({ name: q.name, in: "query", required: q.required === true, description: q.description, schema: { type: "string" } })),
+        ...(shape?.query ?? []).map((q) => ({ name: q.name, in: "query", required: q.required === true, description: q.description, schema: q.schema ?? { type: "string" }, ...(q.schema?.type === "array" ? { style: "form", explode: true } : {}) })),
+        ...(shape?.headers ?? []).map((h) => ({ name: h.name, in: "header", required: h.required === true, description: h.description, schema: { type: "string" } })),
         { $ref: "#/components/parameters/FoldrunVersion" },
       ];
       if (IDEMPOTENT_ROUTES.has(`${method} ${r.path}`)) parameters.push({ $ref: "#/components/parameters/IdempotencyKey" });
