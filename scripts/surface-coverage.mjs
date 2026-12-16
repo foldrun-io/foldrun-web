@@ -231,7 +231,7 @@ export function cliReach(web = WEB, cli = path.join(web, "..", "foldrun-cli")) {
   const required = [path.join(cli, "src/commands.mjs"), path.join(cli, "bin/foldrun.mjs")];
   if (!required.every((f) => fs.existsSync(f))) return null;
   // Modules the commands live in beside commands.mjs, read where the checkout has them (an older CLI does not).
-  const more = [path.join(cli, "src/shared-session.mjs")].filter((f) => fs.existsSync(f));
+  const more = [path.join(cli, "src/shared-session.mjs"), path.join(cli, "src/oauth-login.mjs")].filter((f) => fs.existsSync(f));
   return reached([...required, ...more], web);
 }
 

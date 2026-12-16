@@ -26,24 +26,35 @@ type Request = {
   modelAccess?: { offered: boolean; dailyUsd: number | null; walletUsd: number | null };
 };
 
+/** Claude Desktop's sign-in rows carry this machine name (server/oauth-sign-in.ts DESKTOP_HOST). */
+const DESKTOP_HOST = "Claude-Desktop";
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
 type Me = { user: { id: string; email: string; tenant: string; role: string } | null };
 
 export function CliAuthorize() {
   const router = useRouter();
-  const fromUrl = useSearchParams().get("code") ?? "";
+  const params = useSearchParams();
+  const fromUrl = params.get("code") ?? "";
+  // An app's OAuth sign-in (`foldrun login`, /v1/signin/authorize): what it asked, sealed. The page decides
+  // on the code in its link and sends the browser back to the app; nothing is typed — the code only reaches
+  // the computer that asked, and only its verifier collects the key.
+  const appRequest = params.get("request");
   // Never filled in from the link: typing the code the terminal shows is the
   // proof that the terminal is yours. A link with the code in it can be sent
   // by anyone who ran `foldrun login` themselves (device-code phishing). Not
   // even on "the same network" (FOL-777, Codex): that is a /24 or /48, which
   // an office NAT or a VPN shares with strangers.
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(appRequest ? fromUrl : "");
+  // Claude Desktop's sign-in (owner, 16 Dec 2026): its code is filled in from the link, and the person
+  // compares it with the one Desktop shows. Only a request that is Desktop's — a link carrying another
+  // sign-in's code still leaves the box empty.
+  const [desktop, setDesktop] = useState(false);
   const [me, setMe] = useState<Me["user"] | undefined>(undefined);
   // The last answer, with the code it answers. What is shown is derived from
   // it: nothing for a code that is not whole, or not yet (or not) answered.
   // The code being typed now, for a late answer to tell it is stale (an
   // answer for an older code never replaces this one's).
-  const keyNow = useRef("");
+  const keyNow = useRef(appRequest ? fromUrl.replace(/[^A-Za-z0-9]/g, "").toUpperCase() : "");
   const [found, setFound] = useState<{ code: string; request: Request | null } | null>(null);
   // The code as the server reads it: a hyphen or a space makes no other code.
   const key = code.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
@@ -64,10 +75,28 @@ export function CliAuthorize() {
       .then((r) => r.json() as Promise<Me>)
       .then((s) => {
         if (s.user) setMe(s.user);
-        else router.push(`/login?next=${encodeURIComponent(`/cli/authorize?code=${fromUrl}`)}`);
+        // The whole query comes back: an app's sealed request rides in it.
+        else router.push(`/login?next=${encodeURIComponent(`/cli/authorize?${params.toString()}`)}`);
       })
       .catch(() => setError($t("auth.cli-authorize-authorize.couldNotReachTheServer")));
-  }, [fromUrl, router]);
+  }, [params, router]);
+
+  // A link's code is filled in only when it names Claude Desktop's request.
+  useEffect(() => {
+    if (appRequest || !fromUrl) return;
+    fetch(`/v1/cli/authorize?code=${encodeURIComponent(fromUrl)}`)
+      .then(async (r) => (r.ok ? ((await r.json()) as Request) : null))
+      .then((r) => {
+        if (r?.hostname !== DESKTOP_HOST) return;
+        setDesktop(true);
+        setCode((now) => {
+          if (now) return now;
+          keyNow.current = r.code.replace(/[^A-Za-z0-9]/g, "");
+          return r.code;
+        });
+      })
+      .catch(() => {});
+  }, [appRequest, fromUrl]);
 
   // What is asking, once there is a code to look up.
   useEffect(() => {
@@ -87,12 +116,17 @@ export function CliAuthorize() {
         method: "POST",
         // The account and the person this page named: refused if the browser has since become another.
         headers: { "content-type": "application/json", ...(me ? { "x-foldrun-account": me.tenant, "x-foldrun-as": me.id } : {}) },
-        body: JSON.stringify({ code, decision, ...(me ? { shown: { role: me.role, ...(request?.modelAccess ? { models: request.modelAccess.offered === true } : {}) } } : {}), ...(decision === "approve" && request?.modelAccess?.offered ? { models: true } : {}) }),
+        body: JSON.stringify({ code, decision, ...(appRequest ? { request: appRequest } : {}), ...(me ? { shown: { role: me.role, ...(request?.modelAccess ? { models: request.modelAccess.offered === true } : {}) } } : {}), ...(decision === "approve" && request?.modelAccess?.offered ? { models: true } : {}) }),
       });
-      const body = (await res.json().catch(() => ({}))) as { error?: string; status?: string; code?: string };
+      const body = (await res.json().catch(() => ({}))) as { error?: string; status?: string; code?: string; redirect?: string };
       if (res.status === 410 || body.code === "too_old") setTooOld(true);
       else if (!res.ok) setError(body.error ?? $t("auth.cli-authorize-authorize.somethingWentWrong"));
-      else setDone(decision === "approve" ? "approved" : "denied");
+      else {
+        setDone(decision === "approve" ? "approved" : "denied");
+        // Back to the app that asked: the code (or the refusal) for its own address (/v1/signin/authorize
+        // checked it is the person's computer or this dashboard's paste page).
+        if (body.redirect) window.location.assign(body.redirect);
+      }
     } catch (err) {
       setError($t("auth.cli-authorize-authorize.couldNotReachTheServer2", { v0: String(err instanceof Error ? err.message : String(err)) }));
     }
@@ -101,6 +135,15 @@ export function CliAuthorize() {
 
   if (!me) return <p className="text-sm text-fg-muted">…</p>;
 
+  if (done === "approved" && appRequest) return <p className="text-sm text-fg-tertiary">{$t("auth.cli-authorize-authorize.returning")}</p>;
+  if (done === "approved" && desktop) {
+    return (
+      <>
+        <h1 className="mb-1 text-xl font-semibold text-fg">{$t("auth.cli-authorize-authorize.signedIn")}</h1>
+        <p className="text-sm text-fg-tertiary">{$rich("auth.cli-authorize-authorize.desktopSignedIn", { email: me.email, span2: (chunks) => <span className="font-medium">{chunks}</span> })}</p>
+      </>
+    );
+  }
   if (done === "approved") {
     return (
       <>
@@ -127,10 +170,14 @@ export function CliAuthorize() {
     <>
       <h1 className="mb-1 text-xl font-semibold text-fg">{$t("auth.cli-authorize-authorize.signInTheCli")}</h1>
       <p className="mb-6 text-sm text-fg-muted">
-        {$rich("auth.cli-authorize-authorize.aTerminalRanFoldrunLoginAnd", { span: (chunks) => <span className="font-mono">{chunks}</span> })}
+        {appRequest
+          ? $rich("auth.cli-authorize-authorize.appAsks", { span: (chunks) => <span className="font-mono">{chunks}</span> })
+          : desktop
+            ? $t("auth.cli-authorize-authorize.desktopAsks")
+            : $rich("auth.cli-authorize-authorize.aTerminalRanFoldrunLoginAnd", { span: (chunks) => <span className="font-mono">{chunks}</span> })}
       </p>
 
-      <Field label={$t("auth.cli-authorize-authorize.codeShownInTheTerminal")}>
+      {!appRequest && <Field label={desktop ? $t("auth.cli-authorize-authorize.codeInDesktop") : $t("auth.cli-authorize-authorize.codeShownInTheTerminal")}>
         <Input
           value={code}
           onChange={(e) => {
@@ -146,7 +193,7 @@ export function CliAuthorize() {
           autoFocus
           className="font-mono tracking-widest"
         />
-      </Field>
+      </Field>}
 
       {request === null && whole && (
         <p className="mt-3 text-sm text-danger">{$rich("auth.cli-authorize-authorize.noSignInRequestHasThat", { span: (chunks) => <span className="font-mono">{chunks}</span> })}</p>
@@ -175,7 +222,11 @@ export function CliAuthorize() {
             <p className="mt-3 text-xs text-fg-muted">{$t("auth.cli-authorize-authorize.modelAccessNotOffered")}</p>
           ) : null}
           <p className="mt-3 text-xs text-fg-muted">
-            {$rich("auth.cli-authorize-authorize.approvingCreatesAnApiKeyFor", { span: (chunks) => <span className="font-mono">{chunks}</span> })}
+            {appRequest
+              ? $t("auth.cli-authorize-authorize.approvingApp")
+              : desktop
+                ? $t("auth.cli-authorize-authorize.approvingDesktop")
+                : $rich("auth.cli-authorize-authorize.approvingCreatesAnApiKeyFor", { span: (chunks) => <span className="font-mono">{chunks}</span> })}
           </p>
           <div className="mt-4 flex gap-2">
             <button type="button" disabled={busy} onClick={() => decide("approve")} className={buttonVariants({ variant: "primary", size: "md" })}>
