@@ -21,10 +21,10 @@ const { createApiKey } = await import("../server/auth.ts");
 const { key } = await createApiKey("acme", "ci", "ci@acme.test", undefined, "admin", null);
 const shelf = { params: Promise.resolve({ kind: "skills" }) };
 const desk = { params: Promise.resolve({ workspace: "desk" }) };
-const request = (route: string, body?: object, method = body ? "PUT" : "GET") =>
+const request = (route: string, body?: object, method = body ? "PUT" : "GET", version: string | null = "2026-12-17") =>
   new NextRequest(`http://x/v1/${route}`, {
     method,
-    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    headers: { ...(version ? { "foldrun-version": version } : {}), authorization: `Bearer ${key}`, "content-type": "application/json" },
     body: JSON.stringify(body),
   });
 const putLibrary = (body: object) => library.PUT(request("library/skills", body), shelf);
@@ -136,7 +136,56 @@ test("the gallery API returns the CLI file shape and installs binary extras unch
     const tool = (await res.json()).tools.find((t: { name: string }) => t.name === skill.name);
     assert.equal(tool.installed, "current");
     assert.deepEqual(tool.files.at(-1), { kind: "skills", ...entry });
+    const oldResponse = await gallery.GET(request("library/gallery", undefined, "GET", "2026-12-16"));
+    const prior = (await oldResponse.json()).tools.find((t: { name: string }) => t.name === skill.name);
+    assert.deepEqual(prior.files, tool.files.slice(0, -1));
   } finally {
     skill.extra = old;
   }
+});
+
+test("a normalized library attachment requires encoding and round-trips the original bytes", async () => {
+  const path = "brand//new.png";
+  assert.equal((await putLibrary({ path, content: "AA==" })).status, 400);
+  assert.equal((await putLibrary({ path, ...encoded })).status, 200);
+  assert.deepEqual(fs.readFileSync(root + "/acme/library/skills/brand/new.png"), bytes);
+});
+
+test("older and headerless pulls omit attachments, refuse direct reads and preserve omitted bytes on deploy", async () => {
+  const definition = { path: "skills/brand/SKILL.md", content: "---\nname: brand\ndescription: House look\n---\n" };
+  const base = [
+    { path: "AGENTS.md", content: "---\nname: desk\n---\n" },
+    { path: "agents/writer/agent.md", content: "---\nname: writer\ndescription: Write\n---\n" },
+    definition,
+  ];
+  const write = (files: object[], version: string | null, dryRun = false) =>
+    deploy.POST(request("workspaces/desk/deploy", { files, dryRun }, "POST", version), desk);
+  assert.equal((await write([...base, { path: file, ...encoded }], "2026-12-17")).status, 200);
+  await putLibrary({ path: "brand/SKILL.md", content: definition.content });
+  await putLibrary({ path: asset, ...encoded });
+  for (const version of [null, "2026-10-01", "2026-12-16"]) {
+    const read = (route: string) => request(route, undefined, "GET", version);
+    const listing = await source.GET(read("workspaces/desk/source"), desk);
+    const files = (await listing.json()).files;
+    assert.ok(files.includes(definition.path));
+    assert.ok(!files.includes(file));
+    const shared = await library.GET(read("library/skills"), shelf);
+    const entry = (await shared.json()).entries.find((e: { path: string }) => e.path === "brand/SKILL.md");
+    assert.deepEqual(entry.files, ["brand/SKILL.md"]);
+    const one = await source.GET(read(`workspaces/desk/source?path=${file}`), desk);
+    assert.equal(one.status, 400);
+    assert.match(await one.text(), /not an editable path/);
+    const other = await library.GET(read(`library/skills?path=${asset}`), shelf);
+    assert.equal(other.status, 400);
+    assert.match(await other.text(), /unsupported file type/);
+    for (const dry of [true, false]) {
+      const res = await write(base, version, dry);
+      assert.equal(res.status, 200, await res.clone().text());
+      assert.ok(!(await res.json()).removed.includes(file));
+      assert.deepEqual(fs.readFileSync(path.join(root, "acme/workspaces/desk", file)), bytes);
+    }
+  }
+  const modern = await write(base, "2026-12-17");
+  assert.ok((await modern.json()).removed.includes(file));
+  assert.ok(!fs.existsSync(path.join(root, "acme/workspaces/desk", file)));
 });

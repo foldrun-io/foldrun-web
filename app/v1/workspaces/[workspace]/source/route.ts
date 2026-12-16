@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { flushRevisions, readWorkspaceFileSentVia } from "@/lib/workspace-revisions";
 import { requireTenant, errorResponse, actorOf, requirePermission, refuse, refuseWith, ApiError } from "@/server/api";
@@ -20,9 +21,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // proposals, storage), not an empty list that reads as "nothing here".
     requireWorkspace(tenant, workspace);
     const rel = req.nextUrl.searchParams.get("path");
-    if (!rel) return NextResponse.json({ files: listWorkspaceFiles(tenant, workspace, { skillAssets: true }) });
+    if (!rel) return versionedJson(req, { files: listWorkspaceFiles(tenant, workspace, { skillAssets: true }) });
     const file = await readWorkspaceFileSentVia(tenant, workspace, rel);
-    return NextResponse.json({ path: rel, ...file, sha256: fileSha256(file) });
+    return versionedJson(req, { path: rel, ...file, sha256: fileSha256(file) });
   } catch (err) {
     return errorResponse(err);
   }

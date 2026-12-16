@@ -9,6 +9,7 @@
 // Same gate as every other path: the workspace is validated before any of it
 // is live, and the swap is refused while a run is still reading the files.
 
+import { pinnedBefore, SKILL_ATTACHMENTS_VERSION } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import type { Permit } from "@/platform/admission";
 import { flushRevisions } from "@/lib/workspace-revisions";
@@ -48,6 +49,7 @@ async function postOnce(
       return refuse("expected { files: [{ path, content }] }", 400);
     }
 
+    const keepSkillAssets = pinnedBefore(req, SKILL_ATTACHMENTS_VERSION);
     const files: DeployFile[] = [];
     let bytes = 0;
     for (const entry of body.files) {
@@ -95,7 +97,7 @@ async function postOnce(
     // A dry run answers the same question without touching anything — the
     // shape a CI check wants before it decides whether to merge.
     if (body.dryRun === true) {
-      const plan = planDeploy(tenant, workspace, files);
+      const plan = planDeploy(tenant, workspace, files, { keepSkillAssets });
       // What the real deploy would be refused for by the workspace's policy
       // (an editor's policy key or a2a: change, a widened agent behind a
       // published flow, a secret-and-code agent with no accept_risk), so a
@@ -134,7 +136,7 @@ async function postOnce(
     await assertPlanLimitsOnWrite(tenant, workspace, files, "replace");
     // deploy.before: the project's own code (the copy live now) may refuse
     // this deploy, with its words (server/deploy-hooks.ts).
-    const willChange = planDeploy(tenant, workspace, files);
+    const willChange = planDeploy(tenant, workspace, files, { keepSkillAssets });
     const hooked = await deployBefore({ tenant, workspace, actor, door: "deploy", commit, added: willChange.added, updated: willChange.updated, removed: willChange.removed });
 
     // A deploy that makes the project does it under the plan's project count
@@ -148,6 +150,7 @@ async function postOnce(
         result: deployWorkspace(tenant, workspace, files, {
           commit,
           force: body.force === true,
+          keepSkillAssets,
           expectRemoved,
           expectChanges: hooked.expect,
         }),

@@ -33,7 +33,7 @@ import { apiKeyFor } from "./auth.ts";
 import { ACCESS_PREFIX as MCP_ACCESS_PREFIX, APP_ACCESS_PREFIX, resolveAccessToken } from "./mcp-oauth.ts";
 import { verifySession, SESSION_COOKIE } from "./users.ts";
 import { supportExempt } from "./view-as.ts";
-import { resolveVersion, deprecationFor, deprecationHeaders, errorShapeFor, RESOLVED_VERSION_HEADER, ERROR_SHAPE_HEADER, BOTH_NAMES_HEADER, CURRENT_API_VERSION, type ErrorShape } from "./api-version.ts";
+import { attachmentDefault, resolveVersion, deprecationFor, deprecationHeaders, errorShapeFor, RESOLVED_VERSION_HEADER, ERROR_SHAPE_HEADER, BOTH_NAMES_HEADER, CURRENT_API_VERSION, type ErrorShape } from "./api-version.ts";
 import { errorBody } from "./error-shape.ts";
 import { brandForHost } from "./locale-host.ts";
 
@@ -268,13 +268,20 @@ export async function apiGate(req: NextRequest): Promise<Gate> {
   // The dashboard ships with the server, so a signed-in person always gets
   // the current shapes; a pin must never feed it bodies it predates.
   const pin = caller?.credential.startsWith("key:") ? profile?.pin : null;
-  const version = resolveVersion(req.headers.get("foldrun-version"), pin);
+  const header = req.headers.get("foldrun-version");
+  const version = resolveVersion(header, pin);
   // A signed-in browser (the dashboard) keeps the old error body; a program
   // on 2026-11-22 or later gets Anthropic's (server/error-shape.ts).
   const browser = Boolean(caller && !caller.credential.startsWith("key:")) || (!caller && fromBrowser(req));
   if ("error" in version) {
     const shape = errorShapeFor(CURRENT_API_VERSION, browser);
     return { refuse: NextResponse.json(errorBody(version.error, 400, { code: version.code, known: version.known }, shape, brandForHost(req.headers.get("host"))), { status: 400 }), headers, requestHeaders: {} };
+  }
+  // An old CLI without a header cannot decode attachments, even if the
+  // account has since opted into the new contract. Keep an earlier pin.
+  if (!header?.trim() && /^bearer\s/i.test(req.headers.get("authorization") ?? "")) {
+    const legacy = attachmentDefault(req.method, req.nextUrl.pathname);
+    if (legacy && version.version > legacy) version.version = legacy;
   }
   const shape = errorShapeFor(version.version, browser);
   headers["foldrun-version"] = version.version;

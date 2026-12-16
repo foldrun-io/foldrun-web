@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, actorOf, requireAccountWide, refuse } from "@/server/api";
 import { GALLERY, galleryDrift, galleryFiles, galleryTool, writeGalleryCopy } from "@/platform/gallery";
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest) {
       files: galleryFiles(t),
       installed: t.kind === "tools" || t.kind === "skills" ? (galleryDrift(t.file, reader(t.kind), t.kind)?.status ?? null) : null,
     }));
-    return NextResponse.json({ tools });
+    return versionedJson(req, { tools });
   } catch (err) {
     return errorResponse(err);
   }

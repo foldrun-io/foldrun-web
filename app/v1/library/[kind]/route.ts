@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, actorOf, requireAccountWide, refuse } from "@/server/api";
 import { startingFiles } from "@/server/starters";
@@ -29,9 +30,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     const rel = req.nextUrl.searchParams.get("path");
     if (rel) {
       const file = readLibraryFileSent(tenant, kind, rel);
-      return NextResponse.json({ path: rel, ...file, sha256: fileSha256(file) });
+      return versionedJson(req, { path: rel, ...file, sha256: fileSha256(file) });
     }
-    return NextResponse.json({ kind, entries: listLibrary(tenant, kind) });
+    return versionedJson(req, { kind, entries: listLibrary(tenant, kind) });
   } catch (err) {
     return errorResponse(err);
   }

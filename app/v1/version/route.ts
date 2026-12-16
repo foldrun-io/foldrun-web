@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
   // Every route is under /v1, at urls.api for programs (23 Nov 2026,
   // server/v1-path.ts): nothing to discover but the addresses.
   const body = (await mayReadProbeDetail(req)) ? { ...info, urls, ...(notice ? { notice } : {}) } : { version: info.version, api: info.api, urls, ...(notice ? { notice } : {}) };
-  // Additive capabilities can ship between two breaking API dates.
+  // Discovery hints only. Attachment clients pin the actual request too.
   const capabilities = { skillAttachments: true, skillEffort: true };
   return NextResponse.json({ ...body, capabilities }, { headers: { "cache-control": "no-store" } });
 }
