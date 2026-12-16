@@ -21,9 +21,12 @@ export function linkCookieOptions(req: NextRequest, ttlMs: number) {
   return { httpOnly: true, sameSite: "lax" as const, secure: https(req), path: "/", maxAge: Math.floor(ttlMs / 1000) };
 }
 
-/** A path on this site to land on afterwards; anything else is the dashboard. */
+/** A path on this site to land on afterwards; anything else is the dashboard. Up to 2,048 characters: an app's
+ *  OAuth sign-in carries its sealed request in the approval page's address (about 500 characters, a little more
+ *  with a long state), and a person who signs in with GitHub or GitLab first must land back on it (16 Dec 2026,
+ *  Codex: at 500 the CLI's sign-in fell to the dashboard and the terminal waited for nothing). */
 export function safeNext(v: unknown): string {
-  if (typeof v !== "string" || !v.startsWith("/") || v.startsWith("//") || v.startsWith("/\\") || v.length > 500 || /[\u0000-\u001f]/.test(v)) return "/dashboard";
+  if (typeof v !== "string" || !v.startsWith("/") || v.startsWith("//") || v.startsWith("/\\") || v.length > 2048 || /[\u0000-\u001f]/.test(v)) return "/dashboard";
   return v;
 }
 

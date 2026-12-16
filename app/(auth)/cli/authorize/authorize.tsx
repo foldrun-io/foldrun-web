@@ -7,6 +7,7 @@ import { buttonVariants } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
 import { LocalTime } from "@/components/local-time";
 import { Field, Callout } from "@foldrun/ui/react/page";
+import { Email } from "@/components/email";
 
 type Request = {
   code: string;
@@ -48,7 +49,8 @@ export function CliAuthorize() {
   // Claude Desktop's sign-in (owner, 16 Dec 2026): its code is filled in from the link, and the person
   // compares it with the one Desktop shows. Only a request that is Desktop's — a link carrying another
   // sign-in's code still leaves the box empty.
-  const [desktop, setDesktop] = useState(false);
+  // Which kind of request the code names, from the server's answer for the code in the box now (Codex): a
+  // typed Desktop code reads as Desktop's, a CLI code typed over a filled-in one as the CLI's.
   const [me, setMe] = useState<Me["user"] | undefined>(undefined);
   // The last answer, with the code it answers. What is shown is derived from
   // it: nothing for a code that is not whole, or not yet (or not) answered.
@@ -67,6 +69,9 @@ export function CliAuthorize() {
   const [tooOld, setTooOld] = useState(false);
   const [done, setDone] = useState<"approved" | "denied" | null>(null);
   const [busy, setBusy] = useState(false);
+  const desktop = request?.hostname === DESKTOP_HOST;
+  // What was approved, kept with the decision: the box may be emptied after.
+  const [doneDesktop, setDoneDesktop] = useState(false);
 
   // Signed in? Otherwise the login page, and back here with the code kept.
   // The login page is one of the app's own, so the router takes us there.
@@ -88,7 +93,6 @@ export function CliAuthorize() {
       .then(async (r) => (r.ok ? ((await r.json()) as Request) : null))
       .then((r) => {
         if (r?.hostname !== DESKTOP_HOST) return;
-        setDesktop(true);
         setCode((now) => {
           if (now) return now;
           keyNow.current = r.code.replace(/[^A-Za-z0-9]/g, "");
@@ -122,6 +126,7 @@ export function CliAuthorize() {
       if (res.status === 410 || body.code === "too_old") setTooOld(true);
       else if (!res.ok) setError(body.error ?? $t("auth.cli-authorize-authorize.somethingWentWrong"));
       else {
+        setDoneDesktop(desktop);
         setDone(decision === "approve" ? "approved" : "denied");
         // Back to the app that asked: the code (or the refusal) for its own address (/v1/signin/authorize
         // checked it is the person's computer or this dashboard's paste page).
@@ -136,11 +141,11 @@ export function CliAuthorize() {
   if (!me) return <p className="text-sm text-fg-muted">…</p>;
 
   if (done === "approved" && appRequest) return <p className="text-sm text-fg-tertiary">{$t("auth.cli-authorize-authorize.returning")}</p>;
-  if (done === "approved" && desktop) {
+  if (done === "approved" && doneDesktop) {
     return (
       <>
         <h1 className="mb-1 text-xl font-semibold text-fg">{$t("auth.cli-authorize-authorize.signedIn")}</h1>
-        <p className="text-sm text-fg-tertiary">{$rich("auth.cli-authorize-authorize.desktopSignedIn", { email: me.email, span2: (chunks) => <span className="font-medium">{chunks}</span> })}</p>
+        <p className="text-sm text-fg-tertiary">{$rich("auth.cli-authorize-authorize.desktopSignedIn", { email: $el(<Email value={me.email} />) })}</p>
       </>
     );
   }

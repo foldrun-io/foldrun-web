@@ -104,7 +104,7 @@ export interface CliLogin {
 /** `via`: which door collects it — "device" (the CLI's code, Claude Desktop's device grant; absent on rows
  *  made before 16 Dec 2026) or "pkce" (an authorization code, collected only with its verifier). `keyId`:
  *  the minted key's id, so a collect at the wrong door can revoke what it will not hand over. */
-type Grant = { key: string; tenant: string; email: string; role: Role; keyId?: string; expiresAt?: string | null; via?: "device" | "pkce"; pkce?: PkceBinding };
+type Grant = { key: string; tenant: string; email: string; role: Role; keyId?: string; expiresAt?: string | null; models?: boolean; via?: "device" | "pkce"; pkce?: PkceBinding };
 type SealedGrant = Omit<Grant, "key"> & { key: ReturnType<typeof encryptValue> | string };
 
 const seal = (g: Grant): SealedGrant => ({ ...g, key: encryptValue(g.tenant, g.key) });
@@ -318,7 +318,7 @@ export async function decideCliLogin(
    *  or false: a platform key, as every sign-in was before. */
   opts: { models?: boolean; recheck?: () => Promise<{ role: Role; workspaces: string[] | null }>; credential?: PersonCredential; pkce?: PkceBinding } = {},
 ): Promise<"approved" | "denied" | "not-found" | "too-old"> {
-  const door = (record: { id: string; expiresAt?: string | null }): Pick<Grant, "keyId" | "expiresAt" | "via" | "pkce"> => ({ keyId: record.id, expiresAt: record.expiresAt ?? null, ...(opts.pkce ? { via: "pkce" as const, pkce: opts.pkce } : { via: "device" as const }) });
+  const door = (record: { id: string; expiresAt?: string | null; gateway?: unknown }): Pick<Grant, "keyId" | "expiresAt" | "models" | "via" | "pkce"> => ({ keyId: record.id, expiresAt: record.expiresAt ?? null, models: Boolean(record.gateway), ...(opts.pkce ? { via: "pkce" as const, pkce: opts.pkce } : { via: "device" as const }) });
   if (databaseEnabled()) {
     const c = normaliseCode(code);
     const row = await findCliLoginByCodeDb(c);

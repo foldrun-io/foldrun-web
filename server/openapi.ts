@@ -71,6 +71,8 @@ const OPEN = [
   // A storefront's HMAC signature (X-Foldrun-Partner/Timestamp/Signature), never a key.
   /^\/v1\/billing\/partner\//,
   /^\/v1\/auth\/(signup|login|forgot|reset|verify|mfa\/verify)$/, /^\/v1\/cli\/login(\/\{id\})?$/, /^\/v1\/oauth\/callback$/, /^\/v1\/oauth\/client-metadata$/,
+  // An app signing in (server/oauth-sign-in.ts): there is no key yet; that is what is being made.
+  /^\/v1\/signin\/(authorize|device|verify|token|revoke)$/,
   /^\/s\//,
 ];
 /** One method open on a path whose others are not. */

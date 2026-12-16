@@ -200,13 +200,15 @@ export function redirectAfter(r: AuthorizeRequest, outcome: { code: string } | {
 /** A token answer (RFC 6749 §5.1) for a sign-in's key, as Claude Code's own token call answers: the key is the
  *  access token; no refresh token (the CLI renews its key itself, Desktop asks for one click when it ends).
  *  `account` names who it is for, Anthropic's shape with foldrun's words. */
-export function tokenAnswer(g: { key: string; tenant: string; email: string; role: string; expiresAt?: string | null }, now = Date.now()): Response {
+export function tokenAnswer(g: { key: string; tenant: string; email: string; role: string; expiresAt?: string | null; models?: boolean }, now = Date.now()): Response {
   const left = g.expiresAt ? Math.max(0, Math.floor((Date.parse(g.expiresAt) - now) / 1000)) : null;
   const body = {
     access_token: g.key,
     token_type: "Bearer",
     ...(left !== null ? { expires_in: left } : {}),
-    scope: SIGN_IN_SCOPE,
+    // What the key may do (Codex): inference only when it carries the model grant (an admin of every project
+    // on the hosted platform); else a platform key, and its model calls are refused.
+    scope: g.models ? SIGN_IN_SCOPE : "user:profile",
     email: g.email,
     account: { email_address: g.email, team: g.tenant, role: g.role },
   };

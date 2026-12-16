@@ -164,7 +164,8 @@ test("Claude Desktop: discovery on the API's own address, device start, the link
   const started = (await (await device.POST(post(doc.device_authorization_endpoint, ""))).json()) as Record<string, string | number>;
   assert.match(String(started.user_code), /^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
   assert.equal(new URL(String(started.verification_uri_complete)).origin, "https://api.example.test");
-  assert.ok(Number(started.expires_in) > 500 && Number(started.expires_in) <= 600);
+  // The row's whole life (eleven minutes): an approval in the tenth minute is still collected.
+  assert.ok(Number(started.expires_in) > 600 && Number(started.expires_in) <= 660);
   const pending = await token.POST(post(doc.token_endpoint, form({ grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: String(started.device_code) })));
   assert.equal(((await pending.json()) as { error: string }).error, "authorization_pending");
 
@@ -210,4 +211,23 @@ test("OAuth bodies: form or JSON, a parameter given twice is refused", async () 
   assert.deepEqual(await oauthParams(post("https://x/t", "a=1&b=2")), { a: "1", b: "2" });
   assert.deepEqual(await oauthParams(post("https://x/t", '{"a":"1","n":2}', "application/json")), { a: "1" });
   assert.equal(await oauthParams(post("https://x/t", "a=1&a=2")), null);
+});
+
+test("the token says what the key may do: no inference scope for a key without the model grant", async () => {
+  const s = await start();
+  const back = new URL(((await (await decide({ code: s.code, decision: "approve", request: s.request })).json()) as { redirect: string }).redirect);
+  const got = (await (await token.POST(post("https://api.example.test/v1/signin/token", form({ grant_type: "authorization_code", code: back.searchParams.get("code")!, redirect_uri: s.redirect, client_id: CLI_CLIENT_ID, code_verifier: s.verifier })))).json()) as { scope: string; access_token: string };
+  const key = (await listApiKeys("signin")).find((k) => k.prefix && got.access_token.startsWith(k.prefix.replace(/…$/, "")) && !k.revokedAt);
+  // A file-store install offers no gateway, so this key is a platform key, and the scope says so.
+  assert.equal(got.scope, key?.gateway ? "user:inference user:profile" : "user:profile");
+});
+
+test("the sign-in routes are open in the OpenAPI document, and a sealed approval address survives a provider sign-in", async () => {
+  const { isOpen } = await import("../server/openapi.ts");
+  for (const [m, p] of [["GET", "/v1/signin/authorize"], ["POST", "/v1/signin/device"], ["GET", "/v1/signin/verify"], ["POST", "/v1/signin/token"], ["POST", "/v1/signin/revoke"]]) assert.ok(isOpen(p, m), `${m} ${p}`);
+  const { safeNext } = await import("../server/provider-pages.ts");
+  const s = await start("https://dash.example.test/cli/callback");
+  const next = `/cli/authorize?code=${s.code}&request=${s.request}`;
+  assert.ok(next.length > 400);
+  assert.equal(safeNext(next), next);
 });

@@ -7,7 +7,7 @@
 // any other); the link opens the brand's dashboard with the code filled in (owner, 16 Dec 2026).
 
 import { NextRequest } from "next/server";
-import { beginCliLogin, requestOrigin, POLL_SECONDS, APPROVE_WINDOW_MS } from "@/server/cli-login";
+import { beginCliLogin, requestOrigin, POLL_SECONDS } from "@/server/cli-login";
 import { errorResponse } from "@/server/api";
 import { limitSignInStart } from "@/server/sign-in-limit";
 import { signInBase } from "@/server/sign-in-base";
@@ -19,7 +19,9 @@ export async function POST(req: NextRequest) {
     const row = await beginCliLogin("", requestOrigin(req), { desktop: true });
     const base = signInBase(req);
     const verify = `${base}/v1/signin/verify`;
-    const left = Math.max(1, Math.floor((Date.parse(row.createdAt) + APPROVE_WINDOW_MS - Date.now()) / 1000));
+    // How long Desktop should poll: the row's whole life (eleven minutes), a minute past the ten it can be approved
+    // in, so an approval in the last second is still collected (Codex).
+    const left = Math.max(1, Math.floor((Date.parse(row.expiresAt) - Date.now()) / 1000));
     const body = {
       device_code: row.id,
       user_code: row.code,
