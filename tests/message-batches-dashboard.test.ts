@@ -9,7 +9,10 @@ let role: "viewer" | "editor" = "editor";
 let workspaces: string[] | null = null;
 let signedIn = true;
 delete process.env.FOLDRUN_DEV_NO_AUTH;
-mock.module(import.meta.resolve("next/headers.js"), { namedExports: { cookies: async () => new Map() } });
+process.env.FOLDRUN_GATEWAY_URL = "https://api.example.test";
+process.env.FOLDRUN_IRAN_API_URL = "https://d123.cloudfront.net";
+const requestHeaders = new Headers({ "x-foldrun-front": "ir" });
+mock.module(import.meta.resolve("next/headers.js"), { namedExports: { cookies: async () => new Map(), headers: async () => requestHeaders } });
 const users = await import("../server/users.ts");
 mock.module(new URL("../server/users.ts", import.meta.url).href, { namedExports: {
   ...users,
@@ -51,6 +54,14 @@ const { BatchesTab } = await import("../app/dashboard/usage/batches.tsx");
 const { GET } = await import("../app/dashboard/usage/batches/[id]/results/route.ts");
 const detail = async () => renderToStaticMarkup(await BatchesTab({ tenant, batch: id }));
 const download = (team: string, batch = id) => GET(new NextRequest(`https://dash.example.test/dashboard/usage/batches/${batch}/results?tenant=${team}`), { params: Promise.resolve({ id: batch }) });
+
+test("the API reference shows the request's gateway on batch operations", async () => {
+  const { default: ApiReference } = await import("../app/dashboard/docs/api-reference/page.tsx");
+  const html = renderToStaticMarkup(await ApiReference());
+  assert.ok(html.includes(">https://d123.cloudfront.net/v1/messages/batches</code>"));
+  assert.ok(html.includes(">https://d123.cloudfront.net/v1/messages/batches/{id}/results</code>"));
+  assert.ok(html.includes(">/v1/openapi.json</code>"));
+});
 
 test("batch navigation carries the usage period through detail, pagination and back links", async () => {
   const period = { from: "2026-11-01", to: "2026-11-07" };

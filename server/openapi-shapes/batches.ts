@@ -32,7 +32,7 @@ const resultLine = obj({
   ] },
 }, ["custom_id", "result"]);
 
-type Operation = Shape & { summary: string; errors: number[] };
+type Operation = Shape & { summary: string; description?: string; errors: number[] };
 export const BATCH_SHAPES: Record<string, Operation> = {
   [`GET ${base}`]: {
     summary: "List the team's message batches, newest first", errors: [400, 404],
@@ -45,7 +45,11 @@ export const BATCH_SHAPES: Record<string, Operation> = {
   },
   [`POST ${base}`]: {
     summary: "Submit Messages requests at the same rates as direct calls", errors: [400, 402, 413],
+    description: "Batch submission ignores `Idempotency-Key`. Retrying an accepted submission creates another batch.",
+    query: [{ name: "beta", description: "Pass the Anthropic beta query flag to each Messages request.", schema: bool }],
     headers: [
+      { name: "anthropic-beta", description: "Anthropic beta features to enable for each Messages request." },
+      { name: "foldrun-server-tools", description: "Set to none to disable server tools for every request in the batch." },
       { name: "x-foldrun-customer", description: "End customer ID. Required when the key requires an end customer." },
       { name: "anthropic-workspace-id", description: "Project containing the referenced files. Required for file-backed requests when the key can access multiple projects." },
     ],
@@ -80,6 +84,7 @@ export function batchPaths(gateway: string) {
       ops[method.toLowerCase()] = {
         operationId: method.toLowerCase() + path.split("/").filter(Boolean).map(s => s.replace(/[{}]/g, "")).map(s => s[0].toUpperCase() + s.slice(1)).join(""),
         summary: shape.summary, tags: ["Message Batches"], security: [{ gatewayKey: [] }, { bearer: [] }],
+        ...(shape.description && { description: shape.description }),
         servers: [{ url: gateway }],
         parameters: [
           ...(path.includes("{id}") ? [{ name: "id", in: "path", required: true, schema: id }] : []),

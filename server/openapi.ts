@@ -1204,7 +1204,7 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
       version: CURRENT_API_VERSION,
       description:
         "Every route is /v1/<route>, on the API host. Authenticate with `Authorization: Bearer <key>` (the API keys page). " +
-        "Pin a version with `Foldrun-Version: YYYY-MM-DD`. Writes that start work accept `Idempotency-Key`. " +
+        "Pin a version with `Foldrun-Version: YYYY-MM-DD`. Writes accept `Idempotency-Key` where listed. Batch submission ignores it. " +
         "See docs/api-usage.md for rate limits, errors and pagination.",
     },
     ...(origin ? { servers: [{ url: origin }] } : {}),
