@@ -479,11 +479,22 @@ export function databaseBusy(err: unknown): { outcome: "not-applied" | "unknown"
   return null;
 }
 
+/** A request whose text the database cannot hold (a NUL character, a byte
+ *  that is not UTF-8): the caller's to fix, said without quoting it. */
+export const TEXT_NOT_STORABLE_MESSAGE = "the request holds text that cannot be read or stored: a NUL character or bytes that are not UTF-8";
+
 export function errorStatus(err: unknown): { status: number; message: string; internal: boolean } {
   if (err instanceof ApiError) return { status: err.status, message: err.message, internal: false };
   const busy = databaseBusy(err);
   if (busy) return { status: 503, message: busy.outcome === "unknown" ? `${DATABASE_BUSY_MESSAGE} — the last change may or may not have been saved: read it back before sending it again` : DATABASE_BUSY_MESSAGE, internal: true };
-  if (databaseFault(err)) return { status: 500, message: "something went wrong on our side", internal: true };
+  const db = databaseFault(err);
+  // Text the database refuses as text (22021 a NUL or a byte that is not
+  // UTF-8, 22P05 a character it cannot convert): only a caller's input puts
+  // one there (the hosted fuzz, 16 Dec 2026: `?workspace=…%00…` on
+  // GET /v1/assistant/conversations was a 500). A 400 with fixed words; the
+  // value is never quoted back.
+  if (db && (db.code === "22021" || db.code === "22P05")) return { status: 400, message: TEXT_NOT_STORABLE_MESSAGE, internal: false };
+  if (db) return { status: 500, message: "something went wrong on our side", internal: true };
   // Core modules can't import ApiError (they know nothing of HTTP), but a
   // few of their errors carry a `status` for exactly this moment — the
   // ledger's out-of-credits refusal is a 402, not a generic 400.

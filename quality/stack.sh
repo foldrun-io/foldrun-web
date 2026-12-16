@@ -77,11 +77,32 @@ ENV
   curl -fsS -c "$jar" -H "content-type: application/json" -H "origin: $URL" \
     -d "{\"email\":\"$email\",\"password\":\"$password\",\"account\":\"$account\",\"setup\":\"$setup\"}" \
     "$URL/v1/auth/signup" >/dev/null
-  # An admin key for the scenarios.
-  local token
-  token=$(curl -fsS -b "$jar" -H "content-type: application/json" -H "origin: $URL" \
-    -d '{"label":"quality","role":"admin"}' "$URL/v1/keys" \
-    | python3 -c 'import sys,json; print(json.load(sys.stdin)["key"])')
+  # Confirm the address, as its owner does by opening the mailed link: an
+  # unconfirmed login makes no keys wherever confirmation is required (the
+  # hosted edition, an install with a sender; FOL-317), and this stack mails
+  # nothing. The link is the one the mail carries, minted by the server's own
+  # code in the platform container, and posted as the /verify page's Confirm.
+  local uid vtoken
+  uid=$(curl -fsS -b "$jar" "$URL/v1/auth/session" | python3 -c 'import sys,json; print(json.load(sys.stdin)["user"]["id"])')
+  vtoken=$(compose exec -T -e "QUALITY_UID=$uid" -e "QUALITY_EMAIL=$email" -w /app/foldrun-web platform \
+    node --experimental-strip-types --no-warnings --input-type=module -e '
+      const { mintToken, VERIFY_TTL_MS } = await import("/app/foldrun-web/server/auth-tokens.ts");
+      console.log(mintToken("verify", { u: process.env.QUALITY_UID, e: process.env.QUALITY_EMAIL }, VERIFY_TTL_MS));
+      process.exit(0);
+    ') || { echo "quality: minting the address confirmation link failed" >&2; exit 1; }
+  curl -fsS -o /dev/null -H "content-type: application/json" -H "origin: $URL" \
+    -d "{\"token\":\"$vtoken\"}" "$URL/v1/auth/verify" || { echo "quality: confirming the address failed" >&2; exit 1; }
+  curl -fsS -b "$jar" "$URL/v1/auth/session" \
+    | python3 -c 'import sys,json; sys.exit(0 if json.load(sys.stdin)["user"]["emailVerifiedAt"] else 1)' \
+    || { echo "quality: the address is still unconfirmed after its link" >&2; exit 1; }
+  # An admin key for the scenarios. The answer's body is printed when it is
+  # refused: curl -f alone hides why.
+  local token answer
+  answer=$(curl -sS -w '\n%{http_code}' -b "$jar" -H "content-type: application/json" -H "origin: $URL" \
+    -d '{"label":"quality","role":"admin"}' "$URL/v1/keys")
+  [ "${answer##*$'\n'}" = 200 ] || [ "${answer##*$'\n'}" = 201 ] \
+    || { echo "quality: minting the admin key failed (HTTP ${answer##*$'\n'}): ${answer%$'\n'*}" >&2; exit 1; }
+  token=$(printf '%s' "${answer%$'\n'*}" | python3 -c 'import sys,json; print(json.load(sys.stdin)["key"])')
   cat > "$STATE/env" <<ENV
 QUALITY_URL=$URL
 QUALITY_TOKEN=$token
