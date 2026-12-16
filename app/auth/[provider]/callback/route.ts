@@ -61,15 +61,18 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ provider: s
     const found = await resolvePerson(c, who, { signUp: true, brand, ip });
     if (found.kind === "busy") return fail("busy");
     if (found.kind === "closed" || found.kind === "no-account") return fail("closed");
+    const next = safeNext(held.n);
     if (found.kind === "link") {
       // Never signed in on the provider's word: one emailed code in this
       // browser links it (cloudhost D99). The page reads the cookie.
-      const res = NextResponse.redirect(new URL(`/login?link=${provider}`, publicOrigin(req)), 303);
+      // The app is still waiting for approval while the person links the account (16 Dec 2026).
+      const to = new URL(`/login?link=${provider}`, publicOrigin(req));
+      if (next !== "/dashboard") to.searchParams.set("next", next);
+      const res = NextResponse.redirect(to, 303);
       res.cookies.set(LINK_COOKIE, sealLink({ provider, idp: identityProvider(c), subject: who.subject, login: who.login, userId: found.user.id, email: found.user.email }), linkCookieOptions(req, LINK_TTL_MS));
       return finish(res);
     }
     const user = found.user;
-    const next = safeNext(held.n);
     if (user.mfaSecret) {
       // The provider replaced the emailed code, not the second factor. The
       // challenge rides in the fragment: never sent to a server or in a Referer.

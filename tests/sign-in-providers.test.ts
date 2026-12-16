@@ -234,10 +234,15 @@ test("an address that already has a login is never signed in on the provider's w
   const owner = await users.createUser(`owner@${tenant}.test`, "a long enough password here 1", tenant, { request: "free" });
   await users.setEmailVerified(owner.id);
   ghPerson = { id: 4, login: "pre", email: owner.email, verified: true };
-  const r = await back("github", await begin("github"));
+  const bad = await back("github", await begin("github", FOLDRUN, { mode: "login", next: "//other.test/path" }));
+  assert.equal(new URL(bad.location).searchParams.get("link"), "github");
+  assert.equal(new URL(bad.location).searchParams.has("next"), false);
+  const next = `/cli/authorize?code=ABCD-EFGH&request=${"x".repeat(600)}`;
+  const r = await back("github", await begin("github", FOLDRUN, { mode: "login", next }));
   assert.equal(r.session, undefined, "no session from the provider alone");
   assert.equal(new URL(r.location).pathname, "/login");
   assert.equal(new URL(r.location).searchParams.get("link"), "github");
+  assert.equal(new URL(r.location).searchParams.get("next"), next);
   assert.ok(r.link);
   assert.equal(await ids.findSignInIdentity("github", "4"), null, "not linked yet");
   assert.deepEqual(flow.pendingLinkOf(r.link!.split("=")[1]), { provider: "github", email: owner.email });

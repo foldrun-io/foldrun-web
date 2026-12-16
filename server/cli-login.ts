@@ -27,7 +27,9 @@ import { dataRoot } from "@/lib/paths.ts";
 import { encryptValue, decryptValue } from "@/lib/secrets.ts";
 import { databaseEnabled } from "@/platform/db.ts";
 import {
+  CLI_REVOKE_RETRY_MS,
   sweepCliLoginsUncollectedDb,
+  listUncollectedCliLoginsDb,
   deleteCliLoginDb,
   insertCliLoginDb,
   findCliLoginByCodeDb,
@@ -153,12 +155,27 @@ export class SignInsFull extends Error {
   }
 }
 
-/** Keys a person approved that no app came back for before the request ended (a terminal closed after its
- *  browser approved): revoked as the request is swept, so none stays live with nobody holding it (Codex). */
-async function revokeUncollected(grants: Record<string, unknown>[]): Promise<void> {
-  for (const g of grants) {
-    if (typeof g.tenant === "string" && typeof g.keyId === "string") await revokeApiKey(g.tenant, g.keyId).catch(() => {});
+// A missing key is done too. Only a failed call needs another try (16 Dec 2026).
+async function revokeUncollected(grant: Record<string, unknown>): Promise<boolean> {
+  if (typeof grant.tenant !== "string" || typeof grant.keyId !== "string") return true;
+  try {
+    await revokeApiKey(grant.tenant, grant.keyId);
+    return true;
+  } catch {
+    return false;
   }
+}
+
+async function sweepFile(keep: CliLogin[], expired: CliLogin[], now: number) {
+  const uncollected = expired.filter((r) => r.status === "approved" && r.grant);
+  const retry = uncollected.filter((r) => Date.parse(r.expiresAt) >= now - CLI_REVOKE_RETRY_MS);
+  // Write before yielding, then read afresh so a concurrent start survives (16 Dec 2026).
+  write([...keep, ...retry]);
+  const done = new Set<string>();
+  for (const row of uncollected) {
+    if (await revokeUncollected(row.grant!)) done.add(row.id);
+  }
+  if (done.size) write(read().filter((r) => !done.has(r.id)));
 }
 
 // Unambiguous characters only: no 0/O, 1/I/L, so a code read aloud or
@@ -207,7 +224,10 @@ export async function beginCliLogin(
   const requestedCountry = from.country && /^[A-Z]{2}$/.test(from.country) ? from.country : null;
   if (databaseEnabled()) {
     const swept = await sweepCliLoginsUncollectedDb();
-    await revokeUncollected(swept.uncollected);
+    for (const grant of swept.uncollected) await revokeUncollected(grant);
+    for (const { code, grant } of await listUncollectedCliLoginsDb()) {
+      if (await revokeUncollected(grant)) await deleteCliLoginDb(code);
+    }
     if (swept.waiting >= MAX_PENDING) throw new SignInsFull();
     for (;;) {
       const row: CliLogin = {
@@ -235,17 +255,14 @@ export async function beginCliLogin(
   }
   const all = read();
   const rows = all.filter((r) => live(r, now));
-  // Revoked only after the write below (Codex): no await between this read and that write, so a start or an
-  // approval at the same moment is not overwritten by a stale copy.
-  const uncollected = all.filter((r) => !live(r, now) && r.status === "approved" && r.grant).map((r) => r.grant as unknown as Record<string, unknown>);
+  const expired = all.filter((r) => !live(r, now));
   if (rows.length >= MAX_PENDING) {
-    write(rows);
-    await revokeUncollected(uncollected);
+    await sweepFile(rows, expired, now);
     throw new SignInsFull();
   }
   const row: CliLogin = {
     id: newId(),
-    code: newCode(new Set(rows.map((r) => r.code))),
+    code: newCode(new Set(all.map((r) => r.code))),
     hostname: cleanHost,
     requestedFrom,
     requestedCountry,
@@ -253,8 +270,7 @@ export async function beginCliLogin(
     expiresAt: new Date(now + TTL_MS).toISOString(),
     status: "pending",
   };
-  write([...rows, row]);
-  await revokeUncollected(uncollected);
+  await sweepFile([...rows, row], expired, now);
   return started(row);
 }
 
@@ -454,10 +470,6 @@ export async function pollCliLogin(
   };
   if (databaseEnabled()) {
     const got = await pollCliLoginDb(id);
-    if (got.state === "expired") {
-      if (got.uncollected) await revokeUncollected([got.uncollected]);
-      return { status: "expired" };
-    }
     if (got.state !== "decided") return { status: got.state };
     const grant = got.row.grant ? open(got.row.grant as unknown as SealedGrant) : null;
     if (got.row.status === "denied" || !grant) return { status: "denied" };
@@ -466,9 +478,9 @@ export async function pollCliLogin(
   const rows = read();
   const row = rows.find((r) => r.id === id);
   if (!row) return { status: "expired" };
-  if (!live(row)) {
-    write(rows.filter((r) => r !== row));
-    if (row.status === "approved" && row.grant) await revokeUncollected([row.grant as unknown as Record<string, unknown>]);
+  const now = Date.now();
+  if (!live(row, now)) {
+    await sweepFile(rows.filter((r) => r !== row), [row], now);
     return { status: "expired" };
   }
   if (row.status === "pending" || row.status === "approving") return { status: "pending" };
