@@ -94,10 +94,13 @@ export function CliAuthorize() {
   useEffect(() => {
     if (appRequest || !fromUrl) return;
     fetch(`/v1/cli/authorize?code=${encodeURIComponent(fromUrl)}&peek=1`)
-      .then(async (r) => (r.ok ? ((await r.json()) as Request) : null))
+      .then(async (r) => (r.ok ? ((await r.json()) as Request) : r.status === 404 ? ("gone" as const) : null))
       .then((r) => {
-        // Claude Desktop's link to a request that has ended: say how to start again (Codex), not a blank box.
-        if (!r && params.get("from") === "desktop") setTooOld(true);
+        // Claude Desktop's link to a request that has ended (404 only, not a busy server): say how to start again.
+        if (r === "gone") {
+          if (params.get("from") === "desktop") setTooOld(true);
+          return;
+        }
         if (r?.hostname !== DESKTOP_HOST) return;
         setCode((now) => {
           if (now) return now;
