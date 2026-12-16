@@ -20,7 +20,9 @@ import { diffLines, headRevision, resolveRevision, restoreSnapshot, type DiffOp 
 import { fileBytes, isSkillAsset } from "@/lib/deploy-file";
 import { sha256 } from "./source-file.ts";
 import { workspaceDir } from "@/lib/store";
-import { asRestoreOf, flushRevisions } from "@/lib/workspace-revisions";
+import { restoreChangesVersions } from "@/lib/api-skills";
+import { withSourceLock } from "@/lib/source-lock";
+import { flushRevisions } from "@/lib/workspace-revisions";
 import { admit } from "@/platform/admission";
 import { ApiError } from "./api.ts";
 import type { Actor } from "./auth.ts";
@@ -95,10 +97,11 @@ export async function planRestore(tenant: string, workspace: string, to: string,
       : bytes.toString("utf8");
     return { path: rel, change, diff: diffLines(show(before), show(after)) };
   };
+  const from = (await headRevision(tenant, workspace))?.id ?? null;
   return {
     workspace,
     to: point,
-    from: (await headRevision(tenant, workspace))?.id ?? null,
+    from,
     added: plan.added,
     updated: plan.updated,
     removed: plan.removed,
@@ -108,7 +111,7 @@ export async function planRestore(tenant: string, workspace: string, to: string,
       ...plan.removed.map((p) => withDiff(p, "removed")),
     ],
     blockedBy: plan.blockedBy,
-    noop: plan.added.length + plan.updated.length + plan.removed.length === 0,
+    noop: plan.added.length + plan.updated.length + plan.removed.length === 0 && (from === point.id || !await restoreChangesVersions(tenant, workspace, point.id)),
     issues: plan.issues,
     warnings: plan.warnings,
   };
@@ -129,9 +132,11 @@ export async function applyRestore(
   // a permit, or Busy with nothing read or changed.
   const permit = await admit("deploy", tenant);
   try {
-    const plan = await planRestore(tenant, workspace, to, { diffs: false });
-    if (plan.noop) return { applied: false, plan, main: plan.from };
-    return await restoreTree(tenant, workspace, plan, opts);
+    return await withSourceLock(tenant, workspace, async () => {
+      const plan = await planRestore(tenant, workspace, to, { diffs: false });
+      if (plan.noop) return { applied: false, plan, main: plan.from };
+      return await restoreTree(tenant, workspace, plan, opts);
+    });
   } finally {
     await permit.release();
   }
@@ -158,18 +163,17 @@ async function restoreTree(
   // on, that change is committed as a restore of the revision restored to
   // (restoredFrom), a new revision at the old blobs — history is kept. The
   // commit is awaited, so `main` is the revision this restore made.
-  const result = asRestoreOf(tenant, workspace, plan.to.id, () =>
-    deployWorkspace(tenant, workspace, tree, {
-      commit: null,
-      force: false,
-      by: opts.by,
-      message: `restored to ${plan.to.id} (${plan.to.at})`,
-      keepUntracked: true,
-      trackSkillAssets,
-      expectRemoved: opts.expectRemoved,
-      expectChanges: hooked.expect,
-    }),
-  );
+  const result = deployWorkspace(tenant, workspace, tree, {
+    commit: null,
+    restoredFrom: plan.to.id,
+    force: false,
+    by: opts.by,
+    message: `restored to ${plan.to.id} (${plan.to.at})`,
+    keepUntracked: true,
+    trackSkillAssets,
+    expectRemoved: opts.expectRemoved,
+    expectChanges: hooked.expect,
+  });
   if (result.applied) await flushRevisions({ tenant, workspace });
   const hooks = result.applied ? await deployAfter(tenant, workspace, hooked, opts.by) : hooked.lines;
   return {

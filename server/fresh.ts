@@ -26,10 +26,10 @@ const WS = /^\/v1\/workspaces\/([^/]+)/;
 
 /** What a request names, for the sync: a workspace, the account, the shelf, or nothing. */
 export function freshTarget(pathname: string, workspaceParam: string | null): { workspace: string } | { account: true } | null {
-  // The Files API's project is settled after the caller is known and its
+  // The Files and Skills APIs settle the project after the caller is known and its
   // scope checked (server/files-api.ts calls freshenProject), never from a
   // raw header before (Codex review).
-  if (pathname === "/v1/files" || pathname.startsWith("/v1/files/")) return null;
+  if (/^\/v1\/(files|skills)(?:\/|$)/.test(pathname)) return null;
   const m = pathname.match(WS);
   if (m) return { workspace: decodeURIComponent(m[1]) };
   if (workspaceParam) return { workspace: workspaceParam };

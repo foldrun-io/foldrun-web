@@ -99,6 +99,22 @@ const ApiFile: Schema = obj({
   expires_at: nullable(str("RFC 3339; null when it never expires")),
 }, ["type", "id", "created_at", "filename", "mime_type", "size_bytes", "downloadable", "expires_at"]);
 
+const SkillScope = { name: "scope", description: "project (default) or team", schema: { type: "string", enum: ["project", "team"] } };
+const SkillPage = [SkillScope, { name: "limit", description: "page size, default 20", schema: { type: "integer", minimum: 1, maximum: 1000 } },
+  { name: "page", description: "next_page from the previous response" }];
+const Skill = obj({ type: { const: "skill" }, id: str(), display_title: nstr(), source: { const: "custom" },
+  created_at: str(), updated_at: str(), latest_version: nstr() }, ["type", "id", "display_title", "source", "created_at", "updated_at", "latest_version"]);
+const SkillVersion = obj({ type: { const: "skill_version" }, id: str(), skill_id: str(), version: str(), name: str(), description: str(),
+  directory: str(), created_at: str() }, ["type", "id", "skill_id", "version", "name", "description", "directory", "created_at"]);
+const skillPage = (item: Schema) => obj({ data: arr(item), next_page: nstr() }, ["data", "next_page"]);
+const skillDeleted = (type: string) => obj({ type: { const: type }, id: str() }, ["type", "id"]);
+const skillUpload = (create: boolean): Shape => ({
+  headers: ProjectHeader, query: [SkillScope], noBody: "multipart skill folder",
+  bodyMedia: { type: "multipart/form-data", description: "Each filename includes its top-level skill directory",
+    schema: obj({ "files[]": arr({ type: "string", format: "binary" }), scope: SkillScope.schema, ...(create ? { display_title: str() } : {}) }, ["files[]"]) },
+  response: create ? Skill : SkillVersion,
+});
+
 export const SHAPES: Record<string, Shape> = {
   "GET /v1/changelog": {
     query: [{ name: "limit", description: "releases, default 10, 1–50" }],
@@ -523,6 +539,14 @@ export const SHAPES: Record<string, Shape> = {
       createdAt: str(), finishedAt: { type: ["string", "null"] },
     }, ["id", "status", "createdAt", "finishedAt"]),
   },
+  "GET /v1/skills": { headers: ProjectHeader, query: [...SkillPage, { name: "source", description: "custom or anthropic", schema: { type: "string", enum: ["custom", "anthropic"] } }], response: skillPage(Skill) },
+  "POST /v1/skills": skillUpload(true),
+  "GET /v1/skills/{id}": { headers: ProjectHeader, query: [SkillScope], response: Skill },
+  "DELETE /v1/skills/{id}": { headers: ProjectHeader, query: [SkillScope], response: skillDeleted("skill_deleted") },
+  "GET /v1/skills/{id}/versions": { headers: ProjectHeader, query: SkillPage, response: skillPage(SkillVersion) },
+  "POST /v1/skills/{id}/versions": skillUpload(false),
+  "GET /v1/skills/{id}/versions/{version}": { headers: ProjectHeader, query: [SkillScope], response: SkillVersion },
+  "DELETE /v1/skills/{id}/versions/{version}": { headers: ProjectHeader, query: [SkillScope], response: skillDeleted("skill_version_deleted") },
   // The Files API in Anthropic's shape (16 Dec 2026), on a project's storage.
   "GET /v1/files": {
     headers: ProjectHeader,

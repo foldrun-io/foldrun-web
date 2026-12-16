@@ -907,6 +907,14 @@ const IDEMPOTENT_ROUTES = new Set(ROUTES.flatMap((r) => (r.idempotent ?? []).map
 /** Statuses a route answers by design that the general rules above do not
  *  cover — found by the API fuzz (quality/fuzz.sh, 27 Oct 2026). */
 const EXTRA_STATUSES: Record<string, string[]> = {
+  "* /v1/skills": ["404", "409"],
+  "POST /v1/skills": ["413", "503"],
+  "* /v1/skills/{id}": ["404", "409"],
+  "* /v1/skills/{id}/versions": ["404", "409"],
+  "POST /v1/skills/{id}/versions": ["413", "503"],
+  "* /v1/skills/{id}/versions/{version}": ["404", "409"],
+  "DELETE /v1/skills/{id}": ["503"],
+  "DELETE /v1/skills/{id}/versions/{version}": ["413", "503"],
   // The Files API: 404 a project the header names that does not exist; 413 a file over the store's limit.
   // 402 storage past the plan unfunded, 409 the same key still at work, 503 the upload door full.
   "GET /v1/files": ["404"],

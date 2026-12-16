@@ -1,3 +1,4 @@
+import { withSourceLock } from "@/lib/source-lock";
 // Deploy a workspace over HTTP, with an API key.
 //
 // The third way files get in, beside the dashboard editor and a git push, and
@@ -159,7 +160,7 @@ async function postOnce(
     // (FOL-713 step 6); to one that exists, withProjectRoom never refuses.
     // The policy check and the write are one synchronous step inside it, so
     // nothing lands between them (FOL-112).
-    const { policyEvents, result } = await withProjectRoom(tenant, workspace, () => {
+    const { policyEvents, result } = await withSourceLock(tenant, workspace, () => withProjectRoom(tenant, workspace, () => {
       const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, files, "replace");
       return {
         policyEvents,
@@ -171,7 +172,7 @@ async function postOnce(
           expectChanges: hooked.expect,
         }),
       };
-    });
+    }));
     // Every deploy is evaluated, and the score is stamped with the commit
     // when there is one and the saved revision otherwise — so Observe can say
     // which change moved it. A plain `foldrun deploy` sends no commit, and
