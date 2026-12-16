@@ -15,6 +15,10 @@ export function labelOf(map: Readonly<Record<string, string>>, value: string): s
   return map[value] ?? value;
 }
 
+export const BATCH_STATUS_LABEL = localized(() => ({
+  in_progress: $t("values.batchStatus.inProgress"), canceling: $t("values.batchStatus.canceling"), ended: $t("values.batchStatus.ended"),
+}));
+
 export const RUN_STATUS_LABEL: Readonly<Record<string, string>> = localized(() => ({ "queued": $t("values.runStatus.queued"), "running": $t("values.runStatus.running"), "awaiting-approval": $t("values.runStatus.awaitingApproval"), "completed": $t("values.runStatus.completed"), "failed": $t("values.runStatus.failed"), "stopped": $t("values.runStatus.stopped") }));
 
 export const STEP_STATUS_LABEL: Readonly<Record<string, string>> = localized(() => ({ "pending": $t("values.stepStatus.pending"), "awaiting-approval": $t("values.stepStatus.awaitingApproval"), "running": $t("values.stepStatus.running"), "completed": $t("values.stepStatus.completed"), "failed": $t("values.stepStatus.failed"), "skipped": $t("values.stepStatus.skipped") }));

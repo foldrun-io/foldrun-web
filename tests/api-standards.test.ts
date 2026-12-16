@@ -4,6 +4,7 @@
 //
 //   node --import ./tests/register.mjs --test tests/api-standards.test.ts
 
+import { V1_BATCH_ROUTES } from "../server/v1-path.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -348,7 +349,7 @@ const mixedEdition = billingPresent !== (billing() !== freeBilling) ? "web and p
 test("the spec offers exactly the operations this build serves — no billing route without billing", { skip: mixedEdition }, () => {
   const doc = openapiDocument("https://example.test") as { paths: Record<string, Record<string, unknown>> };
   const offered = Object.entries(doc.paths).flatMap(([p, item]) => Object.keys(item).map((m) => `${m.toUpperCase()} ${p}`)).sort();
-  const served = (gen.walkRoutes() as { path: string; methods: string[] }[])
+  const served = [...gen.walkRoutes(), ...V1_BATCH_ROUTES]
     .flatMap((r) => r.methods.filter((m) => m !== "HEAD").map((m) => `${m} ${gen.openapiPath(r.path)}`))
     .sort();
   assert.deepEqual(offered, served, "the document and the route files disagree");

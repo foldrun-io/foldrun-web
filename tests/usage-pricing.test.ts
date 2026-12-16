@@ -221,3 +221,26 @@ test("GET /v1/account/usage: every pod meter and the storage basis are in the an
   for (const k of ["search", "browser", "warm"]) assert.deepEqual([by[k]!.sessions, by[k]!.networkGb], [0, 0], k);
   assert.equal(by.storage!.basis, "filesystem");
 });
+
+test("Usage shows fast only for calls metered fast and displays the configured top-up rates", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { RatesTab, TokensTab } = await import("../app/dashboard/usage/tabs.tsx");
+  const model = "claude-opus-5-5";
+  const standard = { inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: null, cacheWritePerMTok: null };
+  const fast = { ...standard, inputPerMTok: 7, outputPerMTok: 31 };
+  const prices = [{ provider: "anthropic", model, ...standard, fast }];
+  const catalogue = { ...CATALOGUE, models: { ...CATALOGUE.models, prices } };
+  const rates = renderToStaticMarkup(RatesTab({ rates: null, catalogue, planId: null }));
+  assert.match(rates, /Fast · top-ups only/);
+  assert.ok(rates.includes("$7.00") && rates.includes("$31.00"));
+
+  const row = { provider: "anthropic", model, supply: "foldrun" as const, calls: 1,
+    inputTokens: 3, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0, billedCredits: 1 };
+  const tokens = renderToStaticMarkup(TokensTab({ u: {
+    period: { from: "2026-12-01", to: "2026-12-01", basis: "consumption" },
+    tokens: { totals: { calls: 2, billedCredits: 2, byokTokens: 0 }, byModel: [row, { ...row, model: model + " (fast)", speed: "fast" }] },
+    credits: null, billed: null, compute: { meters: [], bySize: [], planFee: null },
+  } }));
+  assert.equal(tokens.match(/>Fast</g)?.length, 1);
+  assert.doesNotMatch(tokens, /\(fast\)/);
+});

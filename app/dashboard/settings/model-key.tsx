@@ -218,11 +218,18 @@ export function ModelKey({
   );
 }
 
+function FastPrice({ rates }: { rates: FoldrunModelsView["prices"][number]["fast"] }) {
+  return rates ? <span className="block font-sans text-xs text-fg-muted">
+    {$t("usage.tabs.fastPrice", { input: usd(rates.inputPerMTok), output: usd(rates.outputPerMTok) })}
+  </span> : null;
+}
+
 /** Every model behind foldrun's proxy (23 Nov 2026): what a `model:` line or
  *  `/model` may name, what each costs, and whether the plan pays for it. */
 function ProxyModels({ fm, tenant }: { fm: FoldrunModelsView; tenant: string }) {
   const code = (chunks: React.ReactNode) => <code className="font-mono">{chunks}</code>;
   const tiers = Object.entries(fm.codeTiers ?? {});
+  const fastRates = new Map(fm.prices.map(p => [`${p.provider}/${p.model}`, p.fast]));
   return (
     <div className="mt-6 grid min-w-0 gap-2 border-t border-line-faint pt-4">
       <h3 className="text-sm font-medium text-fg">{$t("settings.model-key.proxyModels")}</h3>
@@ -256,6 +263,7 @@ function ProxyModels({ fm, tenant }: { fm: FoldrunModelsView; tenant: string }) 
                     <code className="font-mono text-fg">{m.id}</code>
                     <CopyButton value={m.id} label={m.id} />
                   </span>
+                  <FastPrice rates={fastRates.get(m.id)} />
                   {m.over && <span className="block text-xs text-fg-subtle">{$t("settings.model-key.overPrompt", { tokens: fmtTokens(m.over.overPromptTokens), input: usd(m.over.inputPerMTok), output: usd(m.over.outputPerMTok) })}</span>}
                 </td>
                 <td className="py-1 pe-3">
@@ -344,6 +352,7 @@ function FoldrunPanel({
                 <tr key={x.model} className="border-t border-line-faint">
                   <td className="py-1 pe-3 text-fg">
                     {x.model}
+                    <FastPrice rates={x.fast} />
                     {x.over && <span className="block font-sans text-xs text-fg-subtle">{$t("settings.model-key.overPrompt", { tokens: fmtTokens(x.over.overPromptTokens), input: usd(x.over.inputPerMTok), output: usd(x.over.outputPerMTok) })}</span>}
                   </td>
                   <td className="py-1 pe-3">{usd(x.inputPerMTok)}</td>

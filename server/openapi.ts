@@ -11,6 +11,8 @@
 // .test.ts). The API guard (scripts/api-guard.mjs) can only protect fields a
 // schema names, which is why they matter.
 
+import { CustomerModelPrice } from "./openapi-shapes/account.ts";
+import { BATCH_SHAPES, batchPaths } from "./openapi-shapes/batches.ts";
 import { ROUTES as ALL_ROUTES } from "./openapi-routes.ts";
 import { billing, freeBilling } from "@/platform/billing";
 import { CURRENT_API_VERSION, deprecationFor } from "./api-version.ts";
@@ -199,7 +201,7 @@ const PricingCatalogueSchema: Schema = obj({
   example: obj({ name: str(), vcpu: { type: "number" }, memGiB: { type: "number" }, creditsPerHour: { type: "number" } }),
   models: obj({
     margin: { type: "number" }, providers: arr(str()), soon: arr(str(), "providers on their way"),
-    prices: arr(obj({ provider: str(), model: str(), inputPerMTok: { type: "number" }, outputPerMTok: { type: "number" }, cacheReadPerMTok: { type: ["number", "null"] }, cacheWritePerMTok: { type: ["number", "null"] }, over: obj({ overPromptTokens: { type: "number" }, inputPerMTok: { type: "number" }, outputPerMTok: { type: "number" }, cacheReadPerMTok: { type: ["number", "null"] }, cacheWritePerMTok: { type: ["number", "null"] } }, ["overPromptTokens", "inputPerMTok", "outputPerMTok", "cacheReadPerMTok", "cacheWritePerMTok"]) })),
+    prices: arr(CustomerModelPrice),
   }),
 });
 
@@ -770,7 +772,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         totals: obj({ calls: int, billedCredits: { type: "number" }, byokTokens: { ...int, description: "tokens used on the account's own keys, billed nothing here" } }),
         byModel: arr(obj({
           supply: str("foldrun (the platform's keys, billed) | operator (the operator's key, billed) | own (the account's own key, 0 billed)"),
-          provider: str(), model: str(), calls: int,
+          provider: str(), model: str(), speed: { type: "string", enum: ["fast"] }, calls: int,
           inputTokens: int, cacheReadTokens: int, cacheWriteTokens: int, outputTokens: int,
           billedCredits: { type: "number", description: "0 on the account's own key" },
           providerCostUsd: { type: "number", description: "foldrun's models: the provider's price before the margin" },
@@ -817,6 +819,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
           id: { ...str(), description: "the call id, the reply's foldrun-call-id header" },
           provider: str(),
           model: str(),
+          speed: { type: "string", enum: ["fast"] },
           status: { type: "string", enum: ["open", "closed", "estimated"] },
           tokens: obj({ input: int, output: int, cacheRead: int, cacheWrite: int }),
           listUsd: { type: "number", description: "the provider's list price for these tokens" },
@@ -864,7 +867,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
 /** Every operation's shape: the ones above, then each group's file. A key in
  *  two places is a mistake — the later one would silently win. */
 export const SHAPES: Record<string, Shape> = (() => {
-  const out: Record<string, Shape> = { ...LEGACY_SHAPES };
+  const out: Record<string, Shape> = { ...LEGACY_SHAPES, ...BATCH_SHAPES };
   for (const group of GROUP_SHAPES) {
     for (const [op, shape] of Object.entries(group)) {
       if (op in out) throw new Error(`openapi: ${op} has two shapes`);
@@ -876,7 +879,7 @@ export const SHAPES: Record<string, Shape> = (() => {
 
 /** The operations this build serves, as "METHOD /path" (HEAD left out). */
 export function documentedOperations(): string[] {
-  return ROUTES.flatMap((r) => r.methods.filter((m) => m !== "HEAD").map((m) => `${m} ${r.path}`));
+  return [...Object.keys(BATCH_SHAPES), ...ROUTES.flatMap((r) => r.methods.filter((m) => m !== "HEAD").map((m) => `${m} ${r.path}`))];
 }
 
 const rl = (d: string): Schema => ({ description: d, schema: { type: "integer" } });
@@ -1137,8 +1140,8 @@ const OP_AUTH: Record<string, { security: Schema[]; refusals: string[] }> = {
   "GET /v1/metrics": { security: [{ metricsToken: [] }], refusals: ["404"] },
 };
 
-export function openapiDocument(origin?: string): Schema {
-  const paths: Record<string, Record<string, Schema>> = {};
+export function openapiDocument(origin?: string, gateway?: string | null): Schema {
+  const paths = batchPaths(gateway);
   for (const r of ROUTES) {
     const item: Record<string, Schema> = {};
     const params = [...r.path.matchAll(/\{([a-zA-Z]+)\}/g)].map((m) => ({ name: m[1], in: "path", required: true, schema: { type: "string" } }));
@@ -1210,6 +1213,7 @@ export function openapiDocument(origin?: string): Schema {
     webhooks: NOTIFY_WEBHOOKS,
     components: {
       securitySchemes: {
+        gatewayKey: { type: "apiKey", in: "header", name: "x-api-key", description: "An API key with model access" },
         bearer: { type: "http", scheme: "bearer", description: "An API key from the API keys page (fr_api_…; fr_gw_… for the gateway, fr_a2a_… for A2A)" },
         session: { type: "apiKey", in: "cookie", name: "foldrun_session", description: "A signed-in browser's session cookie. The few routes that are a browser session's alone (moving the session to another account) take it and refuse a key" },
         metricsToken: { type: "http", scheme: "bearer", description: "The install's Prometheus scrape token (FOLDRUN_METRICS_TOKEN) — not an API key; only GET /v1/metrics takes it" },

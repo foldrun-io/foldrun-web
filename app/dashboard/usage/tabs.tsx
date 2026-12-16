@@ -92,7 +92,10 @@ export function TokensTab({ u }: { u: UsageBreakdowns }) {
           key: `${r.supply}:${r.provider}:${r.model}`,
           cells: [
             r.provider,
-            <span key="m" className="font-mono text-[13px]">{r.model}</span>,
+            <span key="m">
+              <span className="font-mono text-sm">{r.speed === "fast" ? r.model.replace(/ \(fast\)$/, "") : r.model}</span>
+              {r.speed === "fast" && <Chip className="ms-2" tone="info">{$t("usage.tabs.fast")}</Chip>}
+            </span>,
             <Chip key="s" tone={r.supply === "own" ? "default" : "info"}>{SUPPLY_NAMES[r.supply] ?? r.supply}</Chip>,
             r.calls,
             fmtTokens(r.inputTokens),
@@ -281,19 +284,21 @@ export function RatesTab({ rates, catalogue, planId }: { rates: MeterRates | nul
             title={$t("usage.tabs.tokensOnFoldrunSModelsProvider", { margin: String(catalogue.models.margin) })}
             minWidth="min-w-[640px]"
             columns={[{ label: $t("usage.tabs.provider") }, { label: $t("usage.tabs.model") }, { label: $t("usage.tabs.input1m"), align: "end" }, { label: $t("usage.tabs.output1m"), align: "end" }, { label: $t("usage.tabs.cacheRead1m"), align: "end" }]}
-            rows={catalogue.models.prices.map((m) => ({
-              key: `${m.provider}:${m.model}`,
-              cells: [
-                m.provider,
-                <span key="m">
-                  <span className="font-mono text-[13px]">{m.model}</span>
-                  {m.over && <span className="block text-xs text-fg-subtle">{m.over.cacheReadPerMTok === null ? $t("usage.tabs.overPrompt", { tokens: fmtTokens(m.over.overPromptTokens), input: usd(m.over.inputPerMTok), output: usd(m.over.outputPerMTok) }) : $t("usage.tabs.overPromptCache", { tokens: fmtTokens(m.over.overPromptTokens), input: usd(m.over.inputPerMTok), output: usd(m.over.outputPerMTok), cacheRead: usd(m.over.cacheReadPerMTok) })}</span>}
-                </span>,
-                usd(m.inputPerMTok),
-                usd(m.outputPerMTok),
-                m.cacheReadPerMTok === null ? dim : usd(m.cacheReadPerMTok),
-              ],
-            }))}
+            rows={catalogue.models.prices.flatMap(({ provider, model, fast, ...standard }) =>
+              [standard, ...(fast ? [fast] : [])].map(m => ({
+                key: `${provider}:${model}:${m === fast ? "fast" : "standard"}`,
+                cells: [
+                  provider,
+                  <span key="m">
+                    <span className="font-mono text-sm">{model}</span>
+                    {m === fast && <Chip className="ms-2" tone="info">{$t("usage.tabs.fastTopUps")}</Chip>}
+                    {m.over && <span className="block text-xs text-fg-subtle">{m.over.cacheReadPerMTok === null ? $t("usage.tabs.overPrompt", { tokens: fmtTokens(m.over.overPromptTokens), input: usd(m.over.inputPerMTok), output: usd(m.over.outputPerMTok) }) : $t("usage.tabs.overPromptCache", { tokens: fmtTokens(m.over.overPromptTokens), input: usd(m.over.inputPerMTok), output: usd(m.over.outputPerMTok), cacheRead: usd(m.over.cacheReadPerMTok) })}</span>}
+                  </span>,
+                  usd(m.inputPerMTok),
+                  usd(m.outputPerMTok),
+                  m.cacheReadPerMTok === null ? dim : usd(m.cacheReadPerMTok),
+                ],
+              })))}
           />
         </div>
       )}

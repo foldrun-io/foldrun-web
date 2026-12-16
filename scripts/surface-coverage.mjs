@@ -30,6 +30,11 @@ const require = createRequire(path.join(WEB, "package.json"));
 const ts = require("typescript");
 const { walkRoutes } = await import(pathToFileURL(path.join(WEB, "scripts/gen-openapi.mjs")).href);
 
+const { V1_BATCH_ROUTES } = await import("../server/v1-path.ts");
+function surfaceRoutes(web) {
+  return [...walkRoutes(web), ...V1_BATCH_ROUTES.map(r => ({ ...r, path: r.path.replace("{id}", "[id]") }))];
+}
+
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"];
 
 function walkFiles(dir, pred, out = []) {
@@ -202,12 +207,12 @@ function matchRoute(p, routeShapes) {
 
 /** Every operation, `METHOD /v1/…` with dynamic segments as in the route files. */
 export function operations(web = WEB) {
-  return walkRoutes(web).flatMap((r) => r.methods.map((m) => `${m} ${r.path}`));
+  return surfaceRoutes(web).flatMap((r) => r.methods.map((m) => `${m} ${r.path}`));
 }
 
 /** The operations a set of files reaches: `METHOD /v1/…` → ["file:line", …]. */
 function reached(files, web) {
-  const routeShapes = walkRoutes(web).map((r) => ({ ...r, shape: r.path.replace(/\[[^\]]+\]/g, "{}"), segs: r.path.replace(/\[[^\]]+\]/g, "{}").split("/") }));
+  const routeShapes = surfaceRoutes(web).map((r) => ({ ...r, shape: r.path.replace(/\[[^\]]+\]/g, "{}"), segs: r.path.replace(/\[[^\]]+\]/g, "{}").split("/") }));
   const byOp = new Map();
   const unresolved = [];
   for (const file of files) {

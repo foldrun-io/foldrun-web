@@ -43,3 +43,13 @@ export const V1_TOOL_ROUTES: readonly (readonly ["POST" | "GET", string])[] = [
   ["GET", "/v1/fetch/{id}"],
   ["GET", "/v1/debate/{id}"],
 ];
+
+// Ingress forwards these paths under the reserved Messages prefix to the gateway.
+// They are also part of the
+// public OpenAPI document and the cross-repository surface coverage check.
+export const V1_BATCH_ROUTES = [
+  { path: "/v1/messages/batches", methods: ["GET", "POST"] },
+  { path: "/v1/messages/batches/{id}", methods: ["GET", "DELETE"] },
+  { path: "/v1/messages/batches/{id}/cancel", methods: ["POST"] },
+  { path: "/v1/messages/batches/{id}/results", methods: ["GET"] },
+];
