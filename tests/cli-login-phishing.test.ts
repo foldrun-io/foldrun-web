@@ -103,7 +103,7 @@ test("the route answers 410 for a stale approval, with what to do", async () => 
   assert.equal(body.code, "too_old");
 });
 
-test("FOL-777: the approval page says a stale request in the page's language, and never fills the link's code in", () => {
+test("FOL-777: the approval page says a stale request in the page's language, and fills a link's code in only for Claude Desktop (owner, 16 Dec 2026)", () => {
   for (const lang of ["en", "fa"]) {
     const words = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, `../messages/${lang}/auth.json`), "utf8"))["cli-authorize-authorize"];
     assert.match(words.tooOld, /<span>\{cli\} login<\/span>/, lang);
@@ -113,9 +113,13 @@ test("FOL-777: the approval page says a stale request in the page's language, an
   const page = fs.readFileSync(path.join(import.meta.dirname, "../app/(auth)/cli/authorize/authorize.tsx"), "utf8");
   assert.match(page, /res\.status === 410 \|\| body\.code === "too_old"\) setTooOld\(true\)/);
   assert.match(page, /\$rich\("auth\.cli-authorize-authorize\.tooOld"/);
-  // Typing the terminal's code is the proof (device-code phishing): the link's code is never put in the field.
-  assert.match(page, /const \[code, setCode\] = useState\(""\);/);
+  // Typing the terminal's code is the proof for `foldrun login`'s code page (device-code phishing): a link's
+  // code starts the field only for an app's sealed OAuth request, which types nothing; Claude Desktop's is
+  // filled in once the server says the request is Desktop's (owner, 16 Dec 2026, the risk named), from the
+  // server's answer, never from the link.
+  assert.match(page, /const \[code, setCode\] = useState\(appRequest \? fromUrl : ""\);/);
   assert.doesNotMatch(page, /setCode\([^)]*(fromUrl|linked)/);
+  assert.match(page, /if \(r\?\.hostname !== DESKTOP_HOST\) return;/);
   // Nor shown in it some other way: the field's value is the typed code alone (Codex). A render test would be
   // better; this repository has no React renderer in its tests.
   assert.match(page, /<Input\s+value=\{code\}/);

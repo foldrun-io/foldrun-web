@@ -27,7 +27,8 @@ import { dataRoot } from "@/lib/paths.ts";
 import { encryptValue, decryptValue } from "@/lib/secrets.ts";
 import { databaseEnabled } from "@/platform/db.ts";
 import {
-  sweepCliLoginsDb,
+  sweepCliLoginsUncollectedDb,
+  deleteCliLoginDb,
   insertCliLoginDb,
   findCliLoginByCodeDb,
   decideCliLoginDb,
@@ -41,10 +42,17 @@ import { can } from "@/platform/permissions.ts";
 import { clientIp } from "./limits.ts";
 import { opsLog } from "../../foldrun-core/src/ops-log.ts";
 import { installKey } from "../../foldrun-core/src/webhook.ts";
+import { DESKTOP_HOST, DESKTOP_KEY_DAYS, type PkceBinding } from "./oauth-sign-in.ts";
 
 /** A `foldrun login` key ends after CLI_KEY_DAYS unless the CLI renews it
  *  (FOL-71) — before, it lived until someone revoked it by hand. */
 const cliKeyLife = () => ({ expiresAt: new Date(Date.now() + CLI_KEY_DAYS * 86_400_000), origin: "cli-login" as const });
+/** What a sign-in's key is called and how long it lives: Claude Desktop's (oauth-sign-in.ts) has no refresh and
+ *  a shorter life; every other is a `foldrun login` key as before. */
+const keyOf = (hostname: string) =>
+  hostname === DESKTOP_HOST
+    ? { label: "Claude Desktop", life: { expiresAt: new Date(Date.now() + DESKTOP_KEY_DAYS * 86_400_000), origin: "cli-login" as const } }
+    : { label: `cli · ${hostname}`, life: cliKeyLife() };
 import type { Role } from "@/platform/permissions.ts";
 
 const file = () => path.join(dataRoot(), "cli-logins.json");
@@ -68,6 +76,12 @@ export function signinRef(code: string): string {
 }
 /** How long the CLI is told to wait between polls. */
 export const POLL_SECONDS = 3;
+/** The install's own secret, for what a sign-in carries through a browser sealed (oauth-sign-in.ts). */
+export const signInSecret = (): string => installKey();
+/** An app's OAuth sign-in row (/v1/signin/authorize) is told apart by its id from the start (Codex): a device
+ *  or CLI code's id is hex alone, so `pk` never begins one. Approving such a row needs its sealed request. */
+export const PKCE_ID_PREFIX = "pk";
+const isPkceRow = (id: string) => id.startsWith(PKCE_ID_PREFIX);
 /** The most requests one install keeps at once — the endpoint is open. */
 const MAX_PENDING = 200;
 
@@ -92,7 +106,10 @@ export interface CliLogin {
   grant?: SealedGrant;
 }
 
-type Grant = { key: string; tenant: string; email: string; role: Role };
+/** `via`: which door collects it — "device" (the CLI's code, Claude Desktop's device grant; absent on rows
+ *  made before 16 Dec 2026) or "pkce" (an authorization code, collected only with its verifier). `keyId`:
+ *  the minted key's id, so a collect at the wrong door can revoke what it will not hand over. */
+type Grant = { key: string; tenant: string; email: string; role: Role; keyId?: string; expiresAt?: string | null; models?: boolean; via?: "device" | "pkce"; pkce?: PkceBinding };
 type SealedGrant = Omit<Grant, "key"> & { key: ReturnType<typeof encryptValue> | string };
 
 const seal = (g: Grant): SealedGrant => ({ ...g, key: encryptValue(g.tenant, g.key) });
@@ -129,6 +146,21 @@ function write(rows: CliLogin[]) {
 
 const live = (r: CliLogin, now = Date.now()) => Date.parse(r.expiresAt) > now;
 
+/** The install's waiting sign-ins are full: told apart from a store that failed (Codex). */
+export class SignInsFull extends Error {
+  constructor() {
+    super("too many sign-in requests waiting — try again in a few minutes");
+  }
+}
+
+/** Keys a person approved that no app came back for before the request ended (a terminal closed after its
+ *  browser approved): revoked as the request is swept, so none stays live with nobody holding it (Codex). */
+async function revokeUncollected(grants: Record<string, unknown>[]): Promise<void> {
+  for (const g of grants) {
+    if (typeof g.tenant === "string" && typeof g.keyId === "string") await revokeApiKey(g.tenant, g.keyId).catch(() => {});
+  }
+}
+
 // Unambiguous characters only: no 0/O, 1/I/L, so a code read aloud or
 // typed from a phone screen is the code that was shown.
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -160,16 +192,26 @@ export function requestOrigin(req: { headers: Headers }): { network: string | nu
 
 /** A new request. The CLI keeps `id`; the person sees `code`. `from` is
  *  where it came from, for the approval page — never trusted for anything. */
-export async function beginCliLogin(hostname: string, from: { network?: string | null; country?: string | null } = {}): Promise<CliLogin> {
+export async function beginCliLogin(
+  hostname: string,
+  from: { network?: string | null; country?: string | null } = {},
+  /** Claude Desktop's device sign-in (oauth-sign-in.ts): its row and key carry Desktop's name, which no
+   *  machine name a caller sends can take (its key would be labelled as Desktop's). */
+  opts: { desktop?: boolean; pkce?: boolean } = {},
+): Promise<CliLogin> {
+  const newId = () => (opts.pkce ? PKCE_ID_PREFIX + crypto.randomBytes(23).toString("hex") : crypto.randomBytes(24).toString("hex"));
   const now = Date.now();
-  const cleanHost = hostname.replace(/[^\w.-]/g, "").slice(0, 64) || "unknown";
+  const named = hostname.replace(/[^\w.-]/g, "").slice(0, 64) || "unknown";
+  const cleanHost = opts.desktop ? DESKTOP_HOST : named.toLowerCase() === DESKTOP_HOST.toLowerCase() ? `${named.slice(0, 60)}-cli` : named;
   const requestedFrom = from.network ?? null;
   const requestedCountry = from.country && /^[A-Z]{2}$/.test(from.country) ? from.country : null;
   if (databaseEnabled()) {
-    if ((await sweepCliLoginsDb()) >= MAX_PENDING) throw new Error("too many sign-in requests waiting — try again in a few minutes");
+    const swept = await sweepCliLoginsUncollectedDb();
+    await revokeUncollected(swept.uncollected);
+    if (swept.waiting >= MAX_PENDING) throw new SignInsFull();
     for (;;) {
       const row: CliLogin = {
-        id: crypto.randomBytes(24).toString("hex"),
+        id: newId(),
         code: newCode(new Set()),
         hostname: cleanHost,
         requestedFrom,
@@ -191,10 +233,18 @@ export async function beginCliLogin(hostname: string, from: { network?: string |
       if (inserted) return started(row); // else the code was taken: draw another
     }
   }
-  const rows = read().filter((r) => live(r, now));
-  if (rows.length >= MAX_PENDING) throw new Error("too many sign-in requests waiting — try again in a few minutes");
+  const all = read();
+  const rows = all.filter((r) => live(r, now));
+  // Revoked only after the write below (Codex): no await between this read and that write, so a start or an
+  // approval at the same moment is not overwritten by a stale copy.
+  const uncollected = all.filter((r) => !live(r, now) && r.status === "approved" && r.grant).map((r) => r.grant as unknown as Record<string, unknown>);
+  if (rows.length >= MAX_PENDING) {
+    write(rows);
+    await revokeUncollected(uncollected);
+    throw new SignInsFull();
+  }
   const row: CliLogin = {
-    id: crypto.randomBytes(24).toString("hex"),
+    id: newId(),
     code: newCode(new Set(rows.map((r) => r.code))),
     hostname: cleanHost,
     requestedFrom,
@@ -204,6 +254,7 @@ export async function beginCliLogin(hostname: string, from: { network?: string |
     status: "pending",
   };
   write([...rows, row]);
+  await revokeUncollected(uncollected);
   return started(row);
 }
 
@@ -297,13 +348,21 @@ export async function decideCliLogin(
   /** The person's yes to model access on the approval page (one key): the
    *  sign-in may also call foldrun's models, within CLI_MODEL_GRANT. Absent
    *  or false: a platform key, as every sign-in was before. */
-  opts: { models?: boolean; recheck?: () => Promise<{ role: Role; workspaces: string[] | null }>; credential?: PersonCredential } = {},
+  opts: { models?: boolean; recheck?: () => Promise<{ role: Role; workspaces: string[] | null }>; credential?: PersonCredential; pkce?: PkceBinding; pkceRow?: string } = {},
 ): Promise<"approved" | "denied" | "not-found" | "too-old"> {
+  const door = (record: { id: string; expiresAt?: string | null; gateway?: unknown }): Pick<Grant, "keyId" | "expiresAt" | "models" | "via" | "pkce"> => ({ keyId: record.id, expiresAt: record.expiresAt ?? null, models: Boolean(record.gateway), ...(opts.pkce ? { via: "pkce" as const, pkce: opts.pkce } : { via: "device" as const }) });
   if (databaseEnabled()) {
     const c = normaliseCode(code);
     const row = await findCliLoginByCodeDb(c);
     if (!row || row.status !== "pending") return "not-found";
-    if (decision === "deny") return (await decideCliLoginDb(c, "denied", null)) ? "denied" : "not-found";
+    if (decision === "deny") {
+      if (!(await decideCliLoginDb(c, "denied", null))) return "not-found";
+      // An app's OAuth row: nothing will poll it to learn the answer, so it goes now rather than hold a place (Codex).
+      if (isPkceRow(row.id)) await deleteCliLoginDb(c).catch(() => {});
+      return "denied";
+    }
+    // An app's OAuth row is approved only with its own sealed request, and a code row never with one (Codex).
+    if (isPkceRow(row.id) !== Boolean(opts.pkce) || (opts.pkceRow !== undefined && opts.pkceRow !== row.id)) return "not-found";
     if (tooOldToApprove(row.createdAt)) return "too-old";
     // Win the request first, then mint: two approvals at once used to mint
     // two keys, and the loser's lived on, delivered to nobody (FOL-94).
@@ -311,7 +370,8 @@ export async function decideCliLogin(
     const role: Role = person.role === "owner" ? "admin" : person.role;
     let minted: Awaited<ReturnType<typeof createApiKey>>;
     try {
-      minted = await createApiKey(person.tenant, `cli · ${row.hostname}`, person.email, undefined, role, person.workspaces ?? null, { ...cliKeyLife(), ...loginModels(person, opts.models), personBound: { credential: opts.credential } });
+      const made = keyOf(row.hostname);
+      minted = await createApiKey(person.tenant, made.label, person.email, undefined, role, person.workspaces ?? null, { ...made.life, ...loginModels(person, opts.models), personBound: { credential: opts.credential } });
     } catch (err) {
       await unclaimCliLoginDb(c).catch(() => {});
       throw err;
@@ -330,7 +390,7 @@ export async function decideCliLogin(
       }
     }
     await audit("apikey.created", { actor: person.email, tenant: person.tenant, subject: record.id, detail: { label: record.label, prefix: record.prefix, role, via: "foldrun login", ...(record.gateway ? { modelAccess: { capUsd: record.gateway.capUsd, dailyUsd: record.gateway.dailyUsd, walletUsd: record.gateway.walletUsd ?? null } } : {}) } });
-    const grant = seal({ key, tenant: person.tenant, email: person.email, role });
+    const grant = seal({ key, tenant: person.tenant, email: person.email, role, ...door(record) });
     if (await decideCliLoginDb(c, "approved", grant as unknown as Record<string, unknown>)) return "approved";
     // It expired between the claim and now: the key would reach no one.
     await revokeApiKey(person.tenant, record.id).catch(() => {});
@@ -341,9 +401,10 @@ export async function decideCliLogin(
   if (!row) return "not-found";
   if (decision === "deny") {
     row.status = "denied";
-    write(rows);
+    write(isPkceRow(row.id) ? rows.filter((r) => r !== row) : rows);
     return "denied";
   }
+  if (isPkceRow(row.id) !== Boolean(opts.pkce) || (opts.pkceRow !== undefined && opts.pkceRow !== row.id)) return "not-found";
   if (tooOldToApprove(row.createdAt)) return "too-old";
   const role: Role = person.role === "owner" ? "admin" : person.role;
   // Claimed before the key exists, as on the database path.
@@ -353,14 +414,15 @@ export async function decideCliLogin(
   // gets a CLI that opens those two.
   let minted: Awaited<ReturnType<typeof createApiKey>>;
   try {
-    minted = await createApiKey(person.tenant, `cli · ${row.hostname}`, person.email, undefined, role, person.workspaces ?? null, { ...cliKeyLife(), ...loginModels(person, opts.models), personBound: { credential: opts.credential } });
+    const made = keyOf(row.hostname);
+    minted = await createApiKey(person.tenant, made.label, person.email, undefined, role, person.workspaces ?? null, { ...made.life, ...loginModels(person, opts.models), personBound: { credential: opts.credential } });
   } catch (err) {
     updateRow(row.id, (r) => void (r.status = "pending"));
     throw err;
   }
   const { key, record } = minted;
   await audit("apikey.created", { actor: person.email, tenant: person.tenant, subject: record.id, detail: { label: record.label, prefix: record.prefix, role, via: "foldrun login", ...(record.gateway ? { modelAccess: { capUsd: record.gateway.capUsd, dailyUsd: record.gateway.dailyUsd, walletUsd: record.gateway.walletUsd ?? null } } : {}) } });
-  const grant = seal({ key, tenant: person.tenant, email: person.email, role });
+  const grant = seal({ key, tenant: person.tenant, email: person.email, role, ...door(record) });
   updateRow(row.id, (r) => {
     r.status = "approved";
     r.grant = grant;
@@ -373,31 +435,47 @@ export async function decideCliLogin(
  * with the key once and is removed: a second poll with the same id finds
  * nothing, which is the point — the key is delivered to one process.
  */
-export async function pollCliLogin(id: string): Promise<
+export async function pollCliLogin(
+  id: string,
+  /** The door asking (oauth-sign-in.ts): "device" for the CLI's code and Claude Desktop, "pkce" for an
+   *  authorization code. A row approved for the other door is not handed over here: its key is revoked and
+   *  the answer is "expired", so an authorization code is never collected without its verifier. */
+  door: "device" | "pkce" = "device",
+): Promise<
   | { status: "pending" }
   | { status: "denied" }
   | { status: "expired" }
   | { status: "approved"; grant: Grant }
 > {
+  const handOver = async (grant: Grant): Promise<{ status: "expired" } | { status: "approved"; grant: Grant }> => {
+    if ((grant.via ?? "device") === door) return { status: "approved", grant };
+    if (grant.keyId) await revokeApiKey(grant.tenant, grant.keyId).catch(() => {});
+    return { status: "expired" };
+  };
   if (databaseEnabled()) {
     const got = await pollCliLoginDb(id);
+    if (got.state === "expired") {
+      if (got.uncollected) await revokeUncollected([got.uncollected]);
+      return { status: "expired" };
+    }
     if (got.state !== "decided") return { status: got.state };
     const grant = got.row.grant ? open(got.row.grant as unknown as SealedGrant) : null;
     if (got.row.status === "denied" || !grant) return { status: "denied" };
-    return { status: "approved", grant };
+    return handOver(grant);
   }
   const rows = read();
   const row = rows.find((r) => r.id === id);
   if (!row) return { status: "expired" };
   if (!live(row)) {
     write(rows.filter((r) => r !== row));
+    if (row.status === "approved" && row.grant) await revokeUncollected([row.grant as unknown as Record<string, unknown>]);
     return { status: "expired" };
   }
   if (row.status === "pending" || row.status === "approving") return { status: "pending" };
   write(rows.filter((r) => r !== row));
   const grant = row.grant ? open(row.grant) : null;
   if (row.status === "denied" || !grant) return { status: "denied" };
-  return { status: "approved", grant };
+  return handOver(grant);
 }
 
 /** `abcd1234`, `ABCD-1234`, `abcd 1234` all name the same request. */

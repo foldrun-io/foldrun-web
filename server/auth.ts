@@ -1016,6 +1016,18 @@ export async function apiKeyFor(
 }
 
 /**
+ * An app signing out (RFC 7009, server/oauth-sign-in.ts): the key a sign-in handed it, revoked by the key
+ * itself — the app holds nothing else. Only a sign-in's key (origin "cli-login"): a key made by hand and
+ * pasted into an app is the person's to revoke on the API keys page. Null when there is nothing to revoke.
+ */
+export async function revokeSignInKey(presented: string): Promise<{ tenant: string; id: string; label: string; prefix: string; createdBy: string | null } | null> {
+  const record = await keyByHash(hash(presented.trim()));
+  if (!record || record.revokedAt || record.origin !== "cli-login") return null;
+  if (!(await revokeApiKey(record.tenant, record.id))) return null;
+  return { tenant: record.tenant, id: record.id, label: record.label, prefix: record.prefix, createdBy: record.createdBy ?? null };
+}
+
+/**
  * An AI app's OAuth access token (server/mcp-oauth.ts). It opens POST
  * /v1/mcp, and the routes a tool there calls in-process (marked by
  * server/mcp-inner.ts) — nothing else. Bound to this install's /v1/mcp

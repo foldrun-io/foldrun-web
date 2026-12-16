@@ -377,7 +377,7 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({ ok: bool, removed: { ...bool, description: "false when there was no picture" } }),
   },
   "GET /v1/cli/authorize": {
-    query: [{ name: "code", description: "the XXXX-XXXX code `foldrun login` printed" }],
+    query: [{ name: "code", description: "the XXXX-XXXX code `foldrun login` printed" }, { name: "peek", description: "1: the page asking which kind of request a link names, before anything is typed (not logged as a lookup)" }],
     response: obj({
       code: str("the code, normalised"),
       hostname: str("the machine that asked, as the CLI named it"),
@@ -403,10 +403,11 @@ export const SHAPES: Record<string, Shape> = {
         decision: str("approve | deny; omitted, approve. Approving a request more than ten minutes old is refused with 410"),
         models: { ...bool, description: "with approve: the person's yes to model access (the limits GET shows) — the same key may also call foldrun's models; omitted or false, a platform key only. Ignored for a person who may not give it" },
         shown: { ...obj({ role: str() }), description: "the role the consent page showed; 412 when the person's role has changed since" },
+        request: str("an app's OAuth sign-in: the sealed request /v1/signin/authorize put in the page's address; required to approve one, refused (410) when altered, another sign-in's or older than ten minutes"),
       },
       ["code"],
     ),
-    response: obj({ ok: bool, status: str("approved | denied") }),
+    response: obj({ ok: bool, status: str("approved | denied"), redirect: str("with request: where the browser goes next — the app's redirect with the authorization code, or error=access_denied, and its state") }),
   },
   "POST /v1/cli/login": {
     body: obj({ hostname: str("the machine asking, for the key's label; letters, digits, . _ - and at most 64 kept; omitted, unknown") }),
@@ -470,6 +471,68 @@ export const SHAPES: Record<string, Shape> = {
       },
       ["status"],
     ),
+  },
+  "GET /v1/signin/authorize": {
+    query: [
+      { name: "response_type", description: "code", required: true },
+      { name: "client_id", description: "the CLI's client id (server/oauth-sign-in.ts CLI_CLIENT_ID)", required: true },
+      { name: "redirect_uri", description: "http://localhost:<port>/callback (or 127.0.0.1, [::1]), or the dashboard's /cli/callback", required: true },
+      { name: "code_challenge", description: "PKCE, S256: 43 characters of base64url", required: true },
+      { name: "code_challenge_method", description: "S256", required: true },
+      { name: "state", description: "the app's own; echoed back, at most 512 characters", required: true },
+      { name: "scope", description: "read and not needed: the key is at the person's role" },
+      { name: "hostname", description: "the machine asking, for the key's label" },
+    ],
+    status: "302",
+    media: { type: "text/plain", description: "A redirect (302) to the dashboard's /cli/authorize with the sign-in's code and the sealed request; a bad client_id or redirect_uri is a 400 OAuth error, other faults go back to the redirect as error=" },
+  },
+  "POST /v1/signin/device": {
+    noBody: "Claude Desktop sends a form with no client id; nothing in it is read",
+    response: obj(
+      {
+        device_code: str("the secret the app polls POST /v1/signin/token with — never show it"),
+        user_code: str("XXXX-XXXX, what the person compares"),
+        verification_uri: str("on the address the app was given: /v1/signin/verify"),
+        verification_uri_complete: str("the same with the code: the approval page opens with it filled in"),
+        expires_in: { ...int, description: "seconds to keep polling: the row's eleven minutes, a minute past the ten it can be approved in" },
+        interval: { ...int, description: "seconds to wait between polls" },
+      },
+      ["device_code", "user_code", "verification_uri", "expires_in", "interval"],
+    ),
+  },
+  "GET /v1/signin/verify": {
+    query: [{ name: "code", description: "the device sign-in's user code, carried to the page" }],
+    status: "302",
+    media: { type: "text/plain", description: "A redirect (302) to the dashboard's /cli/authorize" },
+  },
+  "POST /v1/signin/token": {
+    body: obj(
+      {
+        grant_type: str("authorization_code | urn:ietf:params:oauth:grant-type:device_code"),
+        code: str("authorization_code: from the redirect"),
+        code_verifier: str("authorization_code: PKCE, the verifier of the challenge sent"),
+        redirect_uri: str("authorization_code: the one sent to /v1/signin/authorize"),
+        client_id: str("authorization_code: the CLI's"),
+        state: str("read and not needed"),
+        device_code: str("the device grant: from POST /v1/signin/device"),
+      },
+      ["grant_type"],
+    ),
+    response: obj(
+      {
+        access_token: str("a new API key, on the API keys page as `cli · <machine>` or `Claude Desktop` — answered once"),
+        token_type: str("Bearer"),
+        expires_in: { ...int, description: "seconds until the key ends: 90 days for the CLI, 30 for Claude Desktop" },
+        scope: str(),
+        email: str("the person who approved"),
+        account: obj({ email_address: str(), team: str("the team the key is for"), role: str("the key's role, the person's own (an owner's is admin)") }),
+      },
+      ["access_token", "token_type"],
+    ),
+  },
+  "POST /v1/signin/revoke": {
+    body: obj({ token: str("the key a sign-in gave this app"), token_type_hint: str("access_token") }, ["token"]),
+    response: obj({}),
   },
   "GET /v1/cli/login/{id}": {
     response: obj(

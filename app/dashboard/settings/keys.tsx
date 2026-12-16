@@ -107,6 +107,11 @@ function relative(iso: string, now: number): string {
   return $t("settings.keys.relative", { n, unit, past: d < 0 ? "yes" : "no" });
 }
 
+/** Claude Desktop's sign-in key (server/oauth-sign-in.ts): a sign-in's key whose label the server set to
+ *  "Claude Desktop" (every CLI one is `cli · <machine>`). It does not renew itself: 30 days, then Desktop asks
+ *  for one click again, so its end is shown as any key's is. */
+const desktopKey = (k: { origin?: string; label: string }) => k.origin === "cli-login" && k.label === "Claude Desktop";
+
 export function KeyManager({
   tenant,
   keys,
@@ -694,7 +699,7 @@ export function KeyManager({
                         )}
                         {k.revokedAt && <Chip tone="bad">{$t("settings.keys.revoked")}</Chip>}
                         {!k.revokedAt && expired && <Chip tone="bad">{$t("settings.keys.expired")}</Chip>}
-                        {!k.revokedAt && k.origin !== "cli-login" && k.expiresAt && !expired && Date.parse(k.expiresAt) - clock < 7 * 86_400_000 && (
+                        {!k.revokedAt && (k.origin !== "cli-login" || desktopKey(k)) && k.expiresAt && !expired && Date.parse(k.expiresAt) - clock < 7 * 86_400_000 && (
                           <Chip tone="warn">{$t("settings.keys.expires2", { relative: relative(k.expiresAt, clock) })}</Chip>
                         )}
                       </p>
@@ -742,8 +747,11 @@ export function KeyManager({
                             <span>{k.workspaces ? (k.workspaces.length === 0 ? $t("settings.keys.noWorkspace") : k.workspaces.join(", ")) : $t("settings.keys.allWorkspace")}</span>
                           </Tooltip>
                         )}
-                        {k.origin === "cli-login" && !k.revokedAt && (
+                        {k.origin === "cli-login" && !k.revokedAt && !desktopKey(k) && (
                           <Tooltip label={$t("settings.keys.mintedByFoldrunLoginOnThat")}><span>{$t("settings.keys.cliSignInRenewsItself")}</span></Tooltip>
+                        )}
+                        {desktopKey(k) && !k.revokedAt && (
+                          <Tooltip label={$t("settings.keys.desktopSignInTip")}><span>{$t("settings.keys.desktopSignIn")}</span></Tooltip>
                         )}
                         {k.replacedBy && (
                           <Tooltip label={$t("settings.keys.rotatedThisKeyIsNotRotated")}>

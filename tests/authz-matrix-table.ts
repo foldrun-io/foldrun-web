@@ -214,6 +214,11 @@ export const TABLE: Row[] = [
   ["GET", "/v1/cli/authorize", "none", { ok: [404, 400, 307] }],
   ["POST", "/v1/cli/authorize", "session"],
   ["POST", "/v1/cli/login", "none"],
+  ["GET", "/v1/signin/authorize", "none", { ok: [302, 400] }],
+  ["POST", "/v1/signin/device", "none"],
+  ["GET", "/v1/signin/verify", "none", { ok: [302] }],
+  ["POST", "/v1/signin/token", "none", { ok: [200, 400] }],
+  ["POST", "/v1/signin/revoke", "none", { ok: [200, 400] }],
   ["GET", "/v1/cli/login/{id}", "none", { ok: [200, 404] }],
   // FOL-689: a person's own `foldrun login` key only — a browser moves teams with the account menu, a key made by hand is not a person.
   ["POST", "/v1/cli/team", "viewer person keyOnly", { ok: [403] }],

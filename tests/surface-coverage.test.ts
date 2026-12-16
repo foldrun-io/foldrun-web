@@ -22,6 +22,12 @@ const NOT_IN_CLI: Record<string, string> = {
   // Feedback (4 Dec 2026): koder sends reports and lists the person's own; the CLI half lands in a follow-up. Take
   // these out in the same change as the CLI's call.
   "GET /v1/feedback": "koder sends reports (POST); listing what was sent is not in the CLI yet",
+  // 16 Dec 2026: Claude Desktop's own sign-in (Interactive sign-in, server/oauth-sign-in.ts); the CLI signs in
+  // with /v1/signin/authorize and /token (src/oauth-login.mjs) and signs out with DELETE /v1/keys.
+  "GET /v1/signin/authorize": "`foldrun login` opens it in the browser (src/oauth-login.mjs authorizeUrl), never fetches it, so this scan does not see it",
+  "POST /v1/signin/device": "Claude Desktop's sign-in (the device grant it speaks); the CLI's `foldrun login` uses /v1/signin/authorize",
+  "GET /v1/signin/verify": "the link Claude Desktop opens; the CLI's own sign-in link is /v1/signin/authorize",
+  "POST /v1/signin/revoke": "Claude Desktop's sign-out (RFC 7009); `foldrun logout` revokes its key with DELETE /v1/keys",
   // FOL-690: koder's shared mode and `foldrun sessions shared send|watch` follow it through sharedStream(url, flags)(path, …)
   // in commands.mjs, a curried call this scan cannot evaluate. Take it out if the CLI calls it through remoteFetch.
   "GET /v1/workspaces/[workspace]/sessions/[context]/owner": "whether a session is registered: scripts ask it; foldrun code registers with POST and needs no read",
@@ -197,6 +203,11 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "POST /v1/billing/partner/topups/[id]/failed": CALLBACK + "foldrun.ir's signed storefront calls (Toman top-ups); people pay at foldrun.ir, linked from Billing",
   "GET /v1/changelog": SERVER("whats-new/page.tsx → releases, apiChangelog"),
   "POST /v1/cli/login": "the CLI's half of `foldrun login`",
+  "GET /v1/signin/authorize": "the start of an app's OAuth sign-in (the CLI's `foldrun login`, src/oauth-login.mjs), opened in the browser",
+  "POST /v1/signin/device": "Claude Desktop's own sign-in (Interactive sign-in): Desktop calls it, not the CLI",
+  "GET /v1/signin/verify": "the link Claude Desktop opens, on to the dashboard's approval page",
+  "POST /v1/signin/token": "an app collecting the key its sign-in made (the CLI, Claude Desktop); a browser signs in with its own session",
+  "POST /v1/signin/revoke": "Claude Desktop's sign-out (RFC 7009); `foldrun logout` revokes its key with DELETE /v1/keys",
   "GET /v1/cli/login/[id]": "the CLI's half of `foldrun login`",
   "POST /v1/cli/team": "a CLI sign-in for another of the person's teams (FOL-689); a browser moves with the account menu",
   "POST /v1/events/[tenant]/[workspace]/[runId]": CALLBACK + "a run's event URL, for `wait: event`",

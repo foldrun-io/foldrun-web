@@ -571,7 +571,9 @@
     "onThePlanHelp": "This account is on its subscription: the key's own calls are paid by the plan, then the wallet, with no dollar limit of its own. A call that names an end customer is held to the key's limits.",
     "apiKeyModelAccessPlan": "Its model calls are paid by your plan, then your wallet as your account allows, so there is no dollar limit to set.",
     "planOnlyHelp": "This account is on its subscription and the key is set to the plan alone: the wallet never pays for its own calls. A call that names an end customer is held to the key's limits.",
-    "passItAsToken": "Then: {cli} deploy --url {url} --token \"${env}_TOKEN\""
+    "passItAsToken": "Then: {cli} deploy --url {url} --token \"${env}_TOKEN\"",
+    "desktopSignIn": "Claude Desktop sign-in · 30 days",
+    "desktopSignInTip": "Made when Claude Desktop signed in. It lasts 30 days, then Claude Desktop asks you to approve again; revoke it, or sign out in Claude Desktop, to end it."
   },
   "mcp-connections": {
     "access": "Access",

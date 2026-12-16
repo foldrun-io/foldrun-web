@@ -5,6 +5,9 @@
 //                     the network this browser is on, and until when it can
 //                     be approved
 //   POST { code, decision }   approve mints a key at this person's role; deny ends it
+//   POST { code, decision, request }   an app's OAuth sign-in (server/oauth-sign-in.ts): `request` is what
+//                     /v1/signin/authorize sealed; the answer adds `redirect`, where the browser goes next
+//                     (the authorization code, or the refusal, back to the app)
 //
 // Device-code phishing (RFC 8628 §5.4): someone runs `foldrun login`, sends
 // a person the link and waits for them to approve it. So the page shows
@@ -19,11 +22,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { versionedJson } from "@/server/api-version";
 import { roleOfUser, allowedWorkspaces } from "@/server/users";
-import { describeCliLogin, decideCliLogin, requestOrigin, mayGrantModels, logCliLoginLookedUp, logCliLoginDecided } from "@/server/cli-login";
+import { normaliseCode, signInSecret, describeCliLogin, decideCliLogin, requestOrigin, mayGrantModels, logCliLoginLookedUp, logCliLoginDecided } from "@/server/cli-login";
 import { CLI_MODEL_GRANT, sessionCredential } from "@/server/auth";
 import { errorResponse, sessionUser, refuse, refuseWith } from "@/server/api";
 import { ACCOUNT_MOVED } from "@/server/auth";
 import { jsonObject } from "@/server/body";
+import { openAuthorize, redirectAfter } from "@/server/oauth-sign-in";
 
 export async function GET(req: NextRequest) {
   try {
@@ -37,7 +41,9 @@ export async function GET(req: NextRequest) {
     // whether the person looking may give it — false when no one is signed
     // in here, or their role or workspaces do not reach the whole account.
     const user = await sessionUser(req).catch(() => null);
-    logCliLoginLookedUp(row.code, { phase: row.status, signedIn: Boolean(user && !(user instanceof Response)), sameNetwork: here && row.requestedFrom ? here === row.requestedFrom : null });
+    // `peek=1`: the page asking which kind of request a link names (to fill Claude Desktop's code in), before
+    // anyone typed anything — not a lookup of a typed code (Codex).
+    if (req.nextUrl.searchParams.get("peek") !== "1") logCliLoginLookedUp(row.code, { phase: row.status, signedIn: Boolean(user && !(user instanceof Response)), sameNetwork: here && row.requestedFrom ? here === row.requestedFrom : null });
     const person = user && !(user instanceof Response) ? { role: (await roleOfUser(user.tenant, user.id)) ?? "viewer", workspaces: await allowedWorkspaces(user.tenant, user.id) } : null;
     const modelAccess = { offered: person ? mayGrantModels(person) : false, ...CLI_MODEL_GRANT };
     return versionedJson(req, { ...row, sameNetwork: here && row.requestedFrom ? here === row.requestedFrom : null, modelAccess });
@@ -72,6 +78,12 @@ export async function POST(req: NextRequest) {
       return refuse("expected { decision: \"approve\" | \"deny\" } (or none, to approve)", 400);
     }
     seen = { code: body.code, kind: decision };
+    // An app's OAuth sign-in: what it asked for, sealed by /v1/signin/authorize, for this very request.
+    const asked = body.request === undefined ? null : openAuthorize(body.request, signInSecret());
+    if (body.request !== undefined && (!asked || asked.code !== normaliseCode(body.code))) {
+      await trace("too-old");
+      return refuseWith("this sign-in request is more than ten minutes old, or not this page's — start the sign-in again from the app", 410, { code: "too_old" });
+    }
     // The person's yes to model access, shown its limits on the page. Absent
     // is no: a sign-in approved without the page's word is a platform key.
     if (body.models !== undefined && typeof body.models !== "boolean") return refuse("models is true or false", 400);
@@ -99,6 +111,7 @@ export async function POST(req: NextRequest) {
     }
     const outcome = await decideCliLogin(body.code, decision, { tenant: user.tenant, email: user.email, role, workspaces }, {
       models: body.models === true,
+      ...(asked ? { pkce: { clientId: asked.clientId, redirectUri: asked.redirectUri, challenge: asked.challenge }, pkceRow: asked.id } : {}),
       credential: sessionCredential(user),
       recheck: async () => ({ role: (await roleOfUser(user.tenant, user.id)) ?? "viewer", workspaces: await allowedWorkspaces(user.tenant, user.id) }),
     });
@@ -110,6 +123,8 @@ export async function POST(req: NextRequest) {
     if (outcome === "not-found") {
       return refuse("no such sign-in request — it may have expired or already been decided", 404);
     }
+    // Back to the app: the code is the row's id, which only the verifier collects (/v1/signin/token).
+    if (asked) return NextResponse.json({ ok: true, status: outcome, redirect: redirectAfter(asked, outcome === "approved" ? { code: asked.id } : { error: "access_denied", description: "the sign-in was denied in the browser" }) });
     return NextResponse.json({ ok: true, status: outcome });
   } catch (err) {
     await trace("refused").catch(() => {});
