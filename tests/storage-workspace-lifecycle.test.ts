@@ -83,6 +83,35 @@ test("upload-url takes the length when given, and refuses one over the limit bef
   assert.deepEqual(await (await ask({ path: "a.bin", sha: "a".repeat(64), size: 10 })).json(), { url: null });
 });
 
+test("the dashboard registers a signed PUT using the upload id returned by the route", async (t) => {
+  const { fakeS3 } = await import("../../foldrun-core/tests/fake-s3.ts");
+  const { uploadFile } = await import("../components/upload.ts");
+  const bucket = await fakeS3();
+  t.after(() => bucket.close());
+  const env = { FOLDRUN_STORAGE_DRIVER: "s3", FOLDRUN_S3_ENDPOINT: bucket.endpoint, FOLDRUN_S3_BUCKET: "test-bucket",
+    FOLDRUN_S3_PATH_STYLE: "true", FOLDRUN_S3_ACCESS_KEY_ID: "test", FOLDRUN_S3_SECRET_ACCESS_KEY: "test" };
+  for (const [key, value] of Object.entries(env)) {
+    const old = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
+  }
+  mk("signed");
+  const base = "/v1/workspaces/signed/storage";
+  const fetchBucket = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (input !== base && input !== base + "/upload-url") return fetchBucket(input, init);
+    const body = JSON.parse(String(init?.body));
+    if (input === base) assert.equal(typeof body.uploadId, "string");
+    const route = input === base ? storage : uploadUrl;
+    return route.POST(req(String(input), "POST", body), ctx("signed"));
+  });
+  await uploadFile("signed", TENANT, new File(["hello"], "hello.txt"));
+  const [file] = listStorage(TENANT, "signed");
+  assert.equal(file.path, "hello.txt");
+  assert.equal(file.size, 5);
+  assert.equal(bucket.objects.size, 1);
+});
+
 test("a registered upload is recorded at the size the store holds, not the size claimed", async () => {
   const bytes = Buffer.alloc(321, 7);
   const sha = crypto.createHash("sha256").update(bytes).digest("hex");
@@ -91,6 +120,17 @@ test("a registered upload is recorded at the size the store holds, not the size 
   const r = await storage.POST(req("/v1/workspaces/desk/storage", "POST", { path: "parked.bin", sha, size: 1 }), ctx("desk"));
   assert.equal(r.status, 200, await r.clone().text());
   assert.equal((await r.json()).file.size, 321);
+});
+
+test("registration returns 400 for a checksum mismatch and keeps the filesystem upload", async () => {
+  assert.equal((await put("desk", "kept.txt", "original")).status, 200);
+  const sha = crypto.createHash("sha256").update("expected").digest("hex");
+  fs.writeFileSync(blobPath(TENANT, "desk", sha), "mismatch");
+  const r = await storage.POST(req("/v1/workspaces/desk/storage", "POST", { path: "kept.txt", sha, size: 8 }), ctx("desk"));
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /sha256/);
+  const kept = await download.GET(req("/v1/workspaces/desk/storage/download?path=kept.txt"), ctx("desk"));
+  assert.equal(await kept.text(), "original");
 });
 
 test("a download streams the bytes, with their length", async () => {

@@ -1,30 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ApiError, errorResponse, requirePermission } from "@/server/api";
-import { uploadUrl } from "@/lib/storage";
+import { uploadTicket } from "@/lib/storage";
 import { idempotent, NO_REPLAY_HEADER } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
 import { assertStorageFunded } from "@/platform/entitlement";
 
 // Phase one of an upload: ask where to put the bytes.
 //
-// A non-null `url` is a presigned PUT — the browser sends the file straight
-// to the bucket and then POSTs back to ../files to register it. Null means
-// this deployment has no object store (the fs driver, i.e. a laptop), and the
-// browser should PUT the bytes to ../storage?path= instead.
+// A non-null URL accepts the direct PUT. POST ../storage afterwards with
+// the same path, sha and size and the returned uploadId. Registration checks the bytes and publishes
+// the verified blob. On fs, PUT the bytes to ../storage?path= instead.
 //
-// The client hashes the file before asking, because the key is the hash: two
-// people uploading the same 200MB catalogue store one object, and a retry
-// after a dropped connection overwrites the same immutable key rather than
-// leaving a half-written second one.
-//
-// And says how long it is (30 Oct 2026). The per-file limit and the quota are
-// checked here, before a byte moves, and the length is signed into the URL,
-// so the bucket refuses a PUT of any other length. Without it a presigned
-// PUT took any size, and an object PUT and never registered sat in the
-// bucket outside every limit. `size` stays optional so a CLI released
-// before this keeps uploading (a newly required field is an API break):
-// without it the URL is signed as before, and registerUpload still measures
-// the real object against the limit and quota and deletes one it refuses.
+// When a size is given, the limits apply before signing and the bucket
+// enforces that length. Registration always uses the measured size.
 
 async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
   try {
@@ -37,13 +25,14 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     }
     // A presigned PUT: a live credential for a few minutes, so a replay is not kept (a retry with the same
     // Idempotency-Key signs a fresh one, which is safe).
-    return NextResponse.json({ url: await uploadUrl(tenant, workspace, body.path, body.sha, body.size as number | undefined, {
+    const ticket = await uploadTicket(tenant, workspace, body.path, body.sha, body.size as number | undefined, {
       // Storage past the plan is the top-ups' once plan credit pays Claude
       // only (FOL-784): no URL while they cannot pay another day of what is
       // stored — asked after the store's own checks, before it signs one;
       // without a size, the registration asks on the measured length.
       admit: (n) => assertStorageFunded(tenant, n),
-    }) }, { headers: { [NO_REPLAY_HEADER]: "1" } });
+    });
+    return NextResponse.json(ticket ?? { url: null }, { headers: { [NO_REPLAY_HEADER]: "1" } });
   } catch (err) {
     return errorResponse(err);
   }
