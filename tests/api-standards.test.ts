@@ -451,12 +451,18 @@ test("flow settings downgrade restores written options on every parsed-flow resp
   const { parseFlow } = await import("@/lib/store");
   const { toPublic } = await import("../server/public-names.ts");
   const flow = parseFlow("f.md", "1. [[a]]\n   model: [haiku, opus]\n   effort: high\n   retry: {times: 1, model: opus}\n");
-  for (const [method, path] of [["GET", "/v1/workspaces/w"], ["GET", "/v1/workspaces/w/flows"], ["PATCH", "/v1/workspaces/w/flows/f"]]) {
+  const routes = ["projects", "workspaces"].flatMap((prefix) => [
+    ["GET", `/v1/${prefix}/w`],
+    ["GET", `/v1/${prefix}/w/flows`],
+    ["PATCH", `/v1/${prefix}/w/flows/f`],
+    ["POST", `/v1/${prefix}/w/flows/draft`],
+  ]);
+  for (const [method, path] of routes) {
     const body = toPublic(method, path, method === "GET" ? { flows: [flow] } : { flow });
     const read = (version: string) => {
       const json = JSON.parse(JSON.stringify(V.downgradeBody(body, version, { method, path, status: 200 })));
       const f = json.flow ?? json.flows[0];
-      return (f.agents ?? f.steps)[0];
+      return (version < V.NO_STEP_VERSION ? f.steps : f.agents)[0];
     };
     const now = read(V.CURRENT_API_VERSION);
     assert.equal(now.model, undefined);
@@ -496,7 +502,7 @@ test("older API pins keep the last valid flow-line model and the legacy parse pr
 });
 
 test("legacy flow PATCH options refuse removed model and effort in both forms", async () => {
-  const { PATCH } = await import("../app/v1/workspaces/[workspace]/flows/[flow]/route.ts");
+  const { PATCH } = await import("../app/v1/projects/[workspace]/flows/[flow]/route.ts");
   const tenant = "legacy-flow-edit";
   const { key } = await createApiKey(tenant, "ci", "ci@acme.test", undefined, "editor");
   const dir = path.join(process.env.FOLDRUN_DATA!, tenant, "workspaces/desk/flows");
@@ -521,7 +527,7 @@ test("legacy flow PATCH options refuse removed model and effort in both forms", 
 });
 
 test("flow PATCH keeps retry count normalization on older pins and validates it on the new pin", async () => {
-  const { PATCH } = await import("../app/v1/workspaces/[workspace]/flows/[flow]/route.ts");
+  const { PATCH } = await import("../app/v1/projects/[workspace]/flows/[flow]/route.ts");
   const tenant = "flow-retry-pins";
   const { key } = await createApiKey(tenant, "ci", "ci@acme.test", undefined, "editor");
   const dir = path.join(process.env.FOLDRUN_DATA!, tenant, "workspaces/desk/flows");
@@ -560,7 +566,7 @@ test("flow PATCH keeps retry count normalization on older pins and validates it 
 });
 
 test("flow PATCH clears legacy model and effort in both options forms and batched edits", async () => {
-  const { PATCH } = await import("../app/v1/workspaces/[workspace]/flows/[flow]/route.ts");
+  const { PATCH } = await import("../app/v1/projects/[workspace]/flows/[flow]/route.ts");
   const tenant = "legacy-flow-clear";
   const { key } = await createApiKey(tenant, "ci", "ci@acme.test", undefined, "editor");
   const dir = path.join(process.env.FOLDRUN_DATA!, tenant, "workspaces/desk/flows");
@@ -584,7 +590,7 @@ test("flow PATCH clears legacy model and effort in both options forms and batche
 });
 
 test("flow draft documents agent retries and puts subflow retries inside the called flow on every pin", async () => {
-  const { POST } = await import("../app/v1/workspaces/[workspace]/flows/draft/route.ts");
+  const { POST } = await import("../app/v1/projects/[workspace]/flows/draft/route.ts");
   const { setDraftCompleter } = await import("../server/flow-draft.ts");
   const { parseFlow } = await import("@/lib/store");
   const tenant = "flow-draft-contract";

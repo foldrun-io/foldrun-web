@@ -164,16 +164,16 @@ const hpath = (f: string, kind: "webhook" | "email" = "webhook") => webhookPath(
 const hctx = (f: string, kind: "webhook" | "email" = "webhook") => ({ params: Promise.resolve({ id: hpath(f, kind).split("/").pop()! }) });
 const hurl = (f: string, kind: "webhook" | "email" = "webhook") => "http://x" + hpath(f, kind);
 
-for (const [trigger, base, route] of [["webhook", "hooks", hookRoute], ["email", "inbox", inbox]] as const) {
+for (const [trigger, route] of [["webhook", hookRoute], ["email", inbox]] as const) {
   test(`an immediate ${trigger} pins the flow model and effort on the queued run`, async () => {
     for (const effort of ["low", null]) {
       const name = `pin-${trigger}-${effort ?? "unset"}`;
       flow(name, `trigger: ${trigger}\nmodel: sonnet\n${effort ? `effort: ${effort}\n` : ""}`);
-      const response = await route.POST(new NextRequest(hurl(name, base), {
+      const response = await route.POST(new NextRequest(hurl(name, trigger), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ from: "a@b.test", subject: "hello", text: "deliver this" }),
-      }), hctx(name));
+      }), hctx(name, trigger));
       const body = await response.json() as { runId: string };
       assert.equal(response.status, 200, JSON.stringify(body));
       flow(name, `trigger: ${trigger}\nmodel: opus\neffort: high\n`);
