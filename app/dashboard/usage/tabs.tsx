@@ -17,17 +17,14 @@ import type { MeterRates, PricingCatalogue } from "@/platform/billing";
 
 const dim = <span className="text-fg-subtle">—</span>;
 
-/** The two credit pots, apart: plan credits cannot pay for tokens on
- *  foldrun's models, bought credits can. Null where the caller may not read the wallet. */
+/** Wallet credits and the subscription allowance. Null where the caller may not read the wallet. */
 export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
   if (!c) return null;
   const plan = c.plan;
-  // A subscriber's plan is its allowance; the plan credits below are only what
-  // is left of an old grant, which a subscription has none of.
   const bars = plan?.status === "active" ? allowanceLine(c.allowance) : null;
   return (
     <section className="mb-10">
-      <SectionTitle title={$t("usage.tabs.yourCredits")} description={bars && c.allowance?.monthUnset ? $t("usage.tabs.oneCreditIsOneCent") : bars ? $t("usage.tabs.oneCreditAllowanceFirst") : plan?.paysForTokens ? $t("usage.tabs.oneCreditOneWallet") : $t("usage.tabs.oneCreditIsOneCentTwo")} />
+      <SectionTitle title={$t("usage.tabs.yourCredits")} description={bars && !c.allowance?.monthUnset ? $t("usage.tabs.oneCreditAllowanceFirst") : $t("usage.tabs.oneCreditIsOneCent")} />
       <StatGrid className="md:grid-cols-3 xl:grid-cols-3">
         {plan?.status === "active" && c.allowance?.credit ? (
           <Stat
@@ -42,13 +39,7 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
             value={c.allowance?.monthUnset ? $t("usage.tabs.monthAllowanceNotConfiguredTitle") : bars.monthPct === null ? $t("usage.tabs.noLimitThisMonth") : $t("usage.tabs.usedThisMonth", { pct: bars.monthPct })}
             sub={c.allowance?.monthUnset ? $t("usage.tabs.planCoveredUsageUnavailable") : bars.monthResetsAt ? <>{$rich("usage.tabs.theMonthResets", { localTime: $el(<LocalTime iso={bars.monthResetsAt} />) })}</> : undefined}
           />
-        ) : (
-          <Stat
-            label={$t("usage.tabs.planCredits")}
-            value={moneyAt(c.pots.planUsd, creditsRate())}
-            sub={plan ? String(plan.name) : $t("usage.tabs.noPlan")}
-          />
-        )}
+        ) : null}
         <Stat
           label={$t("usage.tabs.boughtCredits")}
           value={moneyAt(c.pots.boughtUsd, creditsRate())}

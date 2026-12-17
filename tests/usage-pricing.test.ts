@@ -36,7 +36,7 @@ const CATALOGUE: PricingCatalogue = {
   example: { name: "default step", vcpu: 2, memGiB: 2, creditsPerHour: 16 },
   models: { margin: 1.2, providers: ["anthropic"], soon: ["zai"], prices: [] },
 };
-const CREDITS: AccountCredits = { pots: { planUsd: 12, boughtUsd: 5 }, plan: { ...PLAN, status: "active", resetsAt: "2026-12-01T00:00:00.000Z" }, boughtOldestExpiresAt: null };
+const CREDITS: AccountCredits = { pots: { boughtUsd: 5 }, plan: { ...PLAN, status: "active", resetsAt: "2026-12-01T00:00:00.000Z" }, boughtOldestExpiresAt: null };
 
 type Hooks = { catalogue?: () => PricingCatalogue; meterRates?: () => MeterRates; accountCredits?: (t: string) => Promise<AccountCredits> };
 /** Give billing these hooks for the length of `fn`, whichever billing this build carries. */
@@ -189,9 +189,8 @@ test("GET /v1/account/usage: a bad or too-long period is a 400 that says why", a
 
 test("GET /v1/account/usage: credits come from the billing hook, and a scoped key gets none of the account's money", async () => {
   await withBilling({ meterRates: () => RATES, accountCredits: async () => CREDITS }, async () => {
-    const full = (await (await call(usage, "/v1/account/usage", await key())).json()) as Usage & { credits: { pots: { planUsd: number; boughtUsd: number }; plan: { id: string } } };
-    assert.equal(full.credits.pots.planUsd, 12);
-    assert.equal(full.credits.pots.boughtUsd, 5);
+    const full = (await (await call(usage, "/v1/account/usage", await key())).json()) as Usage & { credits: { pots: AccountCredits["pots"]; plan: { id: string } } };
+    assert.deepEqual(full.credits.pots, CREDITS.pots);
     assert.equal(full.credits.plan.id, "pro");
     const scoped = (await (await call(usage, "/v1/account/usage", await key(["desk"]))).json()) as Usage;
     assert.equal(scoped.credits, null);
