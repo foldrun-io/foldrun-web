@@ -3,6 +3,7 @@
 // way back in. Shared by the two PATCH routes and the forms, so one rule
 // says what a valid budget or a valid notify is. tests/defaults.test.ts.
 
+import { isIntlZone } from "@/components/trigger-timezone";
 import { $t } from "@/i18n";
 import { parseBudget, budgetProblem, type Budget } from "../../foldrun-core/src/budget.ts";
 import { parseTelemetry, type TelemetryConfig } from "../../foldrun-core/src/otel-config.ts";
@@ -198,15 +199,6 @@ function timedBudget(raw: unknown): Budget | null {
   return b && b.period !== "run" ? b : null;
 }
 
-function validZone(tz: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * A form's body as frontmatter keys. Only the keys present are touched;
  * null clears one. Returns the first thing wrong rather than a partial
@@ -219,7 +211,7 @@ export function defaultsPatch(body: Record<string, unknown>, current?: Record<st
   if ("timezone" in body) {
     const tz = body.timezone;
     if (tz === null || tz === "") keys.timezone = null;
-    else if (typeof tz !== "string" || !validZone(tz)) return { error: $t("components.defaults-model.isNotAnIanaTimeZone", { v0: String(String(tz)) }) };
+    else if (!isIntlZone(tz)) return { error: $t("components.defaults-model.isNotAnIanaTimeZone", { v0: String(String(tz)) }) };
     else keys.timezone = tz;
   }
   if ("budget" in body) {

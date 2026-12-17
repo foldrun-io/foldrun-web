@@ -17,7 +17,8 @@ import { WithEmails } from "./email";
 import { Button } from "@foldrun/ui/react/button";
 import { NOTIFY_EVENTS, DEPLOY_BLOCKS, type Defaults, type Notify, type Budget, type Alerts, type Judge } from "./defaults-model";
 import { Switch, Checkbox } from "@foldrun/ui/react/choice";
-import { Combobox } from "@foldrun/ui/react/combobox";
+import { ScheduleZonePicker } from "./schedule-zone-picker";
+import { isIntlZone } from "./trigger-timezone";
 
 async function patch(endpoint: string, tenant: string, body: Record<string, unknown>): Promise<Defaults> {
   const res = await fetch(endpoint, {
@@ -38,17 +39,6 @@ export function TimezoneCard({ endpoint, tenant, initial, inherited }: { endpoin
     const d = await patch(endpoint, tenant, { timezone: tz.trim() || null });
     return d.timezone ?? "";
   });
-  // The browser's zone list, for completion; a typed zone is validated on save.
-  const [zones, setZones] = useState<string[]>([]);
-  useEffect(() => {
-    try {
-      const all = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
-      // Set from a callback, not the effect body: the list is the browser's, read once.
-      Promise.resolve(all).then(setZones);
-    } catch {
-      // no completion, still a text box
-    }
-  }, []);
   return (
     <SettingsForm
       form={form}
@@ -57,12 +47,13 @@ export function TimezoneCard({ endpoint, tenant, initial, inherited }: { endpoin
       description={inherited && !form.value ? $t("components.defaults-cards.emptySchedulesHereUseTheAccount", { inherited: String(inherited) }) : $t("components.defaults-cards.schedulesWrittenHereFireInThis")}
       hint={<>{$rich("components.defaults-cards.timezoneInAgentsMd", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}</>}
     >
-      <Combobox
-        options={zones}
-        aria-label={$t("components.defaults-cards.timezone")}
+      <ScheduleZonePicker
+        saved={initial}
+        accepts={isIntlZone}
+        defaultLabel={$t("components.timezone-picker.inherit")}
+        label={$t("components.defaults-cards.timezone")}
         value={form.value}
-        onChange={(e) => form.setValue(e.target.value)}
-        placeholder={inherited ?? "UTC"}
+        onChange={form.setValue}
         className="w-full max-w-sm font-mono"
       />
     </SettingsForm>

@@ -58,18 +58,34 @@ function setup(t: TestContext, mirrored: boolean) {
   return { tenant, workspace, writer, reader, revisions };
 }
 
-async function saveSchedule(tenant: string, workspace: string) {
+async function saveSchedule(tenant: string, workspace: string, timezone = "Asia/Tehran") {
   const { PATCH } = await import("../app/v1/projects/[workspace]/flows/[flow]/route");
   const request = new NextRequest("http://localhost/v1/projects/shorts/flows/daily-short", {
     method: "PATCH",
     headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
-    body: JSON.stringify({ trigger: { trigger: "schedule", schedule: "0 22 * * *", timezone: "Asia/Tehran" } }),
+    body: JSON.stringify({ trigger: { trigger: "schedule", schedule: "0 22 * * *", timezone } }),
   });
   const saved = await PATCH(request, { params: Promise.resolve({ workspace, flow: "daily-short" }) });
   const body = await saved.json();
   assert.equal(saved.status, 200, JSON.stringify(body));
   return body;
 }
+
+test("PATCH preserves fixed offsets as strings in flow frontmatter", async (t) => {
+  const { tenant, workspace } = setup(t, false);
+  for (const zone of ["UTC+10", "UTC-3:30", "+10:00", "-0530", "GMT+5"]) {
+    await saveSchedule(tenant, workspace, zone);
+    assert.equal(listFlows(tenant, workspace)[0].timezone, zone);
+  }
+});
+
+test("PATCH trims padded zones and clears a whitespace-only zone", async (t) => {
+  const { tenant, workspace } = setup(t, false);
+  await saveSchedule(tenant, workspace, "  Asia/Tehran  ");
+  assert.equal(listFlows(tenant, workspace)[0].timezone, "Asia/Tehran");
+  const cleared = await saveSchedule(tenant, workspace, "   ");
+  assert.doesNotMatch(cleared.text, /^timezone:/m);
+});
 
 test("a shared-volume flow edit with journaling off saves locally without publishing a revision", async (t) => {
   const { tenant, workspace, revisions } = setup(t, false);

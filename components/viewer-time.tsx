@@ -18,7 +18,7 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import { useBrowserValue, useHydrated } from "./browser-value";
-import { currentLocale } from "@/i18n";
+import { $t, currentLocale } from "@/i18n";
 
 const ViewerTimeZone = createContext<string | null>(null);
 
@@ -79,4 +79,13 @@ export function useViewerTime(iso: string, opts?: Intl.DateTimeFormatOptions): s
   } catch {
     return new Date(iso).toLocaleString();
   }
+}
+
+export function timezoneLabels(automatic?: string) {
+  return {
+    search: $t("components.timezone-picker.search"),
+    noMatches: $t("components.timezone-picker.noMatches"),
+    suggested: $t("components.timezone-picker.suggested"),
+    automatic,
+  };
 }

@@ -72,8 +72,13 @@ test("a successful trigger PATCH is visible when another web pod refreshes", asy
   }
 });
 
-test("the Flows page freshens the mirror before reading and keys the trigger editor by its saved values", () => {
+test("the Flows page freshens the mirror before reading and retains queued feedback when refreshed trigger values remount the form", () => {
   const page = fs.readFileSync(new URL("../app/dashboard/[workspace]/flows/page.tsx", import.meta.url), "utf8");
   assert.match(page, /await freshenProject\(tenant, workspace\);[\s\S]*?const flows = listFlows\(tenant, workspace\)/);
-  assert.match(page, /<TriggerEditor\s+key=\{JSON\.stringify\(\[tenant, workspace, f\.file, f\.trigger, f\.schedule, f\.timezone\]\)\}/);
+  assert.match(page, /<TriggerEditor\s+key=\{JSON\.stringify\(\[tenant, workspace, f\.file\]\)\}/);
+  const editor = fs.readFileSync(new URL("../app/dashboard/[workspace]/flows/trigger-editor.tsx", import.meta.url), "utf8");
+  const [parent, form] = editor.split("function TriggerForm(");
+  assert.match(parent, /const \[queued, setQueued\] = useState\(false\)/);
+  assert.match(parent, /<TriggerForm[^>]*key=\{JSON\.stringify\(\[props\.flow, props\.trigger, props\.schedule, props\.timezone\]\)\}[^>]*queued=\{queued\}/);
+  assert.match(form, /queued && <p role="status"/);
 });

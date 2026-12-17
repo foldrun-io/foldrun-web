@@ -1,3 +1,4 @@
+import { timezoneProblem } from "@/lib/clock";
 import { atConflict, publicBody } from "@/server/public-names";
 import { FLOW_RETRY_SETTINGS_VERSION, pinnedBefore, versionedJson } from "@/server/api-version";
 // PATCH a flow's arrangement — what the drag-and-drop board on the flows page
@@ -274,10 +275,17 @@ export async function PATCH(
       if (body.trigger.trigger === "schedule" && (!cron || !cronCanFire(cron))) {
         throw new ApiError(`"${body.trigger.schedule ?? ""}" is not a cron expression the scheduler can fire`, 400);
       }
+      const timezone = body.trigger.timezone?.trim();
+      if (body.trigger.trigger === "schedule") {
+        const problem = timezoneProblem(timezone);
+        if (problem) throw new ApiError(problem, 400);
+      }
       const rewritten = setFlowTrigger(before, {
         trigger: (body.trigger.trigger ?? "manual") as "manual" | "schedule" | "webhook",
         schedule: body.trigger.schedule,
-        timezone: body.trigger.timezone,
+        // setFlowTrigger writes a YAML scalar. Quote offsets such as -0530
+        // so the YAML reader preserves the timezone as a string.
+        timezone: timezone ? JSON.stringify(timezone) : undefined,
       });
       return await save(rewritten, "flow edited from the dashboard");
     }
