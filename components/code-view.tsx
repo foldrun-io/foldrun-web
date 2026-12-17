@@ -1,4 +1,5 @@
 import { $t } from "@/i18n";
+import { WithEmails } from "./email";
 // A read-only block of text with line numbers — a record, a preview, a
 // file that is shown rather than edited. JSON and JSONL are pretty-printed
 // first: the revision store writes one line per record, which is right for
@@ -39,7 +40,7 @@ export function CodeView({ path, text, maxLines = 4000 }: { path: string; text: 
           {shown.map((l, i) => (
             <tr key={i}>
               <td className="select-none border-e border-line-faint bg-sunken px-3 text-end text-gray-300">{i + 1}</td>
-              <td className="whitespace-pre px-3 text-gray-800">{l || " "}</td>
+              <td className="whitespace-pre px-3 text-gray-800"><WithEmails text={l || " "} /></td>
             </tr>
           ))}
         </tbody>

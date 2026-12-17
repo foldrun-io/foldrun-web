@@ -1,7 +1,7 @@
 // OpenAPI request/response schemas: /v1/billing*, /v1/keys*, /v1/secrets*, /v1/oauth/*, /v1/library/*, /v1/identity.
 // Written from what each handler validates and answers (30 Oct 2026).
 
-import { type Schema, type Shape, obj, str, bool, int, arr, nullable, OK, FileEncoding, SkillArchiveBody, SkillImportAnswer, SkillImportQuery } from "./kit.ts";
+import { DocumentMetadata, type Schema, type Shape, obj, str, bool, int, arr, nullable, OK, FileEncoding, SkillArchiveBody, SkillImportAnswer, SkillImportQuery } from "./kit.ts";
 
 const num = { type: "number" };
 
@@ -413,7 +413,7 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({
       kind: str(`the list: ${libraryKind}`),
       entries: arr(obj({
-        path: str("relative to the kind's folder"), name: str(), description: str(),
+        path: str("relative to the kind's folder"), name: str(), description: str(), owner: nullable(str()), metadata: DocumentMetadata,
         hasScripts: { ...bool, description: "a skill whose folder bundles scripts/" },
         files: arr(str(), "every file of a folder entry, path included; absent for a single file"),
         transport: str("tools: http | script | mcp (a graphql, websocket or grpc tool is http)"),
@@ -483,9 +483,9 @@ export const SHAPES: Record<string, Shape> = {
       tools: arr(obj({
         name: str(),
         kind: str("tools | skills — the library shelf it installs onto"),
-        title: str(), description: str(),
+        title: str(), description: str(), metadata: DocumentMetadata,
         files: arr(obj({ kind: str("tools | skills"), file: str(), content: str(), encoding: FileEncoding }), "definition and program (a skill: SKILL.md and its references), whole"),
-        installed: { type: ["string", "null"], description: "current | differs — this account's copy; null when not installed (always null for a script)" },
+        installed: { type: ["string", "null"], description: "current | differs — this account's copy; null when not installed" },
       })),
     }),
   },

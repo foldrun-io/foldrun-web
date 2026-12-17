@@ -1,12 +1,12 @@
 // OpenAPI request/response schemas: /v1/projects, and /v1/projects/{workspace}/<agents|assets|assistant|check|deploy|evals|export|import|… up to 'l'>.
 // Written from what each handler validates and answers (30 Oct 2026).
 
-import { type Shape, type Schema, obj, str, bool, int, arr, nullable, Proposal, Failure, WaitedStep, SkillImportProps, SkillImportQuery } from "./kit.ts";
+import { DocumentMetadata, type Shape, type Schema, obj, str, bool, int, arr, nullable, Proposal, Failure, WaitedStep, SkillImportProps, SkillImportQuery } from "./kit.ts";
 
 const num: Schema = { type: "number" };
 
 const WorkspaceSummary = obj({
-  name: str(), description: str(), agents: int, flows: int,
+  name: str(), description: str(), owner: nullable(str()), metadata: DocumentMetadata, agents: int, flows: int,
   deployedAt: str("when its folder last changed"), runCount: int,
   avatar: nullable(str("its picture's URL")),
 });
@@ -14,7 +14,7 @@ const WorkspaceSummary = obj({
 /** One agent as listed (core store.ts AgentInfo plus server/agent-activity.ts). Large; the fields callers use. */
 const Agent: Schema = {
   ...obj({
-    name: str(), description: str(),
+    name: str(), description: str(), metadata: DocumentMetadata,
     owner: nullable(str()), ownerFrom: nullable(str("agent | workspace | account")),
     model: str(), effort: nullable(str()),
     tools: arr(str()), ownTools: arr(str()), consults: arr(str("agents: — colleagues it may consult")), subagents: arr(str()),
@@ -38,7 +38,7 @@ const Assertion = obj({ type: str("contains | not-contains | matches | file | ru
 
 /** An eval file, parsed (core evals.ts EvalInfo). */
 const EvalInfo = obj({
-  name: str(), file: str(),
+  name: str(), file: str(), description: str(), owner: nullable(str()), ownerFrom: nullable(str()), metadata: DocumentMetadata,
   agent: nullable(str("the agent under test; null when a flow is")), flow: nullable(str()),
   model: str("the judge's model"), effort: nullable(str()),
   trigger: str("deploy | manual | runs"),

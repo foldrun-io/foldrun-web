@@ -1,7 +1,7 @@
 // OpenAPI request/response schemas: /v1/projects/{workspace}/flows*, /v1/projects/{workspace}/hooks/*.
 // Written from what each handler validates and answers (30 Oct 2026).
 
-import { type Shape, type Schema, obj, str, bool, int, arr, nullable } from "./kit.ts";
+import { DocumentMetadata, type Shape, type Schema, obj, str, bool, int, arr, nullable } from "./kit.ts";
 
 const num: Schema = { type: "number" };
 const legacyOptionClears: Record<string, Schema> = {
@@ -52,7 +52,7 @@ const Flow: Schema = {
     at: nullable(str()), url: nullable(str()), every: nullable(int), path: nullable(str()),
     signature: nullable(str("standard | github | stripe | slack | hmac")), signingSecret: nullable(str("the vault secret's NAME, never its value")),
     filter: { description: "`filter:` exactly as written (any JSON); null when the flow has none" },
-    live: bool, description: nullable(str()),
+    live: bool, description: nullable(str()), metadata: DocumentMetadata,
     owner: nullable(str()), ownerFrom: nullable(str("flow | workspace | account")),
     frontProblems: arr(str()),
     agents: arr(FlowStep, "the flow's lines, parsed: each the agent it calls and its rules"),
@@ -140,7 +140,7 @@ const DraftIssue = obj({ where: str(), message: str(), level: str("error | warn"
 const HookEntry = obj(
   {
     name: str(), scope: str("workspace | account"), path: str("hooks/<name>"),
-    on: str("tool.before | tool.after | agent.before | agent.after | webhook.before | run.before"), tool: str(), timeoutSec: int, description: str(),
+    on: str("tool.before | tool.after | agent.before | agent.after | webhook.before | run.before"), tool: str(), timeoutSec: int, description: str(), owner: nullable(str()), metadata: DocumentMetadata,
     error: str("why hook.md is not a hook — set instead of on, tool and timeoutSec"),
     shadowed: { ...bool, description: "an account hook hidden by a workspace hook of the same name" },
     onFor: arr(str(), "who turns it on: account, workspace, or an agent's name"),

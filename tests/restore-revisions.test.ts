@@ -20,6 +20,7 @@ const historyRoute = await import("../app/v1/projects/[workspace]/history/route.
 const sourceRoute = await import("../app/v1/projects/[workspace]/source/route.ts");
 const { createApiKey } = await import("../server/auth.ts");
 const { deployWorkspace } = await import("@/lib/deploy");
+const { saveWorkspace } = await import("@/lib/store");
 const wr = await import("@/lib/workspace-revisions");
 const { fsBlobStore, bounded } = await import("@/lib/blob-store");
 const { localRevisionStore } = await import("@/lib/revision-store");
@@ -92,4 +93,34 @@ test("/source reads through the head when reads are on, and from the folder when
 test("a time resolves against revisions as it did against local history", async () => {
   const dry = await restore({ to: "0m", dryRun: true });
   assert.equal(dry.status, 200);
+});
+
+test("a legacy revision with missing manifest descriptions can still be previewed and restored", async () => {
+  const legacy = [
+    { path: "tools/report/tool.md", content: "---\nname: report\nbase: https://example.com\n---\n" },
+    { path: "skills/report/SKILL.md", content: "---\nname: report\n---\n\nReport.\n" },
+  ];
+  const files = [{ path: "AGENTS.md", content: AGENTS }, { path: "agents/writer/agent.md", content: agent("legacy") }, ...legacy];
+  const refused = deployWorkspace("acme", "desk", files);
+  assert.equal(refused.applied, false);
+  assert.equal(refused.issues.filter((i) => i.message.includes("[config/missing-field]")).length, 2);
+
+  reads = true;
+  saveWorkspace("acme", "desk", files, { message: "legacy manifests" });
+  await wr.flushRevisions();
+  const { id } = (await history()).revisions[0];
+  deploy("current", "current manifests");
+  await wr.flushRevisions();
+
+  const preview = await restore({ to: id, dryRun: true });
+  assert.equal(preview.status, 200);
+  const plan = await preview.json();
+  assert.deepEqual(plan.issues, []);
+  assert.deepEqual(plan.added, legacy.map((f) => f.path).sort());
+  const applied = await restore({ to: id, confirm: "desk" });
+  assert.equal(applied.status, 200, await applied.clone().text());
+  assert.equal((await applied.json()).applied, true);
+  for (const file of legacy) {
+    assert.equal(fs.readFileSync(path.join(root, "acme/workspaces/desk", file.path), "utf8"), file.content);
+  }
 });

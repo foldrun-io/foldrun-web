@@ -546,6 +546,8 @@
     "whenItRuns": "when it runs"
   },
   "editor-shell": {
+    "fileOwner": "Owner",
+    "fileMetadata": "Metadata",
     "findAFile": "Find a file…",
     "hideTheContextPanel": "Hide the context panel",
     "leave": "Leave",

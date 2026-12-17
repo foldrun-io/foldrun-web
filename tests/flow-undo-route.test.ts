@@ -28,9 +28,10 @@ const TENANT = "acme";
 const WS = "desk";
 const ws = path.join(DATA, TENANT, "workspaces", WS);
 fs.mkdirSync(path.join(ws, "flows"), { recursive: true });
-fs.writeFileSync(path.join(ws, "AGENTS.md"), `---\nname: ${WS}\n---\n`);
+fs.writeFileSync(path.join(ws, "AGENTS.md"), `---\nname: ${WS}\nowner: Project owner\n---\n`);
 const FLOW = `---
 name: morning
+metadata: { tags: [morning], trigger: schedule }
 ---
 
 1. [[researcher]] — find it
@@ -53,13 +54,16 @@ const patch = (body: unknown) =>
     { params: Promise.resolve({ workspace: WS, flow: "morning" }) },
   );
 
-type Wrote = { before: string; text: string; flow: { agents: { agent: string }[] } };
+type Wrote = { before: string; text: string; flow: { agents: { agent: string }[]; metadata?: Record<string, unknown>; owner?: string; trigger?: string } };
 
 test("an edit answers with the text before and after it", async () => {
   const res = await patch({ edit: { op: "approve", step: 2, on: true } });
   assert.equal(res.status, 200, await res.clone().text());
   const body = (await res.json()) as Wrote;
   assert.equal(body.before, FLOW);
+  assert.deepEqual(body.flow.metadata, { tags: ["morning"], trigger: "schedule" });
+  assert.equal(body.flow.trigger, "manual");
+  assert.equal(body.flow.owner, "Project owner");
   assert.equal(body.text, fs.readFileSync(file, "utf8"));
   assert.match(body.text, /^3!\. \[\[writer\]\]/m);
 });

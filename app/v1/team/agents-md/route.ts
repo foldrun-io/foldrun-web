@@ -58,7 +58,7 @@ async function putOnce(req: NextRequest) {
 
     // Own keys off on this platform (models.byok): a provider: here is
     // refused as a deploy refuses one (config/own-model-key).
-    const issues = checkFiles([{ path: "AGENTS.md", content: body.content }], ownModelKeysOn() ? {} : { ownModelKeys: false });
+    const issues = checkFiles([{ path: "AGENTS.md", content: body.content }], { scopeName: tenant, ownModelKeys: ownModelKeysOn() });
     const errors = issues.filter((i) => i.level === "error");
     if (errors.length) {
       // The reasons in the message itself: the dashboard's editor shows the

@@ -17,6 +17,7 @@ import { cronCanFire, parseCron } from "@/platform/scheduler";
 import {
   workspaceDir,
   parseFlow,
+  parseProjectFlow,
   reorderFlowSteps,
   setFlowTrigger,
   updateFlowStep,
@@ -200,7 +201,7 @@ export async function PATCH(
     const before = fs.readFileSync(file, "utf8");
     const save = async (text: string, message: string) => {
       const queued = await saveFlow(req, tenant, workspace, file, text, message);
-      return versionedJson(req, publicBody(req, { ok: true, queued, flow: parseFlow(path.basename(file), text), before, text }));
+      return versionedJson(req, publicBody(req, { ok: true, queued, flow: parseProjectFlow(tenant, workspace, path.basename(file), text), before, text }));
     };
     // `expect` on any shape: the text the caller's step indices were read
     // from, or its sha256. A stale canvas, or a CLI that waited at y/N while

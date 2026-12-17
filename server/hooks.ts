@@ -13,6 +13,7 @@ import { configMatter } from "@/lib/matter";
 import { listHookDirs, readHookDef, hookNames, type HookDef } from "@/lib/hooks";
 import { workspaceDir, accountDir, listAgents, listFlows } from "@/lib/store";
 import { libraryDir } from "@/lib/library";
+import { resolveOwner } from "@/lib/document-header";
 import { readAgentsMdKeys } from "@/lib/agents-md";
 
 export interface HookEntry {
@@ -24,6 +25,8 @@ export interface HookEntry {
   tool?: string;
   timeoutSec?: number;
   description?: string;
+  owner?: string | null;
+  metadata?: Record<string, unknown>;
   /** Why hook.md is not a hook — set instead of on/tool/timeout. */
   error?: string;
   /** Hidden by a workspace hook of the same name. */
@@ -41,6 +44,8 @@ export function listWorkspaceHooks(tenant: string, workspace: string): HookEntry
   const wsRoot = workspaceDir(tenant, workspace);
   const libRoot = libraryDir(tenant);
   const onFor = turnedOn(tenant, workspace);
+  const projectOwner = readAgentsMdKeys(wsRoot).owner;
+  const teamOwner = readAgentsMdKeys(accountDir(tenant)).owner;
   const entries: HookEntry[] = [];
   const own = new Set<string>();
   for (const [root, scope] of [[wsRoot, "workspace"], [libRoot, "account"]] as const) {
@@ -62,6 +67,8 @@ export function listWorkspaceHooks(tenant: string, workspace: string): HookEntry
           ...(def.tool ? { tool: def.tool } : {}),
           timeoutSec: def.timeoutSec,
           ...(def.description ? { description: def.description } : {}),
+          owner: resolveOwner(def.owner, scope === "workspace" ? projectOwner : undefined, teamOwner, "hook").owner,
+          ...(def.metadata ? { metadata: def.metadata } : {}),
           ...shadowed,
         });
       }

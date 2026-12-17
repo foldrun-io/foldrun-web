@@ -8,6 +8,7 @@ import { viewerScope } from "@/server/users";
 import { libraryKindTitle } from "@/components/nav-model";
 import { $t } from "@/i18n";
 import { notFound } from "next/navigation";
+import { documentDisplay } from "@/server/document-display";
 import matter from "@/lib/matter";
 import { LIBRARY_KINDS, listLibrary, readLibraryFile, libraryUsage, type LibraryKind } from "@/lib/library";
 import { listSecrets } from "@/lib/secrets";
@@ -109,6 +110,7 @@ export default async function LibraryEditPage({
       content={content}
       crumbs={crumbList}
       chips={chips}
+      documentHeader={selected ? documentDisplay(tenant, undefined, selected, content) : undefined}
       kindLabel={`shared ${fileKind === "other" ? kind : fileKind}`}
       issues={[]}
       lastChange={null}
