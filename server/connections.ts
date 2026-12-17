@@ -1,3 +1,4 @@
+import { webhookHeaderPath } from "@/lib/webhook";
 // The In/Out doors' data (owner, 6 Dec 2026): what a project reaches out to,
 // read from its deployed files (core connections.ts), and the team's ways in.
 // Read-only; names, hosts and paths only, never a secret's value.
@@ -164,7 +165,7 @@ export function waysIn(origin: string, tenant: string, workspaces: string[] | nu
 
 /** One flow's addresses (webhook, inbox, A2A card) and what each door checks. */
 function endpointsOf(api: string, app: string, tenant: string, workspace: string, f: ReturnType<typeof listFlows>[number]): FlowEndpoint[] {
-  const at = (kind: "hooks" | "inbox") => `${api}/v1/${kind}/${encodeURIComponent(tenant)}/${encodeURIComponent(workspace)}/${encodeURIComponent(f.name)}`;
+  const at = (kind: "webhook" | "email") => api + webhookHeaderPath(tenant, workspace, f.name, kind);
   const rows: FlowEndpoint[] = [];
   // The same resolver the doors use: a run.before hook named in the flow is not a webhook.before hook.
   const sh = startHooksOf(tenant, workspace, f);
@@ -172,8 +173,8 @@ function endpointsOf(api: string, app: string, tenant: string, workspace: string
   const problem = sh.problem ? { startHooksProblem: sh.problem } : {};
   const named = Array.isArray(f.hooks) ? f.hooks.filter((h): h is string => typeof h === "string") : [];
   const checks = { filter: f.filter != null, signature: f.signature ?? null, hooks: named.filter((h) => !startHooks.includes(h)), startHooks, ...problem };
-  if (f.trigger === "webhook") rows.push({ flow: f.name, door: "webhook", url: at("hooks"), ...checks });
-  if (f.trigger === "email") rows.push({ flow: f.name, door: "email", url: at("inbox"), filter: checks.filter, signature: null, hooks: [], startHooks, ...problem });
+  if (f.trigger === "webhook") rows.push({ flow: f.name, door: "webhook", url: at("webhook"), ...checks });
+  if (f.trigger === "email") rows.push({ flow: f.name, door: "email", url: at("email"), filter: checks.filter, signature: null, hooks: [], startHooks, ...problem });
   if (f.a2a) rows.push({ flow: f.name, door: "a2a", url: a2aUrls(app, tenant, workspace, f.name).card, filter: false, signature: null, hooks: [], startHooks, ...problem, published: f.a2a.publish === true });
   return rows;
 }

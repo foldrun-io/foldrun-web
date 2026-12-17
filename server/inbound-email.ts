@@ -1,3 +1,4 @@
+import type { InboundTarget } from "@/lib/inbound";
 // A flow's inbox. An inbound-email service (Resend, Postmark, Mailgun,
 // SendGrid, a Cloudflare Email Worker — anything that POSTs a received
 // message) points at this URL, and the message starts the flow as its task:
@@ -8,7 +9,6 @@
 // address and an agent handles it" exists without the platform becoming a
 // mail client.
 
-import { arrivalNow } from "@/lib/arrival";
 import { deliveryRevision } from "@/lib/delivery-revision";
 import { flowStartHooks } from "@/lib/start-hooks";
 import { busyDelivery, errorResponse, refuse, refuseWith } from "@/server/api";
@@ -22,30 +22,26 @@ import { normaliseInboundEmail, emailTask, withTask, deliveryKey } from "@/lib/t
 import { platform } from "@/lib/platform";
 import { refusalCode } from "@/lib/trigger-log";
 import { admitted, Busy } from "@/platform/admission";
-import { checkStart, StartHooksBusy, StartRefused } from "@/server/start-hooks";
+import { type InboundStart, checkStart, StartHooksBusy, StartRefused } from "@/server/start-hooks";
 
 /** Wrong tokens one caller may present in a window before a 429 — shared
  *  with the inbox and event URLs (server/limits.ts). */
 const BAD_TOKENS = BAD_CALLBACK_TOKENS;
 
-export async function POST(
+export async function receiveEmail(
   req: NextRequest,
-  ctx: { params: Promise<{ tenant: string; workspace: string; flow: string }> },
+  target: InboundTarget,
+  presented: string,
+  receivedAt: number,
+  { caller, startedBy, payer }: InboundStart,
 ) {
-  // When the door received it, before any await: a held burst's newest event is by this.
-  const receivedAt = arrivalNow();
   try {
-    const { tenant, workspace, flow: flowName } = await ctx.params;
+    const { tenant, workspace, name: flowName } = target;
     const log = (outcome: "accepted" | "invalid-token" | "not-webhook" | "no-flow" | "error" | "dropped" | "hook-refused", extra: object = {}) =>
       recordDelivery(tenant, workspace, { t: new Date().toISOString(), flow: flowName, outcome, ...extra });
 
-    // The same three channels a hook takes (hooks/route.ts), so a sender
-    // that can put the token in a header need not leave it in a URL.
-    const header = req.headers.get("authorization") ?? "";
-    const presented =
-      (/^Bearer\s+(.+)$/i.exec(header)?.[1] ?? req.headers.get("x-foldrun-token") ?? req.nextUrl.searchParams.get("token") ?? "").trim();
     const expected = webhookToken(tenant, workspace, flowName);
-    if (!sameToken(presented, expected)) {
+    if (!sameToken(target.token, expected) || !sameToken(presented, expected)) {
       // Counted per caller, and only when refused: a sender with the right
       // token never meets this, so a stranger cannot throttle a real hook.
       const ip = clientIp(req);
@@ -121,11 +117,11 @@ export async function POST(
       // A run start, so the run-start door (FOL-477) — only where a run is made.
       // In/Out S3: the run.before hooks first, only for a message that makes a new
       // run (a duplicate is answered inside startDelivery and never asks).
-      // The caller is the flow's token: the From line is the message's, not who sent it.
+      // Use the authenticated caller independently of the message's From line.
       // Asked inside admission, after foldrun's own refusals (Codex S3 r3).
-      const beforeAdmit = () => checkStart({ tenant, workspace, door: "email", target: { kind: "flow", name: flow.name }, targetHooks: flowStartHooks(flow), caller: { kind: "flow-token" }, task });
+      const beforeAdmit = () => checkStart({ tenant, workspace, door: "email", target: { kind: "flow", name: flow.name }, targetHooks: flowStartHooks(flow), caller, task });
       const make = (id?: string) => admitted("run_start", tenant, async () =>
-        enqueueFlowRun(tenant, workspace, withTask(flow.steps, "email", task), flow.name, flow.model, ["email"], null, { ...(id && gate.request ? { id, request: gate.request } : {}), beforeAdmit }),
+        enqueueFlowRun(tenant, workspace, withTask(flow.steps, "email", task), flow.name, flow.model, ["email"], startedBy, { payer, ...(id && gate.request ? { id, request: gate.request } : {}), beforeAdmit }),
       );
       if (gate.request) {
         // idempotency: — at most one run per message (the run is the claim, FOL-686).

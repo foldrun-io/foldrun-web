@@ -134,14 +134,6 @@ export const SHAPES: Record<string, Shape> = {
       ),
     }),
   },
-  "POST /v1/events/{tenant}/{workspace}/{runId}": {
-    query: [
-      { name: "token", description: "the event URL's token — the only credential" },
-      { name: "at", description: "the parked agent's index in the run, from 0 (an event URL carries it as step, also read): the token is that agent's, for one park, and releases it alone. A URL without it (made before 30 Oct 2026) still releases an agent parked under it" },
-    ],
-    body: { description: "anything — read as text, the first 20,000 characters become the waiting step's event payload" },
-    response: obj({ ok: bool, runId: str(), at: arr(int, "the indexes in the run (from 0) of the agents released") }),
-  },
   "GET /v1/healthz": {
     response: obj({
       ok: { ...bool, description: "always true — healthz reports, never gates. Without a credential this is the whole answer; the fields below need a key, a session or the scraper's token" },
@@ -151,26 +143,14 @@ export const SHAPES: Record<string, Shape> = {
       redis: { ...nullable(bool), description: "null with no Redis configured" },
     }),
   },
-  "POST /v1/hooks/{tenant}/{workspace}/{flow}": {
-    query: [{ name: "token", description: "the hook's token, when the sender cannot send Authorization: Bearer or X-Foldrun-Token" }],
-    body: { description: "anything — the whole body is what a signature:, a webhook.before hook, idempotency: body:<field> and filter: read (filter: as JSON); the first 20,000 characters become the run's task, unless a webhook.before hook hands it an input of its own" },
-    response: {
-      ...TriggerAnswer,
-      properties: { ...(TriggerAnswer.properties as Record<string, Schema>), challenge: str("Slack's url_verification handshake, answered without starting anything") },
-    },
+  "POST /v1/inbound/{id}": {
+    query: [{ name: "at", description: "Event gate index (also accepted as step)" }, { name: "token", description: "Optional flow token for a header-only URL" }],
+    body: { description: "The original webhook bytes, inbound email JSON or form, event payload, or A2A JSON-RPC request, according to the ID." },
+    response: { anyOf: [TriggerAnswer, obj({ challenge: str() }), obj({ ok: bool, runId: str(), at: arr(int) }), obj({ jsonrpc: str(), id: {}, result: {}, error: {} })], description: "A start, webhook handshake, event release or A2A reply. Streaming A2A calls return text/event-stream." },
   },
-  "GET /v1/hooks/{tenant}/{workspace}/{flow}": {
+  "GET /v1/inbound/{id}": {
     query: [{ name: "token", description: "the hook's token — a sender that checks its URL with a GET (a challenge to echo) calls the URL it was given" }],
     response: { description: "only for a flow with webhook.before hooks (hooks:, on: webhook.before): whatever its hook answers — a status, a data content type (text/plain, application/json, xml, form) and a body it chose; 405 for a flow with none" },
-  },
-  "POST /v1/inbox/{tenant}/{workspace}/{flow}": {
-    query: [{ name: "token", description: "the inbox's token, when the sender cannot send Authorization: Bearer or X-Foldrun-Token" }],
-    body: {
-      ...obj({ from: str(), to: str(), subject: str(), text: str(), html: str() }),
-      additionalProperties: true,
-      description: "an inbound email: JSON (Resend's data wrapper understood) or an inbound-parse form body (Mailgun, SendGrid, Postmark …); at most 200,000 characters read",
-    },
-    response: TriggerAnswer,
   },
   "GET /v1/network/bytes": {
     query: [{ name: "size", description: "how many bytes, 1 to 65536 (default 65536)" }],

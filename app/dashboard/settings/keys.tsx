@@ -43,7 +43,7 @@ interface KeyRow {
   origin?: "cli-login" | "cli-minted";
   /** FOL-168: its runs and gateway calls must name an end customer. */
   requireCustomer?: boolean;
-  /** "a2a": an outside agent's key — it opens /a2a only, for `a2a.flows`. */
+  /** "a2a": an outside agent's key — it opens the cards and RPC endpoints of `a2a.flows`. */
   purpose?: "a2a" | "gateway";
   /** "gateway": a coding agent's key — its own spending limits, and what it
    *  has spent in all and today (UTC), USD. */
@@ -463,10 +463,7 @@ export function KeyManager({
 
               {kind === "a2a" && (
                 <div className="space-y-3 rounded-md border border-line bg-sunken p-4 text-sm text-fg-muted">
-                  {/* An outside agent's key: it opens /a2a/<account>/<workspace>/…
-                      for the flows named here (each published with a2a: — a flow
-                      not published cannot be chosen, FOL-112), and
-                      no /v1 route — not runs, approvals, source or keys. */}
+                  {/* The key reads cards and calls inbound RPC for the published flows selected here (FOL-112). */}
                   <p>{$t("settings.keys.anA2aKeyLetsAnOutside")}</p>
                   <div className="flex flex-wrap items-center gap-4">
                     <label className="inline-flex items-center gap-2 text-fg">

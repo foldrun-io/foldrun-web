@@ -1,12 +1,9 @@
+import type { InboundTarget } from "@/lib/inbound";
 // Event-based trigger: POST here and the flow runs, with the request body
 // delivered as the run's task. Flows must opt in with `trigger: webhook`.
 //
-// The token is per-flow, derived from the install's secret key, so there is
-// nothing extra to store and rotating the key rotates every hook. It may
-// arrive as `Authorization: Bearer <token>`, as `X-Foldrun-Token`, or in the
-// URL's `?token=` — in that order. The URL is the leakier channel and stays
-// supported because most webhook senders have nowhere to put a header; a
-// caller that does should use one.
+// The inbound ID carries either the flow token or its header-only locator.
+// The dispatcher resolves the caller; this handler checks current rotation.
 //
 // A flow may additionally demand a provider's signature (`signature:` in its
 // frontmatter — github, stripe, slack or a plain hmac): then the token says
@@ -28,7 +25,6 @@
 // through one: a sender that verifies its URL with a GET is answered by the
 // customer's code, never by a rule of ours per sender.
 
-import { arrivalNow } from "@/lib/arrival";
 import { flowStartHooks } from "@/lib/start-hooks";
 import { busyDelivery, errorResponse, refuse, refuseWith } from "@/server/api";
 import { NextRequest, NextResponse } from "next/server";
@@ -49,7 +45,7 @@ import { platform } from "@/lib/platform";
 import { webhookFilterPayload } from "@/lib/trigger-filter";
 import { refusalCode } from "@/lib/trigger-log";
 import { admitted, Busy } from "@/platform/admission";
-import { checkStart, StartHooksBusy, StartRefused } from "@/server/start-hooks";
+import { type InboundStart, checkStart, StartHooksBusy, StartRefused } from "@/server/start-hooks";
 
 /** Wrong tokens one caller may present in a window before a 429 — shared
  *  with the inbox and event URLs (server/limits.ts). */
@@ -61,28 +57,21 @@ const BAD_TOKENS = BAD_CALLBACK_TOKENS;
  *  other half. */
 const DOOR_DELIVERIES = { limit: 300, windowSec: 60 } as const;
 
-type Ctx = { params: Promise<{ tenant: string; workspace: string; flow: string }> };
-
-export async function POST(req: NextRequest, ctx: Ctx) {
-  return handle(req, ctx);
-}
-
-/** A GET reaches a flow only through its webhook.before hooks (a URL check). */
-export async function GET(req: NextRequest, ctx: Ctx) {
-  return handle(req, ctx);
-}
-
 /** The reply a webhook.before hook chose, as it chose it (core door.ts has
  *  already held it to data types, its own x- headers and the fixed ones). */
 function doorReply(r: DoorResponse) {
   return new NextResponse(r.body, { status: r.status, headers: r.headers });
 }
 
-async function handle(req: NextRequest, ctx: Ctx) {
-  // When the door received it, before any await: a held burst's newest event is by this.
-  const receivedAt = arrivalNow();
+export async function receiveWebhook(
+  req: NextRequest,
+  target: InboundTarget,
+  presented: string,
+  receivedAt: number,
+  { caller, startedBy, payer }: InboundStart,
+) {
   try {
-    const { tenant, workspace, flow: flowName } = await ctx.params;
+    const { tenant, workspace, name: flowName } = target;
     // Every delivery is written down, refused ones especially: a hook that
     // "never fires" and a hook firing into a refusal look identical from
     // the sender's side, and the log is what tells them apart.
@@ -91,18 +80,9 @@ async function handle(req: NextRequest, ctx: Ctx) {
       extra: object = {},
     ) => recordDelivery(tenant, workspace, { t: new Date().toISOString(), flow: flowName, outcome, ...extra });
 
-    // The header first, the query string second. Both are accepted because
-    // the two kinds of caller cannot be served by one: Stripe, GitHub and
-    // every other service that takes a URL in a form field has nowhere to
-    // put a header, while anything scripted does — and a URL is the leakier
-    // channel, turning up in proxy logs, access logs, browser history and
-    // screenshots long after the request. So senders that can use the
-    // safer one now may, and the ones that cannot are unaffected.
-    const header = req.headers.get("authorization") ?? "";
-    const presented =
-      (/^Bearer\s+(.+)$/i.exec(header)?.[1] ?? req.headers.get("x-foldrun-token") ?? req.nextUrl.searchParams.get("token") ?? "").trim();
+    // Rotation applies even when a second credential is sent.
     const expected = webhookToken(tenant, workspace, flowName);
-    if (!sameToken(presented, expected)) {
+    if (!sameToken(target.token, expected) || !sameToken(presented, expected)) {
       // Counted per caller, and only when refused: a sender with the right
       // token never meets this, so a stranger cannot throttle a real hook.
       const ip = clientIp(req);
@@ -120,7 +100,7 @@ async function handle(req: NextRequest, ctx: Ctx) {
     if (flow.trigger !== "webhook") {
       log("not-webhook");
       return refuse(flow.trigger === "email"
-              ? `flow ${flowName} is email-triggered — its address is /v1/inbox/…, not /v1/hooks/…`
+              ? `flow ${flowName} is email-triggered — use its inbound email URL`
               : `flow ${flowName} is not webhook-triggered (set trigger: webhook)`, 400);
     }
     if (flow.steps.length === 0) {
@@ -308,16 +288,16 @@ async function handle(req: NextRequest, ctx: Ctx) {
       // (a duplicate is answered inside startDelivery and never asks), asked
       // inside admission after foldrun's own refusals (a full waiting room
       // stays a 503 to retry, Codex S3 r3); refused, held bytes are let go
-      // below. The caller is the flow's token.
-      const beforeAdmit = () => checkStart({ tenant, workspace, door: "webhook", target: { kind: "flow", name: flow.name }, targetHooks: flowStartHooks(flow), caller: { kind: "flow-token" }, expectTargetStart: [...startOnes], task, inputs: runId && flow.delivery === "file" ? [WEBHOOK_DELIVERY_FILE] : [] });
+      // below.
+      const beforeAdmit = () => checkStart({ tenant, workspace, door: "webhook", target: { kind: "flow", name: flow.name }, targetHooks: flowStartHooks(flow), caller, expectTargetStart: [...startOnes], task, inputs: runId && flow.delivery === "file" ? [WEBHOOK_DELIVERY_FILE] : [] });
       try {
         const inputs = runId && flow.delivery === "file"
           ? [await holdRunInputBytes(tenant, workspace, runId, WEBHOOK_DELIVERY_FILE, webhookDeliveryFile({ method: req.method, url: req.url, headers: req.headers.entries(), body: bytes, token: expected }))]
           : null;
         return await enqueueFlowRun(
           tenant, workspace, withTask(flow.steps, "webhook_payload", task), flow.name,
-          undefined, [], null,
-          { ...(runId ? { id: runId } : {}), ...(inputs ? { inputs } : {}), ...(gate.request ? { request: gate.request } : {}), beforeAdmit },
+          undefined, [], startedBy,
+          { payer, ...(runId ? { id: runId } : {}), ...(inputs ? { inputs } : {}), ...(gate.request ? { request: gate.request } : {}), beforeAdmit },
         );
       } catch (err) {
         // Only when no run kept the bytes: a run that exists owns them.

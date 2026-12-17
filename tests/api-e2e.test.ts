@@ -489,11 +489,13 @@ test("A2A SendStreamingMessage follows a real run to its end, over a real socket
   assert.equal(minted.status, 200, JSON.stringify(mintedBody));
   fs.rmSync(path.join(data, "store/default/workspaces/streamed/agents/writer"), { recursive: true, force: true });
 
-  const card = await fetch(`${base}/a2a/default/streamed/flows/go/.well-known/agent-card.json`, { headers: { authorization: `Bearer ${mintedBody.key}` } });
+  const discovery = await fetch(`${base}/a2a`, { headers: { authorization: `Bearer ${mintedBody.key}` } });
+  const [agent] = (await discovery.json()).agents;
+  const card = await fetch(agent.card, { headers: { authorization: `Bearer ${mintedBody.key}` } });
   assert.equal(card.status, 200);
   assert.equal((await card.json()).capabilities.streaming, true, "the card says it streams");
 
-  const res = await fetch(`${base}/a2a/default/streamed/flows/go`, {
+  const res = await fetch(agent.url, {
     method: "POST",
     headers: { authorization: `Bearer ${mintedBody.key}`, "content-type": "application/json", accept: "text/event-stream", "a2a-version": "1.0" },
     body: JSON.stringify({ jsonrpc: "2.0", id: "s1", method: "SendStreamingMessage", params: { message: { messageId: "e2e-stream-1", role: "ROLE_USER", parts: [{ text: "go" }] } } }),
@@ -510,7 +512,7 @@ test("A2A SendStreamingMessage follows a real run to its end, over a real socket
   const last = events[events.length - 1]!.result!.statusUpdate;
   assert.equal(last?.taskId, task.id);
   assert.equal(last.status.state, "TASK_STATE_FAILED", "the run's real end, then the socket closes");
-  const got = await (await fetch(`${base}/a2a/default/streamed/flows/go`, {
+  const got = await (await fetch(agent.url, {
     method: "POST",
     headers: { authorization: `Bearer ${mintedBody.key}`, "content-type": "application/json", "a2a-version": "1.0" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "GetTask", params: { id: task.id } }),
@@ -933,7 +935,9 @@ test("rotating a webhook changes its URL, twice changes it twice", opts, async (
     const second = (await (
       await api("/v1/workspaces/hello/hooks/note/rotate", { method: "POST" })
     ).json()) as { path: string };
-    assert.match(first.path, /token=/);
+    assert.match(first.path, /^\/v1\/inbound\/webhook_[\w-]+$/);
+    assert.equal((await fetch(base + first.path, { method: "POST" })).status, 401);
+    assert.equal((await fetch(base + second.path, { method: "POST", body: "{}" })).status, 200);
     assert.notEqual(first.path, second.path);
   } finally {
     await setTrigger("manual");
@@ -1080,8 +1084,38 @@ test("the scheduler's manual tick answers", opts, async () => {
   assert.equal(res.status, 200);
 });
 
+test("a sender can use the new event URL from a run already parked before R2", opts, async () => {
+  const id = "run-inbound-event";
+  const now = new Date().toISOString();
+  const oldToken = crypto.createHmac("sha256", "e2e-install-key").update(`event:default/hello/${id}#0@${now}`).digest("hex").slice(0, 32);
+  const old = `/v1/events/default/hello/${id}?token=${oldToken}&step=0`;
+  const file = path.join(data, "store/default/workspaces/hello/runs", id + ".json");
+  fs.writeFileSync(file, JSON.stringify({
+    id, flow: "note", status: "awaiting-approval", startedAt: now, finishedAt: null,
+    steps: [{ agent: "notetaker", instruction: "wait", group: 1, optional: false, waitFor: "event", status: "awaiting-approval", result: null, costUsd: null,
+      events: [{ t: now, type: "info", text: "waiting for an external event — release it with POST " + old }] }],
+  }));
+  const view = await api(`/v1/workspaces/hello/runs/${id}`);
+  assert.equal(view.status, 200);
+  const url = (await view.text()).match(/\/v1\/inbound\/event_[\w-]+\?step=0/)?.[0];
+  assert.ok(url);
+  assert.equal((await fetch(base + old, { method: "POST" })).status, 404);
+  assert.equal((await fetch(base + url, { method: "HEAD" })).status, 405);
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).steps[0].status, "awaiting-approval");
+  const released = await fetch(base + url, { method: "POST", body: "paid" });
+  assert.equal(released.status, 200, await released.clone().text());
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).steps[0].eventPayload, "paid");
+  assert.equal((await fetch(base + url, { method: "POST" })).status, 409);
+});
+
+test("removed callback paths return 404", opts, async () => {
+  for (const route of ["/v1/hooks", "/v1/hooks/default/hello/note", "/v1/inbox/default/hello/mail", "/v1/events/default/hello/run", "/a2a/default/hello", "/a2a/default/hello/flows/note", "/a2a/default/hello/flows/note/.well-known/agent-card.json"]) {
+    for (const method of ["GET", "POST"]) assert.equal((await fetch(base + route, { method })).status, 404, route);
+  }
+});
+
 test("a webhook with a wrong token is refused before anything runs", opts, async () => {
-  const res = await fetch(`${base}/v1/hooks/default/hello/anything?token=${"0".repeat(32)}`, {
+  const res = await fetch(`${base}/v1/inbound/webhook_invalid`, {
     method: "POST",
     body: "{}",
   });

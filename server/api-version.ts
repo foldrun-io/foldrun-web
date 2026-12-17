@@ -566,3 +566,12 @@ export function apiChangelog(changes: VersionChange[] = VERSION_CHANGES, depreca
     deprecations: deprecations.map((d) => ({ route: d.route, deprecatedAt: d.deprecatedAt, sunsetAt: d.sunsetAt ?? null, link: d.link ?? null })),
   };
 }
+
+// Owner-approved route removals before paying customers (CLAUDE.md). The
+// guard accepts a newly recorded removal only for this exact method/path.
+export const ROUTE_REMOVALS = [
+  { method: "GET", path: "/v1/hooks/{tenant}/{workspace}/{flow}" },
+  { method: "POST", path: "/v1/hooks/{tenant}/{workspace}/{flow}" },
+  { method: "POST", path: "/v1/inbox/{tenant}/{workspace}/{flow}" },
+  { method: "POST", path: "/v1/events/{tenant}/{workspace}/{runId}" },
+].map((op) => ({ ...op, reason: "R2 owner-approved removal, 16 Dec 2026. CLI and docs moved to /v1/inbound/{id} in the same release." }));

@@ -20,9 +20,9 @@ const { NextRequest } = await import("next/server");
 // The platform's trigger gate (idempotency:, throttle:, …), as the server installs it.
 await import("@/platform/index");
 type Handler = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
-const hooks = (await import("../app/v1/hooks/[tenant]/[workspace]/[flow]/route.ts")) as unknown as { POST: Handler };
-const inbox = (await import("../app/v1/inbox/[tenant]/[workspace]/[flow]/route.ts")) as unknown as { POST: Handler };
-const { webhookToken } = await import("../../foldrun-core/src/webhook.ts");
+const hooks = (await import("../app/v1/inbound/[id]/route.ts")) as unknown as { POST: Handler };
+const inbox = (await import("../app/v1/inbound/[id]/route.ts")) as unknown as { POST: Handler };
+const { webhookToken, webhookHeaderPath } = await import("../../foldrun-core/src/webhook.ts");
 const { readRun, listRunSummaries } = await import("@/lib/store");
 
 const ws = path.join(process.env.FOLDRUN_DATA, "acme/workspaces/desk");
@@ -35,12 +35,12 @@ fs.writeFileSync(path.join(ws, "flows/mailed.md"), "---\ntrigger: email\nidempot
 
 const post = (mod: { POST: Handler }, door: "hooks" | "inbox", flow: string, body: unknown, headers: Record<string, string> = {}) =>
   mod.POST(
-    new NextRequest(`https://app.example.test/v1/${door}/acme/desk/${flow}`, {
+    new NextRequest(`https://app.example.test${webhookHeaderPath("acme", "desk", flow, door === "hooks" ? "webhook" : "email")}`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${webhookToken("acme", "desk", flow)}`, ...headers },
       body: JSON.stringify(body),
     }),
-    { params: Promise.resolve({ tenant: "acme", workspace: "desk", flow }) },
+    { params: Promise.resolve({ id: webhookHeaderPath("acme", "desk", flow, door === "hooks" ? "webhook" : "email").split("/").pop()! }) },
   );
 const runsOf = (flow: string) => listRunSummaries("acme", "desk").filter((r) => r.flow === flow).length;
 

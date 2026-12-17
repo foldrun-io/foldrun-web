@@ -1,8 +1,7 @@
 // What a run's own record tells a caller who may only read it.
 //
 // A run parked on `wait: event` prints its release URL into its trace
-// (core runner.ts: "release it with POST /v1/events/<account>/<ws>/<run>?
-// token=…&step=n"), and that URL needs no credential: whoever POSTs it
+// (core runner.ts: "release it with POST /v1/inbound/<id>?step=n"), and that URL needs no credential: whoever POSTs it
 // releases the step, with a body of their choosing as the event. The
 // record is read by every role, so a viewer — or a leaked viewer key — could
 // read the line and then post "paid" to the world's payment gate. A viewer
@@ -12,6 +11,7 @@
 // So the line stays in the record, and the routes that hand a record to a
 // caller take the URL out of it unless the caller may run things (run:start).
 
+import { inboundId } from "@/lib/inbound";
 import { can } from "@/platform/permissions";
 import type { Actor } from "@/server/auth";
 
@@ -43,13 +43,18 @@ export function runTextFor(raw: string, actor: Pick<Actor, "role">): string {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (parsed && typeof parsed === "object" && "payer" in parsed) raw = JSON.stringify(withoutPayer(parsed), null, raw.startsWith("{\n") ? 2 : undefined);
   }
-  return mayReleaseRuns(actor) || !raw.includes("release it with POST") ? raw : raw.replace(EVENT_LINK, HIDDEN);
+  if (!raw.includes("release it with POST")) return raw;
+  if (!mayReleaseRuns(actor)) return raw.replace(EVENT_LINK, HIDDEN);
+  return raw.replace(/(release it with POST (?:https?:\/\/[^/\s"\\]+)?)\/v1\/events\/([\w.-]+)\/([\w.-]+)\/([\w.-]+)\?token=([a-f0-9]{32})(?:&step=(\d+))?/g,
+    (_, prefix, tenant, workspace, run, token, step) =>
+      prefix + "/v1/inbound/" + inboundId("event", tenant, workspace, run, token) + (step ? "?step=" + step : ""));
 }
 
 /** A run record as an object, as this caller may read it. */
 export function runFor<T extends object>(run: T, actor: Pick<Actor, "role">): T {
   const shown = withoutPayer(run);
-  if (mayReleaseRuns(actor)) return shown;
   const raw = JSON.stringify(shown);
-  return raw.includes("release it with POST") ? (JSON.parse(runTextFor(raw, actor)) as T) : shown;
+  if (!raw.includes("release it with POST")) return shown;
+  const text = runTextFor(raw, actor);
+  return text === raw ? shown : JSON.parse(text) as T;
 }

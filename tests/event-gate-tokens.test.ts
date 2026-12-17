@@ -1,4 +1,4 @@
-// POST /v1/events/<tenant>/<ws>/<run>: a URL releases its own step's park
+// POST /v1/inbound/<id>: a URL releases its own step's park
 // and nothing else (30 Oct 2026). The token was per run and never expired,
 // so a URL handed out for a flow's first `wait: event` also released its
 // second. Now `&step=` names the gate, a spent URL is a 409, a wrong token or
@@ -20,8 +20,8 @@ delete process.env.FOLDRUN_REDIS_URL;
 delete process.env.FOLDRUN_TRUST_PROXY;
 
 const { NextRequest } = await import("next/server");
-const route = await import("../app/v1/events/[tenant]/[workspace]/[runId]/route.ts");
-const { eventUrl } = await import("../../foldrun-core/src/webhook.ts");
+const route = await import("../app/v1/inbound/[id]/route.ts");
+const { eventUrl, eventToken } = await import("../../foldrun-core/src/webhook.ts");
 const { writeRun, readRun } = await import("../../foldrun-core/src/store.ts");
 
 const ws = path.join(process.env.FOLDRUN_DATA, "acme/workspaces/desk");
@@ -39,9 +39,9 @@ const pendingStep = (agent: string, group: number) => ({
 });
 const LINE = "waiting for an external event — release it with POST ";
 
-const post = (runId: string, pathAndQuery: string) =>
+const post = (_runId: string, pathAndQuery: string) =>
   route.POST(new NextRequest(`http://x${pathAndQuery}`, { method: "POST", body: "paid" }), {
-    params: Promise.resolve({ tenant: "acme", workspace: "desk", runId }),
+    params: Promise.resolve({ id: new URL(pathAndQuery, "http://x").pathname.split("/").pop()! }),
   });
 
 test("a step's URL opens that step; the per-run token, another step's index or a wrong token do not", async () => {
@@ -52,7 +52,7 @@ test("a step's URL opens that step; the per-run token, another step's index or a
     steps: [parkedStep("first", 1, LINE + url), pendingStep("second", 2)],
   } as never);
   const u = new URL(url, "http://x");
-  const token = u.searchParams.get("token")!;
+  const token = eventToken("acme", "desk", id, { step: 0, at: AT });
   const legacyPath = new URL(eventUrl("acme", "desk", id), "http://x");
 
   assert.equal((await post(id, `${u.pathname}?token=${token}&step=1`)).status, 401, "not another step's");

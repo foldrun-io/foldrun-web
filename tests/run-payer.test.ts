@@ -79,6 +79,22 @@ test("a flow run started by a signed-in person, or their own foldrun login key, 
   assert.equal((await startFlow({ cookie }, { from: 1, test: true })).payer, owner.id, "from a step: the same rule");
 });
 
+for (const kind of ["webhook", "email"] as const) {
+  test(`an immediate ${kind} run records the login key’s starter and payer`, async () => {
+    const inbound = await import("../app/v1/inbound/[id]/route.ts");
+    const { webhookPath } = await import("@/lib/webhook");
+    fs.writeFileSync(path.join(ws, "flows", kind + ".md"), `---\ntrigger: ${kind}\noverlap: queue\n---\n\n1. [[writer]] — draft it\n`);
+    const url = webhookPath(TENANT, WS, kind, kind);
+    for (const key of [cli, undefined]) {
+      const res = await inbound.POST(req({ key }, url, { text: "hello" }), { params: Promise.resolve({ id: path.basename(url) }) });
+      assert.equal(res.status, 200, await res.clone().text());
+      const run = readRun(TENANT, WS, (await res.json()).runId)!;
+      assert.equal(run.startedBy ?? null, key ? editor.email : null);
+      assert.equal(run.payer, key ? editor.id : undefined);
+    }
+  });
+}
+
 test("an agent run (koder's cloud jobs) names the person behind a session or a foldrun login key; another key names nobody", async () => {
   assert.equal((await startAgent({ cookie })).payer, owner.id);
   assert.equal((await startAgent({ key: cli })).payer, editor.id);

@@ -77,7 +77,7 @@ export function EventWaitBox({
 
   const curl = release
     ? `curl -X POST '${release.url}' \\\n  -H 'content-type: application/json' \\\n  -d '{"status":"done"}'`
-    : `curl -X POST "$FOLDRUN_URL/v1/events/<account>/${workspace}/${runId}?token=<token>" \\\n  -H 'content-type: application/json' \\\n  -d '{"status":"done"}'`;
+    : `curl -X POST "$FOLDRUN_URL/v1/inbound/<id>" \\\n  -H 'content-type: application/json' \\\n  -d '{"status":"done"}'`;
 
   return (
     <Callout tone="info" className="mb-4 p-3 text-[13px] sm:p-4" bodyClassName="space-y-3">

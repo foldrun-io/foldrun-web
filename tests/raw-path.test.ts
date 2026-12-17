@@ -35,7 +35,7 @@ test("unsafeApiPath: encoded separators, NUL and dot segments are refused; names
     "/v1/workspaces/desk/agents/code_reviewer/run",
     "/v1/workspaces/desk/runs/run-abc123/stream",
     "/v1/workspaces/desk/tools/mcp__crm__lookup/test",
-    "/v1/hooks/acme/desk/daily",
+    "/v1/inbound/webhook_example",
     "/v1/workspaces/desk/agents/..foo/run",
     "/v1/workspaces/desk/agents/a%252Fb/run", // decodes once, to a literal "%2F" — a name, if an odd one
   ]) assert.equal(unsafeApiPath(ok), null, ok);

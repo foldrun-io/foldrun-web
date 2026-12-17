@@ -61,7 +61,7 @@ test("starts, decisions and messages", () => {
     assert.deepEqual(now, { ok: true, agents: [{ agent: "a", status: "completed" }] }, path);
     assert.deepEqual(downgradeBody(now, OLD, ctx), waited, path);
   }
-  for (const path of ["/v1/workspaces/desk/runs/r/approve", "/v1/approve/acct/desk/r", "/v1/events/acct/desk/r"]) {
+  for (const path of ["/v1/workspaces/desk/runs/r/approve", "/v1/approve/acct/desk/r", "/v1/inbound/event_example"]) {
     const now = P.toPublic("POST", path, { ok: true, decision: "approve", steps: [1] });
     assert.deepEqual(now, { ok: true, decision: "approve", at: [1] }, path);
     assert.deepEqual(downgradeBody(now, OLD, { method: "POST", path, status: 200 }), { ok: true, decision: "approve", steps: [1] }, path);

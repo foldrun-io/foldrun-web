@@ -59,9 +59,9 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       for (const [k, v] of Object.entries((event.secrets ?? {}) as Record<string, unknown>)) if (typeof v === "string") secrets[k] = v;
       let url: string;
       try {
-        url = new URL(str(event.url, "https://example.com/v1/hooks/test")).toString();
+        url = new URL(str(event.url, "https://example.com/v1/inbound/webhook_example")).toString();
       } catch {
-        throw new ApiError("url is a whole URL, like https://example.com/v1/hooks/a/b/c?token=x", 400);
+        throw new ApiError("url is a whole URL, like https://example.com/v1/inbound/webhook_example", 400);
       }
       const request = doorRequest({ method: str(event.method, "POST").toUpperCase(), url, headers, body: Buffer.from(str(event.body, "")) }, secrets);
       // The account's share of the engine, as at the door: a Test is no way

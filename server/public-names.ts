@@ -76,7 +76,7 @@ export const PUBLIC_NAME_ROUTES: PublicNameRoute[] = [
     renames: [{ from: "comparison.steps", to: "agents" }, { from: "comparison.steps[].step", to: "at" }],
   },
   { method: "POST", path: /^\/v1\/approve\/[^/]+\/[^/]+\/[^/]+$/, file: "app/v1/approve/[tenant]/[workspace]/[runId]/route.ts", renames: DECIDED },
-  { method: "POST", path: /^\/v1\/events\/[^/]+\/[^/]+\/[^/]+$/, file: "app/v1/events/[tenant]/[workspace]/[runId]/route.ts", renames: DECIDED },
+  { method: "POST", path: /^\/v1\/inbound\/event_[^/]+$/, file: "server/inbound-event.ts", renames: DECIDED },
   {
     method: "GET",
     path: /^\/v1\/approvals$/,

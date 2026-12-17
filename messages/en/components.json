@@ -2075,7 +2075,7 @@
     "renameAndSave": "Rename and save",
     "save": "Save",
     "shownOnTheWorkspaceCardAnd": "Shown on the {@workspace.one} card and in Find.",
-    "thisBreaksWebhookUrlTheName": "<strong>This breaks {length} webhook URL{length, plural, one {} other {s}}.</strong> The name is part of the URL and of the token it carries, so anything calling <span>{join}</span> will start failing its signature check. Copy the new URLs from each flow afterwards and re-point the caller.",
+    "thisBreaksWebhookUrlTheName": "<strong>This breaks {length} webhook URL{length, plural, one {} other {s}}.</strong> The URL identifies this project. Senders calling <span>{join}</span> will need its new address. Copy the new URLs from each flow afterwards and re-point the caller.",
     "whatThisWorkspaceIsCalledAnd": "What this {@workspace.one} is called, and the line shown on its card and in Find.",
     "whatThisWorkspaceIsFor": "What this {@workspace.one} is for."
   },

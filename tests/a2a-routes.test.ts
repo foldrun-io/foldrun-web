@@ -1,3 +1,4 @@
+import { inboundId } from "@/lib/inbound";
 // Serving published flows over A2A 1.0, end to end through the routes (1 Nov
 // 2026): the restricted key, its refusals everywhere else, the card, and
 // SendMessage / GetTask / ListTasks / CancelTask — with every lookup scoped
@@ -35,9 +36,9 @@ type Rpc = { jsonrpc: string; id: unknown; result?: any; error?: { code: number;
 
 const keysRoute = (await import("../app/v1/keys/route.ts")) as { POST: (req: Req) => Promise<Response>; GET: (req: Req) => Promise<Response>; DELETE: (req: Req) => Promise<Response> };
 const rotateRoute = (await import("../app/v1/keys/[id]/rotate/route.ts")) as { POST: Handler<{ id: string }> };
-const rpcRoute = (await import("../app/a2a/[tenant]/[workspace]/flows/[flow]/route.ts")) as { POST: Handler<{ tenant: string; workspace: string; flow: string }> };
-const cardRoute = (await import("../app/a2a/[tenant]/[workspace]/flows/[flow]/.well-known/agent-card.json/route.ts")) as { GET: Handler<{ tenant: string; workspace: string; flow: string }> };
-const indexRoute = (await import("../app/a2a/[tenant]/[workspace]/route.ts")) as { GET: Handler<{ tenant: string; workspace: string }> };
+const rpcRoute = (await import("../app/v1/inbound/[id]/route.ts")) as { POST: Handler<{ id: string }> };
+const cardRoute = (await import("../app/a2a/[id]/route.ts")) as { GET: Handler<{ id: string }> };
+const indexRoute = (await import("../app/a2a/route.ts")) as { GET: Handler<{ tenant: string; workspace: string }> };
 const wsA2a = (await import("../app/v1/workspaces/[workspace]/a2a/route.ts")) as { GET: Handler<{ workspace: string }> };
 const runsRoute = (await import("../app/v1/workspaces/[workspace]/runs/route.ts")) as { GET: Handler<{ workspace: string }> };
 const sourceRoute = (await import("../app/v1/workspaces/[workspace]/source/route.ts")) as { GET: Handler<{ workspace: string }>; PUT: Handler<{ workspace: string }>; PATCH: Handler<{ workspace: string }> };
@@ -91,8 +92,8 @@ let n = 0;
 async function call(key: string | null, method: string, params: unknown, where: { tenant?: string; workspace?: string; flow?: string } = {}, headers: Record<string, string> = { "a2a-version": "1.0" }) {
   const p = { ...at, flow: "leads", ...where };
   const res = await rpcRoute.POST(
-    new NextRequest(`https://app.example.test/a2a/${p.tenant}/${p.workspace}/flows/${p.flow}`, { method: "POST", headers: json(key, headers), body: JSON.stringify({ jsonrpc: "2.0", id: ++n, method, params }) }),
-    { params: Promise.resolve(p) },
+    new NextRequest(`https://app.example.test/v1/inbound/${inboundId("a2a", p.tenant, p.workspace, p.flow)}`, { method: "POST", headers: json(key, headers), body: JSON.stringify({ jsonrpc: "2.0", id: ++n, method, params }) }),
+    { params: Promise.resolve({ id: inboundId("a2a", p.tenant, p.workspace, p.flow) }) },
   );
   return { status: res.status, headers: res.headers, body: (await res.json()) as Rpc };
 }
@@ -183,14 +184,15 @@ test("cross-account, other workspace, ungranted, unpublished and missing flows a
 
 test("the card: private needs the key; public_card is open; an unpublished flow has none; caching headers", async () => {
   const card = (key: string | null, flowName: string, headers: Record<string, string> = {}) =>
-    cardRoute.GET(new NextRequest(`https://app.example.test/a2a/acme/desk/flows/${flowName}/.well-known/agent-card.json`, { headers: { ...json(key), ...headers } }), { params: Promise.resolve({ ...at, flow: flowName }) });
+    cardRoute.GET(new NextRequest(`https://app.example.test/a2a/${inboundId("a2a", "acme", "desk", flowName)}`, { headers: { ...json(key), ...headers } }), { params: Promise.resolve({ id: inboundId("a2a", at.tenant, at.workspace, flowName) }) });
   assert.equal((await card(null, "leads")).status, 401);
   const ok = await card(a2a, "leads");
   assert.equal(ok.status, 200);
+  assert.deepEqual(ok.headers.get("vary")?.toLowerCase().split(/,\s*/).sort(), ["authorization", "x-api-key"]);
   assert.match(ok.headers.get("cache-control") ?? "", /^private/);
   const body = (await ok.json()) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   assert.equal(body.name, "Lead finder");
-  assert.equal(body.supportedInterfaces[0].url, "https://app.example.test/a2a/acme/desk/flows/leads");
+  assert.equal(body.supportedInterfaces[0].url, `https://app.example.test/v1/inbound/${inboundId("a2a", "acme", "desk", "leads")}`);
   assert.ok(!JSON.stringify(body).includes("CRM_TOKEN"), "the flow's own description is not the card's when one is authored");
   const etag = ok.headers.get("etag")!;
   assert.equal((await card(a2a, "leads", { "if-none-match": etag })).status, 304);
@@ -206,7 +208,7 @@ test("the card: private needs the key; public_card is open; an unpublished flow 
 test("a public card read with no key is rate-limited per address when the proxy is trusted", async () => {
   const { PUBLIC_CARD_LIMITS } = await import("../server/a2a-service.ts");
   const read = (ip: string) =>
-    cardRoute.GET(new NextRequest("https://app.example.test/a2a/acme/desk/flows/card/.well-known/agent-card.json", { headers: { "x-forwarded-for": ip } }), { params: Promise.resolve({ ...at, flow: "card" }) });
+    cardRoute.GET(new NextRequest(`https://app.example.test/a2a/${inboundId("a2a", "acme", "desk", "card")}`, { headers: { "x-forwarded-for": ip } }), { params: Promise.resolve({ id: inboundId("a2a", at.tenant, at.workspace, "card") }) });
   const before = process.env.FOLDRUN_TRUST_PROXY;
   process.env.FOLDRUN_TRUST_PROXY = "1";
   try {
@@ -219,7 +221,7 @@ test("a public card read with no key is rate-limited per address when the proxy 
     assert.ok(JSON.stringify(body.error).includes("RATE_LIMITED"));
     assert.equal((await read("203.0.113.8")).status, 200, "another address has its own count");
     // A private card is never served on this path, so it is never counted here.
-    assert.equal((await cardRoute.GET(new NextRequest("https://app.example.test/a2a/acme/desk/flows/leads/.well-known/agent-card.json", { headers: { "x-forwarded-for": "203.0.113.7", ...json(a2a) } }), { params: Promise.resolve({ ...at, flow: "leads" }) })).status, 200);
+    assert.equal((await cardRoute.GET(new NextRequest(`https://app.example.test/a2a/${inboundId("a2a", "acme", "desk", "leads")}`, { headers: { "x-forwarded-for": "203.0.113.7", ...json(a2a) } }), { params: Promise.resolve({ id: inboundId("a2a", at.tenant, at.workspace, "leads") }) })).status, 200);
   } finally {
     if (before === undefined) delete process.env.FOLDRUN_TRUST_PROXY;
     else process.env.FOLDRUN_TRUST_PROXY = before;
@@ -227,11 +229,11 @@ test("a public card read with no key is rate-limited per address when the proxy 
 });
 
 test("the index lists the key's published flows only", async () => {
-  const res = await indexRoute.GET(new NextRequest("https://app.example.test/a2a/acme/desk", { headers: json(a2a) }), { params: Promise.resolve(at) });
+  const res = await indexRoute.GET(new NextRequest("https://app.example.test/a2a", { headers: json(a2a) }), { params: Promise.resolve(at) });
   const { agents } = (await res.json()) as { agents: { flow: string; card: string }[] };
   assert.deepEqual(agents.map((a) => a.flow).sort(), ["card", "gated", "leads", "once", "typed"], "not hidden (unpublished), not ungranted");
-  const wrong = await indexRoute.GET(new NextRequest("https://app.example.test/a2a/acme/other", { headers: json(a2a) }), { params: Promise.resolve({ tenant: "acme", workspace: "other" }) });
-  assert.equal(wrong.status, 404);
+  const wrong = await indexRoute.GET(new NextRequest("https://app.example.test/a2a", { headers: json(null) }), { params: Promise.resolve({ tenant: "acme", workspace: "other" }) });
+  assert.equal(wrong.status, 401);
 });
 
 test("A2A-Version is required (empty is 0.3); unserved methods answer the spec's errors", async () => {
@@ -443,7 +445,7 @@ test("GET /v1/workspaces/<ws>/a2a: the flows that say a2a:, the newest tasks; ke
   const view = (await res.json()) as { flows: { flow: string; published: boolean; card: string }[]; keys: { label: string }[] | null; tasks: { key: { label: string | null }; state: string }[] };
   assert.deepEqual(view.flows.map((f) => f.flow).sort(), ["card", "gated", "hidden", "leads", "once", "typed", "ungranted"]);
   assert.equal(view.flows.find((f) => f.flow === "hidden")!.published, false);
-  assert.equal(view.flows.find((f) => f.flow === "leads")!.card, "https://app.example.test/a2a/acme/desk/flows/leads/.well-known/agent-card.json");
+  assert.equal(view.flows.find((f) => f.flow === "leads")!.card, `https://app.example.test/a2a/${inboundId("a2a", "acme", "desk", "leads")}`);
   assert.ok(view.keys!.some((k) => k.label === "partner"));
   assert.ok(view.tasks.some((t) => t.key.label === "partner"));
   const asViewer = (await (await wsA2a.GET(new NextRequest("https://app.example.test/v1/workspaces/desk/a2a", { headers: json(viewer) }), { params: Promise.resolve({ workspace: "desk" }) })).json()) as { keys: unknown };
@@ -687,8 +689,8 @@ async function openSse(key: string, method: string, params: unknown, flow = "lea
   const rid = ++n;
   const ctl = new AbortController();
   const res = await rpcRoute.POST(
-    new NextRequest(`https://app.example.test/a2a/acme/desk/flows/${flow}`, { method: "POST", headers: json(key, { "a2a-version": "1.0", accept: "text/event-stream" }), body: JSON.stringify({ jsonrpc: "2.0", id: rid, method, params }), signal: ctl.signal }),
-    { params: Promise.resolve({ ...at, flow }) },
+    new NextRequest(`https://app.example.test/v1/inbound/${inboundId("a2a", "acme", "desk", flow)}`, { method: "POST", headers: json(key, { "a2a-version": "1.0", accept: "text/event-stream" }), body: JSON.stringify({ jsonrpc: "2.0", id: rid, method, params }), signal: ctl.signal }),
+    { params: Promise.resolve({ id: inboundId("a2a", at.tenant, at.workspace, flow) }) },
   );
   const reader = res.body!.getReader();
   const dec = new TextDecoder();

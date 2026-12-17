@@ -2075,7 +2075,7 @@
     "renameAndSave": "تغییر نام و ذخیره",
     "save": "ذخیره",
     "shownOnTheWorkspaceCardAnd": "روی کارت {@workspace.one} و در «جست‌وجو» نمایش داده می‌شود.",
-    "thisBreaksWebhookUrlTheName": "<strong>این کار {length} {length, plural, one {URL وب‌هوک} other {URL وب‌هوک}} را از کار می‌اندازد.</strong> نام بخشی از URL و بخشی از توکن همراه آن است، پس هر چیزی که <span>{join}</span> را فراخوانی می‌کند از این پس در بررسی امضا ناموفق می‌شود. بعد از تغییر، URLهای جدید را از هر فلو کپی کنید و فراخواننده را به آن‌ها وصل کنید.",
+    "thisBreaksWebhookUrlTheName": "<strong>این کار {length} {length, plural, one {URL وب‌هوک} other {URL وب‌هوک}} را از کار می‌اندازد.</strong> این نشانی پروژه را مشخص می‌کند. فرستنده‌هایی که <span>{join}</span> را فراخوانی می‌کنند به نشانی جدید نیاز دارند. بعد از تغییر، URLهای جدید را از هر فلو کپی کنید و فراخواننده را به آن‌ها وصل کنید.",
     "whatThisWorkspaceIsCalledAnd": "نام این {@workspace.one} و خطی که روی کارت آن و در «جست‌وجو» نمایش داده می‌شود.",
     "whatThisWorkspaceIsFor": "این {@workspace.one} برای چه کاری است."
   },

@@ -1,3 +1,4 @@
+import { webhookPath } from "@/lib/webhook";
 // webhook.before hooks at the webhook route (core door.ts): the customer's code at
 // the door answers before any run — a GET URL check, a refusal, the reply a
 // sender expects, a run — and anything wrong with it refuses.
@@ -15,8 +16,8 @@ process.env.FOLDRUN_DISABLE_WORKER = "1";
 process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 delete process.env.FOLDRUN_TRUST_PROXY;
 const { NextRequest } = await import("next/server");
-const { POST, GET } = await import("../app/v1/hooks/[tenant]/[workspace]/[flow]/route.ts");
-const { webhookToken, readDeliveries } = await import("../../foldrun-core/src/webhook.ts");
+const { POST, GET } = await import("../app/v1/inbound/[id]/route.ts");
+const { readDeliveries } = await import("../../foldrun-core/src/webhook.ts");
 const { listRuns } = await import("../../foldrun-core/src/store.ts");
 const { setSecret, setSecretSites } = await import("../../foldrun-core/src/secrets.ts");
 
@@ -35,8 +36,8 @@ function hook(name: string, code: string, front = "") {
 function flow(name: string, hooks: string[] | null) {
   fs.writeFileSync(path.join(dir, "flows", `${name}.md`), `---\ntrigger: webhook\n${hooks ? `hooks: [${hooks.join(", ")}]\n` : ""}---\n\n1. [[a]] — handle it\n`);
 }
-const ctx = (f: string) => ({ params: Promise.resolve({ tenant: "acme", workspace: WS, flow: f }) });
-const url = (f: string, q = "") => `http://x/v1/hooks/acme/${WS}/${f}?token=${webhookToken("acme", WS, f)}${q}`;
+const ctx = (f: string) => ({ params: Promise.resolve({ id: webhookPath("acme", WS, f).split("/").pop()! }) });
+const url = (f: string, q = "") => `http://x${webhookPath("acme", WS, f)}${q.replace(/^&/, "?")}`;
 const post = (f: string, body = "{}", headers: Record<string, string> = { "content-type": "application/json" }) =>
   POST(new NextRequest(url(f), { method: "POST", headers, body }), ctx(f));
 const get = (f: string, q: string) => GET(new NextRequest(url(f, q), { method: "GET" }), ctx(f));

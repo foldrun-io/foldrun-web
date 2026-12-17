@@ -19,6 +19,8 @@
 //   - a VERSION_CHANGES entry newer than the base's current version whose
 //     routes cover the operation (its `downgrade` gives older pins the old
 //     shape), with CURRENT_API_VERSION moved to the newest such entry; or
+//   - an exact operation newly listed in ROUTE_REMOVALS under the owner’s
+//     immediate-removal rule (CLI and docs move in the same release); or
 //   - for an operation gone, a DEPRECATIONS entry the BASE already had for it
 //     whose sunsetAt has passed — it was announced, and its time is up; or
 //   - a SCHEMA_CORRECTIONS entry for the operation: the document was wrong
@@ -186,6 +188,11 @@ export function judge(breaks, base, head, today = new Date().toISOString().slice
       continue;
     }
     if (b.what === "the operation is gone") {
+      const removed = head.removals?.find((r) => r.method === b.method && r.path === b.path);
+      if (removed && !base.removals?.some((r) => r.method === b.method && r.path === b.path)) {
+        answered.push({ ...b, by: removed.reason });
+        continue;
+      }
       const dep = base.deprecations.find((d) => covers(d));
       if (dep?.sunsetAt && dep.sunsetAt <= today) {
         answered.push({ ...b, by: `deprecated ${dep.deprecatedAt}, sunset ${dep.sunsetAt}` });
@@ -263,6 +270,7 @@ function describe(dir) {
       current: v.CURRENT_API_VERSION,
       changes: (v.VERSION_CHANGES ?? []).map((c) => ({ version: c.version, summary: c.summary, routes: c.routes.map(re) })),
       deprecations: (v.DEPRECATIONS ?? []).map((d) => ({ ...re(d), deprecatedAt: d.deprecatedAt, sunsetAt: d.sunsetAt ?? null })),
+      removals: v.ROUTE_REMOVALS ?? [],
       corrections: v.SCHEMA_CORRECTIONS ?? [],
     }));`;
   const r = spawnSync(process.execPath, ["--no-warnings", "--import", path.join(webRoot, "tests", "register.mjs"), "--input-type=module", "-e", code], {
@@ -328,8 +336,9 @@ VersionChange to VERSION_CHANGES in server/api-version.ts with a downgrade
 that gives older pins the old shape, answer the route with versionedJson(),
 and move API_VERSION in server/release.ts to that version's date. Removing
 an operation needs a DEPRECATIONS entry released first and its sunsetAt
-passed. If the document was wrong and the API never behaved that way, add
-a SCHEMA_CORRECTIONS entry saying so.`);
+passed, or a new exact ROUTE_REMOVALS entry under the owner’s immediate-removal rule.
+If the document was wrong and the API never behaved that way, add a
+SCHEMA_CORRECTIONS entry saying so.`);
     }
     return 1;
   } finally {

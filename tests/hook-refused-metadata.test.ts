@@ -1,3 +1,4 @@
+import { inboundId } from "@/lib/inbound";
 // A bad token at a public hook URL is anyone's to send, and it moved the
 // workspace's deployedAt: that is the workspace directory's mtime, and the
 // refusal was written by creating the delivery log, or by a tmp file renamed
@@ -17,7 +18,7 @@ process.env.FOLDRUN_DISABLE_WORKER = "1";
 process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 delete process.env.FOLDRUN_TRUST_PROXY;
 const { NextRequest } = await import("next/server");
-const { POST } = await import("../app/v1/hooks/[tenant]/[workspace]/[flow]/route.ts");
+const { POST } = await import("../app/v1/inbound/[id]/route.ts");
 const { recordDelivery, readDeliveries } = await import("../../foldrun-core/src/webhook.ts");
 const { listWorkspaces } = await import("../../foldrun-core/src/store.ts");
 
@@ -33,12 +34,12 @@ function workspace(name: string): string {
 
 const hit = (ws: string, flow: string, token: string) =>
   POST(
-    new NextRequest(`http://x/v1/hooks/acme/${ws}/${flow}?token=${token}`, {
+    new NextRequest(`http://x/v1/inbound/${inboundId("webhook", "acme", ws, flow, token)}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "{}",
     }),
-    { params: Promise.resolve({ tenant: "acme", workspace: ws, flow }) },
+    { params: Promise.resolve({ id: inboundId("webhook", "acme", ws, flow, token) }) },
   );
 
 const record = (ws: string) => listWorkspaces("acme").find((w) => w.name === ws);

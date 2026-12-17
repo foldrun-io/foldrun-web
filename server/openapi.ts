@@ -69,7 +69,7 @@ const OPEN = [
   /^\/v1\/healthz$/, /^\/v1\/version$/, /^\/v1\/openapi\.json$/, /^\/v1\/asyncapi\.json$/,
   /^\/v1\/status(\/history)?$/,
   /^\/v1\/signup(\/spots|\/waitlist(\/estimate)?)?$/, /^\/v1\/pricing$/,
-  /^\/v1\/hooks\//, /^\/v1\/inbox\//, /^\/v1\/events\//, /^\/v1\/approve\//, /^\/v1\/unsubscribe$/,
+  /^\/v1\/inbound\//, /^\/v1\/approve\//, /^\/v1\/unsubscribe$/,
   /^\/v1\/billing\/stripe$/, /^\/v1\/billing\/confirm$/,
   // A storefront's HMAC signature (X-Foldrun-Partner/Timestamp/Signature), never a key.
   /^\/v1\/billing\/partner\//,
@@ -546,7 +546,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
           expiryWarnedAt: { type: ["string", "null"] },
           replacedBy: { type: ["string", "null"], description: "the key that replaced it in a rotation" },
           origin: str("cli-login when `foldrun login` minted it; cli-minted when a key from one made it (a password or factor change ends both); absent otherwise"),
-          purpose: str("a2a for an outside agent's key (it opens /a2a only); gateway for a coding agent's key (it opens the gateway only); absent for an API key"),
+          purpose: str("a2a for an outside agent's key (it opens the granted flows' cards and inbound RPC endpoints); gateway for a coding agent's key (it opens the gateway only); absent for an API key"),
           gateway: {
             ...obj({
             capUsd: { type: ["number", "null"], description: "the most it may spend in all, USD; null none" },
@@ -572,7 +572,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       label: str(), role: str("viewer | editor | admin"), workspaces: { type: ["array", "null"], items: str() },
       expires: { type: ["string", "integer", "null"], description: "30d, 90d, 365d, a number of days (1–3650), or never / null" },
       workspace: str("with purpose: a2a, the A2A key's one workspace; otherwise refused: deploy keys went with the platform's own git (17 Oct 2026)"), access: str("refused, as workspace"),
-      purpose: str("a2a: mint a key for an outside agent — it opens /a2a/<account>/<workspace>/… for `flows` and no /v1 route. gateway: mint a key for a coding agent such as Claude Code (ANTHROPIC_BASE_URL + this key) — paid by the account's plan, then its wallet on the account's terms, through the gateway; it opens no /v1 route; an admin of every workspace"),
+      purpose: str("a2a: mint a key for an outside agent — it opens /a2a/<id> for `flows` and its keyed RPC endpoint at /v1/inbound/<id>. gateway: mint a key for a coding agent such as Claude Code (ANTHROPIC_BASE_URL + this key) — paid by the account's plan, then its wallet on the account's terms, through the gateway; it opens no /v1 route; an admin of every workspace"),
       capUsd: { type: "number", description: "purpose: gateway — optional: the most the key may spend in all, USD (above 0, at most 100000). Binds a key that serves end customers and any key of an account not on a subscription; a subscriber's own key has no dollar limit at the gateway" },
       dailyUsd: { type: "number", description: "purpose: gateway — optional: the most the key may spend per UTC day, USD; bound as capUsd is" },
       requireCustomer: bool,
@@ -987,11 +987,10 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // which a sender retries; out of funds or budget stays a 402.
   // 403: a run.before hook (on: run.before, In/Out S3) refused the run.
   // 423: the account or project is paused or suspended (as a flow start).
-  "POST /v1/hooks/{tenant}/{workspace}/{flow}": ["402", "403", "413", "423", "503"],
+  "POST /v1/inbound/{id}": ["402", "403", "405", "409", "413", "423", "503"],
   // A GET reaches a flow only through its webhook.before hooks (405 without); 413
   // past the body cap for a flow with webhook.before hooks; 503 when they are busy.
-  "GET /v1/hooks/{tenant}/{workspace}/{flow}": ["403", "405", "413", "423", "503"],
-  "POST /v1/inbox/{tenant}/{workspace}/{flow}": ["402", "403", "423", "503"],
+  "GET /v1/inbound/{id}": ["403", "405", "413", "423", "503"],
   // A new workspace past the plan's workspace count (server/workspace-cap.ts).
   "POST /v1/workspaces": ["402"],
   "POST /v1/workspaces/{workspace}/deploy": ["402"],
@@ -1041,7 +1040,6 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "* /v1/billing/partner/topups/quote": ["404"],
   "* /v1/billing/partner/topups": ["404"],
   "* /v1/billing/stripe": ["404"],
-  "* /v1/events/{tenant}/{workspace}/{runId}": ["409"],
   "* /v1/extract": ["402", "411", "413"],
   "GET /v1/extract/{id}": ["402"],
   "* /v1/oauth/clients": ["404"],

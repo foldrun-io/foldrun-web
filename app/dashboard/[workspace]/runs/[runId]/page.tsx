@@ -9,7 +9,7 @@
 // the run does; this page hands it what only the server knows.
 
 import { $el, $rich, $t } from "@/i18n";
-import { withoutPayer } from "@/server/run-links";
+import { runFor } from "@/server/run-links";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
 import { notFound } from "next/navigation";
@@ -58,11 +58,12 @@ export default async function RunPage({
   const { workspace, runId } = await params;
   const { tenant = "default" } = await searchParams;
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
-  const run = readRun(tenant, workspace, runId);
-  if (!run) notFound();
+  const stored = readRun(tenant, workspace, runId);
+  if (!stored) notFound();
+  const role = await viewerRole();
+  const run = runFor(stored, { role: role ?? (process.env.FOLDRUN_DEV_NO_AUTH === "1" ? "owner" : "viewer") });
   // A shared-agent turn's trail is an admin's (FOL-550): every member reads its prompt and answer on the Runs page.
   if (run.context?.shared === true) {
-    const role = await viewerRole();
     if (!role || !can(role, "workspace:manage")) notFound();
   }
 
@@ -205,7 +206,7 @@ export default async function RunPage({
         compactHeader
         workspace={workspace}
         tenant={tenant}
-        initial={withoutPayer(run)}
+        initial={run}
         stepMoney={charges.stepsOf(run)}
         creditsPerUsd={creditsRate()}
         outputs={await listRunOutputs(tenant, workspace, run.id).catch((err) => {

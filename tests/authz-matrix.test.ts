@@ -1,3 +1,4 @@
+import { inboundId, openInboundId } from "@/lib/inbound";
 // The authorization matrix. Every API route and method, called as every kind
 // of caller — nobody; a viewer, editor, admin and owner of account A, by key
 // and by session; a key and a session limited to one workspace; a stranger's
@@ -319,13 +320,13 @@ test("A is whole after all of it, and the matrix could have seen a leak (its can
 // ---- links whose token is the credential ----------------------------------------------------------
 test("a link's token opens exactly its own tenant, workspace and flow or run — A's token under B's names, or the reverse, opens nothing", async () => {
   const hook = (tenant: string, workspace: string, flow: string, token: string) =>
-    call({ method: "POST", path: "/v1/hooks/{tenant}/{workspace}/{flow}", params: { tenant, workspace, flow }, who: WHO.anon, query: `token=${token}`, body: { x: 1 } });
+    call({ method: "POST", path: "/v1/inbound/{id}", params: { id: inboundId("webhook", tenant, workspace, flow, token) }, who: WHO.anon, query: `token=${token}`, body: { x: 1 } });
   const inbox = (tenant: string, workspace: string, flow: string, token: string) =>
-    call({ method: "POST", path: "/v1/inbox/{tenant}/{workspace}/{flow}", params: { tenant, workspace, flow }, who: WHO.anon, query: `token=${token}`, body: { x: 1 } });
+    call({ method: "POST", path: "/v1/inbound/{id}", params: { id: inboundId("email", tenant, workspace, flow, token) }, who: WHO.anon, query: `token=${token}`, body: { x: 1 } });
   const approve = (method: "GET" | "POST", tenant: string, workspace: string, runId: string, token: string) =>
     call({ method, path: "/v1/approve/{tenant}/{workspace}/{runId}", params: { tenant, workspace, runId }, who: WHO.anon, query: `token=${token}`, body: { decision: "approve" } });
   const event = (tenant: string, workspace: string, runId: string, token: string) =>
-    call({ method: "POST", path: "/v1/events/{tenant}/{workspace}/{runId}", params: { tenant, workspace, runId }, who: WHO.anon, query: `token=${token}&step=0`, body: "paid" });
+    call({ method: "POST", path: "/v1/inbound/{id}", params: { id: inboundId("event", tenant, workspace, runId, token) }, who: WHO.anon, query: `token=${token}&step=0`, body: "paid" });
   const refused = [400, 401, 403, 404, 429];
   const wrong: string[] = [];
   let last = snapshotA();
@@ -361,7 +362,7 @@ test("a link's token opens exactly its own tenant, workspace and flow or run —
   for (const [t, w, r] of [[B.tenant, A.ws, A.run], [A.tenant, A.side, A.run], [A.tenant, A.ws, `run-side-x`]] as const) {
     await must(`approve under ${t}/${w}/${r}`, await approve("GET", t, w, r, ap), refused);
     await must(`approve POST under ${t}/${w}/${r}`, await approve("POST", t, w, r, ap), refused);
-    await must(`event under ${t}/${w}/${r}`, await event(t, w, r, TOKENS.event), refused);
+    await must(`event under ${t}/${w}/${r}`, await event(t, w, r, openInboundId(TOKENS.event)!.token), refused);
   }
   await must("no token at all", await approve("POST", A.tenant, A.ws, A.run, ""), refused);
   const afterParts = new Map<string, string>();
