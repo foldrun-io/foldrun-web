@@ -120,7 +120,7 @@ export async function POST(req: NextRequest) {
       const user = await createLinkedAccount(link.email, body.password ?? "", body.account ?? "", hostBrand(req), { waitlistOffer: offer.offer }).catch(async (err) => {
         throw (await nameTakenAnswer(err, body.account ?? "", link.email)) ?? err;
       });
-      await setEmailVerified(user.id);
+      await setEmailVerified(user.id, user.email);
       await audit("account.created", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { admission: "link", from: link.from } });
       const workspace = await landingProject(user.tenant);
       const session = await mintSession(user, req.headers.get("user-agent"));

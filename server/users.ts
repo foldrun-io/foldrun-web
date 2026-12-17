@@ -14,6 +14,9 @@
 // its owner (`admission`, core signup.ts).
 
 import { isIntlZone } from "@/components/trigger-timezone";
+import { billing } from "@/platform/billing";
+import { platform } from "@/lib/platform";
+import { opsError } from "@/lib/ops-log.ts";
 import { setNewTeamBrand, teamBrand, type Brand } from "@/platform/team-brand";
 import { ensureTenantKey } from "@/platform/tenant-keys.ts";
 import { assertPasswordPolicy } from "@/server/password-policy";
@@ -1964,6 +1967,7 @@ export async function redeemReset(claims: { u: string; h: string; e: string; g?:
   const salt = crypto.randomBytes(16).toString("hex");
   const hash = scrypt(next, salt);
   let tenants: string[] = [];
+  let gift: WelcomeGift | undefined;
   const done = await mutateUsers(async (users, _invites, t) => {
     const user = users.find((u) => u.id === claims.u);
     if (!user || hashFingerprint(user.hash) !== claims.h || user.email !== claims.e) return null;
@@ -1976,7 +1980,7 @@ export async function redeemReset(claims: { u: string; h: string; e: string; g?:
     // still changes but the address stays unconfirmed.
     const confirmedNow = !user.emailVerifiedAt && (await claimSeatOnVerify(user, t));
     if (confirmedNow) {
-      user.emailVerifiedAt = new Date().toISOString();
+      gift = await confirmOwnerEmail(users, user, t);
       // Until now nobody had proved this inbox: a second factor enrolled
       // before (by whoever signed up with the address) is not the owner's.
       delete user.mfaSecret; delete user.mfaBackup; delete user.mfaEnabledAt;
@@ -1988,6 +1992,7 @@ export async function redeemReset(claims: { u: string; h: string; e: string; g?:
     tenants = tenantsOf(users, user.id);
     return { ...user, confirmedNow, resetAt };
   });
+  if (gift) tellOwner(gift);
   if (done) await endOAuthGrants(tenants, claims.u, "password-reset");
   return done;
 }
@@ -2099,15 +2104,41 @@ export function seatsGoneError(): Error & { status: number; code: string } {
   return Object.assign(new SignupError("the places went before this address was confirmed — join the waiting list and we will mail you a link when one opens"), { status: 409, code: "signups_closed" });
 }
 
-export async function setEmailVerified(userId: string): Promise<void> {
-  return mutateUsers(async (users, _invites, t) => {
+type WelcomeGift = { tenant: string; email: string; usd: number };
+
+// Under the people lock, after the seat check. A login can also belong to
+// teams it does not own. Only an owned team can receive the gift.
+async function confirmOwnerEmail(users: UserRecord[], user: UserRecord, t?: UsersTx): Promise<WelcomeGift | undefined> {
+  user.emailVerifiedAt = new Date().toISOString();
+  // A login that changes address has already had its gift. The separate
+  // billing claim also survives deletion and reuse of the original email.
+  if (platform.edition() !== "hosted" || user.prefs?.welcomeGranted === true) return;
+  const [tenant] = ownedBy(users, user.id);
+  if (!tenant) return;
+  const usd = await billing().grantWelcome(tenant, user.email, t);
+  if (usd <= 0) return;
+  user.prefs = { ...user.prefs, welcomeGranted: true };
+  return { tenant, email: user.email, usd };
+}
+
+// Send only after commit and only for the winning claim. A failed delivery
+// must never roll back verification or trigger a second gift.
+function tellOwner(gift: WelcomeGift) {
+  void import("./email.ts").then(async ({ sendWelcomeEmail }) => {
+    const sent = await sendWelcomeEmail(gift.tenant, gift.email, gift.usd);
+    if (!sent.ok) throw new Error(sent.error);
+  }).catch((err) => opsError("auth.welcome_mail_not_sent", err, { tenant: gift.tenant }, "warn"));
+}
+
+export async function setEmailVerified(userId: string, email?: string): Promise<void> {
+  const gift = await mutateUsers(async (users, _invites, t) => {
     const user = users.find((u) => u.id === userId);
-    if (!user) throw new Error("no such user");
-    if (!user.emailVerifiedAt) {
-      if (!(await claimSeatOnVerify(user, t))) throw seatsGoneError();
-      user.emailVerifiedAt = new Date().toISOString();
-    }
+    if (!user || (email !== undefined && user.email !== email)) throw new Error("no such user at this address");
+    if (user.emailVerifiedAt) return;
+    if (!(await claimSeatOnVerify(user, t))) throw seatsGoneError();
+    return confirmOwnerEmail(users, user, t);
   });
+  if (gift) tellOwner(gift);
 }
 
 /** Turn the second factor on (sealed secret + hashed backup codes) or off (null). */

@@ -78,7 +78,7 @@ async function moveLogin(req: NextRequest, claims: Record<string, string>) {
 
 async function verified(req: NextRequest, user: UserRecord) {
   try {
-    await setEmailVerified(user.id);
+    await setEmailVerified(user.id, user.email);
   } catch (err) {
     // A form sign-up's seat is taken with its confirmation, and the places went meanwhile: the address stays
     // unconfirmed, and the sign-up page (full) offers the waiting list.

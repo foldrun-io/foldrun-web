@@ -60,6 +60,25 @@ export function unverifiedCodeMail(to: string, url: string, ip: string | null, n
 
 const faDigits = (x: string | number) => String(x).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
 
+export function welcomeAmount(usd: number, credits: number | null): string {
+  return credits ? `${faDigits(credits)} اعتبار` : `${faDigits(usd.toFixed(2)).replace(".", "٫")} دلار`;
+}
+
+export function accountCreatedMail(name: string, tenant: string, to: string, url: string, amount: string | null): FaMail {
+  const offer = amount ? `اگر برای اولین بار مالک تیم می‌شوید، با تأیید ایمیل می‌توانید ${amount} هدیهٔ خوشامدگویی بگیرید. هر نشانی فقط یک بار این هدیه را می‌گیرد. هدیه پس از ۳۰ روز منقضی می‌شود.\n\n` : "";
+  return {
+    subject: `حساب «${tenant}» شما در ${name} آماده است`,
+    text: `حساب «${tenant}» برای ${to} در ${name} ساخته شد.\n\nبرای انتخاب رمز عبور از این پیوند استفاده کنید. پیوند یک‌بارمصرف است و ${life(RESET_TTL_MS)} اعتبار دارد.\n${url}\n\n${offer}اگر منتظر این پیام نبودید، به همین ایمیل پاسخ دهید.\n`,
+  };
+}
+
+export function welcomeMail(name: string, tenant: string, amount: string): FaMail {
+  return {
+    subject: `به ${name} خوش آمدید`,
+    text: `تیم «${tenant}» ${amount} هدیهٔ خوشامدگویی دریافت کرد. بدون افزایش اعتبار می‌توانید اولین فلوی خود را اجرا کنید. این اعتبار پیش از اعتبار خریداری‌شده مصرف می‌شود و پس از ۳۰ روز منقضی می‌شود. مانده و تاریخ انقضا را در بخش مالی ببینید.`,
+  };
+}
+
 export function verifyMail(to: string, url: string, name: string, trialCredits?: number): FaMail & { lead: string; button: string; after: string } {
   const why = trialCredits
     ? `با تأیید، حساب شما فعال می‌شود و ${faDigits(trialCredits)} اعتبار رایگان در آن قرار می‌گیرد؛ برای چند روز کار کافی است. کارت لازم نیست.`
