@@ -45,7 +45,7 @@ test("the page has Overview, Tokens, Compute and Rates, drawn by the kit", () =>
   for (const t of ["overview", "tokens", "compute", "rates"]) assert.match(page, new RegExp(`key: "${t}"`), t);
   assert.match(page, /<PageTabs\b/);
   assert.match(page, /<Segmented\b/, "the period is chosen with the kit's switch, not a native date input");
-  assert.match(page, /<CreditsBlock\b/, "the two credit pots are on the overview");
+  assert.match(page, /<CreditsBlock\b/, "the credits block is on the overview");
   assert.match(page, /<CollapsibleCard\b/, "the per-workspace tables are still there");
   assert.ok(fs.existsSync(path.join(root, "app/dashboard/usage/loading.tsx")), "a loading state");
   assert.ok(fs.existsSync(path.join(root, "app/dashboard/usage/error.tsx")), "an error state");
@@ -100,10 +100,13 @@ test("Rates lists the platform tools at the console's prices, extract by page, s
   assert.equal(toolUnitLabel("parsec"), "parsec", "a unit the page does not know yet, as sent");
 });
 
-test("the credits block shows the wallet only: plan credit is no longer a pot (platform #275, S8)", () => {
+test("usage shows spendable credits separately from subscription credit", () => {
   const tabs = read("app/dashboard/usage/tabs.tsx");
+  assert.match(tabs, /label="Credits"/);
+  assert.match(tabs, /label="Subscription credit left"/);
+  assert.match(tabs, /Subscription credit pays for Claude tokens on \/v1\/messages/);
+  assert.doesNotMatch(tabs, /planUsd|roll over|plan credits first/i);
   assert.doesNotMatch(tabs, /label="Plan credits"/);
-  assert.match(tabs, /label="Bought credits"/);
 });
 
 test("a subscriber's plan tile is the plan's allowance, not an old grant's 0 (30 Nov 2026, a Max account read \"Plan credits 0\")", () => {
@@ -122,7 +125,6 @@ test("a subscriber's plan tile is the plan's allowance, not an old grant's 0 (30
   const tabs = read("app/dashboard/usage/tabs.tsx");
   assert.match(tabs, /label="Plan allowance"/);
   assert.match(tabs, /allowanceLine\(c\.allowance\)/);
-  assert.doesNotMatch(tabs, /label="Plan credits"/, "plan credit is no longer a pot (platform #275): no plan-credits tile");
 });
 
 test("Compute lists the pods and storage as meters of their own: sessions, GB moved, who pays, and where storage was measured (8 Nov 2026)", () => {

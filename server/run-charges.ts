@@ -199,10 +199,9 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
     const lines = new Map<string, { wallet: number; plan: number }>();
     for (const e of await readLedger(tenant)) {
       if (typeof e.runId !== "string") continue;
-      // A line on the plan pot (FOL-713) says what it drew: its plan part is
-      // inside its charge (usd), never beside it as a covered part is.
-      const potPlan = e.split?.coveredUsd === undefined && e.draw ? pos(e.draw.plan) : 0;
-      const wallet = pos(-e.usd) - potPlan, plan = pos(e.split?.coveredUsd) + potPlan;
+      // Historical draws include the plan portion in the line’s charge.
+      const historicalDraw = e.split?.coveredUsd === undefined && e.draw ? pos(e.draw.plan) : 0;
+      const wallet = pos(-e.usd) - historicalDraw, plan = pos(e.split?.coveredUsd) + historicalDraw;
       if (e.kind === "run") {
         add(ownLine, e.runId, wallet + plan);
         add(usd, e.runId, wallet + plan);
@@ -210,8 +209,8 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
         // The ledger split the wallet part by agent; a line without a split leaves it all to be split at read.
         if (e.agents) agents.set(e.runId, e.agents);
         if (!((Date.parse(e.t) || 0) <= firstRead - FINAL_AFTER_MS)) young.add(e.runId);
-        // A pot line's agents split its whole charge, plan draw included.
-        add(unsplit, e.runId, (e.agents ? 0 : wallet) + (e.agents && potPlan > 0 ? plan - potPlan : plan));
+        // A historical line's agents split its whole charge, plan draw included.
+        add(unsplit, e.runId, (e.agents ? 0 : wallet) + (e.agents && historicalDraw > 0 ? plan - historicalDraw : plan));
       } else if (e.kind === "adjustment" && e.reason === "usage" && typeof e.key === "string" && e.key.startsWith(`run:${e.runId}:exec:`)) {
         // A step execution a boundary booked before the run's own line
         // (FOL-713 B3b-4): the run's own money, by the agent its line names.

@@ -32,6 +32,7 @@ import { API_VERSION } from "./release.ts";
 import { PUBLIC_NAME_ROUTES, fromPublic, withOldNamesBeside } from "./public-names.ts";
 
 export const CURRENT_API_VERSION = API_VERSION;
+export const LEGACY_TOPPED_UP_USD = Symbol("legacy topped-up balance");
 export const AGENT_LOCAL_VERSION = "2026-12-17";
 export const CREDIT_ERROR_VERSION = "2026-12-16";
 export const FLOW_RETRY_SETTINGS_VERSION = "2026-12-19";
@@ -103,6 +104,60 @@ export function attachmentDefault(method: string, path: string): string | null {
 }
 
 export const VERSION_CHANGES: VersionChange[] = [
+  {
+    version: "2026-12-21",
+    summary: "GET /v1/billing reports spendable credits as paysFrom.creditsUsd",
+    routes: [{ method: "GET", path: /^\/v1\/billing$/, file: "app/v1/billing/route.ts" }],
+    downgrade(body, { status }) {
+      const b = body as { paysFrom?: Record<string, unknown> & { [LEGACY_TOPPED_UP_USD]?: number } } | null;
+      if (status !== 200 || typeof b?.paysFrom?.creditsUsd !== "number") return body;
+      const { creditsUsd: _credits, [LEGACY_TOPPED_UP_USD]: toppedUpUsd, ...rest } = b.paysFrom;
+      return { ...b, paysFrom: { ...rest, toppedUpUsd } };
+    },
+  },
+  {
+    version: "2026-12-20",
+    summary: "usage, rates and ledger responses omit the retired plan balance and rollover terms",
+    routes: [
+      { method: "GET", path: /^\/v1\/account\/usage$/, file: "app/v1/account/usage/route.ts" },
+      { method: "GET", path: /^\/v1\/account\/export$/, file: "app/v1/account/export/route.ts" },
+      { method: "GET", path: /^\/v1\/billing$/, file: "app/v1/billing/route.ts" },
+      { method: "GET", path: /^\/v1\/billing\/statement$/, file: "app/v1/billing/statement/route.ts" },
+      { method: "GET", path: /^\/v1\/account\/usage\/rates$/, file: "app/v1/account/usage/rates/route.ts" },
+    ],
+    downgrade(body, { path, status }) {
+      if (status !== 200 || !body || typeof body !== "object") return body;
+      const rows = path === "/v1/account/export" ? "ledger" : path === "/v1/billing" ? "entries" : path === "/v1/billing/statement" ? "rows" : null;
+      if (rows) {
+        const lines = (body as Record<string, { kind: string }[]>)[rows];
+        if (!Array.isArray(lines)) return body;
+        return {
+          ...body,
+          [rows]: lines.map(line => ({
+            ...line,
+            ...(line.kind === "grant" && { carriedUsd: 0 }),
+            draw: null,
+            ...(rows === "ledger" && { pots: null }),
+          })),
+        };
+      }
+      const legacy = { rollover: false, rolloverCapCredits: 0 };
+      if (path.endsWith("/rates")) {
+        const rates = body as { plan?: object };
+        return rates.plan ? { ...rates, plan: { ...rates.plan, ...legacy } } : body;
+      }
+      const { credits } = body as { credits?: { pots: object; plan?: object } };
+      if (!credits) return body;
+      return {
+        ...body,
+        credits: {
+          ...credits,
+          pots: { ...credits.pots, planUsd: 0 },
+          ...(credits.plan && { plan: { ...credits.plan, ...legacy } }),
+        },
+      };
+    },
+  },
   {
     version: FLOW_RETRY_SETTINGS_VERSION,
     summary: "Parsed flow lines drop model, models and effort. Retry settings are retryModels and retryEffort. Earlier pins see the old fields as written and keep numeric retry normalization for PATCH {at, options}. Setting model or effort on a flow line returns 400 on every API pin. Both PATCH options forms accept null to clear either legacy setting. Set them on the agent or at the flow's top, or use a retry mapping for existing retries.",

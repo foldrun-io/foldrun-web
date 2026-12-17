@@ -45,7 +45,6 @@ const ledgerLine = (extra: Record<string, Schema> = {}): Schema => ({
     usd: { ...num, description: "positive credits the account, negative spends it; for a run, the charge" },
     meter: obj({ steps: int, computeSecs: num, netBytes: int, netInBytes: int, netOutBytes: int }),
     split: { ...obj({ modelUsd: num, computeUsd: num, networkUsd: num }), description: "the charge in its parts; they sum to -usd. Absent on older lines" },
-    carriedUsd: { ...num, description: "on a grant: the part that is last cycle's unused credit rolling over" },
     waived: Waived,
     workspace: str(), runId: str(), flow: str(), note: str(),
     key: str("the once-only handle: run:<id>, grant:<marker>, …"),

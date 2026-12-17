@@ -27,7 +27,7 @@ const usage = await import("../app/v1/account/usage/route.ts");
 import type { MeterRates, PricingCatalogue, AccountCredits } from "../../foldrun-platform/src/billing.ts";
 
 const RATES: MeterRates = { creditUsd: 0.01, vcpuUsdPerHour: 0.06, ramUsdPerGibHour: 0.02, diskUsdPerGibMonth: 0.16, storageUsdPerGbMonth: 0.1, networkUsdPerGb: 0.2, networkInUsdPerGb: 0.05, networkOutUsdPerGb: 0.2, margin: 1.2 };
-const PLAN = { id: "pro", name: "Pro", feeUsd: 25, creditsPerMonth: 0, rollover: false, rolloverCapCredits: 0, storageGb: 5, computeAtOnce: { vcpu: 4, memGiB: 8 }, lane: "normal" as const, paysForTokens: false as const };
+const PLAN = { id: "pro", name: "Pro", feeUsd: 25, creditsPerMonth: 0, storageGb: 5, computeAtOnce: { vcpu: 4, memGiB: 8 }, lane: "normal" as const, paysForTokens: true as const };
 const CATALOGUE: PricingCatalogue = {
   version: 3, creditUsd: 0.01,
   subscriptions: [{ id: "pro", name: "Pro", priceUsd: 25, periodDays: 30, model: { weekUsd: 100, monthUsd: 425 }, storageGb: 5, fable: false, upgradeTo: "max" }],
@@ -130,6 +130,7 @@ test("GET /v1/account/usage/rates: needs a key; answers the rates, the plan and 
     assert.equal(res.status, 200, await res.clone().text());
     const body = (await res.json()) as { rates: MeterRates; plan: { id: string; status: string }; catalogue: PricingCatalogue };
     assert.deepEqual(body.rates, RATES);
+    assert.deepEqual(body.plan, CREDITS.plan);
     assert.equal(body.plan.id, "pro");
     assert.equal(body.plan.status, "active");
     assert.deepEqual(body.catalogue, CATALOGUE);
@@ -190,7 +191,15 @@ test("GET /v1/account/usage: a bad or too-long period is a 400 that says why", a
 test("GET /v1/account/usage: credits come from the billing hook, and a scoped key gets none of the account's money", async () => {
   await withBilling({ meterRates: () => RATES, accountCredits: async () => CREDITS }, async () => {
     const full = (await (await call(usage, "/v1/account/usage", await key())).json()) as Usage & { credits: { pots: AccountCredits["pots"]; plan: { id: string } } };
-    assert.deepEqual(full.credits.pots, CREDITS.pots);
+    assert.deepEqual(full.credits.pots, { boughtUsd: 5 });
+    assert.deepEqual(full.credits.plan, CREDITS.plan);
+    const pin = { "x-foldrun-resolved-version": "2026-12-19" };
+    const legacy = { ...CREDITS.plan, rollover: false, rolloverCapCredits: 0 };
+    const old = await (await call(usage, "/v1/account/usage", await key(), pin)).json();
+    assert.deepEqual(old.credits.pots, { planUsd: 0, boughtUsd: 5 });
+    assert.deepEqual(old.credits.plan, legacy);
+    assert.deepEqual((await (await call(rates, "/v1/account/usage/rates", await key(), pin)).json()).plan, legacy);
+    assert.equal((await (await call(usage, "/v1/account/usage", await key(["desk"]), pin)).json()).credits, null);
     assert.equal(full.credits.plan.id, "pro");
     const scoped = (await (await call(usage, "/v1/account/usage", await key(["desk"]))).json()) as Usage;
     assert.equal(scoped.credits, null);

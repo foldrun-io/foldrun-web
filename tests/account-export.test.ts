@@ -41,11 +41,20 @@ test("a ledger line in the export has no cost, agents, key or pricingVersion —
     flow: "daily",
     reason: "usage",
   });
+  await append(owner.tenant, { t: "2026-10-29T00:00:00.000Z", kind: "grant", reason: "plan", usd: 3, carriedUsd: 1, key: "grant:old" });
   const res = await exportRoute.GET(new NextRequest("http://localhost/v1/account/export", { headers: { cookie } }));
   assert.equal(res.status, 200, await res.clone().text());
   const body = (await res.json()) as { ledger: Record<string, unknown>[] };
   const line = body.ledger.find((l) => l.runId === "run-123");
   assert.ok(line, "the charge is there");
+  const grant = body.ledger.find(l => l.kind === "grant" && l.usd === 3)!;
+  assert.equal(grant.reason, "plan");
+  for (const field of ["carriedUsd", "draw", "pots"]) assert.ok(!(field in grant));
+  const old = await exportRoute.GET(new NextRequest("http://localhost/v1/account/export", { headers: { cookie, "x-foldrun-resolved-version": "2026-12-17" } }));
+  const prior = (await old.json()).ledger.find((l: { usd: number }) => l.usd === 3);
+  assert.equal(prior.carriedUsd, 0);
+  assert.equal(prior.draw, null);
+  assert.equal(prior.pots, null);
   assert.equal(line.usd, -0.25);
   assert.equal(line.flow, "daily");
   for (const internal of ["cost", "agents", "key", "pricingVersion"]) assert.ok(!(internal in line), `${internal} is left out`);

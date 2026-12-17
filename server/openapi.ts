@@ -154,20 +154,17 @@ const NOTIFY_WEBHOOKS = {
   ),
 };
 
-/** The two pots of an account's balance, USD (7 Nov 2026). */
+/** The spendable credit balance in USD. */
 const CreditPots: Schema = obj({
-  planUsd: { type: "number", description: "plan credits: pay for compute, storage and network, never tokens on foldrun's models" },
-  boughtUsd: { type: "number", description: "bought credits: pay for anything, tokens on foldrun's models included" },
+  boughtUsd: { type: "number", description: "credits from top-ups and unexpired grants, including monthly credits" },
 });
 
 const PlanTermsProps: Record<string, Schema> = {
-  id: str(), name: str(), feeUsd: { type: "number" }, creditsPerMonth: int,
-  rollover: { ...bool, description: "unused plan credits carry into the next month" },
-  rolloverCapCredits: { ...int, description: "the most a rollover keeps; 0 without" },
+  id: str(), name: str(), feeUsd: { type: "number" }, creditsPerMonth: { ...int, description: "included credits that expire at the end of the subscription period" },
   storageGb: int,
   computeAtOnce: obj({ vcpu: { type: "number" }, memGiB: { type: "number" } }),
   lane: str("normal | fast"),
-  paysForTokens: { ...bool, description: "whether plan credits pay for tokens on foldrun's models: true once one wallet is on (FOL-384), false before" },
+  paysForTokens: { ...bool, description: "whether the plan provides subscription credit for Claude tokens on /v1/messages" },
 };
 
 const MeterRatesSchema: Schema = obj({
@@ -765,11 +762,11 @@ const LEGACY_SHAPES: Record<string, Shape> = {
               freeAt: nstr("when there is room again, if there is none now"),
               monthUnset: { ...bool, description: "the plan has no monthly allowance set up for this account (FOL-780): every call it would cover is refused until one is, whatever room says; never \"not limited\". Absent from an older build" },
             })),
-            description: "the live plan's allowance as bars (a percentage per window and when it resets); null without a live plan or when it cannot be read. A subscription has no plan credits: pots.planUsd is only what is left of an old grant",
+            description: "subscription credit for Claude tokens on /v1/messages, with each window’s usage and reset time. Null without a live plan or when unavailable",
           },
         }),
         type: ["object", "null"],
-        description: "the two credit pots and the plan; null for a caller limited to some workspaces, and where nothing is billed",
+        description: "spendable credits and the plan; null for a caller limited to some workspaces, and where nothing is billed",
       },
       tokens: obj({
         totals: obj({ calls: int, billedCredits: { type: "number" }, byokTokens: { ...int, description: "tokens used on the account's own keys, billed nothing here" } }),
@@ -850,7 +847,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       overdraft: { ...obj({ limitUsd: { type: ["number", "null"], description: "how far below zero; null is no floor" } }), type: ["object", "null"], description: "the platform's allowance to run below zero, when there is one" },
       notices: { type: "array", items: { type: "string" }, description: "what the account should be told, worded by the server" },
       creditsPerUsd: { type: ["number", "null"], description: "the console's credits per US dollar (billing.credits_per_usd; 1 credit = $0.01 is 100), so a client shows this answer's USD amounts as credits; null: show dollars" },
-      paysFrom: { ...obj({ plan: { type: "array", items: { type: "string" } }, topUps: { type: "array", items: { type: "string" } }, paygMeans: str(), toppedUpUsd: { type: "number", description: "what top-ups hold now (the bought pot), in USD" }, minTopUpUsd: { type: "number", description: "the least one top-up may be" } }), description: "which pot pays what once plan credit pays Claude only (plan: claude; topUps: tools, compute, network, storage, other-models; credits automatically cover Claude past the plan), to a caller with every project; absent under the older rule" },
+      paysFrom: { ...obj({ plan: { type: "array", items: { type: "string" } }, topUps: { type: "array", items: { type: "string" } }, paygMeans: str(), creditsUsd: { type: "number", description: "spendable credits (top-ups and unspent grants), in USD; account-wide callers only" }, minTopUpUsd: { type: "number", description: "the least one top-up may be" } }), description: "subscription credit covers eligible Claude messages; spendable credits pay for platform work and additional model use" },
       entries: { type: "array", items: GENERIC, description: "the newest 100 ledger lines, newest first; a caller limited to some workspaces sees only theirs" },
     }),
   },

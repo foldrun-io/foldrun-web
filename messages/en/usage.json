@@ -104,7 +104,6 @@
     "0Credits": "0 credits",
     "aDefaultStepVcpuGibCosts": "An agent at the default size ({vcpu} vCPU, {memGiB} GiB) costs about {fmtCredits} credits an hour.",
     "billed": "Billed",
-    "boughtCredits": "Bought credits",
     "byMeter": "By meter",
     "byProviderAndModel": "By provider and model",
     "byStepSize": "By sandbox size",
@@ -168,12 +167,11 @@
     "planCoveredUsageUnavailable": "Monthly allowance isn't configured. Plan-covered usage is unavailable.",
     "theMonthResets": "The month resets <localTime></localTime>",
     "oneCreditIsOneCent": "One credit is one cent.",
-    "oneCreditAllowanceFirst": "One credit is one cent. Subscription credit pays for Claude tokens on /v1/messages first. Wallet credits pay for everything else and take over when subscription credit runs out.",
+    "oneCreditAllowanceFirst": "One credit is one cent. Subscription credit pays for Claude tokens on /v1/messages first. Credits pay for everything else and take over when subscription credit runs out.",
     "thisInstallDoesNotChargeFor": "This install does not charge for sandbox time, storage or network, so there are no rates to show.",
     "tokensBilledByYourProvider0": "Tokens billed by your provider, 0 credits here",
     "tokensOnFoldrunSModelsProvider": "Tokens on {brand}'s models (provider price × {margin})",
-    "tokensOnFoldrunSPriceWith": "Tokens on {brand}'s models are the provider's price with the platform's margin, paid from bought credits only. On your own key the provider bills you directly; the rows are here so you can see what was used.",
-    "topUpsLast12Months": "Top-ups last 12 months",
+    "tokensOnFoldrunSPriceWith": "Tokens on {brand}'s models are the provider's price with the platform's margin. On your own key the provider bills you directly; the rows are here so you can see what was used.",
     "vcpuGibGibDisk": "{v0} vCPU · {v1} GiB · {v2} GiB disk",
     "whatYouAreCharged": "What you are charged",
     "yourCredits": "Your credits",
@@ -184,10 +182,9 @@
     "per30Days": "{usd} / 30 days",
     "monthAllowanceNotConfigured": "not configured",
     "subscriptionSizes": "The subscription",
-    "tokensFromTheWallet": "Tokens on {brand}'s models are the provider's price with the platform's margin, paid from the wallet like everything else. On your own key the provider bills you directly; the rows are here so you can see what was used.",
     "overPrompt": "a prompt over {tokens} tokens: {input} in, {output} out",
     "overPromptCache": "a prompt over {tokens} tokens: {input} in, {output} out, {cacheRead} cache read",
-    "planCreditLeft": "Plan credit left",
+    "planCreditLeft": "Subscription credit left",
     "planCreditOfSpent": "of {credit} · {spent} spent",
     "planCreditEnds": "unused credit ends",
     "platformTools": "Platform tools",
@@ -196,6 +193,7 @@
     "perToolUnit": "per {unit}",
     "atLeast": "at least {minimum}",
     "platformToolsNote": "A failed call is free, and so is a file read again: its text is kept. Extract is charged for the pages and minutes it read.",
-    "sandboxDisk": "Sandbox disk"
+    "sandboxDisk": "Sandbox disk",
+    "creditBalance": "Credits"
   }
 }
