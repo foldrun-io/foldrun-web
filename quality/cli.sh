@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Use the project-route CLI from foldrun-cli#823 until its npm release.
+# Use the project-route CLI merged on foldrun-cli main (R1a, #823) until its npm release.
 # QUALITY_CLI can select a released version or another npm package specifier.
 set -euo pipefail
 QUALITY_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1091
 . "$QUALITY_DIR/.state/env"
-cli=${QUALITY_CLI:-https://codeload.github.com/foldrun-io/foldrun-cli/tar.gz/689b9752d9e45c2f53449fad94df5f18b15dafdd}
+cli=${QUALITY_CLI:-https://codeload.github.com/foldrun-io/foldrun-cli/tar.gz/ecf9540308e6c9718377d13a7b388f18944dd6e5}
 
 exec docker run --rm --network host \
   -e FOLDRUN_URL="$QUALITY_URL" -e FOLDRUN_TOKEN="$QUALITY_TOKEN" -e NO_COLOR=1 \
