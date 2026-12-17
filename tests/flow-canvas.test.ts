@@ -238,9 +238,9 @@ test("planMove round-trip: PATCH-groups markdown parses to the planned arrangeme
   assert.deepEqual(groupsOf(again).map((g) => g.map((i) => again[i].agent)), plan.groups.map((g) => g.map((i) => steps[i].agent)));
 });
 
-test("pickers: agents by name then role, a few at most; entries by any word; new names slugged", () => {
+test("pickers: agents by name then role, without a browse cap; entries by any word; new names slugged", () => {
   const list = Object.values(AGENTS);
-  assert.equal(matchAgents(list, "").length, 4);
+  assert.equal(matchAgents(list, "").length, list.length);
   assert.deepEqual(matchAgents(list, "writ").map((a) => a.name), ["writer"]);
   assert.deepEqual(matchAgents([agent("x", { description: "drafts the weekly digest" })], "digest").map((a) => a.name), ["x"]);
   assert.ok(entryMatches("fan", "Run for each item", "", "fan-out each"));
@@ -315,7 +315,7 @@ test("round trip: Run for each item, behaviors, rescue show on the card", () => 
   raw = applyPatternEdit(raw, { op: "options", step: i(raw, "writer"), set: { loop: "2", until: "DONE", verify: "judge: it is done" } });
   raw = applyPatternEdit(raw, { op: "approve", step: i(raw, "writer"), on: true });
   raw = applyPatternEdit(raw, { op: "options", step: i(raw, "writer"), set: { ask: "Which tone?" } });
-  raw = applyPatternEdit(raw, { op: "options", step: i(raw, "writer"), set: { wait: "event" } });
+  raw = applyPatternEdit(raw, { op: "options", step: i(raw, "writer"), set: { wait: "30m" } });
   raw = applyPatternEdit(raw, { op: "options", step: i(raw, "writer"), set: { "on-fail": "fixer" } });
   const sp = spineOf(raw);
   const w = cardOf(sp, "writer");

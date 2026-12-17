@@ -22,7 +22,6 @@ import { useRouter } from "next/navigation";
 import type { FlowStep } from "@/lib/store";
 import { Chip as KitChip } from "@foldrun/ui/react/page";
 import { useConfirm } from "@foldrun/ui/react/confirm";
-import { usePrompt } from "@foldrun/ui/react/prompt";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { cn } from "@foldrun/ui/react/cn";
 import { IconButton, Tooltip } from "@foldrun/ui/react/tooltip";
@@ -32,7 +31,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@foldrun/
 import { Sheet, SheetContent, SheetTitle } from "@foldrun/ui/react/dialog";
 import { triggerLine } from "./trigger-line";
 import { LocalTime } from "@/components/local-time";
-import { ChevronDown, ChevronRight, Clock, GripVertical, Hand, MessageCircleQuestion, MoreHorizontal, Plus, Redo2, Repeat, ShieldAlert, Undo2 } from "lucide-react";
+import { ArrowDownToLine, ChevronDown, ChevronLeft, ChevronRight, Clock, GitBranch, GripVertical, Hand, ListTree, MessageCircleQuestion, MoreHorizontal, Plus, Redo2, Repeat, Scale, ShieldAlert, Terminal, Undo2, Users, Workflow } from "lucide-react";
 import {
   runStepsToNodes,
   pickRuns,
@@ -53,13 +52,12 @@ import {
 } from "@/components/flow-canvas-model";
 import {
   buildSpine,
-  entryMatches,
   gapBlocked,
   gapLabel,
   groupIndexOf,
   insertedIndex,
   loopWords,
-  matchAgents,
+  pickerRank,
   moveBlocked,
   moveOptions,
   pickerScroll,
@@ -73,7 +71,10 @@ import type { BehaviorId } from "@/components/agent-rules-model";
 import { removalImpact } from "@/lib/step-removal";
 import { useRunOverlay } from "./use-run-overlay";
 import { AgentRules } from "./agent-rules";
-import { PickerPanel, type PickerSection } from "./picker-panel";
+import { PickerPanel, type PickerEntry, type PickerSection, type PickerView } from "./picker-panel";
+import { PatternSheet } from "./pattern-sheet";
+import { patternFocusIndex, patternInserts, patternPickerSections, patternShiftsInspector, type PatternId } from "@/components/flow-pattern-model";
+import type { PatternEdit } from "@/lib/flow-patterns";
 import { NewAgentSheet } from "./new-agent-sheet";
 import { AgentDefinitionSheet } from "./agent-definition-sheet";
 import { RunDrawer } from "./run-drawer";
@@ -175,7 +176,6 @@ type Toast = { text: string; tone: "good" | "bad" | "default"; undo?: boolean };
 export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, agents, knownFlows, warnings, usedBy, raw = "", runs = [], flowModel = null, toolChoices = [], file, rawSha, startText = false, extras }: FlowSpineProps) {
   const router = useRouter();
   const [confirm, confirmDialog] = useConfirm();
-  const [prompt, promptDialog] = usePrompt();
   const [toast, setToast] = useState<Toast | null>(null);
   const [inspected, setInspected] = useState<number | null>(null);
   const [openReq, setOpenReq] = useState<{ id: BehaviorId; nonce: number } | null>(null);
@@ -183,6 +183,9 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
   const rulesDirty = useRef(false);
   const nonce = useRef(0);
   const [picker, setPicker] = useState<Picker | null>(null);
+  const [pattern, setPattern] = useState<{ id: PatternId; rail: number; fromInspector: boolean } | null>(null);
+  const [addedAgents, setAddedAgents] = useState<string[]>([]);
+  const patternOpener = useRef<HTMLElement | null>(null);
   const [newAgent, setNewAgent] = useState<DropTarget | null>(null);
   const [definition, setDefinition] = useState<string | null>(null);
   const [moveFor, setMoveFor] = useState<number | null>(null);
@@ -198,7 +201,7 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
     setHistoryState(next);
   };
   // The agent just inserted, selected once the page has the file it is in.
-  const [pendingFocus, setPendingFocus] = useState<{ index: number; from: string } | null>(null);
+  const [pendingFocus, setPendingFocus] = useState<{ index: number; from: string; cardOnly?: boolean } | null>(null);
   const focusNext = (index: number) => setPendingFocus({ index, from: raw });
   // Visual or Text: remembered in this browser, per person.
   const [mode, setMode] = useState<"visual" | "text">(startText ? "text" : "visual");
@@ -266,6 +269,8 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
   const teams = useMemo(() => Object.fromEntries(agents.map((a) => [a.name, a])), [agents]);
   const spine = useMemo(() => buildSpine({ steps, agents: teams, flows: knownFlows, warnings }), [steps, teams, knownFlows, warnings]);
   const agentNames = agents.map((a) => a.name);
+  const pendingAgents = addedAgents.filter((name) => !agentNames.includes(name));
+  if (pendingAgents.length !== addedAgents.length) setAddedAgents(pendingAgents);
   const otherFlows = knownFlows.filter((f) => f !== flow);
   const flowUrl = `/v1/projects/${workspace}/flows/${flow}`;
 
@@ -296,7 +301,6 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
     }
   };
   const edit = (e: unknown) => send({ edit: e });
-  const edits = (list: unknown[]) => send({ edits: list });
 
   // The file changed under us: an undo would step over it, so history goes.
   useEffect(() => {
@@ -314,11 +318,22 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the file the insert wrote has just arrived
     setPendingFocus(null);
     // An open inspector holding unsaved changes keeps them: the new agent waits on the page.
-    if (!steps[i] || rulesDirty.current) return;
+    if (!steps[i]) return;
+    if (pendingFocus.cardOnly) {
+      const place = groupIndexOf(spine, i) + 1;
+      setFolded((groups) => groups.filter((n) => n !== place));
+      requestAnimationFrame(() => {
+        const card = root.current?.querySelector<HTMLElement>(`[data-card="${i}"]`);
+        card?.focus({ preventScroll: true });
+        card?.scrollIntoView({ block: "nearest" });
+      });
+      return;
+    }
+    if (rulesDirty.current) return;
     setInspected(i);
     setFocusInstruction(true);
     requestAnimationFrame(() => root.current?.querySelector(`[data-card="${i}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
-  }, [raw, steps, pendingFocus]);
+  }, [raw, steps, spine, pendingFocus]);
 
   const travel = async (redo: boolean) => {
     const h = historyRef.current;
@@ -345,20 +360,21 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
   };
 
   // --- selection: the inspector follows it, asking before dropping a draft ---
+  const confirmDiscardRules = () => confirm({
+    title: $t("workspace.flows-spine.discardTitle", { label: spine.flatMap((g) => g.cards).find((c) => c.index === inspected)?.label ?? "" }),
+    body: $t("workspace.flows-spine.discardBody"),
+    confirmLabel: $t("workspace.flows-spine.discard"),
+    cancelLabel: $t("workspace.flows-spine.keepEditing"),
+  });
   const select = async (index: number | null, open?: BehaviorId) => {
     if (index !== inspected && rulesDirty.current && inspected != null) {
-      const drop = await confirm({
-        title: $t("workspace.flows-spine.discardTitle", { label: spine.flatMap((g) => g.cards).find((c) => c.index === inspected)?.label ?? "" }),
-        body: $t("workspace.flows-spine.discardBody"),
-        confirmLabel: $t("workspace.flows-spine.discard"),
-        cancelLabel: $t("workspace.flows-spine.keepEditing"),
-      });
-      if (!drop) return;
+      if (!await confirmDiscardRules()) return false;
       rulesDirty.current = false;
     }
     setFocusInstruction(false);
     setInspected(index);
     setOpenReq(open ? { id: open, nonce: ++nonce.current } : null);
+    return true;
   };
   const switchMode = async (next: "visual" | "text") => {
     if (next === mode) return;
@@ -439,158 +455,124 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
     if (ok) focusNext(insertedIndex(steps, target));
     return ok;
   };
-  const agentOptions = agentNames.map((a) => ({ value: a, label: a }));
-
-  const routeAt = async (rail: number) => {
-    const v = await prompt({
-      title: $t("workspace.flows-spine.routeTitle"),
-      body: $t("workspace.flows-spine.routeBody", { place: placeWords(spine, { kind: "gap", rail }) }),
-      submit: $t("workspace.flows-spine.routeSubmit"),
-      fields: [
-        { name: "router", label: $t("workspace.flows-spine.routeDecider"), type: "select", required: true, options: agentOptions },
-        { name: "instruction", label: $t("workspace.flows-spine.routeDeciderInstruction"), type: "text", placeholder: $t("workspace.flows-spine.routeDeciderPlaceholder") },
-        ...exitFields(agentOptions),
-      ],
-    });
-    if (!v) return;
-    const cases = [1, 2, 3].map((k) => ({ value: v[`c${k}`].trim(), target: v[`a${k}`] })).filter((c) => c.value && c.target);
-    if (!cases.length) return say($t("workspace.flows-spine.routeNeedsExit"), "bad");
-    const at = insertedIndex(steps, { kind: "gap", rail });
-    if (await edit({ op: "router", router: v.router, instruction: v.instruction, rail, cases, else: v.else || undefined })) focusNext(at);
+  const openPattern = (id: PatternId, rail: number, opener?: HTMLElement | null, fromInspector = false) => {
+    patternOpener.current = opener ?? root.current?.querySelector<HTMLElement>(`[data-gap="${rail}"] button, [data-empty-flow-trigger]`) ?? null;
+    setPicker(null);
+    setPattern({ id, rail, fromInspector });
   };
 
-  /** A route deciding on the agent at `index`: its exits, a new group right after its own. */
-  const routeFrom = async (index: number) => {
+  const savePattern = async (edit: PatternEdit, rail: number, expect: string) => {
+    const inserted = insertedIndex(steps, { kind: "gap", rail });
+    const shiftsInspector = patternShiftsInspector(edit, inserted, inspected);
+    const dirty = rulesDirty.current;
+    const closeInspector = dirty || pattern?.fromInspector || shiftsInspector;
+    if (dirty || shiftsInspector) {
+      const proceed = dirty ? await confirmDiscardRules() : await confirm({
+        title: $t("workspace.flows-patterns.closeInspector"),
+        body: $t("workspace.flows-patterns.closeInspectorBody"),
+        confirmLabel: $t("workspace.flows-patterns.save"),
+        cancelLabel: $t("workspace.flows-patterns.cancel"),
+        destructive: false,
+      });
+      if (!proceed) return "cancelled";
+    }
+    try {
+      const result = await flowWrite({ url: flowUrl, method: "PATCH", tenant, body: { edit }, expect });
+      if (!result.ok) {
+        if (result.stale) return "stale";
+        throw new Error(result.error);
+      }
+      if (result.before !== undefined && result.text !== undefined) {
+        setHistory(recordEdit(historyRef.current, result.before, result.text));
+      }
+      if (closeInspector) {
+        rulesDirty.current = false;
+        setInspected(null);
+        setOpenReq(null);
+        setFocusInstruction(false);
+      }
+      const index = patternFocusIndex(edit, inserted);
+      if (result.text !== expect) setPendingFocus({ index, from: expect, cardOnly: true });
+      setPattern(null);
+      say($t("workspace.flows-spine.saved"), "good");
+      router.refresh();
+      return "saved";
+    } catch (err) {
+      say($t("workspace.flows-spine.notSaved", { why: err instanceof Error ? err.message : String(err) }), "bad");
+      return "failed";
+    }
+  };
+
+  const routeFrom = (index: number, opener?: HTMLButtonElement | null) => {
     const k = groupIndexOf(spine, index);
     if (spine[k + 1]?.kind === "route") return say($t("workspace.flows-spine.alreadyRoutes", { label: spine[k].label }), "bad");
-    // Its exits go into the gap after it: not one a loop holds shut.
     const shut = gapBlocked(spine, k + 1);
     if (shut) return say(shut, "bad");
-    const v = await prompt({
-      title: $t("workspace.flows-spine.routeTitle"),
-      body: $t("workspace.flows-spine.routeFromBody", { label: spine[k].label }),
-      submit: $t("workspace.flows-spine.routeSubmit"),
-      fields: exitFields(agentOptions),
-    });
-    if (!v) return;
-    const exits = [1, 2, 3].map((n) => ({ value: v[`c${n}`].trim(), target: v[`a${n}`] })).filter((c) => c.value && c.target);
-    if (!exits.length) return say($t("workspace.flows-spine.routeNeedsExit"), "bad");
-    const rail = k + 1;
-    const list: unknown[] = exits.map((c, n) => ({ op: "insert", target: c.target, at: n === 0 ? { rail } : { column: rail }, options: { case: c.value } }));
-    if (v.else) list.push({ op: "insert", target: v.else, at: { column: rail }, options: { else: "true" } });
-    await edits(list);
+    // The route sheet takes focus while the inspector keeps its draft.
+    openPattern("route", k + 1, opener ?? root.current?.querySelector<HTMLElement>(`[data-card="${index}"]`), true);
   };
 
-  const togetherAt = async (rail: number) => {
-    const v = await prompt({
-      title: $t("workspace.flows-spine.togetherTitle"),
-      body: $t("workspace.flows-spine.togetherBody", { place: placeWords(spine, { kind: "gap", rail }) }),
-      submit: $t("workspace.flows-spine.add"),
-      fields: [1, 2, 3, 4].map((n) => ({ name: `a${n}`, label: $t("workspace.flows-spine.agentN", { n }), type: "select" as const, required: n <= 2, options: agentOptions })),
-    });
-    if (!v) return;
-    const picked = [v.a1, v.a2, v.a3, v.a4].filter(Boolean);
-    const at = insertedIndex(steps, { kind: "gap", rail });
-    if (await edits(picked.map((a, n) => ({ op: "insert", target: a, at: n === 0 ? { rail } : { column: rail } })))) focusNext(at);
-  };
-
-  const eachAt = async (rail: number) => {
-    const v = await prompt({
-      title: $t("workspace.flows-spine.eachTitle"),
-      body: $t("workspace.flows-spine.eachBody", { place: placeWords(spine, { kind: "gap", rail }) }),
-      submit: $t("workspace.flows-spine.add"),
-      fields: [
-        { name: "agent", label: $t("workspace.flows-spine.agent"), type: "select", required: true, options: agentOptions },
-        { name: "instruction", label: $t("workspace.flows-spine.instruction"), type: "text", placeholder: $t("workspace.flows-spine.instructionPlaceholder") },
-        {
-          name: "each",
-          label: $t("workspace.flows-spine.eachOver"),
-          type: "select",
-          required: true,
-          initial: "lines",
-          options: [
-            { value: "lines", label: $t("workspace.flows-agent-rules.eachLines") },
-            { value: "items", label: $t("workspace.flows-agent-rules.eachItems") },
-            { value: "rows", label: $t("workspace.flows-agent-rules.eachRows") },
-          ],
-        },
-        { name: "path", label: $t("workspace.flows-spine.eachPath"), type: "text", placeholder: "workspace/storage/leads.csv" },
-        { name: "max", label: $t("workspace.flows-agent-rules.max"), type: "text", placeholder: "10" },
-        { name: "parallel", label: $t("workspace.flows-agent-rules.parallel"), type: "text", placeholder: $t("workspace.flows-agent-rules.all") },
-      ],
-    });
-    if (!v) return;
-    const each = v.each === "rows" ? (v.path.trim() ? `rows of ${v.path.trim()}` : "rows") : v.each;
-    const at = insertedIndex(steps, { kind: "gap", rail });
-    if (await edit({
-      op: "insert",
-      target: v.agent,
-      ...(v.instruction.trim() ? { instruction: v.instruction.trim() } : {}),
-      at: { rail },
-      options: { each, ...(v.max.trim() ? { max: v.max.trim() } : {}), ...(v.parallel.trim() ? { parallel: v.parallel.trim() } : {}) },
-    })) focusNext(at);
-  };
-
-  const subflowAt = async (rail: number) => {
-    if (!otherFlows.length) return say($t("workspace.flows-spine.noOtherFlow"), "bad");
-    const v = await prompt({
-      title: $t("workspace.flows-spine.subflowTitle"),
-      body: placeWords(spine, { kind: "gap", rail }),
-      submit: $t("workspace.flows-spine.add"),
-      fields: [{ name: "f", label: $t("workspace.flows-spine.flow"), type: "select", required: true, options: otherFlows.map((f) => ({ value: f, label: f })) }],
-    });
-    if (!v) return;
-    const at = insertedIndex(steps, { kind: "gap", rail });
-    if (await edit({ op: "insert", target: v.f, subflow: true, at: { rail } })) focusNext(at);
-  };
-
-  // The picker's entries: each onPick runs on a click, never while drawing,
-  // though the compiler cannot tell from here.
+  // Entry callbacks run only when picked.
   /* eslint-disable react-hooks/refs */
-  const pickerSections = (p: Picker) => (q: string): PickerSection[] => {
-    const close = () => setPicker(null);
-    const found = matchAgents(agents, q);
-    const newEntry = {
+  const pickerSections = (p: Picker) => (q: string, view: PickerView): PickerSection[] => {
+    const layout = patternPickerSections(view, !!q.trim(), p.target.kind === "column");
+    const rail = p.target.kind === "gap" ? p.target.rail : 0;
+    const gapRestriction = p.target.kind === "gap" ? gapBlocked(spine, rail) : null;
+    const newEntry: PickerEntry = {
       key: "new",
       title: $t("workspace.flows-spine.newAgent"),
       help: $t("workspace.flows-spine.newAgentHelp"),
       aliases: $t("workspace.flows-spine.newAgentAliases"),
-      onPick: () => {
-        close();
-        setNewAgent(p.target);
-      },
+      disabled: gapRestriction,
+      onPick: () => { setPicker(null); setNewAgent(p.target); },
     };
-    const agentEntries = found.map((a) => ({
-      key: `a:${a.name}`,
-      title: a.name,
+    const agentEntries: PickerEntry[] = layout.agents ? agents.map((a) => ({
+      key: `a:${a.name}`, title: a.name, ltr: true, disabled: gapRestriction,
       help: a.description || $t("workspace.flows-spine.noRole"),
-      onPick: () => {
-        close();
-        void insertAgent(p.target, a.name);
-      },
-    }));
-    const showNew = !q.trim() || entryMatches(q, newEntry.title, newEntry.help, newEntry.aliases);
-    const out: PickerSection[] = [
-      { key: "agents", title: $t("workspace.flows-spine.sectionAgents"), prefiltered: true, entries: agents.length ? [...agentEntries, ...(showNew ? [newEntry] : [])] : [newEntry] },
-    ];
-    if (p.target.kind === "gap") {
-      const rail = p.target.rail;
-      const later = (f: () => Promise<void>) => () => {
-        close();
-        void f();
+      onPick: () => { setPicker(null); void insertAgent(p.target, a.name); },
+    })) : [];
+    if (layout.agents) agentEntries.push(newEntry);
+
+    const patterns = patternWords();
+    const patternGroups = layout.groups.map((group) => group.map((id): PickerEntry => {
+      const { icon: Icon, ...words } = patterns[id];
+      return {
+        key: id, ...words, icon: <Icon className="size-4 shrink-0 text-fg-muted" aria-hidden />,
+        disabled: (patternInserts(id, !!spine[rail]) && gapRestriction)
+          || (id === "subflow" && !otherFlows.length ? $t("workspace.flows-spine.noOtherFlow") : null)
+          || (id === "fallback" && !spine[rail - 1]?.cards.some((c) => !steps[c.index].subflow)
+            ? $t("workspace.flows-patterns.noEligible") : null),
+        onPick: () => openPattern(id, rail),
       };
-      out.push({
-        key: "shape",
-        title: $t("workspace.flows-spine.sectionShape"),
-        entries: [
-          { key: "route", title: $t("workspace.flows-spine.shapeRoute"), help: $t("workspace.flows-spine.shapeRouteHelp"), aliases: $t("workspace.flows-spine.shapeRouteAliases"), onPick: later(() => routeAt(rail)), disabled: agents.length < 2 ? $t("workspace.flows-spine.needsTwoAgents") : null },
-          { key: "together", title: $t("workspace.flows-spine.shapeTogether"), help: $t("workspace.flows-spine.shapeTogetherHelp"), aliases: $t("workspace.flows-spine.shapeTogetherAliases"), onPick: later(() => togetherAt(rail)), disabled: agents.length < 2 ? $t("workspace.flows-spine.needsTwoAgents") : null },
-          { key: "each", title: $t("workspace.flows-spine.shapeEach"), help: $t("workspace.flows-spine.shapeEachHelp"), aliases: $t("workspace.flows-spine.shapeEachAliases"), onPick: later(() => eachAt(rail)), disabled: agents.length ? null : $t("workspace.flows-spine.needsAnAgent") },
-          { key: "subflow", title: $t("workspace.flows-spine.shapeSubflow"), help: $t("workspace.flows-spine.shapeSubflowHelp"), aliases: $t("workspace.flows-spine.shapeSubflowAliases"), onPick: later(() => subflowAt(rail)), disabled: otherFlows.length ? null : $t("workspace.flows-spine.noOtherFlow") },
-        ],
-      });
+    }));
+    if (q.trim()) {
+      const entries = [...agentEntries, ...patternGroups.flat()].map((e) => ({ e, rank: pickerRank(q, e.title, e.help, e.aliases) }))
+        .filter(({ rank }) => Number.isFinite(rank)).sort((a, b) => a.rank - b.rank).map(({ e }) => e);
+      return [{ key: "results", prefiltered: true, entries }];
     }
-    return out;
+    if (p.target.kind === "column") return [{ key: "agents", title: $t("workspace.flows-spine.sectionAgents"), entries: agentEntries }];
+    const browse: PickerEntry = view === "agents"
+      ? { key: "back", title: $t("workspace.flows-patterns.back"), view: "initial" }
+      : { key: "browse", title: $t("workspace.flows-patterns.addAgent"), view: "agents" };
+    if (view === "agents") return [{ key: "browse", entries: [browse, newEntry, ...agentEntries.filter((e) => e.key !== "new")] }];
+    const groupLabels = [
+      $t("workspace.flows-patterns.control"), $t("workspace.flows-patterns.recovery"),
+      $t("workspace.flows-patterns.people"), $t("workspace.flows-patterns.reuse"),
+    ];
+    if (view === "all") return [
+      { key: "back", entries: [{
+        key: "back", title: $t("workspace.flows-patterns.fewer"), view: "initial",
+        icon: <ChevronLeft aria-hidden className="size-4 rtl:scale-x-[-1]" />,
+      }] },
+      ...patternGroups.map((entries, i) => ({ key: `patterns-${i}`, title: groupLabels[i], entries })),
+      { key: "browse", entries: [browse] },
+    ];
+    return [
+      { key: "browse", entries: [browse] },
+      { key: "patterns", title: $t("workspace.flows-patterns.patterns"), entries: [
+        ...patternGroups.flat(), { key: "all", title: $t("workspace.flows-patterns.all"), view: "all" },
+      ] },
+    ];
   };
   /* eslint-enable react-hooks/refs */
 
@@ -692,8 +674,7 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
               <button
                 type="button"
                 aria-label={label}
-                disabled={!!blocked}
-                className="relative z-10 grid size-7 place-items-center rounded-full border border-line-strong bg-surface text-fg-muted shadow-sm hover:border-fg-subtle hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-40"
+                className="relative z-10 grid size-7 place-items-center rounded-full border border-line-strong bg-surface text-fg-muted shadow-sm hover:border-fg-subtle hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 <Plus className="size-4" aria-hidden />
               </button>
@@ -732,6 +713,7 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
           <PopoverAnchor asChild>
             <article
               data-card={c.index}
+              tabIndex={-1}
               aria-current={selected ? "true" : undefined}
               onClick={(e) => {
                 if ((e.target as HTMLElement).closest("button, a, [role=menu]")) return;
@@ -996,7 +978,7 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
       onSaved={(w) => setHistory(recordEdit(historyRef.current, w.before, w.text))}
       onDirtyChange={onDirty}
       onClose={() => void select(null)}
-      onRoute={() => void routeFrom(inspectedCard.index)}
+      onRoute={(opener) => routeFrom(inspectedCard.index, opener)}
     />
   );
   const moving = moveFor != null ? (spine.flatMap((g) => g.cards).find((c) => c.index === moveFor) ?? null) : null;
@@ -1007,7 +989,6 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
   return (
     <div ref={root} className="text-start">
       {confirmDialog}
-      {promptDialog}
       <div className="mb-6 flex flex-wrap items-center gap-2">
         <Segmented
           role="radiogroup"
@@ -1090,15 +1071,15 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
               <p className="mt-1 text-sm leading-[21px] text-fg-muted">{$t("workspace.flows-spine.emptyBody")}</p>
               <Popover open={picker?.from === "gap" && picker.target.kind === "gap"} onOpenChange={(o) => setPicker(o ? { target: { kind: "gap", rail: 0 }, from: "gap" } : null)}>
                 <PopoverTrigger asChild>
-                  <button type="button" className={buttonVariants({ variant: "primary", className: "mt-4" })}>
+                  <button type="button" data-empty-flow-trigger className={buttonVariants({ variant: "primary", className: "mt-4" })}>
                     <Plus aria-hidden />
-                    {$t("workspace.flows-spine.addAgent")}
+                    {$t("workspace.flows-patterns.addFirst")}
                   </button>
                 </PopoverTrigger>
                 <PopoverContent data-spine-picker side="bottom" collisionPadding={PICKER_ROOM} align="center" className="w-[min(24rem,calc(100vw-2rem))] p-0">
                   <PickerPanel
                     placeholder={$t("workspace.flows-spine.findAgentOrPattern")}
-                    label={$t("workspace.flows-spine.addAgent")}
+                    label={$t("workspace.flows-patterns.addFirst")}
                     sections={pickerSections({ target: { kind: "gap", rail: 0 }, from: "gap" })}
                     footer={
                       <button type="button" onClick={() => setPicker(null)} className={buttonVariants({ variant: "ghost", size: "sm" })}>
@@ -1125,12 +1106,20 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
       )}
 
       {!wide && mode === "visual" && (
-        <Sheet open={!!inspector} onOpenChange={(o) => !o && void select(null)}>
+        <Sheet open={!!inspector} onOpenChange={(o) => !o && !pattern && void select(null)}>
           <SheetContent side="end" hideClose className="w-[min(30rem,100vw)] overflow-y-auto p-4">
             <SheetTitle className="sr-only">{inspectedCard?.label}</SheetTitle>
             {inspector}
           </SheetContent>
         </Sheet>
+      )}
+
+      {pattern && (
+        <PatternSheet id={pattern.id} title={patternWords()[pattern.id].title} initialRail={pattern.rail}
+          raw={raw} steps={steps} spine={spine} agents={[...new Set([...agentNames, ...pendingAgents])]} flows={otherFlows}
+          workspace={workspace} tenant={tenant} flowModel={flowModel} toolChoices={toolChoices}
+          onAgentCreated={(name) => { setAddedAgents((current) => [...current, name]); router.refresh(); }}
+          onClose={() => setPattern(null)} restoreFocus={() => patternOpener.current?.focus()} save={savePattern} />
       )}
 
       {newAgent && (
@@ -1206,14 +1195,55 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
   );
 }
 
-/** A route's exits: up to three outcomes, each to an agent, and where anything else goes. */
-function exitFields(options: { value: string; label: string }[]) {
-  return [
-    ...[1, 2, 3].flatMap((n) => [
-      { name: `c${n}`, label: $t("workspace.flows-spine.exitOutcome", { n }), type: "text" as const, required: n === 1, placeholder: n === 1 ? "BUG" : n === 2 ? "DOCS" : "" },
-      { name: `a${n}`, label: $t("workspace.flows-spine.exitAgent", { n }), type: "select" as const, required: n === 1, options },
-    ]),
-    { name: "else", label: $t("workspace.flows-spine.exitElse"), type: "select" as const, options },
-  ];
+function patternWords() {
+  return {
+    route: {
+      title: $t("workspace.flows-patterns.route"), help: $t("workspace.flows-patterns.routeHelp"),
+      aliases: $t("workspace.flows-patterns.routeAliases"), icon: GitBranch,
+    },
+    parallel: {
+      title: $t("workspace.flows-patterns.parallel"), help: $t("workspace.flows-patterns.parallelHelp"),
+      aliases: $t("workspace.flows-patterns.parallelAliases"), icon: Users,
+    },
+    each: {
+      title: $t("workspace.flows-patterns.each"), help: $t("workspace.flows-patterns.eachHelp"),
+      aliases: $t("workspace.flows-patterns.eachAliases"), icon: ListTree,
+    },
+    review: {
+      title: $t("workspace.flows-patterns.review"), help: $t("workspace.flows-patterns.reviewHelp"),
+      aliases: $t("workspace.flows-patterns.reviewAliases"), icon: Repeat,
+    },
+    compare: {
+      title: $t("workspace.flows-patterns.compare"), help: $t("workspace.flows-patterns.compareHelp"),
+      aliases: $t("workspace.flows-patterns.compareAliases"), icon: Scale,
+    },
+    fallback: {
+      title: $t("workspace.flows-patterns.fallback"), help: $t("workspace.flows-patterns.fallbackHelp"),
+      aliases: $t("workspace.flows-patterns.fallbackAliases"), icon: ShieldAlert,
+    },
+    approval: {
+      title: $t("workspace.flows-patterns.approval"), help: $t("workspace.flows-patterns.approvalHelp"),
+      aliases: $t("workspace.flows-patterns.approvalAliases"), icon: Hand,
+    },
+    ask: {
+      title: $t("workspace.flows-patterns.ask"), help: $t("workspace.flows-patterns.askHelp"),
+      aliases: $t("workspace.flows-patterns.askAliases"), icon: MessageCircleQuestion,
+    },
+    wait: {
+      title: $t("workspace.flows-patterns.wait"), help: $t("workspace.flows-patterns.waitHelp"),
+      aliases: $t("workspace.flows-patterns.waitAliases"), icon: Clock,
+    },
+    subflow: {
+      title: $t("workspace.flows-patterns.subflow"), help: $t("workspace.flows-patterns.subflowHelp"),
+      aliases: $t("workspace.flows-patterns.subflowAliases"), icon: Workflow,
+    },
+    command: {
+      title: $t("workspace.flows-patterns.command"), help: $t("workspace.flows-patterns.commandHelp"),
+      aliases: $t("workspace.flows-patterns.commandAliases"), icon: Terminal,
+    },
+    workers: {
+      title: $t("workspace.flows-patterns.workers"), help: $t("workspace.flows-patterns.workersHelp"),
+      aliases: $t("workspace.flows-patterns.workersAliases"), icon: ArrowDownToLine,
+    },
+  };
 }
-

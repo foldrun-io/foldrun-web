@@ -7,7 +7,7 @@
 // that is set opens its fields; one that is not adds it.
 
 import { $t, localized } from "@/i18n";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@foldrun/ui/react/popover";
@@ -85,8 +85,9 @@ const SECTION_TITLE = localized<Record<(typeof BEHAVIOR_SECTIONS)[number], strin
   more: $t("workspace.flows-behaviors.sectionMore"),
 }));
 
-export function BehaviorPicker({ configured, onPick, subflow }: { configured: BehaviorId[]; onPick: (id: BehaviorId) => void; subflow?: boolean }) {
+export function BehaviorPicker({ configured, onPick, subflow }: { configured: BehaviorId[]; onPick: (id: BehaviorId, opener: HTMLButtonElement | null) => void; subflow?: boolean }) {
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const sections = (): PickerSection[] =>
     BEHAVIOR_SECTIONS.map((sec) => ({
       key: sec,
@@ -100,14 +101,14 @@ export function BehaviorPicker({ configured, onPick, subflow }: { configured: Be
         badge: configured.includes(b.id) ? $t("workspace.flows-behaviors.isSet") : undefined,
         onPick: () => {
           setOpen(false);
-          onPick(b.id);
+          onPick(b.id, trigger.current);
         },
       })),
     }));
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+        <button ref={trigger} type="button" className={buttonVariants({ variant: "secondary", size: "sm" })}>
           <Plus aria-hidden />
           {$t("workspace.flows-behaviors.addBehavior")}
         </button>
