@@ -23,6 +23,7 @@ import {
   assertSafeName,
   writeWorkspaceFile,
 } from "@/lib/store";
+import { mirrorOn } from "@/lib/mirror-base";
 import { flushRevisions } from "@/lib/workspace-revisions";
 import { applyPatternEdit, type PatternEdit } from "@/lib/flow-patterns";
 import { configMatter } from "@/lib/matter";
@@ -34,6 +35,8 @@ import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEve
 
 /** A plain JSON object — what an edit, a trigger or step options must be. */
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+
+const REVISION_PUBLISH_WAIT_MS = 3_000;
 
 /** Write a flow file the way /source does: through writeWorkspaceFile, so
  *  the change is on the workspace's revision log with who made it. A
@@ -48,9 +51,16 @@ async function saveFlow(req: NextRequest, tenant: string, workspace: string, fil
   const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [{ path: rel, content }], "merge");
   writeWorkspaceFile(tenant, workspace, rel, content, { by, message });
   await auditPolicyEvents(policyEvents, actor.name, tenant);
-  // Like /source, publish before answering so a refresh on another pod
-  // can read this edit from the shared revision head.
-  await flushRevisions({ tenant, workspace });
+  if (!mirrorOn()) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      flushRevisions({ tenant, workspace }).then(({ pending }) => pending > 0),
+      new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(true), REVISION_PUBLISH_WAIT_MS); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function flowFile(tenant: string, workspace: string, flow: string) {
@@ -174,8 +184,10 @@ export async function PATCH(
     const file = flowFile(tenant, workspace, flow);
     if (!file) return refuse("flow not found", 404);
     const before = fs.readFileSync(file, "utf8");
-    const wrote = (text: string) =>
-      versionedJson(req, publicBody(req, { ok: true, flow: parseFlow(path.basename(file), text), before, text }));
+    const save = async (text: string, message: string) => {
+      const queued = await saveFlow(req, tenant, workspace, file, text, message);
+      return versionedJson(req, publicBody(req, { ok: true, queued, flow: parseFlow(path.basename(file), text), before, text }));
+    };
     // `expect` on any shape: the text the caller's step indices were read
     // from, or its sha256. A stale canvas, or a CLI that waited at y/N while
     // someone else edited, would otherwise hit whichever step has that index
@@ -186,8 +198,7 @@ export async function PATCH(
 
     if (typeof body.restore === "string") {
       if (typeof body.expect !== "string") return refuse("restore needs { expect } — the text you last saw", 400);
-      await saveFlow(req, tenant, workspace, file, body.restore, "flow edit undone on the canvas");
-      return wrote(body.restore);
+      return await save(body.restore, "flow edit undone on the canvas");
     }
 
     if (Array.isArray(body.edits) && body.edits.length) {
@@ -200,14 +211,12 @@ export async function PATCH(
       }
       let rewritten = before;
       for (const e of body.edits) rewritten = applyPatternEdit(rewritten, e);
-      await saveFlow(req, tenant, workspace, file, rewritten, "flow edited on the canvas");
-      return wrote(rewritten);
+      return await save(rewritten, "flow edited on the canvas");
     }
 
     if (body.edit && typeof body.edit === "object") {
       const rewritten = applyPatternEdit(before, body.edit);
-      await saveFlow(req, tenant, workspace, file, rewritten, "flow edited on the canvas");
-      return wrote(rewritten);
+      return await save(rewritten, "flow edited on the canvas");
     }
 
     // { compute } — the run's pool (27 Oct 2026): what one run's steps may
@@ -223,8 +232,7 @@ export async function PATCH(
       const c = computePatch(body.compute, current);
       if ("error" in c) return refuse(c.error, 400);
       const rewritten = patchFrontmatter(before, { compute: c.value });
-      await saveFlow(req, tenant, workspace, file, rewritten, "flow compute: set");
-      return wrote(rewritten);
+      return await save(rewritten, "flow compute: set");
     }
 
     // { a2a } — publishing over A2A (1 Nov 2026): merged over the flow's
@@ -241,8 +249,7 @@ export async function PATCH(
       const a = a2aPatch(body.a2a, current);
       if ("error" in a) return refuse(a.error, 400);
       const rewritten = patchFrontmatter(before, { a2a: a.value });
-      await saveFlow(req, tenant, workspace, file, rewritten, a.value === null ? "flow a2a: removed" : a.value.publish === true ? "flow published over A2A" : "flow a2a: set, not published");
-      return wrote(rewritten);
+      return await save(rewritten, a.value === null ? "flow a2a: removed" : a.value.publish === true ? "flow published over A2A" : "flow a2a: set, not published");
     }
 
     if (body.trigger) {
@@ -259,8 +266,7 @@ export async function PATCH(
         schedule: body.trigger.schedule,
         timezone: body.trigger.timezone,
       });
-      await saveFlow(req, tenant, workspace, file, rewritten, "flow edited from the dashboard");
-      return wrote(rewritten);
+      return await save(rewritten, "flow edited from the dashboard");
     }
 
     // { step, instruction } — flow-local text, so it edits the flow file and
@@ -271,13 +277,11 @@ export async function PATCH(
         body.step,
         body.instruction,
       );
-      await saveFlow(req, tenant, workspace, file, rewritten, "flow edited from the dashboard");
-      return wrote(rewritten);
+      return await save(rewritten, "flow edited from the dashboard");
     }
     if (typeof body.step === "number" && body.options) {
       const rewritten = updateFlowStep(before, body.step, body.options);
-      await saveFlow(req, tenant, workspace, file, rewritten, "flow edited from the dashboard");
-      return wrote(rewritten);
+      return await save(rewritten, "flow edited from the dashboard");
     }
 
     if (!Array.isArray(body.groups) || body.groups.some((g) => !Array.isArray(g))) {
@@ -285,8 +289,7 @@ export async function PATCH(
     }
 
     const rewritten = reorderFlowSteps(before, body.groups);
-    await saveFlow(req, tenant, workspace, file, rewritten, "flow edited from the dashboard");
-    return wrote(rewritten);
+    return await save(rewritten, "flow edited from the dashboard");
   } catch (err) {
     return errorResponse(err);
   }

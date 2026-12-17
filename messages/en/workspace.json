@@ -643,6 +643,7 @@
     "howItStarts": "How it starts"
   },
   "flows-trigger-editor": {
+    "savedQueued": "Saved, still reaching every server.",
     "08Mon": "0 8 * * MON",
     "at": "At",
     "atMinute": "At minute",
@@ -1247,6 +1248,9 @@
     "wouldStartARun": "Would start a run"
   },
   "triggers-page": {
+    "triggerList": "List",
+    "couldNotStart": "could not start",
+    "oneDay": "24h",
     "30Days": "30 days",
     "7Days": "7 days",
     "aFlowWithFilterStartsOnly": "A flow with <code>filter:</code> starts only for deliveries whose fields match it. Paste a delivery to see what the deployed filter would do — nothing is started.",

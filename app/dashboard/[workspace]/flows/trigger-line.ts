@@ -17,10 +17,13 @@ export interface TriggerFacts {
   path?: string | null;
 }
 
-export function triggerLine(f: TriggerFacts): string {
+export function triggerLine(f: TriggerFacts, { includeCron = false } = {}): string {
   switch (f.trigger) {
-    case "schedule":
-      return f.schedule ? `${humanSchedule(f.schedule) ?? f.schedule}${f.timezone ? ` · ${f.timezone}` : ""}` : $t("workspace.flows-trigger-line.onASchedule");
+    case "schedule": {
+      if (!f.schedule) return $t("workspace.flows-trigger-line.onASchedule");
+      const description = humanSchedule(f.schedule);
+      return [description, includeCron || !description ? f.schedule : null, f.timezone].filter(Boolean).join(" · ");
+    }
     case "webhook":
       return $t("workspace.flows-trigger-line.whenItsWebhookUrlIsCalled");
     case "email":

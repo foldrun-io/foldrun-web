@@ -1,4 +1,15 @@
 {
+  "flowTrigger": {
+    "manual": "Manual",
+    "schedule": "Scheduled",
+    "webhook": "Webhook",
+    "email": "Email",
+    "storage": "Storage",
+    "watch": "Page watch",
+    "flow": "After a flow",
+    "once": "One-time",
+    "websocket": "WebSocket"
+  },
   "batchStatus": {
     "inProgress": "In progress",
     "canceling": "Canceling",

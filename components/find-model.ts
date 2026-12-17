@@ -117,7 +117,7 @@ export function pagesFor(workspace: string | null, qs: string): FindHit[] {
         { kind: "page", title: $t("components.find-model.graph", { workspace: String(workspace) }), href: `/dashboard/${workspace}/graph${q(true)}` },
         { kind: "page", title: $t("components.find-model.runs2", { workspace: String(workspace) }), href: `/dashboard/${workspace}/runs${q(true)}` },
         { kind: "page", title: $t("components.find-model.observe", { workspace: String(workspace) }), href: `/dashboard/${workspace}/observe${q(true)}` },
-        { kind: "page", title: $t("components.find-model.triggers", { workspace: String(workspace) }), href: `/dashboard/${workspace}/triggers${q(true)}` },
+        { kind: "page", title: $t("components.find-model.triggers", { workspace: String(workspace) }), href: `/dashboard/${workspace}/flows?tab=triggers${q(false)}` },
         { kind: "page", title: $t("components.find-model.history", { workspace: String(workspace) }), href: `/dashboard/${workspace}/history${q(true)}` },
         { kind: "page", title: $t("components.find-model.settings", { workspace: String(workspace) }), href: `/dashboard/${workspace}/settings${q(true)}` },
       ]

@@ -288,7 +288,7 @@ export async function proxy(incoming: NextRequest) {
     // An install with no users yet goes to signup, not a login it can't pass.
     const to = req.nextUrl.clone();
     to.pathname = (await hasUsers()) ? "/login" : "/signup";
-    to.search = `?next=${encodeURIComponent(req.nextUrl.pathname)}`;
+    to.search = `?next=${encodeURIComponent(req.nextUrl.pathname + req.nextUrl.search)}`;
     return harden(NextResponse.redirect(to), req, nonce);
   }
 

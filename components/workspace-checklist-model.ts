@@ -71,7 +71,7 @@ export function workspaceChecklist(f: WorkspaceChecklistFacts, prefs: { hidden?:
       id: "trigger",
       title: $t("components.workspace-checklist-model.scheduleItOrGiveItA"),
       why: $t("components.workspace-checklist-model.aDeskEarnsItsKeepWhen"),
-      href: `${base}/triggers`,
+      href: `${base}/flows?tab=triggers`,
       done: f.triggers > 0,
     },
     {

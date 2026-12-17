@@ -38,6 +38,13 @@ test("batch operations describe account refusals, submission parameters and retr
   }
 });
 
+test("flow PATCH documents queued as an optional boolean", () => {
+  type ResponseSchema = { properties: Record<string, { type: string }>; required?: string[] };
+  const schema = SHAPES["PATCH /v1/workspaces/{workspace}/flows/{flow}"].response as ResponseSchema;
+  assert.equal(schema.properties.queued?.type, "boolean");
+  assert.ok(!schema.required?.includes("queued"));
+});
+
 test("every operation has a response schema, or a reason it has none", () => {
   const missing = documentedOperations().filter((op) => {
     const s = SHAPES[op];
