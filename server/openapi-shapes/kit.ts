@@ -272,3 +272,5 @@ export const SkillImportAnswer: Schema = obj({
   written: arr(str(), "installed: the paths written, relative to dir"),
   revision: nullable(str("installed: the History revision, for undo")),
 });
+
+export const DocumentMetadata: Schema = { type: "object", additionalProperties: true, description: "Author-defined metadata from the file header." };

@@ -15,9 +15,11 @@
 
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
+import { Disclosure } from "@foldrun/ui/react/disclosure";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronRight, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { WithEmails } from "./email";
 import { FileTree } from "./file-tree";
 import { InlineEditor } from "./inline-editor";
 import { shelfPath } from "./editor-context-model";
@@ -61,6 +63,7 @@ export function EditorShell({
   libraryKind,
   files,
   selected,
+  treeSelected = selected,
   linkBase,
   linkSuffix,
   linkStyle = "path",
@@ -69,6 +72,7 @@ export function EditorShell({
   crumbs,
   chips,
   kindLabel,
+  documentHeader,
   issues,
   lastChange,
   sections,
@@ -98,6 +102,8 @@ export function EditorShell({
   libraryKind?: string;
   files: string[];
   selected?: string;
+  /** Path in the tree when it uses a different root than the editor. */
+  treeSelected?: string;
   linkBase: string;
   linkSuffix: string;
   linkStyle?: "path" | "library";
@@ -106,6 +112,7 @@ export function EditorShell({
   crumbs: { label: string; href?: string }[];
   chips: FileChip[];
   kindLabel: string;
+  documentHeader?: { owner: string | null; metadata?: Record<string, unknown> };
   issues: Issue[];
   lastChange: { by: string; at: string; href: string } | null;
   sections: ContextSection[];
@@ -183,7 +190,7 @@ export function EditorShell({
           <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
             <FileTree
               files={files}
-              selected={selected}
+              selected={treeSelected}
               linkBase={linkBase}
               linkSuffix={linkSuffix}
               linkStyle={linkStyle}
@@ -273,6 +280,16 @@ export function EditorShell({
                   <Tag key={c.label} hint={c.title}>{c.label}</Tag>
                 ))}
               </div>
+            )}
+            {documentHeader?.owner && (
+              <p className="mt-2 text-xs text-fg-muted">
+                {$t("components.editor-shell.fileOwner")} <WithEmails text={documentHeader.owner} />
+              </p>
+            )}
+            {documentHeader?.metadata && (
+              <Disclosure className="mt-2 text-xs text-fg-muted" summary={$t("components.editor-shell.fileMetadata")}>
+                <pre dir="ltr" className="mt-1 max-h-40 overflow-auto rounded bg-sunken p-2 text-start"><WithEmails text={JSON.stringify(documentHeader.metadata, null, 2)} /></pre>
+              </Disclosure>
             )}
           </header>
           {issues.length > 0 && (

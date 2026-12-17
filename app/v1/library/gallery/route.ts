@@ -2,9 +2,21 @@ import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, actorOf, requireAccountWide, refuse } from "@/server/api";
 import { GALLERY, galleryDrift, galleryFiles, galleryTool, writeGalleryCopy } from "@/platform/gallery";
+import { documentMetadata } from "@/lib/document-header";
+import matter from "@/lib/matter";
+import { readSkillFront } from "@/lib/skill-fields";
 import { libraryFileExists, readLibraryFileSent } from "@/lib/library";
 import { idempotent } from "@/server/idempotency";
 import { jsonObject, optionalString } from "@/server/body";
+
+function galleryMetadata(t: (typeof GALLERY)[number]) {
+  try {
+    const { data } = t.kind === "skills" ? readSkillFront(t.content) : matter(t.content);
+    return documentMetadata(data.metadata);
+  } catch {
+    return {};
+  }
+}
 
 /**
  * The gallery itself: every tool and skill the platform ships to every
@@ -22,6 +34,7 @@ export async function GET(req: NextRequest) {
       kind: t.kind,
       title: t.title,
       description: t.description,
+      ...galleryMetadata(t),
       files: galleryFiles(t),
       installed: t.kind === "tools" || t.kind === "skills" ? (galleryDrift(t.file, reader(t.kind), t.kind)?.status ?? null) : null,
     }));

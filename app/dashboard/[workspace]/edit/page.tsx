@@ -10,6 +10,7 @@ import path from "node:path";
 import Link from "@foldrun/ui/react/link";
 import { notFound } from "next/navigation";
 import matter, { configMatter } from "@/lib/matter";
+import { documentDisplay } from "@/server/document-display";
 import { schemaKindOf } from "@/lib/frontmatter-fields";
 import {
   workspaceDir, readWorkspaceFile, listWorkspaceFiles, listAccountFiles, WORKSPACE_DIRS, listAgents, listFlows, listRuns, runDisplayStatus, workspaceTools,
@@ -265,6 +266,7 @@ export default async function EditPage({
       content={content}
       crumbs={crumbList}
       chips={chips}
+      documentHeader={selected ? documentDisplay(tenant, workspace, selected, content) : undefined}
       kindLabel={selected ? KIND_LABEL[kind] : "file"}
       issues={issues}
       lastChange={lastChange ? { by: lastChange.by, at: lastChange.at, href: `/dashboard/${workspace}/history${qs}` } : null}

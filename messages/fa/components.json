@@ -546,6 +546,8 @@
     "whenItRuns": "زمان اجرا"
   },
   "editor-shell": {
+    "fileOwner": "مالک",
+    "fileMetadata": "فراداده",
     "findAFile": "یافتن فایل…",
     "hideTheContextPanel": "پنهان کردن پنل زمینه",
     "leave": "خروج",

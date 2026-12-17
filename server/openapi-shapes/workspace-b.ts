@@ -1,7 +1,7 @@
 // OpenAPI request/response schemas: /v1/projects/{workspace} itself and /v1/projects/{workspace}/<notify|observe|pause|proposals|restore|runtimes|shares|source|storage|tools|triggers|vocabulary|…>.
 // Written from what each handler validates and answers (30 Oct 2026).
 
-import { type Schema, type Shape, obj, str, bool, int, arr, nullable, OK, Proposal, ExtractResult } from "./kit.ts";
+import { DocumentMetadata, type Schema, type Shape, obj, str, bool, int, arr, nullable, OK, Proposal, ExtractResult } from "./kit.ts";
 
 const num = { type: "number" };
 const open = (s: Schema, description?: string): Schema => ({ ...s, additionalProperties: true, ...(description ? { description } : {}) });
@@ -12,7 +12,7 @@ const open = (s: Schema, description?: string): Schema => ({ ...s, additionalPro
  *  checks' findings about its frontmatter. */
 const AgentInfo = open(
   obj({
-    name: str(), description: str(),
+    name: str(), description: str(), metadata: DocumentMetadata,
     owner: nullable(str("its own owner:, else the workspace's, else the account's")), ownerFrom: nullable(str("agent | workspace | account")),
     model: str("fable | opus | sonnet | haiku (the latest), a pinned version or a model id; sonnet when unset"), effort: nullable(str()),
     tools: arr(str()), ownTools: arr(str(), "the tools: entries that are not built-ins"),
@@ -32,7 +32,7 @@ const AgentInfo = open(
 /** core store.ts FlowInfo — the fields callers rely on. */
 const FlowInfo = open(
   obj({
-    name: str(), file: str(), description: nullable(str()),
+    name: str(), file: str(), description: nullable(str()), metadata: DocumentMetadata,
     trigger: str("manual | schedule | webhook | email | storage | watch | flow | once"),
     schedule: nullable(str("cron, for trigger: schedule")), timezone: nullable(str()),
     model: nullable(str()), effort: nullable(str()),

@@ -63,7 +63,10 @@ test("every shelf, its history and the gallery answer the same", async () => {
     assert.equal((await history.GET(call(everyWs, `/v1/library/${kind}/history`), ctx(kind))).status, 200, `${kind} history, every workspace`);
   }
   assert.equal((await gallery.GET(call(oneWs, "/v1/library/gallery"), ctx("gallery"))).status, 403);
-  assert.equal((await gallery.GET(call(everyWs, "/v1/library/gallery"), ctx("gallery"))).status, 200);
+  const allowed = await gallery.GET(call(everyWs, "/v1/library/gallery"), ctx("gallery"));
+  assert.equal(allowed.status, 200);
+  const { tools } = await allowed.json() as { tools: { name: string; metadata?: Record<string, unknown> }[] };
+  assert.equal(tools.find((t) => t.name === "webapp-testing")?.metadata?.maintainer, "foldrun");
 });
 
 test("the retired scripts shelf and its history return 404", async () => {

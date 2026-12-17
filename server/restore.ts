@@ -85,7 +85,7 @@ export async function planRestore(tenant: string, workspace: string, to: string,
   // History holds source; what an agent wrote into its own folder at run
   // time (a browser profile, a PDF it downloaded) was never in a snapshot,
   // so a restore leaves it where it is rather than deleting it.
-  const plan = planDeploy(tenant, workspace, files, { keepUntracked: true, trackSkillAssets });
+  const plan = planDeploy(tenant, workspace, files, { restoredFrom: point.id, keepUntracked: true, trackSkillAssets });
   const want = new Map(files.map((f) => [f.path, f]));
   const withDiff = (rel: string, change: RestoreFile["change"]): RestoreFile => {
     if (opts.diffs === false) return { path: rel, change, diff: [] };

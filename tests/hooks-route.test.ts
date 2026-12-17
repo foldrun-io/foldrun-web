@@ -40,14 +40,14 @@ const hook = (root: string, name: string, md: string, code: string) => {
 const READ = `let raw = ""; for await (const c of process.stdin) raw += c; const e = JSON.parse(raw);`;
 
 fs.mkdirSync(path.join(ws, "agents/writer"), { recursive: true });
-fs.writeFileSync(path.join(ws, "AGENTS.md"), "---\nname: desk\nhooks: [no-rm]\n---\n");
+fs.writeFileSync(path.join(ws, "AGENTS.md"), "---\nname: desk\nowner: Project owner\nhooks: [no-rm]\n---\n");
 fs.writeFileSync(path.join(ws, "agents/writer/agent.md"), "---\nname: writer\ndescription: Writes.\nhooks: [shout]\n---\n\nWrite.\n");
-hook(ws, "no-rm", "---\non: tool.before\ntool: Bash\ndescription: No rm -rf.\n---\n",
+hook(ws, "no-rm", "---\non: tool.before\ntool: Bash\ndescription: No rm -rf.\nmetadata: { ticket: 42, on: agent.after }\n---\n",
   `${READ}\nif (/rm -rf/.test(e.tool.input.command)) { process.stderr.write("rm -rf is not allowed"); process.exit(2); }\nconsole.log(JSON.stringify({ input: { command: e.tool.input.command + " --dry-run" } }));`);
 hook(ws, "leaky", "---\non: tool.after\n---\n", `console.log(JSON.stringify({ note: Object.keys(process.env).sort().join(",") }));`);
 hook(ws, "broken", "---\non: run.end\n---\n", "");
 hook(lib, "shout", "---\non: agent.after\n---\n", `${READ}\nconsole.log(JSON.stringify({ reply: String(e.reply).toUpperCase() }));`);
-hook(lib, "no-rm", "---\non: tool.before\n---\n", `console.log("{}")`);
+hook(lib, "no-rm", "---\non: tool.before\nowner: Library author\nmetadata: { ticket: private }\n---\n", `console.log("{}")`);
 
 // One run whose trail carries hook records, as step-exec writes them.
 fs.mkdirSync(path.join(ws, "runs"), { recursive: true });
@@ -66,6 +66,7 @@ fs.writeFileSync(path.join(ws, "runs", "r1.json"), JSON.stringify({
 
 const { key: editor } = await createApiKey(TENANT, "editor", "owner@acme.test", undefined, "editor");
 const { key: viewer } = await createApiKey(TENANT, "viewer", "owner@acme.test", undefined, "viewer");
+const { key: scopedViewer } = await createApiKey(TENANT, "scoped viewer", "owner@acme.test", undefined, "viewer", ["desk"]);
 
 const ctx = (params: Record<string, string>) => ({ params: Promise.resolve(params) });
 const post = (name: string, body: unknown, key: string | undefined = editor) =>
@@ -77,6 +78,38 @@ const post = (name: string, body: unknown, key: string | undefined = editor) =>
     }),
     ctx({ workspace: "desk", flow: name }),
   );
+
+test("the hooks API returns author metadata and the inherited owner", async () => {
+  const req = new NextRequest("http://localhost/v1/projects/desk/hooks", { headers: { authorization: `Bearer ${viewer}` } });
+  const r = await listRoute.GET(req, ctx({ workspace: "desk" }));
+  assert.equal(r.status, 200, await r.clone().text());
+  const { hooks } = await r.json() as { hooks: import("../server/hooks.ts").HookEntry[] };
+  const entry = hooks.find((h) => h.name === "no-rm" && h.scope === "workspace");
+  assert.deepEqual(entry?.metadata, { ticket: 42, on: "agent.after" });
+  assert.equal(entry?.on, "tool.before");
+  assert.equal(entry?.owner, "Project owner");
+});
+
+test("a project-scoped key sees the shadowed library diagnostic without its author headers", async () => {
+  const list = async (key: string) => {
+    const request = new NextRequest("http://localhost/v1/projects/desk/hooks", {
+      headers: { authorization: `Bearer ${key}`, "Foldrun-Version": "2026-12-14" },
+    });
+    const response = await listRoute.GET(request, ctx({ workspace: "desk" }));
+    assert.equal(response.status, 200, await response.clone().text());
+    return (await response.json() as { hooks: import("../server/hooks.ts").HookEntry[] }).hooks;
+  };
+  const scoped = await list(scopedViewer);
+  assert.deepEqual(scoped.filter((h) => h.name === "no-rm").map((h) => h.scope), ["workspace", "account"]);
+  assert.ok(scoped.some((h) => h.name === "shout" && h.scope === "account"));
+  const shadowed = (await list(viewer)).find((h) => h.name === "no-rm" && h.scope === "account");
+  assert.ok(shadowed);
+  const { owner, metadata, ...diagnostic } = shadowed;
+  assert.equal(owner, "Library author");
+  assert.deepEqual(metadata, { ticket: "private" });
+  assert.equal(diagnostic.shadowed, true);
+  assert.deepEqual(scoped.find((h) => h.name === "no-rm" && h.scope === "account"), diagnostic);
+});
 
 test("a deny: exit 2 with stderr as the reason", async () => {
   const res = await post("no-rm", { event: { tool: { name: "Bash", input: { command: "rm -rf /" } } } });
