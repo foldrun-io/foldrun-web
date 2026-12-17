@@ -44,6 +44,20 @@ export const bool = { type: "boolean" };
 export const int = { type: "integer" };
 export const GENERIC: Schema = { type: "object", additionalProperties: true, description: "JSON — see docs/api.md for this route's fields" };
 
+export const LaunchCapsHeld: Schema = {
+  type: "boolean",
+  const: true,
+  description: "Present when the start accepted the requested budget or caps under tighten-only rules.",
+};
+
+export const RunCaps: Schema = obj({
+  limits: { type: "object", additionalProperties: { type: "integer", minimum: 1 }, description: "Per-agent tool and action call counts. Use dotted keys for actions." },
+  max_turns: { type: "integer", minimum: 1, maximum: 500 },
+  timeout: { type: ["number", "string"], description: "Maximum seconds or a duration per agent attempt." },
+  size: { type: "string", enum: ["small", "large", "heavy"], description: "Largest sandbox class." },
+  compute: { ...obj({ vcpu: { type: "number", minimum: 0.5 }, memory: str("e.g. 2Gi"), disk: str("e.g. 8Gi") }), description: "Concurrent compute pool for one run. Requires a Kubernetes executor." },
+});
+
 export const Tokens: Schema = {
   ...obj({
     input: { ...int, description: "all input tokens, cache reads and writes included" },

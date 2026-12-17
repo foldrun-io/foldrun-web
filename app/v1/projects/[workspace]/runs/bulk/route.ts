@@ -82,6 +82,9 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     if (body.action !== "stop" && body.action !== "rerun" && body.action !== "delete") {
       return refuse('expected { action: "stop" | "rerun" | "delete" }', 400);
     }
+    if (body.action === "rerun" && ["budget", "caps", "allowedHosts"].some(key => Object.hasOwn(body, key))) {
+      return refuse("bulk reruns inherit each run’s caps; to lower a cap, start a single rerun", 400);
+    }
     if (body.action === "delete" && body.from !== undefined) return refuse("from is rerun's; a delete takes the whole run", 400);
     // One permit for the whole rerun, however many runs it restarts; a stop or a delete starts nothing.
     if (body.action === "rerun" && body.dryRun !== true) permit = await admit("run_start", tenant);

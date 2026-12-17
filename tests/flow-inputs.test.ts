@@ -7,7 +7,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inputSetsFor, inputsFile, upsertInputSet, layoutTask, cleanSetName } from "../components/flow-inputs-model.ts";
+import { flowLaunchBudgetProblem, inputSetsFor, inputsFile, upsertInputSet, layoutTask, cleanSetName } from "../components/flow-inputs-model.ts";
 import { parseEval } from "../../foldrun-core/src/evals.ts";
 
 test("a new file is an inputs: true eval for the flow, with the set as its one case", () => {
@@ -62,4 +62,11 @@ test("the card lists the inputs file first, then eval cases for the flow; a name
     ["rain", "saved task", "inputs"],
     ["price", "quote the RG-40", "eval"],
   ]);
+});
+
+test("the flow launcher reports a sub-cent amount before checking the ceiling", () => {
+  for (const value of ["0", "0.009", "-1"]) assert.equal(flowLaunchBudgetProblem(value, 2), "minimum");
+  assert.equal(flowLaunchBudgetProblem("0.01", 2), null);
+  assert.equal(flowLaunchBudgetProblem("", 2), null);
+  assert.equal(flowLaunchBudgetProblem("2.01", 2), "ceiling");
 });

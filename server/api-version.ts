@@ -106,6 +106,16 @@ export function attachmentDefault(method: string, path: string): string | null {
 
 export const VERSION_CHANGES: VersionChange[] = [
   {
+    version: "2026-12-23",
+    summary: "Flow starts require a budget override at or below the flow’s ceiling and reject null. Flow and agent starts reject allowedHosts outside any runnable agent’s declared network policy. These refusals return 400 on every pin. Eval starts accept tighten-only budget and caps and confirm them in the response.",
+    routes: [
+      { method: "POST", path: /^\/v1\/projects\/[^/]+\/flows\/[^/]+\/run$/, file: "app/v1/projects/[workspace]/flows/[flow]/run/route.ts" },
+      { method: "POST", path: /^\/v1\/projects\/[^/]+\/agents\/[^/]+\/run$/, file: "app/v1/projects/[workspace]/agents/[agent]/run/route.ts" },
+      { method: "POST", path: /^\/v1\/projects\/[^/]+\/evals\/[^/]+\/run$/, file: "app/v1/projects/[workspace]/evals/[evalName]/run/route.ts" },
+    ],
+    downgrade(body) { return body; },
+  },
+  {
     version: "2026-12-22",
     summary: "The shelf, history, asset creation and sharing routes no longer accept loose scripts. Workspace vocabulary omits them; older vocabulary pins receive empty scripts lists.",
     routes: [{ method: "GET", path: /^\/v1\/projects\/[^/]+\/vocabulary$/, file: "app/v1/projects/[workspace]/vocabulary/route.ts" }],

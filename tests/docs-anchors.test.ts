@@ -66,3 +66,31 @@ test("every rule link foldrun check prints lands on the checks page", () => {
   const bad = [...SCAN_RULES, ...CHECK_RULES].map((r) => ruleDocsUrl(r.id)).filter((u) => !ids.has(u.split("#")[1]!));
   assert.deepEqual(bad, []);
 });
+
+test("the Persian cap sections use the public English anchors", () => {
+  for (const [page, anchor] of [["checks", "config-cap-raised"], ["api", "caps-at-run-start"]]) {
+    const file = path.join(docsDir(), "brands", "cloudagent", "fa", `${page}.md`);
+    assert.match(fs.readFileSync(file, "utf8"), new RegExp(`^### .+ \{#${anchor}\}$`, "m"));
+  }
+});
+
+
+test("both language guides describe the result of their tool limit and network examples", () => {
+  const fa = path.join(docsDir(), "brands/cloudagent/fa");
+  for (const root of [docsDir(), fa]) {
+    const tools = fs.readFileSync(path.join(root, "tools.md"), "utf8");
+    assert.match(tools, /project sets `web\.search: 10`|پروژه `web\.search: 10` تعیین کند/);
+    assert.match(tools, /`web\.search: 40`[^\n]*(?:\n[^\n]*)?the step can make 10 searches|`web\.search: 40` بخواهد،\n  آن گام می‌تواند ۱۰ جست‌وجو انجام دهد/);
+    const network = fs.readFileSync(path.join(root, "network.md"), "utf8");
+    assert.match(network, /network: \[api\.example\.com, "\*\.example\.org"\][^\n]+shorthand for trusted/);
+    assert.match(network, /list intersects a restricted parent's access|فهرست صریح با دسترسی محدود سطح بالاتر اشتراک گرفته می‌شود/);
+  }
+});
+
+test("the Persian billing and API guides cover the flow budget gate and both eval receipts", () => {
+  const fa = path.join(docsDir(), "brands/cloudagent/fa");
+  const billing = fs.readFileSync(path.join(fa, "budgets-and-billing.md"), "utf8");
+  assert.match(billing, /گروهی که شروع شده می‌تواند از سقف عبور کند و اگر گروه آخر باشد، اجرا همان‌جا پایان می‌یابد/);
+  const api = fs.readFileSync(path.join(fa, "api.md"), "utf8");
+  assert.match(api, /`launchCapsHeld: true`.*ارزیابی همگام.*`async: true`.*202/);
+});

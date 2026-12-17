@@ -258,7 +258,7 @@ export default async function FlowsPage({
             actions={
               <>
                 <FlowMoreMenu workspace={workspace} tenant={tenant} flow={f.name} file={f.file} deleteHref={`${self}${tenantParam}#delete`} />
-                <FlowRunWith workspace={workspace} tenant={tenant} flow={f.name} primary />
+                <FlowRunWith workspace={workspace} tenant={tenant} flow={f.name} ceiling={f.budget} primary />
               </>
             }
           />

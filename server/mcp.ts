@@ -29,6 +29,7 @@
 import { BRAND_NAMES } from "@/platform/team-brand";
 import { brandForHost } from "./locale-host.ts";
 import { cache } from "@/platform/cache";
+import { RunCaps } from "./openapi-shapes/kit.ts";
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { RESOLVED_VERSION_HEADER } from "./api-version.ts";
@@ -129,6 +130,12 @@ const R = {
 } as const;
 
 const CONV = str("a conversation's id: a koder (foldrun code) session's, from list_sessions or its status line, or your own return address");
+
+const RUN_CAP_ARGS = {
+  caps: RunCaps,
+  budget: { type: "number", description: "USD at or below the target's configured budget" },
+  allowedHosts: { type: "array", items: { type: "string" }, description: "Exact allowed hosts. An empty list allows none." },
+};
 
 export const MCP_TOOLS: McpTool[] = [
   {
@@ -314,6 +321,7 @@ export const MCP_TOOLS: McpTool[] = [
       "Start a run of a flow. `task` is its input. `test: true` makes a test run: nothing goes out, state is untouched. Answers { runId } at once — follow it with get_run. A real run costs credit and may act outside foldrun, so confirm with the user first.",
     inputSchema: obj(
       {
+        ...RUN_CAP_ARGS,
         workspace: WS,
         flow: str("the flow's name — `list_flows` lists them"),
         task: str("the run's input, in words"),
@@ -330,7 +338,7 @@ export const MCP_TOOLS: McpTool[] = [
       method: "POST",
       path: `/v1/projects/${enc(s(a.workspace)!)}/flows/${enc(s(a.flow)!)}/run`,
       params: { workspace: s(a.workspace)!, flow: s(a.flow)! },
-      body: { ...(s(a.task) !== undefined ? { task: s(a.task) } : {}), ...(a.test === true ? { test: true } : {}), ...(s(a.context) ? { context: s(a.context) } : {}), ...(Array.isArray(a.inputs) ? { inputs: a.inputs } : {}), ...(s(a.customer) ? { customer: s(a.customer) } : {}) },
+      body: { ...(a.caps !== undefined ? { caps: a.caps } : {}), ...(a.budget !== undefined ? { budget: a.budget } : {}), ...(a.allowedHosts !== undefined ? { allowedHosts: a.allowedHosts } : {}), ...(s(a.task) !== undefined ? { task: s(a.task) } : {}), ...(a.test === true ? { test: true } : {}), ...(s(a.context) ? { context: s(a.context) } : {}), ...(Array.isArray(a.inputs) ? { inputs: a.inputs } : {}), ...(s(a.customer) ? { customer: s(a.customer) } : {}) },
     }),
   },
   {
@@ -340,6 +348,7 @@ export const MCP_TOOLS: McpTool[] = [
       "Run one agent of a workspace on a task of your own, in its own sandbox on foldrun, with that agent's tools and model — no flow needed. Answers { runId } at once: the work goes on after this call returns, so follow it with get_run (and message_run, answer_question or stop_run while it runs). `test: true` makes a test run: nothing goes out, state is untouched. A real run costs credit and may act outside foldrun, so confirm with the user first.",
     inputSchema: obj(
       {
+        ...RUN_CAP_ARGS,
         workspace: WS,
         agent: str("the agent's name — `list_agents` lists them"),
         task: str("what the agent should do, in words"),
@@ -357,7 +366,7 @@ export const MCP_TOOLS: McpTool[] = [
       method: "POST",
       path: `/v1/projects/${enc(s(a.workspace)!)}/agents/${enc(s(a.agent)!)}/run`,
       params: { workspace: s(a.workspace)!, agent: s(a.agent)! },
-      body: { task: s(a.task) ?? "", ...(a.test === true ? { test: true } : {}), ...(s(a.snapshot) ? { snapshot: s(a.snapshot) } : {}), ...(s(a.context) ? { context: s(a.context) } : {}), ...(Array.isArray(a.inputs) ? { inputs: a.inputs } : {}), ...(s(a.customer) ? { customer: s(a.customer) } : {}) },
+      body: { ...(a.caps !== undefined ? { caps: a.caps } : {}), ...(a.budget !== undefined ? { budget: a.budget } : {}), ...(a.allowedHosts !== undefined ? { allowedHosts: a.allowedHosts } : {}), task: s(a.task) ?? "", ...(a.test === true ? { test: true } : {}), ...(s(a.snapshot) ? { snapshot: s(a.snapshot) } : {}), ...(s(a.context) ? { context: s(a.context) } : {}), ...(Array.isArray(a.inputs) ? { inputs: a.inputs } : {}), ...(s(a.customer) ? { customer: s(a.customer) } : {}) },
     }),
   },
   {
@@ -554,6 +563,7 @@ export function readTargetToolName(name: string): Pick<Target, "kind" | "workspa
 }
 
 const COMMON_RUN_ARGS = (kind: Target["kind"]): Json => ({
+  ...RUN_CAP_ARGS,
   test: { type: "boolean", description: "a test run: nothing outward, state untouched" },
   context: str("a conversation this run is a turn of — any id you choose (1–200 printable characters, no spaces); reuse it for a follow-up"),
   inputs: { type: "array", items: { type: "string" }, description: "storage paths to hand the run (at most 20, 100 MiB together)" },

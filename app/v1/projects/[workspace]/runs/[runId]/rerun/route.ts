@@ -31,7 +31,7 @@ async function postOnce(
     const sharedNo = await sharedRunRefusal(req, readRun(tenant, workspace, runId), { write: true });
     if (sharedNo) return sharedNo;
     permit = await admit("run_start", tenant);
-    const body = (await jsonObject(req, { optional: true })) as { agent?: string; at?: number; step?: number; instruction?: string };
+    const body = (await jsonObject(req, { optional: true })) as { agent?: string; at?: number; step?: number; instruction?: string; budget?: unknown; caps?: unknown; allowedHosts?: unknown };
     // `at` (1-based, the number in the run); the older `step` is still read.
     const conflict = atConflict(body);
     if (conflict) return refuse(conflict, 400);
@@ -49,10 +49,14 @@ async function postOnce(
     // FOL-595: whoever asks for the re-run pays for it, never the source
     // run's payer (a person, or their own `foldrun login` key; else none).
     const payer = await payerOf(tenant, actor);
-    const run = await rerunFrom(tenant, workspace, runId, { agent: body.agent, step: typeof at === "number" ? at : undefined }, starterOf(actor), { instruction: body.instruction, authorizedAt, ...(payer ? { payer } : {}), beforeCreate: rerunCheck(tenant, workspace, doorOf(req), callerOf(tenant, actor)) });
+    const run = await rerunFrom(tenant, workspace, runId, { agent: body.agent, step: typeof at === "number" ? at : undefined }, starterOf(actor), { instruction: body.instruction, budget: body.budget, caps: body.caps, allowedHosts: body.allowedHosts, authorizedAt, ...(payer ? { payer } : {}), beforeCreate: rerunCheck(tenant, workspace, doorOf(req), callerOf(tenant, actor)) });
     await permit?.release();
-    if (wantsWait(req)) return await waitAndRespond(req, tenant, workspace, run, actor);
-    return versionedJson(req, publicBody(req, { ok: true, runId: run.id, from: runId, steps: run.steps.length }));
+    const receipt = {
+      ...(body.budget !== undefined || body.caps !== undefined ? { launchCapsHeld: true } : {}),
+      ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}),
+    };
+    if (wantsWait(req)) return await waitAndRespond(req, tenant, workspace, run, actor, receipt);
+    return versionedJson(req, publicBody(req, { ok: true, ...receipt, runId: run.id, from: runId, steps: run.steps.length }));
   } catch (err) {
     return errorResponse(err, req);
   } finally {

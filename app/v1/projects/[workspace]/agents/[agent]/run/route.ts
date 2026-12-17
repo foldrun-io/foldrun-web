@@ -1,3 +1,7 @@
+import { capRefusal } from "@/lib/caps";
+import { isDeepStrictEqual } from "node:util";
+import { launchBudgetCeiling, launchAllowedHosts, requestedRunHosts } from "@/lib/runner";
+import { runBudgetOverride } from "@/lib/run-budget";
 import { publicBody } from "@/server/public-names";
 import { versionedJson } from "@/server/api-version";
 import { NextRequest } from "next/server";
@@ -21,7 +25,6 @@ import { sessionOwner } from "@/platform/code-sessions";
 import crypto from "node:crypto";
 import { inputsFromBody, missingText } from "@/server/run-inputs";
 import { customerProblem } from "@/lib/customer";
-import { normalRunHosts, runHostsProblem } from "@/lib/network";
 import { setting } from "@/platform/settings";
 import { assertCustomerNamed } from "@/server/customer-required";
 import { admitCustomerNamed } from "@/platform/customers";
@@ -70,12 +73,10 @@ async function postOnce(
     // FOL-703 (FOL-695 on agent runs): the hosts the run's step is held to.
     // [] is a list (no host); null is not "no list" — a caller that meant one
     // gets a 400, never an open run.
-    let allowedHosts: string[] | undefined;
-    if (body.allowedHosts !== undefined) {
-      const problem = runHostsProblem(body.allowedHosts);
-      if (problem) throw new ApiError(problem, 400);
-      allowedHosts = normalRunHosts(body.allowedHosts as string[]);
-    }
+    const requestedHosts = requestedRunHosts(body.allowedHosts);
+    const budget = body.budget === null ? null : runBudgetOverride(body.budget, null);
+    const caps = body.caps;
+    if (caps !== undefined && (!caps || typeof caps !== "object" || Array.isArray(caps))) throw capRefusal("caps", "the target's configured caps");
     const task = typeof body.task === "string" ? body.task : "";
     const test = typeof body.test === "boolean" ? body.test : undefined;
     let snapshot: string | undefined;
@@ -149,6 +150,13 @@ async function postOnce(
       if (problem) throw new ApiError(problem, 400);
       request = body.request as string;
     }
+    // A request reservation does not hold the launch options. Use HTTP
+    // idempotency for a retry whose original body must be compared.
+    if (request && (requestedHosts !== undefined || budget !== undefined || caps !== undefined)) {
+      const field = requestedHosts !== undefined ? "allowedHosts" : budget !== undefined ? "budget" : "caps";
+      throw new ApiError(`${field} and request can't be combined yet — retry a held start with an Idempotency-Key header instead; nothing was started`, 400);
+    }
+
     // What the caller must name holds for a retry too, before any answer.
     assertCustomerNamed(actor, customer);
     // FOL-477: the permit is taken here, before the customer is recorded, so
@@ -167,14 +175,6 @@ async function postOnce(
     // Recorded (or, a new end customer past the plan, refused) before a
     // request id can answer with a run it made (plan limits slice 1b).
     if (customer) await admitCustomerNamed(tenant, customer, authorizedAt);
-    // FOL-703: a request id's row does not keep a host list, so a start
-    // recovered under it ("reserved, not made") could not tell whether the
-    // first try was held (Codex r1). Not taken together for now: a held start
-    // that retries sends an Idempotency-Key, whose replay compares the body.
-    if (allowedHosts !== undefined && request) {
-      throw new ApiError("allowedHosts and request can't be combined yet — retry a held start with an Idempotency-Key header instead; nothing was started", 400);
-    }
-
     /** Make the run: everything a new start checks, then the queue. `id` is
      *  the run id its request row names (FOL-482), when there is one. */
     const create = async (id: string | undefined): Promise<Admitted> => {
@@ -184,6 +184,9 @@ async function postOnce(
       if (!fs.existsSync(path.join(workspaceDir(tenant, workspace), "agents", agent, "agent.md"))) {
         return { refusal: refuse(`agent ${agent} not found`, 404) };
       }
+      const allowedHosts = launchAllowedHosts(tenant, workspace, [{ agent }], null, requestedHosts);
+      const heldBudget = budget === undefined ? undefined
+        : runBudgetOverride(body.budget, launchBudgetCeiling(tenant, workspace, `adhoc:${agent}`, agent));
       // The operator's switch (admin console): off, no held run is made — a
       // worker from before held runs would run it unheld (FOL-695). Asked
       // only where a run is made, so a replay is still answered; the queue
@@ -285,7 +288,7 @@ async function postOnce(
           undefined,
           [],
           starterOf(actor),
-          { test, ...(request ? { request } : {}), ...(runId ? { id: runId } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: { ...runContext(context, undefined, compact), ...(admit ? { session: true as const } : {}) }, input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer, authorizedAt } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}), beforeAdmit },
+          { test, budget: heldBudget, caps, ...(request ? { request } : {}), ...(runId ? { id: runId } : {}), ...(allowedHosts ? { allowedHosts } : {}), ...(snapshot ? { snapshot } : {}), ...(context ? { conversation: { context: { ...runContext(context, undefined, compact), ...(admit ? { session: true as const } : {}) }, input: { text: task } } } : {}), ...(inputs ? { inputs } : {}), ...(customer ? { customer, authorizedAt } : {}), ...(payer ? { payer } : {}), ...(claim ? { sessionMessages: { claim: claim.token, messages: claim.messages } } : {}), beforeAdmit },
         );
         return { run, left, replayed: false };
       } catch (err) {
@@ -326,6 +329,9 @@ async function postOnce(
         return run.sessionMessages?.length ? (messageIds ?? []).filter((m) => !taken.has(m)) : [];
       };
       admitted = await withRequestLock(tenant, workspace, req1, async (): Promise<Admitted> => {
+        const changedCaps = (run: RunRecord) =>
+          (run.budgetFrom === "run" ? run.budgetAsked : undefined) !== budget ||
+          !isDeepStrictEqual(run.runCaps ?? {}, caps === undefined ? {} : caps);
         const reused = (runId: string, what: string): Admitted => ({
           refusal: refuseWith(`request ${req1} already started ${runId}, ${what} — give each start its own request id`, 409, { runId, code: "request_reused" }),
         });
@@ -334,7 +340,7 @@ async function postOnce(
           const existing = runOfRequest(tenant, workspace, req1);
           if (existing) {
             const what = identityMismatch({ flow: existing.flow, contextId: existing.context?.id ?? null, test: existing.test === true, customer: existing.customer ?? null }, who);
-            return what ? reused(existing.id, what) : { run: existing, left: leftOf(existing, []), replayed: true };
+            return what || changedCaps(existing) ? reused(existing.id, what || "with different caps") : { run: existing, left: leftOf(existing, []), replayed: true };
           }
           return create(undefined);
         }
@@ -372,6 +378,7 @@ async function postOnce(
           // The record must be this start's: a run id is never reused, and a
           // record without this request is not answered as if it were.
           if (run.request !== req1) throw new Error(`run ${row.runId} does not carry request ${req1}`);
+          if (changedCaps(run)) return reused(run.id, "with different caps");
           if (!row.made) await marked(row.runId, undefined);
           return { run, left: leftOf(run, row.left), replayed: true };
         }
@@ -430,6 +437,8 @@ async function postOnce(
       // that sent a list and reads none back is talking to a platform that
       // did not hold it.
       ...(run.allowedHosts ? { allowedHosts: run.allowedHosts } : {}),
+      ...(run.budgetFrom === "run" ? { budget: run.budgetAsked } : {}),
+      ...(body.budget !== undefined || caps !== undefined ? { launchCapsHeld: true } : {}),
       ...(turn ? { session: { turn: true, replies: turn.replies } } : {}),
     };
     if (wantsWait(req)) return await waitAndRespond(req, tenant, workspace, run, actor, receipt);
