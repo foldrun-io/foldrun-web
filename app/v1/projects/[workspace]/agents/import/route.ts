@@ -11,7 +11,7 @@ import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
 
 // Bring an agent you already have into this workspace — copied from another
-// workspace of the same account, its agent.md and own skills/scripts, never
+// workspace of the same account, its agent.md and own skills and knowledge, never
 // its memory. See core agent-import.ts.
 
 /** What could be imported here: every other workspace this caller may read,

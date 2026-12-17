@@ -65,3 +65,10 @@ test("every shelf, its history and the gallery answer the same", async () => {
   assert.equal((await gallery.GET(call(oneWs, "/v1/library/gallery"), ctx("gallery"))).status, 403);
   assert.equal((await gallery.GET(call(everyWs, "/v1/library/gallery"), ctx("gallery"))).status, 200);
 });
+
+test("the retired scripts shelf and its history return 404", async () => {
+  const url = "/v1/library/scripts";
+  assert.equal((await shelf.GET(call(everyWs, url), ctx("scripts"))).status, 404);
+  assert.equal((await shelf.PUT(call(everyWs, url, "PUT", { path: "old.py", content: "" }), ctx("scripts"))).status, 404);
+  assert.equal((await history.GET(call(everyWs, url + "/history"), ctx("scripts"))).status, 404);
+});

@@ -42,7 +42,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     requireWorkspace(tenant, workspace);
     const dir = workspaceDir(tenant, workspace);
     // The account library is shared by every workspace: a caller scoped to
-    // some of them is not listed its tools, scripts, skills or types — the
+    // some of them is not listed its tools, skills or types — the
     // library routes need every workspace (requireAccountWide), and so does
     // this (FOL-237), as for the account's secrets below.
     const wide = actor.workspaces === null;

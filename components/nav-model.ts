@@ -49,11 +49,8 @@ export type Nav = {
   current?: NavItem;
 };
 
-/** The nouns an agent reads and uses, in the one order every surface lists
- *  them (the library, the asset pages, the tabs): the kinds table's own,
- *  less scripts — a script tool carries its code in its folder, so code is
- *  material a tool holds, not a shelf anyone picks from. */
-export const NOUN_ORDER = kindsAt("account").filter((k) => k !== "scripts");
+/** Account navigation follows the shared kind registry. */
+export const NOUN_ORDER = kindsAt("account");
 
 const withCurrent = (nav: Omit<Nav, "current">): Nav => ({ ...nav, current: nav.sections.flatMap((s) => s.items).find((i) => i.on) });
 
@@ -327,7 +324,6 @@ export function libraryKindTitle(kind: LibraryKind): string {
     skills: $t("components.nav-model.skills"),
     knowledge: $t("components.nav-model.knowledge"),
     memory: $t("components.nav-model.memory"),
-    scripts: $t("components.nav-model.scripts"),
   };
   return titles[kind];
 }

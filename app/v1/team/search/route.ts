@@ -86,7 +86,6 @@ export async function GET(req: NextRequest) {
 
     if (q) {
       for (const kind of LIBRARY_KINDS) {
-        if (kind === "scripts") continue; // code, not a thing you look up by name
         const findKind: FindHit["kind"] = kind === "tools" ? "tool" : kind === "hooks" ? "hook" : kind === "skills" ? "skill" : kind;
         for (const e of listLibrary(tenant, kind)) {
           hits.push({ kind: findKind, title: e.name, subtitle: `shared · ${e.description}`, href: `/dashboard/library?kind=${kind}${rest}` });

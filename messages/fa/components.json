@@ -138,7 +138,6 @@
     "allowedTools": "ابزارهای مجاز",
     "arguments": "آرگومان‌ها",
     "baseUrl": "URL پایه",
-    "code": "کد",
     "graphqlAGraphqlApi": "GraphQL: یک API از نوع GraphQL",
     "grpcAGrpcService": "gRPC: یک سرویس gRPC",
     "hook": "هوک",
@@ -1273,7 +1272,6 @@
     "webhooks": "وب‌هوک‌های خروجی",
     "connectedApps": "برنامه‌های متصل",
     "sectionTeam": "{@account.One}",
-    "scripts": "اسکریپت‌ها",
     "remoteAgents": "ایجنت‌های بیرونی",
     "mcpServers": "سرورهای MCP",
     "apisServices": "APIها و سرویس‌ها",
@@ -1452,7 +1450,7 @@
     "more": "… {length} مورد دیگر",
     "newFile": "<b>{length}</b> فایل{length, plural, one {} other {}} جدید",
     "noFileChosen": "فایلی انتخاب نشده است",
-    "notImportedMemoryStateAndAnything": "{length} مورد درون‌ریزی نشد: حافظه، state و هرچه بیرون از agents، flows، evals، knowledge، skills، tools و scripts باشد",
+    "notImportedMemoryStateAndAnything": "{length} مورد درون‌ریزی نشد: حافظه، state و هرچه بیرون از agents، flows، evals، knowledge، skills و tools باشد",
     "nothingToImport": "چیزی برای درون‌ریزی نیست",
     "package": "بسته",
     "preview": "پیش‌نمایش",
@@ -2232,9 +2230,7 @@
     "memoryOne": "حافظه",
     "memoryHint": "یک واقعیت ماندگار و آموخته. ایجنت‌ها خودشان اینجا می‌نویسند.",
     "skillsOne": "مهارت",
-    "skillsHint": "روالی که ایجنت هر وقت لازم داشت بارگذاری می‌کند. یک پوشه است، نه یک فایل.",
-    "scriptsOne": "اسکریپت",
-    "scriptsHint": "کدی که ایجنت از راه یک ابزار اجرا می‌کند. کار قطعی جایش اینجاست."
+    "skillsHint": "روالی که ایجنت هر وقت لازم داشت بارگذاری می‌کند. یک پوشه است، نه یک فایل."
   },
   "connections-view": {
     "noAgent": "هنوز هیچ ایجنتی",

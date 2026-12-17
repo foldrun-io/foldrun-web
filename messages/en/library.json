@@ -23,6 +23,8 @@
     "readOnlyHere": "read-only here",
     "theSharedShelf": "the shared shelf",
     "theWholeAccountAsOneTree": "The whole account as one tree: {length} files as they sit on disk, minus the platform's own bookkeeping. Add or remove under <link>each shelf</link> or in a {@workspace.one}.",
+    "previewTooLarge": "the preview limit is 512 KiB",
+    "previewUnavailable": "the file could not be read",
     "thisFileIsOnDiskAnd": "This file is on disk and listed here, but its contents are not served: {sealed}",
     "thisTree": "This tree",
     "where": "Where"
@@ -45,7 +47,6 @@
     "aNearerFileOfTheSame": "A nearer file of the same name runs there instead of this one.",
     "availableTo": "Available to",
     "bundlesScripts": "bundles scripts",
-    "codeThatScriptToolsRunMounted": "Code that script tools run, mounted as library/'<'file'>'. A file here is not a capability until a tool points at it.",
     "document": "Document",
     "everyAgentInEveryWorkspaceOf": "Every agent in every {@workspace.one} of this account — the nearest file of the same name wins.",
     "everyWorkspace": "Every {@workspace.one}",

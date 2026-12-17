@@ -375,7 +375,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "POST /v1/projects/{workspace}/source/share": {
     body: obj(
       {
-        path: str("a skill, tool, script, knowledge or memory file; skills/x/SKILL.md or tools/x/tool.md (or the folder) moves the whole folder"),
+        path: str("a skill, tool, knowledge or memory file; skills/x/SKILL.md or tools/x/tool.md (or the folder) moves the whole folder"),
         overwrite: { ...bool, description: "replace library files already at those paths (refused otherwise)" },
         dryRun: { ...bool, description: "answer what would move; nothing is written" },
       },
@@ -383,7 +383,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     ),
     response: obj({
       ok: bool,
-      kind: str("skills | tools | scripts | knowledge | memory"),
+      kind: str("skills | tools | knowledge | memory"),
       unit: str("what moved: the folder, or the one file"),
       files: arr(obj({ from: str("its path in the workspace"), to: str("its path under the library's kind"), replaces: bool })),
       moved: { ...bool, description: "false for a dry run" },

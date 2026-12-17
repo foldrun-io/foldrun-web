@@ -8,7 +8,7 @@
 //  - GET /v1/team/usage: not the wallet's ledger or the waivers;
 //  - GET /v1/projects/<ws>/vocabulary: the workspace's secret names, not
 //    the account's (as GET /v1/secrets lists them); and the names of the
-//    account library's scripts, skills and types, likewise (FOL-237);
+//    account library's skills and types, likewise (FOL-237);
 //  - GET /v1/projects/<ws>/hooks: the library's hooks only when one is
 //    turned on for that workspace (FOL-237).
 // A caller with every workspace reads all of it, as before.
@@ -149,13 +149,13 @@ test("GET …/vocabulary and …/hooks: the account library's names only to a ca
   }
   fs.writeFileSync(path.join(DATA, "acme", "workspaces", "mine", "AGENTS.md"), "---\nname: mine\nhooks: [lib-hook-used]\n---\n");
   const vocab = async (key: string) =>
-    JSON.parse(await text(await vocabularyRoute.GET(call(key, "/v1/projects/mine/vocabulary"), { params: Promise.resolve({ workspace: "mine" }) }))) as { scripts: string[]; skills: string[]; hooks: { name: string; on: string }[] };
+    JSON.parse(await text(await vocabularyRoute.GET(call(key, "/v1/projects/mine/vocabulary"), { params: Promise.resolve({ workspace: "mine" }) }))) as { skills: string[]; hooks: { name: string; on: string }[] };
   const wide = await vocab(everyWs);
-  assert.ok(wide.scripts.includes("account/scripts/library-only.sh"));
+  assert.ok(!("scripts" in wide));
   assert.ok(wide.skills.includes("lib-skill"));
   assert.deepEqual(wide.hooks.map((h) => h.name), ["lib-hook-unused", "lib-hook-used", "own-hook"]);
   const narrow = await vocab(oneWs);
-  assert.ok(!narrow.scripts.some((x) => x.startsWith("account/")), "no library script");
+  assert.ok(!("scripts" in narrow));
   assert.ok(!narrow.skills.includes("lib-skill"), "no library skill");
   assert.deepEqual(narrow.hooks, [{ name: "own-hook", on: "tool.before" }]);
 

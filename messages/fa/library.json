@@ -23,6 +23,8 @@
     "readOnlyHere": "اینجا فقط‌خواندنی",
     "theSharedShelf": "قفسه مشترک",
     "theWholeAccountAsOneTree": "کل حساب به‌صورت یک درخت: {length} فایل، همان‌طور که روی دیسک هستند، به‌جز فایل‌های داخلی خود پلتفرم. افزودن و حذف را در <link>هر قفسه</link> یا در یک {@workspace.one} انجام دهید.",
+    "previewTooLarge": "حد پیش‌نمایش ۵۱۲ کیبی‌بایت است",
+    "previewUnavailable": "خواندن فایل ممکن نبود",
     "thisFileIsOnDiskAnd": "این فایل روی دیسک هست و اینجا فهرست شده، اما محتوایش نمایش داده نمی‌شود: {sealed}",
     "thisTree": "این درخت",
     "where": "محل"
@@ -45,7 +47,6 @@
     "aNearerFileOfTheSame": "در آنجا فایل نزدیک‌تری با همین نام به‌جای این یکی اجرا می‌شود.",
     "availableTo": "در دسترس",
     "bundlesScripts": "همراه با اسکریپت",
-    "codeThatScriptToolsRunMounted": "کدی که ابزارهای اسکریپتی اجرا می‌کنند و در مسیر library/'<'file'>' سوار می‌شود. فایلی که اینجاست تا وقتی ابزاری به آن اشاره نکند قابلیت نیست.",
     "document": "سند",
     "everyAgentInEveryWorkspaceOf": "همهٔ ایجنت‌ها در هر {@workspace.one} این حساب. اگر چند فایل هم‌نام باشند، نزدیک‌ترین فایل به ایجنت اولویت دارد.",
     "everyWorkspace": "هر {@workspace.one}",

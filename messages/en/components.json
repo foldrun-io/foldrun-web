@@ -138,7 +138,6 @@
     "allowedTools": "Allowed tools",
     "arguments": "Arguments",
     "baseUrl": "Base URL",
-    "code": "Code",
     "graphqlAGraphqlApi": "GraphQL — a GraphQL API",
     "grpcAGrpcService": "gRPC — a gRPC service",
     "hook": "Hook",
@@ -1273,7 +1272,6 @@
     "webhooks": "Outgoing webhooks",
     "connectedApps": "Connected apps",
     "sectionTeam": "{@account.One}",
-    "scripts": "Scripts",
     "remoteAgents": "Remote agents",
     "mcpServers": "MCP servers",
     "apisServices": "APIs & services",
@@ -1452,7 +1450,7 @@
     "more": "… {length} more",
     "newFile": "<b>{length}</b> new file{length, plural, one {} other {s}}",
     "noFileChosen": "No file chosen",
-    "notImportedMemoryStateAndAnything": "{length} not imported — memory, state and anything outside agents, flows, evals, knowledge, skills, tools and scripts",
+    "notImportedMemoryStateAndAnything": "{length} not imported — memory, state and anything outside agents, flows, evals, knowledge, skills and tools",
     "nothingToImport": "Nothing to import",
     "package": "Package",
     "preview": "Preview",
@@ -2232,9 +2230,7 @@
     "memoryOne": "memory",
     "memoryHint": "One durable fact, learned. Agents write here themselves.",
     "skillsOne": "skill",
-    "skillsHint": "A procedure an agent loads when it needs it. Folder, not one file.",
-    "scriptsOne": "script",
-    "scriptsHint": "Code an agent runs through a tool. Deterministic work belongs here."
+    "skillsHint": "A procedure an agent loads when it needs it. Folder, not one file."
   },
   "connections-view": {
     "noAgent": "no agent yet",

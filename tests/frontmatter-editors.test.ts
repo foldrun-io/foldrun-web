@@ -23,7 +23,7 @@ test("every editor schema is public and matches core", async () => {
 
 test("CodeMirror preserves core's replacement range, list order, hints and inserted text", () => {
   const path = "flows/publish.md";
-  const vocab: Vocabulary = { agents: ["writer"], flows: ["publish"], scripts: [], secrets: [], tools: [], types: [], skills: [] };
+  const vocab: Vocabulary = { agents: ["writer"], flows: ["publish"], secrets: [], tools: [], types: [], skills: [] };
   for (const doc of ["---\n", "---\ngovernance:\n  ", "1. [[", "1. [[writer]]\n   on-fail: ", "1. [[writer]]\n   context: i"]) {
     const core = completionsAt(path, doc, doc.length, vocab)!;
     const ctx = new CompletionContext(EditorState.create({ doc }), doc.length, false);
@@ -35,7 +35,7 @@ test("CodeMirror preserves core's replacement range, list order, hints and inser
 });
 
 test("accepting a flow link leaves exactly two closing brackets", () => {
-  const vocab: Vocabulary = { agents: ["writer"], flows: [], scripts: [], secrets: [], tools: [], types: [], skills: [] };
+  const vocab: Vocabulary = { agents: ["writer"], flows: [], secrets: [], tools: [], types: [], skills: [] };
   for (const prefix of ["1. [[wr", "1. [[writer]]\n   on-fail: [[wr"]) {
     for (const suffix of ["", "]", "]]"]) {
       const doc = prefix + suffix + " — draft";
@@ -55,7 +55,7 @@ test("accepting a flow link leaves exactly two closing brackets", () => {
 });
 
 test("an outstanding CodeMirror query resolves when the project names arrive", async () => {
-  const empty: Vocabulary = { agents: [], flows: [], scripts: [], secrets: [], tools: [], types: [], skills: [] };
+  const empty: Vocabulary = { agents: [], flows: [], secrets: [], tools: [], types: [], skills: [] };
   const loaded = { ...empty, agents: ["writer"], models: [{ id: "from-gateway", hint: "" }] };
   for (const [doc, label] of [["1. [[", "writer"], ["---\nmodel: ", "from-gateway"]]) {
     const ctx = new CompletionContext(EditorState.create({ doc }), doc.length, false);
@@ -71,7 +71,7 @@ test("an outstanding CodeMirror query resolves when the project names arrive", a
 
 test("Enter after the opening fence activates CodeMirror's completion menu", () => {
   const path = "flows/publish.md";
-  const vocab: Vocabulary = { agents: [], flows: [], scripts: [], secrets: [], tools: [], types: [], skills: [] };
+  const vocab: Vocabulary = { agents: [], flows: [], secrets: [], tools: [], types: [], skills: [] };
   let state = EditorState.create({
     doc: "---\n---", selection: { anchor: 3 },
     extensions: markdownExtensions((ctx) => markdownCompletion(path, ctx, vocab)),
@@ -83,7 +83,7 @@ test("Enter after the opening fence activates CodeMirror's completion menu", () 
 });
 
 test("accepting a completion replaces the token across the caret", () => {
-  const vocab: Vocabulary = { agents: ["writer"], flows: ["publish"], scripts: [], secrets: ["TOKEN"], tools: [], types: [], skills: [] };
+  const vocab: Vocabulary = { agents: ["writer"], flows: ["publish"], secrets: ["TOKEN"], tools: [], types: [], skills: [] };
   for (const [marked, label, expected] of [
     ["1. [[wr|ter]] — draft", "writer", "1. [[writer]] — draft"],
     ["---\nafter: [ [[pu|sh]] ]", "flow:publish", "---\nafter: [ [[flow:publish]] ]"],
@@ -102,7 +102,7 @@ test("accepting a completion replaces the token across the caret", () => {
 });
 
 test("accepting a flow value replaces the scalar and preserves the YAML comment", () => {
-  const vocab: Vocabulary = { agents: [], flows: [], scripts: [], secrets: [], tools: [], types: [], skills: [], models: [{ id: "bed-new-model", hint: "" }] };
+  const vocab: Vocabulary = { agents: [], flows: [], secrets: [], tools: [], types: [], skills: [], models: [{ id: "bed-new-model", hint: "" }] };
   for (const [marked, label, expected] of [
     ["trigger:| manual", "manual", "trigger: manual"],
     ['schedule: |"*/5 * * * *" # keep', "0 * * * *", 'schedule: "0 * * * *" # keep'],
@@ -118,7 +118,7 @@ test("accepting a flow value replaces the scalar and preserves the YAML comment"
 });
 
 test("flow value suggestions respect the field and its parent", () => {
-  const vocab: Vocabulary = { agents: ["writer"], flows: ["publish"], scripts: [], secrets: [], tools: [], types: [], skills: [] };
+  const vocab: Vocabulary = { agents: ["writer"], flows: ["publish"], secrets: [], tools: [], types: [], skills: [] };
   const choices = (doc: string, path = "flows/publish.md") => markdownCompletion(path,
     new CompletionContext(EditorState.create({ doc }), doc.length, false), vocab)?.options.map((o) => o.label);
   for (const doc of [

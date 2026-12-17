@@ -94,7 +94,7 @@ const ConsentStart = obj(
   ["ok", "url"],
 );
 
-const libraryKind = "tools | hooks | knowledge | memory | skills | scripts";
+const libraryKind = "tools | hooks | knowledge | memory | skills";
 
 
 // foldrun.ir's storefront calls (3 Nov 2026): HMAC-signed, not for people.
@@ -482,9 +482,9 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({
       tools: arr(obj({
         name: str(),
-        kind: str("scripts | tools | skills — the library shelf it installs onto"),
+        kind: str("tools | skills — the library shelf it installs onto"),
         title: str(), description: str(),
-        files: arr(obj({ kind: str("scripts | tools | skills"), file: str(), content: str(), encoding: FileEncoding }), "definition and program (a skill: SKILL.md and its references), whole"),
+        files: arr(obj({ kind: str("tools | skills"), file: str(), content: str(), encoding: FileEncoding }), "definition and program (a skill: SKILL.md and its references), whole"),
         installed: { type: ["string", "null"], description: "current | differs — this account's copy; null when not installed (always null for a script)" },
       })),
     }),

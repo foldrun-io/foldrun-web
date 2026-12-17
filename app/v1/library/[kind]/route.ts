@@ -1,7 +1,7 @@
 import { versionedJson } from "@/server/api-version";
 import { withSourceLock } from "@/lib/source-lock";
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse, actorOf, requireAccountWide, refuse } from "@/server/api";
+import { ApiError, errorResponse, actorOf, requireAccountWide, refuse } from "@/server/api";
 import { startingFiles } from "@/server/starters";
 import {
   LIBRARY_KINDS,
@@ -18,7 +18,7 @@ import { fileSha256, requireAttachmentVersion, writeContent } from "@/server/sou
 
 function kindOf(raw: string): LibraryKind {
   if (!LIBRARY_KINDS.includes(raw as LibraryKind)) {
-    throw new Error(`unknown library kind "${raw}" — expected ${LIBRARY_KINDS.join(" | ")}`);
+    throw new ApiError(`unknown library kind "${raw}" — expected ${LIBRARY_KINDS.join(" | ")}`, 404);
   }
   return raw as LibraryKind;
 }
