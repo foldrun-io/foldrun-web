@@ -10,11 +10,12 @@ import { Callout } from "@foldrun/ui/react/page";
 
 import { $t } from "@/i18n";
 import { useRef, useState } from "react";
-import { buttonVariants } from "@foldrun/ui/react/button";
+import { X } from "lucide-react";
+import { Button, buttonVariants } from "@foldrun/ui/react/button";
 import { Field } from "@foldrun/ui/react/page";
 import { Input, Textarea, labelClass } from "@foldrun/ui/react/input";
 import { Select } from "@foldrun/ui/react/select";
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@foldrun/ui/react/dialog";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@foldrun/ui/react/dialog";
 import { agentSlug } from "@/components/flow-spine-model";
 
 const MODELS = ["haiku", "sonnet", "opus", "fable"];
@@ -30,7 +31,9 @@ export interface NewAgentSheetProps {
   /** The model a new agent runs on when none is picked: the flow's, else the project's. */
   inherited: string | null;
   toolChoices: readonly string[];
-  /** Put the agent in the flow; resolves true once written. */
+  /** Return the agent to a pattern draft with no flow instruction. */
+  definitionOnly?: boolean;
+  /** Use the agent in the caller; resolves true once the caller accepts it. */
   insert: (name: string, instruction: string) => Promise<boolean>;
 }
 
@@ -39,7 +42,7 @@ type Done = { created: string | null; tools: string[]; templateWrite: boolean };
 // `write`: the sheet writes exactly what it shows, so both are set or taken away.
 const TEMPLATE_TOOLS = ["write"];
 
-export function NewAgentSheet({ open, onOpenChange, workspace, tenant, place, agents, inherited, toolChoices, insert }: NewAgentSheetProps) {
+export function NewAgentSheet({ open, onOpenChange, workspace, tenant, place, agents, inherited, toolChoices, definitionOnly = false, insert }: NewAgentSheetProps) {
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
   // What it runs on, written into its file: the flow's (or project's) model to begin with.
@@ -118,7 +121,12 @@ export function NewAgentSheet({ open, onOpenChange, workspace, tenant, place, ag
 
   return (
     <Sheet open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <SheetContent side="end" className="w-[min(30rem,100vw)] overflow-y-auto p-6">
+      <SheetContent side="end" hideClose={definitionOnly} className="w-[min(30rem,100vw)] overflow-y-auto p-6">
+        {definitionOnly && <SheetClose asChild>
+          <Button variant="ghost" size="xs" disabled={busy} aria-label={$t("workspace.flows-new-agent.cancel")} className="absolute end-3 top-3">
+            <X aria-hidden className="size-4" />
+          </Button>
+        </SheetClose>}
         <SheetTitle className="text-base font-semibold">{$t("workspace.flows-new-agent.title")}</SheetTitle>
         <SheetDescription>{place}</SheetDescription>
         <form
@@ -176,12 +184,12 @@ export function NewAgentSheet({ open, onOpenChange, workspace, tenant, place, ag
               </div>
             </fieldset>
           </section>
-          <section className="space-y-4" aria-labelledby="new-agent-here">
+          {!definitionOnly && <section className="space-y-4" aria-labelledby="new-agent-here">
             <h3 id="new-agent-here" className="text-[13px] leading-[18px] font-medium text-fg-muted">{$t("workspace.flows-new-agent.inThisFlow")}</h3>
             <Field label={$t("workspace.flows-new-agent.instruction")}>
               <Textarea rows={3} value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder={$t("workspace.flows-new-agent.instructionPlaceholder")} />
             </Field>
-          </section>
+          </section>}
           {error && (
             <p role="alert" className="text-sm font-medium text-danger">
               {error}
@@ -192,7 +200,7 @@ export function NewAgentSheet({ open, onOpenChange, workspace, tenant, place, ag
               {$t("workspace.flows-new-agent.cancel")}
             </button>
             <button type="submit" disabled={busy || exists} className={buttonVariants({ variant: "primary", size: "sm" })}>
-              {busy ? $t("workspace.flows-new-agent.creating") : error && created ? $t("workspace.flows-new-agent.retry") : $t("workspace.flows-new-agent.create")}
+              {busy ? $t("workspace.flows-new-agent.creating") : error && created ? $t("workspace.flows-new-agent.retry") : definitionOnly ? $t("workspace.flows-new-agent.createOnly") : $t("workspace.flows-new-agent.create")}
             </button>
           </div>
         </form>

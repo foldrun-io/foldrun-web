@@ -105,7 +105,7 @@ export interface AgentRulesProps {
   onDirtyChange?: (dirty: boolean) => void;
   onClose?: () => void;
   /** "Route by outcome": the route sheet, deciding on this agent. */
-  onRoute?: () => void;
+  onRoute?: (opener?: HTMLButtonElement | null) => void;
   /** Focus the instruction when the inspector opens on a new agent. */
   focusInstruction?: boolean;
 }
@@ -153,8 +153,8 @@ export function AgentRules({
   }, [saved]);
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
-  const add = (id: BehaviorId) => {
-    if (id === "route") return onRoute?.();
+  const add = (id: BehaviorId, opener?: HTMLButtonElement | null) => {
+    if (id === "route") return onRoute?.(opener);
     setJustSaved(false);
     const r = seedBehavior(draft, id, agents, step.agent);
     setDraft(r.draft);

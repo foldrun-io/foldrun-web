@@ -9,7 +9,7 @@
 // change is a write of the markdown (core's flow-patterns edits), then the
 // spine is read again from the file.
 
-import { $t } from "@/i18n";
+import { $t, localized } from "@/i18n";
 import type { FlowStep } from "@/lib/store";
 import {
   groupsOf,
@@ -144,6 +144,96 @@ export function placeWords(spine: SpineGroup[], t: DropTarget): string {
   return $t("components.flow-spine-model.after", { label: spine[Math.min(t.rail, spine.length) - 1].label });
 }
 
+/** Field labels, diagram descriptions and validation messages for the pattern editor. */
+export const patternSheetWords = localized(() => ({
+  addRow: $t("workspace.flows-patterns.addRow"),
+  agent: $t("workspace.flows-spine.agent"),
+  agentN: (values: { n: number }) => $t("workspace.flows-spine.agentN", values),
+  approvalEvent: $t("workspace.flows-patterns.approvalEvent"),
+  askCommand: $t("workspace.flows-patterns.askCommand"),
+  askEvent: $t("workspace.flows-patterns.askEvent"),
+  askPreview: (values: { target: string }) => $t("workspace.flows-patterns.askPreview", values),
+  candidate: (values: { n: number }) => $t("workspace.flows-patterns.candidate", values),
+  cap: (values: { n: number }) => $t("workspace.flows-patterns.cap", values),
+  casePreview: (values: { value: string; target: string }) => $t("workspace.flows-patterns.casePreview", values),
+  changed: (values: { target: string }) => $t("workspace.flows-patterns.changed", values),
+  chooseSource: $t("workspace.flows-patterns.chooseSource"),
+  chosenWorkers: $t("workspace.flows-patterns.chosenWorkers"),
+  combine: $t("workspace.flows-patterns.combine"),
+  commandPreview: (values: { target: string }) => $t("workspace.flows-patterns.commandPreview", values),
+  confirmGap: $t("workspace.flows-patterns.confirmGap"),
+  coordinator: $t("workspace.flows-patterns.coordinator"),
+  criterion: $t("workspace.flows-patterns.criterion"),
+  critic: $t("workspace.flows-patterns.critic"),
+  deliverable: $t("workspace.flows-patterns.deliverable"),
+  diagram: $t("workspace.flows-patterns.diagram"),
+  duration: $t("workspace.flows-patterns.duration"),
+  eachOver: $t("workspace.flows-spine.eachOver"),
+  eachPath: $t("workspace.flows-spine.eachPath"),
+  eachPreview: (values: { target: string; source: string }) => $t("workspace.flows-patterns.eachPreview", values),
+  event: $t("workspace.flows-patterns.event"),
+  eventPreview: $t("workspace.flows-patterns.eventPreview"),
+  exitAgent: (values: { n: number }) => $t("workspace.flows-spine.exitAgent", values),
+  exitElse: $t("workspace.flows-spine.exitElse"),
+  exitOutcome: (values: { n: number }) => $t("workspace.flows-spine.exitOutcome", values),
+  extra: $t("workspace.flows-patterns.extra"),
+  fallbackPreview: (values: { from: string; to: string }) => $t("workspace.flows-patterns.fallbackPreview", values),
+  flow: $t("workspace.flows-spine.flow"),
+  gap: $t("workspace.flows-patterns.gap"),
+  gated: $t("workspace.flows-patterns.gated"),
+  groupWait: (values: { target: string }) => $t("workspace.flows-patterns.groupWait", values),
+  instruction: $t("workspace.flows-spine.instruction"),
+  invalid: $t("workspace.flows-patterns.invalid"),
+  invalidCommand: $t("workspace.flows-patterns.invalidCommand"),
+  invalidDecisionSource: $t("workspace.flows-patterns.invalidDecisionSource"),
+  invalidDuration: $t("workspace.flows-patterns.invalidDuration"),
+  invalidGap: $t("workspace.flows-patterns.invalidGap"),
+  invalidMarker: $t("workspace.flows-patterns.invalidMarker"),
+  invalidMax: $t("workspace.flows-patterns.invalidMax"),
+  invalidQuestion: $t("workspace.flows-patterns.invalidQuestion"),
+  judge: $t("workspace.flows-patterns.judge"),
+  loading: $t("workspace.flows-patterns.loading"),
+  markdown: $t("workspace.flows-patterns.markdown"),
+  marker: $t("workspace.flows-patterns.marker"),
+  more: $t("workspace.flows-patterns.more"),
+  newDecider: $t("workspace.flows-patterns.newDecider"),
+  next: (values: { target: string }) => $t("workspace.flows-patterns.next", values),
+  noChanges: $t("workspace.flows-patterns.noChanges"),
+  noFallback: $t("workspace.flows-patterns.noFallback"),
+  none: $t("workspace.flows-patterns.none"),
+  parallelPreview: (values: { n: number; target: string }) => $t("workspace.flows-patterns.parallelPreview", values),
+  passes: (values: { n: number }) => $t("workspace.flows-patterns.passes", values),
+  pick: $t("workspace.flows-patterns.pick"),
+  pickAnswer: $t("workspace.flows-patterns.pickAnswer"),
+  planning: $t("workspace.flows-patterns.planning"),
+  previewTooLarge: $t("workspace.flows-patterns.previewTooLarge"),
+  previewSkipped: $t("workspace.flows-patterns.previewSkipped"),
+  previewFailed: $t("workspace.flows-patterns.previewFailed"),
+  retryPreview: $t("workspace.flows-patterns.retryPreview"),
+  previous: $t("workspace.flows-patterns.previous"),
+  protected: $t("workspace.flows-patterns.protected"),
+  question: $t("workspace.flows-patterns.question"),
+  refreshing: $t("workspace.flows-patterns.refreshing"),
+  removeRow: (values: { n: number }) => $t("workspace.flows-patterns.removeRow", values),
+  reviewPreview: $t("workspace.flows-patterns.reviewPreview"),
+  routeDecider: $t("workspace.flows-spine.routeDecider"),
+  routeDeciderInstruction: $t("workspace.flows-spine.routeDeciderInstruction"),
+  routeDefault: (values: { target: string }) => $t("workspace.flows-patterns.routeDefault", values),
+  routeSkip: $t("workspace.flows-patterns.routeSkip"),
+  rubric: $t("workspace.flows-patterns.rubric"),
+  sandbox: $t("workspace.flows-patterns.sandbox"),
+  saveFailed: $t("workspace.flows-patterns.saveFailed"),
+  saving: $t("workspace.flows-patterns.saving"),
+  shell: $t("workspace.flows-patterns.shell"),
+  stale: $t("workspace.flows-patterns.stale"),
+  summary: $t("workspace.flows-patterns.summary"),
+  transfer: (values: { from: string; to: string }) => $t("workspace.flows-patterns.transfer", values),
+  waitFor: $t("workspace.flows-patterns.waitFor"),
+  waitPreview: $t("workspace.flows-patterns.waitPreview"),
+  worker: (values: { n: number }) => $t("workspace.flows-patterns.worker", values),
+  writer: $t("workspace.flows-patterns.writer"),
+}));
+
 /** Inserting a new group at `rail` would come between a route (or a loop)
  *  and the group it reads: refused, with the reason. */
 export function gapBlocked(spine: SpineGroup[], rail: number): string | null {
@@ -229,21 +319,37 @@ export function routeSummary(g: SpineGroup): { condition: string; first: string;
   return { condition, first: first.label, count: g.cards.length };
 }
 
-/** The agents the gap picker offers for a query: the best few, by name
- *  then by role, from the whole project. */
-export function matchAgents(agents: AgentTeam[], query: string, limit = 4): AgentTeam[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return agents.slice(0, limit);
-  const byName = agents.filter((a) => a.name.toLowerCase().includes(q));
-  const byRole = agents.filter((a) => !byName.includes(a) && a.description.toLowerCase().includes(q));
-  return [...byName, ...byRole].slice(0, limit);
+/** Fold Arabic keyboard variants into the spelling used in the Persian picker. */
+export function normalizePickerText(text: string): string {
+  return text.toLowerCase()
+    .replace(/[يى]/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/[۰-۹٠-٩]/g, (digit) => String(digit.charCodeAt(0) & 15))
+    .replace(/\u200c/g, "")
+    .trim().replace(/\s+/g, " ");
 }
 
-/** Does a picker entry match the query — its label, its help or an alias? */
+export function pickerRank(query: string, title: string, help?: string, aliases?: string): number {
+  const q = normalizePickerText(query);
+  if (!q) return 0;
+  const name = normalizePickerText(title);
+  const terms = (aliases ?? "").split(/[,،]/).map(normalizePickerText);
+  if (name === q) return 0;
+  if (terms.includes(q)) return 1;
+  if ([name, ...terms].some((term) => term.startsWith(q))) return 2;
+  if ([name, ...terms].some((term) => term.includes(q))) return 3;
+  return entryMatches(q, title, help, aliases) ? 4 : Infinity;
+}
+
+export function matchAgents(agents: AgentTeam[], query: string, limit = Infinity): AgentTeam[] {
+  return agents.map((agent) => ({ agent, rank: pickerRank(query, agent.name, agent.description) }))
+    .filter(({ rank }) => Number.isFinite(rank)).sort((a, b) => a.rank - b.rank)
+    .slice(0, limit).map(({ agent }) => agent);
+}
+
 export function entryMatches(q: string, ...texts: (string | undefined)[]): boolean {
-  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
-  const hay = texts.filter(Boolean).join(" ").toLowerCase();
+  const words = normalizePickerText(q).split(" ").filter(Boolean);
+  const hay = normalizePickerText(texts.filter(Boolean).join(" "));
   return words.every((w) => hay.includes(w));
 }
 
