@@ -15,6 +15,18 @@ export function labelOf(map: Readonly<Record<string, string>>, value: string): s
   return map[value] ?? value;
 }
 
+export const FLOW_TRIGGER_LABEL = localized(() => ({
+  manual: $t("values.flowTrigger.manual"),
+  schedule: $t("values.flowTrigger.schedule"),
+  webhook: $t("values.flowTrigger.webhook"),
+  email: $t("values.flowTrigger.email"),
+  storage: $t("values.flowTrigger.storage"),
+  watch: $t("values.flowTrigger.watch"),
+  flow: $t("values.flowTrigger.flow"),
+  once: $t("values.flowTrigger.once"),
+  websocket: $t("values.flowTrigger.websocket"),
+}));
+
 export const BATCH_STATUS_LABEL = localized(() => ({
   in_progress: $t("values.batchStatus.inProgress"), canceling: $t("values.batchStatus.canceling"), ended: $t("values.batchStatus.ended"),
 }));

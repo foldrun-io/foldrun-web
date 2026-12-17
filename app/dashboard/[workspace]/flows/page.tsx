@@ -20,9 +20,11 @@ import { libraryTools } from "@/lib/library";
 import { readCatalog, refreshCatalogSoon, lintFlowModels, type AgentModelInfo } from "@/lib/catalog";
 import { configMatter } from "@/lib/matter";
 import { mirrorOn } from "@/lib/mirror-base";
+import { scopeAllows } from "@/platform/scope";
+import { freshenProject } from "@/server/fresh";
+import { viewerScope } from "@/server/users";
 import { parseCron, nextFire } from "@/platform/scheduler";
 import { computeHeld } from "@/platform/limits";
-import { scopeAllows } from "@/platform/scope";
 import { RunButton } from "../../run-button";
 import { DeleteButton } from "../../manage";
 import { CreateButton } from "@/components/create";
@@ -52,6 +54,9 @@ import { buttonVariants } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { AlertTriangle, CircleDashed, Clock3, Layers, Workflow, XCircle } from "lucide-react";
 import { FlowSpine } from "./flow-spine";
+import { FlowsTabs } from "./flows-tabs";
+import { Triggers } from "./triggers";
+import { triggersHref } from "@/components/nav-model";
 import { TriggerEditor } from "./trigger-editor";
 import { OnThisPage, PageSection } from "@/components/page-sections";
 import { BUILT_IN_TOOLS } from "@/lib/completions";
@@ -61,8 +66,6 @@ import { SocketStateView } from "../triggers/socket-state";
 import { readSocketStates } from "@/platform/socket-triggers";
 
 import { requestLocale } from "@/server/locale";
-import { freshenProject } from "@/server/fresh";
-import { viewerScope } from "@/server/users";
 import { listNoMatch, listText } from "@/components/list-text";
 export const dynamic = "force-dynamic";
 
@@ -71,18 +74,19 @@ export default async function FlowsPage({
   searchParams,
 }: {
   params: Promise<{ workspace: string }>;
-  searchParams: Promise<{ tenant?: string; flow?: string; tab?: string; file?: string }>;
+  searchParams: Promise<{ tenant?: string; flow?: string; tab?: string; file?: string; since?: string; view?: string }>;
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", flow: chosen, file: chosenFile, tab } = await searchParams;
-  // The PATCH and this render can land on different pods. Bring this copy
-  // up to the published revision before reading either the flow or its text.
+  const { tenant = "default", flow: chosen, file: chosenFile, tab, since, view } = await searchParams;
+  // A trigger edit can be served by a different web pod than this read.
   if (mirrorOn()) {
     if (!scopeAllows(await viewerScope(), workspace)) notFound();
     await freshenProject(tenant, workspace);
   }
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
+
+  if (!chosen && tab === "triggers") return <Triggers workspace={workspace} tenant={tenant} since={since} activity={view === "activity"} />;
 
   const flows = listFlows(tenant, workspace);
   // One read serves every flow: the cells of recent runs, the last run's
@@ -326,7 +330,7 @@ export default async function FlowsPage({
                     {$rich("workspace.flows-page.keptAsTriggerInFile", { f: triggerLine(f), scheduled: f.schedule ? "yes" : "no", schedule: f.schedule ?? "", span: (chunks) => <span className="font-mono">{chunks}</span> })}
                   </>
                 }
-                hint={f.trigger === "webhook" || f.trigger === "email" || f.trigger === "storage" || f.trigger === "websocket" ? <Link href={`/dashboard/${workspace}/triggers${qs}`} className="text-link hover:underline">{$t("workspace.flows-page.whatFiredAndWhatWasHeld")}</Link> : $t("workspace.flows-page.savedToTheFlowFileAt")}
+                hint={f.trigger === "webhook" || f.trigger === "email" || f.trigger === "storage" || f.trigger === "websocket" ? <Link href={triggersHref(workspace, tenant)} className="text-link hover:underline">{$t("workspace.flows-page.whatFiredAndWhatWasHeld")}</Link> : $t("workspace.flows-page.savedToTheFlowFileAt")}
               >
                 {socket && <div className="mb-4"><SocketStateView state={socket} /></div>}
                 {(f.trigger === "webhook" || f.trigger === "email") && <FlowWayIn tenant={tenant} workspace={workspace} flow={f} />}
@@ -509,6 +513,7 @@ export default async function FlowsPage({
           </>
         }
       />
+      <FlowsTabs workspace={workspace} tenant={tenant} />
       <ResourceList
           text={listText()}
           noMatch={listNoMatch()}

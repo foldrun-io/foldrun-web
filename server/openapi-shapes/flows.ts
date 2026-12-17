@@ -106,6 +106,7 @@ const EDIT_FLOW: Shape = {
   response: obj({
     ok: bool,
     flow: Flow,
+    queued: { ...bool, description: "the edit was saved locally and revision publication is still pending" },
     before: str("the file before the write"),
     text: str("the file after it"),
   }),

@@ -1,4 +1,15 @@
 {
+  "flowTrigger": {
+    "manual": "دستی",
+    "schedule": "زمان‌بندی‌شده",
+    "webhook": "وب‌هوک",
+    "email": "ایمیل",
+    "storage": "فضای ذخیره‌سازی",
+    "watch": "پایش صفحه",
+    "flow": "پس از یک جریان",
+    "once": "یک‌باره",
+    "websocket": "وب‌سوکت"
+  },
   "batchStatus": {
     "inProgress": "در حال پردازش",
     "canceling": "در حال لغو",

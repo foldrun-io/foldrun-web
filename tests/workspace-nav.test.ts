@@ -54,7 +54,7 @@ test("the project's menu, in the owner's order and words", () => {
     [
       ["", ["Overview"]],
       ["Monitor", ["Issues", "Runs", "Monitor"]],
-      ["Build", ["Flows", "Agents", "Triggers"]],
+      ["Build", ["Flows", "Agents"]],
       ["Quality", ["Checks", "Evals"]],
       ["Capabilities", ["Tools", "Hooks", "Skills"]],
       ["Data", ["Knowledge", "Memory", "State", "Storage"]],
@@ -80,7 +80,7 @@ test("Issues, Monitor and Versions light on their own pages", () => {
 
 // In/Out S1 (FOL-786, plan foldrun-infra docs/in-out-plan.md): direction is
 // who starts the call. In holds the project's own ways in, Out what it calls;
-// Triggers (schedules, watches) is part of building a flow, under Build.
+// Triggers (schedules, watches) is part of building a flow, under Flows.
 test("In and Out list the project's doors in the plan's order", () => {
   const nav = workspaceNav("w", "/dashboard/w", new URLSearchParams(), "acme");
   const section = (t: string) => nav.sections.find((s) => s.title === t)!.items.map((i) => [i.name, i.href]);
@@ -94,28 +94,35 @@ test("In and Out list the project's doors in the plan's order", () => {
     ["Remote agents", "/dashboard/w/connections?tab=remotes&tenant=acme"],
     ["APIs & services", "/dashboard/w/connections?tab=services&tenant=acme"],
   ]);
-  assert.deepEqual(nav.sections.find((s) => s.title === "Build")!.items.map((i) => i.icon), ["flows", "agents", "triggers"]);
+  assert.deepEqual(nav.sections.find((s) => s.title === "Build")!.items.map((i) => i.icon), ["flows", "agents"]);
   // Owner, 13 Dec 2026: check (static, before running) and evals (scored over time) have a menu of their own.
   assert.deepEqual(nav.sections.find((s) => s.title === "Quality")!.items.map((i) => i.icon), ["checks", "evals"]);
 });
 
-test("Flow endpoints lights on every one of its tabs, Triggers on both of its", () => {
+test("Flow endpoints lights on every one of its tabs, Flows stays active throughout Triggers", () => {
   for (const q of ["", "tab=deliveries", "tab=a2a", "tab=nope"]) assert.deepEqual(current("/dashboard/w/endpoints", q), ["endpoints"], q);
   assert.deepEqual(current("/dashboard/w/notifications"), ["outbound"]);
-  assert.deepEqual(current("/dashboard/w/triggers"), ["triggers"]);
-  assert.deepEqual(current("/dashboard/w/triggers", "tab=activity"), ["triggers"]);
+  assert.deepEqual(current("/dashboard/w/flows", "tab=triggers"), ["flows"]);
+  assert.deepEqual(current("/dashboard/w/flows", "tab=triggers&view=activity"), ["flows"]);
 });
 
 test("every address the earlier layouts used lands where its part lives now", () => {
-  assert.equal(movedTriggersTab("w", "deliveries"), "/dashboard/w/endpoints?tab=deliveries");
-  assert.equal(movedTriggersTab("w", "a2a", "acme"), "/dashboard/w/endpoints?tab=a2a&tenant=acme");
-  assert.equal(movedTriggersTab("w", "outbound"), "/dashboard/w/notifications");
-  assert.equal(movedTriggersTab("w", "triggers"), null);
-  assert.equal(movedTriggersTab("w", "activity"), null);
-  assert.equal(movedTriggersTab("w", null), null);
+  assert.equal(movedTriggersTab("w", { tab: "deliveries" }), "/dashboard/w/endpoints?tab=deliveries");
+  assert.equal(movedTriggersTab("w", { tab: "a2a", tenant: "acme" }), "/dashboard/w/endpoints?tab=a2a&tenant=acme");
+  assert.equal(movedTriggersTab("w", { tab: "outbound" }), "/dashboard/w/notifications");
+  assert.equal(movedTriggersTab("w", { tab: "triggers" }), "/dashboard/w/flows?tab=triggers");
+  assert.equal(movedTriggersTab("w", { tab: "activity", tenant: "acme", since: "30", q: "daily", page: "2" }), "/dashboard/w/flows?tab=triggers&view=activity&since=30&tenant=acme");
+  assert.equal(movedTriggersTab("w", {}), "/dashboard/w/flows?tab=triggers");
   // The notify: failure email sent before S1 says /triggers#deliveries.
   assert.equal(movedTriggersAnchor("w", "deliveries"), "/dashboard/w/notifications#deliveries");
   assert.equal(movedTriggersAnchor("w", "filters", "acme"), "/dashboard/w/endpoints?tab=deliveries&tenant=acme#filters");
   assert.equal(movedTriggersAnchor("w", "a2a"), "/dashboard/w/endpoints?tab=a2a");
   assert.equal(movedTriggersAnchor("w", "nope"), null);
+});
+
+test("a bookmarked trigger list keeps its search and page", () => {
+  const href = movedTriggersTab("w", { tenant: "acme", since: "30", q: "daily & nightly", page: "2" });
+  const url = new URL(href, "http://localhost");
+  assert.equal(url.pathname, "/dashboard/w/flows");
+  assert.deepEqual(Object.fromEntries(url.searchParams), { tab: "triggers", tenant: "acme", since: "30", q: "daily & nightly", page: "2" });
 });

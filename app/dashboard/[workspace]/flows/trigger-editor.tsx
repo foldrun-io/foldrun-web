@@ -88,7 +88,9 @@ export function TriggerEditor({
   const router = useRouter();
   const initial = fromCron(schedule ?? $t("workspace.flows-trigger-editor.08Mon"));
   const [open, setOpenState] = useState(startOpen);
+  const [queued, setQueued] = useState(false);
   const setOpen = (v: boolean) => {
+    setQueued(false);
     setOpenState(v);
     if (!v) onClose?.();
   };
@@ -120,6 +122,7 @@ export function TriggerEditor({
 
   async function save() {
     setBusy(true);
+    setQueued(false);
     setError(null);
     const res = await fetch(`/v1/workspaces/${workspace}/flows/${flow}`, {
       method: "PATCH",
@@ -133,7 +136,9 @@ export function TriggerEditor({
       }),
     });
     if (res.ok) {
-      setOpen(false);
+      const saved = await res.json();
+      if (saved.queued) setQueued(true);
+      else setOpen(false);
       router.refresh();
     } else {
       setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? $t("workspace.flows-trigger-editor.couldNotSave"));
@@ -243,6 +248,7 @@ export function TriggerEditor({
       {kind === "schedule" && (
         <p className="mt-2 text-xs text-fg-muted">{describe(preset, time, day, custom, tz)}</p>
       )}
+      {queued && <p role="status" className="mt-2 text-xs text-fg-muted">{$t("workspace.flows-trigger-editor.savedQueued")}</p>}
       {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
     </div>
   );

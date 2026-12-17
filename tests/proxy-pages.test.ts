@@ -27,6 +27,18 @@ test("pages it never touched pass, the dashboard still asks for a sign-in", asyn
   assert.match(dash.headers.get("location") ?? "", /\/(login|signup)\?next=%2Fdashboard$/);
 });
 
+test("sign-in keeps the Triggers tab and legacy activity bookmark in the return URL", async () => {
+  for (const destination of [
+    "/dashboard/shorts/flows?tab=triggers&view=activity",
+    "/dashboard/shorts/triggers?tab=activity&since=30",
+  ]) {
+    const res = await at(undefined, destination);
+    assert.equal(res.status, 307);
+    const location = new URL(res.headers.get("location")!);
+    assert.equal(location.searchParams.get("next"), destination);
+  }
+});
+
 test("every page carries the security headers, sign-in included; share links keep their own", async () => {
   for (const p of ["/login", "/signup", "/forgot", "/"]) {
     const r = await at(undefined, p);

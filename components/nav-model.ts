@@ -25,7 +25,7 @@ export function workspaceOf(pathname: string): string | null {
 }
 
 export type NavIcon =
-  | "overview" | "runs" | "observe" | "flows" | "agents" | "evals" | "triggers" | "files" | "tools" | "storage"
+  | "overview" | "runs" | "observe" | "flows" | "agents" | "evals" | "files" | "tools" | "storage"
   | "checks" | "graph" | "history" | "settings" | "workspaces" | "inbox" | "issues" | "library" | "usage" | "billing" | "keys"
   | "hooks" | "skills" | "knowledge" | "memory" | "state" | "deliveries" | "a2a" | "outbound" | "mcp" | "apps"
   | "waysIn" | "remotes" | "servers" | "services" | "endpoints" | "serviceAccounts";
@@ -65,7 +65,7 @@ const DOOR_SCOPES = ["tools", "hooks", "skills", "knowledge", "memory", "state"]
 // direction is who starts the call. In: something outside calls foldrun;
 // Out: foldrun calls something outside. The Team and Project sidebars have the
 // same shape, each listing what it owns. Schedules and watches are not outside
-// callers, so Triggers sits under Build. Every address the earlier layouts
+// callers, so Triggers belongs to Flows. Every address the earlier layouts
 // used still lands, on the page that holds it now.
 
 /** Flow endpoints' parts by ?tab=: every flow's own way in, the deliveries at
@@ -85,11 +85,21 @@ export const endpointsHref = (workspace: string, tab: EndpointTab, tenant = "def
   withQ(`/dashboard/${workspace}/endpoints`, tab !== "list" ? `tab=${tab}` : "", tenantQ(tenant));
 export const notificationsHref = (workspace: string, tenant = "default") => withQ(`/dashboard/${workspace}/notifications`, tenantQ(tenant));
 
-/** Where a Triggers tab from before S1 lives now, or null for one that stayed (triggers, activity). */
-export function movedTriggersTab(workspace: string, tab: string | null | undefined, tenant = "default"): string | null {
+export const triggersHref = (workspace: string, tenant = "default", activity = false, since?: string) =>
+  withQ(`/dashboard/${workspace}/flows`, "tab=triggers", activity ? "view=activity" : "", typeof since === "string" && since ? `since=${encodeURIComponent(since)}` : "", tenantQ(tenant));
+
+/** The current destination for a bookmarked Triggers URL. */
+export function movedTriggersTab(workspace: string, { tab, tenant = "default", since, q, page }: {
+  tab?: string | null; tenant?: string; since?: string; q?: string; page?: string;
+}): string {
   if (tab === "deliveries" || tab === "a2a") return endpointsHref(workspace, tab, tenant);
   if (tab === "outbound") return notificationsHref(workspace, tenant);
-  return null;
+  const href = triggersHref(workspace, tenant, tab === "activity", since);
+  if (tab === "activity") return href;
+  const list = new URLSearchParams();
+  if (typeof q === "string" && q) list.set("q", q);
+  if (typeof page === "string" && page) list.set("page", page);
+  return list.size ? `${href}&${list}` : href;
 }
 
 /** Where an anchor on the Triggers page from before S1 lives now (old emails say `/triggers#deliveries`). */
@@ -146,8 +156,6 @@ export function workspaceNav(workspace: string, pathname: string, params: URLSea
         items: [
           { name: $t("components.nav-model.flows"), href: `${base}/flows${first}`, icon: "flows", on: at("/flows") },
           { name: $t("components.nav-model.agents"), href: `${base}/agents${first}`, icon: "agents", on: at("/agents") },
-          // What starts each flow on its own (schedule, watch, webhook…): part of building it, not a way in.
-          { name: $t("components.nav-model.triggers"), href: `${base}/triggers${first}`, icon: "triggers", on: at("/triggers") },
         ],
       },
       {
