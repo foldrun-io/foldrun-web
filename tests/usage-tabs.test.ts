@@ -125,7 +125,7 @@ test("a subscriber's plan tile is the plan's allowance, not an old grant's 0 (30
   const tabs = read("app/dashboard/usage/tabs.tsx");
   assert.match(tabs, /label="Plan allowance"/);
   assert.match(tabs, /allowanceLine\(c\.allowance\)/);
-  assert.match(tabs, /label="Plan credits"/, "without an allowance the old tile stays, for an old grant");
+  assert.doesNotMatch(tabs, /label="Plan credits"/, "plan credit is no longer a pot (platform #275): no plan-credits tile");
 });
 
 test("Compute lists the pods and storage as meters of their own: sessions, GB moved, who pays, and where storage was measured (8 Nov 2026)", () => {
