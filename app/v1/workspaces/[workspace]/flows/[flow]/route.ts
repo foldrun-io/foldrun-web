@@ -23,6 +23,7 @@ import {
   assertSafeName,
   writeWorkspaceFile,
 } from "@/lib/store";
+import { flushRevisions } from "@/lib/workspace-revisions";
 import { applyPatternEdit, type PatternEdit } from "@/lib/flow-patterns";
 import { configMatter } from "@/lib/matter";
 import { patchFrontmatter } from "@/lib/agents-md";
@@ -47,6 +48,9 @@ async function saveFlow(req: NextRequest, tenant: string, workspace: string, fil
   const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [{ path: rel, content }], "merge");
   writeWorkspaceFile(tenant, workspace, rel, content, { by, message });
   await auditPolicyEvents(policyEvents, actor.name, tenant);
+  // Like /source, publish before answering so a refresh on another pod
+  // can read this edit from the shared revision head.
+  await flushRevisions({ tenant, workspace });
 }
 
 function flowFile(tenant: string, workspace: string, flow: string) {
