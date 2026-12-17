@@ -8,7 +8,9 @@
 // CLI, and runs on the server.
 
 import { $t } from "@/i18n";
-import type { FlowStep } from "@/lib/store";
+import { REMOVED_SETTINGS } from "@/lib/frontmatter-fields";
+import type { FlowWarning } from "@/lib/flow-lint";
+import type { FlowInfo, FlowStep } from "@/lib/store";
 import { joinGroup, splitToRail, type Groups } from "@/lib/arrange.ts";
 import { limitsChip } from "./step-limits-model.ts";
 
@@ -84,8 +86,7 @@ export const shortModel = (m: string) => m.replace(/^[a-z0-9-]+\//i, "");
 
 /** The badges a card shows: the rules this flow line sets, one each.
  *  Routing (case/else), the loop and the rescue are connections; the gates
- *  (approve, ask, wait) are the card's gate strip (stepGates). The model
- *  shows only when this line overrides the agent's. */
+ *  (approve, ask, wait) are the card's gate strip (stepGates). */
 export function stepChips(s: FlowStep): Chip[] {
   const out: Chip[] = [];
   // run: (FOL-667) — the command, first: it is what this line does in place of a model.
@@ -101,16 +102,17 @@ export function stepChips(s: FlowStep): Chip[] {
     const kind = s.verify.match(/^(judge|contains|not-contains|matches|file):/)?.[1];
     out.push({ label: kind ? $t("components.flow-canvas-model.badgeCheck", { kind }) : $t("components.flow-canvas-model.badgeCheckCommand"), tone: "success", title: s.verify });
   }
-  if (s.retry != null && s.retry > 0) out.push({ label: $t("components.flow-canvas-model.retry", { retry: String(s.retry) }), tone: "default" });
+  if (s.retry && !s.subflow) {
+    const settings = s.run ? "" : [s.retryModels?.map(shortModel).join(" → "), s.retryEffort].filter(Boolean).join(" · ");
+    const count = $t("components.flow-canvas-model.retry", { retry: String(s.retry) });
+    out.push({ label: settings ? `${count} · ${clip(settings, 30)}` : count, tone: "default", title: settings ? [s.retryModels?.join(" → "), s.retryEffort].filter(Boolean).join(" · ") : undefined });
+  }
   if (s.delegate?.length) out.push({ label: `delegate → ${clip(s.delegate.join(", "), 18)}`, tone: "info", title: s.delegate.join(", ") });
   if (s.output === "json") out.push({ label: "output: json", tone: "default" });
   if (s.timeout != null) out.push({ label: `timeout ${humanWait(s.timeout)}`, tone: "default" });
   if (s.maxTurns != null) out.push({ label: `max_turns ${s.maxTurns}`, tone: "default" });
   const limits = limitsChip(s.limits);
   if (limits) out.push({ label: limits, tone: "default", title: Object.entries(s.limits ?? {}).map(([k, n]) => `${k}: ${n}`).join(", ") });
-  const model = s.models?.length ? s.models.map(shortModel).join(" → ") : s.model ? shortModel(s.model) : "";
-  if (model && !s.run) out.push({ label: `model: ${clip(model, 22)}`, tone: "default", title: s.models?.join(", ") ?? s.model });
-  if (s.effort) out.push({ label: `effort: ${s.effort}`, tone: "default" });
   return out;
 }
 
@@ -137,6 +139,28 @@ export function askingHookChips(agent: AgentTeam | null, command = false): Chip[
 }
 
 // ---------- validation ----------
+
+/** The parser's legacy metadata is used for server-side checks only. */
+export function canvasSteps(steps: FlowStep[]): FlowStep[] {
+  return steps.map(({ [REMOVED_SETTINGS]: _removed, ...step }) => step);
+}
+
+export function removedSettingWarnings(flow: Pick<FlowInfo, "steps">): FlowWarning[] {
+  return flow.steps.flatMap((step, index) => {
+    const removed = step[REMOVED_SETTINGS];
+    if (!removed) return [];
+    const fields = (["model", "effort"] as const).filter((field) => removed[field] !== undefined);
+    if (!fields.length) return [];
+    const target = step.subflow ? `flow:${step.subflow}` : step.agent;
+    return [{
+      step: index,
+      line: step.line,
+      level: "warn",
+      message: $t("components.flow-canvas-model.removedLineSettings", { target, fields: fields.join(", ") }),
+      detail: $t("components.flow-canvas-model.moveLineSettings"),
+    }];
+  });
+}
 
 /** What `foldrun check` and the runner say about an agent's team: a
  *  sub-agent that is not in the workspace, is the agent itself, or has no

@@ -4,6 +4,7 @@ import { workspaceDir, listAgents, listFlows, agentAssets } from "@/lib/store";
 import { GraphClient } from "./graph-client";
 import { buildWorkspaceGraph } from "@/server/graph";
 import { isLayout } from "@/components/graph-layout-model";
+import { canvasSteps } from "@/components/flow-canvas-model";
 
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export default async function GraphPage({
   // Built here, like the account view: reading a workspace off disk is the
   // server's job, and the client gets plain serialisable data either way.
   // FlowPanel still needs the flows themselves, so those are passed too.
-  const flows = listFlows(tenant, workspace);
+  const flows = listFlows(tenant, workspace).map((flow) => ({ ...flow, steps: canvasSteps(flow.steps) }));
   const agents = listAgents(tenant, workspace).map((a) => ({
     ...a,
     assets: agentAssets(tenant, workspace, a.name),

@@ -296,8 +296,8 @@ export async function receiveWebhook(
           : null;
         return await enqueueFlowRun(
           tenant, workspace, withTask(flow.steps, "webhook_payload", task), flow.name,
-          undefined, [], startedBy,
-          { payer, ...(runId ? { id: runId } : {}), ...(inputs ? { inputs } : {}), ...(gate.request ? { request: gate.request } : {}), beforeAdmit },
+          flow.model, [], startedBy,
+          { payer, effortOverride: flow.effort, ...(runId ? { id: runId } : {}), ...(inputs ? { inputs } : {}), ...(gate.request ? { request: gate.request } : {}), beforeAdmit },
         );
       } catch (err) {
         // Only when no run kept the bytes: a run that exists owns them.

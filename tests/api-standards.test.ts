@@ -308,19 +308,23 @@ test("the API changelog: every pinnable version newest first, what each broke, w
   // walletUsd may be null (2026-11-29), Anthropic's error body (2026-11-22),
   // the usage-ledger change on 2026-10-26, then the first version, which
   // stays pinnable (every CLI so far sends it).
-  assert.deepEqual(V.apiChangelog().versions.map((v) => v.version), [V.CURRENT_API_VERSION, "2026-12-17", "2026-12-16", "2026-12-14", "2026-12-13", "2026-11-30", "2026-11-29", "2026-11-22", "2026-10-26", V.FIRST_API_VERSION]);
-  assert.equal(V.CURRENT_API_VERSION, "2026-12-18");
+  assert.deepEqual(V.apiChangelog().versions.map((v) => v.version), [V.CURRENT_API_VERSION, "2026-12-18", "2026-12-17", "2026-12-16", "2026-12-14", "2026-12-13", "2026-11-30", "2026-11-29", "2026-11-22", "2026-10-26", V.FIRST_API_VERSION]);
+  assert.equal(V.CURRENT_API_VERSION, "2026-12-19");
   assert.equal(V.apiChangelog().versions[0].changes.length, 1);
-  assert.match(V.apiChangelog().versions[0].changes[0], /skill attachments/);
-  assert.match(V.apiChangelog().versions[1].changes[0], /agentLocal/);
-  assert.match(V.apiChangelog().versions[2].changes[0], /credits_empty/);
-  assert.match(V.apiChangelog().versions[3].changes[0], /no "step" in the API/);
-  assert.match(V.apiChangelog().versions[4].changes[0], /hook events are renamed/);
-  assert.match(V.apiChangelog().versions[5].changes[0], /old platform plans are gone/);
-  assert.match(V.apiChangelog().versions[6].changes[0], /walletUsd.*may be null/);
-  assert.match(V.apiChangelog().versions[7].changes[0], /Anthropic's error body/);
-  assert.match(V.apiChangelog().versions[8].changes[0], /ledger\.providerCostUsd/);
-  assert.deepEqual(V.apiChangelog().versions[9], { version: "2026-10-01", changes: [] });
+  const flowChange = V.apiChangelog().versions[0].changes[0];
+  assert.match(flowChange, /Parsed flow lines/);
+  assert.match(flowChange, /Setting model or effort on a flow line returns 400 on every API pin/);
+  assert.match(flowChange, /Both PATCH options forms accept null to clear either legacy setting/);
+  assert.match(V.apiChangelog().versions[1].changes[0], /skill attachments/);
+  assert.match(V.apiChangelog().versions[2].changes[0], /agentLocal/);
+  assert.match(V.apiChangelog().versions[3].changes[0], /credits_empty/);
+  assert.match(V.apiChangelog().versions[4].changes[0], /no "step" in the API/);
+  assert.match(V.apiChangelog().versions[5].changes[0], /hook events are renamed/);
+  assert.match(V.apiChangelog().versions[6].changes[0], /old platform plans are gone/);
+  assert.match(V.apiChangelog().versions[7].changes[0], /walletUsd.*may be null/);
+  assert.match(V.apiChangelog().versions[8].changes[0], /Anthropic's error body/);
+  assert.match(V.apiChangelog().versions[9].changes[0], /ledger\.providerCostUsd/);
+  assert.deepEqual(V.apiChangelog().versions[10], { version: "2026-10-01", changes: [] });
   // Older pins get a number where today's body may say null.
   const wallet = V.VERSION_CHANGES.find((c) => c.version === "2026-11-29")!;
   assert.deepEqual(wallet.downgrade({ keys: [{ gateway: { walletUsd: null } }, { gateway: { walletUsd: 5 } }], modelAccess: { walletUsd: null } }, { method: "GET", path: "/v1/keys", status: 200 }), { keys: [{ gateway: { walletUsd: 100_000 } }, { gateway: { walletUsd: 5 } }], modelAccess: { walletUsd: 100_000 } });
@@ -441,4 +445,180 @@ test("headerless API keys pull and deploy under the last contract without attach
   await updateAdminState("no-attachment-pin", { apiVersion: V.FIRST_API_VERSION }, "test", "api-version");
   resetApiGateCaches();
   assert.equal((await apiGate(req("GET", "/v1/projects/desk/source", key))).headers["foldrun-version"], V.FIRST_API_VERSION);
+});
+
+test("flow settings downgrade restores written options on every parsed-flow response", async () => {
+  const { parseFlow } = await import("@/lib/store");
+  const { toPublic } = await import("../server/public-names.ts");
+  const flow = parseFlow("f.md", "1. [[a]]\n   model: [haiku, opus]\n   effort: high\n   retry: {times: 1, model: opus}\n");
+  for (const [method, path] of [["GET", "/v1/workspaces/w"], ["GET", "/v1/workspaces/w/flows"], ["PATCH", "/v1/workspaces/w/flows/f"]]) {
+    const body = toPublic(method, path, method === "GET" ? { flows: [flow] } : { flow });
+    const read = (version: string) => {
+      const json = JSON.parse(JSON.stringify(V.downgradeBody(body, version, { method, path, status: 200 })));
+      const f = json.flow ?? json.flows[0];
+      return (f.agents ?? f.steps)[0];
+    };
+    const now = read(V.CURRENT_API_VERSION);
+    assert.equal(now.model, undefined);
+    assert.deepEqual(now.retryModels, ["opus"]);
+    for (const pin of ["2026-12-18", "2026-12-13"]) {
+      const old = read(pin);
+      assert.deepEqual([old.model, old.models, old.effort], ["haiku", ["haiku", "opus"], "high"]);
+      assert.equal(old.retryModels, undefined);
+    }
+  }
+});
+
+test("older API pins keep the last valid flow-line model and the legacy parse problem", async () => {
+  const { parseFlow } = await import("@/lib/store");
+  const { toPublic } = await import("../server/public-names.ts");
+  const flow = parseFlow("f.md", [
+    "1. [[a]]", "   model: opus", "   model: [haiku,]",
+    "2. [[b]]", "   model: [opus, sonnet]", "   model: [haiku",
+    "3. [[c]]", "   model: []",
+  ].join("\n"));
+  const method = "GET";
+  const path = "/v1/workspaces/w/flows";
+  const body = toPublic(method, path, { flows: [flow] });
+  const read = (version: string) => JSON.parse(JSON.stringify(V.downgradeBody(body, version, { method, path, status: 200 }))).flows[0].agents;
+  const problem = (value: string) => `model: ${value} — one model, or a list of them, one per attempt: [haiku, sonnet, opus]`;
+  const old = read("2026-12-18");
+  assert.deepEqual(old.map((s: { model?: string; models?: string[]; problems?: string[] }) => [s.model, s.models, s.problems]), [
+    ["opus", undefined, [problem("[haiku,]")]],
+    ["opus", ["opus", "sonnet"], [problem("[haiku")]],
+    [undefined, undefined, [problem("[]")]],
+  ]);
+  for (const step of read(V.CURRENT_API_VERSION)) {
+    assert.equal(step.model, undefined);
+    assert.equal(step.models, undefined);
+    assert.equal(step.problems, undefined);
+  }
+});
+
+test("legacy flow PATCH options refuse removed model and effort in both forms", async () => {
+  const { PATCH } = await import("../app/v1/workspaces/[workspace]/flows/[flow]/route.ts");
+  const tenant = "legacy-flow-edit";
+  const { key } = await createApiKey(tenant, "ci", "ci@acme.test", undefined, "editor");
+  const dir = path.join(process.env.FOLDRUN_DATA!, tenant, "workspaces/desk/flows");
+  const file = path.join(dir, "publish.md");
+  const before = "1. [[writer]]\n   retry: 2\n";
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(file, before);
+  const ctx = { params: Promise.resolve({ workspace: "desk", flow: "publish" }) };
+  for (const version of ["2026-12-18", V.CURRENT_API_VERSION]) {
+    for (const setting of ["model", "effort"]) {
+      const options = { [setting]: setting === "model" ? "opus" : "high" };
+      for (const body of [{ edit: { op: "options", at: 0, set: options } }, { at: 0, options }]) {
+        const response = await PATCH(req("PATCH", "/v1/workspaces/desk/flows/publish", key, { "foldrun-version": version }, JSON.stringify(body)), ctx);
+        const json = await response.json();
+        assert.equal(response.status, 400, JSON.stringify(json));
+        const advice = setting === "model" ? "a bigger model" : "a different effort";
+        assert.equal(typeof json.error === "string" ? json.error : json.error.message, `${setting}: on a flow line was removed (16 Dec 2026): set it on the agent, or in the flow's top; ${advice} on a retry is retry: {times, ${setting}}`);
+        assert.equal(fs.readFileSync(file, "utf8"), before);
+      }
+    }
+  }
+});
+
+test("flow PATCH keeps retry count normalization on older pins and validates it on the new pin", async () => {
+  const { PATCH } = await import("../app/v1/workspaces/[workspace]/flows/[flow]/route.ts");
+  const tenant = "flow-retry-pins";
+  const { key } = await createApiKey(tenant, "ci", "ci@acme.test", undefined, "editor");
+  const dir = path.join(process.env.FOLDRUN_DATA!, tenant, "workspaces/desk/flows");
+  const file = path.join(dir, "publish.md");
+  const before = "1. [[writer]]\n   retry: 2\n";
+  fs.mkdirSync(dir, { recursive: true });
+  const ctx = { params: Promise.resolve({ workspace: "desk", flow: "publish" }) };
+  const patch = (headers: Record<string, string>, retry: number | string | null) =>
+    PATCH(req("PATCH", "/v1/workspaces/desk/flows/publish", key, headers, JSON.stringify({ at: 0, options: { retry } })), ctx);
+
+  for (const headers of [
+    { "foldrun-version": "2026-12-18" },
+    { [V.RESOLVED_VERSION_HEADER]: "2026-12-13" },
+  ] as Record<string, string>[]) {
+    for (const [retry, written] of [[10, 5], [" -2 ", 0], [2.5, 2.5]] as const) {
+      fs.writeFileSync(file, before);
+      const response = await patch(headers, retry);
+      const json = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(json));
+      assert.match(json.text, new RegExp(`   retry: ${String(written).replace(".", "\\.")}\\n`));
+      assert.equal(fs.readFileSync(file, "utf8"), json.text);
+    }
+  }
+
+  fs.writeFileSync(file, before);
+  const headers = { "foldrun-version": V.CURRENT_API_VERSION };
+  for (const retry of [10, 2.5]) {
+    const response = await patch(headers, retry);
+    assert.equal(response.status, 400, await response.text());
+    assert.equal(fs.readFileSync(file, "utf8"), before);
+  }
+  const response = await patch(headers, "{times: 2, model: opus}");
+  const json = await response.json();
+  assert.equal(response.status, 200, JSON.stringify(json));
+  assert.match(json.text, /retry: \{times: 2, model: opus\}/);
+});
+
+test("flow PATCH clears legacy model and effort in both options forms and batched edits", async () => {
+  const { PATCH } = await import("../app/v1/workspaces/[workspace]/flows/[flow]/route.ts");
+  const tenant = "legacy-flow-clear";
+  const { key } = await createApiKey(tenant, "ci", "ci@acme.test", undefined, "editor");
+  const dir = path.join(process.env.FOLDRUN_DATA!, tenant, "workspaces/desk/flows");
+  const file = path.join(dir, "publish.md");
+  const before = "1. [[writer]]\n   model: opus\n   effort: high\n   retry: 2\n2. [[writer]]\n   model: haiku\n";
+  const after = "1. [[writer]]\n   retry: 2\n2. [[writer]]\n   model: haiku\n";
+  fs.mkdirSync(dir, { recursive: true });
+  const ctx = { params: Promise.resolve({ workspace: "desk", flow: "publish" }) };
+  const options = { model: null, effort: null };
+  const edit = { op: "options", at: 0, set: options };
+  for (const version of ["2026-12-18", V.CURRENT_API_VERSION]) {
+    for (const body of [{ at: 0, options }, { edit }, { edits: [edit] }]) {
+      fs.writeFileSync(file, before);
+      const response = await PATCH(req("PATCH", "/v1/workspaces/desk/flows/publish", key, { "foldrun-version": version }, JSON.stringify(body)), ctx);
+      const json = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(json));
+      assert.equal(json.text, after);
+      assert.equal(fs.readFileSync(file, "utf8"), after);
+    }
+  }
+});
+
+test("flow draft documents agent retries and puts subflow retries inside the called flow on every pin", async () => {
+  const { POST } = await import("../app/v1/workspaces/[workspace]/flows/draft/route.ts");
+  const { setDraftCompleter } = await import("../server/flow-draft.ts");
+  const { parseFlow } = await import("@/lib/store");
+  const tenant = "flow-draft-contract";
+  const { key } = await createApiKey(tenant, "ci", "ci@acme.test", undefined, "editor");
+  const workspace = path.join(process.env.FOLDRUN_DATA!, tenant, "workspaces/desk");
+  const agents = path.join(workspace, "agents/writer");
+  fs.mkdirSync(agents, { recursive: true });
+  fs.writeFileSync(path.join(workspace, "AGENTS.md"), "---\nname: desk\n---\n");
+  fs.writeFileSync(path.join(agents, "agent.md"), "---\nname: writer\ndescription: Writes drafts.\n---\nWrite.\n");
+  const content = "---\nname: publish\nmodel: sonnet\neffort: low\n---\n1. [[writer]] — Draft.\n   retry: {times: 2, model: opus, effort: high}";
+  setDraftCompleter(async ({ prompt }) => {
+    assert.match(prompt, /retry: \{times: 2, model: opus, effort: high\}/);
+    assert.match(prompt, /Put model: and effort: in the agent file or in the flow's top frontmatter/);
+    assert.match(prompt, /Never put standalone model: or effort: under numbered lines/);
+    assert.match(prompt, /A \[\[flow:other\]\] call ignores retry:\. Put retry rules\s+on the relevant agent lines inside the called flow\./);
+    return { text: `<file path="flows/publish.md">\n${content}\n</file>`, costUsd: 0, supply: "mock" };
+  });
+  try {
+    const ctx = { params: Promise.resolve({ workspace: "desk" }) };
+    for (const version of ["2026-12-18", V.CURRENT_API_VERSION]) {
+      const response = await POST(req("POST", "/v1/workspaces/desk/flows/draft", key, { "foldrun-version": version }, JSON.stringify({ description: "Draft and retry on a larger model" })), ctx);
+      const body = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(body));
+      assert.deepEqual(body.issues, []);
+      assert.equal(body.ok, true);
+      assert.equal(body.flow, undefined);
+      assert.equal(body.files[0].path, "flows/publish.md");
+      assert.equal(body.files[0].before, null);
+      const flow = parseFlow("publish.md", body.files[0].content);
+      assert.deepEqual([flow.model, flow.effort], ["sonnet", "low"]);
+      assert.deepEqual([flow.steps[0].retry, flow.steps[0].retryModels, flow.steps[0].retryEffort], [2, ["opus"], "high"]);
+      assert.equal(fs.existsSync(path.join(workspace, "flows/publish.md")), false);
+    }
+  } finally {
+    setDraftCompleter(null);
+  }
 });

@@ -23,6 +23,7 @@
 // it. A route on its way out carries `Deprecation` (RFC 9745) and, once the
 // date is set, `Sunset` (RFC 8594), from DEPRECATIONS below.
 
+import { REMOVED_SETTINGS, type FlowStep } from "@/lib/store";
 import { isSkillAsset } from "@/lib/deploy-file";
 import { NextResponse } from "next/server";
 import type { Vocabulary } from "@/lib/completions";
@@ -33,6 +34,7 @@ import { PUBLIC_NAME_ROUTES, fromPublic, withOldNamesBeside } from "./public-nam
 export const CURRENT_API_VERSION = API_VERSION;
 export const AGENT_LOCAL_VERSION = "2026-12-17";
 export const CREDIT_ERROR_VERSION = "2026-12-16";
+export const FLOW_RETRY_SETTINGS_VERSION = "2026-12-19";
 
 /** The first dated version, which callers (every CLI up to now) pin. It
  *  stays answerable for its support window whatever changes follow. */
@@ -101,6 +103,28 @@ export function attachmentDefault(method: string, path: string): string | null {
 }
 
 export const VERSION_CHANGES: VersionChange[] = [
+  {
+    version: FLOW_RETRY_SETTINGS_VERSION,
+    summary: "Parsed flow lines drop model, models and effort. Retry settings are retryModels and retryEffort. Earlier pins see the old fields as written and keep numeric retry normalization for PATCH {at, options}. Setting model or effort on a flow line returns 400 on every API pin. Both PATCH options forms accept null to clear either legacy setting. Set them on the agent or at the flow's top, or use a retry mapping for existing retries.",
+    routes: PUBLIC_NAME_ROUTES.filter(r => r.renames.some(n => n.from === "flow.steps" || n.from === "flows[].steps")),
+    downgrade(body) {
+      if (!body || typeof body !== "object") return body;
+      const oldFlow = (flow: unknown) => {
+        if (!flow || typeof flow !== "object" || !("agents" in flow) || !Array.isArray(flow.agents)) return flow;
+        const agents = flow.agents.map((line: FlowStep) => {
+          const { [REMOVED_SETTINGS]: removed, retryModels: _models, retryEffort: _effort, ...old } = line;
+          if (removed?.model?.value !== undefined) old.model = removed.model.value;
+          if (removed?.model?.list) old.models = removed.model.list;
+          if (removed?.model?.problems) old.problems = [...(old.problems ?? []), ...removed.model.problems];
+          if (removed?.effort !== undefined) old.effort = removed.effort;
+          return old;
+        });
+        return { ...flow, agents };
+      };
+      if ("flows" in body && Array.isArray(body.flows)) return { ...body, flows: body.flows.map(oldFlow) };
+      return "flow" in body ? { ...body, flow: oldFlow(body.flow) } : body;
+    },
+  },
   {
     version: SKILL_ATTACHMENTS_VERSION,
     summary: "skill attachments are base64 files in source, library and gallery reads. Earlier pins omit them, refuse individual reads and keep omitted attachments on deploy. Deploying attachment paths and writing encoded files require Foldrun-Version: 2026-12-18 or later.",

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseFlow } from "../../foldrun-core/src/store.ts";
 import { applyPatternEdit, RULE_OPTION_KEYS, type PatternEdit } from "../../foldrun-core/src/flow-patterns.ts";
-import { draftOf, editsBetween, optionsOf, BEHAVIORS, behaviorsOf, behaviorSet, clearBehavior, seedBehavior, type RulesDraft } from "../components/agent-rules-model.ts";
+import { draftOf, editsBetween, offersRetrySettings, optionsOf, BEHAVIORS, BEHAVIOR_SECTIONS, pickerBehaviors, behaviorsOf, behaviorSet, clearBehavior, seedBehavior, type RulesDraft } from "../components/agent-rules-model.ts";
 import { placeLabel } from "../components/flow-canvas-model.ts";
 
 const FLOW = `---
@@ -32,7 +32,7 @@ test("every rule written by the panel reads back the same, and clearing them res
   const to: RulesDraft = {
     ...before,
     instruction: "draft it well",
-    model: "sonnet", effort: "high", output: true, schema: '{"type":"object"}',
+    retryModel: "[sonnet, opus]", retryEffort: "high", output: true, schema: '{"type":"object"}',
     inputs: "workspace/storage/draft.csv", contextInputs: true,
     verifyKind: "judge", verify: "the draft cites every source",
     retry: "2", onFail: "checker", optional: true,
@@ -50,6 +50,7 @@ test("every rule written by the panel reads back the same, and clearing them res
   assert.match(written, /^ {3}verify: judge: the draft cites every source$/m);
   assert.match(written, /^ {3}on-fail: \[\[checker\]\]$/m);
   assert.match(written, /^ {3}delegate: \[\[checker\]\]$/m);
+  assert.match(written, /retry: \{times: 2, model: \[sonnet, opus\], effort: high\}/);
   const back = draftOf(s);
   assert.deepEqual(optionsOf(back), optionsOf(to));
   assert.equal(back.instruction, "draft it well");
@@ -59,6 +60,15 @@ test("every rule written by the panel reads back the same, and clearing them res
   // Clear everything: the file is the one it started from.
   const cleared = apply(written, editsBetween(1, back, before) as PatternEdit[]);
   assert.equal(cleared, FLOW);
+});
+
+test("retry model lists pasted from the Text editor round-trip YAML quotes", () => {
+  const before = draftOf(steps(FLOW)[1]);
+  const after = { ...before, retry: "3", retryModel: `[sonnet, "123", 'acme/custom']` };
+  const written = apply(FLOW, editsBetween(1, before, after) as PatternEdit[]);
+  const saved = steps(written)[1];
+  assert.deepEqual(saved.retryModels, ["sonnet", "123", "acme/custom"]);
+  assert.equal(optionsOf(draftOf(saved)).retry, optionsOf(after).retry);
 });
 
 test("a command, then reuse with inputs: none", () => {
@@ -110,4 +120,39 @@ test("a when: is a CSV condition only as core reads one: the whole 'rows of <pat
   const rows = draftOf(steps(flow("ROWS OF workspace/q.csv"))[0]);
   assert.equal(rows.whenKind, "rows");
   assert.equal(rows.when, "workspace/q.csv");
+});
+
+test("editing the retry count preserves YAML-sensitive model names and fallback lists", () => {
+  for (const [model, names] of [
+    ['"opus[1m]"', ["opus[1m]"]],
+    ['[sonnet, "opus[1m]", "true"]', ["sonnet", "opus[1m]", "true"]],
+  ] as const) {
+    const raw = `1. [[writer]] — write\n   retry: {times: 1, model: ${model}}\n`;
+    const before = draftOf(steps(raw)[0]);
+    const after = steps(apply(raw, editsBetween(0, before, { ...before, retry: "3" })))[0];
+    assert.equal(after.retry, 3);
+    assert.deepEqual(after.retryModels, names);
+    assert.equal(after.problems, undefined);
+  }
+});
+
+test("a command card offers only the retry count and legacy subflow retry can be cleared", () => {
+  const raw = "1. [[flow:child]]\n   retry: {times: 1, model: opus, effort: high}\n";
+  const subflow = steps(raw)[0];
+  const draft = draftOf(subflow);
+  assert.equal(offersRetrySettings(subflow, draft.run), false);
+  assert.equal(offersRetrySettings({ subflow: undefined }, "make test"), false);
+  assert.equal(offersRetrySettings({ subflow: undefined }, ""), true);
+  assert.equal(optionsOf(draft).retry, "1");
+  const saved = steps(apply(raw, editsBetween(0, draft, clearBehavior(draft, "retry"))))[0];
+  assert.equal(saved.retry, undefined);
+  assert.equal(saved.retryModels, undefined);
+  assert.equal(saved.retryEffort, undefined);
+});
+
+test("the behavior picker offers Retry for agents but not for subflow calls", () => {
+  assert.ok(BEHAVIOR_SECTIONS.flatMap((section) => pickerBehaviors(section)).some(b => b.id === "retry"));
+  const subflow = BEHAVIOR_SECTIONS.flatMap((section) => pickerBehaviors(section, true));
+  assert.ok(subflow.some(b => b.id === "optional"));
+  assert.ok(!subflow.some(b => b.id === "retry"));
 });

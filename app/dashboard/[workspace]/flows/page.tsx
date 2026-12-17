@@ -38,7 +38,7 @@ import { LocalTime } from "@/components/local-time";
 import { Cells, outcomeRing } from "@/components/mission-control";
 import { flowStrips, fmtSpan } from "@/components/mission-model";
 import { flowRows, fmtIn, type NextFire } from "@/components/workspace-overview-model";
-import { liteRun, type AgentTeam } from "@/components/flow-canvas-model";
+import { canvasSteps, liteRun, removedSettingWarnings, type AgentTeam } from "@/components/flow-canvas-model";
 import { askingStepHooks } from "@/lib/runner";
 import { anchorId } from "@/components/collapse-model";
 import { moneyShortAt, usdDp } from "@/components/money";
@@ -149,10 +149,10 @@ export default async function FlowsPage({
   const provider = parseProvider(frontOf(workspaceDir(tenant, workspace)).provider ?? frontOf(accountDir(tenant)).provider);
   const catalog = provider?.baseUrl ? readCatalog(provider.baseUrl) : null;
   if (provider?.baseUrl) refreshCatalogSoon(provider.baseUrl);
-  const agentModels: AgentModelInfo[] = agents.map((a) => ({ name: a.name, model: a.model, usesTools: a.tools.length > 0 || a.apis.length > 0 }));
+  const agentModels: AgentModelInfo[] = agents.map((a) => ({ name: a.name, model: a.declaredModel, usesTools: a.tools.length > 0 || a.apis.length > 0 }));
   const workspaceToolDefs = { ...libraryTools(tenant), ...workspaceTools(tenant, workspace) };
   const outwardAgents = agents.filter((a) => a.tools.some((t) => workspaceToolDefs[t]?.outward === true)).map((a) => a.name);
-  const warningsFor = (f: FlowInfo) => [...lintFlow(f, { agents: agents.map((a) => a.name), outwardAgents }), ...lintFlowModels(f, agentModels, catalog, provider?.models ?? {})];
+  const warningsFor = (f: FlowInfo) => [...lintFlow(f, { agents: agents.map((a) => a.name), outwardAgents }), ...lintFlowModels(f, agentModels, catalog, provider?.models ?? {}), ...removedSettingWarnings(f)];
 
   // ---------- one flow ----------
 
@@ -282,7 +282,7 @@ export default async function FlowsPage({
               flow={f.name}
               trigger={f.trigger ?? "manual"}
               schedule={f.schedule}
-              steps={f.steps}
+              steps={canvasSteps(f.steps)}
               agents={teams}
               knownFlows={flowNames}
               // The same warnings the Checks panel lists, placed on

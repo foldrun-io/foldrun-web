@@ -878,6 +878,8 @@
     "whatShouldTheFlowDo": "What should the flow do"
   },
   "flow-canvas-model": {
+    "removedLineSettings": "[[{target}]] ignores these removed line settings ({fields}).",
+    "moveLineSettings": "Move the settings to the agent or the flow's defaults. To apply them only on retries, set them in the retry mapping on an agent line.",
     "agentsIsNotAnAgentIn": "agents: \"{c}\" is not an agent in this {@workspace.one}",
     "cannotRunFirst": "\"{v0}\" cannot run first — {why}",
     "caseRoutesOnTheAgentBefore": "case: routes on the agent before it",

@@ -121,7 +121,7 @@ export async function receiveEmail(
       // Asked inside admission, after foldrun's own refusals (Codex S3 r3).
       const beforeAdmit = () => checkStart({ tenant, workspace, door: "email", target: { kind: "flow", name: flow.name }, targetHooks: flowStartHooks(flow), caller, task });
       const make = (id?: string) => admitted("run_start", tenant, async () =>
-        enqueueFlowRun(tenant, workspace, withTask(flow.steps, "email", task), flow.name, flow.model, ["email"], startedBy, { payer, ...(id && gate.request ? { id, request: gate.request } : {}), beforeAdmit }),
+        enqueueFlowRun(tenant, workspace, withTask(flow.steps, "email", task), flow.name, flow.model, ["email"], startedBy, { payer, effortOverride: flow.effort, ...(id && gate.request ? { id, request: gate.request } : {}), beforeAdmit }),
       );
       if (gate.request) {
         // idempotency: — at most one run per message (the run is the claim, FOL-686).
