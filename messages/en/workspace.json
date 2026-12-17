@@ -195,6 +195,14 @@
     "changed": "Changed"
   },
   "checks-checks-panel": {
+    "coverage": "Read {read, number} of {total, number} files in this {@workspace.one}.",
+    "skippedFiles": "Skipped paths ({count, number})",
+    "byteCount": "({bytes, number} bytes)",
+    "overLimit": "Over the reading limit",
+    "inspectFailed": "Could not inspect this path",
+    "readFailed": "Could not read this file",
+    "partialTitle": "Partial scan",
+    "partialDescription": "No matching findings in the files that were read.",
     "aDeployGoesAhead": "A deploy goes ahead",
     "aDeployRefusesThese": "A deploy refuses these",
     "alsoAskOsvDevAboutExact": "Also ask OSV.dev about exact runtime pins, and read what remote MCP servers tell the model about their tools",

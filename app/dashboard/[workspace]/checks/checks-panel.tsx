@@ -7,17 +7,20 @@
 import { $rich, $t, $el, brandWords } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useCallback, useEffect, useState } from "react";
+import { fromPlatformEnglish } from "@/components/value-labels";
 import { LocalTime } from "@/components/local-time";
 import { Check, RefreshCw, ShieldCheck } from "lucide-react";
 import { Chip, Count, EmptyState, Stat, StatGrid, Tag, type Tone, Callout } from "@foldrun/ui/react/page";
 import { Button } from "@foldrun/ui/react/button";
 import { cn } from "@foldrun/ui/react/cn";
+import { Disclosure } from "@foldrun/ui/react/disclosure";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 
 interface Finding {
   rule: string;
   level: "error" | "warn" | "info";
   file: string;
+  editable: boolean;
   line?: number;
   message: string;
   fingerprint: string;
@@ -33,6 +36,7 @@ interface Rule {
 
 interface Answer {
   counts: { error: number; warn: number; info: number };
+  coverage: { total: number; read: number; skipped: { path: string; bytes: number; reason: string }[] };
   findings: Finding[];
   rules: Rule[];
   /** With ?online=1 (FOL-58): what the network checks could not check. */
@@ -62,6 +66,45 @@ function Inline({ text }: { text: string }) {
       )}
     </>
   );
+}
+
+export function checksEmptyState(security: boolean, coverage: { read: number; total: number }) {
+  if (coverage.read < coverage.total) return {
+    title: $t("workspace.checks-checks-panel.partialTitle"),
+    description: $t("workspace.checks-checks-panel.partialDescription"),
+  };
+  return {
+    title: security ? $t("workspace.checks-checks-panel.noSecurityFindings") : $t("workspace.checks-checks-panel.nothingToFix"),
+    description: $t("workspace.checks-checks-panel.noCredentialWrittenIntoAFile"),
+  };
+}
+
+export function CheckCoverage({ coverage }: Pick<Answer, "coverage">) {
+  return (
+    <div className="text-sm text-fg-muted">
+      <p>{$t("workspace.checks-checks-panel.coverage", { read: coverage.read, total: coverage.total })}</p>
+      {coverage.skipped.length > 0 && (
+        <Disclosure summary={$t("workspace.checks-checks-panel.skippedFiles", { count: coverage.skipped.length })}>
+          <ul className="mt-1 list-disc ps-5">
+            {coverage.skipped.map(({ path, bytes, reason }) => (
+              <li key={path}>
+                <bdi className="break-all font-mono">{path}</bdi>{" — "}
+                {fromPlatformEnglish("checkSkipReason", reason)}
+                {bytes > 0 && <>{" "}{$t("workspace.checks-checks-panel.byteCount", { bytes })}</>}
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
+      )}
+    </div>
+  );
+}
+
+export function FindingLocation({ finding, workspace, tenantQuery }: { finding: Finding; workspace: string; tenantQuery: string }) {
+  const location = `${finding.file}${finding.line ? `:${finding.line}` : ""}`;
+  return finding.editable
+    ? <Link href={`/dashboard/${encodeURIComponent(workspace)}/edit?path=${encodeURIComponent(finding.file)}${tenantQuery}`} className="break-all font-mono text-[13px] text-fg hover:underline">{location}</Link>
+    : <span className="break-all font-mono text-[13px]">{location}</span>;
 }
 
 export function ChecksPanel({ workspace, tenantQuery, canOnline = true }: { workspace: string; tenantQuery: string; canOnline?: boolean }) {
@@ -112,7 +155,6 @@ export function ChecksPanel({ workspace, tenantQuery, canOnline = true }: { work
     ([a, fa], [b, fb]) =>
       Math.min(...fa.map((f) => RANK[f.level])) - Math.min(...fb.map((f) => RANK[f.level])) || order(a) - order(b) || a.localeCompare(b),
   );
-  const edit = (f: Finding) => `/dashboard/${encodeURIComponent(workspace)}/edit?path=${encodeURIComponent(f.file)}${tenantQuery}`;
   const toggle = (on: boolean) => cn(on && "border-line-strong bg-sunken");
 
   return (
@@ -122,6 +164,7 @@ export function ChecksPanel({ workspace, tenantQuery, canOnline = true }: { work
         <Stat label={$t("workspace.checks-checks-panel.warnings")} value={data.counts.warn} tone={data.counts.warn ? "warning" : undefined} sub={$t("workspace.checks-checks-panel.aDeployGoesAhead")} />
         <Stat label={$t("workspace.checks-checks-panel.notes")} value={data.counts.info} sub={$t("workspace.checks-checks-panel.worthALook")} />
       </StatGrid>
+      <CheckCoverage coverage={data.coverage} />
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -172,8 +215,7 @@ export function ChecksPanel({ workspace, tenantQuery, canOnline = true }: { work
       {groups.length === 0 ? (
         <EmptyState
           icon={<ShieldCheck />}
-          title={security ? $t("workspace.checks-checks-panel.noSecurityFindings") : $t("workspace.checks-checks-panel.nothingToFix")}
-          description={$t("workspace.checks-checks-panel.noCredentialWrittenIntoAFile")}
+          {...checksEmptyState(security, data.coverage)}
         />
       ) : (
         <section className="min-w-0 space-y-3">
@@ -221,10 +263,7 @@ export function ChecksPanel({ workspace, tenantQuery, canOnline = true }: { work
                           </Chip>
                         </td>
                         <td className="min-w-0 px-4 py-3">
-                          <Link href={edit(f)} className="break-all font-mono text-[13px] text-fg hover:underline">
-                            {f.file}
-                            {f.line ? `:${f.line}` : ""}
-                          </Link>
+                          <FindingLocation finding={f} workspace={workspace} tenantQuery={tenantQuery} />
                           <p className="mt-0.5 text-fg-muted [overflow-wrap:anywhere]">
                             <Inline text={f.message} />
                           </p>

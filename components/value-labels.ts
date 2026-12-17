@@ -90,11 +90,12 @@ export const ENDPOINT_DOOR_LABEL: Readonly<Record<string, string>> = localized((
  *  shown as written. Areas: backupItem (backups.ts), runtimeState
  *  (runtime-warm.ts), historyNote (core's history.ts). */
 const PLATFORM_TEXT = localized(() => ({
+  checkSkipReason: { overLimit: $t("workspace.checks-checks-panel.overLimit"), inspectFailed: $t("workspace.checks-checks-panel.inspectFailed"), readFailed: $t("workspace.checks-checks-panel.readFailed") },
   backupItem: { sourceAll: $t("values.backupItem.sourceAll"), gitHistory: $t("values.backupItem.gitHistory"), stateRuns: $t("values.backupItem.stateRuns"), storageIndex: $t("values.backupItem.storageIndex"), storageFiles: $t("values.backupItem.storageFiles"), vault: $t("values.backupItem.vault"), database: $t("values.backupItem.database"), storageBytes: $t("values.backupItem.storageBytes"), sandbox: $t("values.backupItem.sandbox"), providers: $t("values.backupItem.providers"), schedule: $t("values.backupItem.schedule") },
   runtimeState: { ready: $t("values.runtimeState.ready"), failed: $t("values.runtimeState.failed"), building: $t("values.runtimeState.building"), pending: $t("values.runtimeState.pending"), onFirstRun: $t("values.runtimeState.onFirstRun") },
   historyNote: { start: $t("values.historyNote.start") },
 })) as Readonly<Record<string, Record<string, string>>>;
-export function fromPlatformEnglish(area: "backupItem" | "runtimeState" | "historyNote", value: string): string {
+export function fromPlatformEnglish(area: "checkSkipReason" | "backupItem" | "runtimeState" | "historyNote", value: string): string {
   // Matched against the platform's own words, kept beside this file
   // (platform-english.json mirrors backups.ts, runtime-warm.ts and core's
   // history.ts); shown in the reader's words, product nouns included.

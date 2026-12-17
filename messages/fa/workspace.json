@@ -195,6 +195,14 @@
     "changed": "تغییر"
   },
   "checks-checks-panel": {
+    "coverage": "از {total, number} فایل این {@workspace.one}، {read, number} فایل خوانده شد.",
+    "skippedFiles": "مسیرهای بررسی‌نشده ({count, number})",
+    "byteCount": "({bytes, number} بایت)",
+    "overLimit": "بیش از حد مجاز خواندن",
+    "inspectFailed": "بررسی این مسیر ممکن نشد",
+    "readFailed": "خواندن این فایل ممکن نشد",
+    "partialTitle": "بررسی ناقص",
+    "partialDescription": "در فایل‌های خوانده‌شده مورد مرتبطی پیدا نشد.",
     "aDeployGoesAhead": "استقرار ادامه پیدا می‌کند",
     "aDeployRefusesThese": "استقرار این‌ها را رد می‌کند",
     "alsoAskOsvDevAboutExact": "درباره نسخه‌های دقیق ثابت‌شده در ران‌تایم از OSV.dev هم پرسیده شود و آنچه سرورهای MCP راه دور درباره ابزارهایشان به مدل می‌گویند خوانده شود",

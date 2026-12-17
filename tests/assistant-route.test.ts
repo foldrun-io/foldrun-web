@@ -43,7 +43,7 @@ fs.mkdirSync(path.join(ws, "state"), { recursive: true });
 fs.writeFileSync(path.join(ws, "AGENTS.md"), `---\nname: ${WS}\n---\n`);
 fs.writeFileSync(path.join(ws, "agents/writer/agent.md"), "---\nname: writer\ndescription: Writes drafts.\n---\n\nWrite.\n");
 fs.writeFileSync(path.join(ws, "flows/publish.md"), "---\nname: publish\n---\n\n1. [[writer]] — Write it.\n");
-fs.writeFileSync(path.join(ws, "state/cursor.json"), '{"secret":"state"}');
+fs.writeFileSync(path.join(ws, "state/cursor.json"), '{"cursor":"next"}');
 fs.writeFileSync(path.join(ws, "secrets.json"), '{"KEY":"value"}');
 fs.mkdirSync(path.join(DATA, TENANT, "library/skills/tone"), { recursive: true });
 fs.writeFileSync(path.join(DATA, TENANT, "library/skills/tone/SKILL.md"), "---\nname: tone\ndescription: Our tone.\n---\n\nBe brief.\n");
@@ -125,7 +125,7 @@ test("the request is bounded and shaped", async () => {
   assert.equal(assistant.paidByPlatform(TENANT, WS), false, "a stand-in model is never the platform's pool");
 });
 
-test("reads the workspace's source and the library, never state, secrets or a path out", async () => {
+test("reads project source, state and the library while refusing the vault and paths outside", async () => {
   let seen: Record<string, string> = {};
   assistant.setAssistantRunner(async ({ tools }) => {
     seen = {
@@ -143,10 +143,12 @@ test("reads the workspace's source and the library, never state, secrets or a pa
   assert.equal(res.status, 200);
   assert.match(seen.list, /agents\/writer\/agent\.md/);
   assert.match(seen.list, /library\/skills\/tone\/SKILL\.md/);
-  assert.doesNotMatch(seen.list, /state\/|secrets\.json/);
+  assert.match(seen.list, /state\/cursor\.json/);
+  assert.match(seen.state, /"cursor":"next"/);
+  assert.doesNotMatch(seen.list, /secrets\.json/);
   assert.match(seen.agent, /Writes drafts/);
   assert.match(seen.lib, /Be brief/);
-  for (const k of ["state", "secrets", "out", "outLib"]) assert.match(seen[k], /not a file you can read/, k);
+  for (const k of ["secrets", "out", "outLib"]) assert.match(seen[k], /not a file you can read/, k);
 });
 
 test("proposes only the four kinds, checks each, and writes nothing", async () => {
@@ -204,6 +206,27 @@ test("proposes only the four kinds, checks each, and writes nothing", async () =
   assert.ok(body.sources.some((s) => s.doc === "agents"));
   assert.ok(body.sources.every((s) => s.url.startsWith("/dashboard/docs/")));
   assert.deepEqual(snapshot(), before, "an assistant reply writes nothing");
+});
+
+test("an unreadable original affects only its proposal, even if it changes during the reply", async t => {
+  const large = path.join(ws, "flows/large.md");
+  const changed = path.join(ws, "flows/changed.md");
+  fs.writeFileSync(large, "x".repeat(240001));
+  fs.writeFileSync(changed, "before");
+  t.after(() => { fs.unlinkSync(large); fs.unlinkSync(changed); });
+  assistant.setAssistantRunner(async ({ tools }) => {
+    assert.match(await call(tools, "propose_file", { path: "flows/large.md", content: "draft" }), /refused.*original/);
+    assert.match(await call(tools, "propose_file", { path: "flows/changed.md", content: "draft" }), /proposed/);
+    await call(tools, "propose_file", { path: "skills/pacing/SKILL.md", content: SKILL });
+    fs.truncateSync(changed, 240001);
+    return { text: "Finished.", costUsd: 0, supply: "mock" };
+  });
+  const res = await ask("Draft the files.");
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.match(body.reply, /^Finished\.[\s\S]*flows\/changed.md: proposal unavailable/);
+  assert.deepEqual(body.files.map((f: { path: string }) => f.path), ["skills/pacing/SKILL.md"]);
+  assert.ok(body.issues.some((i: { where: string; message: string }) => i.where === "flows/changed.md" && /original/.test(i.message)));
 });
 
 test("the unsaved proposals ride the conversation; one already saved drops away", async () => {

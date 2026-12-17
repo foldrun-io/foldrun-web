@@ -17,9 +17,7 @@ import {
 import { listSecrets } from "@/lib/secrets";
 import { LIBRARY_KINDS } from "@/lib/library";
 import { listRevisions } from "@/lib/history";
-import { deployIssues } from "@/lib/deploy";
-import { checkTree } from "@/lib/workspace-check";
-import { workspaceCheck } from "@/server/checks";
+import { editorIssues } from "@/server/checks";
 import { EditorShell, type ContextSection, type Issue } from "@/components/editor-shell";
 import { kindOf, chipsFor, secretRefs, crumbs, DOC_FOR, type FileKind } from "@/components/editor-context-model";
 import { nowMs } from "@/components/overview-model";
@@ -147,11 +145,7 @@ export default async function EditPage({
     // named by its rule so a foldrun-ignore can be written for it. Notes
     // stay on the Checks page.
     try {
-      const own = deployIssues(checkTree(dir)).filter((i) => i.where === selected || i.where.startsWith(`${selected}:`) || i.where.startsWith(`${selected} `));
-      const scanned = workspaceCheck(tenant, workspace)
-        .filter((f) => f.file === selected && f.level !== "info" && !f.rule.endsWith("/config") && f.rule !== "knowledge/okf")
-        .map((f) => ({ where: `${f.file}${f.line ? `:${f.line}` : ""}`, message: `${f.message} [${f.rule}]` }));
-      issues = [...own, ...scanned];
+      issues = editorIssues(tenant, workspace, selected);
     } catch {
       issues = [];
     }
