@@ -243,8 +243,8 @@ export default async function SignupPage({
         center
         title={state === "full" ? $t("auth.signup-page.allPlacesAreTaken") : $t("auth.signup-page.newAccountRegistrationIsClosed")}
         hint={state === "full" ? $t("auth.signup-page.leaveYourAddressForAPlace") : $t("auth.signup-page.closedLeaveYourAddress")}
-        footer={footer}
       >
+        {/* The form carries the sign-in link itself, before and after joining: no second one in the footer. */}
         <WaitlistForm />
       </AuthCard>
     );
