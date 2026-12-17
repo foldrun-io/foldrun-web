@@ -12,7 +12,7 @@ import { Select } from "@foldrun/ui/react/select";
 import { $t } from "@/i18n";
 import type { PatternEdit } from "@/lib/flow-patterns";
 import type { FlowStep } from "@/lib/store";
-import { approvalEventConflict, emptySlot, MAX_PATTERN_ROWS, newPatternDraft, patternInserts, patternPayload, routeSource, type PatternDraft, type PatternId } from "@/components/flow-pattern-model";
+import { approvalEventConflict, emptySlot, invalidDurationMode, MAX_PATTERN_PREVIEW_BYTES, MAX_PATTERN_ROWS, newPatternDraft, patternEditIssue, patternInserts, patternPayload, routeSource, type PatternDraft, type PatternId } from "@/components/flow-pattern-model";
 import { gapBlocked, patternSheetWords, placeWords, type SpineGroup } from "@/components/flow-spine-model";
 import { NewAgentSheet } from "./new-agent-sheet";
 import { previewPattern, type PatternPreviewResult } from "./pattern-preview";
@@ -88,11 +88,13 @@ export function PatternSheet({ id, title, initialRail, raw, steps, spine, agents
     !steps[i].subflow && !(id === "approval" && steps[i].ask) && !(id === "ask" && steps[i].approve)
   ) ?? [];
   const selected = eligible.find((i) => String(i) === draft.step) ?? (eligible.length === 1 ? eligible[0] : undefined);
-  const protectedName = selected === undefined ? undefined : isolates(nameOf(steps[selected]));
+  const selectedStep = selected === undefined ? undefined : steps[selected];
+  const selectedLabel = id === "approval" && next?.kind === "route" ? next.cards.find((card) => card.index === selected)?.label : undefined;
+  const protectedName = selectedStep ? isolates(selectedLabel ?? nameOf(selectedStep)) : undefined;
   const blocked = patternInserts(id, !!next) ? gapBlocked(spine, currentRail) : null;
   const gapUnavailable = !!blocked || (id === "fallback" ? !eligible.length : gated && !!next && !eligible.length);
   const gateConflict = approvalEventConflict(id, draft.wait === "event" ? "event" : draft.duration,
-    selected === undefined ? undefined : steps[selected]);
+    selectedStep);
   const edit = stale ? null : patternPayload(id, currentRail, draft, { preceding, eligible, hasNext: !!next, blocked: !!blocked, gateConflict });
   const key = edit ? JSON.stringify(edit) : "";
   const validation = checked?.raw === raw && checked.key === key ? checked.result : undefined;
@@ -100,20 +102,29 @@ export function PatternSheet({ id, title, initialRail, raw, steps, spine, agents
   const previewSkipped = !!validation && "skipped" in validation;
   const previewFailed = validation && "reason" in validation && validation.reason === "previewFailed";
   const canSave = !!edit && !busy && (previewSkipped || (previewText !== undefined && previewText !== raw));
-  const previewError = gateConflict && !stale ? patternSheetWords.approvalEvent
+  const previewError = !stale && invalidDurationMode(id, draft) ? patternSheetWords.invalidDuration
+    : gateConflict && !stale ? patternSheetWords.approvalEvent
     : edit && validation && "reason" in validation ? patternSheetWords[validation.reason] : null;
 
   useEffect(() => {
     if (!key) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      void previewPattern(raw, JSON.parse(key) as PatternEdit).then(
+      const requested = JSON.parse(key) as PatternEdit;
+      // Keep large action payloads within Next's request limit. The write
+      // endpoint applies and validates the edit against the accepted flow.
+      if (new TextEncoder().encode(JSON.stringify([raw, requested])).length > MAX_PATTERN_PREVIEW_BYTES) {
+        const issue = patternEditIssue(requested, selectedStep);
+        setChecked({ raw, key, result: issue ? { reason: issue } : { skipped: true } });
+        return;
+      }
+      void previewPattern(raw, requested).then(
         (result) => { if (!cancelled) setChecked({ raw, key, result }); },
         () => { if (!cancelled) setChecked({ raw, key, result: { reason: "previewFailed" } }); },
       );
     }, 250);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [raw, key, previewAttempt]);
+  }, [raw, key, previewAttempt, selectedStep]);
 
   const set = <K extends keyof PatternDraft>(field: K, value: PatternDraft[K]) =>
     setDraft((d) => ({ ...d, [field]: value }));
@@ -387,6 +398,11 @@ function PatternPreview({ id, draft: d, rail, previous, next, protectedName }: {
       break;
     }
     case "approval":
+      if (next?.kind === "route") {
+        lines = [[$t("workspace.flows-patterns.approval")], [target]];
+        words = patternSheetWords.branchApproval({ target });
+        break;
+      }
       lines = [[$t("workspace.flows-patterns.approval")], [group(next) ?? a]];
       words = <>{$t("workspace.flows-patterns.approvalHelp")} {patternSheetWords.groupWait({ target: group(next) ?? a })}</>;
       break;

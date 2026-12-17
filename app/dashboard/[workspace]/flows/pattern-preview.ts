@@ -1,13 +1,12 @@
 "use server";
 
-import { approvalEventConflict, MAX_PATTERN_ROWS } from "@/components/flow-pattern-model";
+import { MAX_PATTERN_PREVIEW_BYTES, MAX_PATTERN_ROWS, patternEditIssue } from "@/components/flow-pattern-model";
 import { applyPatternEdit, type PatternEdit } from "@/lib/flow-patterns";
 import { MAX_EDITABLE_FILE } from "@/lib/paths";
 import { parseFlow, STEP_RE } from "@/lib/store";
 
-type Reason = "invalid" | "previewTooLarge" | "approvalEvent" | "askCommand" | "askEvent"
-  | "invalidDuration" | "invalidMarker" | "invalidMax" | "invalidCommand" | "invalidQuestion"
-  | "invalidDecisionSource" | "invalidGap";
+type Reason = Exclude<ReturnType<typeof patternEditIssue>, null>
+  | "invalid" | "previewTooLarge" | "invalidMarker" | "invalidMax" | "invalidDecisionSource";
 export type PatternPreviewResult = { text: string } | { reason: Reason } | { skipped: true };
 
 // Bound the existing flow as well as the new rows. Core groups the parsed
@@ -88,24 +87,29 @@ function validationReason(error: unknown): Reason {
 
 export async function previewPattern(raw: unknown, edit: unknown): Promise<PatternPreviewResult> {
   try {
-    if (typeof raw !== "string") return { reason: "invalid" };
-    if (Buffer.byteLength(raw) > MAX_EDITABLE_FILE) return { reason: "previewTooLarge" };
-    if (!isSheetEdit(edit)) return { reason: "invalid" };
-    if (Buffer.byteLength(JSON.stringify(edit)) > MAX_EDITABLE_FILE) return { reason: "previewTooLarge" };
-    if (edit.op === "gap" && edit.action === "command" && /[\r\n]/.test(edit.command)) return { reason: "invalidCommand" };
-    // Count step lines before parsing so blocks the parser currently treats
+    if (typeof raw !== "string" || !isSheetEdit(edit)) return { reason: "invalid" };
+    if (raw.length > MAX_EDITABLE_FILE) return { reason: "previewTooLarge" };
+    let target;
+    if (edit.op === "gap" && "step" in edit && edit.step !== undefined) {
+      const { steps } = parseFlow("flow.md", raw);
+      const groups = [...new Set(steps.map((step) => step.group))];
+      const step = steps[edit.step];
+      if (step?.group === groups[edit.rail - (edit.action === "fallback" ? 1 : 0)]) target = step;
+    }
+    const issue = patternEditIssue(edit, target);
+    if (issue) return { reason: issue };
+    // Preview is optional when the text fits the write limit but exceeds the
+    // preview's UTF-8 budget.
+    if (Buffer.byteLength(raw) > MAX_PATTERN_PREVIEW_BYTES || Buffer.byteLength(JSON.stringify(edit)) > MAX_PATTERN_PREVIEW_BYTES) return { skipped: true };
+    // Count step lines before rewriting so blocks the parser currently treats
     // as prose cannot become an unbounded group during the rewrite.
     let count = 0;
     for (const line of raw.split(/\r?\n/)) {
       if (STEP_RE.test(line) && ++count > MAX_PREVIEW_STEPS) return { skipped: true };
     }
-    if (edit.op === "gap" && "step" in edit && edit.step !== undefined) {
-      const step = parseFlow("flow.md", raw).steps[edit.step];
-      if (step?.run !== undefined && edit.action === "ask") return { reason: "askCommand" };
-      if (approvalEventConflict(edit.action, edit.action === "wait" ? edit.wait : "", step)) return { reason: "approvalEvent" };
-    }
     const text = applyPatternEdit(raw, edit);
-    if (Buffer.byteLength(text) > MAX_EDITABLE_FILE) return { reason: "previewTooLarge" };
+    if (text.length > MAX_EDITABLE_FILE) return { reason: "previewTooLarge" };
+    if (Buffer.byteLength(text) > MAX_PATTERN_PREVIEW_BYTES) return { skipped: true };
     return { text };
   } catch (error) {
     return { reason: validationReason(error) };

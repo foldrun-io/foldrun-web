@@ -72,6 +72,20 @@ for (const [name, method, body] of [
   });
 }
 
+test("a multibyte flow can save a pattern after skipping its Markdown preview", async () => {
+  const { previewPattern } = await import("../app/dashboard/[workspace]/flows/pattern-preview.ts");
+  const { MAX_EDITABLE_FILE } = await import("@/lib/paths");
+  const raw = ORIGINAL + "\n" + "آ".repeat(MAX_EDITABLE_FILE / 2) + "\n";
+  const edit = { op: "parallel", rail: 3, targets: [{ target: "a" }, { target: "b" }] } as const;
+  fs.writeFileSync(FILE, raw);
+  assert.deepEqual(await previewPattern(raw, edit), { skipped: true });
+  const result = await flowWrite({ url: URL_, method: "PATCH", tenant: TENANT, body: { edit }, expect: raw, fetch: viaRoute });
+  assert.equal(result.ok, true, JSON.stringify(result).slice(0, 200));
+  const saved = fs.readFileSync(FILE, "utf8");
+  assert.match(saved, /4\. \[\[a\]\]\n4\. \[\[b\]\]/);
+  assert.ok(saved.includes("آ".repeat(MAX_EDITABLE_FILE / 2)));
+});
+
 test("flowWrite puts expect in the body it sends", async () => {
   let sent: Record<string, unknown> = {};
   const spy: typeof fetch = async (_u, init) => {

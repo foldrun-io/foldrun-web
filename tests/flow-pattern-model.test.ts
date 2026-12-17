@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { applyPatternEdit } from "@/lib/flow-patterns";
 import { parseFlow } from "@/lib/store";
-import { approvalEventConflict, MAX_PATTERN_ROWS, newPatternDraft, patternFocusIndex, patternPayload, patternPickerSections, patternShiftsInspector, routeSource } from "@/components/flow-pattern-model";
-import { matchAgents, normalizePickerText, pickerRank, insertedIndex } from "@/components/flow-spine-model";
+import { approvalEventConflict, MAX_PATTERN_PREVIEW_BYTES, MAX_PATTERN_ROWS, newPatternDraft, patternEditIssue, patternFocusIndex, patternPayload, patternPickerSections, patternShiftsInspector, routeSource } from "@/components/flow-pattern-model";
+import { matchAgents, normalizePickerText, pickerRank, insertedIndex, buildSpine, gapBlocked, moveOptions } from "@/components/flow-spine-model";
 import { previewPattern } from "@/app/dashboard/[workspace]/flows/pattern-preview";
 import { MAX_EDITABLE_FILE } from "@/lib/paths";
 import type { AgentTeam } from "@/components/flow-canvas-model";
@@ -75,6 +75,50 @@ test("each sheet builds one core edit and previews valid Markdown", async () => 
   assert.equal(patternPayload("approval", 1, base, { ...context, eligible: [1, 2] }), null);
 });
 
+test("a parallel group can precede a route that does not read its result", async () => {
+  const raw = "1. [[writer]]\n2. [[editor]]\n   else: true\n";
+  const steps = parseFlow("flow.md", raw).steps;
+  const spine = buildSpine({ steps, agents: {}, flows: [] });
+  assert.equal(spine[1].kind, "route");
+  assert.equal(gapBlocked(spine, 1), null);
+  const edit = { op: "parallel", rail: 1, targets: [{ target: "scout" }, { target: "reviewer" }] } as const;
+  const payload = { ...edit, targets: [...edit.targets] };
+  assert.deepEqual(await previewPattern(raw, payload), { text: applyPatternEdit(raw, payload) });
+  const dependent = raw.replace("else: true", "case: READY");
+  assert.deepEqual(await previewPattern(dependent, payload), { reason: "invalidGap" });
+  const independent = dependent.replace("2. [[editor]]", "2. [[decider]]\n   output: json\n3. [[editor]]");
+  assert.ok("text" in await previewPattern(independent, payload));
+});
+
+test("Wait requires Event mode for an event wait", () => {
+  const context = { preceding: false, eligible: [0], hasNext: true };
+  const draft = { ...newPatternDraft(0, false), duration: " EvEnT " };
+  assert.equal(patternPayload("wait", 0, draft, context), null);
+  assert.deepEqual(patternPayload("wait", 0, { ...draft, wait: "event" }, context),
+    { op: "gap", rail: 0, action: "wait", step: 0, wait: "event" });
+  assert.match(sheetSource(), /invalidDuration/);
+});
+
+test("gaps before result-dependent else groups are blocked for insertion and moves", () => {
+  const raw = "1. [[writer]]\n2. [[editor]]\n   else: true\n3. [[scout]]\n";
+  for (const option of ["when: READY", "each: lines", "each: items", "when: ROWS"]) {
+    const { steps } = parseFlow("flow.md", raw.replace("else: true", `else: true\n   ${option}`));
+    const spine = buildSpine({ steps, agents: {}, flows: [] });
+    const blocked = gapBlocked(spine, 1);
+    assert.ok(blocked, option);
+    const move = moveOptions(steps, spine, 2).find(({ target }) => target.kind === "gap" && target.rail === 1);
+    assert.equal(move?.blocked, blocked);
+  }
+  for (const option of ["when: ROWS  OF storage/ready.csv", "each: rows of storage/ready.csv"]) {
+    const { steps } = parseFlow("flow.md", raw.replace("else: true", `else: true\n   ${option}`));
+    assert.equal(gapBlocked(buildSpine({ steps, agents: {}, flows: [] }), 1), null, option);
+  }
+});
+
+test("approval preview names only the selected route branch", () => {
+  assert.match(sheetSource(), /case "approval":[\s\S]*?next\?\.kind === "route"[\s\S]*?patternSheetWords.branchApproval\(\{ target \}\)/);
+});
+
 test("approval and event waits cannot be combined from either pattern", async () => {
   const event = "1. [[writer]]\n   wait: event\n";
   const approval = "1!. [[writer]]\n";
@@ -137,16 +181,42 @@ test("preview returns actionable reasons for bad durations and questions on comm
   assert.deepEqual(await previewPattern("1. [[writer]]\n   run: echo ok\n", { op: "gap", rail: 0, action: "ask", step: 0, question: "Ready?" }), { reason: "askCommand" });
 });
 
-test("preview refuses a rewrite that would exceed the file's byte limit", async () => {
+test("Wait validates durations even when the sheet skips the Markdown request", async () => {
+  const raw = "1. [[writer]]\n\n" + "é".repeat(MAX_PATTERN_PREVIEW_BYTES / 2);
+  const [step] = parseFlow("flow.md", raw).steps;
+  const edit = { op: "gap", action: "wait", rail: 0, step: 0 } as const;
+  for (const wait of ["0s", "soon", "9".repeat(400)]) {
+    assert.equal(patternEditIssue({ ...edit, wait }, step), "invalidDuration", wait);
+    assert.deepEqual(await previewPattern(raw, { ...edit, wait }), { reason: "invalidDuration" });
+    assert.equal(patternEditIssue({ op: "gap", action: "wait", rail: 2, add: { target: "writer" }, wait }), "invalidDuration", wait);
+  }
+  for (const wait of ["90", "0.5 S", "30m", "31d", " EvEnT "]) {
+    assert.equal(patternEditIssue({ ...edit, wait }, step), null, wait);
+    assert.deepEqual(await previewPattern(raw, { ...edit, wait }), { skipped: true });
+  }
+});
+
+test("skipping Markdown still validates the selected step", async () => {
+  const raw = "1. [[writer]]\n   run: echo ok\n" + "2. [[editor]]\n".repeat(256);
+  const edit = { op: "gap", rail: 0, action: "ask", step: 0, question: "Ready?" } as const;
+  assert.deepEqual(await previewPattern(raw, edit), { reason: "askCommand" });
+  assert.deepEqual(await previewPattern(raw, { ...edit, step: 1 }), { reason: "invalidGap" });
+  assert.deepEqual(await previewPattern(raw.replace("run: echo ok", "wait: event"), edit), { reason: "askEvent" });
+  assert.deepEqual(await previewPattern(raw.replace("1. [[writer]]\n   run: echo ok", "1!. [[writer]]"), edit),
+    { reason: "approvalAsk" });
+});
+
+test("a preview over the byte budget still allows a multibyte flow to save", async () => {
   const edit = { op: "gap", action: "command", rail: 1, target: "editor", command: "echo ready" } as const;
-  const start = "1. [[writer]]\n\n";
-  const sample = start + "é\n";
-  const growth = Buffer.byteLength(applyPatternEdit(sample, edit)) - Buffer.byteLength(sample);
-  const fits = start + "é".repeat(Math.floor((MAX_EDITABLE_FILE - Buffer.byteLength(sample) - growth) / 2)) + "\n";
+  const fits = "1. [[writer]]\n\n" + "é".repeat(MAX_EDITABLE_FILE / 2 - 100) + "\n";
   assert.ok("text" in await previewPattern(fits, edit));
-  const tooLarge = fits + "éé";
-  assert.ok(Buffer.byteLength(tooLarge) < MAX_EDITABLE_FILE);
-  assert.deepEqual(await previewPattern(tooLarge, edit), { reason: "previewTooLarge" });
+  for (const raw of [fits + "é".repeat(90), fits + "é".repeat(150)]) {
+    const rewritten = applyPatternEdit(raw, edit);
+    assert.ok(Buffer.byteLength(rewritten) > MAX_EDITABLE_FILE);
+    assert.ok(rewritten.length < MAX_EDITABLE_FILE);
+    assert.deepEqual(await previewPattern(raw, edit), { skipped: true });
+  }
+  assert.deepEqual(await previewPattern(fits.replace(/é+/u, "x".repeat(MAX_EDITABLE_FILE - 30)), edit), { reason: "previewTooLarge" });
 });
 
 test("only insertions at or before the inspected step need to close the inspector", () => {
@@ -198,7 +268,7 @@ test("a failed preview offers to retry the same draft and validation errors do n
   assert.match(sheet, /\(\) => \{ if \(!cancelled\) setChecked\(\{ raw, key, result: \{ reason: "previewFailed" \}/);
   assert.match(sheet, /const previewFailed = .*validation.reason === "previewFailed"/);
   assert.match(sheet, /\{previewFailed && <Button[\s\S]*?setChecked\(undefined\);\s*setPreviewAttempt\(\(attempt\) => attempt \+ 1\)/);
-  assert.match(sheet, /\}, \[raw, key, previewAttempt\]\)/);
+  assert.match(sheet, /\}, \[raw, key, previewAttempt, selectedStep\]\)/);
 });
 
 test("a confirmed optimistic agent is removed from the pending list before later refreshes", () => {
