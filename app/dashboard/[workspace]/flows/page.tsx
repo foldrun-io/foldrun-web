@@ -19,8 +19,10 @@ import { lintFlow } from "@/lib/flow-lint";
 import { libraryTools } from "@/lib/library";
 import { readCatalog, refreshCatalogSoon, lintFlowModels, type AgentModelInfo } from "@/lib/catalog";
 import { configMatter } from "@/lib/matter";
+import { mirrorOn } from "@/lib/mirror-base";
 import { parseCron, nextFire } from "@/platform/scheduler";
 import { computeHeld } from "@/platform/limits";
+import { scopeAllows } from "@/platform/scope";
 import { RunButton } from "../../run-button";
 import { DeleteButton } from "../../manage";
 import { CreateButton } from "@/components/create";
@@ -59,6 +61,8 @@ import { SocketStateView } from "../triggers/socket-state";
 import { readSocketStates } from "@/platform/socket-triggers";
 
 import { requestLocale } from "@/server/locale";
+import { freshenProject } from "@/server/fresh";
+import { viewerScope } from "@/server/users";
 import { listNoMatch, listText } from "@/components/list-text";
 export const dynamic = "force-dynamic";
 
@@ -72,6 +76,12 @@ export default async function FlowsPage({
   await requestLocale();
   const { workspace } = await params;
   const { tenant = "default", flow: chosen, file: chosenFile, tab } = await searchParams;
+  // The PATCH and this render can land on different pods. Bring this copy
+  // up to the published revision before reading either the flow or its text.
+  if (mirrorOn()) {
+    if (!scopeAllows(await viewerScope(), workspace)) notFound();
+    await freshenProject(tenant, workspace);
+  }
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   const flows = listFlows(tenant, workspace);
@@ -320,7 +330,15 @@ export default async function FlowsPage({
               >
                 {socket && <div className="mb-4"><SocketStateView state={socket} /></div>}
                 {(f.trigger === "webhook" || f.trigger === "email") && <FlowWayIn tenant={tenant} workspace={workspace} flow={f} />}
-                <TriggerEditor workspace={workspace} tenant={tenant} flow={f.name} trigger={f.trigger ?? "manual"} schedule={f.schedule} timezone={f.timezone} />
+                <TriggerEditor
+                  key={JSON.stringify([tenant, workspace, f.file, f.trigger, f.schedule, f.timezone])}
+                  workspace={workspace}
+                  tenant={tenant}
+                  flow={f.name}
+                  trigger={f.trigger ?? "manual"}
+                  schedule={f.schedule}
+                  timezone={f.timezone}
+                />
               </SettingsCard>
             </div>
           </PageSection>
