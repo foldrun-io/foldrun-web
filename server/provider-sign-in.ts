@@ -58,7 +58,7 @@ export async function resolvePerson(c: ProviderConfig, who: ProviderPerson, o: {
       // The provider vouches for this address now: a login that still waits
       // to confirm the same address has it confirmed.
       // A form sign-up whose seat the places outran stays unconfirmed (setEmailVerified refuses it).
-      if (!user.emailVerifiedAt && user.email === who.email) await setEmailVerified(user.id).catch((err) => { if ((err as { code?: string }).code !== "signups_closed") throw err; });
+      if (!user.emailVerifiedAt && user.email === who.email) await setEmailVerified(user.id, user.email).catch((err) => { if ((err as { code?: string }).code !== "signups_closed") throw err; });
       return { kind: "user", user: (await findUserById(user.id)) ?? user, created: false };
     }
     // Its person is gone: forget the link, and read the address afresh.
@@ -94,7 +94,7 @@ export async function resolvePerson(c: ProviderConfig, who: ProviderPerson, o: {
     }
   }
   if (!user) return { kind: "closed" };
-  await setEmailVerified(user.id);
+  await setEmailVerified(user.id, user.email);
   await linkSignInIdentity(idp, who.subject, user.id, who.login);
   await audit("account.created", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { admission: user.admission ?? null, via: c.provider } });
   await audit("identity.linked", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { provider: idp, login: who.login, at: "sign-up" } });

@@ -13,6 +13,8 @@
 
 import { opsError } from "@/lib/ops-log.ts";
 import { RESET_LIFETIME_TEXT, VERIFY_LIFETIME_TEXT, SIGNUP_LINK_LIFETIME_TEXT } from "./lifetimes.ts";
+import { creditsRate } from "@/lib/run-budget";
+import { formatMoney, usdToCredits } from "@/lib/credits";
 import { accountMail } from "@/lib/notify";
 import { platform } from "@/lib/platform";
 
@@ -102,6 +104,26 @@ export async function platformSend(
   const res = await sendMail({ tenant, mail, face: null, to, subject, text, html, category });
   if (!res.ok) return { ok: false, error: res.status ? `the mail service refused it (HTTP ${res.status})` : res.error ?? "not sent" };
   return { ok: true };
+}
+
+/** The offer and the receipt use the dashboard's rate. Show dollars if
+ *  there is no rate or a small gift would round down to zero credits. */
+export function welcomeAmount(usd: number, brand: Brand): string {
+  const rate = creditsRate();
+  const credits = rate && usdToCredits(usd, rate);
+  if (brand === "cloudagent") return fa.welcomeAmount(usd, credits);
+  return formatMoney(usd, credits ? rate : null);
+}
+
+export async function sendWelcomeEmail(tenant: string, to: string, usd: number) {
+  const brand = await teamBrand(tenant);
+  const name = BRAND_NAMES[brand];
+  const amount = welcomeAmount(usd, brand);
+  const message = brand === "cloudagent" ? fa.welcomeMail(name, tenant, amount) : {
+    subject: `Welcome to ${name}`,
+    text: `Your team "${tenant}" received a welcome gift of ${amount}. You can run your first flow without topping up. These credits are spent before top-ups and expire after 30 days. See Billing for the remaining amount and expiry date.`,
+  };
+  return platformSend(tenant, to, message.subject, message.text, undefined, "account", undefined, brand);
 }
 
 /** The reset link. Says who asked and from where, because the person

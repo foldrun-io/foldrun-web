@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
     }
     if (!user) return refuse("no free team name could be found for this address — sign up again", 409);
     // The code proved the inbox, as the confirmation link does.
-    await setEmailVerified(user.id);
+    await setEmailVerified(user.id, user.email);
     await audit("account.created", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { admission: user.admission ?? null, via: verdict.phone ? "email+sms-code" : "email-code" } });
     let phoneKept = false;
     if (verdict.phone) {

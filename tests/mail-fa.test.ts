@@ -51,6 +51,14 @@ test("every Persian mail is Persian, names the brand it was given, and carries i
   for (const i of [2, 3, 4, 6, 8]) assert.ok(mails[i].text.includes(LINK), `mail ${i} carries its link`);
 });
 
+test("the welcome mail uses the actual grant, Persian digits and the expiry", () => {
+  const mail = fa.welcomeMail("CloudAgent", "acme", fa.welcomeAmount(7.25, 725));
+  assert.match(mail.subject, /CloudAgent/);
+  assert.match(mail.text, /۷۲۵ اعتبار/);
+  assert.match(mail.text, /۳۰ روز/);
+  assert.doesNotMatch(mail.text, /foldrun|[0-9]/i);
+});
+
 test("the html parts are escaped and the trial credits are written in Persian digits", () => {
   const v = fa.verifyMail("<b>x</b>@b.ir", LINK, "CloudAgent", 5);
   assert.ok(!v.lead.includes("<b>x"), "the address is escaped in the html lead");
