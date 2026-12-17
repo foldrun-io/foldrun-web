@@ -112,7 +112,7 @@ test("OpenAPI parsed flow steps expose retry settings and draft responses expose
   type Op = { responses: Record<string, { content: Record<string, { schema: Schema }> }> };
   const doc = openapiDocument() as unknown as { paths: Record<string, Record<string, Op>> };
   const response = (path: string, method: string) => doc.paths[path][method].responses["200"].content["application/json"].schema;
-  const edited = response("/v1/workspaces/{workspace}/flows/{flow}", "patch");
+  const edited = response("/v1/projects/{workspace}/flows/{flow}", "patch");
   const line = edited.properties.flow.properties.agents.items!.properties;
   assert.equal(line.model, undefined);
   assert.equal(line.effort, undefined);
@@ -120,14 +120,14 @@ test("OpenAPI parsed flow steps expose retry settings and draft responses expose
   assert.equal(line.retryModels.items?.type, "string");
   assert.equal(line.retryEffort.type, "string");
   assert.equal(line.run.type, "string");
-  const draft = response("/v1/workspaces/{workspace}/flows/draft", "post");
+  const draft = response("/v1/projects/{workspace}/flows/draft", "post");
   assert.equal(draft.properties.files.items?.properties.content.type, "string");
   assert.equal(draft.properties.flow, undefined);
 });
 
 test("OpenAPI flow PATCH options expose legacy model and effort as null-only clears", () => {
   type Schema = { type?: string; properties: Record<string, Schema>; items?: Schema };
-  const body = SHAPES["PATCH /v1/workspaces/{workspace}/flows/{flow}"].body as Schema;
+  const body = SHAPES["PATCH /v1/projects/{workspace}/flows/{flow}"].body as Schema;
   const fields = body.properties;
   for (const options of [fields.options, fields.edit.properties.set, fields.edits.items!.properties.set]) {
     assert.equal(options.properties.model.type, "null");
