@@ -19,7 +19,7 @@ process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 delete process.env.FOLDRUN_DATABASE_URL;
 
 const { NextRequest } = await import("next/server");
-const route = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/route.ts")) as unknown as {
+const route = (await import("../app/v1/projects/[workspace]/runs/[runId]/route.ts")) as unknown as {
   GET: (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ workspace: string; runId: string }> }) => Promise<Response>;
 };
 const { appendLedgerFile } = await import("@/platform/ledger");
@@ -33,7 +33,7 @@ fs.mkdirSync(path.join(ws, "runs"), { recursive: true });
 fs.writeFileSync(path.join(ws, "AGENTS.md"), `---\nname: ${WS}\n---\n`);
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const get = async (id: string) =>
-  (await route.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs/${id}`, { headers: { "x-foldrun-tenant": T } }), { params: Promise.resolve({ workspace: WS, runId: id }) })).json();
+  (await route.GET(new NextRequest(`http://x/v1/projects/${WS}/runs/${id}`, { headers: { "x-foldrun-tenant": T } }), { params: Promise.resolve({ workspace: WS, runId: id }) })).json();
 
 type Try = { cost: number; status?: "completed" | "failed" };
 /** A step on foldrun's models: each finished try's cost is on the record

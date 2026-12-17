@@ -14,8 +14,8 @@ after(() => fs.rmSync(root, { recursive: true, force: true }));
 
 const { NextRequest } = await import("next/server");
 const library = await import("../app/v1/library/[kind]/route.ts");
-const source = await import("../app/v1/workspaces/[workspace]/source/route.ts");
-const deploy = await import("../app/v1/workspaces/[workspace]/deploy/route.ts");
+const source = await import("../app/v1/projects/[workspace]/source/route.ts");
+const deploy = await import("../app/v1/projects/[workspace]/deploy/route.ts");
 const { createApiKey } = await import("../server/auth.ts");
 
 const { key } = await createApiKey("acme", "ci", "ci@acme.test", undefined, "admin", null);
@@ -28,7 +28,7 @@ const request = (route: string, body?: object, method = body ? "PUT" : "GET", ve
     body: JSON.stringify(body),
   });
 const putLibrary = (body: object) => library.PUT(request("library/skills", body), shelf);
-const putSource = (body: object) => source.PUT(request("workspaces/desk/source", body), desk);
+const putSource = (body: object) => source.PUT(request("projects/desk/source", body), desk);
 const bytes = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
 const encoded = { content: bytes.toString("base64"), encoding: "base64" };
 const digest = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
@@ -57,11 +57,11 @@ test("source lists a deployed attachment, returns its bytes, and checks them on 
     { path: "skills/brand/SKILL.md", content: "---\nname: brand\ndescription: the house look\n---\n\nUse images/logo.png.\n" },
     { path: file, ...encoded },
   ];
-  const deployed = await deploy.POST(request("workspaces/desk/deploy", { files }, "POST"), desk);
+  const deployed = await deploy.POST(request("projects/desk/deploy", { files }, "POST"), desk);
   assert.equal(deployed.status, 200, await deployed.text());
-  const list = await source.GET(request("workspaces/desk/source"), desk);
+  const list = await source.GET(request("projects/desk/source"), desk);
   assert.ok((await list.json()).files.includes(file));
-  const get = () => source.GET(request(`workspaces/desk/source?path=${file}`), desk);
+  const get = () => source.GET(request(`projects/desk/source?path=${file}`), desk);
   assert.deepEqual(await (await get()).json(), { path: file, ...encoded, sha256: digest(bytes) });
   const update = { path: file, encoding: "base64", content: "AAog" };
   assert.equal((await putSource({ ...update, ifMatch: null })).status, 409);
@@ -74,7 +74,7 @@ test("source lists a deployed attachment, returns its bytes, and checks them on 
   assert.equal(stale.status, 409);
   assert.equal((await stale.json()).sha256, digest(next));
   assert.deepEqual(await (await get()).json(), { ...update, sha256: digest(next) });
-  const text = await source.GET(request("workspaces/desk/source?path=AGENTS.md"), desk);
+  const text = await source.GET(request("projects/desk/source?path=AGENTS.md"), desk);
   assert.deepEqual(await text.json(), { ...files[0], sha256: digest(files[0].content) });
 });
 
@@ -112,10 +112,10 @@ test("source PATCH and DELETE accept skill attachments", async () => {
   const from = "skills/brand/a.png";
   const to = "skills/brand/b.png";
   assert.equal((await putSource({ path: from, ...encoded })).status, 200);
-  assert.equal((await source.PATCH(request("workspaces/desk/source", { from, to }, "PATCH"), desk)).status, 200);
-  const res = await source.GET(request(`workspaces/desk/source?path=${to}`), desk);
+  assert.equal((await source.PATCH(request("projects/desk/source", { from, to }, "PATCH"), desk)).status, 200);
+  const res = await source.GET(request(`projects/desk/source?path=${to}`), desk);
   assert.deepEqual(await res.json(), { path: to, ...encoded, sha256: digest(bytes) });
-  assert.equal((await source.DELETE(request("workspaces/desk/source", { path: to }, "DELETE"), desk)).status, 200);
+  assert.equal((await source.DELETE(request("projects/desk/source", { path: to }, "DELETE"), desk)).status, 200);
   assert.ok(!fs.existsSync(path.join(root, "acme/workspaces/desk", to)));
 });
 
@@ -159,13 +159,13 @@ test("older and headerless pulls omit attachments, refuse direct reads and prese
     definition,
   ];
   const write = (files: object[], version: string | null, dryRun = false) =>
-    deploy.POST(request("workspaces/desk/deploy", { files, dryRun }, "POST", version), desk);
+    deploy.POST(request("projects/desk/deploy", { files, dryRun }, "POST", version), desk);
   assert.equal((await write([...base, { path: file, ...encoded }], "2026-12-18")).status, 200);
   await putLibrary({ path: "brand/SKILL.md", content: definition.content });
   await putLibrary({ path: asset, ...encoded });
   for (const version of [null, "2026-10-01", "2026-12-16"]) {
     for (const res of [
-      await source.PUT(request("workspaces/desk/source", { path: file, ...encoded, content: "AA==" }, "PUT", version), desk),
+      await source.PUT(request("projects/desk/source", { path: file, ...encoded, content: "AA==" }, "PUT", version), desk),
       await library.PUT(request("library/skills", { path: asset, ...encoded, content: "AA==" }, "PUT", version), shelf),
       await write([...base, { path: file, ...encoded, content: "AA==" }], version),
     ]) {
@@ -178,14 +178,14 @@ test("older and headerless pulls omit attachments, refuse direct reads and prese
     assert.deepEqual(fs.readFileSync(path.join(root, "acme/library/skills", asset)), bytes);
     assert.deepEqual(fs.readFileSync(path.join(root, "acme/workspaces/desk", file)), bytes);
     const read = (route: string) => request(route, undefined, "GET", version);
-    const listing = await source.GET(read("workspaces/desk/source"), desk);
+    const listing = await source.GET(read("projects/desk/source"), desk);
     const files = (await listing.json()).files;
     assert.ok(files.includes(definition.path));
     assert.ok(!files.includes(file));
     const shared = await library.GET(read("library/skills"), shelf);
     const entry = (await shared.json()).entries.find((e: { path: string }) => e.path === "brand/SKILL.md");
     assert.deepEqual(entry.files, ["brand/SKILL.md"]);
-    const one = await source.GET(read(`workspaces/desk/source?path=${file}`), desk);
+    const one = await source.GET(read(`projects/desk/source?path=${file}`), desk);
     assert.equal(one.status, 400);
     assert.match(await one.text(), /not an editable path/);
     const other = await library.GET(read(`library/skills?path=${asset}`), shelf);

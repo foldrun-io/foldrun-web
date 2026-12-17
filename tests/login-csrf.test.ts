@@ -106,7 +106,7 @@ test("the CLI's own calls still pass: the headers Node's fetch really sends, no 
   assert.equal(res.status, 200);
   assert.ok(((await res.json()) as { code?: string }).code, "and gets its code");
   // A Bearer client elsewhere is untouched, whatever it sends.
-  assert.notEqual((await throughProxy("/v1/workspaces", { authorization: "Bearer mda_x", "content-type": "text/plain" })).status, 403);
+  assert.notEqual((await throughProxy("/v1/projects", { authorization: "Bearer mda_x", "content-type": "text/plain" })).status, 403);
 });
 
 test("left alone: the unsubscribe form and a mail client's one-click POST are not JSON and need not be", async () => {

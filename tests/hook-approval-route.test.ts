@@ -15,8 +15,8 @@ delete process.env.FOLDRUN_DEV_NO_AUTH;
 process.env.FOLDRUN_IN_PROCESS_ACK = "1";
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
-const approveRoute = await import("../app/v1/workspaces/[workspace]/runs/[runId]/approve/route.ts");
-const answerRoute = await import("../app/v1/workspaces/[workspace]/runs/[runId]/answer/route.ts");
+const approveRoute = await import("../app/v1/projects/[workspace]/runs/[runId]/approve/route.ts");
+const answerRoute = await import("../app/v1/projects/[workspace]/runs/[runId]/answer/route.ts");
 const approvalsRoute = await import("../app/v1/approvals/route.ts");
 const { writeRun } = await import("../../foldrun-core/src/store.ts");
 const { closeAttempt, getQuestion, postQuestion, resetOperatorMemory } = await import("../../foldrun-platform/src/operator-store.ts");
@@ -52,7 +52,7 @@ const { key: handKey } = await createApiKey("acme", "ci", "ed@acme.test", undefi
 const ctx = (runId: string) => ({ params: Promise.resolve({ workspace: "desk", runId }) });
 const post = (url: string, key: string, body: unknown) =>
   new NextRequest(`http://x${url}`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) });
-const approve = (runId: string, key: string, body: unknown) => approveRoute.POST(post(`/v1/workspaces/desk/runs/${runId}/approve`, key, body), ctx(runId));
+const approve = (runId: string, key: string, body: unknown) => approveRoute.POST(post(`/v1/projects/desk/runs/${runId}/approve`, key, body), ctx(runId));
 const ask = (runId: string, attempt = "go-1") => postQuestion("acme", runId, { question: "Approve this Bash call?\nrun: deploy", step: 0, attempt, approval: { tool: "Bash", hooks: ["gate"] } });
 
 test("a person approves by naming the gate; the call's question carries the decision; a second decision is 409", async () => {
@@ -126,7 +126,7 @@ test("/answer refuses an approval, whatever text is typed", async () => {
   resetOperatorMemory();
   run("run-8");
   const q = await ask("run-8");
-  const res = await answerRoute.POST(post("/v1/workspaces/desk/runs/run-8/answer", ed, { question: q.id, answer: "approve" }), ctx("run-8"));
+  const res = await answerRoute.POST(post("/v1/projects/desk/runs/run-8/answer", ed, { question: q.id, answer: "approve" }), ctx("run-8"));
   assert.equal(res.status, 409);
   assert.match(JSON.stringify(await res.json()), /decide it with POST …\/approve/);
   assert.equal((await getQuestion("acme", "run-8", q.id))?.decision, undefined);
@@ -219,7 +219,7 @@ test("approval.before refuses a held call's approval with its words; its note ri
     // An agent's question answered on /answer is a decision too.
     fs.writeFileSync(path.join(ws, "hooks/two-eyes/run.mjs"), "export default (a) => a.decision === 'answer' && /prod/.test(a.answer) ? { refuse: 'not prod' } : {}");
     const plain = await postQuestion("acme", "run-h1", { question: "Which database?", step: 0, attempt: "go-1" });
-    const answer = (text: string) => answerRoute.POST(post(`/v1/workspaces/desk/runs/run-h1/answer`, ed, { question: plain.id, answer: text }), ctx("run-h1"));
+    const answer = (text: string) => answerRoute.POST(post(`/v1/projects/desk/runs/run-h1/answer`, ed, { question: plain.id, answer: text }), ctx("run-h1"));
     assert.equal((await answer("prod")).status, 403);
     assert.equal((await answer("staging")).status, 200);
     assert.equal((await getQuestion("acme", "run-h1", plain.id))?.answer, "staging");

@@ -1,4 +1,4 @@
-// A viewer is refused a recorded call's input/output (workspace:write on the
+// A viewer is refused a recorded call's input/output (project:write on the
 // calls route). The trace says so in a sentence instead of drawing a control
 // that ends in a bare "403"; the server's refusal stays the only gate.
 import { test } from "node:test";

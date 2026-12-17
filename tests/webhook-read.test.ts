@@ -1,4 +1,4 @@
-// GET /v1/workspaces/<ws>/hooks/<flow>: a webhook's URL can be read without
+// GET /v1/projects/<ws>/hooks/<flow>: a webhook's URL can be read without
 // rotating it. Before 11 Oct 2026 rotate was the only route that returned it,
 // so a script that wanted the URL broke the one already in use.
 //
@@ -22,8 +22,8 @@ const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const { webhookPath, hookGeneration } = await import("@/lib/webhook");
 type Handler = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
-const read = (await import("../app/v1/workspaces/[workspace]/hooks/[flow]/route.ts")) as unknown as { GET: Handler };
-const rotate = (await import("../app/v1/workspaces/[workspace]/hooks/[flow]/rotate/route.ts")) as unknown as { POST: Handler };
+const read = (await import("../app/v1/projects/[workspace]/hooks/[flow]/route.ts")) as unknown as { GET: Handler };
+const rotate = (await import("../app/v1/projects/[workspace]/hooks/[flow]/rotate/route.ts")) as unknown as { POST: Handler };
 
 const TENANT = "acme";
 const dir = path.join(DATA, TENANT, "workspaces", "desk");
@@ -41,7 +41,7 @@ const { key: editor } = await createApiKey(TENANT, "editor", "owner@acme.test", 
 const ctx = (params: Record<string, string>) => ({ params: Promise.resolve(params) });
 const get = (flow: string, key?: string) =>
   read.GET(
-    new NextRequest(`http://localhost/v1/workspaces/desk/hooks/${flow}`, { headers: key ? { authorization: `Bearer ${key}` } : {} }),
+    new NextRequest(`http://localhost/v1/projects/desk/hooks/${flow}`, { headers: key ? { authorization: `Bearer ${key}` } : {} }),
     ctx({ workspace: "desk", flow }),
   );
 
@@ -68,14 +68,14 @@ test("an unknown flow is a 404", async () => {
   assert.equal((await get("nope", admin)).status, 404);
 });
 
-test("the URL is a credential: workspace:manage, as rotate and the settings page", async () => {
+test("the URL is a credential: project:manage, as rotate and the settings page", async () => {
   assert.equal((await get("publish")).status, 401);
   assert.equal((await get("publish", editor)).status, 403);
 });
 
 test("rotate refuses what GET refuses: an unknown flow is 404, a non-webhook flow 409, and neither gets a generation (30 Oct 2026)", async () => {
   const post = (flow: string) =>
-    rotate.POST(new NextRequest(`http://localhost/v1/workspaces/desk/hooks/${flow}/rotate`, { method: "POST", headers: { authorization: `Bearer ${admin}` } }), ctx({ workspace: "desk", flow }));
+    rotate.POST(new NextRequest(`http://localhost/v1/projects/desk/hooks/${flow}/rotate`, { method: "POST", headers: { authorization: `Bearer ${admin}` } }), ctx({ workspace: "desk", flow }));
   assert.equal((await post("nope")).status, 404);
   assert.equal(hookGeneration(TENANT, "desk", "nope"), 0);
   const manual = await post("daily");
@@ -96,7 +96,7 @@ test("an email flow reads and rotates its inbox address through the same routes"
   const old = (await res.json()).path;
   assert.match(old, /^\/v1\/inbound\/email_[\w-]+$/);
   const before = hookGeneration(TENANT, "desk", "mailroom");
-  const r = await rotate.POST(new NextRequest("http://localhost/v1/workspaces/desk/hooks/mailroom/rotate", { method: "POST", headers: { authorization: `Bearer ${admin}` } }), ctx({ workspace: "desk", flow: "mailroom" }));
+  const r = await rotate.POST(new NextRequest("http://localhost/v1/projects/desk/hooks/mailroom/rotate", { method: "POST", headers: { authorization: `Bearer ${admin}` } }), ctx({ workspace: "desk", flow: "mailroom" }));
   assert.equal(r.status, 200);
   const fresh = (await r.json()).path;
   assert.match(fresh, /^\/v1\/inbound\/email_[\w-]+$/);
@@ -120,7 +120,7 @@ test("on a CloudAgent host the read URL is CloudAgent's, path and token kept", a
   process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.example";
   try {
     const res = await read.GET(
-      new NextRequest("http://localhost/v1/workspaces/desk/hooks/publish", { headers: { authorization: `Bearer ${admin}`, host: "api.cloudagent.example" } }),
+      new NextRequest("http://localhost/v1/projects/desk/hooks/publish", { headers: { authorization: `Bearer ${admin}`, host: "api.cloudagent.example" } }),
       ctx({ workspace: "desk", flow: "publish" }),
     );
     const body = await res.json();
@@ -129,7 +129,7 @@ test("on a CloudAgent host the read URL is CloudAgent's, path and token kept", a
     // CloudAgent's address unset: a partial setup moves nothing (owner LOCK 4 Dec 2026), foldrun's as before.
     delete process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
     const bare = await (await read.GET(
-      new NextRequest("http://localhost/v1/workspaces/desk/hooks/publish", { headers: { authorization: `Bearer ${admin}`, host: "api.cloudagent.example" } }),
+      new NextRequest("http://localhost/v1/projects/desk/hooks/publish", { headers: { authorization: `Bearer ${admin}`, host: "api.cloudagent.example" } }),
       ctx({ workspace: "desk", flow: "publish" }),
     )).json();
     assert.equal(bare.url, `https://foldrun.example${bare.path}`);

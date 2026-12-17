@@ -69,7 +69,7 @@ export async function GET(req: NextRequest) {
 // Force a scheduler tick — for testing a schedule without waiting.
 async function postOnce(req: NextRequest) {
   try {
-    const { tenant } = await requireAccountWide(req, "workspace:manage");
+    const { tenant } = await requireAccountWide(req, "project:manage");
     // This account's pass only (30 Oct 2026): its due flows go now (they
     // were due anyway). It ran the install's whole tick — every account's
     // flows, watches and chores — on any admin's press.

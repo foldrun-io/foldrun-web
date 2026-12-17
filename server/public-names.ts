@@ -54,10 +54,10 @@ const DECIDED: Rename[] = [{ from: "steps", to: "at" }];
 const FLOW: Rename[] = [{ from: "flow.steps", to: "agents" }];
 const FLOWS: Rename[] = [{ from: "flows[].steps", to: "agents" }];
 
-const ws = "\\/v1\\/workspaces\\/[^/]+";
+const ws = "\\/v1\\/projects\\/[^/]+";
 const run = `${ws}\\/runs\\/[^/]+`;
 const re = (s: string) => new RegExp(`^${s}$`);
-const W = "app/v1/workspaces/[workspace]";
+const W = "app/v1/projects/[workspace]";
 
 export const PUBLIC_NAME_ROUTES: PublicNameRoute[] = [
   { method: "GET", path: re(run), file: `${W}/runs/[runId]/route.ts`, renames: RUN },

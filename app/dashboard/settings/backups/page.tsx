@@ -27,8 +27,8 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
   const { tenant = "default" } = await searchParams;
   const scope = await viewerScope();
   const role = await viewerRole();
-  const canWrite = role === null || can(role, "workspace:write");
-  const canAsk = (role === null || can(role, "workspace:manage")) && scope === null;
+  const canWrite = role === null || can(role, "project:write");
+  const canAsk = (role === null || can(role, "project:manage")) && scope === null;
   const policy = backupPolicy();
   const backups = await listBackups(tenant);
   const requests = await listRestoreRequests(tenant);

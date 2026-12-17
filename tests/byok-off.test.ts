@@ -18,7 +18,7 @@ delete process.env.FOLDRUN_DATABASE_URL;
 const { NextRequest } = await import("next/server");
 const route = await import("../app/v1/account/model/route.ts");
 const agentsMd = await import("../app/v1/account/agents-md/route.ts");
-const deploy = await import("../app/v1/workspaces/[workspace]/deploy/route.ts");
+const deploy = await import("../app/v1/projects/[workspace]/deploy/route.ts");
 const { createApiKey } = await import("../server/auth.ts");
 const { registerPlatform, platform } = await import("@/lib/platform");
 const { getSecret, setSecret } = await import("@/lib/secrets");
@@ -78,7 +78,7 @@ test("off: a deploy whose agent names its own provider: is refused, with the fil
     { path: "AGENTS.md", content: "---\nname: desk\n---\n\nA desk.\n" },
     { path: "agents/w/agent.md", content: "---\nname: w\ndescription: works\nprovider:\n  name: openai\n  token: ${MINE}\n---\n\nWork.\n" },
   ];
-  const res = await deploy.POST(new NextRequest("http://x/v1/workspaces/desk/deploy", { method: "POST", headers: h, body: JSON.stringify({ files }) }), { params: Promise.resolve({ workspace: "desk" }) });
+  const res = await deploy.POST(new NextRequest("http://x/v1/projects/desk/deploy", { method: "POST", headers: h, body: JSON.stringify({ files }) }), { params: Promise.resolve({ workspace: "desk" }) });
   assert.equal(res.status, 422, await res.clone().text());
   const body = await res.json();
   assert.ok(body.issues.some((i: { where: string; message: string }) => /^agents\/w\/agent\.md:4$/.test(i.where) && /config\/own-model-key/.test(i.message)), JSON.stringify(body.issues));

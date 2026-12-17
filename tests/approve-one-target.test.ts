@@ -36,7 +36,7 @@ mock.module(approvalsUrl, {
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const { RESOLVED_VERSION_HEADER } = await import("../server/api-version.ts");
-const approve = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/approve/route.ts")) as unknown as {
+const approve = (await import("../app/v1/projects/[workspace]/runs/[runId]/approve/route.ts")) as unknown as {
   POST: (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 };
 const { writeRun, readRun } = await import("@/lib/store");
@@ -51,7 +51,7 @@ const { key } = await createApiKey(TENANT, "admin", "owner@acme.test", undefined
 const gate = (agent: string, status = "awaiting-approval") => ({ agent, instruction: "do it", group: 1, optional: false, approve: true, status, events: [], result: null, costUsd: 0 });
 const decide = (id: string, body: unknown, version = "2026-12-16") =>
   approve.POST(
-    new NextRequest(`http://localhost/v1/workspaces/${WS}/runs/${id}/approve`, {
+    new NextRequest(`http://localhost/v1/projects/${WS}/runs/${id}/approve`, {
       method: "POST",
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json", [RESOLVED_VERSION_HEADER]: version },
       body: JSON.stringify(body),

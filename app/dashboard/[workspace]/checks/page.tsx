@@ -35,7 +35,7 @@ export default async function ChecksPage({
   // The online checks fetch OSV and remote MCP servers, an editor's ask
   // since 30 Oct 2026; a viewer is not offered a button the API refuses.
   const role = await viewerRole();
-  const canOnline = role === null || can(role, "workspace:write");
+  const canOnline = role === null || can(role, "project:write");
 
   return (
     <Page>

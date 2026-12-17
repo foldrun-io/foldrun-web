@@ -34,7 +34,7 @@ type Req = InstanceType<typeof NextRequest>;
 type Ctx<P> = { params: Promise<P> };
 const post = (await import("../app/v1/extract/route.ts")) as unknown as { POST: (req: Req) => Promise<Response> };
 const poll = (await import("../app/v1/extract/[id]/route.ts")) as unknown as { GET: (req: Req, ctx: Ctx<{ id: string }>) => Promise<Response> };
-const stored = (await import("../app/v1/workspaces/[workspace]/storage/extract/route.ts")) as unknown as { POST: (req: Req, ctx: Ctx<{ workspace: string }>) => Promise<Response> };
+const stored = (await import("../app/v1/projects/[workspace]/storage/extract/route.ts")) as unknown as { POST: (req: Req, ctx: Ctx<{ workspace: string }>) => Promise<Response> };
 
 const TENANT = "acme";
 for (const ws of ["desk", "other"]) {
@@ -73,7 +73,7 @@ const getJob = (key: string, id: string) =>
   poll.GET(new NextRequest(`http://localhost/v1/extract/${id}`, { headers: { authorization: `Bearer ${key}` } }), { params: Promise.resolve({ id }) });
 const fromStorage = (key: string, ws: string, body: Record<string, unknown>) =>
   stored.POST(
-    new NextRequest(`http://localhost/v1/workspaces/${ws}/storage/extract`, {
+    new NextRequest(`http://localhost/v1/projects/${ws}/storage/extract`, {
       method: "POST",
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify(body),
@@ -180,7 +180,7 @@ test("…/storage/extract: the text, written to <path>.txt beside the file", asy
   assert.equal(storage.getFile(TENANT, "desk", "scans/letter.png.txt")?.by, "user:owner@acme.test", "written by who asked (the key's minter)");
 });
 
-test("…/storage/extract: write needs workspace:write, reading needs read; a .txt, a missing file, an unknown workspace", async () => {
+test("…/storage/extract: write needs project:write, reading needs read; a .txt, a missing file, an unknown workspace", async () => {
   assert.equal((await fromStorage(viewer, "desk", { path: "scans/letter.png" })).status, 403, "a viewer cannot write the .txt");
   const read = await fromStorage(viewer, "desk", { path: "scans/letter.png", write: false });
   assert.equal(read.status, 200, "a viewer may read the text");

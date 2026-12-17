@@ -56,7 +56,7 @@ export default async function FlowEndpointsPage({ params, searchParams }: { para
   // A token outlives a password reset: only someone who manages the project,
   // with a confirmed login, sees one (as project Settings did, FOL-320).
   const role = await viewerRole();
-  const managesWorkspace = role === null || can(role, "workspace:manage");
+  const managesWorkspace = role === null || can(role, "project:manage");
   const seesHookUrls = managesWorkspace && (await viewerSeesTokens());
   const flowChoices: FlowChoice[] = flows.map((f) => ({ name: f.name, trigger: f.trigger ?? "manual", schedule: f.schedule, timezone: f.timezone, a2a: (f.a2a ?? null) as FlowChoice["a2a"] }));
   const amp = tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : "";

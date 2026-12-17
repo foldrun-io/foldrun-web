@@ -25,7 +25,7 @@ export function ConversationRename({ workspace, tenant, context, name }: { works
     if (!v) return;
     setBusy(true);
     try {
-      const r = await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/sessions/${encodeURIComponent(context)}`, {
+      const r = await fetch(`/v1/projects/${encodeURIComponent(workspace)}/sessions/${encodeURIComponent(context)}`, {
         method: "PATCH",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
         body: JSON.stringify({ name: v.name.trim() ? v.name.trim() : null }),

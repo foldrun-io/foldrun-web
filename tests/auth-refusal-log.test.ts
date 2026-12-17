@@ -34,7 +34,7 @@ function capture(): { lines: string[]; done: () => void } {
   console.warn = (...a: unknown[]) => void lines.push(String(a[0]));
   return { lines, done: () => void (console.warn = warn) };
 }
-const req = (key: string) => new NextRequest("https://app.example.test/v1/workspaces/desk/runs", { headers: { authorization: `Bearer ${key}` } });
+const req = (key: string) => new NextRequest("https://app.example.test/v1/projects/desk/runs", { headers: { authorization: `Bearer ${key}` } });
 
 test("a revoked key is recorded once per request, on its account, by the key's id — never the key", async () => {
   const { key, record } = await createApiKey("acme", "ci", undefined, undefined, "editor");

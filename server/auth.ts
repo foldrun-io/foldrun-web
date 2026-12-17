@@ -1109,7 +1109,7 @@ async function resolveAppAccessToken(req: NextRequest, presented: string): Promi
   const role = lowerRole(lowerRole(grant.role, now), roleCeiling(got.scopes.filter(isAppScope)));
   if (!roleAllows(role, scope)) return refused(403, `${scope} needs an editor or above, and the person who connected this app is now ${now}`, "insufficient_scope", "app_role_too_low", `, scope="${scope}"`);
   const workspaces = intersectWorkspaces(grant.workspaces, now === "owner" ? null : standing.workspaces);
-  const m = req.nextUrl.pathname.match(/^\/v1\/workspaces\/([^/]+)/);
+  const m = req.nextUrl.pathname.match(/^\/v1\/projects\/([^/]+)/);
   if (m && workspaces !== null) {
     let named: string | null = null;
     try {

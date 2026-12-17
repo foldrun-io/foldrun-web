@@ -29,7 +29,7 @@ async function mayWrite(req: NextRequest, kind: AvatarKind, id: string): Promise
     }
     return tenant;
   }
-  const { tenant, actor } = await requirePermission(req, "workspace:manage");
+  const { tenant, actor } = await requirePermission(req, "project:manage");
   if (kind === "workspace" && actor.workspaces !== null && !scopeAllows(actor.workspaces, id)) throw new ApiError("this workspace is not one you were given access to", 403);
   if (kind === "account" && actor.workspaces !== null) throw new ApiError("the account's picture is shared by every workspace — a scoped member cannot change it", 403);
   if (kind === "workspace" && !fs.existsSync(workspaceDir(tenant, id))) throw new ApiError("workspace not found", 404);
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     if (!kind) return refuse("no such kind", 404);
     const { tenant, actor } = await requireCaller(req);
     // A workspace's picture is read by callers who may open that workspace,
-    // as its write is (30 Oct 2026): assertScope guards /v1/workspaces/…
+    // as its write is (30 Oct 2026): assertScope guards /v1/projects/…
     // paths only, and this one names the workspace in its own.
     if (kind === "workspace" && actor.workspaces !== null && !scopeAllows(actor.workspaces, id)) throw new ApiError("this workspace is not one you were given access to", 403);
     const hit = readAvatar(tenant, kind, id);

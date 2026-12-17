@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
 }
 
 async function wholeAccount(req: NextRequest) {
-  const { tenant, actor } = await requirePermission(req, "workspace:manage");
+  const { tenant, actor } = await requirePermission(req, "project:manage");
   if (actor.workspaces !== null) throw new ApiError("pausing the account needs access to every workspace — pause the ones you were given instead", 403);
   return { tenant, actor };
 }

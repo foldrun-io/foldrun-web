@@ -47,9 +47,9 @@ const token = await mod("../app/v1/mcp/oauth/token/route.ts");
 const revoke = await mod("../app/v1/mcp/oauth/revoke/route.ts");
 const connections = await mod("../app/v1/mcp/connections/route.ts");
 const connection = await mod("../app/v1/mcp/connections/[id]/route.ts");
-const workspacesRoute = await mod("../app/v1/workspaces/route.ts");
-const workspaceRoute = await mod("../app/v1/workspaces/[workspace]/route.ts");
-const storageRoute = await mod("../app/v1/workspaces/[workspace]/storage/route.ts");
+const workspacesRoute = await mod("../app/v1/projects/route.ts");
+const workspaceRoute = await mod("../app/v1/projects/[workspace]/route.ts");
+const storageRoute = await mod("../app/v1/projects/[workspace]/storage/route.ts");
 
 
 function workspace(tenant: string, name: string) {
@@ -90,7 +90,7 @@ async function newClient(redirects: string[] = [CALLBACK], name = "Reports Inc")
 }
 
 function requestQuery(clientId: string, challenge: string | null, extra: Record<string, string | null> = {}) {
-  const q = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: CALLBACK, code_challenge: challenge ?? "", code_challenge_method: "S256", state: "st-9", scope: "workspaces:read runs:read flows:run" });
+  const q = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: CALLBACK, code_challenge: challenge ?? "", code_challenge_method: "S256", state: "st-9", scope: "project:read runs:read flows:run" });
   if (challenge === null) q.delete("code_challenge");
   for (const [k, v] of Object.entries(extra)) {
     if (v === null) q.delete(k);
@@ -115,8 +115,8 @@ async function connect(opts: { cookie?: string; redirects?: string[]; redirect?:
   return { client, code, verifier, ...((await res.json()) as { access_token: string; refresh_token: string; scope: string }) };
 }
 
-const listWs = (t: string) => getAs(workspacesRoute.GET, `${API}/workspaces`, bearer(t));
-const getWs = (t: string, ws = "desk") => getAs(workspaceRoute.GET, `${API}/workspaces/${ws}`, bearer(t), { workspace: ws });
+const listWs = (t: string) => getAs(workspacesRoute.GET, `${API}/projects`, bearer(t));
+const getWs = (t: string, ws = "desk") => getAs(workspaceRoute.GET, `${API}/projects/${ws}`, bearer(t), { workspace: ws });
 
 test("redirect URIs are matched exactly, at the approval page and again at the token request", async () => {
   const client = await newClient();
@@ -246,7 +246,7 @@ test("a token never leaves its account: another account's person cannot see, rev
   const betaWs = (await (await listWs(bt.access_token)).json()) as { workspaces: { name: string }[] };
   assert.equal(betaWs.workspaces.length, 1);
   fs.writeFileSync(path.join(DATA, "beta", "workspaces", "desk", "SECRET.txt"), "beta only");
-  assert.equal((await getAs(storageRoute.GET, `${API}/workspaces/desk/storage`, bearer(bt.access_token), { workspace: "desk" })).status, 403, "beta's token has no storage scope");
+  assert.equal((await getAs(storageRoute.GET, `${API}/projects/desk/storage`, bearer(bt.access_token), { workspace: "desk" })).status, 403, "beta's token has no storage scope");
 });
 
 test("signing a person's grant out: revoking the access token ends the refresh token and the other way round", async () => {
@@ -263,7 +263,7 @@ test("signing a person's grant out: revoking the access token ends the refresh t
 
 test("an app's token is not a bearer anywhere else: query string, another prefix, the sign-in endpoints", async () => {
   const t = await connect();
-  const viaQuery = await getAs(workspacesRoute.GET, `${API}/workspaces?access_token=${t.access_token}&token=${t.access_token}`, {});
+  const viaQuery = await getAs(workspacesRoute.GET, `${API}/projects?access_token=${t.access_token}&token=${t.access_token}`, {});
   assert.equal(viaQuery.status, 401);
   for (const odd of [t.access_token.replace("fapp_at_", "fmcp_at_"), t.access_token.toUpperCase(), ` ${t.access_token.slice(0, -1)}`, t.refresh_token]) {
     assert.ok([401, 403].includes((await listWs(odd)).status), odd.slice(0, 12));
@@ -284,8 +284,8 @@ test("an app's token is not a bearer anywhere else: query string, another prefix
 });
 
 test("an app limited to some projects cannot read the account library; one with every project can", async () => {
-  const some = await connect({ scope: "workspaces:read", workspaces: ["desk"] });
-  const all = await connect({ scope: "workspaces:read" });
+  const some = await connect({ scope: "project:read", workspaces: ["desk"] });
+  const all = await connect({ scope: "project:read" });
   const libRoute = await mod("../app/v1/library/[kind]/route.ts");
   const lib = (t: string) => getAs(libRoute.GET, `${API}/library/tools`, bearer(t), { kind: "tools" });
   const refused = await lib(some.access_token);

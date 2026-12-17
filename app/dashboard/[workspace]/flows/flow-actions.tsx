@@ -16,7 +16,7 @@ import { useCan } from "@/components/role";
 
 export function FlowMoreMenu({ workspace, tenant, flow, file, deleteHref }: { workspace: string; tenant: string; flow: string; file: string; deleteHref: string }) {
   const versions = useVersions({ tenant, source: { workspace }, path: `flows/${file}` });
-  const mayWrite = useCan("workspace:write");
+  const mayWrite = useCan("project:write");
   return (
     <>
       <Menu>
@@ -29,7 +29,7 @@ export function FlowMoreMenu({ workspace, tenant, flow, file, deleteHref }: { wo
           <VersionsMenuItem onOpen={versions.open} />
           <Tooltip label={$t("workspace.flows-flow-actions.downloadThisFlowAndWhatIt")} side="left">
             <MenuItem asChild>
-              <a href={`/v1/workspaces/${encodeURIComponent(workspace)}/export?kind=flow&name=${encodeURIComponent(flow)}`} download>
+              <a href={`/v1/projects/${encodeURIComponent(workspace)}/export?kind=flow&name=${encodeURIComponent(flow)}`} download>
                 <Download />
                 {$t("workspace.flows-flow-actions.exportZip")}
               </a>

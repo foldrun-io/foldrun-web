@@ -36,7 +36,7 @@ test("a refused run.before hook stops a shared-agent turn before it is reserved;
   const { NextRequest } = await import("next/server");
   const { workspaceDir, writeRun } = await import("@/lib/store");
   const { reserveSharedTurn, readSharedAgent, SHARED_AGENT_NAME } = await import("@/platform/shared-agent");
-  const shared = await import("../app/v1/workspaces/[workspace]/shared-agent/route.ts");
+  const shared = await import("../app/v1/projects/[workspace]/shared-agent/route.ts");
 
   const team = `hk${Date.now().toString(36)}`;
   const bo = await users.createUser(`bo@${team}.test`, "a password long enough here 1", team, { request: "free" });
@@ -60,7 +60,7 @@ test("a refused run.before hook stops a shared-agent turn before it is reserved;
   const session = await users.mintSession(bo, null, {});
   const send = (prompt: string) =>
     shared.POST(
-      new NextRequest(`${ORIGIN}/v1/workspaces/desk/shared-agent`, {
+      new NextRequest(`${ORIGIN}/v1/projects/desk/shared-agent`, {
         method: "POST",
         headers: { cookie: `${users.SESSION_COOKIE}=${session.value}`, origin: ORIGIN, "content-type": "application/json" },
         body: JSON.stringify({ prompt }),

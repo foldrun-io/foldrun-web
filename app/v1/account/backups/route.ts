@@ -11,7 +11,7 @@
 // those is the operator's job — ask with
 // POST /v1/account/backups/requests. What an account can restore itself is
 // a workspace's source, from its own history: POST
-// /v1/workspaces/<ws>/restore.
+// /v1/projects/<ws>/restore.
 
 import { NextRequest, NextResponse } from "next/server";
 import { requireCaller, errorResponse } from "@/server/api";

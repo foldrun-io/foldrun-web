@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const { tenant, actor } = await requirePermission(req, "workspace:manage");
+    const { tenant, actor } = await requirePermission(req, "project:manage");
     // The whole account's choice: a caller given some workspaces may not make it.
     if (actor.workspaces !== null) throw new ApiError("joining the beta changes the whole account — it needs access to every workspace", 403);
     const body = (await req.json().catch(() => null)) as { beta?: unknown } | null;

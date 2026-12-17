@@ -181,7 +181,7 @@ before(async () => {
   const deadline = Date.now() + 60_000;
   for (;;) {
     try {
-      await fetch(`${base}/v1/workspaces`);
+      await fetch(`${base}/v1/projects`);
       break;
     } catch {
       if (Date.now() > deadline) throw new Error("the server never came up");
@@ -216,12 +216,12 @@ after(async () => {
 // tenant header" — so an instance that reached the internet before someone
 // remembered a flag served every workspace to anyone who asked.
 test("no key is refused", opts, async () => {
-  const res = await fetch(`${base}/v1/workspaces`);
+  const res = await fetch(`${base}/v1/projects`);
   assert.equal(res.status, 401);
 });
 
 test("a wrong key is refused, and says why", opts, async () => {
-  const res = await fetch(`${base}/v1/workspaces`, {
+  const res = await fetch(`${base}/v1/projects`, {
     headers: { authorization: "Bearer mda_definitely-not-a-key" },
   });
   assert.equal(res.status, 401);
@@ -233,7 +233,7 @@ test("a wrong key is refused, and says why", opts, async () => {
 });
 
 test("a caller pinned before 2026-11-22 keeps the old error body — read from Next's request store, in a real server", opts, async () => {
-  const res = await fetch(`${base}/v1/workspaces`, {
+  const res = await fetch(`${base}/v1/projects`, {
     headers: { authorization: "Bearer mda_definitely-not-a-key", "foldrun-version": "2026-10-26" },
   });
   assert.equal(res.status, 401);
@@ -241,14 +241,14 @@ test("a caller pinned before 2026-11-22 keeps the old error body — read from N
 });
 
 test("a real key is accepted", opts, async () => {
-  const res = await api("/v1/workspaces");
+  const res = await api("/v1/projects");
   assert.equal(res.status, 200, "the key this test wrote was not understood by the server");
 });
 
 test("the same key as x-api-key, as Anthropic's API takes it (one API)", opts, async () => {
-  const res = await fetch(`${base}/v1/workspaces`, { headers: { "x-api-key": token } });
+  const res = await fetch(`${base}/v1/projects`, { headers: { "x-api-key": token } });
   assert.equal(res.status, 200);
-  const missing = await fetch(`${base}/v1/workspaces/no-such-workspace-here/runs/no-such-run`, { headers: { "x-api-key": token } });
+  const missing = await fetch(`${base}/v1/projects/no-such-workspace-here/runs/no-such-run`, { headers: { "x-api-key": token } });
   const body = await missing.json();
   assert.equal(body.type, "error", JSON.stringify(body));
   assert.equal(typeof body.error.message, "string");
@@ -260,7 +260,7 @@ test("the same key as x-api-key, as Anthropic's API takes it (one API)", opts, a
 // everything is declarative, so the whole workspace is checked before any of
 // it is live.
 test("a flow naming an agent the deploy does not ship is refused", opts, async () => {
-  const res = await api("/v1/workspaces/hello/deploy", {
+  const res = await api("/v1/projects/hello/deploy", {
     method: "POST",
     body: JSON.stringify({
       files: [
@@ -284,7 +284,7 @@ test("a flow naming an agent the deploy does not ship is refused", opts, async (
   assert.match(issue.where, /^flows\/publish\.md:\d+$/, "an issue should carry its line");
 
   // What the CLI reads (it pins 2026-10-01): the same fields at the top.
-  const pinned = await api("/v1/workspaces/hello/deploy", {
+  const pinned = await api("/v1/projects/hello/deploy", {
     method: "POST",
     headers: { "foldrun-version": "2026-10-01" },
     body: JSON.stringify({ files: [{ path: "flows/publish.md", content: "---\nname: publish\n---\n\n1. [[ghost]] — vanish\n" }] }),
@@ -306,7 +306,7 @@ test("a good deploy lands, and the workspace is really there", opts, async () =>
 
   // Deployed over HTTP, so it has to be discoverable over HTTP — this route
   // was POST-only until this test asked for it.
-  const res = await api("/v1/workspaces/hello/agents");
+  const res = await api("/v1/projects/hello/agents");
   assert.equal(res.status, 200, "an agent deployed over the API cannot be listed over it");
   const { agents } = await res.json();
   assert.ok(
@@ -314,7 +314,7 @@ test("a good deploy lands, and the workspace is really there", opts, async () =>
     `the server does not list what was just deployed: ${JSON.stringify(agents)}`,
   );
 
-  const flows = await api("/v1/workspaces/hello/flows");
+  const flows = await api("/v1/projects/hello/flows");
   assert.equal(flows.status, 200);
   assert.ok((await flows.json()).flows.some((f: { name: string }) => f.name === "note"));
 });
@@ -328,16 +328,16 @@ test("compute: account, workspace and flow each take a merging PATCH, and usage 
   const merged = await api("/v1/account", { method: "PATCH", body: JSON.stringify({ compute: { memGiB: 12 } }) });
   assert.deepEqual((await merged.json()).defaults.compute, { vcpu: 6, memGiB: 12, diskGiB: 60 }, "memGiB alone keeps vcpu and disk");
 
-  const ws = await api("/v1/workspaces/hello", { method: "PATCH", body: JSON.stringify({ compute: { vcpu: 2, diskGiB: 20 }, concurrency: 99 }) });
+  const ws = await api("/v1/projects/hello", { method: "PATCH", body: JSON.stringify({ compute: { vcpu: 2, diskGiB: 20 }, concurrency: 99 }) });
   assert.equal(ws.status, 200, await ws.clone().text());
   const wsFile = fs.readFileSync(path.join(data, "store/default/workspaces/hello/AGENTS.md"), "utf8");
   assert.match(wsFile, /compute:/);
   assert.doesNotMatch(wsFile, /concurrency/, "an account-only key sent to a workspace is not written there");
 
-  const flow = await api("/v1/workspaces/hello/flows/note", { method: "PATCH", body: JSON.stringify({ compute: { vcpu: 1, memGiB: 2 } }) });
+  const flow = await api("/v1/projects/hello/flows/note", { method: "PATCH", body: JSON.stringify({ compute: { vcpu: 1, memGiB: 2 } }) });
   assert.equal(flow.status, 200, await flow.clone().text());
   assert.deepEqual((await flow.json()).flow.compute, { vcpu: 1, memGiB: 2 });
-  const bad = await api("/v1/workspaces/hello/flows/note", { method: "PATCH", body: JSON.stringify({ compute: { diskGiB: 0.5 } }) });
+  const bad = await api("/v1/projects/hello/flows/note", { method: "PATCH", body: JSON.stringify({ compute: { diskGiB: 0.5 } }) });
   assert.equal(bad.status, 400);
 
   const usage = await (await api("/v1/account/usage/compute")).json();
@@ -349,8 +349,8 @@ test("compute: account, workspace and flow each take a merging PATCH, and usage 
 
   // Leave the account as it was for the tests after this one.
   await api("/v1/account", { method: "PATCH", body: JSON.stringify({ compute: null }) });
-  await api("/v1/workspaces/hello", { method: "PATCH", body: JSON.stringify({ compute: null }) });
-  await api("/v1/workspaces/hello/flows/note", { method: "PATCH", body: JSON.stringify({ compute: null }) });
+  await api("/v1/projects/hello", { method: "PATCH", body: JSON.stringify({ compute: null }) });
+  await api("/v1/projects/hello/flows/note", { method: "PATCH", body: JSON.stringify({ compute: null }) });
 });
 
 // The CLI is the CI form, and CI only notices an exit code.
@@ -376,7 +376,7 @@ test("a dry run reports without changing anything", opts, async () => {
     path.join(data, "store/default/workspaces/hello/AGENTS.md"),
     "utf8",
   );
-  const res = await api("/v1/workspaces/hello/deploy", {
+  const res = await api("/v1/projects/hello/deploy", {
     method: "POST",
     body: JSON.stringify({
       dryRun: true,
@@ -398,7 +398,7 @@ test("a dry run reports without changing anything", opts, async () => {
 // ── calling an agent ─────────────────────────────────────────────────────────
 
 test("without wait, a run returns a receipt", opts, async () => {
-  const res = await api("/v1/workspaces/hello/agents/notetaker/run", {
+  const res = await api("/v1/projects/hello/agents/notetaker/run", {
     method: "POST",
     body: JSON.stringify({ task: "nothing, this run is abandoned deliberately" }),
   });
@@ -410,7 +410,7 @@ test("without wait, a run returns a receipt", opts, async () => {
 // make a broken agent indistinguishable from a quiet one.
 test("waiting on a run that fails answers 200, ok false, with the failure (FOL-106)", opts, async () => {
   // Deploy a flow whose agent is not there — no model call, fails immediately.
-  const res = await api("/v1/workspaces/broken/deploy", {
+  const res = await api("/v1/projects/broken/deploy", {
     method: "POST",
     body: JSON.stringify({
       files: [
@@ -426,7 +426,7 @@ test("waiting on a run that fails answers 200, ok false, with the failure (FOL-1
     force: true,
   });
 
-  const run = await api("/v1/workspaces/broken/flows/go/run?wait=true&timeout=30", {
+  const run = await api("/v1/projects/broken/flows/go/run?wait=true&timeout=30", {
     method: "POST",
   });
   assert.equal(run.status, 200, "a run that failed is the answer, not a fault (FOL-106)");
@@ -439,13 +439,13 @@ test("waiting on a run that fails answers 200, ok false, with the failure (FOL-1
   // The same verdict is available on the run itself, so a caller whose
   // first wait timed out (202) can keep asking in short requests rather
   // than hold one open past whatever proxy sits in front of the platform.
-  const again = await api(`/v1/workspaces/broken/runs/${body.runId}?wait=true&timeout=5`);
+  const again = await api(`/v1/projects/broken/runs/${body.runId}?wait=true&timeout=5`);
   assert.equal(again.status, 200);
   const verdict = await again.json();
   assert.equal(verdict.runId, body.runId);
   assert.equal(verdict.status, "failed");
   assert.equal(verdict.timedOut, undefined, "a finished run is never 'still going'");
-  const missing = await api("/v1/workspaces/broken/runs/run-nope?wait=true&timeout=5");
+  const missing = await api("/v1/projects/broken/runs/run-nope?wait=true&timeout=5");
   assert.equal(missing.status, 404);
 });
 
@@ -473,7 +473,7 @@ async function* sseEvents(res: Response): AsyncGenerator<{ id: unknown; result?:
 test("A2A SendStreamingMessage follows a real run to its end, over a real socket (FOL-225)", opts, async () => {
   // A published flow whose agent is gone after the deploy: the run is real
   // and ends at once with no model call, as FOL-106's case does.
-  const deployed = await api("/v1/workspaces/streamed/deploy", {
+  const deployed = await api("/v1/projects/streamed/deploy", {
     method: "POST",
     body: JSON.stringify({
       files: [
@@ -535,12 +535,12 @@ test("MCP: tools/list offers a flow and an agent as tools with their schemas, an
   assert.equal(called.result.isError, false, JSON.stringify(called));
   const { runId } = JSON.parse(called.result.content[0].text);
   assert.match(runId, /^run-/);
-  const run = await (await api(`/v1/workspaces/hello/runs/${runId}`)).json();
+  const run = await (await api(`/v1/projects/hello/runs/${runId}`)).json();
   assert.equal(run.runId ?? run.id, runId);
 });
 
 test("a bad workspace name is refused rather than reaching the filesystem", opts, async () => {
-  const res = await api("/v1/workspaces/..%2F..%2Fetc/deploy", {
+  const res = await api("/v1/projects/..%2F..%2Fetc/deploy", {
     method: "POST",
     body: JSON.stringify({ files: [{ path: "AGENTS.md", content: "x" }] }),
   });
@@ -646,7 +646,7 @@ test("the approvals banner lists gates, not runs, and a decided gate leaves at o
 
   // Decide one gate. The run is still parked (nothing is resuming it in
   // this test — exactly the window the banner used to get wrong).
-  const decided = await api(`/v1/workspaces/hello/runs/${run.id}/approve`, {
+  const decided = await api(`/v1/projects/hello/runs/${run.id}/approve`, {
     method: "POST",
     body: JSON.stringify({ decision: "approve", at: 0 }),
   });
@@ -663,7 +663,7 @@ test("the approvals banner lists gates, not runs, and a decided gate leaves at o
 
   // Deciding it again is a 409, which the banner treats as "already gone".
   // The older `step` is still read in a request.
-  const again = await api(`/v1/workspaces/hello/runs/${run.id}/approve`, {
+  const again = await api(`/v1/projects/hello/runs/${run.id}/approve`, {
     method: "POST",
     body: JSON.stringify({ decision: "approve", step: 0 }),
   });
@@ -672,7 +672,7 @@ test("the approvals banner lists gates, not runs, and a decided gate leaves at o
 });
 
 test("the session cookie authenticates the API — same funnel as a key", opts, async () => {
-  const res = await fetch(`${base}/v1/workspaces`, { headers: { cookie } });
+  const res = await fetch(`${base}/v1/projects`, { headers: { cookie } });
   assert.equal(res.status, 200);
 });
 
@@ -815,7 +815,27 @@ test("foldrun login --token stores a dashboard-made key after checking it", opts
   // made by login, and the rest of this file still uses it.
   const out = cli("logout");
   assert.match(out.stdout, /not revoked/);
-  assert.equal((await api("/v1/workspaces")).status, 200);
+  assert.equal((await api("/v1/projects")).status, 200);
+});
+
+test("retired project URLs answer 404", opts, async () => {
+  for (const [method, path] of [["GET", "/v1/workspaces"], ["GET", "/v1/workspaces/hello/agents"], ["POST", "/v1/workspaces/hello/deploy"]]) {
+    const res = await fetch(base + path, { method, headers: { "x-api-key": token } });
+    assert.equal(res.status, 404, method + " " + path);
+  }
+});
+
+test("the project overview, agents and flows pages load for a member", opts, async () => {
+  const created = await fetch(base + "/v1/projects", {
+    method: "POST", headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ name: "dashboard-check", template: true }),
+  });
+  assert.equal(created.status, 200, await created.text());
+  for (const suffix of ["", "/agents", "/flows"]) {
+    const res = await fetch(base + "/dashboard/dashboard-check" + suffix, { headers: { cookie }, redirect: "manual" });
+    assert.equal(res.status, 200, suffix);
+    assert.match(await res.text(), /dashboard-check/);
+  }
 });
 
 test("the dashboard bounces strangers to login", opts, async () => {
@@ -924,16 +944,16 @@ test("rotating a webhook changes its URL, twice changes it twice", opts, async (
   // Only a webhook flow has a URL to rotate (30 Oct 2026): `note` is
   // trigger: manual, so it is refused as GET …/hooks/note refuses it, and
   // made a webhook for the rotation, then put back.
-  assert.equal((await api("/v1/workspaces/hello/hooks/note/rotate", { method: "POST" })).status, 409);
-  assert.equal((await api("/v1/workspaces/hello/hooks/no-such-flow/rotate", { method: "POST" })).status, 404);
-  const setTrigger = (trigger: string) => api("/v1/workspaces/hello/flows/note", { method: "PATCH", body: JSON.stringify({ trigger: { trigger } }) });
+  assert.equal((await api("/v1/projects/hello/hooks/note/rotate", { method: "POST" })).status, 409);
+  assert.equal((await api("/v1/projects/hello/hooks/no-such-flow/rotate", { method: "POST" })).status, 404);
+  const setTrigger = (trigger: string) => api("/v1/projects/hello/flows/note", { method: "PATCH", body: JSON.stringify({ trigger: { trigger } }) });
   assert.equal((await setTrigger("webhook")).status, 200);
   try {
     const first = (await (
-      await api("/v1/workspaces/hello/hooks/note/rotate", { method: "POST" })
+      await api("/v1/projects/hello/hooks/note/rotate", { method: "POST" })
     ).json()) as { path: string };
     const second = (await (
-      await api("/v1/workspaces/hello/hooks/note/rotate", { method: "POST" })
+      await api("/v1/projects/hello/hooks/note/rotate", { method: "POST" })
     ).json()) as { path: string };
     assert.match(first.path, /^\/v1\/inbound\/webhook_[\w-]+$/);
     assert.equal((await fetch(base + first.path, { method: "POST" })).status, 401);
@@ -1095,7 +1115,7 @@ test("a sender can use the new event URL from a run already parked before R2", o
     steps: [{ agent: "notetaker", instruction: "wait", group: 1, optional: false, waitFor: "event", status: "awaiting-approval", result: null, costUsd: null,
       events: [{ t: now, type: "info", text: "waiting for an external event — release it with POST " + old }] }],
   }));
-  const view = await api(`/v1/workspaces/hello/runs/${id}`);
+  const view = await api(`/v1/projects/hello/runs/${id}`);
   assert.equal(view.status, 200);
   const url = (await view.text()).match(/\/v1\/inbound\/event_[\w-]+\?step=0/)?.[0];
   assert.ok(url);
@@ -1124,7 +1144,7 @@ test("a webhook with a wrong token is refused before anything runs", opts, async
 
 // The whole point, and the only test here that spends money.
 test("waiting on a working agent answers with the result and the cost", paid, async () => {
-  const res = await api("/v1/workspaces/hello/agents/notetaker/run?wait=true&timeout=180", {
+  const res = await api("/v1/projects/hello/agents/notetaker/run?wait=true&timeout=180", {
     method: "POST",
     body: JSON.stringify({
       task: "In one short sentence, what is 2+2? Do not write any files.",

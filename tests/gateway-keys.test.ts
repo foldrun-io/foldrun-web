@@ -53,7 +53,7 @@ test("a gateway key opens no /v1 route: the funnel refuses it, whatever it asks 
   row.purpose = "gateway";
   row.gateway = { capUsd: 20, dailyUsd: null };
   fs.writeFileSync(file, JSON.stringify(rows));
-  const res = await resolveTenant(new NextRequest("https://app.example.test/v1/workspaces", { headers: { authorization: `Bearer ${key}` } }));
+  const res = await resolveTenant(new NextRequest("https://app.example.test/v1/projects", { headers: { authorization: `Bearer ${key}` } }));
   assert.equal(res.tenant, null);
   assert.ok(!res.tenant && res.status === 403 && /gateway key/.test(res.message));
 });

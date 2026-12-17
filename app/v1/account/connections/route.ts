@@ -8,7 +8,7 @@ import { teamConnections } from "@/server/connections";
 
 export async function GET(req: NextRequest) {
   try {
-    const { tenant, actor } = await requirePermission(req, "workspace:read");
+    const { tenant, actor } = await requirePermission(req, "project:read");
     return NextResponse.json(await teamConnections(tenant, actor.workspaces));
   } catch (err) {
     return errorResponse(err);

@@ -1,6 +1,6 @@
 // deploy.before / deploy.after (core deploy-project.ts) at every door that
 // replaces a project's files as a whole: `foldrun deploy` (POST …/deploy),
-// a project replaced through POST /v1/workspaces, an import of a project
+// a project replaced through POST /v1/projects, an import of a project
 // .zip, and a restore. The editor's single-file saves are edits, not
 // deploys, and ask nobody — which is also how a project whose deploy.before
 // hook refuses everything is mended.

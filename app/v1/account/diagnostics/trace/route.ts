@@ -17,7 +17,7 @@ import { startTrace, stopTrace, traceView } from "@/platform/gateway-trace";
 export const dynamic = "force-dynamic";
 
 async function admin(req: NextRequest) {
-  const { tenant, actor } = await requirePermission(req, "workspace:manage");
+  const { tenant, actor } = await requirePermission(req, "project:manage");
   if (actor.workspaces !== null) throw new ApiError("the trace needs access to every project", 403);
   return { tenant, actor };
 }

@@ -32,7 +32,7 @@ export function FlowRunWith({ workspace, tenant, flow, primary = false }: { work
   const router = useRouter();
   const headers = useMemo(() => ({ "x-foldrun-tenant": tenant }), [tenant]);
   const mayRun = useCan("run:start");
-  const mayWrite = useCan("workspace:write");
+  const mayWrite = useCan("project:write");
   const [ask, dialog] = useConfirm();
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -61,7 +61,7 @@ export function FlowRunWith({ workspace, tenant, flow, primary = false }: { work
   useEffect(() => {
     if (!shown) return;
     let live = true;
-    fetch(`/v1/workspaces/${workspace}/evals`, { headers })
+    fetch(`/v1/projects/${workspace}/evals`, { headers })
       .then(async (res) => {
         const body = (await res.json().catch(() => ({}))) as { evals?: EvalLike[]; error?: string };
         if (!res.ok) throw new Error(body.error ?? $t("components.flow-run-with.couldNotReadEvals", { status: String(res.status) }));
@@ -96,7 +96,7 @@ export function FlowRunWith({ workspace, tenant, flow, primary = false }: { work
     }
     setBusy("run");
     try {
-      const res = await fetch(`/v1/workspaces/${workspace}/flows/${encodeURIComponent(flow)}/run`, {
+      const res = await fetch(`/v1/projects/${workspace}/flows/${encodeURIComponent(flow)}/run`, {
         method: "POST",
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({ ...(task.trim() ? { task: task.trim() } : {}), test: !live, ...(files.length ? { inputs: files } : {}), ...(holdHosts ? { allowedHosts: hosts.split(/[\s,]+/).filter(Boolean) } : {}), ...(budget.trim() ? { budget: Number(budget) } : {}) }),
@@ -127,12 +127,12 @@ export function FlowRunWith({ workspace, tenant, flow, primary = false }: { work
     setBusy("save");
     const file = inputsFile(flow);
     try {
-      const cur = await fetch(`/v1/workspaces/${workspace}/source?path=${encodeURIComponent(file)}`, { headers });
+      const cur = await fetch(`/v1/projects/${workspace}/source?path=${encodeURIComponent(file)}`, { headers });
       const curBody = (await cur.json().catch(() => ({}))) as { content?: string; sha256?: string; error?: string };
       const missing = !cur.ok && /not found/i.test(curBody.error ?? "");
       if (!cur.ok && !missing) throw new Error(curBody.error ?? $t("components.flow-run-with.couldNotRead", { file: String(file) }));
       const next = upsertInputSet(missing ? null : (curBody.content ?? ""), flow, name, task);
-      const res = await fetch(`/v1/workspaces/${workspace}/source`, {
+      const res = await fetch(`/v1/projects/${workspace}/source`, {
         method: "PUT",
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({
@@ -333,7 +333,7 @@ export function FlowRunWith({ workspace, tenant, flow, primary = false }: { work
                 aria-label={$t("components.flow-run-with.inputSetName")}
                 className="min-w-0 flex-1 text-xs"
               />
-              <Tooltip label={mayWrite ? $t("components.flow-run-with.writesEvalsInputsMd", { flow: String(flow) }) : needs("workspace:write")}>
+              <Tooltip label={mayWrite ? $t("components.flow-run-with.writesEvalsInputsMd", { flow: String(flow) }) : needs("project:write")}>
                 <span className="inline-flex">
                   <button
                     type="button"

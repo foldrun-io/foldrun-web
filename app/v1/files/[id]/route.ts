@@ -13,7 +13,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(req: NextRequest, ctx: Ctx) {
   try {
     const { id: file_id } = await ctx.params;
-    const { tenant, actor } = await requirePermission(req, "workspace:read");
+    const { tenant, actor } = await requirePermission(req, "project:read");
     const project = await projectOfRequest(req, tenant, actor);
     const found = findApiFile(tenant, project, file_id);
     if (!found) throw fileNotFound(file_id);
@@ -26,7 +26,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 export async function DELETE(req: NextRequest, ctx: Ctx) {
   try {
     const { id: file_id } = await ctx.params;
-    const { tenant, actor } = await requirePermission(req, "workspace:write");
+    const { tenant, actor } = await requirePermission(req, "project:write");
     const project = await projectOfRequest(req, tenant, actor);
     // An expired one is already gone; its bytes go now (they still counted).
     await sweepExpiredApiFiles(tenant, project);

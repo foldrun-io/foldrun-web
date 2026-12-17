@@ -35,8 +35,8 @@ test("send, read, include in one turn only; all or none; who may", opts, async (
   await migrate();
   const { NextRequest } = await import("next/server");
   const { createApiKey } = await import("../server/auth.ts");
-  const messages = await import("../app/v1/workspaces/[workspace]/sessions/[context]/messages/route.ts");
-  const run = await import("../app/v1/workspaces/[workspace]/agents/[agent]/run/route.ts");
+  const messages = await import("../app/v1/projects/[workspace]/sessions/[context]/messages/route.ts");
+  const run = await import("../app/v1/projects/[workspace]/agents/[agent]/run/route.ts");
   const { readRun } = await import("@/lib/store");
 
   const editor = (await createApiKey(TENANT, "ed", "ana@acme.test", undefined, "editor")).key;
@@ -45,7 +45,7 @@ test("send, read, include in one turn only; all or none; who may", opts, async (
 
   const req = (method: string, key: string, p: string, body?: unknown) =>
     new NextRequest(`https://app.example.test${p}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
-  const M = (ctx: string, q = "") => `/v1/workspaces/desk/sessions/${ctx}/messages${q}`;
+  const M = (ctx: string, q = "") => `/v1/projects/desk/sessions/${ctx}/messages${q}`;
   const mp = (context: string) => ({ params: Promise.resolve({ workspace: "desk", context }) });
   const rp = { params: Promise.resolve({ workspace: "desk", agent: "coder" }) };
 
@@ -68,13 +68,13 @@ test("send, read, include in one turn only; all or none; who may", opts, async (
   assert.equal((await messages.GET(req("GET", elsewhere, M("code-b")), mp("code-b"))).status, 403);
 
   // A turn includes them: only with a context; all or none.
-  assert.equal((await run.POST(req("POST", editor, "/v1/workspaces/desk/agents/coder/run", { task: "go", messages: [m1.id] }), rp)).status, 400, "no context, no messages");
-  assert.equal((await run.POST(req("POST", editor, "/v1/workspaces/desk/agents/coder/run", { task: "go", context: "code-b", messages: ["not-an-id"] }), rp)).status, 400);
-  const wrong = await run.POST(req("POST", editor, "/v1/workspaces/desk/agents/coder/run", { task: "go", context: "code-c", messages: [m1.id] }), rp);
+  assert.equal((await run.POST(req("POST", editor, "/v1/projects/desk/agents/coder/run", { task: "go", messages: [m1.id] }), rp)).status, 400, "no context, no messages");
+  assert.equal((await run.POST(req("POST", editor, "/v1/projects/desk/agents/coder/run", { task: "go", context: "code-b", messages: ["not-an-id"] }), rp)).status, 400);
+  const wrong = await run.POST(req("POST", editor, "/v1/projects/desk/agents/coder/run", { task: "go", context: "code-c", messages: [m1.id] }), rp);
   assert.equal(wrong.status, 409, "another conversation's message is refused");
   assert.deepEqual((await wrong.json()).refused, [m1.id]);
 
-  const ok = await run.POST(req("POST", editor, "/v1/workspaces/desk/agents/coder/run", { task: "go", context: "code-b", messages: [m2.id, m1.id] }), rp);
+  const ok = await run.POST(req("POST", editor, "/v1/projects/desk/agents/coder/run", { task: "go", context: "code-b", messages: [m2.id, m1.id] }), rp);
   assert.equal(ok.status, 200, await ok.clone().text());
   const started = await ok.json();
   assert.deepEqual(started.messages, [m1.id, m2.id], "in the order sent");
@@ -88,13 +88,13 @@ test("send, read, include in one turn only; all or none; who may", opts, async (
   assert.deepEqual((await (await messages.GET(req("GET", viewer, M("code-b", "?waiting=1")), mp("code-b"))).json()).messages, []);
   const all = await (await messages.GET(req("GET", viewer, M("code-b")), mp("code-b"))).json();
   assert.ok(all.messages.every((m: { run?: string }) => m.run === started.runId));
-  const again = await run.POST(req("POST", editor, "/v1/workspaces/desk/agents/coder/run", { task: "again", context: "code-b", messages: [m1.id] }), rp);
+  const again = await run.POST(req("POST", editor, "/v1/projects/desk/agents/coder/run", { task: "again", context: "code-b", messages: [m1.id] }), rp);
   assert.equal(again.status, 409);
   // More than fits in one turn's block: those that fit go in and are the
   // run's; the rest wait again, named in `left` — none marked used unread.
   const big: string[] = [];
   for (let i = 0; i < 6; i++) big.push((await (await messages.POST(req("POST", editor, M("code-z"), { text: String(i).repeat(4000) }), mp("code-z"))).json()).message.id);
-  const part = await run.POST(req("POST", editor, "/v1/workspaces/desk/agents/coder/run", { task: "go", context: "code-z", messages: big }), rp);
+  const part = await run.POST(req("POST", editor, "/v1/projects/desk/agents/coder/run", { task: "go", context: "code-z", messages: big }), rp);
   assert.equal(part.status, 200);
   const partBody = await part.json();
   assert.ok(partBody.messages.length >= 3 && partBody.messages.length < 6, `fit ${partBody.messages.length}`);
@@ -112,9 +112,9 @@ test("take (FOL-236): a turn on a computer marks messages used — once, who may
   await migrate();
   const { NextRequest } = await import("next/server");
   const { createApiKey } = await import("../server/auth.ts");
-  const messages = await import("../app/v1/workspaces/[workspace]/sessions/[context]/messages/route.ts");
-  const take = await import("../app/v1/workspaces/[workspace]/sessions/[context]/messages/take/route.ts");
-  const sessions = await import("../app/v1/workspaces/[workspace]/sessions/route.ts");
+  const messages = await import("../app/v1/projects/[workspace]/sessions/[context]/messages/route.ts");
+  const take = await import("../app/v1/projects/[workspace]/sessions/[context]/messages/take/route.ts");
+  const sessions = await import("../app/v1/projects/[workspace]/sessions/route.ts");
   const { writeRun } = await import("@/lib/store");
   const { runContext } = await import("@/lib/conversation");
 
@@ -123,9 +123,9 @@ test("take (FOL-236): a turn on a computer marks messages used — once, who may
   const req = (method: string, key: string, p: string, body?: unknown) =>
     new NextRequest(`https://app.example.test${p}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
   const mp = (context: string) => ({ params: Promise.resolve({ workspace: "desk", context }) });
-  const T = (ctx: string) => `/v1/workspaces/desk/sessions/${ctx}/messages/take`;
+  const T = (ctx: string) => `/v1/projects/desk/sessions/${ctx}/messages/take`;
 
-  const one = (await (await messages.POST(req("POST", editor, `/v1/workspaces/desk/sessions/code-tk/messages`, { text: "one" }), mp("code-tk"))).json()).message;
+  const one = (await (await messages.POST(req("POST", editor, `/v1/projects/desk/sessions/code-tk/messages`, { text: "one" }), mp("code-tk"))).json()).message;
   assert.equal((await take.POST(req("POST", viewer, T("code-tk"), { ids: [one.id] }), mp("code-tk"))).status, 403, "a viewer includes nothing in a turn");
   assert.equal((await take.POST(req("POST", editor, T("code-tk"), { ids: [] }), mp("code-tk"))).status, 400);
   assert.equal((await take.POST(req("POST", editor, T("code-tk"), { ids: [42] }), mp("code-tk"))).status, 400);
@@ -140,11 +140,11 @@ test("take (FOL-236): a turn on a computer marks messages used — once, who may
   assert.equal((await take.POST(req("POST", editor, T("code-tk"), { hold: "nope", outcome: "used" }), mp("code-tk"))).status, 400);
   assert.deepEqual(await (await take.POST(req("POST", editor, T("code-zz"), { hold: got.hold, outcome: "used" }), mp("code-zz"))).json(), { used: 0 }, "not through another conversation");
   assert.deepEqual(await (await take.POST(req("POST", editor, T("code-tk"), { hold: got.hold, outcome: "used" }), mp("code-tk"))).json(), { used: 1 });
-  const listed = (await (await messages.GET(req("GET", editor, `/v1/workspaces/desk/sessions/code-tk/messages`), mp("code-tk"))).json()).messages;
+  const listed = (await (await messages.GET(req("GET", editor, `/v1/projects/desk/sessions/code-tk/messages`), mp("code-tk"))).json()).messages;
   assert.equal(listed.find((m: any) => m.id === one.id).usedLocally, true);
 
   writeRun(TENANT, "desk", { id: "run-conv-1", flow: "adhoc:coder", status: "completed", startedAt: "2026-11-24T01:00:00.000Z", finishedAt: "2026-11-24T01:01:00.000Z", context: runContext("code-tk"), steps: [{ agent: "coder", instruction: "x", group: 1, optional: false, status: "completed", events: [], costUsd: null }] } as any);
-  const list = await sessions.GET(req("GET", viewer, "/v1/workspaces/desk/sessions"), { params: Promise.resolve({ workspace: "desk" }) });
+  const list = await sessions.GET(req("GET", viewer, "/v1/projects/desk/sessions"), { params: Promise.resolve({ workspace: "desk" }) });
   assert.equal(list.status, 200, "any member reads the list");
   const rows = (await list.json()).sessions;
   const mine = rows.find((x: any) => x.context === "code-tk");
@@ -152,13 +152,13 @@ test("take (FOL-236): a turn on a computer marks messages used — once, who may
   assert.ok(rows.every((x: any, i: number) => i === 0 || rows[i - 1].lastAt >= x.lastAt), "the most recently used first");
 
   // FOL-264: a conversation's name.
-  const conv = await import("../app/v1/workspaces/[workspace]/sessions/[context]/route.ts");
-  const P = "/v1/workspaces/desk/sessions/code-tk";
+  const conv = await import("../app/v1/projects/[workspace]/sessions/[context]/route.ts");
+  const P = "/v1/projects/desk/sessions/code-tk";
   assert.equal((await conv.PATCH(req("PATCH", viewer, P, { name: "x" }), mp("code-tk"))).status, 403, "a viewer names nothing");
   assert.equal((await conv.PATCH(req("PATCH", editor, P, { name: "evil\u202Ename" }), mp("code-tk"))).status, 400);
   assert.equal((await conv.PATCH(req("PATCH", editor, P, {}), mp("code-tk"))).status, 400);
   assert.deepEqual(await (await conv.PATCH(req("PATCH", editor, P, { name: " the fix " }), mp("code-tk"))).json(), { context: "code-tk", name: "the fix" });
-  const named = (await (await sessions.GET(req("GET", viewer, "/v1/workspaces/desk/sessions"), { params: Promise.resolve({ workspace: "desk" }) })).json()).sessions;
+  const named = (await (await sessions.GET(req("GET", viewer, "/v1/projects/desk/sessions"), { params: Promise.resolve({ workspace: "desk" }) })).json()).sessions;
   assert.equal(named.find((x: any) => x.context === "code-tk").name, "the fix");
   assert.deepEqual(await (await conv.PATCH(req("PATCH", editor, P, { name: null }), mp("code-tk"))).json(), { context: "code-tk", name: null });
 });
@@ -168,13 +168,13 @@ test("the thread between two conversations, both ways, and what one sent (FOL-30
   await migrate();
   const { NextRequest } = await import("next/server");
   const { createApiKey } = await import("../server/auth.ts");
-  const messages = await import("../app/v1/workspaces/[workspace]/sessions/[context]/messages/route.ts");
+  const messages = await import("../app/v1/projects/[workspace]/sessions/[context]/messages/route.ts");
   const editor = (await createApiKey(TENANT, "ed307", "ana@acme.test", undefined, "editor")).key;
   const viewer = (await createApiKey(TENANT, "view307", undefined, undefined, "viewer")).key;
   const elsewhere = (await createApiKey(TENANT, "other307", undefined, undefined, "editor", ["other"])).key;
   const req = (method: string, key: string, p: string, body?: unknown) =>
     new NextRequest(`https://app.example.test${p}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
-  const M = (ctx: string, q = "") => `/v1/workspaces/desk/sessions/${ctx}/messages${q}`;
+  const M = (ctx: string, q = "") => `/v1/projects/desk/sessions/${ctx}/messages${q}`;
   const mp = (context: string) => ({ params: Promise.resolve({ workspace: "desk", context }) });
   const send = async (to: string, from: string, text: string) => (await (await messages.POST(req("POST", editor, M(to), { text, from }), mp(to))).json()).message;
   const a = await send("t307-y", "t307-x", "x asks y");
@@ -203,26 +203,26 @@ test("a session with an owner is spoken as by its owner only; a service key regi
   await migrate();
   const { NextRequest } = await import("next/server");
   const { createApiKey } = await import("../server/auth.ts");
-  const messages = await import("../app/v1/workspaces/[workspace]/sessions/[context]/messages/route.ts");
-  const owner = await import("../app/v1/workspaces/[workspace]/sessions/[context]/owner/route.ts");
+  const messages = await import("../app/v1/projects/[workspace]/sessions/[context]/messages/route.ts");
+  const owner = await import("../app/v1/projects/[workspace]/sessions/[context]/owner/route.ts");
   const { registerSession } = await import("@/platform/code-sessions");
   const editor = (await createApiKey(TENANT, "ed2", "ana@acme.test", undefined, "editor")).key;
   const req = (method: string, p: string, body?: unknown) =>
     new NextRequest(`https://app.example.test${p}`, { method, headers: { authorization: `Bearer ${editor}`, "content-type": "application/json" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
   const ctx = (context: string) => ({ params: Promise.resolve({ workspace: "desk", context }) });
   await registerSession({ tenant: TENANT, workspace: "desk", context: "code-owned", owner: "someone-else" });
-  const refused = await messages.POST(req("POST", "/v1/workspaces/desk/sessions/code-t/messages", { text: "x", from: "code-owned" }), ctx("code-t"));
+  const refused = await messages.POST(req("POST", "/v1/projects/desk/sessions/code-t/messages", { text: "x", from: "code-owned" }), ctx("code-t"));
   assert.equal(refused.status, 403, "another person's session cannot be spoken as");
-  const legacy = await messages.POST(req("POST", "/v1/workspaces/desk/sessions/code-t/messages", { text: "x", from: "code-legacy" }), ctx("code-t"));
+  const legacy = await messages.POST(req("POST", "/v1/projects/desk/sessions/code-t/messages", { text: "x", from: "code-legacy" }), ctx("code-t"));
   assert.equal(legacy.status, 201, "an unregistered id keeps working");
   assert.equal((await legacy.json()).message.fromPlace, "local");
   // Taking messages for a session is its owner's too (FOL-237): an editor who is not the owner cannot claim, spend or free them.
-  const take = await import("../app/v1/workspaces/[workspace]/sessions/[context]/messages/take/route.ts");
-  const takeAs = (context: string, body: unknown) => take.POST(req("POST", `/v1/workspaces/desk/sessions/${context}/messages/take`, body), ctx(context));
+  const take = await import("../app/v1/projects/[workspace]/sessions/[context]/messages/take/route.ts");
+  const takeAs = (context: string, body: unknown) => take.POST(req("POST", `/v1/projects/desk/sessions/${context}/messages/take`, body), ctx(context));
   assert.equal((await takeAs("code-owned", { ids: ["sm-x"] })).status, 403, "not another person's session: take");
   assert.equal((await takeAs("code-owned", { hold: `lt-${"a".repeat(24)}`, outcome: "used" })).status, 403, "not spend");
   assert.equal((await takeAs("code-owned", { hold: `lt-${"a".repeat(24)}`, outcome: "freed" })).status, 403, "not free");
   assert.equal((await takeAs("code-legacy", { ids: ["sm-x"] })).status, 200, "an unregistered id keeps working");
-  assert.equal((await owner.POST(req("POST", "/v1/workspaces/desk/sessions/code-new/owner"), ctx("code-new"))).status, 403, "a service key is no person");
-  assert.equal((await (await owner.GET(req("GET", "/v1/workspaces/desk/sessions/code-owned/owner"), ctx("code-owned"))).json()).registered, true);
+  assert.equal((await owner.POST(req("POST", "/v1/projects/desk/sessions/code-new/owner"), ctx("code-new"))).status, 403, "a service key is no person");
+  assert.equal((await (await owner.GET(req("GET", "/v1/projects/desk/sessions/code-owned/owner"), ctx("code-owned"))).json()).registered, true);
 });

@@ -194,7 +194,7 @@ export function AgentRules({
     if (!edits.length) return;
     setBusy(true);
     setError(null);
-    const res = await flowWrite({ url: `/v1/workspaces/${workspace}/flows/${flow}`, method: "PATCH", tenant, expect: baseExpect, body: { edits } });
+    const res = await flowWrite({ url: `/v1/projects/${workspace}/flows/${flow}`, method: "PATCH", tenant, expect: baseExpect, body: { edits } });
     setBusy(false);
     if (res.ok) {
       if (res.before !== undefined && res.text !== undefined) onSaved?.({ before: res.before, text: res.text });

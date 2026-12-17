@@ -35,7 +35,7 @@ export default async function DiagnosticsPage({ searchParams }: { searchParams: 
   // (FOL-650), as GET /v1/account/diagnostics refuses them.
   if ((await viewerScope()) !== null) return <Page><PageHeader title={$t("observe.page.diagnosticsTitle")} /><EmptyState icon={<Activity />} title={$t("observe.page.diagnosticsNeedsEveryWorkspace")} /></Page>;
   const [summary, calls, trace, role, scope] = await Promise.all([gatewaySummary(tenant, 7), recentGatewayCalls(tenant, { days: 1, limit: 100 }), traceView(tenant, 100), viewerRole(), viewerScope()]);
-  const mayManage = (role === null || can(role, "workspace:manage")) && scope === null;
+  const mayManage = (role === null || can(role, "project:manage")) && scope === null;
   const groups = (title: string, label: string, rows: typeof summary.byClient) => (
     <DataTable
       title={title}

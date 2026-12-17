@@ -194,7 +194,7 @@ export async function Triggers({ workspace, tenant, since, activity }: {
               value={String(days)}
               items={WINDOWS.map((w) => ({ key: String(w.days), label: w.label, href: tabHref(tab, w.days) }))}
             />
-            <Link href={`/v1/workspaces/${workspace}/triggers?since=${days}`} className={buttonVariants({ variant: "secondary" })}>
+            <Link href={`/v1/projects/${workspace}/triggers?since=${days}`} className={buttonVariants({ variant: "secondary" })}>
               <FileJson aria-hidden />
               {$t("workspace.triggers-page.asJson")}
             </Link>

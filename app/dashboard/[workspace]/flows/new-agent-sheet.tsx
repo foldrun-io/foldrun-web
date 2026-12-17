@@ -88,7 +88,7 @@ export function NewAgentSheet({ open, onOpenChange, workspace, tenant, place, ag
         // The same route CreateForm uses: the server writes the agent's
         // file from these fields, as `foldrun init` would.
         const fields = { name: slug, description: role.trim(), model };
-        const res = await fetch(`/v1/workspaces/${workspace}/agents`, { method: "POST", headers, body: JSON.stringify(fields) });
+        const res = await fetch(`/v1/projects/${workspace}/agents`, { method: "POST", headers, body: JSON.stringify(fields) });
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         if (!res.ok) throw new Error(body.error ?? String(res.status));
         done.current = { created: slug, tools: [], templateWrite: true };
@@ -96,14 +96,14 @@ export function NewAgentSheet({ open, onOpenChange, workspace, tenant, place, ag
       }
       for (const t of tools) {
         if (done.current.tools.includes(t)) continue;
-        const res = await fetch(`/v1/workspaces/${workspace}/agents/${slug}`, { method: "PATCH", headers, body: JSON.stringify({ list: { key: "tools", name: t, action: "add" } }) });
+        const res = await fetch(`/v1/projects/${workspace}/agents/${slug}`, { method: "PATCH", headers, body: JSON.stringify({ list: { key: "tools", name: t, action: "add" } }) });
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         if (!res.ok) throw new Error(body.error ?? String(res.status));
         done.current.tools.push(t);
       }
       for (const t of TEMPLATE_TOOLS) {
         if (tools.includes(t) || !done.current.templateWrite) continue;
-        const res = await fetch(`/v1/workspaces/${workspace}/agents/${slug}`, { method: "PATCH", headers, body: JSON.stringify({ list: { key: "tools", name: t, action: "remove" } }) });
+        const res = await fetch(`/v1/projects/${workspace}/agents/${slug}`, { method: "PATCH", headers, body: JSON.stringify({ list: { key: "tools", name: t, action: "remove" } }) });
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         if (!res.ok) throw new Error(body.error ?? String(res.status));
         done.current.templateWrite = false;

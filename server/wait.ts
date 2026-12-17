@@ -162,7 +162,7 @@ export async function waitAndRespond(
   // /runs/{id}, which is what makes this safe to return early.
   if (timedOut) {
     // Where to ask next: the run, in its workspace (RFC 9110 §10.2.2 for a 202).
-    const location = `/v1/workspaces/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(run.id)}`;
+    const location = `/v1/projects/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(run.id)}`;
     return versionedJson(req, publicBody(req, { ...body, timedOut: true }), { status: 202, headers: { location } });
   }
   if (run.status === "awaiting-approval") {

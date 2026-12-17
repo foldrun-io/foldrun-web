@@ -37,7 +37,7 @@ const IDS_MAX = 100;
 
 export async function GET(req: NextRequest) {
   try {
-    const { tenant, actor } = await requirePermission(req, "workspace:read");
+    const { tenant, actor } = await requirePermission(req, "project:read");
     const project = await projectOfRequest(req, tenant, actor);
     const q = req.nextUrl.searchParams;
     // Files scoped to a session (Anthropic's scope_id) are not kept here:
@@ -115,7 +115,7 @@ function filePart(form: FormData): File | string {
 async function postOnce(req: NextRequest, project: string): Promise<Response> {
   let permit: Awaited<ReturnType<typeof doorPermit>> | undefined;
   try {
-    const { tenant, actor } = await requirePermission(req, "workspace:write");
+    const { tenant, actor } = await requirePermission(req, "project:write");
     permit = await doorPermit(req, "upload", tenant);
     if (!/^multipart\/form-data/i.test(req.headers.get("content-type") ?? "")) {
       return refuse("send the file as multipart/form-data, in a part named file", 400);
@@ -177,10 +177,10 @@ async function uploadFingerprint(req: NextRequest): Promise<Uint8Array> {
 export async function POST(req: NextRequest) {
   let project: string;
   try {
-    const { tenant, actor } = await requirePermission(req, "workspace:write");
+    const { tenant, actor } = await requirePermission(req, "project:write");
     project = await projectOfRequest(req, tenant, actor);
   } catch (err) {
     return errorResponse(err);
   }
-  return idempotent(req, () => postOnce(req, project), { door: { at: "upload", needs: "workspace:write" }, scope: `project:${project}`, fingerprint: uploadFingerprint });
+  return idempotent(req, () => postOnce(req, project), { door: { at: "upload", needs: "project:write" }, scope: `project:${project}`, fingerprint: uploadFingerprint });
 }

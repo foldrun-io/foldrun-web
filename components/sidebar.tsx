@@ -107,7 +107,7 @@ export function useNav(): Nav & { workspace: string | null; tenant: string; titl
   const unread = useInboxUnread();
   const hosted = useHosted();
   const accountWide = useAccountWide();
-  const mayManage = useCan("workspace:manage");
+  const mayManage = useCan("project:manage");
   const seesTokens = useSeesTokens();
   const manages = mayManage && seesTokens;
   const tenant = params.get("tenant") ?? "default";

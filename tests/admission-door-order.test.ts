@@ -42,7 +42,7 @@ const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const { admit, resetLocalAdmission } = await import("@/platform/admission");
 type Handler = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
-const agentRun = (await import("../app/v1/workspaces/[workspace]/agents/[agent]/run/route.ts")) as unknown as { POST: Handler };
+const agentRun = (await import("../app/v1/projects/[workspace]/agents/[agent]/run/route.ts")) as unknown as { POST: Handler };
 
 const ws = path.join(DATA, "acme", "workspaces", "desk");
 fs.mkdirSync(path.join(ws, "agents", "writer"), { recursive: true });
@@ -55,7 +55,7 @@ test("Codex #6: an agent start the door turns away records no new end customer",
   const held = await admit("run_start", "acme");
   try {
     const r = await agentRun.POST(
-      new NextRequest("http://localhost/v1/workspaces/desk/agents/writer/run", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ task: "x", customer: "brand-new-customer" }) }),
+      new NextRequest("http://localhost/v1/projects/desk/agents/writer/run", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ task: "x", customer: "brand-new-customer" }) }),
       { params: Promise.resolve({ workspace: "desk", agent: "writer" }) },
     );
     assert.equal(r.status, 429);
@@ -71,7 +71,7 @@ test("Codex r1 #2: an agent start with a new request id the door turns away reco
   const held = await admit("run_start", "acme");
   try {
     const r = await agentRun.POST(
-      new NextRequest("http://localhost/v1/workspaces/desk/agents/writer/run", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ task: "x", customer: "another-new-customer", request: "req-0001-never-seen" }) }),
+      new NextRequest("http://localhost/v1/projects/desk/agents/writer/run", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ task: "x", customer: "another-new-customer", request: "req-0001-never-seen" }) }),
       { params: Promise.resolve({ workspace: "desk", agent: "writer" }) },
     );
     assert.equal(r.status, 429);
@@ -85,7 +85,7 @@ test("a retry of an agent start by its request id is answered with its run, howe
   resetLocalAdmission();
   const start = () =>
     agentRun.POST(
-      new NextRequest("http://localhost/v1/workspaces/desk/agents/writer/run", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ task: "x", request: "req-0002-made-once" }) }),
+      new NextRequest("http://localhost/v1/projects/desk/agents/writer/run", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ task: "x", request: "req-0002-made-once" }) }),
       { params: Promise.resolve({ workspace: "desk", agent: "writer" }) },
     );
   const first = await start();

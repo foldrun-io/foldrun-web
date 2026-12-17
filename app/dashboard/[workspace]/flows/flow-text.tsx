@@ -47,7 +47,7 @@ export function FlowText({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const mayWrite = useCan("workspace:write");
+  const mayWrite = useCan("project:write");
   const dirty = draft !== base;
   const router = useRouter();
   const [confirm, confirmDialog] = useConfirm();
@@ -87,7 +87,7 @@ export function FlowText({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/v1/workspaces/${workspace}/source`, {
+      const res = await fetch(`/v1/projects/${workspace}/source`, {
         method: "PUT",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
         body: JSON.stringify({ path: `flows/${file}`, content: draft, check: true, ifMatch: baseSha, message: `flows/${file} edited as text` }),

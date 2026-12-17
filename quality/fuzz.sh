@@ -33,7 +33,7 @@ docker run --rm --network host \
   --header "Authorization: Bearer $QUALITY_TOKEN" \
   --checks not_a_server_error,response_schema_conformance,status_code_conformance \
   --exclude-path-regex "${QUALITY_FUZZ_EXCLUDE:-^/v1/(keys|account|team|auth|me/mfa|admin|billing)}" \
-  --exclude-name "POST /v1/workspaces/{workspace}/pause" \
+  --exclude-name "POST /v1/projects/{workspace}/pause" \
   --exclude-method DELETE \
   --max-examples "${1:-25}" \
   --request-timeout 30 \

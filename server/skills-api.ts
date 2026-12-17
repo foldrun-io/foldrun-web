@@ -10,12 +10,12 @@ import { PROJECT_HEADER, projectOfRequest } from "./files-api";
 import { doorPermit, idempotent, KEEP_REPLAY_HEADER } from "./idempotency";
 
 async function access(req: NextRequest, write: boolean, formScope?: FormDataEntryValue | null) {
-  const { tenant, actor } = await requirePermission(req, write ? "workspace:write" : "workspace:read");
+  const { tenant, actor } = await requirePermission(req, write ? "project:write" : "project:read");
   const query = req.nextUrl.searchParams.get("scope");
   if (formScope != null && query !== null && formScope !== query) throw new ApiError("conflicting scopes", 400);
   const scope = query ?? formScope ?? "project";
   if (scope === "team") {
-    await requireAccountWide(req, write ? "instructions:write" : "workspace:read");
+    await requireAccountWide(req, write ? "instructions:write" : "project:read");
     await freshenProject(tenant, "@library");
     return { shelf: apiSkillShelf(tenant, { library: true }), by: actor.name };
   }
@@ -112,7 +112,7 @@ async function prepareUpload(req: NextRequest, id?: string) {
 
 export async function idempotentSkillUpload(req: NextRequest, id?: string) {
   try {
-    const { tenant, actor } = await requirePermission(req, "workspace:write");
+    const { tenant, actor } = await requirePermission(req, "project:write");
     const project = req.headers.get(PROJECT_HEADER)?.trim() || (actor.workspaces?.length === 1 ? actor.workspaces[0] : undefined);
     let prepared: ReturnType<typeof prepareUpload> | undefined;
     const prepare = () => prepared ??= prepareUpload(req, id);
@@ -125,7 +125,7 @@ export async function idempotentSkillUpload(req: NextRequest, id?: string) {
       } catch (err) { return errorResponse(err, req); }
       finally { await permit?.release(); }
     }, {
-      door: { at: "upload", needs: "workspace:write" },
+      door: { at: "upload", needs: "project:write" },
       scope: { resolve: async () => (await prepare()).shelf.scope, candidates: project ? ["@library", project] : ["@library"] },
       fingerprint: async () => {
         const { shelf, title, upload } = await prepare();

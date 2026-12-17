@@ -26,7 +26,7 @@ export async function SharedAgentPanel({ tenant, workspace, viewer }: { tenant: 
   }
   const scope = await allowedWorkspaces(tenant, viewer.id).catch((): string[] | null => []);
   const editor = can(viewer.role, "run:start") && (scope === null || scope.includes(workspace));
-  const admin = can(viewer.role, "workspace:manage");
+  const admin = can(viewer.role, "project:manage");
   return (
     <Panel title={$t("workspace.shared-agent-panel.title")} description={$t("workspace.shared-agent-panel.description")} className="mb-6">
       <SharedAgentLive workspace={workspace} tenant={tenant} initial={view} editor={editor} admin={admin} />

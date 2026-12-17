@@ -18,7 +18,7 @@ import { useCan } from "./role";
 export function NewMenu() {
   const pathname = usePathname();
   const params = useSearchParams();
-  const mayWrite = useCan("workspace:write");
+  const mayWrite = useCan("project:write");
   if (!mayWrite) return null;
   const tenant = params.get("tenant") ?? "default";
   const t = tenant !== "default" ? `&tenant=${tenant}` : "";

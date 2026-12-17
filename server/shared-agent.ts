@@ -180,7 +180,7 @@ export async function sharedRunRefusal(req: import("next/server").NextRequest, r
   if (run?.context?.shared !== true) return null;
   if (opts.write) return refuse(SHARED_RUN_WRITE, 409);
   const role = opts.actor?.role ?? (await requireCaller(req)).actor.role;
-  return can(role, "workspace:manage") ? null : refuse(SHARED_RUN_READ, 403);
+  return can(role, "project:manage") ? null : refuse(SHARED_RUN_READ, 403);
 }
 
 /** What a refused stop of someone else's shared turn says. */
@@ -194,7 +194,7 @@ export const SHARED_STOP_REFUSED = "this turn of the shared agent was started by
  */
 export async function mayStopRun(tenant: string, workspace: string, runId: string, actor: Parameters<typeof payerOf>[1] & { role: Parameters<typeof can>[0]; kind: string; id: string }): Promise<boolean> {
   if (readRun(tenant, workspace, runId)?.context?.shared !== true) return true;
-  if (can(actor.role, "workspace:manage")) return true;
+  if (can(actor.role, "project:manage")) return true;
   const turn = await sharedTurnOfRun(tenant, workspace, runId);
   const person = actor.kind === "user" ? actor.id : await payerOf(tenant, actor);
   return Boolean(turn && person && turn.author === person);

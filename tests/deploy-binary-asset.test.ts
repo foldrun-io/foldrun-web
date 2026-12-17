@@ -13,7 +13,7 @@ import path from "node:path";
 process.env.FOLDRUN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-deploy-binary-"));
 delete process.env.FOLDRUN_DEV_NO_AUTH;
 const { NextRequest } = await import("next/server");
-const { POST } = await import("../app/v1/workspaces/[workspace]/deploy/route.ts");
+const { POST } = await import("../app/v1/projects/[workspace]/deploy/route.ts");
 const { createApiKey } = await import("../server/auth.ts");
 
 const base = [
@@ -26,7 +26,7 @@ const BYTES = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
 const { key } = await createApiKey("acme", "ci", "ci@acme.test", undefined, "admin", null);
 const deploy = (files: object[]) =>
   POST(
-    new NextRequest("http://x/v1/workspaces/desk/deploy", {
+    new NextRequest("http://x/v1/projects/desk/deploy", {
       method: "POST",
       headers: { "foldrun-version": "2026-12-18", authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify({ files }),

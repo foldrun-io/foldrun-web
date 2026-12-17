@@ -425,7 +425,7 @@ export async function postCreate(endpoint: string, tenant: string, name: string,
 function targetFor(kind: Kind, where: Where, workspace?: string): CreateTarget {
   if (where === "account") return { endpoint: `/v1/library/${kind}` };
 
-  const base = `/v1/workspaces/${workspace}`;
+  const base = `/v1/projects/${workspace}`;
   // Agents, flows and evals have their own REST collections; the rest share
   // the assets endpoint, which takes the kind as a field.
   if (kind === "agents" || kind === "flows" || kind === "evals") return { endpoint: `${base}/${kind}` };
@@ -457,7 +457,7 @@ export function CreateButton({
   const meta = KINDS[kind];
   // Creating is a write. Hidden for a viewer: an "Add" that always refuses
   // is worse than none.
-  const mayWrite = useCan("workspace:write");
+  const mayWrite = useCan("project:write");
   // The top bar's "New" menu links here with ?create=<kind>: open at once;
   // `&template=` starts on that template (a gallery skill's row links so).
   const params = useSearchParams();
@@ -496,7 +496,7 @@ export function CreateButton({
 
 /** CreateForm for a state file (state/<name>.<format>): hidden for a viewer, as CreateButton is. */
 export function CreateStateButton({ tenant, workspace, noun, hint, formats }: { tenant: string; workspace: string; noun: string; hint: string; formats: VariantChoice[] }) {
-  const mayWrite = useCan("workspace:write");
+  const mayWrite = useCan("project:write");
   const autoOpen = useSearchParams().get("create") === "state";
   if (!mayWrite) return null;
   return (
@@ -506,7 +506,7 @@ export function CreateStateButton({ tenant, workspace, noun, hint, formats }: { 
       hint={hint}
       placeholder="cursor"
       tenant={tenant}
-      options={[{ where: "workspace", label: scopeLabel("workspace"), target: { endpoint: `/v1/workspaces/${workspace}/assets`, body: { kind: "state" } } }]}
+      options={[{ where: "workspace", label: scopeLabel("workspace"), target: { endpoint: `/v1/projects/${workspace}/assets`, body: { kind: "state" } } }]}
       variants={{ key: "template", choices: formats }}
     />
   );
@@ -516,7 +516,7 @@ export function CreateStateButton({ tenant, workspace, noun, hint, formats }: { 
  *  create dialog (?create=). Hidden for a viewer, as the dialog is: a button
  *  that opens nothing is worse than none. */
 export function CreateFirstLink({ href, label }: { href: string; label: string }) {
-  const mayWrite = useCan("workspace:write");
+  const mayWrite = useCan("project:write");
   if (!mayWrite) return null;
   return (
     <Link href={href} className={buttonVariants({ variant: "secondary", size: "md" })}>

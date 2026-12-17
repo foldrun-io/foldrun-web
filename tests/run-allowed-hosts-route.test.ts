@@ -29,14 +29,14 @@ fs.writeFileSync(path.join(ws, "flows", "f.md"), "---\nname: f\ntrigger: manual\
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const { readRun, listRunSummaries } = await import("@/lib/store");
-const agentRun = await import("../app/v1/workspaces/[workspace]/agents/[agent]/run/route.ts");
-const flowRun = await import("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts");
+const agentRun = await import("../app/v1/projects/[workspace]/agents/[agent]/run/route.ts");
+const flowRun = await import("../app/v1/projects/[workspace]/flows/[flow]/run/route.ts");
 const admin = (await createApiKey("acme", "admin", "ana@acme.test", undefined, "admin")).key;
 
 const raw = (url: string, body: string) =>
   new NextRequest(url, { method: "POST", headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" }, body });
-const flow = (body: unknown) => flowRun.POST(raw("https://app.example.test/v1/workspaces/desk/flows/f/run", typeof body === "string" ? body : JSON.stringify(body)), { params: Promise.resolve({ workspace: "desk", flow: "f" }) });
-const agent = (body: unknown) => agentRun.POST(raw("https://app.example.test/v1/workspaces/desk/agents/w/run", JSON.stringify(body)), { params: Promise.resolve({ workspace: "desk", agent: "w" }) });
+const flow = (body: unknown) => flowRun.POST(raw("https://app.example.test/v1/projects/desk/flows/f/run", typeof body === "string" ? body : JSON.stringify(body)), { params: Promise.resolve({ workspace: "desk", flow: "f" }) });
+const agent = (body: unknown) => agentRun.POST(raw("https://app.example.test/v1/projects/desk/agents/w/run", JSON.stringify(body)), { params: Promise.resolve({ workspace: "desk", agent: "w" }) });
 
 const { SHAPES } = await import("../server/openapi.ts");
 
@@ -110,7 +110,7 @@ test("an agent run takes allowedHosts with an Idempotency-Key, not yet with a re
   assert.equal(r.status, 400);
   assert.match((await r.json()).error, /Idempotency-Key/);
   assert.equal(listRunSummaries("acme", "desk").length, before, "nothing was started or reserved");
-  const keyed = (body: unknown) => agentRun.POST(new NextRequest("https://app.example.test/v1/workspaces/desk/agents/w/run", { method: "POST", headers: { authorization: `Bearer ${admin}`, "content-type": "application/json", "idempotency-key": "ik-703" }, body: JSON.stringify(body) }), { params: Promise.resolve({ workspace: "desk", agent: "w" }) });
+  const keyed = (body: unknown) => agentRun.POST(new NextRequest("https://app.example.test/v1/projects/desk/agents/w/run", { method: "POST", headers: { authorization: `Bearer ${admin}`, "content-type": "application/json", "idempotency-key": "ik-703" }, body: JSON.stringify(body) }), { params: Promise.resolve({ workspace: "desk", agent: "w" }) });
   const first = await (await keyed({ task: "x", test: true, allowedHosts: ["preview-42.example.com"] })).json();
   assert.ok(first.runId, JSON.stringify(first));
   const again = await (await keyed({ task: "x", test: true, allowedHosts: ["preview-42.example.com"] })).json();
@@ -119,7 +119,7 @@ test("an agent run takes allowedHosts with an Idempotency-Key, not yet with a re
 });
 
 test("the OpenAPI schemas document allowedHosts on the flow run body and answer", () => {
-  for (const route of ["POST /v1/workspaces/{workspace}/flows/{flow}/run", "POST /v1/workspaces/{workspace}/agents/{agent}/run"]) {
+  for (const route of ["POST /v1/projects/{workspace}/flows/{flow}/run", "POST /v1/projects/{workspace}/agents/{agent}/run"]) {
     const shape = SHAPES[route] as { body: { properties: Record<string, unknown> }; response: { properties: Record<string, unknown> } };
     assert.ok(shape.body.properties.allowedHosts, route);
     assert.ok(shape.response.properties.allowedHosts, route);

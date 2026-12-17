@@ -71,7 +71,7 @@ export function RunDrawer({
   useEffect(() => {
     if (!open) return;
     let live = true;
-    fetch(`/v1/workspaces/${workspace}/runs/${runId}`, { headers: { "x-foldrun-tenant": tenant } })
+    fetch(`/v1/projects/${workspace}/runs/${runId}`, { headers: { "x-foldrun-tenant": tenant } })
       .then(async (res) => {
         const body = (await res.json().catch(() => ({}))) as { steps?: Rec[]; error?: string };
         if (!res.ok) throw new Error(body.error ?? String(res.status));

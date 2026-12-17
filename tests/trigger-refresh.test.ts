@@ -10,7 +10,7 @@ import { localRevisionStore } from "@/lib/revision-store";
 import { listFlows, workspaceDir, writeWorkspaceFile } from "@/lib/store";
 import { flushRevisions, pendingRevisions, resetJournalForTests, setRevisionBackend } from "@/lib/workspace-revisions";
 import { freshenProject } from "@/server/fresh";
-import { PATCH } from "../app/v1/workspaces/[workspace]/flows/[flow]/route";
+import { PATCH } from "../app/v1/projects/[workspace]/flows/[flow]/route";
 
 // Also runs under the repository's node --test suite.
 const test = (globalThis as { test?: typeof nodeTest }).test ?? nodeTest;
@@ -43,7 +43,7 @@ test("a successful trigger PATCH is visible when another web pod refreshes", asy
     process.env.FOLDRUN_DATA = writer;
     const schedule = "30 9 * * WED";
     const timezone = "Australia/Sydney";
-    const res = await PATCH(new NextRequest(`http://localhost/v1/workspaces/${workspace}/flows/${flow}`, {
+    const res = await PATCH(new NextRequest(`http://localhost/v1/projects/${workspace}/flows/${flow}`, {
       method: "PATCH",
       headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
       body: JSON.stringify({ trigger: { trigger: "schedule", schedule, timezone } }),

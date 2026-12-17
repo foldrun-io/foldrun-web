@@ -45,11 +45,11 @@ async function dbOnlyScenarios() {
   const rr = await import("@/platform/run-requests.ts");
   const { newRunId } = await import("@/lib/runner");
   const { readRun, deleteRun, renameWorkspace } = await import("@/lib/store");
-  const agentRun = await import("../app/v1/workspaces/[workspace]/agents/[agent]/run/route.ts");
+  const agentRun = await import("../app/v1/projects/[workspace]/agents/[agent]/run/route.ts");
   const key = (await createApiKey(TENANT, "ci2", undefined, undefined, "admin")).key;
   const start = (ws: string, body: unknown) =>
     agentRun.POST(
-      new NextRequest(`https://app.example.test/v1/workspaces/${ws}/agents/coder/run`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) }),
+      new NextRequest(`https://app.example.test/v1/projects/${ws}/agents/coder/run`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) }),
       { params: Promise.resolve({ workspace: ws, agent: "coder" }) },
     );
   const age = (request: string, ms: number) => db()!.query(`UPDATE run_requests SET created_at = now() - ($2 || ' milliseconds')::interval WHERE tenant=$1 AND request=$3`, [TENANT, String(ms), request]);

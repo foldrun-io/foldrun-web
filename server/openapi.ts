@@ -211,7 +211,7 @@ const SERVICE_ACCOUNT = obj({ id: str("sa_…"), name: str(), description: { typ
 
 /** Written before the per-group files (kept as they were). */
 const LEGACY_SHAPES: Record<string, Shape> = {
-  "GET /v1/workspaces/{workspace}/runs": {
+  "GET /v1/projects/{workspace}/runs": {
     query: [
       { name: "limit", description: "newest first; default 50, at most 500 — counted after the filters" },
       { name: "tool", description: "a step called a tool whose name contains this" },
@@ -230,7 +230,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       next: { type: ["string", "null"], description: "pass as before= for the page after this one; null when no older run matches" },
     }),
   },
-  "GET /v1/workspaces/{workspace}/runs/{runId}": {
+  "GET /v1/projects/{workspace}/runs/{runId}": {
     query: [{ name: "wait", description: "true blocks until the run stops or timeout" }, { name: "timeout", description: "seconds, default and at most 100, counted from when the request arrived; still going then: 202 with timedOut and a Location to ask again" }],
     response: {
       ...Run,
@@ -253,12 +253,12 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       description: "The run; with wait=true, the waited verdict — ok, runId, status, result, failure, costUsd, timedOut, awaitingApproval and steps, each with its failure and tries (see the 202)",
     },
   },
-  "POST /v1/workspaces/{workspace}/flows/{flow}/run": {
+  "POST /v1/projects/{workspace}/flows/{flow}/run": {
     body: obj({ task: str("delivered to the first step"), tags: { type: "array", items: str() }, from: int, test: bool, fresh: { type: "boolean", description: "run every reuse: step fresh, looking up no kept answer; the answers are still kept for the next run (FOL-668)" }, context: str("a conversation this run is a turn of: 1–200 printable ASCII characters; its first step reads the earlier runs of the same context (FOL-162). Not with from"), customer: str("which of your own users this run is for (FOL-168): an opaque id, 1–128 of letters, digits and . _ : @ -; never personal data. Limits and blocks follow it, and the model provider is told a hash of it as its end-user id"), inputs: { type: "array", items: str(), description: "files to hand the run: storage paths, as GET …/storage lists them — at most 20, 100 MiB together; staged at agents/<name>/inputs/ for the first step; not with from, held as they are now (FOL-163). Needs the k8s or container sandbox (409 otherwise); 404 names a path with no stored file" }, allowedHosts: { type: "array", items: str(), maxItems: 50, description: "the hosts every step of this run may reach, exact names such as preview-42.example.com (no wildcard, address or port), at most 50 (FOL-695). It only narrows: a host must also be one the agent's network: allows. [] reaches no host. Refused at the egress proxy and the sandbox's wall; the run's steps get no web search, no outside agents (remotes:), and only foldrun's own browser. A rerun is held to the same list. Needs the hosted sandbox; a step is refused before it runs on an install that cannot hold it" }, budget: { type: ["number", "null"], minimum: 0.01, maximum: 100000, description: "this run's own budget in USD, over the flow's budget: (FOL-669); null: none for this run. Once the run has spent it, it asks a person before it starts the next step (POST …/runs/<id>/approve with the gate: continue once, raise, or reject). A step already started finishes" } }),
     response: obj({ ok: bool, runId: str(), agents: startedAgents, ...waitVerdict, test: bool, started: bool, reason: str(), context: str("the context, when one was given"), inputs: { type: "array", items: str(), description: "the storage paths it was handed, when any" }, customer: str("the end customer, when one was named"), allowedHosts: { type: "array", items: str(), description: "the hosts the run is held to, when a list was given (FOL-695)" }, budget: { type: ["number", "null"], description: "the run's own budget, when the start set one (FOL-669)" } }),
     query: [{ name: "wait", description: "true answers when the run stops" }],
   },
-  "POST /v1/workspaces/{workspace}/deploy": {
+  "POST /v1/projects/{workspace}/deploy": {
     body: obj(
       {
         // An array of { path, content } — the route refuses anything else. It
@@ -282,7 +282,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       policy: { ...obj({ status: int, code: str("a2a_widening | a2a_secret_code | a2a_accept_risk, when the refusal has one"), error: str() }), description: "dry run: why the real deploy would be refused by the workspace's policy — a policy key or a2a: past an editor, an agent widened behind a published flow, a secret-and-code agent with no accept_risk. Absent when it would not be" },
     }),
   },
-  "GET /v1/workspaces/{workspace}/check": {
+  "GET /v1/projects/{workspace}/check": {
     query: [
       { name: "security", description: "1 keeps the security categories: secret, security, content, supply-chain" },
       { name: "rule", description: "one rule id or category; repeatable or comma-separated" },
@@ -304,7 +304,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       rescan: { ...obj({ checkedAt: str(), findings: int, pending: int, problems: { type: "array", items: str() } }), type: ["object", "null"] },
     }),
   },
-  "GET /v1/workspaces/{workspace}/connections": {
+  "GET /v1/projects/{workspace}/connections": {
     response: CONNECTIONS,
   },
   "GET /v1/account/connections": {
@@ -341,7 +341,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       },
     }),
   },
-  "GET /v1/workspaces/{workspace}/source": {
+  "GET /v1/projects/{workspace}/source": {
     query: [{ name: "path", description: "one file; omitted, the tree" }],
     response: obj({
       path: str("with ?path="), content: str("with ?path=: UTF-8 text or a base64 skill attachment"),
@@ -350,7 +350,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       files: { type: "array", items: str(), description: "without ?path=: every file's workspace-relative path (runs/ and outputs/ left out)" },
     }),
   },
-  "PUT /v1/workspaces/{workspace}/source": {
+  "PUT /v1/projects/{workspace}/source": {
     body: obj(
       {
         path: str(),
@@ -369,12 +369,12 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       issues: { type: "array", description: "the deploy's checks for this file, as it was saved: errors and warnings", items: obj({ level: str("error | warn"), rule: str(), where: str(), message: str() }) },
     }),
   },
-  "PATCH /v1/workspaces/{workspace}/source": {
+  "PATCH /v1/projects/{workspace}/source": {
     body: { ...obj({ from: str(), to: str() }, ["from", "to"]), description: "rename a file; both paths pass the same gate as a write" },
     response: obj({ ok: bool, path: str("the new path") }),
   },
-  "DELETE /v1/workspaces/{workspace}/source": { body: obj({ path: str("a file or a folder") }, ["path"]), response: obj({ ok: bool }) },
-  "POST /v1/workspaces/{workspace}/source/share": {
+  "DELETE /v1/projects/{workspace}/source": { body: obj({ path: str("a file or a folder") }, ["path"]), response: obj({ ok: bool }) },
+  "POST /v1/projects/{workspace}/source/share": {
     body: obj(
       {
         path: str("a skill, tool, script, knowledge or memory file; skills/x/SKILL.md or tools/x/tool.md (or the folder) moves the whole folder"),
@@ -391,7 +391,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       moved: { ...bool, description: "false for a dry run" },
     }),
   },
-  "PATCH /v1/workspaces/{workspace}/agents/{agent}": {
+  "PATCH /v1/projects/{workspace}/agents/{agent}": {
     body: obj({
       list: obj({ key: str("subagents | agents | tools"), name: str(), action: str("add | remove") }),
       set: obj({ key: str("description | sandbox | model"), value: str("for sandbox: own | parent; for model: fable, opus, sonnet, haiku, a pinned version (opus-5.5), a full id or provider/model — a retired word (fast, default, max) is refused") }),
@@ -465,7 +465,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     }),
   },
   "DELETE /v1/secrets": { body: obj({ name: str(), workspace: str() }, ["name"]), response: obj({ ok: bool, revoked: OAuthRevoked }) },
-  "POST /v1/workspaces/{workspace}/runs/{runId}/rerun": {
+  "POST /v1/projects/{workspace}/runs/{runId}/rerun": {
     body: obj({
       at: { ...int, description: "where to start from: the number in the run, from 1 (the trace's numbering)" },
       agent: str("or: the first place this agent runs"),
@@ -473,20 +473,20 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     }),
     response: obj({ ok: bool, runId: str(), from: str(), agents: startedAgents, ...waitVerdict }),
   },
-  "GET /v1/workspaces/{workspace}/runs/{runId}/compare": {
+  "GET /v1/projects/{workspace}/runs/{runId}/compare": {
     query: [{ name: "with", description: "the run to compare with; unasked, the newest earlier run of the flow that finished well, else the run this one re-ran" }],
     response: obj({
       comparison: { ...GENERIC, description: "{ base, run, revisionChanged, changedFiles (null when unknown), agents: [{ at (from 1), agent, base, run, changes }] } — each side { status, instruction, model, secs, tokensIn, tokensOut, modelCalls, tools, toolErrors, errors, said }" },
       chosen: str("named | last good | re-run source"),
     }),
   },
-  "GET /v1/workspaces/{workspace}/runs/{runId}/trace": {
+  "GET /v1/projects/{workspace}/runs/{runId}/trace": {
     response: obj({
       tree: { ...GENERIC, description: "TraceSpan: { id, kind (run | step | model | tool | error), label, start, end (epoch ms), status (ok | error | running | waiting | skipped | pending), tokens?, costUsd?, model?, stop?, call?, captured?, text?, subagent?, step?, children }" },
       failure: { type: "array", items: str(), description: "span ids from the root to the first thing that went wrong; [] when nothing did" },
     }),
   },
-  "GET /v1/workspaces/{workspace}/runs/{runId}/calls/{callId}": {
+  "GET /v1/projects/{workspace}/runs/{runId}/calls/{callId}": {
     response: obj({
       call: obj({
         id: str("the tool call's id (the event's `call`)"), tool: str(),
@@ -603,22 +603,22 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       modelAccess: { ...obj({ capUsd: { type: ["number", "null"] }, dailyUsd: { type: ["number", "null"] }, walletUsd: { type: ["number", "null"] } }), description: "an API key made with modelAccess: its limits" },
     }),
   },
-  "GET /v1/workspaces/{workspace}/service-accounts": {
+  "GET /v1/projects/{workspace}/service-accounts": {
     response: obj({
       serviceAccounts: arr(SERVICE_ACCOUNT),
       legacyA2aKeys: { ...arr(SERVICE_KEY), description: "the project's A2A keys a person made before service accounts: they work, and end with that person" },
     }),
   },
-  "POST /v1/workspaces/{workspace}/service-accounts": {
+  "POST /v1/projects/{workspace}/service-accounts": {
     body: obj({ name: str("1 to 40 lowercase letters, digits and dashes; once per project"), description: str("up to 200 characters") }, ["name"]),
     status: "201",
     response: obj({ ok: bool, serviceAccount: SERVICE_ACCOUNT }),
   },
-  "PATCH /v1/workspaces/{workspace}/service-accounts/{id}": {
+  "PATCH /v1/projects/{workspace}/service-accounts/{id}": {
     body: obj({ name: str(), description: { type: ["string", "null"] }, disabled: { type: "boolean", description: "true only: revokes every key of the account at once; a disabled account is not enabled again" } }),
     response: obj({ ok: bool, keysRevoked: int, serviceAccount: SERVICE_ACCOUNT }),
   },
-  "DELETE /v1/workspaces/{workspace}/service-accounts/{id}": {
+  "DELETE /v1/projects/{workspace}/service-accounts/{id}": {
     response: obj({ ok: bool, keysRevoked: int }),
   },
   "DELETE /v1/keys": { body: obj({ id: str("a key may always revoke itself") }, ["id"]), response: obj({ ok: bool }) },
@@ -931,29 +931,29 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "POST /v1/repos/connections/confirm": ["404", "409"],
   "POST /v1/repos/webhooks/github": ["413"],
   // FOL-767: the repository's default branch is not one git can follow; the provider refused.
-  "PUT /v1/workspaces/{workspace}/repo": ["409"],
+  "PUT /v1/projects/{workspace}/repo": ["409"],
   // FOL-550: stopping when no turn of the shared agent is running.
-  "POST /v1/workspaces/{workspace}/shared-agent/stop": ["404", "409"],
+  "POST /v1/projects/{workspace}/shared-agent/stop": ["404", "409"],
   // FOL-690: more turns waiting than the project or the person may have (queue_full); a stale or waiting-blocked publish.
-  "POST /v1/workspaces/{workspace}/shared-agent": ["409"],
+  "POST /v1/projects/{workspace}/shared-agent": ["409"],
   // Past 64 KiB of upload (FOL-402, the road test).
   "POST /v1/network/bytes": ["413"],
   // An unknown or spent sign-in code.
   "GET /v1/cli/authorize": ["404"],
   // Nothing to fix, a proposal for that eval already open, or paused.
-  "POST /v1/workspaces/{workspace}/evals/{evalName}/improve": ["409"],
+  "POST /v1/projects/{workspace}/evals/{evalName}/improve": ["409"],
   // The file changed since it was loaded (body.ifMatch is not its sha256).
-  "PUT /v1/workspaces/{workspace}/source": ["409"],
+  "PUT /v1/projects/{workspace}/source": ["409"],
   // Gone (FOL-75): removing a step is PATCH { edit }.
-  "DELETE /v1/workspaces/{workspace}/flows/draft": ["410"],
+  "DELETE /v1/projects/{workspace}/flows/draft": ["410"],
   // Not there (404); a file the library cannot hold, or one already there without overwrite (409).
-  "POST /v1/workspaces/{workspace}/source/share": ["404", "409"],
+  "POST /v1/projects/{workspace}/source/share": ["404", "409"],
   // No secret by that name.
   "PATCH /v1/secrets": ["404", "409"],
   // Renaming onto a taken name, or a secret limited to this workspace that
   // cannot be read (409); the vault could not be updated (503).
-  "PATCH /v1/workspaces/{workspace}": ["409", "503"],
-  "DELETE /v1/workspaces/{workspace}": ["409", "503"],
+  "PATCH /v1/projects/{workspace}": ["409", "503"],
+  "DELETE /v1/projects/{workspace}": ["409", "503"],
   // A sign-in code older than ten minutes can no longer be approved.
   "POST /v1/cli/authorize": ["410"],
   // The install sends no mail (code mail_not_configured), or it is already your address.
@@ -968,21 +968,21 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // resumes it (DELETE is not fuzzed), so every start after that is a 423
   // (rerun on 8 Dec 2026).
   // agents/run 410: the Idempotency-Key's run is no longer kept.
-  "POST /v1/workspaces/{workspace}/flows/{flow}/run": ["202", "402", "409", "423"],
-  "POST /v1/workspaces/{workspace}/agents/{agent}/run": ["202", "402", "409", "410", "413", "423", "503"],
-  "POST /v1/workspaces/{workspace}/runs/{runId}/rerun": ["202", "402", "409", "423"],
+  "POST /v1/projects/{workspace}/flows/{flow}/run": ["202", "402", "409", "423"],
+  "POST /v1/projects/{workspace}/agents/{agent}/run": ["202", "402", "409", "410", "413", "423", "503"],
+  "POST /v1/projects/{workspace}/runs/{runId}/rerun": ["202", "402", "409", "423"],
   // The snapshot asked for is no longer kept (SnapshotRefused).
-  "GET /v1/workspaces/{workspace}/shared-agent/revision": ["410"],
+  "GET /v1/projects/{workspace}/shared-agent/revision": ["410"],
   // A plain GET (no upgrade) by a caller who may open the run socket: how to
   // open it (FOL-687). The nightly fuzz failed on it every night until
   // tests/status-coverage.test.ts read refuseWith's status too (16 Dec 2026).
-  "GET /v1/workspaces/{workspace}/socket": ["426"],
+  "GET /v1/projects/{workspace}/socket": ["426"],
   // The person's email already has a login not yet linked to that provider.
   "POST /v1/auth/providers/{provider}/device/token": ["409"],
   // A flow that is not a webhook or email flow has no token to rotate (409).
-  "POST /v1/workspaces/{workspace}/hooks/{flow}/rotate": ["409"],
+  "POST /v1/projects/{workspace}/hooks/{flow}/rotate": ["409"],
   // ?wait=true on one run: 202 while it is still going or parked (FOL-657).
-  "GET /v1/workspaces/{workspace}/runs/{runId}": ["202"],
+  "GET /v1/projects/{workspace}/runs/{runId}": ["202"],
   // The same waiting-cap refusal to a delivery is a 503 with Retry-After,
   // which a sender retries; out of funds or budget stays a 402.
   // 403: a run.before hook (on: run.before, In/Out S3) refused the run.
@@ -992,11 +992,11 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // past the body cap for a flow with webhook.before hooks; 503 when they are busy.
   "GET /v1/inbound/{id}": ["403", "405", "413", "423", "503"],
   // A new workspace past the plan's workspace count (server/workspace-cap.ts).
-  "POST /v1/workspaces": ["402"],
-  "POST /v1/workspaces/{workspace}/deploy": ["402"],
+  "POST /v1/projects": ["402"],
+  "POST /v1/projects/{workspace}/deploy": ["402"],
   // kind=skill (server/skill-import.ts): no such project (404), stale or a
   // clash (409), a blocking finding in the security review (422).
-  "POST /v1/workspaces/{workspace}/import": ["402", "404", "409", "422"],
+  "POST /v1/projects/{workspace}/import": ["402", "404", "409", "422"],
   "POST /v1/library/skills/import": ["409", "411", "413", "422"],
   // Found by the hosted fuzz run (FOL-199, 16 Nov 2026), each by design:
   // no saved OAuth client, gallery tool or workspace by the name in the body.
@@ -1011,22 +1011,22 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "POST /v1/oauth/reconnect": ["404"],
   "GET /v1/me/onboarding": ["404"],
   // The flow starts by neither a webhook nor an email (requireWebhookFlow).
-  "GET /v1/workspaces/{workspace}/hooks/{flow}": ["409"],
+  "GET /v1/projects/{workspace}/hooks/{flow}": ["409"],
   // No frame from the agent's browser yet: nothing to show.
-  "GET /v1/workspaces/{workspace}/runs/{runId}/live": ["204"],
+  "GET /v1/projects/{workspace}/runs/{runId}/live": ["204"],
   // The run is over and its browser left nothing to show (FOL-659).
-  "GET /v1/workspaces/{workspace}/runs/{runId}/live/stream": ["204"],
+  "GET /v1/projects/{workspace}/runs/{runId}/live/stream": ["204"],
   // The run has already ended.
-  "POST /v1/workspaces/{workspace}/runs/{runId}/stop": ["409"],
+  "POST /v1/projects/{workspace}/runs/{runId}/stop": ["409"],
   // FOL-167: a call a hook holds for a person, decided already, timed out, or its step no longer running.
-  "POST /v1/workspaces/{workspace}/runs/{runId}/approve": ["409"],
+  "POST /v1/projects/{workspace}/runs/{runId}/approve": ["409"],
   // A mail that cannot be unsubscribed from (409); a spent token (410).
   "POST /v1/unsubscribe": ["409", "410"],
   // { async: true } answers 202 at once (21 Oct 2026); that eval already
   // running is a 409 naming the run to poll (FOL-199, hosted fuzz).
-  "POST /v1/workspaces/{workspace}/evals/{evalName}/run": ["202", "409"],
+  "POST /v1/projects/{workspace}/evals/{evalName}/run": ["202", "409"],
   // A flow of that name already exists (FOL-199, hosted fuzz).
-  "POST /v1/workspaces/{workspace}/flows": ["409"],
+  "POST /v1/projects/{workspace}/flows": ["409"],
   // A report whose context is past 16 KiB, or a body past 64 KiB (4 Dec 2026).
   "POST /v1/feedback": ["413"],
   // A mail that cannot be turned off, with the reason (FOL-199, hosted fuzz).
@@ -1048,32 +1048,32 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "* /v1/signup": ["204"],
   "* /v1/signup/spots": ["204"],
   "* /v1/signup/waitlist/estimate": ["204"],
-  "* /v1/workspaces/{workspace}/agents/{agent}": ["409"],
-  "* /v1/workspaces/{workspace}/agents": ["409"],
-  "* /v1/workspaces/{workspace}/assets": ["409"],
-  "* /v1/workspaces/{workspace}/deploy": ["409", "413"],
-  "* /v1/workspaces/{workspace}/evals/{evalName}/compare": ["409"],
-  "* /v1/workspaces/{workspace}/evals": ["409"],
-  "* /v1/workspaces/{workspace}/flows/{flow}": ["409"],
-  "* /v1/workspaces/{workspace}/import": ["411", "413"],
-  "* /v1/workspaces/{workspace}/restore": ["409"],
-  "* /v1/workspaces/{workspace}/runs/{runId}/answer": ["409", "413"],
-  "* /v1/workspaces/{workspace}/runs/{runId}/archive": ["206", "416"],
-  "* /v1/workspaces/{workspace}/runs/{runId}/message": ["409", "413"],
+  "* /v1/projects/{workspace}/agents/{agent}": ["409"],
+  "* /v1/projects/{workspace}/agents": ["409"],
+  "* /v1/projects/{workspace}/assets": ["409"],
+  "* /v1/projects/{workspace}/deploy": ["409", "413"],
+  "* /v1/projects/{workspace}/evals/{evalName}/compare": ["409"],
+  "* /v1/projects/{workspace}/evals": ["409"],
+  "* /v1/projects/{workspace}/flows/{flow}": ["409"],
+  "* /v1/projects/{workspace}/import": ["411", "413"],
+  "* /v1/projects/{workspace}/restore": ["409"],
+  "* /v1/projects/{workspace}/runs/{runId}/answer": ["409", "413"],
+  "* /v1/projects/{workspace}/runs/{runId}/archive": ["206", "416"],
+  "* /v1/projects/{workspace}/runs/{runId}/message": ["409", "413"],
   // A run with no task on record cannot become an eval case (core's
   // promote refuses it; the route file shows no 409 itself: nightly fuzz).
-  "* /v1/workspaces/{workspace}/runs/{runId}/promote": ["409"],
-  "* /v1/workspaces/{workspace}/sessions/{context}/messages": ["201", "409", "503"],
-  "* /v1/workspaces/{workspace}/sessions/{context}/messages/take": ["503"],
-  "* /v1/workspaces/{workspace}/sessions/{context}/owner": ["403", "503"],
-  "* /v1/workspaces/{workspace}/sessions/{context}/trust": ["403", "409", "503"],
-  "* /v1/workspaces/{workspace}/shares": ["409"],
-  "* /v1/workspaces/{workspace}/snapshots": ["411", "413"],
-  "* /v1/workspaces/{workspace}/source": ["422"],
-  "* /v1/workspaces/{workspace}/storage/download": ["206", "416"],
+  "* /v1/projects/{workspace}/runs/{runId}/promote": ["409"],
+  "* /v1/projects/{workspace}/sessions/{context}/messages": ["201", "409", "503"],
+  "* /v1/projects/{workspace}/sessions/{context}/messages/take": ["503"],
+  "* /v1/projects/{workspace}/sessions/{context}/owner": ["403", "503"],
+  "* /v1/projects/{workspace}/sessions/{context}/trust": ["403", "409", "503"],
+  "* /v1/projects/{workspace}/shares": ["409"],
+  "* /v1/projects/{workspace}/snapshots": ["411", "413"],
+  "* /v1/projects/{workspace}/source": ["422"],
+  "* /v1/projects/{workspace}/storage/download": ["206", "416"],
   // FOL-808: a file a run saved holding a secret: its text is not extracted.
-  "POST /v1/workspaces/{workspace}/storage/extract": ["402", "409"],
-  "* /v1/workspaces": ["409"],
+  "POST /v1/projects/{workspace}/storage/extract": ["402", "409"],
+  "* /v1/projects": ["409"],
   "* /v1/account/agents-md": ["409", "413"],
   "* /v1/account/model": ["409"],
   "* /v1/auth/login/code": ["404"],
@@ -1108,10 +1108,10 @@ const WAITED_202: Schema = {
 };
 
 const EXTRA_SUCCESS_FOR: Record<string, Record<string, Schema>> = {
-  "POST /v1/workspaces/{workspace}/flows/{flow}/run": { "202": WAITED_202 },
-  "POST /v1/workspaces/{workspace}/agents/{agent}/run": { "202": WAITED_202 },
-  "POST /v1/workspaces/{workspace}/runs/{runId}/rerun": { "202": WAITED_202 },
-  "GET /v1/workspaces/{workspace}/runs/{runId}": { "202": WAITED_202 },
+  "POST /v1/projects/{workspace}/flows/{flow}/run": { "202": WAITED_202 },
+  "POST /v1/projects/{workspace}/agents/{agent}/run": { "202": WAITED_202 },
+  "POST /v1/projects/{workspace}/runs/{runId}/rerun": { "202": WAITED_202 },
+  "GET /v1/projects/{workspace}/runs/{runId}": { "202": WAITED_202 },
   "POST /v1/mcp": { "202": { description: "Accepted — a notification, nothing to send" } },
 };
 
@@ -1337,9 +1337,8 @@ function successOf(shape: Shape | undefined): Record<string, Schema> {
 }
 
 function tagOf(p: string): string {
-  const m = p.match(/^\/v1\/workspaces\/\{workspace\}\/([a-z-]+)/);
+  const m = p.match(/^\/v1\/projects\/\{workspace\}\/([a-z-]+)/);
   if (m) return m[1];
-  if (p === "/v1/workspaces" || p === "/v1/workspaces/{workspace}") return "workspaces";
   if (p.startsWith("/s/")) return "shares";
   return p.split("/")[2] ?? "api";
 }

@@ -84,14 +84,14 @@ export function PauseCard({
                 headers,
                 body,
               })
-            : await fetch(`/v1/workspaces/${ws}/pause`, {
+            : await fetch(`/v1/projects/${ws}/pause`, {
                 method: "POST",
                 headers,
                 body,
               })
           : scope === "account"
             ? await fetch("/v1/account/pause", { method: "DELETE", headers })
-            : await fetch(`/v1/workspaces/${ws}/pause`, {
+            : await fetch(`/v1/projects/${ws}/pause`, {
                 method: "DELETE",
                 headers,
               });

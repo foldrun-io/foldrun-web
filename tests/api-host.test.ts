@@ -49,7 +49,7 @@ test("a rule is a whole path segment, not a string prefix", () => {
 
 test("what a program calls is on the API host", () => {
   for (const p of [
-    "/v1/workspaces",
+    "/v1/projects",
     "/v1/keys",
     "/v1/secrets",
     "/v1/schedule",
@@ -93,7 +93,7 @@ test("a rule may keep one method off and serve the rest", () => {
   assert.equal(apiHostServes("/v1/me/onboarding", "PATCH"), false);
   assert.equal(apiHostServes("/v1/me/onboarding", "patch"), false);
   assert.equal(apiHostServes("/v1/auth/login", "POST"), false);
-  assert.equal(apiHostServes("/v1/workspaces", "DELETE"), true);
+  assert.equal(apiHostServes("/v1/projects", "DELETE"), true);
 });
 
 test("the support rule names the hosted support routes, where the overlay lays them", () => {

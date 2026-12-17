@@ -21,7 +21,7 @@ import { jsonObject } from "@/server/body";
 // Account-wide callers only, both ways: the file can name notify and
 // telemetry targets for every workspace, and it sets what every agent may
 // reach — the same reason PATCH /v1/account is. Writing needs an admin
-// (workspace:manage). Checked as a deploy checks AGENTS.md (core checkFiles):
+// (project:manage). Checked as a deploy checks AGENTS.md (core checkFiles):
 // an error is a 422 with the issues and nothing written; warnings come back
 // with the write. `ifMatch` — the sha256 a GET answered, or null for "there
 // was no file" — makes it a 409 if the file changed since.
@@ -32,7 +32,7 @@ const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 
 export async function GET(req: NextRequest) {
   try {
-    const { tenant } = await requireAccountWide(req, "workspace:read");
+    const { tenant } = await requireAccountWide(req, "project:read");
     const file = fileOf(tenant);
     const exists = fs.existsSync(file);
     const content = exists ? fs.readFileSync(file, "utf8") : "";

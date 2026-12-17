@@ -47,14 +47,14 @@ function fakeRoutes() {
       if (revoked.has(token) || ![GOOD, REVOKE_ME, OTHER].includes(token)) return json(401, { type: "error", error: { type: "authentication_error", message: "no" } });
       if (token === OTHER) return json(403, { type: "error", error: { type: "permission_error", message: "not yours" } });
       const u = req.url ?? "";
-      if (u === "/v1/workspaces/ws1/socket") return json(426, { type: "error", error: { type: "invalid_request_error", message: "upgrade" } });
-      if (u === "/v1/workspaces/nope/socket") return json(404, { type: "error", error: { type: "not_found_error", message: "workspace not found" } });
-      if (u === "/v1/workspaces/ws1/flows/hello/run" && req.method === "POST") return json(201, { runId: "run-1", status: "queued" }, { "idempotent-replayed": "false" });
-      if (u === "/v1/workspaces/ws1/flows/busy/run") return json(429, { type: "error", error: { type: "rate_limit_error", message: "slow down" } }, { "retry-after": "7" });
-      if (u === "/v1/workspaces/ws1/runs/run-1/approve") return json(200, { ok: true, echoed: JSON.parse(body || "{}") });
-      if (u === "/v1/workspaces/ws1/runs/run-1/answer") return json(404, { type: "error", error: { type: "not_found_error", message: "no such question on this run" } });
-      if (u === "/v1/workspaces/ws1/runs/run-1") return json(200, { id: "run-1", status: "running" });
-      if (u.startsWith("/v1/workspaces/ws1/runs/") && u.includes("/stream")) {
+      if (u === "/v1/projects/ws1/socket") return json(426, { type: "error", error: { type: "invalid_request_error", message: "upgrade" } });
+      if (u === "/v1/projects/nope/socket") return json(404, { type: "error", error: { type: "not_found_error", message: "workspace not found" } });
+      if (u === "/v1/projects/ws1/flows/hello/run" && req.method === "POST") return json(201, { runId: "run-1", status: "queued" }, { "idempotent-replayed": "false" });
+      if (u === "/v1/projects/ws1/flows/busy/run") return json(429, { type: "error", error: { type: "rate_limit_error", message: "slow down" } }, { "retry-after": "7" });
+      if (u === "/v1/projects/ws1/runs/run-1/approve") return json(200, { ok: true, echoed: JSON.parse(body || "{}") });
+      if (u === "/v1/projects/ws1/runs/run-1/answer") return json(404, { type: "error", error: { type: "not_found_error", message: "no such question on this run" } });
+      if (u === "/v1/projects/ws1/runs/run-1") return json(200, { id: "run-1", status: "running" });
+      if (u.startsWith("/v1/projects/ws1/runs/") && u.includes("/stream")) {
         const run = u.split("/")[5];
         // "drip": events written a character at a time, CRLF delimiters and multi-byte text split across chunks.
         if (run === "drip") {
@@ -162,24 +162,24 @@ test("sseFrameFields reads multi-line data and ids, and passes over comments", (
 
 test("the handshake: no credential is 401, no subprotocol 400, a refused credential as the route said, a bad path 400 — no socket opens", async () => {
   const { url } = await front();
-  const none = open(`${url}/v1/workspaces/ws1/socket`);
+  const none = open(`${url}/v1/projects/ws1/socket`);
   assert.equal((await none.refused).status, 401);
-  const noProto = open(`${url}/v1/workspaces/ws1/socket`, { protocols: [], headers: bearer(GOOD) });
+  const noProto = open(`${url}/v1/projects/ws1/socket`, { protocols: [], headers: bearer(GOOD) });
   assert.equal((await noProto.refused).status, 400);
-  const other = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(OTHER) });
+  const other = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(OTHER) });
   const r = await other.refused;
   assert.equal(r.status, 403);
   assert.match(r.body, /not yours/);
-  const missing = open(`${url}/v1/workspaces/nope/socket`, { headers: bearer(GOOD) });
+  const missing = open(`${url}/v1/projects/nope/socket`, { headers: bearer(GOOD) });
   assert.equal((await missing.refused).status, 404);
-  const dots = open(`${url}/v1/workspaces/a%2Fb/socket`, { headers: bearer(GOOD) });
+  const dots = open(`${url}/v1/projects/a%2Fb/socket`, { headers: bearer(GOOD) });
   assert.equal((await dots.refused).status, 400);
 });
 
 test("the subprotocol carries the key; only foldrun.runs.v1 is echoed; hello states the limits", async () => {
   const { url } = await front();
   const sub = `${BEARER_PROTOCOL_PREFIX}${Buffer.from(GOOD).toString("base64url")}`;
-  const c = open(`${url}/v1/workspaces/ws1/socket`, { protocols: [SOCKET_PROTOCOL, sub] });
+  const c = open(`${url}/v1/projects/ws1/socket`, { protocols: [SOCKET_PROTOCOL, sub] });
   await c.opened;
   assert.equal(c.ws.protocol, SOCKET_PROTOCOL);
   const hello = await c.next((f) => f.type === "hello");
@@ -192,7 +192,7 @@ test("the subprotocol carries the key; only foldrun.runs.v1 is echoed; hello sta
 
 test("start is the flow's run route (body, Idempotency-Key, forwarding headers, never the cookie), then followed until done", async () => {
   const { url, door } = await front();
-  const c = open(`${url}/v1/workspaces/ws1/socket`, {
+  const c = open(`${url}/v1/projects/ws1/socket`, {
     headers: { ...bearer(GOOD), cookie: "foldrun_session=stolen", "x-forwarded-for": "203.0.113.9", "foldrun-version": "2026-12-01" },
   });
   await c.opened;
@@ -202,7 +202,7 @@ test("start is the flow's run route (body, Idempotency-Key, forwarding headers, 
   assert.equal(reply.status, 201);
   assert.deepEqual(reply.body, { runId: "run-1", status: "queued" });
   assert.deepEqual(reply.headers, { "idempotent-replayed": "false" });
-  const call = routes.seen.slice(before).find((s) => s.url === "/v1/workspaces/ws1/flows/hello/run")!;
+  const call = routes.seen.slice(before).find((s) => s.url === "/v1/projects/ws1/flows/hello/run")!;
   assert.equal(call.method, "POST");
   assert.deepEqual(JSON.parse(call.body), { task: "hi" });
   assert.equal(call.headers["idempotency-key"], "once-1");
@@ -228,7 +228,7 @@ test("start is the flow's run route (body, Idempotency-Key, forwarding headers, 
 
 test("approve, answer and get pass the route's status and body through unchanged; a refusal keeps its Retry-After", async () => {
   const { url } = await front();
-  const c = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const c = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   await c.opened;
   c.send({ type: "approve", id: "a", run: "run-1", body: { decision: "approve", step: 1 } });
   const a = await c.next((f) => f.id === "a");
@@ -250,7 +250,7 @@ test("approve, answer and get pass the route's status and body through unchanged
 
 test("frames the protocol refuses are error frames, not calls; a binary frame closes 1003", async () => {
   const { url } = await front();
-  const c = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const c = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   await c.opened;
   const before = routes.seen.length;
   c.ws.send("not json");
@@ -272,7 +272,7 @@ test("frames the protocol refuses are error frames, not calls; a binary frame cl
 
 test("a follow that is refused answers as the stream route did; one that ends without done is reopened from its cursor", async () => {
   const { url } = await front();
-  const c = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const c = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   await c.opened;
   c.send({ type: "follow", id: "f0", run: "gone" });
   assert.equal((await c.next((f) => f.id === "f0")).status, 404);
@@ -297,15 +297,15 @@ test("a follow that is refused answers as the stream route did; one that ends wi
 
 test("one credential holds at most perCredential sockets; a closed one frees its place", async () => {
   const { url } = await front({ perCredential: 2 });
-  const a = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
-  const b = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const a = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
+  const b = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   await Promise.all([a.opened, b.opened]);
-  const c = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const c = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   assert.equal((await c.refused).status, 429);
   a.ws.close();
   await a.closed;
   await new Promise((r) => setTimeout(r, 50));
-  const d = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const d = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   await d.opened;
   b.ws.close();
   d.ws.close();
@@ -314,7 +314,7 @@ test("one credential holds at most perCredential sockets; a closed one frees its
 
 test("too many frames: the extras are dropped with an error, and a flood closes 1008", async () => {
   const { url } = await front({ framesPerSecond: 1, burst: 3 });
-  const c = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const c = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   await c.opened;
   for (let i = 0; i < 10; i++) c.send({ type: "ping", id: `p${i}` });
   await c.next((f) => f.type === "error" && (f.error as { type: string }).type === "rate_limit_error");
@@ -323,7 +323,7 @@ test("too many frames: the extras are dropped with an error, and a flood closes 
 
 test("a key revoked while the socket is open closes it 4001 at the next check", async () => {
   const { url } = await front({ recheckSeconds: 0.2 });
-  const c = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(REVOKE_ME) });
+  const c = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(REVOKE_ME) });
   await c.opened;
   routes.revoked.add(REVOKE_ME);
   assert.equal((await c.closed).code, SOCKET_CLOSE.unauthorized);
@@ -332,18 +332,18 @@ test("a key revoked while the socket is open closes it 4001 at the next check", 
 
 test("nothing sent and nothing followed: closed 4008; a client that stops answering pings is cut", async () => {
   const { url } = await front({ pingSeconds: 0.1, idleSeconds: 0.3 });
-  const idle = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const idle = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   await idle.opened;
   assert.equal((await idle.closed).code, SOCKET_CLOSE.idle);
   const { url: url2 } = await front({ pingSeconds: 0.1, idleSeconds: 60 });
-  const deaf = open(`${url2}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD), autoPong: false });
+  const deaf = open(`${url2}/v1/projects/ws1/socket`, { headers: bearer(GOOD), autoPong: false });
   await deaf.opened;
   assert.equal((await deaf.closed).code, 1006, "terminated, no close frame");
 });
 
 test("a client that does not read what it follows is closed 4009", async () => {
   const { url } = await front({ highWaterBytes: 64 * 1024, slowConsumerSeconds: 0.5 });
-  const c = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const c = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   await c.opened;
   c.send({ type: "follow", id: "f", run: "run-big" });
   await c.next((f) => f.id === "f");
@@ -363,11 +363,11 @@ test("a client that does not read what it follows is closed 4009", async () => {
 
 test("a restart closes every socket 1001 and refuses new handshakes with 503", async () => {
   const { url, door } = await front();
-  const c = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const c = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   await c.opened;
   door.closeAll();
   assert.equal((await c.closed).code, SOCKET_CLOSE.goingAway);
-  const late = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const late = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   assert.equal((await late.refused).status, 503);
   assert.equal(door.stats().sockets, 0);
 });
@@ -387,7 +387,7 @@ test("requests waiting at once are bounded per socket", async () => {
   const s = http.createServer();
   s.on("upgrade", (req, socket, head) => void door.handleUpgrade(req, socket, head));
   await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
-  const c = open(`ws://127.0.0.1:${(s.address() as AddressInfo).port}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const c = open(`ws://127.0.0.1:${(s.address() as AddressInfo).port}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   await c.opened;
   for (const id of ["1", "2", "3"]) c.send({ type: "stop", id, run: "run-1" });
   const third = await c.next((f) => f.id === "3");
@@ -403,7 +403,7 @@ test("requests waiting at once are bounded per socket", async () => {
 
 test("what waits for the client has a hard ceiling: a frame that would pass it is not sent, and the socket closes 4009", async () => {
   const { url } = await front({ maxBufferedBytes: 64 });
-  const c = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const c = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   // Even the hello is over 64 bytes: it is not sent, and the socket closes.
   const { code } = await c.closed;
   assert.equal(c.frames.length, 0);
@@ -412,7 +412,7 @@ test("what waits for the client has a hard ceiling: a frame that would pass it i
 
 test("a follow given up and asked for again leaves exactly one stream, and an `after` that cannot be a header is refused", async () => {
   const { url } = await front();
-  const c = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const c = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   await c.opened;
   c.send({ type: "follow", id: "bad", run: "run-1", after: "cé1" });
   const bad = await c.next((f) => f.id === "bad");
@@ -430,7 +430,7 @@ test("a follow given up and asked for again leaves exactly one stream, and an `a
 
 test("a follow asked again while the first is opening is answered with it: both refused as the route said, or both cancelled by unfollow", async () => {
   const { url } = await front();
-  const c = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const c = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   await c.opened;
   c.send({ type: "follow", id: "g1", run: "gone" });
   c.send({ type: "follow", id: "g2", run: "gone" });
@@ -450,7 +450,7 @@ test("a follow asked again while the first is opening is answered with it: both 
 
 test("events split across chunks (CRLF, multi-byte, a character at a time) arrive whole and in order", async () => {
   const { url } = await front();
-  const c = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const c = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   await c.opened;
   c.send({ type: "follow", id: "d", run: "drip" });
   const end = await c.next((f) => f.type === "end" && f.run === "drip");
@@ -466,7 +466,7 @@ test("events split across chunks (CRLF, multi-byte, a character at a time) arriv
 
 test("a start whose own follow is over the limit: the run's start is answered, and the refused follow says op follow, its run and the start's id", async () => {
   const { url } = await front({ maxFollows: 0 });
-  const c = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const c = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   await c.opened;
   c.send({ type: "start", id: "s9", flow: "hello" });
   const started = await c.next((f) => f.id === "s9" && f.type === "reply");
@@ -480,12 +480,12 @@ test("a start whose own follow is over the limit: the run's start is answered, a
 
 test("start takes a flow or agent name as the REST route does (spaces, any script), and never a path", async () => {
   const { url } = await front();
-  const c = open(`${url}/v1/workspaces/ws1/socket`, { headers: bearer(GOOD) });
+  const c = open(`${url}/v1/projects/ws1/socket`, { headers: bearer(GOOD) });
   await c.opened;
   c.send({ type: "start", id: "sp", agent: "code reviewer ✓", follow: false });
   const r = await c.next((f) => f.id === "sp");
   assert.equal(r.type, "reply", "passed to the route, not refused by the door");
-  assert.ok(routes.seen.some((s) => s.url === `/v1/workspaces/ws1/agents/${encodeURIComponent("code reviewer ✓")}/run`));
+  assert.ok(routes.seen.some((s) => s.url === `/v1/projects/ws1/agents/${encodeURIComponent("code reviewer ✓")}/run`));
   for (const bad of ["..", "a/b", "a\\b", "a\u0000b"]) {
     c.send({ type: "start", id: `x${bad.length}${bad.charCodeAt(1)}`, agent: bad });
     assert.equal((await c.next((f) => f.id === `x${bad.length}${bad.charCodeAt(1)}`)).type, "error", bad);

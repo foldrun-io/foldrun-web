@@ -66,7 +66,7 @@ const ACCEPT = ".skill,.zip,application/zip";
 
 export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** The project; none for the team library. */ workspace?: string }) {
   const router = useRouter();
-  const mayWrite = useCan("workspace:write");
+  const mayWrite = useCan("project:write");
   const mayInstruct = useCan("instructions:write");
   const accountWide = useAccountWide();
   const [open, setOpen] = useState(false);
@@ -93,7 +93,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
   const send = async (f: File, q: URLSearchParams) => {
     const init = { method: "POST", headers: { "content-type": "application/zip", "foldrun-version": "2026-12-17", "x-foldrun-tenant": tenant }, body: f };
     const r = workspace
-      ? await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/import?kind=skill&${q.toString()}`, init)
+      ? await fetch(`/v1/projects/${encodeURIComponent(workspace)}/import?kind=skill&${q.toString()}`, init)
       : await fetch(`/v1/library/skills/import?${q.toString()}`, { method: "POST", headers: init.headers, body: f });
     const body = await r.json().catch(() => null);
     if (r.ok && (!body || typeof body !== "object")) throw new Error(`HTTP ${r.status}`);

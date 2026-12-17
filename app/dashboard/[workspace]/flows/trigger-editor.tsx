@@ -124,7 +124,7 @@ export function TriggerEditor({
     setBusy(true);
     setQueued(false);
     setError(null);
-    const res = await fetch(`/v1/workspaces/${workspace}/flows/${flow}`, {
+    const res = await fetch(`/v1/projects/${workspace}/flows/${flow}`, {
       method: "PATCH",
       headers: { "content-type": "application/json", ...(tenant && tenant !== "default" ? { "x-foldrun-tenant": tenant } : {}) },
       body: JSON.stringify({

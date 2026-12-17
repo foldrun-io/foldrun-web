@@ -116,13 +116,13 @@ test("FOL-650: the limits and block list are the whole account's: a key scoped t
 test("a key that requires a customer (FOL-168): set at creation or by PATCH; its runs without a customer are refused 400 customer_required; not for an A2A key", async () => {
   const keys = await import("../app/v1/keys/route.ts");
   const keyPatch = await import("../app/v1/keys/[id]/route.ts");
-  const agentRun = await import("../app/v1/workspaces/[workspace]/agents/[agent]/run/route.ts");
+  const agentRun = await import("../app/v1/projects/[workspace]/agents/[agent]/run/route.ts");
   fs.mkdirSync(path.join(process.env.FOLDRUN_DATA!, "acme", "workspaces", "desk", "agents", "w"), { recursive: true });
   fs.writeFileSync(path.join(process.env.FOLDRUN_DATA!, "acme", "workspaces", "desk", "agents", "w", "agent.md"), "---\nname: w\n---\n\nWrite.\n");
   const made = await (await keys.POST(req("POST", admin, { label: "partner app", role: "editor", requireCustomer: true }, "https://app.example.test/v1/keys"))).json();
   assert.ok(made.key, JSON.stringify(made));
   const runAs = (key: string, body: Record<string, unknown>) =>
-    agentRun.POST(req("POST", key, body, "https://app.example.test/v1/workspaces/desk/agents/w/run"), { params: Promise.resolve({ workspace: "desk", agent: "w" }) });
+    agentRun.POST(req("POST", key, body, "https://app.example.test/v1/projects/desk/agents/w/run"), { params: Promise.resolve({ workspace: "desk", agent: "w" }) });
   const bare = await runAs(made.key, { task: "x", test: true });
   assert.equal(bare.status, 400);
   const body = await bare.json();

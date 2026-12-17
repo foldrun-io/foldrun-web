@@ -49,11 +49,11 @@ test("session: true admits the session's owner only; replies are confirmed on ev
   const anaKey = await login(ana.email);
   const bobKey = await login(bob.email);
   const service = (await createApiKey(TENANT, "ci", ana.email, undefined, "editor")).key;
-  const run = await import("../app/v1/workspaces/[workspace]/agents/[agent]/run/route.ts");
-  const owner = await import("../app/v1/workspaces/[workspace]/sessions/[context]/owner/route.ts");
+  const run = await import("../app/v1/projects/[workspace]/agents/[agent]/run/route.ts");
+  const owner = await import("../app/v1/projects/[workspace]/sessions/[context]/owner/route.ts");
   type Handler = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ workspace: string; context: string }> }) => Promise<Response>;
-  const trust = (await import("../app/v1/workspaces/[workspace]/sessions/[context]/trust/route.ts")) as unknown as { GET: Handler; POST: Handler; DELETE: Handler };
-  const messages = await import("../app/v1/workspaces/[workspace]/sessions/[context]/messages/route.ts");
+  const trust = (await import("../app/v1/projects/[workspace]/sessions/[context]/trust/route.ts")) as unknown as { GET: Handler; POST: Handler; DELETE: Handler };
+  const messages = await import("../app/v1/projects/[workspace]/sessions/[context]/messages/route.ts");
   const { sessionTurnOf } = await import("@/platform/session-turns");
   const { readRun } = await import("@/lib/store");
 
@@ -61,11 +61,11 @@ test("session: true admits the session's owner only; replies are confirmed on ev
     new NextRequest(`https://app.example.test${p}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json", ...headers }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
   const sp = (context: string) => ({ params: Promise.resolve({ workspace: "desk", context }) });
   const rp = { params: Promise.resolve({ workspace: "desk", agent: "coder" }) };
-  const start = (key: string, body: unknown, headers?: Record<string, string>) => run.POST(req("POST", key, "/v1/workspaces/desk/agents/coder/run", body, headers), rp);
+  const start = (key: string, body: unknown, headers?: Record<string, string>) => run.POST(req("POST", key, "/v1/projects/desk/agents/coder/run", body, headers), rp);
 
-  assert.equal((await owner.POST(req("POST", anaKey, "/v1/workspaces/desk/sessions/code-ana1/owner"), sp("code-ana1"))).status, 201);
-  assert.equal((await owner.POST(req("POST", anaKey, "/v1/workspaces/desk/sessions/code-ana2/owner"), sp("code-ana2"))).status, 201);
-  assert.equal((await owner.POST(req("POST", bobKey, "/v1/workspaces/desk/sessions/code-bob1/owner"), sp("code-bob1"))).status, 201);
+  assert.equal((await owner.POST(req("POST", anaKey, "/v1/projects/desk/sessions/code-ana1/owner"), sp("code-ana1"))).status, 201);
+  assert.equal((await owner.POST(req("POST", anaKey, "/v1/projects/desk/sessions/code-ana2/owner"), sp("code-ana2"))).status, 201);
+  assert.equal((await owner.POST(req("POST", bobKey, "/v1/projects/desk/sessions/code-bob1/owner"), sp("code-bob1"))).status, 201);
 
   // Refused before any run is made.
   assert.equal((await start(anaKey, { task: "x", session: true })).status, 400, "no context");
@@ -93,10 +93,10 @@ test("session: true admits the session's owner only; replies are confirmed on ev
   assert.equal(second.status, 409);
   assert.equal((await second.json()).code, "session_busy");
   // Only its owner speaks to the running turn as the person.
-  const msgRoute = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/message/route.ts")) as unknown as { POST: (r: unknown, c: unknown) => Promise<Response> };
+  const msgRoute = (await import("../app/v1/projects/[workspace]/runs/[runId]/message/route.ts")) as unknown as { POST: (r: unknown, c: unknown) => Promise<Response> };
   const { writeRun } = await import("@/lib/store");
   writeRun(TENANT, "desk", { ...rec, status: "running", steps: rec.steps.map((st) => ({ ...st, status: "running" })) });
-  const steer = (key: string) => msgRoute.POST(req("POST", key, `/v1/workspaces/desk/runs/${body.runId}/message`, { text: "do it differently" }), { params: Promise.resolve({ workspace: "desk", runId: body.runId }) });
+  const steer = (key: string) => msgRoute.POST(req("POST", key, `/v1/projects/desk/runs/${body.runId}/message`, { text: "do it differently" }), { params: Promise.resolve({ workspace: "desk", runId: body.runId }) });
   assert.equal((await steer(bobKey)).status, 403, "another editor");
   assert.equal((await steer(service)).status, 403, "a service key");
   assert.equal((await steer(anaKey)).status, 200, "its owner");
@@ -108,7 +108,7 @@ test("session: true admits the session's owner only; replies are confirmed on ev
   assert.equal(await sessionTurnOf(TENANT, plain.runId), null);
 
   // Trust: the owner's alone.
-  const T = (ctx: string, q = "") => `/v1/workspaces/desk/sessions/${ctx}/trust${q}`;
+  const T = (ctx: string, q = "") => `/v1/projects/desk/sessions/${ctx}/trust${q}`;
   assert.equal((await trust.POST(req("POST", bobKey, T("code-ana1"), { with: "code-bob1" }), sp("code-ana1"))).status, 403);
   assert.equal((await trust.POST(req("POST", service, T("code-ana1"), { with: "code-bob1" }), sp("code-ana1"))).status, 403);
   assert.equal((await trust.GET(req("GET", bobKey, T("code-ana1")), sp("code-ana1"))).status, 403, "nor read by another");
@@ -122,7 +122,7 @@ test("session: true admits the session's owner only; replies are confirmed on ev
   assert.deepEqual(left.grants.map((g: { direction: string }) => g.direction), ["out"]);
 
   // A message's outside is the sender's report: false only when said, and only from a session.
-  const M = (ctx: string) => `/v1/workspaces/desk/sessions/${ctx}/messages`;
+  const M = (ctx: string) => `/v1/projects/desk/sessions/${ctx}/messages`;
   assert.equal((await messages.POST(req("POST", anaKey, M("code-ana1"), { text: "x", outside: "no" }), sp("code-ana1"))).status, 400);
   assert.equal((await messages.POST(req("POST", anaKey, M("code-ana1"), { text: "x", outside: false }), sp("code-ana1"))).status, 400, "no session, no clean report");
   const clean = await (await messages.POST(req("POST", anaKey, M("code-ana1"), { text: "x", from: "code-ana2", outside: false }), sp("code-ana1"))).json();

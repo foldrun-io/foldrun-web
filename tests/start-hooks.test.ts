@@ -34,15 +34,15 @@ const { DOOR_MARK_HEADER, socketDoorMark } = await import("../server/door-mark.t
 type Req = InstanceType<typeof NextRequest>;
 type Handler<P> = (req: Req, ctx: { params: Promise<P> }) => Promise<Response>;
 
-const flowRun = (await import("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts")) as { POST: Handler<{ workspace: string; flow: string }> };
-const agentRun = (await import("../app/v1/workspaces/[workspace]/agents/[agent]/run/route.ts")) as { POST: Handler<{ workspace: string; agent: string }> };
-const rerun = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/rerun/route.ts")) as { POST: Handler<{ workspace: string; runId: string }> };
-const bulk = (await import("../app/v1/workspaces/[workspace]/runs/bulk/route.ts")) as { POST: Handler<{ workspace: string }> };
+const flowRun = (await import("../app/v1/projects/[workspace]/flows/[flow]/run/route.ts")) as { POST: Handler<{ workspace: string; flow: string }> };
+const agentRun = (await import("../app/v1/projects/[workspace]/agents/[agent]/run/route.ts")) as { POST: Handler<{ workspace: string; agent: string }> };
+const rerun = (await import("../app/v1/projects/[workspace]/runs/[runId]/rerun/route.ts")) as { POST: Handler<{ workspace: string; runId: string }> };
+const bulk = (await import("../app/v1/projects/[workspace]/runs/bulk/route.ts")) as { POST: Handler<{ workspace: string }> };
 const hookRoute = (await import("../app/v1/inbound/[id]/route.ts")) as { POST: Handler<{ id: string }>; GET: Handler<{ id: string }> };
 const inbox = (await import("../app/v1/inbound/[id]/route.ts")) as { POST: Handler<{ id: string }> };
 const keysRoute = (await import("../app/v1/keys/route.ts")) as { POST: (req: Req) => Promise<Response> };
 const rpcRoute = (await import("../app/v1/inbound/[id]/route.ts")) as { POST: Handler<{ id: string }> };
-const hookTest = (await import("../app/v1/workspaces/[workspace]/hooks/[flow]/test/route.ts")) as { POST: Handler<{ workspace: string; flow: string }> };
+const hookTest = (await import("../app/v1/projects/[workspace]/hooks/[flow]/test/route.ts")) as { POST: Handler<{ workspace: string; flow: string }> };
 
 const T = "acme";
 const WS = "desk";
@@ -70,7 +70,7 @@ const json = (extra: Record<string, string> = {}) => ({ authorization: `Bearer $
 const runs = () => listRunSummaries(T, WS).length;
 
 const startFlow = (f: string, body: Record<string, unknown>, headers: Record<string, string> = {}) =>
-  flowRun.POST(new NextRequest(`http://localhost/v1/workspaces/${WS}/flows/${f}/run`, { method: "POST", headers: json(headers), body: JSON.stringify(body) }), { params: Promise.resolve({ workspace: WS, flow: f }) });
+  flowRun.POST(new NextRequest(`http://localhost/v1/projects/${WS}/flows/${f}/run`, { method: "POST", headers: json(headers), body: JSON.stringify(body) }), { params: Promise.resolve({ workspace: WS, flow: f }) });
 
 test("a REST flow start: allowed runs; refused is 403 start_refused, nothing made, with the hook's reason", async () => {
   const before = runs();
@@ -129,7 +129,7 @@ test("fail-closed: a hook that throws, or a name with no hook, refuses the start
 });
 
 test("an agent's direct run asks the agent's own run.before hooks", async () => {
-  const call = (task: string) => agentRun.POST(new NextRequest(`http://localhost/v1/workspaces/${WS}/agents/writer/run`, { method: "POST", headers: json(), body: JSON.stringify({ task, test: true }) }), { params: Promise.resolve({ workspace: WS, agent: "writer" }) });
+  const call = (task: string) => agentRun.POST(new NextRequest(`http://localhost/v1/projects/${WS}/agents/writer/run`, { method: "POST", headers: json(), body: JSON.stringify({ task, test: true }) }), { params: Promise.resolve({ workspace: WS, agent: "writer" }) });
   const before = runs();
   const no = await call("forbidden");
   assert.equal(no.status, 403);
@@ -146,11 +146,11 @@ test("a re-run asks too — one and in bulk, each item its own refusal", async (
   writeRun(T, WS, run);
   t.after(() => hook("policy", POLICY));
   hook("policy", `export default (s) => s.rerunOf ? { refuse: "no re-runs of " + s.rerunOf + " from step " + s.from + " told " + JSON.stringify(s.task) + " by key " + s.caller.label } : { allow: true }`);
-  const one = await rerun.POST(new NextRequest(`http://localhost/v1/workspaces/${WS}/runs/${run.id}/rerun`, { method: "POST", headers: json(), body: JSON.stringify({ step: 1 }) }), { params: Promise.resolve({ workspace: WS, runId: run.id }) });
+  const one = await rerun.POST(new NextRequest(`http://localhost/v1/projects/${WS}/runs/${run.id}/rerun`, { method: "POST", headers: json(), body: JSON.stringify({ step: 1 }) }), { params: Promise.resolve({ workspace: WS, runId: run.id }) });
   assert.equal(one.status, 403);
   // It is told step 1, the instruction the re-run will run, and the key by its own label (not its maker's address).
   assert.match(((await one.json()) as { error: string }).error, new RegExp(`no re-runs of ${run.id} from step 1 told "do it" by key test`));
-  const bulkCall = () => bulk.POST(new NextRequest(`http://localhost/v1/workspaces/${WS}/runs/bulk`, { method: "POST", headers: json({ "idempotency-key": "bulk-s3" }), body: JSON.stringify({ action: "rerun", runIds: [run.id] }) }), { params: Promise.resolve({ workspace: WS }) });
+  const bulkCall = () => bulk.POST(new NextRequest(`http://localhost/v1/projects/${WS}/runs/bulk`, { method: "POST", headers: json({ "idempotency-key": "bulk-s3" }), body: JSON.stringify({ action: "rerun", runIds: [run.id] }) }), { params: Promise.resolve({ workspace: WS }) });
   const out = (await (await bulkCall()).json()) as { runs: { ok: boolean; code?: string }[] };
   assert.equal(out.runs[0].ok, false);
   assert.equal(out.runs[0].code, "start_refused");
@@ -211,7 +211,7 @@ test("A2A: a refused task is PERMISSION_DENIED with the hook's reason, and no ta
 });
 
 test("the hook test route runs a run.before hook in the engine with a sample", async () => {
-  const res = await hookTest.POST(new NextRequest(`http://localhost/v1/workspaces/${WS}/hooks/policy/test`, { method: "POST", headers: json(), body: JSON.stringify({ event: { door: "rest", target: { kind: "flow", name: "x" }, caller: { kind: "person" }, task: "forbidden", inputs: [] } }) }), { params: Promise.resolve({ workspace: WS, flow: "policy" }) });
+  const res = await hookTest.POST(new NextRequest(`http://localhost/v1/projects/${WS}/hooks/policy/test`, { method: "POST", headers: json(), body: JSON.stringify({ event: { door: "rest", target: { kind: "flow", name: "x" }, caller: { kind: "person" }, task: "forbidden", inputs: [] } }) }), { params: Promise.resolve({ workspace: WS, flow: "policy" }) });
   const body = (await res.json()) as { allow: boolean; refuse?: { reason: string } };
   assert.equal(body.allow, false);
   assert.match(body.refuse!.reason, /no forbidden work via rest/);

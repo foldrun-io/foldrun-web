@@ -54,11 +54,11 @@ test("every page carries the security headers, sign-in included; share links kee
 // 27 Oct 2026, from the API fuzz: a run stream for names the store refuses
 // is a 404, not an uncaught 500.
 test("a run stream for an impossible workspace or run name is a 404", async () => {
-  const route = await import("../app/v1/workspaces/[workspace]/runs/[runId]/stream/route.ts");
+  const route = await import("../app/v1/projects/[workspace]/runs/[runId]/stream/route.ts");
   const prev = process.env.FOLDRUN_DEV_NO_AUTH;
   process.env.FOLDRUN_DEV_NO_AUTH = "1";
   try {
-    const r = await route.GET(new NextRequest("http://x/v1/workspaces/x/runs/y/stream", { headers: { "x-foldrun-tenant": "acme" } }), {
+    const r = await route.GET(new NextRequest("http://x/v1/projects/x/runs/y/stream", { headers: { "x-foldrun-tenant": "acme" } }), {
       params: Promise.resolve({ workspace: "m:\u0007?\u007f", runId: "f\u001a\u0010Y " }),
     });
     assert.equal(r.status, 404);
@@ -71,6 +71,6 @@ test("a webhook URL gets the hook policy (nothing loads, sandboxed), not the pag
   const r = await at(undefined, "/v1/inbound/webhook_example", { method: "POST" });
   assert.equal(r.headers.get("content-security-policy"), "default-src 'none'; sandbox");
   assert.equal(r.headers.get("x-content-type-options"), "nosniff");
-  const page = await at(undefined, "/v1/workspaces");
+  const page = await at(undefined, "/v1/projects");
   assert.match(page.headers.get("content-security-policy") ?? "", /script-src/);
 });

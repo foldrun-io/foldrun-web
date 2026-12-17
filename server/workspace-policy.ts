@@ -1,11 +1,11 @@
 // A workspace's policy keys — what its AGENTS.md frontmatter sets for the
 // whole workspace: the budget, where to notify, network_enforce, telemetry…
-// — are an admin's to change (workspace:manage), on every way into the file.
+// — are an admin's to change (project:manage), on every way into the file.
 //
-// PATCH /v1/workspaces/<ws> always asked for workspace:manage. But an editor
+// PATCH /v1/projects/<ws> always asked for project:manage. But an editor
 // may write AGENTS.md itself — PUT /source, a deploy, an import, a restore —
 // and until 30 Oct 2026 each of those took the same keys with
-// workspace:write alone: an editor lifted the budget, turned network_enforce
+// project:write alone: an editor lifted the budget, turned network_enforce
 // off, or pointed notify:/telemetry: (whose ${NAME} placeholders the platform
 // fills from the vault) at a host of their own. Every path that writes a
 // workspace's AGENTS.md now compares the keys before and after through this
@@ -22,7 +22,7 @@
 // editor's.
 //
 // The account's AGENTS.md has two writers, PATCH /v1/account (its keys) and
-// PUT /v1/account/agents-md (the whole file), both needing workspace:manage
+// PUT /v1/account/agents-md (the whole file), both needing project:manage
 // over every workspace (requireAccountWide).
 
 import { opsLog } from "@/lib/ops-log.ts";
@@ -47,7 +47,7 @@ import { PlanLimitRefused, assertSwitch, cronShortestGapMinutes, enforcedLimits,
 import { parseCron } from "@/lib/cron";
 import type { Actor } from "./auth.ts";
 
-/** The keys PATCH /v1/workspaces/<ws> writes, all behind workspace:manage —
+/** The keys PATCH /v1/projects/<ws> writes, all behind project:manage —
  *  and telemetry:, which the settings form does not write but which sends
  *  every run, with header secrets filled from the vault, to the URL it
  *  names: notify:'s risk and more. A key the job blocks group
@@ -171,7 +171,7 @@ export function assertMayChangeWorkspacePolicy(
   opts: { removed?: string[] } = {},
 ): PolicyEvent[] {
   assertRemoteCardsAllowed(tenant, workspace, files);
-  const admin = can(actor.role, "workspace:manage");
+  const admin = can(actor.role, "project:manage");
   // A flow's `a2a:` — whether outside agents may call it — is the
   // workspace's policy too (1 Nov 2026): publishing a flow opens it to every
   // A2A key that names it, an admin's decision, by every door into the file.
@@ -180,7 +180,7 @@ export function assertMayChangeWorkspacePolicy(
     if (published.length) {
       throw new ApiError(
         `this would change a2a: in ${published.join(", ")} — whether outside agents may call ${published.length === 1 ? "that flow" : "those flows"} over A2A is the workspace's policy, ` +
-          `and changing it needs the admin role (workspace:manage); your role is ${actor.role}. Leave a2a: as it is and the rest of the change goes through, or ask an admin to make it.`,
+          `and changing it needs the admin role (project:manage); your role is ${actor.role}. Leave a2a: as it is and the rest of the change goes through, or ask an admin to make it.`,
         403,
       );
     }
@@ -189,7 +189,7 @@ export function assertMayChangeWorkspacePolicy(
   // an editor may not widen them, and nobody may make a published flow
   // whose agent holds a secret and runs code without an admin's accept_risk.
   const events = assertPublishedFlowsKept(actor, tenant, workspace, files, mode, opts.removed ?? []);
-  // The keys are workspace:manage, the text instructions:write: both admin
+  // The keys are project:manage, the text instructions:write: both admin
   // today, and permissions.ts is the one place that says who.
   const mayInstruct = can(actor.role, "instructions:write");
   if (admin && mayInstruct) return events;
@@ -212,7 +212,7 @@ export function assertMayChangeWorkspacePolicy(
   }
   throw new ApiError(
     `this would change ${list} in ${workspace}'s AGENTS.md, and ${changed.length === 1 ? "that is" : "those are"} the workspace's policy — ` +
-      `changing ${changed.length === 1 ? "it" : "them"} needs the admin role (workspace:manage), and your role is ${actor.role}. ` +
+      `changing ${changed.length === 1 ? "it" : "them"} needs the admin role (project:manage), and your role is ${actor.role}. ` +
       `Leave ${changed.length === 1 ? "that key" : "those keys"} as ${changed.length === 1 ? "it is" : "they are"} and the rest of the change goes through, or ask an admin to make it.`,
     403,
   );
@@ -355,13 +355,13 @@ export function assertPublishedFlowsKept(
   const accountNetwork = readAgentsMdKeys(accountDir(tenant)).network;
   const effect = a2aWriteEffect(a2aTree(a2aTreeFiles(tenant, disk), { accountNetwork }), a2aTree(a2aTreeFiles(tenant, next), { accountNetwork }));
 
-  if (effect.widened.length && !can(actor.role, "workspace:manage")) {
+  if (effect.widened.length && !can(actor.role, "project:manage")) {
     const said = effect.widened.slice(0, 3).map((w) => `${w.agent} behind ${w.flow} (${w.what.join("; ")})`);
     opsLog("warn", "a2a.widening_refused", { tenant, workspace, count: effect.widened.length });
     throw refusal(
       `this would widen what ${said.join(", ")}${effect.widened.length > 3 ? `, and ${effect.widened.length - 3} more` : ""} may reach — ` +
         `${effect.widened.length === 1 ? "that flow is" : "those flows are"} published over A2A, and an admin approved what ${effect.widened.length === 1 ? "its agents" : "their agents"} could do when publishing. ` +
-        `Widening that needs the admin role (workspace:manage); your role is ${actor.role}. Leave those agents' tools, secrets, network, hooks and flow lines as they are and the rest of the change goes through, or ask an admin to make it.`,
+        `Widening that needs the admin role (project:manage); your role is ${actor.role}. Leave those agents' tools, secrets, network, hooks and flow lines as they are and the rest of the change goes through, or ask an admin to make it.`,
       403,
       "a2a_widening",
     );

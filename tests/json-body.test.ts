@@ -30,10 +30,10 @@ type Handler = (req: InstanceType<typeof NextRequest>, ctx?: { params: Promise<R
 const library = (await import("../app/v1/library/[kind]/route.ts")) as unknown as Record<string, Handler>;
 const gallery = (await import("../app/v1/library/gallery/route.ts")) as unknown as Record<string, Handler>;
 const authorize = (await import("../app/v1/cli/authorize/route.ts")) as unknown as Record<string, Handler>;
-const flowRoute = (await import("../app/v1/workspaces/[workspace]/flows/[flow]/route.ts")) as unknown as Record<string, Handler>;
-const wsRoute = (await import("../app/v1/workspaces/[workspace]/route.ts")) as unknown as Record<string, Handler>;
-const storage = (await import("../app/v1/workspaces/[workspace]/storage/route.ts")) as unknown as Record<string, Handler>;
-const uploadUrl = (await import("../app/v1/workspaces/[workspace]/storage/upload-url/route.ts")) as unknown as Record<string, Handler>;
+const flowRoute = (await import("../app/v1/projects/[workspace]/flows/[flow]/route.ts")) as unknown as Record<string, Handler>;
+const wsRoute = (await import("../app/v1/projects/[workspace]/route.ts")) as unknown as Record<string, Handler>;
+const storage = (await import("../app/v1/projects/[workspace]/storage/route.ts")) as unknown as Record<string, Handler>;
+const uploadUrl = (await import("../app/v1/projects/[workspace]/storage/upload-url/route.ts")) as unknown as Record<string, Handler>;
 
 const TENANT = "acme";
 const WS = "desk";
@@ -85,27 +85,27 @@ test("cli authorize: no body, a null body or a non-string code is 400", async ()
 
 test("flow PATCH: edits [null], a numeric schedule, bad groups are 400 and the file is unchanged", async () => {
   const p = params({ workspace: WS, flow: "morning" });
-  await is400(await flowRoute.PATCH(req("PATCH", `/v1/workspaces/${WS}/flows/morning`, "null"), p));
-  await is400(await flowRoute.PATCH(req("PATCH", `/v1/workspaces/${WS}/flows/morning`, JSON.stringify({ edits: [null] })), p));
-  await is400(await flowRoute.PATCH(req("PATCH", `/v1/workspaces/${WS}/flows/morning`, JSON.stringify({ trigger: { trigger: "schedule", schedule: 5 } })), p));
+  await is400(await flowRoute.PATCH(req("PATCH", `/v1/projects/${WS}/flows/morning`, "null"), p));
+  await is400(await flowRoute.PATCH(req("PATCH", `/v1/projects/${WS}/flows/morning`, JSON.stringify({ edits: [null] })), p));
+  await is400(await flowRoute.PATCH(req("PATCH", `/v1/projects/${WS}/flows/morning`, JSON.stringify({ trigger: { trigger: "schedule", schedule: 5 } })), p));
   // A cron that names no real date would silently never run.
-  await is400(await flowRoute.PATCH(req("PATCH", `/v1/workspaces/${WS}/flows/morning`, JSON.stringify({ trigger: { trigger: "schedule", schedule: "0 0 30 2 *" } })), p));
-  await is400(await flowRoute.PATCH(req("PATCH", `/v1/workspaces/${WS}/flows/morning`, JSON.stringify({ groups: [["a"]] })), p));
+  await is400(await flowRoute.PATCH(req("PATCH", `/v1/projects/${WS}/flows/morning`, JSON.stringify({ trigger: { trigger: "schedule", schedule: "0 0 30 2 *" } })), p));
+  await is400(await flowRoute.PATCH(req("PATCH", `/v1/projects/${WS}/flows/morning`, JSON.stringify({ groups: [["a"]] })), p));
   assert.equal(fs.readFileSync(flowFile, "utf8"), FLOW);
 });
 
 test("workspace PATCH: no body, a null body or a numeric name is 400", async () => {
   const p = params({ workspace: WS });
-  await is400(await wsRoute.PATCH(req("PATCH", `/v1/workspaces/${WS}`), p));
-  await is400(await wsRoute.PATCH(req("PATCH", `/v1/workspaces/${WS}`, "null"), p));
-  await is400(await wsRoute.PATCH(req("PATCH", `/v1/workspaces/${WS}`, JSON.stringify({ name: 42 })), p));
+  await is400(await wsRoute.PATCH(req("PATCH", `/v1/projects/${WS}`), p));
+  await is400(await wsRoute.PATCH(req("PATCH", `/v1/projects/${WS}`, "null"), p));
+  await is400(await wsRoute.PATCH(req("PATCH", `/v1/projects/${WS}`, JSON.stringify({ name: 42 })), p));
   assert.ok(fs.existsSync(ws), "not renamed");
 });
 
 test("storage POST and upload-url: no body or a null body is 400", async () => {
   const p = params({ workspace: WS });
   for (const body of [undefined, "null"]) {
-    await is400(await storage.POST(req("POST", `/v1/workspaces/${WS}/storage`, body), p));
-    await is400(await uploadUrl.POST(req("POST", `/v1/workspaces/${WS}/storage/upload-url`, body), p));
+    await is400(await storage.POST(req("POST", `/v1/projects/${WS}/storage`, body), p));
+    await is400(await uploadUrl.POST(req("POST", `/v1/projects/${WS}/storage/upload-url`, body), p));
   }
 });

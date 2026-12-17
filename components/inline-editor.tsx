@@ -111,7 +111,7 @@ export function InlineEditor({
   hideSibling?: boolean;
 }) {
   // The account's AGENTS.md and the library are the team's instructions.
-  const mayWrite = useCan(accountFile || libraryKind ? "instructions:write" : "workspace:write");
+  const mayWrite = useCan(accountFile || libraryKind ? "instructions:write" : "project:write");
   const router = useRouter();
   const [content, setContent] = useState<string | null>(initialContent ?? null);
   const [saved, setSaved] = useState<string | null>(initialContent ?? null);
@@ -336,8 +336,8 @@ export function InlineEditor({
     ? "/v1/account/agents-md"
     : libraryKind
       ? `/v1/library/${libraryKind}?path=${encodeURIComponent(path)}`
-      : `/v1/workspaces/${workspace}/source?path=${encodeURIComponent(path)}`;
-  const writeUrl = accountFile ? "/v1/account/agents-md" : libraryKind ? `/v1/library/${libraryKind}` : `/v1/workspaces/${workspace}/source`;
+      : `/v1/projects/${workspace}/source?path=${encodeURIComponent(path)}`;
+  const writeUrl = accountFile ? "/v1/account/agents-md" : libraryKind ? `/v1/library/${libraryKind}` : `/v1/projects/${workspace}/source`;
 
   useEffect(() => {
     // Already supplied by the server — nothing to fetch. Declared inside the

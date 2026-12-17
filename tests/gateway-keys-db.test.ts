@@ -33,7 +33,7 @@ test("a gateway key keeps its limits through the table and a rotation, and opens
   assert.equal(record.purpose, "gateway");
   const row = (await listApiKeys(tenant)).find((k) => k.id === record.id)!;
   assert.deepEqual(row.gateway, { capUsd: 20, dailyUsd: 5 });
-  const res = await resolveTenant(new NextRequest("https://app.example.test/v1/workspaces", { headers: { authorization: `Bearer ${key}` } }));
+  const res = await resolveTenant(new NextRequest("https://app.example.test/v1/projects", { headers: { authorization: `Bearer ${key}` } }));
   assert.equal(res.tenant, null);
   if (res.tenant === null) assert.ok(res.status === 403 && /gateway key/.test(res.message));
   // The mint route itself, against the table: limits in cents, the URL, the list's spend.

@@ -1,4 +1,4 @@
-// POST /v1/workspaces/<ws>/assets: `kind: state` makes state/<name>.<format>, and every
+// POST /v1/projects/<ws>/assets: `kind: state` makes state/<name>.<format>, and every
 // create answers with the new thing's dashboard page (owner, 5 Dec 2026: each kind has
 // a list, its own page and a create button).
 //
@@ -20,14 +20,14 @@ const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const { workspaceDir } = await import("@/lib/store");
 type Handler = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ workspace: string }> }) => Promise<Response>;
-const assets = (await import("../app/v1/workspaces/[workspace]/assets/route.ts")) as unknown as { POST: Handler };
+const assets = (await import("../app/v1/projects/[workspace]/assets/route.ts")) as unknown as { POST: Handler };
 
 const { key } = await createApiKey("acme", "ed", "ed@acme.test", undefined, "editor", null);
 fs.mkdirSync(path.join(workspaceDir("acme", "desk"), "agents/writer"), { recursive: true });
 fs.writeFileSync(path.join(workspaceDir("acme", "desk"), "agents/writer/agent.md"), "---\nname: writer\n---\nWrites.\n");
 const ctx = { params: Promise.resolve({ workspace: "desk" }) };
 const create = (body: unknown) =>
-  assets.POST(new NextRequest("http://x/v1/workspaces/desk/assets", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) }), ctx);
+  assets.POST(new NextRequest("http://x/v1/projects/desk/assets", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) }), ctx);
 const file = (rel: string) => path.join(workspaceDir("acme", "desk"), rel);
 
 test("kind state writes state/<name>.<format> and links its page", async () => {

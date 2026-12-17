@@ -26,11 +26,11 @@ export function useAssetActions(item: Pick<AssetItem, "path" | "name" | "kind" |
   const { path, name, kind, account = false } = item;
   // A shared item is the team's: instructions:write. Moving one to shared
   // writes the library, so it needs the same (7 Dec 2026).
-  const mayWrite = useCan(account ? "instructions:write" : "workspace:write");
+  const mayWrite = useCan(account ? "instructions:write" : "project:write");
   const mayShare = useCan("instructions:write");
   // Account entries live in a different store; deleting routes through this
   // so the row itself doesn't care which scope it is.
-  const writeUrl = account ? `/v1/library/${kind}` : `/v1/workspaces/${workspace}/source`;
+  const writeUrl = account ? `/v1/library/${kind}` : `/v1/projects/${workspace}/source`;
 
   // What the move is doing, or why it stopped — shown beside the control
   // that started it, not only while a pointer hovers.
@@ -55,7 +55,7 @@ export function useAssetActions(item: Pick<AssetItem, "path" | "name" | "kind" |
     try {
       // One call, on the server (5 Nov 2026): a skill or folder tool moves as
       // its whole folder and nothing is deleted until everything is copied.
-      const res = await fetch(`/v1/workspaces/${workspace}/source/share`, {
+      const res = await fetch(`/v1/projects/${workspace}/source/share`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
         body: JSON.stringify({ path }),
@@ -130,7 +130,7 @@ export function AssetMenuItems({
         </Tooltip>
       )}
       <MenuSeparator />
-      <Tooltip label={mayWrite ? undefined : needs("workspace:write")} side="left">
+      <Tooltip label={mayWrite ? undefined : needs("project:write")} side="left">
         <span className="block">
           <MenuItem
             tone="danger"

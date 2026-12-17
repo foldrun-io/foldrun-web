@@ -27,8 +27,8 @@ const { writeRun, readRun } = await import("../../foldrun-core/src/store.ts");
 const { eventUrl, eventToken } = await import("../../foldrun-core/src/webhook.ts");
 const { runTextFor, runFor } = await import("../server/run-links.ts");
 type Ctx = { params: Promise<{ workspace: string; runId: string }> };
-const run = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/route.ts")) as { GET: (r: InstanceType<typeof NextRequest>, c: Ctx) => Promise<Response> };
-const stream = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/stream/route.ts")) as { GET: (r: InstanceType<typeof NextRequest>, c: Ctx) => Promise<Response> };
+const run = (await import("../app/v1/projects/[workspace]/runs/[runId]/route.ts")) as { GET: (r: InstanceType<typeof NextRequest>, c: Ctx) => Promise<Response> };
+const stream = (await import("../app/v1/projects/[workspace]/runs/[runId]/stream/route.ts")) as { GET: (r: InstanceType<typeof NextRequest>, c: Ctx) => Promise<Response> };
 const events = await import("../app/v1/inbound/[id]/route.ts");
 
 const TENANT = "acme";
@@ -53,7 +53,7 @@ const keys = {
   editor: (await createApiKey(TENANT, "e", "e@acme.test", undefined, "editor")).key,
 };
 const ctx: Ctx = { params: Promise.resolve({ workspace: WS, runId: ID }) };
-const as = (k: string) => new NextRequest(`http://localhost/v1/workspaces/${WS}/runs/${ID}`, { headers: { authorization: `Bearer ${k}` } });
+const as = (k: string) => new NextRequest(`http://localhost/v1/projects/${WS}/runs/${ID}`, { headers: { authorization: `Bearer ${k}` } });
 
 async function firstFrame(res: Response): Promise<string> {
   const reader = res.body!.getReader();
@@ -104,7 +104,7 @@ test("a ?wait=true answer redacts a release link a step's or a try's failure quo
       tries: [{ n: 1, status: "failed", costUsd: null, tokens: null, computeSecs: 1, startedAt: AT, finishedAt: "2026-11-14T01:02:00.000Z", error: line }] }],
   } as never);
   const c: Ctx = { params: Promise.resolve({ workspace: WS, runId: FAILED }) };
-  const ask = (k: string, q = "") => new NextRequest(`http://localhost/v1/workspaces/${WS}/runs/${FAILED}${q}`, { headers: { authorization: `Bearer ${k}` } });
+  const ask = (k: string, q = "") => new NextRequest(`http://localhost/v1/projects/${WS}/runs/${FAILED}${q}`, { headers: { authorization: `Bearer ${k}` } });
   for (const q of ["", "?wait=true&timeout=1"]) {
     const viewer = await (await run.GET(ask(keys.viewer, q), c)).text();
     assert.ok(!viewer.includes(token), `a viewer is not handed the link (${q || "full GET"})`);
@@ -121,9 +121,9 @@ test("the runs list redacts a release link its failure explanation quotes past t
     steps: [{ agent: "a", instruction: "x", group: 1, optional: false, status: "failed", result: null, costUsd: null,
       events: [{ t: "2026-11-14T01:01:00.000Z", type: "error", text: line }] }],
   } as never);
-  const list = (await import("../app/v1/workspaces/[workspace]/runs/route.ts")) as { GET: (r: InstanceType<typeof NextRequest>, c: { params: Promise<{ workspace: string }> }) => Promise<Response> };
+  const list = (await import("../app/v1/projects/[workspace]/runs/route.ts")) as { GET: (r: InstanceType<typeof NextRequest>, c: { params: Promise<{ workspace: string }> }) => Promise<Response> };
   const c = { params: Promise.resolve({ workspace: WS }) };
-  const ask = (k: string) => new NextRequest(`http://localhost/v1/workspaces/${WS}/runs`, { headers: { authorization: `Bearer ${k}` } });
+  const ask = (k: string) => new NextRequest(`http://localhost/v1/projects/${WS}/runs`, { headers: { authorization: `Bearer ${k}` } });
   const viewer = await (await list.GET(ask(keys.viewer), c)).text();
   assert.ok(!viewer.includes(token), "a viewer is not handed the link from the list");
   const editor = await (await list.GET(ask(keys.editor), c)).text();

@@ -7,8 +7,8 @@
 // for ~10 s (cloudhost's lab Agent: create, then PUT a secret at once). So a
 // request first brings what it names level with the heads:
 //
-//   /v1/workspaces/<ws>/…, or ?workspace=<ws>    that workspace
-//   /v1/workspaces (list, create)                 the account's workspaces
+//   /v1/projects/<ws>/…, or ?workspace=<ws>    that workspace
+//   /v1/projects (list, create)                 the account's workspaces
 //   /v1/library…, /v1/account/agents-md          the account shelf (@library)
 //   /v1/files…                                    its project, once resolved (freshenProject)
 //
@@ -22,7 +22,7 @@ import { mirrorOn } from "@/lib/mirror-base";
 import { syncFromHeads, syncTenantFromHeads } from "@/lib/workspace-revisions";
 
 const FRESH_MS = 2_000;
-const WS = /^\/v1\/workspaces\/([^/]+)/;
+const WS = /^\/v1\/projects\/([^/]+)/;
 
 /** What a request names, for the sync: a workspace, the account, the shelf, or nothing. */
 export function freshTarget(pathname: string, workspaceParam: string | null): { workspace: string } | { account: true } | null {
@@ -33,7 +33,7 @@ export function freshTarget(pathname: string, workspaceParam: string | null): { 
   const m = pathname.match(WS);
   if (m) return { workspace: decodeURIComponent(m[1]) };
   if (workspaceParam) return { workspace: workspaceParam };
-  if (pathname === "/v1/workspaces") return { account: true };
+  if (pathname === "/v1/projects") return { account: true };
   if (pathname === "/v1/library" || pathname.startsWith("/v1/library/") || pathname === "/v1/account/agents-md") return { workspace: "@library" };
   return null;
 }

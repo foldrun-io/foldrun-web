@@ -15,7 +15,7 @@ const WORD = /^[A-Za-z0-9._-]{1,64}$/;
 
 export async function GET(req: NextRequest) {
   try {
-    const { tenant } = await requireAccountWide(req, "workspace:read");
+    const { tenant } = await requireAccountWide(req, "project:read");
     const q = req.nextUrl.searchParams;
     const pick = (k: string) => { const v = q.get(k); return v && WORD.test(v) ? v : undefined; };
     const calls = await recentGatewayCalls(tenant, {

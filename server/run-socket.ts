@@ -318,7 +318,7 @@ export function createRunSocketDoor(opts: DoorOptions): RunSocketDoor {
     }
 
     path(rest: string): string {
-      return `/v1/workspaces/${encodeURIComponent(this.workspace)}${rest}`;
+      return `/v1/projects/${encodeURIComponent(this.workspace)}${rest}`;
     }
 
     send(frame: Json): void {
@@ -788,7 +788,7 @@ export function createRunSocketDoor(opts: DoorOptions): RunSocketDoor {
     };
     socket.once("close", onGone);
     // The route decides who may open it: 426 is "yes, upgrade".
-    callRoute(upstream(), "GET", `/v1/workspaces/${encodeURIComponent(workspace)}/socket`, headers)
+    callRoute(upstream(), "GET", `/v1/projects/${encodeURIComponent(workspace)}/socket`, headers)
       .then((a) => {
         socket.off("close", onGone);
         if (gone || socket.destroyed) return release(key);

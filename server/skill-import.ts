@@ -2,7 +2,7 @@ import { withSourceLock } from "@/lib/source-lock";
 // Import a skill: the HTTP half of core skill-import.ts (plan: foldrun-infra
 // docs/skill-import-plan.md). Two doors answer the same way:
 //
-//   POST /v1/workspaces/<ws>/import?kind=skill   into the project's skills/
+//   POST /v1/projects/<ws>/import?kind=skill   into the project's skills/
 //   POST /v1/library/skills/import               into the account's library/skills/
 //
 // The body is the .skill or .zip. `?dryRun=1` reviews it and answers the

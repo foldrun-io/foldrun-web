@@ -26,7 +26,7 @@ function kindOf(raw: string): LibraryKind {
 export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: string }> }) {
   try {
     // The library is every workspace's: a key or app limited to some workspaces reads none of it.
-    const tenant = (await requireAccountWide(req, "workspace:read")).tenant;
+    const tenant = (await requireAccountWide(req, "project:read")).tenant;
     const kind = kindOf((await ctx.params).kind);
     const rel = req.nextUrl.searchParams.get("path");
     if (rel) {

@@ -40,7 +40,7 @@ const one = await import("../app/v1/repos/connections/[id]/route.ts");
 const reposRoute = await import("../app/v1/repos/connections/[id]/repos/route.ts");
 const callback = await import("../app/v1/repos/callback/[provider]/route.ts");
 const webhook = await import("../app/v1/repos/webhooks/github/route.ts");
-const repoLink = await import("../app/v1/workspaces/[workspace]/repo/route.ts");
+const repoLink = await import("../app/v1/projects/[workspace]/repo/route.ts");
 
 // ---------- the brands' Apps ----------
 
@@ -295,7 +295,7 @@ test("a project links a repository the connection reaches, after checking the br
   const conn = (await rc.listRepoConnections(A)).find((c) => c.externalId === "42")!;
   const listed = await reposRoute.GET(req(`/v1/repos/connections/${conn.id}/repos?q=site`, { cookie: C.editor }), P({ id: conn.id }));
   assert.deepEqual((await listed.json()).repos.map((r: { name: string }) => r.name), ["acme/site"]);
-  const put = (body: unknown, cookie = C.editor) => repoLink.PUT(req("/v1/workspaces/site/repo", { cookie, method: "PUT", body }), P({ workspace: "site" }));
+  const put = (body: unknown, cookie = C.editor) => repoLink.PUT(req("/v1/projects/site/repo", { cookie, method: "PUT", body }), P({ workspace: "site" }));
   assert.equal((await put({ connectionId: conn.id, repo: "acme/other" })).status, 404, "a repository the installation does not reach");
   assert.equal((await put({ connectionId: conn.id, repo: "someone-else/site" })).status, 404, "a public repository of another account with the same name");
   assert.equal((await put({ connectionId: conn.id, repo: "acme/../site" })).status, 400);
@@ -308,7 +308,7 @@ test("a project links a repository the connection reaches, after checking the br
   const made = await put({ connectionId: conn.id, repo: "acme/site" });
   assert.equal(made.status, 200, await made.clone().text());
   assert.equal((await made.json()).link.branch, "main", "the default branch");
-  const got = await (await repoLink.GET(req("/v1/workspaces/site/repo", { cookie: C.editor }), P({ workspace: "site" }))).json();
+  const got = await (await repoLink.GET(req("/v1/projects/site/repo", { cookie: C.editor }), P({ workspace: "site" }))).json();
   assert.equal(got.link.repo, "acme/site");
   // The installation token asked for just that repository.
   const mint = calls.filter((c) => c.url.endsWith("/access_tokens")).map((c) => JSON.parse(c.body)).at(-1);

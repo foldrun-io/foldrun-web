@@ -26,7 +26,7 @@ process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 
 const { NextRequest } = await import("next/server");
 const model = await import("../app/v1/account/model/route.ts");
-const draftRoute = (await import("../app/v1/workspaces/[workspace]/flows/draft/route.ts")) as {
+const draftRoute = (await import("../app/v1/projects/[workspace]/flows/draft/route.ts")) as {
   POST: (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ workspace: string }> }) => Promise<Response>;
 };
 const { createApiKey } = await import("../server/auth.ts");
@@ -71,7 +71,7 @@ test("a draft whose workspace's provider: block is plain http is refused on a pl
     fs.mkdirSync(path.join(ws, "flows"), { recursive: true });
     fs.writeFileSync(path.join(ws, "AGENTS.md"), "---\nname: desk\nprovider:\n  base_url: http://foldrun-web:3000/api\n  format: anthropic\n  token: x\n---\n");
     const res = await draftRoute.POST(
-      new NextRequest("http://localhost/v1/workspaces/desk/flows/draft", { method: "POST", headers: h, body: JSON.stringify({ description: "a weekly digest" }) }),
+      new NextRequest("http://localhost/v1/projects/desk/flows/draft", { method: "POST", headers: h, body: JSON.stringify({ description: "a weekly digest" }) }),
       { params: Promise.resolve({ workspace: "desk" }) },
     );
     assert.equal(res.status, 422, await res.clone().text());

@@ -119,7 +119,7 @@ test("the gate counts every authenticated request, and a deprecated route's by t
   const req = (method: string, p: string, headers: Record<string, string>) => new NextRequest(`http://localhost:3900${p}`, { method, headers });
   V.DEPRECATIONS.push(dep(60));
   try {
-    await apiGate(req("GET", "/v1/workspaces/w/runs", auth));
+    await apiGate(req("GET", "/v1/projects/w/runs", auth));
     const answered = await apiGate(req("DELETE", "/v1/old", auth));
     assert.ok(answered.headers.deprecation, "the route still carries its Deprecation header");
     await apiGate(req("GET", "/v1/version", {})); // no credential: not anyone's usage

@@ -75,7 +75,7 @@ export function versionsUrls(t: VersionsTarget) {
   const q = encodeURIComponent(t.path);
   if ("workspace" in t.source) {
     const ws = encodeURIComponent(t.source.workspace);
-    return { read: `/v1/workspaces/${ws}/source?path=${q}`, list: `/v1/workspaces/${ws}/history?path=${q}&limit=200`, one: (id: string) => `/v1/workspaces/${ws}/history?id=${encodeURIComponent(id)}&path=${q}`, save: `/v1/workspaces/${ws}/source` };
+    return { read: `/v1/projects/${ws}/source?path=${q}`, list: `/v1/projects/${ws}/history?path=${q}&limit=200`, one: (id: string) => `/v1/projects/${ws}/history?id=${encodeURIComponent(id)}&path=${q}`, save: `/v1/projects/${ws}/source` };
   }
   const kind = encodeURIComponent(t.source.libraryKind);
   return { read: `/v1/library/${kind}?path=${q}`, list: `/v1/library/${kind}/history?path=${q}&limit=200`, one: (id: string) => `/v1/library/${kind}/history?id=${encodeURIComponent(id)}&path=${q}`, save: `/v1/library/${kind}` };
@@ -99,7 +99,7 @@ export function VersionsSheet({ tenant, source, path, onClose }: VersionsTarget 
   const urls = useMemo(() => versionsUrls({ tenant, source, path }), [tenant, where, path]);
   const headers = useMemo(() => ({ "x-foldrun-tenant": tenant }), [tenant]);
   const library = "libraryKind" in source;
-  const mayWrite = useCan(library ? "instructions:write" : "workspace:write");
+  const mayWrite = useCan(library ? "instructions:write" : "project:write");
   const [ask, dialog] = useConfirm();
 
   // What the file says now, and the sha the restore holds the server to.
@@ -274,7 +274,7 @@ export function VersionsSheet({ tenant, source, path, onClose }: VersionsTarget 
                   ) : clipped ? (
                     <span className="text-[11px] text-fg-muted">{$t("components.versions.tooLargeToRestore")}</span>
                   ) : (
-                    <Tooltip label={mayWrite ? undefined : needs(library ? "instructions:write" : "workspace:write")}>
+                    <Tooltip label={mayWrite ? undefined : needs(library ? "instructions:write" : "project:write")}>
                       <span className="inline-flex">
                         <button
                           type="button"

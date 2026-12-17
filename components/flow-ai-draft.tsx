@@ -59,11 +59,11 @@ export function FlowAiDraft({
   label?: string;
   variant?: "minimal" | "secondary";
 }) {
-  const mayWrite = useCan("workspace:write");
+  const mayWrite = useCan("project:write");
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Tooltip label={mayWrite ? (flow ? $t("components.flow-ai-draft.describeAChangeAndGetA", { flow: String(flow) }) : $t("components.flow-ai-draft.describeAFlowAndGetIts")) : needs("workspace:write")}>
+      <Tooltip label={mayWrite ? (flow ? $t("components.flow-ai-draft.describeAChangeAndGetA", { flow: String(flow) }) : $t("components.flow-ai-draft.describeAFlowAndGetIts")) : needs("project:write")}>
         <span className="inline-flex">
           <button
             type="button"
@@ -97,7 +97,7 @@ function DraftDialog({ workspace, tenant, flow, onClose }: { workspace: string; 
     setError(null);
     setDraft(null);
     try {
-      const res = await fetch(`/v1/workspaces/${workspace}/flows/draft`, {
+      const res = await fetch(`/v1/projects/${workspace}/flows/draft`, {
         method: "POST",
         headers,
         body: JSON.stringify({ description, ...(flow ? { flow } : {}) }),
@@ -143,7 +143,7 @@ function DraftDialog({ workspace, tenant, flow, onClose }: { workspace: string; 
     const done: string[] = [];
     try {
       for (const f of draft.files) {
-        const res = await fetch(`/v1/workspaces/${workspace}/source`, {
+        const res = await fetch(`/v1/projects/${workspace}/source`, {
           method: "PUT",
           headers,
           // A new file expects none there (ifMatch: null): one created since

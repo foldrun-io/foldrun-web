@@ -52,7 +52,7 @@ test("refuse, refuseWith and errorResponse answer in the request's shape; nothin
   });
 });
 
-const req = (headers: Record<string, string> = {}, p = "/v1/workspaces") => new NextRequest(`http://localhost${p}`, { headers });
+const req = (headers: Record<string, string> = {}, p = "/v1/projects") => new NextRequest(`http://localhost${p}`, { headers });
 
 test("the gate: a key on the current version gets Anthropic's body; an older pin, and a signed-in browser, the old one", async () => {
   resetApiGateCaches();
@@ -88,13 +88,13 @@ test("an account pinned before 2026-11-22 gets the old body from the proxy's own
   const { key } = await createApiKey("pinned-old", "ci", "ci@pinned.test", undefined, "admin", null);
   await updateAdminState("pinned-old", { apiVersion: "2026-10-26" }, "test", "api-version");
   forgetAccountProfile("pinned-old");
-  const big = new NextRequest("http://localhost/v1/workspaces/w/source", { method: "PUT", headers: { "x-api-key": key, "content-type": "application/json", "content-length": String(64 * 1024 * 1024) } });
+  const big = new NextRequest("http://localhost/v1/projects/w/source", { method: "PUT", headers: { "x-api-key": key, "content-type": "application/json", "content-length": String(64 * 1024 * 1024) } });
   const r = await proxy(big);
   assert.equal(r.status, 413);
   const body = (await r.json()) as { error: unknown };
   assert.equal(typeof body.error, "string", "the account's pin, not current");
   const { key: now } = await createApiKey("acme", "ci2", "ci@acme.test", undefined, "admin", null);
-  const r2 = await proxy(new NextRequest("http://localhost/v1/workspaces/w/source", { method: "PUT", headers: { "x-api-key": now, "content-type": "application/json", "content-length": String(64 * 1024 * 1024) } }));
+  const r2 = await proxy(new NextRequest("http://localhost/v1/projects/w/source", { method: "PUT", headers: { "x-api-key": now, "content-type": "application/json", "content-length": String(64 * 1024 * 1024) } }));
   assert.equal(((await r2.json()) as { type: string }).type, "error");
 });
 
@@ -139,7 +139,7 @@ test("on CloudAgent's hosts a refusal is said in CloudAgent's words; foldrun's h
     // either host it is the same body, foldrun's as it was (Codex r1: the
     // gate passes the Host's brand to errorBody, whose branding is proved above).
     resetApiGateCaches();
-    const bad = (host: string) => apiGate(new NextRequest(`http://${host}/v1/workspaces`, { headers: { host, "foldrun-version": "1999-01-01" } }));
+    const bad = (host: string) => apiGate(new NextRequest(`http://${host}/v1/projects`, { headers: { host, "foldrun-version": "1999-01-01" } }));
     const caBody = (await (await bad("api.cloudagent.example")).refuse!.json()) as { error: { message: string } };
     const frBody = (await (await bad("api.foldrun.example")).refuse!.json()) as { error: { message: string } };
     assert.deepEqual(caBody, frBody);

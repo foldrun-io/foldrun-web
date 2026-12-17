@@ -22,7 +22,7 @@ const { createApiKey } = await import("../server/auth.ts");
 type H = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 const library = (await import("../app/v1/library/[kind]/route.ts")) as unknown as { POST: H; PUT: H; DELETE: H };
 const gallery = (await import("../app/v1/library/gallery/route.ts")) as unknown as { POST: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
-const share = (await import("../app/v1/workspaces/[workspace]/source/share/route.ts")) as unknown as { POST: H };
+const share = (await import("../app/v1/projects/[workspace]/source/share/route.ts")) as unknown as { POST: H };
 const accountMd = (await import("../app/v1/account/agents-md/route.ts")) as unknown as { PUT: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
 
 const T = "acme";
@@ -55,7 +55,7 @@ test("an editor may not create, write or delete in the shared library; an admin 
 
 test("an editor may not install from the gallery or move a project file to shared", async () => {
   await refusal(await gallery.POST(req("/v1/library/gallery", "POST", editor, { tool: "web" })));
-  await refusal(await share.POST(req("/v1/workspaces/desk/source/share", "POST", editor, { path: "knowledge/house.md" }), desk));
+  await refusal(await share.POST(req("/v1/projects/desk/source/share", "POST", editor, { path: "knowledge/house.md" }), desk));
   assert.equal(fs.existsSync(path.join(ws, "knowledge", "house.md")), true, "not moved");
 });
 

@@ -53,7 +53,7 @@ export default async function WorkspaceFilesPage({
   // the list itself. Read here so the list and the browser's per-file pills
   // can never disagree; revoking still goes through the API.
   const role = await viewerRole();
-  const canRevoke = role === null || can(role, "workspace:write");
+  const canRevoke = role === null || can(role, "project:write");
   // A token is the link itself: only an admin or the link's maker is handed
   // it (and so a Copy button); everyone else sees the row, masked, and an
   // editor can still revoke it by id (30 Oct 2026) — the API's own rule.

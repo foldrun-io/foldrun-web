@@ -158,8 +158,8 @@ export function LiveRun({
   // last event — so the server and the browser draw the same thing.
   const clock = hydrated || run.finishedAt ? now : runClock(run);
   const [busy, setBusy] = useState(false);
-  // Erasing a run's record is workspace:manage (an admin), as the API asks.
-  const mayErase = useCan("workspace:manage");
+  // Erasing a run's record is project:manage (an admin), as the API asks.
+  const mayErase = useCan("project:manage");
   // What the approver wants to say on the way through — guidance on approve,
   // reason on reject. Keyed by step so parallel gates don't share a box.
   const [notes, setNotes] = useState<Record<number, string>>({});
@@ -273,7 +273,7 @@ export function LiveRun({
     m.again = false;
     m.abort = abort;
     try {
-      const res = await fetch(`/v1/workspaces/${workspace}/runs/${initial.id}`, { signal: abort.signal });
+      const res = await fetch(`/v1/projects/${workspace}/runs/${initial.id}`, { signal: abort.signal });
       if (!res.ok) return;
       const fresh = runFromPublic<{ steps: { meterId?: string; estimatedUsd?: number; chargedUsd?: number | null }[] }>(await res.json());
       if (!m.alive || gen !== m.gen || !fresh.steps.every((s) => typeof s.estimatedUsd === "number")) return;
@@ -344,7 +344,7 @@ export function LiveRun({
   useEffect(() => {
     if (!subscribe) return;
     const source = new EventSource(
-      `/v1/workspaces/${workspace}/runs/${initial.id}/stream`,
+      `/v1/projects/${workspace}/runs/${initial.id}/stream`,
     );
     source.onopen = () => setLink("live");
     source.addEventListener("run", (e) => {
@@ -491,7 +491,7 @@ export function LiveRun({
   const rerun = async (step: number, instruction?: string) => {
     setBusy(true);
     try {
-      const res = await fetch(`/v1/workspaces/${workspace}/runs/${run.id}/rerun`, {
+      const res = await fetch(`/v1/projects/${workspace}/runs/${run.id}/rerun`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
         body: JSON.stringify({ at: step + 1, step: step + 1, ...(instruction !== undefined ? { instruction } : {}) }),
@@ -521,7 +521,7 @@ export function LiveRun({
   const promote = async (should?: string) => {
     setBusy(true);
     try {
-      const res = await fetch(`/v1/workspaces/${workspace}/runs/${run.id}/promote`, {
+      const res = await fetch(`/v1/projects/${workspace}/runs/${run.id}/promote`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
         body: JSON.stringify(should ? { should } : {}),
@@ -545,7 +545,7 @@ export function LiveRun({
   const stop = async () => {
     setBusy(true);
     try {
-      await fetch(`/v1/workspaces/${workspace}/runs/${run.id}/stop`, {
+      await fetch(`/v1/projects/${workspace}/runs/${run.id}/stop`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
       });
@@ -565,7 +565,7 @@ export function LiveRun({
     }))) return;
     setBusy(true);
     try {
-      const res = await fetch(`/v1/workspaces/${workspace}/runs/${run.id}`, {
+      const res = await fetch(`/v1/projects/${workspace}/runs/${run.id}`, {
         method: "DELETE",
         headers: { "x-foldrun-tenant": tenant },
       });
@@ -587,7 +587,7 @@ export function LiveRun({
     setBusy(true);
     setBudgetError(null);
     try {
-      const res = await fetch(`/v1/workspaces/${workspace}/runs/${run.id}/approve`, {
+      const res = await fetch(`/v1/projects/${workspace}/runs/${run.id}/approve`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
         body: JSON.stringify({ decision, gate, ...(raise !== undefined ? { raise } : {}) }),
@@ -614,7 +614,7 @@ export function LiveRun({
       // FOL-793: the opening on screen, by its id — a click never decides a
       // gate that opened at the same agent since the page was drawn.
       const open = run.steps[step]?.gate;
-      const res = await fetch(`/v1/workspaces/${workspace}/runs/${run.id}/approve`, {
+      const res = await fetch(`/v1/projects/${workspace}/runs/${run.id}/approve`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
         body: JSON.stringify({
@@ -744,7 +744,7 @@ export function LiveRun({
         <MenuContent>
           <Tooltip label={$t("workspace.live-run.theRunRecordAsTheRunner")} side="left">
             <MenuItem asChild>
-              <a href={`/v1/workspaces/${encodeURIComponent(workspace)}/runs/${run.id}`} target="_blank" rel="noreferrer">
+              <a href={`/v1/projects/${encodeURIComponent(workspace)}/runs/${run.id}`} target="_blank" rel="noreferrer">
                 <Code2 aria-hidden />
                 {$t("workspace.live-run.runRecordJson")}
               </a>
@@ -1320,7 +1320,7 @@ export function LiveRun({
                   ...Array.from(named.matchAll(/(?:\.\.\/\.\.\/)?storage\/([\w./-]+?\.(?:mdx?|txt|csv|json))\b/gi), (m) => m[1]),
                 ])).slice(0, 4);
                 const imageSrc = (rel: string) =>
-                  `/v1/workspaces/${encodeURIComponent(workspace)}/storage/download?path=${encodeURIComponent(rel)}&inline=1`;
+                  `/v1/projects/${encodeURIComponent(workspace)}/storage/download?path=${encodeURIComponent(rel)}&inline=1`;
                 return (
                   <div className="rounded-md border border-line bg-surface p-3">
                     <div className="mb-1.5 text-[13px] font-medium text-fg">{$t("workspace.live-run.whatThisStepWillActOn")}</div>
@@ -1545,7 +1545,7 @@ export function LiveRun({
                         {files.map((f) => (
                           <li key={f.path} className="truncate">
                             <a
-                              href={`/v1/workspaces/${workspace}/runs/${run.id}/archive?agent=${encodeURIComponent(f.agent)}&path=${encodeURIComponent(f.path)}`}
+                              href={`/v1/projects/${workspace}/runs/${run.id}/archive?agent=${encodeURIComponent(f.agent)}&path=${encodeURIComponent(f.path)}`}
                               target="_blank"
                               rel="noreferrer"
                               className="font-mono text-[11px] text-fg-secondary underline-offset-2 hover:underline"
@@ -1602,7 +1602,7 @@ export function LiveRun({
                   agent={step.agent}
                   active={stepLive}
                   files={files}
-                  hrefOf={(f) => `/v1/workspaces/${workspace}/runs/${run.id}/archive?agent=${encodeURIComponent(f.agent)}&path=${encodeURIComponent(f.path)}`}
+                  hrefOf={(f) => `/v1/projects/${workspace}/runs/${run.id}/archive?agent=${encodeURIComponent(f.agent)}&path=${encodeURIComponent(f.path)}`}
                 />
               </div>
             );

@@ -23,7 +23,7 @@ import { addTrackedCustomers, customerTrackingStatus, listTrackedCustomers, trac
 import { allowedOf, enforcedLimits } from "@/platform/plan-limits";
 
 async function admin(req: NextRequest) {
-  const got = await requirePermission(req, "workspace:manage");
+  const got = await requirePermission(req, "project:manage");
   if (got.actor.workspaces !== null) throw new ApiError("the end customers the plan counts are the whole account's — they need an admin with access to every project", 403);
   return got;
 }

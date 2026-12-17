@@ -33,7 +33,7 @@ test("CloudAgent: no foldrun host anywhere", () => {
   assert.equal(w.api, "https://api.cloudagent.example/v1");
   assert.equal(w.openapi, "https://api.cloudagent.example/v1/openapi.json");
   assert.equal(w.mcp, "https://dash.cloudagent.example/v1/mcp");
-  assert.equal(w.projects[0].socket, "wss://api.cloudagent.example/v1/workspaces/home/socket");
+  assert.equal(w.projects[0].socket, "wss://api.cloudagent.example/v1/projects/home/socket");
   assert.match(w.projects[0].a2a[0].card, /^https:\/\/dash\.cloudagent\.example\/a2a\//);
   assert.doesNotMatch(JSON.stringify(w), /foldrun/);
 });

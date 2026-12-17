@@ -14,7 +14,7 @@ process.env.FOLDRUN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-backup
 delete process.env.FOLDRUN_DEV_NO_AUTH;
 delete process.env.FOLDRUN_DATABASE_URL;
 const { NextRequest } = await import("next/server");
-const restoreRoute = await import("../app/v1/workspaces/[workspace]/restore/route.ts");
+const restoreRoute = await import("../app/v1/projects/[workspace]/restore/route.ts");
 const backupsRoute = await import("../app/v1/account/backups/route.ts");
 const requestsRoute = await import("../app/v1/account/backups/requests/route.ts");
 const { createApiKey } = await import("../server/auth.ts");
@@ -28,7 +28,7 @@ const { key } = await createApiKey("acme", "ci", "ci@acme.test", undefined, "adm
 const { key: viewer } = await createApiKey("acme", "ro", "ro@acme.test", undefined, "viewer", null);
 const auth = (k = key) => ({ authorization: `Bearer ${k}`, "content-type": "application/json" });
 const restore = (body: object, k = key) =>
-  restoreRoute.POST(new NextRequest("http://x/v1/workspaces/desk/restore", { method: "POST", headers: auth(k), body: JSON.stringify(body) }), {
+  restoreRoute.POST(new NextRequest("http://x/v1/projects/desk/restore", { method: "POST", headers: auth(k), body: JSON.stringify(body) }), {
     params: Promise.resolve({ workspace: "desk" }),
   });
 

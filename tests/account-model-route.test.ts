@@ -95,7 +95,7 @@ test("an operator's account may store a login token (its own subscription)", asy
 });
 
 test("vocabulary offers models its supply can resolve when the catalogue is unavailable", async (t) => {
-  const vocab = await import("../app/v1/workspaces/[workspace]/vocabulary/route.ts");
+  const vocab = await import("../app/v1/projects/[workspace]/vocabulary/route.ts");
   const root = path.join(process.env.FOLDRUN_DATA!, "acme/workspaces/blog");
   fs.mkdirSync(path.join(root, "agents/writer"), { recursive: true });
   fs.writeFileSync(path.join(root, "agents/writer/agent.md"), "Write.");
@@ -104,7 +104,7 @@ test("vocabulary offers models its supply can resolve when the catalogue is unav
   const { familyCompletions } = await import("../server/model-completions.ts");
   const families = familyCompletions().map((m) => m.id);
   const read = async () => {
-    const req = new NextRequest("http://x/v1/workspaces/blog/vocabulary", { headers: h(admin) });
+    const req = new NextRequest("http://x/v1/projects/blog/vocabulary", { headers: h(admin) });
     const res = await vocab.GET(req, { params: Promise.resolve({ workspace: "blog" }) });
     assert.equal(res.status, 200);
     const body = await res.json();
@@ -165,7 +165,7 @@ test("vocabulary offers models its supply can resolve when the catalogue is unav
 });
 
 test("older vocabulary pins keep the shared arrays their editors read", async () => {
-  const { GET } = await import("../app/v1/workspaces/[workspace]/vocabulary/route.ts");
+  const { GET } = await import("../app/v1/projects/[workspace]/vocabulary/route.ts");
   const { AGENT_LOCAL_VERSION, RESOLVED_VERSION_HEADER, releasedVersions } = await import("../server/api-version.ts");
   const root = path.join(process.env.FOLDRUN_DATA!, "acme/workspaces/pinned");
   for (const file of ["agents/writer/agent.md", "scripts/shared.py", "agents/writer/scripts/private.py", "agents/writer/skills/edit/SKILL.md", "skills/manual/SKILL.md"]) {
@@ -174,7 +174,7 @@ test("older vocabulary pins keep the shared arrays their editors read", async ()
   }
   const read = async (version?: string) => {
     const headers = { ...h(admin), ...(version && { [RESOLVED_VERSION_HEADER]: version }) };
-    const res = await GET(new NextRequest("http://x/v1/workspaces/pinned/vocabulary", { headers }), { params: Promise.resolve({ workspace: "pinned" }) });
+    const res = await GET(new NextRequest("http://x/v1/projects/pinned/vocabulary", { headers }), { params: Promise.resolve({ workspace: "pinned" }) });
     assert.equal(res.status, 200);
     return res.json();
   };

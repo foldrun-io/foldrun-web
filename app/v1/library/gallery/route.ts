@@ -15,7 +15,7 @@ import { jsonObject, optionalString } from "@/server/body";
  */
 export async function GET(req: NextRequest) {
   try {
-    const tenant = (await requireAccountWide(req, "workspace:read")).tenant;
+    const tenant = (await requireAccountWide(req, "project:read")).tenant;
     const reader = (kind: "tools" | "skills") => (rel: string) => (libraryFileExists(tenant, kind, rel) ? readLibraryFileSent(tenant, kind, rel) : null);
     const tools = GALLERY.map((t) => ({
       name: t.name,

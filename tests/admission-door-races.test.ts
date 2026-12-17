@@ -109,8 +109,8 @@ fs.writeFileSync(path.join(ws, "AGENTS.md"), "---\nname: desk\n---\n");
 fs.writeFileSync(path.join(ws, "agents", "writer", "agent.md"), "---\nname: writer\ndescription: writes\n---\n\nWrite.\n");
 fs.writeFileSync(path.join(ws, "flows", "leads.md"), "---\nname: leads\ndescription: finds leads\na2a:\n  publish: true\n---\n\n1. [[writer]] — find leads\n");
 
-const flowRun = (await import("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts")) as unknown as { POST: Handler<{ workspace: string; flow: string }> };
-const evalRun = (await import("../app/v1/workspaces/[workspace]/evals/[evalName]/run/route.ts")) as unknown as { POST: Handler<{ workspace: string; evalName: string }> };
+const flowRun = (await import("../app/v1/projects/[workspace]/flows/[flow]/run/route.ts")) as unknown as { POST: Handler<{ workspace: string; flow: string }> };
+const evalRun = (await import("../app/v1/projects/[workspace]/evals/[evalName]/run/route.ts")) as unknown as { POST: Handler<{ workspace: string; evalName: string }> };
 fs.mkdirSync(path.join(ws, "evals"), { recursive: true });
 for (const e of ["q1", "q2"]) fs.writeFileSync(path.join(ws, "evals", `${e}.md`), `---\nname: ${e}\nagent: writer\n---\n\n## says hi\ntask: Say hi.\nexpect:\n  - contains: hi\n`);
 
@@ -148,9 +148,9 @@ const asAdmin = (url: string, body: unknown) => new NextRequest(`https://app.exa
 test("Codex r1 #3: a flow start the door turns away never leaves its body key looking started to a second start", async () => {
   const { asked, letGo } = arm();
   const at = { params: Promise.resolve({ workspace: "desk", flow: "leads" }) };
-  const first = flowRun.POST(asAdmin("/v1/workspaces/desk/flows/leads/run", { idempotencyKey: "race-key-1" }), at);
+  const first = flowRun.POST(asAdmin("/v1/projects/desk/flows/leads/run", { idempotencyKey: "race-key-1" }), at);
   await asked;
-  const second = await flowRun.POST(asAdmin("/v1/workspaces/desk/flows/leads/run", { idempotencyKey: "race-key-1" }), { params: Promise.resolve({ workspace: "desk", flow: "leads" }) });
+  const second = await flowRun.POST(asAdmin("/v1/projects/desk/flows/leads/run", { idempotencyKey: "race-key-1" }), { params: Promise.resolve({ workspace: "desk", flow: "leads" }) });
   letGo();
   await first;
   const body = (await second.json()) as { runId?: string; started?: boolean };
@@ -160,9 +160,9 @@ test("Codex r1 #3: a flow start the door turns away never leaves its body key lo
 test("Codex r1 #1: an eval holds its run-start permit while it runs, so a second eval waits its turn", async () => {
   let open!: () => void;
   evalGate = new Promise<void>((r) => (open = r));
-  const a = evalRun.POST(asAdmin("/v1/workspaces/desk/evals/q1/run", {}), { params: Promise.resolve({ workspace: "desk", evalName: "q1" }) });
+  const a = evalRun.POST(asAdmin("/v1/projects/desk/evals/q1/run", {}), { params: Promise.resolve({ workspace: "desk", evalName: "q1" }) });
   await new Promise((r) => setTimeout(r, 50));
-  const b = evalRun.POST(asAdmin("/v1/workspaces/desk/evals/q2/run", {}), { params: Promise.resolve({ workspace: "desk", evalName: "q2" }) });
+  const b = evalRun.POST(asAdmin("/v1/projects/desk/evals/q2/run", {}), { params: Promise.resolve({ workspace: "desk", evalName: "q2" }) });
   const second = await Promise.race([b, new Promise<Response>((r) => setTimeout(() => r(new Response(null, { status: 202 })), 200))]);
   open();
   evalGate = null;
@@ -170,14 +170,14 @@ test("Codex r1 #1: an eval holds its run-start permit while it runs, so a second
   assert.equal(second.status, 429, `a second eval started while the first held the account's one start: ${second.status}`);
 });
 
-const workspacesRoute = (await import("../app/v1/workspaces/route.ts")) as unknown as { POST: (req: Req) => Promise<Response> };
+const workspacesRoute = (await import("../app/v1/projects/route.ts")) as unknown as { POST: (req: Req) => Promise<Response> };
 
 test("Codex r2 #4: a workspace deleted while its replacement waits at the door is made again as a new one, under the project lock", async () => {
   const dir = path.join(DATA, "acme", "workspaces", "gone");
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "AGENTS.md"), "---\nname: gone\n---\n");
   const { asked, letGo } = arm(true);
-  const pending = workspacesRoute.POST(asAdmin("/v1/workspaces", { name: "gone", files: [{ path: "AGENTS.md", content: "---\nname: gone\n---\n\nagain\n" }] }));
+  const pending = workspacesRoute.POST(asAdmin("/v1/projects", { name: "gone", files: [{ path: "AGENTS.md", content: "---\nname: gone\n---\n\nagain\n" }] }));
   const early = await Promise.race([asked.then(() => null), pending]);
   assert.equal(early, null, `answered before the door: ${early && early.status} ${early && (await early.clone().text())}`);
   fs.rmSync(dir, { recursive: true, force: true });

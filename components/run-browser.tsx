@@ -43,7 +43,7 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
   const [frames, setFrames] = useState<Frame[]>([]);
   const kept = useRef<Frame[]>([]);
   useEffect(() => {
-    const base = `/v1/workspaces/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(runId)}/live`;
+    const base = `/v1/projects/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(runId)}/live`;
     let stopped = false;
     const keep = (next: Frame[]) => {
       while (next.length > REWIND_FRAMES) URL.revokeObjectURL(next.shift()!.src);

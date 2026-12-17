@@ -27,10 +27,10 @@ const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const assistant = await import("../server/assistant.ts");
 const docs = await import("../server/assistant-docs.ts");
-const route = (await import("../app/v1/workspaces/[workspace]/assistant/route.ts")) as {
+const route = (await import("../app/v1/projects/[workspace]/assistant/route.ts")) as {
   POST: (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ workspace: string }> }) => Promise<Response>;
 };
-const source = (await import("../app/v1/workspaces/[workspace]/source/route.ts")) as {
+const source = (await import("../app/v1/projects/[workspace]/source/route.ts")) as {
   PUT: (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ workspace: string }> }) => Promise<Response>;
 };
 
@@ -53,7 +53,7 @@ const { key: viewer } = await createApiKey(TENANT, "viewer", "owner@acme.test", 
 const ctx = { params: Promise.resolve({ workspace: WS }) };
 const post = (body: unknown, opts: { key?: string; stream?: boolean } = {}) =>
   route.POST(
-    new NextRequest(`http://localhost/v1/workspaces/${WS}/assistant`, {
+    new NextRequest(`http://localhost/v1/projects/${WS}/assistant`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${opts.key ?? editor}`,
@@ -290,7 +290,7 @@ test("every kind of file it may propose is one the source PUT will save", async 
   assert.deepEqual(assistant.checkProposals(TENANT, WS, files).filter((i) => i.level === "error"), []);
   for (const f of files) {
     const res = await source.PUT(
-      new NextRequest(`http://localhost/v1/workspaces/${WS}/source`, {
+      new NextRequest(`http://localhost/v1/projects/${WS}/source`, {
         method: "PUT",
         headers: { authorization: `Bearer ${editor}`, "content-type": "application/json" },
         body: JSON.stringify({ path: f.path, content: f.content, message: "written with the assistant: test", ifMatch: null }),
@@ -346,12 +346,12 @@ test("proposes a new workspace only under a free, well-formed name", async () =>
   assert.equal(fs.existsSync(path.join(DATA, TENANT, "workspaces", "ads-desk")), false, "proposing creates nothing");
 });
 
-test("POST /v1/workspaces with ifAbsent refuses a name that exists, and never deploys over it", async () => {
-  const workspaces = (await import("../app/v1/workspaces/route.ts")) as { POST: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
+test("POST /v1/projects with ifAbsent refuses a name that exists, and never deploys over it", async () => {
+  const workspaces = (await import("../app/v1/projects/route.ts")) as { POST: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
   const { key: admin } = await createApiKey(TENANT, "admin", "owner@acme.test", undefined, "admin");
   const create = (name: string) =>
     workspaces.POST(
-      new NextRequest("http://localhost/v1/workspaces", {
+      new NextRequest("http://localhost/v1/projects", {
         method: "POST",
         headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" },
         body: JSON.stringify({ name, template: true, ifAbsent: true }),

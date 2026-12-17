@@ -42,7 +42,7 @@ export const accessReadsForTests = () => batchReads;
 
 /** The person the stream is for: refused as GET …/shared-agent refuses, and also a support view or another audience's session. */
 export async function requireStreamReader(req: NextRequest): Promise<{ tenant: string; actor: Actor }> {
-  const who = await requirePerson(req, "workspace:read", { cliLogin: true });
+  const who = await requirePerson(req, "project:read", { cliLogin: true });
   await assertDashboardSession(req, who.actor);
   return who;
 }

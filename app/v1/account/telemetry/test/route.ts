@@ -16,7 +16,7 @@ import { brandFacts } from "@/platform/team-brand";
 
 export async function POST(req: NextRequest) {
   try {
-    const { tenant, actor } = await requirePermission(req, "workspace:manage");
+    const { tenant, actor } = await requirePermission(req, "project:manage");
     const body = (await jsonObject(req, { optional: true })) as { workspace?: unknown };
     const workspace = typeof body.workspace === "string" && body.workspace ? body.workspace : null;
     if (workspace) assertWorkspaceScope(actor, workspace);

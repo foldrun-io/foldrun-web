@@ -85,7 +85,7 @@ export function counts(lines: TraceLine[]): Record<TraceKind | "all", number> {
 }
 
 /** What a viewer reads in place of a recorded call's input/output: the calls
- *  route needs workspace:write (they can hold what a tool read — customer data,
+ *  route needs project:write (they can hold what a tool read — customer data,
  *  fragments a mask missed). Courtesy only; the server is what refuses. */
 export const callContentNeeds = () => $t("components.trace-model.callContentIsForEditorsAnd");
 

@@ -88,7 +88,7 @@ export interface VersionChange {
  */
 export const SKILL_ATTACHMENTS_VERSION = "2026-12-18";
 const attachmentReads = [
-  { method: "GET", path: /^\/v1\/workspaces\/[^/]+\/source$/, file: "app/v1/workspaces/[workspace]/source/route.ts" },
+  { method: "GET", path: /^\/v1\/projects\/[^/]+\/source$/, file: "app/v1/projects/[workspace]/source/route.ts" },
   { method: "GET", path: /^\/v1\/library\/skills$/, file: "app/v1/library/[kind]/route.ts" },
   { method: "GET", path: /^\/v1\/library\/gallery$/, file: "app/v1/library/gallery/route.ts" },
 ];
@@ -96,7 +96,7 @@ const attachmentReads = [
 /** Headerless clients predate attachment decoding. Keep their pull and
  *  replacement deploy on the same contract, even without an account pin. */
 export function attachmentDefault(method: string, path: string): string | null {
-  const deploy = method === "POST" && /^\/v1\/workspaces\/[^/]+\/deploy$/.test(path);
+  const deploy = method === "POST" && /^\/v1\/projects\/[^/]+\/deploy$/.test(path);
   return deploy || attachmentReads.some((r) => r.method === method && r.path.test(path)) ? AGENT_LOCAL_VERSION : null;
 }
 
@@ -129,7 +129,7 @@ export const VERSION_CHANGES: VersionChange[] = [
   {
     version: AGENT_LOCAL_VERSION,
     summary: "workspace vocabulary groups private scripts and skills by agent in agentLocal; older pins keep all names in scripts and skills",
-    routes: [{ method: "GET", path: /^\/v1\/workspaces\/[^/]+\/vocabulary$/, file: "app/v1/workspaces/[workspace]/vocabulary/route.ts" }],
+    routes: [{ method: "GET", path: /^\/v1\/projects\/[^/]+\/vocabulary$/, file: "app/v1/projects/[workspace]/vocabulary/route.ts" }],
     downgrade(body, { status }) {
       const vocab = body as Vocabulary | null;
       if (status !== 200 || !Array.isArray(vocab?.agentLocal)) return body;
@@ -148,7 +148,7 @@ export const VERSION_CHANGES: VersionChange[] = [
     summary: "out-of-credits refusals are HTTP 402 with error.type credits_empty or subscription_credit_used, both balances and a top-up link",
     routes: [
       ...PUBLIC_NAME_ROUTES.filter(({ file }) => /\/(?:run|rerun)\/route\.ts$/.test(file)),
-      { method: "POST", path: /^\/v1\/(?:workspaces\/[^/]+\/storage\/)?extract$/, file: "server/api.ts" },
+      { method: "POST", path: /^\/v1\/(?:projects\/[^/]+\/storage\/)?extract$/, file: "server/api.ts" },
     ],
     downgrade(body, ctx) {
       const e = (body as { error?: { type?: string; message?: string; code?: string } } | null)?.error;
@@ -184,8 +184,8 @@ export const VERSION_CHANGES: VersionChange[] = [
     version: "2026-12-13",
     summary: "hook events are renamed tool.before, tool.after, agent.before, agent.after, webhook.before and run.before (were tool.call, tool.result, step.start, step.end, delivery and start) in GET …/hooks (`on`, recent `event`) and POST …/hooks/<name>/test (`on`); callers pinned earlier get the old names",
     routes: [
-      { method: "GET", path: /^\/v1\/workspaces\/[^/]+\/hooks$/, file: "app/v1/workspaces/[workspace]/hooks/route.ts" },
-      { method: "POST", path: /^\/v1\/workspaces\/[^/]+\/hooks\/[^/]+\/test$/, file: "app/v1/workspaces/[workspace]/hooks/[flow]/test/route.ts" },
+      { method: "GET", path: /^\/v1\/projects\/[^/]+\/hooks$/, file: "app/v1/projects/[workspace]/hooks/route.ts" },
+      { method: "POST", path: /^\/v1\/projects\/[^/]+\/hooks\/[^/]+\/test$/, file: "app/v1/projects/[workspace]/hooks/[flow]/test/route.ts" },
     ],
     downgrade(body) {
       const old: Record<string, string> = { "tool.before": "tool.call", "tool.after": "tool.result", "agent.before": "step.start", "agent.after": "step.end", "webhook.before": "delivery", "run.before": "start" };
@@ -408,7 +408,7 @@ export function currentBodyOf(res: Response): unknown {
 export interface Deprecation {
   method: string;
   path: RegExp;
-  /** The route as people read it, for What's new: `DELETE /v1/workspaces/<ws>/thing`. */
+  /** The route as people read it, for What's new: `DELETE /v1/projects/<ws>/thing`. */
   route: string;
   /** When it was deprecated (ISO date). */
   deprecatedAt: string;
@@ -436,8 +436,8 @@ export const DEPRECATIONS: Deprecation[] = [
   // every account on the install is the operator's own, and the /git/
   // remote was never reachable from outside. The owner's call, against the
   // six-month default — a deprecation with customers on it gets the six.
-  { method: "GET", path: /^\/v1\/workspaces\/[^/]+\/repo$/, route: "GET /v1/workspaces/<ws>/repo", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/backups-and-restore" },
-  { method: "POST", path: /^\/v1\/workspaces\/[^/]+\/repo$/, route: "POST /v1/workspaces/<ws>/repo", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/backups-and-restore" },
+  { method: "GET", path: /^\/v1\/projects\/[^/]+\/repo$/, route: "GET /v1/projects/<ws>/repo", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/backups-and-restore" },
+  { method: "POST", path: /^\/v1\/projects\/[^/]+\/repo$/, route: "POST /v1/projects/<ws>/repo", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/backups-and-restore" },
   { method: "POST", path: /^\/v1\/git\/[^/]+\/[^/]+$/, route: "POST /v1/git/<account>/<ws>", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/deploying" },
   // One mechanism per flow edit (FOL-75, 5 Nov 2026): adding and removing a
   // step are PATCH { edit: { op: "insert" | "remove" } } — what the canvas,
@@ -445,15 +445,15 @@ export const DEPRECATIONS: Deprecation[] = [
   // the end) and DELETE ({ step }) made the same edits; sunset the same day
   // (owner, 5 Nov 2026: "deprecate now" — no paying customers, and no client
   // of ours calls them). Not /flows/draft, whose POST drafts.
-  { method: "POST", path: /^\/v1\/workspaces\/[^/]+\/flows\/(?!draft$)[^/]+$/, route: "POST /v1/workspaces/<ws>/flows/<flow>", deprecatedAt: "2026-11-05", sunsetAt: "2026-11-05", link: "https://docs.foldrun.io/api" },
-  { method: "DELETE", path: /^\/v1\/workspaces\/[^/]+\/flows\/(?!draft$)[^/]+$/, route: "DELETE /v1/workspaces/<ws>/flows/<flow>", deprecatedAt: "2026-11-05", sunsetAt: "2026-11-05", link: "https://docs.foldrun.io/api" },
+  { method: "POST", path: /^\/v1\/projects\/[^/]+\/flows\/(?!draft$)[^/]+$/, route: "POST /v1/projects/<ws>/flows/<flow>", deprecatedAt: "2026-11-05", sunsetAt: "2026-11-05", link: "https://docs.foldrun.io/api" },
+  { method: "DELETE", path: /^\/v1\/projects\/[^/]+\/flows\/(?!draft$)[^/]+$/, route: "DELETE /v1/projects/<ws>/flows/<flow>", deprecatedAt: "2026-11-05", sunsetAt: "2026-11-05", link: "https://docs.foldrun.io/api" },
 ];
 
 /**
  * Where the OpenAPI document was wrong and the API never behaved the way it
  * said, so correcting the document is not a break. scripts/api-guard.mjs
  * reports these instead of refusing them. `path` is the OpenAPI path,
- * `/v1/workspaces/{workspace}/runs`. Never for a real change in what the
+ * `/v1/projects/{workspace}/runs`. Never for a real change in what the
  * API does: that is a VersionChange.
  */
 export const SCHEMA_CORRECTIONS: { method: string; path: string; reason: string }[] = [
@@ -464,7 +464,7 @@ export const SCHEMA_CORRECTIONS: { method: string; path: string; reason: string 
   },
   {
     method: "DELETE",
-    path: "/v1/workspaces/{workspace}/flows/draft",
+    path: "/v1/projects/{workspace}/flows/draft",
     reason: "the documented answer (ok, flow) has not been sent since the route's sunset on 5 Nov 2026 (FOL-75): it answers 410 and nothing else; the shared flow schema's steps → agents rename reaches it only on paper (corrected 14 Dec 2026)",
   },
   {
@@ -489,17 +489,17 @@ export const SCHEMA_CORRECTIONS: { method: string; path: string; reason: string 
   },
   {
     method: "POST",
-    path: "/v1/workspaces/{workspace}/shares",
+    path: "/v1/projects/{workspace}/shares",
     reason: "url and token were documented as always strings; its value is answered once and an Idempotency-Key replay has answered null in its place since 1 Dec 2026 (corrected 8 Dec 2026)",
   },
   {
     method: "POST",
-    path: "/v1/workspaces/{workspace}/hooks/{flow}/test",
+    path: "/v1/projects/{workspace}/hooks/{flow}/test",
     reason: "event was documented as always an object; it is held back the same way and an Idempotency-Key replay has answered null in its place since 1 Dec 2026 (corrected 8 Dec 2026)",
   },
   {
     method: "POST",
-    path: "/v1/workspaces/{workspace}/deploy",
+    path: "/v1/projects/{workspace}/deploy",
     reason: "files was documented as a path → content object; the route has only ever taken an array of { path, content } and refuses an object with 400 (corrected 30 Oct 2026)",
   },
   {
@@ -569,9 +569,99 @@ export function apiChangelog(changes: VersionChange[] = VERSION_CHANGES, depreca
 
 // Owner-approved route removals before paying customers (CLAUDE.md). The
 // guard accepts a newly recorded removal only for this exact method/path.
-export const ROUTE_REMOVALS = [
+const inboundRemovals = [
   { method: "GET", path: "/v1/hooks/{tenant}/{workspace}/{flow}" },
   { method: "POST", path: "/v1/hooks/{tenant}/{workspace}/{flow}" },
   { method: "POST", path: "/v1/inbox/{tenant}/{workspace}/{flow}" },
   { method: "POST", path: "/v1/events/{tenant}/{workspace}/{runId}" },
 ].map((op) => ({ ...op, reason: "R2 owner-approved removal, 16 Dec 2026. CLI and docs moved to /v1/inbound/{id} in the same release." }));
+
+// Freeze the retired inventory independently of future project routes.
+const projectRouteRemovals = [
+  { path: "/v1/workspaces", methods: ["GET", "POST"] },
+  { path: "/v1/workspaces/{workspace}", methods: ["GET", "PATCH", "DELETE"] },
+  { path: "/v1/workspaces/{workspace}/a2a", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/agents", methods: ["GET", "POST"] },
+  { path: "/v1/workspaces/{workspace}/agents/{agent}", methods: ["PATCH"] },
+  { path: "/v1/workspaces/{workspace}/agents/{agent}/run", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/agents/import", methods: ["GET", "POST"] },
+  { path: "/v1/workspaces/{workspace}/assets", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/assistant", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/check", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/connections", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/deploy", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/evals", methods: ["GET", "POST"] },
+  { path: "/v1/workspaces/{workspace}/evals/{evalName}/compare", methods: ["GET", "POST"] },
+  { path: "/v1/workspaces/{workspace}/evals/{evalName}/grade", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/evals/{evalName}/grades", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/evals/{evalName}/improve", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/evals/{evalName}/run", methods: ["GET", "POST"] },
+  { path: "/v1/workspaces/{workspace}/evals/trends", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/export", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/flows", methods: ["GET", "POST"] },
+  { path: "/v1/workspaces/{workspace}/flows/{flow}", methods: ["PATCH"] },
+  { path: "/v1/workspaces/{workspace}/flows/{flow}/filter", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/flows/{flow}/run", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/flows/draft", methods: ["POST", "PATCH", "DELETE"] },
+  { path: "/v1/workspaces/{workspace}/history", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/hooks", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/hooks/{flow}", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/hooks/{flow}/rotate", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/hooks/{flow}/test", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/import", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/notify/deliveries", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/notify/deliveries/{id}/redeliver", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/notify/test", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/observe", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/pause", methods: ["GET", "POST", "DELETE"] },
+  { path: "/v1/workspaces/{workspace}/proposals", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/proposals/{id}", methods: ["GET", "POST"] },
+  { path: "/v1/workspaces/{workspace}/repo", methods: ["GET", "PUT", "DELETE"] },
+  { path: "/v1/workspaces/{workspace}/restore", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/runs", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/runs/{runId}", methods: ["GET", "DELETE"] },
+  { path: "/v1/workspaces/{workspace}/runs/{runId}/answer", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/runs/{runId}/approve", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/runs/{runId}/archive", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/runs/{runId}/calls/{callId}", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/runs/{runId}/compare", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/runs/{runId}/files", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/runs/{runId}/live", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/runs/{runId}/live/stream", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/runs/{runId}/message", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/runs/{runId}/promote", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/runs/{runId}/rerun", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/runs/{runId}/stop", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/runs/{runId}/stream", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/runs/{runId}/trace", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/runs/bulk", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/runtimes", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/service-accounts", methods: ["GET", "POST"] },
+  { path: "/v1/workspaces/{workspace}/service-accounts/{id}", methods: ["PATCH", "DELETE"] },
+  { path: "/v1/workspaces/{workspace}/sessions", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/sessions/{context}", methods: ["PATCH"] },
+  { path: "/v1/workspaces/{workspace}/sessions/{context}/messages", methods: ["GET", "POST"] },
+  { path: "/v1/workspaces/{workspace}/sessions/{context}/messages/take", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/sessions/{context}/owner", methods: ["GET", "POST"] },
+  { path: "/v1/workspaces/{workspace}/sessions/{context}/trust", methods: ["GET", "POST", "DELETE"] },
+  { path: "/v1/workspaces/{workspace}/shared-agent", methods: ["GET", "POST"] },
+  { path: "/v1/workspaces/{workspace}/shared-agent/revision", methods: ["GET", "POST"] },
+  { path: "/v1/workspaces/{workspace}/shared-agent/seen", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/shared-agent/stop", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/shared-agent/stream", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/shares", methods: ["GET", "POST", "DELETE"] },
+  { path: "/v1/workspaces/{workspace}/snapshots", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/socket", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/source", methods: ["GET", "PUT", "PATCH", "DELETE"] },
+  { path: "/v1/workspaces/{workspace}/source/share", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/storage", methods: ["GET", "POST", "PUT", "DELETE"] },
+  { path: "/v1/workspaces/{workspace}/storage/download", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/storage/extract", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/storage/preview", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/storage/upload-url", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/tools/{tool}/test", methods: ["POST"] },
+  { path: "/v1/workspaces/{workspace}/triggers", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/vocabulary", methods: ["GET"] },
+].flatMap(({ path, methods }) => methods.map((method) => ({ method, path, reason: "R1a owner-approved removal. Use /v1/projects with the same method and suffix." })));
+
+export const ROUTE_REMOVALS = [...inboundRemovals, ...projectRouteRemovals];

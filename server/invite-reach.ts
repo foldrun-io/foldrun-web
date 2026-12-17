@@ -34,7 +34,7 @@ export async function reachableInvite(tenant: string, id: string, actor: Actor) 
  * operator console's), which is no dashboard sign-in.
  */
 export async function requireSelf(req: NextRequest): Promise<{ actor: Actor & { kind: "user" }; from: { tenant: string; credential?: PersonCredential } }> {
-  const { tenant, actor } = await requirePerson(req, "workspace:read", { cliLogin: true });
+  const { tenant, actor } = await requirePerson(req, "project:read", { cliLogin: true });
   await assertDashboardSession(req, actor);
   const credential = credentialOf(actor);
   return { actor, from: { tenant, ...(credential ? { credential } : {}) } };

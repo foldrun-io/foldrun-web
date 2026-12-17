@@ -18,7 +18,7 @@ import { chargeMargin } from "@/platform/model-gateway";
 
 export async function GET(req: NextRequest) {
   try {
-    const { tenant } = await requireAccountWide(req, "workspace:read");
+    const { tenant } = await requireAccountWide(req, "project:read");
     const days = intParam(req.nextUrl.searchParams.get("days"), 7, 1, 90);
     return NextResponse.json({ days, customers: await spendByCustomer(tenant, days, chargeMargin()) });
   } catch (err) {

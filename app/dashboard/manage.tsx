@@ -28,7 +28,7 @@ export function DeleteButton({
   body,
   confirmText,
   redirectTo,
-  action = "workspace:write",
+  action = "project:write",
   variant = "link",
 }: {
   endpoint: string;
@@ -39,7 +39,7 @@ export function DeleteButton({
   /** "button" in a Danger zone card; "link" (quiet text) inside a row. */
   variant?: "link" | "button";
   /** The permission the DELETE asks for — a run's record is erased by
-   *  workspace:manage, not by whoever may write. */
+   *  project:manage, not by whoever may write. */
   action?: Action;
 }) {
   const router = useRouter();

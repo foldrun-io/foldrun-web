@@ -50,13 +50,13 @@ const revoke = await mod("../app/v1/mcp/oauth/revoke/route.ts");
 const mcp = await mod("../app/v1/mcp/route.ts");
 const connections = await mod("../app/v1/mcp/connections/route.ts");
 const connection = await mod("../app/v1/mcp/connections/[id]/route.ts");
-const workspacesRoute = await mod("../app/v1/workspaces/route.ts");
-const workspaceRoute = await mod("../app/v1/workspaces/[workspace]/route.ts");
-const runsRoute = await mod("../app/v1/workspaces/[workspace]/runs/route.ts");
-const storageRoute = await mod("../app/v1/workspaces/[workspace]/storage/route.ts");
-const flowRun = await mod("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts");
+const workspacesRoute = await mod("../app/v1/projects/route.ts");
+const workspaceRoute = await mod("../app/v1/projects/[workspace]/route.ts");
+const runsRoute = await mod("../app/v1/projects/[workspace]/runs/route.ts");
+const storageRoute = await mod("../app/v1/projects/[workspace]/storage/route.ts");
+const flowRun = await mod("../app/v1/projects/[workspace]/flows/[flow]/run/route.ts");
 const keysRoute = await mod("../app/v1/keys/route.ts");
-const socketRoute = await mod("../app/v1/workspaces/[workspace]/socket/route.ts");
+const socketRoute = await mod("../app/v1/projects/[workspace]/socket/route.ts");
 const teamRoute = await mod("../app/v1/team/route.ts");
 const sessionsRoute = await mod("../app/v1/auth/sessions/route.ts");
 const mfaSetup = await mod("../app/v1/auth/mfa/setup/route.ts");
@@ -110,7 +110,7 @@ async function newClient() {
 }
 
 function requestQuery(clientId: string, challenge: string, extra: Record<string, string | null> = {}) {
-  const q = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: CALLBACK, code_challenge: challenge, code_challenge_method: "S256", state: "st-9", scope: "workspaces:read runs:read flows:run" });
+  const q = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: CALLBACK, code_challenge: challenge, code_challenge_method: "S256", state: "st-9", scope: "project:read runs:read flows:run" });
   for (const [k, v] of Object.entries(extra)) {
     if (v === null) q.delete(k);
     else q.set(k, v);
@@ -135,8 +135,8 @@ async function connect(opts: { cookie?: string; scope?: string; scopes?: string[
   return { client, code, verifier, ...((await res.json()) as { access_token: string; refresh_token: string; scope: string; expires_in: number }) };
 }
 
-const listWs = (t: string) => getAs(workspacesRoute.GET, `${API}/workspaces`, bearer(t));
-const listRuns = (t: string, ws = "desk") => getAs(runsRoute.GET, `${API}/workspaces/${ws}/runs`, bearer(t), { workspace: ws });
+const listWs = (t: string) => getAs(workspacesRoute.GET, `${API}/projects`, bearer(t));
+const listRuns = (t: string, ws = "desk") => getAs(runsRoute.GET, `${API}/projects/${ws}/runs`, bearer(t), { workspace: ws });
 const errorOf = async (res: Response) => {
   const b = (await res.json()) as { error?: string | { message?: string; code?: string }; code?: string };
   return typeof b.error === "object" ? { message: b.error.message ?? "", code: b.error.code } : { message: b.error ?? "", code: b.code };
@@ -149,8 +149,27 @@ test("discovery: the REST API is a protected resource of the same server, with i
   assert.ok((doc.scopes_supported as string[]).includes("runs:read"));
   assert.ok(!(doc.scopes_supported as string[]).includes("mcp:read"));
   const as = (await (await getAs(asm.GET, `${ORIGIN}/.well-known/oauth-authorization-server`, {})).json()) as Record<string, string[]>;
-  for (const s of ["mcp:read", "workspaces:read", "runs:read", "flows:run", "storage:write"]) assert.ok(as.scopes_supported.includes(s), s);
+  for (const s of ["mcp:read", "project:read", "runs:read", "flows:run", "storage:write"]) assert.ok(as.scopes_supported.includes(s), s);
   assert.deepEqual(as.code_challenge_methods_supported, ["S256"]);
+});
+
+test("an existing project grant opens only its original projects after the rename", async () => {
+  const t = await connect({ scope: "project:read", workspaces: ["desk"] });
+  const live = await oauth.resolveAccessToken(t.access_token);
+  assert.ok(live.ok);
+  const { keyedStore } = await import("@/platform/keyed-store.ts");
+  const { mcpOauthGrants } = await import("@/platform/schema.ts");
+  const { accountDir } = await import("@/lib/store.ts");
+  const records = keyedStore<typeof live.grant>(mcpOauthGrants, (tenant) => path.join(accountDir(tenant), "mcp-oauth-grants.json"));
+  for (const legacy of ["workspace:read", "workspaces:read"]) {
+    await records.put("acme", live.grant.id, { ...live.grant, scope: legacy });
+    assert.equal((await listWs(t.access_token)).status, 200);
+    const other = await getAs(workspaceRoute.GET, `${API}/projects/other`, bearer(t.access_token), { workspace: "other" });
+    assert.equal(other.status, 403);
+    assert.equal((await oauth.getGrant("acme", live.grant.id))?.scope, "project:read");
+  }
+  const refreshed = await tokenForm({ grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: t.client.client_id });
+  assert.equal((await refreshed.json()).scope, "project:read");
 });
 
 test("the approval page says what the app asks for, and what the person's role cannot give", async () => {
@@ -166,6 +185,7 @@ test("the approval page says what the app asks for, and what the person's role c
   assert.equal((await redirectOf(requestQuery(client.client_id, challenge, { scope: "runs:read mcp:read" }))).searchParams.get("error"), "invalid_scope", "never mixed");
   assert.equal((await redirectOf(requestQuery(client.client_id, challenge, { scope: "mcp:read", resource: API }))).searchParams.get("error"), "invalid_scope", "/v1 with /v1/mcp's scopes");
   assert.equal((await redirectOf(requestQuery(client.client_id, challenge, { scope: null, resource: API }))).searchParams.get("error"), "invalid_scope", "/v1 names its scopes");
+  assert.equal((await redirectOf(requestQuery(client.client_id, challenge, { scope: "workspace:read" }))).searchParams.get("error"), "invalid_scope");
   assert.equal((await redirectOf(requestQuery(client.client_id, challenge, { scope: "admin:everything" }))).searchParams.get("error"), "invalid_scope");
   assert.equal((await redirectOf(requestQuery(client.client_id, challenge, { resource: "https://evil.example/v1" }))).searchParams.get("error"), "invalid_target");
   const two = new URLSearchParams(requestQuery(client.client_id, challenge, { resource: API }));
@@ -184,20 +204,20 @@ test("the approval page says what the app asks for, and what the person's role c
 });
 
 test("end to end: authorize → consent → token → call /v1 → refresh → revoke", async () => {
-  const t = await connect({ scope: "workspaces:read runs:read flows:run storage:read", scopes: ["workspaces:read", "runs:read", "flows:run"] });
+  const t = await connect({ scope: "project:read runs:read flows:run storage:read", scopes: ["project:read", "runs:read", "flows:run"] });
   assert.match(t.access_token, /^fapp_at_/);
   assert.match(t.refresh_token, /^fapp_rt_/);
-  assert.equal(t.scope, "workspaces:read runs:read flows:run", "the token answer says the narrower scope (RFC 6749 §3.3)");
+  assert.equal(t.scope, "project:read runs:read flows:run", "the token answer says the narrower scope (RFC 6749 §3.3)");
 
   // Inside its scopes.
   const ws = await listWs(t.access_token);
   assert.equal(ws.status, 200, await ws.clone().text());
   assert.equal((await listRuns(t.access_token)).status, 200);
-  const run = await postJson(flowRun.POST, `${API}/workspaces/desk/flows/weekly/run?test=1`, { test: true }, bearer(t.access_token), { workspace: "desk", flow: "weekly" });
+  const run = await postJson(flowRun.POST, `${API}/projects/desk/flows/weekly/run?test=1`, { test: true }, bearer(t.access_token), { workspace: "desk", flow: "weekly" });
   assert.ok([200, 201, 202].includes(run.status), `${run.status} ${await run.clone().text()}`);
 
   // Outside them: a scope it was not given, and routes no app opens.
-  const storage = await getAs(storageRoute.GET, `${API}/workspaces/desk/storage`, bearer(t.access_token), { workspace: "desk" });
+  const storage = await getAs(storageRoute.GET, `${API}/projects/desk/storage`, bearer(t.access_token), { workspace: "desk" });
   assert.equal(storage.status, 403);
   assert.equal((await errorOf(storage)).code, "insufficient_scope");
   assert.match(storage.headers.get("www-authenticate") ?? "", /error="insufficient_scope".*scope="storage:read"/);
@@ -217,10 +237,10 @@ test("end to end: authorize → consent → token → call /v1 → refresh → r
   assert.equal(n.scope, "runs:read");
   assert.match(n.refresh_token, /^fapp_rt_/);
   assert.equal((await listRuns(n.access_token)).status, 200);
-  assert.equal((await listWs(n.access_token)).status, 403, "narrowed: workspaces:read is not on this token");
+  assert.equal((await listWs(n.access_token)).status, 403, "narrowed: project:read is not on this token");
   const r2 = await tokenForm({ grant_type: "refresh_token", refresh_token: n.refresh_token, client_id: t.client.client_id });
   const n2 = (await r2.json()) as { access_token: string; refresh_token: string; scope: string };
-  assert.equal(n2.scope, "workspaces:read runs:read flows:run", "the refresh token kept the whole grant");
+  assert.equal(n2.scope, "project:read runs:read flows:run", "the refresh token kept the whole grant");
   const widen = await tokenForm({ grant_type: "refresh_token", refresh_token: n2.refresh_token, client_id: t.client.client_id, scope: "storage:read" });
   assert.equal(widen.status, 400, "never wider");
   const wrongResource = await tokenForm({ grant_type: "refresh_token", refresh_token: n2.refresh_token, client_id: t.client.client_id, resource: `${ORIGIN}/v1/mcp` });
@@ -263,9 +283,9 @@ test("the code is bound to its resource", async () => {
 
 test("never more than the person: role, projects, and a person demoted or removed later", async () => {
   // A viewer approving read and write scopes gets reading only, as a viewer.
-  const v = await connect({ cookie: viewerCookie, scope: "workspaces:read flows:run" });
-  assert.equal(v.scope, "workspaces:read");
-  const run = await postJson(flowRun.POST, `${API}/workspaces/desk/flows/weekly/run`, { test: true }, bearer(v.access_token), { workspace: "desk", flow: "weekly" });
+  const v = await connect({ cookie: viewerCookie, scope: "project:read flows:run" });
+  assert.equal(v.scope, "project:read");
+  const run = await postJson(flowRun.POST, `${API}/projects/desk/flows/weekly/run`, { test: true }, bearer(v.access_token), { workspace: "desk", flow: "weekly" });
   assert.equal(run.status, 403);
 
   // Some projects only.
@@ -278,14 +298,14 @@ test("never more than the person: role, projects, and a person demoted or remove
   const e = await connect({ cookie: editorCookie, scope: "runs:read flows:run" });
   assert.equal(e.scope, "runs:read flows:run");
   await setMemberRole("acme", editor.id, "viewer", owner.id);
-  const demoted = await postJson(flowRun.POST, `${API}/workspaces/desk/flows/weekly/run`, { test: true }, bearer(e.access_token), { workspace: "desk", flow: "weekly" });
+  const demoted = await postJson(flowRun.POST, `${API}/projects/desk/flows/weekly/run`, { test: true }, bearer(e.access_token), { workspace: "desk", flow: "weekly" });
   assert.equal(demoted.status, 403);
   assert.equal((await listRuns(e.access_token)).status, 200, "reading still stands");
   await setMemberRole("acme", editor.id, "editor", owner.id);
 });
 
 test("the routes that are a person's own refuse an app's token, even with a session cookie beside it", async () => {
-  const t = await connect({ scope: "account:read workspaces:read" });
+  const t = await connect({ scope: "account:read project:read" });
   const both = bearer(t.access_token, { cookie: ownerCookie });
   // Every /v1 request passes the proxy first: it takes the cookie off a request that carries an app's token.
   const proxied = await proxy(new NextRequest(`${API}/auth/sessions`, { headers: both }));
@@ -305,10 +325,10 @@ test("the routes that are a person's own refuse an app's token, even with a sess
 });
 
 test("Connected apps: listed with scopes, inspected, revoked at once", async () => {
-  const t = await connect({ cookie: editorCookie, scope: "workspaces:read runs:read" });
+  const t = await connect({ cookie: editorCookie, scope: "project:read runs:read" });
   const listed = (await (await getAs(connections.GET, `${API}/mcp/connections`, { cookie: editorCookie })).json()) as { connections: { id: string; resource: string; scopes: string[]; client: string; person: string }[]; everyone: boolean };
   assert.equal(listed.everyone, false);
-  const mine = listed.connections.find((c) => c.resource === "api" && c.scopes.join(" ") === "workspaces:read runs:read");
+  const mine = listed.connections.find((c) => c.resource === "api" && c.scopes.join(" ") === "project:read runs:read");
   assert.ok(mine, JSON.stringify(listed.connections));
   assert.equal(mine!.client, "Reports Inc");
   assert.ok(listed.connections.every((c) => c.person === "vic@acme.test"), "a member sees their own only");
@@ -316,7 +336,7 @@ test("Connected apps: listed with scopes, inspected, revoked at once", async () 
   const one = await getAs(connection.GET, `${API}/mcp/connections/${mine!.id}`, { cookie: editorCookie }, { id: mine!.id });
   assert.equal(one.status, 200);
   const view = ((await one.json()) as { connection: { scopes: string[]; revokedBy: string | null; resource: string } }).connection;
-  assert.deepEqual(view.scopes, ["workspaces:read", "runs:read"]);
+  assert.deepEqual(view.scopes, ["project:read", "runs:read"]);
   assert.equal(view.resource, "api");
   assert.equal(view.revokedBy, null);
   // Another member's is not there for them; the owner (an admin) sees it.
@@ -329,9 +349,9 @@ test("Connected apps: listed with scopes, inspected, revoked at once", async () 
 });
 
 test("a project deleted or renamed is no longer any app's", async () => {
-  const t = await connect({ scope: "workspaces:read runs:read", workspaces: ["desk", "scratch"] });
+  const t = await connect({ scope: "project:read runs:read", workspaces: ["desk", "scratch"] });
   assert.equal((await listRuns(t.access_token, "scratch")).status, 200);
-  const del = await workspaceRoute.DELETE(new NextRequest(`${API}/workspaces/scratch`, { method: "DELETE", headers: { cookie: ownerCookie, origin: ORIGIN, "x-foldrun-confirm": "scratch" } }), ctx({ workspace: "scratch" }));
+  const del = await workspaceRoute.DELETE(new NextRequest(`${API}/projects/scratch`, { method: "DELETE", headers: { cookie: ownerCookie, origin: ORIGIN, "x-foldrun-confirm": "scratch" } }), ctx({ workspace: "scratch" }));
   assert.equal(del.status, 200, await del.clone().text());
   // A new project given the old name is not the app's.
   workspace("acme", "scratch");
@@ -374,7 +394,7 @@ test("a code approved for a project that is deleted before the exchange is no lo
   const { verifier, challenge } = pkce();
   const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery(client.client_id, challenge), decision: "approve", workspaces: ["brief"] }, { cookie: ownerCookie });
   const code = new URL(((await ok.json()) as { redirect: string }).redirect).searchParams.get("code")!;
-  const del = await workspaceRoute.DELETE(new NextRequest(`${API}/workspaces/brief`, { method: "DELETE", headers: { cookie: ownerCookie, origin: ORIGIN, "x-foldrun-confirm": "brief" } }), ctx({ workspace: "brief" }));
+  const del = await workspaceRoute.DELETE(new NextRequest(`${API}/projects/brief`, { method: "DELETE", headers: { cookie: ownerCookie, origin: ORIGIN, "x-foldrun-confirm": "brief" } }), ctx({ workspace: "brief" }));
   assert.equal(del.status, 200, await del.clone().text());
   workspace("acme", "brief"); // a new project, the old name
   const res = await tokenForm({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, client_id: client.client_id, code_verifier: verifier });
@@ -391,12 +411,12 @@ test("the app acts as the person as they are now: a changed address is not carri
 });
 
 test("a token a refresh narrowed to reading acts as a viewer", async () => {
-  const t = await connect({ cookie: editorCookie, scope: "workspaces:read storage:write" });
-  const r = await tokenForm({ grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: t.client.client_id, scope: "workspaces:read" });
+  const t = await connect({ cookie: editorCookie, scope: "project:read storage:write" });
+  const r = await tokenForm({ grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: t.client.client_id, scope: "project:read" });
   const narrowed = ((await r.json()) as { access_token: string }).access_token;
-  const got = await resolveTenant(new NextRequest(`${API}/workspaces/desk/check`, { headers: bearer(narrowed) }));
+  const got = await resolveTenant(new NextRequest(`${API}/projects/desk/check`, { headers: bearer(narrowed) }));
   assert.equal(got.tenant !== null && got.actor.role, "viewer");
-  const whole = await resolveTenant(new NextRequest(`${API}/workspaces/desk/check`, { headers: bearer(t.access_token) }));
+  const whole = await resolveTenant(new NextRequest(`${API}/projects/desk/check`, { headers: bearer(t.access_token) }));
   assert.equal(whole.tenant !== null && whole.actor.role, "editor");
 });
 
@@ -409,7 +429,7 @@ test("a project replaced while the consent page was open is refused; another pro
   const page = (await (await getAs(authorize.GET, `${ORIGIN}/v1/mcp/oauth/authorize?request=${encodeURIComponent(request)}`, { cookie: ownerCookie })).json()) as { person: { role: string }; workspaces: string[]; allWorkspaces: boolean; projectStamps: Record<string, number> };
   const shown = { role: page.person.role, workspaces: page.workspaces, allWorkspaces: page.allWorkspaces, projectStamps: page.projectStamps };
   // memo is deleted and made again under the same name while the page is open.
-  await workspaceRoute.DELETE(new NextRequest(`${API}/workspaces/memo`, { method: "DELETE", headers: { cookie: ownerCookie, origin: ORIGIN, "x-foldrun-confirm": "memo" } }), ctx({ workspace: "memo" }));
+  await workspaceRoute.DELETE(new NextRequest(`${API}/projects/memo`, { method: "DELETE", headers: { cookie: ownerCookie, origin: ORIGIN, "x-foldrun-confirm": "memo" } }), ctx({ workspace: "memo" }));
   workspace("acme", "memo");
   const stale = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", workspaces: ["memo"], shown: { ...shown, workspaces: [...page.workspaces] } }, { cookie: ownerCookie });
   assert.equal(stale.status, 412);
@@ -446,7 +466,7 @@ test("a code issued before stamps existed, for a project named constructor, stil
 });
 
 test("the run socket (FOL-687): an app's token with runs:read opens it (426, upgrade), without it or outside its projects it does not", async () => {
-  const open = (t: string, ws = "desk") => getAs(socketRoute.GET, `${API}/workspaces/${ws}/socket`, bearer(t), { workspace: ws });
+  const open = (t: string, ws = "desk") => getAs(socketRoute.GET, `${API}/projects/${ws}/socket`, bearer(t), { workspace: ws });
   const t = await connect({ scope: "runs:read flows:run", workspaces: ["desk"] });
   const ok = await open(t.access_token);
   assert.equal(ok.status, 426, await ok.clone().text());
@@ -454,7 +474,7 @@ test("the run socket (FOL-687): an app's token with runs:read opens it (426, upg
   const other = await open(t.access_token, "other");
   assert.equal(other.status, 403);
   assert.equal((await errorOf(other)).code, "out_of_scope");
-  const noRuns = await connect({ scope: "workspaces:read" });
+  const noRuns = await connect({ scope: "project:read" });
   const refused = await open(noRuns.access_token);
   assert.equal(refused.status, 403);
   assert.equal((await errorOf(refused)).code, "insufficient_scope");

@@ -26,10 +26,10 @@ process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 type Handler = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ workspace: string }> }) => Promise<Response>;
-const storage = (await import("../app/v1/workspaces/[workspace]/storage/route.ts")) as unknown as Record<"GET" | "POST" | "PUT" | "DELETE", Handler>;
-const uploadUrl = (await import("../app/v1/workspaces/[workspace]/storage/upload-url/route.ts")) as unknown as { POST: Handler };
-const download = (await import("../app/v1/workspaces/[workspace]/storage/download/route.ts")) as unknown as { GET: Handler };
-const wsRoute = (await import("../app/v1/workspaces/[workspace]/route.ts")) as unknown as { DELETE: Handler; PATCH: Handler };
+const storage = (await import("../app/v1/projects/[workspace]/storage/route.ts")) as unknown as Record<"GET" | "POST" | "PUT" | "DELETE", Handler>;
+const uploadUrl = (await import("../app/v1/projects/[workspace]/storage/upload-url/route.ts")) as unknown as { POST: Handler };
+const download = (await import("../app/v1/projects/[workspace]/storage/download/route.ts")) as unknown as { GET: Handler };
+const wsRoute = (await import("../app/v1/projects/[workspace]/route.ts")) as unknown as { DELETE: Handler; PATCH: Handler };
 const { createShare, resolveShare } = await import("@/platform/shares");
 const { blobPath, listStorage } = await import("@/lib/storage");
 
@@ -54,20 +54,20 @@ const req = (url: string, method = "GET", body?: unknown, raw?: Buffer) =>
   });
 const ctx = (workspace: string) => ({ params: Promise.resolve({ workspace }) });
 const put = (ws: string, rel: string, bytes: string) =>
-  storage.PUT(req(`/v1/workspaces/${ws}/storage?path=${encodeURIComponent(rel)}`, "PUT", undefined, Buffer.from(bytes)), ctx(ws));
+  storage.PUT(req(`/v1/projects/${ws}/storage?path=${encodeURIComponent(rel)}`, "PUT", undefined, Buffer.from(bytes)), ctx(ws));
 
 test("every storage route answers 404 for a workspace that does not exist, and makes no store", async () => {
   const ghost = "invented-1";
-  assert.equal((await storage.GET(req(`/v1/workspaces/${ghost}/storage`), ctx(ghost))).status, 404);
+  assert.equal((await storage.GET(req(`/v1/projects/${ghost}/storage`), ctx(ghost))).status, 404);
   assert.equal((await put(ghost, "a.bin", "x")).status, 404);
-  assert.equal((await storage.POST(req(`/v1/workspaces/${ghost}/storage`, "POST", { path: "a.bin", sha: "a".repeat(64), size: 1 }), ctx(ghost))).status, 404);
-  assert.equal((await uploadUrl.POST(req(`/v1/workspaces/${ghost}/storage/upload-url`, "POST", { path: "a.bin", sha: "a".repeat(64), size: 1 }), ctx(ghost))).status, 404);
-  assert.equal((await download.GET(req(`/v1/workspaces/${ghost}/storage/download?path=a.bin`), ctx(ghost))).status, 404);
+  assert.equal((await storage.POST(req(`/v1/projects/${ghost}/storage`, "POST", { path: "a.bin", sha: "a".repeat(64), size: 1 }), ctx(ghost))).status, 404);
+  assert.equal((await uploadUrl.POST(req(`/v1/projects/${ghost}/storage/upload-url`, "POST", { path: "a.bin", sha: "a".repeat(64), size: 1 }), ctx(ghost))).status, 404);
+  assert.equal((await download.GET(req(`/v1/projects/${ghost}/storage/download?path=a.bin`), ctx(ghost))).status, 404);
   assert.equal(fs.existsSync(path.join(DATA, TENANT, "storage", ghost)), false);
 });
 
 test("upload-url takes the length when given, and refuses one over the limit before anything is signed", async () => {
-  const ask = (body: unknown) => uploadUrl.POST(req("/v1/workspaces/desk/storage/upload-url", "POST", body), ctx("desk"));
+  const ask = (body: unknown) => uploadUrl.POST(req("/v1/projects/desk/storage/upload-url", "POST", body), ctx("desk"));
   // An older CLI sends no size: still answered (registerUpload measures the real object).
   assert.equal((await ask({ path: "a.bin", sha: "a".repeat(64) })).status, 200, "no size is still served");
   assert.equal((await ask({ path: "a.bin", sha: "a".repeat(64), size: "12" })).status, 400, "size that is not a number");
@@ -96,7 +96,7 @@ test("the dashboard registers a signed PUT using the upload id returned by the r
     t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
   }
   mk("signed");
-  const base = "/v1/workspaces/signed/storage";
+  const base = "/v1/projects/signed/storage";
   const fetchBucket = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     if (input !== base && input !== base + "/upload-url") return fetchBucket(input, init);
@@ -117,7 +117,7 @@ test("a registered upload is recorded at the size the store holds, not the size 
   const sha = crypto.createHash("sha256").update(bytes).digest("hex");
   fs.mkdirSync(path.dirname(blobPath(TENANT, "desk", sha)), { recursive: true });
   fs.writeFileSync(blobPath(TENANT, "desk", sha), bytes);
-  const r = await storage.POST(req("/v1/workspaces/desk/storage", "POST", { path: "parked.bin", sha, size: 1 }), ctx("desk"));
+  const r = await storage.POST(req("/v1/projects/desk/storage", "POST", { path: "parked.bin", sha, size: 1 }), ctx("desk"));
   assert.equal(r.status, 200, await r.clone().text());
   assert.equal((await r.json()).file.size, 321);
 });
@@ -126,16 +126,16 @@ test("registration returns 400 for a checksum mismatch and keeps the filesystem 
   assert.equal((await put("desk", "kept.txt", "original")).status, 200);
   const sha = crypto.createHash("sha256").update("expected").digest("hex");
   fs.writeFileSync(blobPath(TENANT, "desk", sha), "mismatch");
-  const r = await storage.POST(req("/v1/workspaces/desk/storage", "POST", { path: "kept.txt", sha, size: 8 }), ctx("desk"));
+  const r = await storage.POST(req("/v1/projects/desk/storage", "POST", { path: "kept.txt", sha, size: 8 }), ctx("desk"));
   assert.equal(r.status, 400);
   assert.match((await r.json()).error, /sha256/);
-  const kept = await download.GET(req("/v1/workspaces/desk/storage/download?path=kept.txt"), ctx("desk"));
+  const kept = await download.GET(req("/v1/projects/desk/storage/download?path=kept.txt"), ctx("desk"));
   assert.equal(await kept.text(), "original");
 });
 
 test("a download streams the bytes, with their length", async () => {
   assert.equal((await put("desk", "notes.txt", "hello there")).status, 200);
-  const r = await download.GET(req("/v1/workspaces/desk/storage/download?path=notes.txt"), ctx("desk"));
+  const r = await download.GET(req("/v1/projects/desk/storage/download?path=notes.txt"), ctx("desk"));
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("content-length"), "11");
   assert.equal(await r.text(), "hello there");
@@ -147,7 +147,7 @@ test("deleting a workspace deletes its files and stops its public links; the nam
   const share = await createShare(TENANT, "doomed", "storage/report.pdf", { ttlDays: null });
   assert.ok(await resolveShare(share.token));
 
-  const r = await wsRoute.DELETE(req("/v1/workspaces/doomed", "DELETE"), ctx("doomed"));
+  const r = await wsRoute.DELETE(req("/v1/projects/doomed", "DELETE"), ctx("doomed"));
   assert.equal(r.status, 200, await r.clone().text());
   assert.equal(await resolveShare(share.token), null, "the public link stopped");
   assert.equal(fs.existsSync(path.join(DATA, TENANT, "storage", "doomed")), false, "the store went with it");
@@ -155,7 +155,7 @@ test("deleting a workspace deletes its files and stops its public links; the nam
   mk("doomed");
   assert.deepEqual(listStorage(TENANT, "doomed"), [], "a new workspace of the name inherits nothing");
   assert.equal(await resolveShare(share.token), null, "nor the old links");
-  assert.equal((await wsRoute.DELETE(req("/v1/workspaces/never-was", "DELETE"), ctx("never-was"))).status, 404);
+  assert.equal((await wsRoute.DELETE(req("/v1/projects/never-was", "DELETE"), ctx("never-was"))).status, 404);
 });
 
 test("renaming a workspace takes its files and links with it", async () => {
@@ -163,7 +163,7 @@ test("renaming a workspace takes its files and links with it", async () => {
   assert.equal((await put("before", "cover.jpg", "JPEG")).status, 200);
   const share = await createShare(TENANT, "before", "storage/cover.jpg");
 
-  const r = await wsRoute.PATCH(req("/v1/workspaces/before", "PATCH", { name: "after" }), ctx("before"));
+  const r = await wsRoute.PATCH(req("/v1/projects/before", "PATCH", { name: "after" }), ctx("before"));
   assert.equal(r.status, 200, await r.clone().text());
   assert.deepEqual(listStorage(TENANT, "after").map((f) => f.path), ["cover.jpg"]);
   const hit = await resolveShare(share.token);

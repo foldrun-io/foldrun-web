@@ -14,7 +14,7 @@ import { reposOf } from "@/server/repo-connect";
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await ctx.params;
-    const { tenant } = await requirePermission(req, "workspace:write");
+    const { tenant } = await requirePermission(req, "project:write");
     const conn = await getRepoConnection(tenant, id);
     if (!conn) return refuse("no such connection", 404);
     const q = (req.nextUrl.searchParams.get("q") ?? "").slice(0, 100);

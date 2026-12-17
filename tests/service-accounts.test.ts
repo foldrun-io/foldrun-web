@@ -37,8 +37,8 @@ type Req = InstanceType<typeof NextRequest>;
 type Handler<P> = (req: Req, ctx: { params: Promise<P> }) => Promise<Response>;
 const keysRoute = (await import("../app/v1/keys/route.ts")) as { POST: (r: Req) => Promise<Response>; GET: (r: Req) => Promise<Response>; DELETE: (r: Req) => Promise<Response> };
 const rotateRoute = (await import("../app/v1/keys/[id]/rotate/route.ts")) as { POST: Handler<{ id: string }> };
-const saRoute = (await import("../app/v1/workspaces/[workspace]/service-accounts/route.ts")) as { GET: Handler<{ workspace: string }>; POST: Handler<{ workspace: string }> };
-const oneRoute = (await import("../app/v1/workspaces/[workspace]/service-accounts/[id]/route.ts")) as { PATCH: Handler<{ workspace: string; id: string }>; DELETE: Handler<{ workspace: string; id: string }> };
+const saRoute = (await import("../app/v1/projects/[workspace]/service-accounts/route.ts")) as { GET: Handler<{ workspace: string }>; POST: Handler<{ workspace: string }> };
+const oneRoute = (await import("../app/v1/projects/[workspace]/service-accounts/[id]/route.ts")) as { PATCH: Handler<{ workspace: string; id: string }>; DELETE: Handler<{ workspace: string; id: string }> };
 
 if (dbUrl) await (await import("@/platform/db.ts")).migrate();
 const tenant = dbUrl ? `sa${Date.now()}` : "sa-co";
@@ -69,8 +69,8 @@ async function call(p: Promise<Response>) {
   return { status: r.status, body: (await r.json()) as any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 const makeSa = (key: string, ws: string, name: string) =>
-  call(saRoute.POST(new NextRequest(`${B}/v1/workspaces/${ws}/service-accounts`, { method: "POST", headers: H(key), body: JSON.stringify({ name }) }), { params: Promise.resolve({ workspace: ws }) }));
-const listSa = (key: string, ws: string) => call(saRoute.GET(new NextRequest(`${B}/v1/workspaces/${ws}/service-accounts`, { headers: H(key) }), { params: Promise.resolve({ workspace: ws }) }));
+  call(saRoute.POST(new NextRequest(`${B}/v1/projects/${ws}/service-accounts`, { method: "POST", headers: H(key), body: JSON.stringify({ name }) }), { params: Promise.resolve({ workspace: ws }) }));
+const listSa = (key: string, ws: string) => call(saRoute.GET(new NextRequest(`${B}/v1/projects/${ws}/service-accounts`, { headers: H(key) }), { params: Promise.resolve({ workspace: ws }) }));
 const mint = (key: string, body: Record<string, unknown>) => call(keysRoute.POST(new NextRequest(`${B}/v1/keys`, { method: "POST", headers: H(key), body: JSON.stringify(body) })));
 const a2a = (key: string) => resolveA2aKey({ headers: new Headers({ authorization: `Bearer ${key}` }) });
 
@@ -122,11 +122,11 @@ test("a service key outlives its issuer; disabling the account revokes it", asyn
   assert.equal(next.a2a?.serviceAccount, sa.id, "the rotated key keeps its account");
 
   // Disable: every key of the account ends at once, and no new one is made.
-  const dis = await call(oneRoute.PATCH(new NextRequest(`${B}/v1/workspaces/desk/service-accounts/${sa.id}`, { method: "PATCH", headers: H(ownerCli), body: JSON.stringify({ disabled: true }) }), { params: Promise.resolve({ workspace: "desk", id: sa.id }) }));
+  const dis = await call(oneRoute.PATCH(new NextRequest(`${B}/v1/projects/desk/service-accounts/${sa.id}`, { method: "PATCH", headers: H(ownerCli), body: JSON.stringify({ disabled: true }) }), { params: Promise.resolve({ workspace: "desk", id: sa.id }) }));
   assert.equal(dis.status, 200);
   assert.equal((await a2a(rot2.body.key)).ok, false);
   assert.equal((await mint(ownerCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] })).status, 409);
-  const del = await call(oneRoute.DELETE(new NextRequest(`${B}/v1/workspaces/desk/service-accounts/${sa.id}`, { method: "DELETE", headers: H(ownerCli) }), { params: Promise.resolve({ workspace: "desk", id: sa.id }) }));
+  const del = await call(oneRoute.DELETE(new NextRequest(`${B}/v1/projects/desk/service-accounts/${sa.id}`, { method: "DELETE", headers: H(ownerCli) }), { params: Promise.resolve({ workspace: "desk", id: sa.id }) }));
   assert.equal(del.status, 200);
   assert.ok(!(await listSa(ownerCli, "desk")).body.serviceAccounts.some((s: { id: string }) => s.id === sa.id));
 });
@@ -151,7 +151,7 @@ test("the listing marks a rotated key in its grace, so it is not rotated again",
 });
 
 test("a project's rename moves its service accounts; its delete ends them and their keys, and a new project of the name starts with none", async () => {
-  const wsRoute = (await import("../app/v1/workspaces/[workspace]/route.ts")) as { PATCH: Handler<{ workspace: string }>; DELETE: Handler<{ workspace: string }> };
+  const wsRoute = (await import("../app/v1/projects/[workspace]/route.ts")) as { PATCH: Handler<{ workspace: string }>; DELETE: Handler<{ workspace: string }> };
   const dir = path.join(DATA, tenant, "workspaces", "temp");
   const mk = () => {
     fs.mkdirSync(path.join(dir, "agents/writer"), { recursive: true });
@@ -162,20 +162,20 @@ test("a project's rename moves its service accounts; its delete ends them and th
   };
   mk();
   const me = await cliKey(owner.email); // its own: an earlier test ends the owner's first one
-  const made = await saRoute.POST(new NextRequest(`${B}/v1/workspaces/temp/service-accounts`, { method: "POST", headers: H(me), body: JSON.stringify({ name: "temp-partner" }) }), { params: Promise.resolve({ workspace: "temp" }) });
+  const made = await saRoute.POST(new NextRequest(`${B}/v1/projects/temp/service-accounts`, { method: "POST", headers: H(me), body: JSON.stringify({ name: "temp-partner" }) }), { params: Promise.resolve({ workspace: "temp" }) });
   assert.equal(made.status, 201, await made.clone().text());
   const sa = ((await made.json()) as { serviceAccount: { id: string } }).serviceAccount;
   const mint = await keysRoute.POST(new NextRequest(`${B}/v1/keys`, { method: "POST", headers: H(me), body: JSON.stringify({ serviceAccount: sa.id, workspace: "temp", flows: ["leads"], label: "p" }) }));
   assert.equal(mint.status, 200, await mint.clone().text());
   const key = ((await mint.json()) as { key: string }).key;
 
-  const ren = await wsRoute.PATCH(new NextRequest(`${B}/v1/workspaces/temp`, { method: "PATCH", headers: H(me), body: JSON.stringify({ name: "temp2" }) }), { params: Promise.resolve({ workspace: "temp" }) });
+  const ren = await wsRoute.PATCH(new NextRequest(`${B}/v1/projects/temp`, { method: "PATCH", headers: H(me), body: JSON.stringify({ name: "temp2" }) }), { params: Promise.resolve({ workspace: "temp" }) });
   assert.equal(ren.status, 200, await ren.clone().text());
   const S = await import("../server/service-accounts.ts");
   assert.deepEqual((await S.listServiceAccounts(tenant, "temp2")).map((a) => a.id), [sa.id], "moved with the rename");
   assert.equal((await a2a(key)).ok, true, "its key still works after the rename");
 
-  const del = await wsRoute.DELETE(new NextRequest(`${B}/v1/workspaces/temp2`, { method: "DELETE", headers: H(me) }), { params: Promise.resolve({ workspace: "temp2" }) });
+  const del = await wsRoute.DELETE(new NextRequest(`${B}/v1/projects/temp2`, { method: "DELETE", headers: H(me) }), { params: Promise.resolve({ workspace: "temp2" }) });
   assert.equal(del.status, 200, await del.clone().text());
   assert.equal((await a2a(key)).ok, false, "its key stops with the project");
   mk(); // a new project of the old name
@@ -252,7 +252,7 @@ test("another team's service account id is a 404 in every route, and nothing of 
 
   const strangerCli = B2.ownerCli;
   const one = (method: "PATCH" | "DELETE", body?: unknown) =>
-    call(oneRoute[method](new NextRequest(`${B}/v1/workspaces/desk/service-accounts/${sa.id}`, { method, headers: H(strangerCli), ...(body ? { body: JSON.stringify(body) } : {}) }), { params: Promise.resolve({ workspace: "desk", id: sa.id }) }));
+    call(oneRoute[method](new NextRequest(`${B}/v1/projects/desk/service-accounts/${sa.id}`, { method, headers: H(strangerCli), ...(body ? { body: JSON.stringify(body) } : {}) }), { params: Promise.resolve({ workspace: "desk", id: sa.id }) }));
   assert.equal((await mint(strangerCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] })).status, 404, "no key for another team's account");
   assert.equal((await one("PATCH", { disabled: true })).status, 404, "no disable");
   assert.equal((await one("PATCH", { name: "taken" })).status, 404, "no rename");

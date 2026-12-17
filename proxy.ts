@@ -43,7 +43,7 @@ function stamped(res: NextResponse): NextResponse {
  */
 function selfHardened(pathname: string): boolean {
   if (pathname.startsWith("/v1/avatars/") || pathname.startsWith("/v1/approve/") || pathname.startsWith("/s/")) return true;
-  const m = pathname.match(/^\/v1\/workspaces\/[^/]+\/(.+)$/);
+  const m = pathname.match(/^\/v1\/projects\/[^/]+\/(.+)$/);
   if (!m) return false;
   return m[1] === "storage/download" || /^runs\/[^/]+\/(archive|live)$/.test(m[1]);
 }
@@ -259,7 +259,7 @@ export async function proxy(incoming: NextRequest) {
     if (notJson) return harden(stamped(await proxyRefusal(req, notJson, 415)), req, nonce);
     // Over the limit Next would hand the route a truncated body, silently
     // (server/body-limit.ts). Refuse it whole instead.
-    const deploy = req.method === "POST" && /^\/v1\/workspaces\/[^/]+\/deploy\/?$/.test(req.nextUrl.pathname);
+    const deploy = req.method === "POST" && /^\/v1\/projects\/[^/]+\/deploy\/?$/.test(req.nextUrl.pathname);
     const tooBig = bodyTooLarge(req.headers.get("content-length"), deploy ? DEPLOY_BODY_LIMIT_BYTES : undefined);
     if (tooBig) return harden(stamped(await proxyRefusal(req, tooBig, 413)), req, nonce);
     // API version, rate limit, deprecation — server/api-limits.ts.

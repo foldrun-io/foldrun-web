@@ -2,7 +2,7 @@
 //
 //   POST /v1/extract                                 a file sent whole
 //   GET  /v1/extract/<id>                            a job, polled
-//   POST /v1/workspaces/<ws>/storage/extract         a stored file, its text written beside it
+//   POST /v1/projects/<ws>/storage/extract         a stored file, its text written beside it
 //
 // The work is the platform's (platform extract.ts): the parser pod, Whisper,
 // artifacts, jobs, limits. A route waits up to `wait` seconds (0–60, default

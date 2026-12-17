@@ -36,7 +36,7 @@ export interface WelcomeProps {
   modelCard: ReactNode | null;
   workspaces: string[];
   demoExists: boolean;
-  /** May create workspaces (workspace:manage). */
+  /** May create workspaces (project:manage). */
   canCreate: boolean;
   firstRun: FirstRunTarget | null;
   /** The first workspace, when it has no flow to run. */
@@ -241,7 +241,7 @@ function StartStep(p: WelcomeProps & { kicker: string; done: boolean; next: () =
                   placeholder="marketing"
                   hint={$t("components.welcome-flow.itsOwnAgentsFlowsSecretsAnd")}
                   tenant={p.tenant}
-                  options={[{ where: "account", label: $t("components.welcome-flow.account"), target: { endpoint: "/v1/workspaces", body: { template: true, ifAbsent: true } } }]}
+                  options={[{ where: "account", label: $t("components.welcome-flow.account"), target: { endpoint: "/v1/projects", body: { template: true, ifAbsent: true } } }]}
                   then={runIn("{name}")}
                 />
               ) : (

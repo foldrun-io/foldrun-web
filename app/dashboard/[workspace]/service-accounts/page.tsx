@@ -29,7 +29,7 @@ export default async function ServiceAccountsPage({ params, searchParams }: { pa
   const role = await viewerRole();
   // No signed-in person (an install without sign-in) gets the same: the API refuses anyone but a person.
   // A support view sees it too: it may not manage (the API needs the person's own credential) (Codex r5).
-  if (role === null || !can(role, "workspace:manage") || !(await viewerSeesTokens())) {
+  if (role === null || !can(role, "project:manage") || !(await viewerSeesTokens())) {
     return (
       <Page>
         <PageHeader title={$t("components.nav-model.serviceAccounts")} />
