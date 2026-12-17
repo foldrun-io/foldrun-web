@@ -286,8 +286,8 @@ test("an app's token is not a bearer anywhere else: query string, another prefix
 test("an app limited to some projects cannot read the account library; one with every project can", async () => {
   const some = await connect({ scope: "project:read", workspaces: ["desk"] });
   const all = await connect({ scope: "project:read" });
-  const libRoute = await mod("../app/v1/library/[kind]/route.ts");
-  const lib = (t: string) => getAs(libRoute.GET, `${API}/library/tools`, bearer(t), { kind: "tools" });
+  const libRoute = await mod("../app/v1/tools/route.ts");
+  const lib = (t: string) => getAs(libRoute.GET, `${API}/tools`, bearer(t));
   const refused = await lib(some.access_token);
   assert.equal(refused.status, 403);
   assert.match(await refused.text(), /every workspace/);

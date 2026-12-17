@@ -27,8 +27,8 @@ const { createUser, mintSession, SESSION_COOKIE } = await import("../server/user
 const { jsonObject } = await import("../server/body.ts");
 const { ApiError } = await import("../server/api.ts");
 type Handler = (req: InstanceType<typeof NextRequest>, ctx?: { params: Promise<Record<string, string>> }) => Promise<Response>;
-const library = (await import("../app/v1/library/[kind]/route.ts")) as unknown as Record<string, Handler>;
-const gallery = (await import("../app/v1/library/gallery/route.ts")) as unknown as Record<string, Handler>;
+const library = await import("../server/team-shelf.ts");
+const gallery = (await import("../app/v1/team/gallery/route.ts")) as unknown as Record<string, Handler>;
 const authorize = (await import("../app/v1/cli/authorize/route.ts")) as unknown as Record<string, Handler>;
 const flowRoute = (await import("../app/v1/projects/[workspace]/flows/[flow]/route.ts")) as unknown as Record<string, Handler>;
 const wsRoute = (await import("../app/v1/projects/[workspace]/route.ts")) as unknown as Record<string, Handler>;
@@ -66,13 +66,13 @@ test("jsonObject: an object passes; null, arrays, scalars, malformed and empty a
 });
 
 test("library POST/PUT/DELETE and gallery POST: a null body is 400", async () => {
-  await is400(await library.POST(req("POST", "/v1/library/skills", "null"), params({ kind: "skills" })));
-  await is400(await library.PUT(req("PUT", "/v1/library/skills", "null"), params({ kind: "skills" })));
-  await is400(await library.DELETE(req("DELETE", "/v1/library/skills", "null"), params({ kind: "skills" })));
-  await is400(await library.POST(req("POST", "/v1/library/skills", JSON.stringify({ name: "ok-name", template: 7 })), params({ kind: "skills" })));
-  await is400(await library.PUT(req("PUT", "/v1/library/skills", JSON.stringify({ path: 1, content: "x" })), params({ kind: "skills" })));
-  await is400(await gallery.POST(req("POST", "/v1/library/gallery", "null")));
-  await is400(await gallery.POST(req("POST", "/v1/library/gallery", JSON.stringify({ tool: ["web"] }))));
+  await is400(await library.POST(req("POST", "/v1/team/skills", "null"), "skills"));
+  await is400(await library.PUT(req("PUT", "/v1/team/skills", "null"), "skills"));
+  await is400(await library.DELETE(req("DELETE", "/v1/team/skills", "null"), "skills"));
+  await is400(await library.POST(req("POST", "/v1/team/skills", JSON.stringify({ name: "ok-name", template: 7 })), "skills"));
+  await is400(await library.PUT(req("PUT", "/v1/team/skills", JSON.stringify({ path: 1, content: "x" })), "skills"));
+  await is400(await gallery.POST(req("POST", "/v1/team/gallery", "null")));
+  await is400(await gallery.POST(req("POST", "/v1/team/gallery", JSON.stringify({ tool: ["web"] }))));
 });
 
 test("cli authorize: no body, a null body or a non-string code is 400", async () => {

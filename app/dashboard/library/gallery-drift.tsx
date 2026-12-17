@@ -41,7 +41,7 @@ export function GalleryDrift({ tenant, name, status }: { tenant: string; name: s
           e.preventDefault();
           e.stopPropagation();
           setBusy(true);
-          await fetch("/v1/library/gallery", {
+          await fetch("/v1/team/gallery", {
             method: "POST",
             headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
             body: JSON.stringify({ tool: name }),

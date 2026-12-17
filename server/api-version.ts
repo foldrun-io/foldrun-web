@@ -93,8 +93,8 @@ export interface VersionChange {
 export const SKILL_ATTACHMENTS_VERSION = "2026-12-18";
 const attachmentReads = [
   { method: "GET", path: /^\/v1\/projects\/[^/]+\/source$/, file: "app/v1/projects/[workspace]/source/route.ts" },
-  { method: "GET", path: /^\/v1\/library\/skills$/, file: "app/v1/library/[kind]/route.ts" },
-  { method: "GET", path: /^\/v1\/library\/gallery$/, file: "app/v1/library/gallery/route.ts" },
+  { method: "GET", path: /^\/v1\/team\/skills$/, file: "server/team-shelf.ts" },
+  { method: "GET", path: /^\/v1\/team\/gallery$/, file: "app/v1/team/gallery/route.ts" },
 ];
 
 /** Headerless clients predate attachment decoding. Keep their pull and
@@ -756,4 +756,11 @@ const projectRouteRemovals = [
   { path: "/v1/workspaces/{workspace}/vocabulary", methods: ["GET"] },
 ].flatMap(({ path, methods }) => methods.map((method) => ({ method, path, reason: "R1a owner-approved removal. Use /v1/projects with the same method and suffix." })));
 
-export const ROUTE_REMOVALS = [...inboundRemovals, ...projectRouteRemovals, ...accountRouteRemovals];
+const shelfRouteRemovals = [
+  { path: "/v1/library/{kind}", methods: ["GET", "POST", "PUT", "DELETE"] },
+  { path: "/v1/library/{kind}/history", methods: ["GET"] },
+  { path: "/v1/library/skills/import", methods: ["POST"] },
+  { path: "/v1/library/gallery", methods: ["GET", "POST"] },
+].flatMap(({ path, methods }) => methods.map((method) => ({ method, path, reason: "R1c: team shelves moved to /v1/<kind>, raw skills and gallery to /v1/team." })));
+
+export const ROUTE_REMOVALS = [...inboundRemovals, ...projectRouteRemovals, ...accountRouteRemovals, ...shelfRouteRemovals];

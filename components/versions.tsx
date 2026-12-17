@@ -16,6 +16,7 @@
 // project file and a library file alike): if the file changed since, the
 // server refuses (409) and nothing is written.
 
+import { teamShelfPath } from "@/components/team-shelf-path";
 import { $t } from "@/i18n";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -78,7 +79,7 @@ export function versionsUrls(t: VersionsTarget) {
     return { read: `/v1/projects/${ws}/source?path=${q}`, list: `/v1/projects/${ws}/history?path=${q}&limit=200`, one: (id: string) => `/v1/projects/${ws}/history?id=${encodeURIComponent(id)}&path=${q}`, save: `/v1/projects/${ws}/source` };
   }
   const kind = encodeURIComponent(t.source.libraryKind);
-  return { read: `/v1/library/${kind}?path=${q}`, list: `/v1/library/${kind}/history?path=${q}&limit=200`, one: (id: string) => `/v1/library/${kind}/history?id=${encodeURIComponent(id)}&path=${q}`, save: `/v1/library/${kind}` };
+  return { read: `${teamShelfPath(kind)}?path=${q}`, list: `${teamShelfPath(kind)}/history?path=${q}&limit=200`, one: (id: string) => `${teamShelfPath(kind)}/history?id=${encodeURIComponent(id)}&path=${q}`, save: teamShelfPath(kind) };
 }
 
 /** The ••• menu's way in, the same on every page. */
@@ -120,7 +121,7 @@ export function VersionsSheet({ tenant, source, path, onClose }: VersionsTarget 
     Promise.all([
       fetch(urls.read, { headers }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) })),
       // Written out (not urls.list) so the API-surface check sees the library route is reached.
-      fetch("libraryKind" in source ? `/v1/library/${encodeURIComponent(source.libraryKind)}/history?path=${encodeURIComponent(path)}&limit=200` : urls.list, { headers }).then((r) => r.json()),
+      fetch("libraryKind" in source ? `${teamShelfPath(encodeURIComponent(source.libraryKind))}/history?path=${encodeURIComponent(path)}&limit=200` : urls.list, { headers }).then((r) => r.json()),
     ])
       .then(([src, hist]) => {
         if (!live) return;

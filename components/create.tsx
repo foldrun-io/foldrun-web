@@ -26,6 +26,7 @@
 // above it. It uses CreateForm directly. That is the split doing its job:
 // sharing the interaction without claiming a workspace is a kind of document.
 
+import { teamShelfPath } from "@/components/team-shelf-path";
 import { $t } from "@/i18n";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -423,7 +424,7 @@ export async function postCreate(endpoint: string, tenant: string, name: string,
 
 /** Where each scope posts to, for a document kind. */
 function targetFor(kind: Kind, where: Where, workspace?: string): CreateTarget {
-  if (where === "account") return { endpoint: `/v1/library/${kind}` };
+  if (where === "account") return { endpoint: teamShelfPath(kind) };
 
   const base = `/v1/projects/${workspace}`;
   // Agents, flows and evals have their own REST collections; the rest share

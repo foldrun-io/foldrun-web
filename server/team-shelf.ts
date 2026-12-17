@@ -12,7 +12,6 @@ import {
   deleteLibraryPath,
   type LibraryKind,
 } from "@/lib/library";
-import { idempotent } from "@/server/idempotency";
 import { jsonObject, optionalString } from "@/server/body";
 import { fileSha256, requireAttachmentVersion, writeContent } from "@/server/source-file";
 
@@ -23,11 +22,11 @@ function kindOf(raw: string): LibraryKind {
   return raw as LibraryKind;
 }
 
-export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: string }> }) {
+export async function GET(req: NextRequest, rawKind: string) {
   try {
     // The library is every workspace's: a key or app limited to some workspaces reads none of it.
     const tenant = (await requireAccountWide(req, "project:read")).tenant;
-    const kind = kindOf((await ctx.params).kind);
+    const kind = kindOf(rawKind);
     const rel = req.nextUrl.searchParams.get("path");
     if (rel) {
       const file = readLibraryFileSent(tenant, kind, rel);
@@ -40,10 +39,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
 }
 
 // POST creates from a template (dashboard "New"); PUT writes exact content.
-async function postOnce(req: NextRequest, ctx: { params: Promise<{ kind: string }> }) {
+export async function POST(req: NextRequest, rawKind: string) {
   try {
     const tenant = (await requireAccountWide(req, "instructions:write")).tenant;
-    const kind = kindOf((await ctx.params).kind);
+    const kind = kindOf(rawKind);
     // An object with string fields, or 400 — a `null` body used to be a 500.
     const raw = await jsonObject(req);
     const body = { name: optionalString(raw, "name"), template: optionalString(raw, "template"), language: optionalString(raw, "language") };
@@ -82,10 +81,10 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ kind: string 
   }
 }
 
-export async function PUT(req: NextRequest, ctx: { params: Promise<{ kind: string }> }) {
+export async function PUT(req: NextRequest, rawKind: string) {
   try {
     const tenant = (await requireAccountWide(req, "instructions:write")).tenant;
-    const kind = kindOf((await ctx.params).kind);
+    const kind = kindOf(rawKind);
     const body = await jsonObject(req);
     if (typeof body.path !== "string" || !body.path || typeof body.content !== "string") {
       return refuse("expected { path, content }", 400);
@@ -119,10 +118,10 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ kind: strin
   }
 }
 
-export async function DELETE(req: NextRequest, ctx: { params: Promise<{ kind: string }> }) {
+export async function DELETE(req: NextRequest, rawKind: string) {
   try {
     const tenant = (await requireAccountWide(req, "instructions:write")).tenant;
-    const kind = kindOf((await ctx.params).kind);
+    const kind = kindOf(rawKind);
     const body = await jsonObject(req);
     if (!body.path || typeof body.path !== "string") return refuse("expected { path }", 400);
     // Attributed like a write: a deletion is a revision too.
@@ -135,9 +134,4 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ kind: st
   } catch (err) {
     return errorResponse(err);
   }
-}
-
-/** At most once per Idempotency-Key — server/idempotency.ts. */
-export async function POST(...args: Parameters<typeof postOnce>) {
-  return idempotent(args[0], () => postOnce(...args));
 }

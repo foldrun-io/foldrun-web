@@ -1,5 +1,6 @@
 "use client";
 
+import { teamShelfPath } from "@/components/team-shelf-path";
 import { $t } from "@/i18n";
 import { useRouter } from "next/navigation";
 import { useConfirm } from "@foldrun/ui/react/confirm";
@@ -40,7 +41,7 @@ export function DeleteLibraryItem({
           if (!(await confirm({ title: $t("library.manage.deleteFromTheLibrary", { name: String(name) }), confirmLabel: $t("library.manage.delete") }))) return;
           // For standard skills the folder is the unit, not the SKILL.md file.
           const target = wholeFolder ? path.replace(/\/(SKILL|tool)\.md$/, "") : path;
-          await fetch(`/v1/library/${kind}`, {
+          await fetch(teamShelfPath(kind), {
             method: "DELETE",
             headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
             body: JSON.stringify({ path: target }),

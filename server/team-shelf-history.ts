@@ -7,7 +7,7 @@
 //   GET ?id=<revision>    one version: before, after and a line diff
 //   GET ?id=&path=        that version, narrowed to one file's diff
 //
-// Restoring one is a save of its text through PUT /v1/library/<kind>, so the
+// Restoring one is a save of its text through PUT to the same shelf, so the
 // restore is itself a version.
 
 import { NextRequest, NextResponse } from "next/server";
@@ -15,8 +15,6 @@ import { requireAccountWide, errorResponse, refuse } from "@/server/api";
 import { intParam } from "@/server/query";
 import { LIBRARY_KINDS, type LibraryKind } from "@/lib/library";
 import { diffLines, listRevisions, readRevision } from "@/lib/history";
-
-export const dynamic = "force-dynamic";
 
 /** The scope core records library writes under. */
 const LIBRARY_SCOPE = "@library";
@@ -36,9 +34,8 @@ function boundedDiff(before: string, after: string) {
   ];
 }
 
-export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: string }> }) {
+export async function GET(req: NextRequest, raw: string) {
   try {
-    const raw = (await ctx.params).kind;
     if (!LIBRARY_KINDS.includes(raw as LibraryKind)) return refuse(`unknown library kind "${raw}" — expected ${LIBRARY_KINDS.join(" | ")}`, 404);
     const kind = raw as LibraryKind;
     const tenant = (await requireAccountWide(req, "project:read")).tenant;

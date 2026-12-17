@@ -316,7 +316,10 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
   if (auth.tenant === null) return handler();
 
   // Persist the pre-rename route identity so both pod generations see the same claim.
-  const path = req.nextUrl.pathname.replace(/^\/v1\/projects(?=\/|$)/, "/v1/workspaces");
+  const path = req.nextUrl.pathname
+    .replace(/^\/v1\/projects(?=\/|$)/, "/v1/workspaces")
+    .replace(/^\/v1\/(knowledge|tools|hooks|memory)$/, "/v1/library/$1")
+    .replace(/^\/v1\/team\/(skills(?:\/import)?|gallery)$/, "/v1/library/$1");
   const operation = `${req.method} ${path}`;
   const scopeId = (scope?: string) => sha(`${auth.tenant}\n${auth.actor.kind}:${auth.actor.id}\n${operation}${scope ? `\n${scope}` : ""}\n${key}`).slice(0, 40);
   let id: string | undefined;

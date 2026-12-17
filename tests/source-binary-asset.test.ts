@@ -13,13 +13,12 @@ delete process.env.FOLDRUN_DATABASE_URL;
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 
 const { NextRequest } = await import("next/server");
-const library = await import("../app/v1/library/[kind]/route.ts");
+const library = await import("../server/team-shelf.ts");
 const source = await import("../app/v1/projects/[workspace]/source/route.ts");
 const deploy = await import("../app/v1/projects/[workspace]/deploy/route.ts");
 const { createApiKey } = await import("../server/auth.ts");
 
 const { key } = await createApiKey("acme", "ci", "ci@acme.test", undefined, "admin", null);
-const shelf = { params: Promise.resolve({ kind: "skills" }) };
 const desk = { params: Promise.resolve({ workspace: "desk" }) };
 const request = (route: string, body?: object, method = body ? "PUT" : "GET", version: string | null = "2026-12-18") =>
   new NextRequest(`http://x/v1/${route}`, {
@@ -27,7 +26,7 @@ const request = (route: string, body?: object, method = body ? "PUT" : "GET", ve
     headers: { ...(version ? { "foldrun-version": version } : {}), authorization: `Bearer ${key}`, "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-const putLibrary = (body: object) => library.PUT(request("library/skills", body), shelf);
+const putLibrary = (body: object) => library.PUT(request("team/skills", body), "skills");
 const putSource = (body: object) => source.PUT(request("projects/desk/source", body), desk);
 const bytes = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
 const encoded = { content: bytes.toString("base64"), encoding: "base64" };
@@ -40,7 +39,7 @@ test("library PUT and GET preserve all 256 bytes and ifMatch checks the file's b
   assert.equal(write.status, 200, await write.text());
   const disk = path.join(root, "acme/library/skills", asset);
   assert.deepEqual(fs.readFileSync(disk), bytes);
-  const read = await library.GET(request(`library/skills?path=${asset}`), shelf);
+  const read = await library.GET(request(`team/skills?path=${asset}`), "skills");
   assert.equal(read.status, 200);
   assert.deepEqual(await read.json(), { path: asset, ...encoded, sha256: digest(bytes) });
   const update = { path: asset, encoding: "base64", content: "AA==" };
@@ -121,22 +120,22 @@ test("source PATCH and DELETE accept skill attachments", async () => {
 
 test("the gallery API returns the CLI file shape and installs binary extras unchanged", async () => {
   const { GALLERY } = await import("@/platform/gallery");
-  const gallery = await import("../app/v1/library/gallery/route.ts");
+  const gallery = await import("../app/v1/team/gallery/route.ts");
   const skill = GALLERY.find((t) => t.name === "modern-website")!;
   const old = skill.extra;
   const file = "modern-website/assets/logo.png";
   const entry = { file, content: encoded.content, encoding: "base64" as const };
   try {
     skill.extra = [...(old ?? []), entry];
-    const install = await gallery.POST(request("library/gallery", { tool: skill.name }, "POST"));
+    const install = await gallery.POST(request("team/gallery", { tool: skill.name }, "POST"));
     assert.equal(install.status, 200, await install.text());
     assert.deepEqual(fs.readFileSync(path.join(root, "acme/library/skills", file)), bytes);
-    const res = await gallery.GET(request("library/gallery"));
+    const res = await gallery.GET(request("team/gallery"));
     assert.equal(res.status, 200, await res.clone().text());
     const tool = (await res.json()).tools.find((t: { name: string }) => t.name === skill.name);
     assert.equal(tool.installed, "current");
     assert.deepEqual(tool.files.at(-1), { kind: "skills", ...entry });
-    const oldResponse = await gallery.GET(request("library/gallery", undefined, "GET", "2026-12-16"));
+    const oldResponse = await gallery.GET(request("team/gallery", undefined, "GET", "2026-12-16"));
     const prior = (await oldResponse.json()).tools.find((t: { name: string }) => t.name === skill.name);
     assert.deepEqual(prior.files, tool.files.slice(0, -1));
   } finally {
@@ -166,7 +165,7 @@ test("older and headerless pulls omit attachments, refuse direct reads and prese
   for (const version of [null, "2026-10-01", "2026-12-16"]) {
     for (const res of [
       await source.PUT(request("projects/desk/source", { path: file, ...encoded, content: "AA==" }, "PUT", version), desk),
-      await library.PUT(request("library/skills", { path: asset, ...encoded, content: "AA==" }, "PUT", version), shelf),
+      await library.PUT(request("team/skills", { path: asset, ...encoded, content: "AA==" }, "PUT", version), "skills"),
       await write([...base, { path: file, ...encoded, content: "AA==" }], version),
     ]) {
       assert.equal(res.status, 400);
@@ -182,13 +181,13 @@ test("older and headerless pulls omit attachments, refuse direct reads and prese
     const files = (await listing.json()).files;
     assert.ok(files.includes(definition.path));
     assert.ok(!files.includes(file));
-    const shared = await library.GET(read("library/skills"), shelf);
+    const shared = await library.GET(read("team/skills"), "skills");
     const entry = (await shared.json()).entries.find((e: { path: string }) => e.path === "brand/SKILL.md");
     assert.deepEqual(entry.files, ["brand/SKILL.md"]);
     const one = await source.GET(read(`projects/desk/source?path=${file}`), desk);
     assert.equal(one.status, 400);
     assert.match(await one.text(), /not an editable path/);
-    const other = await library.GET(read(`library/skills?path=${asset}`), shelf);
+    const other = await library.GET(read(`team/skills?path=${asset}`), "skills");
     assert.equal(other.status, 400);
     assert.match(await other.text(), /unsupported file type/);
     for (const dry of [true, false]) {

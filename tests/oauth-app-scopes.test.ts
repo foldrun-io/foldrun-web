@@ -67,9 +67,9 @@ test("routes the table does not name are closed; odd paths and HEAD", () => {
   assert.equal(scopeForRoute("GET", "/v1/projects/desk/../../keys"), null);
   assert.equal(scopeForRoute("GET", "/v1/projects/desk/runs/r1/unknown-new-thing"), null);
   assert.equal(scopeForRoute("GET", "/v1/a-route-added-tomorrow"), null);
-  assert.equal(scopeForRoute("PUT", "/v1/library/gallery"), null);
-  assert.equal(scopeForRoute("POST", "/v1/library/gallery"), null, "installing from the gallery stays a person's");
-  assert.equal(scopeForRoute("PUT", "/v1/library/skills"), "project:write");
+  assert.equal(scopeForRoute("PUT", "/v1/team/gallery"), null);
+  assert.equal(scopeForRoute("POST", "/v1/team/gallery"), null, "installing from the gallery stays a person's");
+  assert.equal(scopeForRoute("PUT", "/v1/team/skills"), "project:write");
   // Codex round 1: a run's promotion edits an eval file; extract reads a file; import names a second project.
   assert.equal(scopeForRoute("POST", "/v1/projects/desk/runs/r1/promote"), "project:write");
   assert.equal(scopeForRoute("POST", "/v1/projects/desk/storage/extract"), null);

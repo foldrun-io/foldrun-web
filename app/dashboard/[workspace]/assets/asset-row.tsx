@@ -8,6 +8,7 @@
 // happens in the detail drawer — components/asset-drawer.tsx — and the row is
 // one link.)
 
+import { teamShelfPath } from "@/components/team-shelf-path";
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useRouter } from "next/navigation";
@@ -30,7 +31,7 @@ export function useAssetActions(item: Pick<AssetItem, "path" | "name" | "kind" |
   const mayShare = useCan("instructions:write");
   // Account entries live in a different store; deleting routes through this
   // so the row itself doesn't care which scope it is.
-  const writeUrl = account ? `/v1/library/${kind}` : `/v1/projects/${workspace}/source`;
+  const writeUrl = account ? teamShelfPath(kind) : `/v1/projects/${workspace}/source`;
 
   // What the move is doing, or why it stopped — shown beside the control
   // that started it, not only while a pointer hovers.

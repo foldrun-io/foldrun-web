@@ -153,7 +153,7 @@ test("the document lists the statuses the fuzz found, and /v1/mcp refuses in JSO
     if (!op) return; // a route this edition does not serve
     assert.ok(op.responses[status], `${method.toUpperCase()} ${p} documents ${status}`);
   };
-  has("post", "/v1/library/{kind}", "409");
+  has("post", "/v1/knowledge", "409");
   has("post", "/v1/oauth/reconnect", "404");
   has("post", "/v1/projects", "402");
   has("post", "/v1/projects/{workspace}/deploy", "402");

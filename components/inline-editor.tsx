@@ -8,6 +8,7 @@
 // re-render afterwards so derived views (badges, step lists, the graph) catch
 // up with what you just wrote.
 
+import { teamShelfPath } from "@/components/team-shelf-path";
 import { $t } from "@/i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -335,9 +336,9 @@ export function InlineEditor({
   const readUrl = accountFile
     ? "/v1/team/agents-md"
     : libraryKind
-      ? `/v1/library/${libraryKind}?path=${encodeURIComponent(path)}`
+      ? `${teamShelfPath(libraryKind)}?path=${encodeURIComponent(path)}`
       : `/v1/projects/${workspace}/source?path=${encodeURIComponent(path)}`;
-  const writeUrl = accountFile ? "/v1/team/agents-md" : libraryKind ? `/v1/library/${libraryKind}` : `/v1/projects/${workspace}/source`;
+  const writeUrl = accountFile ? "/v1/team/agents-md" : libraryKind ? teamShelfPath(libraryKind) : `/v1/projects/${workspace}/source`;
 
   useEffect(() => {
     // Already supplied by the server — nothing to fetch. Declared inside the

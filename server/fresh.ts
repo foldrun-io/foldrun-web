@@ -9,7 +9,7 @@
 //
 //   /v1/projects/<ws>/…, or ?workspace=<ws>    that workspace
 //   /v1/projects (list, create)                 the account's workspaces
-//   /v1/library…, /v1/team/agents-md          the account shelf (@library)
+//   team shelf routes, /v1/team/agents-md          the account shelf (@library)
 //   /v1/files…                                    its project, once resolved (freshenProject)
 //
 // One indexed read of the heads when nothing moved; a sync only when it did.
@@ -34,7 +34,7 @@ export function freshTarget(pathname: string, workspaceParam: string | null): { 
   if (m) return { workspace: decodeURIComponent(m[1]) };
   if (workspaceParam) return { workspace: workspaceParam };
   if (pathname === "/v1/projects") return { account: true };
-  if (pathname === "/v1/library" || pathname.startsWith("/v1/library/") || pathname === "/v1/team/agents-md") return { workspace: "@library" };
+  if (/^\/v1\/(knowledge|tools|hooks|memory|team\/(skills|gallery))(?:\/|$)/.test(pathname) || pathname === "/v1/team/agents-md") return { workspace: "@library" };
   return null;
 }
 

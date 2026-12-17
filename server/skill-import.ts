@@ -3,7 +3,7 @@ import { withSourceLock } from "@/lib/source-lock";
 // docs/skill-import-plan.md). Two doors answer the same way:
 //
 //   POST /v1/projects/<ws>/import?kind=skill   into the project's skills/
-//   POST /v1/library/skills/import               into the account's library/skills/
+//   POST /v1/team/skills/import               into the account's library/skills/
 //
 // The body is the .skill or .zip. `?dryRun=1` reviews it and answers the
 // plan (findings, conversion, files, digest, planDigest) and writes nothing.

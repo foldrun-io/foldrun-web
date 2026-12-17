@@ -1,5 +1,5 @@
 // The team library belongs to every workspace, so reading it takes every
-// workspace (C-1.1, 16 Dec 2026): GET /v1/library/<kind> (a list or a file),
+// workspace (C-1.1, 16 Dec 2026): GET /v1/<kind> (a list or a file),
 // its /history and /gallery refuse a key limited to some workspaces with 403,
 // as the library's writes already did. A key with every workspace reads as ever.
 //
@@ -20,10 +20,9 @@ process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
-type Handler = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ kind: string }> }) => Promise<Response>;
-const shelf = (await import("../app/v1/library/[kind]/route.ts")) as unknown as { GET: Handler; PUT: Handler };
-const history = (await import("../app/v1/library/[kind]/history/route.ts")) as unknown as { GET: Handler };
-const gallery = (await import("../app/v1/library/gallery/route.ts")) as unknown as { GET: Handler };
+const shelf = await import("../server/team-shelf.ts");
+const history = await import("../server/team-shelf-history.ts");
+const gallery = await import("../app/v1/team/gallery/route.ts");
 
 const { key: everyWs } = await createApiKey("acme", "all", "admin@acme.test", undefined, "admin", null);
 const { key: viewerAll } = await createApiKey("acme", "viewer", "v@acme.test", undefined, "viewer", null);
@@ -36,42 +35,42 @@ const call = (key: string, url: string, method = "GET", body?: unknown) =>
     headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-const ctx = (kind: string) => ({ params: Promise.resolve({ kind }) });
 
 test("a key limited to some workspaces cannot list or read the account library; one with every workspace can", async () => {
-  const put = await shelf.PUT(call(everyWs, "/v1/library/tools", "PUT", { path: "aweger/tool.md", content: "---\nname: aweger\n---\n" }), ctx("tools"));
+  const put = await shelf.PUT(call(everyWs, "/v1/tools", "PUT", { path: "aweger/tool.md", content: "---\nname: aweger\n---\n" }), "tools");
   assert.equal(put.status, 200);
 
-  for (const url of ["/v1/library/tools", "/v1/library/tools?path=aweger/tool.md"]) {
+  for (const url of ["/v1/tools", "/v1/tools?path=aweger/tool.md"]) {
     for (const key of [oneWs, oneWsViewer]) {
-      const res = await shelf.GET(call(key, url), ctx("tools"));
+      const res = await shelf.GET(call(key, url), "tools");
       assert.equal(res.status, 403, url);
       const text = await res.text();
       assert.match(text, /every workspace/);
       assert.doesNotMatch(text, /aweger/, "the refusal names nothing from the library");
     }
     for (const key of [everyWs, viewerAll]) {
-      assert.equal((await shelf.GET(call(key, url), ctx("tools"))).status, 200, url);
+      assert.equal((await shelf.GET(call(key, url), "tools")).status, 200, url);
     }
   }
 });
 
 test("every shelf, its history and the gallery answer the same", async () => {
-  for (const kind of ["tools", "skills", "hooks"]) {
-    assert.equal((await shelf.GET(call(oneWs, `/v1/library/${kind}`), ctx(kind))).status, 403, kind);
-    assert.equal((await history.GET(call(oneWs, `/v1/library/${kind}/history`), ctx(kind))).status, 403, `${kind} history`);
-    assert.equal((await history.GET(call(everyWs, `/v1/library/${kind}/history`), ctx(kind))).status, 200, `${kind} history, every workspace`);
+  for (const kind of ["tools", "skills", "hooks", "memory", "knowledge"]) {
+    const base = kind === "skills" ? "/v1/team/skills" : `/v1/${kind}`;
+    assert.equal((await shelf.GET(call(oneWs, base), kind)).status, 403, kind);
+    assert.equal((await history.GET(call(oneWs, `${base}/history`), kind)).status, 403, `${kind} history`);
+    assert.equal((await history.GET(call(everyWs, `${base}/history`), kind)).status, 200, `${kind} history, every workspace`);
   }
-  assert.equal((await gallery.GET(call(oneWs, "/v1/library/gallery"), ctx("gallery"))).status, 403);
-  const allowed = await gallery.GET(call(everyWs, "/v1/library/gallery"), ctx("gallery"));
+  assert.equal((await gallery.GET(call(oneWs, "/v1/team/gallery"))).status, 403);
+  const allowed = await gallery.GET(call(everyWs, "/v1/team/gallery"));
   assert.equal(allowed.status, 200);
   const { tools } = await allowed.json() as { tools: { name: string; metadata?: Record<string, unknown> }[] };
   assert.equal(tools.find((t) => t.name === "webapp-testing")?.metadata?.maintainer, "foldrun");
 });
 
 test("the retired scripts shelf and its history return 404", async () => {
-  const url = "/v1/library/scripts";
-  assert.equal((await shelf.GET(call(everyWs, url), ctx("scripts"))).status, 404);
-  assert.equal((await shelf.PUT(call(everyWs, url, "PUT", { path: "old.py", content: "" }), ctx("scripts"))).status, 404);
-  assert.equal((await history.GET(call(everyWs, url + "/history"), ctx("scripts"))).status, 404);
+  const url = "/v1/scripts";
+  assert.equal((await shelf.GET(call(everyWs, url), "scripts")).status, 404);
+  assert.equal((await shelf.PUT(call(everyWs, url, "PUT", { path: "old.py", content: "" }), "scripts")).status, 404);
+  assert.equal((await history.GET(call(everyWs, url + "/history"), "scripts")).status, 404);
 });
