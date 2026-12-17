@@ -80,7 +80,7 @@ test("Rates shows the rates, the subscription's sizes (price and model allowance
   // The plan tile the same (FOL-780): the server's monthUnset, before a null month reads as "no limit".
   assert.match(tabs, /c\.allowance\?\.monthUnset \? [^\n]*Not configured/);
   // …and its heading says nothing of plan credits paying first (Codex): one credit is one cent, no more.
-  assert.match(tabs, /bars && c\.allowance\?\.monthUnset \? [^\n]*One credit is one cent\./);
+  assert.match(tabs, /bars && !c\.allowance\?\.monthUnset \? "One credit is one cent\. Subscription credit pays/);
   assert.match(tabs, /Nothing is billed here/);
   assert.doesNotMatch(tabs, /runs at once|concurrency/i, "runs at once is not sold");
   assert.doesNotMatch(tabs, /catalogue\.plans/, "the old platform plans are not shown (27 Nov 2026)");
@@ -100,13 +100,10 @@ test("Rates lists the platform tools at the console's prices, extract by page, s
   assert.equal(toolUnitLabel("parsec"), "parsec", "a unit the page does not know yet, as sent");
 });
 
-test("the credits block shows both parts of one wallet: plan credits first, on anything, tokens included (FOL-384)", () => {
+test("the credits block shows the wallet only: plan credit is no longer a pot (platform #275, S8)", () => {
   const tabs = read("app/dashboard/usage/tabs.tsx");
-  assert.match(tabs, /label="Plan credits"/);
+  assert.doesNotMatch(tabs, /label="Plan credits"/);
   assert.match(tabs, /label="Bought credits"/);
-  // The sentence follows the account's terms: one wallet once it is on, the two pots before.
-  assert.match(tabs, /plan\?\.paysForTokens \? "One credit is one cent\. One wallet: plan credits are spent first, on anything/);
-  assert.match(tabs, /plan\?\.paysForTokens \? "Tokens on foldrun's models are the provider's price with the platform's margin, paid from the wallet/);
 });
 
 test("a subscriber's plan tile is the plan's allowance, not an old grant's 0 (30 Nov 2026, a Max account read \"Plan credits 0\")", () => {
