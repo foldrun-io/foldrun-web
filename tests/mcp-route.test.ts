@@ -337,9 +337,9 @@ test("authoring: create_workspace, write_file, check_workspace, delete_file — 
   assert.match(bad.text, /nobody-here/, "naming what is wrong");
 
   // An empty file is a real write.
-  const empty = await tool("write_file", { workspace: "built", path: "scripts/empty.sh", content: "" });
+  const empty = await tool("write_file", { workspace: "built", path: "skills/greeter/scripts/empty.sh", content: "" });
   assert.equal(empty.isError, false, empty.text);
-  assert.equal(fs.readFileSync(path.join(DATA, "acme", "workspaces", "built", "scripts/empty.sh"), "utf8").trim(), "", "saved empty (the store ends a file with a newline)");
+  assert.equal(fs.readFileSync(path.join(DATA, "acme", "workspaces", "built", "skills/greeter/scripts/empty.sh"), "utf8").trim(), "", "saved empty (the store ends a file with a newline)");
   assert.match((await tool("write_file", { workspace: "built", path: "", content: "x" })).text, /`path` is required/, "but an empty path is not");
 
   // if_match: a stale sha is refused; "absent" refuses a file that is there.

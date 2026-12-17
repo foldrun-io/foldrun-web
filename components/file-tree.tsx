@@ -483,7 +483,7 @@ export function FileTree({
 
   // Collapsed by default. Every top-level folder used to open on mount, which
   // put the whole workspace on screen at once — nine directories of agents,
-  // flows, evals, skills, memory, knowledge, tools, scripts and state — and
+  // flows, evals, skills, memory, knowledge, tools and state — and
   // buried the one file you came for. A tree is for choosing where to look.
   //
   // The exception is the file already open: collapsing its ancestors would

@@ -129,7 +129,7 @@ test("noun order is the same in the library, the asset pages and the navigation"
   // It navigates every kind except scripts: a script tool carries its own
   // code inside its folder, so code is material a tool holds rather than a
   // shelf anyone picks from.
-  const navigated = assetKinds.filter((k) => k !== "scripts");
+  const navigated = assetKinds;
   const nav = await import("../components/nav-model.ts");
   assert.ok(!(nav.NOUN_ORDER as readonly string[]).includes("scripts"), "scripts is not a shelf any more — a tool folder holds its own code");
   assert.deepEqual([...nav.NOUN_ORDER], navigated, "the navigation's noun order differs from the asset pages");

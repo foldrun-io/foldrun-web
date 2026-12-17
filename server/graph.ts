@@ -296,7 +296,6 @@ function addLibrary(
  *  reason an account library exists. */
 function addUseEdges(tenant: string, links: GLink[], has: (id: string) => boolean) {
   for (const kind of LIBRARY_KINDS) {
-    if (kind === "scripts") continue; // code, not a node
     for (const entry of listLibrary(tenant, kind)) {
       const assetId = `${kind === "tools" ? "tool" : kind === "skills" ? "skill" : kind}:account:${entry.name}`;
       if (!has(assetId)) continue;

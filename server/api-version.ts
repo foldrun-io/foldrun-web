@@ -106,6 +106,19 @@ export function attachmentDefault(method: string, path: string): string | null {
 
 export const VERSION_CHANGES: VersionChange[] = [
   {
+    version: "2026-12-22",
+    summary: "The shelf, history, asset creation and sharing routes no longer accept loose scripts. Workspace vocabulary omits them; older vocabulary pins receive empty scripts lists.",
+    routes: [{ method: "GET", path: /^\/v1\/projects\/[^/]+\/vocabulary$/, file: "app/v1/projects/[workspace]/vocabulary/route.ts" }],
+    downgrade(body, { status }) {
+      const vocab = body as Vocabulary | null;
+      if (status !== 200 || !vocab || !Array.isArray(vocab.skills)) return body;
+      return {
+        ...vocab, scripts: [],
+        ...(vocab.agentLocal ? { agentLocal: vocab.agentLocal.map(scope => ({ ...scope, scripts: [] })) } : {}),
+      };
+    },
+  },
+  {
     version: "2026-12-21",
     summary: "GET /v1/billing reports spendable credits as paysFrom.creditsUsd",
     routes: [{ method: "GET", path: /^\/v1\/billing$/, file: "app/v1/billing/route.ts" }],
@@ -216,7 +229,6 @@ export const VERSION_CHANGES: VersionChange[] = [
       const { agentLocal, ...shared } = vocab;
       return {
         ...shared,
-        scripts: [...shared.scripts, ...agentLocal.flatMap((scope) => scope.scripts)].sort(),
         skills: [...new Set([...shared.skills, ...agentLocal.flatMap((scope) => scope.skills.map((skill) => skill.name))])].sort(),
       };
     },

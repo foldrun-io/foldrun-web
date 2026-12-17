@@ -6,7 +6,7 @@ import { workspaceDir, listAgents, type AgentInfo } from "@/lib/store";
 import Link from "@foldrun/ui/react/link";
 import { Page, PageHeader, EmptyState, Tag, Chip } from "@foldrun/ui/react/page";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
-import { BookOpen, Bookmark, Brain, FileCode, Sparkles, Webhook, Wrench } from "lucide-react";
+import { BookOpen, Bookmark, Brain, Sparkles, Webhook, Wrench } from "lucide-react";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
 import { kindOne } from "@/components/kind-words";
 import { CreateButton, CreateFirstLink, CreateStateButton } from "@/components/create";
@@ -49,12 +49,10 @@ const BLURB: Record<Kind, string> = localized(() => ({
   knowledge: $t("workspace.assets-page.referenceMaterialYouGiveAgentsSpecs"),
   tools: $t("workspace.assets-page.whatAnAgentHereCanDo"),
   hooks: $t("workspace.assets-page.yourOwnCodeAtEveryTool"),
-  scripts: $t("workspace.assets-page.codeThatScriptToolsRunReferenced"),
   state: $t("workspace.assets-page.stateBlurb"),
 }));
 
 const PAGE_TITLE: Partial<Record<Kind, string>> = localized(() => ({
-  scripts: $t("workspace.assets-page.code"),
   tools: $t("components.nav-model.tools"),
   hooks: $t("components.nav-model.hooks"),
   skills: $t("components.nav-model.skills"),
@@ -315,7 +313,7 @@ function okfBadges(dir: string, rel: string, kind: Kind, account = false) {
   );
 }
 
-const KIND_ICON = { tools: Wrench, hooks: Webhook, skills: Sparkles, memory: Brain, knowledge: BookOpen, scripts: FileCode, state: Bookmark } as const;
+const KIND_ICON = { tools: Wrench, hooks: Webhook, skills: Sparkles, memory: Brain, knowledge: BookOpen, state: Bookmark } as const;
 
 /** Who in this workspace uses one entry: agent names, or a phrase for "all". */
 interface Reach {
@@ -363,9 +361,9 @@ function reachOf(e: Entry, kind: Kind, agents: AgentInfo[], all: Entry[], hookOn
   }
 }
 
-function ReachLine({ r, kind }: { r: Reach; kind: Kind }) {
+function ReachLine({ r }: { r: Reach }) {
   const head =
-    r.levels.length > 0 ? $t("workspace.assets-page.everyAgent") : r.agents === null ? $t("workspace.assets-page.everyAgent") : r.agents.length || r.flows?.length ? [...r.agents, ...(r.flows ?? [])].join(", ") : <span className="text-fg-subtle">{kind === "scripts" ? "—" : $t("workspace.assets-page.noAgentYet")}</span>;
+    r.levels.length > 0 ? $t("workspace.assets-page.everyAgent") : r.agents === null ? $t("workspace.assets-page.everyAgent") : r.agents.length || r.flows?.length ? [...r.agents, ...(r.flows ?? [])].join(", ") : <span className="text-fg-subtle">{$t("workspace.assets-page.noAgentYet")}</span>;
   return (
     <span className="inline-flex items-center gap-2">
       <span className="truncate">{head}</span>
@@ -377,7 +375,7 @@ function ReachLine({ r, kind }: { r: Reach; kind: Kind }) {
 function ReachPanel({ r, e, kind, workspace, qs }: { r: Reach; e: Entry; kind: Kind; workspace: string; qs: string }) {
   const agentHref = (a: string) => `/dashboard/${workspace}/agents/${a}${qs}`;
   const scopeOf = (x: Entry) => (x.account ? "shared" : x.owner ? $t("workspace.assets-page.sOwn", { owner: String(x.owner) }) : $t("workspace.assets-page.thisWorkspaceS"));
-  const verb = kind === "tools" ? $t("workspace.assets-page.grantedTo") : kind === "hooks" ? $t("workspace.assets-page.turnedOnFor") : kind === "scripts" ? $t("workspace.assets-page.runBy") : $t("workspace.assets-page.readBy");
+  const verb = kind === "tools" ? $t("workspace.assets-page.grantedTo") : kind === "hooks" ? $t("workspace.assets-page.turnedOnFor") : $t("workspace.assets-page.readBy");
   return (
     <div className="space-y-6 text-sm">
       <section className="space-y-2">
@@ -398,8 +396,6 @@ function ReachPanel({ r, e, kind, workspace, qs }: { r: Reach; e: Entry; kind: K
               <>{$rich("workspace.assets-page.noAgentHereHasGrantedIt", { name: e.name, span: (chunks) => <span className="font-mono">{chunks}</span> })}</>
             ) : kind === "hooks" ? (
               <>{$rich("workspace.assets-page.nobodyTurnsItOnYetAdd", { name: e.name, span: (chunks) => <span className="font-mono">{chunks}</span> })}</>
-            ) : kind === "scripts" ? (
-              $t("workspace.assets-page.aScriptRunsWhenAScript")
             ) : (
               $t("workspace.assets-page.noAgentHereLoadsIt")
             )}
@@ -534,7 +530,7 @@ export default async function ProjectAssetsPage({
     } : {
       type: badgesOf(e),
       scope: e.account ? <Tag>{scopeLabel(e)}</Tag> : <span className="text-fg-secondary">{scopeLabel(e)}</span>,
-      used: <ReachLine r={reach.get(e.path)!} kind={kind} />,
+      used: <ReachLine r={reach.get(e.path)!} />,
     },
     action: <AssetMenu item={{ path: e.path, name: e.name, kind, account: e.account }} workspace={workspace} tenant={tenant} />,
   }));
@@ -575,7 +571,7 @@ export default async function ProjectAssetsPage({
           noMatch={listNoMatch()}
           id={`assets-${kind}`}
           search={$t("workspace.assets-page.search", { kind: title.toLowerCase() })}
-          nameHeader={kind === "memory" || kind === "knowledge" ? $t("workspace.assets-page.document") : kind === "scripts" || kind === "state" ? $t("workspace.assets-page.file") : kind[0].toUpperCase() + kind.slice(1, -1)}
+          nameHeader={kind === "memory" || kind === "knowledge" ? $t("workspace.assets-page.document") : kind === "state" ? $t("workspace.assets-page.file") : kind[0].toUpperCase() + kind.slice(1, -1)}
           columns={kind === "state" ? [
             { key: "type", header: $t("workspace.assets-page.type"), hide: "sm" },
             { key: "size", header: $t("workspace.assets-page.size"), hide: "md" },
@@ -593,7 +589,7 @@ export default async function ProjectAssetsPage({
               description={BLURB[kind]}
               // The way to the first one, where the page says there is none: the header's
               // create dialog, opened by ?create=; hidden for a viewer.
-              action={kind !== "scripts" && (
+              action={(
                 <CreateFirstLink
                   href={`/dashboard/${workspace}/assets?kind=${kind}&create=${kind}${qs.replace("?", "&")}`}
                   label={$t("components.create.new", { noun: kind === "state" ? $t("workspace.assets-page.stateNoun") : KIND_NOUN(kind) })}

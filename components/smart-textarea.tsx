@@ -40,7 +40,6 @@ const EMPTY: Vocabulary = {
   skills: [],
   tools: [],
   secrets: [],
-  scripts: [],
   types: [],
 };
 

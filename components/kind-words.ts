@@ -14,7 +14,6 @@ export function kindOne(k: Kind): string {
     knowledge: $t("components.kind-words.knowledgeOne"),
     memory: $t("components.kind-words.memoryOne"),
     skills: $t("components.kind-words.skillsOne"),
-    scripts: $t("components.kind-words.scriptsOne"),
   };
   return said[k] ?? KINDS[k].one;
 }
@@ -29,7 +28,6 @@ export function kindHint(k: Kind): string {
     knowledge: $t("components.kind-words.knowledgeHint"),
     memory: $t("components.kind-words.memoryHint"),
     skills: $t("components.kind-words.skillsHint"),
-    scripts: $t("components.kind-words.scriptsHint"),
   };
   return said[k] ?? KINDS[k].hint;
 }

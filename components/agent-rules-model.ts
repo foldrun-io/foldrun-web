@@ -181,18 +181,18 @@ export type RuleEdit =
   | { op: "instruction"; step: number; text: string };
 
 /** The edits that turn `from` into `to` on line `index`: only what changed,
- *  in an order where each one is valid on its own — the markers first (an
- *  optional line keeps its gate as `approve: true`), then the options, then
- *  the instruction. Empty when nothing changed. */
+ *  in an order where each one is valid on its own. Remove old gates before
+ *  enabling new ones. Empty when nothing changed. */
 export function editsBetween(index: number, from: RulesDraft, to: RulesDraft): RuleEdit[] {
   const out: RuleEdit[] = [];
   if (from.optional !== to.optional) out.push({ op: "optional", step: index, on: to.optional });
-  if (from.approve !== to.approve) out.push({ op: "approve", step: index, on: to.approve });
+  if (from.approve && !to.approve) out.push({ op: "approve", step: index, on: false });
   const a = optionsOf(from);
   const b = optionsOf(to);
   const set: Record<string, string | null> = {};
   for (const k of Object.keys(b)) if (a[k] !== b[k]) set[k] = b[k] || null;
   if (Object.keys(set).length) out.push({ op: "options", step: index, set });
+  if (!from.approve && to.approve) out.push({ op: "approve", step: index, on: true });
   if (from.instruction.trim() !== to.instruction.trim()) out.push({ op: "instruction", step: index, text: to.instruction.trim() });
   return out;
 }
@@ -227,6 +227,10 @@ export const BEHAVIORS = [
 export type BehaviorId = (typeof BEHAVIORS)[number]["id"];
 export type BehaviorSection = (typeof BEHAVIORS)[number]["section"];
 export const BEHAVIOR_SECTIONS = ["control", "quality", "people", "execution", "more"] as const;
+
+export function canAddBehavior(id: BehaviorId, configured: BehaviorId[]): boolean {
+  return !(id === "approve" && configured.includes("ask")) && !(id === "ask" && configured.includes("approve"));
+}
 
 /** Behaviors a subflow call can add in the card picker. */
 export function pickerBehaviors(section: (typeof BEHAVIOR_SECTIONS)[number], subflow?: boolean) {

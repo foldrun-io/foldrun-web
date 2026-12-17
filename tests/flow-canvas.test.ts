@@ -42,7 +42,7 @@ Prose above the steps stays.
    case: DOCS
 2. [[general]] — handle the rest
    else: true
-3. [[writer]] — draft the digest
+3!. [[writer]] — draft the digest
 4. [[reviewer]] — review it
    loop: 3
    until: APPROVED
@@ -50,7 +50,7 @@ Prose above the steps stays.
    each: lines
    max: 5
    on-fail: [[fixer]]
-6!. [[sender]] — send it
+6. [[sender]] — send it
    ask: Which list?
 
 Notes below the last step are prose.
@@ -123,8 +123,9 @@ test("spine: route exits carry their outcome; loop spans the group before; rescu
   // Routes and loops hold what they connect in place.
   assert.ok(sp[0].locked && sp[1].locked && sp[2].locked && sp[3].locked);
   assert.equal(sp[4].locked, null);
+  assert.deepEqual(cardOf(sp, "writer").gates.map((g) => g.label), ["needs approval"]);
   const send = cardOf(sp, "sender");
-  assert.deepEqual(send.gates.map((g) => `${g.kind}:${g.label}`), ["approve:needs approval", "ask:asks: Which list?"]);
+  assert.deepEqual(send.gates.map((g) => `${g.kind}:${g.label}`), ["ask:asks: Which list?"]);
   assert.deepEqual(send.chips, []);
   // The team is the agent's own: on the card's data, never drawn.
   assert.deepEqual(cardOf(sp, "writer").agent?.subagents, ["researcher"]);
@@ -314,13 +315,14 @@ test("round trip: Run for each item, behaviors, rescue show on the card", () => 
   let { out: raw } = write("1. [[researcher]]\n", { op: "insert", target: "writer", at: { rail: 1 }, options: { each: "items", max: "4", parallel: "2" } });
   raw = applyPatternEdit(raw, { op: "options", step: i(raw, "writer"), set: { loop: "2", until: "DONE", verify: "judge: it is done" } });
   raw = applyPatternEdit(raw, { op: "approve", step: i(raw, "writer"), on: true });
-  raw = applyPatternEdit(raw, { op: "options", step: i(raw, "writer"), set: { ask: "Which tone?" } });
+  raw = applyPatternEdit(raw, { op: "options", step: i(raw, "researcher"), set: { ask: "Which tone?" } });
   raw = applyPatternEdit(raw, { op: "options", step: i(raw, "writer"), set: { wait: "30m" } });
   raw = applyPatternEdit(raw, { op: "options", step: i(raw, "writer"), set: { "on-fail": "fixer" } });
   const sp = spineOf(raw);
   const w = cardOf(sp, "writer");
   assert.deepEqual(w.chips.map((x) => x.label), ["fan out: items ×4", "check: judge"]);
-  assert.deepEqual(w.gates.map((g) => g.kind), ["approve", "ask", "wait"]);
+  assert.deepEqual(w.gates.map((g) => g.kind), ["approve", "wait"]);
+  assert.deepEqual(cardOf(sp, "researcher").gates.map((g) => g.kind), ["ask"]);
   assert.equal(loopWords(sp, 1), "Repeats 1 · researcher → 2 · writer until DONE, at most 2 times");
   assert.deepEqual(w.rescuer, { name: "fixer", missing: false });
 });

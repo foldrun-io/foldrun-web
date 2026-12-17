@@ -94,14 +94,15 @@ test("what the nightly fuzz checks: an SSE stream is described event by event, a
   assert.ok(doc.paths["/v1/projects/{workspace}/runs/{runId}/promote"].post.responses["409"], "a run with no task on record (ST103)");
 });
 
-test("vocabulary describes private scripts and skill policies for each owning agent", () => {
+test("vocabulary describes private skill policies for each owning agent", () => {
   type Property = { type: string; items: Property; properties: Record<string, Property> };
   const schema = SHAPES["GET /v1/projects/{workspace}/vocabulary"].response as Property;
   const scopes = schema.properties.agentLocal;
   assert.equal(scopes.type, "array");
   const owner = scopes.items.properties;
   assert.equal(owner.agent.type, "string");
-  assert.equal(owner.scripts.items.type, "string");
+  assert.ok(!("scripts" in owner));
+  assert.ok(!("scripts" in schema.properties));
   const policy = owner.skills.items.properties;
   assert.equal(policy.name.type, "string");
   assert.equal(policy.modelMayStart.type, "boolean");

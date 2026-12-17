@@ -486,16 +486,14 @@ export const SHAPES: Record<string, Shape> = {
       hookTools: arr(str(), "callable names or MCP server patterns for a hook’s tool filter"),
       hooks: arr(obj({ name: str(), on: str("event") }, ["name", "on"])),
       secrets: arr(str(), "names only, never values"),
-      scripts: arr(str(), "shared scripts under workspace/scripts/ or account/scripts/"),
       agentLocal: arr(obj({
         agent: str("the agent that owns these files"),
-        scripts: arr(str(), "paths relative to the agent, starting with scripts/"),
         skills: arr(obj({ name: str(), modelMayStart: { ...bool, description: "the model may invoke this skill" } }, ["name", "modelMayStart"])),
-      }, ["agent", "scripts", "skills"])),
+      }, ["agent", "skills"])),
       types: arr(str(), "OKF type: values already used here"),
       docs: arr(obj({ name: str("what goes between [[ ]]"), hint: str() }), "what [[ ]] reaches besides agents and flows: knowledge, memory, state/ and storage/ files"),
       models: arr(obj({ id: str(), hint: str("price and context") }), "the gateway's catalogue, when a provider: with a baseUrl is declared"),
-    }, ["agents", "flows", "skills", "tools", "secrets", "scripts", "types"]),
+    }, ["agents", "flows", "skills", "tools", "secrets", "types"]),
   },
 };
 

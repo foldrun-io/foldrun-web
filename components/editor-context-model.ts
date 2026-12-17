@@ -14,7 +14,7 @@ export function kindOf(path: string): FileKind {
   if (/(^|\/)memory\//.test(path)) return "memory";
   if (/^evals\//.test(path)) return "eval";
   if (/^state\//.test(path)) return "state";
-  if (/(^|\/)scripts\//.test(path) || /\.(py|sh|[mc]?js|ts|rb)$/.test(path)) return "script";
+  if (/\.(py|sh|[mc]?js|ts|rb)$/.test(path)) return "script";
   if (path === "AGENTS.md" || path === "project.md") return "config";
   return "other";
 }

@@ -27,7 +27,7 @@ export interface Field {
   options?: { value: string; label: string }[];
   /** Fill the choices from what this workspace actually has. A path typed by
    *  hand is the commonest way to create a tool that silently never loads. */
-  optionsFrom?: "scripts" | "secrets" | "interpreters" | "mcp";
+  optionsFrom?: "secrets" | "interpreters" | "mcp";
   placeholder?: string;
 }
 
@@ -90,8 +90,7 @@ export function FrontmatterForm({
   workspace?: string;
   tenant?: string;
 }) {
-  const [vocab, setVocab] = useState<{ scripts: string[]; secrets: string[] }>({
-    scripts: [],
+  const [vocab, setVocab] = useState<{ secrets: string[] }>({
     secrets: [],
   });
 
@@ -101,15 +100,13 @@ export function FrontmatterForm({
       headers: { "x-foldrun-tenant": tenant ?? "default" },
     })
       .then((r) => (r.ok ? r.json() : null))
-      .then((v) => v && setVocab({ scripts: v.scripts ?? [], secrets: v.secrets ?? [] }))
+      .then((v) => v && setVocab({ secrets: v.secrets ?? [] }))
       .catch(() => {});
   }, [workspace, tenant]);
 
   const choicesFor = (field: Field) => {
     if (field.options) return field.options;
     switch (field.optionsFrom) {
-      case "scripts":
-        return vocab.scripts.map((s) => ({ value: s, label: s }));
       case "secrets":
         return vocab.secrets.map((s) => ({ value: `\${${s}}`, label: s }));
       case "interpreters":
@@ -211,7 +208,6 @@ export const TOOL_FIELDS: Field[] = localizedList(() => [
     label: "run",
     hint: $t("components.frontmatter-form.requiredPickAScriptThatExists"),
     when: ["script"],
-    optionsFrom: "scripts",
   },
   {
     key: "interpreter",

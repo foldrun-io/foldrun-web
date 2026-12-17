@@ -22,7 +22,7 @@ import { requestLocale } from "@/server/locale";
 
 export const dynamic = "force-dynamic";
 
-const KIND_OF_SHELF: Record<string, FileKind> = { tools: "tool", skills: "skill", knowledge: "knowledge", memory: "memory", scripts: "script" };
+const KIND_OF_SHELF: Record<string, FileKind> = { tools: "tool", skills: "skill", knowledge: "knowledge", memory: "memory" };
 
 export default async function LibraryEditPage({
   searchParams,

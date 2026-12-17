@@ -1,4 +1,4 @@
-// "Move to shared": a workspace's skill, tool, script, knowledge or memory
+// "Move to shared": a workspace's skill, tool, knowledge or memory
 // file into the account library, and out of the workspace — in one call.
 //
 //   POST /v1/projects/<ws>/source/share  { path, overwrite?, dryRun? }
@@ -22,7 +22,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const { tenant } = await requireAccountWide(req, "instructions:write");
     const { workspace } = await ctx.params;
     const body = await jsonObject(req);
-    if (typeof body.path !== "string" || !body.path) return refuse("expected { path } — a skill, tool, script, knowledge or memory file", 400);
+    if (typeof body.path !== "string" || !body.path) return refuse("expected { path } — a skill, tool, knowledge or memory file", 400);
     if (body.overwrite !== undefined && typeof body.overwrite !== "boolean") return refuse("overwrite is true or false", 400);
     if (body.dryRun !== undefined && typeof body.dryRun !== "boolean") return refuse("dryRun is true or false", 400);
     const moved = moveToLibrary(tenant, workspace, body.path, {

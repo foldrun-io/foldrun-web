@@ -171,7 +171,7 @@ export const SHAPES: Record<string, Shape> = {
   "POST /v1/projects/{workspace}/assets": {
     body: obj(
       {
-        kind: str("agents | evals | flows | tools | hooks | knowledge | memory | skills | scripts | state"),
+        kind: str("agents | evals | flows | tools | hooks | knowledge | memory | skills | state"),
         name: str(),
         agent: str("create it inside this agent's folder, for a kind that may live there"),
         template: str("start from: a tool transport (http | script | mcp | graphql | websocket | grpc) or a gallery entry; for state, the format (json | csv | txt | md)"),

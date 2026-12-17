@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseFlow } from "../../foldrun-core/src/store.ts";
 import { applyPatternEdit, RULE_OPTION_KEYS, type PatternEdit } from "../../foldrun-core/src/flow-patterns.ts";
-import { draftOf, editsBetween, offersRetrySettings, optionsOf, BEHAVIORS, BEHAVIOR_SECTIONS, pickerBehaviors, behaviorsOf, behaviorSet, clearBehavior, seedBehavior, type RulesDraft } from "../components/agent-rules-model.ts";
+import { draftOf, editsBetween, offersRetrySettings, optionsOf, BEHAVIORS, BEHAVIOR_SECTIONS, pickerBehaviors, canAddBehavior, behaviorsOf, behaviorSet, clearBehavior, seedBehavior, type RulesDraft } from "../components/agent-rules-model.ts";
 import { placeLabel } from "../components/flow-canvas-model.ts";
 
 const FLOW = `---
@@ -39,7 +39,7 @@ test("every rule written by the panel reads back the same, and clearing them res
     whenKind: "marker", when: "READY", route: "case", caseValue: "DRAFT",
     loop: "2", until: "APPROVED", each: "rows", eachPath: "workspace/storage/draft.csv", max: "5", parallel: "2",
     delegate: ["checker"],
-    approve: true, preview: "draft/*.md", ask: "Which tone?",
+    approve: true, preview: "draft/*.md",
   };
   const written = apply(FLOW, editsBetween(1, before, to) as PatternEdit[]);
   const s = steps(written)[1];
@@ -60,6 +60,22 @@ test("every rule written by the panel reads back the same, and clearing them res
   // Clear everything: the file is the one it started from.
   const cleared = apply(written, editsBetween(1, back, before) as PatternEdit[]);
   assert.equal(cleared, FLOW);
+});
+
+test("approval and ask exclude each other and can replace each other in one save", () => {
+  assert.equal(canAddBehavior("approve", ["ask"]), false);
+  assert.equal(canAddBehavior("ask", ["approve"]), false);
+  const before = draftOf(steps(FLOW)[1]);
+  const ask = { ...before, ask: "Which tone?" };
+  const approval = { ...before, approve: true, preview: "draft/*.md" };
+  let written = FLOW;
+  let from = before;
+  for (const to of [ask, approval, ask, before]) {
+    written = apply(written, editsBetween(1, from, to) as PatternEdit[]);
+    from = draftOf(steps(written)[1]);
+    assert.deepEqual(from, to);
+  }
+  assert.equal(written, FLOW);
 });
 
 test("retry model lists pasted from the Text editor round-trip YAML quotes", () => {

@@ -179,12 +179,12 @@ test("older vocabulary pins keep the shared arrays their editors read", async ()
     return res.json();
   };
   const current = await read();
-  assert.deepEqual(current.scripts, ["workspace/scripts/shared.py"]);
+  assert.ok(!("scripts" in current));
   assert.deepEqual(current.skills, []);
-  assert.deepEqual(current.agentLocal, [{ agent: "writer", scripts: ["scripts/private.py"], skills: [{ name: "edit", modelMayStart: false }] }]);
+  assert.deepEqual(current.agentLocal, [{ agent: "writer", skills: [{ name: "edit", modelMayStart: false }] }]);
   for (const version of releasedVersions().filter((v) => v < AGENT_LOCAL_VERSION)) {
     const old = await read(version);
-    assert.deepEqual(old.scripts, ["scripts/private.py", "workspace/scripts/shared.py"]);
+    assert.deepEqual(old.scripts, []);
     assert.deepEqual(old.skills, ["edit", "manual"]);
   }
 });

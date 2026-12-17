@@ -82,7 +82,7 @@ import {
 import { dump } from "js-yaml";
 import { Combobox } from "@foldrun/ui/react/combobox";
 
-const KIND_ICON: Record<string, LucideIcon> = { tools: Wrench, hooks: Webhook, skills: Sparkles, memory: Brain, knowledge: BookOpen, scripts: FileCode, state: Bookmark };
+const KIND_ICON: Record<string, LucideIcon> = { tools: Wrench, hooks: Webhook, skills: Sparkles, memory: Brain, knowledge: BookOpen, state: Bookmark };
 
 /** Where an old `?tab=` link lands: a file opened, or a section scrolled to. */
 type Focus = "source" | "test" | "usage" | null;
@@ -346,7 +346,6 @@ function AssetDetail({
   const [selected, setSelected] = useState<string | null | undefined>(folder ? (focus === "source" ? item.path : undefined) : null);
 
   useEffect(() => {
-    if (item.kind === "scripts") return;
     let live = true;
     fetch(readUrl, { headers: { "x-foldrun-tenant": tenant } })
       .then(async (r) => {
@@ -382,7 +381,7 @@ function AssetDetail({
   // An old `?tab=test` or `?tab=usage` link: scroll to that section, once
   // the form above it has loaded (scrolled earlier, it is pushed back down).
   const scrolled = useRef(false);
-  const settled = content !== null || loadError !== null || item.kind === "scripts";
+  const settled = content !== null || loadError !== null;
   useEffect(() => {
     if ((focus !== "test" && focus !== "usage") || !settled || scrolled.current) return;
     const t = setTimeout(() => {
@@ -477,7 +476,7 @@ function AssetDetail({
       : $t("components.asset-drawer.thisProject");
   const kindLabel = kindLabelOf(item, data);
   // The form (tools, hooks) saves with the footer; prose saves in its editor.
-  const hasForm = item.kind !== "state" && item.kind !== "scripts";
+  const hasForm = item.kind !== "state";
   // Only while the form has something to say: a save bar under a page that
   // also holds the editor's own Save read as a second, unexplained one.
   const showFooter = hasForm && !loadError && content !== null && (dirty || state !== null);
@@ -1138,17 +1137,17 @@ function SettingsForm({
   );
 }
 
-type Vocab = { scripts: string[]; secrets: string[] };
+type Vocab = { secrets: string[] };
 
 /** Real script and secret names to offer — a path typed by hand is the
  *  commonest way to make a tool that silently never loads. */
 function useVocabulary(workspace: string, tenant: string, wanted: boolean): Vocab {
-  const [vocab, setVocab] = useState<Vocab>({ scripts: [], secrets: [] });
+  const [vocab, setVocab] = useState<Vocab>({ secrets: [] });
   useEffect(() => {
     if (!workspace || !wanted) return;
     fetch(`/v1/projects/${workspace}/vocabulary`, { headers: { "x-foldrun-tenant": tenant } })
       .then((r) => (r.ok ? r.json() : null))
-      .then((v) => v && setVocab({ scripts: v.scripts ?? [], secrets: v.secrets ?? [] }))
+      .then((v) => v && setVocab({ secrets: v.secrets ?? [] }))
       .catch(() => {});
   }, [workspace, tenant, wanted]);
   return vocab;
@@ -1161,7 +1160,7 @@ const SUGGEST: Record<string, string[]> = {
 
 function FieldRow({ field, value, onChange, vocab }: { field: UiField; value: unknown; onChange: (v: unknown) => void; vocab: Vocab }) {
   const id = `f-${field.key}`;
-  const suggestions = field.suggest === "scripts" ? vocab.scripts : field.suggest === "secrets" ? vocab.secrets : field.suggest ? SUGGEST[field.suggest] : undefined;
+  const suggestions = field.suggest === "secrets" ? vocab.secrets : field.suggest ? SUGGEST[field.suggest] : undefined;
   const control = (() => {
     switch (field.control) {
       case "select":

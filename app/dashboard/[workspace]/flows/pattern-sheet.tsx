@@ -84,7 +84,9 @@ export function PatternSheet({ id, title, initialRail, raw, steps, spine, agents
   const preceding = routeSource(previous?.cards.map((c) => steps[c.index]) ?? []);
   const gated = id === "approval" || id === "ask" || id === "wait";
   const source = id === "fallback" ? previous : gated ? next : undefined;
-  const eligible = source?.cards.map((c) => c.index).filter((i) => !steps[i].subflow) ?? [];
+  const eligible = source?.cards.map((c) => c.index).filter((i) =>
+    !steps[i].subflow && !(id === "approval" && steps[i].ask) && !(id === "ask" && steps[i].approve)
+  ) ?? [];
   const selected = eligible.find((i) => String(i) === draft.step) ?? (eligible.length === 1 ? eligible[0] : undefined);
   const protectedName = selected === undefined ? undefined : isolates(nameOf(steps[selected]));
   const blocked = patternInserts(id, !!next) ? gapBlocked(spine, currentRail) : null;

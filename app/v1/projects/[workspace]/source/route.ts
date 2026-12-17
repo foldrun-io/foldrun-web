@@ -22,7 +22,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // proposals, storage), not an empty list that reads as "nothing here".
     requireWorkspace(tenant, workspace);
     const rel = req.nextUrl.searchParams.get("path");
-    if (!rel) return versionedJson(req, { files: listWorkspaceFiles(tenant, workspace, { skillAssets: true }) });
+    if (!rel) return versionedJson(req, { files: listWorkspaceFiles(tenant, workspace, { skillAssets: true, retiredScripts: "readable" }) });
     const file = await readWorkspaceFileSentVia(tenant, workspace, rel);
     return versionedJson(req, { path: rel, ...file, sha256: fileSha256(file) });
   } catch (err) {

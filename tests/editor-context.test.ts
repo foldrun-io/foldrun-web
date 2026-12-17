@@ -15,7 +15,7 @@ test("a path says what kind of thing it is", () => {
   assert.equal(kindOf("knowledge/prices.md"), "knowledge");
   assert.equal(kindOf("evals/writer.md"), "eval");
   assert.equal(kindOf("state/cursor.json"), "state");
-  assert.equal(kindOf("scripts/fetch.sh"), "script");
+  assert.equal(kindOf("fetch.sh"), "script");
   assert.equal(kindOf("AGENTS.md"), "config");
   assert.equal(kindOf("README.md"), "other");
   assert.equal(DOC_FOR.tool, "tools");
@@ -55,7 +55,7 @@ test("breadcrumbs carry the folder prefix each one opens", () => {
 test("a library file is completed as its own kind, not as a note", async () => {
   const { completionsAt } = await import("../../foldrun-core/src/completions.ts");
   const { kindQualifiedPath } = await import("../components/editor-context-model.ts");
-  const vocab = { docs: [], agents: [], flows: [], skills: [], tools: [], secrets: [], scripts: [], types: [] };
+  const vocab = { docs: [], agents: [], flows: [], skills: [], tools: [], secrets: [], types: [] };
   const titleAt = (kind: string, rel: string) => completionsAt(kindQualifiedPath(rel, kind), "---\n\n---\nbody\n", 4, vocab)?.title ?? null;
   assert.equal(titleAt("tools", "aweger/tool.md"), "tool fields");
   assert.equal(titleAt("tools", "slugify.md"), "tool fields");

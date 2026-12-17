@@ -1,7 +1,7 @@
 "use client";
 
 // "Import agent": bring an agent you already have in another workspace of
-// this account into this one — its agent.md and own skills/scripts, never
+// this account into this one — its agent.md and own skills and knowledge, never
 // its memory. POST /v1/projects/<ws>/agents/import (core agent-import.ts).
 
 import { $t } from "@/i18n";

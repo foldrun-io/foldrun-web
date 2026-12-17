@@ -12,6 +12,7 @@ import { $rich, $t } from "@/i18n";
 import { scopeAllows } from "@/platform/scope";
 import { viewerScope } from "@/server/users";
 import Link from "@foldrun/ui/react/link";
+import { readRetiredLibraryScript } from "@/server/retired-library-script";
 import { readLibraryFile } from "@/lib/library";
 import { listAccountFiles, readAccountFile, accountFileSealed, listWorkspaces, readWorkspaceFile } from "@/lib/store";
 import { EditorShell, type ContextSection } from "@/components/editor-shell";
@@ -41,25 +42,33 @@ export default async function AccountFilesPage({
   const inScope = (ws: string) => scopeAllows(scope, ws);
   const files = listAccountFiles(tenant).filter((f) => {
     const [head, ws] = f.split("/");
+    if (head === "library" && ws === "scripts") return scope === null;
     return head !== "workspaces" || !ws || inScope(ws);
   });
   const workspaces = listWorkspaces(tenant).filter((w) => inScope(w.name));
   const selected = filePath && files.includes(filePath) ? filePath : (filePath && files.find((f) => f.startsWith(`${filePath}/`))) || files.find((f) => !accountFileSealed(f)) || files[0];
   const segments = (selected ?? "").split("/");
-  const isShared = segments[0] === "library" && segments.length > 2;
-  const isWorkspaceFile = segments[0] === "workspaces" && segments.length > 2;
+  const isShared = segments[0] === "library" && segments[1] !== "scripts" && segments.length > 2;
+  const isWorkspaceFile = segments[0] === "workspaces" && segments.length > 2 && !/^(?:agents\/[^/]+\/)?scripts\//.test(segments.slice(2).join("/"));
   const owner = segments[1];
   const relative = segments.slice(2).join("/");
-  const sealed = selected ? accountFileSealed(selected) : null;
+  let sealed = selected ? accountFileSealed(selected) : null;
 
+  let downloadable = false;
   let content: string | null = null;
   try {
     if (!selected || sealed) content = null;
-    else if (isShared) content = readLibraryFile(tenant, owner as never, relative);
+    else if (segments[0] === "library" && owner === "scripts") {
+      const script = readRetiredLibraryScript(tenant, relative, 512 * 1024);
+      downloadable = script !== null;
+      if (script?.text !== undefined) content = script.text;
+      else sealed = script?.tooLarge ? $t("library.files-page.previewTooLarge") : $t("library.files-page.previewUnavailable");
+    } else if (isShared) content = readLibraryFile(tenant, owner as never, relative);
     else if (isWorkspaceFile) content = readWorkspaceFile(tenant, owner, relative);
     else {
       const got = readAccountFile(tenant, selected);
-      content = "content" in got ? got.content : null;
+      if ("content" in got) content = got.content;
+      else sealed = got.sealed.startsWith("too large") ? $t("library.files-page.previewTooLarge") : $t("library.files-page.previewUnavailable");
     }
   } catch {
     content = null;
@@ -135,6 +144,7 @@ export default async function AccountFilesPage({
       now={now}
       header={
         <>
+          {downloadable && <a className="text-link hover:underline" download href={`/dashboard/library/files/download?path=${encodeURIComponent(relative)}${rest}`}>{$t("components.file-browser.download")}</a>}
           <PageHeader
             title={$t("components.nav-model.files")}
             description={

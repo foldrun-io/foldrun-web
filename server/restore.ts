@@ -7,7 +7,7 @@
 // own deploy history, the way Vercel and Cloudflare roll back, with no git.
 //
 // What it changes is exactly what a deploy changes: agents, flows,
-// knowledge, skills, tools, scripts. What a deploy keeps, it keeps —
+// knowledge, skills, tools. What a deploy keeps, it keeps —
 // storage/, state/, runs, secrets, and memory an agent wrote that the old
 // tree does not mention (core's keptOnDeploy, the same predicate). So this
 // never loses a run or an output, and the restore is itself undoable: it is

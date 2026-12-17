@@ -17,7 +17,7 @@ import {
 } from "@/lib/library";
 import { Page, PageHeader, EmptyState, Tag, Chip, Panel } from "@foldrun/ui/react/page";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
-import { BookOpen, Brain, FileCode, Sparkles, Webhook, Wrench } from "lucide-react";
+import { BookOpen, Brain, Sparkles, Webhook, Wrench } from "lucide-react";
 import { CreateButton } from "@/components/create";
 import { ImportSkillButton } from "@/components/import-skill";
 import { startFrom } from "@/server/starters";
@@ -117,14 +117,13 @@ function UsedByPanel({ uses, kind, tenant }: { uses: LibraryUse[]; kind: Library
 // letting people discover it by granting a script that never runs.
 const BLURB: Record<LibraryKind, string> = localized(() => ({
   skills: kindBlurb("skills")!,
-  scripts: $t("library.page.codeThatScriptToolsRunMounted"),
   memory: $t("library.page.whatAgentsHaveLearnedSharedAcross"),
   knowledge: $t("library.page.referenceMaterialYouGiveAgentsSpecs"),
   tools: kindBlurb("tools")!,
   hooks: $t("library.page.yourOwnCodeAtEveryTool"),
 }));
 
-const KIND_ICON = { tools: Wrench, hooks: Webhook, skills: Sparkles, memory: Brain, knowledge: BookOpen, scripts: FileCode } as const;
+const KIND_ICON = { tools: Wrench, hooks: Webhook, skills: Sparkles, memory: Brain, knowledge: BookOpen } as const;
 
 /** Every file in a library folder tool, definition first — the Source tab's files. */
 function folderFiles(tenant: string, manifest: string): string[] {
@@ -263,7 +262,7 @@ export default async function LibraryPage({
 {`# in an agent's agent.md
 tools: [google-ads]      # a library tool becomes a callable tool
 
-# resolution order for skills, scripts and memory
+# resolution order for skills and memory
 agent's own  →  the workspace's  →  this shared layer   (nearest wins)`}
         </pre>
       </Panel>

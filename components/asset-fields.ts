@@ -15,7 +15,7 @@ import { FRONTMATTER, type FieldSpec } from "@/lib/frontmatter-fields";
 import type { TestOperation } from "@/server/graphql-ops";
 
 /** The project's kinds, and `state`: the files runs carry between them (a dashboard entity, not a core kind). */
-export type AssetKind = "skills" | "memory" | "knowledge" | "tools" | "hooks" | "scripts" | "state";
+export type AssetKind = "skills" | "memory" | "knowledge" | "tools" | "hooks" | "state";
 export type Transport = "http" | "script" | "mcp" | "graphql" | "websocket" | "grpc";
 
 /** One row of an asset list, and everything its drawer needs. */
@@ -191,7 +191,7 @@ export interface UiField {
   control: Control;
   options?: { value: string; label: string }[];
   /** Real names to offer beside free text. */
-  suggest?: "scripts" | "secrets" | "interpreters" | "mcp";
+  suggest?: "secrets" | "interpreters" | "mcp";
   placeholder?: string;
   /** Shown even when empty; the rest wait under "More settings". */
   primary?: boolean;
@@ -373,7 +373,7 @@ function toUi(f: FieldSpec, kind: AssetKind, transport: string, value: unknown):
     help,
     control,
     options: values?.map((v) => ({ value: v, label: OPTION_LABEL[v] ?? v })),
-    suggest: f.key === "run" ? "scripts" : f.key === "interpreter" ? "interpreters" : f.key === "command" ? "mcp" : f.key === "secrets" ? "secrets" : undefined,
+    suggest: f.key === "interpreter" ? "interpreters" : f.key === "command" ? "mcp" : f.key === "secrets" ? "secrets" : undefined,
     placeholder: PLACEHOLDER[f.key],
     primary: codeTool || primary.includes(f.key),
     numeric: types.includes("number"),
@@ -480,7 +480,6 @@ export const KIND_LABEL: Record<AssetKind, string> = localized(() => ({
   skills: $t("components.asset-fields.skill"),
   memory: $t("components.asset-fields.memory"),
   knowledge: $t("components.asset-fields.knowledge"),
-  scripts: $t("components.asset-fields.code"),
   state: $t("components.asset-fields.stateFile"),
 }));
 export const TRANSPORT_LABEL: Record<Transport, string> = { http: "API", script: "script", mcp: "MCP", graphql: "GraphQL", websocket: "WebSocket", grpc: "gRPC" };
