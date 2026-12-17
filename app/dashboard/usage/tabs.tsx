@@ -41,9 +41,9 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
           />
         ) : null}
         <Stat
-          label={$t("usage.tabs.boughtCredits")}
+          label={$t("usage.tabs.creditBalance")}
           value={moneyAt(c.pots.boughtUsd, creditsRate())}
-          sub={c.boughtOldestExpiresAt ? <>{$rich("usage.tabs.theOldestExpires", { localTime: $el(<LocalTime iso={c.boughtOldestExpiresAt} />) })}</> : $t("usage.tabs.topUpsLast12Months")}
+          sub={c.boughtOldestExpiresAt ? <>{$rich("usage.tabs.theOldestExpires", { localTime: $el(<LocalTime iso={c.boughtOldestExpiresAt} />) })}</> : undefined}
         />
         <Stat
           label={$t("usage.tabs.plan")}
@@ -107,7 +107,7 @@ export function TokensTab({ u }: { u: UsageBreakdowns }) {
         }))}
       />
       <p className="mt-3 max-w-3xl px-1 text-sm leading-relaxed text-fg-muted">
-        {u.credits?.plan?.paysForTokens ? $t("usage.tabs.tokensFromTheWallet") : $t("usage.tabs.tokensOnFoldrunSPriceWith")}
+        {$t("usage.tabs.tokensOnFoldrunSPriceWith")}
       </p>
     </>
   );

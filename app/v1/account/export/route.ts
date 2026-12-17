@@ -13,6 +13,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, errorResponse } from "@/server/api";
 import { listWorkspaces, listFlows, listAllRuns } from "@/lib/store";
 import { listMembers } from "@/server/users";
+import { versionedBody } from "@/server/api-version";
 import { readLedger } from "@/platform/ledger";
 import { audit } from "@/server/audit";
 
@@ -27,7 +28,7 @@ export const dynamic = "force-dynamic";
 function exportedLine(line: Awaited<ReturnType<typeof readLedger>>[number]) {
   // `payer` (FOL-595): a member's user id, shown by the usage-by-member
   // view when it exists (P1), not in this copy.
-  const { cost: _cost, agents: _agents, key: _key, pricingVersion: _pricingVersion, payer: _payer, ...e } = line;
+  const { cost: _cost, agents: _agents, key: _key, pricingVersion: _pricingVersion, payer: _payer, pots: _pots, draw: _draw, carriedUsd: _carried, ...e } = line;
   return e;
 }
 
@@ -50,7 +51,7 @@ export async function GET(req: NextRequest) {
     const ledger = (await readLedger(tenant)).map(exportedLine);
     await audit("account.exported", { actor: caller.actor.name, tenant, detail: { runs: runs.length, ledger: ledger.length } });
     const body = { account: tenant, exportedAt: new Date().toISOString(), workspaces, members, runs, ledger };
-    return new NextResponse(JSON.stringify(body, null, 2) + "\n", {
+    return new NextResponse(JSON.stringify(versionedBody(req, body), null, 2) + "\n", {
       headers: {
         "content-type": "application/json; charset=utf-8",
         "content-disposition": `attachment; filename="foldrun-${tenant}-export.json"`,
