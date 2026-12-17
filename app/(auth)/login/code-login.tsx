@@ -182,6 +182,8 @@ export function CodeLogin({ next, link, providers, passkeys = true, mobile = nul
         <p className="text-sm text-fg-muted">{byPhone ? $t("auth.login-page.weTextedACodeTo") : $t("auth.login-page.weSentACodeTo")}</p>
         <p className="text-sm font-medium text-fg" dir="ltr">{byPhone ? email : <Email value={email} />}</p>
         <CodeInput value={code} onChange={setCode} onComplete={(c) => void verify(c)} label={byPhone ? $t("auth.login-page.codeFromYourText") : $t("auth.auth-form.codeFromYourEmail")} autoFocus disabled={busy} />
+        {/* An unconfirmed address is mailed a reset link in place of a code (FOL-315); the answer cannot say which. */}
+        {!byPhone && <p className="text-xs text-fg-muted">{$t("auth.login-page.noCodeGotLink")}</p>}
         {error && <div role="alert"><Callout tone="danger">{error}</Callout></div>}
         <Button type="submit" variant="primary" size="md" className="w-full" disabled={busy || !complete}>{$t("auth.auth-form.verify")}</Button>
         <div className="flex items-center justify-between gap-2">
