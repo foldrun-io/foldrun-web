@@ -180,7 +180,7 @@ test("every side-effect POST the brief names answers through idempotent()", () =
     "POST /v1/projects/{workspace}/hooks/{flow}/rotate",
     "POST /v1/projects/{workspace}/notify/test",
     "POST /v1/projects/{workspace}/runs/{runId}/stop",
-    "POST /v1/library/gallery",
+    "POST /v1/team/gallery",
     "POST /v1/oauth/start",
     "POST /v1/oauth/reconnect",
     "POST /v1/oauth/clients",
@@ -436,7 +436,7 @@ test("headerless API keys pull and deploy under the last contract without attach
   assert.equal((await apiGate(req("GET", "/v1/projects/desk/source", key))).headers["foldrun-version"], "2026-12-17");
   await updateAdminState("no-attachment-pin", { apiVersion: V.CURRENT_API_VERSION }, "test", "api-version");
   resetApiGateCaches();
-  for (const [method, route] of [["GET", "/v1/projects/desk/source"], ["GET", "/v1/library/skills"], ["GET", "/v1/library/gallery"], ["POST", "/v1/projects/desk/deploy"]]) {
+  for (const [method, route] of [["GET", "/v1/projects/desk/source"], ["GET", "/v1/team/skills"], ["GET", "/v1/team/gallery"], ["POST", "/v1/projects/desk/deploy"]]) {
     assert.equal((await apiGate(req(method, route, key))).headers["foldrun-version"], "2026-12-17");
     assert.equal((await apiGate(req(method, route, key, { "foldrun-version": "2026-12-18" }))).headers["foldrun-version"], "2026-12-18");
   }

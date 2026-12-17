@@ -35,6 +35,7 @@ function surfaceRoutes(web) {
   return [...walkRoutes(web), ...V1_BATCH_ROUTES.map(r => ({ ...r, path: r.path.replace("{id}", "[id]") }))];
 }
 
+const TEAM_SHELF_PATHS = require("./components/team-shelf-paths.json");
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"];
 
 function walkFiles(dir, pred, out = []) {
@@ -48,15 +49,24 @@ function walkFiles(dir, pred, out = []) {
 }
 
 /** Evaluate an expression to a path pattern; `{}` for unknown pieces. */
-function evalPath(node, resolve, depth = 0) {
+function evalPath(node, resolve, shelfPaths, depth = 0) {
   if (!node || depth > 6) return null;
-  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node)) return evalPath(node.expression, resolve, depth);
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node)) return evalPath(node.expression, resolve, shelfPaths, depth);
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return { s: node.text, inferred: false };
+  if (ts.isCallExpression(node) && node.expression.getText() === "teamShelfPath" && node.arguments.length) {
+    const arg = node.arguments[0];
+    if (ts.isStringLiteral(arg)) return { s: shelfPaths[arg.text] ?? "", inferred: false };
+    return { s: "/v1/{teamShelf}", inferred: true };
+  }
   if (ts.isTemplateExpression(node)) {
     let s = node.head.text, inferred = false;
     for (const span of node.templateSpans) {
       const prev = s;
       let piece = "{}";
+      if (ts.isCallExpression(span.expression) && span.expression.expression.getText() === "teamShelfPath") {
+        const shelf = evalPath(span.expression, resolve, shelfPaths, depth + 1);
+        if (shelf) { piece = shelf.s; inferred ||= shelf.inferred; }
+      }
       if (ts.isIdentifier(span.expression)) {
         const r = resolve(span.expression);
         if (r && /^\/v1|^\/s\//.test(r.s) && prev === "") { piece = r.s; inferred = inferred || r.inferred; }
@@ -69,22 +79,22 @@ function evalPath(node, resolve, depth = 0) {
     return { s, inferred };
   }
   if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-    const a = evalPath(node.left, resolve, depth + 1), b = evalPath(node.right, resolve, depth + 1);
+    const a = evalPath(node.left, resolve, shelfPaths, depth + 1), b = evalPath(node.right, resolve, shelfPaths, depth + 1);
     if (a && b) return { s: a.s + b.s, inferred: a.inferred || b.inferred };
     if (a) return { s: a.s + "{?}", inferred: true };
     return null;
   }
   if (ts.isIdentifier(node)) { const r = resolve(node); return r ? { ...r, inferred: true } : null; }
-  if (ts.isNewExpression(node) && node.expression.getText() === "URL" && node.arguments?.length) return evalPath(node.arguments[0], resolve, depth + 1);
+  if (ts.isNewExpression(node) && node.expression.getText() === "URL" && node.arguments?.length) return evalPath(node.arguments[0], resolve, shelfPaths, depth + 1);
   if (ts.isConditionalExpression(node)) {
-    const a = evalPath(node.whenTrue, resolve, depth + 1), b = evalPath(node.whenFalse, resolve, depth + 1);
+    const a = evalPath(node.whenTrue, resolve, shelfPaths, depth + 1), b = evalPath(node.whenFalse, resolve, shelfPaths, depth + 1);
     if (a && /\/v1\//.test(a.s)) return { s: a.s, inferred: true, alt: b?.s };
     if (b && /\/v1\//.test(b.s)) return { s: b.s, inferred: true };
   }
   return null;
 }
 
-function scanFile(file) {
+function scanFile(file, shelfPaths) {
   const src = fs.readFileSync(file, "utf8");
   const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : file.endsWith(".ts") ? ts.ScriptKind.TS : ts.ScriptKind.JS;
   const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, kind);
@@ -104,7 +114,7 @@ function scanFile(file) {
     if (seen.has(id.text)) return null; seen.add(id.text);
     const list = (decls.get(id.text) ?? []).filter((d) => d.pos < id.pos && inScope(d, id)).sort((a, b) => b.pos - a.pos);
     for (const d of list) {
-      const r = evalPath(d.initializer, (x) => resolve(x, seen));
+      const r = evalPath(d.initializer, (x) => resolve(x, seen), shelfPaths);
       if (r && /\/v1\/|^\/s\//.test(r.s)) return r;
     }
     return null;
@@ -141,7 +151,7 @@ function scanFile(file) {
       const callee = n.expression.getText(sf).replace(/^await\s+/, "");
       const args = n.arguments ?? [];
       args.forEach((a, idx) => {
-        const p = evalPath(a, resolve);
+        const p = evalPath(a, resolve, shelfPaths);
         if (!p || !/^(\/v1\/|\/v1$|\/s\/)/.test(p.s)) return;
         if (callee === "URL" ) return; // handled by the enclosing call
         if (/(^|\.)(Error|HttpError|log|warn|error|info|line|bold|dim|includes|indexOf|startsWith|test|match|replace)$/.test(callee)) return;
@@ -157,7 +167,10 @@ function scanFile(file) {
           const obj = args.find((x) => ts.isObjectLiteralExpression(x) && x.properties.some((pp) => pp.name?.getText() === "method"));
           method = lit ? lit.text.toUpperCase() : obj ? methodOfObj(obj) : "?" + name + "()";
         }
-        calls.push({ file, line: lineOf(n), callee: name, path: p.s, alt: p.alt, inferred: p.inferred, method });
+        const paths = p.s.includes("{teamShelf}")
+          ? Object.values(shelfPaths).map(base => p.s.replace("/v1/{teamShelf}", base))
+          : [p.s];
+        for (const path of paths) calls.push({ file, line: lineOf(n), callee: name, path, alt: p.alt, inferred: p.inferred, method });
       });
     }
     // JSX href/src/action and plain links.
@@ -165,7 +178,7 @@ function scanFile(file) {
       const attr = n.name.getText(sf);
       let e = n.initializer;
       if (ts.isJsxExpression(e)) e = e.expression;
-      const p = e && evalPath(e, resolve);
+      const p = e && evalPath(e, resolve, shelfPaths);
       if (p && /^\/v1\//.test(p.s)) calls.push({ file, line: lineOf(n), callee: `jsx:${attr}`, path: p.s, inferred: p.inferred, method: attr === "action" ? "POST?" : "GET" });
     }
     ts.forEachChild(n, visit);
@@ -211,12 +224,12 @@ export function operations(web = WEB) {
 }
 
 /** The operations a set of files reaches: `METHOD /v1/…` → ["file:line", …]. */
-function reached(files, web) {
+function reached(files, web, shelfPaths) {
   const routeShapes = surfaceRoutes(web).map((r) => ({ ...r, shape: r.path.replace(/\[[^\]]+\]/g, "{}"), segs: r.path.replace(/\[[^\]]+\]/g, "{}").split("/") }));
   const byOp = new Map();
   const unresolved = [];
   for (const file of files) {
-    for (const c of scanFile(file).calls) {
+    for (const c of scanFile(file, shelfPaths).calls) {
       const m = matchRoute(c.path, routeShapes);
       const method = String(c.method ?? "").replace(/\?$/, "");
       if (!m.route || m.ambiguous || !method || method.startsWith("?")) {
@@ -237,7 +250,9 @@ export function cliReach(web = WEB, cli = path.join(web, "..", "foldrun-cli")) {
   if (!required.every((f) => fs.existsSync(f))) return null;
   // Modules the commands live in beside commands.mjs, read where the checkout has them (an older CLI does not).
   const more = [path.join(cli, "src/shared-session.mjs"), path.join(cli, "src/oauth-login.mjs")].filter((f) => fs.existsSync(f));
-  return reached([...required, ...more], web);
+  const manifest = path.join(cli, "src/team-shelf-paths.json");
+  const shelfPaths = fs.existsSync(manifest) ? JSON.parse(fs.readFileSync(manifest, "utf8")) : {};
+  return reached([...required, ...more], web, shelfPaths);
 }
 
 /** What the dashboard reaches through /api. */
@@ -245,7 +260,7 @@ export function dashboardReach(web = WEB) {
   const files = ["app", "components", "lib", "hooks"].flatMap((d) =>
     walkFiles(path.join(web, d), (f) => /\.(tsx?|mjs)$/.test(f) && !f.includes(`${path.sep}app${path.sep}api${path.sep}`)),
   );
-  return reached(files, web);
+  return reached(files, web, TEAM_SHELF_PATHS);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

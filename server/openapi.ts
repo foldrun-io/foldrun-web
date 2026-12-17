@@ -995,16 +995,29 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // kind=skill (server/skill-import.ts): no such project (404), stale or a
   // clash (409), a blocking finding in the security review (422).
   "POST /v1/projects/{workspace}/import": ["402", "404", "409", "422"],
-  "POST /v1/library/skills/import": ["409", "411", "413", "422"],
+  "POST /v1/team/skills/import": ["409", "411", "413", "422"],
   // Found by the hosted fuzz run (FOL-199, 16 Nov 2026), each by design:
   // no saved OAuth client, gallery tool or workspace by the name in the body.
   "POST /v1/oauth/start": ["404"],
   "POST /v1/oauth/device": ["404"],
-  "POST /v1/library/gallery": ["404"],
+  "GET /v1/knowledge/history": ["404"],
+  "GET /v1/tools/history": ["404"],
+  "GET /v1/hooks/history": ["404"],
+  "GET /v1/memory/history": ["404"],
+  "GET /v1/team/skills/history": ["404"],
+  "POST /v1/team/gallery": ["404"],
   // A skill, tool or hook by that name is already in the library.
-  "POST /v1/library/{kind}": ["409"],
+  "POST /v1/knowledge": ["409"],
+  "POST /v1/tools": ["409"],
+  "POST /v1/hooks": ["409"],
+  "POST /v1/memory": ["409"],
+  "POST /v1/team/skills": ["409"],
   // ifMatch: null and the file is already there: creating is not overwriting.
-  "PUT /v1/library/{kind}": ["409"],
+  "PUT /v1/knowledge": ["409"],
+  "PUT /v1/tools": ["409"],
+  "PUT /v1/hooks": ["409"],
+  "PUT /v1/memory": ["409"],
+  "PUT /v1/team/skills": ["409"],
   // No saved OAuth client for the secret's provider (needsClient: true).
   "POST /v1/oauth/reconnect": ["404"],
   "GET /v1/me/onboarding": ["404"],

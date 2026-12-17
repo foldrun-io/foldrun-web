@@ -1,0 +1,7 @@
+{
+  "skills": "/v1/team/skills",
+  "tools": "/v1/tools",
+  "hooks": "/v1/hooks",
+  "knowledge": "/v1/knowledge",
+  "memory": "/v1/memory"
+}

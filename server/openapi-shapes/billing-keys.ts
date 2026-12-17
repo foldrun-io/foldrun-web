@@ -1,4 +1,4 @@
-// OpenAPI request/response schemas: /v1/billing*, /v1/keys*, /v1/secrets*, /v1/oauth/*, /v1/library/*, /v1/identity.
+// OpenAPI request/response schemas: /v1/billing*, /v1/keys*, /v1/secrets*, /v1/oauth/*, team shelves, /v1/identity.
 // Written from what each handler validates and answers (30 Oct 2026).
 
 import { DocumentMetadata, type Schema, type Shape, obj, str, bool, int, arr, nullable, OK, FileEncoding, SkillArchiveBody, SkillImportAnswer, SkillImportQuery } from "./kit.ts";
@@ -234,6 +234,75 @@ const CODING_PLANS: Record<string, Shape> = {
   },
 };
 
+const getShelf: Shape = {
+  query: [{ name: "path", description: "one file, relative to the kind's folder; omitted, the list" }],
+  response: obj({
+    kind: str(`the list: ${libraryKind}`),
+    entries: arr(obj({
+      path: str("relative to the kind's folder"), name: str(), description: str(), owner: nullable(str()), metadata: DocumentMetadata,
+      hasScripts: { ...bool, description: "a skill whose folder bundles scripts/" },
+      files: arr(str(), "every file of a folder entry, path included; absent for a single file"),
+      transport: str("tools: http | script | mcp (a graphql, websocket or grpc tool is http)"),
+      runs: str("a script tool: the file it runs"),
+      updatedAt: str(),
+    }), "with no ?path"),
+    path: str("with ?path"),
+    content: str("with ?path: UTF-8 text or a base64 skill attachment"),
+    encoding: FileEncoding,
+    sha256: str("with ?path: SHA-256 of the file bytes for PUT's ifMatch"),
+  }),
+};
+
+const getShelfHistory: Shape = {
+  query: [
+    { name: "path", description: "versions that touched this file, relative to the kind's folder; with id, that version narrowed to it" },
+    { name: "id", description: "one version in full, with each file's line diff (404 when it touched no file on this shelf)" },
+    { name: "limit", description: "without id: 1–500, default 100" },
+  ],
+  response: obj({
+    revisions: arr(obj({ id: str(), at: str(), by: str(), message: str(), commit: nullable(str()), paths: arr(str("relative to the kind's folder")) }), "without id: newest first"),
+    id: str("with id: the version"), at: str(), by: str("a signed-in email, api-key, agent:<name>, deploy or system"), message: str(),
+    commit: nullable(str()),
+    files: arr(obj({
+      path: str("relative to the kind's folder"),
+      before: nullable(str("null: the file did not exist")),
+      after: nullable(str("null: the change deleted it")),
+      diff: arr(obj({ kind: str("same | add | del"), text: str() })),
+    })),
+  }),
+};
+
+const postShelf: Shape = {
+  body: obj(
+    {
+      name: str("kebab-case"),
+      template: str("start from: a gallery entry, or for tools a transport (http | script | mcp | graphql | websocket | grpc); unknown falls back to blank"),
+      language: str("a script tool's language: javascript | python | bash"),
+    },
+    ["name"],
+  ),
+  response: obj({ ok: bool, path: str("the first file written, relative to the kind's folder") }),
+};
+
+const putShelf: Shape = {
+  body: obj(
+    {
+      path: str("relative to the kind's folder"),
+      content: str(),
+      encoding: FileEncoding,
+      message: str("what the version is called in Versions"),
+      ifMatch: nullable(str("the sha256 GET answered: a file changed since is refused (409); null: refused when the file exists")),
+    },
+    ["path", "content"],
+  ),
+  response: obj({ ok: bool, path: str() }),
+};
+
+const deleteShelf: Shape = {
+  body: obj({ path: str("a file or folder, relative to the kind's folder") }, ["path"]),
+  response: OK,
+};
+
 export const SHAPES: Record<string, Shape> = {
   "POST /v1/billing": {
     noBody: "refused with 404 for every caller since FOL-94 (28 Oct 2026): credit comes from a payment (POST /v1/billing/checkout) or the platform team",
@@ -408,77 +477,38 @@ export const SHAPES: Record<string, Shape> = {
       ["ok", "key", "id"],
     ),
   },
-  "GET /v1/library/{kind}": {
-    query: [{ name: "path", description: "one file, relative to the kind's folder; omitted, the list" }],
-    response: obj({
-      kind: str(`the list: ${libraryKind}`),
-      entries: arr(obj({
-        path: str("relative to the kind's folder"), name: str(), description: str(), owner: nullable(str()), metadata: DocumentMetadata,
-        hasScripts: { ...bool, description: "a skill whose folder bundles scripts/" },
-        files: arr(str(), "every file of a folder entry, path included; absent for a single file"),
-        transport: str("tools: http | script | mcp (a graphql, websocket or grpc tool is http)"),
-        runs: str("a script tool: the file it runs"),
-        updatedAt: str(),
-      }), "with no ?path"),
-      path: str("with ?path"),
-      content: str("with ?path: UTF-8 text or a base64 skill attachment"),
-      encoding: FileEncoding,
-      sha256: str("with ?path: SHA-256 of the file bytes for PUT's ifMatch"),
-    }),
-  },
-  "GET /v1/library/{kind}/history": {
-    query: [
-      { name: "path", description: "versions that touched this file, relative to the kind's folder; with id, that version narrowed to it" },
-      { name: "id", description: "one version in full, with each file's line diff (404 when it touched no file on this shelf)" },
-      { name: "limit", description: "without id: 1–500, default 100" },
-    ],
-    response: obj({
-      revisions: arr(obj({ id: str(), at: str(), by: str(), message: str(), commit: nullable(str()), paths: arr(str("relative to the kind's folder")) }), "without id: newest first"),
-      id: str("with id: the version"), at: str(), by: str("a signed-in email, api-key, agent:<name>, deploy or system"), message: str(),
-      commit: nullable(str()),
-      files: arr(obj({
-        path: str("relative to the kind's folder"),
-        before: nullable(str("null: the file did not exist")),
-        after: nullable(str("null: the change deleted it")),
-        diff: arr(obj({ kind: str("same | add | del"), text: str() })),
-      })),
-    }),
-  },
-  "POST /v1/library/{kind}": {
-    body: obj(
-      {
-        name: str("kebab-case"),
-        template: str("start from: a gallery entry, or for tools a transport (http | script | mcp | graphql | websocket | grpc); unknown falls back to blank"),
-        language: str("a script tool's language: javascript | python | bash"),
-      },
-      ["name"],
-    ),
-    response: obj({ ok: bool, path: str("the first file written, relative to the kind's folder") }),
-  },
-  "POST /v1/library/skills/import": {
+  "GET /v1/knowledge": getShelf,
+  "GET /v1/tools": getShelf,
+  "GET /v1/hooks": getShelf,
+  "GET /v1/memory": getShelf,
+  "GET /v1/team/skills": getShelf,
+  "GET /v1/knowledge/history": getShelfHistory,
+  "GET /v1/tools/history": getShelfHistory,
+  "GET /v1/hooks/history": getShelfHistory,
+  "GET /v1/memory/history": getShelfHistory,
+  "GET /v1/team/skills/history": getShelfHistory,
+  "POST /v1/knowledge": postShelf,
+  "POST /v1/tools": postShelf,
+  "POST /v1/hooks": postShelf,
+  "POST /v1/memory": postShelf,
+  "POST /v1/team/skills": postShelf,
+  "POST /v1/team/skills/import": {
     noBody: "the body is one skill as a .skill or .zip (SKILL.md at its top or in its one top folder), sent as application/zip with a Content-Length, at most 10 MB; not JSON",
     bodyMedia: SkillArchiveBody,
     query: SkillImportQuery.filter((q) => q.name !== "kind"),
     response: SkillImportAnswer,
   },
-  "PUT /v1/library/{kind}": {
-    body: obj(
-      {
-        path: str("relative to the kind's folder"),
-        content: str(),
-        encoding: FileEncoding,
-        message: str("what the version is called in Versions"),
-        ifMatch: nullable(str("the sha256 GET answered: a file changed since is refused (409); null: refused when the file exists")),
-      },
-      ["path", "content"],
-    ),
-    response: obj({ ok: bool, path: str() }),
-  },
-  "DELETE /v1/library/{kind}": {
-    body: obj({ path: str("a file or folder, relative to the kind's folder") }, ["path"]),
-    response: OK,
-  },
-  "GET /v1/library/gallery": {
+  "PUT /v1/knowledge": putShelf,
+  "PUT /v1/tools": putShelf,
+  "PUT /v1/hooks": putShelf,
+  "PUT /v1/memory": putShelf,
+  "PUT /v1/team/skills": putShelf,
+  "DELETE /v1/knowledge": deleteShelf,
+  "DELETE /v1/tools": deleteShelf,
+  "DELETE /v1/hooks": deleteShelf,
+  "DELETE /v1/memory": deleteShelf,
+  "DELETE /v1/team/skills": deleteShelf,
+  "GET /v1/team/gallery": {
     response: obj({
       tools: arr(obj({
         name: str(),
@@ -489,7 +519,7 @@ export const SHAPES: Record<string, Shape> = {
       })),
     }),
   },
-  "POST /v1/library/gallery": {
+  "POST /v1/team/gallery": {
     body: obj({ tool: str("a gallery tool's or skill's name") }, ["tool"]),
     response: obj({ ok: bool, path: str() }),
   },

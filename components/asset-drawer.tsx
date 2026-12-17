@@ -24,6 +24,7 @@
 // definition in the editor, `tab=test` and `tab=usage` scroll to those
 // sections. Every saved version is the editor's History.
 
+import { teamShelfPath } from "@/components/team-shelf-path";
 import { $rich, $t } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -318,9 +319,9 @@ function AssetDetail({
 
   // One place decides which store a file lives in.
   const readUrl = item.account
-    ? `/v1/library/${item.kind}?path=${encodeURIComponent(item.path)}`
+    ? `${teamShelfPath(item.kind)}?path=${encodeURIComponent(item.path)}`
     : `/v1/projects/${workspace}/source?path=${encodeURIComponent(item.path)}`;
-  const writeUrl = item.account ? `/v1/library/${item.kind}` : `/v1/projects/${workspace}/source`;
+  const writeUrl = item.account ? teamShelfPath(item.kind) : `/v1/projects/${workspace}/source`;
 
   // The definition file, as the Settings form and the reading view edit it.
   const [content, setContent] = useState<string | null>(null);
@@ -780,7 +781,7 @@ function FileList({
   const [addError, setAddError] = useState<string | null>(null);
   // Files written here before the server's list catches up.
   const [made, setMade] = useState<string[]>([]);
-  const writeUrl = account ? `/v1/library/${kind}` : `/v1/projects/${workspace}/source`;
+  const writeUrl = account ? teamShelfPath(kind) : `/v1/projects/${workspace}/source`;
   // Adding a file is a write: to the shared library, instructions:write.
   const mayAdd = useCan(account ? "instructions:write" : "project:write");
   const files = [...folder.files, ...made.filter((f) => !folder.files.includes(f))];

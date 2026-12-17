@@ -94,7 +94,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
     const init = { method: "POST", headers: { "content-type": "application/zip", "foldrun-version": "2026-12-17", "x-foldrun-tenant": tenant }, body: f };
     const r = workspace
       ? await fetch(`/v1/projects/${encodeURIComponent(workspace)}/import?kind=skill&${q.toString()}`, init)
-      : await fetch(`/v1/library/skills/import?${q.toString()}`, { method: "POST", headers: init.headers, body: f });
+      : await fetch(`/v1/team/skills/import?${q.toString()}`, { method: "POST", headers: init.headers, body: f });
     const body = await r.json().catch(() => null);
     if (r.ok && (!body || typeof body !== "object")) throw new Error(`HTTP ${r.status}`);
     if (!r.ok) throw Object.assign(new Error(typeof body?.error === "string" ? body.error : (body?.error?.message ?? `HTTP ${r.status}`)), { status: r.status });

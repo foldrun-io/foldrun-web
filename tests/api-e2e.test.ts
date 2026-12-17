@@ -819,6 +819,31 @@ test("foldrun login --token stores a dashboard-made key after checking it", opts
   assert.equal((await api("/v1/projects")).status, 200);
 });
 
+test("edit a team skill and read its file history", opts, async () => {
+  const route = "/v1/team/skills";
+  const path = "r1c-check/SKILL.md";
+  const content = "---\nname: r1c-check\ndescription: A test skill\n---\n";
+  const put = (text: string, ifMatch: string | null) => api(route, {
+    method: "PUT", body: JSON.stringify({ path, content: text, ifMatch }),
+  });
+  assert.equal((await put(content, null)).status, 200);
+  const read = await api(route + "?path=" + encodeURIComponent(path));
+  assert.equal(read.status, 200);
+  const file = await read.json();
+  assert.equal(file.content, content);
+  assert.equal((await put(content + "Edited.", file.sha256)).status, 200);
+  assert.equal((await put(content, file.sha256)).status, 409);
+  const history = await api(route + "/history?path=" + encodeURIComponent(path));
+  assert.equal(history.status, 200);
+  const { revisions } = await history.json();
+  assert.equal(revisions.length, 2);
+  const detail = await api(route + "/history?id=" + revisions[0].id);
+  assert.equal((await detail.json()).files[0].after, content + "Edited.");
+  for (const old of ["/v1/library", "/v1/library/skills", "/v1/library/tools/history", "/v1/library/gallery", "/v1/scripts"]) {
+    assert.equal((await api(old)).status, 404, old);
+  }
+});
+
 test("retired team settings URLs answer 404", opts, async () => {
   for (const { method, path } of accountRouteRemovals) {
     const res = await fetch(base + path, { method, headers: { "x-api-key": token } });

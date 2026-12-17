@@ -14,7 +14,7 @@ import { viewerScope } from "@/server/users";
 import Link from "@foldrun/ui/react/link";
 import { readRetiredLibraryScript } from "@/server/retired-library-script";
 import { documentDisplay } from "@/server/document-display";
-import { readLibraryFile } from "@/lib/library";
+import { LIBRARY_KINDS, type LibraryKind, readLibraryFile } from "@/lib/library";
 import { listAccountFiles, readAccountFile, accountFileSealed, listWorkspaces, readWorkspaceFile, isEditablePath } from "@/lib/store";
 import { EditorShell, type ContextSection } from "@/components/editor-shell";
 import { CodeView } from "@/components/code-view";
@@ -67,7 +67,7 @@ export default async function AccountFilesPage({
       downloadable = script !== null;
       if (script?.text !== undefined) content = script.text;
       else sealed = script?.tooLarge ? $t("library.files-page.previewTooLarge") : $t("library.files-page.previewUnavailable");
-    } else if (isShared) content = readLibraryFile(tenant, owner as never, relative);
+    } else if (isShared) content = readLibraryFile(tenant, owner as LibraryKind, relative);
     else if (workspaceSource) content = readWorkspaceFile(tenant, owner, relative);
     else {
       const got = readAccountFile(tenant, selected);
@@ -79,7 +79,8 @@ export default async function AccountFilesPage({
   }
 
   // Markdown in a workspace or on the shelf is edited; anything else is shown.
-  const editable = content !== null && (isShared || workspaceSource) && /\.(md|py|sh|[mc]?js|ts|rb|sql|graphql|gql|proto|txt|json|ya?ml|toml)$/i.test(selected ?? "");
+  const registeredShelf = isShared && LIBRARY_KINDS.includes(owner as LibraryKind);
+  const editable = content !== null && (registeredShelf || workspaceSource) && /\.(md|py|sh|[mc]?js|ts|rb|sql|graphql|gql|proto|txt|json|ya?ml|toml)$/i.test(selected ?? "");
   const kind = selected ? (isWorkspaceFile ? kindOf(relative) : isShared ? kindOf(`${owner}/${relative}`) : "other") : "other";
 
   const documentPath = isShared ? `${owner}/${relative}` : isWorkspaceFile ? relative : selected ?? "";
