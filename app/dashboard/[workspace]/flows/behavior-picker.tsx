@@ -11,7 +11,7 @@ import { useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@foldrun/ui/react/popover";
-import { BEHAVIOR_SECTIONS, pickerBehaviors, type BehaviorId } from "@/components/agent-rules-model";
+import { BEHAVIOR_SECTIONS, canAddBehavior, pickerBehaviors, type BehaviorId } from "@/components/agent-rules-model";
 import { PickerPanel, type PickerSection } from "./picker-panel";
 
 export const BEHAVIOR_LABEL = localized<Record<BehaviorId, string>>(() => ({
@@ -93,7 +93,7 @@ export function BehaviorPicker({ configured, onPick, subflow }: { configured: Be
       key: sec,
       title: SECTION_TITLE[sec],
       ...(sec === "more" ? { collapsed: { label: $t("workspace.flows-behaviors.showMore") } } : {}),
-      entries: pickerBehaviors(sec, subflow).map((b) => ({
+      entries: pickerBehaviors(sec, subflow).filter((b) => canAddBehavior(b.id, configured)).map((b) => ({
         key: b.id,
         title: BEHAVIOR_LABEL[b.id],
         help: BEHAVIOR_HELP[b.id],

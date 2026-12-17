@@ -29,6 +29,7 @@ import {
   draftOf,
   editsBetween,
   behaviorsOf,
+  canAddBehavior,
   clearBehavior,
   seedBehavior,
   type BehaviorId,
@@ -153,7 +154,10 @@ export function AgentRules({
   }, [saved]);
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
+  const shown = [...new Set([...behaviorsOf(draft), ...added])].filter((id) => id !== "route");
+
   const add = (id: BehaviorId, opener?: HTMLButtonElement | null) => {
+    if (!canAddBehavior(id, shown)) return;
     if (id === "route") return onRoute?.(opener);
     setJustSaved(false);
     const r = seedBehavior(draft, id, agents, step.agent);
@@ -187,7 +191,6 @@ export function AgentRules({
   const limitIssues = limitProblems(draft.limits, granted);
   const limitKeys = ["calls", "web", ...WEB_ACTIONS.map((a) => `web.${a}`), ...(agentTools ?? []).filter((t) => t !== "web")];
   const others = agents.filter((a) => a !== step.agent);
-  const shown = [...new Set([...behaviorsOf(draft), ...added])].filter((id) => id !== "route");
 
   async function save() {
     if (limitIssues.length) return setError(`limits: ${limitIssues[0]}`);
