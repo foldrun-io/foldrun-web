@@ -6,7 +6,7 @@
 // the list already, so the page never says who is listed.
 
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
+import Link from "@foldrun/ui/react/link";
 import { Button } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
 import { Field, Callout } from "@foldrun/ui/react/page";
