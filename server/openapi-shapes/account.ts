@@ -1,4 +1,4 @@
-// OpenAPI request/response schemas: /v1/account*, /v1/approvals, /v1/approve/*, /v1/assistant/*, /v1/audit, /v1/account/usage/budget.
+// OpenAPI request/response schemas: team defaults and settings, /v1/approvals, /v1/approve/*, /v1/assistant/*, /v1/audit, /v1/team/usage/budget.
 // Written from what each handler validates and answers (30 Oct 2026).
 
 import { type Schema, type Shape, obj, str, bool, int, arr, nullable, OK } from "./kit.ts";
@@ -54,7 +54,7 @@ const Defaults = obj({
   alerts: nullable(Alerts),
   judge: nullable(Judge),
 });
-/** GET /v1/account: the same, with notify:'s URL and telemetry: hidden from a caller limited to some workspaces. */
+/** GET /v1/team/defaults: the same, with notify:'s URL and telemetry: hidden from a caller limited to some workspaces. */
 const DefaultsView = obj({
   ...(Defaults.properties as Record<string, Schema>),
   notify: nullable(NotifyView),
@@ -200,7 +200,7 @@ const workspaceRev = obj({
 });
 
 export const SHAPES: Record<string, Shape> = {
-  "GET /v1/account": { response: obj({ defaults: DefaultsView }) },
+  "GET /v1/team/defaults": { response: obj({ defaults: DefaultsView }) },
   "GET /v1/customers": {
     response: obj({
       limits: { ...obj({ startsPerMinute: int, gatewayRpm: int, gatewayConcurrency: int, maxOpenRuns: int, dailyModelUsd: nullable({ type: "number" }) }), description: "in force for this account's end customers (FOL-168): runs a customer may start a minute, gateway calls a minute and at once — only for requests that name a customer" },
@@ -244,18 +244,18 @@ export const SHAPES: Record<string, Shape> = {
   "DELETE /v1/customers/{customer}/block": {
     response: obj({ ok: bool, customer: str(), blocked: bool }),
   },
-  "GET /v1/account/agents-md": {
+  "GET /v1/team/agents-md": {
     response: obj({ content: str("the whole file, empty when there is none"), sha256: nullable(str("send it back as ifMatch")), exists: bool }),
   },
-  "PUT /v1/account/agents-md": {
+  "PUT /v1/team/agents-md": {
     body: obj({ content: str("the whole AGENTS.md"), ifMatch: nullable(str("the sha256 a GET answered; null: there was no file")), message: str("a note for the audit log") }, ["content"]),
     response: obj({ ok: bool, sha256: str(), unchanged: { ...bool, description: "it already said that" }, issues: arr(obj({ rule: str(), level: str(), file: str(), message: str() })) }),
   },
-  "PATCH /v1/account": {
+  "PATCH /v1/team/defaults": {
     body: { ...DefaultsPatch, description: "at least one key; null clears one. The keys are edited in place in AGENTS.md, comments kept" },
     response: obj({ ok: bool, defaults: Defaults }),
   },
-  "GET /v1/account/backups": {
+  "GET /v1/team/backups": {
     response: obj({
       policy: obj({
         schedule: str(), keepLocal: int, keepOffsiteDays: nullable(int),
@@ -268,8 +268,8 @@ export const SHAPES: Record<string, Shape> = {
       workspaces: arr(workspaceRev, "the caller's workspaces and how far back their own history reaches"),
     }),
   },
-  "GET /v1/account/backups/requests": { response: obj({ requests: arr(RestoreRequest, "newest first, at most 20 — those the caller may see") }) },
-  "POST /v1/account/backups/requests": {
+  "GET /v1/team/backups/requests": { response: obj({ requests: arr(RestoreRequest, "newest first, at most 20 — those the caller may see") }) },
+  "POST /v1/team/backups/requests": {
     body: obj(
       {
         what: str("runs | state | storage | everything"),
@@ -283,7 +283,7 @@ export const SHAPES: Record<string, Shape> = {
     status: "201",
     response: obj({ ok: bool, request: RestoreRequest }),
   },
-  "POST /v1/account/close": {
+  "POST /v1/team/close": {
     body: obj({ confirm: str("the account's name, typed back"), reason: str("at most 500 characters") }, ["confirm"]),
     response: obj({
       ok: bool,
@@ -292,7 +292,7 @@ export const SHAPES: Record<string, Shape> = {
       billing: str("what happened to the subscription, in words"),
     }),
   },
-  "GET /v1/account/export": {
+  "GET /v1/team/export": {
     media: {
       type: "application/json",
       description: "an attachment, foldrun-<account>-export.json",
@@ -313,7 +313,7 @@ export const SHAPES: Record<string, Shape> = {
       }),
     },
   },
-  "GET /v1/account/jobs": {
+  "GET /v1/team/jobs": {
     query: [{ name: "workspace", description: "also that workspace's values" }],
     response: obj({
       workspace: str("echoed when asked"),
@@ -333,8 +333,8 @@ export const SHAPES: Record<string, Shape> = {
       ),
     }),
   },
-  "GET /v1/account/model": { response: AccountModelView },
-  "PUT /v1/account/model": {
+  "GET /v1/team/model": { response: AccountModelView },
+  "PUT /v1/team/model": {
     body: obj({
       provider: str("a preset name (anthropic, openrouter, openai, groq, …) or custom"),
       apiKey: str("write-only; required unless source is given; may be an API key or a Claude login token (the account's own claude.ai subscription)"),
@@ -346,9 +346,9 @@ export const SHAPES: Record<string, Shape> = {
     }),
     response: { ...AccountModelView, properties: { ok: bool, ...(AccountModelView.properties as Record<string, Schema>) } },
   },
-  "DELETE /v1/account/model": { response: { ...AccountModelView, properties: { ok: bool, ...(AccountModelView.properties as Record<string, Schema>) } } },
-  "GET /v1/account/pause": { response: PauseView },
-  "POST /v1/account/pause": {
+  "DELETE /v1/team/model": { response: { ...AccountModelView, properties: { ok: bool, ...(AccountModelView.properties as Record<string, Schema>) } } },
+  "GET /v1/team/pause": { response: PauseView },
+  "POST /v1/team/pause": {
     body: obj({ reason: str("at most 300 characters"), stop: { ...bool, description: "true also stops every running, queued or parked run (needs run:start)" } }),
     response: {
       ...PauseView,
@@ -360,18 +360,18 @@ export const SHAPES: Record<string, Shape> = {
       },
     },
   },
-  "DELETE /v1/account/pause": { response: { ...PauseView, properties: { ok: bool, ...(PauseView.properties as Record<string, Schema>) } } },
-  "GET /v1/account/providers": {
+  "DELETE /v1/team/pause": { response: { ...PauseView, properties: { ok: bool, ...(PauseView.properties as Record<string, Schema>) } } },
+  "GET /v1/team/providers": {
     response: obj({
       configured: arr(obj({ provider: str("preset name or base URL"), declaredIn: str(), model: str(), format: str("anthropic | openai") }), "the provider: blocks in use the caller may see"),
       lastCheck: LastCheck,
     }),
   },
-  "POST /v1/account/providers": {
+  "POST /v1/team/providers": {
     noBody: "It checks every provider block the account uses; there is nothing to choose.",
     response: obj({ ok: bool, lastCheck: LastCheck }),
   },
-  "POST /v1/account/telemetry/test": {
+  "POST /v1/team/telemetry/test": {
     body: obj({ workspace: str("use its telemetry: block; omitted, the account's (needs access to every workspace)") }),
     response: obj({
       ok: { ...bool, description: "the collector took every span" },
@@ -438,7 +438,7 @@ export const SHAPES: Record<string, Shape> = {
       retention: str("how long entries are kept"),
     }),
   },
-  "GET /v1/account/usage/budget": {
+  "GET /v1/team/usage/budget": {
     response: obj({
       account: {
         ...BudgetStanding,
@@ -452,7 +452,7 @@ export const SHAPES: Record<string, Shape> = {
       ),
     }),
   },
-  "GET /v1/account/usage/members": {
+  "GET /v1/team/usage/members": {
     response: obj({
       period: obj({ from: str("first UTC day"), to: str("last UTC day") }),
       scope: str("team: every member (owner or admin with every project); own: only the caller's line"),

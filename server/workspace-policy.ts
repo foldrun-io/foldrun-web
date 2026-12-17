@@ -21,8 +21,8 @@
 // that is missing or does not parse has none. Every other key stays an
 // editor's.
 //
-// The account's AGENTS.md has two writers, PATCH /v1/account (its keys) and
-// PUT /v1/account/agents-md (the whole file), both needing project:manage
+// The account's AGENTS.md has two writers, PATCH /v1/team/defaults (its keys) and
+// PUT /v1/team/agents-md (the whole file), both needing project:manage
 // over every workspace (requireAccountWide).
 
 import { opsLog } from "@/lib/ops-log.ts";
@@ -495,7 +495,7 @@ const publishes = (text: string | null): boolean => {
 };
 
 /** The account's scheduled flows and the ones published over A2A, on this
- *  pod's copy (GET /v1/account/limits). */
+ *  pod's copy (GET /v1/team/limits). */
 export function flowCounts(tenant: string): { scheduled: number; published: number } {
   let scheduled = 0;
   let published = 0;
@@ -612,6 +612,6 @@ export async function assertPlanLimitsOnWrite(
   const total = scheduledElsewhere(tenant, workspace) + [...after.values()].filter((t) => scheduleOf(t)).length;
   const allowed = allowedOf(limits, "scheduled_flows");
   // No count in the refusal: it is the whole account's, which a member held
-  // to some projects is not shown (GET /v1/account/limits; Codex code r1 #12).
+  // to some projects is not shown (GET /v1/team/limits; Codex code r1 #12).
   if (!countHasRoom(allowed, total, 0)) throw new PlanLimitRefused(limits, "scheduled_flows", null, { needed: total });
 }

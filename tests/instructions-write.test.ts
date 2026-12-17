@@ -23,7 +23,7 @@ type H = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<Record<s
 const library = (await import("../app/v1/library/[kind]/route.ts")) as unknown as { POST: H; PUT: H; DELETE: H };
 const gallery = (await import("../app/v1/library/gallery/route.ts")) as unknown as { POST: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
 const share = (await import("../app/v1/projects/[workspace]/source/share/route.ts")) as unknown as { POST: H };
-const accountMd = (await import("../app/v1/account/agents-md/route.ts")) as unknown as { PUT: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
+const accountMd = (await import("../app/v1/team/agents-md/route.ts")) as unknown as { PUT: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
 
 const T = "acme";
 const ws = path.join(DATA, T, "workspaces", "desk");
@@ -60,7 +60,7 @@ test("an editor may not install from the gallery or move a project file to share
 });
 
 test("the account's AGENTS.md: an editor is refused", async () => {
-  await refusal(await accountMd.PUT(req("/v1/account/agents-md", "PUT", editor, { content: "---\n---\n\nEveryone: be terse.\n" })));
+  await refusal(await accountMd.PUT(req("/v1/team/agents-md", "PUT", editor, { content: "---\n---\n\nEveryone: be terse.\n" })));
 });
 
 test("ifMatch: null creates only: a file already in the library is refused, never emptied (13 Dec 2026)", async () => {

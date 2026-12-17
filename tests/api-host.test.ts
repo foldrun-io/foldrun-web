@@ -53,7 +53,7 @@ test("what a program calls is on the API host", () => {
     "/v1/keys",
     "/v1/secrets",
     "/v1/schedule",
-    "/v1/account/usage",
+    "/v1/team/usage",
     "/v1/mcp",
     "/v1/mcp/oauth/token",
     "/v1/mcp/oauth/register",
@@ -76,7 +76,7 @@ test("what a program calls is on the API host", () => {
 });
 
 test("a browser's sign-in, approve pages and card forms are not", () => {
-  for (const p of ["/v1/auth/login", "/v1/auth/session", "/v1/auth/mfa/verify", "/v1/cli/authorize", "/v1/mcp/oauth/authorize", "/v1/oauth/callback", "/v1/team/transfer", "/v1/account/close", "/v1/billing/confirm", "/v1/metrics"].filter(here)) {
+  for (const p of ["/v1/auth/login", "/v1/auth/session", "/v1/auth/mfa/verify", "/v1/cli/authorize", "/v1/mcp/oauth/authorize", "/v1/oauth/callback", "/v1/team/transfer", "/v1/team/close", "/v1/billing/confirm", "/v1/metrics"].filter(here)) {
     assert.ok(paths.includes(p), `${p} is not a route any more: update this list`);
     assert.equal(apiHostServes(p), false, p);
   }

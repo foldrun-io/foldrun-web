@@ -30,7 +30,7 @@ export type AuditAction =
   | "account.paused"
   // In/Out S3: a run.before hook (on: run.before) refused a new run at a door, or failed (server/start-hooks.ts).
   | "run.start_refused"
-  // The account's own AGENTS.md written whole (PUT /v1/account/agents-md).
+  // The account's own AGENTS.md written whole (PUT /v1/team/agents-md).
   | "account.agents_md_set"
   // FOL-168: an end customer blocked or unblocked; the customer limits changed.
   | "customer.blocked"
@@ -45,7 +45,7 @@ export type AuditAction =
   | "webhook.deleted"
   | "apikey.require_customer"
   | "account.resumed"
-  // The account joined or left the beta (app/v1/account/beta).
+  // The account joined or left the beta (app/v1/team/beta).
   | "account.beta_joined"
   | "account.beta_left"
   | "workspace.paused"

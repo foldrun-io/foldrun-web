@@ -1,4 +1,4 @@
-// GET /v1/account/ways-in — the team's ways in (docs: doors.md), with its real
+// GET /v1/team/ways-in — the team's ways in (docs: doors.md), with its real
 // addresses: the REST API and its OpenAPI document, the MCP endpoint, and per
 // project the run socket, the flows a webhook or an email starts, and the
 // flows served over A2A with their card URLs. No token: webhook and email

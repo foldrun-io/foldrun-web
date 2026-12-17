@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   try {
     const { tenant, actor } = await requireCaller(req);
     // The pool is the account's; what is held is summed over the caller's
-    // workspaces only, as /v1/account/usage is.
+    // workspaces only, as /v1/team/usage is.
     // Every level (27 Oct 2026): the account's pool, each workspace's own
     // pool and what its steps hold, and each live run with a pool of its
     // own or anything held.

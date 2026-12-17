@@ -87,8 +87,8 @@ export const PUBLIC_NAME_ROUTES: PublicNameRoute[] = [
   },
   {
     method: "GET",
-    path: /^\/v1\/account\/usage\/compute$/,
-    file: "app/v1/account/usage/compute/route.ts",
+    path: /^\/v1\/team\/usage\/compute$/,
+    file: "app/v1/team/usage/compute/route.ts",
     renames: [
       { from: "compute.stepVcpu", to: "agentVcpu" },
       { from: "compute.stepMemGiB", to: "agentMemGiB" },
@@ -102,8 +102,8 @@ export const PUBLIC_NAME_ROUTES: PublicNameRoute[] = [
   },
   {
     method: "GET",
-    path: /^\/v1\/account\/usage$/,
-    file: "app/v1/account/usage/route.ts",
+    path: /^\/v1\/team\/usage$/,
+    file: "app/v1/team/usage/route.ts",
     // Every usage bucket counts the agents that ran (platform usage.ts UsageBucket.steps).
     renames: [
       { from: "compute.bySize[].steps", to: "agents" },

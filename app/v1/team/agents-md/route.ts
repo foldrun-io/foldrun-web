@@ -20,7 +20,7 @@ import { jsonObject } from "@/server/body";
 //
 // Account-wide callers only, both ways: the file can name notify and
 // telemetry targets for every workspace, and it sets what every agent may
-// reach — the same reason PATCH /v1/account is. Writing needs an admin
+// reach — the same reason PATCH /v1/team/defaults is. Writing needs an admin
 // (project:manage). Checked as a deploy checks AGENTS.md (core checkFiles):
 // an error is a 422 with the issues and nothing written; warnings come back
 // with the write. `ifMatch` — the sha256 a GET answered, or null for "there

@@ -7,7 +7,7 @@
 //
 // A member or key scoped to some workspaces sees those workspaces. The
 // account's figure is spend summed over every workspace, so to them it is
-// `account: null` and `accountHidden: true` — the line /v1/account/usage draws.
+// `account: null` and `accountHidden: true` — the line /v1/team/usage draws.
 
 import { NextRequest, NextResponse } from "next/server";
 import { requireCaller, errorResponse } from "@/server/api";

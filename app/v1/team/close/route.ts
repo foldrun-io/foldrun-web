@@ -1,6 +1,6 @@
 // The owner asks to close the account.
 //
-//   POST /v1/account/close  { confirm: "<account name>", reason?: "…" }
+//   POST /v1/team/close  { confirm: "<account name>", reason?: "…" }
 //
 // Not a delete. The account is suspended at once — no new runs, runs in
 // flight finish — and the platform's operator (the owner of the platform's
