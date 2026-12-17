@@ -1,34 +1,23 @@
 #!/usr/bin/env bash
 # End to end on the quality stack, the way a self-hosting user works: the
-# published CLI deploys a workspace, a flow runs in a real run container
+# CLI deploys a workspace, a flow runs in a real run container
 # against the fake model, and its result comes back through the API.
 #
 #   bash quality/stack.sh up && bash quality/e2e.sh
 #
-# CLI: `foldrun` from npm (QUALITY_CLI=latest, or a version), in a Node
-# container on the host network — the runner needs only Docker.
 set -euo pipefail
 QUALITY_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1091
 . "$QUALITY_DIR/.state/env"
-CLI_VERSION=${QUALITY_CLI:-latest}
-NODE_IMAGE=${QUALITY_NODE_IMAGE:-node:22-slim}
 WS=${QUALITY_WS:-quality-load}
 fails=0
 ok()  { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails + 1)); }
 api() { local p=$1; shift; curl -sS -H "authorization: Bearer $QUALITY_TOKEN" -H "content-type: application/json" "$QUALITY_URL/v1/$p" "$@"; }
 
-cli() {
-  docker run --rm --network host \
-    -e FOLDRUN_URL="$QUALITY_URL" -e FOLDRUN_TOKEN="$QUALITY_TOKEN" -e NO_COLOR=1 \
-    -v "$QUALITY_DIR/fixtures:/fixtures:ro" -w /fixtures \
-    "$NODE_IMAGE" npx -y "foldrun@$CLI_VERSION" "$@"
-}
-
 # 1. The CLI checks and deploys the workspace.
-cli check /fixtures/hello >/dev/null && ok "foldrun check passes on the fixture" || bad "foldrun check"
-cli deploy /fixtures/hello --to "$WS" --yes >/dev/null && ok "foldrun deploy lands the workspace" || bad "foldrun deploy"
+bash "$QUALITY_DIR/cli.sh" check /fixtures/hello >/dev/null && ok "foldrun check passes on the fixture" || bad "foldrun check"
+bash "$QUALITY_DIR/cli.sh" deploy /fixtures/hello --to "$WS" --yes >/dev/null && ok "foldrun deploy lands the workspace" || bad "foldrun deploy"
 api "projects/$WS/flows" | grep -q '"hello"' && ok "the deployed flow is listed" || bad "flow not listed after deploy"
 
 # 2. A run, end to end, waited on.

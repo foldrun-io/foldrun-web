@@ -113,11 +113,8 @@ ENV
   chmod 600 "$STATE/env"
   [ -z "${QUALITY_AFTER_UP:-}" ] || QUALITY_DIR="$QUALITY_DIR" bash "$QUALITY_AFTER_UP" \
     || { echo "quality: $QUALITY_AFTER_UP failed" >&2; exit 1; }
-  # The workspace every suite runs against, deployed the way a user does
-  # (the published CLI) — so any one suite can run on its own.
-  docker run --rm --network host -e FOLDRUN_URL="$URL" -e FOLDRUN_TOKEN="$token" -e NO_COLOR=1 \
-    -v "$QUALITY_DIR/fixtures:/fixtures:ro" -w /fixtures "${QUALITY_NODE_IMAGE:-node:22-slim}" \
-    npx -y "foldrun@${QUALITY_CLI:-latest}" deploy /fixtures/hello --to "${QUALITY_WS:-quality-load}" --yes >/dev/null \
+  # Seed the project with the same CLI the end-to-end suite exercises.
+  bash "$QUALITY_DIR/cli.sh" deploy /fixtures/hello --to "${QUALITY_WS:-quality-load}" --yes >/dev/null \
     || { echo "quality: deploying the fixture workspace failed" >&2; exit 1; }
   echo "quality: up at $URL (account $account; workspace ${QUALITY_WS:-quality-load}; state in quality/.state/env)"
 }
