@@ -654,11 +654,13 @@ export function busyDelivery(err: unknown) {
  *  `overlap`), and for the account's waiting cap the figures — `limit`,
  *  `waiting`. Only from an error that carries its own HTTP status, so a
  *  system errno (`ENOENT`) or a database SQLSTATE never leaks out. */
-function refusalFields(err: unknown): { code?: string; limit?: number; waiting?: number; planLimit?: unknown; retry_after?: number } {
-  const o = err as { status?: unknown; code?: unknown; limit?: unknown; waiting?: unknown; retryAfter?: unknown } | null;
+function refusalFields(err: unknown): { code?: string; limit?: number; waiting?: number; planLimit?: unknown; retry_after?: number; cap?: string; ceiling?: string | number } {
+  const o = err as { status?: unknown; cap?: unknown; ceiling?: unknown; code?: unknown; limit?: unknown; waiting?: unknown; retryAfter?: unknown } | null;
   if (!(err instanceof Error) || typeof o?.status !== "number" || typeof o.code !== "string" || !/^[a-z][a-z0-9_]*$/.test(o.code)) return {};
   return {
     code: o.code,
+    ...(o.code === "cap_override" && typeof o.cap === "string" ? { cap: o.cap } : {}),
+    ...(o.code === "cap_override" && (typeof o.ceiling === "string" || typeof o.ceiling === "number") ? { ceiling: o.ceiling } : {}),
     ...(typeof o.limit === "number" ? { limit: o.limit } : {}),
     ...(typeof o.waiting === "number" ? { waiting: o.waiting } : {}),
     // A plan limit (FOL-713 step 6, platform plan-limits.ts): which limit,

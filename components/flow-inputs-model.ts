@@ -113,3 +113,13 @@ export function upsertInputSet(existing: string | null, flow: string, name: stri
   const after = lines.slice(end).join("\n");
   return `${before}${before ? "\n" : ""}${section}${after ? `\n${after}` : ""}`;
 }
+
+
+/** An empty field inherits the flow budget. Validate amounts before ceilings. */
+export function flowLaunchBudgetProblem(input: string, ceiling: number | null): "minimum" | "amount" | "ceiling" | null {
+  if (!input.trim()) return null;
+  const budget = Number(input);
+  if (!Number.isFinite(budget)) return "amount";
+  if (budget < 0.01) return "minimum";
+  return ceiling !== null && budget > ceiling ? "ceiling" : null;
+}

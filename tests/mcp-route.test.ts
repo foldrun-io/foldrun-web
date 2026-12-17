@@ -635,3 +635,25 @@ test("tools/list pages with a cursor once the tools pass a page", async () => {
     for (const f of many) fs.rmSync(path.join(ws, "flows", `${f}.md`));
   }
 });
+
+test("MCP flow and agent tools hold lower caps and report refused caps", async () => {
+  const { readRun } = await import("@/lib/store");
+  const file = path.join(DATA, "acme", "workspaces", "desk", "AGENTS.md");
+  const original = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(file, original.replace("---\n", "---\nmax_turns: 6\n"));
+  try {
+    for (const [name, target] of [["run_flow", { flow: "weekly" }], ["run_agent", { agent: "writer" }]] as const) {
+      const common = { ...target, workspace: "desk", task: "check caps", test: true };
+      const accepted = await tool(name, { ...common, caps: { max_turns: 3 } });
+      assert.equal(accepted.isError, false, accepted.text);
+      assert.deepEqual(readRun("acme", "desk", accepted.data.runId)!.runCaps, { max_turns: 3 });
+      for (const max_turns of [7, null]) {
+        const refused = await tool(name, { ...common, caps: { max_turns } });
+        assert.equal(refused.isError, true, refused.text);
+        assert.match(refused.text, /max_turns.*6/);
+      }
+    }
+  } finally {
+    fs.writeFileSync(file, original);
+  }
+});

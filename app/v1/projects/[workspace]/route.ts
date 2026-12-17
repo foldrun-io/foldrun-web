@@ -15,7 +15,8 @@ import {
   listFlows,
   listWorkspaceFiles,
 } from "@/lib/store";
-import { readWorkspaceFile, writeWorkspaceFile } from "@/lib/store";
+import { accountDir, readWorkspaceFile, writeWorkspaceFile } from "@/lib/store";
+import { SIZES, sizeCap } from "@/lib/config-caps";
 import { patchFrontmatter, readAgentsMdKeys } from "@/lib/agents-md";
 import { defaultsPatch, defaultsOf, WORKSPACE_PATCHABLE } from "@/components/defaults-model";
 import { configMatter } from "@/lib/matter";
@@ -67,8 +68,13 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     if (!fs.existsSync(workspaceDir(tenant, workspace))) {
       return refuse("workspace not found", 404);
     }
+    const ceiling = Math.min(
+      sizeCap(readAgentsMdKeys(accountDir(tenant)).size) ?? Infinity,
+      sizeCap(readAgentsMdKeys(workspaceDir(tenant, workspace)).size) ?? Infinity,
+    );
     return versionedJson(req, publicBody(req, {
       name: workspace,
+      resourceSizeCeiling: SIZES[ceiling - 1] ?? null,
       agents: listAgents(tenant, workspace),
       flows: listFlows(tenant, workspace),
       files: listWorkspaceFiles(tenant, workspace),

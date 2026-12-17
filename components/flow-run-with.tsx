@@ -23,12 +23,12 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@foldrun/ui/react/menu
 import { Segmented } from "@foldrun/ui/react/segmented";
 import { IconButton, Tooltip } from "@foldrun/ui/react/tooltip";
 import { useCan, needs } from "@/components/role";
-import { inputSetsFor, inputsFile, upsertInputSet, type EvalLike, type InputSet } from "@/components/flow-inputs-model";
+import { flowLaunchBudgetProblem, inputSetsFor, inputsFile, upsertInputSet, type EvalLike, type InputSet } from "@/components/flow-inputs-model";
 import { Checkbox, RadioGroup, RadioGroupItem } from "@foldrun/ui/react/choice";
 import { Popover, PopoverAnchor, PopoverContent } from "@foldrun/ui/react/popover";
 import { RunInputsPicker } from "@/components/run-inputs-picker";
 
-export function FlowRunWith({ workspace, tenant, flow, primary = false }: { workspace: string; tenant: string; flow: string; /** The page's one Run button: "Run flow", its options in the panel. */ primary?: boolean }) {
+export function FlowRunWith({ workspace, tenant, flow, ceiling, primary = false }: { workspace: string; tenant: string; flow: string; ceiling: number | null; /** The page's one Run button: "Run flow", its options in the panel. */ primary?: boolean }) {
   const router = useRouter();
   const headers = useMemo(() => ({ "x-foldrun-tenant": tenant }), [tenant]);
   const mayRun = useCan("run:start");
@@ -50,7 +50,7 @@ export function FlowRunWith({ workspace, tenant, flow, primary = false }: { work
   // FOL-695: hold every step to these hosts. On with an empty box: no host.
   const [holdHosts, setHoldHosts] = useState(false);
   const [hosts, setHosts] = useState("");
-  // FOL-669: this run's own budget, USD; empty is the flow's budget:.
+  // Empty inherits the flow’s budget.
   const [budget, setBudget] = useState("");
 
   // The sets, read fresh each time the menu or the panel opens and after a
@@ -85,6 +85,13 @@ export function FlowRunWith({ workspace, tenant, flow, primary = false }: { work
   const run = async () => {
     setError(null);
     setStarted(null);
+    const budgetProblem = flowLaunchBudgetProblem(budget, ceiling);
+    if (budgetProblem) {
+      setError(budgetProblem === "minimum" ? $t("components.flow-run-with.budgetMinimum")
+        : budgetProblem === "ceiling" ? $t("components.flow-run-with.budgetCeiling", { ceiling: ceiling! })
+        : $t("components.flow-run-with.budgetAmount"));
+      return;
+    }
     if (live) {
       const ok = await ask({
         title: $t("components.flow-run-with.startALiveRunOf", { flow: String(flow) }),
@@ -101,16 +108,23 @@ export function FlowRunWith({ workspace, tenant, flow, primary = false }: { work
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({ ...(task.trim() ? { task: task.trim() } : {}), test: !live, ...(files.length ? { inputs: files } : {}), ...(holdHosts ? { allowedHosts: hosts.split(/[\s,]+/).filter(Boolean) } : {}), ...(budget.trim() ? { budget: Number(budget) } : {}) }),
       });
-      const body = (await res.json().catch(() => ({}))) as { runId?: string; test?: boolean; error?: string };
+      const body = (await res.json().catch(() => ({}))) as { runId?: string; test?: boolean; error?: string; code?: string; cap?: string; ceiling?: string | number };
       if (!res.ok || !body.runId) {
-        setError(body.error ?? $t("components.flow-run-with.refused", { status: String(res.status) }));
+        if (body.code === "cap_override" && body.cap === "budget") {
+          const maximum = typeof body.ceiling === "string" && body.ceiling.startsWith("$") ? Number(body.ceiling.slice(1)) : ceiling;
+          setError(maximum === null ? $t("components.flow-run-with.budgetAmount") : $t("components.flow-run-with.budgetCeiling", { ceiling: maximum }));
+        } else if (body.code === "cap_override" && holdHosts) {
+          setError($t("components.flow-run-with.hostsCeiling"));
+        } else {
+          setError(body.error ?? $t("components.flow-run-with.refused", { status: String(res.status) }));
+        }
         return;
       }
       setStarted({ runId: body.runId, test: body.test === true });
       setLive(false);
       router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "could not start");
+    } catch {
+      setError($t("components.flow-run-with.startFailed"));
     } finally {
       setBusy(null);
     }
@@ -286,6 +300,7 @@ export function FlowRunWith({ workspace, tenant, flow, primary = false }: { work
             id={`budget-${flow}`}
             type="number"
             min="0.01"
+            max={ceiling ?? 100000}
             step="0.01"
             inputMode="decimal"
             value={budget}

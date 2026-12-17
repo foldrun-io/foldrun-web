@@ -835,3 +835,46 @@ test("streams per key are capped; a closed connection hands its place back", asy
   assert.equal(openStreamsForTests(minted.body.id), 0);
   finish(readRunIdOf(t.id), "completed", "ok");
 });
+
+test("A2A foldrun metadata can tighten a flow's launch caps", async () => {
+  const file = path.join(WS, "flows", "leads.md");
+  const before = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(file, before.replace("---\n", "---\nbudget: 2.37\nmax_turns: 8\nnetwork: {level: none, allow: [private-ceiling.example.test]}\n"));
+  try {
+    for (const foldrun of [{ budget: null }, { budget: 3 }, { caps: { max_turns: 9 } }, { caps: { max_turns: null } }, { allowedHosts: ["outside.example.test"] }]) {
+      const refused = await send(a2a, "check caps", { extra: { metadata: { foldrun } } });
+      assert.equal(refused.status, 400, JSON.stringify(refused.body));
+      assert.equal(refused.body.error!.code, -32602);
+      assert.match(refused.body.error!.message, /omit them/);
+      assert.doesNotMatch(JSON.stringify(refused.body.error), /private-ceiling\.example\.test|2\.37|ceiling to 8/);
+    }
+    const lower = await send(a2a, "use lower caps", { extra: { metadata: { foldrun: { budget: 1, caps: { max_turns: 5 } } } } });
+    assert.equal(lower.status, 200, JSON.stringify(lower.body));
+    const run = readRun("acme", "desk", readRunIdOf(lower.body.result.task.id))!;
+    assert.equal(run.budgetUsd, 1);
+    assert.deepEqual(run.runCaps, { max_turns: 5 });
+  } finally {
+    fs.writeFileSync(file, before);
+  }
+});
+
+test("A2A cannot raise default tool-call caps and can tighten an owner's configured defaults", async () => {
+  const file = path.join(WS, "flows/leads.md");
+  const original = fs.readFileSync(file, "utf8");
+  const before = listRunSummaries("acme", "desk").length;
+  for (const limits of [{ calls: 1001 }, { repeat: 26 }]) {
+    const res = await send(a2a, "cap calls", { extra: { metadata: { foldrun: { caps: { limits } } } } });
+    assert.equal(res.status, 400, JSON.stringify(res.body));
+    assert.equal(res.body.error!.code, -32602);
+  }
+  assert.equal(listRunSummaries("acme", "desk").length, before);
+  fs.writeFileSync(file, original.replace("---\n", "---\nlimits: {calls: 2000, repeat: 40}\n"));
+  try {
+    const limits = { calls: 1500, repeat: 30 };
+    const res = await send(a2a, "lower configured limits", { extra: { metadata: { foldrun: { caps: { limits } } } } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(readRun("acme", "desk", readRunIdOf(res.body.result.task.id))?.runCaps, { limits });
+  } finally {
+    fs.writeFileSync(file, original);
+  }
+});

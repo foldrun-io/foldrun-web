@@ -1,3 +1,5 @@
+import { capRefusal } from "@/lib/caps";
+import { runBudgetOverride } from "@/lib/run-budget";
 // A2A — serving published flows to outside agents (1 Nov 2026). The routes
 // under app/a2a/ and app/v1/inbound/ call these; server/a2a-protocol.ts is the wire.
 //
@@ -21,7 +23,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
-import { loadFlow } from "@/lib/runner";
+import { launchAllowedHosts, loadFlow } from "@/lib/runner";
 import { listFlows, readRun, runStamp, workspaceDir, type FlowInfo, type RunRecord } from "@/lib/store";
 import { runNotifyLive, watchRun } from "@/platform/run-notify";
 import { isA2aPublished, type A2aPublication } from "@/lib/a2a-publish";
@@ -339,6 +341,9 @@ async function settled(task: A2aTask, historyLength: number | undefined): Promis
  *  no task, so it is an error, not a REJECTED task. */
 function notAdmitted(err: unknown): A2aError {
   const status = (err as { status?: unknown })?.status;
+  if (err instanceof Error && (err as { code?: string }).code === "cap_override") {
+    return new A2aError(RPC.INVALID_PARAMS, "one or more launch options are invalid or exceed the allowed limits; omit them to inherit the configured limits", { httpStatus: 400 });
+  }
   // A run.before hook's refusal (In/Out S3): its own sentence is for the caller.
   if (err instanceof StartRefused) return new A2aError(RPC.SERVER_ERROR, err.message, { reason: "PERMISSION_DENIED" });
   if (err instanceof StartHooksBusy) return new A2aError(RPC.SERVER_ERROR, "this agent is busy — send the message again in a moment (a new messageId is not needed)", { reason: "BUSY" });
@@ -522,11 +527,24 @@ async function claimAndStart(ctx: Ctx, sent: SendRequest, fingerprint: string, b
   const steps = flow.steps.map((s, i) => (i === 0 ? { ...s, instruction: `${s.instruction}\n\n${requestInstruction(sent)}` } : s));
   let run: RunRecord;
   try {
+    const rawCaps = sent.message.metadata?.foldrun;
+    if (rawCaps !== undefined && (!rawCaps || typeof rawCaps !== "object" || Array.isArray(rawCaps))) {
+      throw capRefusal("metadata.foldrun", "a map of run options");
+    }
+    if (rawCaps && Object.keys(rawCaps).some(key => !["caps", "budget", "allowedHosts"].includes(key))) {
+      throw capRefusal("metadata.foldrun", "budget, caps and allowedHosts");
+    }
+    const options = rawCaps as { budget?: unknown; caps?: unknown; allowedHosts?: unknown } | undefined;
+    const budget = runBudgetOverride(options?.budget, flow.budget);
+    const allowedHosts = launchAllowedHosts(tenant, workspace, steps, flow, options?.allowedHosts);
     run = await admitFlowRun({
       tenant,
       workspace,
       flow,
       steps,
+      budget,
+      allowedHosts,
+      caps: options?.caps,
       startedBy: null,
       a2a: { task: task.id, key: ctx.principal },
       // FOL-162: the task's contextId (the caller's, or the one this server

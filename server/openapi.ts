@@ -17,7 +17,7 @@ import { ROUTES as ALL_ROUTES } from "./openapi-routes.ts";
 import { billing, freeBilling } from "@/platform/billing";
 import { CURRENT_API_VERSION, deprecationFor } from "./api-version.ts";
 
-import { type Schema, type Shape, obj, str, bool, int, arr, GENERIC, Issue, Run, EffectiveFlag, Failure, WaitedStep, FileEncoding } from "./openapi-shapes/kit.ts";
+import { type Schema, type Shape, obj, str, bool, int, arr, GENERIC, Issue, Run, EffectiveFlag, Failure, WaitedStep, FileEncoding, RunCaps, LaunchCapsHeld } from "./openapi-shapes/kit.ts";
 
 /** A start's `agents`: how many the run has, or with ?wait=true each one's
  *  verdict (server/wait.ts, FOL-657); and the verdict's other fields. */
@@ -251,8 +251,8 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     },
   },
   "POST /v1/projects/{workspace}/flows/{flow}/run": {
-    body: obj({ task: str("delivered to the first step"), tags: { type: "array", items: str() }, from: int, test: bool, fresh: { type: "boolean", description: "run every reuse: step fresh, looking up no kept answer; the answers are still kept for the next run (FOL-668)" }, context: str("a conversation this run is a turn of: 1–200 printable ASCII characters; its first step reads the earlier runs of the same context (FOL-162). Not with from"), customer: str("which of your own users this run is for (FOL-168): an opaque id, 1–128 of letters, digits and . _ : @ -; never personal data. Limits and blocks follow it, and the model provider is told a hash of it as its end-user id"), inputs: { type: "array", items: str(), description: "files to hand the run: storage paths, as GET …/storage lists them — at most 20, 100 MiB together; staged at agents/<name>/inputs/ for the first step; not with from, held as they are now (FOL-163). Needs the k8s or container sandbox (409 otherwise); 404 names a path with no stored file" }, allowedHosts: { type: "array", items: str(), maxItems: 50, description: "the hosts every step of this run may reach, exact names such as preview-42.example.com (no wildcard, address or port), at most 50 (FOL-695). It only narrows: a host must also be one the agent's network: allows. [] reaches no host. Refused at the egress proxy and the sandbox's wall; the run's steps get no web search, no outside agents (remotes:), and only foldrun's own browser. A rerun is held to the same list. Needs the hosted sandbox; a step is refused before it runs on an install that cannot hold it" }, budget: { type: ["number", "null"], minimum: 0.01, maximum: 100000, description: "this run's own budget in USD, over the flow's budget: (FOL-669); null: none for this run. Once the run has spent it, it asks a person before it starts the next step (POST …/runs/<id>/approve with the gate: continue once, raise, or reject). A step already started finishes" } }),
-    response: obj({ ok: bool, runId: str(), agents: startedAgents, ...waitVerdict, test: bool, started: bool, reason: str(), context: str("the context, when one was given"), inputs: { type: "array", items: str(), description: "the storage paths it was handed, when any" }, customer: str("the end customer, when one was named"), allowedHosts: { type: "array", items: str(), description: "the hosts the run is held to, when a list was given (FOL-695)" }, budget: { type: ["number", "null"], description: "the run's own budget, when the start set one (FOL-669)" } }),
+    body: obj({ task: str("delivered to the first step"), caps: RunCaps, tags: { type: "array", items: str() }, from: int, test: bool, fresh: { type: "boolean", description: "run every reuse: step fresh, looking up no kept answer; the answers are still kept for the next run (FOL-668)" }, context: str("a conversation this run is a turn of: 1–200 printable ASCII characters; its first step reads the earlier runs of the same context (FOL-162). Not with from"), customer: str("which of your own users this run is for (FOL-168): an opaque id, 1–128 of letters, digits and . _ : @ -; never personal data. Limits and blocks follow it, and the model provider is told a hash of it as its end-user id"), inputs: { type: "array", items: str(), description: "files to hand the run: storage paths, as GET …/storage lists them — at most 20, 100 MiB together; staged at agents/<name>/inputs/ for the first step; not with from, held as they are now (FOL-163). Needs the k8s or container sandbox (409 otherwise); 404 names a path with no stored file" }, allowedHosts: { type: "array", items: str(), maxItems: 50, description: "the hosts every step of this run may reach, exact names such as preview-42.example.com (no wildcard, address or port), at most 50 (FOL-695). It only narrows: a host must also be one the agent's network: allows. [] reaches no host. Refused at the egress proxy and the sandbox's wall; the run's steps get no web search, no outside agents (remotes:), and only foldrun's own browser. A rerun is held to the same list. Needs the hosted sandbox; a step is refused before it runs on an install that cannot hold it" }, budget: { type: "number", minimum: 0.01, maximum: 100000, description: "USD at or below the flow's budget. Omit to inherit the flow budget. Null or an amount above the ceiling returns 400. Once the run has spent it, it asks a person before it starts the next step (POST …/runs/<id>/approve with the gate: continue once, raise, or reject). A step already started finishes" } }),
+    response: obj({ ok: bool, runId: str(), agents: startedAgents, launchCapsHeld: LaunchCapsHeld, ...waitVerdict, test: bool, started: bool, reason: str(), context: str("the context, when one was given"), inputs: { type: "array", items: str(), description: "the storage paths it was handed, when any" }, customer: str("the end customer, when one was named"), allowedHosts: { type: "array", items: str(), description: "the hosts the run is held to, when a list was given (FOL-695)" }, budget: { type: ["number", "null"], description: "the run's own budget, when the start set one (FOL-669)" } }),
     query: [{ name: "wait", description: "true answers when the run stops" }],
   },
   "POST /v1/projects/{workspace}/deploy": {
@@ -467,9 +467,12 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     body: obj({
       at: { ...int, description: "where to start from: the number in the run, from 1 (the trace's numbering)" },
       agent: str("or: the first place this agent runs"),
+      caps: RunCaps,
+      allowedHosts: arr(str(), "Exact hosts at or below the source run's network ceiling. Omit to inherit the list."),
+      budget: { type: "number", minimum: 0.01, maximum: 100000, description: "USD at or below the source run's launch budget and the current flow ceiling. Omit to inherit the tighter ceiling." },
       instruction: str("what the agent it starts from is told this once, in place of the flow's — the new run records it in rerunOf"),
     }),
-    response: obj({ ok: bool, runId: str(), from: str(), agents: startedAgents, ...waitVerdict }),
+    response: obj({ ok: bool, runId: str(), from: str(), agents: startedAgents, allowedHosts: arr(str()), launchCapsHeld: LaunchCapsHeld, ...waitVerdict }),
   },
   "GET /v1/projects/{workspace}/runs/{runId}/compare": {
     query: [{ name: "with", description: "the run to compare with; unasked, the newest earlier run of the flow that finished well, else the run this one re-ran" }],
@@ -1114,16 +1117,21 @@ const EXTRA_STATUSES: Record<string, string[]> = {
 /** A 202 from ?wait=true (server/wait.ts): the run is still going at the
  *  timeout (timedOut) or waits on a person (awaitingApproval), with the
  *  verdict so far (FOL-657). */
-const WAITED_202: Schema = {
+const waited202 = (receipt: Record<string, Schema> = {}): Schema => ({
   description: "With wait: not finished yet — still going at the timeout (timedOut) or waiting on a person (awaitingApproval); ask again",
-  content: { "application/json": { schema: obj({ ok: bool, runId: str(), ...waitVerdict, agents: arr(WaitedStep) }) } },
-};
+  content: { "application/json": { schema: obj({ ok: bool, runId: str(), ...waitVerdict, agents: arr(WaitedStep), ...receipt }) } },
+});
+const WAITED_START_202 = waited202({ launchCapsHeld: LaunchCapsHeld, allowedHosts: arr(str()) });
 
 const EXTRA_SUCCESS_FOR: Record<string, Record<string, Schema>> = {
-  "POST /v1/projects/{workspace}/flows/{flow}/run": { "202": WAITED_202 },
-  "POST /v1/projects/{workspace}/agents/{agent}/run": { "202": WAITED_202 },
-  "POST /v1/projects/{workspace}/runs/{runId}/rerun": { "202": WAITED_202 },
-  "GET /v1/projects/{workspace}/runs/{runId}": { "202": WAITED_202 },
+  "POST /v1/projects/{workspace}/flows/{flow}/run": { "202": WAITED_START_202 },
+  "POST /v1/projects/{workspace}/agents/{agent}/run": { "202": WAITED_START_202 },
+  "POST /v1/projects/{workspace}/runs/{runId}/rerun": { "202": WAITED_START_202 },
+  "GET /v1/projects/{workspace}/runs/{runId}": { "202": waited202() },
+  "POST /v1/projects/{workspace}/evals/{evalName}/run": { "202": {
+    description: "Eval accepted. Poll GET …/run?run=<runId> for the result.",
+    content: { "application/json": { schema: obj({ started: bool, eval: str(), runId: str(), startedAt: str(), launchCapsHeld: LaunchCapsHeld }, ["started", "runId"]) } },
+  } },
   "POST /v1/mcp": { "202": { description: "Accepted — a notification, nothing to send" } },
 };
 

@@ -1,3 +1,4 @@
+import { checkLaunchCaps } from "@/platform/queue";
 // Run one eval. Synchronous by default: an eval is something you wait for —
 // in CI, or watching the page — and its whole value is the verdict at the
 // end, not a live trace. Each case's underlying agent run is recorded
@@ -15,7 +16,9 @@
 import { opsError } from "@/lib/ops-log.ts";
 import { NextRequest, NextResponse, after } from "next/server";
 import { requireTenant, errorResponse, requirePermission, refuse, refuseWith } from "@/server/api";
-import { listEvals, runEval, writeEvalResult, readEvalResult } from "@/lib/evals";
+import { versionedJson } from "@/server/api-version";
+import { jsonObject } from "@/server/body";
+import { listEvals, runEval, evalCapTarget, evalBudgetOverride, writeEvalResult, readEvalResult } from "@/lib/evals";
 import { claimEvalRun, readEvalRun, currentEvalRun } from "@/server/eval-runs";
 import { idempotent } from "@/server/idempotency";
 import { admit, type Permit } from "@/platform/admission";
@@ -51,8 +54,14 @@ async function postOnce(
     const held = await admit("run_start", tenant);
     permit = held;
     // Read before the claim: nothing between taking it and the run may throw.
-    const raw: unknown = await req.json().catch(() => null);
-    const wantsAsync = !!raw && typeof raw === "object" && (raw as { async?: unknown }).async === true;
+    const body = await jsonObject(req, { optional: true });
+    const wantsAsync = body.async === true;
+    const receipt = body.budget !== undefined || body.caps !== undefined ? { launchCapsHeld: true } : {};
+    const budget = evalBudgetOverride(tenant, workspace, info, body.budget);
+    if (body.caps !== undefined) {
+      const { flow, steps } = evalCapTarget(tenant, workspace, info);
+      await checkLaunchCaps(tenant, workspace, steps, flow, body.caps);
+    }
     const claim = await claimEvalRun(tenant, workspace, evalName);
     if (!claim) {
       const holder = await currentEvalRun(tenant, workspace, evalName);
@@ -60,7 +69,7 @@ async function postOnce(
     }
     const run = async () => {
       try {
-        const result = await runEval(tenant, workspace, info);
+        const result = await runEval(tenant, workspace, info, { budget, caps: body.caps });
         writeEvalResult(tenant, workspace, result);
         await claim.finish({ result });
         return result;
@@ -76,9 +85,9 @@ async function postOnce(
       // (Next.js self-hosting docs) — a bare promise would not be waited for.
       after(() => run().catch((err) => opsError("eval.run_failed", err, { tenant, workspace, eval: evalName })));
       handedOff = true;
-      return NextResponse.json({ started: true, eval: evalName, runId: claim.runId, startedAt: claim.startedAt }, { status: 202 });
+      return versionedJson(req, { started: true, eval: evalName, runId: claim.runId, startedAt: claim.startedAt, ...receipt }, { status: 202 });
     }
-    return NextResponse.json(await run());
+    return versionedJson(req, { ...await run(), ...receipt });
   } catch (err) {
     return errorResponse(err);
   } finally {

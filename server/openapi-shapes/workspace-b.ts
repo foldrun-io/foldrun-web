@@ -197,6 +197,7 @@ export const SHAPES: Record<string, Shape> = {
   "GET /v1/projects/{workspace}": {
     response: obj({
       name: str(),
+      resourceSizeCeiling: nullable(str("the smallest sandbox size limit set by the account and project, or null if neither sets one")),
       agents: arr(AgentInfo),
       flows: arr(FlowInfo),
       files: arr(str(), "the workspace's editable files, workspace-relative; runs/, outputs/ and generated results left out"),
