@@ -1,3 +1,4 @@
+import { parseWait } from "@/lib/flow-option-values";
 import type { PatternEdit } from "@/lib/flow-patterns";
 import type { FlowStep } from "@/lib/store";
 
@@ -9,6 +10,7 @@ export const PATTERN_GROUPS = [
 ] as const;
 export const PINNED_PATTERNS = ["route", "parallel", "review"] as const;
 export const MAX_PATTERN_ROWS = 32;
+export const MAX_PATTERN_PREVIEW_BYTES = 512 * 1024;
 export type PatternId = (typeof PATTERN_GROUPS)[number][number];
 
 type Slot = { target: string; instruction: string };
@@ -45,9 +47,29 @@ export function patternInserts(id: PatternId, hasNext: boolean): boolean {
   return id !== "fallback" && !(hasNext && (id === "approval" || id === "ask" || id === "wait"));
 }
 
+const isEventWait = (text: string) => /^event$/i.test(text.trim());
+
+export function invalidDurationMode(id: PatternId, draft: PatternDraft): boolean {
+  return id === "wait" && draft.wait === "duration" && isEventWait(draft.duration);
+}
+
 export function approvalEventConflict(id: PatternId, wait: string, step?: FlowStep): boolean {
   return !!step && ((id === "approval" && step.waitFor === "event")
-    || (id === "wait" && /^event$/i.test(wait.trim()) && step.approve === true));
+    || (id === "wait" && isEventWait(wait) && step.approve === true));
+}
+
+export function patternEditIssue(edit: PatternEdit, step?: FlowStep) {
+  if (edit.op !== "gap") return null;
+  if (edit.action === "command" && /[\r\n]/.test(edit.command)) return "invalidCommand";
+  if ("step" in edit && edit.step !== undefined && (!step || step.subflow)) return "invalidGap";
+  const wait = edit.action === "wait" && isEventWait(edit.wait);
+  if (approvalEventConflict(edit.action, wait ? "event" : "", step)) return "approvalEvent";
+  if (edit.action === "ask" && step?.run !== undefined) return "askCommand";
+  if ((edit.action === "approval" && step?.ask) || (edit.action === "ask" && step?.approve)) return "approvalAsk";
+  if ((edit.action === "ask" && step?.waitFor === "event") || (wait && step?.ask)) return "askEvent";
+  if (edit.action === "ask" && !edit.question.trim()) return "invalidQuestion";
+  if (edit.action === "wait" && !wait && parseWait(edit.wait) === undefined) return "invalidDuration";
+  return null;
 }
 
 export function patternPayload(
@@ -59,7 +81,7 @@ export function patternPayload(
   const step = d.step === "" && context.eligible.length === 1 ? context.eligible[0] : Number(d.step || -1);
   const existing = context.eligible.includes(step);
   const destination = context.hasNext ? (existing ? { step } : null) : primary.target ? { add: primary } : null;
-  if (context.gateConflict) return null;
+  if (context.gateConflict || invalidDurationMode(id, d)) return null;
   if (context.blocked && patternInserts(id, context.hasNext)) return null;
   switch (id) {
     case "route":

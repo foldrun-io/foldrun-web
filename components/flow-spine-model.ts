@@ -10,6 +10,7 @@
 // spine is read again from the file.
 
 import { $t, localized } from "@/i18n";
+import { whenRowsPath } from "@/lib/flow-option-values";
 import type { FlowStep } from "@/lib/store";
 import {
   groupsOf,
@@ -149,9 +150,11 @@ export const patternSheetWords = localized(() => ({
   addRow: $t("workspace.flows-patterns.addRow"),
   agent: $t("workspace.flows-spine.agent"),
   agentN: (values: { n: number }) => $t("workspace.flows-spine.agentN", values),
+  approvalAsk: $t("workspace.flows-patterns.approvalAsk"),
   approvalEvent: $t("workspace.flows-patterns.approvalEvent"),
   askCommand: $t("workspace.flows-patterns.askCommand"),
   askEvent: $t("workspace.flows-patterns.askEvent"),
+  branchApproval: (values: { target: string }) => $t("workspace.flows-patterns.branchApproval", values),
   askPreview: (values: { target: string }) => $t("workspace.flows-patterns.askPreview", values),
   candidate: (values: { n: number }) => $t("workspace.flows-patterns.candidate", values),
   cap: (values: { n: number }) => $t("workspace.flows-patterns.cap", values),
@@ -234,13 +237,16 @@ export const patternSheetWords = localized(() => ({
   writer: $t("workspace.flows-patterns.writer"),
 }));
 
-/** Inserting a new group at `rail` would come between a route (or a loop)
- *  and the group it reads: refused, with the reason. */
+/** Why inserting a new group at `rail` could change a route or loop. */
 export function gapBlocked(spine: SpineGroup[], rail: number): string | null {
   const next = spine[rail];
   if (rail <= 0 || !next) return null;
-  if (next.kind === "route") return $t("components.flow-spine-model.gapRoute", { label: next.label });
+  if (next.cards.some((card) => card.route?.kind === "case")) return $t("components.flow-spine-model.gapRoute", { label: next.label });
   if (next.loop) return $t("components.flow-spine-model.gapLoop", { label: next.label });
+  if (next.kind === "route" && next.cards.some(({ step }) =>
+    step.each === "lines" || step.each === "items" || (step.when && whenRowsPath(step.when) === null))) {
+    return $t("components.flow-spine-model.gapResult", { label: next.label });
+  }
   return null;
 }
 

@@ -310,22 +310,27 @@ test("round trip: Run together from a gap makes one new place of several agents"
   assert.equal(after[1].label, "2 · writer");
 });
 
-test("round trip: Run for each item, behaviors, rescue show on the card", () => {
-  const i = (raw: string, a: string) => cardOf(spineOf(raw), a).index;
-  let { out: raw } = write("1. [[researcher]]\n", { op: "insert", target: "writer", at: { rail: 1 }, options: { each: "items", max: "4", parallel: "2" } });
-  raw = applyPatternEdit(raw, { op: "options", step: i(raw, "writer"), set: { loop: "2", until: "DONE", verify: "judge: it is done" } });
-  raw = applyPatternEdit(raw, { op: "approve", step: i(raw, "writer"), on: true });
-  raw = applyPatternEdit(raw, { op: "options", step: i(raw, "researcher"), set: { ask: "Which tone?" } });
-  raw = applyPatternEdit(raw, { op: "options", step: i(raw, "writer"), set: { wait: "30m" } });
-  raw = applyPatternEdit(raw, { op: "options", step: i(raw, "writer"), set: { "on-fail": "fixer" } });
-  const sp = spineOf(raw);
-  const w = cardOf(sp, "writer");
-  assert.deepEqual(w.chips.map((x) => x.label), ["fan out: items ×4", "check: judge"]);
-  assert.deepEqual(w.gates.map((g) => g.kind), ["approve", "wait"]);
-  assert.deepEqual(cardOf(sp, "researcher").gates.map((g) => g.kind), ["ask"]);
-  assert.equal(loopWords(sp, 1), "Repeats 1 · researcher → 2 · writer until DONE, at most 2 times");
-  assert.deepEqual(w.rescuer, { name: "fixer", missing: false });
-});
+for (const { approval, ask, writerGates, researcherGates } of [
+  { approval: "writer", ask: "researcher", writerGates: ["approve", "wait"], researcherGates: ["ask"] },
+  { approval: "researcher", ask: "writer", writerGates: ["ask", "wait"], researcherGates: ["approve"] },
+]) {
+  test(`round trip: Run for each item, behaviors, rescue show on the card with approval on ${approval}`, () => {
+    const i = (raw: string, a: string) => cardOf(spineOf(raw), a).index;
+    let { out: raw } = write("1. [[researcher]]\n", { op: "insert", target: "writer", at: { rail: 1 }, options: { each: "items", max: "4", parallel: "2" } });
+    raw = applyPatternEdit(raw, { op: "options", step: i(raw, "writer"), set: { loop: "2", until: "DONE", verify: "judge: it is done" } });
+    raw = applyPatternEdit(raw, { op: "approve", step: i(raw, approval), on: true });
+    raw = applyPatternEdit(raw, { op: "options", step: i(raw, ask), set: { ask: "Which tone?" } });
+    raw = applyPatternEdit(raw, { op: "options", step: i(raw, "writer"), set: { wait: "30m" } });
+    raw = applyPatternEdit(raw, { op: "options", step: i(raw, "writer"), set: { "on-fail": "fixer" } });
+    const sp = spineOf(raw);
+    const w = cardOf(sp, "writer");
+    assert.deepEqual(w.chips.map((x) => x.label), ["fan out: items ×4", "check: judge"]);
+    assert.deepEqual(w.gates.map((g) => g.kind), writerGates);
+    assert.deepEqual(cardOf(sp, "researcher").gates.map((g) => g.kind), researcherGates);
+    assert.equal(loopWords(sp, 1), "Repeats 1 · researcher → 2 · writer until DONE, at most 2 times");
+    assert.deepEqual(w.rescuer, { name: "fixer", missing: false });
+  });
+}
 
 test("round trip: agent definition edits reach the card's data, never its drawing", () => {
   const md = "---\nname: writer # lead\ntools: [read]\n---\n\nWrite.\n";

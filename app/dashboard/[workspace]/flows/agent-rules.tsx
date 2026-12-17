@@ -189,10 +189,14 @@ export function AgentRules({
   };
   const granted = agentTools ?? null;
   const limitIssues = limitProblems(draft.limits, granted);
+  const gateError = draft.approve && draft.ask.trim()
+    ? $t("workspace.flows-agent-rules.approvalAskConflict")
+    : null;
   const limitKeys = ["calls", "web", ...WEB_ACTIONS.map((a) => `web.${a}`), ...(agentTools ?? []).filter((t) => t !== "web")];
   const others = agents.filter((a) => a !== step.agent);
 
   async function save() {
+    if (gateError) return;
     if (limitIssues.length) return setError(`limits: ${limitIssues[0]}`);
     const edits = editsBetween(index, base, draft);
     if (!edits.length) return;
@@ -543,7 +547,7 @@ export function AgentRules({
       </div>
 
       <div className="sticky bottom-0 mt-4 flex flex-wrap items-center gap-2 border-t border-line bg-surface pt-3">
-        <button type="button" onClick={() => void save()} disabled={busy || !dirty || limitIssues.length > 0} className={buttonVariants({ variant: "primary", size: "sm" })}>
+        <button type="button" onClick={() => void save()} disabled={busy || !dirty || !!gateError || limitIssues.length > 0} className={buttonVariants({ variant: "primary", size: "sm" })}>
           {busy ? $t("workspace.flows-agent-rules.saving") : $t("workspace.flows-agent-rules.save")}
         </button>
         <button
@@ -559,8 +563,8 @@ export function AgentRules({
           {$t("workspace.flows-agent-rules.discard")}
         </button>
         {justSaved && !dirty && <span className="text-sm text-success">{$t("workspace.flows-agent-rules.saved")}</span>}
-        {dirty && !error && <span className="text-sm text-fg-muted">{$t("workspace.flows-agent-rules.unsaved")}</span>}
-        {error && <span role="alert" className="w-full text-sm font-medium text-danger">{error}</span>}
+        {dirty && !gateError && !error && <span className="text-sm text-fg-muted">{$t("workspace.flows-agent-rules.unsaved")}</span>}
+        {(gateError || error) && <span role="alert" className="w-full text-sm font-medium text-danger">{gateError ?? error}</span>}
       </div>
     </div>
   );

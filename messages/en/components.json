@@ -2379,6 +2379,7 @@
     "after": "After {label}",
     "gapRoute": "Nothing can go here: {label} routes on the outcome of the agent just before it.",
     "gapLoop": "Nothing can go here: {label} repeats from the agent just before it.",
+    "gapResult": "Inserting here could change the earlier result that {label} uses.",
     "moveBefore": "Move before {label}",
     "moveAfter": "Move after {label}",
     "runAlongside": "Run alongside {label}",
