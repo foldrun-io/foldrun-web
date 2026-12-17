@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
       description: t.description,
       ...galleryMetadata(t),
       files: galleryFiles(t),
-      installed: t.kind === "tools" || t.kind === "skills" ? (galleryDrift(t.file, reader(t.kind), t.kind)?.status ?? null) : null,
+      installed: galleryDrift(t.file, reader(t.kind), t.kind)?.status ?? null,
     }));
     return versionedJson(req, { tools });
   } catch (err) {
