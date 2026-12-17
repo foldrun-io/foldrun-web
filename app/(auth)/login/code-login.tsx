@@ -179,7 +179,8 @@ export function CodeLogin({ next, link, providers, passkeys = true, mobile = nul
     return (
       <div className="space-y-4">
       <form onSubmit={(e) => { e.preventDefault(); void verify(code); }} className="space-y-3">
-        <p className="text-sm text-fg-muted">{byPhone ? $t("auth.login-page.weTextedACodeTo") : $t("auth.login-page.weSentACodeTo")}</p>
+        {/* An unconfirmed address is mailed a set-password link in place of a code (FOL-315); the answer cannot say which, so the words cover both. */}
+        <p className="text-sm text-fg-muted">{byPhone ? $t("auth.login-page.weTextedACodeTo") : $t("auth.login-page.weSentACodeOrLinkTo")}</p>
         <p className="text-sm font-medium text-fg" dir="ltr">{byPhone ? email : <Email value={email} />}</p>
         <CodeInput value={code} onChange={setCode} onComplete={(c) => void verify(c)} label={byPhone ? $t("auth.login-page.codeFromYourText") : $t("auth.auth-form.codeFromYourEmail")} autoFocus disabled={busy} />
         {error && <div role="alert"><Callout tone="danger">{error}</Callout></div>}

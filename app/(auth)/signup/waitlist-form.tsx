@@ -6,10 +6,17 @@
 // the list already, so the page never says who is listed.
 
 import { useState, type FormEvent } from "react";
+import Link from "@foldrun/ui/react/link";
 import { Button } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
 import { Field, Callout } from "@foldrun/ui/react/page";
-import { $t } from "@/i18n";
+import { $rich, $t } from "@/i18n";
+
+/** The list is for new accounts only: a person who already has one is sent to sign in, before and after joining
+ *  (a member with an account once joined the list here and waited for a link that would never come). */
+function HaveAccount() {
+  return <Callout tone="info">{$rich("auth.waitlist.haveAccountSignIn", { link: (chunks) => <Link href="/login" className="font-medium text-fg underline">{chunks}</Link> })}</Callout>;
+}
 
 export function WaitlistForm() {
   const [email, setEmail] = useState("");
@@ -37,11 +44,13 @@ export function WaitlistForm() {
     return (
       <div role="status">
         <Callout tone="success">{$t("auth.waitlist.youAreOnTheList")}</Callout>
+        <div className="mt-3"><HaveAccount /></div>
       </div>
     );
   }
   return (
     <form onSubmit={join} className="space-y-3">
+      <HaveAccount />
       <Field label={$t("auth.auth-form.email")}>
         <Input name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required dir="ltr" />
       </Field>
