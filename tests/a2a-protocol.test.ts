@@ -1,3 +1,4 @@
+import { inboundId } from "@/lib/inbound";
 // A2A 1.0 on the wire (1 Nov 2026): framing, the spec's error codes, what a
 // message may carry, the agent card, and a run seen as a Task — waiting on a
 // person shows WORKING with one generic sentence, and nothing of the run.
@@ -199,7 +200,7 @@ test("the agent card: 1.0's shape, one JSON-RPC interface, bearer, nothing gener
   }) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   assert.equal(card.name, "Lead finder");
   assert.equal(card.description, "Finds three leads.");
-  assert.deepEqual(card.supportedInterfaces, [{ url: "https://app.example.test/a2a/acme/desk/flows/leads", protocolBinding: "JSONRPC", protocolVersion: "1.0" }]);
+  assert.deepEqual(card.supportedInterfaces, [{ url: `https://app.example.test/v1/inbound/${inboundId("a2a", "acme", "desk", "leads")}`, protocolBinding: "JSONRPC", protocolVersion: "1.0" }]);
   assert.equal(card.version, "abc123");
   assert.deepEqual(card.capabilities, { streaming: true, pushNotifications: false, extendedAgentCard: false });
   assert.deepEqual(card.securitySchemes, { bearer: { httpAuthSecurityScheme: { scheme: "Bearer", description: card.securitySchemes.bearer.httpAuthSecurityScheme.description } } });
@@ -211,7 +212,7 @@ test("the agent card: 1.0's shape, one JSON-RPC interface, bearer, nothing gener
   assert.deepEqual(card.skills[0].examples, ["dentists in Perth"]);
   assert.ok(!JSON.stringify(card).includes("CRM_TOKEN"), "the authored description wins over the flow's own");
   for (const k of ["name", "description", "supportedInterfaces", "version", "capabilities", "defaultInputModes", "defaultOutputModes", "skills"]) assert.ok(k in card, `${k} is REQUIRED`);
-  assert.deepEqual(P.a2aUrls("https://h", "a b", "w", "f").card, "https://h/a2a/a%20b/w/flows/f/.well-known/agent-card.json");
+  assert.deepEqual(P.a2aUrls("https://h", "a b", "w", "f").card, `https://h/a2a/${inboundId("a2a", "a b", "w", "f")}`);
 });
 
 test("taskEvents: nothing when nothing moved; the result before COMPLETED; a new sentence is a move (FOL-225)", () => {

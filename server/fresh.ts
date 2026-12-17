@@ -29,7 +29,7 @@ export function freshTarget(pathname: string, workspaceParam: string | null): { 
   // The Files and Skills APIs settle the project after the caller is known and its
   // scope checked (server/files-api.ts calls freshenProject), never from a
   // raw header before (Codex review).
-  if (/^\/v1\/(files|skills)(?:\/|$)/.test(pathname)) return null;
+  if (/^\/v1\/(files|skills|inbound)(?:\/|$)/.test(pathname)) return null;
   const m = pathname.match(WS);
   if (m) return { workspace: decodeURIComponent(m[1]) };
   if (workspaceParam) return { workspace: workspaceParam };

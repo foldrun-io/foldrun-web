@@ -16,7 +16,7 @@ import { Page, PageHeader, EmptyState, Chip, Tag } from "@foldrun/ui/react/page"
 import { PageTabs } from "@foldrun/ui/react/page-tabs";
 import { TableCard, Table, THead, TBody, TR, TH, TD } from "@foldrun/ui/react/table";
 import { workspaceDir, listFlows, type FlowInfo } from "@/lib/store";
-import { webhookToken } from "@/lib/webhook";
+import { webhookPath } from "@/lib/webhook";
 import { CopyField } from "@/components/copy-field";
 import { endpointsHref, endpointsTab } from "@/components/nav-model";
 import { ENDPOINT_DOOR_LABEL, labelOf } from "@/components/value-labels";
@@ -110,7 +110,7 @@ export default async function FlowEndpointsPage({ params, searchParams }: { para
                         </div>
                       ) : seesHookUrls ? (
                         <div className="flex min-w-0 items-center gap-2">
-                          <CopyField value={`${e.url}?token=${webhookToken(tenant, workspace, e.flow)}`} className="w-full min-w-0" />
+                          <CopyField value={new URL(webhookPath(tenant, workspace, e.flow, e.door === "email" ? "email" : "webhook"), e.url).href} className="w-full min-w-0" />
                           <RotateHookButton workspace={workspace} flow={e.flow} tenant={tenant} />
                         </div>
                       ) : (

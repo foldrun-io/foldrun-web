@@ -1,3 +1,4 @@
+import type { InboundTarget } from "@/lib/inbound";
 import { atConflict, indexOrDigits, publicBody } from "@/server/public-names";
 import { versionedJson } from "@/server/api-version";
 // Release a run parked on `wait: event`. POST here with whatever the outside
@@ -10,7 +11,7 @@ import { versionedJson } from "@/server/api-version";
 // every outstanding one at once. Unauthenticated apart from that token, like
 // a flow's hook URL: the caller is a machine somewhere, not a member.
 //
-// Since 30 Oct 2026 the token is one step's, for one park (`&step=<index>`,
+// Since 30 Oct 2026 the token is one step's, for one park (`?step=<index>`,
 // core approvals.ts eventGatesFor): it releases that step and nothing after
 // it, and stops working once the step is released. The per-run form URLs
 // carried before then still releases a step parked under it.
@@ -21,13 +22,13 @@ import { clientIp, refuseWhenLimited, BAD_CALLBACK_TOKENS } from "@/server/limit
 import { deliverEvent, eventGatesFor } from "@/lib/approvals";
 import { readRun } from "@/lib/store";
 
-export async function POST(
+export async function receiveEvent(
   req: NextRequest,
-  ctx: { params: Promise<{ tenant: string; workspace: string; runId: string }> },
+  target: InboundTarget,
+  presented: string,
 ) {
   try {
-    const { tenant, workspace, runId } = await ctx.params;
-    const presented = req.nextUrl.searchParams.get("token") ?? "";
+    const { tenant, workspace, name: runId } = target;
     // `?at=` (the agent's index in the run, from 0); the older `?step=` is still read.
     const q = req.nextUrl.searchParams;
     const conflict = atConflict({ at: q.get("at") ?? undefined, step: q.get("step") ?? undefined }, indexOrDigits);
@@ -43,7 +44,7 @@ export async function POST(
     } catch {
       run = null;
     }
-    const opened = run && (rawStep === null || step !== null) ? eventGatesFor(tenant, workspace, run, presented, step) : null;
+    const opened = run && presented === target.token && (rawStep === null || step !== null) ? eventGatesFor(tenant, workspace, run, presented, step) : null;
     if (!opened?.known) {
       // The wrong-token limit hooks and inboxes keep, under its own key: an
       // event URL had none until 30 Oct 2026. Counted only when refused, so a

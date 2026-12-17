@@ -133,7 +133,7 @@ export const HOOK_SAMPLE: Record<HookDef["on"], Record<string, unknown>> = {
   "tool.after": { tool: { name: "Bash", input: { command: "ls" }, result: "agent.md\n" } },
   "agent.before": { prompt: "Find three sources." },
   "agent.after": { reply: "Done." },
-  "webhook.before": { method: "POST", url: "https://example.com/v1/hooks/acme/sales/inbound?token=test", headers: { "content-type": "application/json" }, body: '{"event":"test"}', secrets: {} },
+  "webhook.before": { method: "POST", url: "https://example.com/v1/inbound/webhook_example", headers: { "content-type": "application/json" }, body: '{"event":"test"}', secrets: {} },
   "run.before": { door: "rest", account: "acme", project: "sales", target: { kind: "flow", name: "leads" }, caller: { kind: "person", id: "u_1", email: "ana@example.com" }, task: "Find three leads.", taskTruncated: false, inputs: [], test: true },
   "model.before": { call: 2, after_tools: ["Read"] },
   "model.after": { call: 1, model: "claude-sonnet-5-5", stop_reason: "tool_use", text: "Let me read it.", tool_calls: [{ name: "Read", input: { file_path: "notes.md" } }] },

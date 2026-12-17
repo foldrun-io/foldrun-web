@@ -120,7 +120,7 @@ async function postOnce(req: NextRequest) {
       /** "a2a": a key for an outside agent (1 Nov 2026) — with `workspace`
        *  (one) and `flows` (the published flows it may call), and
        *  optionally `maxTasks` (its tasks open at once, 1–100, default 10).
-       *  It opens /a2a/… only. */
+       *  It opens the granted flows’ cards and inbound RPC endpoints. */
       purpose?: string;
       flows?: unknown;
       maxTasks?: unknown;
@@ -255,7 +255,7 @@ async function mintA2aKey(
   owner?: { serviceAccount: string; name: string },
 ) {
   if (body.role !== undefined || body.workspaces !== undefined) {
-    return refuse("an A2A key takes workspace and flows, not role or workspaces — it opens /a2a only, for that workspace's flows", 400);
+    return refuse("an A2A key takes workspace and flows, not role or workspaces — it opens the granted flows’ cards and inbound RPC endpoints", 400);
   }
   if (typeof body.workspace !== "string" || !body.workspace) return refuse("an A2A key needs { workspace: \"<ws>\" } — the one workspace whose flows it may call", 400);
   const workspace = body.workspace;

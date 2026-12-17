@@ -24,12 +24,12 @@ process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const { writeRun, readRun } = await import("../../foldrun-core/src/store.ts");
-const { eventUrl } = await import("../../foldrun-core/src/webhook.ts");
+const { eventUrl, eventToken } = await import("../../foldrun-core/src/webhook.ts");
 const { runTextFor, runFor } = await import("../server/run-links.ts");
 type Ctx = { params: Promise<{ workspace: string; runId: string }> };
 const run = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/route.ts")) as { GET: (r: InstanceType<typeof NextRequest>, c: Ctx) => Promise<Response> };
 const stream = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/stream/route.ts")) as { GET: (r: InstanceType<typeof NextRequest>, c: Ctx) => Promise<Response> };
-const events = await import("../app/v1/events/[tenant]/[workspace]/[runId]/route.ts");
+const events = await import("../app/v1/inbound/[id]/route.ts");
 
 const TENANT = "acme";
 const WS = "desk";
@@ -38,11 +38,14 @@ const AT = "2026-11-14T01:00:00.000Z";
 fs.mkdirSync(path.join(DATA, TENANT, "workspaces", WS), { recursive: true });
 fs.writeFileSync(path.join(DATA, TENANT, "workspaces", WS, "AGENTS.md"), `---\nname: ${WS}\n---\n`);
 const url = eventUrl(TENANT, WS, ID, { step: 0, at: AT });
-const token = new URL(url, "http://x").searchParams.get("token")!;
+const token = new URL(url, "http://x").pathname.split("/").pop()!;
+// This record was already parked before R2. The editor sees today's URL;
+// the credential and the gate are the ones the runner originally issued.
+const historical = `/v1/events/${TENANT}/${WS}/${ID}?token=${eventToken(TENANT, WS, ID, { step: 0, at: AT })}&step=0`;
 writeRun(TENANT, WS, {
   id: ID, flow: "f", status: "awaiting-approval", startedAt: AT, finishedAt: null,
   steps: [{ agent: "a", instruction: "wait", group: 1, optional: false, waitFor: "event", status: "awaiting-approval", result: null, costUsd: null,
-    events: [{ t: AT, type: "info", text: `waiting for an external event — release it with POST ${url}` }] }],
+    events: [{ t: AT, type: "info", text: `waiting for an external event — release it with POST ${historical}` }] }],
 } as never);
 
 const keys = {
@@ -73,9 +76,9 @@ test("an editor still gets the link, and it still releases the step; the viewer'
   const body = await (await run.GET(as(keys.editor), ctx)).text();
   assert.ok(body.includes(token));
   assert.ok((await firstFrame(await stream.GET(as(keys.editor), ctx))).includes(token));
-  const u = new URL(url, "http://x");
+
   const post = (t: string) =>
-    events.POST(new NextRequest(`http://localhost${u.pathname}?token=${t}&step=0`, { method: "POST", body: "paid" }), { params: Promise.resolve({ tenant: TENANT, workspace: WS, runId: ID }) });
+    events.POST(new NextRequest(`http://localhost/v1/inbound/${t}?step=0`, { method: "POST", body: "paid" }), { params: Promise.resolve({ id: t }) });
   assert.equal((await post("hidden")).status, 401, "what a viewer is shown is not a token");
   assert.equal((await post(token)).status, 200);
   assert.ok(readRun(TENANT, WS, ID));

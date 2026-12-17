@@ -269,10 +269,8 @@ export const TABLE: Row[] = [
   // ---- links whose token is the credential ----------------------------------
   ["GET", "/v1/approve/{tenant}/{workspace}/{runId}", "token", { q: "token=forged" }],
   ["POST", "/v1/approve/{tenant}/{workspace}/{runId}", "token", { q: "token=forged" }],
-  ["POST", "/v1/events/{tenant}/{workspace}/{runId}", "token", { q: "token=forged" }],
-  ["POST", "/v1/hooks/{tenant}/{workspace}/{flow}", "token", { q: "token=forged" }],
-  ["GET", "/v1/hooks/{tenant}/{workspace}/{flow}", "token", { q: "token=forged" }],
-  ["POST", "/v1/inbox/{tenant}/{workspace}/{flow}", "token", { q: "token=forged" }],
+  ["POST", "/v1/inbound/{id}", "token", { q: "token=forged" }],
+  ["GET", "/v1/inbound/{id}", "token", { q: "token=forged" }],
 
   // ---- public ---------------------------------------------------------------
   ["GET", "/v1/healthz", "none"],

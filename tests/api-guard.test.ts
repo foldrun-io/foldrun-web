@@ -100,3 +100,12 @@ test("documenting an undescribed operation for the first time is not a break; a 
   });
   assert.deepEqual(apiBreaks(a, b).map((x: { path: string; what: string }) => `${x.path}: ${x.what}`), ["/v1/y: a request body is now required"]);
 });
+
+test("an immediate removal covers only the newly recorded operation", () => {
+  const op = { method: "POST", path: "/v1/old", what: "the operation is gone" };
+  const head = { ...base({}), removals: [{ ...op, reason: "owner decision" }] };
+  assert.equal(judge([op], base({}), head).answered.length, 1);
+  assert.equal(judge([op], head, head).refused.length, 1);
+  assert.equal(judge([{ ...op, method: "GET" }], base({}), head).refused.length, 1);
+  assert.equal(judge([{ ...op, what: "response field id is gone" }], base({}), head).refused.length, 1);
+});

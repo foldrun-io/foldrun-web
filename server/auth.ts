@@ -115,8 +115,8 @@ export interface ApiKeyRecord {
   origin?: "cli-login" | "cli-minted";
   /**
    * "a2a": an outside agent's key (1 Nov 2026). It opens
-   * /a2a/<account>/<workspace>/… only — the flows its grant names, each
-   * published — and every /v1 route refuses it (resolveTenant), so it can
+   * the cards and RPC endpoints of the flows its grant names, each
+   * published — and the management API refuses it (resolveTenant), so it can
    * never approve a gate, answer a question, read storage or edit a file.
    * Minted by an admin with POST /v1/keys { purpose: "a2a", workspace,
    * flows }. Absent on every API key.
@@ -127,7 +127,7 @@ export interface ApiKeyRecord {
   /**
    * "gateway" (10 Nov 2026): a key a coding agent (Claude Code) sends to the
    * gateway door — `ANTHROPIC_BASE_URL` + this key — and nowhere else:
-   * every /v1 route refuses it (resolveTenant), so it can never read a
+   * the management API refuses it (resolveTenant), so it can never read a
    * workspace or mint a key. Its grant is its own spending limits, on top of
    * the account's balance. Minted by an admin with POST /v1/keys
    * { purpose: "gateway", capUsd?, dailyUsd? }.
@@ -1200,10 +1200,9 @@ async function resolveTenantOnce(req: NextRequest): Promise<AuthResult> {
     // A deploy key opened the platform's own git and nothing else; with that
     // git gone it opens nothing.
     if (record.scope) return keyRefused(req, 403, "this is a deploy key — they went with the platform's own git (17 Oct 2026); mint an account key instead", "deploy_key", record);
-    // An A2A key opens /a2a/… and nothing here: not runs, not approvals,
-    // not answers, not storage, not source. Refused in the funnel every
-    // /v1 route goes through, so no route can forget to.
-    if (record.purpose === "a2a") return keyRefused(req, 403, "this is an A2A key — it opens /a2a/<account>/<workspace>/… (the agent card and the A2A endpoint of the flows it names) and no /v1 route; use an API key here", "a2a_key_here", record);
+    // A2A keys authenticate through resolveA2aKey for discovery, cards and
+    // inbound RPC. The management API refuses them here.
+    if (record.purpose === "a2a") return keyRefused(req, 403, "this is an A2A key — it opens the cards at /a2a/<id> and RPC endpoints at /v1/inbound/<id> of its granted flows; use an API key here", "a2a_key_here", record);
     // A gateway key opens the gateway door and nothing here, the same way.
     if (record.purpose === "gateway") return keyRefused(req, 403, "this is a gateway key — it is for a coding agent's ANTHROPIC_BASE_URL (the gateway's /v1/messages) and opens no /v1 route; use an API key here", "gateway_key_here", record);
     await noteKeyUse(record, req.headers);

@@ -20,7 +20,7 @@ process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
-const { webhookPath, hookGeneration, webhookToken } = await import("@/lib/webhook");
+const { webhookPath, hookGeneration } = await import("@/lib/webhook");
 type Handler = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 const read = (await import("../app/v1/workspaces/[workspace]/hooks/[flow]/route.ts")) as unknown as { GET: Handler };
 const rotate = (await import("../app/v1/workspaces/[workspace]/hooks/[flow]/rotate/route.ts")) as unknown as { POST: Handler };
@@ -51,7 +51,7 @@ test("reads the webhook URL, absolute when FOLDRUN_PUBLIC_URL is set, and does n
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.path, webhookPath(TENANT, "desk", "publish"));
-  assert.match(body.path, /^\/v1\/hooks\/acme\/desk\/publish\?token=[0-9a-f]{32}$/);
+  assert.match(body.path, /^\/v1\/inbound\/webhook_[\w-]+$/);
   assert.equal(body.url, `https://foldrun.example${body.path}`);
   assert.equal(hookGeneration(TENANT, "desk", "publish"), before, "reading must not rotate");
   const again = await (await get("publish", admin)).json();
@@ -94,24 +94,22 @@ test("an email flow reads and rotates its inbox address through the same routes"
   const res = await get("mailroom", admin);
   assert.equal(res.status, 200);
   const old = (await res.json()).path;
-  assert.match(old, /^\/v1\/inbox\/acme\/desk\/mailroom\?token=[0-9a-f]{32}$/);
+  assert.match(old, /^\/v1\/inbound\/email_[\w-]+$/);
   const before = hookGeneration(TENANT, "desk", "mailroom");
   const r = await rotate.POST(new NextRequest("http://localhost/v1/workspaces/desk/hooks/mailroom/rotate", { method: "POST", headers: { authorization: `Bearer ${admin}` } }), ctx({ workspace: "desk", flow: "mailroom" }));
   assert.equal(r.status, 200);
   const fresh = (await r.json()).path;
-  assert.match(fresh, /^\/v1\/inbox\/acme\/desk\/mailroom\?token=[0-9a-f]{32}$/);
+  assert.match(fresh, /^\/v1\/inbound\/email_[\w-]+$/);
   assert.notEqual(fresh, old, "a new token");
   assert.equal(hookGeneration(TENANT, "desk", "mailroom"), before + 1);
   // The inbox checks webhookToken, which now gives the new token only.
-  assert.equal(fresh.split("token=")[1], webhookToken(TENANT, "desk", "mailroom"));
-  assert.notEqual(old.split("token=")[1], webhookToken(TENANT, "desk", "mailroom"));
   // At the inbox itself: the old token is refused, the fresh one passes the
   // door and reaches the body check (an empty body, so nothing starts).
-  const inbox = (await import("../app/v1/inbox/[tenant]/[workspace]/[flow]/route.ts")) as unknown as { POST: Handler };
-  const post = (token: string) =>
-    inbox.POST(new NextRequest(`http://localhost/v1/inbox/acme/desk/mailroom?token=${token}`, { method: "POST", body: "" }), ctx({ tenant: TENANT, workspace: "desk", flow: "mailroom" }));
-  assert.equal((await post(old.split("token=")[1])).status, 401);
-  assert.equal((await post(fresh.split("token=")[1])).status, 400);
+  const inbox = (await import("../app/v1/inbound/[id]/route.ts")) as unknown as { POST: Handler };
+  const post = (path: string) =>
+    inbox.POST(new NextRequest(`http://localhost${path}`, { method: "POST", body: "" }), ctx({ id: path.split("/").pop()! }));
+  assert.equal((await post(old)).status, 401);
+  assert.equal((await post(fresh)).status, 400);
 });
 
 // On a CloudAgent host the absolute URL is CloudAgent's API address, as Flow
@@ -135,7 +133,7 @@ test("on a CloudAgent host the read URL is CloudAgent's, path and token kept", a
       ctx({ workspace: "desk", flow: "publish" }),
     )).json();
     assert.equal(bare.url, `https://foldrun.example${bare.path}`);
-    assert.match(bare.path, /^\/v1\/hooks\/acme\/desk\/publish\?token=/);
+    assert.match(bare.path, /^\/v1\/inbound\/webhook_[\w-]+$/);
   } finally {
     for (const [k, v] of [["FOLDRUN_CLOUDAGENT_HOSTS", saved.hosts], ["FOLDRUN_CLOUDAGENT_PUBLIC_URL", saved.ca]] as const) {
       if (v === undefined) delete process.env[k];
@@ -156,4 +154,30 @@ test("the read URL is on the API's address when the install has one", async () =
     if (saved === undefined) delete process.env.FOLDRUN_PUBLIC_API_URL;
     else process.env.FOLDRUN_PUBLIC_API_URL = saved;
   }
+});
+
+test("header-only addresses require the current flow token or an authorized project key", async () => {
+  const { webhookHeaderPath, webhookToken, rotateWebhook } = await import("@/lib/webhook");
+  const inbound = await import("../app/v1/inbound/[id]/route.ts");
+  const flow = "mailroom";
+  const details = await (await get(flow, admin)).json();
+  const path = details.headerPath;
+  assert.equal(path, webhookHeaderPath(TENANT, "desk", flow, "email"));
+  const post = (address: string, headers: Record<string, string> = {}) => {
+    const req = new NextRequest(new URL(address, "http://localhost"), { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: '{"from":"sender@example.test","text":"hello"}' });
+    return inbound.POST(req, { params: Promise.resolve({ id: req.nextUrl.pathname.split("/").pop()! }) });
+  };
+  assert.equal((await post(path)).status, 401);
+  const token = webhookToken(TENANT, "desk", flow);
+  assert.equal(details.token, token);
+  assert.equal((await post(path, { "x-foldrun-token": details.token })).status, 200);
+  const other = await createApiKey(TENANT, "side", "o@example.test", undefined, "editor", ["side"]);
+  assert.equal((await post(path, { authorization: "Bearer " + other.key })).status, 403);
+  assert.equal((await post(path, { authorization: "Bearer " + editor })).status, 200);
+  const secret = webhookPath(TENANT, "desk", flow, "email");
+  const rotated = rotateWebhook(TENANT, "desk", flow, "email");
+  assert.equal((await post(path, { authorization: "Bearer " + editor })).status, 401);
+  assert.equal((await post(secret, { "x-foldrun-token": webhookToken(TENANT, "desk", flow) })).status, 401);
+  assert.equal((await post(rotated)).status, 200);
+  assert.equal((await post(rotated.replace("email_", "webhook_"))).status, 401);
 });

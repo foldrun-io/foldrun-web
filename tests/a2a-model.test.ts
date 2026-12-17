@@ -33,8 +33,8 @@ test("the form reads the parsed block and writes every key it owns, never input"
 });
 
 test("the curl: JSON-RPC SendMessage, A2A-Version 1.0, the key from the environment, quoted for a shell", () => {
-  const c = a2aCurl("https://app.example.test/a2a/acme/desk/flows/leads", { text: "it's leads" });
-  assert.match(c, /^curl -sS 'https:\/\/app\.example\.test\/a2a\/acme\/desk\/flows\/leads'/);
+  const c = a2aCurl("https://app.example.test/v1/inbound/a2a_leads", { text: "it's leads" });
+  assert.match(c, /^curl -sS 'https:\/\/app\.example\.test\/v1\/inbound\/a2a_leads'/);
   assert.match(c, /authorization: Bearer \$FOLDRUN_A2A_KEY/);
   assert.match(c, /A2A-Version: 1\.0/);
   const json = c.split("-d ")[1]!.slice(1, -1).replace(/'\\''/g, "'");
@@ -42,7 +42,7 @@ test("the curl: JSON-RPC SendMessage, A2A-Version 1.0, the key from the environm
   assert.equal(body.method, "SendMessage");
   assert.equal(body.params.message.role, "ROLE_USER");
   assert.equal(body.params.message.parts[0]!.text, "it's leads");
-  assert.match(a2aCurl("https://x.test/a2a/a/b/flows/c", { keyEnv: "PARTNER_KEY" }), /\$PARTNER_KEY/);
+  assert.match(a2aCurl("https://x.test/v1/inbound/a2a_example", { keyEnv: "PARTNER_KEY" }), /\$PARTNER_KEY/);
 });
 
 test("a run an outside agent started reads A2A · <key label>; every other run, nothing", () => {

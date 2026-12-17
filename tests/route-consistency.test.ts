@@ -65,7 +65,7 @@ test("rotating a webhook twice with one Idempotency-Key rotates once, and the re
   const send = () => rotate.POST(req("POST", "/v1/workspaces/desk/hooks/hooked/rotate", admin, {}, { "idempotency-key": "rot-1" }), ctx({ workspace: "desk", flow: "hooked" }));
   const first = await send();
   assert.equal(first.status, 200);
-  assert.match(((await first.json()) as { path: string }).path, /token=/);
+  assert.match(((await first.json()) as { path: string }).path, /^\/v1\/inbound\/webhook_[\w-]+$/);
   const again = await send();
   assert.equal(again.headers.get("idempotent-replayed"), "true");
   assert.equal(((await again.json()) as { path: string | null }).path, null);

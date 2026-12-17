@@ -1,5 +1,5 @@
 // A2A — serving published flows to outside agents (1 Nov 2026). The routes
-// under app/a2a/ call these; server/a2a-protocol.ts is the wire.
+// under app/a2a/ and app/v1/inbound/ call these; server/a2a-protocol.ts is the wire.
 //
 // Every call is an A2A key's (auth.ts resolveA2aKey): Bearer only, no
 // session, no API key. Every lookup checks the account, the workspace, the
@@ -162,7 +162,7 @@ async function publicCardLimited(req: NextRequest, t: Target): Promise<NextRespo
   return NextResponse.json(rpcErrorBody(null, err), { status: 429, headers: { ...HEADERS, "retry-after": String(verdict.retryAfter) } });
 }
 
-/** GET …/flows/<flow>/.well-known/agent-card.json */
+/** GET /a2a/<id> */
 export async function serveCard(req: NextRequest, p: { tenant: string; workspace: string; flow: string }): Promise<Response> {
   try {
     // A public card is read without a key; a private one needs a key that
@@ -187,7 +187,7 @@ export async function serveCard(req: NextRequest, p: { tenant: string; workspace
     const body = JSON.stringify(card);
     const etag = `"${crypto.createHash("sha256").update(body).digest("hex").slice(0, 20)}"`;
     const cache = target.pub.publicCard ? "public, max-age=300" : "private, max-age=60";
-    const headers = { "content-type": "application/json", "cache-control": cache, etag, vary: "Authorization" };
+    const headers = { "content-type": "application/json", "cache-control": cache, etag, vary: "Authorization, X-API-Key" };
     if (req.headers.get("if-none-match") === etag) return new NextResponse(null, { status: 304, headers });
     return new NextResponse(body, { status: 200, headers });
   } catch (err) {
@@ -198,13 +198,13 @@ export async function serveCard(req: NextRequest, p: { tenant: string; workspace
 
 // ----------------------------------------------------------------- the index
 
-/** GET /a2a/<account>/<workspace> — the flows this key may call, published. */
-export async function serveIndex(req: NextRequest, p: { tenant: string; workspace: string }): Promise<Response> {
+/** GET /a2a — the flows this key may call, published. */
+export async function serveIndex(req: NextRequest): Promise<Response> {
   try {
     const who = await caller(req);
     if (!who.ok) return who.res;
     const c = who.caller;
-    if (c.tenant !== p.tenant || c.grant.workspace !== p.workspace) return NOT_FOUND();
+    const p = { tenant: c.tenant, workspace: c.grant.workspace };
     const origin = publicOrigin(req);
     const agents = c.grant.flows
       .map((f) => reachable(c, p.tenant, p.workspace, f))
@@ -230,7 +230,7 @@ interface Ctx {
   req?: Pick<NextRequest, "headers">;
 }
 
-/** POST …/flows/<flow> — one JSON-RPC 2.0 call. */
+/** POST /v1/inbound/<id> — one JSON-RPC 2.0 call. */
 export async function serveRpc(req: NextRequest, p: { tenant: string; workspace: string; flow: string }): Promise<Response> {
   let id: RpcId = null;
   try {

@@ -6,8 +6,8 @@
 import { assertActorConfirmed } from "@/server/email-confirmed";
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, errorResponse } from "@/server/api";
-import { requireWebhookFlow, doorPath } from "@/server/webhook-flow";
-import { webhookPath, publicUrl } from "@/lib/webhook";
+import { requireWebhookFlow } from "@/server/webhook-flow";
+import { hookGeneration, webhookToken, webhookPath, webhookHeaderPath, publicUrl } from "@/lib/webhook";
 import { brandApiOrigin, hostBrand } from "@/server/brand";
 import { apiOrigin } from "@/server/auth-flows";
 
@@ -19,14 +19,17 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     await assertActorConfirmed(tenant, actor);
     const { workspace, flow } = await ctx.params;
     const door = requireWebhookFlow(tenant, workspace, flow);
-    const path = doorPath(door, webhookPath(tenant, workspace, flow));
+    const generation = hookGeneration(tenant, workspace, flow);
+    const token = webhookToken(tenant, workspace, flow, generation);
+    const path = webhookPath(tenant, workspace, flow, door, token);
+    const headerPath = webhookHeaderPath(tenant, workspace, flow, door, generation);
     const origin = publicUrl();
     // The origin first, then the whole path: on CloudAgent its own API address,
     // as Flow endpoints shows it. A CloudAgent install with no CloudAgent address
     // set keeps foldrun's, as every link does (owner LOCK 4 Dec 2026). The API's
     // address before the dashboard's, as Flow endpoints and ways-in name it.
     const base = (hostBrand(req) === "cloudagent" ? brandApiOrigin("cloudagent") : null) ?? apiOrigin() ?? origin;
-    return NextResponse.json({ ok: true, flow, path, url: base ? `${base}${path}` : null });
+    return NextResponse.json({ ok: true, flow, path, headerPath, token, url: base ? `${base}${path}` : null });
   } catch (err) {
     return errorResponse(err);
   }

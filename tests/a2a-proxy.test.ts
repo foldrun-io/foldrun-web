@@ -22,7 +22,7 @@ const passes = (r: Response) => r.headers.get("x-middleware-next") === "1";
 const rpcError = async (r: Response) => ((await r.json()) as { jsonrpc: string; error: { code: number } });
 
 test("a well-formed A2A call passes, with the security headers, and without its cookie", async () => {
-  const r = await at("/a2a/acme/desk/flows/leads", {
+  const r = await at("/v1/inbound/a2a_leads", {
     headers: { authorization: "Bearer mda_x", "content-type": "application/json", cookie: "foldrun_session=abc; other=1" },
     body: "{}",
   });
@@ -31,11 +31,19 @@ test("a well-formed A2A call passes, with the security headers, and without its 
   const overridden = (r.headers.get("x-middleware-override-headers") ?? "").split(",");
   assert.ok(!overridden.includes("cookie"), "the cookie is not forwarded");
   assert.equal(r.headers.get("x-middleware-request-cookie"), null);
-  assert.ok(passes(await at("/a2a/acme/desk/flows/leads/.well-known/agent-card.json", { method: "GET" })));
+  assert.ok(passes(await at("/a2a/a2a_example", { method: "GET" })));
+});
+
+test("conflicting A2A credentials return a JSON-RPC invalid request", async () => {
+  const r = await at("/v1/inbound/a2a_leads", { headers: { authorization: "Bearer one", "x-api-key": "two" } });
+  assert.equal(r.status, 400);
+  const body = await rpcError(r);
+  assert.equal(body.jsonrpc, "2.0");
+  assert.equal(body.error.code, -32600);
 });
 
 test("an encoded separator or a dot segment is refused before any route, as JSON-RPC", async () => {
-  for (const p of ["/a2a/acme/desk/flows/..%2F..%2Fother", "/a2a/acme/../rival/desk"]) {
+  for (const p of ["/v1/inbound/a2a_..%2F..%2Fother", "/a2a/acme/../rival/desk"]) {
     const r = await at(p, { headers: { authorization: "Bearer mda_x" }, body: "{}" });
     if (passes(r)) continue; // the URL parser may already have folded `..`
     assert.equal(r.status, 400, p);
@@ -43,14 +51,14 @@ test("an encoded separator or a dot segment is refused before any route, as JSON
     assert.equal(body.jsonrpc, "2.0");
     assert.equal(body.error.code, -32600);
   }
-  const encoded = await at("/a2a/acme/desk/flows/a%2Fb", { headers: { authorization: "Bearer mda_x" }, body: "{}" });
+  const encoded = await at("/v1/inbound/a2a_a%2Fb", { headers: { authorization: "Bearer mda_x" }, body: "{}" });
   assert.equal(encoded.status, 400);
 });
 
 test("a body declared over the A2A limit is 413; a cookie-carrying cross-site write is 403", async () => {
-  const big = await at("/a2a/acme/desk/flows/leads", { headers: { authorization: "Bearer mda_x", "content-length": String(2 * 1024 * 1024) } });
+  const big = await at("/v1/inbound/a2a_leads", { headers: { authorization: "Bearer mda_x", "content-length": String(2 * 1024 * 1024) } });
   assert.equal(big.status, 413);
   assert.equal((await rpcError(big)).error.code, -32600);
-  const forged = await at("/a2a/acme/desk/flows/leads", { headers: { cookie: "foldrun_session=abc", origin: "https://evil.example", "content-type": "text/plain" }, body: "{}" });
+  const forged = await at("/v1/inbound/a2a_leads", { headers: { cookie: "foldrun_session=abc", origin: "https://evil.example", "content-type": "text/plain" }, body: "{}" });
   assert.equal(forged.status, 403);
 });

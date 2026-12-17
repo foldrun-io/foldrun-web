@@ -1,3 +1,4 @@
+import { inboundId } from "@/lib/inbound";
 // Admission at the door (FOL-477) on A2A — Codex post-merge review #8, 9 Dec
 // 2026. A send the door turns away must never have shown its task to a
 // second send of the same messageId first: that caller was answered with a
@@ -99,7 +100,7 @@ type Req = InstanceType<typeof NextRequest>;
 type Handler<P> = (req: Req, ctx: { params: Promise<P> }) => Promise<Response>;
 type Rpc = { result?: { task?: { id: string }; id?: string }; error?: { code: number; message: string } };
 const keysRoute = (await import("../app/v1/keys/route.ts")) as { POST: (req: Req) => Promise<Response> };
-const rpcRoute = (await import("../app/a2a/[tenant]/[workspace]/flows/[flow]/route.ts")) as { POST: Handler<{ tenant: string; workspace: string; flow: string }> };
+const rpcRoute = (await import("../app/v1/inbound/[id]/route.ts")) as { POST: Handler<{ id: string }> };
 
 const ws = path.join(DATA, "acme", "workspaces", "desk");
 fs.mkdirSync(path.join(ws, "agents", "writer"), { recursive: true });
@@ -121,8 +122,8 @@ let n = 0;
 async function call(method: string, params: unknown): Promise<Rpc> {
   const p = { tenant: "acme", workspace: "desk", flow: "leads" };
   const res = await rpcRoute.POST(
-    new NextRequest("https://app.example.test/a2a/acme/desk/flows/leads", { method: "POST", headers: { authorization: `Bearer ${a2a}`, "content-type": "application/json", "a2a-version": "1.0" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++n, method, params }) }),
-    { params: Promise.resolve(p) },
+    new NextRequest(`https://app.example.test/v1/inbound/${inboundId("a2a", "acme", "desk", "leads")}`, { method: "POST", headers: { authorization: `Bearer ${a2a}`, "content-type": "application/json", "a2a-version": "1.0" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++n, method, params }) }),
+    { params: Promise.resolve({ id: inboundId("a2a", p.tenant, p.workspace, p.flow) }) },
   );
   return (await res.json()) as Rpc;
 }

@@ -211,7 +211,8 @@ export const SHAPES: Record<string, Shape> = {
   "GET /v1/workspaces/{workspace}/hooks/{flow}": {
     response: obj({
       ok: bool, flow: str(),
-      path: str("/v1/hooks/<account>/<workspace>/<flow>?token=… — carries the token"),
+      path: str("/v1/inbound/<id> — carries the token"),
+      headerPath: str("Inbound path requiring a separate credential"), token: str("Current flow token for that path"),
       url: nullable(str("path made absolute with FOLDRUN_PUBLIC_URL; null when that is unset")),
     }),
   },

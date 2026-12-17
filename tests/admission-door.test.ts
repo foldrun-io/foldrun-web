@@ -130,8 +130,8 @@ test("the permit goes back after a request, so the next one gets in", async () =
 
 // ---- Codex post-merge review of FOL-477 (9 Dec 2026): each finding proved here first.
 
-const hooks = (await import("../app/v1/hooks/[tenant]/[workspace]/[flow]/route.ts")) as unknown as { POST: Handler };
-const inbound = (await import("../app/v1/inbox/[tenant]/[workspace]/[flow]/route.ts")) as unknown as { POST: Handler };
+const hooks = (await import("../app/v1/inbound/[id]/route.ts")) as unknown as { POST: Handler };
+const inbound = (await import("../app/v1/inbound/[id]/route.ts")) as unknown as { POST: Handler };
 const workspaces = (await import("../app/v1/workspaces/route.ts")) as unknown as { POST: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
 const restoreRoute = (await import("../app/v1/workspaces/[workspace]/restore/route.ts")) as unknown as { POST: Handler };
 const historyRoute = (await import("../app/v1/workspaces/[workspace]/history/route.ts")) as unknown as { GET: Handler };
@@ -139,7 +139,7 @@ const snapshots = (await import("../app/v1/workspaces/[workspace]/snapshots/rout
 const importRoute = (await import("../app/v1/workspaces/[workspace]/import/route.ts")) as unknown as { POST: Handler };
 const extractRoute = (await import("../app/v1/extract/route.ts")) as unknown as { POST: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
 const evalRun = (await import("../app/v1/workspaces/[workspace]/evals/[evalName]/run/route.ts")) as unknown as { POST: Handler };
-const { webhookToken } = await import("@/lib/webhook");
+const { webhookPath } = await import("@/lib/webhook");
 const { listRunSummaries, writeRun } = await import("@/lib/store");
 const { deployWorkspace } = await import("@/lib/deploy");
 const { postQuestion } = await import("@/platform/operator-store");
@@ -205,8 +205,8 @@ test("Codex #3: a webhook delivery takes the run-start door; nothing is queued w
   const before = runsOf("hook");
   const free = await fill("run_start", "noisy-co", 2);
   const r = await hooks.POST(
-    new NextRequest(`http://localhost/v1/hooks/noisy-co/desk/hook?token=${webhookToken("noisy-co", "desk", "hook")}`, { method: "POST", headers: { "content-type": "application/json" }, body: "{\"x\":1}" }),
-    ctx({ tenant: "noisy-co", workspace: "desk", flow: "hook" }),
+    new NextRequest(`http://localhost${webhookPath("noisy-co", "desk", "hook", "webhook")}`, { method: "POST", headers: { "content-type": "application/json" }, body: "{\"x\":1}" }),
+    ctx({ id: webhookPath("noisy-co", "desk", "hook", "webhook").split("/").pop()! }),
   );
   await free();
   assert.equal(runsOf("hook"), before, "a run was queued past a full door");
@@ -219,8 +219,8 @@ test("Codex #3: an inbound email takes the run-start door; nothing is queued whi
   const before = runsOf("mail");
   const free = await fill("run_start", "noisy-co", 2);
   const r = await inbound.POST(
-    new NextRequest(`http://localhost/v1/inbox/noisy-co/desk/mail?token=${webhookToken("noisy-co", "desk", "mail")}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", to: "c@d.test", subject: "hi", text: "hello" }) }),
-    ctx({ tenant: "noisy-co", workspace: "desk", flow: "mail" }),
+    new NextRequest(`http://localhost${webhookPath("noisy-co", "desk", "mail", "email")}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", to: "c@d.test", subject: "hi", text: "hello" }) }),
+    ctx({ id: webhookPath("noisy-co", "desk", "mail", "email").split("/").pop()! }),
   );
   await free();
   assert.equal(runsOf("mail"), before, "a run was queued past a full door");

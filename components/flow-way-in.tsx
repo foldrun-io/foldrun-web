@@ -8,7 +8,7 @@ import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { headers } from "next/headers";
 import { Chip } from "@foldrun/ui/react/page";
-import { webhookToken } from "@/lib/webhook";
+import { webhookPath } from "@/lib/webhook";
 import { CopyField } from "@/components/copy-field";
 import { installOrigin } from "@/server/auth-flows";
 import { flowWayIn } from "@/server/connections";
@@ -41,7 +41,7 @@ export async function FlowWayIn({ tenant, workspace, flow: f }: { tenant: string
   // One verified session decides: a manager with a confirmed login (or the
   // explicit no-auth dev mode), never a missing role read as a manager (Codex).
   const seesToken = (await viewerShareReader()).admin;
-  const url = seesToken ? `${e.url}?token=${webhookToken(tenant, workspace, flow)}` : e.url;
+  const url = seesToken ? new URL(webhookPath(tenant, workspace, flow, e.door === "email" ? "email" : "webhook"), e.url).href : e.url;
   const signed = e.signature ? (SIGNED_HEADERS[e.signature] ?? []) : [];
   const header = signed.map((h) => h.split(":")[0]).join(", ");
   const amp = tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : "";

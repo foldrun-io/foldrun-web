@@ -85,12 +85,12 @@ function harden(res: NextResponse, req: NextRequest, nonce: string): NextRespons
   // A webhook URL answers machines and never renders a page: its reply is
   // the delivery hook's data (core door.ts), so it gets the hook policy —
   // nothing loads, the document is sandboxed — not the page one.
-  const policy = /^\/v1\/hooks\//.test(req.nextUrl.pathname) ? HOOK_CSP : csp(nonce);
+  const policy = /^\/v1\/inbound\//.test(req.nextUrl.pathname) ? HOOK_CSP : csp(nonce);
   h.set(process.env.FOLDRUN_CSP === "report-only" ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy", policy);
   return res;
 }
 
-/** core door.ts DOOR_FIXED_HEADERS' policy, for every /v1/hooks/ reply. */
+/** core door.ts DOOR_FIXED_HEADERS' policy, for every /v1/inbound/ reply. */
 export const HOOK_CSP = "default-src 'none'; sandbox";
 
 /** The page policy. Scripts only with this request's nonce, and what those
@@ -160,6 +160,9 @@ function makeNonce(): string {
 async function a2aIngress(req: NextRequest): Promise<NextResponse> {
   const refuse = (status: number, code: number, message: string, headers: Record<string, string> = {}) =>
     NextResponse.json(rpcErrorBody(null, new A2aError(code, message, code === RPC.SERVER_ERROR ? { reason: status === 429 ? "RATE_LIMITED" : "PERMISSION_DENIED" } : {})), { status, headers });
+  const keyed = apiKeyAsBearer(req);
+  if (typeof keyed === "string") return refuse(400, RPC.INVALID_REQUEST, keyed);
+  req = keyed;
   const badPath = unsafeApiPath(new URL(req.url).pathname);
   if (badPath) return refuse(400, RPC.INVALID_REQUEST, `Request payload validation error: ${badPath}`);
   const why = crossSiteWrite(req);
@@ -219,7 +222,9 @@ async function proxyRefusal(req: NextRequest, message: string, status: number): 
 export async function proxy(incoming: NextRequest) {
   let req = incoming;
   const nonce = makeNonce();
-  if (/^\/a2a(\/|$)/.test(req.nextUrl.pathname)) return harden(stamped(await a2aIngress(req)), req, nonce);
+  if (/^\/a2a(\/|$)|^\/v1\/inbound\/a2a_/.test(req.nextUrl.pathname)) {
+    return harden(stamped(await a2aIngress(req)), req, nonce);
+  }
   // The API: /v1/… and /v1 itself (which no route takes: its JSON 404).
   const api = /^\/v1(\/|$)/.test(req.nextUrl.pathname);
   if (!api && !/^\/dashboard(\/|$)/.test(req.nextUrl.pathname)) {

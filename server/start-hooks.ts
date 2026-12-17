@@ -66,6 +66,12 @@ export function callerOf(tenant: string, actor: Actor): () => Promise<StartCalle
 
 export type { StartCheck };
 
+export interface InboundStart {
+  caller: StartCheck["caller"];
+  startedBy: string | null;
+  payer: string | null;
+}
+
 /** Ask the run.before hooks; return when every one allowed it (or none is named). */
 export async function checkStart(c: StartCheck): Promise<void> {
   const v = await startVerdict(c);

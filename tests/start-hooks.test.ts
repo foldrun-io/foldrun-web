@@ -1,3 +1,4 @@
+import { inboundId } from "@/lib/inbound";
 // run.before hooks (on: run.before, In/Out S3) at every door that makes a run: REST
 // flow and agent starts, re-runs (one and bulk), A2A, webhooks and email.
 // A refusal makes nothing and is said to the caller; a replay of an accepted
@@ -26,7 +27,7 @@ process.env.ANTHROPIC_API_KEY = "sk-ant-test-invalid-start-hooks";
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const { listRunSummaries, readRun, writeRun } = await import("@/lib/store");
-const { webhookToken, readDeliveries } = await import("../../foldrun-core/src/webhook.ts");
+const { webhookPath, readDeliveries } = await import("../../foldrun-core/src/webhook.ts");
 const { resetIdempotencyMemory } = await import("../server/idempotency.ts");
 const { MCP_INNER_HEADER, mcpInnerSecret } = await import("../server/mcp-inner.ts");
 const { DOOR_MARK_HEADER, socketDoorMark } = await import("../server/door-mark.ts");
@@ -37,10 +38,10 @@ const flowRun = (await import("../app/v1/workspaces/[workspace]/flows/[flow]/run
 const agentRun = (await import("../app/v1/workspaces/[workspace]/agents/[agent]/run/route.ts")) as { POST: Handler<{ workspace: string; agent: string }> };
 const rerun = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/rerun/route.ts")) as { POST: Handler<{ workspace: string; runId: string }> };
 const bulk = (await import("../app/v1/workspaces/[workspace]/runs/bulk/route.ts")) as { POST: Handler<{ workspace: string }> };
-const hookRoute = (await import("../app/v1/hooks/[tenant]/[workspace]/[flow]/route.ts")) as { POST: Handler<{ tenant: string; workspace: string; flow: string }>; GET: Handler<{ tenant: string; workspace: string; flow: string }> };
-const inbox = (await import("../app/v1/inbox/[tenant]/[workspace]/[flow]/route.ts")) as { POST: Handler<{ tenant: string; workspace: string; flow: string }> };
+const hookRoute = (await import("../app/v1/inbound/[id]/route.ts")) as { POST: Handler<{ id: string }>; GET: Handler<{ id: string }> };
+const inbox = (await import("../app/v1/inbound/[id]/route.ts")) as { POST: Handler<{ id: string }> };
 const keysRoute = (await import("../app/v1/keys/route.ts")) as { POST: (req: Req) => Promise<Response> };
-const rpcRoute = (await import("../app/a2a/[tenant]/[workspace]/flows/[flow]/route.ts")) as { POST: Handler<{ tenant: string; workspace: string; flow: string }> };
+const rpcRoute = (await import("../app/v1/inbound/[id]/route.ts")) as { POST: Handler<{ id: string }> };
 const hookTest = (await import("../app/v1/workspaces/[workspace]/hooks/[flow]/test/route.ts")) as { POST: Handler<{ workspace: string; flow: string }> };
 
 const T = "acme";
@@ -159,8 +160,9 @@ test("a re-run asks too — one and in bulk, each item its own refusal", async (
   assert.equal(again.runs[0].ok, true, JSON.stringify(again));
 });
 
-const hctx = (f: string) => ({ params: Promise.resolve({ tenant: T, workspace: WS, flow: f }) });
-const hurl = (f: string, base = "hooks") => `http://x/v1/${base}/${T}/${WS}/${f}?token=${webhookToken(T, WS, f)}`;
+const hpath = (f: string, kind: "webhook" | "email" = "webhook") => webhookPath(T, WS, f, kind);
+const hctx = (f: string, kind: "webhook" | "email" = "webhook") => ({ params: Promise.resolve({ id: hpath(f, kind).split("/").pop()! }) });
+const hurl = (f: string, kind: "webhook" | "email" = "webhook") => "http://x" + hpath(f, kind);
 
 test("a webhook: a run.before hook is not a webhook.before hook (GET stays 405); a refused delivery is 403 and logged", async () => {
   assert.equal((await hookRoute.GET(new NextRequest(hurl("inbound"), { method: "GET" }), hctx("inbound"))).status, 405);
@@ -177,7 +179,7 @@ test("a webhook: a run.before hook is not a webhook.before hook (GET stays 405);
 
 test("an email: refused by its run.before hook, nothing made", async () => {
   const before = runs();
-  const no = await inbox.POST(new NextRequest(hurl("mail", "inbox"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", subject: "forbidden", text: "forbidden" }) }), hctx("mail"));
+  const no = await inbox.POST(new NextRequest(hurl("mail", "email"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", subject: "forbidden", text: "forbidden" }) }), hctx("mail", "email"));
   assert.equal(no.status, 403);
   assert.match(((await no.json()) as { error: string }).error, /via email/);
   assert.equal(runs(), before);
@@ -192,8 +194,8 @@ test("A2A: a refused task is PERMISSION_DENIED with the hook's reason, and no ta
   const a2a = mintedBody.key;
   const send = async (text: string, id: string) => {
     const res = await rpcRoute.POST(
-      new NextRequest(`https://app.example.test/a2a/${T}/${WS}/flows/leads`, { method: "POST", headers: { authorization: `Bearer ${a2a}`, "content-type": "application/json", "a2a-version": "1.0" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "SendMessage", params: { message: { messageId: id, role: "ROLE_USER", parts: [{ text }] }, configuration: { returnImmediately: true } } }) }),
-      hctx("leads"),
+      new NextRequest(`https://app.example.test/v1/inbound/${inboundId("a2a", T, WS, "leads")}`, { method: "POST", headers: { authorization: `Bearer ${a2a}`, "content-type": "application/json", "a2a-version": "1.0" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "SendMessage", params: { message: { messageId: id, role: "ROLE_USER", parts: [{ text }] }, configuration: { returnImmediately: true } } }) }),
+      { params: Promise.resolve({ id: inboundId("a2a", T, WS, "leads") }) },
     );
     return (await res.json()) as { result?: { task?: { id: string } }; error?: { message: string; data?: { reason?: string }[] } };
   };
@@ -277,7 +279,7 @@ test("only a flow that debounces gets a door fingerprint; an inbox's is the one 
   await hookRoute.POST(new NextRequest(hurl("now"), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), hctx("now"));
   assert.ok(given.now, "admitted through the gate");
   assert.equal(given.now?.deliveryRevision, undefined, "no debounce: nothing held, nothing to fingerprint");
-  await inbox.POST(new NextRequest(hurl("mailheld", "inbox"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", subject: "hi", text: "hi" }) }), hctx("mailheld"));
+  await inbox.POST(new NextRequest(hurl("mailheld", "email"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", subject: "hi", text: "hi" }) }), hctx("mailheld", "email"));
   const { emailDeliveryRevisionNow } = await import("../../foldrun-core/src/delivery-revision.ts");
   const { readFlow } = await import("../../foldrun-core/src/store.ts");
   assert.equal(given.mailheld?.deliveryRevision, emailDeliveryRevisionNow(T, WS, readFlow(T, WS, "mailheld")!));
@@ -298,7 +300,7 @@ test("a door that changed while a delivery was checked: 503 with code door_chang
     await withErrorShape(shape, async () => {
       for (const [res, name] of [
         [await hookRoute.POST(new NextRequest(hurl("moved"), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), hctx("moved")), "webhook"],
-        [await inbox.POST(new NextRequest(hurl("movedmail", "inbox"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", subject: "s", text: "t" }) }), hctx("movedmail")), "inbox"],
+        [await inbox.POST(new NextRequest(hurl("movedmail", "email"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a@b.test", subject: "s", text: "t" }) }), hctx("movedmail", "email")), "inbox"],
       ] as const) {
         assert.equal(res.status, 503, `${name} ${shape}`);
         assert.equal(res.headers.get("retry-after"), "2", `${name} ${shape}`);

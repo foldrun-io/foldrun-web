@@ -66,7 +66,7 @@ test("the open writes take JSON only; everything else is not asked (FOL-103)", (
   }
   assert.equal(jsonOnly(at("/v1/cli/authorize", null, "GET")), null, "reads are not asked");
   assert.equal(jsonOnly(at("/v1/unsubscribe", "application/x-www-form-urlencoded")), null, "a real form target");
-  assert.equal(jsonOnly(at("/v1/hooks/acme/desk/intake", "text/plain")), null, "hooks take what senders send");
+  assert.equal(jsonOnly(at("/v1/inbound/webhook_example", "text/plain")), null, "hooks take what senders send");
 });
 
 // CloudAgent beside foldrun (owner LOCK 4 Dec 2026): on CloudAgent's hosts a

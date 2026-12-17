@@ -5,7 +5,7 @@
 // no delivery could ever start.
 //
 // An email flow's inbox is guarded by the same derived token as a webhook
-// (app/v1/inbox), so it is read and rotated through the same routes, answered
+// (at its inbound email address), so it is read and rotated through the same routes, answered
 // with its inbox path (In/Out S1, FOL-786): before, nothing could rotate an
 // email flow's token at all.
 
@@ -21,9 +21,4 @@ export function requireWebhookFlow(tenant: string, workspace: string, flow: stri
     throw new ApiError(`flow "${flow}" is trigger: ${found.trigger || "manual"}, not webhook or email — it has no hook URL`, 409);
   }
   return found.trigger;
-}
-
-/** The path a delivery calls for this door: a webhook's `/v1/hooks/…`, an email flow's `/v1/inbox/…`, same token. */
-export function doorPath(door: HookDoor, hookPath: string): string {
-  return door === "email" ? hookPath.replace(/^\/v1\/hooks\//, "/v1/inbox/") : hookPath;
 }

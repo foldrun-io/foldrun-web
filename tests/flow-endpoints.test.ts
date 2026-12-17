@@ -18,7 +18,7 @@ process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 process.env.FOLDRUN_PUBLIC_API_URL = "https://api.foldrun.example";
 
 const { waysIn } = await import("../server/connections.ts");
-const { webhookToken } = await import("../../foldrun-core/src/webhook.ts");
+const { webhookHeaderPath, webhookToken } = await import("../../foldrun-core/src/webhook.ts");
 
 const T = "acme";
 const ws = path.join(DATA, T, "workspaces", "sales");
@@ -47,14 +47,14 @@ test("one row per flow and door; a schedule or a manual flow has none of its own
 
 test("a webhook's row names its address and every check at its door", () => {
   assert.deepEqual(one("inbound", "webhook"), {
-    flow: "inbound", door: "webhook", url: "https://api.foldrun.example/v1/hooks/acme/sales/inbound",
+    flow: "inbound", door: "webhook", url: "https://api.foldrun.example" + webhookHeaderPath(T, "sales", "inbound", "webhook"),
     filter: true, signature: "github", hooks: ["check-sender"], startHooks: ["team-gate", "office-hours"],
   });
-  assert.deepEqual(one("plain-hook", "webhook"), { flow: "plain-hook", door: "webhook", url: "https://api.foldrun.example/v1/hooks/acme/sales/plain-hook", filter: false, signature: null, hooks: [], startHooks: ["team-gate"] });
+  assert.deepEqual(one("plain-hook", "webhook"), { flow: "plain-hook", door: "webhook", url: "https://api.foldrun.example" + webhookHeaderPath(T, "sales", "plain-hook", "webhook"), filter: false, signature: null, hooks: [], startHooks: ["team-gate"] });
 });
 
 test("an email flow's address is its inbox; A2A says whether it is published", () => {
-  assert.equal(one("mail", "email")?.url, "https://api.foldrun.example/v1/inbox/acme/sales/mail");
+  assert.equal(one("mail", "email")?.url, "https://api.foldrun.example" + webhookHeaderPath(T, "sales", "mail", "email"));
   assert.equal(one("mail", "email")?.filter, true);
   assert.equal(one("served", "a2a")?.published, true);
   assert.equal(one("draft-a2a", "a2a")?.published, false);
@@ -89,12 +89,12 @@ test("on CloudAgent: with its address set none is foldrun's; unset, foldrun's as
   delete process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL;
   delete process.env.FOLDRUN_CLOUDAGENT_API_URL;
   try {
-    assert.match(JSON.stringify(waysIn("https://dash.foldrun.example", T, null, "cloudagent")), /https:\/\/api\.foldrun\.example\/v1\/hooks\//);
+    assert.match(JSON.stringify(waysIn("https://dash.foldrun.example", T, null, "cloudagent")), /https:\/\/api\.foldrun\.example\/v1\/inbound\//);
     process.env.FOLDRUN_CLOUDAGENT_HOSTS = "dash.cloudagent.example";
     process.env.FOLDRUN_CLOUDAGENT_PUBLIC_URL = "https://dash.cloudagent.example";
     const text = JSON.stringify(waysIn("https://dash.foldrun.example", T, null, "cloudagent"));
     assert.doesNotMatch(text, /foldrun\.example/);
-    assert.match(text, /https:\/\/dash\.cloudagent\.example\/v1\/hooks\//);
+    assert.match(text, /https:\/\/dash\.cloudagent\.example\/v1\/inbound\//);
   } finally {
     for (const [k, v] of [["FOLDRUN_PUBLIC_API_URL", saved.api], ["FOLDRUN_CLOUDAGENT_PUBLIC_URL", saved.ca], ["FOLDRUN_CLOUDAGENT_API_URL", saved.caApi], ["FOLDRUN_CLOUDAGENT_HOSTS", saved.hosts]] as const) {
       if (v === undefined) delete process.env[k];

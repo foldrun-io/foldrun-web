@@ -1,7 +1,8 @@
+import { inboundId } from "@/lib/inbound";
 // A2A 1.0 — the wire: JSON-RPC 2.0 framing, the protocol's error codes, what
 // a SendMessage may carry, the agent card, and a run seen as an A2A Task
-// (1 Nov 2026). Pure — no store, no auth, no request — so every rule here is
-// tested on its own; server/a2a-service.ts does the calls.
+// (1 Nov 2026). The install key makes opaque card and endpoint IDs.
+// server/a2a-service.ts handles calls and reads the published flow.
 //
 // Pinned to the released 1.0.0 specification (a2a-protocol.org/v1.0.0, its
 // proto `lf.a2a.v1` normative): PascalCase methods, camelCase fields,
@@ -549,8 +550,9 @@ export interface CardInput {
 
 /** Where this flow is served: its JSON-RPC endpoint, and its card beside it. */
 export function a2aUrls(origin: string, tenant: string, workspace: string, flow: string): { endpoint: string; card: string } {
-  const endpoint = `${origin.replace(/\/+$/, "")}/a2a/${encodeURIComponent(tenant)}/${encodeURIComponent(workspace)}/flows/${encodeURIComponent(flow)}`;
-  return { endpoint, card: `${endpoint}/.well-known/agent-card.json` };
+  const id = inboundId("a2a", tenant, workspace, flow);
+  const base = origin.replace(/\/+$/, "");
+  return { endpoint: `${base}/v1/inbound/${id}`, card: `${base}/a2a/${id}` };
 }
 
 /**

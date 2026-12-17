@@ -39,7 +39,7 @@ const { createApiKey } = await import("../server/auth.ts");
 const users = await import("../server/users.ts");
 const { writeRun } = await import("../../foldrun-core/src/store.ts");
 const { setSecret } = await import("../../foldrun-core/src/secrets.ts");
-const { eventUrl, webhookToken, approveToken } = await import("../../foldrun-core/src/webhook.ts");
+const { eventUrl, webhookPath, approveToken } = await import("../../foldrun-core/src/webhook.ts");
 const { append: ledgerAppend } = await import("../../foldrun-platform/src/ledger.ts");
 const { createShare } = await import("../../foldrun-platform/src/shares.ts");
 
@@ -160,9 +160,9 @@ await ledgerAppend(A.tenant, { t: new Date().toISOString(), kind: "run", usd: -N
 await ledgerAppend(A.tenant, { t: new Date(Date.now() - 86_400_000).toISOString(), kind: "topup", usd: 100.5 } as never); // so the balance (87.1258) is not the figure the charge is, and the balance may be shown while the charge may not
 /** Capabilities: a URL or token whose possession IS the permission. Only those the design lets see them may. */
 export const TOKENS = {
-  hook: webhookToken(A.tenant, A.ws, A.flow),
+  hook: webhookPath(A.tenant, A.ws, A.flow).split("/").pop()!,
   approve: approveToken(A.tenant, A.ws, PARKED),
-  event: new URL(eventUrl(A.tenant, A.ws, PARKED, { step: 0, at: AT }), "http://x").searchParams.get("token")!,
+  event: new URL(eventUrl(A.tenant, A.ws, PARKED, { step: 0, at: AT }), "http://x").pathname.split("/").pop()!,
 };
 setSecret(A.tenant, A.secretName, A.secretValue, A.ws);
 setSecret(A.tenant, `${A.secretName}_ACCOUNT`, A.accountSecretValue);
