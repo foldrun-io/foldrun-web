@@ -303,7 +303,7 @@ function AssetDetail({
 }) {
   const router = useRouter();
   // A shared (account) item is the team's instructions: instructions:write.
-  const writeAction = item.account ? "instructions:write" : "workspace:write";
+  const writeAction = item.account ? "instructions:write" : "project:write";
   const mayWrite = useCan(writeAction);
   const actions = useAssetActions(item, { workspace, tenant });
   const asking = useRef(false);
@@ -319,8 +319,8 @@ function AssetDetail({
   // One place decides which store a file lives in.
   const readUrl = item.account
     ? `/v1/library/${item.kind}?path=${encodeURIComponent(item.path)}`
-    : `/v1/workspaces/${workspace}/source?path=${encodeURIComponent(item.path)}`;
-  const writeUrl = item.account ? `/v1/library/${item.kind}` : `/v1/workspaces/${workspace}/source`;
+    : `/v1/projects/${workspace}/source?path=${encodeURIComponent(item.path)}`;
+  const writeUrl = item.account ? `/v1/library/${item.kind}` : `/v1/projects/${workspace}/source`;
 
   // The definition file, as the Settings form and the reading view edit it.
   const [content, setContent] = useState<string | null>(null);
@@ -781,9 +781,9 @@ function FileList({
   const [addError, setAddError] = useState<string | null>(null);
   // Files written here before the server's list catches up.
   const [made, setMade] = useState<string[]>([]);
-  const writeUrl = account ? `/v1/library/${kind}` : `/v1/workspaces/${workspace}/source`;
+  const writeUrl = account ? `/v1/library/${kind}` : `/v1/projects/${workspace}/source`;
   // Adding a file is a write: to the shared library, instructions:write.
-  const mayAdd = useCan(account ? "instructions:write" : "workspace:write");
+  const mayAdd = useCan(account ? "instructions:write" : "project:write");
   const files = [...folder.files, ...made.filter((f) => !folder.files.includes(f))];
   // The program `run:` names, when it is not written yet: one click makes it.
   const runRel = runFile && !/^(workspace|account|shared|library)\//.test(runFile) && !runFile.includes("..") ? runFile.replace(/^\.\//, "") : null;
@@ -1146,7 +1146,7 @@ function useVocabulary(workspace: string, tenant: string, wanted: boolean): Voca
   const [vocab, setVocab] = useState<Vocab>({ scripts: [], secrets: [] });
   useEffect(() => {
     if (!workspace || !wanted) return;
-    fetch(`/v1/workspaces/${workspace}/vocabulary`, { headers: { "x-foldrun-tenant": tenant } })
+    fetch(`/v1/projects/${workspace}/vocabulary`, { headers: { "x-foldrun-tenant": tenant } })
       .then((r) => (r.ok ? r.json() : null))
       .then((v) => v && setVocab({ scripts: v.scripts ?? [], secrets: v.secrets ?? [] }))
       .catch(() => {});

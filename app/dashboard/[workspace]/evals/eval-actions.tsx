@@ -74,13 +74,13 @@ export function EvalMenu({
 }) {
   const router = useRouter();
   const [confirm, confirmDialog] = useConfirm();
-  const mayWrite = useCan("workspace:write");
+  const mayWrite = useCan("project:write");
   const [error, setError] = useState<string | null>(null);
   const versions = useVersions({ tenant, source: { workspace }, path: `evals/${file}` });
   const t = tenant !== "default" ? `&tenant=${tenant}` : "";
   const remove = async () => {
     if (!(await confirm({ title: confirmText, confirmLabel: $t("workspace.evals-eval-actions.delete") }))) return;
-    const res = await fetch(`/v1/workspaces/${workspace}/source`, {
+    const res = await fetch(`/v1/projects/${workspace}/source`, {
       method: "DELETE",
       headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
       body: JSON.stringify({ path: `evals/${file}` }),

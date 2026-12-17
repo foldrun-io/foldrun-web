@@ -26,7 +26,7 @@ const PER_PERSON = { limit: 20, windowSec: 60 * 60 };
 
 export async function POST(req: NextRequest) {
   try {
-    const { tenant, actor } = await requirePerson(req, "workspace:read", { cliLogin: true });
+    const { tenant, actor } = await requirePerson(req, "project:read", { cliLogin: true });
     if (!actor.via || actor.readOnly) throw new ApiError("this needs this machine's own `foldrun login` — a browser moves between teams with the account menu", 401);
     if (process.env.FOLDRUN_CLI_CROSS_TEAM !== "1") {
       throw new ApiError("signing this machine in to another team without a browser is off — run `foldrun login` for that team (FOL-773)", 403);

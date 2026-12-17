@@ -2,7 +2,7 @@
 
 // The Service accounts page's working part (In/Out S2): list, make, disable
 // and delete accounts; issue, rotate and revoke their keys. Every call is a
-// /v1/workspaces/<ws>/service-accounts route or /v1/keys, which refuse anyone
+// /v1/projects/<ws>/service-accounts route or /v1/keys, which refuse anyone
 // but a person who manages the project; a refusal is shown as the API says it.
 
 import { $t } from "@/i18n";
@@ -22,7 +22,7 @@ type Account = { id: string; name: string; description: string | null; createdAt
 type View = { serviceAccounts: Account[]; legacyA2aKeys: Key[] };
 
 export function ServiceAccountsPanel({ workspace, tenant, published }: { workspace: string; tenant: string; published: string[] }) {
-  const base = `/v1/workspaces/${encodeURIComponent(workspace)}/service-accounts`;
+  const base = `/v1/projects/${encodeURIComponent(workspace)}/service-accounts`;
   const hdr = (json = false): Record<string, string> => ({ ...(tenant !== "default" ? { "x-foldrun-tenant": tenant } : {}), ...(json ? { "content-type": "application/json" } : {}) });
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);

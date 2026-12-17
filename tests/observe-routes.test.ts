@@ -3,7 +3,7 @@
 //   - GET /v1/observe — the account page's analysis (server/account-observe.ts):
 //     the window against the one before, why runs went wrong, desks, agents
 //     and tools to watch; 7 days unasked; a scoped caller sees its own;
-//   - GET /v1/workspaces/<ws>/evals/trends — evals by change (core
+//   - GET /v1/projects/<ws>/evals/trends — evals by change (core
 //     evalTrends): latest run against the last one on a different commit.
 //
 //   node --import ./tests/register.mjs --test tests/observe-routes.test.ts
@@ -34,7 +34,7 @@ const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const { writeRun } = await import("../../foldrun-core/src/store.ts");
 const observeRoute = await import("../app/v1/observe/route.ts");
-const trendsRoute = await import("../app/v1/workspaces/[workspace]/evals/trends/route.ts");
+const trendsRoute = await import("../app/v1/projects/[workspace]/evals/trends/route.ts");
 
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 let n = 0;
@@ -147,7 +147,7 @@ test("GET /v1/observe without a key is refused", async () => {
 });
 
 test("GET …/evals/trends: the latest run against the last on a different commit, the drop first", async () => {
-  const res = await trendsRoute.GET(call(every, "/v1/workspaces/mine/evals/trends"), ws("mine"));
+  const res = await trendsRoute.GET(call(every, "/v1/projects/mine/evals/trends"), ws("mine"));
   assert.equal(res.status, 200, await res.clone().text());
   const t = (await res.json()) as { workspace: string; trends: { eval: string; latest: { commit: string; passed: number }; previous: { commit: string; passed: number } | null; delta: number | null }[] };
   assert.equal(t.workspace, "mine");
@@ -163,9 +163,9 @@ test("GET …/evals/trends: the latest run against the last on a different commi
 });
 
 test("GET …/evals/trends: an empty history is an empty list; no workspace is a 404; another workspace is refused a scoped key", async () => {
-  const empty = (await (await trendsRoute.GET(call(every, "/v1/workspaces/other/evals/trends"), ws("other"))).json()) as { trends: unknown[] };
+  const empty = (await (await trendsRoute.GET(call(every, "/v1/projects/other/evals/trends"), ws("other"))).json()) as { trends: unknown[] };
   assert.deepEqual(empty.trends, []);
-  assert.equal((await trendsRoute.GET(call(every, "/v1/workspaces/nope/evals/trends"), ws("nope"))).status, 404);
-  assert.equal((await trendsRoute.GET(call(oneWs, "/v1/workspaces/other/evals/trends"), ws("other"))).status, 403);
-  assert.equal((await trendsRoute.GET(call(oneWs, "/v1/workspaces/mine/evals/trends"), ws("mine"))).status, 200);
+  assert.equal((await trendsRoute.GET(call(every, "/v1/projects/nope/evals/trends"), ws("nope"))).status, 404);
+  assert.equal((await trendsRoute.GET(call(oneWs, "/v1/projects/other/evals/trends"), ws("other"))).status, 403);
+  assert.equal((await trendsRoute.GET(call(oneWs, "/v1/projects/mine/evals/trends"), ws("mine"))).status, 200);
 });

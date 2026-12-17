@@ -73,12 +73,12 @@ function TurnItem({ t, running, shownLines }: { t: TurnView; running: string | n
 export function SharedAgentLive({ workspace, tenant, initial, editor, admin }: { workspace: string; tenant: string; initial: SharedAgentView; editor: boolean; admin: boolean }) {
   const [view, setView] = useState<SharedAgentView>(initial);
   const [lines, setLines] = useState<LiveLine[]>([]);
-  const base = `/v1/workspaces/${encodeURIComponent(workspace)}/shared-agent`;
+  const base = `/v1/projects/${encodeURIComponent(workspace)}/shared-agent`;
 
   useEffect(() => {
     // EventSource reconnects by itself (the server's 30-minute cap, a proxy, a lid) and sends Last-Event-ID, so the
     // server resumes after the last line this page had.
-    const source = new EventSource(`/v1/workspaces/${encodeURIComponent(workspace)}/shared-agent/stream`);
+    const source = new EventSource(`/v1/projects/${encodeURIComponent(workspace)}/shared-agent/stream`);
     source.addEventListener("state", (e) => {
       try {
         const next = JSON.parse((e as MessageEvent).data) as SharedAgentView;

@@ -4,7 +4,7 @@
 // bulk-select kit. A selected run is `<workspace>/<runId>`, because the
 // account-wide list spans workspaces and the API is per workspace.
 //
-// Stop, Rerun and Delete go through POST /v1/workspaces/<ws>/runs/bulk,
+// Stop, Rerun and Delete go through POST /v1/projects/<ws>/runs/bulk,
 // the same route the CLI uses, once per workspace in the selection
 // (runs-bulk-model.ts). Delete looped one DELETE per run until it was a bulk
 // action too (FOL-75, 5 Nov 2026).
@@ -34,7 +34,7 @@ async function bulk(action: "stop" | "rerun" | "delete", runs: RunSelectable[], 
   const refused: string[] = [];
   for (const c of bulkCalls(runs)) {
     try {
-      const res = await fetch(`/v1/workspaces/${encodeURIComponent(c.workspace)}/runs/bulk`, {
+      const res = await fetch(`/v1/projects/${encodeURIComponent(c.workspace)}/runs/bulk`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -65,7 +65,7 @@ export function RunsSelection({
 }) {
   // Stopping and rerunning need run:start, as the route does; a viewer gets
   // no checkboxes at all rather than a selection with nothing to do.
-  // Deleting is an admin's (workspace:manage), as DELETE …/runs/<id> is: an
+  // Deleting is an admin's (project:manage), as DELETE …/runs/<id> is: an
   // editor's delete comes back refused, run by run, in the bar.
   const mayWrite = useCan("run:start");
   const byKey = new Map(runs.map((r) => [runKey(r), r]));

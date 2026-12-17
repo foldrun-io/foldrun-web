@@ -17,7 +17,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(req: NextRequest, ctx: Ctx) {
   try {
     const { id: file_id } = await ctx.params;
-    const { tenant, actor } = await requirePermission(req, "workspace:read");
+    const { tenant, actor } = await requirePermission(req, "project:read");
     const project = await projectOfRequest(req, tenant, actor);
     const found = findApiFile(tenant, project, file_id);
     if (!found || isExpired(found.file)) throw fileNotFound(file_id);

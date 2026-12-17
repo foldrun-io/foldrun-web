@@ -70,13 +70,13 @@ export default async function WorkspaceSettingsPage({
   const scheduled = flows.filter((f) => f.trigger === "schedule" && f.schedule);
   const hooks = flows.filter((f) => f.trigger === "webhook");
   const role = await viewerRole();
-  const managesWorkspace = role === null || can(role, "workspace:manage");
+  const managesWorkspace = role === null || can(role, "project:manage");
   const { budget, spentUsd: spent } = await workspaceBudgetStanding(tenant, workspace);
   const own = defaultsOf(readAgentsMdKeys(workspaceDir(tenant, workspace)));
   // The account's, as GET /v1/account answers this person: limited to
   // some workspaces, its notify URL is "set", not shown (30 Oct 2026).
   const inherited = accountDefaultsFor(defaultsOf(readAgentsMdKeys(accountDir(tenant))), await viewerScope());
-  const endpoint = `/v1/workspaces/${workspace}`;
+  const endpoint = `/v1/projects/${workspace}`;
   const halt = await pauseView(tenant, workspace);
 
   // Which endpoint this workspace's model calls ride, resolved the way the
@@ -200,7 +200,7 @@ export default async function WorkspaceSettingsPage({
           </SettingsSection>
 
           <SettingsSection id="repository">
-            <ProjectRepo workspace={workspace} canEdit={role === null || can(role, "workspace:write")} gitHref={`/dashboard/settings?tab=git${rest}`} />
+            <ProjectRepo workspace={workspace} canEdit={role === null || can(role, "project:write")} gitHref={`/dashboard/settings?tab=git${rest}`} />
           </SettingsSection>
 
           <SettingsSection id="export">
@@ -223,7 +223,7 @@ export default async function WorkspaceSettingsPage({
               title={$t("workspace.settings-page.deleteThisWorkspace")}
               description={$t("workspace.settings-page.itsAgentsFlowsRunsSecretsAnd")}
               hint={$t("workspace.settings-page.theLedgerKeepsWhatItsRuns")}
-              footer={<DeleteButton variant="button" endpoint={`/v1/workspaces/${workspace}`} tenant={tenant} confirmText={$t("workspace.settings-page.deleteWorkspaceAndEverythingInIt", { workspace: String(workspace) })} redirectTo={`/dashboard${qs}`} />}
+              footer={<DeleteButton variant="button" endpoint={`/v1/projects/${workspace}`} tenant={tenant} confirmText={$t("workspace.settings-page.deleteWorkspaceAndEverythingInIt", { workspace: String(workspace) })} redirectTo={`/dashboard${qs}`} />}
             />
           </SettingsSection>
         </div>

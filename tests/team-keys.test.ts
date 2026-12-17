@@ -28,7 +28,7 @@ const asOwner = (method: string, p: string, body?: unknown) =>
 // A key works when the auth funnel names an account for it (a refusal
 // answers { tenant: null, status }).
 const works = async (key: string) =>
-  (await resolveTenant(new NextRequest("http://localhost:3900/v1/workspaces", { headers: { authorization: `Bearer ${key}` } }))).tenant !== null;
+  (await resolveTenant(new NextRequest("http://localhost:3900/v1/projects", { headers: { authorization: `Bearer ${key}` } }))).tenant !== null;
 
 test("removing a member stops every key they minted — the CLI's and a manual one — right away", async () => {
   const member = await createUser("dev@keys.test", PW, tenant, { joining: true, role: "admin" });

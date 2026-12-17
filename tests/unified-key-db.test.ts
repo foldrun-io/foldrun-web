@@ -54,7 +54,7 @@ test("one key: issued with model access, it opens the API at its role and the ga
     const row = (await listApiKeys(tenant)).find((k) => k.id === ci.body.id)!;
     assert.equal(row.purpose, undefined);
     assert.deepEqual(row.gateway, { capUsd: null, dailyUsd: 50, credential: "account", walletUsd: 5, principal: ci.body.id });
-    const api = await resolveTenant(new NextRequest("https://app.example.test/v1/workspaces", { headers: { authorization: `Bearer ${ci.body.key}` } }));
+    const api = await resolveTenant(new NextRequest("https://app.example.test/v1/projects", { headers: { authorization: `Bearer ${ci.body.key}` } }));
     assert.equal(api.tenant, tenant, "the platform API takes it");
     if (api.tenant !== null) assert.equal(api.actor.role, "editor", "at its own role, never more for having model access");
     const g = await gate(ci.body.key);
@@ -96,7 +96,7 @@ test("one key: issued with model access, it opens the API at its role and the ga
     const plain = await gate(admin);
     assert.ok("status" in plain && plain.status === 403 && plain.reason === "no_model_grant");
     const gw = await post(admin, { purpose: "gateway", capUsd: 5 });
-    const gwApi = await resolveTenant(new NextRequest("https://app.example.test/v1/workspaces", { headers: { authorization: `Bearer ${gw.body.key}` } }));
+    const gwApi = await resolveTenant(new NextRequest("https://app.example.test/v1/projects", { headers: { authorization: `Bearer ${gw.body.key}` } }));
     assert.equal(gwApi.tenant, null);
 
     // A wallet budget changes on the key itself.
@@ -135,7 +135,7 @@ test("one key: issued with model access, it opens the API at its role and the ga
     door.resetGatewayKeyCacheForTests();
     const gone = await gate(rotatedTwice.key);
     assert.ok("status" in gone && gone.status === 401);
-    const goneApi = await resolveTenant(new NextRequest("https://app.example.test/v1/workspaces", { headers: { authorization: `Bearer ${rotatedTwice.key}` } }));
+    const goneApi = await resolveTenant(new NextRequest("https://app.example.test/v1/projects", { headers: { authorization: `Bearer ${rotatedTwice.key}` } }));
     assert.equal(goneApi.tenant, null);
 
     // Only an admin of every workspace may rotate a key that may call
@@ -252,12 +252,12 @@ test("one key at submission: a run started with it is queued, and the reusable k
   fs.mkdirSync(path.join(ws, "flows"), { recursive: true });
   fs.writeFileSync(path.join(ws, "flows", "nightly.md"), "---\ntrigger: schedule\nschedule: \"0 3 * * *\"\n---\n\n1. [[coder]] — Tidy up.\n");
   const { key } = await createApiKey(tenant, "ci", "ana@one.test", undefined, "editor", null, { models: { capUsd: null, dailyUsd: 5, walletUsd: 0 } });
-  const agentRun = (await import("../app/v1/workspaces/[workspace]/agents/[agent]/run/route.ts")) as { POST: (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ workspace: string; agent: string }> }) => Promise<Response> };
-  const flowRun = (await import("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts")) as { POST: (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ workspace: string; flow: string }> }) => Promise<Response> };
+  const agentRun = (await import("../app/v1/projects/[workspace]/agents/[agent]/run/route.ts")) as { POST: (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ workspace: string; agent: string }> }) => Promise<Response> };
+  const flowRun = (await import("../app/v1/projects/[workspace]/flows/[flow]/run/route.ts")) as { POST: (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ workspace: string; flow: string }> }) => Promise<Response> };
   const post = (url: string, body: unknown) => new NextRequest(url, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) });
-  const a = await agentRun.POST(post(`https://app.example.test/v1/workspaces/desk/agents/coder/run`, { task: "add a test" }), { params: Promise.resolve({ workspace: "desk", agent: "coder" }) });
+  const a = await agentRun.POST(post(`https://app.example.test/v1/projects/desk/agents/coder/run`, { task: "add a test" }), { params: Promise.resolve({ workspace: "desk", agent: "coder" }) });
   assert.equal(a.status, 200, await a.clone().text());
-  const f = await flowRun.POST(post(`https://app.example.test/v1/workspaces/desk/flows/nightly/run`, {}), { params: Promise.resolve({ workspace: "desk", flow: "nightly" }) });
+  const f = await flowRun.POST(post(`https://app.example.test/v1/projects/desk/flows/nightly/run`, {}), { params: Promise.resolve({ workspace: "desk", flow: "nightly" }) });
   assert.equal(f.status, 200, await f.clone().text());
 
   const secret = key.slice(7); // the part after fr_api_

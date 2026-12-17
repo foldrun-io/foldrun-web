@@ -29,7 +29,7 @@ const { saveWorkspace, templateFiles } = await import("@/lib/store.ts");
 const teamRoute = await import("../app/v1/team/route.ts");
 const memberRoute = await import("../app/v1/team/members/[id]/route.ts");
 const meRoute = await import("../app/v1/me/route.ts");
-const wsRoute = await import("../app/v1/workspaces/route.ts");
+const wsRoute = await import("../app/v1/projects/route.ts");
 
 const PW = "a long and unusual passphrase 42!";
 const BASE = "http://localhost:3900";
@@ -104,7 +104,7 @@ test("a session is for one account: in shop it acts as a viewer there, in ana-co
   assert.deepEqual(there.workspaces, ["desk"]);
 
   // The projects each session lists: its own account's, inside its scope.
-  const names = async (cookie: string) => ((await (await wsRoute.GET(req("GET", "/v1/workspaces", cookie))).json()) as { workspaces: { name: string }[] }).workspaces.map((w) => w.name).sort();
+  const names = async (cookie: string) => ((await (await wsRoute.GET(req("GET", "/v1/projects", cookie))).json()) as { workspaces: { name: string }[] }).workspaces.map((w) => w.name).sort();
   assert.deepEqual(await names(homeCookie), ["home"]);
   assert.deepEqual(await names(shopCookie), ["desk"], "not vault, and nothing of ana-co");
 

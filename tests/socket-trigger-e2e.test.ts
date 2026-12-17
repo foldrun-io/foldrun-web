@@ -86,16 +86,16 @@ async function until<T>(what: string, get: () => Promise<T | null | undefined | 
 
 type Run = { id: string; flow: string; tags?: string[]; status?: string; input?: unknown; task?: string };
 async function runsOf(flow: string): Promise<Run[]> {
-  const body = await (await api("/v1/workspaces/desk/runs?limit=100")).json();
+  const body = await (await api("/v1/projects/desk/runs?limit=100")).json();
   const list: Run[] = Array.isArray(body) ? body : (body.runs ?? body.data ?? []);
   return list.filter((r) => r.flow === flow);
 }
 async function tagsOf(id: string): Promise<string[]> {
-  const run = await (await api(`/v1/workspaces/desk/runs/${id}`)).json();
+  const run = await (await api(`/v1/projects/desk/runs/${id}`)).json();
   return run.tags ?? run.run?.tags ?? [];
 }
 async function socketsNow(): Promise<any[]> {
-  const body = await (await api("/v1/workspaces/desk/triggers?days=1")).json();
+  const body = await (await api("/v1/projects/desk/triggers?days=1")).json();
   return body.sockets ?? [];
 }
 
@@ -184,7 +184,7 @@ before(async () => {
       c.once("error", () => resolve(false));
     });
   });
-  const deployed = await api("/v1/workspaces/desk/deploy", { method: "POST", body: JSON.stringify({ files: FILES(`ws://127.0.0.1:${wsPort}/feed`, `http://127.0.0.1:${ssePort}/events`) }) });
+  const deployed = await api("/v1/projects/desk/deploy", { method: "POST", body: JSON.stringify({ files: FILES(`ws://127.0.0.1:${wsPort}/feed`, `http://127.0.0.1:${ssePort}/events`) }) });
   assert.equal(deployed.status, 200, await deployed.text());
   // No model call: the agent the flows name is taken away, so each run fails at once.
   fs.rmSync(path.join(store, "default/workspaces/desk/agents/watcher"), { recursive: true, force: true });
@@ -220,7 +220,7 @@ test("a WebSocket flow: send: subscribes on open, filter: keeps the trades, each
   const all = await runsOf("feed");
   assert.equal(all.length, 2, JSON.stringify(all));
   for (const r of runs) assert.deepEqual(await tagsOf(r.id), ["websocket"], r.id);
-  const trail = await (await api(`/v1/workspaces/desk/runs/${all[0]!.id}`)).json();
+  const trail = await (await api(`/v1/projects/desk/runs/${all[0]!.id}`)).json();
   assert.match(JSON.stringify(trail), /\\?"type\\?":\s*\\?"trade\\?"/, "the message is the run's body");
   const s = (await socketsNow()).find((x) => x.flow === "feed");
   assert.equal(s?.state, "connected", JSON.stringify(s));
@@ -246,7 +246,7 @@ test("an SSE flow: each event a run; the stream ends and comes back with Last-Ev
 test("undeploying a flow closes its connection; the other is held on", opts, async () => {
   const before = wsSockets.size;
   assert.ok(before >= 1);
-  const del = await api("/v1/workspaces/desk/source", { method: "DELETE", body: JSON.stringify({ path: "flows/feed.md" }) });
+  const del = await api("/v1/projects/desk/source", { method: "DELETE", body: JSON.stringify({ path: "flows/feed.md" }) });
   assert.equal(del.status, 200, await del.text());
   await until("the WebSocket far end sees it close", async () => wsSockets.size === 0);
   await until("feed is gone from the triggers' sockets", async () => !(await socketsNow()).some((x) => x.flow === "feed"));

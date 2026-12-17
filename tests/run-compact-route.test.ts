@@ -28,14 +28,14 @@ fs.writeFileSync(path.join(ws, "flows", "f.md"), "---\nname: f\ntrigger: manual\
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const { readRun } = await import("@/lib/store");
-const agentRun = await import("../app/v1/workspaces/[workspace]/agents/[agent]/run/route.ts");
-const flowRun = await import("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts");
+const agentRun = await import("../app/v1/projects/[workspace]/agents/[agent]/run/route.ts");
+const flowRun = await import("../app/v1/projects/[workspace]/flows/[flow]/run/route.ts");
 const admin = (await createApiKey("acme", "admin", "ana@acme.test", undefined, "admin")).key;
 
 const req = (url: string, body: unknown) =>
   new NextRequest(url, { method: "POST", headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" }, body: JSON.stringify(body) });
-const agent = (body: unknown) => agentRun.POST(req("https://app.example.test/v1/workspaces/desk/agents/w/run", body), { params: Promise.resolve({ workspace: "desk", agent: "w" }) });
-const flow = (body: unknown) => flowRun.POST(req("https://app.example.test/v1/workspaces/desk/flows/f/run", body), { params: Promise.resolve({ workspace: "desk", flow: "f" }) });
+const agent = (body: unknown) => agentRun.POST(req("https://app.example.test/v1/projects/desk/agents/w/run", body), { params: Promise.resolve({ workspace: "desk", agent: "w" }) });
+const flow = (body: unknown) => flowRun.POST(req("https://app.example.test/v1/projects/desk/flows/f/run", body), { params: Promise.resolve({ workspace: "desk", flow: "f" }) });
 
 const { SHAPES } = await import("../server/openapi.ts");
 
@@ -77,7 +77,7 @@ async function passesThrough() {
   assert.equal(stored.steps.length, 1);
   assert.match(stored.steps[0]!.instruction, /checkpoint summary/);
   // Waited for (?wait=true), the answer — 202 still running here, the worker is off — echoes compact too.
-  const waited = await agentRun.POST(req("https://app.example.test/v1/workspaces/desk/agents/w/run?wait=true&timeout=1", { task: "again", test: true, context: "chat-c", compact: true }), { params: Promise.resolve({ workspace: "desk", agent: "w" }) });
+  const waited = await agentRun.POST(req("https://app.example.test/v1/projects/desk/agents/w/run?wait=true&timeout=1", { task: "again", test: true, context: "chat-c", compact: true }), { params: Promise.resolve({ workspace: "desk", agent: "w" }) });
   assert.equal((await waited.json()).compact, true, "a waited compaction answer echoes compact as well");
   const plainStart = await (await agent({ task: "next", test: true, context: "chat-c" })).json();
   assert.equal(plainStart.compact, undefined, "an ordinary turn's start answer has no compact");
@@ -98,8 +98,8 @@ test("the flow route refuses compact: compaction is for agent runs", async () =>
 
 test("the OpenAPI agent run body has compact; the flow run body does not", () => {
   const props = (op: string) => (SHAPES[op]?.body as { properties?: Record<string, unknown> } | undefined)?.properties ?? {};
-  assert.ok("compact" in props("POST /v1/workspaces/{workspace}/agents/{agent}/run"));
-  assert.ok(!("compact" in props("POST /v1/workspaces/{workspace}/flows/{flow}/run")));
+  assert.ok("compact" in props("POST /v1/projects/{workspace}/agents/{agent}/run"));
+  assert.ok(!("compact" in props("POST /v1/projects/{workspace}/flows/{flow}/run")));
 });
 
 test("the dashboard runs table labels a compaction run as a conversation summary, from the language files (no hard-coded words)", () => {

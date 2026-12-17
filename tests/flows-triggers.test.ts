@@ -59,8 +59,8 @@ function setup(t: TestContext, mirrored: boolean) {
 }
 
 async function saveSchedule(tenant: string, workspace: string) {
-  const { PATCH } = await import("../app/v1/workspaces/[workspace]/flows/[flow]/route");
-  const request = new NextRequest("http://localhost/v1/workspaces/shorts/flows/daily-short", {
+  const { PATCH } = await import("../app/v1/projects/[workspace]/flows/[flow]/route");
+  const request = new NextRequest("http://localhost/v1/projects/shorts/flows/daily-short", {
     method: "PATCH",
     headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
     body: JSON.stringify({ trigger: { trigger: "schedule", schedule: "0 22 * * *", timezone: "Asia/Tehran" } }),

@@ -28,9 +28,9 @@ const { createApiKey } = await import("../server/auth.ts");
 const { resetIdempotencyMemory } = await import("../server/idempotency.ts");
 const { CURRENT_API_VERSION: NOW, CREDIT_ERROR_VERSION, RESOLVED_VERSION_HEADER } = await import("../server/api-version.ts");
 type Handler = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
-const approve = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/approve/route.ts")) as unknown as { POST: Handler };
-const rerun = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/rerun/route.ts")) as unknown as { POST: Handler };
-const flowRoute = (await import("../app/v1/workspaces/[workspace]/flows/[flow]/route.ts")) as unknown as { PATCH: Handler };
+const approve = (await import("../app/v1/projects/[workspace]/runs/[runId]/approve/route.ts")) as unknown as { POST: Handler };
+const rerun = (await import("../app/v1/projects/[workspace]/runs/[runId]/rerun/route.ts")) as unknown as { POST: Handler };
+const flowRoute = (await import("../app/v1/projects/[workspace]/flows/[flow]/route.ts")) as unknown as { PATCH: Handler };
 const { writeRun, readRun, listRuns } = await import("@/lib/store");
 
 const TENANT = "acme";
@@ -59,7 +59,7 @@ const gate = (agent: string, group: number) => ({ agent, instruction: "do it", g
 const parkTwo = (id: string) =>
   writeRun(TENANT, WS, { id, flow: "publish", status: "awaiting-approval", startedAt: new Date().toISOString(), finishedAt: null, steps: [gate("writer", 1), gate("checker", 1)] } as never);
 const decide = (id: string, body: unknown, headers: Record<string, string> = {}) =>
-  approve.POST(req("POST", `/v1/workspaces/${WS}/runs/${id}/approve`, body, headers), ctx({ workspace: WS, runId: id }));
+  approve.POST(req("POST", `/v1/projects/${WS}/runs/${id}/approve`, body, headers), ctx({ workspace: WS, runId: id }));
 const statuses = (id: string) => readRun(TENANT, WS, id)!.steps.map((s) => s.status);
 
 test("approve with nothing named: several waiting is a 400 listing them, deciding none", async () => {
@@ -118,7 +118,7 @@ test("at and the older step that disagree are refused: approve, flow edits, reru
   assert.match(await clash.text(), /at and the older step disagree/);
   assert.deepEqual(statuses("run-clash"), ["awaiting-approval", "awaiting-approval"]);
 
-  const patch = (body: unknown) => flowRoute.PATCH(req("PATCH", `/v1/workspaces/${WS}/flows/publish`, body), ctx({ workspace: WS, flow: "publish" }));
+  const patch = (body: unknown) => flowRoute.PATCH(req("PATCH", `/v1/projects/${WS}/flows/publish`, body), ctx({ workspace: WS, flow: "publish" }));
   const bad = await patch({ edit: { op: "remove", at: 0, step: 1 } });
   assert.equal(bad.status, 400);
   assert.equal(fs.readFileSync(FLOW_FILE, "utf8"), FLOW, "nothing removed");
@@ -132,7 +132,7 @@ test("at and the older step that disagree are refused: approve, flow edits, reru
   fs.writeFileSync(FLOW_FILE, FLOW);
 
   writeRun(TENANT, WS, { id: "run-done", flow: "publish", status: "completed", startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), steps: [{ ...gate("writer", 1), status: "completed" }, { ...gate("writer", 2), status: "completed" }] } as never);
-  const r = await rerun.POST(req("POST", `/v1/workspaces/${WS}/runs/run-done/rerun`, { at: 1, step: 2 }), ctx({ workspace: WS, runId: "run-done" }));
+  const r = await rerun.POST(req("POST", `/v1/projects/${WS}/runs/run-done/rerun`, { at: 1, step: 2 }), ctx({ workspace: WS, runId: "run-done" }));
   assert.equal(r.status, 400);
 });
 
@@ -149,7 +149,7 @@ test("an Idempotency-Key replay answers in the retry's own version, and the work
   writeRun(TENANT, WS, { id: "run-src", flow: "publish", status: "completed", startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), steps: [{ ...gate("writer", 1), status: "completed" }, { ...gate("writer", 2), status: "completed" }] } as never);
   const before = listRuns(TENANT, WS).length;
   const send = (version: string) =>
-    rerun.POST(req("POST", `/v1/workspaces/${WS}/runs/run-src/rerun`, { at: 2 }, { "idempotency-key": "k-rerun", [RESOLVED_VERSION_HEADER]: version }), ctx({ workspace: WS, runId: "run-src" }));
+    rerun.POST(req("POST", `/v1/projects/${WS}/runs/run-src/rerun`, { at: 2 }, { "idempotency-key": "k-rerun", [RESOLVED_VERSION_HEADER]: version }), ctx({ workspace: WS, runId: "run-src" }));
   const old = await send(OLD);
   assert.equal(old.status, 200, await old.clone().text());
   const o = (await old.json()) as Record<string, unknown>;
@@ -168,7 +168,7 @@ test("a kept answer from the release before (old names, unmarked) replays in the
   resetIdempotencyMemory();
   const { idempotent } = await import("../server/idempotency.ts");
   const { NextResponse } = await import("next/server");
-  const url = `/v1/workspaces/${WS}/runs/run-legacy/approve`;
+  const url = `/v1/projects/${WS}/runs/run-legacy/approve`;
   // What the release before 2026-12-14 kept: its own body, plain, in the old names.
   const first = await idempotent(req("POST", url, { decision: "approve", step: 0 }, { "idempotency-key": "k-legacy" }), async () => NextResponse.json({ ok: true, decision: "approve", steps: [0] }));
   assert.equal(first.status, 200);
@@ -186,7 +186,7 @@ test("a kept answer from the release before (old names, unmarked) replays in the
   assert.equal(ran, 0, "nothing ran again");
 
   // A route whose names did not change replays byte for byte.
-  const other = `/v1/workspaces/${WS}/runs/run-legacy/stop`;
+  const other = `/v1/projects/${WS}/runs/run-legacy/stop`;
   await idempotent(req("POST", other, {}, { "idempotency-key": "k-other" }), async () => NextResponse.json({ ok: true, steps: 3 }));
   const replay = await idempotent(req("POST", other, {}, { "idempotency-key": "k-other" }), async () => NextResponse.json({ ran: true }));
   assert.deepEqual(await replay.json(), { ok: true, steps: 3 });
@@ -248,7 +248,7 @@ test("MCP message_run and decide_approval: a target given as null or empty is re
 test("rerun: a number that was sent is used or refused before the agent fallback", async () => {
   resetIdempotencyMemory();
   writeRun(TENANT, WS, { id: "run-twice", flow: "publish", status: "completed", startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), steps: [{ ...gate("writer", 1), status: "completed" }, { ...gate("writer", 2), status: "completed" }] } as never);
-  const send = (body: unknown) => rerun.POST(req("POST", `/v1/workspaces/${WS}/runs/run-twice/rerun`, body), ctx({ workspace: WS, runId: "run-twice" }));
+  const send = (body: unknown) => rerun.POST(req("POST", `/v1/projects/${WS}/runs/run-twice/rerun`, body), ctx({ workspace: WS, runId: "run-twice" }));
   const before = listRuns(TENANT, WS).length;
   for (const body of [{ agent: "writer", at: "2" }, { agent: "writer", at: 0 }, { agent: "writer", at: null }, { agent: "writer", step: 1.5 }]) {
     const res = await send(body);
@@ -278,7 +278,7 @@ test("a refusal kept by the release before, in Anthropic's error body, replays i
   resetIdempotencyMemory();
   const { idempotent } = await import("../server/idempotency.ts");
   const { NextResponse } = await import("next/server");
-  const url = `/v1/workspaces/${WS}/runs/run-x/message`;
+  const url = `/v1/projects/${WS}/runs/run-x/message`;
   const old = { type: "error", error: { type: "invalid_request_error", message: "2 steps are running — say which with { step }", running: [{ step: 0, agent: "a" }, { step: 1, agent: "b" }] } };
   await idempotent(req("POST", url, { text: "hi" }, { "idempotency-key": "k-env" }), async () => NextResponse.json(old, { status: 400 }));
   // As a pod of the release before kept it: its own bytes, no today's form beside them.
@@ -318,7 +318,7 @@ test("a signed-in page that said no version gets the old names beside today's; a
 test("a large kept answer keeps its claim whether both forms fit separately or only the legacy form fits", async () => {
   const { idempotent, keptAnswersForTest } = await import("../server/idempotency.ts");
   const { versionedJson } = await import("../server/api-version.ts");
-  const url = `/v1/workspaces/${WS}/runs/run-big/rerun`;
+  const url = `/v1/projects/${WS}/runs/run-big/rerun`;
   for (const size of [600_000, 1_000_001]) {
     resetIdempotencyMemory();
     // "steps" takes one character less than "agents". At the boundary,
@@ -363,7 +363,7 @@ test("an MCP tool call retried across the deploy replays: it is fingerprinted on
   assert.equal(before.status, 200, await before.clone().text());
   // This release: the same tool call, the inner body now { decision, at, all }.
   const c = dec.call({ workspace: WS, run_id: "run-mcp", decision: "approve", at: 0 })!;
-  const inner = req("POST", `/v1/workspaces/${WS}/runs/run-mcp/approve`, c.body, { ...key, [MCP_INNER_HEADER]: mcpInnerSecret() });
+  const inner = req("POST", `/v1/projects/${WS}/runs/run-mcp/approve`, c.body, { ...key, [MCP_INNER_HEADER]: mcpInnerSecret() });
   fingerprintAs(inner, c.fingerprint);
   const again = await approve.POST(inner, ctx({ workspace: WS, runId: "run-mcp" }));
   assert.equal(again.status, 200, await again.clone().text());
@@ -371,20 +371,20 @@ test("an MCP tool call retried across the deploy replays: it is fingerprinted on
   assert.equal(statuses("run-mcp")[1], "awaiting-approval", "nothing decided twice");
 
   // A request from outside cannot choose what it is fingerprinted on.
-  const outside = req("POST", `/v1/workspaces/${WS}/runs/run-mcp/approve`, { decision: "approve", at: 1 }, key);
+  const outside = req("POST", `/v1/projects/${WS}/runs/run-mcp/approve`, { decision: "approve", at: 1 }, key);
   fingerprintAs(outside, { decision: "approve", step: 0 });
   assert.equal((await approve.POST(outside, ctx({ workspace: WS, runId: "run-mcp" }))).status, 422);
 });
 
 test("a null at beside a step that names one is refused at every pin, never the run-wide inbox or every gate", async () => {
   resetIdempotencyMemory();
-  const message = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/message/route.ts")) as unknown as { POST: Handler };
+  const message = (await import("../app/v1/projects/[workspace]/runs/[runId]/message/route.ts")) as unknown as { POST: Handler };
   writeRun(TENANT, WS, {
     id: "run-null-at", flow: "publish", status: "running", startedAt: new Date().toISOString(), finishedAt: null,
     steps: [{ ...gate("writer", 1), status: "running" }, { ...gate("checker", 1), status: "completed" }],
   } as never);
   const send = (body: unknown, v: string) =>
-    message.POST(req("POST", `/v1/workspaces/${WS}/runs/run-null-at/message`, body, { [RESOLVED_VERSION_HEADER]: v }), ctx({ workspace: WS, runId: "run-null-at" }));
+    message.POST(req("POST", `/v1/projects/${WS}/runs/run-null-at/message`, body, { [RESOLVED_VERSION_HEADER]: v }), ctx({ workspace: WS, runId: "run-null-at" }));
   for (const v of [OLD, NOW]) {
     const res = await send({ text: "hello", at: null, step: 1 }, v);
     assert.equal(res.status, 400, v);
@@ -402,7 +402,7 @@ test("a null at beside a step that names one is refused at every pin, never the 
 test("flow edits: every op that names a line takes at (optional and instruction too), and a clash is refused single or batched", async () => {
   resetIdempotencyMemory();
   fs.writeFileSync(FLOW_FILE, FLOW);
-  const patch = (body: unknown) => flowRoute.PATCH(req("PATCH", `/v1/workspaces/${WS}/flows/publish`, body), ctx({ workspace: WS, flow: "publish" }));
+  const patch = (body: unknown) => flowRoute.PATCH(req("PATCH", `/v1/projects/${WS}/flows/publish`, body), ctx({ workspace: WS, flow: "publish" }));
   for (const e of [{ op: "optional", on: true }, { op: "instruction", text: "changed" }]) {
     for (const body of [{ edit: { ...e, at: 0, step: 1 } }, { edits: [{ ...e, at: 0, step: 1 }] }, { edit: { ...e, at: null, step: 1 } }]) {
       const res = await patch(body);
@@ -460,12 +460,12 @@ test("at and step are compared as the indexes the route reads: digits agree wher
   assert.match(String(atConflict({ at: 0, step: 1 })), /disagree/);
 
   resetIdempotencyMemory();
-  const message = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/message/route.ts")) as unknown as { POST: Handler };
+  const message = (await import("../app/v1/projects/[workspace]/runs/[runId]/message/route.ts")) as unknown as { POST: Handler };
   writeRun(TENANT, WS, {
     id: "run-digits", flow: "publish", status: "running", startedAt: new Date().toISOString(), finishedAt: null,
     steps: [{ ...gate("writer", 1), status: "running" }, { ...gate("checker", 1), status: "running" }],
   } as never);
-  const send = (body: unknown) => message.POST(req("POST", `/v1/workspaces/${WS}/runs/run-digits/message`, body, { [RESOLVED_VERSION_HEADER]: NOW }), ctx({ workspace: WS, runId: "run-digits" }));
+  const send = (body: unknown) => message.POST(req("POST", `/v1/projects/${WS}/runs/run-digits/message`, body, { [RESOLVED_VERSION_HEADER]: NOW }), ctx({ workspace: WS, runId: "run-digits" }));
   const ok = await send({ text: "hi", at: 1, step: "01" });
   assert.equal(ok.status, 200, await ok.clone().text());
   assert.equal(((await ok.json()) as { at: number }).at, 1);
@@ -480,7 +480,7 @@ test("a browser's old names beside today's leave every other value as it is (a Y
   const { withOldNamesBeside } = await import("../server/public-names.ts");
   const day = new Date("2026-12-14T00:00:00Z");
   const body = { flows: [{ name: "f", filter: { day }, agents: [{ agent: "writer" }] }] };
-  const both = withOldNamesBeside("GET", `/v1/workspaces/${WS}/flows`, body) as { flows: { filter: { day: unknown }; steps?: unknown }[] };
+  const both = withOldNamesBeside("GET", `/v1/projects/${WS}/flows`, body) as { flows: { filter: { day: unknown }; steps?: unknown }[] };
   assert.equal(both.flows[0].filter.day, day, "the same Date, not a spread {}");
   assert.equal(JSON.parse(JSON.stringify(both)).flows[0].filter.day, "2026-12-14T00:00:00.000Z");
   assert.ok(both.flows[0].steps, "the old name is beside");

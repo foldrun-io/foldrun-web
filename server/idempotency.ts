@@ -315,8 +315,10 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
   }
   if (auth.tenant === null) return handler();
 
-  const url = req.nextUrl;
-  const scopeId = (scope?: string) => sha(`${auth.tenant}\n${auth.actor.kind}:${auth.actor.id}\n${req.method} ${url.pathname}${scope ? `\n${scope}` : ""}\n${key}`).slice(0, 40);
+  // Persist the pre-rename route identity so both pod generations see the same claim.
+  const path = req.nextUrl.pathname.replace(/^\/v1\/projects(?=\/|$)/, "/v1/workspaces");
+  const operation = `${req.method} ${path}`;
+  const scopeId = (scope?: string) => sha(`${auth.tenant}\n${auth.actor.kind}:${auth.actor.id}\n${operation}${scope ? `\n${scope}` : ""}\n${key}`).slice(0, 40);
   let id: string | undefined;
   const claimId = async () => id ??= scopeId(typeof opts.scope === "object" ? await opts.scope.resolve() : opts.scope);
   // The door first (opts.door): a full one reads no body and claims no key.
@@ -342,19 +344,19 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
     if (permit) taken.set(req, permit);
   }
   try {
-    return await keyed(req, await claimId(), url, handler, opts);
+    return await keyed(req, await claimId(), operation, handler, opts);
   } finally {
     taken.delete(req);
     await permit?.release();
   }
 }
 
-async function keyed(req: NextRequest, id: string, url: NextRequest["nextUrl"], handler: () => Promise<Response>, opts: IdempotentOptions): Promise<Response> {
+async function keyed(req: NextRequest, id: string, operation: string, handler: () => Promise<Response>, opts: IdempotentOptions): Promise<Response> {
   const stated = !opts.useRouteFingerprint && isMcpInnerCall(req.headers) ? fingerprintBodyOf(req) : undefined;
   const bytes = stated !== undefined ? new TextEncoder().encode(stated) : opts.fingerprint ? await opts.fingerprint(req) : new Uint8Array(await req.clone().arrayBuffer());
   // Keyed, not a bare hash: the body of PUT /v1/secrets IS a secret, and a
   // plain sha256 of it in Redis for a day is a guessing target offline.
-  const fp = sha(`${req.method} ${url.pathname}${requestQuery(url)}\n`) + crypto.createHmac("sha256", installKey()).update(bytes).digest("hex");
+  const fp = sha(`${operation}${requestQuery(req.nextUrl)}\n`) + crypto.createHmac("sha256", installKey()).update(bytes).digest("hex");
 
   const prior = await claim(id, { fp, state: "pending" });
   if (prior === "unavailable") {

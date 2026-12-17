@@ -29,7 +29,7 @@
     "publishOverA2a": "انتشار با A2A…",
     "publishedOutsideAgentsWithAnA2a": "<switch></switch>منتشرشده: ایجنت‌های بیرونی با کلید A2A می‌توانند آن را فراخوانی کنند",
     "publishedOverA2aOutsideAgentsWith": "منتشرشده با A2A: ایجنت‌های بیرونی با کلید A2A که نام این فلو در آن آمده می‌توانند آن را فراخوانی کنند",
-    "publishingAFlowNeedsTheAdmin": "انتشار فلو به نقش ادمین نیاز دارد (workspace:manage)",
+    "publishingAFlowNeedsTheAdmin": "انتشار فلو به نقش ادمین نیاز دارد (project:manage)",
     "publishingNeedsTheAdminRole": "انتشار به نقش ادمین نیاز دارد.",
     "save": "ذخیره",
     "saving": "در حال ذخیره…",

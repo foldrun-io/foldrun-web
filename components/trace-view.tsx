@@ -63,7 +63,7 @@ function CallBody({ run, call, tenant }: { run: CallRun; call: string; tenant: s
   const [state, setState] = useState<{ input?: string; output?: string; inputChars?: number; outputChars?: number; inputCut?: boolean; outputCut?: boolean } | string | null>(null);
   useEffect(() => {
     let live = true;
-    fetch(`/v1/workspaces/${encodeURIComponent(run.workspace)}/runs/${encodeURIComponent(run.runId)}/calls/${encodeURIComponent(call)}`, { headers: { "x-foldrun-tenant": tenant } })
+    fetch(`/v1/projects/${encodeURIComponent(run.workspace)}/runs/${encodeURIComponent(run.runId)}/calls/${encodeURIComponent(call)}`, { headers: { "x-foldrun-tenant": tenant } })
       .then(async (r) => {
         const body = (await r.json().catch(() => ({}))) as { call?: object; error?: string };
         if (live) setState(r.ok && body.call ? body.call : callContentError(r.status, body.error));
@@ -104,7 +104,7 @@ function Row({ line, callRun, tenant }: { line: TraceLine; callRun?: CallRun; te
   const [open, setOpen] = useState(false);
   const [io, setIo] = useState(false);
   // Drawn but disabled for a viewer, with the reason on hover (components/role.tsx).
-  const mayReadCalls = useCan("workspace:write");
+  const mayReadCalls = useCan("project:write");
   const long = line.text.length > 180 || line.text.includes("\n");
   const mark = line.kind === "verify" && line.ok === false ? { icon: "✗", tone: "text-danger" } : MARK[line.kind];
   return (

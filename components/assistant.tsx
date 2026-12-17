@@ -82,7 +82,7 @@ function workspaceOfPath(pathname: string, workspaces: string[]): string | null 
  * Docs) it works in the one picked in its header, remembered per browser.
  */
 export function AssistantDock({ tenant }: { tenant: string }) {
-  const mayWrite = useCan("workspace:write");
+  const mayWrite = useCan("project:write");
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [seed, setSeed] = useState<string | null>(null);
@@ -153,7 +153,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
   useEffect(() => {
     if (!open || workspaces !== null) return;
     let live = true;
-    fetch("/v1/workspaces", { headers: { "x-foldrun-tenant": tenant } })
+    fetch("/v1/projects", { headers: { "x-foldrun-tenant": tenant } })
       .then(async (res) => {
         const body = (await res.json().catch(() => ({}))) as { workspaces?: { name: string }[]; error?: string };
         if (!live) return;
@@ -208,7 +208,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
         // The wrapper holds the fixed position so the tooltip still shows
         // (why it is off) while the button is disabled. On a phone it sat
         // over page buttons; there it is in the bottom bar (PhoneBar).
-        <Tooltip label={mayWrite ? $t("components.assistant.askHowFoldrunWorksOrHave") : needs("workspace:write")}>
+        <Tooltip label={mayWrite ? $t("components.assistant.askHowFoldrunWorksOrHave") : needs("project:write")}>
           <span className="fixed bottom-5 end-5 z-30 inline-flex max-md:hidden">
             <button
               type="button"
@@ -381,7 +381,7 @@ function AssistantPanel({
       setMessages((m) => [...m, { role: "assistant", content: error, error: true }]);
     };
     try {
-      const res = await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/assistant`, {
+      const res = await fetch(`/v1/projects/${encodeURIComponent(workspace)}/assistant`, {
         method: "POST",
         headers: { ...headers, accept: "text/event-stream" },
         body: JSON.stringify({
@@ -478,7 +478,7 @@ function AssistantPanel({
     const done: string[] = [];
     try {
       for (const f of which) {
-        const res = await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/source`, {
+        const res = await fetch(`/v1/projects/${encodeURIComponent(workspace)}/source`, {
           method: "PUT",
           headers,
           // A new file expects none there (ifMatch: null): one created since
@@ -857,14 +857,14 @@ function Message({
   );
 }
 
-/** POST /v1/workspaces for a blank workspace — what the dashboard's own
+/** POST /v1/projects for a blank workspace — what the dashboard's own
  *  "Create workspace" sends — with ifAbsent, so a name that exists (or that
  *  someone creates meanwhile) is refused by the server, never deployed over.
  *  Null when it worked, else the refusal. */
 async function createWorkspace(tenant: string, name: string): Promise<string | null> {
   if (!WORKSPACE_NAME.test(name)) return $t("components.assistant.lowerCaseLettersDigitsAndDashes");
   try {
-    await postCreate("/v1/workspaces", tenant, name, { template: true, ifAbsent: true });
+    await postCreate("/v1/projects", tenant, name, { template: true, ifAbsent: true });
     return null;
   } catch (err) {
     return err instanceof Error ? err.message : $t("components.assistant.couldNotReachThePlatform");
@@ -884,7 +884,7 @@ function WorkspaceCard({
   busy: boolean;
   onCreate: (ws: ProposedWorkspace) => void;
 }) {
-  const mayManage = useCan("workspace:manage");
+  const mayManage = useCan("project:manage");
   const [state, setState] = useState<"idle" | "creating">("idle");
   const [error, setError] = useState<string | null>(null);
   return (
@@ -895,7 +895,7 @@ function WorkspaceCard({
         {exists ? (
           <span className="ms-auto text-fg-muted">{$t("components.assistant.exists")}</span>
         ) : (
-          <Tooltip label={mayManage ? undefined : needs("workspace:manage")}>
+          <Tooltip label={mayManage ? undefined : needs("project:manage")}>
             <span className="ms-auto inline-flex">
               <button
                 type="button"
@@ -924,7 +924,7 @@ function WorkspaceCard({
 
 /** The first workspace of an account, named by hand. */
 function CreateWorkspace({ tenant, onCreated }: { tenant: string; onCreated: (ws: string) => void }) {
-  const mayManage = useCan("workspace:manage");
+  const mayManage = useCan("project:manage");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -949,7 +949,7 @@ function CreateWorkspace({ tenant, onCreated }: { tenant: string; onCreated: (ws
           placeholder="e.g. ads-desk"
           className="min-w-0 flex-1 text-sm"
         />
-        <Tooltip label={mayManage ? undefined : needs("workspace:manage")}>
+        <Tooltip label={mayManage ? undefined : needs("project:manage")}>
           <span className="inline-flex">
             <button type="submit" disabled={busy || !name.trim() || !mayManage} className={buttonVariants({ variant: "primary", size: "md" })}>
               {busy ? $t("components.assistant.creating") : $t("components.assistant.create")}
@@ -1012,9 +1012,9 @@ function ProposedFile({
 
 /** A button that opens the assistant with a message started for the person. */
 export function AskAiButton({ prompt, label, title, variant = "secondary" }: { prompt?: string; label: string; title?: string; variant?: "minimal" | "secondary" }) {
-  const mayWrite = useCan("workspace:write");
+  const mayWrite = useCan("project:write");
   return (
-    <Tooltip label={mayWrite ? title : needs("workspace:write")}>
+    <Tooltip label={mayWrite ? title : needs("project:write")}>
       <span className="inline-flex">
         <button
           type="button"

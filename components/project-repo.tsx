@@ -2,7 +2,7 @@
 
 // A project's linked repository (FOL-767): which of the team's GitHub or
 // GitLab connections, which repository, which branch. The same routes as
-// `foldrun workspace repo` (/v1/workspaces/<ws>/repo). Nothing deploys on a
+// `foldrun workspace repo` (/v1/projects/<ws>/repo). Nothing deploys on a
 // push yet (FOL-56).
 
 import { $t } from "@/i18n";
@@ -49,7 +49,7 @@ export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string
   const [branch, setBranch] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const api = `/v1/workspaces/${encodeURIComponent(workspace)}/repo`;
+  const api = `/v1/projects/${encodeURIComponent(workspace)}/repo`;
 
   // The link and the connections, fetched — no state set here, so the mount effect sets it only when the answer comes.
   const fetchAll = async (): Promise<{ link: RepoLinkView | null; conns: Conn[] | null } | { error: string }> => {

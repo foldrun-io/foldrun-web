@@ -40,8 +40,8 @@ async function setup() {
   await users.setEmailVerified(me.id);
   const { key } = await auth.createApiKey(tenant, "ci", me.email, undefined, "editor");
   const cookie = `${users.SESSION_COOKIE}=${(await users.mintSession((await users.findUserById(me.id))!)).value}`;
-  const keyReq = (p = "/v1/workspaces") => new NextRequest(`http://x${p}`, { headers: { authorization: `Bearer ${key}` } });
-  const cookieReq = (p = "/v1/workspaces") => new NextRequest(`http://x${p}`, { headers: { cookie } });
+  const keyReq = (p = "/v1/projects") => new NextRequest(`http://x${p}`, { headers: { authorization: `Bearer ${key}` } });
+  const cookieReq = (p = "/v1/projects") => new NextRequest(`http://x${p}`, { headers: { cookie } });
   return { auth, users, tenant, keyReq, cookieReq };
 }
 
@@ -95,7 +95,7 @@ test("answering an agent's question resolves its caller once, on a key or on a s
   await migrate();
   const auth = await import("../server/auth.ts");
   const users = await import("../server/users.ts");
-  const answerRoute = await import("../app/v1/workspaces/[workspace]/runs/[runId]/answer/route.ts");
+  const answerRoute = await import("../app/v1/projects/[workspace]/runs/[runId]/answer/route.ts");
   const { writeRun } = await import("../../foldrun-core/src/store.ts");
   const { postQuestion } = await import("../../foldrun-platform/src/operator-store.ts");
   const tenant = `ans${Date.now()}`;
@@ -112,7 +112,7 @@ test("answering an agent's question resolves its caller once, on a key or on a s
   };
   const answer = (runId: string, questionId: string, headers: Record<string, string>) =>
     answerRoute.POST(
-      new NextRequest(`http://x/v1/workspaces/desk/runs/${runId}/answer`, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": `k-${runId}`, ...headers }, body: JSON.stringify({ question: questionId, answer: "10" }) }),
+      new NextRequest(`http://x/v1/projects/desk/runs/${runId}/answer`, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": `k-${runId}`, ...headers }, body: JSON.stringify({ question: questionId, answer: "10" }) }),
       { params: Promise.resolve({ workspace: "desk", runId }) },
     );
   const who = (queries: string[]) => queries.filter((q) => /from "(api_keys|sessions)"|from "users"/.test(q));

@@ -29,8 +29,8 @@ const mkWorkspace = (name: string) => {
 const { NextRequest } = await import("next/server");
 const { createApiKey, listApiKeys, retargetKeyWorkspaces } = await import("../server/auth.ts");
 const U = await import("../server/users.ts");
-const wsRoute = await import("../app/v1/workspaces/[workspace]/route.ts");
-const runsRoute = await import("../app/v1/workspaces/[workspace]/runs/route.ts");
+const wsRoute = await import("../app/v1/projects/[workspace]/route.ts");
+const runsRoute = await import("../app/v1/projects/[workspace]/runs/route.ts");
 
 const PW = "a long and unusual passphrase 42!";
 const owner = await U.createUser("owner@reuse.test", PW, TENANT, { request: "free" });
@@ -47,7 +47,7 @@ const { key: everything } = await createApiKey(TENANT, "all", owner.email, undef
 const flows = { a2a: { workspace: "desk", flows: ["f"], maxTasks: 1 } };
 const { record: a2aRec } = await createApiKey(TENANT, "a2a desk", owner.email, undefined, "viewer", ["desk"], { a2a: flows.a2a });
 
-const call = (k: string, ws: string) => runsRoute.GET(new NextRequest(`http://x/v1/workspaces/${ws}/runs`, { headers: { authorization: `Bearer ${k}` } }), { params: Promise.resolve({ workspace: ws }) });
+const call = (k: string, ws: string) => runsRoute.GET(new NextRequest(`http://x/v1/projects/${ws}/runs`, { headers: { authorization: `Bearer ${k}` } }), { params: Promise.resolve({ workspace: ws }) });
 const workspacesOf = async (id: string) => (await U.listMembers(TENANT)).find((m) => m.id === id)?.workspaces;
 const keyScope = async (id: string) => (await listApiKeys(TENANT)).find((k) => k.id === id);
 
@@ -56,7 +56,7 @@ test("deleting a project takes its name off keys, members and invites; none left
   await U.mintInvite(TENANT, "editor", { email: "other@reuse.test", workspaces: ["keep"], by: owner });
   assert.equal((await call(onlyDesk, "desk")).status, 200, "before: its project opens");
 
-  const del = await wsRoute.DELETE(new NextRequest(`http://x/v1/workspaces/desk`, { method: "DELETE", headers: { authorization: `Bearer ${admin}` } }), { params: Promise.resolve({ workspace: "desk" }) });
+  const del = await wsRoute.DELETE(new NextRequest(`http://x/v1/projects/desk`, { method: "DELETE", headers: { authorization: `Bearer ${admin}` } }), { params: Promise.resolve({ workspace: "desk" }) });
   assert.equal(del.status, 200, await del.clone().text());
 
   assert.deepEqual((await keyScope(onlyDeskRec.id))?.workspaces, [], "emptied, not null");

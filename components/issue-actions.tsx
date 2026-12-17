@@ -23,7 +23,7 @@ import { Tooltip } from "@foldrun/ui/react/tooltip";
 export function IssueActions({ id, status, tenant, platform = false, accountWide = true, doctor = null, compact = false }: { id: string; status: IssueStatus; tenant: string; platform?: boolean; accountWide?: boolean; doctor?: { workspace: string; prompt: string } | null; compact?: boolean }) {
   const router = useRouter();
   const role = useCan("run:start");
-  const mayWrite = useCan("workspace:write");
+  const mayWrite = useCan("project:write");
   const allowed = role && (!platform || accountWide);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +53,7 @@ export function IssueActions({ id, status, tenant, platform = false, accountWide
   return (
     <span className="flex shrink-0 items-center gap-1.5">
       {compact ? null : showDoctor ? (
-        <Tooltip label={mayWrite ? $t("components.issue-actions.theAssistantReadsTheLatestRun") : needs("workspace:write")}>
+        <Tooltip label={mayWrite ? $t("components.issue-actions.theAssistantReadsTheLatestRun") : needs("project:write")}>
           <Button size="xs" disabled={!mayWrite} onClick={() => openAssistant(doctor!.prompt, doctor!.workspace)}>
             <Stethoscope />
             {$t("components.issue-actions.doctor")}

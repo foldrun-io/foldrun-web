@@ -24,9 +24,9 @@ const { createApiKey } = await import("../server/auth.ts");
 const { createUser, mintSession, SESSION_COOKIE } = await import("../server/users.ts");
 const { readRun, writeRun } = await import("@/lib/store");
 type Handler<P> = (req: NextRequest, ctx: { params: Promise<P> }) => Promise<Response>;
-const flowRun = (await import("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts")) as unknown as { POST: Handler<{ workspace: string; flow: string }> };
-const agentRun = (await import("../app/v1/workspaces/[workspace]/agents/[agent]/run/route.ts")) as unknown as { POST: Handler<{ workspace: string; agent: string }> };
-const rerun = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/rerun/route.ts")) as unknown as { POST: Handler<{ workspace: string; runId: string }> };
+const flowRun = (await import("../app/v1/projects/[workspace]/flows/[flow]/run/route.ts")) as unknown as { POST: Handler<{ workspace: string; flow: string }> };
+const agentRun = (await import("../app/v1/projects/[workspace]/agents/[agent]/run/route.ts")) as unknown as { POST: Handler<{ workspace: string; agent: string }> };
+const rerun = (await import("../app/v1/projects/[workspace]/runs/[runId]/rerun/route.ts")) as unknown as { POST: Handler<{ workspace: string; runId: string }> };
 
 const PW = "a long and unusual passphrase 42!";
 const TENANT = "payco";
@@ -61,12 +61,12 @@ const req = (who: Who, p: string, body: unknown) =>
   });
 
 async function startFlow(who: Who, body: Record<string, unknown> = { task: "go", test: true }) {
-  const res = await flowRun.POST(req(who, `/v1/workspaces/${WS}/flows/nightly/run`, body), { params: Promise.resolve({ workspace: WS, flow: "nightly" }) });
+  const res = await flowRun.POST(req(who, `/v1/projects/${WS}/flows/nightly/run`, body), { params: Promise.resolve({ workspace: WS, flow: "nightly" }) });
   assert.equal(res.status, 200, await res.clone().text());
   return readRun(TENANT, WS, (await res.json()).runId)!;
 }
 async function startAgent(who: Who) {
-  const res = await agentRun.POST(req(who, `/v1/workspaces/${WS}/agents/writer/run`, { task: "go", test: true }), { params: Promise.resolve({ workspace: WS, agent: "writer" }) });
+  const res = await agentRun.POST(req(who, `/v1/projects/${WS}/agents/writer/run`, { task: "go", test: true }), { params: Promise.resolve({ workspace: WS, agent: "writer" }) });
   assert.equal(res.status, 200, await res.clone().text());
   return readRun(TENANT, WS, (await res.json()).runId)!;
 }
@@ -108,7 +108,7 @@ test("a re-run is paid by whoever asks for it, not the source run's payer", asyn
   source.steps[0]!.status = "failed";
   writeRun(TENANT, WS, source);
   const again = async (who: Who) => {
-    const res = await rerun.POST(req(who, `/v1/workspaces/${WS}/runs/${source.id}/rerun`, { step: 1 }), { params: Promise.resolve({ workspace: WS, runId: source.id }) });
+    const res = await rerun.POST(req(who, `/v1/projects/${WS}/runs/${source.id}/rerun`, { step: 1 }), { params: Promise.resolve({ workspace: WS, runId: source.id }) });
     assert.equal(res.status, 200, await res.clone().text());
     return readRun(TENANT, WS, (await res.json()).runId)!;
   };
@@ -131,14 +131,14 @@ test("the payer is best effort: a person lookup that fails starts the run unattr
 });
 
 test("no run response shows the payer: the run detail, and the record text the stream sends, to an owner or a viewer", async () => {
-  const runRoute = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/route.ts")) as unknown as { GET: Handler<{ workspace: string; runId: string }> };
+  const runRoute = (await import("../app/v1/projects/[workspace]/runs/[runId]/route.ts")) as unknown as { GET: Handler<{ workspace: string; runId: string }> };
   const { runTextFor } = await import("../server/run-links.ts");
   const run = await startFlow({ key: cli });
   assert.equal(run.payer, editor.id, "kept on the record");
   const viewerKey = (await createApiKey(TENANT, "view", owner.email, undefined, "viewer", null)).key;
   for (const who of [{ cookie }, { key: viewerKey }]) {
     const res = await runRoute.GET(
-      new NextRequest(`http://localhost:3900/v1/workspaces/${WS}/runs/${run.id}`, { headers: { ...(who.key ? { authorization: `Bearer ${who.key}` } : {}), ...(who.cookie ? { cookie: who.cookie } : {}) } }),
+      new NextRequest(`http://localhost:3900/v1/projects/${WS}/runs/${run.id}`, { headers: { ...(who.key ? { authorization: `Bearer ${who.key}` } : {}), ...(who.cookie ? { cookie: who.cookie } : {}) } }),
       { params: Promise.resolve({ workspace: WS, runId: run.id }) },
     );
     assert.equal(res.status, 200, await res.clone().text());

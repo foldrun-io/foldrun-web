@@ -3,7 +3,7 @@
 // `next start` answers HTTP but gives an app route no way to take a WebSocket
 // upgrade, so the web image starts this instead (foldrun-infra Dockerfile,
 // self-hosting/Dockerfile): one http.Server, every request to Next exactly as
-// `next start` would, and an upgrade to /v1/workspaces/{workspace}/socket to
+// `next start` would, and an upgrade to /v1/projects/{workspace}/socket to
 // the run socket's door (server/run-socket.ts). Any other upgrade is closed:
 // production has no other WebSocket.
 //

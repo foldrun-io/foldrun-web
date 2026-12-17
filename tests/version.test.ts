@@ -151,11 +151,11 @@ test("/v1/changelog: refused without a key, newest first and capped with one", a
 
 test("every /v1 response carries X-Foldrun-Version, X-Foldrun-Api and X-Foldrun-Cli — refusals too", async () => {
   write(record);
-  const ok = await proxy(new NextRequest("http://x/v1/workspaces"));
+  const ok = await proxy(new NextRequest("http://x/v1/projects"));
   assert.equal(ok.headers.get("x-foldrun-version"), "v2026.10.01.3");
   assert.equal(ok.headers.get("x-foldrun-api"), release.API_VERSION);
   assert.equal(ok.headers.get("x-foldrun-cli"), "0.7.0");
-  const big = await proxy(new NextRequest("http://x/v1/workspaces/a/source", { method: "PUT", headers: { "content-length": String(1024 * 1024 * 1024) } }));
+  const big = await proxy(new NextRequest("http://x/v1/projects/a/source", { method: "PUT", headers: { "content-length": String(1024 * 1024 * 1024) } }));
   assert.equal(big.status, 413);
   assert.equal(big.headers.get("x-foldrun-version"), "v2026.10.01.3");
 });
@@ -163,7 +163,7 @@ test("every /v1 response carries X-Foldrun-Version, X-Foldrun-Api and X-Foldrun-
 test("no CLI version known: no X-Foldrun-Cli header rather than an empty one", async () => {
   fs.rmSync(file, { force: true });
   release._resetReleaseCache();
-  const res = await proxy(new NextRequest("http://x/v1/workspaces"));
+  const res = await proxy(new NextRequest("http://x/v1/projects"));
   assert.equal(res.headers.get("x-foldrun-version"), "dev");
   assert.equal(res.headers.get("x-foldrun-cli"), null);
 });
@@ -240,6 +240,7 @@ test("urls: the install's API and dashboard addresses, open to anyone, null wher
     assert.deepEqual(Object.keys(open).sort(), ["api", "capabilities", "urls", "version"]);
     assert.equal(open.capabilities.skillAttachments, true);
     assert.equal(open.capabilities.skillEffort, true);
+    assert.equal(open.capabilities.projectRoutes, true);
     assert.deepEqual({ api: open.urls.api, app: open.urls.app }, { api: "https://api.foldrun.dev", app: "https://dash.foldrun.dev" });
     assert.equal(open.urls.gateway, process.env.FOLDRUN_GATEWAY_URL?.trim().replace(/\/+$/, "") || null, "FOL-402: where the models are, for Claude Code's status line to find without a key");
     const full = await (await versionGET(authed())).json();

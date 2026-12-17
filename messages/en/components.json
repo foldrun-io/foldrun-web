@@ -29,7 +29,7 @@
     "publishOverA2a": "Publish over A2A…",
     "publishedOutsideAgentsWithAnA2a": "<switch></switch>Published — outside agents with an A2A key may call it",
     "publishedOverA2aOutsideAgentsWith": "Published over A2A — outside agents with an A2A key naming this flow may call it",
-    "publishingAFlowNeedsTheAdmin": "Publishing a flow needs the admin role (workspace:manage)",
+    "publishingAFlowNeedsTheAdmin": "Publishing a flow needs the admin role (project:manage)",
     "publishingNeedsTheAdminRole": "Publishing needs the admin role.",
     "save": "Save",
     "saving": "Saving…",

@@ -161,10 +161,10 @@ export default async function SettingsPage({
   const scope = await viewerScope();
   // A signing secret and a webhook URL (which carries its token) are what
   // an admin needs to wire a repository or a sender; the API hands them
-  // only to workspace:manage (the rotate route), and so does this page.
+  // only to project:manage (the rotate route), and so does this page.
   // No session — dev mode — is the owner.
   const role = await viewerRole();
-  const managesWorkspaces = role === null || can(role, "workspace:manage");
+  const managesWorkspaces = role === null || can(role, "project:manage");
   const visibleWorkspaces = listWorkspaces(tenant).filter((w) => scopeAllows(scope, w.name));
   const isOwner = role === null || role === "owner";
   const fm = readAgentsMdKeys(accountDir(tenant));
@@ -261,7 +261,7 @@ type Session = Awaited<ReturnType<typeof verifySession>>;
 /** An admin of every workspace (PUT /v1/account/beta's rule). */
 async function canJoinBeta(): Promise<boolean> {
   const role = await viewerRole();
-  return role !== null && can(role, "workspace:manage") && (await viewerScope()) === null;
+  return role !== null && can(role, "project:manage") && (await viewerScope()) === null;
 }
 
 async function GeneralTab({ tenant, qs, session, isOwner }: { tenant: string; qs: string; session: Session; isOwner: boolean }) {
@@ -582,7 +582,7 @@ export ${w.env}_URL=${origin}
 ${w.cli} deploy ./my-workspace --to my-workspace${w.env === "FOLDRUN" ? "" : ` --url "$${w.env}_URL" --token "$${w.env}_TOKEN"`}
 
 # call an agent and wait for the answer
-curl -X POST "$${w.env}_URL/v1/workspaces/my-workspace/agents/writer/run?wait=true" \\
+curl -X POST "$${w.env}_URL/v1/projects/my-workspace/agents/writer/run?wait=true" \\
   -H "Authorization: Bearer $${w.env}_TOKEN" \\
   -d '{"task":"draft a reply"}'`}
           </pre>
@@ -605,11 +605,11 @@ curl -X POST "$${w.env}_URL/v1/workspaces/my-workspace/agents/writer/run?wait=tr
             defaults={CUSTOMER_DEFAULTS}
             blocked={await listBlocked(tenant)}
             spend={await spendByCustomer(tenant, 7, chargeMargin())}
-            canManage={role === null || can(role, "workspace:manage")}
+            canManage={role === null || can(role, "project:manage")}
           />
           {/* The end customers the plan counts (plan limits slice 1b): an
               admin's over every project alone, as the routes are. */}
-          {(role === null || can(role, "workspace:manage")) && (await trackedCustomersProps(tenant))}
+          {(role === null || can(role, "project:manage")) && (await trackedCustomersProps(tenant))}
           </>
         ) : (
           <SettingsCard title={$t("settings.customers.customers")} description={$t("settings.customers.customersNeedEveryWorkspace")} />
@@ -680,7 +680,7 @@ async function SubscriptionsSection({
             project only, as /v1/webhooks refuses anyone else — every read is
             inside this branch. */}
         {/* A support view does not see them: a receiver URL may carry its own token. */}
-        {scope === null && (role === null || can(role, "workspace:manage")) && (await viewerSeesTokens()) ? (
+        {scope === null && (role === null || can(role, "project:manage")) && (await viewerSeesTokens()) ? (
           <WebhookSubscriptionsCard
             tenant={tenant}
             subscriptions={await Promise.all((await listSubscriptions(tenant)).map((s) => withEndpoint(tenant, s)))}

@@ -108,24 +108,24 @@ const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : und
 // Static import paths, so the bundler sees every module a tool may reach.
 const R = {
   me: () => import("@/app/v1/me/route"),
-  workspaces: () => import("@/app/v1/workspaces/route"),
+  workspaces: () => import("@/app/v1/projects/route"),
   inbox: () => import("@/app/v1/me/inbox/route"),
   approvals: () => import("@/app/v1/approvals/route"),
-  flows: () => import("@/app/v1/workspaces/[workspace]/flows/route"),
-  flowRun: () => import("@/app/v1/workspaces/[workspace]/flows/[flow]/run/route"),
-  agents: () => import("@/app/v1/workspaces/[workspace]/agents/route"),
-  agentRun: () => import("@/app/v1/workspaces/[workspace]/agents/[agent]/run/route"),
-  runs: () => import("@/app/v1/workspaces/[workspace]/runs/route"),
-  run: () => import("@/app/v1/workspaces/[workspace]/runs/[runId]/route"),
-  approve: () => import("@/app/v1/workspaces/[workspace]/runs/[runId]/approve/route"),
-  answer: () => import("@/app/v1/workspaces/[workspace]/runs/[runId]/answer/route"),
-  message: () => import("@/app/v1/workspaces/[workspace]/runs/[runId]/message/route"),
-  stop: () => import("@/app/v1/workspaces/[workspace]/runs/[runId]/stop/route"),
-  source: () => import("@/app/v1/workspaces/[workspace]/source/route"),
-  check: () => import("@/app/v1/workspaces/[workspace]/check/route"),
-  sessions: () => import("@/app/v1/workspaces/[workspace]/sessions/route"),
-  sessionMessages: () => import("@/app/v1/workspaces/[workspace]/sessions/[context]/messages/route"),
-  sessionTake: () => import("@/app/v1/workspaces/[workspace]/sessions/[context]/messages/take/route"),
+  flows: () => import("@/app/v1/projects/[workspace]/flows/route"),
+  flowRun: () => import("@/app/v1/projects/[workspace]/flows/[flow]/run/route"),
+  agents: () => import("@/app/v1/projects/[workspace]/agents/route"),
+  agentRun: () => import("@/app/v1/projects/[workspace]/agents/[agent]/run/route"),
+  runs: () => import("@/app/v1/projects/[workspace]/runs/route"),
+  run: () => import("@/app/v1/projects/[workspace]/runs/[runId]/route"),
+  approve: () => import("@/app/v1/projects/[workspace]/runs/[runId]/approve/route"),
+  answer: () => import("@/app/v1/projects/[workspace]/runs/[runId]/answer/route"),
+  message: () => import("@/app/v1/projects/[workspace]/runs/[runId]/message/route"),
+  stop: () => import("@/app/v1/projects/[workspace]/runs/[runId]/stop/route"),
+  source: () => import("@/app/v1/projects/[workspace]/source/route"),
+  check: () => import("@/app/v1/projects/[workspace]/check/route"),
+  sessions: () => import("@/app/v1/projects/[workspace]/sessions/route"),
+  sessionMessages: () => import("@/app/v1/projects/[workspace]/sessions/[context]/messages/route"),
+  sessionTake: () => import("@/app/v1/projects/[workspace]/sessions/[context]/messages/take/route"),
 } as const;
 
 const CONV = str("a conversation's id: a koder (foldrun code) session's, from list_sessions or its status line, or your own return address");
@@ -145,7 +145,7 @@ export const MCP_TOOLS: McpTool[] = [
     description: "Every workspace this key may open, with its description.",
     inputSchema: obj({}),
     read: true,
-    call: () => ({ route: R.workspaces, method: "GET", path: "/v1/workspaces" }),
+    call: () => ({ route: R.workspaces, method: "GET", path: "/v1/projects" }),
   },
   {
     name: "inbox",
@@ -175,7 +175,7 @@ export const MCP_TOOLS: McpTool[] = [
     description: "A workspace's flows: name, trigger, schedule and the agents they call, in order.",
     inputSchema: obj({ workspace: WS }, ["workspace"]),
     read: true,
-    call: (a) => ({ route: R.flows, method: "GET", path: `/v1/workspaces/${enc(s(a.workspace)!)}/flows`, params: { workspace: s(a.workspace)! } }),
+    call: (a) => ({ route: R.flows, method: "GET", path: `/v1/projects/${enc(s(a.workspace)!)}/flows`, params: { workspace: s(a.workspace)! } }),
   },
   {
     name: "list_runs",
@@ -197,7 +197,7 @@ export const MCP_TOOLS: McpTool[] = [
       return {
         route: R.runs,
         method: "GET",
-        path: `/v1/workspaces/${enc(s(a.workspace)!)}/runs`,
+        path: `/v1/projects/${enc(s(a.workspace)!)}/runs`,
         params: { workspace: s(a.workspace)! },
         // The route has no flow filter; ask for more and keep that flow's.
         query: { limit: String(flow ? 500 : limit) },
@@ -215,7 +215,7 @@ export const MCP_TOOLS: McpTool[] = [
     description: "One run in full: every agent it ran, with status, output, cost and timing, the gate or question it waits on, and why it failed.",
     inputSchema: obj({ workspace: WS, run_id: RUN }, ["workspace", "run_id"]),
     read: true,
-    call: (a) => ({ route: R.run, method: "GET", path: `/v1/workspaces/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}`, params: { workspace: s(a.workspace)!, runId: s(a.run_id)! } }),
+    call: (a) => ({ route: R.run, method: "GET", path: `/v1/projects/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}`, params: { workspace: s(a.workspace)!, runId: s(a.run_id)! } }),
   },
   {
     name: "read_file",
@@ -223,7 +223,7 @@ export const MCP_TOOLS: McpTool[] = [
     description: "One file of a workspace's source (an agent.md, a flow, knowledge, AGENTS.md) — or, with no path, the tree of every file.",
     inputSchema: obj({ workspace: WS, path: str("e.g. flows/weekly.md or agents/writer/agent.md; left out: the file tree") }, ["workspace"]),
     read: true,
-    call: (a) => ({ route: R.source, method: "GET", path: `/v1/workspaces/${enc(s(a.workspace)!)}/source`, params: { workspace: s(a.workspace)! }, query: { path: s(a.path) } }),
+    call: (a) => ({ route: R.source, method: "GET", path: `/v1/projects/${enc(s(a.workspace)!)}/source`, params: { workspace: s(a.workspace)! }, query: { path: s(a.path) } }),
   },
   {
     name: "check_workspace",
@@ -235,7 +235,7 @@ export const MCP_TOOLS: McpTool[] = [
     call: (a) => ({
       route: R.check,
       method: "GET",
-      path: `/v1/workspaces/${enc(s(a.workspace)!)}/check`,
+      path: `/v1/projects/${enc(s(a.workspace)!)}/check`,
       params: { workspace: s(a.workspace)! },
       query: { security: a.security === true ? "1" : undefined },
     }),
@@ -247,7 +247,7 @@ export const MCP_TOOLS: McpTool[] = [
       "Make a new, blank workspace: an AGENTS.md (the context every agent in it shares) and nothing else. Refused when the name is taken — nothing is changed. Then add agents and flows with write_file. Confirm with the user first.",
     inputSchema: obj({ name: str("the new workspace's name: lowercase letters, digits and dashes") }, ["name"]),
     read: false,
-    call: (a) => ({ route: R.workspaces, method: "POST", path: "/v1/workspaces", body: { name: s(a.name), template: true, ifAbsent: true } }),
+    call: (a) => ({ route: R.workspaces, method: "POST", path: "/v1/projects", body: { name: s(a.name), template: true, ifAbsent: true } }),
   },
   {
     name: "write_file",
@@ -271,7 +271,7 @@ export const MCP_TOOLS: McpTool[] = [
       return {
         route: R.source,
         method: "PUT",
-        path: `/v1/workspaces/${enc(s(a.workspace)!)}/source`,
+        path: `/v1/projects/${enc(s(a.workspace)!)}/source`,
         params: { workspace: s(a.workspace)! },
         body: {
           path: s(a.path),
@@ -294,7 +294,7 @@ export const MCP_TOOLS: McpTool[] = [
     call: (a) => ({
       route: R.source,
       method: "DELETE",
-      path: `/v1/workspaces/${enc(s(a.workspace)!)}/source`,
+      path: `/v1/projects/${enc(s(a.workspace)!)}/source`,
       params: { workspace: s(a.workspace)! },
       body: { path: s(a.path) },
     }),
@@ -305,7 +305,7 @@ export const MCP_TOOLS: McpTool[] = [
     description: "A workspace's agents: each one's name, what it is for, and when it last ran. `run_agent` runs one with a task of your own.",
     inputSchema: obj({ workspace: WS }, ["workspace"]),
     read: true,
-    call: (a) => ({ route: R.agents, method: "GET", path: `/v1/workspaces/${enc(s(a.workspace)!)}/agents`, params: { workspace: s(a.workspace)! } }),
+    call: (a) => ({ route: R.agents, method: "GET", path: `/v1/projects/${enc(s(a.workspace)!)}/agents`, params: { workspace: s(a.workspace)! } }),
   },
   {
     name: "run_flow",
@@ -328,7 +328,7 @@ export const MCP_TOOLS: McpTool[] = [
     call: (a) => ({
       route: R.flowRun,
       method: "POST",
-      path: `/v1/workspaces/${enc(s(a.workspace)!)}/flows/${enc(s(a.flow)!)}/run`,
+      path: `/v1/projects/${enc(s(a.workspace)!)}/flows/${enc(s(a.flow)!)}/run`,
       params: { workspace: s(a.workspace)!, flow: s(a.flow)! },
       body: { ...(s(a.task) !== undefined ? { task: s(a.task) } : {}), ...(a.test === true ? { test: true } : {}), ...(s(a.context) ? { context: s(a.context) } : {}), ...(Array.isArray(a.inputs) ? { inputs: a.inputs } : {}), ...(s(a.customer) ? { customer: s(a.customer) } : {}) },
     }),
@@ -355,7 +355,7 @@ export const MCP_TOOLS: McpTool[] = [
     call: (a) => ({
       route: R.agentRun,
       method: "POST",
-      path: `/v1/workspaces/${enc(s(a.workspace)!)}/agents/${enc(s(a.agent)!)}/run`,
+      path: `/v1/projects/${enc(s(a.workspace)!)}/agents/${enc(s(a.agent)!)}/run`,
       params: { workspace: s(a.workspace)!, agent: s(a.agent)! },
       body: { task: s(a.task) ?? "", ...(a.test === true ? { test: true } : {}), ...(s(a.snapshot) ? { snapshot: s(a.snapshot) } : {}), ...(s(a.context) ? { context: s(a.context) } : {}), ...(Array.isArray(a.inputs) ? { inputs: a.inputs } : {}), ...(s(a.customer) ? { customer: s(a.customer) } : {}) },
     }),
@@ -381,7 +381,7 @@ export const MCP_TOOLS: McpTool[] = [
     call: (a) => ({
       route: R.approve,
       method: "POST",
-      path: `/v1/workspaces/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}/approve`,
+      path: `/v1/projects/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}/approve`,
       params: { workspace: s(a.workspace)!, runId: s(a.run_id)! },
       // `all` is always said: false holds the description's promise (nothing
       // named and several waiting is a list, never a decision) at every API
@@ -401,7 +401,7 @@ export const MCP_TOOLS: McpTool[] = [
     call: (a) => ({
       route: R.answer,
       method: "POST",
-      path: `/v1/workspaces/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}/answer`,
+      path: `/v1/projects/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}/answer`,
       params: { workspace: s(a.workspace)!, runId: s(a.run_id)! },
       body: { question: s(a.question), answer: s(a.answer) },
     }),
@@ -416,7 +416,7 @@ export const MCP_TOOLS: McpTool[] = [
     call: (a) => ({
       route: R.message,
       method: "POST",
-      path: `/v1/workspaces/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}/message`,
+      path: `/v1/projects/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}/message`,
       params: { workspace: s(a.workspace)!, runId: s(a.run_id)! },
       body: { text: s(a.text), ...targetOf("message_run", a, true) },
       // The release before sent { text, step? } for the same call.
@@ -431,7 +431,7 @@ export const MCP_TOOLS: McpTool[] = [
     description: "The project's conversations — koder (foldrun code) sessions, local and cloud — newest first: id, turns, last agent, status. A session that has only worked on its laptop may not be listed: its status line shows its id.",
     inputSchema: obj({ workspace: WS, limit: { type: "integer", minimum: 1, maximum: 200, description: "how many, newest first (default 50)" } }, ["workspace"]),
     read: true,
-    call: (a) => ({ route: R.sessions, method: "GET", path: `/v1/workspaces/${enc(s(a.workspace)!)}/sessions`, params: { workspace: s(a.workspace)! }, query: { limit: n(a.limit) !== undefined ? String(n(a.limit)) : undefined } }),
+    call: (a) => ({ route: R.sessions, method: "GET", path: `/v1/projects/${enc(s(a.workspace)!)}/sessions`, params: { workspace: s(a.workspace)! }, query: { limit: n(a.limit) !== undefined ? String(n(a.limit)) : undefined } }),
   },
   {
     name: "send_session_message",
@@ -443,7 +443,7 @@ export const MCP_TOOLS: McpTool[] = [
     call: (a) => ({
       route: R.sessionMessages,
       method: "POST",
-      path: `/v1/workspaces/${enc(s(a.workspace)!)}/sessions/${enc(s(a.to)!)}/messages`,
+      path: `/v1/projects/${enc(s(a.workspace)!)}/sessions/${enc(s(a.to)!)}/messages`,
       params: { workspace: s(a.workspace)!, context: s(a.to)! },
       body: { text: s(a.text), from: s(a.from) },
     }),
@@ -461,7 +461,7 @@ export const MCP_TOOLS: McpTool[] = [
       return {
       route: R.sessionMessages,
       method: "GET",
-      path: `/v1/workspaces/${enc(s(a.workspace)!)}/sessions/${enc(s(a.context)!)}/messages`,
+      path: `/v1/projects/${enc(s(a.workspace)!)}/sessions/${enc(s(a.context)!)}/messages`,
       params: { workspace: s(a.workspace)!, context: s(a.context)! },
       query: { waiting: a.waiting === true ? "1" : undefined, with: s(a.with), limit: n(a.limit) !== undefined ? String(n(a.limit)) : undefined },
       };
@@ -474,7 +474,7 @@ export const MCP_TOOLS: McpTool[] = [
     inputSchema: obj({ workspace: WS, context: CONV, ids: { type: "array", items: { type: "string" }, description: "the message ids, 1–100" } }, ["workspace", "context", "ids"]),
     read: false,
     call: (a) => {
-      const path = `/v1/workspaces/${enc(s(a.workspace)!)}/sessions/${enc(s(a.context)!)}/messages/take`;
+      const path = `/v1/projects/${enc(s(a.workspace)!)}/sessions/${enc(s(a.context)!)}/messages/take`;
       const params = { workspace: s(a.workspace)!, context: s(a.context)! };
       return {
         route: R.sessionTake,
@@ -503,7 +503,7 @@ export const MCP_TOOLS: McpTool[] = [
     call: (a) => ({
       route: R.stop,
       method: "POST",
-      path: `/v1/workspaces/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}/stop`,
+      path: `/v1/projects/${enc(s(a.workspace)!)}/runs/${enc(s(a.run_id)!)}/stop`,
       params: { workspace: s(a.workspace)!, runId: s(a.run_id)! },
       body: {},
     }),
@@ -656,7 +656,7 @@ const SCHEMA_MAPS = new Set(["properties", "patternProperties", "$defs", "defini
 /** The flows and agents of one workspace this caller may read, as targets. */
 async function workspaceTargets(req: NextRequest, workspace: string): Promise<Target[]> {
   const params = { workspace };
-  const p = `/v1/workspaces/${enc(workspace)}`;
+  const p = `/v1/projects/${enc(workspace)}`;
   const [flows, agents] = await Promise.all([
     readRoute(req, { route: R.flows, method: "GET", path: `${p}/flows`, params }),
     readRoute(req, { route: R.agents, method: "GET", path: `${p}/agents`, query: { activity: "0" }, params }),
@@ -686,7 +686,7 @@ async function mayRun(req: NextRequest): Promise<boolean> {
 /** Every flow and agent this caller may start, workspace by workspace, in name order. */
 export async function targets(req: NextRequest): Promise<Target[]> {
   if (!(await mayRun(req))) return [];
-  const ws = (await readRoute(req, { route: R.workspaces, method: "GET", path: "/v1/workspaces" })) as { workspaces?: { name?: unknown }[] } | null;
+  const ws = (await readRoute(req, { route: R.workspaces, method: "GET", path: "/v1/projects" })) as { workspaces?: { name?: unknown }[] } | null;
   const names = (ws?.workspaces ?? []).map((w) => w?.name).filter((x): x is string => typeof x === "string").sort();
   const out: Target[] = [];
   for (const w of names) {

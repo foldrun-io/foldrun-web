@@ -20,29 +20,29 @@ const { unsafeApiPath } = await import("../server/raw-path.ts");
 
 test("unsafeApiPath: encoded separators, NUL and dot segments are refused; names pass", () => {
   for (const bad of [
-    "/v1/workspaces/desk/agents/..%2F..%2Fother%2Fworkspaces%2Fw%2Fagents%2Fspy/run",
-    "/v1/workspaces/desk/agents/..%2f..%2fother/run",
-    "/v1/workspaces/desk/hooks/a%5Cb/test",
-    "/v1/workspaces/desk/hooks/a%5cb/test",
-    "/v1/workspaces/desk%00/runs",
-    "/v1/workspaces/%2e%2e/runs",
-    "/v1/workspaces/.%2E/runs",
-    "/v1/workspaces/%2e/runs",
-    "/v1/workspaces/desk/agents/%E0%A4%A/run",
+    "/v1/projects/desk/agents/..%2F..%2Fother%2Fworkspaces%2Fw%2Fagents%2Fspy/run",
+    "/v1/projects/desk/agents/..%2f..%2fother/run",
+    "/v1/projects/desk/hooks/a%5Cb/test",
+    "/v1/projects/desk/hooks/a%5cb/test",
+    "/v1/projects/desk%00/runs",
+    "/v1/projects/%2e%2e/runs",
+    "/v1/projects/.%2E/runs",
+    "/v1/projects/%2e/runs",
+    "/v1/projects/desk/agents/%E0%A4%A/run",
   ]) assert.ok(unsafeApiPath(bad), bad);
   for (const ok of [
-    "/v1/workspaces",
-    "/v1/workspaces/desk/agents/code_reviewer/run",
-    "/v1/workspaces/desk/runs/run-abc123/stream",
-    "/v1/workspaces/desk/tools/mcp__crm__lookup/test",
+    "/v1/projects",
+    "/v1/projects/desk/agents/code_reviewer/run",
+    "/v1/projects/desk/runs/run-abc123/stream",
+    "/v1/projects/desk/tools/mcp__crm__lookup/test",
     "/v1/inbound/webhook_example",
-    "/v1/workspaces/desk/agents/..foo/run",
-    "/v1/workspaces/desk/agents/a%252Fb/run", // decodes once, to a literal "%2F" — a name, if an odd one
+    "/v1/projects/desk/agents/..foo/run",
+    "/v1/projects/desk/agents/a%252Fb/run", // decodes once, to a literal "%2F" — a name, if an odd one
   ]) assert.equal(unsafeApiPath(ok), null, ok);
 });
 
 test("the proxy answers such a path 400 with Anthropic's error body, hardened and stamped, before any route", async () => {
-  const r = await proxy(new NextRequest("https://app.example.test/v1/workspaces/desk/agents/..%2F..%2Fother%2Fagents%2Fspy/run", { method: "POST" }));
+  const r = await proxy(new NextRequest("https://app.example.test/v1/projects/desk/agents/..%2F..%2Fother%2Fagents%2Fspy/run", { method: "POST" }));
   assert.equal(r.status, 400);
   const body = (await r.json()) as { type?: string; error?: { message?: string } };
   assert.equal(body.type, "error");

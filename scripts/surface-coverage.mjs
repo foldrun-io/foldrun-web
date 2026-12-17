@@ -12,7 +12,7 @@
 // placeholders.
 //
 // It cannot see a path assembled from a value only known at run time
-// (`/v1/workspaces/${ws}/${kind}`); tests/surface-coverage.test.ts lists
+// (`/v1/projects/${ws}/${kind}`); tests/surface-coverage.test.ts lists
 // those, and every operation deliberately missing from one side, with why.
 // First written as a one-off audit (13 Oct 2026), which found `hook ls` with
 // no --to and manual credit with no dashboard control.

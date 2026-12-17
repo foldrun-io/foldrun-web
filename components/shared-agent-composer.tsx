@@ -27,7 +27,7 @@ export function SharedAgentComposer({ workspace, tenant, editor, canStop, busyBy
     setSending(true);
     try {
       const request = crypto.randomUUID();
-      await answered(await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/shared-agent`, { method: "POST", headers: headers(request), body: JSON.stringify({ prompt, request }) }));
+      await answered(await fetch(`/v1/projects/${encodeURIComponent(workspace)}/shared-agent`, { method: "POST", headers: headers(request), body: JSON.stringify({ prompt, request }) }));
       setPrompt("");
     } catch (err) {
       setToast(err instanceof Error ? err.message : String(err));
@@ -38,7 +38,7 @@ export function SharedAgentComposer({ workspace, tenant, editor, canStop, busyBy
   const stop = async () => {
     setSending(true);
     try {
-      await answered(await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/shared-agent/stop`, { method: "POST", headers: headers(crypto.randomUUID()), body: "{}" }));
+      await answered(await fetch(`/v1/projects/${encodeURIComponent(workspace)}/shared-agent/stop`, { method: "POST", headers: headers(crypto.randomUUID()), body: "{}" }));
     } catch (err) {
       setToast(err instanceof Error ? err.message : String(err));
     } finally {

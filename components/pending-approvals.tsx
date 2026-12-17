@@ -153,7 +153,7 @@ export function PendingApprovals() {
     const k = key(g);
     setBusy((b) => new Set(b).add(k));
     try {
-      const res = await fetch(`/v1/workspaces/${g.workspace}/runs/${g.runId}/approve`, {
+      const res = await fetch(`/v1/projects/${g.workspace}/runs/${g.runId}/approve`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": account },
         // A budget gate is answered by naming it (FOL-669): continue once, or stop.
@@ -179,7 +179,7 @@ export function PendingApprovals() {
     setBusy((b) => new Set(b).add(k));
     const fail = (msg: string) => setAnswerError((e) => ({ ...e, [q.id]: msg }));
     try {
-      const res = await fetch(`/v1/workspaces/${q.workspace}/runs/${q.runId}/answer`, {
+      const res = await fetch(`/v1/projects/${q.workspace}/runs/${q.runId}/answer`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": account },
         body: JSON.stringify({ question: q.id, answer: text }),

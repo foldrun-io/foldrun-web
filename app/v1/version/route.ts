@@ -40,6 +40,6 @@ export async function GET(req: NextRequest) {
   // server/v1-path.ts): nothing to discover but the addresses.
   const body = (await mayReadProbeDetail(req)) ? { ...info, urls, ...(notice ? { notice } : {}) } : { version: info.version, api: info.api, urls, ...(notice ? { notice } : {}) };
   // Discovery hints only. Attachment clients pin the actual request too.
-  const capabilities = { skillAttachments: true, skillEffort: true };
+  const capabilities = { skillAttachments: true, skillEffort: true, projectRoutes: true };
   return NextResponse.json({ ...body, capabilities }, { headers: { "cache-control": "no-store" } });
 }

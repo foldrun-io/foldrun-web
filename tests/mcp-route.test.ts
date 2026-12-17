@@ -450,6 +450,21 @@ test("an end customer (FOL-168): run_agent / run_flow name one; a blocked one is
   }
 });
 
+test("send_session_message replays the receipt stored under the pre-rename route", async () => {
+  const { idempotent } = await import("../server/idempotency.ts");
+  const headers = { "idempotency-key": "session-message-rollout", authorization: `Bearer ${admin}` };
+  const args = { workspace: "desk", to: "code-a", text: "hi", from: "claude-desk-k3x9" };
+  const old = new NextRequest("https://app.example.test/v1/workspaces/desk/sessions/code-a/messages", {
+    method: "POST", headers, body: JSON.stringify({ text: args.text, from: args.from }),
+  });
+  const receipt = { ok: true, message: { id: "original-message" } };
+  await idempotent(old, async () => Response.json(receipt, { status: 201 }));
+  const retry = await tool("send_session_message", args, { headers });
+  assert.deepEqual(retry.data, receipt, retry.text);
+  const changed = await tool("send_session_message", { ...args, text: "different" }, { headers });
+  assert.match(changed.text, /HTTP 422/);
+});
+
 // FOL-495: any coding agent talks to koder sessions through the inbox, as MCP tools — same routes, same rights.
 test("session tools: list, send, read, mark read — through the session routes, with role, scope and read-only mode", async () => {
   const listed = await tool("list_sessions", { workspace: "desk" });
@@ -472,7 +487,7 @@ test("session tools: list, send, read, mark read — through the session routes,
 test("mark_session_messages_read claims the ids, then settles the hold as used; nothing claimed settles nothing", () => {
   const mark = MCP_TOOLS.find((t) => t.name === "mark_session_messages_read")!;
   const c = mark.call({ workspace: "desk", context: "claude-desk-k3x9", ids: ["sm-1", "sm-2"] });
-  assert.equal(c.path, "/v1/workspaces/desk/sessions/claude-desk-k3x9/messages/take");
+  assert.equal(c.path, "/v1/projects/desk/sessions/claude-desk-k3x9/messages/take");
   assert.deepEqual(c.body, { ids: ["sm-1", "sm-2"] });
   const settle = c.then!({ taken: [{ id: "sm-1" }], refused: ["sm-2"], hold: "lt-abc" })!;
   assert.deepEqual(settle.body, { hold: "lt-abc", outcome: "used" });

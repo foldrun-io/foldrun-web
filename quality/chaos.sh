@@ -21,7 +21,7 @@ trap 'slow http://fake-model:8080/model' EXIT
 slow http://fake-model:8080/slow-model/20000
 runs=()
 for i in 1 2 3; do
-  ans=$(api "workspaces/$WS/flows/hello/run" -X POST -H "idempotency-key: chaos-$i-$(date +%s)" -d '{}')
+  ans=$(api "projects/$WS/flows/hello/run" -X POST -H "idempotency-key: chaos-$i-$(date +%s)" -d '{}')
   id=$(printf '%s' "$ans" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get("runId") or "")' 2>/dev/null || true)
   [ -n "$id" ] && runs+=("$id") || echo "chaos: start $i refused: ${ans:0:300}"
 done
@@ -30,7 +30,7 @@ done
 for _ in $(seq 1 30); do
   busy=0
   for r in "${runs[@]}"; do
-    s=$(api "workspaces/$WS/runs/$r" | python3 -c 'import sys,json; d=json.load(sys.stdin); print((d.get("run") or d).get("status",""))')
+    s=$(api "projects/$WS/runs/$r" | python3 -c 'import sys,json; d=json.load(sys.stdin); print((d.get("run") or d).get("status",""))')
     [ "$s" = running ] && busy=$((busy + 1))
   done
   [ "$busy" = 3 ] && break
@@ -45,7 +45,7 @@ deadline=$((SECONDS + 600)); left=("${runs[@]}")
 while [ "${#left[@]}" -gt 0 ] && [ "$SECONDS" -lt "$deadline" ]; do
   still=()
   for r in "${left[@]}"; do
-    s=$(api "workspaces/$WS/runs/$r" | python3 -c 'import sys,json; d=json.load(sys.stdin); print((d.get("run") or d).get("status",""))')
+    s=$(api "projects/$WS/runs/$r" | python3 -c 'import sys,json; d=json.load(sys.stdin); print((d.get("run") or d).get("status",""))')
     case "$s" in completed|failed|stopped) echo "chaos: $r ended $s" ;; *) still+=("$r") ;; esac
   done
   left=("${still[@]+"${still[@]}"}"); [ "${#left[@]}" -gt 0 ] && sleep 5

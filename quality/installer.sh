@@ -71,7 +71,7 @@ docker run --rm --network host -e FOLDRUN_URL="$BASE" -e FOLDRUN_TOKEN="$token" 
   npx -y "foldrun@${QUALITY_CLI:-latest}" deploy /fixtures/hello --to installed --yes >/dev/null \
   && ok "foldrun deploy to the fresh install" || bad "deploy"
 out=$(curl -sS -H "authorization: Bearer $token" -H "content-type: application/json" -H "idempotency-key: install-$(date +%s)" \
-  -X POST -d '{}' "$BASE/v1/workspaces/installed/flows/hello/run?wait=true&timeout=300" -w '\n%{http_code}')
+  -X POST -d '{}' "$BASE/v1/projects/installed/flows/hello/run?wait=true&timeout=300" -w '\n%{http_code}')
 [ "${out##*$'\n'}" = 200 ] && printf '%s' "$out" | grep -q QUALITY-OK && ok "a run end to end on the fresh install" || bad "the run: ${out:0:400}"
 
 [ "$fails" = 0 ] && echo "installer: all ok" || { echo "installer: $fails failed"; tail -30 "$DIR/install.log"; exit 1; }

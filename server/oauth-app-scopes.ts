@@ -27,10 +27,10 @@ import type { Role } from "@/platform/permissions.ts";
 
 export const APP_SCOPES = {
   "account:read": "viewer",
-  "workspaces:read": "viewer",
+  "project:read": "viewer",
   "runs:read": "viewer",
   "storage:read": "viewer",
-  "workspaces:write": "editor",
+  "project:write": "editor",
   "flows:run": "editor",
   "storage:write": "editor",
 } as const satisfies Record<string, Role>;
@@ -58,7 +58,7 @@ export function roleCeiling(scopes: readonly AppScope[]): Role {
 export const writes = (s: AppScope) => APP_SCOPES[s] !== "viewer";
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-const W = "/v1/workspaces/[^/]+";
+const W = "/v1/projects/[^/]+";
 const NAME = "[^/]+";
 
 /** [methods, anchored path pattern, scope]. The first rule that matches decides. */
@@ -74,7 +74,7 @@ export const APP_ROUTES: ReadonlyArray<readonly [readonly Method[], RegExp, AppS
   [["GET"], new RegExp(`^${W}/runs(/${NAME}(/(archive|compare|files|live|stream|trace|calls/${NAME}))?)?$`), "runs:read"],
   [["POST"], new RegExp(`^${W}/runs/${NAME}/(answer|approve|message|rerun|stop)$`), "flows:run"],
   // Promoting a run writes its cases into an eval file: a source edit.
-  [["POST"], new RegExp(`^${W}/runs/${NAME}/promote$`), "workspaces:write"],
+  [["POST"], new RegExp(`^${W}/runs/${NAME}/promote$`), "project:write"],
   [["POST"], new RegExp(`^${W}/(flows|agents)/${NAME}/run$`), "flows:run"],
   [["GET"], new RegExp(`^${W}/evals/${NAME}/(run|compare)$`), "runs:read"],
   // The run socket (FOL-687): opening it reads runs; each frame is then the
@@ -89,16 +89,16 @@ export const APP_ROUTES: ReadonlyArray<readonly [readonly Method[], RegExp, AppS
   [["POST"], new RegExp(`^${W}/storage/upload-url$`), "storage:write"],
 
   // ---- projects and their source
-  [["GET"], /^\/v1\/workspaces$/, "workspaces:read"],
-  [["GET"], new RegExp(`^${W}$`), "workspaces:read"],
-  [["GET"], new RegExp(`^${W}/(source|flows|agents|agents/import|evals|evals/trends|evals/${NAME}/grades|history|check|vocabulary|triggers|a2a|export|proposals|proposals/${NAME}|observe|runtimes|notify/deliveries)$`), "workspaces:read"],
-  [["POST"], new RegExp(`^${W}/flows/${NAME}/filter$`), "workspaces:read"],
-  [["GET"], new RegExp(`^/v1/library/${NAME}$`), "workspaces:read"],
-  [["PUT", "PATCH", "DELETE"], new RegExp(`^${W}/source$`), "workspaces:write"],
-  [["POST"], new RegExp(`^${W}/(deploy|flows|agents|evals|import|assets|restore|proposals/${NAME})$`), "workspaces:write"],
-  [["POST", "PATCH", "DELETE"], new RegExp(`^${W}/flows/draft$`), "workspaces:write"],
-  [["PATCH"], new RegExp(`^${W}/(flows|agents)/${NAME}$`), "workspaces:write"],
-  [["POST", "PUT", "DELETE"], /^\/v1\/library\/(?!gallery$)[^/]+$/, "workspaces:write"],
+  [["GET"], /^\/v1\/projects$/, "project:read"],
+  [["GET"], new RegExp(`^${W}$`), "project:read"],
+  [["GET"], new RegExp(`^${W}/(source|flows|agents|agents/import|evals|evals/trends|evals/${NAME}/grades|history|check|vocabulary|triggers|a2a|export|proposals|proposals/${NAME}|observe|runtimes|notify/deliveries)$`), "project:read"],
+  [["POST"], new RegExp(`^${W}/flows/${NAME}/filter$`), "project:read"],
+  [["GET"], new RegExp(`^/v1/library/${NAME}$`), "project:read"],
+  [["PUT", "PATCH", "DELETE"], new RegExp(`^${W}/source$`), "project:write"],
+  [["POST"], new RegExp(`^${W}/(deploy|flows|agents|evals|import|assets|restore|proposals/${NAME})$`), "project:write"],
+  [["POST", "PATCH", "DELETE"], new RegExp(`^${W}/flows/draft$`), "project:write"],
+  [["PATCH"], new RegExp(`^${W}/(flows|agents)/${NAME}$`), "project:write"],
+  [["POST", "PUT", "DELETE"], /^\/v1\/library\/(?!gallery$)[^/]+$/, "project:write"],
 ];
 
 /** A second scope a request needs because of what its query asks (FOL-682,
@@ -106,7 +106,7 @@ export const APP_ROUTES: ReadonlyArray<readonly [readonly Method[], RegExp, AppS
  *  project's behalf, which its route gates as a write. */
 export function alsoNeeds(method: string, pathname: string, search: URLSearchParams): AppScope | null {
   const online = search.get("online");
-  if (new RegExp(`^${W}/check$`).test(pathname) && (online === "1" || online === "true")) return "workspaces:write";
+  if (new RegExp(`^${W}/check$`).test(pathname) && (online === "1" || online === "true")) return "project:write";
   return null;
 }
 

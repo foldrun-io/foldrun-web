@@ -49,7 +49,7 @@ export function useVocabulary(workspace?: string, tenant?: string, pendingRef?: 
   useEffect(() => {
     if (!workspace || !tenant) return;
     const controller = new AbortController();
-    const request = fetch(`/v1/workspaces/${workspace}/vocabulary`, {
+    const request = fetch(`/v1/projects/${workspace}/vocabulary`, {
       headers: { "x-foldrun-tenant": tenant }, signal: controller.signal,
     })
       .then((r) => r.ok ? r.json() : EMPTY)

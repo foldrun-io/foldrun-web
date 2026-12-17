@@ -23,7 +23,7 @@ const { idempotent, resetIdempotencyMemory } = await import("../server/idempoten
 const { errorResponse } = await import("../server/api.ts");
 
 const req = (key: string, idem: string) =>
-  new NextRequest("http://localhost:3900/v1/workspaces/desk/agents/coder/run", {
+  new NextRequest("http://localhost:3900/v1/projects/desk/agents/coder/run", {
     method: "POST",
     headers: { authorization: `Bearer ${key}`, "idempotency-key": idem, "content-type": "application/json" },
     body: JSON.stringify({ task: "go" }),
@@ -57,12 +57,12 @@ test("a start that met a busy database is a 503 to retry, and its retry under th
 test("a ?wait's 202 keeps its Location when it is replayed", async () => {
   resetIdempotencyMemory();
   const key = await createApiKey("idem-loc", "admin", undefined, undefined, "admin");
-  const going = async () => NextResponse.json({ ok: false, runId: "run-9", timedOut: true }, { status: 202, headers: { location: "/v1/workspaces/desk/runs/run-9" } });
+  const going = async () => NextResponse.json({ ok: false, runId: "run-9", timedOut: true }, { status: 202, headers: { location: "/v1/projects/desk/runs/run-9" } });
   await idempotent(req(key.key, "wait-1"), going);
   const again = await idempotent(req(key.key, "wait-1"), going);
   assert.equal(again.headers.get("idempotent-replayed"), "true");
   assert.equal(again.status, 202);
-  assert.equal(again.headers.get("location"), "/v1/workspaces/desk/runs/run-9");
+  assert.equal(again.headers.get("location"), "/v1/projects/desk/runs/run-9");
 });
 
 

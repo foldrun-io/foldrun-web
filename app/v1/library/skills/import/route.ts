@@ -5,7 +5,7 @@ import { doorPermit, idempotent } from "@/server/idempotency";
 import { importSkill, SKILL_IMPORT_MAX_BODY } from "@/server/skill-import";
 
 // Import one skill into the account library (library/skills/<name>/): the
-// same body, query and answers as POST /v1/workspaces/<ws>/import?kind=skill
+// same body, query and answers as POST /v1/projects/<ws>/import?kind=skill
 // (server/skill-import.ts). The library is every project's, so this needs
 // the team's instructions (instructions:write), as every library write does.
 //

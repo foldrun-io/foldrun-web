@@ -23,7 +23,7 @@ process.env.ANTHROPIC_API_KEY = "sk-ant-test-invalid-lost-enqueue";
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 type Handler<P> = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<P> }) => Promise<Response>;
-const flowRun = (await import("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts")) as { POST: Handler<{ workspace: string; flow: string }> };
+const flowRun = (await import("../app/v1/projects/[workspace]/flows/[flow]/run/route.ts")) as { POST: Handler<{ workspace: string; flow: string }> };
 
 const TENANT = "acme";
 const WS = "desk";
@@ -39,7 +39,7 @@ const runsOnDisk = () => (fs.existsSync(path.join(ws, "runs")) ? fs.readdirSync(
 
 function start(idem: string, from?: number) {
   return flowRun.POST(
-    new NextRequest(`http://localhost/v1/workspaces/${WS}/flows/screen/run`, {
+    new NextRequest(`http://localhost/v1/projects/${WS}/flows/screen/run`, {
       method: "POST",
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "idempotency-key": idem },
       body: JSON.stringify(from ? { from } : { task: "applicant 7" }),

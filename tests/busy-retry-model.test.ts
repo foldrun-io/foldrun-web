@@ -41,7 +41,7 @@ test("it does not wait past ninety seconds in all", async () => {
 });
 
 test("only the dashboard's own /v1 calls with a body that can be sent twice", () => {
-  assert.equal(isOwnApi("/v1/workspaces", "https://dash.example"), true);
+  assert.equal(isOwnApi("/v1/projects", "https://dash.example"), true);
   assert.equal(isOwnApi("https://other.example/v1/x", "https://dash.example"), false);
   assert.equal(isOwnApi("/api/other", "https://dash.example"), false);
   assert.equal(resendable("/v1/x", { method: "POST", body: "{}" }), true);

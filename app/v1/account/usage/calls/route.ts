@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     // A call's row names no project, so a caller held to some projects cannot be shown only theirs: refused (Codex).
-    const { tenant } = await requireAccountWide(req, "workspace:read");
+    const { tenant } = await requireAccountWide(req, "project:read");
     const ids = (req.nextUrl.searchParams.get("ids") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     if (!ids.length) throw new ApiError("ids: one or more call ids, comma separated (the foldrun-call-id header of each reply)", 400);
     if (ids.length > 100) throw new ApiError("ids: at most 100 at a time", 400);

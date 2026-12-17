@@ -16,10 +16,10 @@ process.env.FOLDRUN_PUBLIC_URL = "https://files.example.test";
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const { putFile, harvestFiles } = await import("../../foldrun-core/src/storage.ts");
-const download = await import("../app/v1/workspaces/[workspace]/storage/download/route.ts");
-const preview = await import("../app/v1/workspaces/[workspace]/storage/preview/route.ts");
-const shares = await import("../app/v1/workspaces/[workspace]/shares/route.ts");
-const extract = await import("../app/v1/workspaces/[workspace]/storage/extract/route.ts");
+const download = await import("../app/v1/projects/[workspace]/storage/download/route.ts");
+const preview = await import("../app/v1/projects/[workspace]/storage/preview/route.ts");
+const shares = await import("../app/v1/projects/[workspace]/shares/route.ts");
+const extract = await import("../app/v1/projects/[workspace]/storage/extract/route.ts");
 
 const T = "secret-co";
 const ctx = { params: Promise.resolve({ workspace: "desk" }) };
@@ -42,8 +42,8 @@ test("a viewer cannot download or preview a marked file, an editor can, and nobo
 
   const { key: viewer } = await createApiKey(T, "viewer", "v@x.test", undefined, "viewer");
   const { key: editor } = await createApiKey(T, "editor", "e@x.test", undefined, "editor");
-  const dl = (key: string, rel: string) => download.GET(as(key, `http://x/v1/workspaces/desk/storage/download?path=${rel}`), ctx);
-  const pv = (key: string, rel: string) => preview.GET(as(key, `http://x/v1/workspaces/desk/storage/preview?path=${rel}`), ctx);
+  const dl = (key: string, rel: string) => download.GET(as(key, `http://x/v1/projects/desk/storage/download?path=${rel}`), ctx);
+  const pv = (key: string, rel: string) => preview.GET(as(key, `http://x/v1/projects/desk/storage/preview?path=${rel}`), ctx);
 
   const refused = await dl(viewer, "debug.txt");
   assert.equal(refused.status, 403);
@@ -60,11 +60,11 @@ test("a viewer cannot download or preview a marked file, an editor can, and nobo
 
   // Its text is never extracted, for anyone: a job's result is any member's
   // to read, and a text beside it would carry no mark.
-  const x = await extract.POST(as(editor, "http://x/v1/workspaces/desk/storage/extract", { method: "POST", body: { path: "debug.txt", write: false } }), ctx);
+  const x = await extract.POST(as(editor, "http://x/v1/projects/desk/storage/extract", { method: "POST", body: { path: "debug.txt", write: false } }), ctx);
   assert.equal(x.status, 409);
   assert.match((await x.json()).error, /its text is not extracted — download it/);
 
-  const share = await shares.POST(as(editor, "http://x/v1/workspaces/desk/shares", { method: "POST", body: { path: "storage/debug.txt" } }), ctx);
+  const share = await shares.POST(as(editor, "http://x/v1/projects/desk/shares", { method: "POST", body: { path: "storage/debug.txt" } }), ctx);
   assert.equal(share.status, 409);
   assert.match((await share.json()).error, /cannot be shared: it holds the secret CRM_TOKEN/);
 });

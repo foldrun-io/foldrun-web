@@ -397,7 +397,7 @@ export default async function FlowsPage({
               {/* Each run's own pool (27 Oct 2026): what one run of this flow may hold at once. */}
               <div className="mb-6">
                 <ComputeCard
-                  endpoint={`/v1/workspaces/${encodeURIComponent(workspace)}/flows/${encodeURIComponent(f.name)}`}
+                  endpoint={`/v1/projects/${encodeURIComponent(workspace)}/flows/${encodeURIComponent(f.name)}`}
                   tenant={tenant}
                   level="flow"
                   initial={f.compute ? { vcpu: f.compute.vcpu ?? null, memGiB: f.compute.memGiB ?? null, diskGiB: f.compute.diskGiB ?? null } : null}
@@ -419,7 +419,7 @@ export default async function FlowsPage({
                 footer={
                   <DeleteButton
                 variant="button"
-                    endpoint={`/v1/workspaces/${workspace}/source`}
+                    endpoint={`/v1/projects/${workspace}/source`}
                     tenant={tenant}
                     body={{ path: `flows/${f.file}` }}
                     confirmText={$t("workspace.flows-page.deleteFlow2", { name: String(f.name) })}
@@ -479,7 +479,7 @@ export default async function FlowsPage({
         next: row?.nextFireAt ? fmtIn(Date.parse(row.nextFireAt) - now) : undefined,
         cost: preview ? <Tooltip label={costTitle(preview)}><span>{preview.cost}</span></Tooltip> : undefined,
       },
-      action: <RunButton endpoint={`/v1/workspaces/${workspace}/flows/${f.name}/run`} tenant={tenant} label={$t("workspace.flows-page.run")} />,
+      action: <RunButton endpoint={`/v1/projects/${workspace}/flows/${f.name}/run`} tenant={tenant} label={$t("workspace.flows-page.run")} />,
       card: (
         <ResourceCard
           href={href}

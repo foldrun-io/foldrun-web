@@ -40,8 +40,8 @@ test("joins, looks and the overview across a person's teams, through the routes"
   const { NextRequest } = await import("next/server");
   const { workspaceDir, writeRun } = await import("@/lib/store");
   const { reserveSharedTurn, SHARED_AGENT_NAME } = await import("@/platform/shared-agent");
-  const seen = await import("../app/v1/workspaces/[workspace]/shared-agent/seen/route.ts");
-  const shared = await import("../app/v1/workspaces/[workspace]/shared-agent/route.ts");
+  const seen = await import("../app/v1/projects/[workspace]/shared-agent/seen/route.ts");
+  const shared = await import("../app/v1/projects/[workspace]/shared-agent/route.ts");
   const mine = await import("../app/v1/me/shared/route.ts");
 
   const stamp = Date.now().toString(36);
@@ -75,9 +75,9 @@ test("joins, looks and the overview across a person's teams, through the routes"
   const auth = (cred: { key?: string; cookie?: string }): Record<string, string> =>
     cred.key ? { authorization: `Bearer ${cred.key}` } : { cookie: `${users.SESSION_COOKIE}=${cred.cookie}`, origin: ORIGIN };
   const look = (ws: string, cred: { key?: string; cookie?: string }, body: unknown = {}) =>
-    seen.POST(new NextRequest(`${ORIGIN}/v1/workspaces/${ws}/shared-agent/seen`, { method: "POST", headers: { ...auth(cred), "content-type": "application/json" }, body: JSON.stringify(body) }), params(ws));
+    seen.POST(new NextRequest(`${ORIGIN}/v1/projects/${ws}/shared-agent/seen`, { method: "POST", headers: { ...auth(cred), "content-type": "application/json" }, body: JSON.stringify(body) }), params(ws));
   const read = async (ws: string, cred: { key?: string; cookie?: string }) => {
-    const r = await shared.GET(new NextRequest(`${ORIGIN}/v1/workspaces/${ws}/shared-agent`, { headers: auth(cred) }), params(ws));
+    const r = await shared.GET(new NextRequest(`${ORIGIN}/v1/projects/${ws}/shared-agent`, { headers: auth(cred) }), params(ws));
     return { status: r.status, text: await r.text() };
   };
   const overview = async (cred: { key?: string; cookie?: string }) => {
@@ -118,7 +118,7 @@ test("joins, looks and the overview across a person's teams, through the routes"
   // Activity in vault too, which Ana may not read.
   await reserveSharedTurn(shop, "vault", { author: bo.id, prompt: "vault work", runId: `run-v-${stamp}` });
   const sent = await shared.POST(
-    new NextRequest(`${ORIGIN}/v1/workspaces/desk/shared-agent`, {
+    new NextRequest(`${ORIGIN}/v1/projects/desk/shared-agent`, {
       method: "POST",
       headers: { ...auth({ cookie: boDash.value }), "content-type": "application/json", "idempotency-key": `k-${stamp}` },
       body: JSON.stringify({ prompt: "bo's second" }),

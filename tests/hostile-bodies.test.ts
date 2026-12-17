@@ -26,8 +26,8 @@ const { errorStatus } = await import("../server/api.ts");
 type Ctx = { params: Promise<Record<string, string>> };
 type H = (req: InstanceType<typeof NextRequest>, ctx: Ctx) => Promise<Response>;
 const mod = async (p: string) => (await import(p)) as Record<string, H>;
-const source = await mod("../app/v1/workspaces/[workspace]/source/route.ts");
-const shares = await mod("../app/v1/workspaces/[workspace]/shares/route.ts");
+const source = await mod("../app/v1/projects/[workspace]/source/route.ts");
+const shares = await mod("../app/v1/projects/[workspace]/shares/route.ts");
 const token = await mod("../app/v1/mcp/oauth/token/route.ts");
 const revoke = await mod("../app/v1/mcp/oauth/revoke/route.ts");
 const cliLogin = await mod("../app/v1/cli/login/route.ts");
@@ -37,7 +37,7 @@ const { openapiDocument } = await import("../server/openapi.ts");
 const prefs = await mod("../app/v1/me/preferences/route.ts");
 const agentsMd = await mod("../app/v1/account/agents-md/route.ts");
 const { createUser } = await import("../server/users.ts");
-const deployRoute = await mod("../app/v1/workspaces/[workspace]/deploy/route.ts");
+const deployRoute = await mod("../app/v1/projects/[workspace]/deploy/route.ts");
 const { jsonObject } = await import("../server/body.ts");
 
 const TENANT = "acme";
@@ -76,7 +76,7 @@ async function never500(label: string, res: Promise<Response>) {
 
 test("source PUT, PATCH and DELETE refuse a body of the wrong shape with a 400, never a 500", async () => {
   const at = params({ workspace: WS });
-  const url = `/v1/workspaces/${WS}/source`;
+  const url = `/v1/projects/${WS}/source`;
   for (const b of SHAPES) {
     await never500(`PUT ${b}`, source.PUT(send("PUT", url, b), at));
     await never500(`PATCH ${b}`, source.PATCH(send("PATCH", url, b), at));
@@ -97,7 +97,7 @@ test("source PUT, PATCH and DELETE refuse a body of the wrong shape with a 400, 
 });
 
 test("shares POST refuses a body of the wrong shape, a non-string path and a ttlDays no date holds", async () => {
-  const url = `/v1/workspaces/${WS}/shares`;
+  const url = `/v1/projects/${WS}/shares`;
   for (const at of [params({ workspace: WS }), params({ workspace: "0" })]) {
     for (const b of SHAPES) await never500(`POST ${b}`, shares.POST(send("POST", url, b), at));
     await never500("path:7", shares.POST(send("POST", url, JSON.stringify({ path: 7 })), at));
@@ -155,14 +155,14 @@ test("the document lists the statuses the fuzz found, and /v1/mcp refuses in JSO
   };
   has("post", "/v1/library/{kind}", "409");
   has("post", "/v1/oauth/reconnect", "404");
-  has("post", "/v1/workspaces", "402");
-  has("post", "/v1/workspaces/{workspace}/deploy", "402");
-  has("post", "/v1/workspaces/{workspace}/flows/{flow}/run", "402");
+  has("post", "/v1/projects", "402");
+  has("post", "/v1/projects/{workspace}/deploy", "402");
+  has("post", "/v1/projects/{workspace}/flows/{flow}/run", "402");
   const mcp = doc.paths["/v1/mcp"].post.responses;
   assert.equal(mcp["400"].$ref, "#/components/responses/RpcError");
   assert.ok(doc.components.responses.RpcError);
   // Every other route keeps the API's own { error }.
-  assert.equal(doc.paths["/v1/workspaces"].post.responses["400"].$ref, "#/components/responses/Error");
+  assert.equal(doc.paths["/v1/projects"].post.responses["400"].$ref, "#/components/responses/Error");
 });
 
 // The third hosted fuzz run (43840533439): PATCH /v1/me/preferences with a
@@ -187,7 +187,7 @@ test("PATCH /v1/me/preferences and PUT /v1/account/agents-md refuse a body that 
 // The fourth hosted fuzz run (43860037381): POST …/deploy with a file path
 // that names a folder ("", ".", "knowledge/") reached open() — EISDIR, a 500.
 test("POST …/deploy answers 400 for a path that names no file or is also a folder, never a 500", async () => {
-  const url = `/v1/workspaces/${WS}/deploy`;
+  const url = `/v1/projects/${WS}/deploy`;
   const good = [{ path: "AGENTS.md", content: `---\nname: ${WS}\n---\n` }, { path: "knowledge/a.md", content: "# a\n" }];
   for (const bad of ["", ".", "./", "knowledge/", "knowledge", "x/", "a/../knowledge"]) {
     for (const dryRun of [false, true]) {
@@ -202,7 +202,7 @@ test("POST …/deploy answers 400 for a path that names no file or is also a fol
 
 test("the document lists 202 (async) and 409 (already running) for an eval run", () => {
   const doc = openapiDocument() as { paths: Record<string, Record<string, { responses: Record<string, { $ref?: string; content?: unknown }> }>> };
-  const op = doc.paths["/v1/workspaces/{workspace}/evals/{evalName}/run"].post.responses;
+  const op = doc.paths["/v1/projects/{workspace}/evals/{evalName}/run"].post.responses;
   assert.ok(op["200"] && op["202"] && op["409"]);
   assert.equal(op["202"].$ref, undefined, "202 is a success with its own body, not a refusal");
   assert.ok(op["202"].content);
@@ -221,7 +221,7 @@ test("a NUL in any string or key of a body is a 400, never reaching storage", as
 
 test("the document lists 409 (that name exists) for creating a flow", () => {
   const doc = openapiDocument() as { paths: Record<string, Record<string, { responses: Record<string, unknown> }>> };
-  assert.ok(doc.paths["/v1/workspaces/{workspace}/flows"].post.responses["409"]);
+  assert.ok(doc.paths["/v1/projects/{workspace}/flows"].post.responses["409"]);
   // A mail that cannot be turned off (the sixth hosted fuzz run, 43911475419).
   assert.ok(doc.paths["/v1/me/notifications"].patch.responses["409"]);
 });

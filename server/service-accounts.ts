@@ -14,7 +14,7 @@
 // Rules, read by every entrance that touches one (Codex review, 11 Dec 2026):
 // - only a person manages them: signed in, or their own `foldrun login` key;
 //   never an API key made by hand, an app, or the setup door;
-// - that person manages the project (`workspace:manage`) and it is in scope;
+// - that person manages the project (`project:manage`) and it is in scope;
 // - a key is minted only for a live account of the same project, checked
 //   under the key's own write lock, so a disable cannot land in between;
 // - disabling or deleting an account revokes its keys in the same write, and
@@ -160,7 +160,7 @@ export async function createServiceAccount(
       const role = roleOf([...users], tenant, by.id);
       const me = users.find((u) => u.tenant === tenant && u.id === by.id);
       const scope = ownerOf([...users], tenant)?.id === by.id ? null : (me?.workspaces ?? null);
-      if (!role || !can(role, "workspace:manage") || (scope !== null && !scope.includes(workspace))) throw new ApiError("your role or projects changed while the request was on its way — look again and retry", 403);
+      if (!role || !can(role, "project:manage") || (scope !== null && !scope.includes(workspace))) throw new ApiError("your role or projects changed while the request was on its way — look again and retry", 403);
       // Then the project's lock, shared, as its other writers take it: a delete or rename holds it while the
       // folder goes or moves, so this sees the folder as it is and its row is swept with it (Codex r4).
       if (!(await holdProjectSharedDb(tenant, workspace, t as unknown as DbTx))) throw new ApiError(`${workspace} is being renamed or deleted — try again in a moment`, 409);
@@ -173,7 +173,7 @@ export async function createServiceAccount(
   const { roleOfUser, allowedWorkspaces } = await import("./users.ts");
   return holdingProjectsForSubscriptions(tenant, [workspace], () => withDataLock(async () => {
     const [role, scope] = await Promise.all([roleOfUser(tenant, by.id), allowedWorkspaces(tenant, by.id)]);
-    if (!role || !can(role, "workspace:manage") || (scope !== null && !scope.includes(workspace))) throw new ApiError("your role or projects changed while the request was on its way — look again and retry", 403);
+    if (!role || !can(role, "project:manage") || (scope !== null && !scope.includes(workspace))) throw new ApiError("your role or projects changed while the request was on its way — look again and retry", 403);
     if (!listWorkspaces(tenant).some((w) => w.name === workspace)) throw new ApiError(`no such project: ${workspace}`, 404);
     const all = readFile();
     if (all.some((s) => s.tenant === tenant && s.workspace === workspace && s.name === name && !s.deletedAt)) {
@@ -271,7 +271,7 @@ export async function retargetServiceAccounts(tenant: string, from: string, to: 
  * credential createApiKey rechecks under the people lock.
  */
 export async function serviceManager(req: NextRequest, workspace: string): Promise<{ tenant: string; actor: Actor; person: { id: string; email: string }; bound: PersonBound }> {
-  const { tenant, actor } = await requirePerson(req, "workspace:manage", { cliLogin: true });
+  const { tenant, actor } = await requirePerson(req, "project:manage", { cliLogin: true });
   assertWorkspaceScope(actor, workspace);
   const via = (actor as Actor & { via?: { cliLoginKey?: string } }).via;
   // The credential that authorised the call: the session, or the person's own
@@ -283,7 +283,7 @@ export async function serviceManager(req: NextRequest, workspace: string): Promi
   const me = await findMember(tenant, { id: actor.id });
   if (!me) throw new ApiError("you are not on this team any more", 403);
   assertConfirmed(me);
-  return { tenant, actor, person: { id: actor.id, email: actor.name }, bound: { credential, permission: "workspace:manage" } };
+  return { tenant, actor, person: { id: actor.id, email: actor.name }, bound: { credential, permission: "project:manage" } };
 }
 
 /** For the generic key routes (list, revoke, rotate, patch): a service key is

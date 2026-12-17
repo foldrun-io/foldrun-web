@@ -35,25 +35,25 @@ const { markArrival, waitAndRespond } = await import("../server/wait.ts");
 
 test("a read still waiting at the deadline answers the 202 with the record in hand, on time", async () => {
   const running = { id: "run-slow", status: "running", steps: [], flow: "adhoc:coder", startedAt: new Date().toISOString() } as never;
-  const req = new NextRequest("http://localhost:3900/v1/workspaces/desk/runs/run-slow?wait=true&timeout=1");
+  const req = new NextRequest("http://localhost:3900/v1/projects/desk/runs/run-slow?wait=true&timeout=1");
   markArrival(req);
   const t0 = Date.now();
   const res = await waitAndRespond(req, "acme", "desk", running, { role: "admin" });
   assert.ok(Date.now() - t0 < 2_000, `answered at ${Date.now() - t0} ms, not when the read gave up`);
   assert.equal(res.status, 202);
-  assert.equal(res.headers.get("location"), "/v1/workspaces/desk/runs/run-slow");
+  assert.equal(res.headers.get("location"), "/v1/projects/desk/runs/run-slow");
 });
 
 test("a read that fails after the run exists answers the 202 with its id and Location, never an error a keyed retry would start again (Codex r6)", async () => {
   readFails = true;
   try {
     const running = { id: "run-refused", status: "running", steps: [], flow: "adhoc:coder", startedAt: new Date().toISOString() } as never;
-    const req = new NextRequest("http://localhost:3900/v1/workspaces/desk/runs/run-refused?wait=true&timeout=30");
+    const req = new NextRequest("http://localhost:3900/v1/projects/desk/runs/run-refused?wait=true&timeout=30");
     markArrival(req);
     const res = await waitAndRespond(req, "acme", "desk", running, { role: "admin" });
     assert.equal(res.status, 202);
     assert.equal(((await res.json()) as { runId?: string }).runId, "run-refused");
-    assert.equal(res.headers.get("location"), "/v1/workspaces/desk/runs/run-refused");
+    assert.equal(res.headers.get("location"), "/v1/projects/desk/runs/run-refused");
   } finally {
     readFails = false;
   }

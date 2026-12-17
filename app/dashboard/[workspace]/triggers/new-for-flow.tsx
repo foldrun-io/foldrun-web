@@ -30,7 +30,7 @@ export interface FlowChoice {
 
 export function NewForFlow({ what, workspace, tenant, flows }: { what: "trigger" | "a2a"; workspace: string; tenant: string; flows: FlowChoice[] }) {
   // A trigger is an editor's to change; publishing to outside agents an admin's (as on the flow page).
-  const may = useCan(what === "a2a" ? "workspace:manage" : "workspace:write");
+  const may = useCan(what === "a2a" ? "project:manage" : "project:write");
   const [open, setOpen] = useState(false);
   const [flow, setFlow] = useState("");
   if (!may) return null;
@@ -93,9 +93,9 @@ export function NewForFlow({ what, workspace, tenant, flows }: { what: "trigger"
 }
 
 /** The outbound door's create action: a project's webhook is one setting, on
- *  the settings page. Saving it needs workspace:manage, so only a manager sees it. */
+ *  the settings page. Saving it needs project:manage, so only a manager sees it. */
 export function NewWebhookLink({ href }: { href: string }) {
-  const may = useCan("workspace:manage");
+  const may = useCan("project:manage");
   if (!may) return null;
   return (
     <Link href={href} className={buttonVariants({ variant: "primary" })}>

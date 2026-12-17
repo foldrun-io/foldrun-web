@@ -18,7 +18,7 @@ export function bodyTooLarge(contentLength: string | null, limit = API_BODY_LIMI
   if (!contentLength || !Number.isFinite(n) || n <= limit) return null;
   return (
     `request body is ${(n / 1024 / 1024).toFixed(1)} MB; the API takes at most ${limit / 1024 / 1024} MB per request. ` +
-    `For a large file, POST /v1/workspaces/<ws>/storage/upload-url and PUT the bytes to the URL it returns.`
+    `For a large file, POST /v1/projects/<ws>/storage/upload-url and PUT the bytes to the URL it returns.`
   );
 }
 

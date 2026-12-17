@@ -15,7 +15,7 @@ import { audit } from "@/server/audit";
 
 export async function GET(req: NextRequest) {
   try {
-    const { tenant } = await requireAccountWide(req, "workspace:read");
+    const { tenant } = await requireAccountWide(req, "project:read");
     return NextResponse.json({ limits: await customerLimits(tenant), defaults: CUSTOMER_DEFAULTS, blocked: await listBlocked(tenant) });
   } catch (err) {
     return errorResponse(err);
@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const { tenant, actor } = await requirePermission(req, "workspace:manage");
+    const { tenant, actor } = await requirePermission(req, "project:manage");
     if (actor.workspaces !== null) throw new ApiError("customer limits hold the whole account — they need access to every workspace", 403);
     const body = (await req.json().catch(() => null)) as unknown;
     const problem = limitsProblem(body);

@@ -88,8 +88,8 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
   const { reserveSharedTurn, readSharedAgent, SHARED_AGENT_NAME } = await import("@/platform/shared-agent");
   const { setStreamCheckMsForTests } = await import("../server/shared-access.ts");
   const { assertDashboardSession } = await import("../server/invite-reach.ts");
-  const stream = await import("../app/v1/workspaces/[workspace]/shared-agent/stream/route.ts");
-  const send = await import("../app/v1/workspaces/[workspace]/shared-agent/route.ts");
+  const stream = await import("../app/v1/projects/[workspace]/shared-agent/stream/route.ts");
+  const send = await import("../app/v1/projects/[workspace]/shared-agent/route.ts");
   const { finishShared } = await import("../server/shared-agent.ts");
   const stamp = Date.now().toString(36);
   const tenant = `strm${stamp}`;
@@ -99,7 +99,7 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
   fs.writeFileSync(path.join(workspaceDir(tenant, W), "agents", SHARED_AGENT_NAME, "agent.md"), "---\nname: coder\n---\nYou code.\n");
   const params = { params: Promise.resolve({ workspace: W }) };
   const open = (cookie: string, signal?: AbortSignal) =>
-    stream.GET(new NextRequest(`${ORIGIN}/v1/workspaces/${W}/shared-agent/stream`, { headers: { cookie: `${users.SESSION_COOKIE}=${cookie}` }, ...(signal ? { signal } : {}) }), params);
+    stream.GET(new NextRequest(`${ORIGIN}/v1/projects/${W}/shared-agent/stream`, { headers: { cookie: `${users.SESSION_COOKIE}=${cookie}` }, ...(signal ? { signal } : {}) }), params);
   const aborts: AbortController[] = [];
   try {
     // A session made for the operator console is no dashboard sign-in: refused before anything is read.
@@ -187,7 +187,7 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
     const cyDash = await users.mintSession(cy, null, {});
     const post = () =>
       send.POST(
-        new NextRequest(`${ORIGIN}/v1/workspaces/${W}/shared-agent`, {
+        new NextRequest(`${ORIGIN}/v1/projects/${W}/shared-agent`, {
           method: "POST",
           headers: { cookie: `${users.SESSION_COOKIE}=${cyDash.value}`, origin: ORIGIN, "content-type": "application/json", "idempotency-key": `k-${stamp}` },
           body: JSON.stringify({ prompt: "cy's turn" }),
@@ -217,7 +217,7 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
 
     // The same key with another body — another request id in it too — is 422, even though the queued answer is not kept.
     const other = await send.POST(
-      new NextRequest(`${ORIGIN}/v1/workspaces/${W}/shared-agent`, {
+      new NextRequest(`${ORIGIN}/v1/projects/${W}/shared-agent`, {
         method: "POST",
         headers: { cookie: `${users.SESSION_COOKIE}=${cyDash.value}`, origin: ORIGIN, "content-type": "application/json", "idempotency-key": `k2-${stamp}` },
         body: JSON.stringify({ prompt: "cy's second", request: `req-a-${stamp}` }),
@@ -227,7 +227,7 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
     assert.equal(other.status, 202, await other.clone().text());
     assert.equal(((await other.json()) as { queued: boolean }).queued, true);
     const reused = await send.POST(
-      new NextRequest(`${ORIGIN}/v1/workspaces/${W}/shared-agent`, {
+      new NextRequest(`${ORIGIN}/v1/projects/${W}/shared-agent`, {
         method: "POST",
         headers: { cookie: `${users.SESSION_COOKIE}=${cyDash.value}`, origin: ORIGIN, "content-type": "application/json", "idempotency-key": `k2-${stamp}` },
         body: JSON.stringify({ prompt: "cy's second", request: `req-b-${stamp}` }),
@@ -308,7 +308,7 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
     const veeDash = await users.mintSession(vee, null, {});
     const params2 = { params: Promise.resolve({ workspace: W2 }) };
     const openOn = (ws: string, p: typeof params, signal: AbortSignal) =>
-      stream.GET(new NextRequest(`${ORIGIN}/v1/workspaces/${ws}/shared-agent/stream`, { headers: { cookie: `${users.SESSION_COOKIE}=${veeDash.value}` }, signal }), p);
+      stream.GET(new NextRequest(`${ORIGIN}/v1/projects/${ws}/shared-agent/stream`, { headers: { cookie: `${users.SESSION_COOKIE}=${veeDash.value}` }, signal }), p);
     const a4 = new AbortController();
     const a5 = new AbortController();
     aborts.push(a4, a5);
@@ -355,7 +355,7 @@ test("the shared stream and send, as a person and only while a member (Codex r1)
     const ownerDash3 = await users.mintSession(owner, null, {});
     const post3 = (request: string) =>
       send.POST(
-        new NextRequest(`${ORIGIN}/v1/workspaces/${W3}/shared-agent`, {
+        new NextRequest(`${ORIGIN}/v1/projects/${W3}/shared-agent`, {
           method: "POST",
           headers: { cookie: `${users.SESSION_COOKIE}=${ownerDash3.value}`, origin: ORIGIN, "content-type": "application/json" },
           body: JSON.stringify({ prompt: "fails", request }),

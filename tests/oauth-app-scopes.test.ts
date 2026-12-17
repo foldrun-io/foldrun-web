@@ -26,7 +26,7 @@ const NEVER: RegExp[] = [
   /^\/v1\/(keys|team|auth|mcp|oauth|billing|secrets|audit|webhooks|cli|support|signup|unsubscribe|avatars|metrics|approve|events|hooks|inbox|identity|network|extract)(\/|$)/,
   /^\/v1\/me\/(notifications|preferences|onboarding|invites)/,
   /^\/v1\/account\/(close|export|diagnostics|model|providers|pause|beta|agents-md|telemetry|backups|usage\/members|search)/,
-  /^\/v1\/workspaces\/x1\/(hooks|shares|sessions|shared-agent|pause|assistant|tools|snapshots|source\/share|notify\/test|notify\/deliveries\/x1)/,
+  /^\/v1\/projects\/x1\/(hooks|shares|sessions|shared-agent|pause|assistant|tools|snapshots|source\/share|notify\/test|notify\/deliveries\/x1)/,
   /^\/v1\/customers/,
 ];
 
@@ -42,7 +42,7 @@ test("nothing a person keeps for themselves is ever opened to an app", () => {
     }
   }
   // The project's own lifecycle and a run's deletion stay a person's or a key's.
-  for (const [m, p] of [["POST", "/v1/workspaces"], ["PATCH", "/v1/workspaces/x1"], ["DELETE", "/v1/workspaces/x1"], ["DELETE", "/v1/workspaces/x1/runs/x1"], ["POST", "/v1/workspaces/x1/runs/bulk"], ["PATCH", "/v1/account"]]) {
+  for (const [m, p] of [["POST", "/v1/projects"], ["PATCH", "/v1/projects/x1"], ["DELETE", "/v1/projects/x1"], ["DELETE", "/v1/projects/x1/runs/x1"], ["POST", "/v1/projects/x1/runs/bulk"], ["PATCH", "/v1/account"]]) {
     assert.equal(scopeForRoute(m, p), null, `${m} ${p}`);
   }
   assert.ok(opened.length > 30, opened.join("\n"));
@@ -58,22 +58,22 @@ test("a write scope is never what a reading route needs, and every read is GET-s
 });
 
 test("routes the table does not name are closed; odd paths and HEAD", () => {
-  assert.equal(scopeForRoute("GET", "/v1/workspaces/desk/runs"), "runs:read");
-  assert.equal(scopeForRoute("HEAD", "/v1/workspaces/desk/runs"), "runs:read");
-  assert.equal(scopeForRoute("OPTIONS", "/v1/workspaces/desk/runs"), null);
-  assert.equal(scopeForRoute("GET", "/v1/workspaces/desk/runs/"), null);
-  assert.equal(scopeForRoute("GET", "/v1/workspaces//runs"), null);
-  assert.equal(scopeForRoute("GET", "/v1/workspaces/desk/../../keys"), null);
-  assert.equal(scopeForRoute("GET", "/v1/workspaces/desk/runs/r1/unknown-new-thing"), null);
+  assert.equal(scopeForRoute("GET", "/v1/projects/desk/runs"), "runs:read");
+  assert.equal(scopeForRoute("HEAD", "/v1/projects/desk/runs"), "runs:read");
+  assert.equal(scopeForRoute("OPTIONS", "/v1/projects/desk/runs"), null);
+  assert.equal(scopeForRoute("GET", "/v1/projects/desk/runs/"), null);
+  assert.equal(scopeForRoute("GET", "/v1/projects//runs"), null);
+  assert.equal(scopeForRoute("GET", "/v1/projects/desk/../../keys"), null);
+  assert.equal(scopeForRoute("GET", "/v1/projects/desk/runs/r1/unknown-new-thing"), null);
   assert.equal(scopeForRoute("GET", "/v1/a-route-added-tomorrow"), null);
   assert.equal(scopeForRoute("PUT", "/v1/library/gallery"), null);
   assert.equal(scopeForRoute("POST", "/v1/library/gallery"), null, "installing from the gallery stays a person's");
-  assert.equal(scopeForRoute("PUT", "/v1/library/skills"), "workspaces:write");
+  assert.equal(scopeForRoute("PUT", "/v1/library/skills"), "project:write");
   // Codex round 1: a run's promotion edits an eval file; extract reads a file; import names a second project.
-  assert.equal(scopeForRoute("POST", "/v1/workspaces/desk/runs/r1/promote"), "workspaces:write");
-  assert.equal(scopeForRoute("POST", "/v1/workspaces/desk/storage/extract"), null);
-  assert.equal(scopeForRoute("POST", "/v1/workspaces/desk/agents/import"), null);
-  assert.equal(scopeForRoute("GET", "/v1/workspaces/desk/agents/import"), "workspaces:read");
+  assert.equal(scopeForRoute("POST", "/v1/projects/desk/runs/r1/promote"), "project:write");
+  assert.equal(scopeForRoute("POST", "/v1/projects/desk/storage/extract"), null);
+  assert.equal(scopeForRoute("POST", "/v1/projects/desk/agents/import"), null);
+  assert.equal(scopeForRoute("GET", "/v1/projects/desk/agents/import"), "project:read");
   // Codex round 2: notification URLs (a credential) are on these two.
   assert.equal(scopeForRoute("GET", "/v1/account"), null);
   assert.equal(scopeForRoute("GET", "/v1/account/jobs"), null);
@@ -88,9 +88,9 @@ test("roles: a grant holding only reads is a viewer; a write scope needs an edit
   assert.equal(roleAllows("viewer", "account:read"), true);
 });
 
-test("a project check that goes online needs workspaces:write as well", async () => {
+test("a project check that goes online needs project:write as well", async () => {
   const { alsoNeeds } = await import("../server/oauth-app-scopes.ts");
-  assert.equal(alsoNeeds("GET", "/v1/workspaces/desk/check", new URLSearchParams("online=1")), "workspaces:write");
-  assert.equal(alsoNeeds("GET", "/v1/workspaces/desk/check", new URLSearchParams("online=true")), "workspaces:write");
-  assert.equal(alsoNeeds("GET", "/v1/workspaces/desk/check", new URLSearchParams("")), null);
+  assert.equal(alsoNeeds("GET", "/v1/projects/desk/check", new URLSearchParams("online=1")), "project:write");
+  assert.equal(alsoNeeds("GET", "/v1/projects/desk/check", new URLSearchParams("online=true")), "project:write");
+  assert.equal(alsoNeeds("GET", "/v1/projects/desk/check", new URLSearchParams("")), null);
 });

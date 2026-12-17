@@ -18,7 +18,7 @@ process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
-const route = (await import("../app/v1/workspaces/[workspace]/route.ts")) as unknown as {
+const route = (await import("../app/v1/projects/[workspace]/route.ts")) as unknown as {
   PATCH: (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ workspace: string }> }) => Promise<Response>;
 };
 
@@ -31,7 +31,7 @@ for (const ws of ["desk", "other"]) {
 const scoped = (await createApiKey(tenant, "scoped", "ops@rename.test", undefined, "admin", ["desk", "fresh"])).key;
 const all = (await createApiKey(tenant, "all", "ops2@rename.test", undefined, "admin", null)).key;
 const patch = (key: string, ws: string, body: unknown) =>
-  route.PATCH(new NextRequest(`http://x/v1/workspaces/${ws}`, { method: "PATCH", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) }), { params: Promise.resolve({ workspace: ws }) });
+  route.PATCH(new NextRequest(`http://x/v1/projects/${ws}`, { method: "PATCH", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) }), { params: Promise.resolve({ workspace: ws }) });
 const exists = (ws: string) => fs.existsSync(path.join(process.env.FOLDRUN_DATA!, tenant, "workspaces", ws));
 
 test("a key scoped to desk may not rename it to a name outside its scope; nothing moves", async () => {

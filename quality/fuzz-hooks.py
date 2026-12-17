@@ -1,7 +1,7 @@
 # Schemathesis hooks for quality/fuzz.sh (SCHEMATHESIS_HOOKS).
 #
 # Two routes take a .zip as their body (POST /v1/library/skills/import and
-# POST /v1/workspaces/{workspace}/import, application/zip, a binary string in
+# POST /v1/projects/{workspace}/import, application/zip, a binary string in
 # the document). Schemathesis has no serializer for application/zip, so it
 # reported "Serialization not possible" for both and never sent them a
 # request; the fuzz counted that as an error during the run and failed

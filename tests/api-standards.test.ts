@@ -42,14 +42,14 @@ test("every authenticated answer carries X-RateLimit-*; the write bucket refuses
   const limit = TIERS.none.write;
   let last;
   for (let i = 0; i < limit; i++) {
-    last = await apiGate(req("POST", "/v1/workspaces/w/flows/f/run", key));
+    last = await apiGate(req("POST", "/v1/projects/w/flows/f/run", key));
     assert.equal(last.refuse, undefined, `request ${i + 1} of ${limit} is allowed`);
   }
   assert.equal(last!.headers["x-ratelimit-limit"], String(limit));
   assert.equal(last!.headers["x-ratelimit-remaining"], "0");
   assert.ok(Number(last!.headers["x-ratelimit-reset"]) > Date.now() / 1000);
 
-  const over = await apiGate(req("POST", "/v1/workspaces/w/flows/f/run", key));
+  const over = await apiGate(req("POST", "/v1/projects/w/flows/f/run", key));
   assert.ok(over.refuse);
   assert.equal(over.refuse!.status, 429);
   // A key on the current version: Anthropic's error body (API 2026-11-22).
@@ -60,7 +60,7 @@ test("every authenticated answer carries X-RateLimit-*; the write bucket refuses
   assert.equal(over.headers["retry-after"], String(body.retry_after));
 
   // Reads are their own bucket: a spent write budget does not stop a GET.
-  const read = await apiGate(req("GET", "/v1/workspaces/w/runs", key));
+  const read = await apiGate(req("GET", "/v1/projects/w/runs", key));
   assert.equal(read.refuse, undefined);
   assert.equal(read.headers["x-ratelimit-limit"], String(TIERS.none.read));
 });
@@ -77,7 +77,7 @@ test("the account bucket holds across keys: many keys are not many allowances", 
 });
 
 test("no credential, no counting — the route answers 401 itself", async () => {
-  const g = await apiGate(req("POST", "/v1/workspaces/w/deploy"));
+  const g = await apiGate(req("POST", "/v1/projects/w/deploy"));
   assert.equal(g.refuse, undefined);
   assert.equal(g.headers["x-ratelimit-limit"], undefined);
   assert.equal(g.headers["foldrun-version"], V.CURRENT_API_VERSION);
@@ -109,7 +109,7 @@ test("Idempotency-Key: the same key and body replays the first answer; a differe
   const { key } = await createApiKey("idem", "ci", undefined, undefined, "editor");
   let runs = 0;
   const handler = async () => NextResponse.json({ runId: `run-${++runs}` }, { status: 201 });
-  const send = (body: string, k = "abc-1") => idempotent(req("POST", "/v1/workspaces/w/flows/f/run", key, { "idempotency-key": k, "content-type": "application/json" }, body), handler);
+  const send = (body: string, k = "abc-1") => idempotent(req("POST", "/v1/projects/w/flows/f/run", key, { "idempotency-key": k, "content-type": "application/json" }, body), handler);
 
   const first = await send('{"task":"x"}');
   assert.equal(first.status, 201);
@@ -161,25 +161,25 @@ test("Idempotency-Key: absent runs every time; a 5xx is not remembered; keys are
 
 test("every side-effect POST the brief names answers through idempotent()", () => {
   const must = [
-    "POST /v1/workspaces/{workspace}/agents/{agent}/run",
-    "POST /v1/workspaces/{workspace}/evals/{evalName}/run",
-    "POST /v1/workspaces/{workspace}/flows/{flow}/run",
-    "POST /v1/workspaces/{workspace}/runs/{runId}/rerun",
-    "POST /v1/workspaces/{workspace}/deploy",
-    "POST /v1/workspaces/{workspace}/assets",
-    "POST /v1/workspaces/{workspace}/flows",
+    "POST /v1/projects/{workspace}/agents/{agent}/run",
+    "POST /v1/projects/{workspace}/evals/{evalName}/run",
+    "POST /v1/projects/{workspace}/flows/{flow}/run",
+    "POST /v1/projects/{workspace}/runs/{runId}/rerun",
+    "POST /v1/projects/{workspace}/deploy",
+    "POST /v1/projects/{workspace}/assets",
+    "POST /v1/projects/{workspace}/flows",
     "PUT /v1/secrets",
     "POST /v1/keys",
-    "POST /v1/workspaces/{workspace}/runs/{runId}/approve",
-    "POST /v1/workspaces/{workspace}/runs/{runId}/answer",
-    "POST /v1/workspaces/{workspace}/runs/{runId}/message",
+    "POST /v1/projects/{workspace}/runs/{runId}/approve",
+    "POST /v1/projects/{workspace}/runs/{runId}/answer",
+    "POST /v1/projects/{workspace}/runs/{runId}/message",
     "POST /v1/billing/checkout",
     "POST /v1/billing/card",
     "POST /v1/billing/portal",
-    "POST /v1/workspaces/{workspace}/flows/draft",
-    "POST /v1/workspaces/{workspace}/hooks/{flow}/rotate",
-    "POST /v1/workspaces/{workspace}/notify/test",
-    "POST /v1/workspaces/{workspace}/runs/{runId}/stop",
+    "POST /v1/projects/{workspace}/flows/draft",
+    "POST /v1/projects/{workspace}/hooks/{flow}/rotate",
+    "POST /v1/projects/{workspace}/notify/test",
+    "POST /v1/projects/{workspace}/runs/{runId}/stop",
     "POST /v1/library/gallery",
     "POST /v1/oauth/start",
     "POST /v1/oauth/reconnect",
@@ -194,12 +194,12 @@ test("every side-effect POST the brief names answers through idempotent()", () =
 test("Foldrun-Version: echoed, unknown is a 400, malformed is a 400", async () => {
   resetApiGateCaches();
   const { key } = await createApiKey("versioned", "ci", undefined, undefined, "editor");
-  const ok = await apiGate(req("GET", "/v1/workspaces", key, { "foldrun-version": V.CURRENT_API_VERSION }));
+  const ok = await apiGate(req("GET", "/v1/projects", key, { "foldrun-version": V.CURRENT_API_VERSION }));
   assert.equal(ok.refuse, undefined);
   assert.equal(ok.headers["foldrun-version"], V.CURRENT_API_VERSION);
   assert.equal(ok.requestHeaders[V.RESOLVED_VERSION_HEADER], V.CURRENT_API_VERSION);
 
-  const unknown = await apiGate(req("GET", "/v1/workspaces", key, { "foldrun-version": "2001-01-01" }));
+  const unknown = await apiGate(req("GET", "/v1/projects", key, { "foldrun-version": "2001-01-01" }));
   assert.equal(unknown.refuse?.status, 400);
   const { error: refused } = (await unknown.refuse!.json()) as { error: { message: string; code: string; known: string[] } };
   assert.match(refused.message, /unknown API version 2001-01-01/);
@@ -207,7 +207,7 @@ test("Foldrun-Version: echoed, unknown is a 400, malformed is a 400", async () =
   assert.equal(refused.code, "unknown_api_version");
   assert.deepEqual(refused.known, V.releasedVersions());
 
-  const bad = await apiGate(req("GET", "/v1/workspaces", key, { "foldrun-version": "latest" }));
+  const bad = await apiGate(req("GET", "/v1/projects", key, { "foldrun-version": "latest" }));
   assert.equal(bad.refuse?.status, 400);
   assert.equal(((await bad.refuse!.json()) as { error: { code: string } }).error.code, "bad_api_version");
   // Open routes too: the header is checked before anything else.
@@ -225,7 +225,7 @@ test("the account's pin answers requests that send no header", async () => {
   resetApiGateCaches();
   const { key } = await createApiKey("pinned", "ci", undefined, undefined, "editor");
   await updateAdminState("pinned", { apiVersion: V.CURRENT_API_VERSION }, "test", "api-version");
-  const g = await apiGate(req("GET", "/v1/workspaces", key));
+  const g = await apiGate(req("GET", "/v1/projects", key));
   assert.equal(g.headers["foldrun-version"], V.CURRENT_API_VERSION);
 });
 
@@ -241,9 +241,9 @@ test("the pin is for keys: the dashboard always gets the current version", async
     const { createUser, mintSession, SESSION_COOKIE } = await import("../server/users.ts");
     const { value } = await mintSession(await createUser("owner@pinned-dash.test", "a long and unusual passphrase 42!", tenant, { request: "free" }));
     await updateAdminState(tenant, { apiVersion: "2099-02-02" }, "test", "api-version");
-    const viaKey = await apiGate(req("GET", "/v1/workspaces", key));
+    const viaKey = await apiGate(req("GET", "/v1/projects", key));
     assert.equal(viaKey.headers["foldrun-version"], "2099-02-02", "a key gets the account's pin");
-    const viaDashboard = await apiGate(new NextRequest("http://localhost:3900/v1/workspaces", { headers: { cookie: `${SESSION_COOKIE}=${value}` } }));
+    const viaDashboard = await apiGate(new NextRequest("http://localhost:3900/v1/projects", { headers: { cookie: `${SESSION_COOKIE}=${value}` } }));
     assert.equal(viaDashboard.refuse, undefined);
     assert.equal(viaDashboard.headers["foldrun-version"], V.CURRENT_API_VERSION, "a signed-in person gets the current version");
   } finally {
@@ -255,18 +255,18 @@ test("a registered change downgrades the body for callers pinned before it", asy
   const change: import("../server/api-version.ts").VersionChange = {
     version: "2099-01-01",
     summary: "runs: `cost` became `usd`",
-    routes: [{ method: "GET", path: /^\/v1\/workspaces\/[^/]+\/runs$/, file: "app/v1/workspaces/[workspace]/runs/route.ts" }],
+    routes: [{ method: "GET", path: /^\/v1\/projects\/[^/]+\/runs$/, file: "app/v1/projects/[workspace]/runs/route.ts" }],
     downgrade: (b) => {
       const { usd, ...rest } = b as { usd: number };
       return { ...rest, cost: usd };
     },
   };
-  const ctx = { method: "GET", path: "/v1/workspaces/w/runs", status: 200 };
+  const ctx = { method: "GET", path: "/v1/projects/w/runs", status: 200 };
   assert.deepEqual(V.downgradeBody({ usd: 2 }, "2098-12-31", ctx, [change]), { cost: 2 });
   assert.deepEqual(V.downgradeBody({ usd: 2 }, "2099-01-01", ctx, [change]), { usd: 2 }, "pinned on or after: today's shape");
   assert.deepEqual(V.downgradeBody({ usd: 2 }, "2098-12-31", { ...ctx, path: "/v1/keys" }, [change]), { usd: 2 }, "other routes untouched");
 
-  const r = req("GET", "/v1/workspaces/w/runs", undefined, { [V.RESOLVED_VERSION_HEADER]: "2098-12-31" });
+  const r = req("GET", "/v1/projects/w/runs", undefined, { [V.RESOLVED_VERSION_HEADER]: "2098-12-31" });
   assert.deepEqual(await V.versionedJson(r, { usd: 3 }, {}, [change]).json(), { cost: 3 });
 });
 
@@ -389,7 +389,7 @@ test("openapi.json is OpenAPI 3.1 with bearer auth, the common headers, and an o
     }
   }
   assert.deepEqual(doc.paths["/v1/healthz"].get.security, [], "open routes need no key");
-  assert.ok(doc.paths["/v1/workspaces/{workspace}/deploy"].post, "deploy is there");
+  assert.ok(doc.paths["/v1/projects/{workspace}/deploy"].post, "deploy is there");
 });
 
 // FOL-75: /v1/metrics takes the scraper's token, never a key or a session,
@@ -406,11 +406,11 @@ test("openapi: /v1/metrics says its own credential and its 404, not the bearer k
   assert.equal(m.responses["401"], undefined);
   assert.equal(m.responses["403"], undefined);
   // The old step POST and DELETE are gone (sunset 5 Nov 2026), not just marked.
-  const flow = doc.paths["/v1/workspaces/{workspace}/flows/{flow}"];
+  const flow = doc.paths["/v1/projects/{workspace}/flows/{flow}"];
   assert.equal(flow.post, undefined);
   assert.equal(flow.delete, undefined);
   assert.equal(flow.patch.deprecated, undefined, "PATCH { edit } is the one mechanism");
-  assert.equal(doc.paths["/v1/workspaces/{workspace}/flows/draft"].post.deprecated, undefined, "drafting a flow is not deprecated");
+  assert.equal(doc.paths["/v1/projects/{workspace}/flows/draft"].post.deprecated, undefined, "drafting a flow is not deprecated");
 });
 
 test("a standalone credit error downgrade retains the old wallet catalog entry", async () => {
@@ -424,21 +424,21 @@ test("a standalone credit error downgrade retains the old wallet catalog entry",
 
 test("OpenAPI lists the credit refusal at extraction submission and polling", () => {
   const doc = openapiDocument("https://example.test") as { paths: Record<string, Record<string, { responses: Record<string, unknown> }>> };
-  for (const [method, route] of [["post", "/v1/extract"], ["get", "/v1/extract/{id}"], ["post", "/v1/workspaces/{workspace}/storage/extract"]]) {
+  for (const [method, route] of [["post", "/v1/extract"], ["get", "/v1/extract/{id}"], ["post", "/v1/projects/{workspace}/storage/extract"]]) {
     assert.ok(doc.paths[route][method].responses["402"], route);
   }
 });
 
 test("headerless API keys pull and deploy under the last contract without attachments", async () => {
   const { key } = await createApiKey("no-attachment-pin", "ci", "ci@acme.test", undefined, "admin", null);
-  assert.equal((await apiGate(req("GET", "/v1/workspaces/desk/source", key))).headers["foldrun-version"], "2026-12-17");
+  assert.equal((await apiGate(req("GET", "/v1/projects/desk/source", key))).headers["foldrun-version"], "2026-12-17");
   await updateAdminState("no-attachment-pin", { apiVersion: V.CURRENT_API_VERSION }, "test", "api-version");
   resetApiGateCaches();
-  for (const [method, route] of [["GET", "/v1/workspaces/desk/source"], ["GET", "/v1/library/skills"], ["GET", "/v1/library/gallery"], ["POST", "/v1/workspaces/desk/deploy"]]) {
+  for (const [method, route] of [["GET", "/v1/projects/desk/source"], ["GET", "/v1/library/skills"], ["GET", "/v1/library/gallery"], ["POST", "/v1/projects/desk/deploy"]]) {
     assert.equal((await apiGate(req(method, route, key))).headers["foldrun-version"], "2026-12-17");
     assert.equal((await apiGate(req(method, route, key, { "foldrun-version": "2026-12-18" }))).headers["foldrun-version"], "2026-12-18");
   }
   await updateAdminState("no-attachment-pin", { apiVersion: V.FIRST_API_VERSION }, "test", "api-version");
   resetApiGateCaches();
-  assert.equal((await apiGate(req("GET", "/v1/workspaces/desk/source", key))).headers["foldrun-version"], V.FIRST_API_VERSION);
+  assert.equal((await apiGate(req("GET", "/v1/projects/desk/source", key))).headers["foldrun-version"], V.FIRST_API_VERSION);
 });

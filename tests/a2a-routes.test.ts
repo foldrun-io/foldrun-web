@@ -39,14 +39,14 @@ const rotateRoute = (await import("../app/v1/keys/[id]/rotate/route.ts")) as { P
 const rpcRoute = (await import("../app/v1/inbound/[id]/route.ts")) as { POST: Handler<{ id: string }> };
 const cardRoute = (await import("../app/a2a/[id]/route.ts")) as { GET: Handler<{ id: string }> };
 const indexRoute = (await import("../app/a2a/route.ts")) as { GET: Handler<{ tenant: string; workspace: string }> };
-const wsA2a = (await import("../app/v1/workspaces/[workspace]/a2a/route.ts")) as { GET: Handler<{ workspace: string }> };
-const runsRoute = (await import("../app/v1/workspaces/[workspace]/runs/route.ts")) as { GET: Handler<{ workspace: string }> };
-const sourceRoute = (await import("../app/v1/workspaces/[workspace]/source/route.ts")) as { GET: Handler<{ workspace: string }>; PUT: Handler<{ workspace: string }>; PATCH: Handler<{ workspace: string }> };
-const storageRoute = (await import("../app/v1/workspaces/[workspace]/storage/route.ts")) as { GET: Handler<{ workspace: string }> };
-const approveRoute = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/approve/route.ts")) as { POST: Handler<{ workspace: string; runId: string }> };
-const answerRoute = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/answer/route.ts")) as { POST: Handler<{ workspace: string; runId: string }> };
-const flowRunRoute = (await import("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts")) as { POST: Handler<{ workspace: string; flow: string }> };
-const flowRoute = (await import("../app/v1/workspaces/[workspace]/flows/[flow]/route.ts")) as { PATCH: Handler<{ workspace: string; flow: string }> };
+const wsA2a = (await import("../app/v1/projects/[workspace]/a2a/route.ts")) as { GET: Handler<{ workspace: string }> };
+const runsRoute = (await import("../app/v1/projects/[workspace]/runs/route.ts")) as { GET: Handler<{ workspace: string }> };
+const sourceRoute = (await import("../app/v1/projects/[workspace]/source/route.ts")) as { GET: Handler<{ workspace: string }>; PUT: Handler<{ workspace: string }>; PATCH: Handler<{ workspace: string }> };
+const storageRoute = (await import("../app/v1/projects/[workspace]/storage/route.ts")) as { GET: Handler<{ workspace: string }> };
+const approveRoute = (await import("../app/v1/projects/[workspace]/runs/[runId]/approve/route.ts")) as { POST: Handler<{ workspace: string; runId: string }> };
+const answerRoute = (await import("../app/v1/projects/[workspace]/runs/[runId]/answer/route.ts")) as { POST: Handler<{ workspace: string; runId: string }> };
+const flowRunRoute = (await import("../app/v1/projects/[workspace]/flows/[flow]/run/route.ts")) as { POST: Handler<{ workspace: string; flow: string }> };
+const flowRoute = (await import("../app/v1/projects/[workspace]/flows/[flow]/route.ts")) as { PATCH: Handler<{ workspace: string; flow: string }> };
 
 function workspace(tenant: string, name: string, flows: Record<string, string>) {
   const ws = path.join(DATA, tenant, "workspaces", name);
@@ -138,7 +138,7 @@ test("an A2A key is refused by every ordinary /v1 route — runs, source, storag
   const runId = readRunIdOf(run.id);
   const ctxWs = { params: Promise.resolve({ workspace: "desk" }) };
   const ctxRun = { params: Promise.resolve({ workspace: "desk", runId }) };
-  const u = (p: string) => `https://app.example.test/v1/workspaces/desk/${p}`;
+  const u = (p: string) => `https://app.example.test/v1/projects/desk/${p}`;
   const refusals = [
     await runsRoute.GET(new NextRequest(u("runs"), { headers: json(a2a) }), ctxWs),
     await sourceRoute.GET(new NextRequest(u("source?path=flows/leads.md"), { headers: json(a2a) }), ctxWs),
@@ -440,21 +440,21 @@ test("a rotated A2A key keeps its tasks", async () => {
   assert.equal((await call(k.body.key, "GetTask", { id: t.id })).status, 401, "the old key is revoked");
 });
 
-test("GET /v1/workspaces/<ws>/a2a: the flows that say a2a:, the newest tasks; keys for admins only", async () => {
-  const res = await wsA2a.GET(new NextRequest("https://app.example.test/v1/workspaces/desk/a2a", { headers: json(admin) }), { params: Promise.resolve({ workspace: "desk" }) });
+test("GET /v1/projects/<ws>/a2a: the flows that say a2a:, the newest tasks; keys for admins only", async () => {
+  const res = await wsA2a.GET(new NextRequest("https://app.example.test/v1/projects/desk/a2a", { headers: json(admin) }), { params: Promise.resolve({ workspace: "desk" }) });
   const view = (await res.json()) as { flows: { flow: string; published: boolean; card: string }[]; keys: { label: string }[] | null; tasks: { key: { label: string | null }; state: string }[] };
   assert.deepEqual(view.flows.map((f) => f.flow).sort(), ["card", "gated", "hidden", "leads", "once", "typed", "ungranted"]);
   assert.equal(view.flows.find((f) => f.flow === "hidden")!.published, false);
   assert.equal(view.flows.find((f) => f.flow === "leads")!.card, `https://app.example.test/a2a/${inboundId("a2a", "acme", "desk", "leads")}`);
   assert.ok(view.keys!.some((k) => k.label === "partner"));
   assert.ok(view.tasks.some((t) => t.key.label === "partner"));
-  const asViewer = (await (await wsA2a.GET(new NextRequest("https://app.example.test/v1/workspaces/desk/a2a", { headers: json(viewer) }), { params: Promise.resolve({ workspace: "desk" }) })).json()) as { keys: unknown };
+  const asViewer = (await (await wsA2a.GET(new NextRequest("https://app.example.test/v1/projects/desk/a2a", { headers: json(viewer) }), { params: Promise.resolve({ workspace: "desk" }) })).json()) as { keys: unknown };
   assert.equal(asViewer.keys, null);
 });
 
 test("publishing is an admin's: an editor cannot change a flow's a2a:, an admin can", async () => {
   const put = (key: string, rel: string, content: string) =>
-    sourceRoute.PUT(new NextRequest("https://app.example.test/v1/workspaces/desk/source", { method: "PUT", headers: json(key), body: JSON.stringify({ path: rel, content }) }), { params: Promise.resolve({ workspace: "desk" }) });
+    sourceRoute.PUT(new NextRequest("https://app.example.test/v1/projects/desk/source", { method: "PUT", headers: json(key), body: JSON.stringify({ path: rel, content }) }), { params: Promise.resolve({ workspace: "desk" }) });
   const published = flow("plain", "  publish: true\n");
   const refused = await put(editor, "flows/plain.md", published);
   assert.equal(refused.status, 403);
@@ -466,7 +466,7 @@ test("publishing is an admin's: an editor cannot change a flow's a2a:, an admin 
 
 test("PATCH …/flows/<f> { a2a }: merged over the block, admin only, checked; null removes it", async () => {
   const patch = (key: string, a2aBody: unknown) =>
-    flowRoute.PATCH(new NextRequest("https://app.example.test/v1/workspaces/desk/flows/plain", { method: "PATCH", headers: json(key), body: JSON.stringify({ a2a: a2aBody }) }), { params: Promise.resolve({ workspace: "desk", flow: "plain" }) });
+    flowRoute.PATCH(new NextRequest("https://app.example.test/v1/projects/desk/flows/plain", { method: "PATCH", headers: json(key), body: JSON.stringify({ a2a: a2aBody }) }), { params: Promise.resolve({ workspace: "desk", flow: "plain" }) });
   const file = path.join(WS, "flows/plain.md");
   fs.writeFileSync(file, flow("plain", null));
   const refused = await patch(editor, { publish: true });
@@ -530,7 +530,7 @@ test("the crash window: a run created, its id never recorded — a retry after t
 
 test("a rename cannot publish by spelling the path another way — ./flows/x.md, flows//x.md", async () => {
   const patch = (key: string, from: string, to: string) =>
-    sourceRoute.PATCH(new NextRequest("https://app.example.test/v1/workspaces/desk/source", { method: "PATCH", headers: json(key), body: JSON.stringify({ from, to }) }), { params: Promise.resolve({ workspace: "desk" }) });
+    sourceRoute.PATCH(new NextRequest("https://app.example.test/v1/projects/desk/source", { method: "PATCH", headers: json(key), body: JSON.stringify({ from, to }) }), { params: Promise.resolve({ workspace: "desk" }) });
   fs.mkdirSync(path.join(WS, "evals"), { recursive: true });
   fs.writeFileSync(path.join(WS, "evals/pub.md"), flow("sneaky", "  publish: true\n"));
   for (const to of ["./flows/sneaky.md", "flows//sneaky.md", "flows/./sneaky.md", "evals/../flows/sneaky.md", "flows/sneaky.md"]) {
@@ -673,7 +673,7 @@ test("a published flow with a secret-and-code agent and no accept_risk takes no 
   assert.equal(listRunSummaries("acme", "desk").length, before, "no run");
   assert.equal(((await call(k.body.key, "ListTasks", {}, { flow: "risky" })).body.result?.tasks ?? []).length, 0, "no task left behind");
   // The owner's view: the risk, for the dashboard's publish control.
-  const view = (await (await wsA2a.GET(new NextRequest("https://app.example.test/v1/workspaces/desk/a2a", { headers: json(admin) }), { params: Promise.resolve({ workspace: "desk" }) })).json()) as { risks: unknown[] };
+  const view = (await (await wsA2a.GET(new NextRequest("https://app.example.test/v1/projects/desk/a2a", { headers: json(admin) }), { params: Promise.resolve({ workspace: "desk" }) })).json()) as { risks: unknown[] };
   assert.deepEqual(view.risks, [{ flow: "risky", agent: "coder", secrets: ["CRM_TOKEN"], accepted: false }]);
   // Accepted by an admin: served.
   fs.writeFileSync(path.join(WS, "flows", "risky.md"), flow("risky", "  publish: true\n  accept_risk: [coder]\n", "1. [[coder]] — do it\n"));

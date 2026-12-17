@@ -623,7 +623,7 @@ function NotifyTest({ workspace, tenant }: { workspace: string; tenant: string }
     setState({ busy: true, result: null });
     try {
       const res = await fetch(
-        `/v1/workspaces/${encodeURIComponent(workspace)}/notify/test${tenant !== "default" ? `?tenant=${tenant}` : ""}`,
+        `/v1/projects/${encodeURIComponent(workspace)}/notify/test${tenant !== "default" ? `?tenant=${tenant}` : ""}`,
         { method: "POST" },
       );
       const body = await res.json();

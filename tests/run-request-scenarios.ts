@@ -19,19 +19,19 @@ export async function runRequestScenarios(test: T, tenant: string): Promise<void
 
   const { NextRequest } = await import("next/server");
   const { createApiKey } = await import("../server/auth.ts");
-  const agentRun = await import("../app/v1/workspaces/[workspace]/agents/[agent]/run/route.ts");
-  const runs = await import("../app/v1/workspaces/[workspace]/runs/route.ts");
+  const agentRun = await import("../app/v1/projects/[workspace]/agents/[agent]/run/route.ts");
+  const runs = await import("../app/v1/projects/[workspace]/runs/route.ts");
   const { deleteRun } = await import("@/lib/store");
   const key = (await createApiKey(tenant, "ci", undefined, undefined, "admin")).key;
 
   const start = (agent: string, body: unknown) =>
     agentRun.POST(
-      new NextRequest(`https://app.example.test/v1/workspaces/desk/agents/${agent}/run`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) }),
+      new NextRequest(`https://app.example.test/v1/projects/desk/agents/${agent}/run`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) }),
       { params: Promise.resolve({ workspace: "desk", agent }) },
     );
   const listed = async (request: string) =>
-    (await (await runs.GET(new NextRequest(`https://app.example.test/v1/workspaces/desk/runs?request=${request}`, { headers: { authorization: `Bearer ${key}` } }), { params: Promise.resolve({ workspace: "desk" }) })).json()).runs.map((r: { id: string }) => r.id);
-  const total = async () => (await (await runs.GET(new NextRequest(`https://app.example.test/v1/workspaces/desk/runs?limit=500`, { headers: { authorization: `Bearer ${key}` } }), { params: Promise.resolve({ workspace: "desk" }) })).json()).runs.length;
+    (await (await runs.GET(new NextRequest(`https://app.example.test/v1/projects/desk/runs?request=${request}`, { headers: { authorization: `Bearer ${key}` } }), { params: Promise.resolve({ workspace: "desk" }) })).json()).runs.map((r: { id: string }) => r.id);
+  const total = async () => (await (await runs.GET(new NextRequest(`https://app.example.test/v1/projects/desk/runs?limit=500`, { headers: { authorization: `Bearer ${key}` } }), { params: Promise.resolve({ workspace: "desk" }) })).json()).runs.length;
 
   await test("the same request id answers the same run, replayed; no second run; found by ?request=", async () => {
     const request = "req-8b0e3c1a-agent-0001";
@@ -41,7 +41,7 @@ export async function runRequestScenarios(test: T, tenant: string): Promise<void
     assert.equal(a.request, request);
     assert.equal(a.replayed, undefined);
     // The row names its request, so a client can tell it is its own start (FOL-482 CLI half).
-    const row = (await (await runs.GET(new NextRequest(`https://app.example.test/v1/workspaces/desk/runs?request=${request}`, { headers: { authorization: `Bearer ${key}` } }), { params: Promise.resolve({ workspace: "desk" }) })).json()).runs[0];
+    const row = (await (await runs.GET(new NextRequest(`https://app.example.test/v1/projects/desk/runs?request=${request}`, { headers: { authorization: `Bearer ${key}` } }), { params: Promise.resolve({ workspace: "desk" }) })).json()).runs[0];
     assert.equal(row?.request, request);
     const n = await total();
     // The retry of a start whose answer was lost: a new HTTP request, the same id.

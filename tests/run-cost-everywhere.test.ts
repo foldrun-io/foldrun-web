@@ -21,8 +21,8 @@ delete process.env.FOLDRUN_DATABASE_URL;
 
 const { NextRequest } = await import("next/server");
 type Ctx<P> = { params: Promise<P> };
-const one = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/route.ts")) as unknown as { GET: (req: InstanceType<typeof NextRequest>, ctx: Ctx<{ workspace: string; runId: string }>) => Promise<Response> };
-const list = (await import("../app/v1/workspaces/[workspace]/runs/route.ts")) as unknown as { GET: (req: InstanceType<typeof NextRequest>, ctx: Ctx<{ workspace: string }>) => Promise<Response> };
+const one = (await import("../app/v1/projects/[workspace]/runs/[runId]/route.ts")) as unknown as { GET: (req: InstanceType<typeof NextRequest>, ctx: Ctx<{ workspace: string; runId: string }>) => Promise<Response> };
+const list = (await import("../app/v1/projects/[workspace]/runs/route.ts")) as unknown as { GET: (req: InstanceType<typeof NextRequest>, ctx: Ctx<{ workspace: string }>) => Promise<Response> };
 const { appendLedgerFile } = await import("@/platform/ledger");
 
 const T = "acme", WS = "desk", RUN = "run-cost-waived";
@@ -38,7 +38,7 @@ fs.writeFileSync(path.join(ws, "runs", `${RUN}.json`), JSON.stringify({ id: RUN,
 appendLedgerFile(T, [{ t: ago(8 * 60_000), kind: "run", usd: 0, split: { modelUsd: 0, computeUsd: 0, networkUsd: 0 }, waived: ["models", "compute", "network"], runId: RUN } as never]);
 
 const headers = { "x-foldrun-tenant": T };
-const getOne = async (q = "") => (await one.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs/${RUN}${q}`, { headers }), { params: Promise.resolve({ workspace: WS, runId: RUN }) })).json();
+const getOne = async (q = "") => (await one.GET(new NextRequest(`http://x/v1/projects/${WS}/runs/${RUN}${q}`, { headers }), { params: Promise.resolve({ workspace: WS, runId: RUN }) })).json();
 
 test("a waived run: the run's answer, its wait verdict and the runs list give the same costUsd; the bill stays at nothing", async () => {
   const record = await getOne();
@@ -49,7 +49,7 @@ test("a waived run: the run's answer, its wait verdict and the runs list give th
   assert.ok(Math.abs(record.costUsd - 0.1665) < 1e-9, String(record.costUsd));
   const waited = await getOne("?wait=true&timeout=1");
   assert.equal(waited.costUsd, record.costUsd, "the wait verdict says the same");
-  const rows = (await (await list.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs`, { headers }), { params: Promise.resolve({ workspace: WS }) })).json()).runs as { id: string; costUsd: number }[];
+  const rows = (await (await list.GET(new NextRequest(`http://x/v1/projects/${WS}/runs`, { headers }), { params: Promise.resolve({ workspace: WS }) })).json()).runs as { id: string; costUsd: number }[];
   assert.equal(rows.find((r) => r.id === RUN)!.costUsd, record.costUsd, "and so does the runs list");
 });
 
@@ -60,8 +60,8 @@ test("a stopped run: outcome stopped on the run's answer, its wait verdict and t
   const stopped = (id: string, stoppedBy: string) => fs.writeFileSync(path.join(ws, "runs", `${id}.json`), JSON.stringify({ id, flow: "f", status: "failed", stopRequested: true, stoppedBy, startedAt: ago(10 * 60_000), finishedAt: ago(9 * 60_000), steps: [{ agent: "a", status: "failed", costUsd: 0.01, events: [], result: null }] }));
   stopped("run-stopped-person", "ana@example.com");
   stopped("run-stopped-limit", "the run length limit");
-  const read = async (id: string, q = "") => (await one.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs/${id}${q}`, { headers }), { params: Promise.resolve({ workspace: WS, runId: id }) })).json();
-  const rows = (await (await list.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs`, { headers }), { params: Promise.resolve({ workspace: WS }) })).json()).runs as { id: string; outcome: string }[];
+  const read = async (id: string, q = "") => (await one.GET(new NextRequest(`http://x/v1/projects/${WS}/runs/${id}${q}`, { headers }), { params: Promise.resolve({ workspace: WS, runId: id }) })).json();
+  const rows = (await (await list.GET(new NextRequest(`http://x/v1/projects/${WS}/runs`, { headers }), { params: Promise.resolve({ workspace: WS }) })).json()).runs as { id: string; outcome: string }[];
   for (const [id, outcome] of [["run-stopped-person", "stopped"], ["run-stopped-limit", "stopped"]] as const) {
     const record = await read(id);
     assert.equal(record.status, "failed", "the stored status is unchanged");
@@ -74,8 +74,8 @@ test("a stopped run: outcome stopped on the run's answer, its wait verdict and t
 test("a test run's outcome is the list's: the verdict read from its summary", async () => {
   const id = "run-test-bad";
   fs.writeFileSync(path.join(ws, "runs", `${id}.json`), JSON.stringify({ id, flow: "f", test: true, status: "completed", verdict: "BAD", summary: "[test] BAD: the page is down", startedAt: ago(10 * 60_000), finishedAt: ago(9 * 60_000), steps: [{ agent: "a", status: "completed", costUsd: 0, events: [], result: "BAD" }] }));
-  const record = await (await one.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs/${id}`, { headers }), { params: Promise.resolve({ workspace: WS, runId: id }) })).json();
-  const rows = (await (await list.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs`, { headers }), { params: Promise.resolve({ workspace: WS }) })).json()).runs as { id: string; outcome: string }[];
+  const record = await (await one.GET(new NextRequest(`http://x/v1/projects/${WS}/runs/${id}`, { headers }), { params: Promise.resolve({ workspace: WS, runId: id }) })).json();
+  const rows = (await (await list.GET(new NextRequest(`http://x/v1/projects/${WS}/runs`, { headers }), { params: Promise.resolve({ workspace: WS }) })).json()).runs as { id: string; outcome: string }[];
   assert.equal(record.outcome, rows.find((r) => r.id === id)!.outcome);
-  assert.equal((await (await one.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs/${id}?wait=true&timeout=1`, { headers }), { params: Promise.resolve({ workspace: WS, runId: id }) })).json()).outcome, record.outcome);
+  assert.equal((await (await one.GET(new NextRequest(`http://x/v1/projects/${WS}/runs/${id}?wait=true&timeout=1`, { headers }), { params: Promise.resolve({ workspace: WS, runId: id }) })).json()).outcome, record.outcome);
 });

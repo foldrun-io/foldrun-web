@@ -1,4 +1,4 @@
-// OpenAPI request/response schemas: /v1/workspaces/{workspace} itself and /v1/workspaces/{workspace}/<notify|observe|pause|proposals|restore|runtimes|shares|source|storage|tools|triggers|vocabulary|…>.
+// OpenAPI request/response schemas: /v1/projects/{workspace} itself and /v1/projects/{workspace}/<notify|observe|pause|proposals|restore|runtimes|shares|source|storage|tools|triggers|vocabulary|…>.
 // Written from what each handler validates and answers (30 Oct 2026).
 
 import { type Schema, type Shape, obj, str, bool, int, arr, nullable, OK, Proposal, ExtractResult } from "./kit.ts";
@@ -194,7 +194,7 @@ const Preview = open(
 const TriggerOutcome = "started | duplicate | throttled | debounced | quarantined | paused | halted | overlap-skipped | missed | filtered | queue-full | failed";
 
 export const SHAPES: Record<string, Shape> = {
-  "GET /v1/workspaces/{workspace}": {
+  "GET /v1/projects/{workspace}": {
     response: obj({
       name: str(),
       agents: arr(AgentInfo),
@@ -202,7 +202,7 @@ export const SHAPES: Record<string, Shape> = {
       files: arr(str(), "the workspace's editable files, workspace-relative; runs/, outputs/ and generated results left out"),
     }),
   },
-  "PATCH /v1/workspaces/{workspace}": {
+  "PATCH /v1/projects/{workspace}": {
     body: obj({
       name: str("rename it — every webhook URL changes; refused (409) while it is paused"),
       description: str("written as one YAML value, recorded as a revision"),
@@ -223,11 +223,11 @@ export const SHAPES: Record<string, Shape> = {
       brokeWebhooks: arr(str(), "flows whose webhook URL stopped working with the rename — re-copy each"),
     }),
   },
-  "DELETE /v1/workspaces/{workspace}": {
+  "DELETE /v1/projects/{workspace}": {
     noBody: "The workspace is named in the path; its public links are revoked and its stored files purged with it.",
     response: OK,
   },
-  "GET /v1/workspaces/{workspace}/notify/deliveries": {
+  "GET /v1/projects/{workspace}/notify/deliveries": {
     query: [
       { name: "status", description: "pending | delivered | failed | skipped" },
       { name: "event", description: "only deliveries of this event (failed, awaiting-approval, completed, test, …)" },
@@ -241,7 +241,7 @@ export const SHAPES: Record<string, Shape> = {
       endpoint: nullable({ ...Endpoint, description: "the webhook's health; null when notify: has no url or nothing was sent yet" }),
     }),
   },
-  "POST /v1/workspaces/{workspace}/notify/deliveries/{id}/redeliver": {
+  "POST /v1/projects/{workspace}/notify/deliveries/{id}/redeliver": {
     noBody: "The delivery is named in the path; it is sent again with its own id and body.",
     response: obj({
       ok: { ...bool, description: "the receiver took it; 200 either way" },
@@ -249,7 +249,7 @@ export const SHAPES: Record<string, Shape> = {
       delivery: Delivery,
     }),
   },
-  "POST /v1/workspaces/{workspace}/notify/test": {
+  "POST /v1/projects/{workspace}/notify/test": {
     noBody: "It sends one test message to whatever this workspace's notify: resolves to; there is nothing to choose.",
     response: obj({
       ok: { ...bool, description: "it was accepted; 200 either way" },
@@ -257,7 +257,7 @@ export const SHAPES: Record<string, Shape> = {
       detail: str("what happened — the provider's own words when it failed"),
     }, ["ok", "destination", "detail"]),
   },
-  "GET /v1/workspaces/{workspace}/observe": {
+  "GET /v1/projects/{workspace}/observe": {
     query: [
       { name: "days", description: "the window in days, 1–365 (default 30)" },
       { name: "since", description: "the older spelling of days" },
@@ -293,10 +293,10 @@ export const SHAPES: Record<string, Shape> = {
       }), "where steps' first seconds went, phase by phase"),
     }),
   },
-  "GET /v1/workspaces/{workspace}/pause": {
+  "GET /v1/projects/{workspace}/pause": {
     response: obj(PauseView),
   },
-  "POST /v1/workspaces/{workspace}/pause": {
+  "POST /v1/projects/{workspace}/pause": {
     body: obj({
       reason: str("up to 300 characters"),
       stop: { ...bool, description: "true also stops every running, queued or waiting run here (needs run:start)" },
@@ -307,25 +307,25 @@ export const SHAPES: Record<string, Shape> = {
       failed: arr(obj({ runId: str(), workspace: str(), error: str() }), "runs that could not be stopped"),
     }),
   },
-  "DELETE /v1/workspaces/{workspace}/pause": {
+  "DELETE /v1/projects/{workspace}/pause": {
     noBody: "Resumes this workspace; the account's own pause, if any, still holds.",
     response: obj({ ok: bool, ...PauseView }),
   },
-  "GET /v1/workspaces/{workspace}/proposals": {
+  "GET /v1/projects/{workspace}/proposals": {
     query: [
       { name: "status", description: "drafting | ready | failed | applying | applied | partial | dismissed" },
       { name: "eval", description: "only proposals for this eval" },
     ],
     response: obj({ proposals: arr(Proposal, "newest first, each settled as it is read") }),
   },
-  "GET /v1/workspaces/{workspace}/proposals/{id}": {
+  "GET /v1/projects/{workspace}/proposals/{id}": {
     response: Proposal,
   },
-  "POST /v1/workspaces/{workspace}/proposals/{id}": {
+  "POST /v1/projects/{workspace}/proposals/{id}": {
     body: obj({ action: str("apply (write its files, each a revision by the caller) | dismiss (set it aside)") }, ["action"]),
     response: Proposal,
   },
-  "POST /v1/workspaces/{workspace}/restore": {
+  "POST /v1/projects/{workspace}/restore": {
     body: obj({
       to: str("a revision id, a deploy's commit or its prefix, an ISO date/time (the last revision at or before it) or an age: 90m, 12h, 3d, 2w"),
       dryRun: { ...bool, description: "true: what would change, with diffs; nothing written" },
@@ -341,7 +341,7 @@ export const SHAPES: Record<string, Shape> = {
       main: nullable(str("the workspace's head revision now")),
     }),
   },
-  "GET /v1/workspaces/{workspace}/runtimes": {
+  "GET /v1/projects/{workspace}/runtimes": {
     response: obj({
       workspace: str(),
       runtimes: arr(obj({
@@ -355,17 +355,17 @@ export const SHAPES: Record<string, Shape> = {
       })),
     }),
   },
-  "GET /v1/workspaces/{workspace}/shares": {
+  "GET /v1/projects/{workspace}/shares": {
     response: obj({ ok: bool, shares: arr(Share) }),
   },
-  "POST /v1/workspaces/{workspace}/shares": {
+  "POST /v1/projects/{workspace}/shares": {
     body: obj({
       path: str("the file to share: workspace-relative, a stored file or one in the folder"),
       ttlDays: nullable({ ...num, description: "days until it expires; default 7, null never" }),
     }, ["path"]),
     response: obj({ ok: bool, url: nullable(str("the public link; null on an Idempotency-Key replay: it is never kept for one")), token: nullable(str("null on an Idempotency-Key replay: it is never kept for one")), id: str("sh_… — the handle a list shows"), path: str(), contentType: str(), expiresAt: nullable(str()) }),
   },
-  "DELETE /v1/workspaces/{workspace}/shares": {
+  "DELETE /v1/projects/{workspace}/shares": {
     query: [
       { name: "token", description: "the link to revoke; only a link of this workspace" },
       { name: "id", description: "or its sh_… id, as a list gives it (wins over token)" },
@@ -373,7 +373,7 @@ export const SHAPES: Record<string, Shape> = {
     noBody: "The link is named by ?token= or ?id=.",
     response: obj({ ok: bool, revoked: { ...bool, description: "false when it was unknown, another workspace's, or already revoked" } }),
   },
-  "GET /v1/workspaces/{workspace}/storage": {
+  "GET /v1/projects/{workspace}/storage": {
     response: obj({
       files: arr(FileRecord, "newest first"),
       driver: str("fs | s3"),
@@ -381,7 +381,7 @@ export const SHAPES: Record<string, Shape> = {
       quotaMb: num, maxMb: { ...num, description: "the per-file limit" },
     }),
   },
-  "POST /v1/workspaces/{workspace}/storage": {
+  "POST /v1/projects/{workspace}/storage": {
     body: obj({
       path: str("where it goes under storage/"),
       sha: str("sha256 of the bytes already PUT to the presigned URL"),
@@ -390,17 +390,17 @@ export const SHAPES: Record<string, Shape> = {
     }, ["path", "sha", "size"]),
     response: obj({ file: FileRecord }),
   },
-  "PUT /v1/workspaces/{workspace}/storage": {
+  "PUT /v1/projects/{workspace}/storage": {
     query: [{ name: "path", description: "where it goes under storage/ (required)" }],
     noBody: "The request body is the file's raw bytes, not JSON — any content type, not empty, within the per-file limit.",
     response: obj({ file: FileRecord }),
   },
-  "DELETE /v1/workspaces/{workspace}/storage": {
+  "DELETE /v1/projects/{workspace}/storage": {
     query: [{ name: "path", description: "the file to delete (required)" }],
     noBody: "The file is named by ?path=.",
     response: OK,
   },
-  "GET /v1/workspaces/{workspace}/storage/download": {
+  "GET /v1/projects/{workspace}/storage/download": {
     query: [
       { name: "path", description: "the stored file (required)" },
       { name: "inline", description: "1: show it rather than save it — images, and md/txt/csv/json as plain text, served from here; video, audio and PDF as themselves (with byte ranges, 206)" },
@@ -410,22 +410,22 @@ export const SHAPES: Record<string, Shape> = {
       description: "The file's bytes as an attachment (Content-Disposition: attachment, sandboxed CSP; never rendered as a page). On an object store it answers 302 to a short-lived signed URL instead. With inline=1: an image or plain text inline, or video/audio/PDF with Accept-Ranges (206 for a Range).",
     },
   },
-  "GET /v1/workspaces/{workspace}/storage/preview": {
+  "GET /v1/projects/{workspace}/storage/preview": {
     query: [{ name: "path", description: "the stored file (required); 413 over 25 MB" }],
     response: Preview,
   },
-  "POST /v1/workspaces/{workspace}/storage/extract": {
+  "POST /v1/projects/{workspace}/storage/extract": {
     body: obj({
       path: str("the stored file, under storage/"),
       lang: str("fa | en | auto (default)"),
       ocr: str("auto (default) | always | never"),
       engine: str("docling, or leave it out"),
-      write: { ...bool, description: "default true: write the text to <path>.txt beside it once done (workspace:write); false only reads (workspace:read). A .txt is refused with write" },
+      write: { ...bool, description: "default true: write the text to <path>.txt beside it once done (project:write); false only reads (project:read). A .txt is refused with write" },
       wait: { ...int, description: "seconds to wait, 0–60 (default 50); past it 202 { id, status: running, poll: /v1/extract/<id> }" },
     }, ["path"]),
     response: { ...obj({ ...(ExtractResult.properties as Record<string, Schema>), wrote: { type: ["string", "null"], description: "the .txt path written; null when write was false" } }), description: "the text, when done within wait; else 202 with a job to poll" },
   },
-  "POST /v1/workspaces/{workspace}/storage/upload-url": {
+  "POST /v1/projects/{workspace}/storage/upload-url": {
     body: obj({
       path: str("where it goes under storage/"),
       sha: str("SHA-256 of the file (lowercase hex), verified at registration"),
@@ -433,7 +433,7 @@ export const SHAPES: Record<string, Shape> = {
     }, ["path", "sha"]),
     response: obj({ url: nullable(str("a presigned PUT, then POST ../storage to register it; null: no object store — PUT the bytes to ../storage?path= instead")), uploadId: str("returned with a signed URL, pass it back when registering") }),
   },
-  "POST /v1/workspaces/{workspace}/tools/{tool}/test": {
+  "POST /v1/projects/{workspace}/tools/{tool}/test": {
     body: obj({
       path: str("http tool: the path to try, appended to base:"),
       args: { type: "object", additionalProperties: str(), description: "script tool: values for its declared args:; graphql tool: the operation's variables, each read as its declared type; grpc tool: the request's fields, each read as JSON when it parses" },
@@ -442,7 +442,7 @@ export const SHAPES: Record<string, Shape> = {
     }),
     response: ToolTestResult,
   },
-  "GET /v1/workspaces/{workspace}/triggers": {
+  "GET /v1/projects/{workspace}/triggers": {
     query: [
       { name: "days", description: "the window in days, 1–365 (default 7)" },
       { name: "since", description: "the older spelling of days" },
@@ -480,7 +480,7 @@ export const SHAPES: Record<string, Shape> = {
       }), "trigger: websocket flows (FOL-686): each held connection as the platform last saw it"),
     }),
   },
-  "GET /v1/workspaces/{workspace}/vocabulary": {
+  "GET /v1/projects/{workspace}/vocabulary": {
     response: obj({
       agents: arr(str()), flows: arr(str()), skills: arr(str()), tools: arr(str()),
       hookTools: arr(str(), "callable names or MCP server patterns for a hook’s tool filter"),

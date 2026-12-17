@@ -5,7 +5,7 @@
 // titles and every message; `workspace` narrows to one. Each is
 // { id, workspace, title, updatedAt, messages, unsaved }. Read one whole at
 // /v1/assistant/conversations/<id>; carry it on by sending its id as
-// `conversation` to POST /v1/workspaces/<ws>/assistant.
+// `conversation` to POST /v1/projects/<ws>/assistant.
 
 import { NextRequest, NextResponse } from "next/server";
 import { ApiError, errorResponse, requireCaller } from "@/server/api";

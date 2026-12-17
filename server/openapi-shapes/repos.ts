@@ -1,5 +1,5 @@
 // OpenAPI request/response schemas: a team's GitHub / GitLab connections and
-// a project's linked repository (FOL-767, app/v1/repos, /v1/workspaces/<ws>/repo).
+// a project's linked repository (FOL-767, app/v1/repos, /v1/projects/<ws>/repo).
 
 import { type Shape, obj, str, bool, arr, nullable } from "./kit.ts";
 
@@ -65,14 +65,14 @@ export const SHAPES: Record<string, Shape> = {
     body: { type: "object", additionalProperties: true, description: "GitHub's webhook payload, signed in X-Hub-Signature-256" },
     response: obj({ ok: bool, duplicate: bool }, ["ok"]),
   },
-  "GET /v1/workspaces/{workspace}/repo": {
+  "GET /v1/projects/{workspace}/repo": {
     response: obj({ link: nullable(RepoLink) }, ["link"]),
   },
-  "PUT /v1/workspaces/{workspace}/repo": {
+  "PUT /v1/projects/{workspace}/repo": {
     body: obj({ connectionId: str(), repo: str("owner/name or group/name"), branch: str("the repository's default when left out") }, ["connectionId", "repo"]),
     response: obj({ link: RepoLink }, ["link"]),
   },
-  "DELETE /v1/workspaces/{workspace}/repo": {
+  "DELETE /v1/projects/{workspace}/repo": {
     response: obj({ ok: bool, unlinked: bool }, ["ok", "unlinked"]),
   },
 };

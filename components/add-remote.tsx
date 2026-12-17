@@ -17,7 +17,7 @@ import { useCan } from "@/components/role";
 
 export function AddRemoteButton({ tenant, agents }: { tenant: string; agents: { project: string; agent: string }[] }) {
   const router = useRouter();
-  const mayWrite = useCan("workspace:write");
+  const mayWrite = useCan("project:write");
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState(agents[0] ? `${agents[0].project}/${agents[0].agent}` : "");
   const [name, setName] = useState("");
@@ -34,7 +34,7 @@ export function AddRemoteButton({ tenant, agents }: { tenant: string; agents: { 
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/v1/workspaces/${encodeURIComponent(project)}/agents/${encodeURIComponent(agent)}`, {
+      const res = await fetch(`/v1/projects/${encodeURIComponent(project)}/agents/${encodeURIComponent(agent)}`, {
         method: "PATCH",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
         body: JSON.stringify({ remote: { action: "add", name: name.trim(), card: card.trim(), ...(secret.trim() ? { secret: secret.trim() } : {}) } }),

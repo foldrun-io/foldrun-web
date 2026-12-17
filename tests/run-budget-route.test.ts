@@ -27,15 +27,15 @@ fs.writeFileSync(path.join(ws, "flows", "f.md"), "---\nname: f\ntrigger: manual\
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const { readRun, writeRun, listRunSummaries } = await import("@/lib/store");
-const flowRun = await import("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts");
-const approve = await import("../app/v1/workspaces/[workspace]/runs/[runId]/approve/route.ts");
+const flowRun = await import("../app/v1/projects/[workspace]/flows/[flow]/run/route.ts");
+const approve = await import("../app/v1/projects/[workspace]/runs/[runId]/approve/route.ts");
 const approvals = await import("../app/v1/approvals/route.ts");
 const admin = (await createApiKey("acme", "admin", "ana@acme.test", undefined, "admin")).key;
 
 const req = (url: string, body?: unknown, method = "POST") =>
   new NextRequest(url, { method, headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" }, ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }) });
-const start = (body: unknown) => flowRun.POST(req("https://app.example.test/v1/workspaces/desk/flows/f/run", body), { params: Promise.resolve({ workspace: "desk", flow: "f" }) });
-const decide = (runId: string, body: unknown) => approve.POST(req(`https://app.example.test/v1/workspaces/desk/runs/${runId}/approve`, body), { params: Promise.resolve({ workspace: "desk", runId }) });
+const start = (body: unknown) => flowRun.POST(req("https://app.example.test/v1/projects/desk/flows/f/run", body), { params: Promise.resolve({ workspace: "desk", flow: "f" }) });
+const decide = (runId: string, body: unknown) => approve.POST(req(`https://app.example.test/v1/projects/desk/runs/${runId}/approve`, body), { params: Promise.resolve({ workspace: "desk", runId }) });
 
 test("a budget it cannot take is a 400 and starts nothing", async () => {
   const before = listRunSummaries("acme", "desk").length;
@@ -146,6 +146,6 @@ test("a gate opened with the console's credits rate carries it to the approvals 
 test("the OpenAPI document lists budget on a flow start: what the CLI asks before it sends one (FOL-669)", async () => {
   const { openapiDocument } = await import("../server/openapi.ts");
   const doc = openapiDocument() as { paths: Record<string, { post?: { requestBody?: { content?: Record<string, { schema?: { properties?: Record<string, unknown> } }> } } }> };
-  const props = doc.paths["/v1/workspaces/{workspace}/flows/{flow}/run"]?.post?.requestBody?.content?.["application/json"]?.schema?.properties;
+  const props = doc.paths["/v1/projects/{workspace}/flows/{flow}/run"]?.post?.requestBody?.content?.["application/json"]?.schema?.properties;
   assert.ok(props && "budget" in props, "the CLI refuses --budget on a platform whose document has no budget here");
 });

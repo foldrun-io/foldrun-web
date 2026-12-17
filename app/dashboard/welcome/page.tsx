@@ -109,7 +109,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
         modelCard={modelCard}
         workspaces={workspaces}
         demoExists={workspaces.includes(DEMO_WORKSPACE)}
-        canCreate={role === null || can(role, "workspace:manage")}
+        canCreate={role === null || can(role, "project:manage")}
         firstRun={target}
         emptyWorkspace={empty}
         demoWorkspace={DEMO_WORKSPACE}

@@ -18,7 +18,7 @@ const obj = (properties: Record<string, object>, required: string[] = []) => ({ 
 const str = { type: "string" };
 const num = { type: "integer" };
 
-const RUNS = "/v1/workspaces/{workspace}/runs";
+const RUNS = "/v1/projects/{workspace}/runs";
 const base = (doc_: object) => ({ doc: doc_, current: "2026-10-01", changes: [], deprecations: [], corrections: [] });
 
 test("additions are never breaks: a new route, a new response field, a new optional request field", () => {
@@ -63,7 +63,7 @@ test("a break is refused unless something answers for it", () => {
 });
 
 test("a VersionChange newer than the base answers it — with the current version moved to it", () => {
-  const change = { version: "2026-11-01", summary: "finishedAt is endedAt", routes: [{ method: "GET", path: "^/v1/workspaces/[^/]+/runs$" }] };
+  const change = { version: "2026-11-01", summary: "finishedAt is endedAt", routes: [{ method: "GET", path: "^/v1/projects/[^/]+/runs$" }] };
   const ok = judge([gone], base({}), { ...base({}), current: "2026-11-01", changes: [change] });
   assert.deepEqual([ok.refused.length, ok.answered.length, ok.problems], [0, 1, []]);
   const stale = judge([gone], base({}), { ...base({}), changes: [change] });

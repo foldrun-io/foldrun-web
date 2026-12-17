@@ -29,10 +29,10 @@ cli() {
 # 1. The CLI checks and deploys the workspace.
 cli check /fixtures/hello >/dev/null && ok "foldrun check passes on the fixture" || bad "foldrun check"
 cli deploy /fixtures/hello --to "$WS" --yes >/dev/null && ok "foldrun deploy lands the workspace" || bad "foldrun deploy"
-api "workspaces/$WS/flows" | grep -q '"hello"' && ok "the deployed flow is listed" || bad "flow not listed after deploy"
+api "projects/$WS/flows" | grep -q '"hello"' && ok "the deployed flow is listed" || bad "flow not listed after deploy"
 
 # 2. A run, end to end, waited on.
-body=$(api "workspaces/$WS/flows/hello/run?wait=true&timeout=300" -X POST -H "idempotency-key: quality-e2e-$(date +%s)" -d '{}' -w '\n%{http_code}')
+body=$(api "projects/$WS/flows/hello/run?wait=true&timeout=300" -X POST -H "idempotency-key: quality-e2e-$(date +%s)" -d '{}' -w '\n%{http_code}')
 code=${body##*$'\n'}
 json=${body%$'\n'*}
 [ "$code" = 200 ] && ok "the run finished (HTTP 200)" || bad "the run: HTTP $code: ${json:0:400}"
@@ -41,7 +41,7 @@ run=$(printf '%s' "$json" | python3 -c 'import sys,json; d=json.load(sys.stdin);
 
 # 3. The record says the same.
 if [ -n "$run" ]; then
-  rec=$(api "workspaces/$WS/runs/$run")
+  rec=$(api "projects/$WS/runs/$run")
   printf '%s' "$rec" | python3 -c 'import sys,json; d=json.load(sys.stdin); r=d.get("run",d); sys.exit(0 if r.get("status")=="completed" else 1)' \
     && ok "the run record is completed" || bad "run record: ${rec:0:300}"
 else
@@ -50,7 +50,7 @@ fi
 
 # 4. The workspace goes away cleanly — last, when nothing else needs it.
 if [ "${QUALITY_DELETE:-0}" = 1 ]; then
-  api "workspaces/$WS" -X DELETE -o /dev/null -w '%{http_code}' | grep -qE '^20' && ok "the workspace deletes" || bad "workspace delete"
+  api "projects/$WS" -X DELETE -o /dev/null -w '%{http_code}' | grep -qE '^20' && ok "the workspace deletes" || bad "workspace delete"
 fi
 
 [ "$fails" = 0 ] && echo "e2e: all ok" || { echo "e2e: $fails failed"; exit 1; }

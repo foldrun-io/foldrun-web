@@ -22,7 +22,7 @@ delete process.env.FOLDRUN_DATABASE_DIRECT_URL;
 const { WAIT_MAX_S, markArrival, waitBudgetMs, waitAndRespond } = await import("../server/wait.ts");
 const { createFlowRun } = await import("@/lib/runner");
 
-const at = (q: string) => new NextRequest(`http://localhost:3900/v1/workspaces/desk/runs/run-x${q}`);
+const at = (q: string) => new NextRequest(`http://localhost:3900/v1/projects/desk/runs/run-x${q}`);
 
 test("the wait is at most WAIT_MAX_S, under what the edge allows; a shorter timeout is honoured", () => {
   assert.ok(WAIT_MAX_S <= 100, "below the edge's ~120 s cut, with room for the start");
@@ -63,7 +63,7 @@ test("a run still going past the budget is answered 202 with its id and a Locati
   const body = (await res.json()) as { timedOut?: boolean; runId?: string };
   assert.equal(body.timedOut, true);
   assert.equal(body.runId, run.id);
-  assert.equal(res.headers.get("location"), `/v1/workspaces/desk/runs/${run.id}`);
+  assert.equal(res.headers.get("location"), `/v1/projects/desk/runs/${run.id}`);
 });
 
 test("with no time left the answer is the record in hand — no further read", async () => {
@@ -80,5 +80,5 @@ test("with no time left the answer is the record in hand — no further read", a
     Date.now = was;
   }
   assert.equal(res.status, 202);
-  assert.equal(res.headers.get("location"), "/v1/workspaces/desk/runs/run-ghost");
+  assert.equal(res.headers.get("location"), "/v1/projects/desk/runs/run-ghost");
 });

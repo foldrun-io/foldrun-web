@@ -93,7 +93,7 @@ test("version: a key (any role) or the scraper's token gets everything it had", 
 });
 
 test("L13: the 401 for a request with no credential does not name FOLDRUN_DEV_NO_AUTH or any variable", async () => {
-  const r = await resolveTenant(new NextRequest("http://localhost/v1/workspaces"));
+  const r = await resolveTenant(new NextRequest("http://localhost/v1/projects"));
   assert.equal(r.tenant, null);
   const message = (r as { message: string }).message;
   assert.match(message, /missing API key/);

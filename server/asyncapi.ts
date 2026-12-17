@@ -154,7 +154,7 @@ const socketMessageId = (dir: "client" | "server", t: string) => `socket.${dir}.
 function socketChannel(): Json {
   const all = [...CLIENT_FRAMES.map((t) => socketMessageId("client", t)), ...SERVER_FRAMES.map((t) => socketMessageId("server", t))];
   return {
-    address: "/v1/workspaces/{workspace}/socket",
+    address: "/v1/projects/{workspace}/socket",
     title: "The run socket",
     description:
       `One WebSocket per project (subprotocol ${SOCKET_PROTOCOL}, JSON text frames): start a run, follow its events, answer its questions, approve its gates. ` +

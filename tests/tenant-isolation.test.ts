@@ -211,9 +211,9 @@ test("the canary is findable: the victim's own key does read it, so silence abov
   // Without this, a test whose requests all failed for a boring reason
   // (a broken fixture, a wrong param) would pass while proving nothing.
   const { key } = await createApiKey(VICTIM, "own", "me@victim.test", undefined, "admin");
-  const mod = (await import(path.join(API, "workspaces/[workspace]/source/route.ts"))) as { GET: Handler };
+  const mod = (await import(path.join(API, "projects/[workspace]/source/route.ts"))) as { GET: Handler };
   const res = await mod.GET(
-    new NextRequest(`http://localhost/v1/workspaces/${WS}/source?path=AGENTS.md`, { headers: { authorization: `Bearer ${key}` } }),
+    new NextRequest(`http://localhost/v1/projects/${WS}/source?path=AGENTS.md`, { headers: { authorization: `Bearer ${key}` } }),
     { params: Promise.resolve({ workspace: WS }) },
   );
   assert.equal(res.status, 200);

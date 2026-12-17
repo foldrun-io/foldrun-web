@@ -1,6 +1,6 @@
 // A project's conversations (FOL-236), on its Runs page: the most recently
 // used first, each opening the runs page filtered to its turns. Rendered on
-// the server from the function GET /v1/workspaces/<ws>/sessions calls.
+// the server from the function GET /v1/projects/<ws>/sessions calls.
 
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";

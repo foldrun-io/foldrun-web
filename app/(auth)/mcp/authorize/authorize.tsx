@@ -27,10 +27,10 @@ type Ask = {
 /** What each REST API scope lets an app do (server/oauth-app-scopes.ts); the scope itself is shown as written. */
 const SCOPE_TEXT: Record<string, () => string> = {
   "account:read": () => $t("auth.mcp-authorize-authorize.scopeAccountRead"),
-  "workspaces:read": () => $t("auth.mcp-authorize-authorize.scopeWorkspacesRead"),
+  "project:read": () => $t("auth.mcp-authorize-authorize.scopeWorkspacesRead"),
   "runs:read": () => $t("auth.mcp-authorize-authorize.scopeRunsRead"),
   "storage:read": () => $t("auth.mcp-authorize-authorize.scopeStorageRead"),
-  "workspaces:write": () => $t("auth.mcp-authorize-authorize.scopeWorkspacesWrite"),
+  "project:write": () => $t("auth.mcp-authorize-authorize.scopeWorkspacesWrite"),
   "flows:run": () => $t("auth.mcp-authorize-authorize.scopeFlowsRun"),
   "storage:write": () => $t("auth.mcp-authorize-authorize.scopeStorageWrite"),
 };

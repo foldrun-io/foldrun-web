@@ -1,4 +1,4 @@
-// OpenAPI request/response schemas: everything else outside /v1/workspaces: hooks, inbox, events, changelog, healthz, version, status, metrics, usage, issues, insights, schedule, search, openapi.json, mcp, extract, /s/{token}.
+// OpenAPI request/response schemas: everything else outside /v1/projects: hooks, inbox, events, changelog, healthz, version, status, metrics, usage, issues, insights, schedule, search, openapi.json, mcp, extract, /s/{token}.
 // Written from what each handler validates and answers (30 Oct 2026).
 
 import { type Schema, type Shape, obj, str, bool, int, arr, nullable, Failure, ExtractResult, ExtractJobError, Notice } from "./kit.ts";
@@ -306,7 +306,7 @@ export const SHAPES: Record<string, Shape> = {
     // Without a credential only `version`, `api`, `capabilities` and `urls` are sent; the rest needs a key, a session or the scraper's token.
     response: obj({
       version: str("vYYYY.MM.DD.N, or dev"), released_at: nstr(), build: nstr(), api: str("the current API version, YYYY-MM-DD"),
-      capabilities: obj({ skillAttachments: { type: "boolean" }, skillEffort: { type: "boolean" } }),
+      capabilities: obj({ skillAttachments: { type: "boolean" }, skillEffort: { type: "boolean" }, projectRoutes: { type: "boolean" } }),
       components: Components,
       packages: obj({ core: nstr(), cli: nstr() }),
       browsers: { type: ["array", "null"], items: str(), description: "the browser engines the runner image has; null when the deploy did not say" },
@@ -372,7 +372,7 @@ export const SHAPES: Record<string, Shape> = {
       client: obj({ name: str(), id: str(), kind: str("dcr | cimd"), uri: nstr() }),
       redirectHost: str("where the answer goes — what the person is shown"),
       loopback: bool,
-      scopes: arr(str("mcp:read | mcp:write, or the REST API's scopes (account:read, workspaces:read, runs:read, storage:read, workspaces:write, flows:run, storage:write)")),
+      scopes: arr(str("mcp:read | mcp:write, or the REST API's scopes (account:read, project:read, runs:read, storage:read, project:write, flows:run, storage:write)")),
       resource: str("mcp (/v1/mcp) | api (the REST API, FOL-682)"),
       withheld: arr(str(), "api: the scopes asked that the person's role cannot give"),
       account: str(),
@@ -470,7 +470,7 @@ export const SHAPES: Record<string, Shape> = {
           revokedAt: nstr(),
           machine: { type: "boolean", description: "a machine client (client credentials), not an app a person signed in" },
           resource: str("what it signed in to: mcp (/v1/mcp) | api (the REST API, FOL-682)"),
-          scopes: arr(str(), "its scopes: mcp:read / mcp:write, or the REST API's (account:read, workspaces:read, runs:read, storage:read, workspaces:write, flows:run, storage:write)"),
+          scopes: arr(str(), "its scopes: mcp:read / mcp:write, or the REST API's (account:read, project:read, runs:read, storage:read, project:write, flows:run, storage:write)"),
         }),
       ),
       everyone: { ...bool, description: "true: every connection in the account (keys:manage); false: your own" },

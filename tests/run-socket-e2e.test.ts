@@ -66,7 +66,7 @@ type Frame = Record<string, any>;
 
 /** A socket and the frames it has had, with a wait for the next that matches. */
 async function open(ws = "desk", headers: Record<string, string> = { authorization: `Bearer ${token}` }) {
-  const sock = new WebSocket(`ws://127.0.0.1:${port}/v1/workspaces/${ws}/socket`, ["foldrun.runs.v1"], { headers });
+  const sock = new WebSocket(`ws://127.0.0.1:${port}/v1/projects/${ws}/socket`, ["foldrun.runs.v1"], { headers });
   const frames: Frame[] = [];
   const waiters: { match: (f: Frame) => boolean; resolve: (f: Frame) => void }[] = [];
   sock.on("message", (m) => {
@@ -89,7 +89,7 @@ async function open(ws = "desk", headers: Record<string, string> = { authorizati
 /** The handshake's HTTP refusal, when it is one. */
 function refused_(headers: Record<string, string>, ws = "desk"): Promise<number> {
   return new Promise((resolve, reject) => {
-    const sock = new WebSocket(`ws://127.0.0.1:${port}/v1/workspaces/${ws}/socket`, ["foldrun.runs.v1"], { headers });
+    const sock = new WebSocket(`ws://127.0.0.1:${port}/v1/projects/${ws}/socket`, ["foldrun.runs.v1"], { headers });
     sock.once("unexpected-response", (_q, res) => { resolve(res.statusCode ?? 0); res.resume(); });
     sock.once("open", () => { sock.close(); reject(new Error("it opened")); });
     sock.once("error", () => {});
@@ -132,7 +132,7 @@ before(async () => {
   base = `http://127.0.0.1:${port}`;
   // The very first request: a handshake (the project is not there yet, so the door refuses it 404).
   coldStart = await refused_({ authorization: `Bearer ${token}` });
-  const deployed = await api("/v1/workspaces/desk/deploy", {
+  const deployed = await api("/v1/projects/desk/deploy", {
     method: "POST",
     body: JSON.stringify({
       files: [
@@ -160,7 +160,7 @@ after(async () => {
 
 test("a handshake as the server's very first request reaches the door; a plain GET is 426; a cookie, no key, a bad key, an unknown project are refused", opts, async () => {
   assert.equal(coldStart, 404, "the first request after start, a handshake for a project not yet deployed, was the door's refusal — not a hang-up");
-  const plain = await api("/v1/workspaces/desk/socket");
+  const plain = await api("/v1/projects/desk/socket");
   assert.equal(plain.status, 426);
   // In the API's error body (inside `error` from API 2026-11-22, beside it on an older pin).
   const body = await plain.json();
@@ -173,7 +173,7 @@ test("a handshake as the server's very first request reaches the door; a plain G
   assert.equal(await refused_({ authorization: `Bearer ${token}` }, "no-such-project"), 404);
   // The AsyncAPI document carries the socket's channel.
   const doc = await (await fetch(`${base}/v1/asyncapi.json`)).json();
-  assert.equal(doc.channels.socket.address, "/v1/workspaces/{workspace}/socket");
+  assert.equal(doc.channels.socket.address, "/v1/projects/{workspace}/socket");
 });
 
 test("start over the socket: the route's answer comes back, the run is followed to its end", opts, async () => {
@@ -190,7 +190,7 @@ test("start over the socket: the route's answer comes back, the run is followed 
   const end = await s.next((f) => f.type === "end" && f.run === runId, 60_000);
   assert.equal(end.reason, "done");
   assert.ok(s.frames.some((f) => f.type === "event" && f.run === runId && f.event === "done"), "the stream's done came through");
-  const got = await (await api(`/v1/workspaces/desk/runs/${runId}`)).json();
+  const got = await (await api(`/v1/projects/desk/runs/${runId}`)).json();
   assert.equal(got.status, "failed");
 
   // The same Idempotency-Key replays the first answer: no second run.
@@ -241,7 +241,7 @@ test("a parked run: follow it, approve its gate, a wrong answer is the route's r
 
 test("the CLI's --ws follows a run over this socket (foldrun logs --follow --ws)", opts, async () => {
   const cli = path.join(ROOT, "../foldrun-cli/bin/foldrun.mjs");
-  const started = await (await api("/v1/workspaces/desk/flows/go/run", { method: "POST", body: "{}" })).json();
+  const started = await (await api("/v1/projects/desk/flows/go/run", { method: "POST", body: "{}" })).json();
   const r = spawnSync(process.execPath, [cli, "logs", started.runId, "--to", "desk", "--follow", "--ws", "--url", base, "--token", token], {
     encoding: "utf8",
     env: { ...process.env, FOLDRUN_HOME: "/nonexistent/foldrun-home", FOLDRUN_URL: "", FOLDRUN_TOKEN: "", NO_COLOR: "1" },
@@ -310,7 +310,7 @@ test("an OAuth app's token (FOL-682) opens the socket with runs:read; each frame
     r.send({ type: "approve", id: "a2", run: "run-none", body: { decision: "approve" } });
     assert.equal((await r.reply("a2")).status, 404, "with flows:run the approve reaches its route");
     r.sock.close();
-    const noRuns = await appToken(cookie, "workspaces:read", ["apps"]);
+    const noRuns = await appToken(cookie, "project:read", ["apps"]);
     assert.equal(await refused_({ authorization: `Bearer ${noRuns}` }, "apps"), 403, "no runs:read: the handshake is refused");
   } finally {
     ({ port, base } = saved);
@@ -344,13 +344,13 @@ test("SIGTERM, as a web pod (FOLDRUN_ROLE=web): sockets close with 1001, the req
     assert.equal(hz.headers["keep-alive"], "timeout=5");
     agent.destroy();
     const stream = await new Promise<http.IncomingMessage>((resolve, reject) => {
-      http.get({ host: "127.0.0.1", port: own.port, path: `/v1/workspaces/desk/runs/${runId}/stream`, headers: { authorization: `Bearer ${key}`, accept: "text/event-stream" } }, resolve).once("error", reject);
+      http.get({ host: "127.0.0.1", port: own.port, path: `/v1/projects/desk/runs/${runId}/stream`, headers: { authorization: `Bearer ${key}`, accept: "text/event-stream" } }, resolve).once("error", reject);
     });
     assert.equal(stream.statusCode, 200);
     let streamEnded = 0;
     stream.on("data", () => {});
     stream.once("close", () => (streamEnded = Date.now()));
-    const sock = new WebSocket(`ws://127.0.0.1:${own.port}/v1/workspaces/desk/socket`, ["foldrun.runs.v1"], { headers: { authorization: `Bearer ${key}` } });
+    const sock = new WebSocket(`ws://127.0.0.1:${own.port}/v1/projects/desk/socket`, ["foldrun.runs.v1"], { headers: { authorization: `Bearer ${key}` } });
     await new Promise<void>((resolve, reject) => { sock.once("message", () => resolve()); sock.once("error", reject); });
     const closed = new Promise<number>((resolve) => sock.once("close", (code) => resolve(code)));
     const exited = new Promise<number | null>((resolve) => own.proc.once("exit", (code) => resolve(code)));

@@ -64,7 +64,7 @@ export default async function RunPage({
   const run = runFor(stored, { role: role ?? (process.env.FOLDRUN_DEV_NO_AUTH === "1" ? "owner" : "viewer") });
   // A shared-agent turn's trail is an admin's (FOL-550): every member reads its prompt and answer on the Runs page.
   if (run.context?.shared === true) {
-    if (!role || !can(role, "workspace:manage")) notFound();
+    if (!role || !can(role, "project:manage")) notFound();
   }
 
   const qs = tenant !== "default" ? `?tenant=${tenant}` : "";
@@ -157,7 +157,7 @@ export default async function RunPage({
         {run.inputs.map((f) => (
           <li key={f.path} className="flex items-baseline gap-2 px-4 py-2 text-[13px]">
             <Link
-              href={`/v1/workspaces/${encodeURIComponent(workspace)}/storage/download?path=${encodeURIComponent(`${RUN_INPUTS_PREFIX}${run.id}/${f.path}`)}${tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : ""}`}
+              href={`/v1/projects/${encodeURIComponent(workspace)}/storage/download?path=${encodeURIComponent(`${RUN_INPUTS_PREFIX}${run.id}/${f.path}`)}${tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : ""}`}
               className="min-w-0 flex-1 truncate font-mono text-fg hover:underline"
             >
               {f.path}

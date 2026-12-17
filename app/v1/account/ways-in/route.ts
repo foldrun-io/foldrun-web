@@ -13,7 +13,7 @@ import { hostBrand } from "@/server/brand";
 
 export async function GET(req: NextRequest) {
   try {
-    const { tenant, actor } = await requirePermission(req, "workspace:read");
+    const { tenant, actor } = await requirePermission(req, "project:read");
     return NextResponse.json(waysIn(publicOrigin(req), tenant, actor.workspaces, hostBrand(req), req));
   } catch (err) {
     return errorResponse(err);

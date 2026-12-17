@@ -930,7 +930,7 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     if (await movedSince()) throw new OAuthError("invalid_grant", "a project this approval names was renamed or deleted — connect the app again");
     const existing = taken.pending.workspaces ? new Set(listWorkspaces(taken.tenant).map((w) => w.name)) : null;
     const workspaces = taken.pending.workspaces && existing ? taken.pending.workspaces.filter((w) => existing.has(w)) : taken.pending.workspaces;
-    const grant: GrantRecord = { ...taken.pending, workspaces, id: grantId, tenant: taken.tenant, createdAt: new Date().toISOString() };
+    const grant: GrantRecord = { ...taken.pending, scope: storedScope(taken.pending.scope), workspaces, id: grantId, tenant: taken.tenant, createdAt: new Date().toISOString() };
     // Without a database, only while the account is there (FOL-574, Codex): an exchange that lands after
     // its account was deleted does not make its folder again with the person's grant in it.
     await whileAccountLive(grant.tenant, () => grants.put(grant.tenant, grant.id, grant)).catch((err: Error & { status?: number }) => {
@@ -972,7 +972,7 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
       throw new OAuthError("invalid_grant", "the refresh token was already used — the connection is revoked; connect the app again");
     }
     if (expired(t.expiresAt)) throw new OAuthError("invalid_grant", "the refresh token has expired — connect the app again");
-    const grant = await grants.get(t.tenant, t.grantId);
+    const grant = await getGrant(t.tenant, t.grantId);
     if (!grant || !(await grantLive(grant))) throw new OAuthError("invalid_grant", "the connection was revoked — connect the app again");
     assertResource(form, kindOf(grant), origin);
     // RFC 6749 §6: a refresh may ask for less than the connection holds, never
@@ -997,7 +997,7 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
   if (type === "client_credentials") {
     // A machine client's standing grant (part G): no person, no refresh token.
     if (client.kind !== "machine" || !client.tenant || !client.grantId) throw new OAuthError("unauthorized_client", "client credentials are for machine clients an admin registers on the Connected apps page");
-    const grant = await grants.get(client.tenant, client.grantId);
+    const grant = await getGrant(client.tenant, client.grantId);
     if (!grant || !(await grantLive(grant))) throw new OAuthError("invalid_client", "this machine client was disconnected", 401);
     assertResource(form, kindOf(grant), origin);
     const held = grant.scope.split(" ");
@@ -1085,7 +1085,7 @@ export async function revokeRequest(form: URLSearchParams, authorization: string
   // made: handing back one access token (a bot tidying up on exit) ends that
   // token only, and the client keeps working. Disconnecting it is the admin's
   // act (Settings, `foldrun mcp disconnect`). Found live on dev, 1 Nov 2026.
-  const grant = await grants.get(t.tenant, t.grantId);
+  const grant = await getGrant(t.tenant, t.grantId);
   if (grant?.machine) {
     await tokens.remove(INSTALL, sha(token));
     return;
@@ -1108,14 +1108,14 @@ export async function resolveAccessToken(token: string): Promise<{ ok: true; gra
   const t = await tokens.get(INSTALL, sha(token));
   if (!t || t.kind !== "access" || !t.grantId) return { ok: false, message: "invalid access token" };
   if (expired(t.expiresAt)) return { ok: false, message: "the access token has expired — refresh it" };
-  const grant = await grants.get(t.tenant, t.grantId);
+  const grant = await getGrant(t.tenant, t.grantId);
   if (!grant || !(await grantLive(grant))) return { ok: false, message: "this app's connection was revoked" };
   if (Boolean(grant.api) !== app) return { ok: false, message: "invalid access token" };
   if (!grant.lastUsedAt || Date.now() - Date.parse(grant.lastUsedAt) > 10 * 60 * 1000) {
     await grants.update(grant.tenant, grant.id, (cur) => (cur && !cur.revokedAt ? { ...cur, lastUsedAt: new Date().toISOString() } : null)).catch(() => undefined);
   }
   // Read only by the person's choice, or because this token was refreshed with less.
-  const scopes = (t.scope ?? grant.scope).split(" ").filter(Boolean);
+  const scopes = storedScope(t.scope ?? grant.scope).split(" ").filter(Boolean);
   const readOnly = grant.api ? grant.readOnly || !scopes.some((s) => isAppScope(s) && writes(s)) : grant.readOnly || !scopes.includes("mcp:write");
   return { ok: true, grant, readOnly, scopes };
 }
@@ -1176,11 +1176,18 @@ export const connectionView = (g: GrantRecord): ConnectionView => ({
 export async function listGrants(tenant: string, opts: { all?: boolean } = {}): Promise<GrantRecord[]> {
   return Object.values(await grants.all(tenant))
     .filter((g) => opts.all || !g.revokedAt)
+    .map((g) => ({ ...g, scope: storedScope(g.scope) }))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+// Only stored grants and token restrictions accept the former names.
+function storedScope(scope: string): string {
+  return scope.split(" ").map((name) => name.replace(/^workspaces?:(read|write|manage)$/, "project:$1")).join(" ");
+}
+
 export async function getGrant(tenant: string, id: string): Promise<GrantRecord | undefined> {
-  return grants.get(tenant, id);
+  const g = await grants.get(tenant, id);
+  return g && { ...g, scope: storedScope(g.scope) };
 }
 
 /** Does this grant still stand for this person? Read through `on` (a lock's

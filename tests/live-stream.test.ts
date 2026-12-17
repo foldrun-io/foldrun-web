@@ -35,8 +35,8 @@ const { NextRequest } = await import("next/server");
 const { createApiKey, revokeApiKey, listApiKeys } = await import("../server/auth.ts");
 const { putLiveFrame, endLiveFrame } = await import("@/platform/live-view");
 const { setLiveAccessMsForTests, parseLiveEventId } = await import("../server/live-stream.ts");
-const route = await import("../app/v1/workspaces/[workspace]/runs/[runId]/live/stream/route.ts");
-const jpegRoute = await import("../app/v1/workspaces/[workspace]/runs/[runId]/live/route.ts");
+const route = await import("../app/v1/projects/[workspace]/runs/[runId]/live/stream/route.ts");
+const jpegRoute = await import("../app/v1/projects/[workspace]/runs/[runId]/live/route.ts");
 
 const { key } = await createApiKey(TENANT, "integrator", "admin@acme.test", undefined, "viewer");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -51,7 +51,7 @@ function open(runId: string, opts: { query?: string; lastEventId?: string; beare
   const got = { events: [] as Ev[], closed: false, status: 0 };
   const ready = (async () => {
     const res = await route.GET(
-      new NextRequest(`http://x/v1/workspaces/${WS}/runs/${runId}/live/stream${opts.query ?? ""}`, {
+      new NextRequest(`http://x/v1/projects/${WS}/runs/${runId}/live/stream${opts.query ?? ""}`, {
         headers: { authorization: `Bearer ${opts.bearer ?? key}`, ...(opts.lastEventId ? { "last-event-id": opts.lastEventId } : {}) },
         signal: abort.signal,
       }),
@@ -169,7 +169,7 @@ test("a finished run with nothing held is 204, as GET …/live?agent= answers; r
   const s = open(RUN, { query: "?agent=nobody" });
   const res = await s.ready;
   assert.equal(res.status, 204);
-  const j = await jpegRoute.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs/${RUN}/live?agent=nobody`, { headers: { authorization: `Bearer ${key}` } }), { params: Promise.resolve({ workspace: WS, runId: RUN }) });
+  const j = await jpegRoute.GET(new NextRequest(`http://x/v1/projects/${WS}/runs/${RUN}/live?agent=nobody`, { headers: { authorization: `Bearer ${key}` } }), { params: Promise.resolve({ workspace: WS, runId: RUN }) });
   assert.equal(j.status, 204);
   const missing = await open("no-such-run").ready;
   assert.equal(missing.status, 404);
@@ -211,8 +211,8 @@ test("a key revoked while a run's own stream is open ends that stream too (FOL-2
     const RUN = "run-stream-revoked";
     writeRun(RUN, "running");
     const { key: k } = await createApiKey(TENANT, "stream-key", "admin@acme.test", undefined, "viewer");
-    const runStream = await import("../app/v1/workspaces/[workspace]/runs/[runId]/stream/route.ts");
-    const res = await runStream.GET(new NextRequest(`http://x/v1/workspaces/${WS}/runs/${RUN}/stream`, { headers: { authorization: `Bearer ${k}` }, signal: abort.signal }), { params: Promise.resolve({ workspace: WS, runId: RUN }) });
+    const runStream = await import("../app/v1/projects/[workspace]/runs/[runId]/stream/route.ts");
+    const res = await runStream.GET(new NextRequest(`http://x/v1/projects/${WS}/runs/${RUN}/stream`, { headers: { authorization: `Bearer ${k}` }, signal: abort.signal }), { params: Promise.resolve({ workspace: WS, runId: RUN }) });
     assert.equal(res.status, 200);
     const reader = res.body!.getReader();
     let closed = false;

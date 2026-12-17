@@ -23,7 +23,7 @@ const { createApiKey } = await import("../server/auth.ts");
 const { getSecret, setSecret } = await import("../../foldrun-core/src/secrets.ts");
 const secretsRoute = await import("../app/v1/secrets/route.ts");
 type Handler = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ workspace: string }> }) => Promise<Response>;
-const wsRoute = (await import("../app/v1/workspaces/[workspace]/route.ts")) as unknown as { PATCH: Handler; DELETE: Handler };
+const wsRoute = (await import("../app/v1/projects/[workspace]/route.ts")) as unknown as { PATCH: Handler; DELETE: Handler };
 
 for (const ws of ["sales", "ops", "blog"]) {
   const dir = path.join(process.env.FOLDRUN_DATA!, "acme", "workspaces", ws);
@@ -79,12 +79,12 @@ test("sites and workspaces in one call", async () => {
 });
 
 test("renaming a workspace keeps its secrets; deleting one takes its name off the list", async () => {
-  const renamed = await wsRoute.PATCH(call(admin, "/v1/workspaces/ops", "PATCH", { name: "operations" }), { params: Promise.resolve({ workspace: "ops" }) });
+  const renamed = await wsRoute.PATCH(call(admin, "/v1/projects/ops", "PATCH", { name: "operations" }), { params: Promise.resolve({ workspace: "ops" }) });
   assert.equal(renamed.status, 200, await renamed.clone().text());
   assert.equal(getSecret("acme", "STRIPE_KEY", "operations")?.value, "sk_live");
   assert.deepEqual((await listed()).find((s) => s.name === "STRIPE_KEY")?.workspaces, ["operations", "sales"]);
 
-  const gone = await wsRoute.DELETE(call(admin, "/v1/workspaces/sales", "DELETE"), { params: Promise.resolve({ workspace: "sales" }) });
+  const gone = await wsRoute.DELETE(call(admin, "/v1/projects/sales", "DELETE"), { params: Promise.resolve({ workspace: "sales" }) });
   assert.equal(gone.status, 200, await gone.clone().text());
   assert.deepEqual((await listed()).find((s) => s.name === "STRIPE_KEY")?.workspaces, ["operations"]);
 });
@@ -118,7 +118,7 @@ test("a delete is refused, and nothing deleted, while a secret limited to it can
   const good = vault.CRM_KEY;
   vault.CRM_KEY = { ...good, data: Buffer.from("garbage").toString("base64") };
   fs.writeFileSync(file, JSON.stringify(vault));
-  const res = await wsRoute.DELETE(call(admin, "/v1/workspaces/blog", "DELETE"), { params: Promise.resolve({ workspace: "blog" }) });
+  const res = await wsRoute.DELETE(call(admin, "/v1/projects/blog", "DELETE"), { params: Promise.resolve({ workspace: "blog" }) });
   assert.equal(res.status, 409);
   assert.match(((await res.json()) as { error: string }).error, /Nothing was deleted: CRM_KEY/);
   assert.ok(fs.existsSync(path.join(process.env.FOLDRUN_DATA!, "acme", "workspaces", "blog")));
@@ -128,7 +128,7 @@ test("a delete is refused, and nothing deleted, while a secret limited to it can
 });
 
 test("renaming onto a name that is taken is refused before the vault is touched", async () => {
-  const res = await wsRoute.PATCH(call(admin, "/v1/workspaces/operations", "PATCH", { name: "blog" }), { params: Promise.resolve({ workspace: "operations" }) });
+  const res = await wsRoute.PATCH(call(admin, "/v1/projects/operations", "PATCH", { name: "blog" }), { params: Promise.resolve({ workspace: "operations" }) });
   assert.equal(res.status, 409);
   assert.equal(getSecret("acme", "CRM_KEY", "operations")?.value, "crm");
 });

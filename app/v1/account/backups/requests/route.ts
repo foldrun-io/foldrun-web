@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
 
 async function requestPost(req: NextRequest) {
   try {
-    const { tenant, actor } = await requirePermission(req, "workspace:manage");
+    const { tenant, actor } = await requirePermission(req, "project:manage");
     const body = (await jsonObject(req, { optional: true })) as Record<string, unknown>;
     const what = typeof body.what === "string" ? body.what : "";
     if (!WHAT.has(what)) throw new ApiError(`expected what: ${[...WHAT].join(" | ")}`, 400);

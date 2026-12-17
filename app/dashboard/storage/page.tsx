@@ -48,7 +48,7 @@ export default async function AccountStoragePage({ searchParams }: { searchParam
   // A file marked as holding a secret opens for editors and above (FOL-808).
   const role = await viewerRole();
   // A support view reads nothing a run marked (the API refuses it too).
-  const canOpenSecrets = (role === null || can(role, "workspace:write")) && (await viewerSeesTokens());
+  const canOpenSecrets = (role === null || can(role, "project:write")) && (await viewerSeesTokens());
   // Desks with files first, busiest first; the empty ones at the end.
   desks.sort((a, b) => (b.files.length > 0 ? 1 : 0) - (a.files.length > 0 ? 1 : 0) || b.files.reduce((s, f) => s + f.size, 0) - a.files.reduce((s, f) => s + f.size, 0));
 

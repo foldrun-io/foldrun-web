@@ -1,5 +1,5 @@
 // Import a skill — the two routes (server/skill-import.ts):
-//   POST /v1/workspaces/<ws>/import?kind=skill and POST /v1/library/skills/import.
+//   POST /v1/projects/<ws>/import?kind=skill and POST /v1/library/skills/import.
 //
 //   node --import ./tests/register.mjs --test tests/skill-import-route.test.ts
 
@@ -20,7 +20,7 @@ const { createApiKey } = await import("../server/auth.ts");
 const { zip } = await import("@/lib/zip");
 type Req = InstanceType<typeof NextRequest>;
 type WsHandler = (req: Req, ctx: { params: Promise<{ workspace: string }> }) => Promise<Response>;
-const imp = (await import("../app/v1/workspaces/[workspace]/import/route.ts")) as unknown as { POST: WsHandler };
+const imp = (await import("../app/v1/projects/[workspace]/import/route.ts")) as unknown as { POST: WsHandler };
 const lib = (await import("../app/v1/library/skills/import/route.ts")) as unknown as { POST: (req: Req) => Promise<Response> };
 
 const TENANT = "acme";
@@ -36,7 +36,7 @@ const archive = (files: Record<string, string>) => new Uint8Array(zip(Object.ent
 const post = (url: string, key: string, body: Uint8Array<ArrayBuffer>, headers: Record<string, string> = {}) =>
   new NextRequest(`http://localhost${url}`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/zip", "content-length": String(body.length), ...headers }, body });
 const ctx = { params: Promise.resolve({ workspace: "blog" }) };
-const project = (q: string, body: Uint8Array<ArrayBuffer>, key = admin, headers: Record<string, string> = {}) => imp.POST(post(`/v1/workspaces/blog/import?kind=skill${q}`, key, body, headers), ctx);
+const project = (q: string, body: Uint8Array<ArrayBuffer>, key = admin, headers: Record<string, string> = {}) => imp.POST(post(`/v1/projects/blog/import?kind=skill${q}`, key, body, headers), ctx);
 const library = (q: string, body: Uint8Array<ArrayBuffer>, key = admin) => lib.POST(post(`/v1/library/skills/import${q ? `?${q.slice(1)}` : ""}`, key, body));
 
 const SKILL = (body: string, name = "Release Notes") => `---\nname: ${name}\ndescription: Writes release notes from the changelog.\n---\n\n${body}\n`;
@@ -160,7 +160,7 @@ test("the library: same answers, into library/skills/<name>, ${CLAUDE_SKILL_DIR}
 });
 
 test("without kind=skill the import is the package import, as it was", async () => {
-  const r = await imp.POST(post("/v1/workspaces/blog/import?dryRun=1", admin, claudeSkill), ctx);
+  const r = await imp.POST(post("/v1/projects/blog/import?dryRun=1", admin, claudeSkill), ctx);
   const body = await r.json();
   assert.notEqual(body.kind, "skill");
   assert.equal(body.digest, undefined);

@@ -20,7 +20,7 @@ test("a path becomes the app's own pattern: ids are braces, the most literal pat
   assert.equal(routeOf("/v1/customers"), "/v1/customers");
   assert.equal(routeOf("/v1/customers/"), "/v1/customers");
   assert.equal(routeOf("/v1/account/usage/budget"), "/v1/account/usage/budget");
-  assert.match(routeOf("/v1/workspaces/acme-prod/runs"), /^\/v1\/workspaces\/\{[a-z]+\}\/runs$/);
+  assert.match(routeOf("/v1/projects/acme-prod/runs"), /^\/v1\/projects\/\{[a-z]+\}\/runs$/);
   assert.equal(routeOf("/v1/no-such-thing/sk-live-secret"), "unmatched");
   assert.equal(loggedPath("/v1/no-such-thing"), true);
   assert.equal(loggedPath("/_next/static/x.js"), false);

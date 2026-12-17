@@ -42,7 +42,7 @@ const machineClients = (await import("../app/v1/mcp/clients/route.ts")) as { POS
 const mcp = (await import("../app/v1/mcp/route.ts")) as { POST: Handler };
 const connections = (await import("../app/v1/mcp/connections/route.ts")) as { GET: Handler };
 const connection = (await import("../app/v1/mcp/connections/[id]/route.ts")) as { DELETE: (req: Req, ctx: { params: Promise<{ id: string }> }) => Promise<Response> };
-const workspacesRoute = (await import("../app/v1/workspaces/route.ts")) as { GET: Handler };
+const workspacesRoute = (await import("../app/v1/projects/route.ts")) as { GET: Handler };
 
 function workspace(tenant: string, name: string) {
   const ws = path.join(DATA, tenant, "workspaces", name);
@@ -229,9 +229,9 @@ test("the access token opens /v1/mcp and its tools — and no other route", asyn
   const run = await toolText(t.access_token, "run_flow", { workspace: "desk", flow: "weekly", test: true });
   assert.equal(run.isError, false, run.text);
 
-  const direct = await workspacesRoute.GET(new NextRequest(`${ORIGIN}/v1/workspaces`, { headers: { authorization: `Bearer ${t.access_token}` } }));
+  const direct = await workspacesRoute.GET(new NextRequest(`${ORIGIN}/v1/projects`, { headers: { authorization: `Bearer ${t.access_token}` } }));
   assert.equal(direct.status, 403, "not a key: it opens /v1/mcp only");
-  const spoof = await workspacesRoute.GET(new NextRequest(`${ORIGIN}/v1/workspaces`, { headers: { authorization: `Bearer ${t.access_token}`, "x-foldrun-mcp-inner": "guess" } }));
+  const spoof = await workspacesRoute.GET(new NextRequest(`${ORIGIN}/v1/projects`, { headers: { authorization: `Bearer ${t.access_token}`, "x-foldrun-mcp-inner": "guess" } }));
   assert.equal(spoof.status, 403, "the inner mark cannot be guessed from outside");
 
   const bogus = await call("fmcp_at_not-a-real-token", "ping");
@@ -286,9 +286,9 @@ test("read only: the tools that act are not offered, and an inner write is refus
   assert.match(refused.text, /read-only/);
   // And underneath the tool list: an in-process write with this token is refused by the funnel.
   const { MCP_INNER_HEADER, mcpInnerSecret } = await import("../server/mcp-inner.ts");
-  const flowRun = (await import("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts")) as { POST: Handler };
+  const flowRun = (await import("../app/v1/projects/[workspace]/flows/[flow]/run/route.ts")) as { POST: Handler };
   const inner = await flowRun.POST(
-    new NextRequest(`${ORIGIN}/v1/workspaces/desk/flows/weekly/run`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${t.access_token}`, [MCP_INNER_HEADER]: mcpInnerSecret() }, body: "{}" }),
+    new NextRequest(`${ORIGIN}/v1/projects/desk/flows/weekly/run`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${t.access_token}`, [MCP_INNER_HEADER]: mcpInnerSecret() }, body: "{}" }),
     { params: Promise.resolve({ workspace: "desk", flow: "weekly" }) },
   );
   assert.equal(inner.status, 403);

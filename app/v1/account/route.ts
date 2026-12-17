@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const { tenant, actor } = await requireAccountWide(req, "workspace:manage");
+    const { tenant, actor } = await requireAccountWide(req, "project:manage");
     const body = (await jsonObject(req)) as Record<string, unknown>;
     // telemetry: sends every workspace's runs, with header secrets filled
     // from the vault, to the URL it names: only a caller who holds every

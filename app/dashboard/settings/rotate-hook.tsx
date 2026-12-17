@@ -29,7 +29,7 @@ export function RotateHookButton({ workspace, flow, tenant = "default" }: { work
           setBusy(true);
           setError(null);
           try {
-            const res = await fetch(`/v1/workspaces/${encodeURIComponent(workspace)}/hooks/${encodeURIComponent(flow)}/rotate`, {
+            const res = await fetch(`/v1/projects/${encodeURIComponent(workspace)}/hooks/${encodeURIComponent(flow)}/rotate`, {
               method: "POST",
               headers: tenant !== "default" ? { "x-foldrun-tenant": tenant } : {},
             });

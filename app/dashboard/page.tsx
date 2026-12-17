@@ -113,7 +113,7 @@ export default async function Dashboard({
   // Not when the page was asked to open a dialog, nor for someone who cannot
   // make a workspace, nor for a person who has hidden getting started.
   const role = person ? await viewerRole() : null;
-  if (person && !workspaces.length && !prefs.welcomedAt && !onboardingHidden && !create && !importing && (role === null || can(role, "workspace:manage"))) {
+  if (person && !workspaces.length && !prefs.welcomedAt && !onboardingHidden && !create && !importing && (role === null || can(role, "project:manage"))) {
     redirect(`/dashboard/welcome${qs}`);
   }
   const fresh = workspaces.length === 0;
@@ -182,7 +182,7 @@ export default async function Dashboard({
         placeholder="marketing"
         hint={$t("dashboard.page.itsOwnAgentsFlowsSecretsAnd")}
         tenant={tenant}
-        options={[{ where: "account", label: $t("dashboard.page.account"), target: { endpoint: "/v1/workspaces", body: { template: true, ifAbsent: true } } }]}
+        options={[{ where: "account", label: $t("dashboard.page.account"), target: { endpoint: "/v1/projects", body: { template: true, ifAbsent: true } } }]}
         trigger={false}
         autoOpen={create === "workspace"}
       />

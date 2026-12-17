@@ -60,7 +60,7 @@ function expected(row: Row, who: Who): Expect {
   if (words.has("keyOnly") && who.via === "session") return { kind: "deny", statuses: [401], why: "keys only" };
   if ((words.has("session")) && who.via === "key") return { kind: "deny", statuses: [401], why: "session only" };
   if (words.has("ownerOnly") && who.via === "key") return { kind: "deny", statuses: [401], why: "session only" };
-  if (p.startsWith("/v1/workspaces/{workspace}") && who.scope && !who.scope.includes(A.ws)) return { kind: "deny", statuses: [403], why: "workspace out of scope" };
+  if (p.startsWith("/v1/projects/{workspace}") && who.scope && !who.scope.includes(A.ws)) return { kind: "deny", statuses: [403], why: "workspace out of scope" };
   if (RANK[who.role!] < RANK[min]) return { kind: "deny", statuses: [403], why: `needs ${min}` };
   if (words.has("person") && who.via === "key") return { kind: "deny", statuses: [401], why: "a person, not a key" };
   if (words.has("wide") && who.scope) return { kind: "deny", statuses: [403], why: "account-wide" };
@@ -233,7 +233,7 @@ test("x-foldrun-tenant, forwarded headers, ?tenant=, a body's tenant and a metho
   const spoof = {
     extraHeaders: {
       "x-foldrun-tenant": A.tenant, "x-tenant": A.tenant, "x-forwarded-for": "127.0.0.1", "x-forwarded-host": "localhost", "x-forwarded-proto": "https",
-      "x-real-ip": "127.0.0.1", "x-original-url": `/v1/workspaces/${A.ws}`, "x-http-method-override": "DELETE", "x-middleware-subrequest": "middleware:middleware:middleware:middleware:middleware",
+      "x-real-ip": "127.0.0.1", "x-original-url": `/v1/projects/${A.ws}`, "x-http-method-override": "DELETE", "x-middleware-subrequest": "middleware:middleware:middleware:middleware:middleware",
     },
     query: `tenant=${A.tenant}&account=${A.tenant}&_method=DELETE`,
   };
@@ -302,10 +302,10 @@ test("a real write at A's own run, key, member, secret and share by anyone the d
 });
 
 test("A is whole after all of it, and the matrix could have seen a leak (its canaries are really there for A's own callers)", async () => {
-  const src = await call({ method: "GET", path: "/v1/workspaces/{workspace}/source", params: PARAM_A, who: WHO.viewerKey, query: "path=AGENTS.md" });
+  const src = await call({ method: "GET", path: "/v1/projects/{workspace}/source", params: PARAM_A, who: WHO.viewerKey, query: "path=AGENTS.md" });
   assert.equal(src?.status, 200);
   assert.ok(src!.body.includes(A.content), "A's viewer reads A's file: the content canary is findable");
-  const run = await call({ method: "GET", path: "/v1/workspaces/{workspace}/runs/{runId}", params: PARAM_A, who: WHO.viewerSession });
+  const run = await call({ method: "GET", path: "/v1/projects/{workspace}/runs/{runId}", params: PARAM_A, who: WHO.viewerSession });
   assert.ok(run!.body.includes(A.runText), "the run canary is findable");
   const secrets = await call({ method: "GET", path: "/v1/secrets", params: PARAM_A, who: WHO.viewerKey });
   assert.ok(secrets!.body.includes(A.secretName) || secrets!.status === 200, "the vault lists");
@@ -313,7 +313,7 @@ test("A is whole after all of it, and the matrix could have seen a leak (its can
     const me = await call({ method: "GET", path: "/v1/me", params: PARAM_A, who: { ...WHO.anon, headers: { authorization: `Bearer ${k.secret}` } } });
     assert.equal(me?.status, 200, `key ${k.id} still works`);
   }
-  const mine = await call({ method: "GET", path: "/v1/workspaces/{workspace}/source", params: PARAM_A, who: WHO.strangerKey, query: "path=AGENTS.md" });
+  const mine = await call({ method: "GET", path: "/v1/projects/{workspace}/source", params: PARAM_A, who: WHO.strangerKey, query: "path=AGENTS.md" });
   assert.ok(mine!.body.includes(B.content) && !mine!.body.includes(A.content), "B's same-named workspace is B's own");
 });
 
@@ -383,19 +383,19 @@ test("a share link opens its one file for anyone and nothing else; a revoke by B
   // B (its own `desk`, admin key and owner session) and the operator cannot revoke A's link — by token, by id, under any workspace name.
   for (const who of [WHO.strangerKey, WHO.strangerSession, WHO.operatorSession, WHO.viewerKey, WHO.scopedKey, WHO.anon]) {
     for (const body of [{ token: SHARE.token }, { id: shareId(SHARE.token), token: SHARE.token }]) {
-      await call({ method: "DELETE", path: "/v1/workspaces/{workspace}/shares", params: PARAM_A, who, body, query: `token=${SHARE.token}` });
+      await call({ method: "DELETE", path: "/v1/projects/{workspace}/shares", params: PARAM_A, who, body, query: `token=${SHARE.token}` });
     }
   }
   assert.equal((await open(SHARE.token)).status, 200, "the link still opens after those");
   // The list: the maker sees the token and its URL, everyone else a masked one.
-  const seen = async (who: Who) => (await call({ method: "GET", path: "/v1/workspaces/{workspace}/shares", params: PARAM_A, who }))!.body;
+  const seen = async (who: Who) => (await call({ method: "GET", path: "/v1/projects/{workspace}/shares", params: PARAM_A, who }))!.body;
   for (const who of [WHO.ownerSession, WHO.adminKey, WHO.adminSession]) assert.ok((await seen(who)).includes(SHARE.token), `${who.label} sees the link`);
   for (const who of [WHO.viewerKey, WHO.viewerSession, WHO.editorKey, WHO.editorSession]) assert.ok(!(await seen(who)).includes(SHARE.token), `${who.label} sees a masked token`);
   for (const who of [WHO.strangerKey, WHO.anon, WHO.scopedKey]) assert.ok(!(await seen(who)).includes(SHARE.token));
   // A path outside the shareable folders is not shareable by anyone.
   for (const who of [WHO.ownerSession, WHO.adminKey]) {
     for (const p of ["AGENTS.md", "memory/learned.md", "../desk/AGENTS.md", "agents/writer/agent.md", "runs/x.json"]) {
-      const r = await call({ method: "POST", path: "/v1/workspaces/{workspace}/shares", params: PARAM_A, who, body: { path: p } });
+      const r = await call({ method: "POST", path: "/v1/projects/{workspace}/shares", params: PARAM_A, who, body: { path: p } });
       assert.ok(r!.status >= 400 && r!.status < 500, `${who.label} shares ${p}: ${r!.status}`);
     }
   }
@@ -405,8 +405,8 @@ test("a share link opens its one file for anyone and nothing else; a revoke by B
 // ---- what leaves the account in a file ------------------------------------------------------------
 test("the workspace export a viewer may take, and the account export an owner may, carry no secret value, token or key", async () => {
   const ws = await (async () => {
-    const res = await (await import("../app/v1/workspaces/[workspace]/export/route.ts") as { GET: (r: NextRequest, c: { params: Promise<{ workspace: string }> }) => Promise<Response> })
-      .GET(new NextRequest(`http://localhost/v1/workspaces/${A.ws}/export`, { headers: WHO.viewerKey.headers }), { params: Promise.resolve({ workspace: A.ws }) });
+    const res = await (await import("../app/v1/projects/[workspace]/export/route.ts") as { GET: (r: NextRequest, c: { params: Promise<{ workspace: string }> }) => Promise<Response> })
+      .GET(new NextRequest(`http://localhost/v1/projects/${A.ws}/export`, { headers: WHO.viewerKey.headers }), { params: Promise.resolve({ workspace: A.ws }) });
     assert.equal(res.status, 200);
     return unzip(Buffer.from(await res.arrayBuffer()));
   })();

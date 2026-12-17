@@ -1658,7 +1658,7 @@ export async function viewerShareReader(): Promise<{ admin: boolean; name: strin
   const role = session.session?.standing?.role ?? roleOfMembers(await readUsers(), session.tenant, session.id);
   // Gone from the team between the two reads: their address shows nothing.
   if (role === null) return { admin: false, name: null };
-  return { admin: can(role, "workspace:manage"), name: session.email.toLowerCase() };
+  return { admin: can(role, "project:manage"), name: session.email.toLowerCase() };
 }
 
 /** viewerSeesTokens' rule, for one verified session (or none). */

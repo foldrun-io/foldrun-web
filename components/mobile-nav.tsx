@@ -73,7 +73,7 @@ export function PhoneHeader() {
 export function PhoneBar({ actions }: { actions?: ReactNode }) {
   const [more, setMore] = useState(false);
   const nav = useNav();
-  const mayAsk = useCan("workspace:write");
+  const mayAsk = useCan("project:write");
   return (
     <>
       <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center md:hidden">

@@ -157,7 +157,7 @@ test("a deploy key minted before the platform's git went opens nothing, through 
   // the lookup the rate gate uses
   assert.equal(await apiKeyFor(presented), null);
   // and the one every route uses
-  const got = await resolveTenant(new NextRequest("http://x/v1/workspaces", { headers: { authorization: `Bearer ${presented}` } }));
+  const got = await resolveTenant(new NextRequest("http://x/v1/projects", { headers: { authorization: `Bearer ${presented}` } }));
   assert.equal(got.tenant, null);
   assert.equal(got.status, 403);
   assert.match(got.message ?? "", /deploy key/);

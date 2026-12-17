@@ -1,4 +1,4 @@
-// The In/Out doors' routes (owner, 6 Dec 2026): GET /v1/workspaces/<ws>/connections,
+// The In/Out doors' routes (owner, 6 Dec 2026): GET /v1/projects/<ws>/connections,
 // /v1/account/connections and /v1/account/ways-in — every role reads them, a
 // key scoped to some projects sees only those, and no secret value is sent.
 //
@@ -20,7 +20,7 @@ process.env.FOLDRUN_PUBLIC_API_URL = "https://api.example.test";
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 type Get = (req: InstanceType<typeof NextRequest>, ctx?: unknown) => Promise<Response>;
-const project = (await import("../app/v1/workspaces/[workspace]/connections/route.ts")) as unknown as { GET: Get };
+const project = (await import("../app/v1/projects/[workspace]/connections/route.ts")) as unknown as { GET: Get };
 const team = (await import("../app/v1/account/connections/route.ts")) as unknown as { GET: Get };
 const ways = (await import("../app/v1/account/ways-in/route.ts")) as unknown as { GET: Get };
 
@@ -45,14 +45,14 @@ const req = (url: string, key?: string) => new NextRequest(`http://localhost${ur
 const params = (workspace: string) => ({ params: Promise.resolve({ workspace }) });
 
 test("a project's connections: what its files reach, with no secret value; 401 without a key, 404 for no such project", async () => {
-  const res = await project.GET(req("/v1/workspaces/desk/connections", viewer), params("desk"));
+  const res = await project.GET(req("/v1/projects/desk/connections", viewer), params("desk"));
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.deepEqual(body.mcpServers.map((m: { name: string; target: string }) => [m.name, m.target]), [["docs", "https://mcp.example.com"]]);
   assert.deepEqual(body.apis.map((a: { name: string }) => a.name).sort(), ["crm", "shared"], "its own, and the team shelf for a whole-team caller");
   assert.ok(!JSON.stringify(body).includes("SECRET"));
-  assert.equal((await project.GET(req("/v1/workspaces/desk/connections"), params("desk"))).status, 401);
-  assert.equal((await project.GET(req("/v1/workspaces/nope/connections", viewer), params("nope"))).status, 404);
+  assert.equal((await project.GET(req("/v1/projects/desk/connections"), params("desk"))).status, 401);
+  assert.equal((await project.GET(req("/v1/projects/nope/connections", viewer), params("nope"))).status, 404);
 });
 
 test("the team's connections name each project; a key scoped to some projects sees only those", async () => {
@@ -69,7 +69,7 @@ test("ways in: the API's addresses and each project's socket and webhook flows, 
   assert.equal(w.api, "https://api.example.test/v1");
   assert.equal(w.mcp, "https://api.example.test/v1/mcp");
   const desk = w.projects.find((p: { project: string }) => p.project === "desk");
-  assert.equal(desk.socket, "wss://api.example.test/v1/workspaces/desk/socket");
+  assert.equal(desk.socket, "wss://api.example.test/v1/projects/desk/socket");
   assert.deepEqual(desk.webhooks, ["hook"]);
   const some = await (await ways.GET(req("/v1/account/ways-in", scoped))).json();
   assert.deepEqual(some.projects.map((p: { project: string }) => p.project), ["desk"]);
@@ -77,9 +77,9 @@ test("ways in: the API's addresses and each project's socket and webhook flows, 
 
 test("the team's tool hosts and AGENTS.md hosts are shown to a whole-team caller only, never to one scoped to some projects", async () => {
   const hosts = (b: unknown) => JSON.stringify(b);
-  const whole = await (await project.GET(req("/v1/workspaces/desk/connections", viewer), params("desk"))).json();
+  const whole = await (await project.GET(req("/v1/projects/desk/connections", viewer), params("desk"))).json();
   assert.match(hosts(whole), /shared-tool\.test|team-site\.test/, "the control: a whole-team caller sees the shelf");
-  const one = await (await project.GET(req("/v1/workspaces/desk/connections", scoped), params("desk"))).json();
+  const one = await (await project.GET(req("/v1/projects/desk/connections", scoped), params("desk"))).json();
   assert.doesNotMatch(hosts(one), /shared-tool\.test|team-site\.test|library\/tools|team\/AGENTS/);
   assert.deepEqual(one.apis.map((a: { name: string }) => a.name), ["crm"], "the project's own rows stay");
   const list = await (await team.GET(req("/v1/account/connections", scoped))).json();

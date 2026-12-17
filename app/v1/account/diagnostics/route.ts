@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const { tenant } = await requireAccountWide(req, "workspace:read");
+    const { tenant } = await requireAccountWide(req, "project:read");
     const days = intParam(req.nextUrl.searchParams.get("days"), 7, 1, 14);
     return NextResponse.json(await gatewaySummary(tenant, days));
   } catch (err) {

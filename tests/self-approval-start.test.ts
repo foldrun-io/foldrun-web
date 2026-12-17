@@ -23,8 +23,8 @@ const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 type Ctx = { params: Promise<Record<string, string>> };
 type Handler = (req: InstanceType<typeof NextRequest>, ctx: Ctx) => Promise<Response>;
-const flowRun = (await import("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts")) as unknown as { POST: Handler };
-const approveRoute = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/approve/route.ts")) as unknown as { POST: Handler };
+const flowRun = (await import("../app/v1/projects/[workspace]/flows/[flow]/run/route.ts")) as unknown as { POST: Handler };
+const approveRoute = (await import("../app/v1/projects/[workspace]/runs/[runId]/approve/route.ts")) as unknown as { POST: Handler };
 const { readRun, writeRun } = await import("../../foldrun-core/src/store.ts");
 const { postQuestion, resetOperatorMemory } = await import("../../foldrun-platform/src/operator-store.ts");
 
@@ -48,7 +48,7 @@ const post = (url: string, key: string, body: unknown) =>
 const ctx = (params: Record<string, string>): Ctx => ({ params: Promise.resolve(params) });
 
 async function startWith(key: string) {
-  const res = await flowRun.POST(post("/v1/workspaces/desk/flows/daily/run", key, {}), ctx({ workspace: "desk", flow: "daily" }));
+  const res = await flowRun.POST(post("/v1/projects/desk/flows/daily/run", key, {}), ctx({ workspace: "desk", flow: "daily" }));
   assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
   const { runId } = (await res.json()) as { runId: string };
   const run = readRun("acme", "desk", runId)!;
@@ -71,9 +71,9 @@ test("the login key that started a run cannot approve that run's hook ask; anoth
   // The run is going and its step is asking (what the worker and the sandbox do).
   writeRun("acme", "desk", { ...run, status: "running", steps: [{ ...run.steps[0], status: "running", attemptId: "go-1" }] } as never);
   const q = await postQuestion("acme", runId, { question: "Approve this Bash call?", step: 0, attempt: "go-1", approval: { tool: "Bash", hooks: ["gate"] } });
-  const own = await approveRoute.POST(post(`/v1/workspaces/desk/runs/${runId}/approve`, starterKey, { decision: "approve", gate: q.id }), ctx({ workspace: "desk", runId }));
+  const own = await approveRoute.POST(post(`/v1/projects/desk/runs/${runId}/approve`, starterKey, { decision: "approve", gate: q.id }), ctx({ workspace: "desk", runId }));
   assert.equal(own.status, 403, JSON.stringify(await own.clone().json()));
   assert.match(JSON.stringify(await own.json()), /you started this run/);
-  const theirs = await approveRoute.POST(post(`/v1/workspaces/desk/runs/${runId}/approve`, otherKey, { decision: "approve", gate: q.id }), ctx({ workspace: "desk", runId }));
+  const theirs = await approveRoute.POST(post(`/v1/projects/desk/runs/${runId}/approve`, otherKey, { decision: "approve", gate: q.id }), ctx({ workspace: "desk", runId }));
   assert.equal(theirs.status, 200, JSON.stringify(await theirs.clone().json()));
 });

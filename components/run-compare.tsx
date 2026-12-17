@@ -23,7 +23,7 @@ export function RunCompare({ workspace, runId, tenant }: { workspace: string; ru
   const load = async () => {
     setLoading(true);
     try {
-      const path = `/v1/workspaces/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(runId)}/compare`;
+      const path = `/v1/projects/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(runId)}/compare`;
       const res = await fetch(path, { headers: { "x-foldrun-tenant": tenant } });
       // Today's names whichever server answered: one a release behind (a
       // rolling deploy) says `steps` and `step` where this one says `agents` and `at`.

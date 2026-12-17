@@ -69,7 +69,7 @@ test("no token anywhere in what the API and CLI are handed", () => {
 
 test("the team's shared addresses include the run socket, and the model API at the gateway's address", () => {
   const w = waysIn("https://dash.foldrun.example", T, null);
-  assert.equal(w.socket, "wss://api.foldrun.example/v1/workspaces/<project>/socket");
+  assert.equal(w.socket, "wss://api.foldrun.example/v1/projects/<project>/socket");
   // No gateway on this install: no model address to offer.
   assert.equal(w.messages, null);
   // Where the gateway is its own path (dev serves it under /gateway), that is the address.

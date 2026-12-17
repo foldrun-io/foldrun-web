@@ -132,10 +132,10 @@ down() {
     set +e +o pipefail
     # shellcheck disable=SC1091
     . "$STATE/env"
-    curl -fsS -H "authorization: Bearer $QUALITY_TOKEN" "$QUALITY_URL/v1/workspaces" 2>/dev/null \
+    curl -fsS -H "authorization: Bearer $QUALITY_TOKEN" "$QUALITY_URL/v1/projects" 2>/dev/null \
       | python3 -c 'import sys,json; d=json.load(sys.stdin); print("\n".join(w["name"] for w in (d.get("workspaces", d) if isinstance(d, dict) else d)))' 2>/dev/null \
       | while read -r ws; do
-          curl -fsS -H "authorization: Bearer $QUALITY_TOKEN" "$QUALITY_URL/v1/workspaces/$ws/runs?limit=1000" 2>/dev/null \
+          curl -fsS -H "authorization: Bearer $QUALITY_TOKEN" "$QUALITY_URL/v1/projects/$ws/runs?limit=1000" 2>/dev/null \
             | python3 -c 'import sys,json; d=json.load(sys.stdin); print("\n".join(r["id"] for r in (d.get("runs", d) if isinstance(d, dict) else d)))' 2>/dev/null
         done | while read -r run; do
           docker ps -aq --filter "label=foldrun-run-id=$run" | xargs -r docker rm -f >/dev/null 2>&1 || true

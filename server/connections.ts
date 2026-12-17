@@ -138,7 +138,7 @@ export function waysIn(origin: string, tenant: string, workspaces: string[] | nu
     api: `${api}/v1`,
     openapi: `${api}/v1/openapi.json`,
     mcp: `${mcp}/v1/mcp`,
-    socket: `${api.replace(/^http/, "ws")}/v1/workspaces/<project>/socket`,
+    socket: `${api.replace(/^http/, "ws")}/v1/projects/<project>/socket`,
     messages: ((gw) => (gw ? `${gw}/v1/messages` : null))(brandAddress(gatewayUrl(req), brand, "gateway")),
     projects: listWorkspaces(tenant)
       .filter((w) => workspaces === null || workspaces.includes(w.name))
@@ -153,7 +153,7 @@ export function waysIn(origin: string, tenant: string, workspaces: string[] | nu
         }
         return {
           project: w.name,
-          socket: `${api.replace(/^http/, "ws")}/v1/workspaces/${encodeURIComponent(w.name)}/socket`,
+          socket: `${api.replace(/^http/, "ws")}/v1/projects/${encodeURIComponent(w.name)}/socket`,
           webhooks: flows.filter((f) => f.trigger === "webhook").map((f) => f.name),
           email: flows.filter((f) => f.trigger === "email").map((f) => f.name),
           a2a: flows.filter((f) => f.a2a).map((f) => ({ flow: f.name, card: a2aUrls(app, tenant, w.name, f.name).card, published: f.a2a!.publish === true })),

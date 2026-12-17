@@ -156,7 +156,7 @@ export default async function AgentPage({
         description={info.description || $t("workspace.agents-agent-page.noDescription")}
         actions={
           <>
-            <RunButton endpoint={`/v1/workspaces/${workspace}/agents/${agent}/run`} tenant={tenant} label={$t("workspace.agents-agent-page.run")} dialog />
+            <RunButton endpoint={`/v1/projects/${workspace}/agents/${agent}/run`} tenant={tenant} label={$t("workspace.agents-agent-page.run")} dialog />
             <MoreMenu target={{ tenant, source: { workspace }, path: `agents/${agent}/agent.md` }} label={$t("components.versions.moreFor", { name: agent })} />
           </>
         }
@@ -260,7 +260,7 @@ export default async function AgentPage({
             footer={
               <DeleteButton
                 variant="button"
-                endpoint={`/v1/workspaces/${workspace}/source`}
+                endpoint={`/v1/projects/${workspace}/source`}
                 tenant={tenant}
                 body={{ path: `agents/${agent}` }}
                 confirmText={$t("workspace.agents-agent-page.deleteAgent2", { agent: String(agent), v1: String(callers.length ? $t("workspace.agents-agent-page.willStopWorking", { v0: String(callers.join(", ")) }) : "") })}

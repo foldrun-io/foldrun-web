@@ -42,7 +42,7 @@ const VISIBLE_ATTRS = new Set(["title", "label", "placeholder", "aria-label", "a
 const NEVER_ATTRS = new Set(["className", "key", "id", "name", "htmlFor", "href", "src", "value", "type", "role", "as", "variant", "tone", "size", "kind", "mode", "form", "method", "action", "target", "rel", "pattern", "autoComplete", "icon", "scope", "level", "side", "align"]);
 const VALUE_CALLS = /^(fetch|api|apiFetch|post|get|put|patch|del|push|replace|router\.(push|replace|prefetch)|redirect|notFound|searchParams\.(get|has|set|delete|append)|params\.get|p\.set|q\.set|URLSearchParams|includes|startsWith|endsWith|test|match|split|localStorage\.(getItem|setItem|removeItem)|sessionStorage\.(getItem|setItem)|require|querySelector|getElementById|addEventListener|dispatchEvent|CustomEvent|Event|console\.(log|debug)|encodeURIComponent|avatarUrl|kindsAt|doneOf|healthKey|s|plural|cn|clsx|twMerge)$/;
 // A term inside a path, a permission or a name (workspace/storage,
-// workspace:manage, my-workspace) is not the noun: it stays as written.
+// project:manage, my-workspace) is not the noun: it stays as written.
 const TERM_WORD = TERM ? new RegExp(`(?<![/:_=.@-])\\b(${TERM}|${TERM}s|${TERM[0].toUpperCase() + TERM.slice(1)}|${TERM[0].toUpperCase() + TERM.slice(1)}s)\\b(?![/:_=-])`, "g") : null;
 // Every term in terms.json is written as {@term.form} in a message, whichever
 // mode moved it, so a noun stays defined once.

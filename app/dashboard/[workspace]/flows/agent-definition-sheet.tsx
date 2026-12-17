@@ -88,7 +88,7 @@ export function AgentDefinitionSheet({
     setError(null);
     try {
       for (const c of changes) {
-        const res = await fetch(`/v1/workspaces/${workspace}/agents/${agent.name}`, {
+        const res = await fetch(`/v1/projects/${workspace}/agents/${agent.name}`, {
           method: "PATCH",
           headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
           body: JSON.stringify(c),

@@ -16,7 +16,7 @@ import type { Subscription } from "@/platform/webhook-subscriptions";
  * viewer or editor may not either — it is the account's wiring, like keys.
  */
 export async function requireWebhookAdmin(req: NextRequest) {
-  const got = await requireAccountWide(req, "workspace:manage");
+  const got = await requireAccountWide(req, "project:manage");
   refuseReadOnlyView(got.actor);
   return got;
 }

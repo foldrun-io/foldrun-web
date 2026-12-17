@@ -6,10 +6,10 @@
 //  - GET /v1/avatars/workspace/<ws>: only a workspace it may open;
 //  - GET /v1/me/onboarding: no other workspace's name;
 //  - GET /v1/account/usage: not the wallet's ledger or the waivers;
-//  - GET /v1/workspaces/<ws>/vocabulary: the workspace's secret names, not
+//  - GET /v1/projects/<ws>/vocabulary: the workspace's secret names, not
 //    the account's (as GET /v1/secrets lists them); and the names of the
 //    account library's scripts, skills and types, likewise (FOL-237);
-//  - GET /v1/workspaces/<ws>/hooks: the library's hooks only when one is
+//  - GET /v1/projects/<ws>/hooks: the library's hooks only when one is
 //    turned on for that workspace (FOL-237).
 // A caller with every workspace reads all of it, as before.
 //
@@ -52,7 +52,7 @@ const apiRoute = await import("../app/v1/account/api/route.ts");
 const avatarRoute = await import("../app/v1/avatars/[kind]/[id]/route.ts");
 const onboardingRoute = await import("../app/v1/me/onboarding/route.ts");
 const usageRoute = await import("../app/v1/account/usage/route.ts");
-const vocabularyRoute = await import("../app/v1/workspaces/[workspace]/vocabulary/route.ts");
+const vocabularyRoute = await import("../app/v1/projects/[workspace]/vocabulary/route.ts");
 
 const { key: everyWs } = await createApiKey("acme", "all", "admin@acme.test", undefined, "admin");
 const { key: oneWs } = await createApiKey("acme", "one desk", "desk@acme.test", undefined, "viewer", ["mine"]);
@@ -131,7 +131,7 @@ test("GET …/vocabulary: the account's secret names only to a caller with every
   setSecret("acme", "STRIPE_LIVE_KEY", "sk_live_x");
   setSecret("acme", "DESK_TOKEN", "t", "mine");
   const vocab = async (key: string) =>
-    JSON.parse(await text(await vocabularyRoute.GET(call(key, "/v1/workspaces/mine/vocabulary"), { params: Promise.resolve({ workspace: "mine" }) }))) as { secrets: string[] };
+    JSON.parse(await text(await vocabularyRoute.GET(call(key, "/v1/projects/mine/vocabulary"), { params: Promise.resolve({ workspace: "mine" }) }))) as { secrets: string[] };
   assert.deepEqual((await vocab(everyWs)).secrets.sort(), ["DESK_TOKEN", "STRIPE_LIVE_KEY"]);
   assert.deepEqual((await vocab(oneWs)).secrets, ["DESK_TOKEN"]);
 });
@@ -149,7 +149,7 @@ test("GET …/vocabulary and …/hooks: the account library's names only to a ca
   }
   fs.writeFileSync(path.join(DATA, "acme", "workspaces", "mine", "AGENTS.md"), "---\nname: mine\nhooks: [lib-hook-used]\n---\n");
   const vocab = async (key: string) =>
-    JSON.parse(await text(await vocabularyRoute.GET(call(key, "/v1/workspaces/mine/vocabulary"), { params: Promise.resolve({ workspace: "mine" }) }))) as { scripts: string[]; skills: string[]; hooks: { name: string; on: string }[] };
+    JSON.parse(await text(await vocabularyRoute.GET(call(key, "/v1/projects/mine/vocabulary"), { params: Promise.resolve({ workspace: "mine" }) }))) as { scripts: string[]; skills: string[]; hooks: { name: string; on: string }[] };
   const wide = await vocab(everyWs);
   assert.ok(wide.scripts.includes("account/scripts/library-only.sh"));
   assert.ok(wide.skills.includes("lib-skill"));
@@ -159,21 +159,21 @@ test("GET …/vocabulary and …/hooks: the account library's names only to a ca
   assert.ok(!narrow.skills.includes("lib-skill"), "no library skill");
   assert.deepEqual(narrow.hooks, [{ name: "own-hook", on: "tool.before" }]);
 
-  const hooksRoute = await import("../app/v1/workspaces/[workspace]/hooks/route.ts");
+  const hooksRoute = await import("../app/v1/projects/[workspace]/hooks/route.ts");
   const hooks = async (key: string) =>
-    (JSON.parse(await text(await hooksRoute.GET(call(key, "/v1/workspaces/mine/hooks"), { params: Promise.resolve({ workspace: "mine" }) }))) as { hooks: { name: string }[] }).hooks.map((h) => h.name).sort();
+    (JSON.parse(await text(await hooksRoute.GET(call(key, "/v1/projects/mine/hooks"), { params: Promise.resolve({ workspace: "mine" }) }))) as { hooks: { name: string }[] }).hooks.map((h) => h.name).sort();
   assert.deepEqual(await hooks(everyWs), ["lib-hook-unused", "lib-hook-used", "own-hook"]);
   assert.deepEqual(await hooks(oneWs), ["lib-hook-used", "own-hook"]);
 });
 
 // Not a scope read, but the same review (30 Oct 2026): erasing a run's
-// record is workspace:manage (an admin), not run:start (an editor) — an
+// record is project:manage (an admin), not run:start (an editor) — an
 // editor could wipe the trail of a run they started.
 test("DELETE …/runs/<id>: an editor is refused, an admin passes the gate", async () => {
-  const runRoute = await import("../app/v1/workspaces/[workspace]/runs/[runId]/route.ts");
+  const runRoute = await import("../app/v1/projects/[workspace]/runs/[runId]/route.ts");
   const { key: editor } = await createApiKey("acme", "ed", "ed@acme.test", undefined, "editor");
   const del = (key: string) =>
-    runRoute.DELETE(new NextRequest("http://x/v1/workspaces/mine/runs/run-nope", { method: "DELETE", headers: { authorization: `Bearer ${key}` } }), { params: Promise.resolve({ workspace: "mine", runId: "run-nope" }) });
+    runRoute.DELETE(new NextRequest("http://x/v1/projects/mine/runs/run-nope", { method: "DELETE", headers: { authorization: `Bearer ${key}` } }), { params: Promise.resolve({ workspace: "mine", runId: "run-nope" }) });
   const refused = await del(editor);
   assert.equal(refused.status, 403);
   assert.match(((await refused.json()) as { error: string }).error, /admin/);

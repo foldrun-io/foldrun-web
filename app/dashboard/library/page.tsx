@@ -162,7 +162,7 @@ export default async function LibraryPage({
   const tenantParam = tenant !== "default" ? `&tenant=${tenant}` : "";
   // The New dialog's own rule for a team (account) item: write, and the team's instructions.
   const viewer = await viewerRole();
-  const mayCreateShared = viewer === null || (can(viewer, "workspace:write") && can(viewer, "instructions:write"));
+  const mayCreateShared = viewer === null || (can(viewer, "project:write") && can(viewer, "instructions:write"));
 
   const Icon = KIND_ICON[kind];
 

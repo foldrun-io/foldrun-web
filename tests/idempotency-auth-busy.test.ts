@@ -34,7 +34,7 @@ test("the caller's lookup failing on a busy database is a 503 with Retry-After",
   const original = console.log;
   console.log = () => {};
   try {
-    const req = new NextRequest("http://localhost:3900/v1/workspaces/desk/agents/coder/run", { method: "POST", headers: { authorization: "Bearer mda_x", "idempotency-key": "k-1" }, body: "{}" });
+    const req = new NextRequest("http://localhost:3900/v1/projects/desk/agents/coder/run", { method: "POST", headers: { authorization: "Bearer mda_x", "idempotency-key": "k-1" }, body: "{}" });
     const res = await idempotent(req, async () => NextResponse.json({ ok: true }));
     assert.equal(res.status, 503);
     assert.equal(res.headers.get("retry-after"), "3");
@@ -48,7 +48,7 @@ test("a lookup that loses its connection says to try again with the same key, ne
   const original = console.log;
   console.log = () => {};
   try {
-    const req = new NextRequest("http://localhost:3900/v1/workspaces/desk/agents/coder/run", { method: "POST", headers: { authorization: "Bearer mda_x", "idempotency-key": "k-2" }, body: "{}" });
+    const req = new NextRequest("http://localhost:3900/v1/projects/desk/agents/coder/run", { method: "POST", headers: { authorization: "Bearer mda_x", "idempotency-key": "k-2" }, body: "{}" });
     const res = await idempotent(req, async () => NextResponse.json({ ok: true }));
     assert.equal(res.status, 503);
     assert.equal(res.headers.get("retry-after"), "3");

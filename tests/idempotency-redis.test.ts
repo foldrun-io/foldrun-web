@@ -11,6 +11,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { createHash, createHmac } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
@@ -54,11 +55,23 @@ const until = async (cond: () => boolean) => {
 };
 
 const req = (key: string, idem: string) =>
-  new NextRequest("http://localhost:3900/v1/workspaces/w/flows/f/run", {
+  new NextRequest("http://localhost:3900/v1/projects/w/flows/f/run", {
     method: "POST",
     headers: { authorization: `Bearer ${key}`, "idempotency-key": idem, "content-type": "application/json" },
     body: "{}",
   });
+
+test("a project write sees a pending Redis claim from a pre-rename pod", async () => {
+  const { installKey } = await import("@/lib/webhook.ts");
+  const { record, key } = await createApiKey("idem-rollout", "admin", undefined, undefined, "admin");
+  // The exact bytes the previous release wrote, independent of today's hashing code.
+  const operation = "POST /v1/workspaces/w/flows/f/run";
+  const id = createHash("sha256").update(`idem-rollout\nkey:${record.id}\n${operation}\nrollout`).digest("hex").slice(0, 40);
+  const fp = createHash("sha256").update(operation + "\n").digest("hex") + createHmac("sha256", installKey()).update("{}").digest("hex");
+  kv.set(`idemr:${id}`, JSON.stringify({ state: "pending", fp }));
+  const retry = await idempotent(req(key, "rollout"), async () => assert.fail("the old pod is still executing"));
+  assert.equal(retry.status, 409);
+});
 
 test("a claim that lapses between SET NX and GET does not let two requests run at once", async () => {
   const admin = await createApiKey("idem-redis", "admin", undefined, undefined, "admin");

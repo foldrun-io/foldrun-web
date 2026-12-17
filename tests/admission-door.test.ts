@@ -31,13 +31,13 @@ const { createApiKey } = await import("../server/auth.ts");
 const { admit, resetLocalAdmission } = await import("@/platform/admission");
 type Ctx = { params: Promise<Record<string, string>> };
 type Handler = (req: InstanceType<typeof NextRequest>, ctx: Ctx) => Promise<Response>;
-const deploy = (await import("../app/v1/workspaces/[workspace]/deploy/route.ts")) as unknown as { POST: Handler };
-const flowRun = (await import("../app/v1/workspaces/[workspace]/flows/[flow]/run/route.ts")) as unknown as { POST: Handler };
-const agentRun = (await import("../app/v1/workspaces/[workspace]/agents/[agent]/run/route.ts")) as unknown as { POST: Handler };
-const rerun = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/rerun/route.ts")) as unknown as { POST: Handler };
-const storage = (await import("../app/v1/workspaces/[workspace]/storage/route.ts")) as unknown as { PUT: Handler };
-const answer = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/answer/route.ts")) as unknown as { POST: Handler };
-const stop = (await import("../app/v1/workspaces/[workspace]/runs/[runId]/stop/route.ts")) as unknown as { POST: Handler };
+const deploy = (await import("../app/v1/projects/[workspace]/deploy/route.ts")) as unknown as { POST: Handler };
+const flowRun = (await import("../app/v1/projects/[workspace]/flows/[flow]/run/route.ts")) as unknown as { POST: Handler };
+const agentRun = (await import("../app/v1/projects/[workspace]/agents/[agent]/run/route.ts")) as unknown as { POST: Handler };
+const rerun = (await import("../app/v1/projects/[workspace]/runs/[runId]/rerun/route.ts")) as unknown as { POST: Handler };
+const storage = (await import("../app/v1/projects/[workspace]/storage/route.ts")) as unknown as { PUT: Handler };
+const answer = (await import("../app/v1/projects/[workspace]/runs/[runId]/answer/route.ts")) as unknown as { POST: Handler };
+const stop = (await import("../app/v1/projects/[workspace]/runs/[runId]/stop/route.ts")) as unknown as { POST: Handler };
 
 const { key: noisy } = await createApiKey("noisy-co", "admin", "owner@noisy.test", undefined, "admin");
 const { key: quiet } = await createApiKey("quiet-co", "admin", "owner@quiet.test", undefined, "admin");
@@ -67,7 +67,7 @@ async function fill(door: "deploy" | "run_start" | "upload", tenant: string, n: 
 test("a deploy past the account's limit is 429 with Retry-After and a body that says so", async () => {
   resetLocalAdmission();
   const free = await fill("deploy", "noisy-co", 2);
-  const r = await deploy.POST(call("/v1/workspaces/ws/deploy", noisy, "POST", { files: [{ path: "AGENTS.md", content: "---\nname: ws\n---\n" }] }), ws);
+  const r = await deploy.POST(call("/v1/projects/ws/deploy", noisy, "POST", { files: [{ path: "AGENTS.md", content: "---\nname: ws\n---\n" }] }), ws);
   assert.equal(r.status, 429);
   assert.equal(r.headers.get("retry-after"), "4");
   const body = await r.json();
@@ -80,11 +80,11 @@ test("a deploy past the account's limit is 429 with Retry-After and a body that 
 test("one account's burst does not starve another account", async () => {
   resetLocalAdmission();
   const free = await fill("deploy", "noisy-co", 2);
-  const burst = await Promise.all(Array.from({ length: 10 }, () => deploy.POST(call("/v1/workspaces/ws/deploy", noisy, "POST", { files: [] }), ws)));
+  const burst = await Promise.all(Array.from({ length: 10 }, () => deploy.POST(call("/v1/projects/ws/deploy", noisy, "POST", { files: [] }), ws)));
   assert.deepEqual([...new Set(burst.map((r) => r.status))], [429]);
   // The quiet account's deploy gets past the door: whatever the deploy then
   // says about its files, it is not 429 or 503.
-  const r = await deploy.POST(call("/v1/workspaces/ws/deploy", quiet, "POST", { files: [{ path: "AGENTS.md", content: "---\nname: ws\n---\n" }] }), ws);
+  const r = await deploy.POST(call("/v1/projects/ws/deploy", quiet, "POST", { files: [{ path: "AGENTS.md", content: "---\nname: ws\n---\n" }] }), ws);
   assert.ok(r.status !== 429 && r.status !== 503, `quiet account was turned away: ${r.status}`);
   await free();
 });
@@ -92,15 +92,15 @@ test("one account's burst does not starve another account", async () => {
 test("a run start, a rerun, an agent run and an upload each take the door too", async () => {
   resetLocalAdmission();
   const starts = await fill("run_start", "noisy-co", 2);
-  const flow = await flowRun.POST(call("/v1/workspaces/ws/flows/f/run", noisy, "POST", {}), ctx({ workspace: "ws", flow: "f" }));
-  const agent = await agentRun.POST(call("/v1/workspaces/ws/agents/a/run", noisy, "POST", { task: "x" }), ctx({ workspace: "ws", agent: "a" }));
-  const again = await rerun.POST(call("/v1/workspaces/ws/runs/r1/rerun", noisy, "POST", { step: 1 }), ctx({ workspace: "ws", runId: "r1" }));
+  const flow = await flowRun.POST(call("/v1/projects/ws/flows/f/run", noisy, "POST", {}), ctx({ workspace: "ws", flow: "f" }));
+  const agent = await agentRun.POST(call("/v1/projects/ws/agents/a/run", noisy, "POST", { task: "x" }), ctx({ workspace: "ws", agent: "a" }));
+  const again = await rerun.POST(call("/v1/projects/ws/runs/r1/rerun", noisy, "POST", { step: 1 }), ctx({ workspace: "ws", runId: "r1" }));
   for (const r of [flow, agent, again]) {
     assert.equal(r.status, 429);
     assert.equal(r.headers.get("retry-after"), "4");
   }
   const uploads = await fill("upload", "noisy-co", 1);
-  const put = await storage.PUT(call("/v1/workspaces/ws/storage?path=a.txt", noisy, "PUT", "bytes"), ws);
+  const put = await storage.PUT(call("/v1/projects/ws/storage?path=a.txt", noisy, "PUT", "bytes"), ws);
   assert.equal(put.status, 429);
   await Promise.all([starts(), uploads()]);
 });
@@ -110,7 +110,7 @@ test("the install's cap is a 503 with Retry-After, for an account with room of i
   process.env.FOLDRUN_ADMISSION_INSTALL_CAP = "2";
   try {
     const free = await fill("deploy", "noisy-co", 2);
-    const r = await deploy.POST(call("/v1/workspaces/ws/deploy", quiet, "POST", { files: [] }), ws);
+    const r = await deploy.POST(call("/v1/projects/ws/deploy", quiet, "POST", { files: [] }), ws);
     assert.equal(r.status, 503);
     assert.equal(r.headers.get("retry-after"), "4");
     assert.equal((await r.json()).code, "busy_install");
@@ -123,7 +123,7 @@ test("the install's cap is a 503 with Retry-After, for an account with room of i
 test("the permit goes back after a request, so the next one gets in", async () => {
   resetLocalAdmission();
   for (let i = 0; i < 6; i++) {
-    const r = await deploy.POST(call("/v1/workspaces/ws/deploy", noisy, "POST", { files: [] }), ws);
+    const r = await deploy.POST(call("/v1/projects/ws/deploy", noisy, "POST", { files: [] }), ws);
     assert.ok(r.status !== 429, `deploy ${i} was turned away though none was in flight`);
   }
 });
@@ -132,13 +132,13 @@ test("the permit goes back after a request, so the next one gets in", async () =
 
 const hooks = (await import("../app/v1/inbound/[id]/route.ts")) as unknown as { POST: Handler };
 const inbound = (await import("../app/v1/inbound/[id]/route.ts")) as unknown as { POST: Handler };
-const workspaces = (await import("../app/v1/workspaces/route.ts")) as unknown as { POST: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
-const restoreRoute = (await import("../app/v1/workspaces/[workspace]/restore/route.ts")) as unknown as { POST: Handler };
-const historyRoute = (await import("../app/v1/workspaces/[workspace]/history/route.ts")) as unknown as { GET: Handler };
-const snapshots = (await import("../app/v1/workspaces/[workspace]/snapshots/route.ts")) as unknown as { POST: Handler };
-const importRoute = (await import("../app/v1/workspaces/[workspace]/import/route.ts")) as unknown as { POST: Handler };
+const workspaces = (await import("../app/v1/projects/route.ts")) as unknown as { POST: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
+const restoreRoute = (await import("../app/v1/projects/[workspace]/restore/route.ts")) as unknown as { POST: Handler };
+const historyRoute = (await import("../app/v1/projects/[workspace]/history/route.ts")) as unknown as { GET: Handler };
+const snapshots = (await import("../app/v1/projects/[workspace]/snapshots/route.ts")) as unknown as { POST: Handler };
+const importRoute = (await import("../app/v1/projects/[workspace]/import/route.ts")) as unknown as { POST: Handler };
 const extractRoute = (await import("../app/v1/extract/route.ts")) as unknown as { POST: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
-const evalRun = (await import("../app/v1/workspaces/[workspace]/evals/[evalName]/run/route.ts")) as unknown as { POST: Handler };
+const evalRun = (await import("../app/v1/projects/[workspace]/evals/[evalName]/run/route.ts")) as unknown as { POST: Handler };
 const { webhookPath } = await import("@/lib/webhook");
 const { listRunSummaries, writeRun } = await import("@/lib/store");
 const { deployWorkspace } = await import("@/lib/deploy");
@@ -163,7 +163,7 @@ test("Codex #1: a busy_account 429 is never kept for an Idempotency-Key's replay
   resetLocalAdmission();
   resetIdempotencyMemory();
   const keyed = () => {
-    const r = call("/v1/workspaces/ws/deploy", noisy, "POST", { files: [{ path: "AGENTS.md", content: "---\nname: ws\n---\n" }] });
+    const r = call("/v1/projects/ws/deploy", noisy, "POST", { files: [{ path: "AGENTS.md", content: "---\nname: ws\n---\n" }] });
     r.headers.set("idempotency-key", "deploy-once-1");
     return r;
   };
@@ -175,10 +175,10 @@ test("Codex #1: a busy_account 429 is never kept for an Idempotency-Key's replay
   assert.notEqual(again.status, 429, "a permit is free now, and the retry was still turned away");
 });
 
-test("Codex #2: POST /v1/workspaces over an existing workspace is a deploy, and takes the deploy's door", async () => {
+test("Codex #2: POST /v1/projects over an existing workspace is a deploy, and takes the deploy's door", async () => {
   resetLocalAdmission();
   const free = await fill("deploy", "noisy-co", 2);
-  const r = await workspaces.POST(call("/v1/workspaces", noisy, "POST", { name: "ws", files: [{ path: "AGENTS.md", content: "---\nname: ws\n---\n\nreplaced\n" }] }));
+  const r = await workspaces.POST(call("/v1/projects", noisy, "POST", { name: "ws", files: [{ path: "AGENTS.md", content: "---\nname: ws\n---\n\nreplaced\n" }] }));
   await free();
   assert.equal(r.status, 429, `replaced the workspace's files past the door: ${r.status}`);
   assert.doesNotMatch(fs.readFileSync(path.join(DATA, "noisy-co", "workspaces", "ws", "AGENTS.md"), "utf8"), /replaced/);
@@ -190,11 +190,11 @@ test("Codex #2: a restore is a deploy of an older tree, and takes the deploy's d
   const files = (body: string) => [{ path: "AGENTS.md", content: "---\nname: hist\n---\n" }, { path: "agents/writer/agent.md", content: `---\nname: writer\n---\n\n${body}\n` }];
   assert.ok(deployWorkspace("noisy-co", "hist", files("one"), { by: "a@noisy.test", message: "v1", keepUntracked: true }).applied);
   assert.ok(deployWorkspace("noisy-co", "hist", files("two"), { by: "a@noisy.test", message: "v2", keepUntracked: true }).applied);
-  const listed = (await (await historyRoute.GET(call("/v1/workspaces/hist/history", noisy, "GET"), hist)).json()) as { revisions: { id: string; message: string }[] };
+  const listed = (await (await historyRoute.GET(call("/v1/projects/hist/history", noisy, "GET"), hist)).json()) as { revisions: { id: string; message: string }[] };
   const v1 = listed.revisions.find((r) => r.message === "v1");
   assert.ok(v1, JSON.stringify(listed));
   const free = await fill("deploy", "noisy-co", 2);
-  const r = await restoreRoute.POST(call("/v1/workspaces/hist/restore", noisy, "POST", { to: v1.id, confirm: "hist" }), hist);
+  const r = await restoreRoute.POST(call("/v1/projects/hist/restore", noisy, "POST", { to: v1.id, confirm: "hist" }), hist);
   await free();
   assert.equal(r.status, 429, `restored past the door: ${r.status} ${await r.clone().text()}`);
   assert.match(fs.readFileSync(path.join(DATA, "noisy-co", "workspaces", "hist", "agents", "writer", "agent.md"), "utf8"), /two/);
@@ -231,7 +231,7 @@ test("Codex #3: an inbound email takes the run-start door; nothing is queued whi
 test("Codex #3: starting a case-based eval takes the run-start door", async () => {
   resetLocalAdmission();
   const free = await fill("run_start", "noisy-co", 2);
-  const r = await evalRun.POST(call("/v1/workspaces/desk/evals/q/run", noisy, "POST", {}), ctx({ workspace: "desk", evalName: "q" }));
+  const r = await evalRun.POST(call("/v1/projects/desk/evals/q/run", noisy, "POST", {}), ctx({ workspace: "desk", evalName: "q" }));
   await free();
   assert.equal(r.status, 429, `the eval ran past the door: ${r.status}`);
 });
@@ -241,7 +241,7 @@ test("Codex #4: a snapshot push and a raw /v1/extract upload take the upload doo
   const free = await fill("upload", "noisy-co", 1);
   const archive = packSnapshot([{ path: "a.txt", mode: 0o644, content: Buffer.from("hi\n") }]).archive;
   const snap = await snapshots.POST(
-    new NextRequest("http://localhost/v1/workspaces/desk/snapshots", { method: "POST", headers: { authorization: `Bearer ${noisy}`, "content-type": "application/gzip", "content-length": String(archive.length) }, body: archive as Uint8Array<ArrayBuffer> }),
+    new NextRequest("http://localhost/v1/projects/desk/snapshots", { method: "POST", headers: { authorization: `Bearer ${noisy}`, "content-type": "application/gzip", "content-length": String(archive.length) }, body: archive as Uint8Array<ArrayBuffer> }),
     desk,
   );
   // The parser answers, so a job that starts is seen to start (tests/extract-routes.test.ts).
@@ -288,10 +288,10 @@ test("Codex #5: a keyed import or deploy is turned away before its body is read"
     return door(req, ws).then((r) => ({ r, read }));
   };
   const uploads = await fill("upload", "noisy-co", 1);
-  const imp = await streamed("/v1/workspaces/ws/import", importRoute.POST, 1024);
+  const imp = await streamed("/v1/projects/ws/import", importRoute.POST, 1024);
   await uploads();
   const deploys = await fill("deploy", "noisy-co", 2);
-  const dep = await streamed("/v1/workspaces/ws/deploy", deploy.POST, 64);
+  const dep = await streamed("/v1/projects/ws/deploy", deploy.POST, 64);
   await deploys();
   assert.equal(imp.r.status, 429);
   assert.equal(imp.read, false, "the import's body was read with the door full");
@@ -301,11 +301,11 @@ test("Codex #5: a keyed import or deploy is turned away before its body is read"
 
 test("Codex #7: a retry of a flow start by its body idempotencyKey is answered with the run it made, door full or not", async () => {
   resetLocalAdmission();
-  const first = await flowRun.POST(call("/v1/workspaces/desk/flows/plain/run", noisy, "POST", { idempotencyKey: "body-key-1" }), ctx({ workspace: "desk", flow: "plain" }));
+  const first = await flowRun.POST(call("/v1/projects/desk/flows/plain/run", noisy, "POST", { idempotencyKey: "body-key-1" }), ctx({ workspace: "desk", flow: "plain" }));
   assert.equal(first.status, 200, await first.clone().text());
   const { runId } = (await first.json()) as { runId: string };
   const free = await fill("run_start", "noisy-co", 2);
-  const again = await flowRun.POST(call("/v1/workspaces/desk/flows/plain/run", noisy, "POST", { idempotencyKey: "body-key-1" }), ctx({ workspace: "desk", flow: "plain" }));
+  const again = await flowRun.POST(call("/v1/projects/desk/flows/plain/run", noisy, "POST", { idempotencyKey: "body-key-1" }), ctx({ workspace: "desk", flow: "plain" }));
   await free();
   assert.equal(again.status, 200, `a retry of a start that was made was turned away: ${again.status}`);
   assert.equal(((await again.json()) as { runId?: string }).runId, runId);
@@ -319,8 +319,8 @@ test("answers and stops are never turned away, however full the house — on a l
   const q = await postQuestion("noisy-co", "run-live-q", { question: "which?", step: 0 });
   try {
     const free = await fill("deploy", "noisy-co", 2);
-    const a = await answer.POST(call("/v1/workspaces/desk/runs/run-live-q/answer", noisy, "POST", { question: q.id, answer: "this one" }), ctx({ workspace: "desk", runId: "run-live-q" }));
-    const s = await stop.POST(call("/v1/workspaces/desk/runs/run-live-s/stop", noisy, "POST", {}), ctx({ workspace: "desk", runId: "run-live-s" }));
+    const a = await answer.POST(call("/v1/projects/desk/runs/run-live-q/answer", noisy, "POST", { question: q.id, answer: "this one" }), ctx({ workspace: "desk", runId: "run-live-q" }));
+    const s = await stop.POST(call("/v1/projects/desk/runs/run-live-s/stop", noisy, "POST", {}), ctx({ workspace: "desk", runId: "run-live-s" }));
     await free();
     assert.equal(a.status, 200, `the answer was not taken: ${a.status} ${await a.clone().text()}`);
     assert.equal(s.status, 200, `the stop was not taken: ${s.status} ${await s.clone().text()}`);
@@ -350,11 +350,11 @@ test("Codex r1 #6: a keyed deploy its caller may not make never holds a deploy p
     { highWaterMark: 0 },
   );
   const viewerDone = deploy.POST(
-    new NextRequest("http://localhost/v1/workspaces/ws/deploy", { method: "POST", headers: { authorization: `Bearer ${viewer}`, "content-type": "application/json", "idempotency-key": "viewer-deploy-1" }, body, duplex: "half" } as never),
+    new NextRequest("http://localhost/v1/projects/ws/deploy", { method: "POST", headers: { authorization: `Bearer ${viewer}`, "content-type": "application/json", "idempotency-key": "viewer-deploy-1" }, body, duplex: "half" } as never),
     ws,
   );
   await Promise.race([pulling, viewerDone]);
-  const editor = await deploy.POST(call("/v1/workspaces/ws/deploy", noisy, "POST", { files: [] }), ws);
+  const editor = await deploy.POST(call("/v1/projects/ws/deploy", noisy, "POST", { files: [] }), ws);
   open();
   const v = await viewerDone;
   await free();
@@ -365,7 +365,7 @@ test("Codex r1 #6: a keyed deploy its caller may not make never holds a deploy p
 test("Codex r1 #8: a restore asks the deploy door before it reads any revision", async () => {
   resetLocalAdmission();
   const free = await fill("deploy", "noisy-co", 2);
-  const r = await restoreRoute.POST(call("/v1/workspaces/hist/restore", noisy, "POST", { to: "no-such-revision", confirm: "hist" }), ctx({ workspace: "hist" }));
+  const r = await restoreRoute.POST(call("/v1/projects/hist/restore", noisy, "POST", { to: "no-such-revision", confirm: "hist" }), ctx({ workspace: "hist" }));
   await free();
   assert.equal(r.status, 429, `the restore planned past a full door: ${r.status}`);
 });

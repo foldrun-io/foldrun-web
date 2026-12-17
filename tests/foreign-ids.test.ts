@@ -105,7 +105,7 @@ test("a stranger's own project of the same name sees none of A's session message
   const context = `ctx-${TAG}`;
   await registerSession({ tenant: A.tenant, workspace: A.ws, context, owner: `user:${IDS.owner}` });
   await sendSessionMessage({ tenant: A.tenant, workspace: A.ws, context, sender: `user:${IDS.owner}`, senderName: "owner", text: CANARY });
-  const path = "/v1/workspaces/{workspace}/sessions/{context}";
+  const path = "/v1/projects/{workspace}/sessions/{context}";
   const own = await call({ method: "GET", path: `${path}/messages`, params: { workspace: A.ws, context }, who: WHO.adminSession });
   assert.equal(own?.status, 200);
   assert.ok(own?.body.includes(CANARY), "A's admin reads the message, so the id is real");

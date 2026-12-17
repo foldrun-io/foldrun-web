@@ -91,7 +91,7 @@ export default async function LimitsPage({ searchParams }: { searchParams: Promi
               {workspaces
                 .sort((a, b) => b.standing.spentUsd - a.standing.spentUsd)
                 .map((w) => (
-                  <CapRow key={w.name} title={w.name} standing={w.standing} endpoint={`/v1/workspaces/${encodeURIComponent(w.name)}`} tenant={tenant} />
+                  <CapRow key={w.name} title={w.name} standing={w.standing} endpoint={`/v1/projects/${encodeURIComponent(w.name)}`} tenant={tenant} />
                 ))}
             </div>
           )}

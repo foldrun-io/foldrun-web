@@ -54,7 +54,7 @@ function Row({
 }) {
   const [io, setIo] = useState(false);
   // Drawn but disabled for a viewer, with the reason on hover (components/role.tsx).
-  const mayReadCalls = useCan("workspace:write");
+  const mayReadCalls = useCan("project:write");
   const ref = useRef<HTMLDivElement>(null);
   const isOpen = open.has(span.id);
   const failing = span.id === culprit;

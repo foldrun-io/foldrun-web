@@ -267,7 +267,7 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
   const spine = useMemo(() => buildSpine({ steps, agents: teams, flows: knownFlows, warnings }), [steps, teams, knownFlows, warnings]);
   const agentNames = agents.map((a) => a.name);
   const otherFlows = knownFlows.filter((f) => f !== flow);
-  const flowUrl = `/v1/workspaces/${workspace}/flows/${flow}`;
+  const flowUrl = `/v1/projects/${workspace}/flows/${flow}`;
 
   // --- the run over the spine ---
   const { live, last } = pickRuns(runs);
@@ -419,7 +419,7 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
     if (!st || st.subflow) return;
     say($t("workspace.flows-spine.starting"));
     try {
-      const res = await fetch(`/v1/workspaces/${workspace}/agents/${encodeURIComponent(st.agent)}/run`, {
+      const res = await fetch(`/v1/projects/${workspace}/agents/${encodeURIComponent(st.agent)}/run`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
         body: JSON.stringify({ task: st.instruction ?? "", test: true }),
