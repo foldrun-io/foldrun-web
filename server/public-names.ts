@@ -55,6 +55,8 @@ const FLOW: Rename[] = [{ from: "flow.steps", to: "agents" }];
 const FLOWS: Rename[] = [{ from: "flows[].steps", to: "agents" }];
 
 const ws = "\\/v1\\/projects\\/[^/]+";
+// Parsed-flow response transforms also accept the former workspace path.
+const flowProject = "\\/v1\\/(?:projects|workspaces)\\/[^/]+";
 const run = `${ws}\\/runs\\/[^/]+`;
 const re = (s: string) => new RegExp(`^${s}$`);
 const W = "app/v1/projects/[workspace]";
@@ -120,10 +122,10 @@ export const PUBLIC_NAME_ROUTES: PublicNameRoute[] = [
   { method: "GET", path: /^\/v1\/observe$/, file: "app/v1/observe/route.ts", renames: [{ from: "agents[].steps", to: "ran" }] },
   { method: "GET", path: re(`${ws}\\/observe`), file: `${W}/observe/route.ts`, renames: [{ from: "steps", to: "ran" }, { from: "agents[].steps", to: "ran" }] },
   { method: "GET", path: /^\/v1\/schedule$/, file: "app/v1/schedule/route.ts", renames: [{ from: "scheduled[].steps", to: "agents" }] },
-  { method: "GET", path: re(ws), file: `${W}/route.ts`, renames: FLOWS },
-  { method: "GET", path: re(`${ws}\\/flows`), file: `${W}/flows/route.ts`, renames: FLOWS },
-  { method: "PATCH", path: re(`${ws}\\/flows\\/[^/]+`), file: `${W}/flows/[flow]/route.ts`, renames: FLOW },
-  { method: "POST", path: re(`${ws}\\/flows\\/draft`), file: `${W}/flows/draft/route.ts`, renames: FLOW },
+  { method: "GET", path: re(flowProject), file: `${W}/route.ts`, renames: FLOWS },
+  { method: "GET", path: re(`${flowProject}\\/flows`), file: `${W}/flows/route.ts`, renames: FLOWS },
+  { method: "PATCH", path: re(`${flowProject}\\/flows\\/[^/]+`), file: `${W}/flows/[flow]/route.ts`, renames: FLOW },
+  { method: "POST", path: re(`${flowProject}\\/flows\\/draft`), file: `${W}/flows/draft/route.ts`, renames: FLOW },
   { method: "GET", path: re(`${ws}\\/hooks`), file: `${W}/hooks/route.ts`, renames: [{ from: "recent[].step", to: "at" }] },
 ];
 

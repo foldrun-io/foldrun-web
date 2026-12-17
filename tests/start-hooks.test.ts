@@ -164,6 +164,26 @@ const hpath = (f: string, kind: "webhook" | "email" = "webhook") => webhookPath(
 const hctx = (f: string, kind: "webhook" | "email" = "webhook") => ({ params: Promise.resolve({ id: hpath(f, kind).split("/").pop()! }) });
 const hurl = (f: string, kind: "webhook" | "email" = "webhook") => "http://x" + hpath(f, kind);
 
+for (const [trigger, route] of [["webhook", hookRoute], ["email", inbox]] as const) {
+  test(`an immediate ${trigger} pins the flow model and effort on the queued run`, async () => {
+    for (const effort of ["low", null]) {
+      const name = `pin-${trigger}-${effort ?? "unset"}`;
+      flow(name, `trigger: ${trigger}\nmodel: sonnet\n${effort ? `effort: ${effort}\n` : ""}`);
+      const response = await route.POST(new NextRequest(hurl(name, trigger), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ from: "a@b.test", subject: "hello", text: "deliver this" }),
+      }), hctx(name, trigger));
+      const body = await response.json() as { runId: string };
+      assert.equal(response.status, 200, JSON.stringify(body));
+      flow(name, `trigger: ${trigger}\nmodel: opus\neffort: high\n`);
+      const run = readRun(T, WS, body.runId);
+      assert.equal(run?.status, "queued");
+      assert.deepEqual([run.modelOverride, run.effortOverride], ["sonnet", effort]);
+    }
+  });
+}
+
 test("a webhook: a run.before hook is not a webhook.before hook (GET stays 405); a refused delivery is 403 and logged", async () => {
   assert.equal((await hookRoute.GET(new NextRequest(hurl("inbound"), { method: "GET" }), hctx("inbound"))).status, 405);
   const before = runs();

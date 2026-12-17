@@ -8,9 +8,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import matter from "gray-matter";
 import { $t } from "@/i18n";
-import { parseFlow, reorderFlowSteps } from "../../foldrun-core/src/store.ts";
+import { parseFlow, reorderFlowSteps, REMOVED_SETTINGS } from "../../foldrun-core/src/store.ts";
 import { applyPatternEdit, editFrontmatterList, type PatternEdit } from "../../foldrun-core/src/flow-patterns.ts";
-import { planMove, groupsOf, teamProblems, stepChips, stepGates, type AgentTeam } from "../components/flow-canvas-model.ts";
+import { canvasSteps, planMove, groupsOf, removedSettingWarnings, teamProblems, stepChips, stepGates, type AgentTeam } from "../components/flow-canvas-model.ts";
 import {
   buildSpine,
   gapBlocked,
@@ -57,6 +57,26 @@ Notes below the last step are prose.
 `;
 
 const parse = (raw: string) => parseFlow("desk.md", raw);
+
+test("Checks points to lines with removed model and effort settings and explains how to migrate them", () => {
+  const flow = parse("1. [[writer]] — draft\n   model: opus\n   effort: high\n2. [[checker]] — check\n   retry: {times: 1, model: opus}\n3. [[editor]] — edit\n   effort: low\n");
+  const warnings = removedSettingWarnings(flow);
+  assert.deepEqual(warnings.map(({ step, line, level }) => [step, line, level]), [[0, 1, "warn"], [2, 6, "warn"]]);
+  assert.match(warnings[0].message, /writer.*model, effort/);
+  assert.match(warnings[1].message, /editor.*\(effort\)/);
+  assert.match(warnings[0].detail, /agent.*flow's defaults.*retry mapping/);
+});
+
+test("FlowSpine steps omit server-only symbols while Checks can still see removed settings", () => {
+  const flow = parse("1. [[writer]] — draft\n   model: [haiku,]\n   effort: high\n   retry: {times: 2, model: opus}\n");
+  const [step] = canvasSteps(flow.steps);
+  assert.deepEqual(Object.getOwnPropertySymbols(step), []);
+  assert.equal(step.instruction, "draft");
+  assert.deepEqual(step.retryModels, ["opus"]);
+  assert.ok(Object.hasOwn(flow.steps[0], REMOVED_SETTINGS));
+  assert.match(removedSettingWarnings(flow)[0].message, /writer.*model, effort/);
+});
+
 const agent = (name: string, o: Partial<AgentTeam> = {}): AgentTeam => ({
   name,
   description: `${name} does things`,
@@ -151,9 +171,9 @@ test("spine: a [[flow:x]] place says when x is missing", () => {
 });
 
 test("chips: every compact option", () => {
-  const f = parse("1. [[a]]\n2?. [[b]] — x\n   wait: 30m\n   verify: judge: fine\n   retry: 2\n   when: GO\n   delegate: [[a]], [[c]]\n   each: rows of ../../storage/x.csv\n   model: anthropic/claude-haiku-4.5\n   timeout: 15m\n3. [[c]]\n   wait: event\n   verify: npm test\n");
+  const f = parse("1. [[a]]\n2?. [[b]] — x\n   wait: 30m\n   verify: judge: fine\n   retry: {times: 2, model: anthropic/claude-haiku-4.5}\n   when: GO\n   delegate: [[a]], [[c]]\n   each: rows of ../../storage/x.csv\n   model: anthropic/claude-haiku-4.5\n   timeout: 15m\n3. [[c]]\n   wait: event\n   verify: npm test\n");
   assert.deepEqual(stepChips(f.steps[1]).map((c) => c.label), [
-    "optional", "when: GO", "fan out: rows of ../../storage/x…", "check: judge", "retry ×2", "delegate → a, c", "timeout 15m", "model: claude-haiku-4.5",
+    "optional", "when: GO", "fan out: rows of ../../storage/x…", "check: judge", "retry ×2 · claude-haiku-4.5", "delegate → a, c", "timeout 15m",
   ]);
   assert.deepEqual(stepChips(f.steps[2]).map((c) => c.label), ["check: command"]);
   assert.deepEqual(stepGates(f.steps[1], null).map((g) => g.label), ["waits 30m"]);
@@ -161,6 +181,12 @@ test("chips: every compact option", () => {
 });
 
 // ---------- gaps, places, moving ----------
+
+test("chips omit retries on calls to another flow", () => {
+  const f = parse("1. [[flow:child]]\n   retry: {times: 2, model: opus, effort: high}\n");
+  assert.equal(f.steps[0].retry, 2);
+  assert.deepEqual(stepChips(f.steps[0]), []);
+});
 
 test("gaps: named for screen readers, and refused between a route or loop and what it reads", () => {
   const sp = spineOf(FLOW);

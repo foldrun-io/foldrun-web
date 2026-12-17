@@ -98,8 +98,8 @@ name: <name>             # same as the file name
 trigger: manual          # manual | schedule | webhook
 schedule: "0 9 * * 1"    # cron, only when trigger: schedule
 timezone: Australia/Sydney
-model: sonnet            # fable | opus | sonnet | haiku (the latest), opus-5.5 pins — a default for every agent in the flow
-effort: low              # low | medium | high
+model: sonnet            # default for agents with no model of their own
+effort: low              # default for agents with no effort of their own
 overlap: skip            # skip | queue
 ---
 
@@ -119,9 +119,14 @@ Rules, indented three spaces under an agent's line, one per line:
   verify: judge: <claim in English> | verify: contains: <text>
   verify: not-contains: <text> | verify: matches: <regex> | verify: file: <path>
   verify: <shell command>   (a bare verify is a SHELL COMMAND, never a sentence)
-  model: haiku|sonnet|opus|fable | effort: low|medium|high
+  retry: {times: 2, model: opus, effort: high}  (model and effort apply on retries only)
   loop: 3 / until: <condition> (max 5) | each: lines | each: items | max: 10
   output: json | on-fail: [[agent]] | delegate: [[a]], [[b]]
+
+Put model: and effort: in the agent file or in the flow's top frontmatter.
+Never put standalone model: or effort: under numbered lines. For run: lines,
+use only a retry count. A [[flow:other]] call ignores retry:. Put retry rules
+on the relevant agent lines inside the called flow.
 
 An agent is agents/<name>/agent.md: frontmatter, then prose that IS its
 system prompt — what the role is for, what it must not do, what good looks like.

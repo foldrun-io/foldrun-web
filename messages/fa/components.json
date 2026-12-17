@@ -878,6 +878,8 @@
     "whatShouldTheFlowDo": "فلو چه کاری انجام دهد"
   },
   "flow-canvas-model": {
+    "removedLineSettings": "تنظیمات حذف‌شدهٔ این خط ({fields}) برای [[{target}]] اعمال نمی‌شوند.",
+    "moveLineSettings": "تنظیمات را به ایجنت یا پیش‌فرض‌های فلو منتقل کنید. برای اعمال آن‌ها فقط در تلاش‌های مجدد، آن‌ها را در نگاشت retry روی خط ایجنت تنظیم کنید.",
     "agentsIsNotAnAgentIn": "agents: «{c}» در این {@workspace.one} ایجنت نیست",
     "cannotRunFirst": "«{v0}» نمی‌تواند اول اجرا شود: {why}",
     "caseRoutesOnTheAgentBefore": "case: بر اساس ایجنت قبل از خودش مسیر را انتخاب می‌کند",

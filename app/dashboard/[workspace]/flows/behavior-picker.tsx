@@ -11,7 +11,7 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@foldrun/ui/react/popover";
-import { BEHAVIORS, BEHAVIOR_SECTIONS, type BehaviorId } from "@/components/agent-rules-model";
+import { BEHAVIOR_SECTIONS, pickerBehaviors, type BehaviorId } from "@/components/agent-rules-model";
 import { PickerPanel, type PickerSection } from "./picker-panel";
 
 export const BEHAVIOR_LABEL = localized<Record<BehaviorId, string>>(() => ({
@@ -27,7 +27,6 @@ export const BEHAVIOR_LABEL = localized<Record<BehaviorId, string>>(() => ({
   ask: $t("workspace.flows-behaviors.ask"),
   wait: $t("workspace.flows-behaviors.wait"),
   limits: $t("workspace.flows-behaviors.limits"),
-  model: $t("workspace.flows-behaviors.model"),
   inputs: $t("workspace.flows-behaviors.inputs"),
   output: $t("workspace.flows-behaviors.output"),
   reuse: $t("workspace.flows-behaviors.reuse"),
@@ -49,7 +48,6 @@ const BEHAVIOR_HELP = localized<Record<BehaviorId, string>>(() => ({
   ask: $t("workspace.flows-behaviors.askHelp"),
   wait: $t("workspace.flows-behaviors.waitHelp"),
   limits: $t("workspace.flows-behaviors.limitsHelp"),
-  model: $t("workspace.flows-behaviors.modelHelp"),
   inputs: $t("workspace.flows-behaviors.inputsHelp"),
   output: $t("workspace.flows-behaviors.outputHelp"),
   reuse: $t("workspace.flows-behaviors.reuseHelp"),
@@ -71,7 +69,6 @@ const BEHAVIOR_ALIASES = localized<Record<BehaviorId, string>>(() => ({
   ask: $t("workspace.flows-behaviors.askAliases"),
   wait: $t("workspace.flows-behaviors.waitAliases"),
   limits: $t("workspace.flows-behaviors.limitsAliases"),
-  model: $t("workspace.flows-behaviors.modelAliases"),
   inputs: $t("workspace.flows-behaviors.inputsAliases"),
   output: $t("workspace.flows-behaviors.outputAliases"),
   reuse: $t("workspace.flows-behaviors.reuseAliases"),
@@ -88,9 +85,6 @@ const SECTION_TITLE = localized<Record<(typeof BEHAVIOR_SECTIONS)[number], strin
   more: $t("workspace.flows-behaviors.sectionMore"),
 }));
 
-/** Behaviors a `[[flow:x]]` line cannot take: it runs no model of its own. */
-const NOT_ON_SUBFLOW: BehaviorId[] = ["model", "run", "delegate", "limits", "output", "reuse", "route"];
-
 export function BehaviorPicker({ configured, onPick, subflow }: { configured: BehaviorId[]; onPick: (id: BehaviorId) => void; subflow?: boolean }) {
   const [open, setOpen] = useState(false);
   const sections = (): PickerSection[] =>
@@ -98,7 +92,7 @@ export function BehaviorPicker({ configured, onPick, subflow }: { configured: Be
       key: sec,
       title: SECTION_TITLE[sec],
       ...(sec === "more" ? { collapsed: { label: $t("workspace.flows-behaviors.showMore") } } : {}),
-      entries: BEHAVIORS.filter((b) => b.section === sec && !(subflow && NOT_ON_SUBFLOW.includes(b.id))).map((b) => ({
+      entries: pickerBehaviors(sec, subflow).map((b) => ({
         key: b.id,
         title: BEHAVIOR_LABEL[b.id],
         help: BEHAVIOR_HELP[b.id],

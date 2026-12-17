@@ -9,6 +9,7 @@
 // own syntax (`rows of <path>`, `judge: <claim>`), never through a
 // translated message: what the file says does not change with the language.
 
+import { dump, FAILSAFE_SCHEMA, load } from "js-yaml";
 import type { FlowStep } from "@/lib/store";
 import { limitRows, limitsText, type LimitRow } from "./step-limits-model";
 import { humanWait } from "./flow-canvas-model";
@@ -19,8 +20,6 @@ export type VerifyKind = (typeof VERIFY_KINDS)[number];
 export interface RulesDraft {
   instruction: string;
   // for this call
-  model: string;
-  effort: string;
   run: string;
   output: boolean;
   schema: string;
@@ -32,6 +31,8 @@ export interface RulesDraft {
   verify: string;
   // failure handling
   retry: string;
+  retryModel: string;
+  retryEffort: string;
   onFail: string;
   optional: boolean;
   // pattern
@@ -68,16 +69,23 @@ function verifyOf(v: string | undefined): { kind: RulesDraft["verifyKind"]; valu
   return { kind: "command", value: v };
 }
 
+/** Command and subflow cards only edit the retry count. */
+export function offersRetrySettings(step: Pick<FlowStep, "subflow">, command: string): boolean {
+  return !step.subflow && !command;
+}
+
 /** The panel's draft, read from one parsed agent line. */
 export function draftOf(s: FlowStep): RulesDraft {
   const verify = verifyOf(s.verify);
   // core's whenRowsPath grammar: the whole phrase "rows of <path>", any case.
   const rowsPath = s.when?.trim().match(/^rows\s+of\s+(\S.*)$/i)?.[1].trim() ?? null;
   const rows = rowsPath !== null;
+  const retrySettings = s.run === undefined && offersRetrySettings(s, "");
+  const retryModels = retrySettings ? s.retryModels : undefined;
   return {
     instruction: s.instruction ?? "",
-    model: s.models?.length ? `[${s.models.join(", ")}]` : (s.model ?? ""),
-    effort: s.effort ?? "",
+    retryModel: retryModels && retryModels.length > 1 ? dump(retryModels, { flowLevel: 0, lineWidth: -1 }).trim() : retryModels?.[0] ?? "",
+    retryEffort: retrySettings ? s.retryEffort ?? "" : "",
     run: s.run ?? "",
     output: s.output === "json",
     schema: s.schemaPath ?? (s.schema !== undefined ? JSON.stringify(s.schema) : ""),
@@ -124,9 +132,21 @@ export function optionsOf(d: RulesDraft): Record<string, string> {
       /* left as typed: the parser names what is wrong with it */
     }
   }
+  const times = t(d.retry);
+  const modelText = t(d.run) ? "" : t(d.retryModel);
+  let model: unknown = modelText;
+  if (modelText.startsWith("[")) {
+    try {
+      model = load(modelText, { schema: FAILSAFE_SCHEMA });
+    } catch {
+      // Keep the text so the flow validator can report an invalid model.
+    }
+  }
+  const effort = t(d.run) ? "" : t(d.retryEffort);
+  const retry = !times || times === "0" ? "" : model || effort
+    ? dump({ times: Number(times), ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, { flowLevel: 0, lineWidth: -1 }).trim()
+    : times;
   return {
-    model: t(d.model),
-    effort: t(d.effort),
     run: t(d.run),
     output: d.output ? "json" : "",
     schema: d.output ? schema : "",
@@ -134,7 +154,7 @@ export function optionsOf(d: RulesDraft): Record<string, string> {
     context: d.contextInputs ? "inputs" : "",
     reuse: d.reuse ? "true" : "",
     verify: d.verifyKind === "" || !t(d.verify) ? "" : d.verifyKind === "command" ? t(d.verify) : `${d.verifyKind}: ${t(d.verify)}`,
-    retry: t(d.retry) === "0" ? "" : t(d.retry),
+    retry,
     "on-fail": t(d.onFail),
     when: d.whenKind === "" || !t(d.when) ? "" : d.whenKind === "rows" ? `rows of ${t(d.when)}` : t(d.when),
     case: d.route === "case" ? t(d.caseValue) : "",
@@ -197,7 +217,6 @@ export const BEHAVIORS = [
   { id: "ask", section: "people" },
   { id: "wait", section: "people" },
   { id: "limits", section: "execution" },
-  { id: "model", section: "execution" },
   { id: "inputs", section: "more" },
   { id: "output", section: "more" },
   { id: "reuse", section: "more" },
@@ -209,6 +228,12 @@ export type BehaviorId = (typeof BEHAVIORS)[number]["id"];
 export type BehaviorSection = (typeof BEHAVIORS)[number]["section"];
 export const BEHAVIOR_SECTIONS = ["control", "quality", "people", "execution", "more"] as const;
 
+/** Behaviors a subflow call can add in the card picker. */
+export function pickerBehaviors(section: (typeof BEHAVIOR_SECTIONS)[number], subflow?: boolean) {
+  const excluded: readonly BehaviorId[] = ["run", "delegate", "limits", "output", "reuse", "route", "retry"];
+  return BEHAVIORS.filter((b) => b.section === section && !(subflow && excluded.includes(b.id)));
+}
+
 /** The draft fields each behavior owns. `route` owns none: it writes the
  *  agents after this one (the route sheet), not this line. */
 export const BEHAVIOR_FIELDS: Record<BehaviorId, (keyof RulesDraft)[]> = {
@@ -217,14 +242,13 @@ export const BEHAVIOR_FIELDS: Record<BehaviorId, (keyof RulesDraft)[]> = {
   repeat: ["loop", "until"],
   each: ["each", "eachPath", "max", "parallel"],
   check: ["verifyKind", "verify"],
-  retry: ["retry"],
+  retry: ["retry", "retryModel", "retryEffort"],
   onFail: ["onFail"],
   optional: ["optional"],
   approve: ["approve", "preview"],
   ask: ["ask"],
   wait: ["waitKind", "wait"],
   limits: ["timeout", "maxTurns", "limits"],
-  model: ["model", "effort"],
   inputs: ["inputs", "contextInputs"],
   output: ["output", "schema"],
   reuse: ["reuse"],
@@ -248,7 +272,6 @@ export function behaviorSet(d: RulesDraft, id: BehaviorId): boolean {
     case "ask": return d.ask.trim() !== "";
     case "wait": return d.waitKind !== "";
     case "limits": return !!(d.timeout.trim() || d.maxTurns.trim() || d.limits.length);
-    case "model": return !!(d.model.trim() || d.effort.trim());
     case "inputs": return d.inputs.trim() !== "" || d.contextInputs;
     case "output": return d.output;
     case "reuse": return d.reuse;
@@ -266,7 +289,7 @@ export function behaviorsOf(d: RulesDraft): BehaviorId[] {
 const EMPTY: Partial<RulesDraft> = {
   whenKind: "", when: "", loop: "", until: "", each: "", eachPath: "", max: "", parallel: "", verifyKind: "", verify: "",
   retry: "", onFail: "", optional: false, approve: false, preview: "", ask: "", waitKind: "", wait: "", timeout: "",
-  maxTurns: "", limits: [], model: "", effort: "", inputs: "", contextInputs: false, output: false, schema: "",
+  maxTurns: "", limits: [], retryModel: "", retryEffort: "", inputs: "", contextInputs: false, output: false, schema: "",
   reuse: false, run: "", delegate: [], route: "", caseValue: "",
 };
 
@@ -292,7 +315,6 @@ export function seedBehavior(d: RulesDraft, id: BehaviorId, agents: string[], se
     case "ask": return { draft: d, focus: "ask" };
     case "wait": return { draft: { ...d, waitKind: d.waitKind || "duration", wait: d.wait || "30m" }, focus: "wait" };
     case "limits": return { draft: d, focus: "timeout" };
-    case "model": return { draft: d, focus: "model" };
     case "inputs": return { draft: d, focus: "inputs" };
     case "output": return { draft: { ...d, output: true }, focus: "schema" };
     case "reuse": return { draft: { ...d, reuse: true }, focus: null };

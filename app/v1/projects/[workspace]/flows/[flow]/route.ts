@@ -1,5 +1,5 @@
 import { atConflict, publicBody } from "@/server/public-names";
-import { versionedJson } from "@/server/api-version";
+import { FLOW_RETRY_SETTINGS_VERSION, pinnedBefore, versionedJson } from "@/server/api-version";
 // PATCH a flow's arrangement — what the drag-and-drop board on the flows page
 // posts. The body is the new grouping, as indices into the flow's parsed
 // steps: [[0], [1, 2], [3]] means "step 0, then 1 and 2 in parallel, then 3".
@@ -25,7 +25,7 @@ import {
 } from "@/lib/store";
 import { mirrorOn } from "@/lib/mirror-base";
 import { flushRevisions } from "@/lib/workspace-revisions";
-import { applyPatternEdit, type PatternEdit } from "@/lib/flow-patterns";
+import { applyPatternEdit, setStepOptions, type PatternEdit } from "@/lib/flow-patterns";
 import { configMatter } from "@/lib/matter";
 import { patchFrontmatter } from "@/lib/agents-md";
 import { computePatch } from "@/components/defaults-model";
@@ -130,6 +130,12 @@ function atAsStep(body: Record<string, unknown>): Record<string, unknown> {
   return out;
 }
 
+function removedOptionsError(options: unknown): string | null {
+  if (!isObject(options)) return null;
+  const key = ["model", "effort"].find(k => Object.hasOwn(options, k) && options[k] !== null);
+  return key ? `${key}: on a flow line was removed (16 Dec 2026): set it on the agent, or in the flow's top; a ${key === "model" ? "bigger model" : "different effort"} on a retry is retry: {times, ${key}}` : null;
+}
+
 /** What is wrong with a PATCH body's field types, or null. Only the fields
  *  given are checked; which shape applies is decided after. */
 function patchShapeError(body: Record<string, unknown>): string | null {
@@ -146,6 +152,13 @@ function patchShapeError(body: Record<string, unknown>): string | null {
     }
   }
   if (body.options !== undefined && body.options !== null && !isObject(body.options)) return "options must be an object";
+  for (const edit of [body.edit, ...(Array.isArray(body.edits) ? body.edits : [])]) {
+    if (!isObject(edit) || edit.op !== "options") continue;
+    const removed = removedOptionsError(edit.set);
+    if (removed) return removed;
+  }
+  const removed = removedOptionsError(body.options);
+  if (removed) return removed;
   if (body.a2a !== undefined && body.a2a !== null && !isObject(body.a2a)) return "a2a must be an object or null";
   if (body.instruction !== undefined && typeof body.instruction !== "string") return "instruction must be a string";
   if (body.groups !== undefined && (!Array.isArray(body.groups) || body.groups.some((g) => !Array.isArray(g) || g.some((i) => typeof i !== "number")))) {
@@ -280,7 +293,19 @@ export async function PATCH(
       return await save(rewritten, "flow edited from the dashboard");
     }
     if (typeof body.step === "number" && body.options) {
-      const rewritten = updateFlowStep(before, body.step, body.options);
+      const { model, effort, ...options } = body.options;
+      let rewritten = before;
+      if (model === null || effort === null) {
+        rewritten = setStepOptions(before, body.step, {
+          ...(model === null ? { model } : {}),
+          ...(effort === null ? { effort } : {}),
+        });
+      }
+      if (Object.keys(options).length || (model !== null && effort !== null)) {
+        rewritten = updateFlowStep(rewritten, body.step, options, {
+          legacyRetryCount: pinnedBefore(req, FLOW_RETRY_SETTINGS_VERSION),
+        });
+      }
       return await save(rewritten, "flow edited from the dashboard");
     }
 

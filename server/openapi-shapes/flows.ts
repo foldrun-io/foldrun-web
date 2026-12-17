@@ -4,6 +4,10 @@
 import { type Shape, type Schema, obj, str, bool, int, arr, nullable } from "./kit.ts";
 
 const num: Schema = { type: "number" };
+const legacyOptionClears: Record<string, Schema> = {
+  model: { type: "null", description: "remove a legacy model from the line" },
+  effort: { type: "null", description: "remove a legacy effort from the line" },
+};
 
 /** One parsed step (core store.ts FlowStep). Options a step does not set are absent. */
 const FlowStep: Schema = {
@@ -14,11 +18,17 @@ const FlowStep: Schema = {
       group: { ...int, description: "steps with the same group run in parallel" },
       optional: { ...bool, description: "`2?.` — its failure does not fail the flow" },
       subflow: str("set when the step runs another flow ([[flow:name]])"),
-      model: str(), effort: str(), approve: bool, when: str(), case: str(), else: bool,
-      retry: int, timeout: { ...int, description: "seconds" }, onFail: str("the agent that takes over when it fails"),
+      approve: bool, when: str(), case: str(), else: bool,
+      retry: int, retryModels: arr(str(), "models for extra attempts, in retry order"), retryEffort: str("effort for extra attempts"),
+      timeout: { ...int, description: "seconds" }, onFail: str("the agent that takes over when it fails"),
       waitSecs: int, waitFor: str("event"), ask: str(), preview: arr(str()), delegate: arr(str()),
       loop: int, until: str(), each: str("lines | rows | items"), eachPath: str(), max: int, parallel: int,
       verify: str(), output: str("json"), maxTurns: int,
+      run: str("shell command the step runs in its sandbox"),
+      context: str("all | inputs"), reuse: bool, inputs: arr(str()),
+      schema: { type: ["object", "boolean"], description: "inline JSON Schema for the step's output" },
+      schemaPath: str("project-relative path to the output schema"),
+      wrapped: bool,
       limits: { type: "object", additionalProperties: int },
       line: { ...int, description: "1-based line in the flow file" },
       problems: arr(str(), "what is wrong with an option's value — `foldrun check` reports each as an error"),
@@ -63,7 +73,7 @@ const PatternEdit: Schema = obj(
     rail: int,
     cases: arr(obj({ value: str(), target: str() }), "router: one case: branch each"),
     else: str("router: the agent for the else: branch"),
-    set: { type: "object", additionalProperties: { type: ["string", "null"] }, description: "options: the options to set; null removes one" },
+    set: { type: "object", properties: legacyOptionClears, additionalProperties: { type: ["string", "null"] }, description: "options: the options to set; null removes one" },
     on: { ...bool, description: "approve: the `!` marker on or off" },
     text: str("paste: copied step markdown"),
   },
@@ -97,8 +107,9 @@ const EDIT_FLOW: Shape = {
     instruction: str("with at: that line's new instruction"),
     options: {
       type: "object",
+      properties: legacyOptionClears,
       additionalProperties: { type: ["string", "number", "null"] },
-      description: "with at: model, effort, retry, timeout, verify, when, case, else, loop, until, each, max, limits; null removes one",
+      description: "with at: retry, timeout, verify, when, case, else, loop, until, each, max, limits; null removes one",
     },
     groups: arr(arr(int), "the new arrangement, as indices into the parsed agents: [[0], [1, 2], [3]]"),
     expect: EXPECT,
@@ -184,17 +195,15 @@ export const SHAPES: Record<string, Shape> = {
   },
   "POST /v1/projects/{workspace}/flows/draft": {
     body: obj({
-      description: str("the flow wanted, in words (at most 4000 characters). Without it the POST is a step added to a flow named draft, as POST …/flows/{flow} takes it"),
+      description: str("the flow wanted, in words (at most 4000 characters)"),
       flow: str("redraft this existing flow"),
-      target: str("no description: the step to add"), subflow: bool, instruction: str(),
-    }),
+    }, ["description"]),
     response: obj({
       ok: { ...bool, description: "no issue is an error" },
       files: arr(DraftFile, "proposed files — nothing is written"),
       issues: arr(DraftIssue),
       repaired: { ...bool, description: "the first answer had errors and the model was asked once more" },
       notes: str(), supply: str("provider | platform | mock"),
-      flow: { ...Flow, description: "only when no description was sent: the flow named draft after its step was added" },
     }),
   },
   "PATCH /v1/projects/{workspace}/flows/draft": { ...EDIT_FLOW, response: { ...(EDIT_FLOW.response as Schema), description: "the flow named draft, edited as PATCH …/flows/{flow}" } },

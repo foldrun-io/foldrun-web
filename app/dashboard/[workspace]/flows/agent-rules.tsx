@@ -33,6 +33,7 @@ import {
   seedBehavior,
   type BehaviorId,
   type RulesDraft,
+  offersRetrySettings,
 } from "@/components/agent-rules-model";
 import { WEB_ACTIONS } from "@/lib/providers.ts";
 import { flowWrite } from "@/components/flow-write";
@@ -319,10 +320,27 @@ export function AgentRules({
       </>
     ),
     retry: () => (
-      <div data-rule="retry">
+      <div data-rule="retry" className="space-y-3">
         <Field label={$t("workspace.flows-agent-rules.retry")} hint={$t("workspace.flows-agent-rules.retryHelp")}>
           <Input value={draft.retry} onChange={(e) => set("retry", e.target.value)} inputMode="numeric" placeholder="2" />
         </Field>
+        {offersRetrySettings(step, draft.run) && (
+          <div className="grid grid-cols-2 gap-3">
+            <div data-rule="retryModel">
+              <Field label={$t("workspace.flows-agent-rules.model")} hint={$t("workspace.flows-agent-rules.modelHelp")}>
+                <Combobox options={MODELS} value={draft.retryModel} onChange={(e) => set("retryModel", e.target.value)} placeholder={$t("workspace.flows-agent-rules.theAgentsOwn")} aria-label={$t("workspace.flows-agent-rules.model")} />
+              </Field>
+            </div>
+            <div data-rule="retryEffort">
+              <Field label={$t("workspace.flows-agent-rules.effort")}>
+                <Select value={draft.retryEffort} onChange={(e) => set("retryEffort", e.target.value)} size="sm">
+                  <option value="">{$t("workspace.flows-agent-rules.theAgentsOwn")}</option>
+                  {EFFORTS.map((x) => <option key={x} value={x}>{x}</option>)}
+                </Select>
+              </Field>
+            </div>
+          </div>
+        )}
       </div>
     ),
     onFail: () => (
@@ -413,23 +431,6 @@ export function AgentRules({
           </div>
         </fieldset>
       </>
-    ),
-    model: () => (
-      <div className="grid grid-cols-2 gap-3">
-        <div data-rule="model">
-          <Field label={$t("workspace.flows-agent-rules.model")} hint={$t("workspace.flows-agent-rules.modelHelp")}>
-            <Combobox options={MODELS} value={draft.model} onChange={(e) => set("model", e.target.value)} placeholder={$t("workspace.flows-agent-rules.theAgentsOwn")} aria-label={$t("workspace.flows-agent-rules.model")} />
-          </Field>
-        </div>
-        <div data-rule="effort">
-          <Field label={$t("workspace.flows-agent-rules.effort")}>
-            <Select value={draft.effort} onChange={(e) => set("effort", e.target.value)} size="sm">
-              <option value="">{$t("workspace.flows-agent-rules.theAgentsOwn")}</option>
-              {EFFORTS.map((x) => <option key={x} value={x}>{x}</option>)}
-            </Select>
-          </Field>
-        </div>
-      </div>
     ),
     inputs: () => (
       <>
@@ -526,13 +527,16 @@ export function AgentRules({
                 <X />
               </IconButton>
             </div>
-            <div className="space-y-3">{fields[id as Exclude<BehaviorId, "route">]()}</div>
+            {!(step.subflow && id === "retry") && (
+              <div className="space-y-3">{fields[id as Exclude<BehaviorId, "route">]()}</div>
+            )}
           </section>
         ))}
       </div>
 
       <div className="pt-3">
         <BehaviorPicker configured={shown} onPick={add} subflow={!!step.subflow} />
+        {step.subflow && <p className="mt-2 text-xs text-fg-muted">{$t("workspace.flows-behaviors.subflowRetryHelp")}</p>}
       </div>
 
       <div className="sticky bottom-0 mt-4 flex flex-wrap items-center gap-2 border-t border-line bg-surface pt-3">
