@@ -1,4 +1,5 @@
 {
+  "unknownShelf": "Unknown team shelf: {kind}",
   "edit-page": {
     "accountSecrets": "Account secrets",
     "addASharedToolSkillKnowledge": "Add a shared tool, skill, knowledge or memory file from its shelf.",

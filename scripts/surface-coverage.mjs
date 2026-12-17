@@ -35,7 +35,7 @@ function surfaceRoutes(web) {
   return [...walkRoutes(web), ...V1_BATCH_ROUTES.map(r => ({ ...r, path: r.path.replace("{id}", "[id]") }))];
 }
 
-const { TEAM_SHELF_PATHS } = await import("../components/team-shelf-path.ts");
+const TEAM_SHELF_PATHS = require("./components/team-shelf-paths.json");
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"];
 
 function walkFiles(dir, pred, out = []) {

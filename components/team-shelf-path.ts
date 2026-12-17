@@ -1,14 +1,10 @@
 import type { LibraryKind } from "@/lib/library";
+import { $t } from "@/i18n";
+import paths from "./team-shelf-paths.json" with { type: "json" };
 
-export const TEAM_SHELF_PATHS = {
-  tools: "/v1/tools",
-  hooks: "/v1/hooks",
-  memory: "/v1/memory",
-  knowledge: "/v1/knowledge",
-  skills: "/v1/team/skills",
-} satisfies Record<LibraryKind, string>;
+const shelfPaths = paths satisfies Record<LibraryKind, string>;
 
 export function teamShelfPath(kind: string) {
-  if (!Object.hasOwn(TEAM_SHELF_PATHS, kind)) throw new Error(`Unknown team shelf: ${kind}`);
-  return TEAM_SHELF_PATHS[kind as LibraryKind];
+  if (!Object.hasOwn(shelfPaths, kind)) throw new Error($t("library.unknownShelf", { kind }));
+  return shelfPaths[kind as LibraryKind];
 }

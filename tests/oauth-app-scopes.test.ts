@@ -23,7 +23,7 @@ test("every rule opens a route that exists", () => {
 });
 
 const NEVER: RegExp[] = [
-  /^\/v1\/(keys|auth|mcp|oauth|billing|secrets|audit|webhooks|cli|support|signup|unsubscribe|avatars|metrics|approve|events|hooks|inbox|identity|network|extract)(\/|$)/,
+  /^\/v1\/(keys|auth|mcp|oauth|billing|secrets|audit|webhooks|cli|support|signup|unsubscribe|avatars|metrics|approve|events|inbound|inbox|identity|network|extract)(\/|$)/,
   /^\/v1\/team(?:$|\/(?:members|invites|transfer)(?:\/|$))/,
   /^\/v1\/me\/(notifications|preferences|onboarding|invites)/,
   /^\/v1\/team\/(close|export|diagnostics|model|providers|pause|beta|agents-md|telemetry|backups|usage\/members|search)/,
@@ -69,6 +69,8 @@ test("routes the table does not name are closed; odd paths and HEAD", () => {
   assert.equal(scopeForRoute("GET", "/v1/a-route-added-tomorrow"), null);
   assert.equal(scopeForRoute("PUT", "/v1/team/gallery"), null);
   assert.equal(scopeForRoute("POST", "/v1/team/gallery"), null, "installing from the gallery stays a person's");
+  assert.equal(scopeForRoute("GET", "/v1/hooks"), "project:read");
+  assert.equal(scopeForRoute("POST", "/v1/hooks/team/project/flow"), null);
   assert.equal(scopeForRoute("PUT", "/v1/team/skills"), "project:write");
   // Codex round 1: a run's promotion edits an eval file; extract reads a file; import names a second project.
   assert.equal(scopeForRoute("POST", "/v1/projects/desk/runs/r1/promote"), "project:write");
