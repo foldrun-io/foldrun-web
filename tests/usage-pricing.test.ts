@@ -1,7 +1,7 @@
 // The usage and pricing API of 7 Nov 2026 (FOL-125): GET /v1/pricing (open,
 // exact-origin CORS, ETag, five minutes' cache, 404 where nothing is sold, 503
-// when prices cannot be read), GET /v1/account/usage/rates, and ?from&to on
-// GET /v1/account/usage with the credits, tokens and compute blocks. File-mode store.
+// when prices cannot be read), GET /v1/team/usage/rates, and ?from&to on
+// GET /v1/team/usage with the credits, tokens and compute blocks. File-mode store.
 //
 //   node --import ./tests/register.mjs --test tests/usage-pricing.test.ts
 import test from "node:test";
@@ -22,8 +22,8 @@ const { billing } = await import("@/platform/billing");
 const { unmetered } = await import("../server/api-limits.ts");
 const { workspaceDir } = await import("@/lib/store");
 const pricing = await import("../app/v1/pricing/route.ts");
-const rates = await import("../app/v1/account/usage/rates/route.ts");
-const usage = await import("../app/v1/account/usage/route.ts");
+const rates = await import("../app/v1/team/usage/rates/route.ts");
+const usage = await import("../app/v1/team/usage/route.ts");
 import type { MeterRates, PricingCatalogue, AccountCredits } from "../../foldrun-platform/src/billing.ts";
 
 const RATES: MeterRates = { creditUsd: 0.01, vcpuUsdPerHour: 0.06, ramUsdPerGibHour: 0.02, diskUsdPerGibMonth: 0.16, storageUsdPerGbMonth: 0.1, networkUsdPerGb: 0.2, networkInUsdPerGb: 0.05, networkOutUsdPerGb: 0.2, margin: 1.2 };
@@ -121,12 +121,12 @@ test("the public pricing read is not counted against any key", () => {
   assert.equal(unmetered("POST", "/v1/pricing"), false);
 });
 
-// ------------------------------------------------------------ /v1/account/usage/rates
+// ------------------------------------------------------------ /v1/team/usage/rates
 
-test("GET /v1/account/usage/rates: needs a key; answers the rates, the plan and the catalogue", async () => {
-  assert.equal((await call(rates, "/v1/account/usage/rates", null)).status, 401);
+test("GET /v1/team/usage/rates: needs a key; answers the rates, the plan and the catalogue", async () => {
+  assert.equal((await call(rates, "/v1/team/usage/rates", null)).status, 401);
   await withBilling({ catalogue: () => CATALOGUE, meterRates: () => RATES, accountCredits: async () => CREDITS }, async () => {
-    const res = await call(rates, "/v1/account/usage/rates", await key());
+    const res = await call(rates, "/v1/team/usage/rates", await key());
     assert.equal(res.status, 200, await res.clone().text());
     const body = (await res.json()) as { rates: MeterRates; plan: { id: string; status: string }; catalogue: PricingCatalogue };
     assert.deepEqual(body.rates, RATES);
@@ -134,26 +134,26 @@ test("GET /v1/account/usage/rates: needs a key; answers the rates, the plan and 
     assert.equal(body.plan.id, "pro");
     assert.equal(body.plan.status, "active");
     assert.deepEqual(body.catalogue, CATALOGUE);
-    const old = (await (await call(rates, "/v1/account/usage/rates", await key(), { "x-foldrun-resolved-version": "2026-11-29" })).json()) as { catalogue: unknown };
+    const old = (await (await call(rates, "/v1/team/usage/rates", await key(), { "x-foldrun-resolved-version": "2026-11-29" })).json()) as { catalogue: unknown };
     assert.deepEqual(old.catalogue, { ...CATALOGUE, plans: [] }, "pinned before 2026-11-30: the old plans' key, empty");
   });
 });
 
-test("GET /v1/account/usage/rates: a key limited to some workspaces does not read the account's plan; rates stay", async () => {
+test("GET /v1/team/usage/rates: a key limited to some workspaces does not read the account's plan; rates stay", async () => {
   await withBilling({ catalogue: () => CATALOGUE, meterRates: () => RATES, accountCredits: async () => CREDITS }, async () => {
-    const body = (await (await call(rates, "/v1/account/usage/rates", await key(["desk"]))).json()) as { rates: MeterRates | null; plan: unknown };
+    const body = (await (await call(rates, "/v1/team/usage/rates", await key(["desk"]))).json()) as { rates: MeterRates | null; plan: unknown };
     assert.equal(body.plan, null);
     assert.deepEqual(body.rates, RATES);
   });
 });
 
-test("GET /v1/account/usage/rates: nothing billed means nulls, not an error", async () => {
+test("GET /v1/team/usage/rates: nothing billed means nulls, not an error", async () => {
   await withBilling({}, async () => {
     const b = billing() as Hooks;
     const saved = { c: b.catalogue, m: b.meterRates, a: b.accountCredits };
     delete b.catalogue; delete b.meterRates; delete b.accountCredits;
     try {
-      const res = await call(rates, "/v1/account/usage/rates", await key());
+      const res = await call(rates, "/v1/team/usage/rates", await key());
       assert.equal(res.status, 200);
       assert.deepEqual(await res.json(), { rates: null, plan: null, catalogue: null });
     } finally {
@@ -162,46 +162,46 @@ test("GET /v1/account/usage/rates: nothing billed means nulls, not an error", as
   });
 });
 
-// ------------------------------------------------------------ /v1/account/usage ?from&to
+// ------------------------------------------------------------ /v1/team/usage ?from&to
 
 type Usage = { period: { from: string; to: string; basis: string }; credits: unknown; tokens: { totals: { calls: number }; byModel: unknown[] }; compute: { meters: { meter: string }[]; planFee: unknown; bySize: unknown[] }; billed: unknown; totals: { runs: number } };
 
-test("GET /v1/account/usage: ?from&to bound the period; default the month so far; the new blocks are always there", async () => {
+test("GET /v1/team/usage: ?from&to bound the period; default the month so far; the new blocks are always there", async () => {
   const k = await key();
-  const def = (await (await call(usage, "/v1/account/usage", k)).json()) as Usage;
+  const def = (await (await call(usage, "/v1/team/usage", k)).json()) as Usage;
   assert.match(def.period.from, /^\d{4}-\d{2}-01$/);
   assert.equal(def.period.basis, "consumption");
   assert.deepEqual(def.compute.meters.map((m) => m.meter), ["vcpu", "ram", "disk", "storage", "network", "network_in", "network_out", "search", "browser", "warm"]);
   assert.equal(def.tokens.totals.calls, 0);
   assert.deepEqual(def.tokens.byModel, []);
-  const chosen = (await (await call(usage, "/v1/account/usage?from=2026-10-01&to=2026-10-31", k)).json()) as Usage;
+  const chosen = (await (await call(usage, "/v1/team/usage?from=2026-10-01&to=2026-10-31", k)).json()) as Usage;
   assert.deepEqual(chosen.period, { from: "2026-10-01", to: "2026-10-31", basis: "consumption" });
   assert.equal(typeof chosen.totals.runs, "number", "the older totals are still there");
 });
 
-test("GET /v1/account/usage: a bad or too-long period is a 400 that says why", async () => {
+test("GET /v1/team/usage: a bad or too-long period is a 400 that says why", async () => {
   const k = await key();
   for (const [q, why] of [["from=nope", /YYYY-MM-DD/], ["from=2026-11-05&to=2026-11-01", /after/], ["from=2024-01-01&to=2026-01-01", /year/]] as const) {
-    const res = await call(usage, `/v1/account/usage?${q}`, k);
+    const res = await call(usage, `/v1/team/usage?${q}`, k);
     assert.equal(res.status, 400, q);
     assert.match(((await res.json()) as { error: string }).error, why);
   }
 });
 
-test("GET /v1/account/usage: credits come from the billing hook, and a scoped key gets none of the account's money", async () => {
+test("GET /v1/team/usage: credits come from the billing hook, and a scoped key gets none of the account's money", async () => {
   await withBilling({ meterRates: () => RATES, accountCredits: async () => CREDITS }, async () => {
-    const full = (await (await call(usage, "/v1/account/usage", await key())).json()) as Usage & { credits: { pots: AccountCredits["pots"]; plan: { id: string } } };
+    const full = (await (await call(usage, "/v1/team/usage", await key())).json()) as Usage & { credits: { pots: AccountCredits["pots"]; plan: { id: string } } };
     assert.deepEqual(full.credits.pots, { boughtUsd: 5 });
     assert.deepEqual(full.credits.plan, CREDITS.plan);
     const pin = { "x-foldrun-resolved-version": "2026-12-19" };
     const legacy = { ...CREDITS.plan, rollover: false, rolloverCapCredits: 0 };
-    const old = await (await call(usage, "/v1/account/usage", await key(), pin)).json();
+    const old = await (await call(usage, "/v1/team/usage", await key(), pin)).json();
     assert.deepEqual(old.credits.pots, { planUsd: 0, boughtUsd: 5 });
     assert.deepEqual(old.credits.plan, legacy);
-    assert.deepEqual((await (await call(rates, "/v1/account/usage/rates", await key(), pin)).json()).plan, legacy);
-    assert.equal((await (await call(usage, "/v1/account/usage", await key(["desk"]), pin)).json()).credits, null);
+    assert.deepEqual((await (await call(rates, "/v1/team/usage/rates", await key(), pin)).json()).plan, legacy);
+    assert.equal((await (await call(usage, "/v1/team/usage", await key(["desk"]), pin)).json()).credits, null);
     assert.equal(full.credits.plan.id, "pro");
-    const scoped = (await (await call(usage, "/v1/account/usage", await key(["desk"]))).json()) as Usage;
+    const scoped = (await (await call(usage, "/v1/team/usage", await key(["desk"]))).json()) as Usage;
     assert.equal(scoped.credits, null);
     assert.equal(scoped.compute.planFee, null);
     assert.equal(scoped.billed, null);
@@ -210,21 +210,21 @@ test("GET /v1/account/usage: credits come from the billing hook, and a scoped ke
 
 // ------------------------------------------------------------ the waiting-runs limit, per plan
 
-test("GET /v1/account/usage/compute: the waiting-runs limit is the plan's own figure, named as such", async () => {
-  const computeRoute = await import("../app/v1/account/usage/compute/route.ts");
+test("GET /v1/team/usage/compute: the waiting-runs limit is the plan's own figure, named as such", async () => {
+  const computeRoute = await import("../app/v1/team/usage/compute/route.ts");
   const b = billing() as { plan: unknown };
   const prev = b.plan;
   b.plan = async () => ({ name: "starter", concurrency: 20, waitingRuns: 100 });
   try {
-    const body = (await (await call(computeRoute, "/v1/account/usage/compute", await key())).json()) as { runsWaiting: { limit: number; source: string } };
+    const body = (await (await call(computeRoute, "/v1/team/usage/compute", await key())).json()) as { runsWaiting: { limit: number; source: string } };
     assert.deepEqual([body.runsWaiting.limit, body.runsWaiting.source], [100, "plan"]);
   } finally {
     b.plan = prev;
   }
 });
 
-test("GET /v1/account/usage: every pod meter and the storage basis are in the answer", async () => {
-  const body = (await (await call(usage, "/v1/account/usage", await key())).json()) as { compute: { meters: { meter: string; sessions?: number; networkGb?: number; basis?: string }[] } };
+test("GET /v1/team/usage: every pod meter and the storage basis are in the answer", async () => {
+  const body = (await (await call(usage, "/v1/team/usage", await key())).json()) as { compute: { meters: { meter: string; sessions?: number; networkGb?: number; basis?: string }[] } };
   const by = Object.fromEntries(body.compute.meters.map((m) => [m.meter, m]));
   for (const k of ["search", "browser", "warm"]) assert.deepEqual([by[k]!.sessions, by[k]!.networkGb], [0, 0], k);
   assert.equal(by.storage!.basis, "filesystem");

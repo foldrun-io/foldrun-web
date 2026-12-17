@@ -1,6 +1,6 @@
 // Everything the account holds about itself, as one file the owner keeps.
 //
-//   GET /v1/account/export   → foldrun-<account>-export.json
+//   GET /v1/team/export   → foldrun-<account>-export.json
 //
 // The workspaces and what is in them, an index of every run, the members,
 // and the whole ledger — the charge on each line, never the platform's

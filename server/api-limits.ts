@@ -75,7 +75,7 @@ export function rateOf(tier: TierName, multiple: number | null = null): Tier {
   return { read: of(TIERS.none.read), write: of(TIERS.none.write) };
 }
 
-/** What API keys → API and GET /v1/account/api show. `multiple`:
+/** What API keys → API and GET /v1/team/api show. `multiple`:
  *  the plan's API rate while plan limits hold the account (null: none). */
 export function limitsFor(tier: TierName, multiple: number | null = null) {
   const t = rateOf(tier, multiple);

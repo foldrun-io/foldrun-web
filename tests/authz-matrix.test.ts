@@ -414,7 +414,7 @@ test("the workspace export a viewer may take, and the account export an owner ma
   assert.ok(all.includes(A.content), "the export has the workspace's files");
   for (const s of [...NEVER_SHOWN, ...Object.values(TOKENS)]) assert.ok(!all.includes(s), `the export holds ${s.slice(0, 18)}…`);
   assert.deepEqual(ws.map((e) => e.path).filter((p) => /^(runs|\.|secrets|hooks\.json|state\/keys)/.test(p) || /secret|\.env|credential/i.test(p)), [], "no run records, secrets or dotfiles");
-  const acct = await call({ method: "GET", path: "/v1/account/export", params: PARAM_A, who: WHO.ownerSession });
+  const acct = await call({ method: "GET", path: "/v1/team/export", params: PARAM_A, who: WHO.ownerSession });
   assert.equal(acct!.status, 200);
   for (const s of [...NEVER_SHOWN, ...Object.values(TOKENS)]) assert.ok(!acct!.body.includes(s), `the account export holds ${s.slice(0, 18)}…`);
   assert.ok(!/"(hash|salt)"/.test(acct!.body));

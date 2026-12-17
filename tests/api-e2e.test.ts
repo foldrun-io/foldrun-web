@@ -26,6 +26,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { accountRouteRemovals } from "../server/v1-path.ts";
 import { billingPresent } from "./billing-files.ts";
 import crypto from "node:crypto";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -321,11 +322,11 @@ test("a good deploy lands, and the workspace is really there", opts, async () =>
 
 // 27 Oct 2026: compute at four levels over HTTP — the account's, a
 // workspace's and a flow's run pool are each set with a PATCH that merges,
-// and GET /v1/account/usage/compute reads them all back.
+// and GET /v1/team/usage/compute reads them all back.
 test("compute: account, workspace and flow each take a merging PATCH, and usage reads every level", opts, async () => {
-  const acct = await api("/v1/account", { method: "PATCH", body: JSON.stringify({ compute: { vcpu: 6, diskGiB: 60 } }) });
+  const acct = await api("/v1/team/defaults", { method: "PATCH", body: JSON.stringify({ compute: { vcpu: 6, diskGiB: 60 } }) });
   assert.equal(acct.status, 200, await acct.clone().text());
-  const merged = await api("/v1/account", { method: "PATCH", body: JSON.stringify({ compute: { memGiB: 12 } }) });
+  const merged = await api("/v1/team/defaults", { method: "PATCH", body: JSON.stringify({ compute: { memGiB: 12 } }) });
   assert.deepEqual((await merged.json()).defaults.compute, { vcpu: 6, memGiB: 12, diskGiB: 60 }, "memGiB alone keeps vcpu and disk");
 
   const ws = await api("/v1/projects/hello", { method: "PATCH", body: JSON.stringify({ compute: { vcpu: 2, diskGiB: 20 }, concurrency: 99 }) });
@@ -340,7 +341,7 @@ test("compute: account, workspace and flow each take a merging PATCH, and usage 
   const bad = await api("/v1/projects/hello/flows/note", { method: "PATCH", body: JSON.stringify({ compute: { diskGiB: 0.5 } }) });
   assert.equal(bad.status, 400);
 
-  const usage = await (await api("/v1/account/usage/compute")).json();
+  const usage = await (await api("/v1/team/usage/compute")).json();
   assert.equal(usage.compute.vcpu, 6);
   assert.equal(usage.compute.diskGiB, 60);
   const hello = usage.workspaces.find((w: { workspace: string }) => w.workspace === "hello");
@@ -348,7 +349,7 @@ test("compute: account, workspace and flow each take a merging PATCH, and usage 
   assert.ok(Array.isArray(usage.runs) && Array.isArray(usage.waiting));
 
   // Leave the account as it was for the tests after this one.
-  await api("/v1/account", { method: "PATCH", body: JSON.stringify({ compute: null }) });
+  await api("/v1/team/defaults", { method: "PATCH", body: JSON.stringify({ compute: null }) });
   await api("/v1/projects/hello", { method: "PATCH", body: JSON.stringify({ compute: null }) });
   await api("/v1/projects/hello/flows/note", { method: "PATCH", body: JSON.stringify({ compute: null }) });
 });
@@ -818,6 +819,13 @@ test("foldrun login --token stores a dashboard-made key after checking it", opts
   assert.equal((await api("/v1/projects")).status, 200);
 });
 
+test("retired team settings URLs answer 404", opts, async () => {
+  for (const { method, path } of accountRouteRemovals) {
+    const res = await fetch(base + path, { method, headers: { "x-api-key": token } });
+    assert.equal(res.status, 404, method + " " + path);
+  }
+});
+
 test("retired project URLs answer 404", opts, async () => {
   for (const [method, path] of [["GET", "/v1/workspaces"], ["GET", "/v1/workspaces/hello/agents"], ["POST", "/v1/workspaces/hello/deploy"]]) {
     const res = await fetch(base + path, { method, headers: { "x-api-key": token } });
@@ -1092,7 +1100,7 @@ test("two-factor: enrol with a real code, then sign-in needs the code, then a ba
 test("nothing can make an operator from inside an account", hosted, async () => {
   // The operator console's people are not accounts here. No member carries
   // a role word for it, because there is no such role.
-  const res = await fetch(`${base}/v1/account/members`, { method: "GET", headers: { cookie } });
+  const res = await fetch(`${base}/v1/team`, { method: "GET", headers: { cookie } });
   if (res.status === 200) {
     const text = await res.text();
     assert.ok(!text.includes('"operator"') && !text.includes('"superadmin"'));

@@ -19,7 +19,7 @@ function lines(fn: () => void): string[] {
 test("a path becomes the app's own pattern: ids are braces, the most literal pattern wins, an unknown /v1 path is unmatched", () => {
   assert.equal(routeOf("/v1/customers"), "/v1/customers");
   assert.equal(routeOf("/v1/customers/"), "/v1/customers");
-  assert.equal(routeOf("/v1/account/usage/budget"), "/v1/account/usage/budget");
+  assert.equal(routeOf("/v1/team/usage/budget"), "/v1/team/usage/budget");
   assert.match(routeOf("/v1/projects/acme-prod/runs"), /^\/v1\/projects\/\{[a-z]+\}\/runs$/);
   assert.equal(routeOf("/v1/no-such-thing/sk-live-secret"), "unmatched");
   assert.equal(loggedPath("/v1/no-such-thing"), true);

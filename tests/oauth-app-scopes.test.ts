@@ -23,9 +23,10 @@ test("every rule opens a route that exists", () => {
 });
 
 const NEVER: RegExp[] = [
-  /^\/v1\/(keys|team|auth|mcp|oauth|billing|secrets|audit|webhooks|cli|support|signup|unsubscribe|avatars|metrics|approve|events|hooks|inbox|identity|network|extract)(\/|$)/,
+  /^\/v1\/(keys|auth|mcp|oauth|billing|secrets|audit|webhooks|cli|support|signup|unsubscribe|avatars|metrics|approve|events|hooks|inbox|identity|network|extract)(\/|$)/,
+  /^\/v1\/team(?:$|\/(?:members|invites|transfer)(?:\/|$))/,
   /^\/v1\/me\/(notifications|preferences|onboarding|invites)/,
-  /^\/v1\/account\/(close|export|diagnostics|model|providers|pause|beta|agents-md|telemetry|backups|usage\/members|search)/,
+  /^\/v1\/team\/(close|export|diagnostics|model|providers|pause|beta|agents-md|telemetry|backups|usage\/members|search)/,
   /^\/v1\/projects\/x1\/(hooks|shares|sessions|shared-agent|pause|assistant|tools|snapshots|source\/share|notify\/test|notify\/deliveries\/x1)/,
   /^\/v1\/customers/,
 ];
@@ -42,7 +43,7 @@ test("nothing a person keeps for themselves is ever opened to an app", () => {
     }
   }
   // The project's own lifecycle and a run's deletion stay a person's or a key's.
-  for (const [m, p] of [["POST", "/v1/projects"], ["PATCH", "/v1/projects/x1"], ["DELETE", "/v1/projects/x1"], ["DELETE", "/v1/projects/x1/runs/x1"], ["POST", "/v1/projects/x1/runs/bulk"], ["PATCH", "/v1/account"]]) {
+  for (const [m, p] of [["POST", "/v1/projects"], ["PATCH", "/v1/projects/x1"], ["DELETE", "/v1/projects/x1"], ["DELETE", "/v1/projects/x1/runs/x1"], ["POST", "/v1/projects/x1/runs/bulk"], ["PATCH", "/v1/team/defaults"]]) {
     assert.equal(scopeForRoute(m, p), null, `${m} ${p}`);
   }
   assert.ok(opened.length > 30, opened.join("\n"));
@@ -75,9 +76,9 @@ test("routes the table does not name are closed; odd paths and HEAD", () => {
   assert.equal(scopeForRoute("POST", "/v1/projects/desk/agents/import"), null);
   assert.equal(scopeForRoute("GET", "/v1/projects/desk/agents/import"), "project:read");
   // Codex round 2: notification URLs (a credential) are on these two.
-  assert.equal(scopeForRoute("GET", "/v1/account"), null);
-  assert.equal(scopeForRoute("GET", "/v1/account/jobs"), null);
-  assert.equal(scopeForRoute("GET", "/v1/account/usage"), "account:read");
+  assert.equal(scopeForRoute("GET", "/v1/team/defaults"), null);
+  assert.equal(scopeForRoute("GET", "/v1/team/jobs"), null);
+  assert.equal(scopeForRoute("GET", "/v1/team/usage"), "account:read");
 });
 
 test("roles: a grant holding only reads is a viewer; a write scope needs an editor", () => {

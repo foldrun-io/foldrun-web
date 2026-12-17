@@ -8,7 +8,7 @@
 // On the API host the gateway answers the model routes below, before this
 // app (foldrun-infra public-ingress.yaml), so no route of this app may take
 // one of their names: tests/v1-path.test.ts holds that, and the account's
-// own usage is `/v1/account/usage` because `/v1/usage` is one key's spend.
+// own usage is `/v1/team/usage` because `/v1/usage` is one key's spend.
 
 /** The gateway's routes on the API host (exact paths). */
 export const V1_MODEL_ROUTES: readonly string[] = [
@@ -53,3 +53,37 @@ export const V1_BATCH_ROUTES = [
   { path: "/v1/messages/batches/{id}/cancel", methods: ["POST"] },
   { path: "/v1/messages/batches/{id}/results", methods: ["GET"] },
 ];
+
+// Frozen method/path inventory from before the team settings migration.
+export const accountRouteRemovals = [
+  { path: "/v1/account", methods: ["GET", "PATCH"] },
+  { path: "/v1/account/agents-md", methods: ["GET", "PUT"] },
+  { path: "/v1/account/api", methods: ["GET", "PATCH"] },
+  { path: "/v1/account/backups", methods: ["GET"] },
+  { path: "/v1/account/backups/requests", methods: ["GET", "POST"] },
+  { path: "/v1/account/beta", methods: ["GET", "PUT"] },
+  { path: "/v1/account/close", methods: ["POST"] },
+  { path: "/v1/account/connections", methods: ["GET"] },
+  { path: "/v1/account/diagnostics", methods: ["GET"] },
+  { path: "/v1/account/diagnostics/calls", methods: ["GET"] },
+  { path: "/v1/account/diagnostics/trace", methods: ["GET", "POST", "DELETE"] },
+  { path: "/v1/account/export", methods: ["GET"] },
+  { path: "/v1/account/flags", methods: ["GET"] },
+  { path: "/v1/account/jobs", methods: ["GET"] },
+  { path: "/v1/account/limits", methods: ["GET"] },
+  { path: "/v1/account/model", methods: ["GET", "PUT", "DELETE"] },
+  { path: "/v1/account/pause", methods: ["GET", "POST", "DELETE"] },
+  { path: "/v1/account/providers", methods: ["GET", "POST"] },
+  { path: "/v1/account/search", methods: ["GET"] },
+  { path: "/v1/account/telemetry/test", methods: ["POST"] },
+  { path: "/v1/account/usage", methods: ["GET"] },
+  { path: "/v1/account/usage/budget", methods: ["GET"] },
+  { path: "/v1/account/usage/calls", methods: ["GET"] },
+  { path: "/v1/account/usage/compute", methods: ["GET"] },
+  { path: "/v1/account/usage/history", methods: ["GET"] },
+  { path: "/v1/account/usage/members", methods: ["GET"] },
+  { path: "/v1/account/usage/rates", methods: ["GET"] },
+  { path: "/v1/account/ways-in", methods: ["GET"] },
+].flatMap(({ path, methods }) => methods.map((method) => ({
+  method, path, reason: "R1b owner-approved removal. Team defaults moved to /v1/team/defaults and sub-routes to /v1/team with their original suffix.",
+})));

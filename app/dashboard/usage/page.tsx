@@ -151,7 +151,7 @@ export default async function UsagePage({
 }) {
   await requestLocale();
   const { tenant = "default", tab: rawTab, batch, after, from, to } = await searchParams;
-  // A member scoped to some workspaces sees those, as GET /v1/account/usage answers.
+  // A member scoped to some workspaces sees those, as GET /v1/team/usage answers.
   const scope = await viewerScope();
   const tabs = TABS.filter(t => t.key !== "batches" || (scope === null && gatewayOffered()));
   const tab: TabKey = tabs.find(t => t.key === rawTab)?.key ?? "overview";

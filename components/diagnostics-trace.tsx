@@ -3,7 +3,7 @@
 // The opt-in trace on the Diagnostics page (FOL-581): an admin switches it on
 // for a few minutes; the gateway then keeps what the model asked this
 // account's tools to do (names and inputs, secrets masked), never a prompt, a
-// reply or a result. server: app/v1/account/diagnostics/trace/route.ts.
+// reply or a result. server: app/v1/team/diagnostics/trace/route.ts.
 
 import { $t } from "@/i18n";
 import { useState } from "react";
@@ -25,10 +25,10 @@ export function DiagnosticsTraceCard({ tenant, on, until, mayManage }: { tenant:
     setError(null);
     try {
       const res = start
-        ? await fetch("/v1/account/diagnostics/trace", { method: "POST", headers, body: JSON.stringify({ minutes: 30 }) })
+        ? await fetch("/v1/team/diagnostics/trace", { method: "POST", headers, body: JSON.stringify({ minutes: 30 }) })
         : forget
-          ? await fetch("/v1/account/diagnostics/trace?forget=1", { method: "DELETE", headers })
-          : await fetch("/v1/account/diagnostics/trace", { method: "DELETE", headers });
+          ? await fetch("/v1/team/diagnostics/trace?forget=1", { method: "DELETE", headers })
+          : await fetch("/v1/team/diagnostics/trace", { method: "DELETE", headers });
       const answer = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) setError(answer.error ?? `HTTP ${res.status}`);
       else router.refresh();

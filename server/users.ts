@@ -1803,7 +1803,7 @@ export async function transferOwnership(tenant: string, toId: string, actorId: s
   }
 }
 
-/** The accounts this person owns now (GET /v1/account/limits). */
+/** The accounts this person owns now (GET /v1/team/limits). */
 export async function accountsOwnedBy(personId: string): Promise<string[]> {
   return ownedBy(await readUsers(), personId);
 }

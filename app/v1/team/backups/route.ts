@@ -9,7 +9,7 @@
 // (`encrypted`, and the fingerprint of the key it was sealed to in
 // `recipient`); `policy.encrypted` is the job's rule. Restoring one of
 // those is the operator's job — ask with
-// POST /v1/account/backups/requests. What an account can restore itself is
+// POST /v1/team/backups/requests. What an account can restore itself is
 // a workspace's source, from its own history: POST
 // /v1/projects/<ws>/restore.
 

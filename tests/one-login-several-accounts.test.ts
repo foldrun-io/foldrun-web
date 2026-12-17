@@ -338,11 +338,11 @@ test("a page showing one account cannot write into another the session has since
   const inShop = (await U.mintSession((await U.findMember("shop", { id: oli.id }))!)).value;
   const { resolveTenant: resolveCaller } = await import("../server/auth.ts");
   const ask = (method: string, shown?: string) =>
-    resolveCaller(new NextRequest(`${BASE}/v1/account/pause`, { method, headers: { cookie: `${U.SESSION_COOKIE}=${inShop}`, origin: BASE, ...(shown ? { "x-foldrun-tenant": shown } : {}) } }));
+    resolveCaller(new NextRequest(`${BASE}/v1/team/pause`, { method, headers: { cookie: `${U.SESSION_COOKIE}=${inShop}`, origin: BASE, ...(shown ? { "x-foldrun-tenant": shown } : {}) } }));
   const stale = await ask("POST", "oli-co");
   assert.equal(stale.tenant, null);
   assert.equal((stale as { status: number }).status, 412, "the tab still shows oli-co; the session is in shop");
-  const exact = (shown: string) => resolveCaller(new NextRequest(`${BASE}/v1/account/pause`, { method: "POST", headers: { cookie: `${U.SESSION_COOKIE}=${inShop}`, origin: BASE, "x-foldrun-account": shown } }));
+  const exact = (shown: string) => resolveCaller(new NextRequest(`${BASE}/v1/team/pause`, { method: "POST", headers: { cookie: `${U.SESSION_COOKIE}=${inShop}`, origin: BASE, "x-foldrun-account": shown } }));
   assert.equal((await exact("default") as { status: number }).status, 412, "the exact header is literal: a page of the default account is refused too");
   assert.equal((await exact("shop")).tenant, "shop");
   assert.equal((await ask("POST", "shop")).tenant, "shop");

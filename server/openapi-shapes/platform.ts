@@ -199,7 +199,7 @@ export const SHAPES: Record<string, Shape> = {
     noBody: "It ticks the scheduler now; there is nothing to choose.",
     response: obj({ ok: bool, fired: arr(str("<workspace>/<flow>"), "this account's flows the tick started") }),
   },
-  "GET /v1/account/search": {
+  "GET /v1/team/search": {
     query: [{ name: "q", description: "at most 100 characters; empty lists the workspaces alone" }],
     response: obj({
       hits: arr(
@@ -271,27 +271,27 @@ export const SHAPES: Record<string, Shape> = {
       incidents: arr(PublicIncident),
     }),
   },
-  "GET /v1/account/diagnostics": {
+  "GET /v1/team/diagnostics": {
     query: [{ name: "days", description: "the window, default 7, 1–14" }],
     response: obj({ days: num, byClient: arr(obj({ key: str(), calls: num, failed: num, limited: num, p50: num, p95: num, inputTokens: num, outputTokens: num, toolCalls: num, parallelRuns: num, repeated: num, toolErrors: num })), byModel: arr(obj({ key: str(), calls: num, failed: num, limited: num, p50: num, p95: num, inputTokens: num, outputTokens: num, toolCalls: num, parallelRuns: num, repeated: num, toolErrors: num })) }),
   },
-  "GET /v1/account/diagnostics/calls": {
+  "GET /v1/team/diagnostics/calls": {
     query: [{ name: "days", description: "default 1, 1–14" }, { name: "client", description: "one client name" }, { name: "model", description: "one model" }, { name: "parallel", description: "keep replies with at least this many tool calls" }, { name: "errors", description: "1 keeps failed calls and calls with tool errors" }, { name: "limit", description: "default 100, 1–500" }],
     response: obj({ calls: arr(obj({ id: str(), at: str(), client: str(), model: str(), provider: str(), status: num, ms: num, inputTokens: num, outputTokens: num, tools: num, toolCalls: num, parallelCalls: num, repeatedCalls: num, toolErrors: num, stopReason: str() })) }),
   },
-  "GET /v1/account/diagnostics/trace": {
+  "GET /v1/team/diagnostics/trace": {
     query: [{ name: "limit", description: "most steps to return, default 200, 1–500" }],
     response: obj({ on: bool, until: nullable(str("ISO time the trace stops")), steps: arr(obj({ id: str(), at: str(), callId: str(), client: str(), tool: str(), input: str("the tool's input as the model wrote it, secrets masked, at most 2000 characters") })) }),
   },
-  "POST /v1/account/diagnostics/trace": {
+  "POST /v1/team/diagnostics/trace": {
     body: obj({ minutes: { ...int, description: "how long, 1–120, default 30" } }),
     response: obj({ ok: bool, on: bool, until: str() }),
   },
-  "DELETE /v1/account/diagnostics/trace": {
+  "DELETE /v1/team/diagnostics/trace": {
     query: [{ name: "forget", description: "1 also deletes what the trace kept" }],
     response: obj({ ok: bool, on: bool }),
   },
-  "GET /v1/account/usage/history": {
+  "GET /v1/team/usage/history": {
     query: [{ name: "days", description: "the window, default 56, 1–365; over 21 days it buckets by week" }],
     response: obj({
       from: str(), to: str(), bucket: str("day | week"), periods: arr(str()),

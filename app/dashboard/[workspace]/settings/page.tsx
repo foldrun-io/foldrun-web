@@ -73,7 +73,7 @@ export default async function WorkspaceSettingsPage({
   const managesWorkspace = role === null || can(role, "project:manage");
   const { budget, spentUsd: spent } = await workspaceBudgetStanding(tenant, workspace);
   const own = defaultsOf(readAgentsMdKeys(workspaceDir(tenant, workspace)));
-  // The account's, as GET /v1/account answers this person: limited to
+  // The account's, as GET /v1/team/defaults answers this person: limited to
   // some workspaces, its notify URL is "set", not shown (30 Oct 2026).
   const inherited = accountDefaultsFor(defaultsOf(readAgentsMdKeys(accountDir(tenant))), await viewerScope());
   const endpoint = `/v1/projects/${workspace}`;

@@ -29,6 +29,7 @@ import { NextResponse } from "next/server";
 import type { Vocabulary } from "@/lib/completions";
 import { catalogError } from "@/platform/error-catalog";
 import { API_VERSION } from "./release.ts";
+import { accountRouteRemovals } from "./v1-path.ts";
 import { PUBLIC_NAME_ROUTES, fromPublic, withOldNamesBeside } from "./public-names.ts";
 
 export const CURRENT_API_VERSION = API_VERSION;
@@ -119,15 +120,15 @@ export const VERSION_CHANGES: VersionChange[] = [
     version: "2026-12-20",
     summary: "usage, rates and ledger responses omit the retired plan balance and rollover terms",
     routes: [
-      { method: "GET", path: /^\/v1\/account\/usage$/, file: "app/v1/account/usage/route.ts" },
-      { method: "GET", path: /^\/v1\/account\/export$/, file: "app/v1/account/export/route.ts" },
+      { method: "GET", path: /^\/v1\/team\/usage$/, file: "app/v1/team/usage/route.ts" },
+      { method: "GET", path: /^\/v1\/team\/export$/, file: "app/v1/team/export/route.ts" },
       { method: "GET", path: /^\/v1\/billing$/, file: "app/v1/billing/route.ts" },
       { method: "GET", path: /^\/v1\/billing\/statement$/, file: "app/v1/billing/statement/route.ts" },
-      { method: "GET", path: /^\/v1\/account\/usage\/rates$/, file: "app/v1/account/usage/rates/route.ts" },
+      { method: "GET", path: /^\/v1\/team\/usage\/rates$/, file: "app/v1/team/usage/rates/route.ts" },
     ],
     downgrade(body, { path, status }) {
       if (status !== 200 || !body || typeof body !== "object") return body;
-      const rows = path === "/v1/account/export" ? "ledger" : path === "/v1/billing" ? "entries" : path === "/v1/billing/statement" ? "rows" : null;
+      const rows = path === "/v1/team/export" ? "ledger" : path === "/v1/billing" ? "entries" : path === "/v1/billing/statement" ? "rows" : null;
       if (rows) {
         const lines = (body as Record<string, { kind: string }[]>)[rows];
         if (!Array.isArray(lines)) return body;
@@ -288,10 +289,10 @@ export const VERSION_CHANGES: VersionChange[] = [
     // Callers pinned earlier get what those always said for an account on
     // the one subscription: no plans, nothing overdue.
     version: "2026-11-30",
-    summary: "the old platform plans are gone: GET /v1/pricing and GET /v1/account/usage/rates (`catalogue`) no longer carry `plans`, GET /v1/billing/wallet no longer carries `dunning`; callers pinned earlier get `plans: []` and `dunning: { status: \"none\" }`",
+    summary: "the old platform plans are gone: GET /v1/pricing and GET /v1/team/usage/rates (`catalogue`) no longer carry `plans`, GET /v1/billing/wallet no longer carries `dunning`; callers pinned earlier get `plans: []` and `dunning: { status: \"none\" }`",
     routes: [
       { method: "GET", path: /^\/v1\/pricing$/, file: "app/v1/pricing/route.ts" },
-      { method: "GET", path: /^\/v1\/account\/usage\/rates$/, file: "app/v1/account/usage/rates/route.ts" },
+      { method: "GET", path: /^\/v1\/team\/usage\/rates$/, file: "app/v1/team/usage/rates/route.ts" },
       { method: "GET", path: /^\/v1\/billing\/wallet$/, file: "app/v1/billing/wallet/route.ts" },
     ],
     downgrade(body, ctx) {
@@ -351,8 +352,8 @@ export const VERSION_CHANGES: VersionChange[] = [
     // every version. Older pins keep the two keys, as null: a deliberate
     // redaction, not the old values. Nothing foldrun ships read them.
     version: "2026-10-26",
-    summary: "GET /v1/account/usage: `ledger.providerCostUsd` and `ledger.marginUsd` are withdrawn; callers pinned earlier get both as null (a redaction, not the old values)",
-    routes: [{ method: "GET", path: /^\/v1\/account\/usage$/, file: "app/v1/account/usage/route.ts" }],
+    summary: "GET /v1/team/usage: `ledger.providerCostUsd` and `ledger.marginUsd` are withdrawn; callers pinned earlier get both as null (a redaction, not the old values)",
+    routes: [{ method: "GET", path: /^\/v1\/team\/usage$/, file: "app/v1/team/usage/route.ts" }],
     downgrade(body) {
       const b = body as { ledger?: Record<string, unknown> } | null;
       if (!b || typeof b !== "object" || !b.ledger || typeof b.ledger !== "object") return body;
@@ -495,7 +496,7 @@ export interface Deprecation {
   sunsetAt?: string;
   /** Where the replacement is described. */
   link?: string;
-  /** The route that took its place (`GET /v1/account/search`): past its
+  /** The route that took its place (`GET /v1/team/search`): past its
    *  sunset the old one answers 404 naming it, instead of a bare "no route". */
   movedTo?: string;
 }
@@ -507,7 +508,7 @@ export const DEPRECATIONS: Deprecation[] = [
   // is kept for the web search tool. Sunset the same day under the owner's
   // 27 Oct rule (no paying customers): the CLI moves in the same change and
   // falls back to the old path only on a platform that predates it.
-  { method: "GET", path: /^\/v1\/search$/, route: "GET /v1/search", deprecatedAt: "2026-11-29", sunsetAt: "2026-11-29", link: "https://docs.foldrun.io/api", movedTo: "GET /v1/account/search" },
+  { method: "GET", path: /^\/v1\/search$/, route: "GET /v1/search", deprecatedAt: "2026-11-29", sunsetAt: "2026-11-29", link: "https://docs.foldrun.io/api", movedTo: "GET /v1/team/search" },
   // The platform's own git (17 Oct 2026): the per-workspace remote, its
   // branches and mirror, and the GitHub push webhook go, and history moved
   // to the platform's snapshots (POST /restore rolls back). GitHub and GitLab
@@ -743,4 +744,4 @@ const projectRouteRemovals = [
   { path: "/v1/workspaces/{workspace}/vocabulary", methods: ["GET"] },
 ].flatMap(({ path, methods }) => methods.map((method) => ({ method, path, reason: "R1a owner-approved removal. Use /v1/projects with the same method and suffix." })));
 
-export const ROUTE_REMOVALS = [...inboundRemovals, ...projectRouteRemovals];
+export const ROUTE_REMOVALS = [...inboundRemovals, ...projectRouteRemovals, ...accountRouteRemovals];

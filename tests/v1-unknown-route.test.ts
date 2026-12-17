@@ -1,5 +1,5 @@
 // Any /v1 path no route takes answers JSON (9 Dec 2026, a customer's report:
-// GET /v1/account/balance and GET /v1/runs answered Next's HTML not-found
+// GET /v1/team/balance and GET /v1/runs answered Next's HTML not-found
 // page, with no request id). The catch-all route answers the refusal every
 // route gives, in the caller's error shape; the server stamps a request id on
 // every /v1 answer and on its access line; the catch-all is no route of the
@@ -25,7 +25,7 @@ test("the catch-all route exists, optional so a bare /v1 is taken too", () => {
 test("an unknown /v1 path is a JSON 404 in the caller's error shape, for every method", async () => {
   const route = (await import(ROUTE)) as Record<string, (req: NextRequest) => Response | Promise<Response>>;
   for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
-    const req = new NextRequest(`https://api.example.test/v1/account/balance?x=1`, { method });
+    const req = new NextRequest(`https://api.example.test/v1/team/balance?x=1`, { method });
     const res = await withErrorShape("anthropic", () => route[method]!(req));
     assert.equal(res.status, 404, method);
     assert.match(res.headers.get("content-type") ?? "", /^application\/json/, method);
@@ -33,7 +33,7 @@ test("an unknown /v1 path is a JSON 404 in the caller's error shape, for every m
     const body = (await res.json()) as { type: string; error: { type: string; message: string } };
     assert.equal(body.type, "error");
     assert.equal(body.error.type, "not_found_error");
-    assert.match(body.error.message, new RegExp(`^no route ${method} /v1/account/balance — the routes are listed at /v1/openapi\\.json$`));
+    assert.match(body.error.message, new RegExp(`^no route ${method} /v1/team/balance — the routes are listed at /v1/openapi\\.json$`));
   }
   const legacy = await withErrorShape("legacy", () => route.GET!(new NextRequest("https://api.example.test/v1/runs?status=running")));
   assert.equal(legacy.status, 404);
@@ -62,7 +62,7 @@ test("a request id: the gateway's form, new each time, on the access line; /v1 i
   console.log = console.warn = console.error = (...x: unknown[]) => void out.push(x.join(" "));
   try {
     const { seen } = withAccessLog(() => null);
-    accessLine("GET", "/v1/account/balance", 404, performance.now(), seen, a);
+    accessLine("GET", "/v1/team/balance", 404, performance.now(), seen, a);
   } finally {
     [console.log, console.warn, console.error] = saved;
   }
@@ -84,6 +84,6 @@ test("the proxy treats /v1 itself as the API: the gate reads its Foldrun-Version
   const bare = await proxy(new NextRequest("http://x/v1", bad));
   assert.equal(bare.status, 400, "bare /v1 goes through the gate");
   assert.match(bare.headers.get("content-type") ?? "", /^application\/json/);
-  assert.equal((await proxy(new NextRequest("http://x/v1/account/balance", bad))).status, 400, "as /v1/… does");
+  assert.equal((await proxy(new NextRequest("http://x/v1/team/balance", bad))).status, 400, "as /v1/… does");
   assert.notEqual((await proxy(new NextRequest("http://x/v1x", bad))).status, 400, "/v1x is not the API");
 });

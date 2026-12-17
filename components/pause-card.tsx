@@ -79,7 +79,7 @@ export function PauseCard({
       const res =
         method === "POST"
           ? scope === "account"
-            ? await fetch("/v1/account/pause", {
+            ? await fetch("/v1/team/pause", {
                 method: "POST",
                 headers,
                 body,
@@ -90,7 +90,7 @@ export function PauseCard({
                 body,
               })
           : scope === "account"
-            ? await fetch("/v1/account/pause", { method: "DELETE", headers })
+            ? await fetch("/v1/team/pause", { method: "DELETE", headers })
             : await fetch(`/v1/projects/${ws}/pause`, {
                 method: "DELETE",
                 headers,

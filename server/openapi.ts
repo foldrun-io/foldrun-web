@@ -30,7 +30,7 @@ const waitVerdict = {
 
 /** A plan limit's figure: a whole number, "unlimited", a switch, or null (not set). */
 const LimitFigure: Schema = { description: "a count (a whole number or \"unlimited\"), minutes, or a switch; null while plan limits are off" };
-/** The plan's limits (app/v1/account/limits, FOL-713 step 6). */
+/** The plan's limits (app/v1/team/limits, FOL-713 step 6). */
 const PlanLimitsView: Schema = obj({
   on: { type: "boolean", description: "plan limits are enforced for this account" },
   plan: { type: ["string", "null"], description: "wallet, starter, pro or max; null when exempt or no plans are sold" },
@@ -41,7 +41,7 @@ const PlanLimitsView: Schema = obj({
   forSale: { type: "array", items: { type: "string" } },
 });
 
-/** The account's beta and its beta flags (app/v1/account/beta). */
+/** The account's beta and its beta flags (app/v1/team/beta). */
 const BetaView = obj({
   beta: { type: "boolean", description: "whether the account is in the beta" },
   flags: arr(obj({ name: str(), description: str(), on: bool, source: str("account | global | beta | rollout | default") }), "the beta flags, as they stand for this account"),
@@ -82,7 +82,7 @@ const OPEN = [
 const OPEN_OPS = new Set(["GET /v1/cli/authorize", "GET /v1/auth/session"]);
 export const isOpen = (p: string, method?: string) => OPEN.some((r) => r.test(p)) || (method !== undefined && OPEN_OPS.has(`${method} ${p}`));
 
-/** GET /v1/account/api (server/api-facts.ts apiFactsFor). */
+/** GET /v1/team/api (server/api-facts.ts apiFactsFor). */
 const AccountApi = obj({
   version: obj({ current: str(), pinned: { type: ["string", "null"] }, effective: str(), supported: { type: "array", items: str() }, supportMonths: int }),
   limits: obj({ plan: str(), windowSeconds: int, perCredential: obj({ read: int, write: int }), perAccount: obj({ read: int, write: int }), multiple: { type: "number", description: "the plan's API rate, times the base, while plan limits hold the account; absent otherwise" } }),
@@ -182,7 +182,7 @@ const PricingCatalogueSchema: Schema = obj({
   subscriptions: arr(obj({
     id: str("starter | pro | max"), name: str(), priceUsd: { type: "number", description: "thirty days, USD — the console's gateway.plan_<size>_usd" },
     periodDays: int,
-    model: obj({ weekUsd: { type: ["number", "null"], description: "the model allowance in a 7-day window, USD at list prices" }, monthUsd: { type: ["number", "null"], description: "the same for the 30-day period; null: the size has no monthly allowance set by default (an account's own monthly cap may still give it one — credits.allowance.monthUnset on GET /v1/account/usage, and allowance.monthUnset on GET /v1/billing/coding-plan, say it for an account; FOL-780)" } }),
+    model: obj({ weekUsd: { type: ["number", "null"], description: "the model allowance in a 7-day window, USD at list prices" }, monthUsd: { type: ["number", "null"], description: "the same for the 30-day period; null: the size has no monthly allowance set by default (an account's own monthly cap may still give it one — credits.allowance.monthUnset on GET /v1/team/usage, and allowance.monthUnset on GET /v1/billing/coding-plan, say it for an account; FOL-780)" } }),
     storageGb: { type: "number", description: "GB of stored files the size includes; beyond it storage is charged by the GB-month" },
     fable: { type: "boolean", description: "Fable models are inside the allowance (the plan limits' fable_models figure while they hold, else Max only)" },
     upgradeTo: { type: ["string", "null"], description: "the size one up; null at the top" },
@@ -304,10 +304,10 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "GET /v1/projects/{workspace}/connections": {
     response: CONNECTIONS,
   },
-  "GET /v1/account/connections": {
+  "GET /v1/team/connections": {
     response: CONNECTIONS_TEAM,
   },
-  "GET /v1/account/ways-in": {
+  "GET /v1/team/ways-in": {
     response: obj({
       api: str("the REST API's base"), openapi: str("its OpenAPI document"), mcp: str("the MCP endpoint"),
       socket: str("the run socket, with <project> where a project's name goes"),
@@ -667,7 +667,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     noBody: "the invite is named in the path; a POST so that nothing caches or prefetches the link",
     response: obj({ ok: bool, id: str(), path: str("the copy link, relative"), url: str("the copy link, whole"), expires: str() }),
   },
-  "GET /v1/account/usage/compute": {
+  "GET /v1/team/usage/compute": {
     response: obj({
       compute: obj({
         vcpu: { type: ["number", "null"], description: "cores all running agents may hold together; null is no cap" },
@@ -726,7 +726,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       },
     }),
   },
-  "GET /v1/account/usage": {
+  "GET /v1/team/usage": {
     query: [
       { name: "from", description: "first UTC day of the period, YYYY-MM-DD; default the first of this month. Bounds tokens, compute and billed, not totals or workspaces" },
       { name: "to", description: "last UTC day of the period, YYYY-MM-DD; default today. At most a year after from" },
@@ -810,7 +810,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       },
     }),
   },
-  "GET /v1/account/usage/calls": {
+  "GET /v1/team/usage/calls": {
     response: obj({
       calls: {
         type: "array",
@@ -829,7 +829,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       },
     }),
   },
-  "GET /v1/account/usage/rates": {
+  "GET /v1/team/usage/rates": {
     response: obj({
       rates: { ...nullable(MeterRatesSchema), description: "what the account is charged now; null where nothing is billed" },
       plan: { ...nullable(obj({ ...PlanTermsProps, status: { type: ["string", "null"] }, resetsAt: nstr() })), description: "the account's plan; null for a caller limited to some workspaces" },
@@ -853,15 +853,15 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   },
   "POST /v1/billing/checkout": { body: obj({ usd: { type: "number" } }, ["usd"]), response: obj({ url: str() }) },
   "POST /v1/billing/portal": { body: obj({ returnTo: str() }), response: obj({ url: str() }) },
-  "GET /v1/account/api": { response: AccountApi },
-  "PATCH /v1/account/api": {
+  "GET /v1/team/api": { response: AccountApi },
+  "PATCH /v1/team/api": {
     body: obj({ version: { type: ["string", "null"], description: "YYYY-MM-DD, or null for current" } }, ["version"]),
     response: { ...AccountApi, description: "the same as GET, as the whole account sees it (only a caller who holds every workspace may PATCH)" },
   },
-  "GET /v1/account/flags": { response: obj({ flags: { type: "array", items: EffectiveFlag } }) },
-  "GET /v1/account/limits": { response: PlanLimitsView },
-  "GET /v1/account/beta": { response: BetaView },
-  "PUT /v1/account/beta": { body: obj({ beta: { type: "boolean", description: "true joins the beta, false leaves it" } }, ["beta"]), response: { ...BetaView, properties: { ...(BetaView.properties as Record<string, Schema>), changed: bool } } },
+  "GET /v1/team/flags": { response: obj({ flags: { type: "array", items: EffectiveFlag } }) },
+  "GET /v1/team/limits": { response: PlanLimitsView },
+  "GET /v1/team/beta": { response: BetaView },
+  "PUT /v1/team/beta": { body: obj({ beta: { type: "boolean", description: "true joins the beta, false leaves it" } }, ["beta"]), response: { ...BetaView, properties: { ...(BetaView.properties as Record<string, Schema>), changed: bool } } },
 };
 
 /** Every operation's shape: the ones above, then each group's file. A key in
@@ -1071,8 +1071,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // FOL-808: a file a run saved holding a secret: its text is not extracted.
   "POST /v1/projects/{workspace}/storage/extract": ["402", "409"],
   "* /v1/projects": ["409"],
-  "* /v1/account/agents-md": ["409", "413"],
-  "* /v1/account/model": ["409"],
+  "* /v1/team/agents-md": ["409", "413"],
+  "* /v1/team/model": ["409"],
   "* /v1/auth/login/code": ["404"],
   "* /v1/auth/login/code/verify": ["404"],
   "* /v1/auth/login": ["401"],

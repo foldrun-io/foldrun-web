@@ -15,11 +15,11 @@ test("the list and create route syncs the account; the shelf's routes sync @libr
   assert.deepEqual(freshTarget("/v1/projects", null), { account: true });
   assert.equal(freshTarget("/v1/files", null), null, "the Files API brings its project level once the caller is known (freshenProject)");
   assert.deepEqual(freshTarget("/v1/library/skills", null), { workspace: "@library" });
-  assert.deepEqual(freshTarget("/v1/account/agents-md", null), { workspace: "@library" });
+  assert.deepEqual(freshTarget("/v1/team/agents-md", null), { workspace: "@library" });
 });
 
 test("nothing for routes that hold no workspace files", () => {
   assert.equal(freshTarget("/v1/keys", null), null);
   assert.equal(freshTarget("/v1/me/inbox", null), null);
-  assert.equal(freshTarget("/v1/account/usage", null), null);
+  assert.equal(freshTarget("/v1/team/usage", null), null);
 });

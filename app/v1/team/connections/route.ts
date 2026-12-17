@@ -1,4 +1,4 @@
-// GET /v1/account/connections — every project's outward connections in one
+// GET /v1/team/connections — every project's outward connections in one
 // list, each row naming its project (server/connections.ts): the team's Out
 // doors. A member or key scoped to some projects sees only those.
 
