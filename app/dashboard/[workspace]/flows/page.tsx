@@ -335,7 +335,7 @@ export default async function FlowsPage({
                 {socket && <div className="mb-4"><SocketStateView state={socket} /></div>}
                 {(f.trigger === "webhook" || f.trigger === "email") && <FlowWayIn tenant={tenant} workspace={workspace} flow={f} />}
                 <TriggerEditor
-                  key={JSON.stringify([tenant, workspace, f.file, f.trigger, f.schedule, f.timezone])}
+                  key={JSON.stringify([tenant, workspace, f.file])}
                   workspace={workspace}
                   tenant={tenant}
                   flow={f.name}

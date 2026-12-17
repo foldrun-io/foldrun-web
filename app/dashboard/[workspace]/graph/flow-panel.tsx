@@ -31,7 +31,7 @@ function toEditable(steps: FlowStep[]): EditableStep[] {
   }));
 }
 
-function toMarkdown(flow: FlowInfo, steps: EditableStep[]): string {
+export function toMarkdown(flow: FlowInfo, steps: EditableStep[]): string {
   let group = 0;
   const lines = steps.map((s) => {
     if (!s.parallelWithPrev) group += 1;
@@ -39,7 +39,7 @@ function toMarkdown(flow: FlowInfo, steps: EditableStep[]): string {
   });
   const front = [`name: ${flow.name}`, `trigger: ${flow.trigger}`];
   if (flow.schedule) front.push($t("workspace.graph-flow-panel.schedule", { schedule: String(flow.schedule) }));
-  if (flow.timezone) front.push(`timezone: ${flow.timezone}`);
+  if (flow.timezone) front.push(`timezone: ${JSON.stringify(String(flow.timezone))}`);
   return `---\n${front.join("\n")}\n---\n\n${lines.join("\n")}\n`;
 }
 

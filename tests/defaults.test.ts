@@ -54,7 +54,9 @@ test("a patch touches only the keys sent, and refuses bad values whole", () => {
   assert.ok("error" in defaultsPatch({ concurrency: 0 }));
   assert.ok("error" in defaultsPatch({ concurrency: 999 }));
   assert.ok("error" in defaultsPatch({ timezone: "Mars/Olympus" }));
-  assert.deepEqual(defaultsPatch({ timezone: "UTC" }), { keys: { timezone: "UTC" } });
+  for (const timezone of ["UTC", "+03:30", "-0530", "+23:59"]) {
+    assert.deepEqual(defaultsPatch({ timezone }), { keys: { timezone } });
+  }
   assert.ok("error" in defaultsPatch({}));
 });
 

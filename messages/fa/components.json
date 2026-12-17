@@ -1,4 +1,10 @@
 {
+  "timezone-picker": {
+    "search": "جستجوی منطقهٔ زمانی",
+    "noMatches": "هیچ منطقهٔ زمانی پیدا نشد",
+    "suggested": "منطقهٔ زمانی شما",
+    "inherit": "استفاده از منطقهٔ زمانی به‌ارث‌رسیده"
+  },
   "a2a-model": {
     "a2aAnOutsideAgent": "A2A · یک ایجنت بیرونی",
     "a2aIsNotOneOf": "a2a: {v0} یکی از {v1} نیست",

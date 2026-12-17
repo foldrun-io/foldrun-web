@@ -127,6 +127,10 @@ test("the key's person sets their name and timezone, and /v1/me shows them", asy
   assert.equal(u?.timezone, "Australia/Sydney");
   const me = await (await meRoute.GET(req(adminCli, "GET", "/v1/me"))).json();
   assert.deepEqual(me.person, { email: admin.email, firstName: "Ada", lastName: "Admin", timezone: "Australia/Sydney" });
+  for (const timezone of ["+03:30", "-0530", "+23:59"]) {
+    assert.equal((await tzRoute.POST(req(adminCli, "POST", "/v1/auth/timezone", { timezone }))).status, 200);
+    assert.equal((await findUserById(admin.id))?.timezone, timezone);
+  }
   const hand = await (await meRoute.GET(req(manual, "GET", "/v1/me"))).json();
   assert.equal(hand.person, null, "a key made by hand is nobody");
   assert.equal((await tzRoute.POST(req(adminCli, "POST", "/v1/auth/timezone", { timezone: "Not/AZone" }))).status, 400);

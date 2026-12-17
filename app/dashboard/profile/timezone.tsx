@@ -11,24 +11,13 @@
 // This does NOT change when anything runs. A flow's `timezone:` decides that,
 // and it is a property of the schedule, not of whoever is looking at it.
 
-import { $t } from "@/i18n";
+import { $t, currentLocale } from "@/i18n";
 import { useState } from "react";
 import { buttonVariants } from "@foldrun/ui/react/button";
-import { useDetectedTimeZone, useViewerTime } from "@/components/viewer-time";
-import { Select } from "@foldrun/ui/react/select";
+import { timezoneLabels, useDetectedTimeZone, useViewerTime } from "@/components/viewer-time";
+import { TimezonePicker } from "@foldrun/ui/react/timezone-picker";
 
 const AUTOMATIC = "";
-
-/** Every zone this browser knows, so the list cannot go stale against IANA. */
-function zones(): string[] {
-  const supported = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] })
-    .supportedValuesOf;
-  try {
-    return supported ? supported("timeZone") : [];
-  } catch {
-    return [];
-  }
-}
 
 export function TimezoneForm({ current }: { current: string | null }) {
   const detected = useDetectedTimeZone();
@@ -36,7 +25,6 @@ export function TimezoneForm({ current }: { current: string | null }) {
   const [saved, setSaved] = useState<string | null>(current);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const all = zones();
 
   // Previewed through the same hook every timestamp uses, so what you see
   // here is literally what the rest of the dashboard will show.
@@ -73,21 +61,16 @@ export function TimezoneForm({ current }: { current: string | null }) {
         <label className="block text-sm font-medium text-fg" htmlFor="tz">
           {$t("profile.timezone.timezone")}
         </label>
-        <Select
+        <TimezonePicker
           id="tz"
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          suggested={detected}
+          disabled={busy}
+          onChange={setValue}
+          locale={currentLocale()}
+          labels={timezoneLabels($t("profile.timezone.automatic"))}
           className="mt-1.5 w-full max-w-sm"
-        >
-          <option value={AUTOMATIC}>
-            {$t("profile.timezone.automatic")}{detected ? ` — ${detected}` : ""}
-          </option>
-          {all.map((z) => (
-            <option key={z} value={z}>
-              {z}
-            </option>
-          ))}
-        </Select>
+        />
       </div>
 
       <p className="text-xs text-fg-muted">

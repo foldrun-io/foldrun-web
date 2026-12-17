@@ -14,7 +14,9 @@ import { Input, labelClass } from "@foldrun/ui/react/input";
 import { Select } from "@foldrun/ui/react/select";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Zap } from "lucide-react";
-import { Combobox } from "@foldrun/ui/react/combobox";
+import { ScheduleZonePicker } from "@/components/schedule-zone-picker";
+import { isTimezone } from "@/lib/clock";
+import { triggerTimezone } from "@/components/trigger-timezone";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { TimeField } from "@foldrun/ui/react/time-field";
 import {
@@ -52,71 +54,49 @@ function describe(preset: Preset, time: string, day: string, custom: string, tz:
   }
 }
 
-/** Every zone this browser knows — a hardcoded six went stale the moment
- *  someone scheduled work outside them. */
-function ianaZones(): string[] {
-  const supported = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] })
-    .supportedValuesOf;
-  try {
-    return supported ? supported("timeZone") : ["UTC"];
-  } catch {
-    return ["UTC"];
-  }
-}
-
-export function TriggerEditor({
-  workspace,
-  flow,
-  trigger,
-  schedule,
-  timezone,
-  startOpen = false,
-  onClose,
-  tenant,
-}: {
+type TriggerEditorProps = {
   workspace: string;
   /** The team the flow is in, when it is not the signed-in default. */
   tenant?: string;
   flow: string;
   trigger: string;
   schedule?: string | null;
-  timezone?: string | null;
+  timezone: string | null;
   /** Open on mount — the canvas opens it from its trigger node. */
   startOpen?: boolean;
   onClose?: () => void;
-}) {
+};
+
+export function TriggerEditor(props: TriggerEditorProps) {
+  const [open, setOpen] = useState(props.startOpen ?? false);
+  const [queued, setQueued] = useState(false);
+  const close = () => {
+    setQueued(false);
+    setOpen(false);
+    props.onClose?.();
+  };
+  if (open) {
+    return <TriggerForm {...props} key={JSON.stringify([props.flow, props.trigger, props.schedule, props.timezone])} onClose={close} queued={queued} setQueued={setQueued} />;
+  }
+  return (
+    <button type="button" onClick={() => setOpen(true)} className={buttonVariants({ variant: "secondary" })}>
+      <Zap aria-hidden />
+      {$t("workspace.flows-trigger-editor.changeTrigger")}
+    </button>
+  );
+}
+
+function TriggerForm({ workspace, flow, trigger, schedule, timezone, onClose, tenant, queued, setQueued }: TriggerEditorProps & { queued: boolean; setQueued: (queued: boolean) => void }) {
   const router = useRouter();
   const initial = fromCron(schedule ?? $t("workspace.flows-trigger-editor.08Mon"));
-  const [open, setOpenState] = useState(startOpen);
-  const [queued, setQueued] = useState(false);
-  const setOpen = (v: boolean) => {
-    setQueued(false);
-    setOpenState(v);
-    if (!v) onClose?.();
-  };
   const [kind, setKind] = useState(trigger);
   const [preset, setPreset] = useState<Preset>(schedule ? initial.preset : "weekly");
   const [time, setTime] = useState(initial.time);
   const [day, setDay] = useState<string>(initial.day);
   const [custom, setCustom] = useState(schedule ?? $t("workspace.flows-trigger-editor.08Mon"));
-  // A schedule needs a real zone written into the file. Default it to the
-  // person's own — that is the answer they mean nine times out of ten, and
-  // leaving it blank silently meant UTC, which is nobody's working day.
-  // It stays an editable field, because the right answer is sometimes the
-  // AUDIENCE's zone rather than the author's.
   const myZone = useResolvedTimeZone();
-  const allZones = ianaZones();
-  // Until the person types in it, a file with no zone shows theirs.
-  const [typed, setTz] = useState(timezone ?? "");
-  const [touched, setTouched] = useState(false);
-  // The file's zone changed under the editor (saved as Manual, then back):
-  // an untouched field follows it, as the effect this replaced did (Codex).
-  const [fileZone, setFileZone] = useState(timezone);
-  if (fileZone !== timezone) {
-    setFileZone(timezone);
-    if (!touched) setTz(timezone ?? "");
-  }
-  const tz = touched ? typed : typed || myZone;
+  const [selected, setZone] = useState<string>();
+  const tz = selected ?? triggerTimezone(timezone, trigger, myZone);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -138,25 +118,12 @@ export function TriggerEditor({
     if (res.ok) {
       const saved = await res.json();
       if (saved.queued) setQueued(true);
-      else setOpen(false);
+      else onClose?.();
       router.refresh();
     } else {
       setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? $t("workspace.flows-trigger-editor.couldNotSave"));
     }
     setBusy(false);
-  }
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={buttonVariants({ variant: "secondary" })}
-      >
-        <Zap aria-hidden />
-        {$t("workspace.flows-trigger-editor.changeTrigger")}
-      </button>
-    );
   }
 
   // w-full drops the open panel onto its own row of the badge flex line —
@@ -221,15 +188,10 @@ export function TriggerEditor({
             )}
             <label>
               <span className={labelClass}>{$t("workspace.flows-trigger-editor.timezone")}</span>
-              <Tooltip label={$t("workspace.flows-trigger-editor.ianaTimezone")}>
-                <Combobox
-                  options={allZones}
-                  value={tz}
-                  onChange={(e) => { setTouched(true); setTz(e.target.value); }}
-                  placeholder="UTC"
-                  className="w-44"
-                />
-              </Tooltip>
+              <ScheduleZonePicker value={tz} saved={timezone} viewer={myZone} onChange={setZone} disabled={busy}
+                tooltip={$t("workspace.flows-trigger-editor.ianaTimezone")}
+                accepts={isTimezone} label={$t("workspace.flows-trigger-editor.timezone")}
+                defaultLabel={$t("workspace.flows-trigger-editor.defaultUtc")} className="w-56" />
             </label>
           </>
         )}
@@ -237,10 +199,10 @@ export function TriggerEditor({
           <span className="pb-2 text-xs text-fg-muted">{$t("workspace.flows-trigger-editor.theUrlAppearsUnderThisWorkspace")}</span>
         )}
 
-        <button onClick={save} disabled={busy} className={buttonVariants({ variant: "primary", size: "md" })}>
+        <button onClick={save} disabled={busy || (kind === "schedule" && !!tz && !isTimezone(tz))} className={buttonVariants({ variant: "primary", size: "md" })}>
           {$t("workspace.flows-trigger-editor.save")}
         </button>
-        <button onClick={() => setOpen(false)} className={buttonVariants({ variant: "ghost", size: "md" })}>
+        <button onClick={() => onClose?.()} className={buttonVariants({ variant: "ghost", size: "md" })}>
           {$t("workspace.flows-trigger-editor.cancel")}
         </button>
       </div>

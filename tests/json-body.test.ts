@@ -88,6 +88,10 @@ test("flow PATCH: edits [null], a numeric schedule, bad groups are 400 and the f
   await is400(await flowRoute.PATCH(req("PATCH", `/v1/projects/${WS}/flows/morning`, "null"), p));
   await is400(await flowRoute.PATCH(req("PATCH", `/v1/projects/${WS}/flows/morning`, JSON.stringify({ edits: [null] })), p));
   await is400(await flowRoute.PATCH(req("PATCH", `/v1/projects/${WS}/flows/morning`, JSON.stringify({ trigger: { trigger: "schedule", schedule: 5 } })), p));
+  for (const timezone of ["Mars/Olympus", "UTC+14:01", "+03:60"]) {
+    const trigger = { trigger: "schedule", schedule: "0 8 * * *", timezone };
+    await is400(await flowRoute.PATCH(req("PATCH", `/v1/projects/${WS}/flows/morning`, JSON.stringify({ trigger })), p));
+  }
   // A cron that names no real date would silently never run.
   await is400(await flowRoute.PATCH(req("PATCH", `/v1/projects/${WS}/flows/morning`, JSON.stringify({ trigger: { trigger: "schedule", schedule: "0 0 30 2 *" } })), p));
   await is400(await flowRoute.PATCH(req("PATCH", `/v1/projects/${WS}/flows/morning`, JSON.stringify({ groups: [["a"]] })), p));

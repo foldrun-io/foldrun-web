@@ -1,4 +1,10 @@
 {
+  "timezone-picker": {
+    "search": "Search timezones",
+    "noMatches": "No matching timezones",
+    "suggested": "Your timezone",
+    "inherit": "Use inherited timezone"
+  },
   "a2a-model": {
     "a2aAnOutsideAgent": "A2A · an outside agent",
     "a2aIsNotOneOf": "a2a: {v0} is not one of {v1}",

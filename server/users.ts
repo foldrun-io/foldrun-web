@@ -13,6 +13,7 @@
 // personal by default. Which door each account came in by is recorded on
 // its owner (`admission`, core signup.ts).
 
+import { isIntlZone } from "@/components/trigger-timezone";
 import { setNewTeamBrand, teamBrand, type Brand } from "@/platform/team-brand";
 import { ensureTenantKey } from "@/platform/tenant-keys.ts";
 import { assertPasswordPolicy } from "@/server/password-policy";
@@ -1915,13 +1916,7 @@ export async function withPeople<T>(fn: (users: readonly UserRecord[], t?: Users
  * every later format call would throw on a value we accepted.
  */
 export function isValidTimeZone(tz: string): boolean {
-  if (!tz || tz.length > 64) return false;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: tz }).format(new Date());
-    return true;
-  } catch {
-    return false;
-  }
+  return tz.length <= 64 && isIntlZone(tz);
 }
 
 /**
