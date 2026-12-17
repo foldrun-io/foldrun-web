@@ -538,6 +538,7 @@
     "ask": "Ask a person first",
     "askHelp": "The question is asked before the agent runs; the answer reaches the agent.",
     "askPlaceholder": "Which tone should the reply take?",
+    "approvalAskConflict": "A step can require approval or ask a question. Remove one of these behaviors to save.",
     "wait": "Wait before it runs",
     "waitDuration": "for a while",
     "waitEvent": "for an event",
