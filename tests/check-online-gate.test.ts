@@ -61,6 +61,7 @@ test("an editor's online answer is kept while the files are the same; fresh pass
   assert.ok(body.online, "the online block is there");
   const after = outbound;
   assert.ok(after > 0, "the MCP server was asked");
+  write("agents/a/outputs/report.txt", "new output");
   assert.equal((await get("?online=1", editor)).status, 200);
   assert.equal(outbound, after, "the same files are not fetched for again");
 

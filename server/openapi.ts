@@ -290,11 +290,12 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     ],
     response: obj({
       workspace: str(),
+      coverage: obj({ read: int, total: int, skipped: { type: "array", items: obj({ path: str(), bytes: int, reason: str() }) } }),
       counts: obj({ error: int, warn: int, info: int }),
       findings: {
         type: "array",
         items: obj(
-          { rule: str("e.g. secret/hardcoded"), level: str("error | warn | info"), file: str(), line: int, message: str(), fingerprint: str("stable across edits elsewhere in the file") },
+          { rule: str("e.g. secret/hardcoded"), level: str("error | warn | info"), file: str(), editable: { type: "boolean", description: "the finding names a file the workspace editor can open" }, line: int, message: str(), fingerprint: str("stable across edits elsewhere in the file") },
           ["rule", "level", "file", "message", "fingerprint"],
         ),
       },

@@ -13,11 +13,11 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import { requireTenant, requirePermission, errorResponse, refuse } from "@/server/api";
 import { refuseWhenLimited } from "@/server/limits";
-import { workspaceDir } from "@/lib/store";
+import { isEditablePath, workspaceDir } from "@/lib/store";
 import { CHECK_RULES, SCAN_RULES, scanRule } from "@/lib/scan";
 import { workspaceCheck } from "@/server/checks";
 import { checkTree } from "@/lib/workspace-check";
-import { onlineFindings, ONLINE_MAX_BYTES } from "@/lib/online-checks";
+import { onlineFindings, ONLINE_CONFIG_FILE, ONLINE_MAX_BYTES } from "@/lib/online-checks";
 import { platform } from "@/lib/platform";
 import { lastRescan } from "@/platform/rescan";
 
@@ -53,13 +53,14 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     const dir = workspaceDir(tenant, workspace);
     if (!fs.existsSync(dir)) return refuse(`no workspace "${workspace}"`, 404);
 
-    let findings = workspaceCheck(tenant, workspace);
+    const checked = checkTree(dir);
+    let findings = workspaceCheck(tenant, workspace, checked);
     // FOL-58: ?online=1 adds the checks that need the network — known
     // vulnerabilities for exact runtime pins (OSV) and remote MCP servers'
     // tool text — and says what could not be checked.
     let online: { problems: string[]; sources: { source: string; checked: boolean; problem?: string }[] } | null = null;
     if (wantOnline) {
-      const tree = checkTree(dir);
+      const tree = checked.files.filter(f => ONLINE_CONFIG_FILE.test(f.path));
       const files = filesDigest(tree);
       const key = `${tenant}\0${workspace}`;
       const kept = onlineKept.get(key);
@@ -93,7 +94,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     return NextResponse.json({
       workspace,
       counts,
-      findings,
+      coverage: checked.coverage,
+      findings: findings.map(f => ({ ...f, editable: checked.physicalPaths.has(f.file) && isEditablePath(f.file) })),
       // Each rule a finding names, with why it matters — what the page shows
       // beside it, so a person does not need the docs open to act on one.
       rules: [...SCAN_RULES, ...CHECK_RULES].filter((r) => used.has(r.id)),
