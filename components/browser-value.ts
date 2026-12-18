@@ -15,8 +15,8 @@ const nothingToWatch = () => () => {};
 
 /** `read()` in the browser after hydration, `server` before. `read` must
  *  return the same value for the same state (a string, a number, a boolean). */
-export function useBrowserValue<T>(read: () => T, server: T): T {
-  return useSyncExternalStore(nothingToWatch, read, () => server);
+export function useBrowserValue<T>(read: () => T, server: T, subscribe: (notify: () => void) => () => void = nothingToWatch): T {
+  return useSyncExternalStore(subscribe, read, () => server);
 }
 
 /** False on the server and while the page hydrates, true after. */

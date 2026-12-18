@@ -1,5 +1,5 @@
 import { creditsRateOf, usdToCredits } from "@/lib/credits";
-import { $t } from "@/i18n";
+import { $t, currentLocale } from "@/i18n";
 // Dollars, formatted one way everywhere.
 //
 // Not toLocaleString: that reads the BOX's locale on the server, and the
@@ -62,6 +62,9 @@ export function moneyAt(usd: number, rate: number | null | undefined, opts: { dp
   // `tenths` (FOL-660, a step's share of a run): under ten credits keep a
   // tenth, so a small amount does not read as nothing.
   const n = opts.tenths && Math.abs(usd * r) < 10 ? Math.round(usd * r * 10) / 10 : usdToCredits(usd, r);
+  if (currentLocale() === "fa") {
+    return $t("components.money.credits", { amount: new Intl.NumberFormat("fa-IR").format(n === 0 ? 0 : n), n: Math.abs(n) });
+  }
   const [whole, frac] = String(Math.abs(n)).split(".");
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (frac ? `.${frac}` : "");
   return $t("components.money.credits", { amount: `${n < 0 ? "−" : ""}${grouped}`, n: Math.abs(n) });
