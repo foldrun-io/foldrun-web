@@ -569,8 +569,7 @@ async function ApiTab({
           now={nowMs()}
           workspaces={workspaces}
           scoped={scope !== null}
-          // A gateway key (Claude Code): offered where the door can read it,
-          // to an admin of every workspace; the URL it is pointed at.
+          // Model access is offered on hosted installs to administrators of every project.
           gateway={gatewayOffered() && scope === null ? { url: brandAddress(gatewayUrl({ headers: await headers() }), await requestBrand(), "gateway"), onPlan: await gatewayKeysOnPlan(tenant) } : null}
           // For an A2A key: each workspace's flows, and which are published.
           a2aFlows={Object.fromEntries(workspaces.map((w) => [w, listFlows(tenant, w).map((f) => ({ name: f.name, published: f.a2a?.publish === true }))]))}

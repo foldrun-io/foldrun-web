@@ -66,8 +66,23 @@ const GRACE = localizedList(() => [
   { v: "24h", label: $t("settings.keys.keepTheOldKey24Hours") },
 ]);
 
-type Kind = "api" | "a2a" | "gateway";
+type Kind = "api" | "a2a";
 const usd = (n: number | null | undefined) => usdDp(n ?? 0, 2);
+
+export function ClaudeCodeSetup({ url, keyPrefix, requireCustomer }: { url: string; keyPrefix: string; requireCustomer: boolean }) {
+  const env = [
+    `export ANTHROPIC_BASE_URL=${url}`,
+    `export ANTHROPIC_AUTH_TOKEN=${keyPrefix}…`,
+    ...(requireCustomer ? ['export ANTHROPIC_CUSTOM_HEADERS="x-foldrun-customer: <id>"'] : []),
+  ];
+  return (
+    <>
+      <pre className="mt-2 overflow-x-auto font-mono text-xs leading-relaxed text-fg-secondary">{env.join("\n")}</pre>
+      {requireCustomer && <p className="mt-1 text-xs text-fg-secondary">{$t("settings.keys.claudeCodeCustomer")}</p>}
+      <p className="mt-1 text-xs text-fg-secondary">{$t("settings.keys.setBothThenRunClaudeIt")}</p>
+    </>
+  );
+}
 
 // Claude Code's status line for a gateway key: its spend, from the gateway's
 // GET /v1/usage. Claude Code hands the command the env it runs on, so the
@@ -134,7 +149,7 @@ export function KeyManager({
   workspaces: string[];
   /** Whether that list is a scope (some workspaces) rather than everything. */
   scoped: boolean;
-  /** Gateway keys, where offered (an admin of every workspace, on the
+  /** Model access, where offered (an admin of every project, on the
    *  hosted platform): the URL a coding agent is pointed at, or null when
    *  none is set yet. */
   gateway?: { url: string | null; onPlan?: boolean } | null;
@@ -176,24 +191,17 @@ export function KeyManager({
   // tasks it may have open — instead of a role and workspaces.
   const [kind, setKind] = useState<Kind>("api");
   const [createdKind, setCreatedKind] = useState<Kind>("api");
-  // A gateway key: one kind (owner, 2 Dec 2026: "one api key to every where
-  // disregarding where it was generated from"), paid by the plan, then the
-  // wallet on the account's terms. Limits of its own are optional, and only
-  // asked where they bind: an account not on its subscription, or a key that
-  // serves end customers. A subscriber is never asked for a dollar amount
-  // (subscription LOCK, 26 Nov 2026).
-  const [capUsd, setCapUsd] = useState("");
-  const [dailyUsd, setDailyUsd] = useState("");
   const subscriber = gateway?.onPlan === true;
-  const gatewayLimits = !subscriber || requireCust;
-  // The same for an API key that may also call the models (`foldrun login`'s kind).
   const apiLimits = !subscriber || requireCust;
   const [a2aWs, setA2aWs] = useState<string>(workspaces[0] ?? "");
   const [a2aChosen, setA2aChosen] = useState<string[]>([]);
   const [maxTasks, setMaxTasks] = useState("10");
   // One key (22 Nov 2026): an API key that may also call foldrun's models —
-  // offered where gateway keys are (an admin of every workspace, hosted).
+  // offered to admins of every project on the hosted platform.
   const [apiModels, setApiModels] = useState(false);
+  const [createdWithModels, setCreatedWithModels] = useState(false);
+  const [createdRequiresCustomer, setCreatedRequiresCustomer] = useState(false);
+  const [apiCap, setApiCap] = useState("");
   const [apiDaily, setApiDaily] = useState("");
   const [apiWallet, setApiWallet] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -213,8 +221,13 @@ export function KeyManager({
   };
   const planHelp = (k: KeyRow) => (k.gateway?.walletUsd === 0 ? $t("settings.keys.planOnlyHelp") : $t("settings.keys.onThePlanHelp"));
 
+  const a2aHasPublishedFlow = (a2aFlows[a2aWs] ?? []).some((flow) => flow.published);
+  const createDisabled = busy || (kind === "api"
+    ? narrow && chosen.length === 0
+    : !a2aHasPublishedFlow || a2aChosen.length === 0);
+
   const create = async () => {
-    if (busy) return; // one intent, one key: a double-click minted a second,
+    if (createDisabled) return; // one intent, one key: a double-click minted a second,
     setBusy(true); // undisplayed key that could only be found by its prefix.
     setError(null);
     try {
@@ -225,15 +238,15 @@ export function KeyManager({
         body: JSON.stringify(
           kind === "a2a"
             ? { tenant, label, expires, purpose: "a2a", workspace: a2aWs, flows: a2aChosen, maxTasks: Number(maxTasks) }
-            : kind === "gateway"
-              ? { tenant, label, expires, purpose: "gateway", credential: "account", ...(gatewayLimits && capUsd.trim() ? { capUsd: Number(capUsd) } : {}), ...(gatewayLimits && dailyUsd.trim() ? { dailyUsd: Number(dailyUsd) } : {}), ...(requireCust ? { requireCustomer: true } : {}) }
-              : { tenant, label, role, expires, ...(narrow ? { workspaces: chosen } : {}), ...(requireCust ? { requireCustomer: true } : {}), ...(gateway && apiModels ? { modelAccess: apiLimits ? { ...(apiDaily.trim() ? { dailyUsd: Number(apiDaily) } : {}), ...(apiWallet.trim() ? { walletUsd: Number(apiWallet) } : {}) } : {} } : {}) },
+            : { tenant, label, role, expires, ...(narrow ? { workspaces: chosen } : {}), ...(requireCust ? { requireCustomer: true } : {}), ...(gateway && apiModels ? { modelAccess: apiLimits ? { ...(apiCap.trim() ? { capUsd: Number(apiCap) } : {}), ...(apiDaily.trim() ? { dailyUsd: Number(apiDaily) } : {}), ...(apiWallet.trim() ? { walletUsd: Number(apiWallet) } : {}) } : {} } : {}) },
         ),
       });
       const data = await res.json();
       if (res.ok) {
         setCreated(data.key);
         setCreatedKind(kind);
+        setCreatedWithModels(Boolean(data.modelAccess));
+        setCreatedRequiresCustomer(kind === "api" && requireCust);
         setA2aChosen([]);
         setLabel("");
         setNarrow(false);
@@ -381,8 +394,10 @@ export function KeyManager({
       const data = await res.json();
       if (res.ok) {
         setCreated(data.key);
-        const was = keys.find((k) => k.id === id)?.purpose;
-        setCreatedKind(was === "a2a" || was === "gateway" ? was : "api");
+        const was = keys.find((k) => k.id === id);
+        setCreatedKind(was?.purpose === "a2a" ? "a2a" : "api");
+        setCreatedWithModels(Boolean(was?.gateway));
+        setCreatedRequiresCustomer(was?.requireCustomer === true);
         setRotating(null);
         router.refresh();
       } else setRowError({ id, message: data.error ?? $t("settings.keys.failedToRotateTheKey") });
@@ -393,8 +408,6 @@ export function KeyManager({
     }
   };
 
-  const createDisabled =
-    busy || (kind === "api" ? (narrow && chosen.length === 0) || false : kind === "gateway" ? false : !a2aWs || a2aChosen.length === 0);
   return (
     <div>
       {confirmDialog}
@@ -414,15 +427,9 @@ export function KeyManager({
             hint={
               kind === "a2a"
                 ? $t("settings.keys.opensA2aOnlyEveryApiRoute")
-                : kind === "gateway"
-                  ? $t("settings.keys.opensTheGatewayOnlyEveryApi")
-                  : $t("settings.keys.shownOnceCopyItWhenIt")
+                : $t("settings.keys.shownOnceCopyItWhenIt")
             }
-            footer={
-              <Button type="submit" variant="primary" disabled={createDisabled}>
-                {busy ? $t("settings.keys.creating") : $t("settings.keys.createKey")}
-              </Button>
-            }
+            footer={<CreateKeyFooter disabled={createDisabled} busy={busy} unpublishedProject={kind === "a2a" && !a2aHasPublishedFlow ? a2aWs : undefined} />}
           >
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -433,7 +440,6 @@ export function KeyManager({
                   <Select value={kind} onChange={(e) => setKind(e.target.value as Kind)} className="w-full" aria-label={$t("settings.keys.whatTheKeyIsFor")}>
                     <option value="api">{$t("settings.keys.apiKey")}</option>
                     <option value="a2a">{$t("settings.keys.a2aKeyAnOutsideAgent")}</option>
-                    {gateway && <option value="gateway">{$t("settings.keys.gatewayKeyClaudeCode")}</option>}
                   </Select>
                 </Field>
                 {/* A key carries a role like a member does. Editor is the default
@@ -511,26 +517,6 @@ export function KeyManager({
                 </div>
               )}
 
-              {kind === "gateway" && gateway && (
-                <div className="space-y-3 rounded-md border border-line bg-sunken p-4 text-sm text-fg-muted">
-                  {/* A coding agent's key: Claude Code (or any tool that takes
-                      an Anthropic base URL and key), one kind whatever made
-                      it, paid by the plan, then the wallet. No /v1 route. */}
-                  <p>{gatewayLimits ? $t("settings.keys.gatewayKeyOneWallet") : $t("settings.keys.gatewayKeyOnePlan")}</p>
-                  {gatewayLimits && (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label={$t("settings.keys.spendingLimitUsd")}>
-                      <Input type="number" min={0.01} step={0.01} value={capUsd} onChange={(e) => setCapUsd(e.target.value)} placeholder={$t("settings.keys.limitNone")} className="w-full" aria-label={$t("settings.keys.theMostTheKeyMaySpend")} />
-                    </Field>
-                    <Field label={$t("settings.keys.dailyLimitUsdUtcDay")}>
-                      <Input type="number" min={0.01} step={0.01} value={dailyUsd} onChange={(e) => setDailyUsd(e.target.value)} placeholder={$t("settings.keys.limitNone")} className="w-full" aria-label={$t("settings.keys.theMostTheKeyMaySpend2")} />
-                    </Field>
-                  </div>
-                  )}
-                  {gatewayLimits && <p>{$t("settings.keys.gatewayLimitsOptional")}</p>}
-                </div>
-              )}
-
               {kind !== "a2a" && (
                 <div className="text-sm text-fg-muted">
                   {/* FOL-168: a partner's guard — nothing this key does slips past
@@ -539,9 +525,7 @@ export function KeyManager({
                     {$rich("settings.keys.requireACustomerId", { checkbox: $el(<Checkbox checked={requireCust} onCheckedChange={(checked: boolean) => setRequireCust(checked)} />) })}
                   </label>
                   <p className="mt-1">
-                    {kind === "gateway"
-                      ? $t("settings.keys.everyCallMustSendXFoldrun")
-                      : $t("settings.keys.everyRunItStartsMustName")}
+                    {$t("settings.keys.everyRunItStartsMustName")}
                   </p>
                 </div>
               )}
@@ -580,6 +564,9 @@ export function KeyManager({
                           <p>{apiLimits ? $t("settings.keys.apiKeyModelAccessHelp") : $t("settings.keys.apiKeyModelAccessPlan")}</p>
                           {apiLimits && (
                           <div className="flex flex-wrap items-center gap-4">
+                            <label className="inline-flex items-center gap-2">
+                              {$rich("settings.keys.apiKeyModelCap", { input: $el(<Input type="number" min={0.01} step="0.01" value={apiCap} onChange={(e) => setApiCap(e.target.value)} className="w-24" />) })}
+                            </label>
                             <label className="inline-flex items-center gap-2">
                               {$rich("settings.keys.apiKeyModelDaily", { input: $el(<Input type="number" min={0.01} step="0.01" value={apiDaily} onChange={(e) => setApiDaily(e.target.value)} className="w-24" />) })}
                             </label>
@@ -629,19 +616,15 @@ export function KeyManager({
               {$t("settings.keys.done")}
             </Button>
           </div>
-          {createdKind === "gateway" ? (
-            <pre className="mt-2 overflow-x-auto font-mono text-xs leading-relaxed text-fg-secondary">
-              {`export ANTHROPIC_BASE_URL=${gateway?.url ?? "<not set on this platform yet>"}\nexport ANTHROPIC_AUTH_TOKEN=${created.slice(0, 12)}…`}
-            </pre>
-          ) : (
-            <p className="mt-2 font-mono text-xs leading-relaxed text-fg-secondary">
-              {$t("settings.keys.export")}{" "}{keyEnvName(createdKind)}={created.slice(0, 12)}…
-            </p>
+          <p className="mt-2 font-mono text-xs leading-relaxed text-fg-secondary">
+            {$t("settings.keys.export")}{" "}{keyEnvName(createdKind)}={created.slice(0, 12)}…
+          </p>
+          {createdWithModels && gateway?.url && (
+            <ClaudeCodeSetup url={gateway.url} keyPrefix={created.slice(0, 12)} requireCustomer={createdRequiresCustomer} />
           )}
           {/* The CLI reads FOLDRUN_TOKEN itself: on CloudAgent the variable is handed over as --token. */}
           {createdKind === "api" && currentBrand() === "cloudagent" && <p className="mt-1 font-mono text-xs text-fg-secondary">{$t("settings.keys.passItAsToken", { url: brandWords().api ?? window.location.origin })}</p>}
-          {createdKind === "gateway" && <p className="mt-1 text-xs text-fg-secondary">{$t("settings.keys.setBothThenRunClaudeIt")}</p>}
-          {createdKind === "gateway" && (
+          {createdWithModels && gateway?.url && (
             <>
               <p className="mt-3 text-xs text-fg-secondary">{$t("settings.keys.toSeeTheKeySInput")}</p>
               <pre className="mt-1 overflow-x-auto font-mono text-xs leading-relaxed text-fg-secondary">{statusLineSetting()}</pre>
@@ -718,7 +701,7 @@ export function KeyManager({
                             <span>{$t("settings.keys.planNotBilled", { plan: k.gateway.plan === "max" ? "max" : "pro" })}</span>
                           </Tooltip>
                         )}
-                        {k.purpose === "gateway" && modelsLine(k.gateway?.models) && (
+                        {modelsLine(k.gateway?.models) && (
                           <Tooltip label={$t("settings.keys.whatClaudeCodeSTiersRun")}>
                             <span>{modelsLine(k.gateway?.models)}</span>
                           </Tooltip>
@@ -871,7 +854,7 @@ export function KeyManager({
                       )}
                       {rotating === k.id && (
                         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-line bg-sunken p-3 text-sm">
-                          <span className="text-fg-muted">{k.purpose === "gateway" ? $t("settings.keys.aNewKeyWithThisLabel2") : $t("settings.keys.aNewKeyWithThisLabel")}</span>
+                          <span className="text-fg-muted">{$t("settings.keys.aNewKeyWithThisLabel")}</span>
                           <Select value={grace} onChange={(e) => setGrace(e.target.value)} size="sm" aria-label={$t("settings.keys.whatHappensToTheOldKey")}>
                             {GRACE.map((g) => (
                               <option key={g.v} value={g.v}>
@@ -901,7 +884,7 @@ export function KeyManager({
                     </div>
                     {manages && (
                       <div className="flex shrink-0 items-center gap-1 max-sm:-ms-2.5">
-                        {!k.revokedAt && k.purpose === "gateway" && !expired && !k.replacedBy && (
+                        {!scoped && !k.revokedAt && k.gateway && k.purpose !== "a2a" && !k.scope && !expired && !k.replacedBy && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -914,7 +897,7 @@ export function KeyManager({
                             {$t("settings.keys.models")}
                           </Button>
                         )}
-                        {!k.revokedAt && !expired && !k.replacedBy && (
+                        {!k.revokedAt && !expired && !k.replacedBy && k.purpose !== "gateway" && (
                           <Button variant="ghost" size="sm" onClick={() => setRotating(rotating === k.id ? null : k.id)}>
                             {$t("settings.keys.rotate")}
                           </Button>
@@ -936,6 +919,21 @@ export function KeyManager({
           )}
         </div>
       </section>
+    </div>
+  );
+}
+
+export function CreateKeyFooter({ disabled, busy, unpublishedProject }: { disabled: boolean; busy: boolean; unpublishedProject?: string }) {
+  return (
+    <div>
+      <Button type="submit" variant="primary" disabled={disabled} aria-describedby={unpublishedProject ? "a2a-key-publish-help" : undefined}>
+        {busy ? $t("settings.keys.creating") : $t("settings.keys.createKey")}
+      </Button>
+      {unpublishedProject && (
+        <p id="a2a-key-publish-help" className="mt-2 text-sm text-fg-muted" role="status">
+          {$t("settings.keys.a2aKeyPublishHelp", { frontmatter: "a2a: { publish: true }", command: `${brandWords().cli} a2a publish <flow> --to ${unpublishedProject}` })}
+        </p>
+      )}
     </div>
   );
 }

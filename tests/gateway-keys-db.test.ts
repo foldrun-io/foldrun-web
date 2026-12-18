@@ -1,10 +1,11 @@
-// A gateway key minted into Postgres: the grant round-trips, the list shows
-// it, rotation keeps it, and the web funnel still refuses it.
+// Seed an older Claude Code key in Postgres to check its legacy grant and
+// the modelAccess replacement for new keys.
 //
 //   FOLDRUN_TEST_DATABASE_URL=postgres://foldrun:test@localhost:55432/foldrun \
 //     node --import ./tests/register.mjs --test tests/gateway-keys-db.test.ts
 
 import test from "node:test";
+import crypto from "node:crypto";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -22,13 +23,21 @@ if (url) {
 // A price list, so a model map has something priced to point at (Part A5).
 process.env.FOLDRUN_MODEL_PRICES = JSON.stringify({ "anthropic/claude-opus-5-5": [5, 25, 0.5, 6.25, 64000] });
 
-test("a gateway key keeps its limits through the table and a rotation, and opens no /v1 route", opts, async () => {
+test("older Claude Code keys keep their grants, and new keys use modelAccess", opts, async () => {
   const { migrate } = await import("@/platform/db.ts");
   await migrate();
   const { NextRequest } = await import("next/server");
   const { createApiKey, rotateApiKey, listApiKeys, resolveTenant } = await import("../server/auth.ts");
   const tenant = `gwdb${Date.now()}`;
-  const { key, record } = await createApiKey(tenant, "claude code", undefined, undefined, "viewer", null, { gateway: { capUsd: 20, dailyUsd: 5 } });
+  const { insertApiKeyDb } = await import("@/platform/api-keys-db");
+  const key = `fr_gw_${crypto.randomBytes(24).toString("hex")}`;
+  const record = {
+    id: crypto.randomBytes(6).toString("hex"), tenant, label: "Claude Code", prefix: key.slice(0, 12),
+    hash: crypto.createHash("sha256").update(key).digest("hex"),
+    createdAt: new Date().toISOString(), revokedAt: null, expiresAt: null, workspaces: null,
+    role: "viewer" as const, purpose: "gateway" as const, gateway: { capUsd: 20, dailyUsd: 5 },
+  };
+  await insertApiKeyDb(record);
   assert.match(key, /^fr_gw_[0-9a-f]{48}$/, "a gateway key says so (FOL-154)");
   assert.equal(record.purpose, "gateway");
   const row = (await listApiKeys(tenant)).find((k) => k.id === record.id)!;
@@ -44,56 +53,18 @@ test("a gateway key keeps its limits through the table and a rotation, and opens
     const r = await keysRoute.POST(new NextRequest("https://app.example.test/v1/keys", { method: "POST", headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" }, body: JSON.stringify(body) }));
     return { status: r.status, body: (await r.json()) as Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
   };
-  const ok = await post({ purpose: "gateway", label: "laptop", capUsd: 12.345, dailyUsd: 3 });
+  const refused = await post({ purpose: "gateway", label: "laptop", capUsd: 12.345 });
+  assert.equal(refused.status, 400);
+  assert.match(refused.body.error, /modelAccess/);
+  assert.equal(refused.body.key, undefined);
+  const ok = await post({ label: "laptop", modelAccess: { capUsd: 12.345, dailyUsd: 3 } });
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
-  assert.equal(ok.body.capUsd, 12.35);
+  assert.equal(ok.body.modelAccess.capUsd, 12.35);
   assert.equal(ok.body.gatewayUrl, "https://gateway.example.test");
-  assert.equal((await post({ purpose: "gateway", capUsd: 0.001 })).status, 400, "a limit that rounds to $0 is refused (Codex review)");
-  // No limit of its own (28 Nov 2026): the subscription pays, then the wallet by the account's own rules.
-  const unlimited = await post({ purpose: "gateway", label: "claude code" });
-  assert.equal(unlimited.status, 200, JSON.stringify(unlimited.body));
-  assert.equal(unlimited.body.capUsd, null);
-  assert.equal(unlimited.body.dailyUsd, null);
-  // One kind of key (owner, 2 Dec 2026): unsaid is the account credential, the account's own terms.
-  assert.equal(unlimited.body.credential, "account");
-  assert.equal(unlimited.body.walletUsd, null);
-  assert.equal(unlimited.body.note, undefined, "nothing to explain: it asked for no other kind");
-  const planOnly = await post({ purpose: "gateway", label: "plan only", walletUsd: 0 });
-  assert.equal(planOnly.status, 200, JSON.stringify(planOnly.body));
-  assert.equal(planOnly.body.walletUsd, 0, "a wallet budget no longer needs credential: account");
-  const list = (await (await keysRoute.GET(new NextRequest("https://app.example.test/v1/keys", { headers: { authorization: `Bearer ${admin}` } }))).json()) as { keys: { id: string; gateway?: { spentUsd: number; todayUsd: number } }[]; gatewayUrl: string };
+  assert.equal((await post({ modelAccess: { capUsd: 0.001 } })).status, 400);
+  const list = await (await keysRoute.GET(new NextRequest("https://app.example.test/v1/keys", { headers: { authorization: `Bearer ${admin}` } }))).json();
   assert.equal(list.gatewayUrl, "https://gateway.example.test");
-  const listedOk = list.keys.find((k) => k.id === ok.body.id)!.gateway as Record<string, unknown>;
-  assert.equal(listedOk.capUsd, 12.35);
-  assert.equal(listedOk.dailyUsd, 3);
-  assert.equal(listedOk.credential, "account", "a key with limits is the one kind too");
-  assert.equal(listedOk.spentUsd, 0);
-
-  // An older caller asking for a login key (one key, owner 2 Dec 2026): the
-  // one kind is made, for any account, and the answer says so; what such a
-  // request was refused before is still refused.
-  const prevAllowed = process.env.FOLDRUN_PLATFORM_KEY_ACCOUNTS;
-  process.env.FOLDRUN_PLATFORM_KEY_ACCOUNTS = "someone-else";
-  try {
-    assert.equal((await post({ purpose: "gateway", credential: "login", capUsd: 5 })).status, 400, "a login request takes no dollar limit");
-    assert.equal((await post({ purpose: "gateway", credential: "login", walletUsd: 5 })).status, 400, "nor a wallet budget");
-    assert.equal((await post({ purpose: "gateway", credential: "other" })).status, 400);
-    assert.equal((await post({ purpose: "gateway", credential: "login", plan: "ultra" })).status, 400, "pro or max");
-    const login = await post({ purpose: "gateway", credential: "login", plan: "max", label: "mine" });
-    assert.equal(login.status, 200, JSON.stringify(login.body));
-    assert.equal(login.body.credential, "account", "the one kind, not a login key");
-    assert.equal(login.body.walletUsd, null, "the account's own terms");
-    assert.equal(login.body.capUsd, null);
-    assert.equal(login.body.plan, "max", "the size it asked for, echoed: the answer keeps a login answer's shape");
-    assert.match(String(login.body.note), /no longer a kind of its own/);
-    const listed = (await (await keysRoute.GET(new NextRequest("https://app.example.test/v1/keys", { headers: { authorization: `Bearer ${admin}` } }))).json()) as { keys: { id: string; gateway?: Record<string, unknown> }[] };
-    const g = listed.keys.find((k) => k.id === login.body.id)!.gateway!;
-    assert.equal(g.credential, "account");
-    assert.equal(g.plan, undefined);
-  } finally {
-    if (prevAllowed === undefined) delete process.env.FOLDRUN_PLATFORM_KEY_ACCOUNTS;
-    else process.env.FOLDRUN_PLATFORM_KEY_ACCOUNTS = prevAllowed;
-  }
+  assert.equal(list.keys.find((k: { id: string }) => k.id === record.id).purpose, "gateway");
 
   // The model map (Part A5): set and cleared through PATCH /v1/keys/<id>.
   const idRoute = (await import("../app/v1/keys/[id]/route.ts")) as { PATCH: (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ id: string }> }) => Promise<Response> };
@@ -127,8 +98,5 @@ test("a gateway key keeps its limits through the table and a rotation, and opens
   assert.equal((await patch(plain.id, { models: null })).status, 400, "not a gateway key");
   assert.equal((await patch(ok.body.id, { models: null })).status, 200);
 
-  const { record: next, key: rotated } = await rotateApiKey(tenant, record.id, 0);
-  assert.match(rotated, /^fr_gw_/, "a rotation keeps the kind's prefix");
-  assert.equal(next.purpose, "gateway");
-  assert.deepEqual(next.gateway, { capUsd: 20, dailyUsd: 5 });
+  await assert.rejects(rotateApiKey(tenant, record.id, 0), /Create an API key with model access/);
 });

@@ -120,7 +120,8 @@ test("an admin mints an A2A key for one workspace's flows; the request is checke
   assert.equal((await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["nope"] })).status, 400, "an unknown flow");
   const unpublished = await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads", "plain", "hidden"] });
   assert.equal(unpublished.status, 400, "a flow not published now (FOL-112 N6)");
-  assert.match(unpublished.body.error, /^plain, hidden are not published over A2A in desk — publish them first/);
+  assert.match(unpublished.body.error, /Publish these flows over A2A first: plain, hidden/);
+  assert.match(unpublished.body.error, /a2a: \{ publish: true \}/);
   assert.equal((await mint(admin, { purpose: "a2a", workspace: "nowhere", flows: ["leads"] })).status, 400);
   assert.equal((await mint(admin, { purpose: "a2a", workspace: "desk", flows: [] })).status, 400);
   assert.equal((await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads"], role: "admin" })).status, 400, "an A2A key takes no role");
@@ -131,6 +132,14 @@ test("an admin mints an A2A key for one workspace's flows; the request is checke
   const row = listed.keys.find((k) => k.id === minted.body.id)!;
   assert.equal(row.purpose, "a2a");
   assert.equal(row.a2a!.principal, minted.body.id, "a fresh key is its own principal");
+});
+
+test("a project with no published A2A flows explains how to publish before creating a key", async () => {
+  workspace("acme", "smoke", { check: flow("check", "  publish: false\n") });
+  const result = await mint(admin, { purpose: "a2a", workspace: "smoke", flows: ["check"] });
+  assert.equal(result.status, 400);
+  assert.equal(result.body.error, "This project has no flows published over A2A. Publish a flow with a2a: { publish: true } in its frontmatter, or run foldrun a2a publish <flow> --to smoke.");
+  assert.equal(result.body.key, undefined);
 });
 
 test("an A2A key is refused by every ordinary /v1 route — runs, source, storage, approve, answer, keys, starting a flow", async () => {

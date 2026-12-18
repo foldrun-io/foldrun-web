@@ -18,30 +18,31 @@ process.env.FOLDRUN_DISABLE_WORKER = "1";
 process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 
 const { NextRequest } = await import("next/server");
-const { createApiKey, resolveTenant } = await import("../server/auth.ts");
+const { createApiKey, listApiKeys, resolveTenant } = await import("../server/auth.ts");
 type Req = InstanceType<typeof NextRequest>;
 const keysRoute = (await import("../app/v1/keys/route.ts")) as { POST: (req: Req) => Promise<Response> };
 
 const admin = (await createApiKey("acme", "admin", undefined, undefined, "admin")).key;
-const scoped = (await createApiKey("acme", "scoped", undefined, undefined, "admin", ["desk"])).key;
 const editor = (await createApiKey("acme", "ed", undefined, undefined, "editor")).key;
 const json = (key: string) => ({ authorization: `Bearer ${key}`, "content-type": "application/json" });
-async function mint(by: string, body: Record<string, unknown>) {
-  const res = await keysRoute.POST(new NextRequest("https://app.example.test/v1/keys", { method: "POST", headers: json(by), body: JSON.stringify(body) }));
+async function mint(by: string, body: Record<string, unknown>, version?: string) {
+  const res = await keysRoute.POST(new NextRequest("https://app.example.test/v1/keys", { method: "POST", headers: { ...json(by), ...(version ? { "Foldrun-Version": version } : {}) }, body: JSON.stringify(body) }));
   return { status: res.status, body: (await res.json()) as Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
-test("a gateway key's request is checked before anything is made (and a self-hosted install has no gateway)", async () => {
+test("current and older pins refuse gateway key creation and name modelAccess", async () => {
   const g = { purpose: "gateway", capUsd: 20 };
+  const before = (await listApiKeys("acme")).length;
   assert.equal((await mint(editor, g)).status, 403, "minting needs keys:manage");
-  assert.equal((await mint(scoped, g)).status, 403, "it spends the whole account's balance: not a workspace-scoped admin");
-  // Without a database nothing is minted: the gateway reads its keys there.
-  const fileMode = await mint(admin, { ...g, credential: "organization" });
-  assert.equal(fileMode.status, 400);
-  assert.match(fileMode.body.error, /hosted platform/);
-  // The rest is refused whatever the database (the body is read first).
-  assert.equal((await mint(admin, { purpose: "gateway", role: "admin", capUsd: 20 })).status, 400, "no role: it opens the gateway only");
-  assert.equal((await mint(admin, { purpose: "gateway", flows: ["x"], capUsd: 20 })).status, 400);
+  for (const version of [undefined, "2026-10-01", "2026-12-24", "2026-12-25"]) {
+    const result = await mint(admin, g, version);
+    assert.equal(result.status, 400);
+    assert.equal(result.body.code, "gateway_key_retired");
+    assert.match(result.body.error, /Move any top-level "capUsd", "dailyUsd", and "walletUsd" into "modelAccess"/);
+    assert.match(result.body.error, /"modelAccess": \{\} only for a key without per-key spending limits/);
+    assert.equal(result.body.key, undefined);
+  }
+  assert.equal((await listApiKeys("acme")).length, before);
 });
 
 test("a gateway key opens no /v1 route: the funnel refuses it, whatever it asks for", async () => {
@@ -56,6 +57,11 @@ test("a gateway key opens no /v1 route: the funnel refuses it, whatever it asks 
   const res = await resolveTenant(new NextRequest("https://app.example.test/v1/projects", { headers: { authorization: `Bearer ${key}` } }));
   assert.equal(res.tenant, null);
   assert.ok(!res.tenant && res.status === 403 && /gateway key/.test(res.message));
+  const rotate = await import("../app/v1/keys/[id]/rotate/route.ts");
+  const answer = await rotate.POST(new NextRequest(`https://app.example.test/v1/keys/${record.id}/rotate`, { method: "POST", headers: json(admin), body: "{}" }), { params: Promise.resolve({ id: record.id }) });
+  assert.equal(answer.status, 400);
+  assert.match((await answer.json()).error, /modelAccess/);
+  assert.equal((await listApiKeys("acme")).find((k) => k.id === record.id)?.revokedAt, null);
 });
 
 test("a gateway key's model map is checked: tiers only, served providers, priced models, Claude-only on a login key", async () => {
@@ -77,6 +83,10 @@ test("a key minted with projects has only the requested scope", async () => {
   const minted = await mint(admin, { projects: ["desk"] });
   assert.equal(minted.status, 200, JSON.stringify(minted.body));
   assert.deepEqual(minted.body.workspaces, ["desk"]);
+  const noProjects = await mint(admin, { role: "viewer", projects: [] });
+  assert.equal(noProjects.status, 200, JSON.stringify(noProjects.body));
+  assert.equal(noProjects.body.role, "viewer");
+  assert.deepEqual(noProjects.body.workspaces, []);
   assert.equal((await mint(admin, { projects: "desk" })).status, 400);
   assert.equal((await mint(admin, { projects: [17] })).status, 400);
   assert.equal((await mint(admin, { projects: ["missing"] })).status, 400);

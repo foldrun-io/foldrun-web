@@ -1,6 +1,7 @@
+import { errorBody } from "@/server/error-shape";
 import { walletAmount } from "@/server/gateway-keys";
 import { brandAddress, discoveryBrand, pageBrand } from "@/server/brand";
-import { versionedJson } from "@/server/api-version";
+import { GATEWAY_KEY_RETIREMENT, versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { createApiKey, listApiKeys, revokeApiKey, resolveTenant, parseKeyExpiry, type Actor, type ModelGrantInput, type PersonBound } from "@/server/auth";
 import { audit } from "@/server/audit";
@@ -13,7 +14,7 @@ import { listWorkspaces, listFlows } from "@/lib/store";
 import { isA2aPublished } from "@/lib/a2a-publish";
 import { errorResponse, ApiError, refuse } from "@/server/api";
 import { idempotent } from "@/server/idempotency";
-import { checkModels, gatewayOffered, gatewayUrl, withGatewaySpend } from "@/server/gateway-keys";
+import { gatewayOffered, gatewayUrl, withGatewaySpend } from "@/server/gateway-keys";
 import { jsonObject } from "@/server/body";
 import { assertServiceKeyManager, getServiceAccount, isServiceKey, serviceManager, SERVICE_KEY_MAX_DAYS } from "@/server/service-accounts";
 
@@ -96,11 +97,13 @@ async function postOnce(req: NextRequest) {
     let parsed: Record<string, unknown> | undefined;
     const bodyOf = async () => (parsed ??= ((await jsonObject(req)) ?? {}) as Record<string, unknown>);
     const { tenant, minter, who, by } = await authorize(req, async () => (await bodyOf()).tenant as string | undefined);
-    // A service account's key (In/Out S2): after the caller is known, its own
-    // gate too — a person who manages the project — never only the generic
-    // one an API key made by hand passes.
-    if ((await bodyOf()).serviceAccount !== undefined) return await mintServiceKey(req, await bodyOf());
-    const body = (await bodyOf()) as {
+    const raw = await bodyOf();
+    if (raw.purpose === "gateway") {
+      return versionedJson(req, errorBody(GATEWAY_KEY_RETIREMENT, 400, { code: "gateway_key_retired" }), { status: 400 });
+    }
+    // A service account's key also requires a person who manages the project.
+    if (raw.serviceAccount !== undefined) return await mintServiceKey(req, raw);
+    const body = raw as {
       tenant?: string;
       label?: string;
       /** A deploy key, once: one workspace, for the platform's own git.
@@ -125,23 +128,9 @@ async function postOnce(req: NextRequest) {
       purpose?: string;
       flows?: unknown;
       maxTasks?: unknown;
-      /** "gateway" keys: the most the key may spend in all, and per UTC day, USD. */
-      capUsd?: unknown;
-      dailyUsd?: unknown;
-      /** "gateway" keys: "account" or unsaid, the one kind (2 Dec 2026);
-       *  "login" is read as the same and said so in the answer's `note`. */
-      credential?: unknown;
-      /** With credential "login": "pro" or "max", checked and set aside
-       *  since 2 Dec 2026 (a bought plan sizes the account's share). */
-      plan?: unknown;
-      /** FOL-168: every run (an API key) or gateway call (a gateway key)
-       *  must name an end customer. */
+      /** FOL-168: runs and gateway calls must name an end customer. */
       requireCustomer?: unknown;
-      /** One key (22 Nov 2026): an API key that may also call foldrun's
-       *  models — { dailyUsd?, capUsd?, walletUsd? }, at least one of the
-       *  first two; the plan pays first, then bought credits up to walletUsd
-       *  (0, the plan alone, when unsaid). Only an admin of every workspace
-       *  may give it, as for a gateway key. */
+      /** A hosted API key's model grant and its optional spending limits. */
       modelAccess?: unknown;
     };
     if (body.projects !== undefined) {
@@ -152,12 +141,11 @@ async function postOnce(req: NextRequest) {
       body.workspaces = body.projects;
     }
     if (body.requireCustomer !== undefined && typeof body.requireCustomer !== "boolean") return refuse("requireCustomer is true or false", 400);
-    if (body.requireCustomer === true && body.purpose === "a2a") return refuse("an A2A key's caller is one outside agent — requireCustomer is for API and gateway keys", 400);
+    if (body.requireCustomer === true && body.purpose === "a2a") return refuse("an A2A key's caller is one outside agent — requireCustomer is for API keys", 400);
     const requireCustomer = body.requireCustomer === true ? { requireCustomer: true } : {};
-    if (body.modelAccess !== undefined && body.purpose !== undefined) return refuse("modelAccess goes on an API key (no purpose) — a gateway key has its limits as capUsd and dailyUsd", 400);
+    if (body.modelAccess !== undefined && body.purpose !== undefined) return refuse("modelAccess goes on an API key (omit purpose)", 400);
     if (body.purpose !== undefined) {
-      if (body.purpose === "gateway") return await mintGatewayKey(req, tenant, minter, who, by, body);
-      if (body.purpose !== "a2a") return refuse(`purpose must be "a2a" or "gateway" (or left out, for an API key) — got ${JSON.stringify(body.purpose)}`, 400);
+      if (body.purpose !== "a2a") return refuse(`purpose must be "a2a" (or left out, for an API key) — got ${JSON.stringify(body.purpose)}`, 400);
       // Awaited, so its throws (a bad expiry, a workspace outside the
       // minter's scope) reach the catch below and answer 400/403.
       return await mintA2aKey(req, tenant, minter, who, by, body);
@@ -276,23 +264,20 @@ async function mintA2aKey(
   // (keyWithin, revokeKeysBeyond) for who may see and end it.
   const grant = withinMinter(minter, { role: "viewer", workspaces: [workspace] });
   if (!listWorkspaces(tenant).some((w) => w.name === workspace)) return refuse(`no such project: ${workspace}`, 400);
+  const listed = listFlows(tenant, workspace);
+  const published = new Set(listed.filter((f) => isA2aPublished(f.a2a)).map((f) => f.name));
+  const publishHelp = `Publish a flow with a2a: { publish: true } in its frontmatter, or run foldrun a2a publish <flow> --to ${workspace}.`;
+  if (!published.size) return refuse(`This project has no flows published over A2A. ${publishHelp}`, 400);
   if (!Array.isArray(body.flows) || !body.flows.length || body.flows.some((f) => typeof f !== "string" || !f)) {
     return refuse("an A2A key needs { flows: [\"<flow>\", …] } — the flows it may call", 400);
   }
   const flows = [...new Set(body.flows as string[])];
   if (flows.length > 50) return refuse("an A2A key names at most 50 flows", 400);
-  const listed = listFlows(tenant, workspace);
   const have = new Set(listed.map((f) => f.name));
   const unknown = flows.filter((f) => !have.has(f));
   if (unknown.length) return refuse(`no such flow in ${workspace}: ${unknown.join(", ")}`, 400);
-  // Published first (FOL-112 N6, 5 Nov 2026): a key for a flow nobody has
-  // published is a key waiting for whoever publishes it next. Unpublishing
-  // later still closes the flow to every key at once (read on every call).
-  const published = new Set(listed.filter((f) => isA2aPublished(f.a2a)).map((f) => f.name));
   const unpublished = flows.filter((f) => !published.has(f));
-  if (unpublished.length) {
-    return refuse(`${unpublished.join(", ")} ${unpublished.length === 1 ? "is" : "are"} not published over A2A in ${workspace} — publish ${unpublished.length === 1 ? "it" : "them"} first (\`foldrun a2a publish <flow> --to ${workspace}\`, or the flow's Publish over A2A control), then mint the key`, 400);
-  }
+  if (unpublished.length) return refuse(`Publish these flows over A2A first: ${unpublished.join(", ")}. ${publishHelp}`, 400);
   const maxTasks = body.maxTasks === undefined ? A2A_DEFAULT_TASKS : Number(body.maxTasks);
   if (!Number.isInteger(maxTasks) || maxTasks < 1 || maxTasks > A2A_MAX_TASKS) return refuse(`maxTasks must be a whole number from 1 to ${A2A_MAX_TASKS}`, 400);
   // A service key lives at most SERVICE_KEY_MAX_DAYS, and that long when
@@ -331,9 +316,6 @@ async function mintA2aKey(
 /** The most a gateway key's limit may be set to: a typo, not a plan. */
 const GATEWAY_MAX_USD = 100_000;
 
-/** A limit from the body, in cents: at least $0.01 once rounded (Codex
- *  review: $0.001 rounded to a $0 limit, a key refused on its first call),
- *  or null when unsaid. */
 /** An account key's wallet budget: 0 (the plan alone) up to the gateway's
  *  most, or null — no amount of its own, the account's pay-as-you-go terms
  *  decide (28 Nov 2026). Unsaid is null too; a NaN or a word is refused. */
@@ -344,13 +326,8 @@ function walletBudget(v: unknown): number | null {
   return n;
 }
 
-/**
- * An API key's model access as asked (one key, 22 Nov 2026), checked by the
- * rules a gateway key is minted under: the hosted platform only, an admin
- * of every workspace (it spends the account's balance, whatever workspaces
- * the key itself opens), a limit of its own, and a wallet budget that is 0
- * unless said. Throws the 400 or 403 the caller answers.
- */
+/** Only an admin of every project on the hosted platform can grant model access.
+ *  Model calls can spend the organization's balance even on a project-scoped key. */
 function modelAccessOf(v: unknown, minter: Pick<Actor, "workspaces">): ModelGrantInput {
   if (!v || typeof v !== "object" || Array.isArray(v)) throw new ApiError("modelAccess must be an object: { dailyUsd?, capUsd?, walletUsd? }", 400);
   const o = v as Record<string, unknown>;
@@ -370,76 +347,6 @@ function usdLimit(v: unknown, name: string): number | null {
   if (!Number.isFinite(n) || n < 0.01 || n > GATEWAY_MAX_USD) throw new ApiError(`${name} must be a number of dollars from 0.01 to ${GATEWAY_MAX_USD}`, 400);
   return n;
 }
-
-/**
- * Mint a gateway key (10 Nov 2026): what a coding agent such as Claude Code
- * sends to the gateway door as ANTHROPIC_AUTH_TOKEN. It spends the account's
- * plan and balance, so it is an ACCOUNT-wide power: only an admin whose scope
- * is the whole account may mint one (a workspace-scoped admin cannot spend
- * what is not theirs). It opens no /v1 route (resolveTenant), so it cannot
- * read a workspace or mint a key.
- *
- * One key (owner, 2 Dec 2026: "one api key to every where disregarding where
- * it was generated from"): every gateway key is minted as the one kind, the
- * account credential: the plan pays (the account's Claude subscription where
- * it has one, at the gateway), then the wallet on the account's terms. The
- * gateway serves it the same whatever made it (dashboard, `foldrun login`,
- * the setup script; platform 674603d). `credential: "login"` is still read,
- * and mints this same kind, saying so in `note`; its `plan` is checked and
- * set aside (a bought plan sizes the account's share). capUsd and dailyUsd
- * stay for a key held tighter: they bind a key that serves end customers,
- * and any key of an account not on a subscription; a subscriber's own key
- * has no dollar limit at the gateway (subscription LOCK, 26 Nov 2026).
- */
-async function mintGatewayKey(
-  req: NextRequest,
-  tenant: string,
-  minter: Pick<Actor, "role" | "workspaces">,
-  who: string | undefined,
-  by: string,
-  body: { label?: string; capUsd?: unknown; dailyUsd?: unknown; walletUsd?: unknown; credential?: unknown; plan?: unknown; models?: unknown; expires?: string | number | null; role?: unknown; workspaces?: unknown; workspace?: unknown; flows?: unknown; requireCustomer?: unknown },
-) {
-  // FOL-168: its calls must carry x-foldrun-customer.
-  const requireCustomer = body.requireCustomer === true ? { requireCustomer: true } : {};
-  if (body.role !== undefined || body.workspaces !== undefined || body.workspace !== undefined || body.flows !== undefined) {
-    return refuse("a gateway key takes capUsd and dailyUsd, not role, projects or flows — it opens the gateway only, never the API", 400);
-  }
-  if (minter.workspaces !== null) return refuse("a gateway key spends the whole organization's balance — only an admin of every project may mint one", 403);
-  if (!gatewayOffered()) return refuse("gateway keys are for the hosted platform — the gateway reads its keys from the database", 400);
-  if (body.credential !== undefined && body.credential !== "login" && body.credential !== "account" && body.credential !== "organization") return refuse(`credential must be "organization" or left out (one kind of key since 2 Dec 2026: the plan first, then the wallet on the organization's terms) — got ${JSON.stringify(body.credential)}`, 400);
-  // An older caller's login key: the same one kind now. Its answer keeps
-  // the fields a login answer had (`plan`: the size it asked for, which a
-  // bought plan now decides) so its shape does not change for that caller. What such a request
-  // was refused before (a dollar amount on it, a size other than pro or max)
-  // is still refused, so what it asks for never widens silently.
-  const askedLogin = body.credential === "login";
-  if (askedLogin && (body.capUsd !== undefined || body.dailyUsd !== undefined || body.walletUsd !== undefined)) return refuse("credential \"login\" takes no capUsd, dailyUsd or walletUsd — leave credential out for a key with limits of its own", 400);
-  if (askedLogin && body.plan !== undefined && body.plan !== "pro" && body.plan !== "max") return refuse(`plan must be "pro" or "max" — got ${JSON.stringify(body.plan)}`, 400);
-  const capUsd = usdLimit(body.capUsd, "capUsd");
-  const dailyUsd = usdLimit(body.dailyUsd, "dailyUsd");
-  // No limit of its own is the normal key (owner, 28 Nov 2026: "we are selling subscriptions, so why should
-  // coding agent and our script set limits"): the plan pays, then the wallet up to the account's monthly limit. Unsaid: no wallet amount of its own, the account's pay-as-you-go rules;
-  // 0 the plan alone.
-  const walletUsd = walletBudget(body.walletUsd);
-  const m = body.models === undefined ? { models: null } : checkModels(body.models, false);
-  if ("error" in m) return refuse(m.error, 400);
-  const expiresAt = parseKeyExpiry(body.expires);
-  // Its role is the lowest, as an A2A key's: only what keeps it in scope
-  // checks (who may see and end it).
-  const kind = { credential: "account" as const, walletUsd };
-  const { record, key } = await createApiKey(tenant, body.label ?? "", who, undefined, "viewer", null, { personBound: bound(req), ...setup(req), ...descent(req), expiresAt, ...requireCustomer, gateway: { capUsd, dailyUsd, ...kind, ...(m.models ? { models: m.models } : {}) } });
-  await audit("apikey.created", {
-    actor: by,
-    tenant,
-    subject: record.id,
-    detail: { label: record.label, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, ...(askedLogin ? { asked: "login" } : {}), expiresAt: record.expiresAt ?? null },
-  });
-  if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, { en: "a new gateway key was created", fa: "یک کلید گیت‌وی جدید ساخته شد" }, clientIp(req), pageBrand(req));
-  return versionedJson(req, { ok: true, key, id: record.id, prefix: record.prefix, purpose: "gateway", capUsd, dailyUsd, ...kind, ...(askedLogin ? { plan: body.plan === "max" ? "max" : "pro", note: ONE_KEY_NOTE } : {}), expiresAt: record.expiresAt ?? null, gatewayUrl: brandAddress(gatewayUrl(req), discoveryBrand(req), "gateway") });
-}
-
-/** What a request for an old-style login key hears (2 Dec 2026). */
-const ONE_KEY_NOTE = "credential \"login\" is no longer a kind of its own: this is the one gateway key every caller gets — the organization's plan pays (its Claude subscription, where it has one), then the wallet on the organization's terms";
 
 export async function DELETE(req: NextRequest) {
   try {
