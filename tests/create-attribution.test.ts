@@ -59,3 +59,16 @@ test("a new agent, flow and eval, and a settings change, are credited to the key
     assert.equal(await byOf(rel), "owner@acme.test", `${rel} is credited to the person, not "system"`);
   }
 });
+
+test("an empty model explicitly inherits, while omitted and named models keep their behavior", async () => {
+  for (const [name, requested, expected] of [
+    ["inherited", { model: "" }, undefined],
+    ["template", {}, "haiku"],
+    ["explicit", { model: "sonnet" }, "sonnet"],
+  ] as const) {
+    const res = await call(agents.POST, "POST", "/agents", { name, ...requested });
+    assert.equal(res.status, 200, await res.clone().text());
+    const text = fs.readFileSync(path.join(ws, "agents", name, "agent.md"), "utf8");
+    assert.equal(/^model: (.*)$/m.exec(text)?.[1], expected);
+  }
+});

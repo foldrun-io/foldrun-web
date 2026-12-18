@@ -27,6 +27,7 @@ export interface AgentTeam {
   tools: string[];
   consults: string[];
   subagents: string[];
+  skills?: string[] | null;
   /** Its step hooks that may hold a tool call for a person (`can: [ask]`,
    *  core `askingStepHooks`); `bash`: its `tool:` matches a `run:` step's
    *  command. Unset or empty: none. */

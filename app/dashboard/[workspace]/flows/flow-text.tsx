@@ -8,12 +8,18 @@
 // history.
 
 import { $t } from "@/i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { useConfirm } from "@foldrun/ui/react/confirm";
 import { CodeEditor } from "@/components/code-editor";
 import { useCan } from "@/components/role";
+import { useVocabulary } from "@/components/smart-textarea";
+import { fieldCompletions } from "@/lib/completions";
+import { approvalDraft } from "@/components/flow-approvers";
+import { Email } from "@/components/email";
+import { Field } from "@foldrun/ui/react/page";
+import { MultiSelect } from "@foldrun/ui/react/multi-select";
 
 export function FlowText({
   workspace,
@@ -49,6 +55,9 @@ export function FlowText({
   const [error, setError] = useState<string | null>(null);
   const mayWrite = useCan("project:write");
   const dirty = draft !== base;
+  const approverId = useId();
+  const vocab = useVocabulary(mayWrite ? workspace : undefined, tenant);
+  const approval = mayWrite ? approvalDraft(draft) : null;
   const router = useRouter();
   const [confirm, confirmDialog] = useConfirm();
   // Unsaved text: a link on the page asks first (soft navigations never
@@ -120,6 +129,18 @@ export function FlowText({
         goToLine={goToLine}
         onCursorLine={onCursorLine}
       />
+      {approval && (
+        <Field className="mt-3 max-w-md" htmlFor={approverId} label={$t("workspace.flows-text.approvers")} hint={$t("workspace.flows-text.approversHelp")}>
+          <MultiSelect
+            id={approverId}
+            options={fieldCompletions(`flows/${file}`, "approvers", vocab, { list: true }).map(item => item.label)}
+            value={approval.values}
+            chipLabel={name => <Email value={name} />}
+            onChange={names => onDraft(approval.set(names))}
+            removeLabel={name => $t("settings.webhook-subscriptions.removeChoice", { name })}
+          />
+        </Field>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button type="button" disabled={!dirty || busy || !mayWrite} onClick={() => void save()} className={buttonVariants({ variant: "primary", size: "sm" })}>
           {busy ? $t("workspace.flows-text.saving") : $t("workspace.flows-text.save")}

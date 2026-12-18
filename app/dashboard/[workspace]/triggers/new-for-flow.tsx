@@ -62,7 +62,7 @@ export function NewForFlow({ what, workspace, tenant, flows }: { what: "trigger"
             ) : (
               <label className="block">
                 <span className={`${labelClass} pb-1`}>{$t("workspace.triggers-new-for-flow.flow")}</span>
-                <Select value={flow} onChange={(e) => setFlow(e.target.value)} disabled={!!picked} className="w-full">
+                <Select searchable value={flow} onChange={(e) => setFlow(e.target.value)} disabled={!!picked} className="w-full">
                   <option value="">{$t("workspace.triggers-new-for-flow.pickAFlow")}</option>
                   {flows.map((f) => (
                     <option key={f.name} value={f.name}>{f.name}</option>

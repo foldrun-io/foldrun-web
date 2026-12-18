@@ -8,7 +8,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { load } from "js-yaml";
-const { setField, setBody, assetOpenId, editableInPlace } = await import("../components/asset-fields.ts");
+const { setField, setBody, assetOpenId, editableInPlace, splitDoc, readFront } = await import("../components/asset-fields.ts");
+
+test("a BOM and trailing space on the opening fence keep flow policy in frontmatter", () => {
+  const head = "\uFEFF--- \r\ntrigger: manual\r\napprovers: [ana@example.com]\r\n---\r\n";
+  const body = "1. [[writer]] — Write\r\n";
+  assert.deepEqual(readFront(head + body), { data: { trigger: "manual", approvers: ["ana@example.com"] }, error: null });
+  assert.equal(splitDoc(head + body).body, body);
+  assert.equal(setBody(head + body, "New body"), head + "New body");
+});
 
 const front = (doc: string) => load(doc.split("---\n")[1]) as Record<string, unknown>;
 

@@ -13,12 +13,14 @@ import { useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button, buttonVariants } from "@foldrun/ui/react/button";
 import { Field } from "@foldrun/ui/react/page";
-import { Input, Textarea, labelClass } from "@foldrun/ui/react/input";
+import { Input, Textarea } from "@foldrun/ui/react/input";
 import { Select } from "@foldrun/ui/react/select";
+import { MultiSelect } from "@foldrun/ui/react/multi-select";
+import { SmartTextarea, useVocabulary } from "@/components/smart-textarea";
+import { fieldCompletions } from "@/lib/completions";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@foldrun/ui/react/dialog";
 import { agentSlug } from "@/components/flow-spine-model";
 
-const MODELS = ["haiku", "sonnet", "opus", "fable"];
 
 export interface NewAgentSheetProps {
   open: boolean;
@@ -46,9 +48,12 @@ export function NewAgentSheet({ open, onOpenChange, workspace, tenant, place, ag
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
   // What it runs on, written into its file: the flow's (or project's) model to begin with.
-  const firstModel = inherited || MODELS[0];
+  const vocab = useVocabulary(open ? workspace : undefined, tenant);
+  const path = "agents/new/agent.md";
+  const firstModel = inherited ?? "";
+  const availableTools = fieldCompletions(path, "tools", vocab, { list: true }).map(item => item.label);
   const [model, setModel] = useState(firstModel);
-  const models = MODELS.includes(firstModel) ? MODELS : [firstModel, ...MODELS];
+  const models = [...new Set([model, firstModel, ...(vocab.models ?? []).map(m => m.id)])].filter(Boolean);
   const [tools, setTools] = useState<string[]>([]);
   const [instruction, setInstruction] = useState("");
   const [busy, setBusy] = useState(false);
@@ -162,7 +167,8 @@ export function NewAgentSheet({ open, onOpenChange, workspace, tenant, place, ag
               <Textarea rows={2} value={role} onChange={(e) => setRole(e.target.value)} placeholder={$t("workspace.flows-new-agent.rolePlaceholder")} />
             </Field>
             <Field label={$t("workspace.flows-new-agent.model")}>
-              <Select className="w-full" value={model} onChange={(e) => setModel(e.target.value)} size="sm">
+              <Select className="w-full" searchable value={model} onChange={(e) => setModel(e.target.value)} size="sm">
+                <option value="">{$t("workspace.flows-agent-definition.inheritedModel")}</option>
                 {models.map((m) => (
                   <option key={m} value={m}>
                     {m}
@@ -170,24 +176,21 @@ export function NewAgentSheet({ open, onOpenChange, workspace, tenant, place, ag
                 ))}
               </Select>
             </Field>
-            <fieldset>
-              <legend className={labelClass}>{$t("workspace.flows-new-agent.tools")}</legend>
-              <div className="mt-1 flex flex-wrap gap-1.5">
-                {toolChoices.map((t) => {
-                  const on = tools.includes(t);
-                  return (
-                    <button key={t} type="button" aria-pressed={on} onClick={() => setTools((x) => (on ? x.filter((y) => y !== t) : [...x, t]))} className={buttonVariants({ variant: on ? "primary" : "secondary", size: "xs" })}>
-                      <span dir="ltr">{t}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
+            <Field htmlFor="new-agent-tools" label={$t("workspace.flows-new-agent.tools")}>
+              <MultiSelect id="new-agent-tools"
+                label={$t("workspace.flows-new-agent.tools")}
+                options={availableTools.length ? availableTools : toolChoices}
+                value={tools}
+                onChange={setTools}
+                removeLabel={name => $t("settings.webhook-subscriptions.removeChoice", { name })}
+              />
+            </Field>
           </section>
           {!definitionOnly && <section className="space-y-4" aria-labelledby="new-agent-here">
             <h3 id="new-agent-here" className="text-[13px] leading-[18px] font-medium text-fg-muted">{$t("workspace.flows-new-agent.inThisFlow")}</h3>
             <Field label={$t("workspace.flows-new-agent.instruction")}>
-              <Textarea rows={3} value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder={$t("workspace.flows-new-agent.instructionPlaceholder")} />
+              <SmartTextarea vocabulary={vocab} tenant={tenant} path={path} rows={3} value={instruction} onChange={setInstruction}
+                placeholder={$t("workspace.flows-new-agent.instructionPlaceholder")} />
             </Field>
           </section>}
           {error && (

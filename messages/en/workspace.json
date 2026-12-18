@@ -496,7 +496,7 @@
     "schema": "JSON Schema the value must fit",
     "schemaHelp": "A JSON object, or a path under the project such as schemas/lead.json.",
     "inputs": "Files it works from",
-    "inputsHelp": "project/… paths or globs, comma-separated, or none.",
+    "inputsHelp": "Choose project/… paths, enter a glob, or select none.",
     "contextInputs": "Only its instruction and files",
     "contextInputsHelp": "Leave out what the earlier agents returned (context: inputs).",
     "reuseHelp": "A read-only checker given exactly what an earlier run had takes that answer: nothing runs, nothing is charged.",
@@ -535,7 +535,7 @@
     "delegate": "May hand follow-up work to",
     "delegateHelp": "Up to 5. The agent names its picks (or none) and they run next.",
     "preview": "What the approval shows",
-    "previewHelp": "Paths under storage/, comma-separated, globs allowed.",
+    "previewHelp": "Choose storage files or enter a glob.",
     "ask": "Ask a person first",
     "askHelp": "The question is asked before the agent runs; the answer reaches the agent.",
     "askPlaceholder": "Which tone should the reply take?",
@@ -1464,6 +1464,8 @@
     "madeByWith": "{description} · made by {who}"
   },
   "flows-text": {
+    "approvers": "Approvers",
+    "approversHelp": "Leave empty to use the project’s approval policy.",
     "save": "Save",
     "saving": "Saving…",
     "discard": "Discard",
@@ -1485,6 +1487,8 @@
     "whyFailed": "Why it failed"
   },
   "flows-agent-definition": {
+    "skills": "Skills",
+    "inheritedSkills": "Uses all available skills until you choose a list.",
     "title": "Edit {agent}",
     "sharedWith": "Also used by {flows}. Changes here reach {n, plural, one {that flow} other {those flows}} too.",
     "role": "Role",
@@ -1498,7 +1502,6 @@
     "subagentsHelp": "Agents it may hand a job to, each in its own context.",
     "consults": "Consulted agents",
     "consultsHelp": "Agents it may ask for an answer.",
-    "noOtherAgents": "No other agents in this project yet.",
     "cancel": "Cancel",
     "save": "Save agent",
     "saving": "Saving…",

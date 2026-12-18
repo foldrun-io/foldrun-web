@@ -117,7 +117,7 @@ export function FlowPanel({
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         {flows.length > 1 ? (
-          <Select value={flowName} onChange={(e) => switchFlow(e.target.value)} aria-label={$t("workspace.graph-flow-panel.flow")} className="min-w-0 flex-1 font-medium">
+          <Select searchable value={flowName} onChange={(e) => switchFlow(e.target.value)} aria-label={$t("workspace.graph-flow-panel.flow")} className="min-w-0 flex-1 font-medium">
             {flows.map((f) => (
               <option key={f.name} value={f.name}>
                 {f.name}
@@ -153,7 +153,7 @@ export function FlowPanel({
                 </span>
               </Tooltip>
               <span className="w-5 shrink-0 text-center text-xs tabular-nums text-fg-muted">{groupOf[i]}</span>
-              <Select size="sm" value={s.agent} onChange={(e) => update(i, { agent: e.target.value })} aria-label={$t("workspace.graph-flow-panel.agentForStep", { v0: String(i + 1) })} className="min-w-0 flex-1">
+              <Select searchable size="sm" value={s.agent} onChange={(e) => update(i, { agent: e.target.value })} aria-label={$t("workspace.graph-flow-panel.agentForStep", { v0: String(i + 1) })} className="min-w-0 flex-1">
                 {agents.map((a) => (
                   <option key={a} value={a}>
                     {a}

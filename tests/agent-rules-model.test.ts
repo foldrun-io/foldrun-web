@@ -4,6 +4,7 @@
 // back the line it started from.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { parseFlow } from "../../foldrun-core/src/store.ts";
 import { applyPatternEdit, RULE_OPTION_KEYS, type PatternEdit } from "../../foldrun-core/src/flow-patterns.ts";
 import { draftOf, editsBetween, offersRetrySettings, optionsOf, BEHAVIORS, BEHAVIOR_SECTIONS, pickerBehaviors, canAddBehavior, behaviorsOf, behaviorSet, clearBehavior, seedBehavior, type RulesDraft } from "../components/agent-rules-model.ts";
@@ -171,4 +172,15 @@ test("the behavior picker offers Retry for agents but not for subflow calls", ()
   const subflow = BEHAVIOR_SECTIONS.flatMap((section) => pickerBehaviors(section, true));
   assert.ok(subflow.some(b => b.id === "optional"));
   assert.ok(!subflow.some(b => b.id === "retry"));
+});
+
+
+test("the inspector uses project agents for rescue and delegation and a multiline schema field", () => {
+  const inspector = readFileSync(new URL("../app/dashboard/[workspace]/flows/agent-rules.tsx", import.meta.url), "utf8");
+  assert.match(inspector, /const others = agents\.filter\(a => a !== step\.agent\)/);
+  assert.match(inspector, /\{others\.map\(/);
+  assert.match(inspector, /<MultiSelect options=\{others\}/);
+  const schema = inspector.slice(inspector.indexOf('data-rule="schema"'), inspector.indexOf("    reuse: ()"));
+  assert.match(schema, /<SmartTextarea[\s\S]*flowOption="schema"[\s\S]*value=\{draft\.schema\}/);
+  assert.doesNotMatch(schema, /<CompletingInput|draft\.schema\.includes/);
 });

@@ -37,7 +37,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const { tenant, actor } = await requirePermission(req, "project:write");
     // description and model are optional: the canvas's "New agent" asks
     // for them, so the file lands answering the two questions a template
-    // otherwise leaves as placeholders.
+    // otherwise leaves as placeholders. An empty model explicitly inherits.
     const body = (await jsonObject(req)) as { name?: string; description?: string; model?: string };
     if (!body.name) return refuse("expected { name }", 400);
     assertSafeName(body.name, "agent name");

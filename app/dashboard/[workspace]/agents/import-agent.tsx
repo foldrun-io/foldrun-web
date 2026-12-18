@@ -115,7 +115,7 @@ export function ImportAgentButton({
                     ) : sources && sources.length === 0 ? (
                       <p className="text-xs text-fg-muted">{$t("workspace.agents-import-agent.noOtherWorkspaceInThisAccount")}</p>
                     ) : (
-                      <Select
+                      <Select searchable
                         value={pick}
                         onChange={(e) => setPick(e.target.value)}
                         className="w-full"

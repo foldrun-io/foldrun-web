@@ -240,7 +240,7 @@ export function RequestRestore({
             </Select>
           </Field>
           <Field label={$t("settings.backups-controls.workspace")}>
-            <Select className="w-full" value={workspace} onChange={(e) => setWorkspace(e.target.value)}>
+            <Select searchable className="w-full" value={workspace} onChange={(e) => setWorkspace(e.target.value)}>
               <option value="">{$t("settings.backups-controls.allOfThem")}</option>
               {workspaces.map((w) => <option key={w} value={w}>{w}</option>)}
             </Select>

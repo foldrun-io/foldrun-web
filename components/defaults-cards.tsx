@@ -11,12 +11,15 @@ import { useEffect, useState } from "react";
 import { SettingsForm, useSettingsForm } from "./settings-form";
 import { useHydrated } from "./browser-value";
 import { Field } from "@foldrun/ui/react/page";
+import { CompletingInput } from "@foldrun/ui/react/completing-input";
+import { MultiSelect } from "@foldrun/ui/react/multi-select";
+import { useVocabulary } from "./smart-textarea";
 import { Input } from "@foldrun/ui/react/input";
 import { Select } from "@foldrun/ui/react/select";
 import { WithEmails } from "./email";
 import { Button } from "@foldrun/ui/react/button";
 import { NOTIFY_EVENTS, DEPLOY_BLOCKS, type Defaults, type Notify, type Budget, type Alerts, type Judge } from "./defaults-model";
-import { Switch, Checkbox } from "@foldrun/ui/react/choice";
+import { Switch } from "@foldrun/ui/react/choice";
 import { ScheduleZonePicker } from "./schedule-zone-picker";
 import { isIntlZone } from "./trigger-timezone";
 
@@ -517,6 +520,8 @@ export function NotifyCard({
   inherited,
   scopeNote,
   testWorkspace,
+  memberNames,
+  secretNames,
   startAdding = false,
 }: {
   endpoint: string;
@@ -531,7 +536,10 @@ export function NotifyCard({
    *  what happened. Only a workspace can: the account card has no
    *  workspace to send from, and the destination is the same one anyway. */
   testWorkspace?: string;
+  memberNames?: string[];
+  secretNames?: string[];
 }) {
+  const vocab = useVocabulary(testWorkspace, tenant);
   const blank: Notify = { url: "", email: "", events: ["failed", "awaiting-approval"] };
   const form = useSettingsForm<Notify & { enabled: boolean }>(
     { ...blank, ...(initial ?? {}), enabled: initial !== null },
@@ -547,7 +555,6 @@ export function NotifyCard({
     if (startAdding && !form.value.enabled) form.setValue({ ...form.value, enabled: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const toggleEvent = (e: string) => set({ events: v.events.includes(e) ? v.events.filter((x) => x !== e) : [...v.events, e] });
   const inheritedLine = inherited ? [inherited.email, inherited.url, inherited.hidden ? $t("components.defaults-cards.aWebhook") : null].filter(Boolean).join(" and ") : null;
 
   return (
@@ -568,21 +575,17 @@ export function NotifyCard({
       {v.enabled && (
         <>
           <Field label={$t("components.defaults-cards.email")} hint={$t("components.defaults-cards.sentThroughTheAccountSResend")}>
-            <Input type="email" value={v.email ?? ""} onChange={(e) => set({ email: e.target.value })} placeholder="ops@example.com" className="w-full max-w-sm" />
+            <CompletingInput type="email" source={(memberNames ?? vocab.members ?? []).map(label => ({ label }))} value={v.email ?? ""} onChange={(e) => set({ email: e.target.value })} placeholder="ops@example.com" className="w-full max-w-sm" />
           </Field>
           <Field label={$t("components.defaults-cards.webhookUrl")} hint={$t("components.defaults-cards.slackDiscordNtfyAnyRelayA")}>
-            <Input value={v.url ?? ""} onChange={(e) => set({ url: e.target.value })} placeholder="${SLACK_WEBHOOK_URL}" className="w-full font-mono" autoFocus={startAdding} />
+            <CompletingInput source={(secretNames ?? vocab.secrets).map(label => ({ label, insert: "$" + "{" + label + "}" }))} known={!v.url?.startsWith("$" + "{") || (secretNames ?? vocab.secrets).some(name => v.url === "$" + "{" + name + "}")} value={v.url ?? ""} onChange={(e) => set({ url: e.target.value })} placeholder="${SLACK_WEBHOOK_URL}" className="w-full font-mono" autoFocus={startAdding} />
           </Field>
           <fieldset>
             <legend className="block text-sm font-medium text-fg">{$t("components.defaults-cards.notifyWhen")}</legend>
-            <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1">
-              {NOTIFY_EVENTS.map((e) => (
-                <label key={e} className="flex items-center gap-2 text-sm text-fg-secondary">
-                  <Checkbox checked={v.events.includes(e)} onCheckedChange={() => toggleEvent(e)} />
-                  {EVENT_LABEL[e]}
-                </label>
-              ))}
-            </div>
+            <MultiSelect value={v.events} options={NOTIFY_EVENTS} onChange={events => set({ events })}
+              label={$t("components.defaults-cards.notifyWhen")} optionLabel={event => EVENT_LABEL[event as keyof typeof EVENT_LABEL]}
+              chipLabel={event => EVENT_LABEL[event as keyof typeof EVENT_LABEL]}
+              removeLabel={event => $t("settings.webhook-subscriptions.removeChoice", { name: EVENT_LABEL[event as keyof typeof EVENT_LABEL] ?? event })} />
             <p className="mt-1.5 text-xs text-fg-muted">{$t("components.defaults-cards.completedIsOptInAChannel")}</p>
           </fieldset>
         </>

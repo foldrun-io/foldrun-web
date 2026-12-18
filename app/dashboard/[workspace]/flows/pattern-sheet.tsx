@@ -6,8 +6,11 @@ import { ArrowDown, ArrowRight, CornerDownRight, Plus, Repeat, X } from "lucide-
 import { Button } from "@foldrun/ui/react/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@foldrun/ui/react/dialog";
 import { Disclosure } from "@foldrun/ui/react/disclosure";
-import { Input, Textarea } from "@foldrun/ui/react/input";
+import { Input } from "@foldrun/ui/react/input";
 import { Field } from "@foldrun/ui/react/page";
+import { SmartTextarea, useVocabulary } from "@/components/smart-textarea";
+import { flowStepPathSource } from "@/lib/completions";
+import { CompletingInput } from "@foldrun/ui/react/completing-input";
 import { Select } from "@foldrun/ui/react/select";
 import { $t } from "@/i18n";
 import type { PatternEdit } from "@/lib/flow-patterns";
@@ -45,7 +48,7 @@ function ChoiceField({ label, value, options, set, empty, ltr }: {
 }) {
   return (
     <Field label={label}>
-      <Select className="w-full" value={value} onChange={(e) => set(e.target.value)}>
+      <Select className="w-full" searchable={ltr} value={value} onChange={(e) => set(e.target.value)}>
         {empty !== undefined && <option value="">{empty}</option>}
         {options.map((o) => <option key={o.value} value={o.value}>{ltr ? <bdi dir="ltr">{o.label}</bdi> : o.label}</option>)}
       </Select>
@@ -63,6 +66,7 @@ const nameOf = (s: FlowStep) => s.subflow ?? s.agent;
 const isolates = (text: string) => `\u2066${text}\u2069`;
 
 export function PatternSheet({ id, title, initialRail, raw, steps, spine, agents, flows, workspace, tenant, flowModel, toolChoices, onAgentCreated, onClose, restoreFocus, save }: Props) {
+  const vocab = useVocabulary(workspace, tenant);
   const router = useRouter();
   const [rail, setRail] = useState(initialRail);
   const [accepted, setAccepted] = useState(raw);
@@ -222,7 +226,12 @@ export function PatternSheet({ id, title, initialRail, raw, steps, spine, agents
       fields = <>
         {primary(agent, instruction)}
         <ChoiceField label={patternSheetWords.eachOver} value={draft.source} set={(v) => set("source", v)} options={eachSources(currentRail)} />
-        {draft.source === "rows" && textField("path", patternSheetWords.eachPath, true)}
+        {draft.source === "rows" && (
+          <Field label={patternSheetWords.eachPath}>
+            <CompletingInput source={flowStepPathSource(vocab, "each", "rows of ")} value={draft.path} onChange={e => set("path", e.target.value)} dir="ltr"
+              known={vocab.paths?.includes(draft.path.replace(/^(?:project|workspace)\//, ""))} />
+          </Field>
+        )}
         {textField("max", $t("workspace.flows-agent-rules.max"), true, true)}
         <Disclosure summary={patternSheetWords.more}>
           {textField("parallel", $t("workspace.flows-agent-rules.parallel"), true, true)}
@@ -256,12 +265,12 @@ export function PatternSheet({ id, title, initialRail, raw, steps, spine, agents
       </>;
       break;
     case "subflow":
-      fields = <ChoiceField label={patternSheetWords.flow} value={draft.flow} set={(v) => set("flow", v)} options={flows.map((f) => ({ value: f, label: f }))} empty={patternSheetWords.pick} ltr />;
+      fields = <ChoiceField label={patternSheetWords.flow} value={draft.flow} set={(v) => set("flow", v)} options={(vocab.flows.length ? flows.filter(f => vocab.flows.includes(f)) : flows).map(f => ({ value: f, label: f }))} empty={patternSheetWords.pick} ltr />;
       break;
     case "command":
       fields = <>{primary(patternSheetWords.sandbox)}
         <Field label={patternSheetWords.shell}>
-          <Textarea rows={2} dir="ltr" value={draft.command} onChange={(e) => set("command", e.target.value)} />
+          <SmartTextarea vocabulary={vocab} tenant={tenant} path="flows/edit.md" flowOption="run" rows={2} value={draft.command} onChange={value => set("command", value)} />
         </Field>
       </>;
       break;

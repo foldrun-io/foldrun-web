@@ -81,6 +81,10 @@ import {
   kindBlurb,
 } from "@/components/asset-fields";
 import { dump } from "js-yaml";
+import { fieldCompletions, type Vocabulary } from "@/lib/completions";
+import { useVocabulary } from "@/components/smart-textarea";
+import { CompletingInput } from "@foldrun/ui/react/completing-input";
+import { MultiSelect } from "@foldrun/ui/react/multi-select";
 import { Combobox } from "@foldrun/ui/react/combobox";
 
 const KIND_ICON: Record<string, LucideIcon> = { tools: Wrench, hooks: Webhook, skills: Sparkles, memory: Brain, knowledge: BookOpen, state: Bookmark };
@@ -1078,7 +1082,7 @@ function SettingsForm({
   const { data, error } = useMemo(() => readFront(content), [content]);
   const fields = useMemo(() => fieldsFor(item.kind, data), [item.kind, data]);
   const others = otherKeys(item.kind, data, fields);
-  const vocab = useVocabulary(workspace, tenant, item.kind === "tools");
+  const vocab = useVocabulary(workspace, tenant);
   const [safeAtOpen] = useState(() => editableInPlace(content));
 
   if (error) {
@@ -1126,7 +1130,7 @@ function SettingsForm({
     <div className="space-y-6">
       <div className="space-y-5">
         {shown.map((f) => (
-          <FieldRow key={f.key} field={f} value={data[f.key]} onChange={(v) => set(f.key, v)} vocab={vocab} />
+          <FieldRow key={f.key} field={f} value={data[f.key]} onChange={(v) => set(f.key, v)} vocab={vocab} path={item.path} />
         ))}
       </div>
       {rest.length > 0 && (
@@ -1138,35 +1142,25 @@ function SettingsForm({
   );
 }
 
-type Vocab = { secrets: string[] };
-
-/** Real script and secret names to offer — a path typed by hand is the
- *  commonest way to make a tool that silently never loads. */
-function useVocabulary(workspace: string, tenant: string, wanted: boolean): Vocab {
-  const [vocab, setVocab] = useState<Vocab>({ secrets: [] });
-  useEffect(() => {
-    if (!workspace || !wanted) return;
-    fetch(`/v1/projects/${workspace}/vocabulary`, { headers: { "x-foldrun-organization": tenant } })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((v) => v && setVocab({ secrets: v.secrets ?? [] }))
-      .catch(() => {});
-  }, [workspace, tenant, wanted]);
-  return vocab;
-}
-
 const SUGGEST: Record<string, string[]> = {
   interpreters: ["python3", "node", "bash", "ruby"],
   mcp: ["npx", "uvx", "docker"],
 };
 
-function FieldRow({ field, value, onChange, vocab }: { field: UiField; value: unknown; onChange: (v: unknown) => void; vocab: Vocab }) {
+function FieldRow({ field, value, onChange, vocab, path }: { field: UiField; value: unknown; onChange: (v: unknown) => void; vocab: Vocabulary; path: string }) {
   const id = `f-${field.key}`;
   const suggestions = field.suggest === "secrets" ? vocab.secrets : field.suggest ? SUGGEST[field.suggest] : undefined;
+  const hookTool = path.endsWith("/hook.md") && field.key === "tool";
+  const runs = path.endsWith("/tool.md") && field.key === "run";
+  const completion = hookTool ? fieldCompletions(path, field.key, vocab)
+    : runs ? (vocab.paths ?? []).filter(p => p.startsWith(path.replace(/tool\.md$/, "")) && !p.endsWith("/") && p !== path)
+      .map(p => ({ label: p.slice(path.lastIndexOf("/") + 1) }))
+    : undefined;
   const control = (() => {
     switch (field.control) {
       case "select":
         return (
-          <Select id={id} value={asText(value)} onChange={(e) => onChange(e.target.value || undefined)} className="w-full">
+          <Select id={id} searchable={field.key === "on" || undefined} value={asText(value)} onChange={(e) => onChange(e.target.value || undefined)} className="w-full">
             <option value="">{$t("components.asset-drawer.notSet")}</option>
             {/* A value outside the known set still shows, so saving never drops it. */}
             {value !== undefined && !field.options?.some((o) => o.value === asText(value)) && <option value={asText(value)}>{asText(value)}</option>}
@@ -1190,6 +1184,7 @@ function FieldRow({ field, value, onChange, vocab }: { field: UiField; value: un
       case "textarea":
         return <Textarea id={id} rows={2} value={asText(value)} onChange={(e) => onChange(e.target.value)} className="min-h-0" />;
       case "list":
+        if (field.suggest === "secrets") return <MultiSelect id={id} options={vocab.secrets} value={asList(value)} onChange={onChange} removeLabel={name => $t("settings.webhook-subscriptions.removeChoice", { name })} addLabel={name => $t("settings.webhook-subscriptions.addChoice", { name })} allowCustom />;
         return <ListEditor id={id} values={asList(value)} onChange={(v) => onChange(v)} placeholder={field.placeholder} suggestions={suggestions ?? []} />;
       case "map":
         return <MapEditor id={id} entries={asMap(value)} onChange={(v) => onChange(v)} />;
@@ -1200,6 +1195,7 @@ function FieldRow({ field, value, onChange, vocab }: { field: UiField; value: un
           </pre>
         );
       default:
+        if (completion) return <CompletingInput source={completion} id={id} value={asText(value)} onChange={e => onChange(e.target.value)} placeholder={field.placeholder} spellCheck={false} className="font-mono" />;
         return (
           <Combobox
             options={suggestions ?? []}

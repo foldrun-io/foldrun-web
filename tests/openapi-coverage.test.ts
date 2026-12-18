@@ -108,6 +108,14 @@ test("vocabulary describes private skill policies for each owning agent", () => 
   assert.equal(policy.modelMayStart.type, "boolean");
 });
 
+test("vocabulary documents paths as a partial completion list", () => {
+  const schema = SHAPES["GET /v1/projects/{project}/vocabulary"].response as {
+    properties: Record<string, { description?: string }>;
+  };
+  assert.match(schema.properties.paths.description ?? "", /partial completion list/);
+  assert.equal(schema.properties.complete, undefined);
+});
+
 test("OpenAPI parsed flow steps expose retry settings and draft responses expose files", () => {
   type Schema = { type?: string; properties: Record<string, Schema>; items?: Schema };
   type Op = { responses: Record<string, { content: Record<string, { schema: Schema }> }> };

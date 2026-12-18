@@ -164,7 +164,7 @@ test("large flows can still save valid route, parallel, fan-out, and subflow edi
 });
 
 test("command fields preserve pasted line breaks for validation, even without a Markdown preview", async () => {
-  assert.match(sheetSource(), /<Textarea[^\n]+value=\{draft\.command\}[^\n]+set\("command", e.target.value\)/);
+  assert.match(sheetSource(), /<SmartTextarea[^\n]+flowOption="run"[^\n]+value=\{draft\.command\}[^\n]+set\("command", value\)/);
   for (const command of ["echo first\necho second", "echo first\r\necho second", "echo first\n"]) {
     const draft = { ...newPatternDraft(0, false), primary: { target: "writer", instruction: "" }, command };
     const edit = patternPayload("command", 0, draft, { preceding: false, eligible: [], hasNext: false });
@@ -298,6 +298,13 @@ test("the agent creation button uses the kit link style and a plus icon", () => 
   const button = sheetSource().split('<Button type="button" variant="link"')[1]?.split("</Button>")[0] ?? "";
   assert.match(button, /setCreating/);
   assert.match(button, /<Plus aria-hidden[^\n]*newAgent/);
+});
+
+test("flow-step pickers use the runnable project agent list", () => {
+  const graph = readFileSync(new URL("../app/dashboard/[workspace]/graph/flow-panel.tsx", import.meta.url), "utf8");
+  assert.match(sheetSource(), /const names = agents\.map\(/);
+  assert.match(graph, /\{agents\.map\(/);
+  assert.doesNotMatch(sheetSource() + graph, /vocab\.agents/);
 });
 
 test("the expanded picker opens with a chevron back row and no repeated Patterns heading", () => {

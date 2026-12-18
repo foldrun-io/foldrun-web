@@ -184,7 +184,7 @@ export default async function AuditLogPage({
             </label>
             <label className={field}>
               {$t("settings.audit-page.workspace")}
-              <Select name="workspace" defaultValue={sp.workspace ?? ""} className="w-full font-normal">
+              <Select searchable name="workspace" defaultValue={sp.workspace ?? ""} className="w-full font-normal">
                 <option value="">{$t("settings.audit-page.any")}</option>
                 {workspaces.map((w) => (
                   <option key={w} value={w}>
