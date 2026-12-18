@@ -147,7 +147,7 @@ test("a gate opened with the console's credits rate carries it to the approvals 
 test("the OpenAPI document lists budget on a flow start: what the CLI asks before it sends one (FOL-669)", async () => {
   const { openapiDocument } = await import("../server/openapi.ts");
   const doc = openapiDocument() as { paths: Record<string, { post?: { requestBody?: { content?: Record<string, { schema?: { properties?: Record<string, unknown> } }> } } }> };
-  const props = doc.paths["/v1/projects/{workspace}/flows/{flow}/run"]?.post?.requestBody?.content?.["application/json"]?.schema?.properties;
+  const props = doc.paths["/v1/projects/{project}/flows/{flow}/run"]?.post?.requestBody?.content?.["application/json"]?.schema?.properties;
   assert.ok(props && "budget" in props, "the CLI refuses --budget on a platform whose document has no budget here");
 });
 

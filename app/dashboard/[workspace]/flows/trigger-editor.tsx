@@ -106,7 +106,7 @@ function TriggerForm({ workspace, flow, trigger, schedule, timezone, onClose, te
     setError(null);
     const res = await fetch(`/v1/projects/${workspace}/flows/${flow}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json", ...(tenant && tenant !== "default" ? { "x-foldrun-tenant": tenant } : {}) },
+      headers: { "content-type": "application/json", ...(tenant && tenant !== "default" ? { "x-foldrun-organization": tenant } : {}) },
       body: JSON.stringify({
         trigger: {
           trigger: kind,

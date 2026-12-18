@@ -1,5 +1,5 @@
 // Import a skill — the two routes (server/skill-import.ts):
-//   POST /v1/projects/<ws>/import?kind=skill and POST /v1/team/skills/import.
+//   POST /v1/projects/<ws>/import?kind=skill and POST /v1/organization/skills/import.
 //
 //   node --import ./tests/register.mjs --test tests/skill-import-route.test.ts
 
@@ -21,7 +21,7 @@ const { zip } = await import("@/lib/zip");
 type Req = InstanceType<typeof NextRequest>;
 type WsHandler = (req: Req, ctx: { params: Promise<{ workspace: string }> }) => Promise<Response>;
 const imp = (await import("../app/v1/projects/[workspace]/import/route.ts")) as unknown as { POST: WsHandler };
-const lib = (await import("../app/v1/team/skills/import/route.ts")) as unknown as { POST: (req: Req) => Promise<Response> };
+const lib = (await import("../app/v1/organization/skills/import/route.ts")) as unknown as { POST: (req: Req) => Promise<Response> };
 
 const TENANT = "acme";
 const ws = (rel: string) => path.join(DATA, TENANT, "workspaces", "blog", rel);
@@ -37,7 +37,7 @@ const post = (url: string, key: string, body: Uint8Array<ArrayBuffer>, headers: 
   new NextRequest(`http://localhost${url}`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/zip", "content-length": String(body.length), ...headers }, body });
 const ctx = { params: Promise.resolve({ workspace: "blog" }) };
 const project = (q: string, body: Uint8Array<ArrayBuffer>, key = admin, headers: Record<string, string> = {}) => imp.POST(post(`/v1/projects/blog/import?kind=skill${q}`, key, body, headers), ctx);
-const library = (q: string, body: Uint8Array<ArrayBuffer>, key = admin) => lib.POST(post(`/v1/team/skills/import${q ? `?${q.slice(1)}` : ""}`, key, body));
+const library = (q: string, body: Uint8Array<ArrayBuffer>, key = admin) => lib.POST(post(`/v1/organization/skills/import${q ? `?${q.slice(1)}` : ""}`, key, body));
 
 const SKILL = (body: string, name = "Release Notes") => `---\nname: ${name}\ndescription: Writes release notes from the changelog.\n---\n\n${body}\n`;
 const claudeSkill = archive({
@@ -83,7 +83,7 @@ test("install needs the digest; a wrong one is stale; the right one writes and a
   assert.deepEqual(done.written.sort(), [".import.json", "SKILL.md", "scripts/notes.py"]);
   assert.ok(Array.isArray(done.accepted));
   assert.match(fs.readFileSync(ws("skills/release-notes/SKILL.md"), "utf8"), /name: release-notes/);
-  assert.match(fs.readFileSync(ws("skills/release-notes/SKILL.md"), "utf8"), /workspace\/skills\/release-notes\/scripts\/notes\.py/);
+  assert.match(fs.readFileSync(ws("skills/release-notes/SKILL.md"), "utf8"), /project\/skills\/release-notes\/scripts\/notes\.py/);
   const audit = fs.readFileSync(path.join(DATA, "audit", `${TENANT}.jsonl`), "utf8");
   assert.match(audit, /"skill\.import"/);
 });
@@ -186,7 +186,7 @@ test("the preview counts decoded attachment bytes", async () => {
     const headers: Record<string, string> = version ? { "foldrun-version": version } : {};
     for (const response of [
       await project("&dryRun=1", body, admin, headers),
-      await lib.POST(post("/v1/team/skills/import?dryRun=1", admin, body, headers)),
+      await lib.POST(post("/v1/organization/skills/import?dryRun=1", admin, body, headers)),
     ]) {
       assert.equal(response.status, 400);
       assert.match(await response.text(), /Foldrun-Version: 2026-12-18/);

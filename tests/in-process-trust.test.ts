@@ -17,7 +17,7 @@ delete process.env.FOLDRUN_DEV_NO_AUTH;
 delete process.env.FOLDRUN_RUN_ISOLATION;
 
 const { createUser, mintSession, listMembers, SESSION_COOKIE } = await import("../server/users.ts");
-const memberRoute = await import("../app/v1/team/members/[id]/route.ts");
+const memberRoute = await import("../app/v1/organization/members/[id]/route.ts");
 
 const PW = "a long and unusual passphrase 42!";
 const tenant = "solo-co";
@@ -25,7 +25,7 @@ const owner = await createUser("owner@solo.test", PW, tenant, { request: "free" 
 const cookie = `${SESSION_COOKIE}=${(await mintSession(owner)).value}`;
 const patch = (id: string, body: unknown) =>
   memberRoute.PATCH(
-    new NextRequest(`http://localhost:3900/v1/team/members/${id}`, { method: "PATCH", headers: { cookie, origin: "http://localhost:3900", "content-type": "application/json" }, body: JSON.stringify(body) }),
+    new NextRequest(`http://localhost:3900/v1/organization/members/${id}`, { method: "PATCH", headers: { cookie, origin: "http://localhost:3900", "content-type": "application/json" }, body: JSON.stringify(body) }),
     { params: Promise.resolve({ id }) },
   );
 

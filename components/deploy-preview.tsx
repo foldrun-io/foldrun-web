@@ -66,7 +66,7 @@ export function DeployPreview({ workspace, tenant, to }: { workspace: string; te
     let live = true;
     fetch(`/v1/projects/${encodeURIComponent(workspace)}/restore`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       body: JSON.stringify({ to, dryRun: true }),
     })
       .then(async (res) => {

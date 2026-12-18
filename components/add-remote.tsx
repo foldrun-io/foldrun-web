@@ -36,7 +36,7 @@ export function AddRemoteButton({ tenant, agents }: { tenant: string; agents: { 
     try {
       const res = await fetch(`/v1/projects/${encodeURIComponent(project)}/agents/${encodeURIComponent(agent)}`, {
         method: "PATCH",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify({ remote: { action: "add", name: name.trim(), card: card.trim(), ...(secret.trim() ? { secret: secret.trim() } : {}) } }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };

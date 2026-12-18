@@ -93,7 +93,7 @@ export function FlowPanel({
     setStatus($t("workspace.graph-flow-panel.saving"));
     const res = await fetch(`/v1/projects/${workspace}/source`, {
       method: "PUT",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       body: JSON.stringify({ path: `flows/${flow.file}`, content: toMarkdown(flow, steps) }),
     });
     setStatus(res.ok ? "saved" : $t("workspace.graph-flow-panel.saveFailed"));

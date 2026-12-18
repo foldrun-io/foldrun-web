@@ -57,7 +57,7 @@ export function checkModels(input: unknown, login: boolean, priced = (provider: 
     const r = providerOfModel(v.trim());
     if (!r) return { error: `models.${k}: ${v} names no provider foldrun offers — write anthropic/, openai/, gemini/, deepseek/, kimi/, zai/, qwen/, minimax/ or mimo/ before the model` };
     if (login && r.provider !== "anthropic") return { error: `models.${k}: a login gateway key is for Claude models only` };
-    if (!login && !priced(r.provider, r.model)) return { error: `models.${k}: ${v} has no price on foldrun's models — pick a model on the price list (\`foldrun account model prices\`)` };
+    if (!login && !priced(r.provider, r.model)) return { error: `models.${k}: ${v} has no price on foldrun's models — pick a model on the price list (\`foldrun organization model prices\`)` };
     out[k as (typeof TIERS)[number]] = v.trim();
   }
   return { models: Object.keys(out).length ? out : null };

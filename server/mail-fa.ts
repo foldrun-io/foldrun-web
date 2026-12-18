@@ -34,7 +34,7 @@ export function signUpCodeMail(code: string, name: string): FaMail {
     text:
       `کد ثبت‌نام شما در ${name}: ${code}\n\n` +
       `این کد تا ${life(CODE_MS)} و فقط یک بار، در همان مرورگری که درخواست کرده‌اید کار می‌کند.\n` +
-      `اگر شما درخواست نکرده‌اید، این ایمیل را نادیده بگیرید؛ بدون کد، حسابی ساخته نمی‌شود.\n`,
+      `اگر شما درخواست نکرده‌اید، این ایمیل را نادیده بگیرید؛ برای تکمیل ثبت‌نام به کد نیاز است.\n`,
   };
 }
 
@@ -65,24 +65,24 @@ export function welcomeAmount(usd: number, credits: number | null): string {
 }
 
 export function accountCreatedMail(name: string, tenant: string, to: string, url: string, amount: string | null): FaMail {
-  const offer = amount ? `اگر برای اولین بار مالک تیم می‌شوید، با تأیید ایمیل می‌توانید ${amount} هدیهٔ خوشامدگویی بگیرید. هر نشانی فقط یک بار این هدیه را می‌گیرد. هدیه پس از ۳۰ روز منقضی می‌شود.\n\n` : "";
+  const offer = amount ? `اگر برای اولین بار مالک سازمان می‌شوید، با تأیید ایمیل می‌توانید ${amount} هدیهٔ خوشامدگویی بگیرید. هر نشانی فقط یک بار این هدیه را می‌گیرد. هدیه پس از ۳۰ روز منقضی می‌شود.\n\n` : "";
   return {
-    subject: `حساب «${tenant}» شما در ${name} آماده است`,
-    text: `حساب «${tenant}» برای ${to} در ${name} ساخته شد.\n\nبرای انتخاب رمز عبور از این پیوند استفاده کنید. پیوند یک‌بارمصرف است و ${life(RESET_TTL_MS)} اعتبار دارد.\n${url}\n\n${offer}اگر منتظر این پیام نبودید، به همین ایمیل پاسخ دهید.\n`,
+    subject: `سازمان «${tenant}» شما در ${name} آماده است`,
+    text: `سازمان «${tenant}» برای ${to} در ${name} ساخته شد.\n\nبرای انتخاب رمز عبور از این پیوند استفاده کنید. پیوند یک‌بارمصرف است و ${life(RESET_TTL_MS)} اعتبار دارد.\n${url}\n\n${offer}اگر منتظر این پیام نبودید، به همین ایمیل پاسخ دهید.\n`,
   };
 }
 
 export function welcomeMail(name: string, tenant: string, amount: string): FaMail {
   return {
     subject: `به ${name} خوش آمدید`,
-    text: `تیم «${tenant}» ${amount} هدیهٔ خوشامدگویی دریافت کرد. بدون افزایش اعتبار می‌توانید اولین فلوی خود را اجرا کنید. این اعتبار پیش از اعتبار خریداری‌شده مصرف می‌شود و پس از ۳۰ روز منقضی می‌شود. مانده و تاریخ انقضا را در بخش مالی ببینید.`,
+    text: `سازمان «${tenant}» ${amount} هدیهٔ خوشامدگویی دریافت کرد. بدون افزایش اعتبار می‌توانید اولین فلوی خود را اجرا کنید. این اعتبار پیش از اعتبار خریداری‌شده مصرف می‌شود و پس از ۳۰ روز منقضی می‌شود. مانده و تاریخ انقضا را در بخش مالی ببینید.`,
   };
 }
 
 export function verifyMail(to: string, url: string, name: string, trialCredits?: number): FaMail & { lead: string; button: string; after: string } {
   const why = trialCredits
-    ? `با تأیید، حساب شما فعال می‌شود و ${faDigits(trialCredits)} اعتبار رایگان در آن قرار می‌گیرد؛ برای چند روز کار کافی است. کارت لازم نیست.`
-    : `با تأیید، حساب شما فعال می‌شود تا بتوانید اعلان اجراها را بگیرید و بعداً رمز عبور را بازنشانی کنید.`;
+    ? `ایمیلتان را تأیید کنید تا نمایه‌تان فعال شود. ${faDigits(trialCredits)} اعتبار رایگان به سازمانتان اضافه می‌شود. نیازی به کارت نیست.`
+    : `ایمیلتان را تأیید کنید تا نمایه‌تان فعال شود، اعلان اجراها را بگیرید و اگر لازم شد رمز عبورتان را بازنشانی کنید.`;
   const notYou = "اگر شما ثبت‌نام نکرده‌اید، تأیید نکنید: در صفحه ورود با همین نشانی «فراموشی رمز عبور» را بزنید تا ورود از دست آن شخص خارج شود و هر چه با آن ساخته شده پایان یابد.";
   const lifeText = `پیوند تا ${life(VERIFY_TTL_MS)} معتبر است.`;
   return {
@@ -95,24 +95,24 @@ export function verifyMail(to: string, url: string, name: string, trialCredits?:
 }
 
 export function signupLinkMail(to: string, url: string, name: string): FaMail & { lead: string; button: string; after: string } {
-  const after = `یک نام و یک رمز عبور انتخاب کنید تا حساب آماده شود. پیوند تا ${life(SIGNUP_LINK_TTL_MS)} معتبر است. اگر شما نبوده‌اید، این ایمیل را نادیده بگیرید: تا پیوند باز نشود حسابی ساخته نمی‌شود.`;
+  const after = `برای سازمانتان نام و برای نمایه‌تان رمز عبور انتخاب کنید. پیوند تا ${life(SIGNUP_LINK_TTL_MS)} معتبر است. اگر شما نبوده‌اید، این ایمیل را نادیده بگیرید: نمایه و سازمان با تکمیل ثبت‌نام ساخته می‌شوند.`;
   return {
-    subject: `حساب ${name} خود را بسازید`,
+    subject: `ثبت‌نام در ${name} را کامل کنید`,
     text:
-      `کسی، احتمالاً خودتان، برای ${to} یک حساب ${name} خواسته است.\n\n` +
+      `درخواست ثبت‌نام در ${name} با نشانی ${to} ثبت شده است.\n\n` +
       `از اینجا بسازید (نام و رمز عبور انتخاب کنید؛ پیوند تا ${life(SIGNUP_LINK_TTL_MS)} معتبر است):\n${url}\n\n` +
-      `اگر شما نبوده‌اید، این ایمیل را نادیده بگیرید: تا پیوند باز نشود حسابی ساخته نمی‌شود.\n`,
-    lead: `کسی، احتمالاً خودتان، برای <strong>${esc(to)}</strong> یک حساب ${name} خواسته است.`,
-    button: "ساخت حساب من",
+      `اگر شما نبوده‌اید، این ایمیل را نادیده بگیرید: نمایه و سازمان با تکمیل ثبت‌نام ساخته می‌شوند.\n`,
+    lead: `درخواست ثبت‌نام در ${name} با نشانی <strong>${esc(to)}</strong> ثبت شده است.`,
+    button: "تکمیل ثبت‌نام",
     after,
   };
 }
 
-export function emailChangedMail(oldAddress: string, newAddress: string, tenant: string, name: string): FaMail {
+export function emailChangedMail(oldAddress: string, newAddress: string, name: string): FaMail {
   return {
-    subject: `نشانی ورود حساب ${name} شما تغییر کرد`,
+    subject: `نشانی ورود نمایهٔ ${name} شما تغییر کرد`,
     text:
-      `نشانی ورود حساب ${name} شما «${tenant}» همین الان از ${oldAddress} به ${newAddress} تغییر کرد.\n\n` +
+      `نشانی ورود نمایهٔ ${name} شما از ${oldAddress} به ${newAddress} تغییر کرد.\n\n` +
       `اگر خودتان بوده‌اید، کاری لازم نیست.\n\n` +
       `اگر شما نبوده‌اید، همین‌جا به این ایمیل پاسخ بدهید تا آن را برگردانیم.\n`,
   };
@@ -145,7 +145,7 @@ export function securityNoticeMail(what: string, to: string, ip: string | null, 
   return {
     subject: `${name}: ${what}`,
     text:
-      `${what} در حساب ${name} با نشانی ${to}${via(ip)}، ${at} (UTC).\n\n` +
+      `${what} در نمایهٔ ${name} با نشانی ${to}${via(ip)}، ${at} (UTC).\n\n` +
       `اگر خودتان بوده‌اید، کاری لازم نیست.\n` +
       `اگر شما نبوده‌اید، همین حالا از صفحه ورود «فراموشی رمز عبور» را بزنید و بعد در پروفایل، نشست‌ها و کلیدهای API را بررسی کنید.\n`,
   };

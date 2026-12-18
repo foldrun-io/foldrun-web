@@ -43,7 +43,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const { tenant, actor } = await requirePermission(req, "project:write");
     const body = (await jsonObject(req, { optional: true })) as { from?: unknown; agent?: unknown; as?: unknown };
     if (typeof body.from !== "string" || typeof body.agent !== "string" || !body.from || !body.agent) {
-      return refuse("expected { from: <workspace>, agent: <name>, as?: <new name> }", 400);
+      return refuse("expected { from: <project>, agent: <name>, as?: <new name> }", 400);
     }
     assertWorkspaceScope(actor, body.from);
     const by = await actorOf(req);

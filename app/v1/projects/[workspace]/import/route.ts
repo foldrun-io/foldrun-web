@@ -78,7 +78,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       return { policyEvents, result: applyImport(tenant, workspace, pkg, { overwrite: flag("overwrite"), expect: plan.creates ? "create" : "merge", ...(by ? { by } : {}) }) };
     });
     await auditPolicyEvents(policyEvents, actor.name, tenant);
-    await audit("workspace.imported", {
+    await audit("project.imported", {
       actor: actor.name,
       tenant,
       subject: workspace,

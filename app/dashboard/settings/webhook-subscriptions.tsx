@@ -61,7 +61,7 @@ export function WebhookSubscriptionsCard({
   const [said, setSaid] = useState<string | null>(null);
   const [secret, setSecret] = useState<{ id: string; value: string } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const headers = { "x-foldrun-tenant": tenant, "content-type": "application/json" };
+  const headers = { "x-foldrun-organization": tenant, "content-type": "application/json" };
 
   const send = async (what: string, path: string, method: string, body?: unknown) => {
     setBusy(what);

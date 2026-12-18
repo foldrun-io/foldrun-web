@@ -67,7 +67,7 @@ async function postOnce(req: NextRequest) {
     // the source of one they were not given (the URL names no workspace
     // here, so the usual scope check never sees it).
     if (actor.workspaces !== null && !scopeAllows(actor.workspaces, body.name) && fs.existsSync(workspaceDir(tenant, body.name))) {
-      return refuse("this workspace is not one you were given access to", 403);
+      return refuse("this project is not one you were given access to", 403);
     }
     // The plan's workspace count, for NEW workspaces only — the same check
     // import and a deploy to a new name make (server/workspace-cap.ts).
@@ -107,7 +107,7 @@ async function postOnce(req: NextRequest) {
         }
         return false;
       });
-      if (taken) return refuse(`a workspace called ${body.name} exists — nothing was changed`, 409);
+      if (taken) return refuse(`a project called ${body.name} exists — nothing was changed`, 409);
     } else if (fs.existsSync(workspaceDir(tenant, body.name))) {
       // Over a workspace that exists, this POST is a deploy, so it takes the
       // deploy's gate (30 Oct 2026): the checks a deploy refuses on, the
@@ -128,7 +128,7 @@ async function postOnce(req: NextRequest) {
           { ok: false, reason: result.issues.length ? "did not check out" : "runs in flight", issues: result.issues, warnings: result.warnings, blockedBy: result.blockedBy },
         );
       }
-      await audit("workspace.deployed", {
+      await audit("project.deployed", {
         actor: actor.name,
         tenant,
         subject: body.name,
@@ -142,7 +142,7 @@ async function postOnce(req: NextRequest) {
       // checks (Codex code r1 #1).
       await withProjectLock(tenant, (room) => {
         // Made a moment ago, here or on another pod (its head committed).
-        if (fs.existsSync(workspaceDir(tenant, name)) || room.names.has(name)) throw new ApiError(`a workspace called ${name} was made a moment ago — deploy to it instead; nothing was changed`, 409);
+        if (fs.existsSync(workspaceDir(tenant, name)) || room.names.has(name)) throw new ApiError(`a project called ${name} was made a moment ago — deploy to it instead; nothing was changed`, 409);
         room.assertRoom();
         saveWorkspace(tenant, name, files);
       });

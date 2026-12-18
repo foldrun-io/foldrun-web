@@ -52,6 +52,6 @@ async function revokeProvisionalIn(person: { id: string; tenant: string; email: 
   }
   // Every pending invite this person made, whatever its scope.
   const invites = (await revokeInvitesBeyond(person.tenant, { id: person.id, email: "" }, { role: "viewer", workspaces: [] }, by, before)).length;
-  if (keys + grants + invites) await audit("account.provisional-revoked", { actor: by, tenant: person.tenant, detail: { keys, grants, invites } }).catch(() => undefined);
+  if (keys + grants + invites) await audit("organization.provisional-revoked", { actor: by, tenant: person.tenant, detail: { keys, grants, invites } }).catch(() => undefined);
   return { keys, grants, invites };
 }

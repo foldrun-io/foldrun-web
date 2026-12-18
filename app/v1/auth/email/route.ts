@@ -48,7 +48,7 @@ const EMAIL_CHANGES_PER_DAY = 5;
 /** The refusal on an install with no sender — what to do, not just "no". */
 const NO_MAIL =
   "this install cannot send mail yet, so a new address cannot be confirmed and your login stays where it is — " +
-  "the account's owner sets RESEND_API_KEY and EMAIL_FROM as account secrets (Settings → Secrets, or `foldrun secrets set`), " +
+  "the organization's owner sets RESEND_API_KEY and EMAIL_FROM as organization secrets (Settings → Secrets, or `foldrun secrets set`), " +
   "or whoever runs the install sets FOLDRUN_RESEND_API_KEY; then try again";
 
 export async function POST(req: NextRequest) {

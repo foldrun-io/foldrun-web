@@ -178,10 +178,10 @@ test("full: the password sign-up says closed for every address, before any per-a
   // Past the per-address budget (5): still the closed sentence, never "too many tries".
   const answers = new Set<string>();
   for (let n = 0; n < 8; n++) {
-    const res = await post(signupRoute, "/v1/auth/signup", { email: "busy@example.test", password: PW, account: "busy" }, n);
+    const res = await post(signupRoute, "/v1/auth/signup", { email: "busy@example.test", password: PW, organization: "busy" }, n);
     answers.add(`${res.status} ${(await res.json()).error}`);
   }
-  const fresh = await post(signupRoute, "/v1/auth/signup", { email: "fresh@example.test", password: PW, account: "fresh" }, 99);
+  const fresh = await post(signupRoute, "/v1/auth/signup", { email: "fresh@example.test", password: PW, organization: "fresh" }, 99);
   answers.add(`${fresh.status} ${(await fresh.json()).error}`);
   assert.equal(answers.size, 1, [...answers].join(" | "));
   assert.match([...answers][0], /closed/);

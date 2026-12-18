@@ -84,22 +84,22 @@ async function putOnce(req: NextRequest) {
       /** Limit this ACCOUNT secret to these workspaces as it is set (null:
        *  every workspace) — sealed with the value in one write, see PATCH. */
       workspaces?: unknown;
+      projects?: unknown;
     };
     if (!body.name) return refuse("expected { name }", 400);
     if (body.sites !== undefined && !isSiteList(body.sites)) return refuse("sites is a list of domains, like [\"api.example.com\", \"*.example.com\"]", 400);
     const scope = scopeOf(req, body);
-    // `workspaces` is never ignored: a create meant to be limited that went
-    // through open would hand the value to every workspace (30 Oct 2026).
-    if (body.workspaces !== undefined) {
-      if (body.workspaces !== null && !isNameList(body.workspaces)) return refuse(WORKSPACES_SHAPE, 400);
-      if (scope) return refuse(WORKSPACES_ACCOUNT_ONLY, 400);
-    }
+    // A restriction must be validated and sealed with the value in one write.
+    if (body.projects !== undefined && body.workspaces !== undefined) return refuse("send only one project scope field", 400);
+    const requested = body.projects !== undefined ? body.projects : body.workspaces;
+    if (requested !== undefined && requested !== null && !isNameList(requested)) return refuse(WORKSPACES_SHAPE, 400);
+    if (requested !== undefined && scope) return refuse(WORKSPACES_ACCOUNT_ONLY, 400);
     // Scope, the owner-only mail sender (core platformMail sends members'
     // reset and sign-up links through it), and a name that is a string —
     // server/secret-writes.ts, shared with the OAuth connect routes.
     body.name = await assertMayWriteSecret(tenant, actor, body.name, scope);
     // The value and its limit in one locked write: never open in between.
-    const limit = body.workspaces !== undefined ? { workspaces: body.workspaces as string[] | null, exists: workspaceExists(tenant) } : {};
+    const limit = requested !== undefined ? { workspaces: requested, exists: workspaceExists(tenant) } : {};
     // An oauth2 secret being replaced (a reconnect from the CLI, a rotation):
     // its old grant is revoked at the provider once the new value is in.
     let before!: ReturnType<typeof oauthBefore>;
@@ -158,7 +158,7 @@ async function putOnce(req: NextRequest) {
     await forgetSecretHealth(tenant, healthKey(body.name, scope ? "workspace" : "account", scope));
     // The name and the kind, never the value.
     const kind = body.oauth2 ? "oauth2" : body.service_account ? "service_account" : body.ssh ? "ssh" : body.api ? "api" : body.client_cert ? "client_cert" : body.identity ? "identity" : body.token_exchange ? "token_exchange" : typeof body.file === "string" ? "file" : "value";
-    const workspaces = body.workspaces !== undefined ? (listSecrets(tenant).find((x) => x.name === body.name)?.workspaces ?? null) : undefined;
+    const workspaces = requested !== undefined ? (listSecrets(tenant).find((x) => x.name === body.name)?.workspaces ?? null) : undefined;
     const revoked = await revokeReplaced(tenant, body.name, scope, before, body.oauth2);
     await audit("secret.set", { actor: actor.name, tenant, subject: body.name, detail: { name: body.name, kind, ...(scope ? { workspace: scope } : {}), ...(sites ? { sites } : {}), ...(workspaces !== undefined ? { workspaces } : {}), ...(revoked ? { revoked } : {}) } });
     return NextResponse.json({
@@ -216,17 +216,19 @@ function isSiteList(v: unknown): v is string[] {
 export async function PATCH(req: NextRequest) {
   try {
     const { tenant, actor } = await requirePermission(req, "secrets:write");
-    const body = (await jsonObject(req)) as { name?: string; sites?: unknown; workspaces?: unknown; ifWorkspaces?: unknown; workspace?: string; project?: string };
-    if (!body.name) return refuse("expected { name, sites } or { name, workspaces }", 400);
+    const body = (await jsonObject(req)) as { name?: string; sites?: unknown; projects?: unknown; workspaces?: unknown; ifWorkspaces?: unknown; workspace?: string; project?: string };
+    if (!body.name) return refuse("expected { name, sites } or { name, projects }", 400);
     const hasSites = body.sites !== undefined;
-    const hasWorkspaces = body.workspaces !== undefined;
-    if (!hasSites && !hasWorkspaces) return refuse("expected { name, sites } or { name, workspaces }", 400);
+    if (body.projects !== undefined && body.workspaces !== undefined) return refuse("send only one project scope field", 400);
+    const requested = body.projects !== undefined ? body.projects : body.workspaces;
+    const hasWorkspaces = requested !== undefined;
+    if (!hasSites && !hasWorkspaces) return refuse("expected { name, sites } or { name, projects }", 400);
     if (hasSites && !isSiteList(body.sites)) return refuse("sites is a list of domains, like [\"api.example.com\", \"*.example.com\"]; [] unbinds", 400);
-    if (hasWorkspaces && body.workspaces !== null && !isNameList(body.workspaces)) {
+    if (hasWorkspaces && requested !== null && !isNameList(requested)) {
       return refuse(WORKSPACES_SHAPE, 400);
     }
     if (body.ifWorkspaces !== undefined && body.ifWorkspaces !== null && !isNameList(body.ifWorkspaces)) {
-      return refuse("ifWorkspaces is the list you loaded, or null for every workspace", 400);
+      return refuse("ifWorkspaces is the list you loaded, or null for every project", 400);
     }
     const scope = scopeOf(req, body);
     if (hasWorkspaces && scope) return refuse(WORKSPACES_ACCOUNT_ONLY, 400);
@@ -241,7 +243,7 @@ export async function PATCH(req: NextRequest) {
         // would limit it to nothing, a name kept for later would hand the
         // secret to whoever makes it, and a workspace deleted meanwhile has
         // just been taken off every list under that lock.
-        workspaces = setSecretWorkspaces(tenant, body.name, body.workspaces as string[] | null, {
+        workspaces = setSecretWorkspaces(tenant, body.name, requested as string[] | null, {
           exists: workspaceExists(tenant),
           ...(body.ifWorkspaces !== undefined ? { ifWorkspaces: body.ifWorkspaces as string[] | null } : {}),
         });
@@ -270,8 +272,8 @@ function isNameList(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((x) => typeof x === "string");
 }
 
-const WORKSPACES_SHAPE = "workspaces is a list of workspace names, like [\"sales\", \"ops\"]; null is every workspace, [] none";
-const WORKSPACES_ACCOUNT_ONLY = "workspaces limits an account secret — a workspace's own secret is that workspace's already; leave workspace out";
+const WORKSPACES_SHAPE = "projects is a list of project names, like [\"sales\", \"ops\"]; null is every project, [] none";
+const WORKSPACES_ACCOUNT_ONLY = "projects limits an organization secret — a project's own secret is that project's already; leave project out";
 
 /** Is there a workspace of this name — asked under the vault lock. */
 const workspaceExists = (tenant: string) => (name: string) => {

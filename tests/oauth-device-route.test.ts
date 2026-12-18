@@ -44,7 +44,7 @@ const req = (url: string, k: string, body?: object) => new NextRequest(`http://x
 
 test("start → pending → approved → stored; another account's key cannot poll it", async () => {
   await saveOAuthClient("acme", "tv", { authorize_url: `${base}/authorize`, token_url: `${base}/token`, client_id: "cid", client_secret: "shh", scopes: "openid", device_url: `${base}/device` });
-  const s = await start.POST(req("/v1/oauth/device", key, { client: "tv", secret: "TV_TOKEN", workspace: "desk" }));
+  const s = await start.POST(req("/v1/oauth/device", key, { client: "tv", secret: "TV_TOKEN", project: "desk" }));
   assert.equal(s.status, 200, await s.clone().text());
   const started = (await s.json()) as { id: string; user_code: string; interval: number };
   assert.equal(started.user_code, "ABCD-1234");
@@ -58,6 +58,7 @@ test("start → pending → approved → stored; another account's key cannot po
   assert.equal(done.name, "TV_TOKEN");
   assert.equal(done.tenant, undefined, "the account is not echoed");
   assert.ok(listSecrets("acme", "desk").some((x) => x.name === "TV_TOKEN" && x.kind === "oauth2"));
+  assert.ok(!listSecrets("acme").some((x) => x.name === "TV_TOKEN"));
 });
 
 test("an unknown saved app is 404; a bad secret name is refused before any provider is asked", async () => {

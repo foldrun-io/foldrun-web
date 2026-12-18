@@ -77,7 +77,7 @@ export function deprecationNotice(
   return {
     subject: d.sunsetAt ? `${BRAND_NAMES[brand]} API: ${d.route} stops working ${date(d.sunsetAt)}` : `${BRAND_NAMES[brand]} API: ${d.route} is deprecated`,
     text:
-      `The account "${tenant}" still calls ${d.route}, which was deprecated on ${date(d.deprecatedAt)} and ${when}.\n\n` +
+      `The organization "${tenant}" still calls ${d.route}, which was deprecated on ${date(d.deprecatedAt)} and ${when}.\n\n` +
       `In the last 30 days it was called ${use.requests} time${use.requests === 1 ? "" : "s"}, by:\n${callers}\n\n` +
       (link ? `What replaces it: ${link}\n\n` : "") +
       `Every response from it carries Deprecation and Sunset headers. Your use of the API, and of this route, is in\n` +

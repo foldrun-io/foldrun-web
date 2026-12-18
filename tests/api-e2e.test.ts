@@ -322,11 +322,11 @@ test("a good deploy lands, and the workspace is really there", opts, async () =>
 
 // 27 Oct 2026: compute at four levels over HTTP — the account's, a
 // workspace's and a flow's run pool are each set with a PATCH that merges,
-// and GET /v1/team/usage/compute reads them all back.
+// and GET /v1/organization/usage/compute reads them all back.
 test("compute: account, workspace and flow each take a merging PATCH, and usage reads every level", opts, async () => {
-  const acct = await api("/v1/team/defaults", { method: "PATCH", body: JSON.stringify({ compute: { vcpu: 6, diskGiB: 60 } }) });
+  const acct = await api("/v1/organization/defaults", { method: "PATCH", body: JSON.stringify({ compute: { vcpu: 6, diskGiB: 60 } }) });
   assert.equal(acct.status, 200, await acct.clone().text());
-  const merged = await api("/v1/team/defaults", { method: "PATCH", body: JSON.stringify({ compute: { memGiB: 12 } }) });
+  const merged = await api("/v1/organization/defaults", { method: "PATCH", body: JSON.stringify({ compute: { memGiB: 12 } }) });
   assert.deepEqual((await merged.json()).defaults.compute, { vcpu: 6, memGiB: 12, diskGiB: 60 }, "memGiB alone keeps vcpu and disk");
 
   const ws = await api("/v1/projects/hello", { method: "PATCH", body: JSON.stringify({ compute: { vcpu: 2, diskGiB: 20 }, concurrency: 99 }) });
@@ -341,7 +341,7 @@ test("compute: account, workspace and flow each take a merging PATCH, and usage 
   const bad = await api("/v1/projects/hello/flows/note", { method: "PATCH", body: JSON.stringify({ compute: { diskGiB: 0.5 } }) });
   assert.equal(bad.status, 400);
 
-  const usage = await (await api("/v1/team/usage/compute")).json();
+  const usage = await (await api("/v1/organization/usage/compute")).json();
   assert.equal(usage.compute.vcpu, 6);
   assert.equal(usage.compute.diskGiB, 60);
   const hello = usage.workspaces.find((w: { workspace: string }) => w.workspace === "hello");
@@ -349,7 +349,7 @@ test("compute: account, workspace and flow each take a merging PATCH, and usage 
   assert.ok(Array.isArray(usage.runs) && Array.isArray(usage.waiting));
 
   // Leave the account as it was for the tests after this one.
-  await api("/v1/team/defaults", { method: "PATCH", body: JSON.stringify({ compute: null }) });
+  await api("/v1/organization/defaults", { method: "PATCH", body: JSON.stringify({ compute: null }) });
   await api("/v1/projects/hello", { method: "PATCH", body: JSON.stringify({ compute: null }) });
   await api("/v1/projects/hello/flows/note", { method: "PATCH", body: JSON.stringify({ compute: null }) });
 });
@@ -559,7 +559,7 @@ test("the first signup needs the install's setup token, and signs you in", opts,
     const refused = await fetch(`${base}/v1/auth/signup`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: "intruder@example.test", password: "correct horse battery", account: "intruder-e2e", ...(setup ? { setup } : {}) }),
+      body: JSON.stringify({ email: "intruder@example.test", password: "correct horse battery", organization: "intruder-e2e", ...(setup ? { setup } : {}) }),
     });
     assert.equal(refused.status, 403, "another local user cannot claim the install first");
     assert.match(errorText(await refused.json()), /setup link/);
@@ -569,7 +569,7 @@ test("the first signup needs the install's setup token, and signs you in", opts,
   const res = await fetch(`${base}/v1/auth/signup`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email: "founder@example.test", password: "correct horse battery", account: "acme-e2e", setup: "e2e-setup-token-0123456789abcdef" }),
+    body: JSON.stringify({ email: "founder@example.test", password: "correct horse battery", organization: "acme-e2e", setup: "e2e-setup-token-0123456789abcdef" }),
   });
   assert.equal(res.status, 200, await res.text());
   const set = res.headers.getSetCookie().find((c) => c.startsWith("foldrun_session="));
@@ -605,7 +605,7 @@ test("the second signup needs the install to opt in", opts, async () => {
   const res = await fetch(`${base}/v1/auth/signup`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email: "second@example.test", password: "hunter2hunter2", account: "second-e2e" }),
+    body: JSON.stringify({ email: "second@example.test", password: "hunter2hunter2", organization: "second-e2e" }),
   });
   assert.equal(res.status, 400);
   assert.match(errorText(await res.json()), /closed/);
@@ -820,7 +820,7 @@ test("foldrun login --token stores a dashboard-made key after checking it", opts
 });
 
 test("edit a team skill and read its file history", opts, async () => {
-  const route = "/v1/team/skills";
+  const route = "/v1/organization/skills";
   const path = "r1c-check/SKILL.md";
   const content = "---\nname: r1c-check\ndescription: A test skill\n---\n";
   const put = (text: string, ifMatch: string | null) => api(route, {
@@ -909,16 +909,16 @@ test("billing reads empty, and credit by hand is refused (FOL-94)", hosted, asyn
 });
 
 test("a team grows by invite link and refuses to lose its last member", opts, async () => {
-  const one = (await (await fetch(`${base}/v1/team`, { headers: { cookie } })).json()) as {
+  const one = (await (await fetch(`${base}/v1/organization`, { headers: { cookie } })).json()) as {
     members: { id: string; email: string }[];
   };
   assert.equal(one.members.length, 1);
 
   const invite = (await (
-    await fetch(`${base}/v1/team`, { method: "POST", headers: { cookie } })
+    await fetch(`${base}/v1/organization`, { method: "POST", headers: { cookie } })
   ).json()) as { path: string; id: string };
   assert.match(invite.path, /^\/signup\?invite=inv4\./);
-  const listed = (await (await fetch(`${base}/v1/team/invites`, { headers: { cookie } })).json()) as { invites: { id: string; status: string }[] };
+  const listed = (await (await fetch(`${base}/v1/organization/invites`, { headers: { cookie } })).json()) as { invites: { id: string; status: string }[] };
   assert.ok(listed.invites.some((i) => i.id === invite.id && i.status === "pending"), "the new invite is pending");
 
   // The invited signup joins the existing account — no open-signup flag, no
@@ -930,7 +930,7 @@ test("a team grows by invite link and refuses to lose its last member", opts, as
     body: JSON.stringify({
       email: "teammate@example.test",
       password: "hunter2hunter2",
-      account: "ignored-entirely",
+      organization: "ignored-entirely",
       invite: token,
     }),
   });
@@ -946,14 +946,14 @@ test("a team grows by invite link and refuses to lose its last member", opts, as
   });
   assert.equal(twice.status, 400, await twice.text());
 
-  const two = (await (await fetch(`${base}/v1/team`, { headers: { cookie } })).json()) as {
+  const two = (await (await fetch(`${base}/v1/organization`, { headers: { cookie } })).json()) as {
     members: { id: string; email: string }[];
   };
   assert.equal(two.members.length, 2);
 
   // Remove the teammate; then the last member must be irremovable.
   const teammate = two.members.find((m) => m.email === "teammate@example.test")!;
-  const removed = await fetch(`${base}/v1/team/members/${teammate.id}`, {
+  const removed = await fetch(`${base}/v1/organization/members/${teammate.id}`, {
     method: "DELETE",
     headers: { cookie },
   });
@@ -966,7 +966,7 @@ test("a team grows by invite link and refuses to lose its last member", opts, as
   });
   assert.equal(rejoin.status, 400);
   const self = one.members[0];
-  const refused = await fetch(`${base}/v1/team/members/${self.id}`, {
+  const refused = await fetch(`${base}/v1/organization/members/${self.id}`, {
     method: "DELETE",
     headers: { cookie },
   });
@@ -1125,7 +1125,7 @@ test("two-factor: enrol with a real code, then sign-in needs the code, then a ba
 test("nothing can make an operator from inside an account", hosted, async () => {
   // The operator console's people are not accounts here. No member carries
   // a role word for it, because there is no such role.
-  const res = await fetch(`${base}/v1/team`, { method: "GET", headers: { cookie } });
+  const res = await fetch(`${base}/v1/organization`, { method: "GET", headers: { cookie } });
   if (res.status === 200) {
     const text = await res.text();
     assert.ok(!text.includes('"operator"') && !text.includes('"superadmin"'));
@@ -1162,7 +1162,7 @@ test("a sender can use the new event URL from a run already parked before R2", o
 });
 
 test("removed callback paths return 404", opts, async () => {
-  for (const route of ["/v1/hooks", "/v1/hooks/default/hello/note", "/v1/inbox/default/hello/mail", "/v1/events/default/hello/run", "/a2a/default/hello", "/a2a/default/hello/flows/note", "/a2a/default/hello/flows/note/.well-known/agent-card.json"]) {
+  for (const route of ["/v1/organization/hooks", "/v1/organization/hooks/default/hello/note", "/v1/inbox/default/hello/mail", "/v1/events/default/hello/run", "/a2a/default/hello", "/a2a/default/hello/flows/note", "/a2a/default/hello/flows/note/.well-known/agent-card.json"]) {
     for (const method of ["GET", "POST"]) assert.equal((await fetch(base + route, { method })).status, 404, route);
   }
 });

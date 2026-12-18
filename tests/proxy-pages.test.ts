@@ -58,7 +58,7 @@ test("a run stream for an impossible workspace or run name is a 404", async () =
   const prev = process.env.FOLDRUN_DEV_NO_AUTH;
   process.env.FOLDRUN_DEV_NO_AUTH = "1";
   try {
-    const r = await route.GET(new NextRequest("http://x/v1/projects/x/runs/y/stream", { headers: { "x-foldrun-tenant": "acme" } }), {
+    const r = await route.GET(new NextRequest("http://x/v1/projects/x/runs/y/stream", { headers: { "x-foldrun-organization": "acme" } }), {
       params: Promise.resolve({ workspace: "m:\u0007?\u007f", runId: "f\u001a\u0010Y " }),
     });
     assert.equal(r.status, 404);

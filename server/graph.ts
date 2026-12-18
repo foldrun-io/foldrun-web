@@ -30,6 +30,9 @@ import path from "node:path";
 export type Kind = "agent" | "flow" | "skill" | "memory" | "knowledge" | "tool" | "scope";
 export type Scope = "account" | "workspace" | "agent";
 
+// Project names are kebab-case, so these IDs cannot collide with project assets.
+const LIBRARY_SCOPE = "@organization";
+
 export interface SharedAssets {
   skills: string[];
   knowledge: string[];
@@ -182,7 +185,7 @@ function addWorkspace(
     // twice, which reads as a misconfiguration the author cannot find
     // because it is not in their file.
     for (const t of a.tools) {
-      if (has(`tool:${name}:${t}`) || has(`tool:account:${t}`)) continue;
+      if (has(`tool:${name}:${t}`) || has(`tool:${LIBRARY_SCOPE}:${t}`)) continue;
       const tid = `tool:${name}:${a.name}:${t}`;
       push({ id: tid, kind: "tool", label: t, scope: "agent" });
       links.push({ source: id, target: tid, kind: "use" });
@@ -285,7 +288,7 @@ function addLibrary(
     ["memory", library.memory], ["tool", library.tools],
   ] as const) {
     for (const label of list) {
-      const id = `${kind}:account:${label}`;
+      const id = `${kind}:${LIBRARY_SCOPE}:${label}`;
       push({ id, kind, label, scope: "account" });
       links.push({ source: "scope:account", target: id, kind: "owns" });
     }
@@ -297,7 +300,7 @@ function addLibrary(
 function addUseEdges(tenant: string, links: GLink[], has: (id: string) => boolean) {
   for (const kind of LIBRARY_KINDS) {
     for (const entry of listLibrary(tenant, kind)) {
-      const assetId = `${kind === "tools" ? "tool" : kind === "skills" ? "skill" : kind}:account:${entry.name}`;
+      const assetId = `${kind === "tools" ? "tool" : kind === "skills" ? "skill" : kind}:${LIBRARY_SCOPE}:${entry.name}`;
       if (!has(assetId)) continue;
       for (const u of libraryUsage(tenant, kind, entry.name)) {
         if (u.relation !== "use" || !u.agent) continue;

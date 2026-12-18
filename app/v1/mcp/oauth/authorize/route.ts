@@ -14,6 +14,7 @@
 // and which of them the person's role cannot give (`withheld`); the POST's
 // `scopes` is the ones they left ticked, never more than asked.
 
+import { versionedJson } from "@/server/api-version";
 import { hashFingerprint } from "@/server/auth-tokens";
 import { NextRequest, NextResponse } from "next/server";
 import { listWorkspaces } from "@/lib/store";
@@ -66,7 +67,7 @@ export async function GET(req: NextRequest) {
     if ("refused" in p) return p.refused;
     const r = await checkAuthorizeRequest(q, origin);
     const redirect = new URL(r.redirectUri);
-    return NextResponse.json({
+    return versionedJson(req, {
       client: { name: r.client.client_name, id: r.client.client_id, kind: r.client.kind, uri: r.client.client_uri ?? null },
       redirectHost: redirect.host,
       loopback: redirect.protocol === "http:",
@@ -93,7 +94,7 @@ export async function POST(req: NextRequest) {
     const p = await person(req);
     if ("refused" in p) return p.refused;
     const body = await jsonObject(req);
-    if (typeof body.request !== "string" || body.request.length > QUERY_MAX) return refuse("expected { request, decision, access?, workspaces? }", 400);
+    if (typeof body.request !== "string" || body.request.length > QUERY_MAX) return refuse("expected { request, decision, access?, projects? }", 400);
     q = new URLSearchParams(body.request);
     const r = await checkAuthorizeRequest(q, origin);
     const iss = issuerOf(origin).issuer;
@@ -132,11 +133,13 @@ export async function POST(req: NextRequest) {
     }
     // Never wider than the person: a list is checked against what they may open.
     let workspaces: string[] | null = p.allowed;
-    if (body.workspaces !== undefined && body.workspaces !== null) {
-      if (!Array.isArray(body.workspaces) || !body.workspaces.length || body.workspaces.some((w) => typeof w !== "string")) return refuse("workspaces is a list of names, or null for all you may open", 400);
-      const unknown = (body.workspaces as string[]).filter((w) => !p.workspaces.includes(w));
-      if (unknown.length) return refuse(`not a workspace you may open: ${unknown.join(", ")}`, 403);
-      workspaces = body.workspaces as string[];
+    if (body.projects !== undefined && body.workspaces !== undefined) return refuse("send only one project scope field", 400);
+    const requested = body.projects !== undefined ? body.projects : body.workspaces;
+    if (requested !== undefined && requested !== null) {
+      if (!Array.isArray(requested) || !requested.length || requested.some((w) => typeof w !== "string")) return refuse("projects is a list of names, or null for all you may open", 400);
+      const unknown = requested.filter((w) => !p.workspaces.includes(w));
+      if (unknown.length) return refuse(`not a project you may open: ${unknown.join(", ")}`, 403);
+      workspaces = requested;
     }
     // A project the page showed that was renamed or deleted since — maybe a
     // new one under the same name now: the yes was not to that (Codex, FOL-682).

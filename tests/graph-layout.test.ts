@@ -81,7 +81,7 @@ test("many workspaces pack into framed tiles, none overlapping, account first", 
   assert.equal(l.pos.size, nodes.length);
   assert.deepEqual(overlaps(l.pos), []);
   assert.equal(l.groups.length, 41);
-  assert.equal(l.groups[0].label, "Account");
+  assert.equal(l.groups[0].label, "Organization");
   const frames = new Map(l.groups.map((g) => [g.key, { x: g.x, y: g.y, w: g.w, h: g.h }]));
   assert.deepEqual(overlaps(frames), []);
   // Every card sits inside its workspace's frame.

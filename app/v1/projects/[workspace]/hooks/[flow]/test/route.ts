@@ -46,7 +46,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     if (!isHookName(name)) throw new ApiError(`invalid hook "${name}" — lowercase letters, digits and dashes`, 400);
     const root = workspaceDir(tenant, workspace);
     const r = resolveHooks({ workspaceRoot: root, libraryRoot: libraryDir(tenant), names: [name] });
-    if (r.missing.length) throw new ApiError(`no hook "${name}" in this workspace's hooks/ or the account library`, 404);
+    if (r.missing.length) throw new ApiError(`no hook "${name}" in this project's hooks/ or the organization library`, 404);
     if (r.errors.length) throw new ApiError(r.errors[0], 422);
     const def = r.hooks[0];
 

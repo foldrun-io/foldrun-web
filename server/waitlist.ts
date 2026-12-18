@@ -51,7 +51,7 @@ export function inviteMail(brand: Brand, link: string, until: Date, locale: Loca
   }
   return {
     subject: `Your place on ${BRAND_NAMES[brand]}`,
-    text: `A place on ${BRAND_NAMES[brand]} is yours.\n\nOpen this link to make your account:\n${link}\n\nIt works until ${dayOf(until, "en")}; after that the place goes to the next person waiting.\n`,
+    text: `A place on ${BRAND_NAMES[brand]} is yours.\n\nOpen this link to make your organization:\n${link}\n\nIt works until ${dayOf(until, "en")}; after that the place goes to the next person waiting.\n`,
   };
 }
 

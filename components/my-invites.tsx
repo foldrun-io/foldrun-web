@@ -15,7 +15,7 @@ import { ROLE_LABEL } from "./value-labels";
 
 export interface MyInvite {
   id: string;
-  account: string;
+  organization: string;
   role: string;
   invitedBy: string;
   path: string;
@@ -46,7 +46,7 @@ export function MyInvites() {
   if (invites.length === 0) return null;
 
   async function decline(inv: MyInvite) {
-    if (!(await confirm({ title: $t("components.my-invites.declineTitle", { account: inv.account }), body: $t("components.my-invites.declineBody"), confirmLabel: $t("components.my-invites.decline") }))) return;
+    if (!(await confirm({ title: $t("components.my-invites.declineTitle", { account: inv.organization }), body: $t("components.my-invites.declineBody"), confirmLabel: $t("components.my-invites.decline") }))) return;
     setBusy(inv.id);
     setFailed(false);
     const res = await fetch(`/v1/me/invites/${encodeURIComponent(inv.id)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "decline" }) }).catch(() => null);
@@ -65,7 +65,7 @@ export function MyInvites() {
             <li key={inv.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
               <IconBox round className="max-sm:hidden"><Mail /></IconBox>
               <p className="min-w-0 flex-1 text-sm text-fg">
-                {$rich("components.my-invites.invitedYou", { email: $el(<Email value={inv.invitedBy} />), account: () => <span className="font-mono">{inv.account}</span>, role: ROLE_LABEL[inv.role] ?? inv.role })}
+                {$rich("components.my-invites.invitedYou", { email: $el(<Email value={inv.invitedBy} />), account: () => <span className="font-mono">{inv.organization}</span>, role: ROLE_LABEL[inv.role] ?? inv.role })}
               </p>
               <Button variant="ghost" disabled={busy === inv.id} onClick={() => void decline(inv)}>{$t("components.my-invites.decline")}</Button>
               <a href={inv.path} className={buttonVariants({ variant: "primary" })}>{$t("components.my-invites.join")}</a>

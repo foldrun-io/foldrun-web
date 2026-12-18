@@ -195,7 +195,7 @@ function composeDraftPrompt(ctx: DraftContext, repair: Repair | undefined, caps:
     `- ${a.name}: ${(a.description || "(no description)").replace(/\s+/g, " ").slice(0, 160)}${a.tools.length ? ` [tools: ${a.tools.slice(0, 8).join(", ")}]` : ""}`;
   const parts: string[] = [
     FLOW_REFERENCE,
-    `# The workspace "${ctx.workspace}"`,
+    `# The project "${ctx.workspace}"`,
     ctx.agents.length
       ? `Agents that already exist — use these wherever one fits, by [[name]]; do NOT write a file for any of them:\n${ctx.agents.map(agentLine).join("\n")}`
       : "There are no agents yet.",
@@ -403,7 +403,7 @@ export async function draftFlow(
     throw refuse(`the description is ${description.length} characters — at most ${DRAFT_LIMITS.description}`, 413);
   }
   const dir = workspaceDir(tenant, workspace);
-  if (!fs.existsSync(dir)) throw refuse(`no workspace "${workspace}"`, 404);
+  if (!fs.existsSync(dir)) throw refuse(`no project "${workspace}"`, 404);
   // Charged at the prices it started under (30 Oct 2026).
   const pricing = billing().priceSnapshot?.() ?? null;
 

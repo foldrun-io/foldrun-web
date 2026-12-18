@@ -40,10 +40,10 @@ const { createUser, mintSession, SESSION_COOKIE, setEmailVerified, findUser, fin
 const { saveWorkspace, templateFiles } = await import("@/lib/store.ts");
 const { readInvitesFile, writeInvitesFile } = await import("@/platform/invites.ts");
 const { noticeExpiredInvites } = await import("../server/invite-notices.ts");
-const teamRoute = await import("../app/v1/team/route.ts");
-const invitesRoute = await import("../app/v1/team/invites/route.ts");
-const resendRoute = await import("../app/v1/team/invites/[id]/resend/route.ts");
-const linkRoute = await import("../app/v1/team/invites/[id]/link/route.ts");
+const teamRoute = await import("../app/v1/organization/route.ts");
+const invitesRoute = await import("../app/v1/organization/invites/route.ts");
+const resendRoute = await import("../app/v1/organization/invites/[id]/resend/route.ts");
+const linkRoute = await import("../app/v1/organization/invites/[id]/link/route.ts");
 const mineRoute = await import("../app/v1/me/invites/route.ts");
 const answerRoute = await import("../app/v1/me/invites/[id]/route.ts");
 const signupRoute = await import("../app/v1/auth/signup/route.ts");
@@ -68,7 +68,7 @@ const req = (method: string, p: string, cookie?: string, body?: unknown) =>
 const withId = (id: string) => ({ params: Promise.resolve({ id }) });
 const json = async (r: Response) => (await r.json()) as Record<string, any>;
 async function invite(email: string, extra: Record<string, unknown> = {}) {
-  const r = await teamRoute.POST(req("POST", "/v1/team", boss.cookie, { email, role: "editor", ...extra }));
+  const r = await teamRoute.POST(req("POST", "/v1/organization", boss.cookie, { email, role: "editor", ...extra }));
   const j = await json(r);
   return { status: r.status, id: j.id as string, copy: typeof j.path === "string" ? decodeURIComponent(j.path.split("invite=")[1]) : "", body: j };
 }
@@ -79,7 +79,7 @@ const mailedLink = (to: string) => {
 };
 const row = (id: string) => readInvitesFile().find((r) => r.id === id)!;
 const signup = async (token: string, email: string) => {
-  const r = await signupRoute.POST(req("POST", "/v1/auth/signup", undefined, { email, password: PW, account: "ignored", invite: token }));
+  const r = await signupRoute.POST(req("POST", "/v1/auth/signup", undefined, { email, password: PW, organization: "ignored", invite: token }));
   return { status: r.status, body: await json(r) };
 };
 
@@ -124,7 +124,7 @@ test("an address already in the account is refused, and nothing is made", async 
   const before = readInvitesFile().length;
   const again = await invite("mailed@ans.test");
   assert.equal(again.status, 409);
-  assert.match(String(again.body.error), /already a member of this account/);
+  assert.match(String(again.body.error), /already a member of this organization/);
   assert.equal(readInvitesFile().length, before);
   // An address with a login elsewhere answers like one with none.
   const elsewhere = await invite("ana@ans.test", { send: false });
@@ -136,7 +136,7 @@ test("an address already in the account is refused, and nothing is made", async 
 test("a signed-in person sees the invite without the mail, and only their own", async () => {
   const inv = row((await invite("ana@ans.test", { send: false })).id);
   const mine = await json(await mineRoute.GET(req("GET", "/v1/me/invites", ana.cookie)));
-  assert.deepEqual(mine.invites.map((i: any) => [i.id, i.account, i.role, i.invitedBy]), [[inv.id, "ans-co", "editor", "boss@ans.test"]]);
+  assert.deepEqual(mine.invites.map((i: any) => [i.id, i.organization, i.role, i.invitedBy]), [[inv.id, "ans-co", "editor", "boss@ans.test"]]);
   assert.match(mine.invites[0].path, /^\/signup\?invite=inv4/);
   assert.deepEqual((await json(await mineRoute.GET(req("GET", "/v1/me/invites", boss.cookie)))).invites, []);
   assert.equal((await mineRoute.GET(req("GET", "/v1/me/invites"))).status, 401);
@@ -158,13 +158,13 @@ test("decline: only the invited person, once; the invite is over for both links 
   const from = mails.length;
   const done = await answerRoute.POST(req("POST", `/v1/me/invites/${id}`, ana.cookie, { action: "decline" }), withId(id));
   assert.equal(done.status, 200);
-  assert.deepEqual(await json(done), { ok: true, declined: true, account: "ans-co" });
+  assert.deepEqual(await json(done), { ok: true, declined: true, organization: "ans-co" });
   assert.equal(row(id).revokeReason, "declined");
   assert.ok(mails.slice(from).some((m) => m.to === "boss@ans.test" && /declined/.test(m.subject)));
   assert.deepEqual(await invitesFor(ana.id), []);
   assert.equal((await answerRoute.POST(req("POST", `/v1/me/invites/${id}`, ana.cookie, { action: "decline" }), withId(id))).status, 400, "once");
   assert.equal((await answerRoute.POST(req("POST", `/v1/me/invites/${id}`, ana.cookie, { action: "join" }), withId(id))).status, 400, "a declined invite joins nobody");
-  const all = await json(await invitesRoute.GET(req("GET", "/v1/team/invites?all=1", boss.cookie)));
+  const all = await json(await invitesRoute.GET(req("GET", "/v1/organization/invites?all=1", boss.cookie)));
   assert.equal(all.invites.find((i: any) => i.id === id).status, "declined");
 });
 
@@ -173,7 +173,7 @@ test("join by id: the invited person becomes a member, their own account kept, a
   const from = mails.length;
   const r = await answerRoute.POST(req("POST", `/v1/me/invites/${inv.id}`, ana.cookie, { action: "join" }), withId(inv.id));
   assert.equal(r.status, 200, await r.clone().text());
-  assert.deepEqual(await json(r), { ok: true, joined: true, account: "ans-co", role: "viewer", workspaces: null });
+  assert.deepEqual(await json(r), { ok: true, joined: true, organization: "ans-co", role: "viewer", workspaces: null });
   assert.deepEqual((await accountsOf(ana.id)).map((a) => [a.tenant, a.role]), [["ana-home", "owner"], ["ans-co", "viewer"]]);
   assert.ok(mails.slice(from).some((m) => m.to === "boss@ans.test" && /accepted/.test(m.subject)));
   assert.ok(await findMember("ans-co", { id: ana.id }));
@@ -183,25 +183,25 @@ test("send again and copy link: for a pending invite, by someone who could make 
   const inv = await invite("later@ans.test");
   const first = mailedLink("later@ans.test");
   const from = mails.length;
-  const again = await resendRoute.POST(req("POST", `/v1/team/invites/${inv.id}/resend`, boss.cookie), withId(inv.id));
+  const again = await resendRoute.POST(req("POST", `/v1/organization/invites/${inv.id}/resend`, boss.cookie), withId(inv.id));
   assert.equal(again.status, 200, await again.clone().text());
   assert.equal((await json(again)).sent, true);
   assert.equal(mails.length, from + 1);
   assert.equal(mailedLink("later@ans.test"), first, "the same mailed link");
-  const tooSoon = await resendRoute.POST(req("POST", `/v1/team/invites/${inv.id}/resend`, boss.cookie), withId(inv.id));
+  const tooSoon = await resendRoute.POST(req("POST", `/v1/organization/invites/${inv.id}/resend`, boss.cookie), withId(inv.id));
   assert.equal(tooSoon.status, 429);
   assert.ok(Number(tooSoon.headers.get("retry-after")) > 0);
 
-  const link = await linkRoute.POST(req("POST", `/v1/team/invites/${inv.id}/link`, boss.cookie), withId(inv.id));
+  const link = await linkRoute.POST(req("POST", `/v1/organization/invites/${inv.id}/link`, boss.cookie), withId(inv.id));
   assert.equal(link.status, 200);
   const got = await json(link);
   assert.equal(decodeURIComponent(String(got.path).split("invite=")[1]), inv.copy, "the copy link, never the mailed one");
   assert.equal(link.headers.get("cache-control"), "no-store");
 
   // Not for a member who is no admin, not signed out, and not for another account's invite.
-  assert.equal((await linkRoute.POST(req("POST", `/v1/team/invites/${inv.id}/link`, ana.cookie), withId(inv.id))).status, 404, "ana's session is in her own account: not its invite");
-  assert.equal((await linkRoute.POST(req("POST", `/v1/team/invites/${inv.id}/link`), withId(inv.id))).status, 401);
-  assert.equal((await resendRoute.POST(req("POST", `/v1/team/invites/${"0".repeat(32)}/resend`, boss.cookie), withId("0".repeat(32)))).status, 404);
+  assert.equal((await linkRoute.POST(req("POST", `/v1/organization/invites/${inv.id}/link`, ana.cookie), withId(inv.id))).status, 404, "ana's session is in her own account: not its invite");
+  assert.equal((await linkRoute.POST(req("POST", `/v1/organization/invites/${inv.id}/link`), withId(inv.id))).status, 401);
+  assert.equal((await resendRoute.POST(req("POST", `/v1/organization/invites/${"0".repeat(32)}/resend`, boss.cookie), withId("0".repeat(32)))).status, 404);
 });
 
 test("one address is mailed at most three invites a day, whoever asks", async () => {
@@ -211,7 +211,7 @@ test("one address is mailed at most three invites a day, whoever asks", async ()
   assert.equal((await invite(to)).status, 200);
   const fourth = await invite(to);
   assert.equal(fourth.status, 429);
-  assert.ok(Number((await teamRoute.POST(req("POST", "/v1/team", boss.cookie, { email: to, role: "editor" }))).headers.get("retry-after")) > 0);
+  assert.ok(Number((await teamRoute.POST(req("POST", "/v1/organization", boss.cookie, { email: to, role: "editor" }))).headers.get("retry-after")) > 0);
   // A link made without mailing is not a mail to them.
   assert.equal((await invite(to, { send: false })).status, 200);
 });
@@ -303,7 +303,7 @@ test("send again and copy link are decided with who the member is now", async ()
   // As a member whose session has ended since.
   await assert.rejects(() => reachInvite("ans-co", inv.id, { id: boss.id, role: "owner", workspaces: null, credential: { session: "gone", user: boss.id } }), /no longer stands/);
   // A request that came in with fewer projects than the member holds keeps to them.
-  await assert.rejects(() => reachInvite("ans-co", inv.id, { id: boss.id, role: "owner", workspaces: ["home"] }), /workspaces you were not given/);
+  await assert.rejects(() => reachInvite("ans-co", inv.id, { id: boss.id, role: "owner", workspaces: ["home"] }), /projects you were not given/);
   assert.equal((await reachInvite("ans-co", inv.id, { id: boss.id, role: "owner", workspaces: null })).id, inv.id);
 });
 
@@ -312,7 +312,7 @@ test("a refused invite charges no other limit: an account at its cap uses up no 
   for (let i = 0; i < 100; i++) await rateLimit("invite:account:cap-co", 100, 86_400);
   const capper = await person("capper@ans.test", "cap-co");
   for (let i = 0; i < 4; i++) {
-    const r = await teamRoute.POST(req("POST", "/v1/team", capper.cookie, { email: "spared@ans.test", role: "viewer" }));
+    const r = await teamRoute.POST(req("POST", "/v1/organization", capper.cookie, { email: "spared@ans.test", role: "viewer" }));
     assert.equal(r.status, 429);
   }
   // Another account can still mail that address three times.

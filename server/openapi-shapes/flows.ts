@@ -53,7 +53,7 @@ const Flow: Schema = {
     signature: nullable(str("standard | github | stripe | slack | hmac")), signingSecret: nullable(str("the vault secret's NAME, never its value")),
     filter: { description: "`filter:` exactly as written (any JSON); null when the flow has none" },
     live: bool, description: nullable(str()), metadata: DocumentMetadata,
-    owner: nullable(str()), ownerFrom: nullable(str("flow | workspace | account")),
+    owner: nullable(str()), ownerFrom: nullable(str("flow | project | organization")),
     frontProblems: arr(str()),
     agents: arr(FlowStep, "the flow's lines, parsed: each the agent it calls and its rules"),
   }),
@@ -131,7 +131,7 @@ const REMOVE_STEP: Shape = {
 
 const DraftFile = obj({
   path: str(), content: str(),
-  before: nullable(str("what the workspace has at that path now; null for a new file")),
+  before: nullable(str("what the project has at that path now; null for a new file")),
   sha256: nullable(str("sha256 of before, for the source PUT's ifMatch")),
 });
 const DraftIssue = obj({ where: str(), message: str(), level: str("error | warn") });
@@ -139,11 +139,11 @@ const DraftIssue = obj({ where: str(), message: str(), level: str("error | warn"
 /** A hook in hooks/ or the account library (server/hooks.ts HookEntry). */
 const HookEntry = obj(
   {
-    name: str(), scope: str("workspace | account"), path: str("hooks/<name>"),
+    name: str(), scope: str("project | organization"), path: str("hooks/<name>"),
     on: str("tool.before | tool.after | agent.before | agent.after | webhook.before | run.before"), tool: str(), timeoutSec: int, description: str(), owner: nullable(str()), metadata: DocumentMetadata,
     error: str("why hook.md is not a hook — set instead of on, tool and timeoutSec"),
-    shadowed: { ...bool, description: "an account hook hidden by a workspace hook of the same name" },
-    onFor: arr(str(), "who turns it on: account, workspace, or an agent's name"),
+    shadowed: { ...bool, description: "an organization hook hidden by a project hook of the same name" },
+    onFor: arr(str(), "who turns it on: organization, project, or an agent's name"),
     onFlows: arr(str(), "flows that name it in their own hooks: (a webhook.before or run.before hook), by name"),
   },
   ["name", "scope", "path", "onFor"],
@@ -155,7 +155,7 @@ const HookActivity = obj({
 });
 
 export const SHAPES: Record<string, Shape> = {
-  "GET /v1/projects/{workspace}/a2a": {
+  "GET /v1/projects/{project}/a2a": {
     response: obj({
       flows: arr(obj({
         flow: str(), published: bool, publicCard: bool,
@@ -169,7 +169,7 @@ export const SHAPES: Record<string, Shape> = {
         flow: str(), agent: str(), secrets: arr(str(), "the secrets that reach its sandbox"),
         accepted: { ...bool, description: "the flow's accept_risk names it" },
       }), "every flow's agents (published or not) that hold a secret and can run code: a published one is refused new A2A tasks, and publishing is refused, until accepted"),
-      keys: nullable(arr(obj({ id: str(), label: str(), prefix: str(), flows: arr(str()), maxTasks: nullable(int), expiresAt: nullable(str()) }), "the workspace's live A2A keys; null unless the caller may manage keys")),
+      keys: nullable(arr(obj({ id: str(), label: str(), prefix: str(), flows: arr(str()), maxTasks: nullable(int), expiresAt: nullable(str()) }), "the project's live A2A keys; null unless the caller may manage keys")),
       tasks: arr(obj({
         id: str("the A2A task id"), flow: str(), state: str("TASK_STATE_SUBMITTED | WORKING | COMPLETED | FAILED | CANCELED | …"),
         runId: nullable(str()), contextId: str(),
@@ -178,13 +178,13 @@ export const SHAPES: Record<string, Shape> = {
       }), "the 50 newest A2A tasks"),
     }, ["flows", "keys", "tasks"]),
   },
-  "GET /v1/projects/{workspace}/flows": { response: obj({ flows: arr(Flow) }) },
-  "POST /v1/projects/{workspace}/flows": {
+  "GET /v1/projects/{project}/flows": { response: obj({ flows: arr(Flow) }) },
+  "POST /v1/projects/{project}/flows": {
     body: obj({ name: str("the new flow's name; flows/<name>.md"), pattern: str("pipeline | review-loop | fan-out | debate | router (anything else is pipeline)") }, ["name"]),
     response: obj({ ok: bool, path: str("flows/<name>.md"), pattern: str() }),
   },
-  "PATCH /v1/projects/{workspace}/flows/{flow}": EDIT_FLOW,
-  "POST /v1/projects/{workspace}/flows/{flow}/filter": {
+  "PATCH /v1/projects/{project}/flows/{flow}": EDIT_FLOW,
+  "POST /v1/projects/{project}/flows/{flow}/filter": {
     body: obj({ payload: { description: "the delivery to test: a webhook's JSON body (a string is read as one), an email's { from, to, subject, text }, a chained run's { run, flow, status, ending, verdict, summary }, a storage event's { by, paths }" } }, ["payload"]),
     response: obj({
       flow: str(), trigger: str(),
@@ -193,7 +193,7 @@ export const SHAPES: Record<string, Shape> = {
       match: bool, reason: str("why, in one sentence"),
     }),
   },
-  "POST /v1/projects/{workspace}/flows/draft": {
+  "POST /v1/projects/{project}/flows/draft": {
     body: obj({
       description: str("the flow wanted, in words (at most 4000 characters)"),
       flow: str("redraft this existing flow"),
@@ -206,19 +206,19 @@ export const SHAPES: Record<string, Shape> = {
       notes: str(), supply: str("provider | platform | mock"),
     }),
   },
-  "PATCH /v1/projects/{workspace}/flows/draft": { ...EDIT_FLOW, response: { ...(EDIT_FLOW.response as Schema), description: "the flow named draft, edited as PATCH …/flows/{flow}" } },
-  "DELETE /v1/projects/{workspace}/flows/draft": REMOVE_STEP,
-  "GET /v1/projects/{workspace}/hooks": {
+  "PATCH /v1/projects/{project}/flows/draft": { ...EDIT_FLOW, response: { ...(EDIT_FLOW.response as Schema), description: "the flow named draft, edited as PATCH …/flows/{flow}" } },
+  "DELETE /v1/projects/{project}/flows/draft": REMOVE_STEP,
+  "GET /v1/projects/{project}/hooks": {
     query: [
       { name: "runs", description: "how many runs to read back through for recent, newest first: 1–500, default 50" },
       { name: "all", description: "1 lists every hook record, not only deny, rewrite and error" },
     ],
     response: obj({
-      hooks: arr(HookEntry, "the workspace's own first, then the account library's"),
+      hooks: arr(HookEntry, "the project's own first, then the organization library's"),
       recent: arr(HookActivity, "newest first, at most 200"),
     }),
   },
-  "GET /v1/projects/{workspace}/hooks/{flow}": {
+  "GET /v1/projects/{project}/hooks/{flow}": {
     response: obj({
       ok: bool, flow: str(),
       path: str("/v1/inbound/<id> — carries the token"),
@@ -226,11 +226,11 @@ export const SHAPES: Record<string, Shape> = {
       url: nullable(str("path made absolute with FOLDRUN_PUBLIC_URL; null when that is unset")),
     }),
   },
-  "POST /v1/projects/{workspace}/hooks/{flow}/rotate": {
+  "POST /v1/projects/{project}/hooks/{flow}/rotate": {
     noBody: "rotating needs nothing but the flow in the path; the old token stops working at once",
     response: obj({ ok: bool, path: nullable(str("the new webhook path, carrying the new token; null on an Idempotency-Key replay")) }),
   },
-  "POST /v1/projects/{workspace}/hooks/{flow}/test": {
+  "POST /v1/projects/{project}/hooks/{flow}/test": {
     body: obj({ event: { type: "object", additionalProperties: true, description: "the event the hook reads on stdin; omitted, a sample for its kind" } }),
     response: obj({
       ok: bool,
@@ -242,7 +242,7 @@ export const SHAPES: Record<string, Shape> = {
       allow: { ...bool, description: "run.before (on: run.before): true when the hook lets the start go; false with refuse, or with failure (fail-closed)" },
       refuse: { type: "object", additionalProperties: true, description: "start: { hook, reason } when the hook refused; delivery: { status, reason } when it turned the sender away" },
       start: { ...bool, description: "delivery: whether the delivery starts a run" },
-      hook: str(), on: str("tool.before | tool.after | agent.before | agent.after | webhook.before | run.before"), scope: str("workspace | account"),
+      hook: str(), on: str("tool.before | tool.after | agent.before | agent.after | webhook.before | run.before"), scope: str("project | organization"),
       event: { type: ["object", "null"], additionalProperties: true, description: "the whole event the hook was handed; null on an Idempotency-Key replay: it is never kept for one" },
       testable: { ...bool, description: "false on an install that runs hooks only inside a run's sandbox: nothing ran" },
       summary: str("set with testable: false"), detail: str("set with testable: false: how to test it instead"),

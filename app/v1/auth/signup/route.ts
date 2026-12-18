@@ -5,6 +5,7 @@
 // not built yet (Part B, FOL-125): a body naming a plan is refused rather
 // than quietly given a free account.
 
+import { ORGANIZATION_VERSION, pinnedBefore, versionedJson } from "@/server/api-version";
 import crypto from "node:crypto";
 import { landingProject } from "@/server/landing-project";
 import { hostBrand, mailBrand, originFor } from "@/server/brand";
@@ -58,7 +59,7 @@ export async function POST(req: NextRequest) {
     const body = (await jsonObject(req, { optional: true })) as {
       email?: string;
       password?: string;
-      account?: string;
+      account?: string; organization?: string;
       invite?: string;
       /** A sign-up link the platform mailed (server/signup-links.ts). */
       link?: string;
@@ -73,7 +74,8 @@ export async function POST(req: NextRequest) {
     if (body && typeof body === "object" && "plan" in body) {
       return refuse("choosing a plan at sign-up is not available yet — sign up without one", 400);
     }
-    const notText = refuseNonText(body, "email", "password", "account", "invite", "setup", "link");
+    const organizationField = pinnedBefore(req, ORGANIZATION_VERSION) ? "account" : "organization";
+    const notText = refuseNonText(body, "email", "password", organizationField, "invite", "setup", "link");
     if (notText) return notText;
     // Limited before anything is created, and before scrypt runs: hashing a
     // password is deliberately expensive, so an unlimited signup endpoint is
@@ -117,14 +119,14 @@ export async function POST(req: NextRequest) {
         assertSignupAllowed({ joining: false, request: "free", modes: { bootstrap: false, free: false, paid: false }, accountExists: false, emailTaken: false, nameTaken: false });
       }
       if ((body.email ?? "").trim().toLowerCase() !== link.email) return refuse(`this link is for ${link.email} — sign up with that address`, 400);
-      const user = await createLinkedAccount(link.email, body.password ?? "", body.account ?? "", hostBrand(req), { waitlistOffer: offer.offer }).catch(async (err) => {
-        throw (await nameTakenAnswer(err, body.account ?? "", link.email)) ?? err;
+      const user = await createLinkedAccount(link.email, body.password ?? "", (body[organizationField] as string | undefined) ?? "", hostBrand(req), { waitlistOffer: offer.offer }).catch(async (err) => {
+        throw (await nameTakenAnswer(err, (body[organizationField] as string | undefined) ?? "", link.email)) ?? err;
       });
       await setEmailVerified(user.id, user.email);
-      await audit("account.created", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { admission: "link", from: link.from } });
+      await audit("organization.created", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { admission: "link", from: link.from } });
       const workspace = await landingProject(user.tenant);
       const session = await mintSession(user, req.headers.get("user-agent"));
-      const res = NextResponse.json({ ok: true, tenant: user.tenant, workspace, ...(link.next ? { next: link.next } : {}) });
+      const res = versionedJson(req, { ok: true, tenant: user.tenant, workspace, ...(link.next ? { next: link.next } : {}) });
       res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));
       return res;
     }
@@ -140,7 +142,7 @@ export async function POST(req: NextRequest) {
     const setupOk = setupTokenMatches(body.setup);
     // Not where the first account cannot be made anyway (CloudAgent's host while paused): the door's own refusal says closed.
     if (!invited && !(hostBrand(req) === "cloudagent" && cloudagentSignupPaused()) && (await setupTokenRequired()) && !setupOk) {
-      return refuse("this install's first account needs its setup link — open the one the installer printed (…/signup?setup=…), or ask whoever runs this install for it", 403);
+      return refuse("this install's first organization needs its setup link — open the one the installer printed (…/signup?setup=…), or ask whoever runs this install for it", 403);
     }
     // A closed install refuses a stranger here, before the password's breach
     // lookup and scrypt: those ran first and the lock refused after, so with
@@ -154,11 +156,11 @@ export async function POST(req: NextRequest) {
       assertSignupAllowed({ joining: false, request: "free", modes: await signupModesSeated(await hasUsers(), hostBrand(req)), accountExists: false, emailTaken: false, nameTaken: false });
     }
     const joined = invited ? await acceptInvite(body.invite!, body.email ?? "", body.password ?? "") : null;
-    const user = joined ? joined.user : await createUser(body.email ?? "", body.password ?? "", body.account ?? "", { request: "free", setupToken: setupOk, brand: hostBrand(req) }).catch(async (err) => {
-      throw (await nameTakenAnswer(err, body.account ?? "", body.email ?? "")) ?? err;
+    const user = joined ? joined.user : await createUser(body.email ?? "", body.password ?? "", (body[organizationField] as string | undefined) ?? "", { request: "free", setupToken: setupOk, brand: hostBrand(req) }).catch(async (err) => {
+      throw (await nameTakenAnswer(err, (body[organizationField] as string | undefined) ?? "", body.email ?? "")) ?? err;
     });
     // The first line of an account's log, or the line where a person joined it.
-    await audit(joined ? "member.joined" : "account.created", {
+    await audit(joined ? "member.joined" : "organization.created", {
       actor: user.email,
       tenant: user.tenant,
       subject: user.id,
@@ -190,7 +192,7 @@ export async function POST(req: NextRequest) {
     const workspace = await landingProject(user.tenant);
 
     const session = await mintSession(user, req.headers.get('user-agent'));
-    const res = NextResponse.json({ ok: true, tenant: user.tenant, workspace });
+    const res = versionedJson(req, { ok: true, tenant: user.tenant, workspace });
     res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));
     return res;
   } catch (err) {

@@ -12,7 +12,7 @@ const Connection = obj(
     brand: str("foldrun | cloudagent: whose App or application it went through"),
     host: str("github.com, or the GitLab's host"),
     externalId: str("GitHub: the installation id. GitLab: the person's id there"),
-    account: nullable(str("the account or organisation the App is installed on; the GitLab user")),
+    account: nullable(str("the organization or organisation the App is installed on; the GitLab user")),
     accountType: nullable(str("User | Organization (GitHub)")),
     createdBy: str("the member who connected it (a user id)"),
     createdAt: str(),
@@ -37,7 +37,7 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({ connections: arr(Connection, "oldest first"), offered: obj({ github: bool, gitlab: bool }, ["github", "gitlab"]) }, ["connections", "offered"]),
   },
   "POST /v1/repos/connections": {
-    body: obj({ provider: str("github | gitlab"), existing: { ...bool, description: "GitHub: pick an installation your account already has" } }, ["provider"]),
+    body: obj({ provider: str("github | gitlab"), existing: { ...bool, description: "GitHub: pick an installation your organization already has" } }, ["provider"]),
     response: obj({ url: str("where to send the browser") }, ["url"]),
   },
   "POST /v1/repos/connections/confirm": {
@@ -59,20 +59,20 @@ export const SHAPES: Record<string, Shape> = {
       { name: "installation_id", description: "GitHub: the installation just made" },
       { name: "setup_action", description: "GitHub: install | update | request" },
     ],
-    noResponse: "a 303 to Team settings → Git, with #connect=, #error= or #requested= in the fragment",
+    noResponse: "a 303 to Organization settings → Git, with #connect=, #error= or #requested= in the fragment",
   },
   "POST /v1/repos/webhooks/github": {
     body: { type: "object", additionalProperties: true, description: "GitHub's webhook payload, signed in X-Hub-Signature-256" },
     response: obj({ ok: bool, duplicate: bool }, ["ok"]),
   },
-  "GET /v1/projects/{workspace}/repo": {
+  "GET /v1/projects/{project}/repo": {
     response: obj({ link: nullable(RepoLink) }, ["link"]),
   },
-  "PUT /v1/projects/{workspace}/repo": {
+  "PUT /v1/projects/{project}/repo": {
     body: obj({ connectionId: str(), repo: str("owner/name or group/name"), branch: str("the repository's default when left out") }, ["connectionId", "repo"]),
     response: obj({ link: RepoLink }, ["link"]),
   },
-  "DELETE /v1/projects/{workspace}/repo": {
+  "DELETE /v1/projects/{project}/repo": {
     response: obj({ ok: bool, unlinked: bool }, ["ok", "unlinked"]),
   },
 };

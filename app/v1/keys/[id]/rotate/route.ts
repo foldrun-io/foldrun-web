@@ -76,7 +76,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ id: string }>
     // A key that may call models spends the whole account's balance, whatever
     // workspaces it opens: its new secret goes only to whom could have given
     // that grant — an admin of every workspace, the mint rule (Codex review).
-    if (modelGrantOf(target) && actor.workspaces !== null) throw new ApiError("this key may call foldrun's models, which spends the whole account's balance — only an admin of every workspace may rotate it", 403);
+    if (modelGrantOf(target) && actor.workspaces !== null) throw new ApiError("this key may call foldrun's models, which spends the whole organization's balance — only an admin of every project may rotate it", 403);
     // The new key acts as whoever rotated it — never as the old key's
     // minter on the word of a caller who is no person (rotateApiKey).
     // A service account's key (In/Out S2): rotated only by a person who

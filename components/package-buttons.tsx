@@ -109,7 +109,7 @@ export function ImportPackageButton({
     if (!file) throw new Error($t("components.package-buttons.chooseAZipFirst"));
     const r = await fetch(`/v1/projects/${encodeURIComponent(target)}/import${query}`, {
       method: "POST",
-      headers: { "content-type": "application/zip", "x-foldrun-tenant": tenant },
+      headers: { "content-type": "application/zip", "x-foldrun-organization": tenant },
       body: file,
     });
     const body = await r.json().catch(() => ({}));

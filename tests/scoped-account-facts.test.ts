@@ -1,11 +1,11 @@
 // What a member or key limited to some workspaces reads of the ACCOUNT
 // (owner decision and review, 30 Oct 2026):
-//  - GET /v1/team/defaults and GET /v1/team/jobs: that notify: and telemetry:
+//  - GET /v1/organization/defaults and GET /v1/organization/jobs: that notify: and telemetry:
 //    are set, never the webhook URL, the collector, its headers or a token;
-//  - GET /v1/team/api: not the account's API use (who calls what);
+//  - GET /v1/organization/api: not the account's API use (who calls what);
 //  - GET /v1/avatars/workspace/<ws>: only a workspace it may open;
 //  - GET /v1/me/onboarding: no other workspace's name;
-//  - GET /v1/team/usage: not the wallet's ledger or the waivers;
+//  - GET /v1/organization/usage: not the wallet's ledger or the waivers;
 //  - GET /v1/projects/<ws>/vocabulary: the workspace's secret names, not
 //    the account's (as GET /v1/secrets lists them); and the names of the
 //    account library's skills and types, likewise (FOL-237);
@@ -46,12 +46,12 @@ const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const { setSecret } = await import("../../foldrun-core/src/secrets.ts");
 const { setAvatar } = await import("@/platform/avatars");
-const accountRoute = await import("../app/v1/team/defaults/route.ts");
-const jobsRoute = await import("../app/v1/team/jobs/route.ts");
-const apiRoute = await import("../app/v1/team/api/route.ts");
+const accountRoute = await import("../app/v1/organization/defaults/route.ts");
+const jobsRoute = await import("../app/v1/organization/jobs/route.ts");
+const apiRoute = await import("../app/v1/organization/api/route.ts");
 const avatarRoute = await import("../app/v1/avatars/[kind]/[id]/route.ts");
 const onboardingRoute = await import("../app/v1/me/onboarding/route.ts");
-const usageRoute = await import("../app/v1/team/usage/route.ts");
+const usageRoute = await import("../app/v1/organization/usage/route.ts");
 const vocabularyRoute = await import("../app/v1/projects/[workspace]/vocabulary/route.ts");
 
 const { key: everyWs } = await createApiKey("acme", "all", "admin@acme.test", undefined, "admin");
@@ -63,12 +63,12 @@ const text = async (res: Response) => {
   return res.text();
 };
 
-test("GET /v1/team/defaults: a scoped caller learns notify and telemetry are set, never where they go", async () => {
-  const full = JSON.parse(await text(await accountRoute.GET(call(everyWs, "/v1/team/defaults")))) as { defaults: { notify: { url: string }; telemetry: { endpoint: string } } };
+test("GET /v1/organization/defaults: a scoped caller learns notify and telemetry are set, never where they go", async () => {
+  const full = JSON.parse(await text(await accountRoute.GET(call(everyWs, "/v1/organization/defaults")))) as { defaults: { notify: { url: string }; telemetry: { endpoint: string } } };
   assert.equal(full.defaults.notify.url, HOOK);
   assert.equal(full.defaults.telemetry.endpoint, COLLECTOR);
 
-  const body = await text(await accountRoute.GET(call(oneWs, "/v1/team/defaults")));
+  const body = await text(await accountRoute.GET(call(oneWs, "/v1/organization/defaults")));
   assert.doesNotMatch(body, /sekrit|hooks\.slack|otel\.example|OTEL_TOKEN|authorization/);
   const scoped = JSON.parse(body) as { defaults: { notify: { hidden?: boolean; url?: string; events: string[] }; telemetry: { hidden?: boolean }; alerts: unknown } };
   assert.equal(scoped.defaults.notify.hidden, true);
@@ -78,21 +78,21 @@ test("GET /v1/team/defaults: a scoped caller learns notify and telemetry are set
   assert.ok(scoped.defaults.alerts, "alerts are thresholds, no destination: still shown");
 });
 
-test("GET /v1/team/jobs: the same for the four jobs' account values", async () => {
-  const full = await text(await jobsRoute.GET(call(everyWs, "/v1/team/jobs")));
+test("GET /v1/organization/jobs: the same for the four jobs' account values", async () => {
+  const full = await text(await jobsRoute.GET(call(everyWs, "/v1/organization/jobs")));
   assert.match(full, /sekrit-token/);
   assert.match(full, /otel\.example\.com/);
-  const body = await text(await jobsRoute.GET(call(oneWs, "/v1/team/jobs?workspace=mine")));
+  const body = await text(await jobsRoute.GET(call(oneWs, "/v1/organization/jobs?workspace=mine")));
   assert.doesNotMatch(body, /sekrit|hooks\.slack|otel\.example|OTEL_TOKEN/);
-  const fields = (JSON.parse(body) as { jobs: { fields: { key: string; account: unknown }[] }[] }).jobs.flatMap((j) => j.fields);
-  assert.deepEqual(fields.find((f) => f.key === "telemetry")?.account, { hidden: true });
-  assert.deepEqual(fields.find((f) => f.key === "notify")?.account, { email: "ops@acme.test", events: ["failed"], hidden: true });
+  const fields = (JSON.parse(body) as { jobs: { fields: { key: string; organization: unknown }[] }[] }).jobs.flatMap((j) => j.fields);
+  assert.deepEqual(fields.find((f) => f.key === "telemetry")?.organization, { hidden: true });
+  assert.deepEqual(fields.find((f) => f.key === "notify")?.organization, { email: "ops@acme.test", events: ["failed"], hidden: true });
 });
 
-test("GET /v1/team/api: the account's API use only to a caller with every workspace", async () => {
-  const full = JSON.parse(await text(await apiRoute.GET(call(everyWs, "/v1/team/api")))) as { usageHidden?: boolean };
+test("GET /v1/organization/api: the account's API use only to a caller with every workspace", async () => {
+  const full = JSON.parse(await text(await apiRoute.GET(call(everyWs, "/v1/organization/api")))) as { usageHidden?: boolean };
   assert.equal(full.usageHidden, undefined);
-  const scoped = JSON.parse(await text(await apiRoute.GET(call(oneWs, "/v1/team/api")))) as { usage: unknown; usageHidden?: boolean; version: unknown };
+  const scoped = JSON.parse(await text(await apiRoute.GET(call(oneWs, "/v1/organization/api")))) as { usage: unknown; usageHidden?: boolean; version: unknown };
   assert.equal(scoped.usage, null);
   assert.equal(scoped.usageHidden, true);
   assert.ok(scoped.version, "the version and limits are still answered");
@@ -117,11 +117,11 @@ test("GET /v1/me/onboarding: a scoped caller's steps name only its own workspace
   assert.match(scoped, /\/dashboard\/mine\//);
 });
 
-test("GET /v1/team/usage: the ledger and the waivers only to a caller with every workspace", async () => {
-  const full = JSON.parse(await text(await usageRoute.GET(call(everyWs, "/v1/team/usage")))) as { ledger: unknown; waived: unknown };
+test("GET /v1/organization/usage: the ledger and the waivers only to a caller with every workspace", async () => {
+  const full = JSON.parse(await text(await usageRoute.GET(call(everyWs, "/v1/organization/usage")))) as { ledger: unknown; waived: unknown };
   assert.ok(full.ledger && typeof full.ledger === "object");
   assert.ok(Array.isArray(full.waived));
-  const scoped = JSON.parse(await text(await usageRoute.GET(call(oneWs, "/v1/team/usage")))) as { ledger: unknown; waived: unknown; workspaces: { workspace: string }[] };
+  const scoped = JSON.parse(await text(await usageRoute.GET(call(oneWs, "/v1/organization/usage")))) as { ledger: unknown; waived: unknown; workspaces: { workspace: string }[] };
   assert.equal(scoped.ledger, null);
   assert.equal(scoped.waived, null);
   assert.deepEqual(scoped.workspaces.map((w) => w.workspace), ["mine"]);

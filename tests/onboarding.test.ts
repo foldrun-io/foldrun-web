@@ -66,7 +66,7 @@ test("an account that must bring a model key is asked for it first", () => {
   assert.equal(o.steps[0].id, "model");
   assert.equal(o.next?.id, "model");
   assert.equal(o.next?.href, "/dashboard/settings?tab=models#provider");
-  assert.match(o.next?.cli ?? "", /^foldrun account model set /);
+  assert.match(o.next?.cli ?? "", /^foldrun organization model set /);
   const set = onboardingSteps({ ...empty, model: { done: true } });
   assert.equal(set.next?.id, "workspace");
   assert.equal(set.done, 1);
@@ -229,4 +229,30 @@ test("the route: welcomed, per-step hide and show, a workspace's checklist", asy
   assert.equal(read.checklist.items.find((i: { id: string }) => i.id === "eval").hidden, true, "dismissing keeps the hidden items");
   await patch({ checklist: { workspace: "desk", dismissed: false, show: ["eval"] } });
   assert.equal((await findUserById(user.id))?.prefs?.onboardingChecklists, undefined, "nothing left: the entry is gone");
+});
+
+test("identity uses the issuer's subject for both project query spellings", async () => {
+  const { GET: identity } = await import("../app/v1/identity/route.ts");
+  const { subjectOf } = await import("../../foldrun-platform/src/oidc-issuer.ts");
+  const { key } = await createApiKey("acme", "identity", undefined, undefined, "admin", null);
+  const signed = subjectOf({ tenant: "acme", workspace: "desk", agent: "worker" });
+  for (const query of ["project=desk", "workspace=desk"]) {
+    const res = await identity(new NextRequest(`http://x/v1/identity?${query}`, { headers: { authorization: `Bearer ${key}` } }));
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).subject.replace("<agent>", "worker"), signed);
+  }
+});
+
+test("jobs reads project values before a partial settings update", async () => {
+  const { GET: jobs } = await import("../app/v1/organization/jobs/route.ts");
+  const root = path.join(process.env.FOLDRUN_DATA!, "acme/workspaces/desk");
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(path.join(root, "AGENTS.md"), "---\nalerts: { min_runs: 4, new_host: true }\njudge: { model: sonnet, effort: high }\n---\n");
+  const { key } = await createApiKey("acme", "jobs", undefined, undefined, "admin", null);
+  const res = await jobs(new NextRequest("http://x/v1/organization/jobs?project=desk", { headers: { authorization: `Bearer ${key}` } }));
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const fields = body.jobs.flatMap((job: { fields: { key: string; workspace?: unknown }[] }) => job.fields);
+  assert.deepEqual(fields.find((f: {key: string}) => f.key === "alerts")?.workspace, { min_runs: 4, new_host: true });
+  assert.deepEqual(fields.find((f: {key: string}) => f.key === "judge")?.workspace, { model: "sonnet", effort: "high" });
 });

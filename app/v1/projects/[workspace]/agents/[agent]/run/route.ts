@@ -448,7 +448,7 @@ async function postOnce(
     // The folder went between the check and the pin: the run was undone.
     if (err instanceof SnapshotRefused) return refuse(err.message, 404);
     // An input deleted between the check and the hold: the run was undone.
-    if (err instanceof MissingInput) return refuse(missingText("this workspace", err.path), 404);
+    if (err instanceof MissingInput) return refuse(missingText("this project", err.path), 404);
     return errorResponse(err, req);
   } finally {
     await permit?.release();

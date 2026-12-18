@@ -28,8 +28,9 @@ import { isSkillAsset } from "@/lib/deploy-file";
 import { NextResponse } from "next/server";
 import type { Vocabulary } from "@/lib/completions";
 import { catalogError } from "@/platform/error-catalog";
+import { ORGANIZATION_NAME_ROUTES, organizationNames } from "./organization-names.ts";
 import { API_VERSION } from "./release.ts";
-import { accountRouteRemovals } from "./v1-path.ts";
+import { accountRouteRemovals, organizationRouteRemovals } from "./v1-path.ts";
 import { PUBLIC_NAME_ROUTES, fromPublic, withOldNamesBeside } from "./public-names.ts";
 
 export const CURRENT_API_VERSION = API_VERSION;
@@ -93,8 +94,8 @@ export interface VersionChange {
 export const SKILL_ATTACHMENTS_VERSION = "2026-12-18";
 const attachmentReads = [
   { method: "GET", path: /^\/v1\/projects\/[^/]+\/source$/, file: "app/v1/projects/[workspace]/source/route.ts" },
-  { method: "GET", path: /^\/v1\/team\/skills$/, file: "server/team-shelf.ts" },
-  { method: "GET", path: /^\/v1\/team\/gallery$/, file: "app/v1/team/gallery/route.ts" },
+  { method: "GET", path: /^\/v1\/organization\/skills$/, file: "server/team-shelf.ts" },
+  { method: "GET", path: /^\/v1\/organization\/gallery$/, file: "app/v1/organization/gallery/route.ts" },
 ];
 
 /** Headerless clients predate attachment decoding. Keep their pull and
@@ -104,7 +105,17 @@ export function attachmentDefault(method: string, path: string): string | null {
   return deploy || attachmentReads.some((r) => r.method === method && r.path.test(path)) ? AGENT_LOCAL_VERSION : null;
 }
 
+export const ORGANIZATION_VERSION = "2026-12-24";
+
 export const VERSION_CHANGES: VersionChange[] = [
+  {
+    version: ORGANIZATION_VERSION,
+    summary: "Organization fields replace account and team fields. Older pins receive the previous response field names and audit actions. The former team routes, flat shelves and CLI team sign-in route were removed without aliases. MCP tools and arguments, OAuth scopes and current audit actions use organization and project.",
+    routes: ORGANIZATION_NAME_ROUTES,
+    downgrade(body, { method, path }) {
+      return organizationNames(method, path, body, true);
+    },
+  },
   {
     version: "2026-12-23",
     summary: "Flow starts require a budget override at or below the flow’s ceiling and reject null. Flow and agent starts reject allowedHosts outside any runnable agent’s declared network policy. These refusals return 400 on every pin. Eval starts accept tighten-only budget and caps and confirm them in the response.",
@@ -117,7 +128,7 @@ export const VERSION_CHANGES: VersionChange[] = [
   },
   {
     version: "2026-12-22",
-    summary: "The shelf, history, asset creation and sharing routes no longer accept loose scripts. Workspace vocabulary omits them; older vocabulary pins receive empty scripts lists.",
+    summary: "The shelf, history, asset creation and sharing routes no longer accept loose scripts. Project vocabulary omits them; older vocabulary pins receive empty scripts lists.",
     routes: [{ method: "GET", path: /^\/v1\/projects\/[^/]+\/vocabulary$/, file: "app/v1/projects/[workspace]/vocabulary/route.ts" }],
     downgrade(body, { status }) {
       const vocab = body as Vocabulary | null;
@@ -143,15 +154,15 @@ export const VERSION_CHANGES: VersionChange[] = [
     version: "2026-12-20",
     summary: "usage, rates and ledger responses omit the retired plan balance and rollover terms",
     routes: [
-      { method: "GET", path: /^\/v1\/team\/usage$/, file: "app/v1/team/usage/route.ts" },
-      { method: "GET", path: /^\/v1\/team\/export$/, file: "app/v1/team/export/route.ts" },
+      { method: "GET", path: /^\/v1\/organization\/usage$/, file: "app/v1/organization/usage/route.ts" },
+      { method: "GET", path: /^\/v1\/organization\/export$/, file: "app/v1/organization/export/route.ts" },
       { method: "GET", path: /^\/v1\/billing$/, file: "app/v1/billing/route.ts" },
       { method: "GET", path: /^\/v1\/billing\/statement$/, file: "app/v1/billing/statement/route.ts" },
-      { method: "GET", path: /^\/v1\/team\/usage\/rates$/, file: "app/v1/team/usage/rates/route.ts" },
+      { method: "GET", path: /^\/v1\/organization\/usage\/rates$/, file: "app/v1/organization/usage/rates/route.ts" },
     ],
     downgrade(body, { path, status }) {
       if (status !== 200 || !body || typeof body !== "object") return body;
-      const rows = path === "/v1/team/export" ? "ledger" : path === "/v1/billing" ? "entries" : path === "/v1/billing/statement" ? "rows" : null;
+      const rows = path === "/v1/organization/export" ? "ledger" : path === "/v1/billing" ? "entries" : path === "/v1/billing/statement" ? "rows" : null;
       if (rows) {
         const lines = (body as Record<string, { kind: string }[]>)[rows];
         if (!Array.isArray(lines)) return body;
@@ -231,7 +242,7 @@ export const VERSION_CHANGES: VersionChange[] = [
   },
   {
     version: AGENT_LOCAL_VERSION,
-    summary: "workspace vocabulary groups private scripts and skills by agent in agentLocal; older pins keep all names in scripts and skills",
+    summary: "project vocabulary groups private scripts and skills by agent in agentLocal; older pins keep all names in scripts and skills",
     routes: [{ method: "GET", path: /^\/v1\/projects\/[^/]+\/vocabulary$/, file: "app/v1/projects/[workspace]/vocabulary/route.ts" }],
     downgrade(body, { status }) {
       const vocab = body as Vocabulary | null;
@@ -270,7 +281,7 @@ export const VERSION_CHANGES: VersionChange[] = [
     // a caller pinned earlier the old names back. Requests take the new
     // names and still read the old ones.
     version: "2026-12-14",
-    summary: "no \"step\" in the API: a run's `steps` are `agents` (GET …/runs, …/runs/<id>, its stream, every start and ?wait answer), a flow's parsed `steps` are `agents` (GET …/<workspace>, …/flows, PATCH …/flows/<flow>, POST …/flows/draft), an index `step` is `at` (approvals, questions, message, compare, compute waits, insights evidence, hooks' recent, rerunOf; approve, the approve link and events answer `at` for `steps`), counts `steps` are `agents` (schedule, compute inUse, every usage bucket — totals, each project, its byFlow and byAgent — and bySize, budget gates) or `ran` on a row that is one agent (observe, insights), and compute's `stepVcpu`, `stepMemGiB`, `stepDiskGiB`, `stepDefault` are `agentVcpu`, `agentMemGiB`, `agentDiskGiB`, `agentDefault`; requests take `at` (and `agent` on message) and still read `step`, and an `at` and `step` that disagree (a null `at` beside a `step` included) are a 400; approve with nothing named decides the one agent waiting, and with several is a 400 listing them unless the body says `all: true`; callers pinned earlier get the old names and the old approve",
+    summary: "no \"step\" in the API: a run's `steps` are `agents` (GET …/runs, …/runs/<id>, its stream, every start and ?wait answer), a flow's parsed `steps` are `agents` (GET …/<project>, …/flows, PATCH …/flows/<flow>, POST …/flows/draft), an index `step` is `at` (approvals, questions, message, compare, compute waits, insights evidence, hooks' recent, rerunOf; approve, the approve link and events answer `at` for `steps`), counts `steps` are `agents` (schedule, compute inUse, every usage bucket — totals, each project, its byFlow and byAgent — and bySize, budget gates) or `ran` on a row that is one agent (observe, insights), and compute's `stepVcpu`, `stepMemGiB`, `stepDiskGiB`, `stepDefault` are `agentVcpu`, `agentMemGiB`, `agentDiskGiB`, `agentDefault`; requests take `at` (and `agent` on message) and still read `step`, and an `at` and `step` that disagree (a null `at` beside a `step` included) are a 400; approve with nothing named decides the one agent waiting, and with several is a 400 listing them unless the body says `all: true`; callers pinned earlier get the old names and the old approve",
     routes: PUBLIC_NAME_ROUTES.map(({ method, path, file }) => ({ method, path, file })),
     downgrade(body, ctx) {
       return fromPublic(ctx.method, ctx.path, body);
@@ -311,10 +322,10 @@ export const VERSION_CHANGES: VersionChange[] = [
     // Callers pinned earlier get what those always said for an account on
     // the one subscription: no plans, nothing overdue.
     version: "2026-11-30",
-    summary: "the old platform plans are gone: GET /v1/pricing and GET /v1/team/usage/rates (`catalogue`) no longer carry `plans`, GET /v1/billing/wallet no longer carries `dunning`; callers pinned earlier get `plans: []` and `dunning: { status: \"none\" }`",
+    summary: "the old platform plans are gone: GET /v1/pricing and GET /v1/organization/usage/rates (`catalogue`) no longer carry `plans`, GET /v1/billing/wallet no longer carries `dunning`; callers pinned earlier get `plans: []` and `dunning: { status: \"none\" }`",
     routes: [
       { method: "GET", path: /^\/v1\/pricing$/, file: "app/v1/pricing/route.ts" },
-      { method: "GET", path: /^\/v1\/team\/usage\/rates$/, file: "app/v1/team/usage/rates/route.ts" },
+      { method: "GET", path: /^\/v1\/organization\/usage\/rates$/, file: "app/v1/organization/usage/rates/route.ts" },
       { method: "GET", path: /^\/v1\/billing\/wallet$/, file: "app/v1/billing/wallet/route.ts" },
     ],
     downgrade(body, ctx) {
@@ -333,7 +344,7 @@ export const VERSION_CHANGES: VersionChange[] = [
     // earlier were promised a number: they get the most a wallet amount can
     // be (100000), which is what "no amount of its own" means for them.
     version: "2026-11-29",
-    summary: "an account key's `walletUsd` (and `modelAccess.walletUsd`) may be null — no amount of its own, the account's pay-as-you-go terms decide; callers pinned earlier get 100000, the most it can be",
+    summary: "an organization key's `walletUsd` (and `modelAccess.walletUsd`) may be null — no amount of its own, the organization's pay-as-you-go terms decide; callers pinned earlier get 100000, the most it can be",
     routes: [
       { method: "GET", path: /^\/v1\/keys$/, file: "app/v1/keys/route.ts" },
       { method: "POST", path: /^\/v1\/keys$/, file: "app/v1/keys/route.ts" },
@@ -374,8 +385,8 @@ export const VERSION_CHANGES: VersionChange[] = [
     // every version. Older pins keep the two keys, as null: a deliberate
     // redaction, not the old values. Nothing foldrun ships read them.
     version: "2026-10-26",
-    summary: "GET /v1/team/usage: `ledger.providerCostUsd` and `ledger.marginUsd` are withdrawn; callers pinned earlier get both as null (a redaction, not the old values)",
-    routes: [{ method: "GET", path: /^\/v1\/team\/usage$/, file: "app/v1/team/usage/route.ts" }],
+    summary: "GET /v1/organization/usage: `ledger.providerCostUsd` and `ledger.marginUsd` are withdrawn; callers pinned earlier get both as null (a redaction, not the old values)",
+    routes: [{ method: "GET", path: /^\/v1\/organization\/usage$/, file: "app/v1/organization/usage/route.ts" }],
     downgrade(body) {
       const b = body as { ledger?: Record<string, unknown> } | null;
       if (!b || typeof b !== "object" || !b.ledger || typeof b.ledger !== "object") return body;
@@ -427,7 +438,7 @@ export function resolveVersion(header: string | null, pin: string | null | undef
 export const NO_STEP_VERSION = "2026-12-14";
 
 // The proxy resolves the contract. Direct route calls have no proxy.
-function requestVersion(req: Request): string {
+export function requestVersion(req: Request): string {
   return req.headers.get(RESOLVED_VERSION_HEADER) ?? (req.headers.get("foldrun-version")?.trim() ||
     attachmentDefault(req.method, new URL(req.url).pathname) || CURRENT_API_VERSION);
 }
@@ -459,7 +470,7 @@ export function versionedBody(req: Request, body: unknown, status = 200, changes
   const pinned = requestVersion(req);
   const method = req.method.toUpperCase();
   const path = new URL(req.url).pathname;
-  return oldNamesFor(req, method, path, downgradeBody(body, pinned, { method, path, status }, changes));
+  return oldNamesFor(req, method, path, downgradeBody(organizationNames(method, path, body), pinned, { method, path, status }, changes));
 }
 
 /** The old names beside today's, for a request the proxy marked (BOTH_NAMES_HEADER). */
@@ -479,9 +490,11 @@ export function versionedJson(
 ): NextResponse {
   const pinned = requestVersion(req);
   const url = new URL(req.url);
-  const out = oldNamesFor(req, req.method.toUpperCase(), url.pathname, downgradeBody(body, pinned, { method: req.method.toUpperCase(), path: url.pathname, status: init.status ?? 200 }, changes));
+  const method = req.method.toUpperCase();
+  const current = organizationNames(method, url.pathname, body);
+  const out = oldNamesFor(req, method, url.pathname, downgradeBody(current, pinned, { method, path: url.pathname, status: init.status ?? 200 }, changes));
   const res = NextResponse.json(out, init);
-  CURRENT_BODIES.set(res, body);
+  CURRENT_BODIES.set(res, current);
   return res;
 }
 
@@ -518,7 +531,7 @@ export interface Deprecation {
   sunsetAt?: string;
   /** Where the replacement is described. */
   link?: string;
-  /** The route that took its place (`GET /v1/team/search`): past its
+  /** The route that took its place (`GET /v1/organization/search`): past its
    *  sunset the old one answers 404 naming it, instead of a bare "no route". */
   movedTo?: string;
 }
@@ -530,7 +543,7 @@ export const DEPRECATIONS: Deprecation[] = [
   // is kept for the web search tool. Sunset the same day under the owner's
   // 27 Oct rule (no paying customers): the CLI moves in the same change and
   // falls back to the old path only on a platform that predates it.
-  { method: "GET", path: /^\/v1\/search$/, route: "GET /v1/search", deprecatedAt: "2026-11-29", sunsetAt: "2026-11-29", link: "https://docs.foldrun.io/api", movedTo: "GET /v1/team/search" },
+  { method: "GET", path: /^\/v1\/search$/, route: "GET /v1/search", deprecatedAt: "2026-11-29", sunsetAt: "2026-11-29", link: "https://docs.foldrun.io/api", movedTo: "GET /v1/organization/search" },
   // The platform's own git (17 Oct 2026): the per-workspace remote, its
   // branches and mirror, and the GitHub push webhook go, and history moved
   // to the platform's snapshots (POST /restore rolls back). GitHub and GitLab
@@ -540,7 +553,7 @@ export const DEPRECATIONS: Deprecation[] = [
   // six-month default — a deprecation with customers on it gets the six.
   { method: "GET", path: /^\/v1\/projects\/[^/]+\/repo$/, route: "GET /v1/projects/<ws>/repo", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/backups-and-restore" },
   { method: "POST", path: /^\/v1\/projects\/[^/]+\/repo$/, route: "POST /v1/projects/<ws>/repo", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/backups-and-restore" },
-  { method: "POST", path: /^\/v1\/git\/[^/]+\/[^/]+$/, route: "POST /v1/git/<account>/<ws>", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/deploying" },
+  { method: "POST", path: /^\/v1\/git\/[^/]+\/[^/]+$/, route: "POST /v1/git/<organization>/<ws>", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/deploying" },
   // One mechanism per flow edit (FOL-75, 5 Nov 2026): adding and removing a
   // step are PATCH { edit: { op: "insert" | "remove" } } — what the canvas,
   // the list view's board and the CLI all send. The older POST (a step at
@@ -562,7 +575,7 @@ export const SCHEMA_CORRECTIONS: { method: string; path: string; reason: string 
   {
     method: "PATCH",
     path: "/v1/billing/coding-plan",
-    reason: "plan was documented as always an object. Since wallet-only billing shipped on 27 Nov 2026 (FOL-385), PATCH has returned null for wallet-only teams and a plan object for subscribers (corrected 16 Dec 2026)",
+    reason: "plan was documented as always an object. Since wallet-only billing shipped on 27 Nov 2026 (FOL-385), PATCH has returned null for wallet-only organizations and a plan object for subscribers (corrected 16 Dec 2026)",
   },
   {
     method: "DELETE",
@@ -586,7 +599,7 @@ export const SCHEMA_CORRECTIONS: { method: string; path: string; reason: string 
   },
   {
     method: "POST",
-    path: "/v1/team",
+    path: "/v1/organization",
     reason: "path (the invite link) was documented as always a string; its value is answered once and an Idempotency-Key replay has answered null in its place since 1 Dec 2026 (corrected 8 Dec 2026)",
   },
   {
@@ -617,7 +630,7 @@ export const SCHEMA_CORRECTIONS: { method: string; path: string; reason: string 
   {
     method: "POST",
     path: "/v1/billing/partner/plans/offer",
-    reason: "the document showed the account's whole plan and balanceUsd; the route has only ever answered plan { plan, status, periodEnd } and shortfallUsd per size (corrected 27 Nov 2026, FOL-413)",
+    reason: "the document showed the organization's whole plan and balanceUsd; the route has only ever answered plan { plan, status, periodEnd } and shortfallUsd per size (corrected 27 Nov 2026, FOL-413)",
   },
   {
     method: "GET",
@@ -771,6 +784,6 @@ const shelfRouteRemovals = [
   { path: "/v1/library/{kind}/history", methods: ["GET"] },
   { path: "/v1/library/skills/import", methods: ["POST"] },
   { path: "/v1/library/gallery", methods: ["GET", "POST"] },
-].flatMap(({ path, methods }) => methods.map((method) => ({ method, path, reason: "R1c: team shelves moved to /v1/<kind>, raw skills and gallery to /v1/team." })));
+].flatMap(({ path, methods }) => methods.map((method) => ({ method, path, reason: "R1c owner-approved removal. Use the current organization shelf." })));
 
-export const ROUTE_REMOVALS = [...inboundRemovals, ...projectRouteRemovals, ...accountRouteRemovals, ...shelfRouteRemovals];
+export const ROUTE_REMOVALS = [...inboundRemovals, ...projectRouteRemovals, ...accountRouteRemovals, ...shelfRouteRemovals, ...organizationRouteRemovals];

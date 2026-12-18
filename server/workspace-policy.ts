@@ -21,8 +21,8 @@
 // that is missing or does not parse has none. Every other key stays an
 // editor's.
 //
-// The account's AGENTS.md has two writers, PATCH /v1/team/defaults (its keys) and
-// PUT /v1/team/agents-md (the whole file), both needing project:manage
+// The account's AGENTS.md has two writers, PATCH /v1/organization/defaults (its keys) and
+// PUT /v1/organization/agents-md (the whole file), both needing project:manage
 // over every workspace (requireAccountWide).
 
 import { opsLog } from "@/lib/ops-log.ts";
@@ -176,7 +176,7 @@ export function assertMayChangeWorkspacePolicy(
     const published = changedFlowPublications(tenant, workspace, files, mode);
     if (published.length) {
       throw new ApiError(
-        `this would change a2a: in ${published.join(", ")} — whether outside agents may call ${published.length === 1 ? "that flow" : "those flows"} over A2A is the workspace's policy, ` +
+        `this would change a2a: in ${published.join(", ")} — whether outside agents may call ${published.length === 1 ? "that flow" : "those flows"} over A2A is the project's policy, ` +
           `and changing it needs the admin role (project:manage); your role is ${actor.role}. Leave a2a: as it is and the rest of the change goes through, or ask an admin to make it.`,
         403,
       );
@@ -198,7 +198,7 @@ export function assertMayChangeWorkspacePolicy(
   if (textChanged) {
     throw refusal(
       changed.length
-        ? `this would change ${list} and the instructions (the text below the frontmatter) in ${workspace}'s AGENTS.md — both are the workspace's to set, ` +
+        ? `this would change ${list} and the instructions (the text below the frontmatter) in ${workspace}'s AGENTS.md — both are the project's to set, ` +
             `and changing them needs the admin role; your role is ${actor.role}. Leave those keys and that text as they are and the rest of the change goes through, or ask an admin to make it.`
         : `this would change ${workspace}'s instructions (the text of its AGENTS.md, below the frontmatter) — every agent and every coding agent on the project reads them, ` +
             `so changing them needs the admin role (instructions:write), and your role is ${actor.role}. ` +
@@ -208,7 +208,7 @@ export function assertMayChangeWorkspacePolicy(
     );
   }
   throw new ApiError(
-    `this would change ${list} in ${workspace}'s AGENTS.md, and ${changed.length === 1 ? "that is" : "those are"} the workspace's policy — ` +
+    `this would change ${list} in ${workspace}'s AGENTS.md, and ${changed.length === 1 ? "that is" : "those are"} the project's policy — ` +
       `changing ${changed.length === 1 ? "it" : "them"} needs the admin role (project:manage), and your role is ${actor.role}. ` +
       `Leave ${changed.length === 1 ? "that key" : "those keys"} as ${changed.length === 1 ? "it is" : "they are"} and the rest of the change goes through, or ask an admin to make it.`,
     403,
@@ -492,7 +492,7 @@ const publishes = (text: string | null): boolean => {
 };
 
 /** The account's scheduled flows and the ones published over A2A, on this
- *  pod's copy (GET /v1/team/limits). */
+ *  pod's copy (GET /v1/organization/limits). */
 export function flowCounts(tenant: string): { scheduled: number; published: number } {
   let scheduled = 0;
   let published = 0;
@@ -609,6 +609,6 @@ export async function assertPlanLimitsOnWrite(
   const total = scheduledElsewhere(tenant, workspace) + [...after.values()].filter((t) => scheduleOf(t)).length;
   const allowed = allowedOf(limits, "scheduled_flows");
   // No count in the refusal: it is the whole account's, which a member held
-  // to some projects is not shown (GET /v1/team/limits; Codex code r1 #12).
+  // to some projects is not shown (GET /v1/organization/limits; Codex code r1 #12).
   if (!countHasRoom(allowed, total, 0)) throw new PlanLimitRefused(limits, "scheduled_flows", null, { needed: total });
 }

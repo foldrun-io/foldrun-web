@@ -37,7 +37,7 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
   const qs = tenantParam !== "default" ? `?tenant=${tenantParam}` : "";
   const hosted = useHosted();
 
-  const [who, setWho] = useState<{ email?: string; tenant?: string; avatar?: string | null; accounts?: { tenant: string; role: string; current: boolean }[] }>({});
+  const [who, setWho] = useState<{ email?: string; tenant?: string; avatar?: string | null; organizations?: { tenant: string; role: string; current: boolean }[] }>({});
   const [theme, setThemeState] = useState<Theme>("system");
   const [switchFailed, setSwitchFailed] = useState(false);
   // Invites to other accounts that wait on this person (FOL-464).
@@ -91,9 +91,9 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
   const name = who.tenant ?? tenantParam;
   // One login may be in several accounts (FOL-464): the session is for one,
   // and choosing another makes a new session there and loads the dashboard.
-  const accounts = (who.accounts?.length ?? 0) > 1 ? who.accounts! : [];
+  const accounts = (who.organizations?.length ?? 0) > 1 ? who.organizations! : [];
   const openAccount = async (account: string) => {
-    const res = await fetch("/v1/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account }) }).catch(() => null);
+    const res = await fetch("/v1/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ organization: account }) }).catch(() => null);
     if (res?.ok) {
       if (typeof BroadcastChannel !== "undefined") new BroadcastChannel(ACCOUNT_CHANNEL).postMessage("moved");
       window.location.assign(new URL("/dashboard", window.location.origin).href);
@@ -168,7 +168,7 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
               <MenuItem key={inv.id} asChild>
                 <a href={inv.path}>
                   <Mail />
-                  <span className="min-w-0 flex-1 truncate">{$t("components.user-menu.joinAccount", { account: inv.account })}</span>
+                  <span className="min-w-0 flex-1 truncate">{$t("components.user-menu.joinAccount", { account: inv.organization })}</span>
                   <span className="text-xs text-fg-muted">{ROLE_LABEL[inv.role] ?? inv.role}</span>
                 </a>
               </MenuItem>

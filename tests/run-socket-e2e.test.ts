@@ -283,7 +283,7 @@ test("an OAuth app's token (FOL-682) opens the socket with runs:read; each frame
   port = own.port;
   base = `http://127.0.0.1:${own.port}`;
   try {
-    const signup = await fetch(`${base}/v1/auth/signup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "app-owner@socket.test", password: "Correct-Horse-Battery-77", account: "sockapp", setup: SETUP }) });
+    const signup = await fetch(`${base}/v1/auth/signup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "app-owner@socket.test", password: "Correct-Horse-Battery-77", organization: "sockapp", setup: SETUP }) });
     assert.equal(signup.status, 200, await signup.clone().text());
     const cookie = signup.headers.getSetCookie().find((c) => c.startsWith("foldrun_session="))!.split(";")[0];
     for (const name of ["apps", "apps-other"]) {

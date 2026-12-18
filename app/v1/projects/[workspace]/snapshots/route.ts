@@ -29,7 +29,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const { workspace } = await ctx.params;
     // Refuse before reading the body.
     const { tenant, actor } = await requirePermission(req, "snapshot:write");
-    if (!fs.existsSync(workspaceDir(tenant, workspace))) return refuse(`workspace ${workspace} not found`, 404);
+    if (!fs.existsSync(workspaceDir(tenant, workspace))) return refuse(`project ${workspace} not found`, 404);
     // An upload: a permit at the door before a byte is read (FOL-477).
     permit = await doorPermit(req, "upload", tenant);
     const bytes = Buffer.from(await req.arrayBuffer());

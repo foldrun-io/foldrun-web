@@ -67,7 +67,7 @@ export function AgentNetwork(p: AgentNetworkProps) {
         : null;
       const res = await fetch(`/v1/projects/${encodeURIComponent(p.workspace)}/agents/${encodeURIComponent(p.agent)}`, {
         method: "PATCH",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": p.tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": p.tenant },
         body: JSON.stringify({ network: setting }),
       });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? $t("workspace.agents-agent-agent-network.couldNotSave"));

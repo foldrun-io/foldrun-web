@@ -32,6 +32,7 @@ const settings = await import("../../foldrun-platform/src/settings.ts");
 const { errorBody } = await import("../server/error-shape.ts");
 const { createApiKey } = await import("../server/auth.ts");
 const version = (await import("../app/v1/version/route.ts")) as { GET: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
+const { RESOLVED_VERSION_HEADER } = await import("../server/api-version.ts");
 const me = (await import("../app/v1/me/route.ts")) as { GET: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
 const bytes = (await import("../app/v1/network/bytes/route.ts")) as {
   GET: (req: InstanceType<typeof NextRequest>) => Promise<Response>;
@@ -125,11 +126,16 @@ test("FOL-402: the notice, on /v1/version and /v1/me, to a caller in Iran only",
     assert.match(ir.notice?.id ?? "", /^[0-9a-f]{12}$/);
     assert.equal((await answer({ "cf-ipcountry": "DE" })).notice, undefined);
     const { key } = await createApiKey("acme", "probe", "o@acme.test", undefined, "viewer");
-    const meOf = async (h: Record<string, string>) => (await (await me.GET(new NextRequest("https://api.example.test/v1/me", { headers: { authorization: `Bearer ${key}`, ...h } }))).json()) as { account: string; notice?: { message: string } };
+    const meOf = async (h: Record<string, string>) => (await (await me.GET(new NextRequest("https://api.example.test/v1/me", { headers: { authorization: `Bearer ${key}`, ...h } }))).json()) as { account?: string; organization?: string; notice?: { message: string } };
     const mine = await meOf({ "x-foldrun-front": "ir" });
-    assert.equal(mine.account, "acme");
+    assert.equal(mine.organization, "acme");
+    assert.equal(mine.account, undefined);
     assert.equal(mine.notice?.message, "Iran's filter blocked our old address; restart Claude Code.");
     assert.equal((await meOf({})).notice, undefined);
+    const legacy = await meOf({ "x-foldrun-front": "ir", [RESOLVED_VERSION_HEADER]: "2026-12-23" });
+    assert.equal(legacy.account, "acme");
+    assert.equal(legacy.organization, undefined);
+    assert.deepEqual(legacy.notice, mine.notice);
   } finally {
     settings.writeSettingsFile([]);
     await settings.loadSettings();

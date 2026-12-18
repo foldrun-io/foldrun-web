@@ -165,7 +165,7 @@ function SecretSites({ row, tenant, workspace, editable }: { row: ConnectionRow;
     try {
       const res = await fetch("/v1/secrets", {
         method: "PATCH",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify({ sites: next, name: row.name, workspace: row.scope === "workspace" ? workspace : undefined }),
       });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? $t("settings.connections.couldNotSave"));
@@ -232,7 +232,7 @@ function SecretWorkspaces({ row, tenant, choices }: { row: ConnectionRow; tenant
     try {
       const res = await fetch("/v1/secrets", {
         method: "PATCH",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         // ifWorkspaces: the list this row showed. Another admin's change
         // since is refused (409) rather than silently overwritten.
         body: JSON.stringify({ workspaces: mode === "all" ? null : picked, ifWorkspaces: row.workspaces ?? null, name: row.name }),
@@ -374,7 +374,7 @@ export function Connections({
   type Discovered = { authorize_url?: string; token_url: string; token_auth?: string; revocation_url?: string; device_url?: string; par_url?: string; iss_parameter?: boolean };
   const fetchDiscovery = async (issuer: string, hasSecret: boolean): Promise<Discovered> => {
     const res = await fetch("/v1/oauth/discover", {
-      method: "POST", headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       body: JSON.stringify({ issuer, has_secret: hasSecret, ...(f.pkce === "off" ? { pkce: false } : {}) }),
     });
     const j = (await res.json().catch(() => ({}))) as { config?: Discovered; error?: string };
@@ -419,7 +419,7 @@ export function Connections({
   async function reconnect(row: ConnectionRow) {
     setError(null);
     const res = await fetch("/v1/oauth/reconnect", {
-      method: "POST", headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       body: JSON.stringify({ secret: row.name, workspace: row.scope === "workspace" ? workspace : undefined }),
     });
     const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
@@ -433,7 +433,7 @@ export function Connections({
   async function put(payload: object): Promise<{ public_jwk?: Record<string, unknown> }> {
     const res = await fetch("/v1/secrets", {
       method: "PUT",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       body: JSON.stringify({ workspace, ...payload, name, ...(!workspace && limitTo && newLimit !== null ? { workspaces: newLimit } : {}) }),
     });
     const answer = (await res.json().catch(() => ({}))) as { error?: string; public_jwk?: Record<string, unknown> };
@@ -479,7 +479,7 @@ export function Connections({
         // with the server as its resource — then straight into consent.
         if (!name) throw new Error($t("settings.connections.nameItFirst"));
         const saved = await fetch("/v1/oauth/clients", {
-          method: "POST", headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+          method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
           body: JSON.stringify({ mcp: (f.mcp_url ?? "").trim(), name: clientNameFor(name), ...(f.client_id?.trim() ? { client_id: f.client_id.trim() } : {}), ...(f.scope?.trim() ? { scopes: f.scope.trim() } : {}) }),
         });
         const answer = (await saved.json().catch(() => ({}))) as { error?: string; name?: string };
@@ -545,7 +545,7 @@ export function Connections({
         }
         // Browser OAuth: save the client, then straight into consent.
         const saved = await fetch("/v1/oauth/clients", {
-          method: "POST", headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+          method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
           body: JSON.stringify({ config: {
             authorize_url: f.authorize_url, token_url: f.token_url,
             client_id: f.client_id, client_secret: signedJwt() || certAuth() ? "" : f.client_secret ?? "", scopes: f.scope ?? "",
@@ -592,7 +592,7 @@ export function Connections({
     setError(null); setBusy(true);
     try {
       const res = await fetch("/v1/oauth/device", {
-        method: "POST", headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify({ client: savedApp.name, secret: name, workspace, scopes: f.scope }),
       });
       const started = (await res.json().catch(() => ({}))) as { id?: string; user_code?: string; verification_uri?: string; verification_uri_complete?: string; interval?: number; error?: string };
@@ -607,7 +607,7 @@ export function Connections({
         // the platform's own answer stops the wait (Codex review).
         let p: Response;
         try {
-          p = await fetch(`/v1/oauth/device/${started.id}`, { method: "POST", headers: { "x-foldrun-tenant": tenant } });
+          p = await fetch(`/v1/oauth/device/${started.id}`, { method: "POST", headers: { "x-foldrun-organization": tenant } });
         } catch {
           interval = interval >= 60 ? interval : Math.min(interval * 2, 60);
           continue;
@@ -633,7 +633,7 @@ export function Connections({
 
   async function connect(secretName: string, client = clientNameFor(secretName), scopes?: string) {
     const res = await fetch("/v1/oauth/start", {
-      method: "POST", headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       body: JSON.stringify({ client, secret: secretName, workspace, ...(scopes?.trim() ? { scopes } : {}) }),
     });
     const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
@@ -653,7 +653,7 @@ export function Connections({
       return;
     setNotice(null);
     const res = await fetch("/v1/secrets", {
-      method: "DELETE", headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      method: "DELETE", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       body: JSON.stringify({ workspace: row.scope === "account" ? undefined : workspace, name: row.name }),
     });
     // Revoked after the delete (RFC 7009): a failure is said, not hidden —
@@ -670,7 +670,7 @@ export function Connections({
     const sharedBy = connections.filter((c) => c.client === app && !(c.name === row.name && (c.workspace ?? undefined) === (row.scope === "workspace" ? workspace : undefined)));
     if (!workspace && hasClient(row.name) && sharedBy.length === 0) {
       await fetch("/v1/oauth/clients", {
-        method: "DELETE", headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        method: "DELETE", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify({ client: clientNameFor(row.name) }),
       });
     }
@@ -1123,7 +1123,7 @@ export function Connections({
 function IdentityFields({ tenant, workspace, audience, onAudience }: { tenant: string; workspace?: string; audience: string; onAudience: (e: { target: { value: string } }) => void }) {
   const [info, setInfo] = useState<{ enabled: boolean; issuer: string | null; subject: string } | null>(null);
   useEffect(() => {
-    void fetch(`/v1/identity${workspace ? `?workspace=${encodeURIComponent(workspace)}` : ""}`, { headers: { "x-foldrun-tenant": tenant } })
+    void fetch(`/v1/identity${workspace ? `?project=${encodeURIComponent(workspace)}` : ""}`, { headers: { "x-foldrun-organization": tenant } })
       .then((r) => (r.ok ? r.json() : null))
       .then(setInfo)
       .catch(() => setInfo(null));

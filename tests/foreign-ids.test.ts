@@ -36,9 +36,9 @@ const CASES: Case[] = [
   { label: "webhook subscription delete", method: "DELETE", path: "/v1/webhooks/{id}", real: sub.subscription.id, fake: "whs_000000000000deadbeef0000" },
   { label: "webhook deliveries", method: "GET", path: "/v1/webhooks/{id}/deliveries", real: sub.subscription.id, fake: "whs_000000000000deadbeef0000" },
   { label: "webhook test send", method: "POST", path: "/v1/webhooks/{id}/test", real: sub.subscription.id, fake: "whs_000000000000deadbeef0000" },
-  { label: "invite revoke", method: "DELETE", path: "/v1/team/invites/{id}", real: invite.id, fake: "0".repeat(32) },
-  { label: "invite link", method: "POST", path: "/v1/team/invites/{id}/link", real: invite.id, fake: "0".repeat(32) },
-  { label: "invite resend", method: "POST", path: "/v1/team/invites/{id}/resend", real: invite.id, fake: "0".repeat(32) },
+  { label: "invite revoke", method: "DELETE", path: "/v1/organization/invites/{id}", real: invite.id, fake: "0".repeat(32) },
+  { label: "invite link", method: "POST", path: "/v1/organization/invites/{id}/link", real: invite.id, fake: "0".repeat(32) },
+  { label: "invite resend", method: "POST", path: "/v1/organization/invites/{id}/resend", real: invite.id, fake: "0".repeat(32) },
   { label: "assistant conversation read", method: "GET", path: "/v1/assistant/conversations/{id}", real: convId, fake: "c_nobodyhasthisone1" },
   { label: "assistant conversation delete", method: "DELETE", path: "/v1/assistant/conversations/{id}", real: convId, fake: "c_nobodyhasthisone1" },
   { label: "repo connection delete", method: "DELETE", path: "/v1/repos/connections/{id}", real: repo.connection.id, fake: "rc_nobodyhasthisone1" },
@@ -56,7 +56,7 @@ test("A's own admin reads each real id (so a refusal below is the stranger's, no
     const res = await get(path, id, who);
     assert.equal(res?.status, 200, `${path} as ${who.label}: ${res?.status} ${res?.body.slice(0, 120)}`);
   }
-  const mine = await call({ method: "GET", path: "/v1/team/invites", params: {}, who: WHO.adminSession });
+  const mine = await call({ method: "GET", path: "/v1/organization/invites", params: {}, who: WHO.adminSession });
   assert.ok(mine?.body.includes(invite.id), "the invite is listed for A");
 });
 
@@ -84,7 +84,7 @@ test("and A's things are all still there after every one of those attempts", asy
   assert.equal((await get("/v1/webhooks/{id}", sub.subscription.id, WHO.adminSession))?.status, 200);
   assert.equal((await get("/v1/assistant/conversations/{id}", convId, WHO.ownerSession))?.status, 200);
   assert.equal((await get("/v1/mcp/connections/{id}", app.grant, WHO.adminSession))?.status, 200);
-  const invites = await call({ method: "GET", path: "/v1/team/invites", params: {}, who: WHO.adminSession });
+  const invites = await call({ method: "GET", path: "/v1/organization/invites", params: {}, who: WHO.adminSession });
   assert.ok(invites?.body.includes(invite.id));
   const repos = await call({ method: "GET", path: "/v1/repos/connections", params: {}, who: WHO.adminSession });
   if (repos && repos.status === 200) assert.ok(repos.body.includes(repo.connection.id), "the repo connection is still listed");

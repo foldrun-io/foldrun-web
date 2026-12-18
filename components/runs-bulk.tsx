@@ -38,7 +38,7 @@ async function bulk(action: "stop" | "rerun" | "delete", runs: RunSelectable[], 
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "x-foldrun-tenant": tenant,
+          "x-foldrun-organization": tenant,
           // A double click, or a retry after a dropped answer, must not
           // start every rerun twice.
           "idempotency-key": crypto.randomUUID(),

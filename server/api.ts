@@ -61,7 +61,7 @@ function assertScope(req: NextRequest, actor: Actor) {
   if (actor.workspaces === null) return;
   const m = req.nextUrl.pathname.match(/^\/v1\/projects\/([^/]+)/);
   if (m && !actor.workspaces.includes(decodeURIComponent(m[1]))) {
-    throw new ApiError("this workspace is not one you were given access to", 403);
+    throw new ApiError("this project is not one you were given access to", 403);
   }
 }
 
@@ -74,10 +74,10 @@ function assertScope(req: NextRequest, actor: Actor) {
 export function assertWorkspaceScope(actor: Actor, workspace: string | undefined): void {
   if (actor.workspaces === null) return;
   if (workspace === undefined) {
-    throw new ApiError("account-level secrets need access to every workspace — name a workspace you were given", 403);
+    throw new ApiError("organization-level secrets need access to every project — name a project you were given", 403);
   }
   if (!scopeAllows(actor.workspaces, workspace)) {
-    throw new ApiError("this workspace is not one you were given access to", 403);
+    throw new ApiError("this project is not one you were given access to", 403);
   }
 }
 
@@ -90,7 +90,7 @@ export function assertWorkspaceScope(actor: Actor, workspace: string | undefined
 export async function requireAccountWide(req: NextRequest, action: Parameters<typeof requirePermission>[1]): Promise<Awaited<ReturnType<typeof requirePermission>>> {
   const got = await requirePermission(req, action);
   if (got.actor.workspaces !== null) {
-    throw new ApiError("this is shared by every workspace in the account — a member or key scoped to some workspaces cannot read or change it", 403);
+    throw new ApiError("this is shared by every project in the organization — a member or key scoped to some projects cannot read or change it", 403);
   }
   return got;
 }
@@ -201,7 +201,7 @@ export async function requirePerson(
   if (actor.kind === "user") return { tenant, actor: actor as Actor & { kind: "user" } };
   if (opts.cliLogin && actor.origin === "cli-login") {
     const person = await cliLoginPerson(tenant, actor);
-    if (!person) throw new ApiError("this machine's sign-in no longer names a member of this account — run `foldrun login` again", 401);
+    if (!person) throw new ApiError("this machine's sign-in no longer names a member of this organization — run `foldrun login` again", 401);
     if (!can(person.role, action)) {
       throw new ApiError(`your role (${person.role}) cannot do this — it needs ${ACTIONS[action]} or above`, 403);
     }
@@ -363,7 +363,7 @@ export async function requireOwner(req: NextRequest): Promise<{ tenant: string; 
   const refused = session.viewAs ? supportViewRefusal(req.method, req.nextUrl.pathname) : null;
   if (refused) throw new ApiError(refused, 403);
   if (!await isOwner(session.tenant, session.id)) {
-    throw new ApiError("only the account owner can do this", 403);
+    throw new ApiError("only the organization owner can do this", 403);
   }
   return { tenant: session.tenant, userId: session.id };
 }

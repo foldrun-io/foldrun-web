@@ -64,7 +64,7 @@ export async function sendInviteEmail(
     category: "invites",
     subject: `${detail.from} invited you to ${tenant} on ${name}`,
     text:
-      `${detail.from} invited you to join the account "${tenant}" on ${name} as ${detail.role}, with access to ${detail.scope}.\n\n` +
+      `${detail.from} invited you to join the organization "${tenant}" on ${name} as ${detail.role}, with access to ${detail.scope}.\n\n` +
       `Accept the invite here (it works once, for this address only, and expires ${detail.expires.toDateString()}):\n${url}\n\n` +
       `If you were not expecting this, ignore it — nothing happens until you accept.\n`,
   });
@@ -121,7 +121,7 @@ export async function sendWelcomeEmail(tenant: string, to: string, usd: number) 
   const amount = welcomeAmount(usd, brand);
   const message = brand === "cloudagent" ? fa.welcomeMail(name, tenant, amount) : {
     subject: `Welcome to ${name}`,
-    text: `Your team "${tenant}" received a welcome gift of ${amount}. You can run your first flow without topping up. These credits are spent before top-ups and expire after 30 days. See Billing for the remaining amount and expiry date.`,
+    text: `Your organization "${tenant}" received a welcome gift of ${amount}. You can run your first flow without topping up. These credits are spent before top-ups and expire after 30 days. See Billing for the remaining amount and expiry date.`,
   };
   return platformSend(tenant, to, message.subject, message.text, undefined, "account", undefined, brand);
 }
@@ -205,8 +205,8 @@ export async function sendVerifyEmail(tenant: string, to: string, url: string, o
   // it "lets you reset your password later and receive notifications" —
   // true, dull, and not the reason: confirming is what turns the account on.
   const why = trial
-    ? `Confirming turns on your account and puts ${trial} free credits in it — enough to run a desk for a few days. No card needed.`
-    : `Confirming turns on your account, so you can be sent run notifications and reset your password later.`;
+    ? `Confirm your email to activate your profile. Your organization receives ${trial} free credits. No card needed.`
+    : `Confirm your email to activate your profile, receive run notifications, and reset your password if you need to.`;
   // Someone may have signed up with an address that is not theirs: confirming
   // would hand them a working login, so the inbox's owner is told what to do
   // instead (FOL-317) — a reset ends their sessions and what they made.
@@ -244,13 +244,13 @@ export async function sendSignupLinkEmail(tenant: string, to: string, url: strin
   return platformSend(
     tenant,
     to,
-    `Create your ${name} account`,
-    `Someone — probably you — asked for a ${name} account for ${to}.\n\nCreate it here (choose a name and a password; the link is good for ${SIGNUP_LINK_LIFETIME_TEXT}):\n${url}\n\nIf it was not you, ignore this email: no account is made until the link is opened.\n`,
+    `Finish signing up for ${name}`,
+    `Someone started signing up for ${name} with ${to}.\n\nChoose a name for your organization and a password for your profile. The link is good for ${SIGNUP_LINK_LIFETIME_TEXT}:\n${url}\n\nIf it was not you, ignore this email: your profile and organization are created when you finish signing up.\n`,
     linkEmail({
-      lead: `Someone — probably you — asked for a ${esc(name)} account for <strong>${esc(to)}</strong>.`,
-      button: "Create my account",
+      lead: `Someone started signing up for ${esc(name)} with <strong>${esc(to)}</strong>.`,
+      button: "Finish signing up",
       url,
-      after: `Choose a name and a password and the account is ready. The link is good for ${SIGNUP_LINK_LIFETIME_TEXT}. If it was not you, ignore this email: no account is made until the link is opened.`,
+      after: `Choose a name for your organization and a password for your profile. The link is good for ${SIGNUP_LINK_LIFETIME_TEXT}. If it was not you, ignore this email: your profile and organization are created when you finish signing up.`,
     }),
     "account",
     undefined,
@@ -266,11 +266,11 @@ export async function sendEmailChangedNotice(tenant: string, oldAddress: string,
   const b = await brandOf(tenant, brand);
   const name = BRAND_NAMES[b];
   if (b === "cloudagent") {
-    const m = fa.emailChangedMail(oldAddress, newAddress, tenant, name);
+    const m = fa.emailChangedMail(oldAddress, newAddress, name);
     return platformSend(tenant, oldAddress, m.subject, m.text, undefined, "security", undefined, b);
   }
   return platformSend(tenant, oldAddress, `Your ${name} login address was changed`,
-    `The login for your ${name} account "${tenant}" was just changed from ${oldAddress} to ${newAddress}.\n\n` +
+    `The sign-in email for your ${name} profile changed from ${oldAddress} to ${newAddress}.\n\n` +
     `If that was you, there is nothing to do.\n\n` +
     `If it was not you, reply to this email straight away and we will reverse it.\n`,
     undefined, "security", undefined, b);
@@ -327,9 +327,9 @@ export async function sendEmailTakenNotice(tenant: string, to: string, from: str
  *  the last invoice, any refund, and when the data goes. */
 export function sendCloseRequestNotice(platformTenant: string, to: string, account: string, by: string, reason: string) {
   return platformSend(platformTenant, to, `Close request: "${account}"`,
-    `${by}, the owner of "${account}", asked for the account to be closed.\n\n` +
+    `${by}, the owner of "${account}", asked for the organization to be closed.\n\n` +
     `Reason given: ${reason || "(none)"}\n\n` +
-    `The account is suspended now: no new runs, and people can still sign in to read and export their data. ` +
+    `The organization is suspended now: no new runs, and people can still sign in to read and export their data. ` +
     `Nothing has been deleted. Settle the last invoice and any refund, then decide when the data goes.\n`, undefined, "account");
 }
 
@@ -344,15 +344,15 @@ export function sendRestoreRequestNotice(
 ) {
   return platformSend(platformTenant, to, `Restore request: "${r.tenant}"${r.workspace ? ` / ${r.workspace}` : ""} (${r.what})`,
     `${r.by} asked for a restore from backup.\n\n` +
-    `Account:   ${r.tenant}\n` +
-    `Workspace: ${r.workspace ?? "(all of them)"}\n` +
+    `Organization:   ${r.tenant}\n` +
+    `Project: ${r.workspace ?? "(all of them)"}\n` +
     `What:      ${r.what}\n` +
     `To:        ${r.target}\n` +
     `Archive:   ${r.backupId ?? "(not chosen — the nearest before that time)"}\n` +
     `Asked at:  ${r.at}\n` +
     `Request:   ${r.id}\n\n` +
     `Note: ${r.note || "(none)"}\n\n` +
-    `Nothing has been restored. The runbook is foldrun-infra dev/README.md, "Restore"; restore into a scratch volume and copy back only this account's paths.\n`, undefined, "account");
+    `Nothing has been restored. The runbook is foldrun-infra dev/README.md, "Restore"; restore into a scratch volume and copy back only this organization's paths.\n`, undefined, "account");
 }
 
 /**
@@ -374,7 +374,7 @@ export function sendSecurityNotice(tenant: string, to: string, said: Said | { en
         return platformSend(tenant, to, m.subject, m.text, undefined, "security", undefined, b);
       }
       return platformSend(tenant, to, `${BRAND_NAMES[b]}: ${what}`,
-        `${what[0].toUpperCase()}${what.slice(1)} on the ${BRAND_NAMES[b]} account ${to}${ip ? ` (from ${ip})` : ""}, at ${new Date().toUTCString()}.\n\n` +
+        `${what[0].toUpperCase()}${what.slice(1)} on the ${BRAND_NAMES[b]} profile for ${to}${ip ? ` (from ${ip})` : ""}, at ${new Date().toUTCString()}.\n\n` +
         `If this was you, there is nothing to do.\n` +
         `If it was not, reset your password now from the sign-in page ("Forgot password"), then check Profile → Sessions and API keys.\n`,
         undefined, "security", undefined, b);

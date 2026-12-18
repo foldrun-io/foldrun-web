@@ -2,17 +2,18 @@
 // The id is the secret; the key rides back on the first approved answer and
 // never again.
 
-import { NextRequest, NextResponse } from "next/server";
+import { versionedJson } from "@/server/api-version";
+import { NextRequest } from "next/server";
 import { pollCliLogin } from "@/server/cli-login";
 import { errorResponse } from "@/server/api";
 
-export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await ctx.params;
     const answer = await pollCliLogin(id);
-    if (answer.status !== "approved") return NextResponse.json({ status: answer.status });
+    if (answer.status !== "approved") return versionedJson(req, { status: answer.status });
     const { key, tenant, email, role } = answer.grant;
-    return NextResponse.json({ status: "approved", token: key, account: tenant, email, role });
+    return versionedJson(req, { status: "approved", token: key, account: tenant, email, role });
   } catch (err) {
     return errorResponse(err);
   }

@@ -13,7 +13,8 @@
 // old: it ends when that one would have, with the second factor as old as it
 // was, so moving back and forth never renews a sign-in.
 
-import { NextRequest, NextResponse } from "next/server";
+import { ORGANIZATION_VERSION, pinnedBefore, versionedJson } from "@/server/api-version";
+import { NextRequest } from "next/server";
 import { verifySession, SESSION_COOKIE, signupOpen, hasUsers, roleOfUser, accountsOf, moveSession, sessionCookieOptions } from "@/server/users";
 import { avatarUrl } from "@/platform/avatars";
 import { hostBrand } from "@/server/brand";
@@ -28,7 +29,7 @@ import { clientIp, tooManyAttempts } from "@/server/limits";
 
 export async function GET(req: NextRequest) {
   const user = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
-  return NextResponse.json({
+  return versionedJson(req, {
     // The role rides along so the dashboard can draw only the controls this
     // person may use — the same table the API refuses with.
     user: user
@@ -70,16 +71,17 @@ export async function POST(req: NextRequest) {
     if (!me?.session || me.viewAs) return refuse("sign in first", 401);
     // The operator console's sessions are for the console alone.
     if (me.session.audience) return refuse("this session is not one for the dashboard", 403);
-    const body = (await jsonObject(req)) as { account?: unknown; invite?: unknown; as?: unknown };
-    const notText = refuseNonText(body, "account", "invite", "as");
+    const body = await jsonObject(req);
+    const field = pinnedBefore(req, ORGANIZATION_VERSION) ? "account" : "organization";
+    const notText = refuseNonText(body, field, "invite", "as");
     if (notText) return notText;
     // The person the page showed as signed in (`as`, a user id): another tab
     // may have signed in as someone else since, and that person did not press
     // this button. The account it showed is `x-foldrun-account` (sessionUser).
     if (typeof body.as === "string" && body.as && body.as !== me.id) return refuseWith("this page is showing another person than the one this browser is signed in as now — reload the page", ACCOUNT_MOVED, { code: "account_moved" });
-    const account = typeof body.account === "string" ? body.account : "";
+    const account = typeof body[field] === "string" ? body[field] : "";
     const invite = typeof body.invite === "string" ? body.invite : "";
-    if (Boolean(account) === Boolean(invite)) return refuse("expected { account } to move to an account you are in, or { invite } to join one", 400);
+    if (Boolean(account) === Boolean(invite)) return refuse(`expected { ${field} } to move to an organization you are in, or { invite } to join one`, 400);
 
     if (invite) {
       // As the sign-up form's tries are counted: by who asks and from where.
@@ -105,7 +107,7 @@ export async function POST(req: NextRequest) {
     }
     // The account it came from is not this account's to know.
     await audit("login", { actor: me.email, tenant: to.tenant, subject: session.sessionId, detail: { method: "account-switch" } });
-    const res = NextResponse.json({ ok: true, tenant: to.tenant });
+    const res = versionedJson(req, { ok: true, tenant: to.tenant });
     res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));
     return res;
   } catch (err) {

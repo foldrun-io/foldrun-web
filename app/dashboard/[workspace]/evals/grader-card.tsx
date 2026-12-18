@@ -78,7 +78,7 @@ export function GraderDetail({
     try {
       const res = await fetch(`/v1/projects/${encodeURIComponent(workspace)}/evals/${encodeURIComponent(info.name)}/grade`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify({ run: runId.trim() }),
       });
       const data = await res.json().catch(() => ({}));

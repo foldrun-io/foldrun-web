@@ -1,21 +1,18 @@
 // Profile: you, on this install — your picture, your clock, your password,
-// where you are signed in, what mail you get — and the team you share the account with. On the
-// settings shell like every other settings page.
+// where you are signed in, and what mail you get.
 
-import { $el, $rich, $t } from "@/i18n";
+import { $rich, $t } from "@/i18n";
 import { cookies } from "next/headers";
 import Link from "@foldrun/ui/react/link";
 import { notFound } from "next/navigation";
-import { verifySession, listMembers, allowedWorkspaces, SESSION_COOKIE } from "@/server/users";
+import { verifySession, allowedWorkspaces, SESSION_COOKIE } from "@/server/users";
 import { listWorkspaces } from "@/lib/store";
-import { scopeAllows, describeScope } from "@/platform/scope";
+import { scopeAllows } from "@/platform/scope";
 import { SettingsCard, EmptyState } from "@foldrun/ui/react/page";
 import { UserRound } from "lucide-react";
 import { OnThisPage, PageSection } from "@/components/page-sections";
-import { LocalTime } from "@/components/local-time";
 import { SettingsShell, SettingsSection } from "@/components/settings-shell";
 import { SignOutButton } from "../settings/session";
-import { TeamManager } from "../settings/team";
 import { AvatarEditor } from "@/components/avatar";
 import { avatarUrl } from "@/platform/avatars";
 import { PasswordForm } from "./password";
@@ -61,10 +58,8 @@ export default async function ProfilePage({
   }
 
   if (tenant !== "default" && tenant !== session.tenant) notFound();
-  const members = (await listMembers(session.tenant)).map((m) => ({ ...m, avatar: avatarUrl(session.tenant, "user", m.id) }));
   const scope = await allowedWorkspaces(session.tenant, session.id);
   const workspaces = listWorkspaces(session.tenant).map((w) => w.name).filter((w) => scopeAllows(scope, w));
-  const me = members.find((m) => m.id === session.id);
 
 
   return (
@@ -80,7 +75,7 @@ export default async function ProfilePage({
           { id: "general", label: $t("profile.page.general") },
           { id: "security", label: $t("profile.page.security") },
           { id: "notifications", label: $t("profile.page.notifications") },
-          { id: "team", label: $t("profile.page.team"), badge: members.length },
+          { id: "organization", label: $t("settings.page.settings"), href: `/dashboard/settings${qs}` },
         ]}
       />
       <PageSection id="general" title={$t("profile.page.general")}>
@@ -91,9 +86,6 @@ export default async function ProfilePage({
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-fg">
                   <Email value={session.email} />
-                </p>
-                <p className="mt-0.5 text-sm text-fg-muted">
-                  {me?.owner ? $t("profile.page.owner") : (me?.role ?? "member")}{" "}{$rich("profile.page.ofJoined", { tenant: session.tenant, span: (chunks) => <span className="font-mono text-fg-secondary">{chunks}</span>, part: me?.owner ? $t("profile.page.allWorkspace") : describeScope(me?.workspaces ?? null), localTime: $el(<LocalTime iso={session.createdAt} />) })}
                 </p>
               </div>
             </div>
@@ -146,11 +138,6 @@ export default async function ProfilePage({
         </SettingsSection>
       </PageSection>
 
-      <PageSection id="team" title={$t("profile.page.team")}>
-        <SettingsSection id="team" title={$t("profile.page.team")} description={$t("profile.page.whoSharesThisAccountWhatEach")}>
-          <TeamManager members={members} self={session.email} workspaces={workspaces} />
-        </SettingsSection>
-      </PageSection>
     </SettingsShell>
   );
 }

@@ -124,14 +124,14 @@ test("run archive, calls and library routes: hostile agent, path, call id and li
     const r = await fine(`archive path=${n}`, await archive.GET(new NextRequest(url(`/v1/projects/${WS}/runs/${RUN}/archive`, { agent: "writer", path: n }), { headers }), c));
     assert.ok(r.status === 404 || r.status === 400 || r.status === 200, `archive path ${JSON.stringify(n)} -> ${r.status}`);
     await fine(`call ${n}`, await calls.GET(new NextRequest(`http://localhost/v1/projects/${WS}/runs/${RUN}/calls/${encodeURIComponent(n)}`, { headers }), params({ workspace: WS, runId: RUN, callId: n })));
-    await fine(`library get ${n}`, await library.GET(new NextRequest(url("/v1/knowledge", { path: n }), { headers }), "knowledge"));
-    const w = await fine(`library put ${n}`, await library.PUT(new NextRequest(url("/v1/knowledge"), { method: "PUT", headers, body: JSON.stringify({ path: n, content: "---\nname: t\n---\nhi\n" }) }), "knowledge"));
+    await fine(`library get ${n}`, await library.GET(new NextRequest(url("/v1/organization/knowledge", { path: n }), { headers }), "knowledge"));
+    const w = await fine(`library put ${n}`, await library.PUT(new NextRequest(url("/v1/organization/knowledge"), { method: "PUT", headers, body: JSON.stringify({ path: n, content: "---\nname: t\n---\nhi\n" }) }), "knowledge"));
     if (w.status === 200) {
-      const g = await fine(`library get-after-put ${n}`, await library.GET(new NextRequest(url("/v1/knowledge", { path: n }), { headers }), "knowledge"));
+      const g = await fine(`library get-after-put ${n}`, await library.GET(new NextRequest(url("/v1/organization/knowledge", { path: n }), { headers }), "knowledge"));
       assert.equal(g.status, 200, `reader refused what the writer took: ${JSON.stringify(n)}`);
-      await fine(`library delete ${n}`, await library.DELETE(new NextRequest(url("/v1/knowledge"), { method: "DELETE", headers, body: JSON.stringify({ path: n }) }), "knowledge"));
+      await fine(`library delete ${n}`, await library.DELETE(new NextRequest(url("/v1/organization/knowledge"), { method: "DELETE", headers, body: JSON.stringify({ path: n }) }), "knowledge"));
     }
-    await fine(`library kind=${n}`, await library.GET(new NextRequest(url(`/v1/${encodeURIComponent(n)}`), { headers }), n));
+    await fine(`library kind=${n}`, await library.GET(new NextRequest(url(`/v1/organization/${encodeURIComponent(n)}`), { headers }), n));
     await fine(`avatar id=${n}`, await avatars.GET(new NextRequest(`http://localhost/v1/avatars/user/${encodeURIComponent(n)}`, { headers }), params({ kind: "user", id: n })));
   }
   // the call that exists is readable, by its own id

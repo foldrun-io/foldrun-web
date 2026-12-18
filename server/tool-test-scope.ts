@@ -25,8 +25,8 @@ export function testableHere(tool: string, env: Record<string, string | undefine
     missingSecrets: [],
     summary: "search is tested inside a run, not from here",
     detail:
-      "This install gives every account its own search engine, reachable only from a run's sandbox.\n\n" +
+      "This install gives every organization its own search engine, reachable only from a run's sandbox.\n\n" +
       "Test it with a test run of a flow whose agent has `web` in tools:, e.g.\n" +
-      "  foldrun invoke <flow> --to <workspace> --test --wait",
+      "  foldrun invoke <flow> --to <project> --test --wait",
   };
 }

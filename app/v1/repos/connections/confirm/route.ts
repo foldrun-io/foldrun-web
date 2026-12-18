@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
     const body = await jsonObject(req);
     const p = openPending(body.pending);
     if (!p) return refuse("this connection has expired or was not made here: start again", 400);
-    if (p.t !== tenant || p.u !== actor.id || p.b !== hostBrand(req)) return refuse("this connection was started by someone else, or for another team: start it yourself", 403);
+    if (p.t !== tenant || p.u !== actor.id || p.b !== hostBrand(req)) return refuse("this connection was started by someone else, or for another organization: start it yourself", 403);
     // Spent once, when it connects: the same value from browser history later does nothing.
     const spend = async () => {
       if (!(await recordRepoDelivery({ key: `pending:${p.b}:${p.n}`, tenant, connectionId: null, event: "pending", action: null, repo: null, ref: null, sha: null }))) throw Object.assign(new Error("this connection was already finished: start again to connect another"), { status: 409 });

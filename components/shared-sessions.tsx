@@ -20,15 +20,17 @@ import type { SharedOverviewView } from "@/server/shared-agent";
 
 const WHEN: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
 
+type SharedSession = Omit<SharedOverviewView, "team"> & { organization: string };
+
 export function SharedSessions() {
-  const [sessions, setSessions] = useState<SharedOverviewView[] | null>(null);
+  const [sessions, setSessions] = useState<SharedSession[] | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let live = true;
     void fetch("/v1/me/shared", { headers: { accept: "application/json" } })
       .then((r) => (r.ok ? r.json() : null))
-      .then((b: { sessions?: SharedOverviewView[] } | null) => live && setSessions(Array.isArray(b?.sessions) ? b!.sessions : []))
+      .then((b: { sessions?: SharedSession[] } | null) => live && setSessions(Array.isArray(b?.sessions) ? b!.sessions : []))
       .catch(() => live && setSessions([]));
     return () => {
       live = false;
@@ -37,13 +39,13 @@ export function SharedSessions() {
 
   if (!sessions?.length) return null;
 
-  const runsOf = (s: SharedOverviewView) => `/dashboard/${encodeURIComponent(s.project)}/runs`;
-  const open = async (s: SharedOverviewView) => {
+  const runsOf = (s: SharedSession) => `/dashboard/${encodeURIComponent(s.project)}/runs`;
+  const open = async (s: SharedSession) => {
     if (s.current) {
       window.location.assign(new URL(runsOf(s), window.location.origin).href);
       return;
     }
-    const res = await fetch("/v1/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account: s.team }) }).catch(() => null);
+    const res = await fetch("/v1/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ organization: s.organization }) }).catch(() => null);
     if (!res?.ok) {
       setFailed(true);
       return;
@@ -58,10 +60,10 @@ export function SharedSessions() {
       <Panel title={$t("components.shared-sessions.title")} description={$t("components.shared-sessions.description")} className="mt-8">
         <ul className="divide-y divide-border">
           {sessions.map((s) => (
-            <li key={`${s.team}/${s.project}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <li key={`${s.organization}/${s.project}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="min-w-0">
                 <p className="font-medium">
-                  {s.current ? s.project : $t("components.shared-sessions.inTeam", { project: s.project, team: s.team })}
+                  {s.current ? s.project : $t("components.shared-sessions.inTeam", { project: s.project, team: s.organization })}
                   {s.unseen > 0 && (
                     <Count tone="strong" className="ms-2">
                       {$t("components.shared-sessions.new", { n: s.unseen })}
@@ -80,7 +82,7 @@ export function SharedSessions() {
                 </p>
               </div>
               <Button variant="secondary" size="sm" onClick={() => void open(s)}>
-                {s.current ? $t("components.shared-sessions.open") : $t("components.shared-sessions.switchOpen", { team: s.team })}
+                {s.current ? $t("components.shared-sessions.open") : $t("components.shared-sessions.switchOpen", { team: s.organization })}
               </Button>
             </li>
           ))}

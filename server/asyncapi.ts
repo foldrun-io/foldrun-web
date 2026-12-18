@@ -3,7 +3,7 @@
 // generated from /v1/openapi.json.
 //
 // Two channels, one per kind of destination: a project's `notify:` url, and
-// an account's webhook subscription (POST /v1/webhooks). One message per
+// an organization's webhook subscription (POST /v1/webhooks). One message per
 // event, from core's one list (webhook-events.ts); headers and bodies from
 // server/webhook-spec.ts, which the OpenAPI document's `webhooks` reads too.
 // The receiver is the server here: foldrun is the client that POSTs to it.
@@ -65,7 +65,7 @@ export function asyncapiDocument(origin?: string): Json {
       title: "foldrun webhooks",
       version: CURRENT_API_VERSION,
       description:
-        "Every event foldrun POSTs out: to a project's `notify:` url (docs/notifications.md), and to an account's webhook subscriptions " +
+        "Every event foldrun POSTs out: to a project's `notify:` url (docs/notifications.md), and to an organization's webhook subscriptions " +
         "(`POST /v1/webhooks`). Each delivery has an id (`X-Foldrun-Delivery`, also `webhook-id`) that stays the same on every attempt and " +
         `redelivery: dedupe on it. ${RECEIVER_RULE()} Signed to the Standard Webhooks spec (https://www.standardwebhooks.com): a ` +
         "subscription always, with its own secret; a notify: webhook when it names a `signing_secret:`. Header names are written here in " +
@@ -95,16 +95,16 @@ export function asyncapiDocument(origin?: string): Json {
       notify: {
         address: null,
         title: "A project's notify: webhook",
-        description: "The url a project's (or the account's) AGENTS.md names in `notify:`, for the events its `events:` lists.",
+        description: "The url a project's (or the organization's) AGENTS.md names in `notify:`, for the events its `events:` lists.",
         servers: [{ $ref: "#/servers/receiver" }],
         messages: refs("notify"),
       },
       subscription: {
         address: null,
-        title: "An account's webhook subscription",
+        title: "An organization's webhook subscription",
         description:
           "The url of a subscription made with POST /v1/webhooks, for the events it lists (`*` for all but test; `asking` for an agent's questions), " +
-          "from every workspace or the ones it names. The body is notify:'s, without approve and reject links.",
+          "from every project or the ones it names. The body is notify:'s, without approve and reject links.",
         servers: [{ $ref: "#/servers/receiver" }],
         messages: refs("subscription"),
       },
@@ -154,7 +154,7 @@ const socketMessageId = (dir: "client" | "server", t: string) => `socket.${dir}.
 function socketChannel(): Json {
   const all = [...CLIENT_FRAMES.map((t) => socketMessageId("client", t)), ...SERVER_FRAMES.map((t) => socketMessageId("server", t))];
   return {
-    address: "/v1/projects/{workspace}/socket",
+    address: "/v1/projects/{project}/socket",
     title: "The run socket",
     description:
       `One WebSocket per project (subprotocol ${SOCKET_PROTOCOL}, JSON text frames): start a run, follow its events, answer its questions, approve its gates. ` +
@@ -163,7 +163,7 @@ function socketChannel(): Json {
       `The server pings every ${SOCKET_LIMITS.pingSeconds} s. Close codes: ${Object.entries(SOCKET_CLOSE).map(([k, v]) => `${v} ${k}`).join(", ")}. ` +
       "A plain GET (no upgrade) answers 426 to a caller who may open it.",
     servers: [{ $ref: "#/servers/foldrun" }],
-    parameters: { workspace: { description: "the project" } },
+    parameters: { project: { description: "the project" } },
     messages: Object.fromEntries(all.map((m) => [id(m), { $ref: `#/components/messages/${id(m)}` }])),
     bindings: {
       ws: {
@@ -173,7 +173,7 @@ function socketChannel(): Json {
           properties: {
             "Sec-WebSocket-Protocol": { type: "string", description: `${SOCKET_PROTOCOL}, optionally with ${BEARER_PROTOCOL_PREFIX}<base64url of the key or token>` },
             Authorization: { type: "string", description: "Bearer <key or token>, where the client can set headers" },
-            "Foldrun-Version": { type: "string", description: "the API version the replies' bodies follow (else the account's pin)" },
+            "Foldrun-Version": { type: "string", description: "the API version the replies' bodies follow (else the organization's pin)" },
           },
           required: ["Sec-WebSocket-Protocol"],
         },

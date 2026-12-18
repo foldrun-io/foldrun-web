@@ -35,7 +35,7 @@ export function DemoButton({
     setError(null);
     const res = await fetch("/v1/projects", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       body: JSON.stringify({ demo: true }),
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string };

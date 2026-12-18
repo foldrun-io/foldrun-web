@@ -67,7 +67,7 @@ export function AvatarEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endpoint = `/v1/avatars/${kind}/${encodeURIComponent(id)}`;
-  const headers = { "x-foldrun-tenant": tenant };
+  const headers = { "x-foldrun-organization": tenant };
 
   const upload = async (file: File) => {
     setError(null);

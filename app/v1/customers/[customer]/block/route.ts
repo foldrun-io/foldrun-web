@@ -14,7 +14,7 @@ import { jsonObject } from "@/server/body";
 
 async function admin(req: NextRequest, ctx: { params: Promise<{ customer: string }> }) {
   const { tenant, actor } = await requirePermission(req, "project:manage");
-  if (actor.workspaces !== null) throw new ApiError("blocking a customer holds the whole account — it needs access to every workspace", 403);
+  if (actor.workspaces !== null) throw new ApiError("blocking a customer holds the whole organization — it needs access to every project", 403);
   const { customer } = await ctx.params;
   const problem = customerProblem(customer);
   if (problem) throw new ApiError(problem, 400);

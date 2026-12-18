@@ -73,11 +73,11 @@ function describe(e: AuditEntry): string {
       const list = Array.isArray(d.workspaces) ? (d.workspaces as string[]) : null;
       return $t("settings.audit-page.account", { v0: String(s("name")), v1: String(list === null ? $t("settings.audit-page.everyWorkspace") : list.length ? $t("settings.audit-page.onlyThese", { list: list.join(", ") }) : $t("settings.audit-page.noWorkspace")) });
     }
-    case "workspace.deployed":
+    case "project.deployed":
       return `${s("workspace")}${s("commit") ? ` @ ${s("commit").slice(0, 8)}` : ""} · +${d.added ?? 0} ~${d.updated ?? 0} −${d.removed ?? 0}`;
-    case "workspace.exported":
+    case "project.exported":
       return $t("settings.audit-page.exported", { whole: s("kind") === "workspace" ? "yes" : "no", kind: s("kind") ?? "", name: s("name") ?? "", workspace: s("workspace") ?? "", files: String(d.files ?? 0) });
-    case "workspace.imported":
+    case "project.imported":
       return $t("settings.audit-page.imported", { whole: s("kind") === "workspace" ? "yes" : "no", kind: s("kind") ?? "", name: s("name") ?? "", hasFrom: s("from") ? "yes" : "no", from: s("from") ?? "", workspace: s("workspace") ?? "", created: d.created ? "yes" : "no", written: String(d.written ?? 0), overwrote: d.overwritten ? "yes" : "no", overwritten: String(d.overwritten ?? 0) });
     default: {
       const parts = Object.entries(d)

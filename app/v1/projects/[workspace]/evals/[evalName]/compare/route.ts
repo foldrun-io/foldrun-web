@@ -31,7 +31,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // comparison is up to MAX_TRIALS paid case runs, run in-process by core's
     // runEval — never through the queue that refuses a paused workspace.
     const halt = pauseOf(await adminState(tenant), workspace);
-    if (halt) throw new ApiError(`${halt.scope === "account" ? "the account" : "this workspace"} is paused — resume it first`, 409);
+    if (halt) throw new ApiError(`${halt.scope === "account" ? "the organization" : "this project"} is paused — resume it first`, 409);
     const info = listEvals(tenant, workspace).find((e) => e.name === evalName);
     if (!info) return refuse(`eval ${evalName} not found`, 404);
     const plan = planComparison(info, await req.json().catch(() => null));

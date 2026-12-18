@@ -31,7 +31,7 @@ export function RotateHookButton({ workspace, flow, tenant = "default" }: { work
           try {
             const res = await fetch(`/v1/projects/${encodeURIComponent(workspace)}/hooks/${encodeURIComponent(flow)}/rotate`, {
               method: "POST",
-              headers: tenant !== "default" ? { "x-foldrun-tenant": tenant } : {},
+              headers: tenant !== "default" ? { "x-foldrun-organization": tenant } : {},
             });
             if (!res.ok) {
               const body = (await res.json().catch(() => null)) as { error?: string } | null;

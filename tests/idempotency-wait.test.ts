@@ -145,3 +145,18 @@ test("wait and timeout are ignored only on routes that start a run", async () =>
   assert.equal(requestQuery(new URL("http://x/v1/projects/w/runs/r1/rerun?from=2&wait=1")), "?from=2");
   assert.equal(requestQuery(new URL("http://x/v1/projects/w/deploy?wait=true")), "?wait=true", "elsewhere the query counts as sent");
 });
+
+test("a backup retry across the route move uses the existing idempotency claim", async () => {
+  resetIdempotencyMemory();
+  const { idempotent } = await import("../server/idempotency.ts");
+  const request = (scope: string) => new NextRequest(`http://x/v1/${scope}/backups/requests`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${key}`, "idempotency-key": "restore-once", "content-type": "application/json" },
+    body: JSON.stringify({ label: "backup-a" }),
+  });
+  const first = await idempotent(request("team"), async () => Response.json({ request: "restore-1" }));
+  assert.equal(first.status, 200);
+  const retry = await idempotent(request("organization"), async () => assert.fail("the retry must not create a second restore request"));
+  assert.equal(retry.headers.get("idempotent-replayed"), "true");
+  assert.deepEqual(await retry.json(), { request: "restore-1" });
+});

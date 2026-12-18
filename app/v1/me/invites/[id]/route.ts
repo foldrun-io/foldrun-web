@@ -11,7 +11,8 @@
 // else — another person's invite, a used or revoked one, an id that never
 // existed — gets the one sentence a dead link gets.
 
-import { NextRequest, NextResponse } from "next/server";
+import { versionedJson } from "@/server/api-version";
+import { NextRequest } from "next/server";
 import { errorResponse, ApiError, viaDetail } from "@/server/api";
 import { requireSelf } from "@/server/invite-reach";
 import { declineInvite, joinById } from "@/server/users";
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       const row = await declineInvite(id, actor.id, from);
       await audit("member.invite_declined", { actor: actor.name, tenant: row.tenant, subject: row.email, detail: { inviteId: row.id, role: row.role, invitedBy: row.createdByEmail, ...viaDetail(actor) } });
       await tellInviter(row, "declined");
-      return NextResponse.json({ ok: true, declined: true, account: row.tenant });
+      return versionedJson(req, { ok: true, declined: true, account: row.tenant });
     }
     const { user, invite } = await joinById(id, actor.id, from);
     await audit("member.joined", {
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       detail: { role: invite.role, workspaces: invite.workspaces, inviteId: invite.id, invitedBy: invite.createdByEmail, existingLogin: true, ...viaDetail(actor) },
     });
     await tellInviter(invite, "accepted");
-    return NextResponse.json({ ok: true, joined: true, account: invite.tenant, role: invite.role, workspaces: invite.workspaces });
+    return versionedJson(req, { ok: true, joined: true, account: invite.tenant, role: invite.role, workspaces: invite.workspaces });
   } catch (err) {
     return errorResponse(err);
   }

@@ -77,7 +77,7 @@ export function Proposals({
       setBusy(null);
     }
   };
-  const headers = { "content-type": "application/json", "x-foldrun-tenant": tenant };
+  const headers = { "content-type": "application/json", "x-foldrun-organization": tenant };
   const propose = () =>
     settle("propose", () => fetch(`/v1/projects/${encodeURIComponent(workspace)}/evals/${encodeURIComponent(evalName)}/improve`, { method: "POST", headers, body: "{}" }));
   const decide = (id: string, action: "apply" | "dismiss") =>

@@ -46,14 +46,14 @@ export async function actsForOwner(tenant: string, actor: Pick<Actor, "role" | "
 export async function assertMayWriteSecret(tenant: string, actor: Actor, name: unknown, workspace: unknown): Promise<string> {
   if (typeof name !== "string" || !name) throw new ApiError("a secret's name is a string, like API_KEY", 400);
   if (workspace !== undefined && workspace !== null && typeof workspace !== "string") {
-    throw new ApiError("workspace is a workspace's name, as a string", 400);
+    throw new ApiError("project is a project's name, as a string", 400);
   }
   const scope = workspace || undefined;
   assertWorkspaceScope(actor, scope);
   // Only the owner chooses the mail sender: an admin who pointed it at their
   // own Resend account could read the owner's reset link and take the account.
   if (!scope && MAIL_SENDER.has(name) && !(await actsForOwner(tenant, actor))) {
-    throw new ApiError(`only the account's owner, signed in, can set ${name} — Settings → Secrets in the browser. It is the sender of everyone's sign-in and reset mail, so no API key can, not even your own \`foldrun login\``, 403);
+    throw new ApiError(`only the organization's owner, signed in, can set ${name} — Settings → Secrets in the browser. It is the sender of everyone's sign-in and reset mail, so no API key can, not even your own \`foldrun login\``, 403);
   }
   return name;
 }

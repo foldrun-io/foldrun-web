@@ -83,11 +83,11 @@ function requestQuery(clientId: string, challenge: string, extra: Record<string,
 }
 
 /** The whole dance: register, approve as `cookie`, exchange — the tokens. */
-async function connect(opts: { cookie?: string; access?: "read" | "write"; workspaces?: string[] | null; client?: { client_id: string; client_secret?: string } } = {}) {
+async function connect(opts: { cookie?: string; access?: "read" | "write"; projects?: string[] | null; workspaces?: string[] | null; client?: { client_id: string; client_secret?: string } } = {}) {
   const client = opts.client ?? (await newClient());
   const { verifier, challenge } = pkce();
   const request = requestQuery(client.client_id, challenge);
-  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", access: opts.access ?? "write", workspaces: opts.workspaces ?? null }, { cookie: opts.cookie ?? ownerCookie });
+  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", access: opts.access ?? "write", ...(opts.projects !== undefined ? { projects: opts.projects } : { workspaces: opts.workspaces ?? null }) }, { cookie: opts.cookie ?? ownerCookie });
   const { redirect } = (await ok.json()) as { redirect: string };
   const code = new URL(redirect).searchParams.get("code")!;
   const res = await postForm({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, client_id: client.client_id, ...(client.client_secret ? { client_secret: client.client_secret } : {}), code_verifier: verifier, resource: `${ORIGIN}/v1/mcp` });
@@ -148,7 +148,7 @@ test("the approval page's request: a person only, the app and where the answer g
   const ask = (await (await get(authorize.GET, `${ORIGIN}/v1/mcp/oauth/authorize?request=${encodeURIComponent(request)}`, { cookie: ownerCookie })).json()) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   assert.equal(ask.client.name, "Claude");
   assert.equal(ask.redirectHost, "claude.ai");
-  assert.equal(ask.account, "acme");
+  assert.equal(ask.organization, "acme");
   assert.deepEqual(ask.workspaces.sort(), ["desk", "other"]);
 
   const elsewhere = requestQuery(client.client_id, challenge, { redirect_uri: "https://evil.example/cb" });
@@ -219,14 +219,14 @@ test("the access token opens /v1/mcp and its tools — and no other route", asyn
   const list = await call(t.access_token, "tools/list");
   assert.equal(list.status, 200);
   assert.ok(list.body.result.tools.some((x: { name: string }) => x.name === "run_flow"));
-  const ws = await toolText(t.access_token, "list_workspaces");
+  const ws = await toolText(t.access_token, "list_projects");
   assert.equal(ws.isError, false);
-  assert.deepEqual(JSON.parse(ws.text).workspaces.map((w: { name: string }) => w.name).sort(), ["desk", "other"]);
+  assert.deepEqual(JSON.parse(ws.text).projects.map((w: { name: string }) => w.name).sort(), ["desk", "other"]);
   const me = JSON.parse((await toolText(t.access_token, "whoami")).text);
-  assert.equal(me.account, "acme");
+  assert.equal(me.organization, "acme");
   const inbox = await toolText(t.access_token, "inbox");
   assert.equal(inbox.isError, false, "the inbox of the person who approved it");
-  const run = await toolText(t.access_token, "run_flow", { workspace: "desk", flow: "weekly", test: true });
+  const run = await toolText(t.access_token, "run_flow", { project: "desk", flow: "weekly", test: true });
   assert.equal(run.isError, false, run.text);
 
   const direct = await workspacesRoute.GET(new NextRequest(`${ORIGIN}/v1/projects`, { headers: { authorization: `Bearer ${t.access_token}` } }));
@@ -281,7 +281,7 @@ test("read only: the tools that act are not offered, and an inner write is refus
   assert.equal(t.scope, "mcp:read");
   const names = (await call(t.access_token, "tools/list")).body.result.tools.map((x: { name: string }) => x.name);
   assert.ok(!names.includes("run_flow") && names.includes("get_run"));
-  const refused = await toolText(t.access_token, "run_flow", { workspace: "desk", flow: "weekly" });
+  const refused = await toolText(t.access_token, "run_flow", { project: "desk", flow: "weekly" });
   assert.equal(refused.isError, true);
   assert.match(refused.text, /read-only/);
   // And underneath the tool list: an in-process write with this token is refused by the funnel.
@@ -295,22 +295,24 @@ test("read only: the tools that act are not offered, and an inner write is refus
   assert.match(((await inner.json()) as { error: string }).error, /read-only/);
 });
 
-test("a chosen subset of workspaces is all it sees", async () => {
-  const t = await connect({ workspaces: ["desk"] });
-  const ws = JSON.parse((await toolText(t.access_token, "list_workspaces")).text);
-  assert.deepEqual(ws.workspaces.map((w: { name: string }) => w.name), ["desk"]);
-  const other = await toolText(t.access_token, "read_file", { workspace: "other", path: "flows/weekly.md" });
-  assert.equal(other.isError, true);
-  assert.match(other.text, /^HTTP 403/);
+test("a chosen subset of projects is all it sees with either request field", async () => {
+  for (const selection of [{ workspaces: ["desk"] }, { projects: ["desk"] }]) {
+    const t = await connect(selection);
+    const ws = JSON.parse((await toolText(t.access_token, "list_projects")).text);
+    assert.deepEqual(ws.projects.map((w: { name: string }) => w.name), ["desk"]);
+    const other = await toolText(t.access_token, "read_file", { project: "other", path: "flows/weekly.md" });
+    assert.equal(other.isError, true);
+    assert.match(other.text, /^HTTP 403/);
+  }
   const unknown = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery((await newClient()).client_id, pkce().challenge), decision: "approve", workspaces: ["nope"] }, { cookie: ownerCookie });
   assert.equal(unknown.status, 403);
 });
 
 test("a person demoted after approving takes the app down with them", async () => {
   const t = await connect({ cookie: memberCookie });
-  assert.equal((await toolText(t.access_token, "run_flow", { workspace: "desk", flow: "weekly", test: true })).isError, false);
+  assert.equal((await toolText(t.access_token, "run_flow", { project: "desk", flow: "weekly", test: true })).isError, false);
   await setMemberRole("acme", member.id, "viewer", owner.id);
-  const now = await toolText(t.access_token, "run_flow", { workspace: "desk", flow: "weekly", test: true });
+  const now = await toolText(t.access_token, "run_flow", { project: "desk", flow: "weekly", test: true });
   assert.equal(now.isError, true);
   assert.match(now.text, /^HTTP 403: your role \(viewer\)/);
   await setMemberRole("acme", member.id, "editor", owner.id);
@@ -436,7 +438,7 @@ test("machine clients (client credentials, part G): an admin registers one; it g
   assert.equal(t.scope, "mcp:read");
   const names = (await call(t.access_token, "tools/list")).body.result.tools.map((x: { name: string }) => x.name);
   assert.ok(names.includes("get_run") && !names.includes("run_flow"), "read only: the acting tools are not offered");
-  assert.equal((await toolText(t.access_token, "run_flow", { workspace: "desk", flow: "weekly" })).isError, true);
+  assert.equal((await toolText(t.access_token, "run_flow", { project: "desk", flow: "weekly" })).isError, true);
   const listed = (await (await get(connections.GET, `${ORIGIN}/v1/mcp/connections`, { cookie: ownerCookie })).json()) as { connections: { id: string; machine: boolean; client: string }[] };
   assert.ok(listed.connections.some((c) => c.id === m.grant && c.machine && c.client === "Nightly report bot"), "listed with the connected apps");
   assert.equal((await postForm({ grant_type: "client_credentials", scope: "mcp:read mcp:write" }, { authorization: basic })).status, 400, "it cannot ask for more than it holds");

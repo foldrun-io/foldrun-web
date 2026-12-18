@@ -40,7 +40,7 @@ export function InboxList({ items, tenant, dismissedView }: { items: InboxItem[]
       for (let i = 0; i < ids.length; i += 200) {
         const res = await fetch("/v1/me/inbox", {
           method: "POST",
-          headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+          headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
           body: JSON.stringify({ ids: ids.slice(i, i + 200), action }),
         });
         const data = await res.json().catch(() => ({}));

@@ -1,4 +1,4 @@
-// GET /v1/team/diagnostics and /calls are the whole account's model calls
+// GET /v1/organization/diagnostics and /calls are the whole account's model calls
 // through the gateway: a member or key limited to some workspaces is refused
 // (FOL-650), and the dashboard's Diagnostics page shows them nothing.
 //
@@ -19,8 +19,8 @@ fs.writeFileSync(path.join(process.env.FOLDRUN_DATA, "acme", "workspaces", "desk
 
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
-const summary = await import("../app/v1/team/diagnostics/route.ts");
-const calls = await import("../app/v1/team/diagnostics/calls/route.ts");
+const summary = await import("../app/v1/organization/diagnostics/route.ts");
+const calls = await import("../app/v1/organization/diagnostics/calls/route.ts");
 
 const viewer = (await createApiKey("acme", "view", undefined, undefined, "viewer")).key;
 const scopedAdmin = (await createApiKey("acme", "scoped admin", undefined, undefined, "admin", ["desk"])).key;
@@ -28,8 +28,8 @@ const scopedViewer = (await createApiKey("acme", "scoped viewer", undefined, und
 const req = (key: string, url: string) => new NextRequest(url, { headers: { authorization: `Bearer ${key}` } });
 
 for (const [name, route, url] of [
-  ["summary", summary, "https://app.example.test/v1/team/diagnostics?days=7"],
-  ["calls", calls, "https://app.example.test/v1/team/diagnostics/calls?days=1"],
+  ["summary", summary, "https://app.example.test/v1/organization/diagnostics?days=7"],
+  ["calls", calls, "https://app.example.test/v1/organization/diagnostics/calls?days=1"],
 ] as const) {
   test(`FOL-650: diagnostics ${name} — refused to a key scoped to some workspaces, whatever its role; read with every workspace`, async () => {
     for (const [who, key] of [["a scoped admin", scopedAdmin], ["a scoped viewer", scopedViewer]] as const) {

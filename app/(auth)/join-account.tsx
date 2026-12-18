@@ -29,7 +29,7 @@ export function JoinAccount({ invite, account, label, from, as, decline }: { inv
           const res = await fetch("/v1/auth/session", {
             method: "POST",
             headers: { "content-type": "application/json", "x-foldrun-account": from, "x-foldrun-as": as },
-            body: JSON.stringify(invite ? { invite, as } : { account, as }),
+            body: JSON.stringify(invite ? { invite, as } : { organization: account, as }),
           }).catch(() => null);
           if (res?.ok) {
             // Other tabs of this browser are in the old account's pages: they reload (components/user-menu.tsx).

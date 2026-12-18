@@ -8,7 +8,7 @@
 // On the API host the gateway answers the model routes below, before this
 // app (foldrun-infra public-ingress.yaml), so no route of this app may take
 // one of their names: tests/v1-path.test.ts holds that, and the account's
-// own usage is `/v1/team/usage` because `/v1/usage` is one key's spend.
+// own usage is `/v1/organization/usage` because `/v1/usage` is one key's spend.
 
 /** The gateway's routes on the API host (exact paths). */
 export const V1_MODEL_ROUTES: readonly string[] = [
@@ -85,5 +85,59 @@ export const accountRouteRemovals = [
   { path: "/v1/account/usage/rates", methods: ["GET"] },
   { path: "/v1/account/ways-in", methods: ["GET"] },
 ].flatMap(({ path, methods }) => methods.map((method) => ({
-  method, path, reason: "R1b owner-approved removal. Team defaults moved to /v1/team/defaults and sub-routes to /v1/team with their original suffix.",
+  method, path, reason: "R1b owner-approved removal; use the current organization routes.",
+})));
+
+// Frozen pre-organization API inventory for the guard and the release record.
+export const organizationRouteRemovals = [
+  { path: "/v1/cli/team", methods: ["POST"] },
+  { path: "/v1/hooks", methods: ["GET", "POST", "PUT", "DELETE"] },
+  { path: "/v1/hooks/history", methods: ["GET"] },
+  { path: "/v1/knowledge", methods: ["GET", "POST", "PUT", "DELETE"] },
+  { path: "/v1/knowledge/history", methods: ["GET"] },
+  { path: "/v1/memory", methods: ["GET", "POST", "PUT", "DELETE"] },
+  { path: "/v1/memory/history", methods: ["GET"] },
+  { path: "/v1/team", methods: ["GET", "POST"] },
+  { path: "/v1/team/agents-md", methods: ["GET", "PUT"] },
+  { path: "/v1/team/api", methods: ["GET", "PATCH"] },
+  { path: "/v1/team/backups", methods: ["GET"] },
+  { path: "/v1/team/backups/requests", methods: ["GET", "POST"] },
+  { path: "/v1/team/beta", methods: ["GET", "PUT"] },
+  { path: "/v1/team/close", methods: ["POST"] },
+  { path: "/v1/team/connections", methods: ["GET"] },
+  { path: "/v1/team/defaults", methods: ["GET", "PATCH"] },
+  { path: "/v1/team/diagnostics", methods: ["GET"] },
+  { path: "/v1/team/diagnostics/calls", methods: ["GET"] },
+  { path: "/v1/team/diagnostics/trace", methods: ["GET", "POST", "DELETE"] },
+  { path: "/v1/team/export", methods: ["GET"] },
+  { path: "/v1/team/flags", methods: ["GET"] },
+  { path: "/v1/team/gallery", methods: ["GET", "POST"] },
+  { path: "/v1/team/invites", methods: ["GET"] },
+  { path: "/v1/team/invites/{id}", methods: ["DELETE"] },
+  { path: "/v1/team/invites/{id}/link", methods: ["POST"] },
+  { path: "/v1/team/invites/{id}/resend", methods: ["POST"] },
+  { path: "/v1/team/jobs", methods: ["GET"] },
+  { path: "/v1/team/limits", methods: ["GET"] },
+  { path: "/v1/team/members/{id}", methods: ["PATCH", "DELETE"] },
+  { path: "/v1/team/model", methods: ["GET", "PUT", "DELETE"] },
+  { path: "/v1/team/pause", methods: ["GET", "POST", "DELETE"] },
+  { path: "/v1/team/providers", methods: ["GET", "POST"] },
+  { path: "/v1/team/search", methods: ["GET"] },
+  { path: "/v1/team/skills", methods: ["GET", "POST", "PUT", "DELETE"] },
+  { path: "/v1/team/skills/history", methods: ["GET"] },
+  { path: "/v1/team/skills/import", methods: ["POST"] },
+  { path: "/v1/team/telemetry/test", methods: ["POST"] },
+  { path: "/v1/team/transfer", methods: ["POST"] },
+  { path: "/v1/team/usage", methods: ["GET"] },
+  { path: "/v1/team/usage/budget", methods: ["GET"] },
+  { path: "/v1/team/usage/calls", methods: ["GET"] },
+  { path: "/v1/team/usage/compute", methods: ["GET"] },
+  { path: "/v1/team/usage/history", methods: ["GET"] },
+  { path: "/v1/team/usage/members", methods: ["GET"] },
+  { path: "/v1/team/usage/rates", methods: ["GET"] },
+  { path: "/v1/team/ways-in", methods: ["GET"] },
+  { path: "/v1/tools", methods: ["GET", "POST", "PUT", "DELETE"] },
+  { path: "/v1/tools/history", methods: ["GET"] },
+].flatMap(({ path, methods }) => methods.map((method) => ({
+  method, path, reason: "Owner-approved removal in 2026-12-24. Use the organization route.",
 })));

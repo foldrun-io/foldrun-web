@@ -172,8 +172,8 @@ test("a foldrun login key's payer is one targeted membership read (not cliLoginP
 test("the account export's ledger names no payer", async () => {
   const { append } = await import("@/platform/ledger");
   await append(TENANT, { t: new Date().toISOString(), kind: "run", usd: -0.1, runId: "run-exported", key: "run:run-exported", workspace: WS, payer: "u_export_secret" });
-  const exp = (await import("../app/v1/team/export/route.ts")) as unknown as { GET: (req: NextRequest) => Promise<Response> };
-  const res = await exp.GET(new NextRequest("http://localhost:3900/v1/team/export", { headers: { cookie } }));
+  const exp = (await import("../app/v1/organization/export/route.ts")) as unknown as { GET: (req: NextRequest) => Promise<Response> };
+  const res = await exp.GET(new NextRequest("http://localhost:3900/v1/organization/export", { headers: { cookie } }));
   assert.equal(res.status, 200, await res.clone().text());
   const text = await res.text();
   assert.ok(text.includes("run-exported"));

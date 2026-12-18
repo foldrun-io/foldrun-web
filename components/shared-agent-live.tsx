@@ -108,7 +108,7 @@ export function SharedAgentLive({ workspace, tenant, initial, editor, admin }: {
     let last = 0;
     const send = (keepalive: boolean) => {
       last = Date.now();
-      void fetch(`${base}/seen`, { method: "POST", keepalive, headers: { "content-type": "application/json", "x-foldrun-tenant": tenant }, body: "{}" }).catch(() => {});
+      void fetch(`${base}/seen`, { method: "POST", keepalive, headers: { "content-type": "application/json", "x-foldrun-organization": tenant }, body: "{}" }).catch(() => {});
     };
     const look = () => {
       if (document.visibilityState !== "visible" || Date.now() - last < 60_000) return;
@@ -147,7 +147,7 @@ export function SharedAgentLive({ workspace, tenant, initial, editor, admin }: {
   const takeBack = async (turn: string) => {
     await fetch(`${base}/stop`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant, "idempotency-key": crypto.randomUUID() },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant, "idempotency-key": crypto.randomUUID() },
       body: JSON.stringify({ turn }),
     }).catch(() => {});
   };

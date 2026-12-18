@@ -1,5 +1,5 @@
 // FOLDRUN_DEV_NO_AUTH turns the whole auth model off: resolveTenant then
-// trusts the `x-foldrun-tenant` header as that account's owner (server/auth.ts)
+// trusts the `x-foldrun-organization` header as that organization's owner (server/auth.ts)
 // and proxy.ts skips the session check. That is exactly right on a laptop and
 // a full cross-tenant read/write hole anywhere the internet can reach. This is
 // the boot-time fence: refuse to start if the bypass is on somewhere it would
@@ -31,7 +31,7 @@ export function devAuthStartupError(env: Record<string, string | undefined>): st
   if (!devAuthEnabled(env)) return null;
 
   if (env.NODE_ENV === "production") {
-    return "FOLDRUN_DEV_NO_AUTH=1 with NODE_ENV=production — refusing to start. The bypass trusts any x-foldrun-tenant header as that account's owner, a cross-tenant hole. Unset FOLDRUN_DEV_NO_AUTH.";
+    return "FOLDRUN_DEV_NO_AUTH=1 with NODE_ENV=production — refusing to start. The bypass trusts any x-foldrun-organization header as that organization's owner, a cross-organization security risk. Unset FOLDRUN_DEV_NO_AUTH.";
   }
 
   const raw = env.FOLDRUN_PUBLIC_URL?.trim().replace(/\/+$/, "");
@@ -43,7 +43,7 @@ export function devAuthStartupError(env: Record<string, string | undefined>): st
       return `FOLDRUN_DEV_NO_AUTH=1 and FOLDRUN_PUBLIC_URL=${raw} does not parse — refusing to start. The bypass is only safe on localhost; unset one of them.`;
     }
     if (!LOCAL_HOSTS.has(host)) {
-      return `FOLDRUN_DEV_NO_AUTH=1 while FOLDRUN_PUBLIC_URL points at ${host} (not localhost/127.0.0.1) — refusing to start. The bypass trusts any x-foldrun-tenant header as that account's owner, a cross-tenant hole anywhere the internet can reach. Unset FOLDRUN_DEV_NO_AUTH, or point FOLDRUN_PUBLIC_URL at localhost for local work.`;
+      return `FOLDRUN_DEV_NO_AUTH=1 while FOLDRUN_PUBLIC_URL points at ${host} (not localhost/127.0.0.1) — refusing to start. The bypass trusts any x-foldrun-organization header as that organization's owner, a cross-organization security risk anywhere the internet can reach. Unset FOLDRUN_DEV_NO_AUTH, or point FOLDRUN_PUBLIC_URL at localhost for local work.`;
     }
   }
 

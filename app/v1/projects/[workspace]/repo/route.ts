@@ -22,7 +22,7 @@ import { repoBranchOf } from "@/server/repo-connect";
 type Ctx = { params: Promise<{ workspace: string }> };
 
 function known(tenant: string, workspace: string) {
-  if (!fs.existsSync(workspaceDir(tenant, workspace))) throw new ApiError("workspace not found", 404);
+  if (!fs.existsSync(workspaceDir(tenant, workspace))) throw new ApiError("project not found", 404);
 }
 
 export async function GET(req: NextRequest, ctx: Ctx) {
@@ -42,7 +42,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
     const { tenant, actor } = await requirePermission(req, "project:write");
     known(tenant, workspace);
     const body = await jsonObject(req);
-    if (typeof body.connectionId !== "string" || !body.connectionId) return refuse("connectionId: one of the team's connections (GET /v1/repos/connections)", 400);
+    if (typeof body.connectionId !== "string" || !body.connectionId) return refuse("connectionId: one of the organization's connections (GET /v1/repos/connections)", 400);
     if (typeof body.repo !== "string" || !REPO_NAME.test(body.repo)) return refuse("repo: owner/name (GitHub) or group/name (GitLab)", 400);
     if (body.branch !== undefined && typeof body.branch !== "string") return refuse("branch is a string", 400);
     const asked = typeof body.branch === "string" && body.branch ? body.branch : null;

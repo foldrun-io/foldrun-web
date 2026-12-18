@@ -159,42 +159,42 @@ test("tools/list offers every tool, and read-only mode only the ones that read",
   assert.deepEqual(reads.map((t) => t.name), MCP_TOOLS.filter((t) => t.read).map((t) => t.name));
   assert.ok(!reads.some((t) => t.name === "run_flow"));
 
-  const refused = await tool("run_flow", { workspace: "desk", flow: "weekly" }, { query: "?readonly=1" });
+  const refused = await tool("run_flow", { project: "desk", flow: "weekly" }, { query: "?readonly=1" });
   assert.equal(refused.error?.code, -32602);
   assert.match(refused.text, /read-only/);
 });
 
 test("arguments are checked against the tool's schema before any route runs", async () => {
   assert.equal((await tool("nope")).error?.code, -32602);
-  assert.match((await tool("get_run", { workspace: "desk" })).text, /`run_id` is required/);
-  assert.match((await tool("list_runs", { workspace: "desk", limit: "ten" })).text, /whole number/);
-  assert.match((await tool("decide_approval", { workspace: "desk", run_id: "r", decision: "maybe" })).text, /one of approve, reject/);
+  assert.match((await tool("get_run", { project: "desk" })).text, /`run_id` is required/);
+  assert.match((await tool("list_runs", { project: "desk", limit: "ten" })).text, /whole number/);
+  assert.match((await tool("decide_approval", { project: "desk", run_id: "r", decision: "maybe" })).text, /one of approve, reject/);
   assert.match((await tool("whoami", { extra: 1 })).text, /takes no `extra`/);
 });
 
 test("the read tools answer what their routes answer to this key", async () => {
   const me = await tool("whoami");
   assert.equal(me.isError, false);
-  assert.equal(me.data.account, "acme");
+  assert.equal(me.data.organization, "acme");
 
-  const all = await tool("list_workspaces");
-  assert.deepEqual(all.data.workspaces.map((w: { name: string }) => w.name).sort(), ["desk", "other"]);
-  const narrow = await tool("list_workspaces", {}, { key: scoped });
-  assert.deepEqual(narrow.data.workspaces.map((w: { name: string }) => w.name), ["desk"], "a scoped key sees its workspaces only");
+  const all = await tool("list_projects");
+  assert.deepEqual(all.data.projects.map((w: { name: string }) => w.name).sort(), ["desk", "other"]);
+  const narrow = await tool("list_projects", {}, { key: scoped });
+  assert.deepEqual(narrow.data.projects.map((w: { name: string }) => w.name), ["desk"], "a scoped key sees its workspaces only");
 
-  const flows = await tool("list_flows", { workspace: "desk" });
+  const flows = await tool("list_flows", { project: "desk" });
   assert.equal(flows.isError, false);
   assert.ok(JSON.stringify(flows.data).includes("weekly"));
 
-  const file = await tool("read_file", { workspace: "desk", path: "flows/weekly.md" });
+  const file = await tool("read_file", { project: "desk", path: "flows/weekly.md" });
   assert.equal(file.isError, false);
   assert.match(file.data.content, /write the weekly note/);
 
-  const outOfScope = await tool("read_file", { workspace: "other", path: "flows/weekly.md" }, { key: scoped });
+  const outOfScope = await tool("read_file", { project: "other", path: "flows/weekly.md" }, { key: scoped });
   assert.equal(outOfScope.isError, true);
   assert.match(outOfScope.text, /^HTTP 403: .*not one you were given/);
 
-  const rivalRead = await tool("read_file", { workspace: "desk", path: "flows/weekly.md" }, { key: rival });
+  const rivalRead = await tool("read_file", { project: "desk", path: "flows/weekly.md" }, { key: rival });
   assert.equal(rivalRead.isError, false, "rival's own desk");
   assert.doesNotMatch(rivalRead.text, /acme/);
 
@@ -210,54 +210,54 @@ test("the read tools answer what their routes answer to this key", async () => {
 });
 
 test("the tools that act go through their routes: role, scope and state hold", async () => {
-  const viewerRun = await tool("run_flow", { workspace: "desk", flow: "weekly", task: "x" }, { key: viewer });
+  const viewerRun = await tool("run_flow", { project: "desk", flow: "weekly", task: "x" }, { key: viewer });
   assert.equal(viewerRun.isError, true);
   assert.match(viewerRun.text, /^HTTP 403/, "a viewer's key may not start a run");
 
-  const started = await tool("run_flow", { workspace: "desk", flow: "weekly", task: "write this week's note", test: true });
+  const started = await tool("run_flow", { project: "desk", flow: "weekly", task: "write this week's note", test: true });
   assert.equal(started.isError, false, started.text);
   const runId = started.data.runId as string;
   assert.ok(runId);
-  await tool("run_flow", { workspace: "desk", flow: "daily" });
+  await tool("run_flow", { project: "desk", flow: "daily" });
 
-  const one = await tool("get_run", { workspace: "desk", run_id: runId });
+  const one = await tool("get_run", { project: "desk", run_id: runId });
   assert.equal(one.isError, false);
   assert.equal(one.data.id ?? one.data.run?.id, runId);
 
-  const weekly = await tool("list_runs", { workspace: "desk", flow: "weekly" });
+  const weekly = await tool("list_runs", { project: "desk", flow: "weekly" });
   assert.ok(weekly.data.runs.length >= 1);
   assert.ok(weekly.data.runs.every((r: { flow: string }) => r.flow === "weekly"), "the flow filter keeps that flow's runs");
-  const limited = await tool("list_runs", { workspace: "desk", limit: 1 });
+  const limited = await tool("list_runs", { project: "desk", limit: 1 });
   assert.equal(limited.data.runs.length, 1);
 
-  const elsewhere = await tool("get_run", { workspace: "desk", run_id: runId }, { key: rival });
+  const elsewhere = await tool("get_run", { project: "desk", run_id: runId }, { key: rival });
   assert.equal(elsewhere.isError, true, "another account's run is not found");
 
-  const notRunning = await tool("message_run", { workspace: "desk", run_id: runId, text: "hello" });
+  const notRunning = await tool("message_run", { project: "desk", run_id: runId, text: "hello" });
   assert.equal(notRunning.isError, true);
   assert.match(notRunning.text, /^HTTP 409/);
 
-  const noQuestion = await tool("answer_question", { workspace: "desk", run_id: runId, question: "q-nope", answer: "yes" });
+  const noQuestion = await tool("answer_question", { project: "desk", run_id: runId, question: "q-nope", answer: "yes" });
   assert.equal(noQuestion.isError, true);
 
-  const noGate = await tool("decide_approval", { workspace: "desk", run_id: runId, decision: "approve" });
+  const noGate = await tool("decide_approval", { project: "desk", run_id: runId, decision: "approve" });
   assert.equal(noGate.isError, true, "nothing is waiting on a person");
 
   // A client that retries a lost answer with the same Idempotency-Key starts one run.
   const once = { headers: { "idempotency-key": "mcp-retry-1" } };
-  const first = await tool("run_flow", { workspace: "desk", flow: "daily", task: "once" }, once);
-  const again = await tool("run_flow", { workspace: "desk", flow: "daily", task: "once" }, once);
+  const first = await tool("run_flow", { project: "desk", flow: "daily", task: "once" }, once);
+  const again = await tool("run_flow", { project: "desk", flow: "daily", task: "once" }, once);
   assert.equal(first.isError, false, first.text);
   assert.equal(again.data.runId, first.data.runId, "the retry answers the run it already started");
 
-  const viewerStop = await tool("stop_run", { workspace: "desk", run_id: runId }, { key: viewer });
+  const viewerStop = await tool("stop_run", { project: "desk", run_id: runId }, { key: viewer });
   assert.equal(viewerStop.isError, true);
-  const stopped = await tool("stop_run", { workspace: "desk", run_id: runId });
+  const stopped = await tool("stop_run", { project: "desk", run_id: runId });
   assert.equal(stopped.isError, false, stopped.text);
 });
 
 test("run_agent runs one agent on a task of the caller's; list_agents names them — role, scope and read-only mode hold", async () => {
-  const listed = await tool("list_agents", { workspace: "desk" });
+  const listed = await tool("list_agents", { project: "desk" });
   assert.equal(listed.isError, false, listed.text);
   assert.ok(listed.data.agents.some((a: { name: string }) => a.name === "writer"), "the agent is listed");
 
@@ -265,37 +265,37 @@ test("run_agent runs one agent on a task of the caller's; list_agents names them
   assert.ok(names.includes("list_agents"), "listing reads");
   assert.ok(!names.includes("run_agent"), "running acts: not in read-only mode");
 
-  const viewerRun = await tool("run_agent", { workspace: "desk", agent: "writer", task: "x" }, { key: viewer });
+  const viewerRun = await tool("run_agent", { project: "desk", agent: "writer", task: "x" }, { key: viewer });
   assert.equal(viewerRun.isError, true);
   assert.match(viewerRun.text, /^HTTP 403/, "a viewer's key may not start a run");
 
-  const missing = await tool("run_agent", { workspace: "desk", agent: "nobody", task: "x" });
+  const missing = await tool("run_agent", { project: "desk", agent: "nobody", task: "x" });
   assert.equal(missing.isError, true);
   assert.match(missing.text, /^HTTP 404/);
-  const escape = await tool("run_agent", { workspace: "desk", agent: "../../rival/workspaces/desk/agents/writer", task: "x" });
+  const escape = await tool("run_agent", { project: "desk", agent: "../../rival/workspaces/desk/agents/writer", task: "x" });
   assert.equal(escape.isError, true, "an agent is one folder, never a path");
 
-  const scopedRun = await tool("run_agent", { workspace: "other", agent: "writer", task: "x" }, { key: scoped });
+  const scopedRun = await tool("run_agent", { project: "other", agent: "writer", task: "x" }, { key: scoped });
   assert.equal(scopedRun.isError, true, "a key scoped to desk cannot run other's agents");
 
-  const started = await tool("run_agent", { workspace: "desk", agent: "writer", task: "draft a two-line note", test: true });
+  const started = await tool("run_agent", { project: "desk", agent: "writer", task: "draft a two-line note", test: true });
   assert.equal(started.isError, false, started.text);
   const runId = started.data.runId as string;
   assert.ok(runId, "a receipt at once");
   assert.equal(started.data.test, true);
-  const one = await tool("get_run", { workspace: "desk", run_id: runId });
+  const one = await tool("get_run", { project: "desk", run_id: runId });
   assert.equal(one.isError, false);
   assert.equal(one.data.id ?? one.data.run?.id, runId, "get_run reads it");
 });
 
 test("run_agent passes a snapshot through to the route, which refuses one this install cannot hold", async () => {
-  const bad = await tool("run_agent", { workspace: "desk", agent: "writer", task: "fix", snapshot: "nope" });
+  const bad = await tool("run_agent", { project: "desk", agent: "writer", task: "fix", snapshot: "nope" });
   assert.equal(bad.isError, true, bad.text);
   assert.match(bad.text, /^HTTP 400[\s\S]*64 hex/, "the id reached the route");
   const prev = process.env.FOLDRUN_RUN_ISOLATION;
   delete process.env.FOLDRUN_RUN_ISOLATION;
   try {
-    const none = await tool("run_agent", { workspace: "desk", agent: "writer", task: "fix", snapshot: "c".repeat(64) });
+    const none = await tool("run_agent", { project: "desk", agent: "writer", task: "fix", snapshot: "c".repeat(64) });
     assert.equal(none.isError, true);
     assert.match(none.text, /^HTTP 409/);
   } finally {
@@ -303,33 +303,33 @@ test("run_agent passes a snapshot through to the route, which refuses one this i
   }
 });
 
-test("authoring: create_workspace, write_file, check_workspace, delete_file — through their routes, with role, scope, checks and read-only mode", async () => {
+test("authoring: create_project, write_file, check_project, delete_file — through their routes, with role, scope, checks and read-only mode", async () => {
   const reads = ((await rpc("tools/list", undefined, { query: "?readonly=1" })).result.tools as { name: string }[]).map((t) => t.name);
-  assert.ok(reads.includes("check_workspace"), "checking reads");
-  for (const t of ["create_workspace", "write_file", "delete_file"]) assert.ok(!reads.includes(t), `${t} acts: not in read-only mode`);
+  assert.ok(reads.includes("check_project"), "checking reads");
+  for (const t of ["create_project", "write_file", "delete_file"]) assert.ok(!reads.includes(t), `${t} acts: not in read-only mode`);
   const all = (await rpc("tools/list")).result.tools as { name: string; annotations: { destructiveHint: boolean } }[];
   assert.equal(all.find((t) => t.name === "delete_file")!.annotations.destructiveHint, true);
 
   // Create: blank, and never over a workspace that is there.
-  const made = await tool("create_workspace", { name: "built" });
+  const made = await tool("create_project", { name: "built" });
   assert.equal(made.isError, false, made.text);
   assert.ok(fs.existsSync(path.join(DATA, "acme", "workspaces", "built", "AGENTS.md")), "a blank workspace with its AGENTS.md");
-  const taken = await tool("create_workspace", { name: "desk" });
+  const taken = await tool("create_project", { name: "desk" });
   assert.match(taken.text, /^HTTP 409/, "an existing workspace is never deployed over");
   assert.equal(fs.readFileSync(path.join(DATA, "acme", "workspaces", "desk", "agents/writer/agent.md"), "utf8").includes("Write."), true);
-  assert.match((await tool("create_workspace", { name: "v-made" }, { key: viewer })).text, /^HTTP 403/);
+  assert.match((await tool("create_project", { name: "v-made" }, { key: viewer })).text, /^HTTP 403/);
 
   // Write: an agent and a flow, live at once.
-  const agent = await tool("write_file", { workspace: "built", path: "agents/greeter/agent.md", content: "---\nname: greeter\ndescription: greets\n---\n\nSay hello.\n", message: "first agent", if_match: "absent" });
+  const agent = await tool("write_file", { project: "built", path: "agents/greeter/agent.md", content: "---\nname: greeter\ndescription: greets\n---\n\nSay hello.\n", message: "first agent", if_match: "absent" });
   assert.equal(agent.isError, false, agent.text);
   assert.match(agent.data.sha256, /^[0-9a-f]{64}$/);
-  const flow = await tool("write_file", { workspace: "built", path: "flows/hello.md", content: "---\ntrigger: manual\n---\n\n1. [[greeter]] — say hello\n" });
+  const flow = await tool("write_file", { project: "built", path: "flows/hello.md", content: "---\ntrigger: manual\n---\n\n1. [[greeter]] — say hello\n" });
   assert.equal(flow.isError, false, flow.text);
-  const flows = await tool("list_flows", { workspace: "built" });
+  const flows = await tool("list_flows", { project: "built" });
   assert.ok(JSON.stringify(flows.data).includes("hello"), "the flow is there to run, with no deploy");
 
   // A file with an error is refused and nothing is written.
-  const bad = await tool("write_file", { workspace: "built", path: "flows/broken.md", content: "---\ntrigger: manual\n---\n\n1. [[nobody-here]] — x\n" });
+  const bad = await tool("write_file", { project: "built", path: "flows/broken.md", content: "---\ntrigger: manual\n---\n\n1. [[nobody-here]] — x\n" });
   assert.equal(bad.isError, true, bad.text);
   assert.match(bad.text, /^HTTP 422/);
   assert.equal(fs.existsSync(path.join(DATA, "acme", "workspaces", "built", "flows/broken.md")), false, "nothing written");
@@ -337,52 +337,52 @@ test("authoring: create_workspace, write_file, check_workspace, delete_file — 
   assert.match(bad.text, /nobody-here/, "naming what is wrong");
 
   // An empty file is a real write.
-  const empty = await tool("write_file", { workspace: "built", path: "skills/greeter/scripts/empty.sh", content: "" });
+  const empty = await tool("write_file", { project: "built", path: "skills/greeter/scripts/empty.sh", content: "" });
   assert.equal(empty.isError, false, empty.text);
   assert.equal(fs.readFileSync(path.join(DATA, "acme", "workspaces", "built", "skills/greeter/scripts/empty.sh"), "utf8").trim(), "", "saved empty (the store ends a file with a newline)");
-  assert.match((await tool("write_file", { workspace: "built", path: "", content: "x" })).text, /`path` is required/, "but an empty path is not");
+  assert.match((await tool("write_file", { project: "built", path: "", content: "x" })).text, /`path` is required/, "but an empty path is not");
 
   // if_match: a stale sha is refused; "absent" refuses a file that is there.
-  const stale = await tool("write_file", { workspace: "built", path: "agents/greeter/agent.md", content: "---\nname: greeter\n---\n\nHi.\n", if_match: "0".repeat(64) });
+  const stale = await tool("write_file", { project: "built", path: "agents/greeter/agent.md", content: "---\nname: greeter\n---\n\nHi.\n", if_match: "0".repeat(64) });
   assert.match(stale.text, /^HTTP 409/);
-  const exists = await tool("write_file", { workspace: "built", path: "agents/greeter/agent.md", content: "x", if_match: "absent" });
+  const exists = await tool("write_file", { project: "built", path: "agents/greeter/agent.md", content: "x", if_match: "absent" });
   assert.match(exists.text, /^HTTP 409/);
-  const fresh = await tool("write_file", { workspace: "built", path: "agents/greeter/agent.md", content: "---\nname: greeter\ndescription: greets warmly\n---\n\nSay hello warmly.\n", if_match: agent.data.sha256 });
+  const fresh = await tool("write_file", { project: "built", path: "agents/greeter/agent.md", content: "---\nname: greeter\ndescription: greets warmly\n---\n\nSay hello warmly.\n", if_match: agent.data.sha256 });
   assert.equal(fresh.isError, false, fresh.text);
 
   // Role and scope are the route's.
-  assert.match((await tool("write_file", { workspace: "built", path: "knowledge/x.md", content: "x" }, { key: viewer })).text, /^HTTP 403/);
-  assert.equal((await tool("write_file", { workspace: "other", path: "knowledge/x.md", content: "x" }, { key: scoped })).isError, true, "a key scoped to desk cannot write other");
-  assert.equal((await tool("write_file", { workspace: "desk", path: "knowledge/x.md", content: "x" }, { key: rival })).isError, true, "another account's workspace is not reached");
-  assert.equal((await tool("write_file", { workspace: "built", path: "../desk/AGENTS.md", content: "x" })).isError, true, "a path never leaves its workspace");
+  assert.match((await tool("write_file", { project: "built", path: "knowledge/x.md", content: "x" }, { key: viewer })).text, /^HTTP 403/);
+  assert.equal((await tool("write_file", { project: "other", path: "knowledge/x.md", content: "x" }, { key: scoped })).isError, true, "a key scoped to desk cannot write other");
+  assert.equal((await tool("write_file", { project: "desk", path: "knowledge/x.md", content: "x" }, { key: rival })).isError, true, "another account's workspace is not reached");
+  assert.equal((await tool("write_file", { project: "built", path: "../desk/AGENTS.md", content: "x" })).isError, true, "a path never leaves its workspace");
 
   // Check: findings with rule ids.
-  const checked = await tool("check_workspace", { workspace: "built" });
+  const checked = await tool("check_project", { project: "built" });
   assert.equal(checked.isError, false, checked.text);
   assert.ok(Array.isArray(checked.data.findings));
   assert.equal(checked.data.findings.filter((f: { level: string }) => f.level === "error").length, 0, JSON.stringify(checked.data.findings));
-  assert.match((await tool("check_workspace", { workspace: "nope" })).text, /^HTTP 404/);
+  assert.match((await tool("check_project", { project: "nope" })).text, /^HTTP 404/);
 
   // Delete: gone from the folder, kept in history.
-  assert.match((await tool("delete_file", { workspace: "built", path: "flows/hello.md" }, { key: viewer })).text, /^HTTP 403/);
-  const gone = await tool("delete_file", { workspace: "built", path: "flows/hello.md" });
+  assert.match((await tool("delete_file", { project: "built", path: "flows/hello.md" }, { key: viewer })).text, /^HTTP 403/);
+  const gone = await tool("delete_file", { project: "built", path: "flows/hello.md" });
   assert.equal(gone.isError, false, gone.text);
   assert.equal(fs.existsSync(path.join(DATA, "acme", "workspaces", "built", "flows/hello.md")), false);
 });
 
 test("run_agent and run_flow carry a context to their routes (FOL-162), which check it", async () => {
-  const a = await tool("run_agent", { workspace: "desk", agent: "writer", task: "draft", test: true, context: "chat-7" });
+  const a = await tool("run_agent", { project: "desk", agent: "writer", task: "draft", test: true, context: "chat-7" });
   assert.equal(a.isError, false, a.text);
   assert.equal(a.data.context, "chat-7");
-  const one = await tool("get_run", { workspace: "desk", run_id: a.data.runId });
+  const one = await tool("get_run", { project: "desk", run_id: a.data.runId });
   assert.equal((one.data.context ?? one.data.run?.context).id, "chat-7");
   assert.equal((one.data.input ?? one.data.run?.input).text, "draft");
-  const f = await tool("run_flow", { workspace: "desk", flow: "weekly", task: "x", test: true, context: "chat-7" });
+  const f = await tool("run_flow", { project: "desk", flow: "weekly", task: "x", test: true, context: "chat-7" });
   assert.equal(f.isError, false, f.text);
   assert.equal(f.data.context, "chat-7");
-  const listed = await tool("list_runs", { workspace: "desk", limit: 100 });
+  const listed = await tool("list_runs", { project: "desk", limit: 100 });
   assert.ok(listed.data.runs.some((r: { id: string; context?: { id: string } }) => r.id === f.data.runId && r.context?.id === "chat-7"), "the list shows it");
-  const bad = await tool("run_agent", { workspace: "desk", agent: "writer", task: "x", context: "has a space" });
+  const bad = await tool("run_agent", { project: "desk", agent: "writer", task: "x", context: "has a space" });
   assert.match(bad.text, /^HTTP 400: context is 1–200 printable ASCII/);
 });
 
@@ -392,14 +392,14 @@ test("inputs (FOL-163): run_agent / run_flow hand storage files to the run — h
   const before = process.env.FOLDRUN_RUN_ISOLATION;
   try {
     delete process.env.FOLDRUN_RUN_ISOLATION;
-    const noBox = await tool("run_agent", { workspace: "desk", agent: "writer", task: "read it", test: true, inputs: ["in/brief.pdf"] });
+    const noBox = await tool("run_agent", { project: "desk", agent: "writer", task: "read it", test: true, inputs: ["in/brief.pdf"] });
     assert.match(noBox.text, /^HTTP 409: this install runs agents without the sandbox inputs need/);
 
     process.env.FOLDRUN_RUN_ISOLATION = "container";
-    const a = await tool("run_agent", { workspace: "desk", agent: "writer", task: "read it", test: true, inputs: ["in/brief.pdf"] });
+    const a = await tool("run_agent", { project: "desk", agent: "writer", task: "read it", test: true, inputs: ["in/brief.pdf"] });
     assert.equal(a.isError, false, a.text);
     assert.deepEqual(a.data.inputs, ["in/brief.pdf"]);
-    const one = await tool("get_run", { workspace: "desk", run_id: a.data.runId });
+    const one = await tool("get_run", { project: "desk", run_id: a.data.runId });
     const run = one.data.run ?? one.data;
     assert.equal(run.inputs[0].path, "in/brief.pdf");
     assert.match(run.inputs[0].sha, /^[0-9a-f]{64}$/);
@@ -407,14 +407,14 @@ test("inputs (FOL-163): run_agent / run_flow hand storage files to the run — h
     assert.ok(storage.readIndex("acme", "desk").files.some((f) => f.path === `${storage.RUN_INPUTS_PREFIX}${a.data.runId}/in/brief.pdf`), "held for the run");
     assert.ok(!storage.listStorage("acme", "desk").some((f) => f.path.startsWith(".foldrun/")), "the hold is not one of the workspace's files");
 
-    const f = await tool("run_flow", { workspace: "desk", flow: "weekly", task: "x", test: true, inputs: ["in/brief.pdf"] });
+    const f = await tool("run_flow", { project: "desk", flow: "weekly", task: "x", test: true, inputs: ["in/brief.pdf"] });
     assert.equal(f.isError, false, f.text);
     assert.deepEqual(f.data.inputs, ["in/brief.pdf"]);
 
-    assert.match((await tool("run_agent", { workspace: "desk", agent: "writer", task: "x", inputs: ["in/nope.pdf"] })).text, /^HTTP 404: no stored file in\/nope\.pdf in desk/);
-    assert.match((await tool("run_agent", { workspace: "desk", agent: "writer", task: "x", inputs: Array.from({ length: 21 }, (_, i) => `f${i}`) })).text, /^HTTP 400: at most 20 inputs/);
-    assert.match((await tool("run_agent", { workspace: "desk", agent: "writer", task: "x", inputs: [".foldrun/run-inputs/x/y"] })).text, /^HTTP 404/, "foldrun's own records are no input");
-    assert.match((await tool("run_agent", { workspace: "desk", agent: "writer", task: "x", inputs: "in/brief.pdf" })).text, /must be a list of strings/);
+    assert.match((await tool("run_agent", { project: "desk", agent: "writer", task: "x", inputs: ["in/nope.pdf"] })).text, /^HTTP 404: no stored file in\/nope\.pdf in desk/);
+    assert.match((await tool("run_agent", { project: "desk", agent: "writer", task: "x", inputs: Array.from({ length: 21 }, (_, i) => `f${i}`) })).text, /^HTTP 400: at most 20 inputs/);
+    assert.match((await tool("run_agent", { project: "desk", agent: "writer", task: "x", inputs: [".foldrun/run-inputs/x/y"] })).text, /^HTTP 404/, "foldrun's own records are no input");
+    assert.match((await tool("run_agent", { project: "desk", agent: "writer", task: "x", inputs: "in/brief.pdf" })).text, /must be a list of strings/);
   } finally {
     if (before === undefined) delete process.env.FOLDRUN_RUN_ISOLATION;
     else process.env.FOLDRUN_RUN_ISOLATION = before;
@@ -424,27 +424,27 @@ test("inputs (FOL-163): run_agent / run_flow hand storage files to the run — h
 test("an end customer (FOL-168): run_agent / run_flow name one; a blocked one is refused 403 with its code; past its starts a minute 429 with Retry-After; a bad id 400", async () => {
   const customers = await import("@/platform/customers");
   customers.forgetBlocks();
-  const a = await tool("run_agent", { workspace: "desk", agent: "writer", task: "x", test: true, customer: "c-8812" });
+  const a = await tool("run_agent", { project: "desk", agent: "writer", task: "x", test: true, customer: "c-8812" });
   assert.equal(a.isError, false, a.text);
   assert.equal(a.data.customer, "c-8812");
-  const one = await tool("get_run", { workspace: "desk", run_id: a.data.runId });
+  const one = await tool("get_run", { project: "desk", run_id: a.data.runId });
   assert.equal((one.data.run ?? one.data).customer, "c-8812");
-  const listed = await tool("list_runs", { workspace: "desk", limit: 100 });
+  const listed = await tool("list_runs", { project: "desk", limit: 100 });
   assert.ok(listed.data.runs.some((r: { id: string; customer?: string }) => r.id === a.data.runId && r.customer === "c-8812"));
 
   await customers.blockCustomer("acme", "c-bad", "ana@acme.test");
-  const blocked = await tool("run_flow", { workspace: "desk", flow: "weekly", task: "x", customer: "c-bad" });
-  assert.match(blocked.text, /^HTTP 403: customer c-bad is blocked by this account/);
-  assert.match((await tool("run_agent", { workspace: "desk", agent: "writer", task: "x", customer: "no spaces allowed" })).text, /^HTTP 400: customer is 1–128 characters/);
+  const blocked = await tool("run_flow", { project: "desk", flow: "weekly", task: "x", customer: "c-bad" });
+  assert.match(blocked.text, /^HTTP 403: customer c-bad is blocked by this organization/);
+  assert.match((await tool("run_agent", { project: "desk", agent: "writer", task: "x", customer: "no spaces allowed" })).text, /^HTTP 400: customer is 1–128 characters/);
 
   await customers.setCustomerLimits("acme", { startsPerMinute: 1 }, "ana@acme.test");
   try {
-    assert.equal((await tool("run_agent", { workspace: "desk", agent: "writer", task: "x", test: true, customer: "c-busy" })).isError, false);
-    const res = await post({ jsonrpc: "2.0", id: 999, method: "tools/call", params: { name: "run_agent", arguments: { workspace: "desk", agent: "writer", task: "x", test: true, customer: "c-busy" } } });
+    assert.equal((await tool("run_agent", { project: "desk", agent: "writer", task: "x", test: true, customer: "c-busy" })).isError, false);
+    const res = await post({ jsonrpc: "2.0", id: 999, method: "tools/call", params: { name: "run_agent", arguments: { project: "desk", agent: "writer", task: "x", test: true, customer: "c-busy" } } });
     const body = (await res.json()) as { result: { content: { text: string }[]; isError: boolean } };
     assert.equal(body.result.isError, true);
     assert.match(body.result.content[0]!.text, /^HTTP 429: customer c-busy has started 1 runs this minute/);
-    assert.equal((await tool("run_agent", { workspace: "desk", agent: "writer", task: "x", test: true, customer: "c-calm" })).isError, false, "another customer is not held");
+    assert.equal((await tool("run_agent", { project: "desk", agent: "writer", task: "x", test: true, customer: "c-calm" })).isError, false, "another customer is not held");
   } finally {
     await customers.setCustomerLimits("acme", { startsPerMinute: null }, "ana@acme.test");
   }
@@ -453,7 +453,7 @@ test("an end customer (FOL-168): run_agent / run_flow name one; a blocked one is
 test("send_session_message replays the receipt stored under the pre-rename route", async () => {
   const { idempotent } = await import("../server/idempotency.ts");
   const headers = { "idempotency-key": "session-message-rollout", authorization: `Bearer ${admin}` };
-  const args = { workspace: "desk", to: "code-a", text: "hi", from: "claude-desk-k3x9" };
+  const args = { project: "desk", to: "code-a", text: "hi", from: "claude-desk-k3x9" };
   const old = new NextRequest("https://app.example.test/v1/workspaces/desk/sessions/code-a/messages", {
     method: "POST", headers, body: JSON.stringify({ text: args.text, from: args.from }),
   });
@@ -467,26 +467,26 @@ test("send_session_message replays the receipt stored under the pre-rename route
 
 // FOL-495: any coding agent talks to koder sessions through the inbox, as MCP tools — same routes, same rights.
 test("session tools: list, send, read, mark read — through the session routes, with role, scope and read-only mode", async () => {
-  const listed = await tool("list_sessions", { workspace: "desk" });
+  const listed = await tool("list_sessions", { project: "desk" });
   assert.equal(listed.isError, false, listed.text);
   assert.ok(Array.isArray(listed.data.sessions));
-  assert.equal((await tool("list_sessions", { workspace: "other" }, { key: scoped })).isError, true, "a desk-only key does not list another project's sessions");
+  assert.equal((await tool("list_sessions", { project: "other" }, { key: scoped })).isError, true, "a desk-only key does not list another project's sessions");
   // A viewer may not send (run:start); the sending route is reached for an editor (this test install has no database: 503).
-  const viewerSend = await tool("send_session_message", { workspace: "desk", to: "code-a", text: "hi", from: "claude-desk-k3x9" }, { key: viewer });
+  const viewerSend = await tool("send_session_message", { project: "desk", to: "code-a", text: "hi", from: "claude-desk-k3x9" }, { key: viewer });
   assert.equal(viewerSend.isError, true);
   assert.match(viewerSend.text, /HTTP 403/);
-  const sent = await tool("send_session_message", { workspace: "desk", to: "code-a", text: "hi", from: "claude-desk-k3x9" });
+  const sent = await tool("send_session_message", { project: "desk", to: "code-a", text: "hi", from: "claude-desk-k3x9" });
   assert.match(sent.text, /HTTP (200|201|503)/.test(sent.text) ? /HTTP 503|"ok"/ : /./);
   // Read-only: the reads are offered, the sending and marking are not.
   const reads = ((await rpc("tools/list", undefined, { query: "?readonly=1" })).result.tools as { name: string }[]).map((t) => t.name);
   assert.ok(reads.includes("list_sessions") && reads.includes("session_messages"));
   assert.ok(!reads.includes("send_session_message") && !reads.includes("mark_session_messages_read"));
-  assert.match((await tool("send_session_message", { workspace: "desk", to: "code-a", text: "x" })).text, /`from` is required/);
+  assert.match((await tool("send_session_message", { project: "desk", to: "code-a", text: "x" })).text, /`from` is required/);
 });
 
 test("mark_session_messages_read claims the ids, then settles the hold as used; nothing claimed settles nothing", () => {
   const mark = MCP_TOOLS.find((t) => t.name === "mark_session_messages_read")!;
-  const c = mark.call({ workspace: "desk", context: "claude-desk-k3x9", ids: ["sm-1", "sm-2"] });
+  const c = mark.call({ project: "desk", context: "claude-desk-k3x9", ids: ["sm-1", "sm-2"] });
   assert.equal(c.path, "/v1/projects/desk/sessions/claude-desk-k3x9/messages/take");
   assert.deepEqual(c.body, { ids: ["sm-1", "sm-2"] });
   const settle = c.then!({ taken: [{ id: "sm-1" }], refused: ["sm-2"], hold: "lt-abc" })!;
@@ -495,8 +495,8 @@ test("mark_session_messages_read claims the ids, then settles the hold as used; 
   assert.equal(c.then!({ taken: [], refused: ["sm-1"], hold: "lt-abc" }), null);
   assert.equal(settle.keySuffix, ":settle", "the settle is its own request under the caller's Idempotency-Key");
   const reader = MCP_TOOLS.find((t) => t.name === "session_messages")!;
-  assert.deepEqual(reader.call({ workspace: "desk", context: "me", waiting: true, limit: 20 }).query, { waiting: "1", with: undefined, limit: "20" });
-  assert.throws(() => reader.call({ workspace: "desk", context: "me", waiting: true, with: "code-a" }), /one or the other/);
+  assert.deepEqual(reader.call({ project: "desk", context: "me", waiting: true, limit: 20 }).query, { waiting: "1", with: undefined, limit: "20" });
+  assert.throws(() => reader.call({ project: "desk", context: "me", waiting: true, with: "code-a" }), /one or the other/);
 });
 
 // ---------------------------------------------- a tool per flow and agent (FOL-684)
@@ -643,7 +643,7 @@ test("MCP flow and agent tools hold lower caps and report refused caps", async (
   fs.writeFileSync(file, original.replace("---\n", "---\nmax_turns: 6\n"));
   try {
     for (const [name, target] of [["run_flow", { flow: "weekly" }], ["run_agent", { agent: "writer" }]] as const) {
-      const common = { ...target, workspace: "desk", task: "check caps", test: true };
+      const common = { ...target, project: "desk", task: "check caps", test: true };
       const accepted = await tool(name, { ...common, caps: { max_turns: 3 } });
       assert.equal(accepted.isError, false, accepted.text);
       assert.deepEqual(readRun("acme", "desk", accepted.data.runId)!.runCaps, { max_turns: 3 });

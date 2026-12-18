@@ -2,7 +2,7 @@
   "page": {
     "aRunIsAFlowS": "A run calls a flow's agents in its patterns, each with the instruction on its line. The demo pipeline runs in a minute.",
     "allRuns": "All runs",
-    "everyRunAcrossEveryWorkspaceIn": "Every run across every {@workspace.one} in this account.",
+    "everyRunAcrossEveryWorkspaceIn": "Every run across every {@workspace.one} in this organization.",
     "noRunsYet": "No runs yet",
     "nothingMatchesTheseFiltersClearOne": "Nothing matches these filters. Clear one, or start a run from a {@workspace.one} page.",
     "runYourFirstFlow": "Run your first flow",

@@ -82,7 +82,7 @@ export function EvalMenu({
     if (!(await confirm({ title: confirmText, confirmLabel: $t("workspace.evals-eval-actions.delete") }))) return;
     const res = await fetch(`/v1/projects/${workspace}/source`, {
       method: "DELETE",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       body: JSON.stringify({ path: `evals/${file}` }),
     });
     if (!res.ok) {

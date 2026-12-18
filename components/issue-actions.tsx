@@ -33,7 +33,7 @@ export function IssueActions({ id, status, tenant, platform = false, accountWide
     try {
       const res = await fetch(`/v1/issues/${encodeURIComponent(id)}`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify({ action, ...extra }),
       });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `${res.status}`);

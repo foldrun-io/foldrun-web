@@ -65,7 +65,7 @@ export function NewMenu() {
         ))}
         <MenuSeparator />
         <MenuItem asChild>
-          <Link href={`/dashboard?create=workspace${t}`} className="items-start!">
+          <Link href={`/dashboard?create=project${t}`} className="items-start!">
             <Boxes className="mt-0.5" />
             <span className="flex flex-col">
               <span className="text-fg">{$t("components.new-menu.workspace")}</span>

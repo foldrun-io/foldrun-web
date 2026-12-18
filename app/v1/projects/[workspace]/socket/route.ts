@@ -26,7 +26,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
       return refuse("the run socket takes a key or an OAuth token (Authorization: Bearer), never a sign-in cookie", 401);
     }
     const { tenant } = await requireCaller(req);
-    if (!fs.existsSync(workspaceDir(tenant, workspace))) return refuse("workspace not found", 404);
+    if (!fs.existsSync(workspaceDir(tenant, workspace))) return refuse("project not found", 404);
     return refuseWith(
       `open a WebSocket here with the subprotocol ${SOCKET_PROTOCOL}`,
       426,

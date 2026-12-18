@@ -45,7 +45,7 @@ export function OperatorPanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const base = `/v1/projects/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(runId)}`;
-  const headers = { "content-type": "application/json", "x-foldrun-tenant": tenant };
+  const headers = { "content-type": "application/json", "x-foldrun-organization": tenant };
 
   if (!questions.length && !messages.length && !running) return null;
 

@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const { tenant, actor } = await requirePermission(req, "project:manage");
-    if (actor.workspaces !== null) throw new ApiError("customer limits hold the whole account — they need access to every workspace", 403);
+    if (actor.workspaces !== null) throw new ApiError("customer limits hold the whole organization — they need access to every project", 403);
     const body = (await req.json().catch(() => null)) as unknown;
     const problem = limitsProblem(body);
     if (problem) throw new ApiError(problem, 400);

@@ -78,8 +78,8 @@ export default async function HelpPage() {
   memory/*.md            what agents LEARNED and wrote (OKF format)
   storage/               run artifacts — what steps produce and consume;
                          NOT carried by a deploy or export
-  state/                 the workspace's own memory between runs — small,
-                         inspectable, travels with the workspace
+  state/                 the project's own memory between runs — small,
+                         inspectable, travels with the project
   evals/                 graded checks for your agents`}</pre>
       </Panel>
 

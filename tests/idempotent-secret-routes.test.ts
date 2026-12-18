@@ -14,7 +14,7 @@ const named = (file: string, fields: string[]) => {
   assert.ok(src.includes(`secretFields: [${fields.map((f) => `"${f}"`).join(", ")}]`), `${file} names ${fields.join(", ")} as secret`);
 };
 
-test("the invite route does not keep the join path", () => named("../app/v1/team/route.ts", ["path"]));
+test("the invite route does not keep the join path", () => named("../app/v1/organization/route.ts", ["path"]));
 test("the share route does not keep the token or url", () => named("../app/v1/projects/[workspace]/shares/route.ts", ["token", "url"]));
 
 test("the hook test route does not keep the event the tester typed secrets into", () => named("../app/v1/projects/[workspace]/hooks/[flow]/test/route.ts", ["event"]));

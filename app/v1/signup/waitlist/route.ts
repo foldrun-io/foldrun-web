@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
     // A list only while no door is open: otherwise the person signs up.
     const pub = await publicSignup(brand);
     if (!pub.waitlist) {
-      return pub.free || pub.paid ? refuse("sign-up is open: sign up instead", 409) : refuse("this install keeps no waiting list — ask whoever runs it for an account", 404);
+      return pub.free || pub.paid ? refuse("sign-up is open: sign up instead", 409) : refuse("this install keeps no waiting list — ask whoever runs it for an organization", 404);
     }
     // The page's own language, resolved as the proxy does for a page (host, then the person's choice): /v1
     // requests carry no locale header (Codex r3).

@@ -6,7 +6,7 @@
 // No imports: a test or a client component may read it.
 
 /** The sentence a sign-up or a new customer is refused with. */
-export const NAME_TAKEN = "that account name is taken";
+export const NAME_TAKEN = "that organization name is taken";
 
 const MAX = 40;
 

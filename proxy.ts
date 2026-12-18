@@ -18,6 +18,7 @@ import { apiGate, a2aGate, errorShapeOf } from "@/server/api-limits";
 import { A2A_BODY_BYTES, A2aError, RPC, rpcErrorBody } from "@/server/a2a-protocol";
 import { BOTH_NAMES_HEADER, ERROR_SHAPE_HEADER, RESOLVED_VERSION_HEADER } from "@/server/api-version";
 import { errorBody } from "@/server/error-shape";
+import { partnerSelectsVersion } from "@/server/organization-names";
 import { versionHeaders } from "@/server/release";
 import { storeOrigin } from "@/lib/storage";
 import { unsafeApiPath } from "@/server/raw-path";
@@ -275,12 +276,16 @@ export async function proxy(incoming: NextRequest) {
     if (appBearer(req)) forwarded.delete("cookie");
     for (const [k, v] of Object.entries(gate.requestHeaders)) forwarded.set(k, v);
     const res = gate.refuse ?? NextResponse.next({ request: { headers: forwarded } });
-    for (const [k, v] of Object.entries(gate.headers)) res.headers.set(k, v);
+    const routeSelectsVersion = !gate.refuse && partnerSelectsVersion(req, req.nextUrl.pathname);
+    for (const [k, v] of Object.entries(gate.headers)) {
+      // Next keeps a proxy response header ahead of the route's header.
+      if (k !== "foldrun-version" || !routeSelectsVersion) res.headers.set(k, v);
+    }
     return harden(stamped(res), req, nonce);
   }
 
   // Local development trusts the URL, exactly as the API's dev fallback
-  // trusts the x-foldrun-tenant header. Only `next dev` sets this.
+  // trusts the x-foldrun-organization header. Only `next dev` sets this.
   if (process.env.FOLDRUN_DEV_NO_AUTH === "1") return harden(NextResponse.next({ request: { headers: forward(req, nonce) } }), req, nonce);
 
   const user = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);

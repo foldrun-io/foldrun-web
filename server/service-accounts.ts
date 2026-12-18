@@ -281,7 +281,7 @@ export async function serviceManager(req: NextRequest, workspace: string): Promi
   // A confirmed person, as the page and a key's mint require (Codex r7).
   const { findMember } = await import("./users.ts");
   const me = await findMember(tenant, { id: actor.id });
-  if (!me) throw new ApiError("you are not on this team any more", 403);
+  if (!me) throw new ApiError("you are not on this organization any more", 403);
   assertConfirmed(me);
   return { tenant, actor, person: { id: actor.id, email: actor.name }, bound: { credential, permission: "project:manage" } };
 }

@@ -75,7 +75,7 @@ export function rateOf(tier: TierName, multiple: number | null = null): Tier {
   return { read: of(TIERS.none.read), write: of(TIERS.none.write) };
 }
 
-/** What API keys → API and GET /v1/team/api show. `multiple`:
+/** What API keys → API and GET /v1/organization/api show. `multiple`:
  *  the plan's API rate while plan limits hold the account (null: none). */
 export function limitsFor(tier: TierName, multiple: number | null = null) {
   const t = rateOf(tier, multiple);
@@ -348,7 +348,7 @@ async function overLimit(req: NextRequest, caller: Caller | null, profile: Profi
     }
   }
   const retry = Math.max(!mine.allowed ? mine.retryAfter : 0, !theirs.allowed ? theirs.retryAfter : 0);
-  const which = !mine.allowed ? (caller.credential.startsWith("key:") ? "this API key" : "you") : "this account";
+  const which = !mine.allowed ? (caller.credential.startsWith("key:") ? "this API key" : "you") : "this organization";
   headers["retry-after"] = String(retry);
   return { message: `rate limit: ${which} may make ${tight.limit} ${kind === "r" ? "reads" : "writes"} a minute — retry in ${retry}s`, retryAfter: retry };
 }

@@ -62,14 +62,14 @@ export function WebhookDeliveries(props: { workspace: string; tenant?: string } 
   const list = useCallback(
     (q: URLSearchParams) =>
       forSubscription
-        ? fetch(`/v1/webhooks/${encodeURIComponent(owner)}/deliveries?${q}`, { headers: tenant ? { "x-foldrun-tenant": tenant } : {} })
-        : fetch(`/v1/projects/${encodeURIComponent(owner)}/notify/deliveries?${q}`, { headers: tenant ? { "x-foldrun-tenant": tenant } : {} }),
+        ? fetch(`/v1/webhooks/${encodeURIComponent(owner)}/deliveries?${q}`, { headers: tenant ? { "x-foldrun-organization": tenant } : {} })
+        : fetch(`/v1/projects/${encodeURIComponent(owner)}/notify/deliveries?${q}`, { headers: tenant ? { "x-foldrun-organization": tenant } : {} }),
     [forSubscription, owner, tenant],
   );
   const resend = (id: string) =>
     forSubscription
-      ? fetch(`/v1/webhooks/${encodeURIComponent(owner)}/deliveries/${encodeURIComponent(id)}/redeliver`, { method: "POST", headers: tenant ? { "x-foldrun-tenant": tenant } : {} })
-      : fetch(`/v1/projects/${encodeURIComponent(owner)}/notify/deliveries/${encodeURIComponent(id)}/redeliver`, { method: "POST", headers: tenant ? { "x-foldrun-tenant": tenant } : {} });
+      ? fetch(`/v1/webhooks/${encodeURIComponent(owner)}/deliveries/${encodeURIComponent(id)}/redeliver`, { method: "POST", headers: tenant ? { "x-foldrun-organization": tenant } : {} })
+      : fetch(`/v1/projects/${encodeURIComponent(owner)}/notify/deliveries/${encodeURIComponent(id)}/redeliver`, { method: "POST", headers: tenant ? { "x-foldrun-organization": tenant } : {} });
   const [filter, setFilter] = useState<"" | "failed" | "pending">("");
   const [offset, setOffset] = useState(0);
   const [data, setData] = useState<{ deliveries: Delivery[]; total: number; endpoint: Endpoint | null } | null>(null);

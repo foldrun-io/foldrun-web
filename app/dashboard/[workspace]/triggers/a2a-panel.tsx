@@ -52,7 +52,7 @@ export function A2aPanel({ workspace, tenant }: { workspace: string; tenant: str
   useEffect(() => {
     let live = true;
     void (async () => {
-      const res = await fetch(`/v1/projects/${encodeURIComponent(workspace)}/a2a`, { headers: tenant !== "default" ? { "x-foldrun-tenant": tenant } : {} }).catch(() => null);
+      const res = await fetch(`/v1/projects/${encodeURIComponent(workspace)}/a2a`, { headers: tenant !== "default" ? { "x-foldrun-organization": tenant } : {} }).catch(() => null);
       const body = res ? await res.json().catch(() => ({})) : {};
       if (!live) return;
       if (!res || !res.ok) setError((body as { error?: string }).error ?? `HTTP ${res?.status ?? "—"}`);

@@ -50,7 +50,7 @@ test("no database: a key for a person of a deleted account is refused once the d
   await deleteTenant("team", { confirm: "team", by: "test" });
   await assert.rejects(
     () => createApiKey("team", "laptop", "p1@x.test", undefined, "editor", null, { personBound: {} }),
-    /not on its team/,
+    { status: 403, message: "that person is not a member of this organization" },
     "the delete removed them under the lock the mint takes",
   );
   assert.ok(ids().every((k) => !k.startsWith("team/")));
@@ -74,7 +74,7 @@ test("no database: a sign-up cannot take a deleted account's name", async () => 
   const prev = process.env.FOLDRUN_OPEN_SIGNUP;
   process.env.FOLDRUN_OPEN_SIGNUP = "1"; // open, so a refusal is about the name
   try {
-    await assert.rejects(() => createUser("new@x.test", "a long enough password 1!", "gone", { request: "free" } as never), /that account name is taken/);
+    await assert.rejects(() => createUser("new@x.test", "a long enough password 1!", "gone", { request: "free" } as never), /that organization name is taken/);
     await createUser("new2@x.test", "a long enough password 1!", "fresh", { request: "free" } as never); // and open it is
   } finally {
     if (prev === undefined) delete process.env.FOLDRUN_OPEN_SIGNUP;
@@ -89,7 +89,7 @@ test("an install's own folder is never an account: no setup key and no sign-up f
   const prev = process.env.FOLDRUN_OPEN_SIGNUP;
   process.env.FOLDRUN_OPEN_SIGNUP = "1";
   try {
-    await assert.rejects(() => createUser("st@x.test", "a long enough password 1!", "status", { request: "free" } as never), /that account name is taken/);
+    await assert.rejects(() => createUser("st@x.test", "a long enough password 1!", "status", { request: "free" } as never), /that organization name is taken/);
   } finally {
     if (prev === undefined) delete process.env.FOLDRUN_OPEN_SIGNUP;
     else process.env.FOLDRUN_OPEN_SIGNUP = prev;

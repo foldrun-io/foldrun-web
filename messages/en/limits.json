@@ -1,7 +1,7 @@
 {
   "page": {
     "aWarningHasBeenSent": " · a warning has been sent",
-    "accountCap": "Account cap",
+    "accountCap": "Organization cap",
     "acrossEveryWorkspaceAtTheCap": "Across every {@workspace.one}. At the cap, everything stops starting until the window turns.",
     "atTheCapNewRunsAre": " · at the cap, new runs are refused until {turns}",
     "billing": "Billing",
@@ -14,10 +14,10 @@
     "perWorkspace": "Per {@workspace.one}",
     "spentThisMonth": "{spent} spent this month",
     "theNewMonth": "the new month",
-    "unknownAccount": "Unknown account",
+    "unknownAccount": "Unknown organization",
     "usage": "Usage",
     "warningsAt80And95": " · warnings at 80% and 95%",
-    "warningsHaveNowhereToGoThe": "Warnings have nowhere to go: the account has no notify: destination. <link>Set one</link>.",
-    "wholeAccount": "Whole account"
+    "warningsHaveNowhereToGoThe": "Warnings have nowhere to go: the organization has no notify: destination. <link>Set one</link>.",
+    "wholeAccount": "Whole organization"
   }
 }

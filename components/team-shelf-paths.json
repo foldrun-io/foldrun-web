@@ -1,7 +1,7 @@
 {
-  "skills": "/v1/team/skills",
-  "tools": "/v1/tools",
-  "hooks": "/v1/hooks",
-  "knowledge": "/v1/knowledge",
-  "memory": "/v1/memory"
+  "skills": "/v1/organization/skills",
+  "tools": "/v1/organization/tools",
+  "hooks": "/v1/organization/hooks",
+  "knowledge": "/v1/organization/knowledge",
+  "memory": "/v1/organization/memory"
 }

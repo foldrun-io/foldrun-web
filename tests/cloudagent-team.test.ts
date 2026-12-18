@@ -84,7 +84,7 @@ const brandFile = () => path.join(process.env.FOLDRUN_DATA!, ".team-brands.json"
 
 test("a team made on a CloudAgent host is CloudAgent's: its mail, its links, /v1/me", async () => {
   on();
-  const res = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "ali@example.com", password: PW, account: "ca-team" }));
+  const res = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "ali@example.com", password: PW, organization: "ca-team" }));
   assert.equal(res.status, 200);
   assert.equal(await teamBrand("ca-team"), "cloudagent");
   const m = await mailTo("ali@example.com", /تأیید/);
@@ -102,7 +102,7 @@ test("a team made on a CloudAgent host is CloudAgent's: its mail, its links, /v1
 test("a team made on foldrun's host records nothing and reads foldrun", async () => {
   on();
   const before = fs.existsSync(brandFile()) ? fs.readFileSync(brandFile(), "utf8") : null;
-  const res = await signup.POST(post(`${FOLDRUN}/v1/auth/signup`, { email: "jane@example.com", password: PW, account: "fr-team" }));
+  const res = await signup.POST(post(`${FOLDRUN}/v1/auth/signup`, { email: "jane@example.com", password: PW, organization: "fr-team" }));
   assert.equal(res.status, 200);
   assert.equal(await teamBrand("fr-team"), "foldrun");
   assert.equal(fs.existsSync(brandFile()) ? fs.readFileSync(brandFile(), "utf8") : null, before, "no record written for foldrun");
@@ -150,7 +150,7 @@ test("CloudAgent's own sender, once the install names one; foldrun's stays its o
   sendSecurityNotice("ca-team", "x3@example.com", said, null);
   const n = await mailTo("x3@example.com", /رمز عبور شما تغییر کرد/);
   assert.equal(n.subject, "CloudAgent: رمز عبور شما تغییر کرد");
-  assert.match(n.text, /در حساب CloudAgent/);
+  assert.match(n.text, /در نمایهٔ CloudAgent/);
   assert.doesNotMatch(`${n.subject}\n${n.text}`, /foldrun| was /i);
   const key = { en: (name: string) => `a new API key that may also call ${name}'s models was created`, fa: (name: string) => `یک کلید API جدید ساخته شد که می‌تواند مدل‌های ${name} را هم صدا بزند` };
   sendSecurityNotice("ca-team", "x4@example.com", key, null);
@@ -171,7 +171,7 @@ test("a notice on a timer speaks for the team: a CloudAgent key's warning", () =
 
 test("with the CloudAgent settings unset, every host is foldrun's: no brand recorded, foldrun's mail and links", async () => {
   off();
-  const res = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "sam@example.com", password: PW, account: "unset-team" }));
+  const res = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "sam@example.com", password: PW, organization: "unset-team" }));
   assert.equal(res.status, 200);
   assert.equal(await teamBrand("unset-team"), "foldrun");
   const m = await mailTo("sam@example.com", /Confirm your email/);
@@ -194,7 +194,7 @@ test("a team made again under a deleted CloudAgent team's name starts as its new
   on();
   // A leftover record (a delete that could not clear it) for a name nobody holds now.
   await setNewTeamBrand("left-over", "cloudagent");
-  const res = await signup.POST(post(`${FOLDRUN}/v1/auth/signup`, { email: "lee@example.com", password: PW, account: "left-over" }));
+  const res = await signup.POST(post(`${FOLDRUN}/v1/auth/signup`, { email: "lee@example.com", password: PW, organization: "left-over" }));
   assert.equal(res.status, 200);
   assert.equal(await teamBrand("left-over"), "foldrun");
 });
@@ -215,19 +215,19 @@ test("CloudAgent sign-up paused (rollback): no new team on CloudAgent's hosts; f
   const { publicSignup, signupModesNow } = await import("../server/signup.ts");
   const pub = await import("../app/v1/signup/route.ts");
   try {
-    const r = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "paused@ca.test", password: PW, account: "pausedca" }));
+    const r = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "paused@ca.test", password: PW, organization: "pausedca" }));
     assert.equal(r.status, 400, JSON.stringify(await r.clone().json()));
     assert.match(JSON.stringify(await r.json()), /signups are closed/, "the closed install's own sentence");
     assert.equal(await findUser("paused@ca.test"), null, "nothing made");
     // A mailed sign-up link makes a new team too: refused there while paused.
     const { signupLinkUrl } = await import("../server/signup-links.ts");
     const link = new URL(signupLinkUrl(CLOUDAGENT, { email: "linked@ca.test", from: "test" })).searchParams.get("link")!;
-    const viaLink = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "linked@ca.test", password: PW, account: "linkedca", link }));
+    const viaLink = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "linked@ca.test", password: PW, organization: "linkedca", link }));
     assert.equal(viaLink.status, 400);
     assert.match(JSON.stringify(await viaLink.json()), /signups are closed/);
     assert.equal(await findUser("linked@ca.test"), null, "no team from a link either");
     // The same person on foldrun's host: a foldrun team, as always.
-    const f = await signup.POST(post(`${FOLDRUN}/v1/auth/signup`, { email: "paused@fr.test", password: PW, account: "pausedfr" }));
+    const f = await signup.POST(post(`${FOLDRUN}/v1/auth/signup`, { email: "paused@fr.test", password: PW, organization: "pausedfr" }));
     assert.equal(f.status, 200, JSON.stringify(await f.clone().json()));
     assert.equal(await teamBrand("pausedfr"), "foldrun");
     assert.equal(signupModesNow(true, "cloudagent").free, false);
@@ -252,7 +252,7 @@ test("CloudAgent sign-up paused (rollback): no new team on CloudAgent's hosts; f
     delete process.env.FOLDRUN_CLOUDAGENT_SIGNUP_PAUSED;
   }
   // Unpaused: CloudAgent's door is open again.
-  const again = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "paused@ca.test", password: PW, account: "pausedca" }));
+  const again = await signup.POST(post(`${CLOUDAGENT}/v1/auth/signup`, { email: "paused@ca.test", password: PW, organization: "pausedca" }));
   assert.equal(again.status, 200, JSON.stringify(await again.clone().json()));
   assert.equal(await teamBrand("pausedca"), "cloudagent");
 });

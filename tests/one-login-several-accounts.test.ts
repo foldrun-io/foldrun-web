@@ -26,8 +26,8 @@ process.env.FOLDRUN_RESEND_API_KEY = "re_test"; // the install sends its own sig
 const U = await import("../server/users.ts");
 const { createApiKey } = await import("../server/auth.ts");
 const { saveWorkspace, templateFiles } = await import("@/lib/store.ts");
-const teamRoute = await import("../app/v1/team/route.ts");
-const memberRoute = await import("../app/v1/team/members/[id]/route.ts");
+const teamRoute = await import("../app/v1/organization/route.ts");
+const memberRoute = await import("../app/v1/organization/members/[id]/route.ts");
 const meRoute = await import("../app/v1/me/route.ts");
 const wsRoute = await import("../app/v1/projects/route.ts");
 
@@ -96,10 +96,10 @@ test("a session is for one account: in shop it acts as a viewer there, in ana-co
   const shopCookie = await cookieOf(inShop);
   assert.notEqual(homeCookie, shopCookie);
 
-  const me = async (cookie: string) => (await (await meRoute.GET(req("GET", "/v1/me", cookie))).json()) as { account: string; role: string; workspaces: string[] | null };
-  assert.deepEqual(await me(homeCookie), { ...(await me(homeCookie)), account: "ana-co", role: "owner", workspaces: null });
+  const me = async (cookie: string) => (await (await meRoute.GET(req("GET", "/v1/me", cookie))).json()) as { organization: string; role: string; workspaces: string[] | null };
+  assert.deepEqual(await me(homeCookie), { ...(await me(homeCookie)), organization: "ana-co", role: "owner", workspaces: null });
   const there = await me(shopCookie);
-  assert.equal(there.account, "shop");
+  assert.equal(there.organization, "shop");
   assert.equal(there.role, "viewer");
   assert.deepEqual(there.workspaces, ["desk"]);
 
@@ -109,10 +109,10 @@ test("a session is for one account: in shop it acts as a viewer there, in ana-co
   assert.deepEqual(await names(shopCookie), ["desk"], "not vault, and nothing of ana-co");
 
   // A viewer of shop invites nobody there, though they own another account.
-  const r = await teamRoute.POST(req("POST", "/v1/team", shopCookie, { email: "x@several.test", role: "viewer", workspaces: ["desk"], send: false }));
+  const r = await teamRoute.POST(req("POST", "/v1/organization", shopCookie, { email: "x@several.test", role: "viewer", workspaces: ["desk"], send: false }));
   assert.equal(r.status, 403);
   // Nor removes shop's owner.
-  const d = await memberRoute.DELETE(req("DELETE", `/v1/team/members/${bo.id}`, shopCookie), { params: Promise.resolve({ id: bo.id }) });
+  const d = await memberRoute.DELETE(req("DELETE", `/v1/organization/members/${bo.id}`, shopCookie), { params: Promise.resolve({ id: bo.id }) });
   assert.ok([400, 403].includes(d.status), `refused (${d.status})`);
   assert.equal((await U.ownerOf("shop"))?.id, bo.id);
   // And a key for shop cannot be minted in their name above what they are there.
@@ -131,7 +131,7 @@ test("the join is refused, and the invite stays, for the wrong person, an unconf
     assert.equal((await U.joinAccount(forCy, cy.id)).user.role, "editor");
     await assert.rejects(U.joinAccount(forCy, cy.id), /no longer valid/, "a link works once");
 
-    await assert.rejects(inviteTo("shop", bo, ana.email, "admin"), /already a member of this account/, "the form says so, and makes nothing");
+    await assert.rejects(inviteTo("shop", bo, ana.email, "admin"), /already a member of this organization/, "the form says so, and makes nothing");
     const again = await staleInviteTo("shop", bo, ana.email, "admin");
     await assert.rejects(U.joinAccount(again, ana.id), /already in shop/);
     assert.equal(await U.roleOfUser("shop", ana.id), "viewer", "a second invite does not raise a member");
@@ -282,13 +282,13 @@ const setCookieOf = (res: Response) => /foldrun_session=([^;]+)/.exec(res.header
 const sessionPost = (cookie: string, body: unknown) =>
   sessionRoute.POST(new NextRequest(`${BASE}/v1/auth/session`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, cookie: `${U.SESSION_COOKIE}=${cookie}` }, body: JSON.stringify(body) }));
 const whoAmI = async (cookie: string) =>
-  ((await (await sessionRoute.GET(new NextRequest(`${BASE}/v1/auth/session`, { headers: { cookie: `${U.SESSION_COOKIE}=${cookie}` } }))).json()) as { user: { tenant: string; role: string; accounts: { tenant: string; role: string; current: boolean }[] } | null }).user;
+  ((await (await sessionRoute.GET(new NextRequest(`${BASE}/v1/auth/session`, { headers: { cookie: `${U.SESSION_COOKIE}=${cookie}` } }))).json()) as { user: { tenant: string; role: string; organizations: { tenant: string; role: string; current: boolean }[] } | null }).user;
 
 test("a signed-in person joins from an invite with the login they have, and the session moves there", async () => {
   const mia = await U.createUser("mia@several.test", PW, "mia-co", { request: "free" });
   await U.setEmailVerified(mia.id);
   const home = (await U.mintSession(mia)).value;
-  assert.deepEqual((await whoAmI(home))!.accounts, [{ tenant: "mia-co", role: "owner", current: true }]);
+  assert.deepEqual((await whoAmI(home))!.organizations, [{ tenant: "mia-co", role: "owner", current: true }]);
 
   const res = await sessionPost(home, { invite: await inviteTo("shop", bo, mia.email, "editor", ["desk"]) });
   assert.equal(res.status, 200, await res.clone().text());
@@ -298,22 +298,22 @@ test("a signed-in person joins from an invite with the login they have, and the 
   const me = (await whoAmI(inShop))!;
   assert.equal(me.tenant, "shop");
   assert.equal(me.role, "editor", "the invite's role, not the owner they are at home");
-  assert.deepEqual(me.accounts, [{ tenant: "mia-co", role: "owner", current: false }, { tenant: "shop", role: "editor", current: true }]);
+  assert.deepEqual(me.organizations, [{ tenant: "mia-co", role: "owner", current: false }, { tenant: "shop", role: "editor", current: true }]);
 
   // And back: to an account they are in.
-  const back = await sessionPost(inShop, { account: "mia-co" });
+  const back = await sessionPost(inShop, { organization: "mia-co" });
   assert.equal(back.status, 200);
   assert.equal((await whoAmI(setCookieOf(back)!))!.tenant, "mia-co");
 
   // Not theirs: an account they are not in reads as one that does not exist.
-  assert.equal((await sessionPost(inShop, { account: "ana-co" })).status, 404);
-  assert.equal((await sessionPost(inShop, { account: "no-such-account" })).status, 404);
+  assert.equal((await sessionPost(inShop, { organization: "ana-co" })).status, 404);
+  assert.equal((await sessionPost(inShop, { organization: "no-such-account" })).status, 404);
   // Neither, both, or not text: refused before anything is read.
   assert.equal((await sessionPost(inShop, {})).status, 400);
-  assert.equal((await sessionPost(inShop, { account: "mia-co", invite: "x" })).status, 400);
-  assert.equal((await sessionPost(inShop, { account: { $ne: "" } })).status, 400);
+  assert.equal((await sessionPost(inShop, { organization: "mia-co", invite: "x" })).status, 400);
+  assert.equal((await sessionPost(inShop, { organization: { $ne: "" } })).status, 400);
   // No session, no move.
-  assert.equal((await sessionPost("not-a-session", { account: "shop" })).status, 401);
+  assert.equal((await sessionPost("not-a-session", { organization: "shop" })).status, 401);
 });
 
 test("an invite for another address, a used one, or one for an account they are in: refused, and the session stays where it was", async () => {
@@ -337,12 +337,14 @@ test("a page showing one account cannot write into another the session has since
   await U.joinAccount(await inviteTo("shop", bo, oli.email, "admin"), oli.id);
   const inShop = (await U.mintSession((await U.findMember("shop", { id: oli.id }))!)).value;
   const { resolveTenant: resolveCaller } = await import("../server/auth.ts");
-  const ask = (method: string, shown?: string) =>
-    resolveCaller(new NextRequest(`${BASE}/v1/team/pause`, { method, headers: { cookie: `${U.SESSION_COOKIE}=${inShop}`, origin: BASE, ...(shown ? { "x-foldrun-tenant": shown } : {}) } }));
+  const ask = (method: string, shown?: string, header = "x-foldrun-organization") =>
+    resolveCaller(new NextRequest(`${BASE}/v1/organization/pause`, { method, headers: { cookie: `${U.SESSION_COOKIE}=${inShop}`, origin: BASE, ...(shown ? { [header]: shown } : {}) } }));
   const stale = await ask("POST", "oli-co");
   assert.equal(stale.tenant, null);
   assert.equal((stale as { status: number }).status, 412, "the tab still shows oli-co; the session is in shop");
-  const exact = (shown: string) => resolveCaller(new NextRequest(`${BASE}/v1/team/pause`, { method: "POST", headers: { cookie: `${U.SESSION_COOKIE}=${inShop}`, origin: BASE, "x-foldrun-account": shown } }));
+  assert.equal((await ask("POST", "oli-co", "x-foldrun-tenant") as { status: number }).status, 412);
+  assert.equal((await ask("POST", "shop", "x-foldrun-tenant")).tenant, "shop");
+  const exact = (shown: string) => resolveCaller(new NextRequest(`${BASE}/v1/organization/pause`, { method: "POST", headers: { cookie: `${U.SESSION_COOKIE}=${inShop}`, origin: BASE, "x-foldrun-account": shown } }));
   assert.equal((await exact("default") as { status: number }).status, 412, "the exact header is literal: a page of the default account is refused too");
   assert.equal((await exact("shop")).tenant, "shop");
   assert.equal((await ask("POST", "shop")).tenant, "shop");
@@ -363,8 +365,8 @@ test("a consent or a join pressed on a page that showed another account, or anot
   for (const res of [
     await post(cli, "/v1/cli/authorize", { code: "ABCD-EFGH", decision: "approve" }, { "x-foldrun-account": "pia-co" }),
     await post(mcp, "/v1/mcp/oauth/authorize", { request: "x", decision: "approve", access: "read", workspaces: null }, { "x-foldrun-account": "pia-co" }),
-    await post(sessionRoute, "/v1/auth/session", { account: "pia-co" }, { "x-foldrun-account": "pia-co" }),
-    await post(sessionRoute, "/v1/auth/session", { account: "pia-co", as: bo.id }, { "x-foldrun-account": "shop" }),
+    await post(sessionRoute, "/v1/auth/session", { organization: "pia-co" }, { "x-foldrun-account": "pia-co" }),
+    await post(sessionRoute, "/v1/auth/session", { organization: "pia-co", as: bo.id }, { "x-foldrun-account": "shop" }),
     // The right account, but the page showed another person of it (bo, signed in on this tab before).
     await post(cli, "/v1/cli/authorize", { code: "ABCD-EFGH", decision: "approve" }, { "x-foldrun-account": "shop", "x-foldrun-as": bo.id }),
     await post(mcp, "/v1/mcp/oauth/authorize", { request: "x", decision: "approve", access: "read", workspaces: null }, { "x-foldrun-account": "shop", "x-foldrun-as": bo.id }),
@@ -379,7 +381,7 @@ test("a consent or a join pressed on a page that showed another account, or anot
   }
   assert.equal((await whoAmI(inShop))?.tenant, "shop", "nothing moved");
   // Named as it is, the move goes through.
-  assert.equal((await post(sessionRoute, "/v1/auth/session", { account: "pia-co", as: pia.id }, { "x-foldrun-account": "shop" })).status, 200);
+  assert.equal((await post(sessionRoute, "/v1/auth/session", { organization: "pia-co", as: pia.id }, { "x-foldrun-account": "shop" })).status, 200);
 });
 
 test("a reset link mailed before they joined another account is spent by the join", async () => {

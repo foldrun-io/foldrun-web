@@ -14,24 +14,24 @@ import { accountFieldFor } from "@/components/defaults-model";
 import { ACCOUNT_PATCHABLE, WORKSPACE_PATCHABLE } from "@/server/defaults-patch";
 
 /** How an account's and a workspace's value for a field combine at run time. */
-export type Combine = "workspace replaces" | "either turns it on" | "both apply" | "per key" | "per field" | "level nearest, sites from both" | "account only";
+export type Combine = "project replaces" | "either turns it on" | "both apply" | "per key" | "per field" | "level nearest, sites from both" | "organization only";
 
 const COMBINE: Record<string, Combine> = {
-  owner: "workspace replaces",
+  owner: "project replaces",
   budget: "both apply",
-  priority: "account only",
-  concurrency: "account only",
-  deploy_block: "workspace replaces",
+  priority: "organization only",
+  concurrency: "organization only",
+  deploy_block: "project replaces",
   limits: "per key",
   // core network.ts resolveNetwork: level and defaults from the nearest
   // setting, the allow lists of every level together.
   network: "level nearest, sites from both",
   network_enforce: "either turns it on",
   hooks: "both apply",
-  alerts: "workspace replaces",
-  telemetry: "workspace replaces",
-  notify: "workspace replaces",
-  capture: "workspace replaces",
+  alerts: "project replaces",
+  telemetry: "project replaces",
+  notify: "project replaces",
+  capture: "project replaces",
   judge: "per field",
 };
 
@@ -41,7 +41,7 @@ export interface JobField {
   /** Present when a workspace was asked about. */
   workspace?: unknown;
   combine: Combine;
-  /** This scope's settings (PATCH /v1/team/defaults, or the workspace's) write it;
+  /** This scope's settings (PATCH /v1/organization/defaults, or the workspace's) write it;
    *  otherwise it is written in AGENTS.md itself. */
   writable: boolean;
 }
@@ -69,8 +69,8 @@ export function jobsView(tenant: string, workspace: string | null, scope: readon
       key,
       account: set(accountFieldFor(key, account[key], scope)),
       ...(ws ? { workspace: set(ws[key]) } : {}),
-      combine: COMBINE[key] ?? "workspace replaces",
-      writable: writable.has(key) && !(workspace && COMBINE[key] === "account only"),
+      combine: COMBINE[key] ?? "project replaces",
+      writable: writable.has(key) && !(workspace && COMBINE[key] === "organization only"),
     })),
   }));
 }

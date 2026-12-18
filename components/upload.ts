@@ -14,7 +14,7 @@ export async function sha256Of(file: Blob): Promise<string> {
 /** Upload one file as `rel` under the desk's storage/. Throws with the
  *  platform's own words when it refuses. */
 export async function uploadFile(workspace: string, tenant: string, file: File, rel = file.name): Promise<void> {
-  const headers = { "x-foldrun-tenant": tenant };
+  const headers = { "x-foldrun-organization": tenant };
   const base = `/v1/projects/${encodeURIComponent(workspace)}/storage`;
   const said = async (r: Response, fallback: string) => {
     try { return (await r.json()).error ?? fallback; } catch { return fallback; }

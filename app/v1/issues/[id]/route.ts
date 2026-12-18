@@ -34,7 +34,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     // so a member given some desks may read it but not close it for everyone.
     const issue = (await accountIssues(tenant, actor.workspaces)).find((i) => i.id === id);
     if (!issue) throw new ApiError(`no issue "${id}"`, 404);
-    if (issue.kind === "platform" && actor.workspaces !== null) throw new ApiError("a platform issue is the account's — it needs access to every workspace", 403);
+    if (issue.kind === "platform" && actor.workspaces !== null) throw new ApiError("a platform issue is the organization's — it needs access to every project", 403);
     let until: string | undefined;
     let untilCount: number | undefined;
     if (action === "snooze") {

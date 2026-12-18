@@ -30,7 +30,7 @@ const PublicIncident = obj({
 });
 
 const SpendSeries = obj({
-  name: str("a workspace, or <workspace>/<flow>, <workspace>/<agent>"),
+  name: str("a project, or <project>/<flow>, <project>/<agent>"),
   totalUsd: num, runs: int,
   periods: arr(obj({ period: str(), usd: num, runs: int })),
   change: { ...nullable(num), description: "the last complete period against the one before, as a fraction (0.5 is half again); null when there is nothing to compare" },
@@ -48,7 +48,7 @@ const ObserveRunRef = obj({
 const ObserveSampled = obj({ n: int, p50: nullable(num), p95: nullable(num), max: nullable(num) });
 const AccountObservation = obj({
   days: int,
-  timezone: str("IANA zone the days are counted in: the one most of the account's schedules use, UTC when none say"),
+  timezone: str("IANA zone the days are counted in: the one most of the organization's schedules use, UTC when none say"),
   window: obj({ from: str(), to: str() }),
   previous: obj({ from: str(), to: str(), runs: { ...int, description: "runs started in the window before, of the same length" } }),
   kpis: obj({
@@ -69,15 +69,15 @@ const AccountObservation = obj({
     deskFailures: int, platformFailures: int, spendUsd: num, medianSecs: nullable(num),
     worst: { type: ["object", "null"], description: "{ what, count } — the flow with the most desk failures" },
     lastBad: { ...nullable(ObserveRunRef), description: "the newest run that went wrong" },
-  }), "every workspace, worst first; one that did not run comes last"),
+  }), "every project, worst first; one that did not run comes last"),
   agents: arr(obj({
     workspace: str(), agent: str(), ran: { ...int, description: "how many times it ran" }, failed: int, retried: int, costUsd: num,
     chargedUsd: nullable(num), seconds: ObserveSampled,
   }), "agents to watch: most failures, then retries, then charged; at most 10"),
   tools: arr(obj({
-    name: str(), calls: int, errors: int, workspaces: arr(str("the workspaces that called it")),
-    p95ms: { ...nullable(num), description: "the slowest p95 any workspace measured; null when none timed it" },
-  }), "tools across the account merged by name: errors first, then calls; at most 10"),
+    name: str(), calls: int, errors: int, workspaces: arr(str("the projects that called it")),
+    p95ms: { ...nullable(num), description: "the slowest p95 any project measured; null when none timed it" },
+  }), "tools across the organization merged by name: errors first, then calls; at most 10"),
   daily: arr(obj({
     day: str("YYYY-MM-DD in timezone"), good: int, attention: { ...int, description: "finished BLOCKED or BAD" },
     failed: int, platform: { ...int, description: "of failed, the platform's" }, other: int, spendUsd: num,
@@ -99,7 +99,7 @@ const ApiFile: Schema = obj({
   expires_at: nullable(str("RFC 3339; null when it never expires")),
 }, ["type", "id", "created_at", "filename", "mime_type", "size_bytes", "downloadable", "expires_at"]);
 
-const SkillScope = { name: "scope", description: "project (default) or team", schema: { type: "string", enum: ["project", "team"] } };
+const SkillScope = { name: "scope", description: "project (default) or organization", schema: { type: "string", enum: ["project", "organization"] } };
 const SkillPage = [SkillScope, { name: "limit", description: "page size, default 20", schema: { type: "integer", minimum: 1, maximum: 1000 } },
   { name: "page", description: "next_page from the previous response" }];
 const Skill = obj({ type: { const: "skill" }, id: str(), display_title: nstr(), source: { const: "custom" },
@@ -168,7 +168,7 @@ export const SHAPES: Record<string, Shape> = {
     media: {
       type: "text/plain",
       schema: { type: "string", description: "Prometheus text exposition, version 0.0.4 (Content-Type: text/plain; version=0.0.4): foldrun_queue_*, run counts, room-wait and billing gauges" },
-      description: "Every account's operational numbers, for a scraper. Only with Authorization: Bearer <FOLDRUN_METRICS_TOKEN> — no account key or session is taken; 404 while that token is unset or a wrong one is sent (wrong tokens are rate-limited)",
+      description: "Every organization's operational numbers, for a scraper. Only with Authorization: Bearer <FOLDRUN_METRICS_TOKEN> — no organization key or session is taken; 404 while that token is unset or a wrong one is sent (wrong tokens are rate-limited)",
     },
   },
   "GET /v1/observe": {
@@ -186,25 +186,25 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({
       scheduled: arr(
         obj({
-          workspace: str(), project: str("deprecated — use workspace"), flow: str(), schedule: str("the cron line"),
+          workspace: str(), project: str("deprecated — use project"), flow: str(), schedule: str("the cron line"),
           timezone: str("UTC when the flow names none"), agents: { ...int, description: "how many agents the flow calls (its lines)" },
           valid: { ...bool, description: "the cron parses" },
           upcoming: arr(str(), "the next three fire times, ISO; [] when invalid"),
         }),
-        "every scheduled flow in the workspaces the caller may see",
+        "every scheduled flow in the projects the caller may see",
       ),
     }),
   },
   "POST /v1/schedule": {
     noBody: "It ticks the scheduler now; there is nothing to choose.",
-    response: obj({ ok: bool, fired: arr(str("<workspace>/<flow>"), "this account's flows the tick started") }),
+    response: obj({ ok: bool, fired: arr(str("<workspace>/<flow>"), "this organization's flows the tick started") }),
   },
-  "GET /v1/team/search": {
-    query: [{ name: "q", description: "at most 100 characters; empty lists the workspaces alone" }],
+  "GET /v1/organization/search": {
+    query: [{ name: "q", description: "at most 100 characters; empty lists the projects alone" }],
     response: obj({
       hits: arr(
         obj({
-          kind: str("workspace | agent | flow | run | tool | hook | skill | knowledge | memory"),
+          kind: str("project | agent | flow | run | tool | hook | skill | knowledge | memory"),
           title: str("the name; a run's id"), subtitle: str(), href: str("the dashboard page"),
           workspace: str("absent for the shared library"), status: str("for a run: its display status"), score: num,
         }),
@@ -226,8 +226,8 @@ export const SHAPES: Record<string, Shape> = {
   },
   "GET /v1/signup": {
     response: obj({
-      free: { ...bool, description: "a stranger may open an account without paying (signup.open)" },
-      paid: { ...bool, description: "a stranger may open an account by choosing a plan — hosted only, and only while payments are ready and the paid flow exists" },
+      free: { ...bool, description: "a stranger may open an organization without paying (signup.open)" },
+      paid: { ...bool, description: "a stranger may open an organization by choosing a plan — hosted only, and only while payments are ready and the paid flow exists" },
       plans: arr(
         obj({
           id: str(), name: str(),
@@ -271,27 +271,27 @@ export const SHAPES: Record<string, Shape> = {
       incidents: arr(PublicIncident),
     }),
   },
-  "GET /v1/team/diagnostics": {
+  "GET /v1/organization/diagnostics": {
     query: [{ name: "days", description: "the window, default 7, 1–14" }],
     response: obj({ days: num, byClient: arr(obj({ key: str(), calls: num, failed: num, limited: num, p50: num, p95: num, inputTokens: num, outputTokens: num, toolCalls: num, parallelRuns: num, repeated: num, toolErrors: num })), byModel: arr(obj({ key: str(), calls: num, failed: num, limited: num, p50: num, p95: num, inputTokens: num, outputTokens: num, toolCalls: num, parallelRuns: num, repeated: num, toolErrors: num })) }),
   },
-  "GET /v1/team/diagnostics/calls": {
+  "GET /v1/organization/diagnostics/calls": {
     query: [{ name: "days", description: "default 1, 1–14" }, { name: "client", description: "one client name" }, { name: "model", description: "one model" }, { name: "parallel", description: "keep replies with at least this many tool calls" }, { name: "errors", description: "1 keeps failed calls and calls with tool errors" }, { name: "limit", description: "default 100, 1–500" }],
     response: obj({ calls: arr(obj({ id: str(), at: str(), client: str(), model: str(), provider: str(), status: num, ms: num, inputTokens: num, outputTokens: num, tools: num, toolCalls: num, parallelCalls: num, repeatedCalls: num, toolErrors: num, stopReason: str() })) }),
   },
-  "GET /v1/team/diagnostics/trace": {
+  "GET /v1/organization/diagnostics/trace": {
     query: [{ name: "limit", description: "most steps to return, default 200, 1–500" }],
     response: obj({ on: bool, until: nullable(str("ISO time the trace stops")), steps: arr(obj({ id: str(), at: str(), callId: str(), client: str(), tool: str(), input: str("the tool's input as the model wrote it, secrets masked, at most 2000 characters") })) }),
   },
-  "POST /v1/team/diagnostics/trace": {
+  "POST /v1/organization/diagnostics/trace": {
     body: obj({ minutes: { ...int, description: "how long, 1–120, default 30" } }),
     response: obj({ ok: bool, on: bool, until: str() }),
   },
-  "DELETE /v1/team/diagnostics/trace": {
+  "DELETE /v1/organization/diagnostics/trace": {
     query: [{ name: "forget", description: "1 also deletes what the trace kept" }],
     response: obj({ ok: bool, on: bool }),
   },
-  "GET /v1/team/usage/history": {
+  "GET /v1/organization/usage/history": {
     query: [{ name: "days", description: "the window, default 56, 1–365; over 21 days it buckets by week" }],
     response: obj({
       from: str(), to: str(), bucket: str("day | week"), periods: arr(str()),
@@ -372,12 +372,12 @@ export const SHAPES: Record<string, Shape> = {
       client: obj({ name: str(), id: str(), kind: str("dcr | cimd"), uri: nstr() }),
       redirectHost: str("where the answer goes — what the person is shown"),
       loopback: bool,
-      scopes: arr(str("mcp:read | mcp:write, or the REST API's scopes (account:read, project:read, runs:read, storage:read, project:write, flows:run, storage:write)")),
+      scopes: arr(str("mcp:read | mcp:write, or the REST API's scopes (organization:read, project:read, runs:read, storage:read, project:write, flows:run, storage:write)")),
       resource: str("mcp (/v1/mcp) | api (the REST API, FOL-682)"),
       withheld: arr(str(), "api: the scopes asked that the person's role cannot give"),
-      account: str(),
+      organization: str(),
       person: obj({ id: str(), email: str(), role: str() }),
-      workspaces: arr(str(), "the workspaces the person may open"),
+      workspaces: arr(str(), "the projects the person may open"),
       allWorkspaces: bool,
       projectStamps: { type: "object", additionalProperties: int, description: "per project: how many times a project of that name was renamed or deleted — hand it back in shown, so a project replaced since is refused" },
       redirect: str("instead of the rest: the app's redirect URI with OAuth's error, for a fault the app should hear about"),
@@ -438,7 +438,7 @@ export const SHAPES: Record<string, Shape> = {
     body: obj({
       name: str("what the machine client is, as people will read it"),
       role: str("viewer (default) | editor | admin | owner — never above yours"),
-      workspaces: { type: ["array", "null"], items: str(), description: "the workspaces it may open; null or absent for all you can open" },
+      workspaces: { type: ["array", "null"], items: str(), description: "the projects it may open; null or absent for all you can open" },
       access: str("read (default) | write"),
       token_auth: str("client_secret_basic (default) | client_secret_post | private_key_jwt"),
       jwks: { type: "object", additionalProperties: true, description: "private_key_jwt: { keys: [public JWKs] }" },
@@ -470,10 +470,10 @@ export const SHAPES: Record<string, Shape> = {
           revokedAt: nstr(),
           machine: { type: "boolean", description: "a machine client (client credentials), not an app a person signed in" },
           resource: str("what it signed in to: mcp (/v1/mcp) | api (the REST API, FOL-682)"),
-          scopes: arr(str(), "its scopes: mcp:read / mcp:write, or the REST API's (account:read, project:read, runs:read, storage:read, project:write, flows:run, storage:write)"),
+          scopes: arr(str(), "its scopes: mcp:read / mcp:write, or the REST API's (organization:read, project:read, runs:read, storage:read, project:write, flows:run, storage:write)"),
         }),
       ),
-      everyone: { ...bool, description: "true: every connection in the account (keys:manage); false: your own" },
+      everyone: { ...bool, description: "true: every connection in the organization (keys:manage); false: your own" },
     }),
   },
   "GET /v1/mcp/connections/{id}": {
@@ -507,12 +507,12 @@ export const SHAPES: Record<string, Shape> = {
       { name: "wait", description: "seconds to wait for the text, 0–60 (default 50); past it the answer is 202 with a job to poll" },
     ],
     noBody: "The request body is the file's raw bytes, not JSON, with a Content-Length — at most FOLDRUN_EXTRACT_MAX_MB (default 100) and the API's per-request limit (10 MB); a larger file goes to storage first, then …/storage/extract.",
-    response: { ...ExtractResult, description: "the text, when it is done within wait. 202 { id, status: running, poll } when it is not; 429 with Retry-After past 20 a minute per key or 3 running per account; 413, 415, 422 from the parser; 503 when extraction is not set up" },
+    response: { ...ExtractResult, description: "the text, when it is done within wait. 202 { id, status: running, poll } when it is not; 429 with Retry-After past 20 a minute per key or 3 running per organization; 413, 415, 422 from the parser; 503 when extraction is not set up" },
   },
   "GET /v1/extract/{id}": {
     response: obj({
       id: str(), status: str("running | done | failed"),
-      workspace: str("the workspace of a storage file's job"),
+      workspace: str("the project of a storage file's job"),
       result: { ...ExtractResult, description: "when done" },
       error: { ...ExtractJobError, description: "when failed" },
       wrote: { type: ["string", "null"], description: "a storage job's: the .txt path written; null until it is" },

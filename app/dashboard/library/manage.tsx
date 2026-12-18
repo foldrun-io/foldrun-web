@@ -43,7 +43,7 @@ export function DeleteLibraryItem({
           const target = wholeFolder ? path.replace(/\/(SKILL|tool)\.md$/, "") : path;
           await fetch(teamShelfPath(kind), {
             method: "DELETE",
-            headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+            headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
             body: JSON.stringify({ path: target }),
           });
           router.refresh();

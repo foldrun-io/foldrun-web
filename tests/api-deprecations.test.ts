@@ -1,5 +1,5 @@
 // Usage of the dated API and the warnings before a sunset: the gate counts
-// who calls what, Settings → API keys → API / GET /v1/team/api show it, and an
+// who calls what, Settings → API keys → API / GET /v1/organization/api show it, and an
 // account still calling a deprecated route is mailed once per step, the most
 // urgent one due, naming the key that calls it.
 //
@@ -88,7 +88,7 @@ test("a mail that did not go out is tried again next hour", async () => {
   assert.equal(n, 1);
 });
 
-test("Settings → API keys → API and GET /v1/team/api: usage by version, and a deprecated route with its dates and callers", async () => {
+test("Settings → API keys → API and GET /v1/organization/api: usage by version, and a deprecated route with its dates and callers", async () => {
   fresh();
   const now = new Date();
   usage.recordApiCall({ tenant: "dep", version: "2026-10-01", at: now });
@@ -133,7 +133,7 @@ test("the gate counts every authenticated request, and a deprecated route's by t
   assert.ok(!u.deprecated[0].callers[0].credential.includes(key), "never the secret");
 });
 
-test("a moved route past its sunset answers 404 naming where it went (FOL-518: GET /v1/search → /v1/team/search); other methods and the new route pass", async () => {
+test("a moved route past its sunset answers 404 naming where it went (FOL-518: GET /v1/search → /v1/organization/search); other methods and the new route pass", async () => {
   fresh();
   const { NextRequest } = await import("next/server");
   const { createApiKey } = await import("../server/auth.ts");
@@ -144,11 +144,11 @@ test("a moved route past its sunset answers 404 naming where it went (FOL-518: G
   const old = await apiGate(req("GET", "/v1/search?q=digest"));
   assert.equal(old.refuse?.status, 404);
   const body = await old.refuse!.json();
-  assert.match(JSON.stringify(body), /GET \/v1\/search was removed on 2026-11-29: it is GET \/v1\/team\/search now/);
+  assert.match(JSON.stringify(body), /GET \/v1\/search was removed on 2026-11-29: it is GET \/v1\/organization\/search now/);
   assert.ok(old.headers.sunset, "it still says when it went");
   const pinned = await apiGate(req("GET", "/v1/search", "2026-10-01"));
   assert.equal(pinned.refuse?.status, 404, "an older pin is told the same: a version cannot bring back a removed URL");
-  assert.match(JSON.stringify(await pinned.refuse!.json()), /team\/search/);
+  assert.match(JSON.stringify(await pinned.refuse!.json()), /organization\/search/);
   assert.equal((await apiGate(req("POST", "/v1/search"))).refuse, undefined, "POST /v1/search is kept free for the web search tool");
-  assert.equal((await apiGate(req("GET", "/v1/team/search?q=x"))).refuse, undefined);
+  assert.equal((await apiGate(req("GET", "/v1/organization/search?q=x"))).refuse, undefined);
 });

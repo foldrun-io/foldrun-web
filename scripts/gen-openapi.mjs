@@ -72,8 +72,11 @@ export const PRIVATE_ROUTE = /^\/v1\/support(\/|$)/;
 /** app/v1/[[...unknown]]: the JSON 404 for any /v1 path no route takes. */
 export const FALLBACK_ROUTE = /^\/v1\/\[\[\.\.\.unknown\]\]$/;
 
-/** `[workspace]` → `{workspace}`, `[...path]` → `{path}`. */
-export const openapiPath = (p) => p.replace(/\[(?:\.\.\.)?([a-zA-Z]+)\]/g, "{$1}");
+/** Name public path parameters independently of the route folders. */
+export const openapiPath = (p) => p.replace(/\[(?:\.\.\.)?([a-zA-Z]+)\]/g, (_, name) => {
+  const publicName = { workspace: "project", tenant: "organization" }[name] ?? name;
+  return `{${publicName}}`;
+});
 
 // foldrun-docs's own function, beside api.md: with no docs checkout there is
 // no api.md either.
@@ -109,7 +112,10 @@ export function collect(root = webRoot, apiMd = readApiMd(root)) {
     // A row may be written with a prefix the route shape omits (/s/<token>).
     let summary = rows.get(shape);
     if (!summary) for (const [k, v] of rows) if (k.endsWith(shape)) { summary = v; break; }
-    return { path: openapiPath(r.path), methods: r.methods, ...(r.idempotent.length ? { idempotent: r.idempotent } : {}), summary: summary ?? "" };
+    const path = openapiPath(r.path);
+    // Method names generated from operation IDs must survive placeholder renames.
+    const operationPath = r.path.replace(/\[(?:\.\.\.)?([a-zA-Z]+)\]/g, "{$1}");
+    return { path, ...(operationPath !== path ? { operationPath } : {}), methods: r.methods, ...(r.idempotent.length ? { idempotent: r.idempotent } : {}), summary: summary ?? "" };
   });
 }
 
@@ -130,6 +136,8 @@ export function render(routes) {
 
 export interface RouteEntry {
   path: string;
+  /** Original template used to derive stable SDK operation IDs. */
+  operationPath?: string;
   methods: string[];
   /** Methods that honour Idempotency-Key. */
   idempotent?: string[];

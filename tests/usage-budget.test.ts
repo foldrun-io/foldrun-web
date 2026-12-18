@@ -1,4 +1,4 @@
-// GET /v1/team/usage/budget: spend against the caps the Spend limits page shows
+// GET /v1/organization/usage/budget: spend against the caps the Spend limits page shows
 // — the account's budget: and each workspace's, each measured in its own
 // window — through the route handler. A caller scoped to some workspaces
 // sees those, and not the account's figure (spend over every workspace).
@@ -19,7 +19,7 @@ const { createApiKey } = await import("../server/auth.ts");
 const { createUser } = await import("../server/users.ts");
 const { append } = await import("@/platform/ledger");
 const { accountDir, workspaceDir } = await import("@/lib/store");
-const route = await import("../app/v1/team/usage/budget/route.ts");
+const route = await import("../app/v1/organization/usage/budget/route.ts");
 
 const tenant = "budget-co";
 const owner = await createUser("owner@budget.test", "a long and unusual passphrase 42!", tenant, { request: "free" });
@@ -40,17 +40,17 @@ await append(tenant, { t: now, kind: "run", usd: -3, workspace: "other", flow: "
 await append(tenant, { t: now, kind: "topup", usd: 100, note: "credit" });
 
 const key = async (role: "viewer" | "admin", workspaces: string[] | null = null) => (await createApiKey(tenant, "k", owner.email, undefined, role, workspaces)).key;
-const get = (k: string | null) => route.GET(new NextRequest("http://localhost/v1/team/usage/budget", { headers: k ? { authorization: `Bearer ${k}` } : {} }));
+const get = (k: string | null) => route.GET(new NextRequest("http://localhost/v1/organization/usage/budget", { headers: k ? { authorization: `Bearer ${k}` } : {} }));
 
 type Standing = { budget: { usd: number; period: string } | null; label: string | null; spentUsd: number; window: string };
-type Body = { account: Standing | null; accountHidden?: boolean; workspaces: (Standing & { workspace: string })[] };
+type Body = { organization: Standing | null; organizationHidden?: boolean; workspaces: (Standing & { workspace: string })[] };
 
 test("a viewer with every workspace sees the account's cap and each workspace's, spent in each one's window", async () => {
   const r = await get(await key("viewer"));
   assert.equal(r.status, 200, await r.clone().text());
   const body = (await r.json()) as Body;
-  assert.deepEqual(body.account, { budget: { usd: 500, period: "month" }, label: "$500/month", spentUsd: 15.5, window: "this month" });
-  assert.equal(body.accountHidden, undefined);
+  assert.deepEqual(body.organization, { budget: { usd: 500, period: "month" }, label: "$500/month", spentUsd: 15.5, window: "this month" });
+  assert.equal(body.organizationHidden, undefined);
   assert.deepEqual(body.workspaces.map((w) => w.workspace), ["desk", "other", "quiet"], "most spent first");
   const desk = body.workspaces[0];
   assert.deepEqual(desk.budget, { usd: 60, period: "day" });
@@ -66,8 +66,8 @@ test("a key scoped to one workspace sees that one, and not the account's figure"
   const r = await get(await key("admin", ["other"]));
   assert.equal(r.status, 200, await r.clone().text());
   const body = (await r.json()) as Body;
-  assert.equal(body.account, null);
-  assert.equal(body.accountHidden, true);
+  assert.equal(body.organization, null);
+  assert.equal(body.organizationHidden, true);
   assert.deepEqual(body.workspaces.map((w) => w.workspace), ["other"]);
   assert.equal(body.workspaces[0].label, "$100/week");
   assert.equal(body.workspaces[0].spentUsd, 3);

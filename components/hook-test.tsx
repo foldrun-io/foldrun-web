@@ -71,7 +71,7 @@ export function HookTest({
     try {
       const res = await fetch(`/v1/projects/${encodeURIComponent(workspace)}/hooks/${encodeURIComponent(hook)}/test`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant, "idempotency-key": crypto.randomUUID() },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant, "idempotency-key": crypto.randomUUID() },
         body: JSON.stringify({ event: parsed }),
       });
       const data = await res.json();

@@ -4,7 +4,7 @@
 // stream, never instead of them.
 //
 // This file is the one description of it: the door (server/run-socket.ts)
-// enforces these numbers, the route at /v1/projects/{workspace}/socket
+// enforces these numbers, the route at /v1/projects/{project}/socket
 // answers a plain GET with them, and the AsyncAPI document
 // (server/asyncapi.ts) and docs/api.md describe the same frames. No import
 // beyond the language: the custom server (serve.mts) loads it outside Next.
@@ -22,7 +22,7 @@ export const SOCKET_PROTOCOL = "foldrun.runs.v1";
  */
 export const BEARER_PROTOCOL_PREFIX = "foldrun.bearer.";
 
-/** /v1/projects/{workspace}/socket — the one path the door answers. */
+/** /v1/projects/{project}/socket — the one path the door answers. */
 export const SOCKET_PATH = /^\/v1\/projects\/([^/]+)\/socket$/;
 
 /** A workspace, flow, agent or run id as the door accepts it in a frame or
@@ -93,14 +93,14 @@ export const SOCKET_CLOSE = {
 /** One request a client may send, and the REST route it is. `body` is that
  *  route's body, unchanged; the answer is that route's status and body. */
 export const SOCKET_OPS = {
-  start: { method: "POST", route: "/v1/projects/{workspace}/flows/{flow}/run or /v1/projects/{workspace}/agents/{agent}/run", about: "start a run of `flow` (or `agent`); followed at once unless `follow: false`" },
-  get: { method: "GET", route: "/v1/projects/{workspace}/runs/{run}", about: "the run's record now" },
-  follow: { method: "GET", route: "/v1/projects/{workspace}/runs/{run}/stream", about: "its events from now on (`after`: the last cursor you had; `delta: true` for deltas), until `done`" },
+  start: { method: "POST", route: "/v1/projects/{project}/flows/{flow}/run or /v1/projects/{project}/agents/{agent}/run", about: "start a run of `flow` (or `agent`); followed at once unless `follow: false`" },
+  get: { method: "GET", route: "/v1/projects/{project}/runs/{run}", about: "the run's record now" },
+  follow: { method: "GET", route: "/v1/projects/{project}/runs/{run}/stream", about: "its events from now on (`after`: the last cursor you had; `delta: true` for deltas), until `done`" },
   unfollow: { method: null, route: null, about: "stop following `run`" },
-  answer: { method: "POST", route: "/v1/projects/{workspace}/runs/{run}/answer", about: "answer a question the run's agent asked: body {question, answer}" },
-  approve: { method: "POST", route: "/v1/projects/{workspace}/runs/{run}/approve", about: "release (or reject) a gate: body {decision, note?, reason?, at?, payload?}" },
-  message: { method: "POST", route: "/v1/projects/{workspace}/runs/{run}/message", about: "say something to a running agent: body {text, at?, agent?}" },
-  stop: { method: "POST", route: "/v1/projects/{workspace}/runs/{run}/stop", about: "stop the run" },
+  answer: { method: "POST", route: "/v1/projects/{project}/runs/{run}/answer", about: "answer a question the run's agent asked: body {question, answer}" },
+  approve: { method: "POST", route: "/v1/projects/{project}/runs/{run}/approve", about: "release (or reject) a gate: body {decision, note?, reason?, at?, payload?}" },
+  message: { method: "POST", route: "/v1/projects/{project}/runs/{run}/message", about: "say something to a running agent: body {text, at?, agent?}" },
+  stop: { method: "POST", route: "/v1/projects/{project}/runs/{run}/stop", about: "stop the run" },
   ping: { method: null, route: null, about: "answered with `pong`" },
 } as const;
 export type SocketOp = keyof typeof SOCKET_OPS;

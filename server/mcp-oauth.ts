@@ -703,7 +703,7 @@ export async function issueCode(req: AuthorizeRequest, who: { tenant: string; us
       },
     }),
   ).catch((err: Error & { status?: number }) => {
-    throw err.status === 404 ? new OAuthError("access_denied", "this account no longer exists") : err;
+    throw err.status === 404 ? new OAuthError("access_denied", "this organization no longer exists") : err;
   });
   return code;
 }
@@ -907,7 +907,7 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     // Lost the race to another exchange of the same code: that is a replay too.
     if (!spent) await replayed();
     const held = Object.values(await grants.all(taken.tenant)).filter((g) => !g.revokedAt).length;
-    if (held >= MAX_GRANTS) throw new OAuthError("access_denied", `this account holds ${MAX_GRANTS} connected apps — revoke one in Connected apps`);
+    if (held >= MAX_GRANTS) throw new OAuthError("access_denied", `this organization holds ${MAX_GRANTS} connected apps — revoke one in Connected apps`);
     // A password reset between approval and exchange voids the code: it was
     // approved by whoever held the old password (FOL-317). Checked before the
     // grant is written and again after, so a reset landing in between still
@@ -979,7 +979,7 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     // more. The narrower scope is the new access token's; the new refresh
     // token keeps the connection's whole scope.
     const held = grant.scope.split(" ");
-    const asked = (form.get("scope") ?? "").split(/\s+/).filter(Boolean);
+    const asked = storedScope((form.get("scope") ?? "").trim().replace(/\s+/g, " ")).split(" ").filter(Boolean);
     if (asked.some((s) => !held.includes(s))) throw new OAuthError("invalid_scope", `this connection holds ${grant.scope} — a refresh can ask for less, not more`);
     const accessScope = asked.length ? held.filter((s) => asked.includes(s)).join(" ") : grant.scope;
     let rotated = false;
@@ -1001,7 +1001,7 @@ export async function tokenRequest(form: URLSearchParams, authorization: string 
     if (!grant || !(await grantLive(grant))) throw new OAuthError("invalid_client", "this machine client was disconnected", 401);
     assertResource(form, kindOf(grant), origin);
     const held = grant.scope.split(" ");
-    const asked = (form.get("scope") ?? "").split(/\s+/).filter(Boolean);
+    const asked = storedScope((form.get("scope") ?? "").trim().replace(/\s+/g, " ")).split(" ").filter(Boolean);
     if (asked.some((s) => !held.includes(s))) throw new OAuthError("invalid_scope", `this machine client holds ${grant.scope} — it can ask for less, not more`);
     const accessScope = asked.length ? held.filter((s) => asked.includes(s)).join(" ") : grant.scope;
     return mint(grant, client.client_id, accessScope, { refresh: false });
@@ -1026,7 +1026,7 @@ export async function registerMachineClient(input: {
   const name = input.name.trim().slice(0, 100);
   if (!name) throw new OAuthError("invalid_client_metadata", "a machine client needs a name");
   const held = Object.values(await grants.all(input.tenant)).filter((g) => !g.revokedAt).length;
-  if (held >= MAX_GRANTS) throw new OAuthError("access_denied", `this account holds ${MAX_GRANTS} connected apps — disconnect one first`);
+  if (held >= MAX_GRANTS) throw new OAuthError("access_denied", `this organization holds ${MAX_GRANTS} connected apps — disconnect one first`);
   const keys = input.auth === "private_key_jwt" ? keysOf({ ...(input.jwks !== undefined ? { jwks: input.jwks } : {}), ...(input.jwks_uri !== undefined ? { jwks_uri: input.jwks_uri } : {}) }) : {};
   const client_id = random(CLIENT_PREFIX);
   const secret = input.auth === "private_key_jwt" ? undefined : random(SECRET_PREFIX);
@@ -1182,7 +1182,7 @@ export async function listGrants(tenant: string, opts: { all?: boolean } = {}): 
 
 // Only stored grants and token restrictions accept the former names.
 function storedScope(scope: string): string {
-  return scope.split(" ").map((name) => name.replace(/^workspaces?:(read|write|manage)$/, "project:$1")).join(" ");
+  return scope.split(" ").map((name) => name.replace(/^workspaces?:(read|write|manage)$/, "project:$1").replace(/^(?:team|account):/, "organization:")).join(" ");
 }
 
 export async function getGrant(tenant: string, id: string): Promise<GrantRecord | undefined> {

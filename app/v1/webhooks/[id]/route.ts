@@ -34,7 +34,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     const problem = subscriptionProblem(body, { partial: true });
     if (problem) throw new ApiError(problem, 400);
     refuseUnknownWorkspaces(tenant, body);
-    if (Object.keys(body!).length === 0) throw new ApiError("nothing to change: url, events, workspaces, description, enabled or rotateSecret", 400);
+    if (Object.keys(body!).length === 0) throw new ApiError("nothing to change: url, events, projects, description, enabled or rotateSecret", 400);
     if (typeof body!.url === "string") {
       const where = await urlProblem(body!.url);
       if (where) throw new ApiError(where, 400);

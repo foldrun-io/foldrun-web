@@ -31,7 +31,7 @@ export function useVocabulary(workspace?: string, tenant?: string, pendingRef?: 
     if (!workspace || !tenant) return;
     const controller = new AbortController();
     const request = fetch(`/v1/projects/${workspace}/vocabulary`, {
-      headers: { "x-foldrun-tenant": tenant }, signal: controller.signal,
+      headers: { "x-foldrun-organization": tenant }, signal: controller.signal,
     })
       .then((r) => r.ok ? r.json() : EMPTY)
       .then((v: Vocabulary) => {

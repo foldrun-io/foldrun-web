@@ -30,7 +30,7 @@ import { RunInputsPicker } from "@/components/run-inputs-picker";
 
 export function FlowRunWith({ workspace, tenant, flow, ceiling, primary = false }: { workspace: string; tenant: string; flow: string; ceiling: number | null; /** The page's one Run button: "Run flow", its options in the panel. */ primary?: boolean }) {
   const router = useRouter();
-  const headers = useMemo(() => ({ "x-foldrun-tenant": tenant }), [tenant]);
+  const headers = useMemo(() => ({ "x-foldrun-organization": tenant }), [tenant]);
   const mayRun = useCan("run:start");
   const mayWrite = useCan("project:write");
   const [ask, dialog] = useConfirm();

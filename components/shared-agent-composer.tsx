@@ -21,7 +21,7 @@ export function SharedAgentComposer({ workspace, tenant, editor, canStop, busyBy
     if (!r.ok) throw new Error(j.error ?? $t("components.shared-agent-composer.failed", { status: String(r.status) }));
     return j;
   };
-  const headers = (request: string) => ({ "content-type": "application/json", "x-foldrun-tenant": tenant, "idempotency-key": request });
+  const headers = (request: string) => ({ "content-type": "application/json", "x-foldrun-organization": tenant, "idempotency-key": request });
   const send = async () => {
     if (!prompt.trim()) return;
     setSending(true);

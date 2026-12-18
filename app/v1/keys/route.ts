@@ -72,7 +72,7 @@ async function authorize(req: NextRequest, claimed: () => Promise<string | undef
     if (process.env.FOLDRUN_DEV_NO_AUTH !== "1") SETUP.add(req);
     return { tenant: (await claimed()) ?? "default", minter: { role: "owner", workspaces: null }, by: "setup" };
   }
-  throw new ApiError(auth.status === 401 && auth.message !== "invalid API key" ? auth.message : "key management requires a valid key for this workspace", 401);
+  throw new ApiError(auth.status === 401 && auth.message !== "invalid API key" ? auth.message : "key management requires a valid key for this project", 401);
 }
 
 export async function GET(req: NextRequest) {
@@ -114,6 +114,7 @@ async function postOnce(req: NextRequest) {
       /** Which workspaces the key opens: a list, or null for all. Unsaid,
        *  it is the minter's own scope. Never wider than the minter's. */
       workspaces?: string[] | null;
+      projects?: string[] | null;
       /** When it stops working: "30d", "90d", "365d", a number of days,
        *  or "never" (the default). */
       expires?: string | number | null;
@@ -143,6 +144,13 @@ async function postOnce(req: NextRequest) {
        *  may give it, as for a gateway key. */
       modelAccess?: unknown;
     };
+    if (body.projects !== undefined) {
+      if (body.workspaces !== undefined) return refuse("send only one project scope field", 400);
+      if (body.projects !== null && (!Array.isArray(body.projects) || body.projects.some((project) => typeof project !== "string"))) {
+        return refuse("projects must be a list of project names or null", 400);
+      }
+      body.workspaces = body.projects;
+    }
     if (body.requireCustomer !== undefined && typeof body.requireCustomer !== "boolean") return refuse("requireCustomer is true or false", 400);
     if (body.requireCustomer === true && body.purpose === "a2a") return refuse("an A2A key's caller is one outside agent — requireCustomer is for API and gateway keys", 400);
     const requireCustomer = body.requireCustomer === true ? { requireCustomer: true } : {};
@@ -155,7 +163,7 @@ async function postOnce(req: NextRequest) {
       return await mintA2aKey(req, tenant, minter, who, by, body);
     }
     if (body.workspace !== undefined || body.access !== undefined) {
-      return refuse("deploy keys went with the platform's own git (17 Oct 2026) — mint an account key with workspaces: [\"<ws>\"] to open one workspace", 400);
+      return refuse("deploy keys went with the platform's own git (17 Oct 2026) — mint an organization key with projects: [\"<ws>\"] to open one project", 400);
     }
     const expiresAt = parseKeyExpiry(body.expires);
     const role: Role = isRole(body.role) && body.role !== "owner" ? body.role : "editor";
@@ -165,7 +173,7 @@ async function postOnce(req: NextRequest) {
       asked = body.workspaces.filter((w): w is string => typeof w === "string");
       const have = listWorkspaces(tenant).map((w) => w.name);
       const unknown = asked.filter((w) => !have.includes(w));
-      if (unknown.length) return refuse(`no such workspace: ${unknown.join(", ")}`, 400);
+      if (unknown.length) return refuse(`no such project: ${unknown.join(", ")}`, 400);
     }
     // Never a role above the minter's, never a workspace they cannot open:
     // a workspace-scoped admin used to be able to mint an unscoped key
@@ -255,9 +263,9 @@ async function mintA2aKey(
   owner?: { serviceAccount: string; name: string },
 ) {
   if (body.role !== undefined || body.workspaces !== undefined) {
-    return refuse("an A2A key takes workspace and flows, not role or workspaces — it opens the granted flows’ cards and inbound RPC endpoints", 400);
+    return refuse("an A2A key takes project and flows, not role or projects — it opens the granted flows’ cards and inbound RPC endpoints", 400);
   }
-  if (typeof body.workspace !== "string" || !body.workspace) return refuse("an A2A key needs { workspace: \"<ws>\" } — the one workspace whose flows it may call", 400);
+  if (typeof body.workspace !== "string" || !body.workspace) return refuse("an A2A key needs { workspace: \"<ws>\" } — the one project whose flows it may call", 400);
   const workspace = body.workspace;
   // The minter's scope FIRST (Codex review, 1 Nov 2026): a scoped admin
   // asking for a workspace outside it is refused the same way whether that
@@ -267,7 +275,7 @@ async function mintA2aKey(
   // whatever its role; the role is only what keeps it in scope checks
   // (keyWithin, revokeKeysBeyond) for who may see and end it.
   const grant = withinMinter(minter, { role: "viewer", workspaces: [workspace] });
-  if (!listWorkspaces(tenant).some((w) => w.name === workspace)) return refuse(`no such workspace: ${workspace}`, 400);
+  if (!listWorkspaces(tenant).some((w) => w.name === workspace)) return refuse(`no such project: ${workspace}`, 400);
   if (!Array.isArray(body.flows) || !body.flows.length || body.flows.some((f) => typeof f !== "string" || !f)) {
     return refuse("an A2A key needs { flows: [\"<flow>\", …] } — the flows it may call", 400);
   }
@@ -349,7 +357,7 @@ function modelAccessOf(v: unknown, minter: Pick<Actor, "workspaces">): ModelGran
   const extra = Object.keys(o).filter((k) => !["dailyUsd", "capUsd", "walletUsd"].includes(k));
   if (extra.length) throw new ApiError(`modelAccess takes dailyUsd, capUsd and walletUsd — not ${extra.join(", ")}`, 400);
   if (!gatewayOffered()) throw new ApiError("model access is for the hosted platform — the gateway reads its keys from the database", 400);
-  if (minter.workspaces !== null) throw new ApiError("model access spends the whole account's balance — only an admin of every workspace may give it", 403);
+  if (minter.workspaces !== null) throw new ApiError("model access spends the whole organization's balance — only an admin of every project may give it", 403);
   const capUsd = usdLimit(o.capUsd, "modelAccess.capUsd");
   const dailyUsd = usdLimit(o.dailyUsd, "modelAccess.dailyUsd");
   // No limit of its own is the normal grant (28 Nov 2026): the account's billing decides.
@@ -394,11 +402,11 @@ async function mintGatewayKey(
   // FOL-168: its calls must carry x-foldrun-customer.
   const requireCustomer = body.requireCustomer === true ? { requireCustomer: true } : {};
   if (body.role !== undefined || body.workspaces !== undefined || body.workspace !== undefined || body.flows !== undefined) {
-    return refuse("a gateway key takes capUsd and dailyUsd, not role, workspaces or flows — it opens the gateway only, never the API", 400);
+    return refuse("a gateway key takes capUsd and dailyUsd, not role, projects or flows — it opens the gateway only, never the API", 400);
   }
-  if (minter.workspaces !== null) return refuse("a gateway key spends the whole account's balance — only an admin of every workspace may mint one", 403);
+  if (minter.workspaces !== null) return refuse("a gateway key spends the whole organization's balance — only an admin of every project may mint one", 403);
   if (!gatewayOffered()) return refuse("gateway keys are for the hosted platform — the gateway reads its keys from the database", 400);
-  if (body.credential !== undefined && body.credential !== "login" && body.credential !== "account") return refuse(`credential must be "account" or left out (one kind of key since 2 Dec 2026: the plan first, then the wallet on the account's terms) — got ${JSON.stringify(body.credential)}`, 400);
+  if (body.credential !== undefined && body.credential !== "login" && body.credential !== "account" && body.credential !== "organization") return refuse(`credential must be "organization" or left out (one kind of key since 2 Dec 2026: the plan first, then the wallet on the organization's terms) — got ${JSON.stringify(body.credential)}`, 400);
   // An older caller's login key: the same one kind now. Its answer keeps
   // the fields a login answer had (`plan`: the size it asked for, which a
   // bought plan now decides) so its shape does not change for that caller. What such a request
@@ -431,7 +439,7 @@ async function mintGatewayKey(
 }
 
 /** What a request for an old-style login key hears (2 Dec 2026). */
-const ONE_KEY_NOTE = "credential \"login\" is no longer a kind of its own: this is the one gateway key every caller gets — the account's plan pays (its Claude subscription, where it has one), then the wallet on the account's terms";
+const ONE_KEY_NOTE = "credential \"login\" is no longer a kind of its own: this is the one gateway key every caller gets — the organization's plan pays (its Claude subscription, where it has one), then the wallet on the organization's terms";
 
 export async function DELETE(req: NextRequest) {
   try {

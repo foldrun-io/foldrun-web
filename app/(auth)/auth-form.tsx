@@ -84,7 +84,7 @@ export function AuthForm({ mode, invite, inviteEmail, setup, link, codeSignIn }:
       body.code = String(data.get("code") ?? "");
     }
     if (mode === "signup" && invite) body.invite = invite;
-    else if (mode === "signup") body.account = String(data.get("account") ?? "");
+    else if (mode === "signup") body.organization = String(data.get("account") ?? "");
     if (mode === "signup" && setup) body.setup = setup;
     if (mode === "signup" && link) body.link = link.token;
     // The try/catch matters: a fetch that fails at the network level throws,

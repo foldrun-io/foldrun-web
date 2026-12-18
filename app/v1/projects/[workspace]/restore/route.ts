@@ -59,7 +59,7 @@ async function restorePost(req: NextRequest, ctx: Ctx) {
       return refuseWith(`not restored: ${why}`, 409, { ok: false, applied: false, blockedBy: plan.blockedBy, unexpectedRemovals: result.unexpectedRemovals, issues: result.issues });
     }
     await auditPolicyEvents(result.policyEvents ?? [], by, tenant);
-    await audit("workspace.restored", {
+    await audit("project.restored", {
       actor: by,
       tenant,
       subject: workspace,

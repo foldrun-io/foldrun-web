@@ -129,13 +129,13 @@ test("reads project source, state and the library while refusing the vault and p
   let seen: Record<string, string> = {};
   assistant.setAssistantRunner(async ({ tools }) => {
     seen = {
-      list: await call(tools, "list_workspace"),
-      agent: await call(tools, "read_workspace_file", { path: "agents/writer/agent.md" }),
-      lib: await call(tools, "read_workspace_file", { path: "library/skills/tone/SKILL.md" }),
-      state: await call(tools, "read_workspace_file", { path: "state/cursor.json" }),
-      secrets: await call(tools, "read_workspace_file", { path: "secrets.json" }),
-      out: await call(tools, "read_workspace_file", { path: "../../../acme/secrets.json" }),
-      outLib: await call(tools, "read_workspace_file", { path: "library/skills/../../workspaces/desk/secrets.json" }),
+      list: await call(tools, "list_project"),
+      agent: await call(tools, "read_project_file", { path: "agents/writer/agent.md" }),
+      lib: await call(tools, "read_project_file", { path: "library/skills/tone/SKILL.md" }),
+      state: await call(tools, "read_project_file", { path: "state/cursor.json" }),
+      secrets: await call(tools, "read_project_file", { path: "secrets.json" }),
+      out: await call(tools, "read_project_file", { path: "../../../acme/secrets.json" }),
+      outLib: await call(tools, "read_project_file", { path: "library/skills/../../workspaces/desk/secrets.json" }),
     };
     return { text: "read", costUsd: 0, supply: "mock" };
   });
@@ -234,7 +234,7 @@ test("the unsaved proposals ride the conversation; one already saved drops away"
   let read = "";
   assistant.setAssistantRunner(async ({ prompt: p, tools }) => {
     prompt = p;
-    read = await call(tools, "read_workspace_file", { path: "skills/pacing/SKILL.md" });
+    read = await call(tools, "read_project_file", { path: "skills/pacing/SKILL.md" });
     return { text: "Still there.", costUsd: 0, supply: "mock" };
   });
   const saved = fs.readFileSync(path.join(ws, "agents/writer/agent.md"), "utf8");
@@ -356,9 +356,9 @@ test("on the platform's models a reply is charged like a run's tokens, and says 
 test("proposes a new workspace only under a free, well-formed name", async () => {
   const verdicts: string[] = [];
   assistant.setAssistantRunner(async ({ tools }) => {
-    verdicts.push(await call(tools, "propose_workspace", { name: WS, purpose: "x" }));
-    verdicts.push(await call(tools, "propose_workspace", { name: "Ads Desk", purpose: "x" }));
-    verdicts.push(await call(tools, "propose_workspace", { name: "ads-desk", purpose: "Runs  the ad\naccounts." }));
+    verdicts.push(await call(tools, "propose_project", { name: WS, purpose: "x" }));
+    verdicts.push(await call(tools, "propose_project", { name: "Ads Desk", purpose: "x" }));
+    verdicts.push(await call(tools, "propose_project", { name: "ads-desk", purpose: "Runs  the ad\naccounts." }));
     return { text: "Create ads-desk, then I write its files there.", costUsd: 0, supply: "mock" };
   });
   const body = (await (await ask("set up a separate desk for ads")).json()) as { workspace: { name: string; purpose: string } | null };

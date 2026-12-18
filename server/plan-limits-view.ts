@@ -1,4 +1,4 @@
-// What GET /v1/team/limits answers, and what the dashboard's Plan page
+// What GET /v1/organization/limits answers, and what the dashboard's Plan page
 // shows (FOL-713 step 6): one reader for both, so they never disagree.
 
 import { listApiKeys } from "@/server/auth";

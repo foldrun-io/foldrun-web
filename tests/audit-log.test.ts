@@ -60,11 +60,11 @@ test("key mint and secret writes are recorded — the secret by name, never its 
   assert.ok(String(minted.detail.expiresAt).length > 0, "the expiry is on the record");
   assert.equal(minted.actor, "owner@acme.test", "a key minted by a person is attributed to them");
   assert.doesNotMatch(JSON.stringify(body), /sk-very-secret-value/, "a secret's value never reaches the log");
-  assert.match(body.retention, /life of the account/);
+  assert.match(body.retention, /life of the organization/);
 });
 
 test("tenant isolation: one account never reads another's rows, whatever the request names", async () => {
-  const res = await read(acmeAdmin, "?tenant=globex", { "x-foldrun-tenant": "globex" });
+  const res = await read(acmeAdmin, "?tenant=globex", { "x-foldrun-organization": "globex" });
   const text = await res.text();
   assert.equal(res.status, 200);
   assert.doesNotMatch(text, /globex/, "globex's entries are not in acme's log");
@@ -77,7 +77,7 @@ test("only the owner and unscoped admins: an editor key and a workspace-scoped a
   assert.equal((await read(acmeEditor)).status, 403);
   const scoped = await read(acmeScoped);
   assert.equal(scoped.status, 403);
-  assert.match(((await scoped.json()) as { error: string }).error, /whole account/);
+  assert.match(((await scoped.json()) as { error: string }).error, /whole organization/);
   assert.equal((await auditRoute.GET(new NextRequest("http://x/v1/audit"))).status, 401);
 });
 
@@ -119,4 +119,33 @@ test("the platform operator's operator.* levers are the platform's record, not t
   await audit("operator.notes" as never, { actor: "boss@foldrun.test", tenant: "acme", detail: { notes: "internal" } });
   const page = await queryAudit({ tenant: "acme", limit: 1000 });
   assert.ok(page.entries.every((e) => !e.action.startsWith("operator.")));
+});
+
+test("organization and project filters include events stored under the previous names", async () => {
+  const tenant = "name-history";
+  const actor = "owner@history.test";
+  const file = path.join(process.env.FOLDRUN_DATA!, "audit", `${tenant}.jsonl`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const old = ["account.created", "team.created", "workspace.deployed", "workspace.restored"];
+  fs.writeFileSync(file, old.map((action) => JSON.stringify({ at: new Date().toISOString(), actor, action, subject: null, detail: {} })).join("\n") + "\n");
+  await audit("project.deployed", { tenant, actor });
+  const first = await queryAudit({ tenant, action: "project.deployed", limit: 1 });
+  assert.deepEqual(first.entries.map((e) => e.action), ["project.deployed"]);
+  assert.ok(first.next);
+  const second = await queryAudit({ tenant, action: "project.deployed", cursor: first.next });
+  assert.deepEqual(second.entries.map((e) => e.action), ["project.deployed"]);
+  const organizations = await queryAudit({ tenant, action: "organization.*" });
+  assert.deepEqual(organizations.entries.map((e) => e.action), ["organization.created", "organization.created"]);
+  assert.ok(fs.readFileSync(file, "utf8").includes('"action":"workspace.deployed"'));
+});
+
+test("legacy pins keep audit action names in JSON and CSV", async () => {
+  await audit("project.deployed", { tenant: "acme", actor: "fixture", subject: "desk" });
+  const headers = { "foldrun-version": "2026-12-23" };
+  const query = "?action=workspace.deployed&actor=fixture";
+  const current = await (await read(acmeAdmin, query)).json();
+  assert.equal(current.entries[0].action, "project.deployed");
+  const legacy = await (await read(acmeAdmin, query, headers)).json();
+  assert.equal(legacy.entries[0].action, "workspace.deployed");
+  assert.match(await (await read(acmeAdmin, query + "&format=csv", headers)).text(), /,workspace\.deployed,/);
 });

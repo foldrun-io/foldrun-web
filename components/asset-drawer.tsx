@@ -348,7 +348,7 @@ function AssetDetail({
 
   useEffect(() => {
     let live = true;
-    fetch(readUrl, { headers: { "x-foldrun-tenant": tenant } })
+    fetch(readUrl, { headers: { "x-foldrun-organization": tenant } })
       .then(async (r) => {
         if (r.ok) return r.json();
         const d = (await r.json().catch(() => ({}))) as { error?: string };
@@ -403,7 +403,7 @@ function AssetDetail({
     setState({ kind: "saving" });
     const res = await fetch(writeUrl, {
       method: "PUT",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       // Checked unless the person said "save anyway" (FOL-57).
       body: JSON.stringify({ path: item.path, content, ...(anyway ? {} : { check: true }) }),
     });
@@ -805,7 +805,7 @@ function FileList({
     setAddError(null);
     const res = await fetch(writeUrl, {
       method: "PUT",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       // Create only: a stale list must never empty a file that is there.
       body: JSON.stringify({ path: rel, content: "", ifMatch: null }),
     });
@@ -1146,7 +1146,7 @@ function useVocabulary(workspace: string, tenant: string, wanted: boolean): Voca
   const [vocab, setVocab] = useState<Vocab>({ secrets: [] });
   useEffect(() => {
     if (!workspace || !wanted) return;
-    fetch(`/v1/projects/${workspace}/vocabulary`, { headers: { "x-foldrun-tenant": tenant } })
+    fetch(`/v1/projects/${workspace}/vocabulary`, { headers: { "x-foldrun-organization": tenant } })
       .then((r) => (r.ok ? r.json() : null))
       .then((v) => v && setVocab({ secrets: v.secrets ?? [] }))
       .catch(() => {});

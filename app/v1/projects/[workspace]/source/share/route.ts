@@ -9,7 +9,7 @@
 // it copied one file and deleted the folder, losing a skill's other files.
 //
 // The library is every workspace's, so the caller must be account-wide —
-// the same rule as writing the library directly (PUT /v1/<kind>).
+// the same rule as writing the library directly (PUT /v1/organization/<kind>).
 
 import { NextRequest, NextResponse } from "next/server";
 import { requireAccountWide, errorResponse, actorOf, refuse } from "@/server/api";

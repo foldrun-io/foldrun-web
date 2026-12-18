@@ -22,7 +22,7 @@ const listeners = new Set<() => void>();
 let lastKey = "";
 let timer: ReturnType<typeof setInterval> | null = null;
 function load(tenant: string) {
-  fetch("/v1/me/inbox", { headers: { "x-foldrun-tenant": tenant } })
+  fetch("/v1/me/inbox", { headers: { "x-foldrun-organization": tenant } })
     .then((r) => (r.ok ? r.json() : null))
     .then((d: { counts?: { unread?: number } } | null) => {
       unread = d?.counts ? (d.counts.unread ?? 0) : null;

@@ -180,7 +180,7 @@ async function postOnce(
     // not awaited: a deploy answers in milliseconds and an eval takes minutes
     // and money.
     if (result.applied) {
-      await audit("workspace.deployed", {
+      await audit("project.deployed", {
         actor: actor.name,
         tenant,
         subject: workspace,

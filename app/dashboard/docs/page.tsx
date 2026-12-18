@@ -43,7 +43,7 @@ export default async function DocsPage() {
       <Panel title={$t("docs.page.theLoop")} className="mb-10">
         <pre className="overflow-x-auto rounded-md border border-line bg-sunken p-3 font-mono text-xs leading-relaxed text-fg-secondary">{`npm install -g foldrun
 
-foldrun init my-workspace     # a workspace that already runs
+foldrun init my-workspace     # a project that already runs
 foldrun check                 # validate everything — no model is called
 foldrun run publish           # run it, locally, for real
 foldrun deploy --url …        # push it here`}</pre>

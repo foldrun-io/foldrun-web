@@ -703,7 +703,7 @@ test("every field in the frontmatter schema is documented", async () => {
   const { FRONTMATTER } = await import("../../foldrun-core/src/frontmatter-fields.ts");
   const PAGES: Record<string, string[]> = {
     agent: ["agents.md"],
-    "agents-md": ["agents.md", "workspaces.md", "budgets-and-billing.md", "notifications.md"],
+    "agents-md": ["agents.md", "projects.md", "budgets-and-billing.md", "notifications.md"],
     flow: ["flows.md", "scheduling.md"],
     tool: ["tools.md"],
     skill: ["tools.md"],
@@ -827,7 +827,7 @@ test("agents are told how to find files in storage — not by a Glob pattern tha
   // Since 2026-10-02 confine.ts also splits such a pattern (and a
   // workspace/ one) into Glob's `path` and the rest, so both spellings work.
   const runner = read("../foldrun-core/src/runner.ts");
-  assert.match(runner, /Glob with \\`path: "workspace\/storage/, "tell agents to put the storage path in Glob's `path`");
+  assert.match(runner, /Glob with \\`path: "project\/storage/, "tell agents to put the storage path in Glob's `path`");
   const confine = read("../foldrun-core/src/confine.ts");
   assert.match(confine, /toolName === "Glob"[\s\S]*path: base, pattern:/, "and a climbing pattern is split into path + pattern");
 });
@@ -847,7 +847,7 @@ test("agents are told to write where harvestFiles actually reads", () => {
     .split("\n")
     .filter((l) => !l.trimStart().startsWith("//"))
     .filter((l) => /deliverable|file store/i.test(l))
-    .flatMap((l) => [...l.matchAll(/(?:\.\.\/\.\.\/|workspace\/)([a-z]+)\//g)].map((m) => m[1]))
+    .flatMap((l) => [...l.matchAll(/(?:\.\.\/\.\.\/|project\/)([a-z]+)\//g)].map((m) => m[1]))
     // outputs/ is working text and state/ what the next run reads — named in
     // the same sentence, neither delivered.
     .filter((d) => d !== "outputs" && d !== "state");
@@ -857,7 +857,7 @@ test("agents are told to write where harvestFiles actually reads", () => {
     assert.equal(
       named,
       dir,
-      `the prompt tells agents to write to workspace/${named}/ but the store harvests ${dir}/ — ` +
+      `the prompt tells agents to write to project/${named}/ but the store harvests ${dir}/ — ` +
         `anything written there is silently never collected`,
     );
   }
@@ -1365,10 +1365,11 @@ test("the graph draws a tool once, not once per place it resolves", () => {
   // when the guard went in: without it, one agent granted one workspace tool
   // yields two nodes for it (workspace and agent); with it, one.
   const src = read("server/graph.ts");
+  assert.match(src, /const LIBRARY_SCOPE = "@organization";/);
   const loop = src.slice(src.indexOf("for (const t of a.tools)"));
   assert.ok(
-    /if \(has\(`tool:\$\{name\}:\$\{t\}`\) \|\| has\(`tool:account:\$\{t\}`\)\) continue;/.test(loop.slice(0, 400)),
-    "the agent-scope tool loop must skip tools that already have a workspace or account node",
+    /if \(has\(`tool:\$\{name\}:\$\{t\}`\) \|\| has\(`tool:\$\{LIBRARY_SCOPE\}:\$\{t\}`\)\) continue;/.test(loop.slice(0, 400)),
+    "the agent-scope tool loop must skip tools that already have a project or organization node",
   );
 });
 

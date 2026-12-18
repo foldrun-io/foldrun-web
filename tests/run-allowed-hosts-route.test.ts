@@ -119,7 +119,7 @@ test("an agent run takes allowedHosts with an Idempotency-Key, not yet with a re
 });
 
 test("the OpenAPI schemas document allowedHosts on the flow run body and answer", () => {
-  for (const route of ["POST /v1/projects/{workspace}/flows/{flow}/run", "POST /v1/projects/{workspace}/agents/{agent}/run"]) {
+  for (const route of ["POST /v1/projects/{project}/flows/{flow}/run", "POST /v1/projects/{project}/agents/{agent}/run"]) {
     const shape = SHAPES[route] as { body: { properties: Record<string, unknown> }; response: { properties: Record<string, unknown> } };
     assert.ok(shape.body.properties.allowedHosts, route);
     assert.ok(shape.response.properties.allowedHosts, route);

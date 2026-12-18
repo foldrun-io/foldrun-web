@@ -54,7 +54,7 @@ export function FilterTest({
     try {
       const res = await fetch(`/v1/projects/${encodeURIComponent(workspace)}/flows/${encodeURIComponent(flow)}/filter`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify({ payload: parsed }),
       });
       const body = (await res.json().catch(() => ({}))) as { match?: boolean; reason?: string; error?: string };

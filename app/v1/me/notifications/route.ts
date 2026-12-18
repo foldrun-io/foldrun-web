@@ -42,13 +42,13 @@ export async function PATCH(req: NextRequest) {
       | { category?: unknown; enabled?: unknown; workspace?: unknown; preferences?: unknown }
       | null;
     const changes = Array.isArray(body?.preferences) ? (body!.preferences as unknown[]) : body ? [body] : [];
-    if (!changes.length) throw new ApiError("expected { category, enabled, workspace? } or { preferences: [ … ] }", 400);
+    if (!changes.length) throw new ApiError("expected { category, enabled, project? } or { preferences: [ … ] }", 400);
     for (const c of changes) {
       const { category, enabled, workspace } = (c ?? {}) as { category?: unknown; enabled?: unknown; workspace?: unknown };
       if (typeof category !== "string" || typeof enabled !== "boolean") {
-        throw new ApiError("each change is { category: string, enabled: boolean, workspace?: string }", 400);
+        throw new ApiError("each change is { category: string, enabled: boolean, project?: string }", 400);
       }
-      if (workspace !== undefined && workspace !== null && typeof workspace !== "string") throw new ApiError("workspace is a name", 400);
+      if (workspace !== undefined && workspace !== null && typeof workspace !== "string") throw new ApiError("project is a name", 400);
       if (typeof workspace === "string" && workspace) assertWorkspaceScope(actor, workspace);
       try {
         await setPreference(tenant, email, category, enabled, { workspace: (workspace as string | null | undefined) ?? null, source: actor.kind === "user" ? "settings" : "api" });

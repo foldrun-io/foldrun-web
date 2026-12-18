@@ -1,10 +1,10 @@
 // Workspace API keys. Keys look like `fr_api_<48 hex>` (fr_gw_ for the gateway,
 // fr_a2a_ for A2A; mda_ before FOL-154, still accepted); only a SHA-256 hash is
 // stored. A valid `Authorization: Bearer` key *is* the tenant — it overrides
-// any x-foldrun-tenant header.
+// any x-foldrun-organization header.
 //
 // Without a key the request is refused. `FOLDRUN_DEV_NO_AUTH=1` opts out and
-// falls back to the x-foldrun-tenant header, which is what `next dev` sets.
+// falls back to the x-foldrun-organization header, which is what `next dev` sets.
 
 import { opsError, opsLog } from "@/lib/ops-log.ts";
 import { noteTenant } from "./access-log.ts";
@@ -291,7 +291,7 @@ export async function createApiKey(
     assertSafeName(opts.a2a.workspace, "workspace");
     for (const f of opts.a2a.flows) assertSafeName(f, "flow");
     if (!opts.a2a.flows.length) throw new Error("an A2A key names at least one flow");
-    if (!workspaces || workspaces.length !== 1 || workspaces[0] !== opts.a2a.workspace) throw new Error("an A2A key is scoped to its one workspace");
+    if (!workspaces || workspaces.length !== 1 || workspaces[0] !== opts.a2a.workspace) throw new Error("an A2A key is scoped to its one project");
   }
   // The prefix says what the key is (FOL-154), so one found in a log, a
   // repository or a config file is recognised — by a person and by the
@@ -405,7 +405,7 @@ export async function createApiKey(
         ? users.find((u) => u.tenant === tenant && u.id === byId)
         : users.find((u) => u.tenant === tenant && u.email.toLowerCase() === createdBy!.toLowerCase());
       if (!person) {
-        if (opts.personBound || byId) throw Object.assign(new Error("a key is minted for a person of this account, and that person is not on its team"), { status: 403 });
+        if (opts.personBound || byId) throw Object.assign(new Error("that person is not a member of this organization"), { status: 403 });
         await write(on);
         return;
       }
@@ -895,7 +895,7 @@ export const ACCOUNT_MOVED = 412;
  * One login may be in several accounts (FOL-464), and the session cookie is
  * every tab's. A page says which account it showed when it wrote
  * (`x-foldrun-account`, set for every dashboard write by AccountGuard, and by
- * the consent pages; `x-foldrun-tenant` where a component already sent one):
+ * the consent pages; `x-foldrun-organization` where a component already sent one):
  * when another tab has since moved the session, the write is refused, never
  * landed in the other account. A request that names no account (a script, a
  * page from before this) is the session's, as it always was. The same for
@@ -909,10 +909,11 @@ export function accountMoved(req: { method: string; headers: Headers }, tenant: 
   const as = req.headers.get("x-foldrun-as");
   if (as !== null && userId !== undefined && as !== userId) return "this page is showing another person than the one this browser is signed in as now — reload the page";
   const exact = req.headers.get("x-foldrun-account");
-  const older = req.headers.get("x-foldrun-tenant");
+  // This is a write precondition only. The session still selects the organization.
+  const older = req.headers.get("x-foldrun-organization") ?? req.headers.get("x-foldrun-tenant");
   const shown = exact !== null ? exact : older && older !== "default" ? older : null;
   if (shown === null || shown === tenant) return null;
-  return `this page is showing the account "${shown}", and this browser has since moved to "${tenant}" — reload the page`;
+  return `this page is showing the organization "${shown}", and this browser has since moved to "${tenant}" — reload the page`;
 }
 
 /** Is this key still the live key of the person it was made for? For a
@@ -1047,7 +1048,7 @@ async function resolveMcpAccessToken(req: NextRequest, presented: string): Promi
   if (!resourceMatches(grant.resource, publicOrigin(req))) return { tenant: null, status: 401, message: "this token was issued for another server" };
   const now = await roleOfUser(grant.tenant, grant.userId);
   // (The stay it was approved in is checked with the grant itself: mcp-oauth.ts grantLive.)
-  if (!now) return { tenant: null, status: 401, message: `${grant.email} is no longer a member of this account` };
+  if (!now) return { tenant: null, status: 401, message: `${grant.email} is no longer a member of this organization` };
   if (got.readOnly && inner && !["GET", "HEAD"].includes(req.method.toUpperCase())) {
     return { tenant: null, status: 403, message: "this connection is read-only — it was approved for reading" };
   }
@@ -1102,7 +1103,7 @@ async function resolveAppAccessToken(req: NextRequest, presented: string): Promi
   // projects and address together, the stay compared to the one the grant was
   // approved in — never a role from one membership paired with another's projects.
   const standing = await standingOf(grant.tenant, grant.userId);
-  if (!standing || standing.stay !== (grant.stay ?? null)) return invalid("the person who connected this app is no longer a member of this account");
+  if (!standing || standing.stay !== (grant.stay ?? null)) return invalid("the person who connected this app is no longer a member of this organization");
   const now = standing.role;
   // Capped by this token's own scopes too (Codex, FOL-682): a token a refresh
   // narrowed to reading acts as a viewer, as one issued for reading does.
@@ -1199,7 +1200,7 @@ async function resolveTenantOnce(req: NextRequest): Promise<AuthResult> {
     }
     // A deploy key opened the platform's own git and nothing else; with that
     // git gone it opens nothing.
-    if (record.scope) return keyRefused(req, 403, "this is a deploy key — they went with the platform's own git (17 Oct 2026); mint an account key instead", "deploy_key", record);
+    if (record.scope) return keyRefused(req, 403, "this is a deploy key — they went with the platform's own git (17 Oct 2026); mint an organization key instead", "deploy_key", record);
     // A2A keys authenticate through resolveA2aKey for discovery, cards and
     // inbound RPC. The management API refuses them here.
     if (record.purpose === "a2a") return keyRefused(req, 403, "this is an A2A key — it opens the cards at /a2a/<id> and RPC endpoints at /v1/inbound/<id> of its granted flows; use an API key here", "a2a_key_here", record);
@@ -1238,7 +1239,7 @@ async function resolveTenantOnce(req: NextRequest): Promise<AuthResult> {
     if (session) {
       // One login may be in several accounts (FOL-464), and the cookie is
       // every tab's. A page that names the account it showed
-      // (x-foldrun-tenant) and is no longer in it, because another tab moved
+      // (x-foldrun-organization) and is no longer in it, because another tab moved
       // the session, must not have its write land in the other account.
       const moved = accountMoved(req, session.tenant, session.id);
       if (moved) return { tenant: null, status: ACCOUNT_MOVED, message: moved };
@@ -1252,7 +1253,7 @@ async function resolveTenantOnce(req: NextRequest): Promise<AuthResult> {
   }
 
   // Fail closed. This used to be the other way round — no key meant "trust the
-  // x-foldrun-tenant header" unless FOLDRUN_REQUIRE_AUTH=1 was set — so a
+  // x-foldrun-organization header" unless FOLDRUN_REQUIRE_AUTH=1 was set — so a
   // deployment that reached the internet before someone remembered the flag
   // let anyone read every workspace and write any secret. A missing flag
   // should refuse, not admit; the safe state is the one you get by default.
@@ -1262,7 +1263,7 @@ async function resolveTenantOnce(req: NextRequest): Promise<AuthResult> {
     // Dev mode has no person and no key; it is the owner of whatever tenant
     // the header names, because that is what it always was.
     return {
-      tenant: req.headers.get("x-foldrun-tenant") ?? "default",
+      tenant: req.headers.get("x-foldrun-organization") ?? req.headers.get("x-foldrun-tenant") ?? "default",
       actor: { kind: "key", id: "dev", name: "dev", role: "owner", workspaces: null },
     };
   }

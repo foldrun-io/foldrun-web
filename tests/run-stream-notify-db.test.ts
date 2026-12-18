@@ -70,7 +70,7 @@ test("a write wakes an idle stream at once, and an idle stream rarely asks the d
   const abort = new AbortController();
   try {
     const res = await route.GET(
-      new NextRequest(`http://x/v1/projects/${WS}/runs/${RUN}/stream`, { headers: { "x-foldrun-tenant": TENANT }, signal: abort.signal }),
+      new NextRequest(`http://x/v1/projects/${WS}/runs/${RUN}/stream`, { headers: { "x-foldrun-organization": TENANT }, signal: abort.signal }),
       { params: Promise.resolve({ workspace: WS, runId: RUN }) },
     );
     assert.equal(res.status, 200);

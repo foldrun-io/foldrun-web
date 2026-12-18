@@ -18,7 +18,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const { workspace, id } = await ctx.params;
     const { tenant } = await requirePermission(req, "run:start");
     if (!fs.existsSync(workspaceDir(tenant, workspace))) {
-      return refuse(`no workspace "${workspace}"`, 404);
+      return refuse(`no project "${workspace}"`, 404);
     }
     const delivery = await redeliver(tenant, workspace, id);
     if (!delivery) return refuse(`no delivery "${id}" in ${workspace}`, 404);

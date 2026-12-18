@@ -493,7 +493,7 @@ export function LiveRun({
     try {
       const res = await fetch(`/v1/projects/${workspace}/runs/${run.id}/rerun`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify({ at: step + 1, step: step + 1, ...(instruction !== undefined ? { instruction } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as { runId?: string };
@@ -523,7 +523,7 @@ export function LiveRun({
     try {
       const res = await fetch(`/v1/projects/${workspace}/runs/${run.id}/promote`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify(should ? { should } : {}),
       });
       const data = (await res.json().catch(() => ({}))) as { file?: string; created?: boolean; error?: string };
@@ -547,7 +547,7 @@ export function LiveRun({
     try {
       await fetch(`/v1/projects/${workspace}/runs/${run.id}/stop`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       });
       // A stopped run is no longer waiting on anyone either.
       announceDecision(run.id);
@@ -567,7 +567,7 @@ export function LiveRun({
     try {
       const res = await fetch(`/v1/projects/${workspace}/runs/${run.id}`, {
         method: "DELETE",
-        headers: { "x-foldrun-tenant": tenant },
+        headers: { "x-foldrun-organization": tenant },
       });
       if (res.ok) {
         router.push(
@@ -589,7 +589,7 @@ export function LiveRun({
     try {
       const res = await fetch(`/v1/projects/${workspace}/runs/${run.id}/approve`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify({ decision, gate, ...(raise !== undefined ? { raise } : {}) }),
       });
       if (!res.ok) {
@@ -616,7 +616,7 @@ export function LiveRun({
       const open = run.steps[step]?.gate;
       const res = await fetch(`/v1/projects/${workspace}/runs/${run.id}/approve`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify({
           decision,
           at: step,
@@ -1675,7 +1675,7 @@ function GateDocument({ workspace, tenant, rel, src }: { workspace: string; tena
   const [open, setOpen] = useState(true);
   useEffect(() => {
     let live = true;
-    fetch(src, { headers: { "x-foldrun-tenant": tenant } })
+    fetch(src, { headers: { "x-foldrun-organization": tenant } })
       .then(async (res) => {
         if (!res.ok) throw new Error(res.status === 404 ? $t("workspace.live-run.notInTheFileStoreYet") : `HTTP ${res.status}`);
         return res.text();

@@ -49,7 +49,7 @@ export async function deployBefore(args: {
     commit: args.commit ?? null,
   }, expect);
   if (asked.refusedBy) {
-    await audit("workspace.deploy_refused", {
+    await audit("project.deploy_refused", {
       actor: args.actor.name,
       tenant: args.tenant,
       subject: args.workspace,
@@ -64,7 +64,7 @@ export async function deployBefore(args: {
 export async function deployAfter(tenant: string, workspace: string, outcome: DeployHookOutcome, actor: string): Promise<string[]> {
   const lines = await askAfterDeploy(tenant, workspace, outcome.input);
   if (lines.length) {
-    await audit("workspace.deploy_hooks", { actor, tenant, subject: workspace, detail: { workspace, door: outcome.input.door, lines: lines.slice(0, 20) } }).catch(() => {});
+    await audit("project.deploy_hooks", { actor, tenant, subject: workspace, detail: { workspace, door: outcome.input.door, lines: lines.slice(0, 20) } }).catch(() => {});
   }
   return [...outcome.lines, ...lines];
 }

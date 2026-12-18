@@ -125,14 +125,18 @@ const jsonBody = (op) => op?.requestBody?.content?.["application/json"]?.schema 
 const undocumented = (op) => !op?.requestBody && /^JSON — see docs/.test(json200(op)?.description ?? "");
 const queryParams = (doc, op) => (op?.parameters ?? []).map((p) => deref(doc, p)).filter((p) => p.in === "query");
 
+// A placeholder's label is OpenAPI metadata. The HTTP path is independent of it.
+const routeShape = (path) => path.replace(/\{[^}]+\}/g, "{}");
+
 /** Every break between two OpenAPI documents: `{ method, path, what }`. */
 export function apiBreaks(docA, docB) {
   const out = [];
+  const byShape = new Map(Object.entries(docB.paths ?? {}).map(([path, ops]) => [routeShape(path), ops]));
   for (const [p, ops] of Object.entries(docA.paths ?? {})) {
     for (const m of METHODS) {
       const opA = ops[m];
       if (!opA) continue;
-      const opB = docB.paths?.[p]?.[m];
+      const opB = (docB.paths?.[p] ?? byShape.get(routeShape(p)))?.[m];
       const op = { method: m.toUpperCase(), path: p };
       if (!opB) {
         out.push({ ...op, what: "the operation is gone" });
@@ -182,14 +186,14 @@ export function judge(breaks, base, head, today = new Date().toISOString().slice
       answered.push({ ...b, by: `version ${change.version}: ${change.summary}` });
       continue;
     }
-    const correction = head.corrections.find((c) => c.method === b.method && c.path === b.path);
+    const correction = head.corrections.find((c) => c.method === b.method && routeShape(c.path) === routeShape(b.path));
     if (correction) {
       answered.push({ ...b, by: `schema correction: ${correction.reason}` });
       continue;
     }
     if (b.what === "the operation is gone") {
-      const removed = head.removals?.find((r) => r.method === b.method && r.path === b.path);
-      if (removed && !base.removals?.some((r) => r.method === b.method && r.path === b.path)) {
+      const removed = head.removals?.find((r) => r.method === b.method && routeShape(r.path) === routeShape(b.path));
+      if (removed && !base.removals?.some((r) => r.method === b.method && routeShape(r.path) === routeShape(b.path))) {
         answered.push({ ...b, by: removed.reason });
         continue;
       }

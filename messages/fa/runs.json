@@ -2,7 +2,7 @@
   "page": {
     "aRunIsAFlowS": "هر اجرا ایجنت‌های یک فلو را در الگوهای آن فراخوانی می‌کند، هر کدام با دستوری که در خط خودش آمده است. پایپ‌لاین نمونه در یک دقیقه اجرا می‌شود.",
     "allRuns": "همه اجراها",
-    "everyRunAcrossEveryWorkspaceIn": "همه اجراهای هر {@workspace.one} این حساب.",
+    "everyRunAcrossEveryWorkspaceIn": "همه اجراهای هر {@workspace.one} این سازمان.",
     "noRunsYet": "هنوز اجرایی نیست",
     "nothingMatchesTheseFiltersClearOne": "چیزی با این فیلترها جور نیست. یکی را بردارید، یا از صفحه یک {@workspace.one} اجرایی شروع کنید.",
     "runYourFirstFlow": "اولین فلوی خود را اجرا کنید",

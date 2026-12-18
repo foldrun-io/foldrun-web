@@ -34,7 +34,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     if (body.write !== undefined && typeof body.write !== "boolean") throw new ApiError("write is true or false", 400);
     const write = body.write !== false;
     if (write) await requirePermission(req, "project:write");
-    if (typeof body.path !== "string" || !body.path) throw new ApiError("expected { path } — a file in this workspace's storage", 400);
+    if (typeof body.path !== "string" || !body.path) throw new ApiError("expected { path } — a file in this project's storage", 400);
     // Already relative to the storage root (what the file browser sends): a
     // file may itself live under a folder named storage/ — never rewritten.
     const rel = body.path;

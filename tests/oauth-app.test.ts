@@ -57,7 +57,7 @@ const storageRoute = await mod("../app/v1/projects/[workspace]/storage/route.ts"
 const flowRun = await mod("../app/v1/projects/[workspace]/flows/[flow]/run/route.ts");
 const keysRoute = await mod("../app/v1/keys/route.ts");
 const socketRoute = await mod("../app/v1/projects/[workspace]/socket/route.ts");
-const teamRoute = await mod("../app/v1/team/route.ts");
+const teamRoute = await mod("../app/v1/organization/route.ts");
 const sessionsRoute = await mod("../app/v1/auth/sessions/route.ts");
 const mfaSetup = await mod("../app/v1/auth/mfa/setup/route.ts");
 const prefs = await mod("../app/v1/me/preferences/route.ts");
@@ -172,6 +172,26 @@ test("an existing project grant opens only its original projects after the renam
   assert.equal((await refreshed.json()).scope, "project:read");
 });
 
+test("stored organization scopes continue to authorize and refresh", async () => {
+  const t = await connect({ scope: "organization:read" });
+  const live = await oauth.resolveAccessToken(t.access_token);
+  assert.ok(live.ok);
+  const { keyedStore } = await import("@/platform/keyed-store.ts");
+  const { mcpOauthGrants } = await import("@/platform/schema.ts");
+  const { accountDir } = await import("@/lib/store.ts");
+  const records = keyedStore<typeof live.grant>(mcpOauthGrants, (tenant) => path.join(accountDir(tenant), "mcp-oauth-grants.json"));
+  for (const scope of ["account:read", "team:read"]) {
+    await records.put("acme", live.grant.id, { ...live.grant, scope });
+    const resolved = await oauth.resolveAccessToken(t.access_token);
+    assert.ok(resolved.ok);
+    assert.deepEqual(resolved.scopes, ["organization:read"]);
+    assert.equal((await oauth.getGrant("acme", live.grant.id))?.scope, "organization:read");
+  }
+  const refreshed = await tokenForm({ grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: t.client.client_id, scope: "account:read" });
+  assert.equal(refreshed.status, 200);
+  assert.equal((await refreshed.json()).scope, "organization:read");
+});
+
 test("the approval page says what the app asks for, and what the person's role cannot give", async () => {
   const client = await newClient();
   const { challenge } = pkce();
@@ -199,7 +219,7 @@ test("the approval page says what the app asks for, and what the person's role c
   const onlyWrites = requestQuery(client.client_id, challenge, { scope: "flows:run storage:write" });
   const refused = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: onlyWrites, decision: "approve" }, { cookie: viewerCookie });
   assert.equal(refused.status, 400);
-  const more = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", scopes: ["runs:read", "account:read"] }, { cookie: ownerCookie });
+  const more = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", scopes: ["runs:read", "organization:read"] }, { cookie: ownerCookie });
   assert.equal(more.status, 400, "never more than the app asked for");
 });
 
@@ -221,7 +241,7 @@ test("end to end: authorize → consent → token → call /v1 → refresh → r
   assert.equal(storage.status, 403);
   assert.equal((await errorOf(storage)).code, "insufficient_scope");
   assert.match(storage.headers.get("www-authenticate") ?? "", /error="insufficient_scope".*scope="storage:read"/);
-  for (const [h, url] of [[keysRoute.GET, `${API}/keys`], [teamRoute.GET, `${API}/team`], [connections.GET, `${API}/mcp/connections`]] as const) {
+  for (const [h, url] of [[keysRoute.GET, `${API}/keys`], [teamRoute.GET, `${API}/organization`], [connections.GET, `${API}/mcp/connections`]] as const) {
     const res = await getAs(h, url, bearer(t.access_token));
     assert.equal(res.status, 403, url);
     // The keys route words its own refusal; the others carry the funnel's code.
@@ -305,7 +325,7 @@ test("never more than the person: role, projects, and a person demoted or remove
 });
 
 test("the routes that are a person's own refuse an app's token, even with a session cookie beside it", async () => {
-  const t = await connect({ scope: "account:read project:read" });
+  const t = await connect({ scope: "organization:read project:read" });
   const both = bearer(t.access_token, { cookie: ownerCookie });
   // Every /v1 request passes the proxy first: it takes the cookie off a request that carries an app's token.
   const proxied = await proxy(new NextRequest(`${API}/auth/sessions`, { headers: both }));
@@ -403,7 +423,7 @@ test("a code approved for a project that is deleted before the exchange is no lo
 
 test("the app acts as the person as they are now: a changed address is not carried", async () => {
   const kim = await createUser("kim@acme.test", PW, "acme", { joining: true, role: "editor" });
-  const t = await connect({ cookie: await cookieFor(kim.id), scope: "account:read" });
+  const t = await connect({ cookie: await cookieFor(kim.id), scope: "organization:read" });
   await changeEmail(kim.id, "kim.new@acme.test");
   const got = await resolveTenant(new NextRequest(`${API}/me/inbox`, { headers: bearer(t.access_token) }));
   assert.ok(got.tenant !== null, JSON.stringify(got));
