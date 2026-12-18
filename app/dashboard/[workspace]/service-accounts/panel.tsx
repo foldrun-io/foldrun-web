@@ -170,7 +170,7 @@ export function ServiceAccountsPanel({ workspace, tenant, published }: { workspa
           {shown?.account === sa.id && !sa.disabledAt ? (
             <Callout tone="success">
               <p className="mb-2 text-sm">{$t("workspace.service-accounts.shownOnce")}</p>
-              <CopyField value={shown.key} className="w-full min-w-0" />
+              <CopyField label={$t("components.copy-field.apiKey")} value={shown.key} className="w-full min-w-0" />
             </Callout>
           ) : null}
           {sa.keys.length ? <ul className="mt-2">{sa.keys.map((k) => keyRow(k, sa))}</ul> : <p className="text-sm text-fg-muted">{$t("workspace.service-accounts.noKeys")}</p>}

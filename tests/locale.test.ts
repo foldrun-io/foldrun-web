@@ -79,6 +79,16 @@ test("in the browser the language is the document's", () => {
   asBrowser("de", () => assert.equal(currentLocale(), "en"));
 });
 
+test("Persian copy fields use the glossary and name the endpoint type", () => {
+  asBrowser("fa", () => {
+    assert.equal($t("components.copy-field.signingSecret"), "سکرت امضای وب‌هوک");
+    assert.equal(
+      $t("components.copy-field.flowEndpoint", { type: $t("values.endpointDoor.email"), flow: "inbound" }),
+      "نقطهٔ پایانی ایمیل برای inbound",
+    );
+  });
+});
+
 test("localized(): a table reads as itself, in the reader's language", () => {
   let built = 0;
   const NEVER_READ = localizedList(() => { built++; return [$t("auth.login-page.signIn")]; });

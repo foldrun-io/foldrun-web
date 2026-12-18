@@ -58,6 +58,7 @@ export function SmartTextarea({
   models,
   tenant,
   path,
+  label = $t("components.smart-textarea.fileContents", { path }),
   value,
   onChange,
   onSave,
@@ -75,6 +76,7 @@ export function SmartTextarea({
   tenant: string;
   /** The file being edited — decides which fields are offered. */
   path: string;
+  label?: string;
   value: string;
   onChange: (next: string) => void;
   onSave?: () => void;
@@ -201,6 +203,7 @@ export function SmartTextarea({
       <div className="relative" style={{ marginLeft: `${gutterWidth}px` }}>
       <textarea
         ref={ref}
+        aria-label={label}
         autoFocus={autoFocus}
         placeholder={placeholder}
         onScroll={(e) => {

@@ -12,6 +12,7 @@
 import { $t } from "@/i18n";
 import type { ReactNode } from "react";
 import { headingSlugger } from "./heading-slug";
+import { MarkdownCodeBlock } from "./markdown-code-block";
 
 /** Inline: `code`, **bold**, *italic*, [text](href). Order matters. */
 function inline(text: string, keyPrefix = ""): ReactNode[] {
@@ -155,11 +156,7 @@ export function Markdown({
       i++;
       while (i < lines.length && !lines[i].trimStart().startsWith("```")) body.push(lines[i++]);
       i++;
-      blocks.push(
-        <pre key={blocks.length} className="my-2 overflow-x-auto rounded-lg bg-ink p-3 text-xs leading-relaxed text-gray-100">
-          <code>{body.join("\n")}</code>
-        </pre>,
-      );
+      blocks.push(<MarkdownCodeBlock key={blocks.length} text={body.join("\n")} />);
       continue;
     }
 

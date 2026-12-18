@@ -34,12 +34,12 @@ export function CodeView({ path, text, maxLines = 4000 }: { path: string; text: 
   const lines = pretty.split("\n");
   const shown = lines.slice(0, maxLines);
   return (
-    <div data-ltr className="overflow-auto rounded-lg border border-line bg-surface">
+    <div data-ltr tabIndex={0} role="region" aria-label={$t("components.smart-textarea.fileContents", { path })} className="overflow-auto rounded-lg border border-line bg-surface">
       <table className="w-full border-collapse font-mono text-xs leading-relaxed">
         <tbody>
           {shown.map((l, i) => (
             <tr key={i}>
-              <td className="select-none border-e border-line-faint bg-sunken px-3 text-end text-gray-300">{i + 1}</td>
+              <td className="select-none border-e border-line-faint bg-sunken px-3 text-end text-fg-subtle">{i + 1}</td>
               <td className="whitespace-pre px-3 text-gray-800"><WithEmails text={l || " "} /></td>
             </tr>
           ))}

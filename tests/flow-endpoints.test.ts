@@ -3,13 +3,14 @@
 // `GET /v1/organization/ways-in` and `foldrun … connections --in` answer this
 // shape to any member, so a token must not ride in it.
 //
-//   node --import ./tests/register.mjs --test tests/flow-endpoints.test.ts
+//   node --import ./tests/register.mjs --experimental-test-module-mocks --test tests/flow-endpoints.test.ts
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
 
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-flow-endpoints-"));
 process.env.FOLDRUN_DATA = DATA;
@@ -43,6 +44,23 @@ const one = (flowName: string, door: string) => endpoints().find((e) => e.flow =
 
 test("one row per flow and door; a schedule or a manual flow has none of its own", () => {
   assert.deepEqual(endpoints().map((e) => `${e.door}:${e.flow}`).sort(), ["a2a:draft-a2a", "a2a:served", "email:mail", "webhook:inbound", "webhook:plain-hook"]);
+});
+
+test("addresses for the same flow have distinct localized accessible names", async (t) => {
+  t.mock.module(import.meta.resolve("next/headers.js"), {
+    namedExports: { cookies: async () => new Map(), headers: async () => new Headers() },
+  });
+  const { default: EndpointsPage } = await import("../app/dashboard/[workspace]/endpoints/page.tsx");
+  const file = path.join(ws, "flows", "multi-door.md");
+  flow("multi-door", "trigger: webhook\na2a: {publish: true}");
+  t.after(() => fs.unlinkSync(file));
+
+  const html = renderToStaticMarkup(await EndpointsPage({
+    params: Promise.resolve({ workspace: "sales" }),
+    searchParams: Promise.resolve({ tenant: T }),
+  }));
+  assert.match(html, /<input[^>]* aria-label="A2A endpoint for multi-door"/);
+  assert.match(html, /<input[^>]* aria-label="webhook endpoint for multi-door"/);
 });
 
 test("a webhook's row names its address and every check at its door", () => {

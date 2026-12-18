@@ -95,7 +95,7 @@ export function SettingsSection({
 export function StatusRow({ ok, title, detail }: { ok: boolean; title: string; detail: ReactNode }) {
   return (
     <div className="flex items-start gap-3 px-5 py-4">
-      <span className={cn("mt-1.5 inline-block size-2 shrink-0 rounded-full", ok ? "bg-success" : "bg-warning")} aria-label={ok ? "good" : $t("components.settings-shell.needsAttention")} />
+      <span className={cn("mt-1.5 inline-block size-2 shrink-0 rounded-full", ok ? "bg-success" : "bg-warning")} role="img" aria-label={ok ? $t("components.settings-shell.good") : $t("components.settings-shell.needsAttention")} />
       <div className="min-w-0">
         <p className="text-sm font-medium text-fg">{title}</p>
         <p className="mt-0.5 text-sm leading-relaxed text-fg-muted">{detail}</p>

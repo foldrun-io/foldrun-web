@@ -10,11 +10,11 @@ import { Input } from "@foldrun/ui/react/input";
 import { Button } from "@foldrun/ui/react/button";
 import { Check, Copy } from "lucide-react";
 
-export function CopyField({ value, className = "" }: { value: string; className?: string }) {
+export function CopyField({ value, label, className = "" }: { value: string; label: string; className?: string }) {
   const [done, setDone] = useState(false);
   return (
     <div className={`flex items-center gap-2 ${className}`}>
-      <Input readOnly value={value} onFocus={(e) => e.currentTarget.select()} className="h-8 flex-1 font-mono text-xs" />
+      <Input readOnly aria-label={label} value={value} onFocus={(e) => e.currentTarget.select()} className="h-8 flex-1 font-mono text-xs" />
       <Button
         type="button"
         variant="secondary"

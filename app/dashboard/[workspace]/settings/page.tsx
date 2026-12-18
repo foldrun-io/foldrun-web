@@ -129,7 +129,7 @@ export default async function WorkspaceSettingsPage({
         actions={<MoreMenu target={{ tenant, source: { workspace }, path: projectFileName }} label={$t("components.versions.moreFor", { name: projectFileName })} />}
         description={
           <>
-            {$rich("workspace.settings-page.whatBelongsToAloneKeysAccount", { workspace: workspace, span: (chunks) => <span className="font-mono text-fg-secondary">{chunks}</span>, link: (chunks) => <Link href={`/dashboard/settings${qs}`} className="font-medium text-link hover:underline">{chunks}</Link> })}
+            {$rich("workspace.settings-page.whatBelongsToAloneKeysAccount", { workspace: workspace, span: (chunks) => <span className="font-mono text-fg-secondary">{chunks}</span>, link: (chunks) => <Link href={`/dashboard/settings${qs}`} className="font-medium text-link underline underline-offset-2">{chunks}</Link> })}
           </>
         }
       />
@@ -169,7 +169,7 @@ export default async function WorkspaceSettingsPage({
                 </>
               }
               hint={
-                <Link href={`/dashboard/docs/providers${qs}`} className="text-link hover:underline">
+                <Link href={`/dashboard/docs/providers${qs}`} className="text-link underline underline-offset-2">
                   {$t("workspace.settings-page.providersReference")}
                 </Link>
               }
@@ -268,7 +268,7 @@ export default async function WorkspaceSettingsPage({
           <SettingsSection id="evaluation" title={$t("workspace.settings-page.evaluation")} description={$t("workspace.settings-page.howThisWorkspaceSWorkIs")}>
             <JudgeCard endpoint={endpoint} tenant={tenant} initial={own.judge} inherited={inherited.judge} />
             <p className="px-1 text-sm text-fg-muted">
-              {$rich("workspace.settings-page.itsEvalsAndTheirLastResults", { link: (chunks) => <Link href={`/dashboard/${workspace}/evals${qs}`} className="font-medium text-link hover:underline">{chunks}</Link> })}
+              {$rich("workspace.settings-page.itsEvalsAndTheirLastResults", { link: (chunks) => <Link href={`/dashboard/${workspace}/evals${qs}`} className="font-medium text-link underline underline-offset-2">{chunks}</Link> })}
             </p>
           </SettingsSection>
 
@@ -338,7 +338,7 @@ export default async function WorkspaceSettingsPage({
                       <Tag>{$t("workspace.settings-page.webhook")}</Tag>
                     </div>
                     {/* A flow's address and token have one home (In/Out S1, FOL-786). */}
-                    <Link href={`/dashboard/${workspace}/endpoints${rest ? `?${rest.replace(/^[?&]/, "")}` : ""}`} className="text-sm text-link hover:underline">
+                    <Link href={`/dashboard/${workspace}/endpoints${rest ? `?${rest.replace(/^[?&]/, "")}` : ""}`} className="text-sm text-link underline underline-offset-2">
                       {$t("workspace.settings-page.addressOnFlowEndpoints")}
                     </Link>
                   </li>

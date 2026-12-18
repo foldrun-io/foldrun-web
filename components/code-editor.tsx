@@ -120,7 +120,7 @@ const highlight = HighlightStyle.define([
   { tag: [t.keyword, t.operatorKeyword, t.modifier, t.controlKeyword], color: v("violet-700") },
   { tag: [t.string, t.special(t.string), t.regexp], color: v("emerald-700") },
   { tag: [t.number, t.bool, t.null, t.atom], color: v("amber-700") },
-  { tag: [t.comment, t.lineComment, t.blockComment], color: v("gray-400"), fontStyle: "italic" },
+  { tag: [t.comment, t.lineComment, t.blockComment], color: v("fg-subtle"), fontStyle: "italic" },
   { tag: [t.definition(t.variableName), t.function(t.variableName), t.function(t.propertyName)], color: v("blue-700") },
   { tag: [t.typeName, t.className, t.namespace], color: v("sky-700") },
   { tag: [t.propertyName, t.attributeName], color: v("red-700") },

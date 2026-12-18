@@ -49,7 +49,7 @@ export async function FlowWayIn({ tenant, workspace, flow: f }: { tenant: string
     <div className="mb-4 space-y-2">
       <p className="text-sm font-medium text-fg">{e.door === "email" ? $t("components.flow-way-in.inboxUrl") : $t("components.flow-way-in.webhookUrl")}</p>
       <div className="flex min-w-0 items-center gap-2">
-        <CopyField value={url} className="w-full min-w-0" />
+        <CopyField label={e.door === "email" ? $t("components.flow-way-in.inboxUrl") : $t("components.flow-way-in.webhookUrl")} value={url} className="w-full min-w-0" />
         {seesToken ? <RotateHookButton workspace={workspace} flow={flow} tenant={tenant} /> : null}
       </div>
       {!seesToken ? <p className="text-xs text-fg-muted">{$t("workspace.endpoints-page.tokenForManagers")}</p> : null}

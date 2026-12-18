@@ -93,46 +93,50 @@ export default async function FlowEndpointsPage({ params, searchParams }: { para
                 </TR>
               </THead>
               <TBody>
-                {endpoints.map((e) => (
-                  <TR key={`${e.door}:${e.flow}`}>
-                    <TD className="font-medium text-fg">
-                      <span className="inline-flex items-center gap-2 [&>svg]:size-4 [&>svg]:text-fg-muted">
-                        {ICON[e.door]}
-                        <Link href={flowHref(e.flow)} className="hover:underline">{e.flow}</Link>
-                      </span>
-                    </TD>
-                    <TD><Tag>{labelOf(ENDPOINT_DOOR_LABEL, e.door)}</Tag></TD>
-                    <TD className="min-w-0">
-                      {e.door === "a2a" ? (
-                        <div className="space-y-1">
-                          <CopyField value={e.url} className="w-full min-w-0" />
-                          <p className="text-xs text-fg-muted">{e.published ? $t("workspace.endpoints-page.a2aPublished") : $t("workspace.endpoints-page.a2aNotPublished")}</p>
-                        </div>
-                      ) : seesHookUrls ? (
-                        <div className="flex min-w-0 items-center gap-2">
-                          <CopyField value={new URL(webhookPath(tenant, workspace, e.flow, e.door === "email" ? "email" : "webhook"), e.url).href} className="w-full min-w-0" />
-                          <RotateHookButton workspace={workspace} flow={e.flow} tenant={tenant} />
-                        </div>
-                      ) : (
-                        <div className="space-y-1">
-                          <CopyField value={e.url} className="w-full min-w-0" />
-                          <p className="text-xs text-fg-muted">{$t("workspace.endpoints-page.tokenForManagers")}</p>
-                        </div>
-                      )}
-                    </TD>
-                    <TD>
-                      <span className="flex flex-wrap gap-1">
-                        {e.signature ? <Chip tone="good">{$t("workspace.endpoints-page.signature", { scheme: e.signature })}</Chip> : null}
-                        {e.filter ? <Chip>{$t("workspace.endpoints-page.filter")}</Chip> : null}
-                        {e.hooks.map((h) => <Chip key={h}>{$t("workspace.endpoints-page.hook", { name: h })}</Chip>)}
-                        {e.startHooks.map((h) => <Chip key={`start:${h}`}>{$t("workspace.endpoints-page.startHook", { name: h })}</Chip>)}
-                        {e.startHooksProblem ? <Chip tone="bad">{$t("workspace.endpoints-page.startHooksBroken")}</Chip> : null}
-                        {e.door === "a2a" ? <Chip>{$t("workspace.endpoints-page.a2aKey")}</Chip> : null}
-                        {!e.signature && !e.filter && !e.hooks.length && !e.startHooks.length && !e.startHooksProblem && e.door !== "a2a" ? <span className="text-sm text-fg-tertiary">{$t("workspace.endpoints-page.tokenOnly")}</span> : null}
-                      </span>
-                    </TD>
-                  </TR>
-                ))}
+                {endpoints.map((e) => {
+                  const type = labelOf(ENDPOINT_DOOR_LABEL, e.door);
+                  const addressLabel = $t("components.copy-field.flowEndpoint", { type, flow: e.flow });
+                  return (
+                      <TR key={`${e.door}:${e.flow}`}>
+                        <TD className="font-medium text-fg">
+                          <span className="inline-flex items-center gap-2 [&>svg]:size-4 [&>svg]:text-fg-muted">
+                            {ICON[e.door]}
+                            <Link href={flowHref(e.flow)} className="hover:underline">{e.flow}</Link>
+                          </span>
+                        </TD>
+                        <TD><Tag>{type}</Tag></TD>
+                        <TD className="min-w-0">
+                          {e.door === "a2a" ? (
+                            <div className="space-y-1">
+                              <CopyField label={addressLabel} value={e.url} className="w-full min-w-0" />
+                              <p className="text-xs text-fg-muted">{e.published ? $t("workspace.endpoints-page.a2aPublished") : $t("workspace.endpoints-page.a2aNotPublished")}</p>
+                            </div>
+                          ) : seesHookUrls ? (
+                            <div className="flex min-w-0 items-center gap-2">
+                              <CopyField label={addressLabel} value={new URL(webhookPath(tenant, workspace, e.flow, e.door === "email" ? "email" : "webhook"), e.url).href} className="w-full min-w-0" />
+                              <RotateHookButton workspace={workspace} flow={e.flow} tenant={tenant} />
+                            </div>
+                          ) : (
+                            <div className="space-y-1">
+                              <CopyField label={addressLabel} value={e.url} className="w-full min-w-0" />
+                              <p className="text-xs text-fg-muted">{$t("workspace.endpoints-page.tokenForManagers")}</p>
+                            </div>
+                          )}
+                        </TD>
+                        <TD>
+                          <span className="flex flex-wrap gap-1">
+                            {e.signature ? <Chip tone="good">{$t("workspace.endpoints-page.signature", { scheme: e.signature })}</Chip> : null}
+                            {e.filter ? <Chip>{$t("workspace.endpoints-page.filter")}</Chip> : null}
+                            {e.hooks.map((h) => <Chip key={h}>{$t("workspace.endpoints-page.hook", { name: h })}</Chip>)}
+                            {e.startHooks.map((h) => <Chip key={`start:${h}`}>{$t("workspace.endpoints-page.startHook", { name: h })}</Chip>)}
+                            {e.startHooksProblem ? <Chip tone="bad">{$t("workspace.endpoints-page.startHooksBroken")}</Chip> : null}
+                            {e.door === "a2a" ? <Chip>{$t("workspace.endpoints-page.a2aKey")}</Chip> : null}
+                            {!e.signature && !e.filter && !e.hooks.length && !e.startHooks.length && !e.startHooksProblem && e.door !== "a2a" ? <span className="text-sm text-fg-tertiary">{$t("workspace.endpoints-page.tokenOnly")}</span> : null}
+                          </span>
+                        </TD>
+                      </TR>
+                  );
+                })}
               </TBody>
             </Table>
           </TableCard>

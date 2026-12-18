@@ -336,8 +336,18 @@
     "failed": "Could not rename it ({status})"
   },
   "copy-field": {
+    "apiKey": "API key",
     "copied": "Copied",
-    "copy": "Copy"
+    "copy": "Copy",
+    "flowEndpoint": "{type} endpoint for {flow}",
+    "jsonRpcEndpoint": "JSON-RPC endpoint",
+    "mcpEndpoint": "MCP endpoint",
+    "modelEndpoint": "Model endpoint",
+    "openapi": "OpenAPI document",
+    "projectRunSocket": "Run socket for {project}",
+    "restApi": "REST API endpoint",
+    "runSocket": "Run socket",
+    "signingSecret": "Webhook signing secret"
   },
   "create": {
     "blank": "Blank",
@@ -550,6 +560,7 @@
   "editor-shell": {
     "fileOwner": "Owner",
     "fileMetadata": "Metadata",
+    "filePreview": "File preview",
     "findAFile": "Find a file…",
     "hideTheContextPanel": "Hide the context panel",
     "leave": "Leave",
@@ -1739,6 +1750,7 @@
     "saving": "Saving…"
   },
   "settings-shell": {
+    "good": "Good",
     "needsAttention": "needs attention"
   },
   "share-list": {
@@ -1768,6 +1780,7 @@
     "main": "Main"
   },
   "smart-textarea": {
+    "fileContents": "Contents of {path}",
     "toMoveTabOrEnterTo": "↑↓ to move · tab or enter to insert · esc to dismiss"
   },
   "status-banner": {
