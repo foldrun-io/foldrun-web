@@ -167,12 +167,17 @@ jobs:
             foldrun-web/package-lock.json
             foldrun-core/package-lock.json
             foldrun-platform/package-lock.json
+            foldrun-cli/package-lock.json
       - run: npm ci
         working-directory: foldrun-core
       - run: npm ci
         working-directory: foldrun-platform
       - run: npm ci
         working-directory: foldrun-web
+      - run: npm ci
+        working-directory: foldrun-cli
+      - run: npm install --no-save ../foldrun-core
+        working-directory: foldrun-cli
       - run: npm run typecheck
         working-directory: foldrun-web
       - run: npm run lint

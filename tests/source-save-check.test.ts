@@ -72,3 +72,42 @@ test("a path spelled ./flows/x.md is checked as flows/x.md", async () => {
   const r = await put({ path: "./flows/daily.md", content: "---\nname: daily\ntrigger: manual\n---\n\n1. [[ghost]] — write\n", check: true });
   assert.equal(r.status, 422);
 });
+
+test("unknown model names warn on save and appear in the editor and deployed check", async () => {
+  const { editorIssues, workspaceCheck } = await import("../server/checks.ts");
+  const rel = "agents/writer/agent.md";
+  const content = "---\nname: writer\ndescription: writes\nmodel: banana\n---\n\nWrite.\n";
+  const r = await put({ path: rel, content, check: true });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(file(rel), content);
+  assert.ok(r.body.issues?.some(i => i.rule === "config/unknown-model" && i.level === "warn"));
+  assert.ok(editorIssues("acme", "desk", rel).some(i => i.message.includes("[config/unknown-model]")));
+  assert.ok(workspaceCheck("acme", "desk").some(i => i.rule === "config/unknown-model" && i.level === "warn"));
+});
+
+test("DELETE accepts a query path and the existing JSON body", async () => {
+  const { DELETE } = await import("../app/v1/projects/[workspace]/source/route.ts");
+  const base = "http://x/v1/projects/desk/source";
+  const ctx = { params: Promise.resolve({ workspace: "desk" }) };
+  const headers = { authorization: `Bearer ${key}`, "content-type": "application/json" };
+  const queryPath = "knowledge/query file.md";
+  const bodyPath = "knowledge/body.md";
+  for (const rel of [queryPath, bodyPath]) {
+    assert.equal((await put({ path: rel, content: "---\ntype: Fact\n---\n\nA fact.\n" })).status, 200, rel);
+  }
+  const queryUrl = `${base}?path=${encodeURIComponent(queryPath)}`;
+  for (const invalid of ["{}", '{"other":"field"}', '{"path":null}', " ", "\uFEFF"]) {
+    const response = await DELETE(new NextRequest(queryUrl, { method: "DELETE", headers, body: invalid }), ctx);
+    assert.equal(response.status, 400, await response.text());
+    assert.ok(file(queryPath));
+  }
+  const body = await DELETE(new NextRequest(queryUrl, {
+    method: "DELETE", headers, body: JSON.stringify({ path: bodyPath }),
+  }), ctx);
+  assert.equal(body.status, 200, await body.text());
+  assert.throws(() => file(bodyPath), { code: "ENOENT" });
+  assert.ok(file(queryPath));
+  const query = await DELETE(new NextRequest(queryUrl, { method: "DELETE", headers, body: "" }), ctx);
+  assert.equal(query.status, 200, await query.text());
+  assert.throws(() => file(queryPath), { code: "ENOENT" });
+});

@@ -57,7 +57,8 @@ export function dashboardOnly(path: string, method?: string): { prefix: string; 
   return null;
 }
 
-/** Does the API host serve this path (this method of it)? Only `/v1/*` is the platform API at all. */
+/** Does the API host serve this path (this method of it)? */
 export function apiHostServes(path: string, method?: string): boolean {
+  if (/^\/a2a(?:\/[^/]+)?\/?$/.test(path)) return !method || ["GET", "HEAD"].includes(method.toUpperCase());
   return under(path, "/v1") && path !== "/v1" && dashboardOnly(path, method) === null;
 }

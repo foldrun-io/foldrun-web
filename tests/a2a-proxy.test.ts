@@ -34,6 +34,17 @@ test("a well-formed A2A call passes, with the security headers, and without its 
   assert.ok(passes(await at("/a2a/a2a_example", { method: "GET" })));
 });
 
+test("API-host discovery and cards go through the bearer-only A2A proxy", async () => {
+  for (const p of ["/a2a", "/a2a/a2a_example"]) {
+    const r = await proxy(new NextRequest(`https://api.foldrun.dev${p}`, {
+      headers: { host: "api.foldrun.dev", authorization: "Bearer fr_a2a_example", cookie: "foldrun_session=abc" },
+    }));
+    assert.ok(passes(r), p);
+    assert.equal(r.headers.get("x-middleware-request-authorization"), "Bearer fr_a2a_example");
+    assert.equal(r.headers.get("x-middleware-request-cookie"), null);
+  }
+});
+
 test("conflicting A2A credentials return a JSON-RPC invalid request", async () => {
   const r = await at("/v1/inbound/a2a_leads", { headers: { authorization: "Bearer one", "x-api-key": "two" } });
   assert.equal(r.status, 400);

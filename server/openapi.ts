@@ -371,7 +371,12 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     body: { ...obj({ from: str(), to: str() }, ["from", "to"]), description: "rename a file; both paths pass the same gate as a write" },
     response: obj({ ok: bool, path: str("the new path") }),
   },
-  "DELETE /v1/projects/{project}/source": { body: obj({ path: str("a file or a folder") }, ["path"]), response: obj({ ok: bool }) },
+  "DELETE /v1/projects/{project}/source": {
+    query: [{ name: "path", description: "a file or folder to remove, required when the JSON body does not supply a path" }],
+    body: obj({ path: str("a file or folder to remove") }, ["path"]),
+    bodyOptional: true,
+    response: obj({ ok: bool }),
+  },
   "POST /v1/projects/{project}/source/share": {
     body: obj(
       {
@@ -1206,7 +1211,7 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
         parameters,
         ...(open ? { security: [] } : SESSION_ONLY.has(`${method} ${r.path}`) ? { security: [{ session: [] }] } : auth ? { security: auth.security } : {}),
         ...(deprecated ? { deprecated: true } : {}),
-        ...(shape?.body && method !== "GET" ? { requestBody: { required: true, content: { "application/json": { schema: shape.body } } } } : {}),
+        ...(shape?.body && method !== "GET" ? { requestBody: { required: !shape.bodyOptional, content: { "application/json": { schema: shape.body } } } } : {}),
         ...(!shape?.body && shape?.bodyMedia && method !== "GET"
           ? { requestBody: { required: true, ...(shape.bodyMedia.description ? { description: shape.bodyMedia.description } : {}), content: { [shape.bodyMedia.type]: { schema: shape.bodyMedia.schema ?? { type: "string", format: "binary" } } } } }
           : {}),
