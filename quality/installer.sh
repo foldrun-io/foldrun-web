@@ -59,9 +59,15 @@ grep -q FOLDRUN_EGRESS_ALLOW_PRIVATE "$DIR/foldrun/docker-compose.yml" || \
 
 # 3. The first account, by the setup link's token; a key.
 jar="$DIR/cookies"
-curl -fsS -c "$jar" -H "content-type: application/json" -H "origin: $BASE" \
-  -d "{\"email\":\"owner@install.example.test\",\"password\":\"install-$(openssl rand -hex 10)\",\"organization\":\"install\",\"setup\":\"$setup\"}" \
-  "$BASE/v1/auth/signup" >/dev/null && ok "the first account signs up with the setup token" || bad "signup"
+# The published images may predate the Organization rename (18 Dec 2026), whose
+# sign-up field was `account`: one 400 for the new name tries the old one.
+signup() {
+  curl -fsS -c "$jar" -H "content-type: application/json" -H "origin: $BASE" \
+    -d "{\"email\":\"owner@install.example.test\",\"password\":\"$password\",\"$1\":\"install\",\"setup\":\"$setup\"}" \
+    "$BASE/v1/auth/signup" >/dev/null
+}
+password="install-$(openssl rand -hex 10)"
+{ signup organization 2>/dev/null || signup account; } && ok "the first account signs up with the setup token" || bad "signup"
 token=$(curl -fsS -b "$jar" -H "content-type: application/json" -H "origin: $BASE" -d '{"label":"installer","role":"admin"}' "$BASE/v1/keys" \
   | python3 -c 'import sys,json; print(json.load(sys.stdin)["key"])') && ok "an API key" || bad "key"
 
