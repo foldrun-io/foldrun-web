@@ -338,6 +338,8 @@ export const TABLE: Row[] = [
   ["POST", "/v1/projects/{workspace}/evals/{evalName}/run", "editor"],
   ["GET", "/v1/projects/{workspace}/evals/trends", "viewer"],
   ["GET", "/v1/projects/{workspace}/export", "viewer"],
+  ["GET", "/v1/projects/{workspace}/move/targets", "admin wide person"],
+  ["POST", "/v1/projects/{workspace}/move", "admin wide person"],
   ["GET", "/v1/projects/{workspace}/flows", "viewer"],
   ["POST", "/v1/projects/{workspace}/flows", "editor"],
   ["PATCH", "/v1/projects/{workspace}/flows/{flow}", "editor"],

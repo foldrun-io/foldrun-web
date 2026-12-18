@@ -208,6 +208,27 @@ const SERVICE_ACCOUNT = obj({ id: str("sa_…"), name: str(), description: { typ
 
 /** Written before the per-group files (kept as they were). */
 const LEGACY_SHAPES: Record<string, Shape> = {
+  "GET /v1/projects/{project}/move/targets": {
+    query: [{ name: "q", description: "Filter eligible destination organizations by name or ID" }],
+    response: obj({ organizations: arr(obj({ id: str(), name: str() }, ["id", "name"])) }, ["organizations"]),
+  },
+  "POST /v1/projects/{project}/move": {
+    body: obj({ to: obj({ organizationId: str() }, ["organizationId"]), preview: { type: "boolean", const: true } }, ["to", "preview"]),
+    response: obj({
+      impact: arr(obj({
+        kind: str(), disposition: { type: "string", enum: ["moves", "stays", "revoked", "reconnect"] },
+        count: { ...nullable(int), description: "Record count. Null for an organization-wide category that stays." }, bytes: int, names: arr(str(), "Bounded sample of names or labels, without credential values"),
+      }, ["kind", "disposition", "count"])),
+      blockers: arr(obj({ code: str(), count: int }, ["code", "count"])),
+      capacity: obj({
+        projects: obj({ used: int, limit: nullable(int), fits: bool, nameAvailable: bool }, ["used", "limit", "fits", "nameAvailable"]),
+        storage: obj({
+          usedBytes: nullable(int), incomingBytes: nullable(int), projectedBytes: nullable(int), includedBytes: nullable(int),
+          withinAllowance: { ...nullable(bool), description: "Whether projected storage fits in the included allowance. Excess storage is metered." },
+        }, ["usedBytes", "incomingBytes", "projectedBytes", "includedBytes", "withinAllowance"]),
+      }, ["projects", "storage"]),
+    }, ["impact", "blockers", "capacity"]),
+  },
   "GET /v1/projects/{project}/runs": {
     query: [
       { name: "limit", description: "newest first; default 50, at most 500 — counted after the filters" },
@@ -1179,6 +1200,8 @@ const OP_AUTH: Record<string, { security: Schema[]; refusals: string[] }> = {
   // session; no token, a wrong one, or none configured is a 404 — the route
   // does not say it is there — and too many wrong ones a 429.
   "GET /v1/metrics": { security: [{ metricsToken: [] }], refusals: ["404"] },
+  "GET /v1/projects/{project}/move/targets": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
+  "POST /v1/projects/{project}/move": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
 };
 
 export function openapiDocument(origin?: string, gateway?: string | null): Schema {
@@ -1257,6 +1280,7 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
         gatewayKey: { type: "apiKey", in: "header", name: "x-api-key", description: "An API key with model access" },
         bearer: { type: "http", scheme: "bearer", description: "An API key from the API keys page (fr_api_…; fr_gw_… for the gateway, fr_a2a_… for A2A)" },
         session: { type: "apiKey", in: "cookie", name: "foldrun_session", description: "A signed-in browser's session cookie. The few routes that are a browser session's alone (moving the session to another organization) take it and refuse a key" },
+        cliLogin: { type: "http", scheme: "bearer", description: "A person's credential from foldrun login" },
         metricsToken: { type: "http", scheme: "bearer", description: "The install's Prometheus scrape token (FOLDRUN_METRICS_TOKEN) — not an API key; only GET /v1/metrics takes it" },
       },
       parameters: {

@@ -120,8 +120,11 @@ async function callerOf(req: NextRequest): Promise<Caller | null> {
   if (authz && /^bearer\s/i.test(authz)) cacheKey = "b:" + sha(authz.replace(/^bearer\s+/i, "").trim());
   else if (cookie) cacheKey = "s:" + sha(cookie);
   else return null;
+  const readOnly = /^\/v1\/projects\/[^/]+\/move(?:\/targets)?\/?$/.test(req.nextUrl.pathname);
+  // A read-only lookup must not suppress the next ordinary request's usage note.
+  const lookupKey = readOnly ? `read-only:${cacheKey}` : cacheKey;
   const now = Date.now();
-  const hit = callerCache.get(cacheKey);
+  const hit = callerCache.get(lookupKey);
   if (hit && hit.until > now) return hit.caller;
   let caller: Caller | null = null;
   try {
@@ -137,12 +140,12 @@ async function callerOf(req: NextRequest): Promise<Caller | null> {
       const got = await resolveAccessToken(authz!.replace(/^bearer\s+/i, "").trim());
       if (got.ok) caller = { tenant: got.grant.tenant, credential: `key:app-${got.grant.id}`, who: `app "${got.grant.clientName}" (connection ${got.grant.id})` };
     } else if (cacheKey.startsWith("b:")) {
-      const k = await apiKeyFor(authz!.replace(/^bearer\s+/i, "").trim(), req.headers);
+      const k = await apiKeyFor(authz!.replace(/^bearer\s+/i, "").trim(), req.headers, { readOnly });
       // A deploy key is refused by the route; it still counts against its
       // account, by its hash, so a CI loop of refusals is throttled too.
       if (k) caller = { tenant: k.tenant, credential: `key:${cacheKey.slice(2, 18)}`, who: `key "${k.label}" (${k.prefix}…)` };
     } else {
-      const s = await verifySession(cookie);
+      const s = await verifySession(cookie, { readOnly });
       // A support view reads as the owner (s.id is the owner's), but the
       // browsing is the support person's: their own bucket, not the owner's.
       if (s) caller = { tenant: s.tenant, credential: s.viewAs ? `support:${s.viewAs.by}` : `user:${s.id}`, who: s.viewAs ? "a support view" : `a signed-in person (user ${s.id})` };
@@ -151,7 +154,7 @@ async function callerOf(req: NextRequest): Promise<Caller | null> {
     caller = null; // the route will say what is wrong; never fail here
   }
   if (callerCache.size > 5_000) for (const [k, v] of callerCache) if (v.until <= now) callerCache.delete(k);
-  callerCache.set(cacheKey, { caller, until: now + CALLER_TTL_MS });
+  callerCache.set(lookupKey, { caller, until: now + CALLER_TTL_MS });
   return caller;
 }
 
