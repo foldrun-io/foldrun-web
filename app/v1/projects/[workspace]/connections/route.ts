@@ -4,9 +4,10 @@
 // adds (server/connections.ts). Every role may read it; names, hosts and
 // paths only, never a header or a secret's value.
 
-import { NextRequest, NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 import { errorResponse, refuse, requirePermission } from "@/server/api";
 import { listWorkspaces } from "@/lib/store";
+import { versionedJson } from "@/server/api-version";
 import { workspaceConnections } from "@/server/connections";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     const { workspace } = await ctx.params;
     const { tenant, actor } = await requirePermission(req, "project:read");
     if (!listWorkspaces(tenant).some((w) => w.name === workspace)) return refuse(`no such project: ${workspace}`, 404);
-    return NextResponse.json(await workspaceConnections(tenant, workspace, actor.workspaces === null ? undefined : []));
+    return versionedJson(req, await workspaceConnections(tenant, workspace, actor.workspaces === null ? undefined : []));
   } catch (err) {
     return errorResponse(err);
   }

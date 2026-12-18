@@ -8,11 +8,13 @@
 
 import { $t } from "@/i18n";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
 import { MultiSelect } from "@foldrun/ui/react/multi-select";
 import { SettingsCard, Field, Chip, Callout, EmptyState } from "@foldrun/ui/react/page";
+import { isConnectionUrl } from "@/components/connection-tool-model";
+import { WEBHOOK_EVENT_LABEL } from "@/components/value-labels";
 import { useConfirm } from "@foldrun/ui/react/confirm";
 import { Webhook } from "lucide-react";
 import { CopyField } from "@/components/copy-field";
@@ -33,25 +35,37 @@ export interface SubscriptionView {
   endpoint: { failingSince: string | null; disabledAt: string | null; disabledReason: string | null };
 }
 
-/** The filter words a subscription may list beside the events, and what each takes. */
-const FILTERS = [
-  { word: "asking", about: () => $t("settings.webhook-subscriptions.askingOnly") },
-  { word: "*", about: () => $t("settings.webhook-subscriptions.everyEvent") },
-];
+// The server applies the install's egress policy.
+export const webhookReceiverUrlValid = (url: string) => isConnectionUrl(url, ["https:", "http:"]);
+
+export function subscriptionEventGroups() {
+  return [
+    { label: $t("settings.webhook-subscriptions.runs"), events: ["failed", "completed", "blocked", "paused", "quarantined", "sla"] },
+    { label: $t("settings.webhook-subscriptions.people"), events: ["awaiting-approval", "asking"] },
+    { label: $t("settings.webhook-subscriptions.money"), events: ["budget"] },
+    { label: $t("settings.webhook-subscriptions.health"), events: ["room", "provider", "alert", "security"] },
+    { label: $t("settings.webhook-subscriptions.all"), events: ["*"] },
+  ];
+}
+
+function eventLabel(name: string) {
+  return WEBHOOK_EVENT_LABEL[name] ?? name;
+}
 
 export function WebhookSubscriptionsCard({
   tenant,
   subscriptions,
   events,
-  projectNames,
+  availableProjects,
   max,
 }: {
   tenant: string;
   subscriptions: SubscriptionView[];
   events: { name: string; about: string }[];
+  availableProjects: string[];
   max: number;
-  projectNames: string[];
 }) {
+  const id = useId();
   const router = useRouter();
   const [ask, dialog] = useConfirm();
   const [url, setUrl] = useState("");
@@ -83,7 +97,10 @@ export function WebhookSubscriptionsCard({
     }
   };
 
+  const validUrl = webhookReceiverUrlValid(url);
+
   const add = async () => {
+    if (!validUrl || chosen.length === 0) return;
     const out = await send("add", "/v1/webhooks", "POST", {
       url: url.trim(),
       events: chosen,
@@ -126,8 +143,19 @@ export function WebhookSubscriptionsCard({
     }
   };
 
-  const eventOptions = [...events, ...FILTERS.map(filter => ({ name: filter.word, about: filter.about() }))];
+  const eventOptions = new Map(subscriptionEventGroups().flatMap(({ label, events: names }) =>
+    names.map((name) => [name, {
+      group: label,
+      about: name === "*" ? $t("settings.webhook-subscriptions.everyEventAbout")
+        : name === "asking" ? $t("settings.webhook-subscriptions.askingOnly")
+        : events.find((event) => event.name === name)?.about,
+    }] as const)));
   const removeLabel = (name: string) => $t("settings.webhook-subscriptions.removeChoice", { name });
+  const changeEvents = (next: string[]) => {
+    // MultiSelect appends the new choice. Selecting All clears individual
+    // events, and choosing an individual event clears All.
+    setChosen(next.at(-1) === "*" ? ["*"] : next.filter((name) => name !== "*"));
+  };
 
   return (
     <SettingsCard title={$t("settings.webhook-subscriptions.title")} description={$t("settings.webhook-subscriptions.description")}>
@@ -163,7 +191,7 @@ export function WebhookSubscriptionsCard({
               </div>
               <p className="mt-1 text-xs text-fg-muted">
                 {$t("settings.webhook-subscriptions.facts", {
-                  events: s.events.join(", "),
+                  events: s.events.map(eventLabel).join(", "),
                   projects: s.workspaces ? s.workspaces.join(", ") : $t("settings.webhook-subscriptions.everyProject"),
                   hint: s.secretHint,
                 })}
@@ -206,18 +234,32 @@ export function WebhookSubscriptionsCard({
         <div id="add-subscription" className="mt-5 scroll-mt-24 border-t border-line-faint pt-4">
           <h3 className="text-sm font-semibold text-fg">{$t("settings.webhook-subscriptions.addTitle")}</h3>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
-            <Field label={$t("settings.webhook-subscriptions.url")} hint={$t("settings.webhook-subscriptions.urlHint")}>
-              <Input value={url} disabled={busy !== null} placeholder="https://" onChange={(e) => setUrl(e.target.value)} aria-label={$t("settings.webhook-subscriptions.url")} className="w-full font-mono" />
+            <Field label={$t("settings.webhook-subscriptions.url")} hint={$t("settings.webhook-subscriptions.urlHint")}
+              error={url.trim() && !validUrl ? $t("settings.webhook-subscriptions.urlInvalid") : undefined}>
+              <Input type="url" value={url} disabled={busy !== null} placeholder="https://" onChange={(e) => setUrl(e.target.value)}
+                aria-invalid={!!url.trim() && !validUrl} className="w-full font-mono" />
             </Field>
-            <Field htmlFor="webhook-subscriptions-projects" label={$t("settings.webhook-subscriptions.projects")} hint={$t("settings.webhook-subscriptions.projectsHint")}>
-              <MultiSelect id="webhook-subscriptions-projects" value={projects} options={projectNames} disabled={busy !== null} onChange={setProjects} label={$t("settings.webhook-subscriptions.projects")} removeLabel={removeLabel} />
+            <Field htmlFor={`${id}-projects`} label={$t("settings.webhook-subscriptions.projects")} hint={$t("settings.webhook-subscriptions.projectsHint")}>
+              <MultiSelect id={`${id}-projects`} value={projects} options={availableProjects}
+                disabled={busy !== null || !availableProjects.length} onChange={setProjects}
+                label={$t("settings.webhook-subscriptions.projects")} removeLabel={removeLabel}
+                placeholder={projects.length ? undefined : $t("settings.webhook-subscriptions.everyProject")} />
             </Field>
           </div>
-          <Field htmlFor="webhook-subscriptions-events" className="mt-3" label={$t("settings.webhook-subscriptions.events")}>
-            <MultiSelect id="webhook-subscriptions-events"
-              value={chosen} options={eventOptions.map(event => event.name)} onChange={setChosen}
-              label={$t("settings.webhook-subscriptions.events")} removeLabel={removeLabel} disabled={busy !== null}
-              optionLabel={name => <><span className="font-mono">{name}</span> <span className="text-fg-muted">{eventOptions.find(event => event.name === name)?.about}</span></>}
+          <Field htmlFor={`${id}-events`} className="mt-3" label={$t("settings.webhook-subscriptions.events")} hint={$t("settings.webhook-subscriptions.eventsHint")}>
+            <MultiSelect id={`${id}-events`}
+              value={chosen} options={[...eventOptions.keys()]} onChange={changeEvents}
+              label={$t("settings.webhook-subscriptions.events")} disabled={busy !== null}
+              chipLabel={eventLabel} removeLabel={(name) => removeLabel(eventLabel(name))}
+              optionLabel={(name) => {
+                const option = eventOptions.get(name);
+                return <>
+                  <span className="text-fg-muted">{option?.group}</span>{" "}
+                  <span className="font-medium">{eventLabel(name)}</span>{" "}
+                  <span className="font-mono text-fg-muted">{name}</span>{" "}
+                  <span className="text-fg-muted">{option?.about}</span>
+                </>;
+              }}
             />
           </Field>
           <div className="mt-3 max-w-md">
@@ -226,7 +268,7 @@ export function WebhookSubscriptionsCard({
             </Field>
           </div>
           <div className="mt-3 flex justify-end">
-            <Button variant="primary" disabled={busy !== null || !url.trim() || chosen.length === 0} onClick={() => void add()}>
+            <Button variant="primary" disabled={busy !== null || !validUrl || chosen.length === 0} onClick={() => void add()}>
               {$t("settings.webhook-subscriptions.add")}
             </Button>
           </div>

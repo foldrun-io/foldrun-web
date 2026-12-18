@@ -270,6 +270,7 @@ export const TABLE: Row[] = [
   ["POST", "/v1/mcp/oauth/token", "none", { ok: [400, 401] }],
   ["GET", "/v1/oauth/callback", "none", { ok: [302, 307, 400] }],
   ["GET", "/v1/oauth/client-metadata", "none"],
+  ["GET", "/v1/oauth/presets", "none"],
   ["GET", "/v1/oauth/clients", "viewer"],
   ["POST", "/v1/oauth/clients", "admin wide"],
   ["DELETE", "/v1/oauth/clients", "admin wide"],

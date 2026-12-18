@@ -1,15 +1,17 @@
 // GET /v1/organization/connections — every project's outward connections in one
-// list, each row naming its project (server/connections.ts): the team's Out
+// list, with each organization tool listed once (server/connections.ts): the team's Out
 // doors. A member or key scoped to some projects sees only those.
 
-import { NextRequest, NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 import { errorResponse, requirePermission } from "@/server/api";
 import { teamConnections } from "@/server/connections";
+import { ORGANIZATION_CONNECTIONS_VERSION, pinnedBefore, versionedJson } from "@/server/api-version";
 
 export async function GET(req: NextRequest) {
   try {
     const { tenant, actor } = await requirePermission(req, "project:read");
-    return NextResponse.json(await teamConnections(tenant, actor.workspaces));
+    const legacyProjects = pinnedBefore(req, ORGANIZATION_CONNECTIONS_VERSION);
+    return versionedJson(req, await teamConnections(tenant, actor.workspaces, undefined, { legacyProjects }));
   } catch (err) {
     return errorResponse(err);
   }

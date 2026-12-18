@@ -28,7 +28,7 @@ test("the team's menu, in the owner's order and words", () => {
       ["Shared library", ["Tools", "Skills", "Hooks", "Knowledge"]],
       ["", ["Storage"]],
       ["In", ["API keys", "Connected apps", "API endpoints"]],
-      ["Out", ["Event subscriptions", "MCP servers", "Remote agents", "APIs & services"]],
+      ["Out", ["Event subscriptions", "MCP servers", "Remote agents", "APIs & services", "Secrets & connections"]],
       ["Organization", ["Usage", "Billing", "Files", "Graph", "Organization"]],
     ],
   );
@@ -43,7 +43,7 @@ test("the team's menu, in the owner's order and words", () => {
 // apps (MCP setup folded in, owner 10 Dec 2026), API endpoints (the shared
 // addresses); Out — Event subscriptions (the team's own events), then what
 // agents call. Each keeps its old address.
-test("In and Out list the team's doors, each on its Settings address, keeping the team in the link", () => {
+test("In and Out list the team's doors, keeping the team in the link", () => {
   const nav = accountNav("/dashboard", "acme");
   const section = (title: string) => nav.sections.find((s) => s.title === title)?.items.map((i) => [i.name, i.href]);
   assert.deepEqual(section("In"), [
@@ -56,6 +56,7 @@ test("In and Out list the team's doors, each on its Settings address, keeping th
     ["MCP servers", "/dashboard/library/connections?tab=mcp&tenant=acme"],
     ["Remote agents", "/dashboard/library/connections?tab=remotes&tenant=acme"],
     ["APIs & services", "/dashboard/library/connections?tab=services&tenant=acme"],
+    ["Secrets & connections", "/dashboard/library/oauth?tenant=acme"],
   ]);
   assert.equal(find(nav, "Organization")?.href, "/dashboard/settings?tenant=acme");
 });
@@ -71,6 +72,11 @@ test("on Settings' address exactly one door is current: the part shown, else Set
   assert.deepEqual(on("tab=subscriptions"), ["Event subscriptions"]);
   // A repeated tab is none, as the page reads it: Settings, General.
   assert.deepEqual(on("tab=api&tab=mcp"), ["Organization"]);
+});
+
+test("the standalone Connections page marks the sidebar item current", () => {
+  const nav = accountNav("/dashboard/library/oauth", "acme");
+  assert.deepEqual(items(nav).filter((i) => i.on).map((i) => i.name), ["Secrets & connections"]);
 });
 
 test("Billing is current on the billing and wallet pages", () => {
@@ -99,7 +105,7 @@ test("Out's team webhooks are offered only to an admin over every project; its r
   assert.ok(out({}).includes("Event subscriptions"));
   assert.ok(!out({ manages: false }).includes("Event subscriptions"));
   assert.ok(!out({ accountWide: false }).includes("Event subscriptions"));
-  assert.deepEqual(out({ manages: false }), ["MCP servers", "Remote agents", "APIs & services"]);
+  assert.deepEqual(out({ manages: false }), ["MCP servers", "Remote agents", "APIs & services", "Secrets & connections"]);
 });
 
 test("the team's shared kinds are a door each, lit by ?kind=", () => {

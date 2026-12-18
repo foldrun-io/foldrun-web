@@ -19,7 +19,9 @@ import { jsonObject } from "@/server/body";
 async function postOnce(req: NextRequest) {
   try {
     const { tenant, actor } = await requirePermission(req, "secrets:write");
-    const body = (await jsonObject(req, { optional: true })) as { secret?: string; workspace?: string; provider?: string; scopes?: unknown };
+    const body = (await jsonObject(req, { optional: true })) as { secret?: string; workspace?: string; provider?: string; scopes?: unknown; connection_flow?: unknown };
+    const flow = body.connection_flow;
+    if (flow !== undefined && flow !== "dashboard") return refuse("connection_flow must be dashboard", 400);
     const asked = scopesOf(body.scopes);
     if (asked instanceof Error) return refuse(asked.message, 400);
     if (!body.secret) return refuse("expected { secret }", 400);
@@ -38,7 +40,7 @@ async function postOnce(req: NextRequest) {
       const res = await handoff(req, tenant, actor, { client, secret: body.secret, workspace: body.workspace || undefined, scopes });
       return NextResponse.json({ ...(await res.json()), ...extra });
     }
-    return await startBound(req, tenant, body.secret, scopes === null ? config : { ...config, scopes }, body.workspace || undefined, extra);
+    return await startBound(req, tenant, body.secret, scopes === null ? config : { ...config, scopes }, body.workspace || undefined, extra, undefined, flow);
   } catch (err) {
     return errorResponse(err);
   }

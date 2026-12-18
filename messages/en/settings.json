@@ -375,7 +375,11 @@
     "mcpServerUrl": "MCP server URL",
     "mcpServerHow": "{brand} finds the server's sign-in, registers itself there and opens its consent page. The connection is bound to the server's site, so the token never enters a sandbox. In a tool file or <code>mcpServers:</code>, write <code>Authorization: {header}</code> under <code>headers:</code>.",
     "mcpClientIdOptional": "Client ID (only if the server lets no app register itself)",
-    "mcpRedirectForApp": "Register the app with this redirect URL: <code>{url}</code>"
+    "mcpRedirectForApp": "Register the app with this redirect URL: <code>{url}</code>",
+    "providerPreset": "Provider",
+    "customProvider": "Custom OAuth 2.0",
+    "providerDocs": "OAuth setup for {name}",
+    "aCredentialAgentsUseByNameText": "Manage the credentials agents and tools use to sign in to services."
   },
   "customers": {
     "anAdminWithEveryWorkspaceChanges": "An admin with every {@workspace.one} changes these.",
@@ -854,7 +858,7 @@
     "linkCopied": "Link copied"
   },
   "webhook-subscriptions": {
-    "title": "Webhook subscriptions",
+    "title": "Event subscriptions",
     "description": "Your organization's own webhooks: {brand} POSTs the events each lists, from every {@workspace.one} or the ones you name, signed with its own secret (Standard Webhooks). The same as {cli} webhooks subscriptions and /v1/webhooks.",
     "refused": "Refused (HTTP {status})",
     "subscribed": "{id} subscribed.",
@@ -878,7 +882,7 @@
     "stateSwitchedOff": "Switched off",
     "stateOn": "On",
     "facts": "events {events} · {projects} · secret {hint}",
-    "everyProject": "every {@workspace.one}",
+    "everyProject": "All {@workspace.Other}",
     "switchedOffWhy": "{brand} switched it off: {reason}. Fix the receiver, then send a test or redeliver: an accepted one switches it back on.",
     "test": "Send test",
     "turnOff": "Turn off",
@@ -887,17 +891,24 @@
     "hideDeliveries": "Hide deliveries",
     "addTitle": "Add a subscription",
     "url": "URL",
-    "urlHint": "https; where each event is POSTed",
+    "urlHint": "Events are sent to this HTTPS address.",
     "projects": "{@workspace.Other}",
     "removeChoice": "Remove {name}",
     "addChoice": "Add “{name}”",
-    "projectsHint": "Leave empty for every {@workspace.one}.",
+    "projectsHint": "Leave empty for all {@workspace.Other}.",
     "events": "Events",
-    "everyEvent": "every event",
-    "askingOnly": "an agent's questions",
+    "askingOnly": "A run is waiting for an answer to a question an agent asked.",
     "note": "Note",
     "add": "Add subscription",
-    "needsAdmin": "Webhook subscriptions hear events from every {@workspace.one}: an admin with access to every {@workspace.one} manages them."
+    "needsAdmin": "Webhook subscriptions hear events from every {@workspace.one}: an admin with access to every {@workspace.one} manages them.",
+    "urlInvalid": "Enter a valid HTTP or HTTPS URL.",
+    "eventsHint": "Choose which events to send.",
+    "runs": "Runs",
+    "people": "People",
+    "money": "Money",
+    "health": "Health",
+    "all": "All",
+    "everyEventAbout": "Send every event except test deliveries."
   },
   "tracked": {
     "add": "Add",

@@ -54,24 +54,42 @@ export async function workspaceConnections(tenant: string, workspace: string, sh
   return projectConnections(files);
 }
 
-type WithProject<T> = T & { project: string };
+type WithProject<T, Project = string> = T & { project: Project };
 export interface TeamConnections {
   remotes: WithProject<Connections["remotes"][number]>[];
-  mcpServers: WithProject<Connections["mcpServers"][number]>[];
-  apis: WithProject<Connections["apis"][number]>[];
+  mcpServers: WithProject<Connections["mcpServers"][number], string | null>[];
+  apis: WithProject<Connections["apis"][number], string | null>[];
   sites: WithProject<Connections["sites"][number]>[];
 }
 
-/** Every project the caller may see (`workspaces` null: all), one row per project and connection. */
-export async function teamConnections(tenant: string, workspaces: string[] | null): Promise<TeamConnections> {
+/** Organization tools have one row per library file. Project rows retain their own scope. */
+export async function teamConnections(tenant: string, workspaces: string[] | null, project?: string, { legacyProjects = false } = {}): Promise<TeamConnections> {
   const shelf = workspaces === null ? teamFiles(tenant) : [];
-  const out: TeamConnections = { remotes: [], mcpServers: [], apis: [], sites: [] };
+  const organization = projectConnections(project === undefined && !legacyProjects ? shelf : []);
+  const out: TeamConnections = {
+    remotes: [],
+    mcpServers: organization.mcpServers.map((x) => ({ ...x, project: null })),
+    apis: organization.apis.map((x) => ({ ...x, project: null })),
+    sites: [],
+  };
+  function addTools<T extends { file: string; agents: string[] }>(rows: WithProject<T, string | null>[], tools: T[], workspace: string) {
+    for (const tool of tools) {
+      if (!legacyProjects && tool.file.startsWith("library/")) {
+        const shared = rows.find((r) => r.project === null && r.file === tool.file);
+        if (shared) shared.agents = [...new Set([...shared.agents, ...tool.agents])];
+        else rows.push({ ...tool, project: null });
+      } else {
+        rows.push({ ...tool, project: workspace });
+      }
+    }
+  }
   for (const w of listWorkspaces(tenant)) {
+    if (project !== undefined && w.name !== project) continue;
     if (workspaces !== null && !workspaces.includes(w.name)) continue;
     const c = await workspaceConnections(tenant, w.name, shelf);
     out.remotes.push(...c.remotes.map((x) => ({ ...x, project: w.name })));
-    out.mcpServers.push(...c.mcpServers.map((x) => ({ ...x, project: w.name })));
-    out.apis.push(...c.apis.map((x) => ({ ...x, project: w.name })));
+    addTools(out.mcpServers, c.mcpServers, w.name);
+    addTools(out.apis, c.apis, w.name);
     out.sites.push(...c.sites.map((x) => ({ ...x, project: w.name })));
   }
   return out;

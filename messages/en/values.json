@@ -183,9 +183,9 @@
   },
   "webhookEvent": {
     "failed": "a run failed",
-    "completed": "a run completed (not test runs or quiet flows)",
+    "completed": "A run completed. Eval cases and ad hoc runs do not send this event.",
     "blocked": "a run completed but its verdict is BLOCKED: the work refused itself",
-    "awaiting-approval": "a run is waiting on a person: a gate, or an agent's question",
+    "awaiting-approval": "A run is waiting for a person to approve a gate or answer an agent’s question.",
     "quarantined": "a flow's disable_after: tripped and it has stopped firing",
     "sla": "a run has passed its flow's sla: and is still going",
     "budget": "a {@workspace.one} has spent 80%, then 95%, of its budget",
@@ -217,7 +217,8 @@
   },
   "mcpTransport": {
     "http": "HTTP",
-    "stdio": "program in the sandbox"
+    "stdio": "program in the sandbox",
+    "sse": "SSE"
   },
   "apiKind": {
     "http": "HTTP",
@@ -269,5 +270,21 @@
     "claude": "from Claude Code",
     "codex": "from Codex",
     "plain": "a plain skill"
+  },
+  "webhookFilter": {
+    "failed": "Failed",
+    "completed": "Completed",
+    "blocked": "Blocked",
+    "paused": "Paused",
+    "quarantined": "Quarantined",
+    "sla": "SLA",
+    "awaiting-approval": "Awaiting approval",
+    "asking": "Questions",
+    "budget": "Budget",
+    "room": "Capacity",
+    "provider": "Provider",
+    "alert": "Alert",
+    "security": "Security",
+    "all": "All events"
   }
 }

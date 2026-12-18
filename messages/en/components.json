@@ -1302,7 +1302,8 @@
     "teamSettings": "{@account.One}",
     "projectSettings": "{@workspace.One} settings",
     "sectionMonitor": "Monitor",
-    "sectionSharedLibrary": "Shared library"
+    "sectionSharedLibrary": "Shared library",
+    "secretsConnections": "Secrets & connections"
   },
   "new-menu": {
     "aProcedureAnyAgentCanFollow": "A procedure any agent can follow",
@@ -2289,7 +2290,9 @@
     "flowAddressesLine": "A flow started by a webhook or an email, or published over A2A, has an address of its own: each project lists them, with their tokens, under Flow endpoints. Beside each project, its run socket.",
     "flowEndpointCount": "{n, plural, one {# flow endpoint} other {# flow endpoints}}",
     "addMcp": "Add MCP server",
-    "addApi": "Add API"
+    "addApi": "Add API",
+    "organizationScope": "{@account.One} (all {@workspace.other})",
+    "signInWithOAuth": "Sign in to a service with OAuth →"
   },
   "shared-sessions": {
     "title": "Shared sessions",
@@ -2475,5 +2478,40 @@
     "keepsUnreviewed": "Already in the folder ({n, plural, one {# file} other {# files}}): an overwrite keeps them, and they are reviewed when you choose it",
     "unreadable": "The answer could not be read — try again",
     "inHistory": "The change is in History."
+  },
+  "add-connection-tool": {
+    "description": "Choose what to connect and where agents can use it.",
+    "nameHint": "Start with a lowercase letter. Use lowercase letters, digits and single dashes.",
+    "scope": "Scope",
+    "chooseProject": "Choose a {@workspace.one}",
+    "streamable": "Streamable HTTP",
+    "sandboxProgram": "Program in the sandbox",
+    "rest": "REST",
+    "command": "Command",
+    "target": "Target",
+    "url": "URL",
+    "baseUrl": "Base URL",
+    "addressInvalid": "Enter a valid address or command for this type.",
+    "arguments": "Arguments",
+    "argumentsHint": "One argument per line. Pin packages to a version.",
+    "pinRequired": "Pin {pkg} to a version.",
+    "proto": "Protocol definition (.proto)",
+    "protoHint": "Paste the service definition. It is saved beside the tool.",
+    "signIn": "Sign-in",
+    "noAuth": "None",
+    "headerSecret": "Key or header",
+    "headerName": "Header name",
+    "headerHint": "Authorization sends a Bearer token. Other headers send the secret as stored.",
+    "oauth": "OAuth connection",
+    "connectOAuth": "Connect a new one…",
+    "chooseSecret": "Choose a vault secret",
+    "vaultFailed": "Could not load vault secrets.",
+    "saveFailed": "Could not save the tool.",
+    "secretExists": "A vault secret already uses that name. Choose another name.",
+    "toolExists": "A tool already uses this name.",
+    "cancel": "Cancel",
+    "chooseConnection": "Choose a connection",
+    "backToTool": "Back to the tool",
+    "draftFailed": "The browser could not save this tool draft. Allow session storage to connect a new service from here."
   }
 }

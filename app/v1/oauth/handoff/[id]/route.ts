@@ -28,7 +28,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ id: string }>
     // Not used up here: a lost answer to Accept can be retried, giving the
     // same person a new consent in this browser. It is used up when a consent
     // started from it completes (oauth-connect.ts), or after ten minutes.
-    return await startBound(req, tenant, seen.name, typeof seen.scopes === "string" ? { ...config, scopes: seen.scopes } : config, seen.workspace, {}, id);
+    return await startBound(req, tenant, seen.name, typeof seen.scopes === "string" ? { ...config, scopes: seen.scopes } : config, seen.workspace, {}, id, undefined, seen.createOnly);
   } catch (err) {
     return errorResponse(err);
   }
