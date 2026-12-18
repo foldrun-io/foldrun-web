@@ -767,7 +767,7 @@ test("foldrun whoami and keys work from the credentials file alone", opts, async
   const who = cli("whoami");
   assert.equal(who.status, 0, who.stderr);
   assert.match(who.stdout, /cli · /);
-  assert.match(who.stdout, /account\s+acme-e2e/);
+  assert.match(who.stdout, /organization\s+acme-e2e/);
   assert.match(who.stdout, /role\s+admin/);
   assert.match(who.stdout, /credentials\.json/);
 
@@ -1042,9 +1042,11 @@ test("a signed Stripe payment credits the ledger exactly once", hosted, async ()
 // The operator console's levers are driven in foldrun-admin's
 // console-e2e.test.ts, on the console's own host (28 Oct 2026).
 
-test("no trial: confirming the address grants nothing, then or later (FOL-384)", hosted, async () => {
-  // The founder confirmed right after signup (above); no credits landed.
-  assert.equal(Math.round(((balanceAtVerify ?? 0) - (balanceAtSignup ?? 0)) * 100), 0, "no free credits (owner, 27 Nov 2026)");
+test("welcome credit: confirming the address grants it once, never again (S9, owner 16 Dec 2026; no trial, FOL-384)", hosted, async () => {
+  // The founder confirmed right after signup (above): the welcome credit (billing.welcome_credit_usd,
+  // default $5) landed once; there is no trial and no other free credit.
+  const welcomeUsd = Number(process.env.FOLDRUN_WELCOME_CREDIT_USD ?? 5);
+  assert.equal(Math.round(((balanceAtVerify ?? 0) - (balanceAtSignup ?? 0)) * 100), Math.round(welcomeUsd * 100), "the welcome credit, once (S9)");
   const me = (await (await fetch(`${base}/v1/auth/session`, { headers: { cookie } })).json()) as { user: { id: string; email: string } };
   const before = (await (await fetch(`${base}/v1/billing`, { headers: { cookie } })).json()) as { balanceUsd: number };
   const token = verifyToken;
@@ -1162,7 +1164,7 @@ test("a sender can use the new event URL from a run already parked before R2", o
 });
 
 test("removed callback paths return 404", opts, async () => {
-  for (const route of ["/v1/organization/hooks", "/v1/organization/hooks/default/hello/note", "/v1/inbox/default/hello/mail", "/v1/events/default/hello/run", "/a2a/default/hello", "/a2a/default/hello/flows/note", "/a2a/default/hello/flows/note/.well-known/agent-card.json"]) {
+  for (const route of ["/v1/hooks", "/v1/hooks/default/hello/note", "/v1/inbox/default/hello/mail", "/v1/events/default/hello/run", "/a2a/default/hello", "/a2a/default/hello/flows/note", "/a2a/default/hello/flows/note/.well-known/agent-card.json"]) {
     for (const method of ["GET", "POST"]) assert.equal((await fetch(base + route, { method })).status, 404, route);
   }
 });
