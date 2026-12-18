@@ -32,6 +32,7 @@ import { dnsWallEnabled } from "@/platform/run-dns";
 import { Bot } from "lucide-react";
 import { Page, PageHeader, IconBox, Tag, Chip, Panel, SummaryCard, FactRow, SettingsCard, EmptyState } from "@foldrun/ui/react/page";
 import { GuardedEditor } from "@/components/guarded-editor";
+import { computeLabel } from "@/components/editor-context-model";
 import { MoreMenu } from "@/components/versions";
 import { Status } from "@/components/status";
 import { buttonVariants } from "@foldrun/ui/react/button";
@@ -92,17 +93,21 @@ export default async function AgentPage({
   // A file saved with frontmatter that does not parse ("Save anyway") still
   // opens its page, so the Edit tab can repair it (Codex).
   let ownNetworkRaw: unknown;
+  let ownComputeRaw: unknown;
   // The file's bytes as the editor's key: a change made on the right (the
   // network card) reloads the editor on the left (Codex, 13 Dec 2026).
   let agentRevision = "";
   try {
     const text = fs.readFileSync(agentFile, "utf8");
     agentRevision = createHash("sha256").update(text).digest("hex").slice(0, 16);
-    ownNetworkRaw = configMatter(text).data.network;
+    const front = configMatter(text).data;
+    ownNetworkRaw = front.network;
+    ownComputeRaw = front.compute;
   } catch {
     ownNetworkRaw = undefined;
   }
   const ownNetwork = readNetwork(ownNetworkRaw).setting;
+  const ownCompute = computeLabel(ownComputeRaw);
   // Whether a browsing step of this agent is held to that list here (FOL-110
   // phase 3): the folder's half from listAgents, the install's switches from
   // this server's environment — the same rule the runner applies per step.
@@ -173,6 +178,7 @@ export default async function AgentPage({
           <SummaryCard
             items={[
               { label: $t("workspace.agents-agent-page.model"), value: <span className="font-mono">{info.model}</span> },
+              { label: $t("components.editor-context-model.sandboxCompute"), value: ownCompute ?? $t("workspace.agents-agent-page.defaultCompute") },
               { label: $t("workspace.agents-agent-page.owner"), value: info.owner ? <><Email value={info.owner} />{info.ownerFrom !== "agent" && <span className="text-fg-muted">{" "}{$t("workspace.agents-agent-page.fromThe", { ownerFrom: info.ownerFrom ?? "" })}</span>}</> : "none" },
               { label: $t("workspace.agents-agent-page.calledBy"), value: callers.length ? callers.join(", ") : $t("workspace.agents-agent-page.noFlow") },
               { label: $t("workspace.agents-agent-page.stepsOnRecord"), value: steps.length },

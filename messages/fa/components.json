@@ -538,8 +538,9 @@
     "perRunCap": "سقف هر اجرا",
     "perStep": "هر بار که ایجنت اجرا می‌شود: {v0}",
     "providerBlock": "بلوک provider",
-    "resourcesOverTheSizeClassS": "resources: به‌جای مقادیر کلاس اندازه",
-    "sandboxSize": "اندازه سندباکس",
+    "sandboxCompute": "سقف منابع پردازشی سندباکس",
+    "computeVcpu": "{n} پردازندهٔ مجازی",
+    "computeDisk": "{n} دیسک",
     "tagsThatLoadIt": "برچسب‌هایی که آن را بارگذاری می‌کنند",
     "theMostThisAgentMaySpend": "بیشترین هزینه‌ای که این ایجنت می‌تواند در یک اجرا داشته باشد",
     "theProgramThisToolRuns": "برنامه‌ای که این ابزار اجرا می‌کند",
@@ -1777,6 +1778,9 @@
     "statusPage": "صفحه وضعیت ←"
   },
   "step-image-model": {
+    "heldDisk": "دیسک رزروشده: {disk} گیبی‌بایت",
+    "heldCompute": "رزروشده: {compute}",
+    "configuredCompute": "منابع پردازشی تنظیم‌شده: {compute}",
     "aRunDoesnTChangeIts": "اجرا تنظیمات خودش را تغییر نمی‌دهد؛ آن را به‌صورت اصلاح پیشنهاد کنید تا یک نفر اعمالش کند.",
     "apiKey": "کلید API",
     "bearerToken": "توکن bearer",

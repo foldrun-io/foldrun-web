@@ -37,22 +37,21 @@ export function stepImage(step: Pick<StepRecord, "image">): StepImageView | null
   return { label, title };
 }
 
-/** What the step's sandbox held, as numbers: "2 vCPU · 4 GiB" — the bill's
- *  figures (core-seconds, GiB-seconds), not the class name, so nobody has to
- *  remember what `large` means. The tooltip says the class, the agent's
- *  `resources:` when it set any, and how long the CPU cap held the step back. */
-export function stepHeld(step: Pick<StepRecord, "reserved" | "size" | "resources" | "actual">): StepImageView | null {
+/** The compute this sandbox held, and the agent’s configured figures. */
+export function stepHeld(step: Pick<StepRecord, "reserved" | "compute" | "resources" | "actual">): StepImageView | null {
   const r = step.reserved;
   if (!r) return null;
   const n = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
   const label = $t("components.step-image-model.vcpuGib", { v0: String(n(r.cpus)), v1: String(n(r.memGiB)) });
-  const asked = step.resources
-    ? Object.entries(step.resources).map(([k, v]) => `${k}: ${v}`).join(", ")
-    : null;
+  const { cpu, memory, disk } = step.resources ?? {};
+  const asked = Object.entries(step.compute ?? { vcpu: cpu, memory, disk })
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => `${key}: ${value}`).join(", ");
   const throttled = step.actual?.throttledSecs;
   const title = [
-    `held ${label}${step.size ? ` — size: ${step.size}` : ""}`,
-    asked ? `resources: ${asked}` : null,
+    $t("components.step-image-model.heldCompute", { compute: label }),
+    r.diskGiB === undefined ? null : $t("components.step-image-model.heldDisk", { disk: String(r.diskGiB) }),
+    asked ? $t("components.step-image-model.configuredCompute", { compute: asked }) : null,
     typeof throttled === "number" && throttled > 0 ? $t("components.step-image-model.theCpuCapHeldItBack", { v0: String(throttled.toFixed(1)) }) : null,
   ].filter(Boolean).join("\n");
   return { label, title };

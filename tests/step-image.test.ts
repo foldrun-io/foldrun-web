@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { stepImage, stepHeld, browserPodNote, podTries, browserPodPanel, stepCredential, stepStartup, stepRefused } from "../components/step-image-model.ts";
-import { resourcesLabel } from "../components/editor-context-model.ts";
+import { computeLabel } from "../components/editor-context-model.ts";
 
 test("the chip: slim through the pod, slim, full, or nothing on a record from before", () => {
   assert.deepEqual(stepImage({ image: { variant: "slim", why: "browses through the account's browser pod", pod: true } }), {
@@ -99,27 +99,28 @@ test("FOL-74: a search pod booting beside the step pod is its own lane in the ch
   assert.doesNotMatch(up!.title, /\+0\.00s/);
 });
 
-test("what a step held reads as numbers, with the class and the agent's resources: behind it", () => {
+test("what a step held reads as numbers, with configured compute", () => {
   assert.equal(stepHeld({}), null, "a record from before sizes");
-  const plain = stepHeld({ size: "large", reserved: { cpus: 3, memGiB: 6 } })!;
+  const plain = stepHeld({ reserved: { cpus: 3, memGiB: 6 } })!;
   assert.equal(plain.label, "3 vCPU · 6 GiB");
-  assert.equal(plain.title, "held 3 vCPU · 6 GiB — size: large");
+  assert.equal(plain.title, "Reserved 3 vCPU · 6 GiB");
   const own = stepHeld({
-    size: "large",
-    reserved: { cpus: 1, memGiB: 1.5 },
-    resources: { cpu: 1, memory: "1536Mi" },
+    reserved: { cpus: 1, memGiB: 1.5, diskGiB: 1.25 },
+    compute: { vcpu: 1, memory: "1536Mi", disk: "1.25Gi" },
     actual: { busyCpuSecs: 40, peakMemBytes: null, rxBytes: null, txBytes: null, throttledSecs: 12.25 },
   })!;
   assert.equal(own.label, "1 vCPU · 1.5 GiB");
-  assert.match(own.title, /resources: cpu: 1, memory: 1536Mi/);
+  assert.match(own.title, /Reserved disk: 1\.25 GiB/);
+  assert.match(own.title, /Configured compute: vcpu: 1, memory: 1536Mi, disk: 1\.25Gi/);
   assert.match(own.title, /the CPU cap held it back 12\.3s/);
 });
 
-test("the editor's resources: chip", () => {
-  assert.equal(resourcesLabel({ cpu: 1, memory: "3Gi", disk: "12Gi" }), "1 cpu · 3Gi · 12Gi disk");
-  assert.equal(resourcesLabel({ memory: "4Gi" }), "4Gi");
-  assert.equal(resourcesLabel({}), null);
-  assert.equal(resourcesLabel("big"), null);
+test("the editor's compute: chip", () => {
+  assert.equal(computeLabel({ vcpu: 1, memory: "3Gi", disk: "12Gi" }), "1 vCPU · 3Gi · 12Gi disk");
+  assert.equal(computeLabel({ vcpu: null, memory: "4Gi" }), "4Gi");
+  assert.equal(computeLabel({ vcpu: { toString: null }, disk: "1.25Gi" }), "1.25Gi disk");
+  assert.equal(computeLabel({}), null);
+  assert.equal(computeLabel("big"), null);
 });
 
 test("refused paths: named on the run page, quiet when there were none (FOL-96)", () => {

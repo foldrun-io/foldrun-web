@@ -538,8 +538,9 @@
     "perRunCap": "per-run cap",
     "perStep": "each time the agent runs: {v0}",
     "providerBlock": "provider block",
-    "resourcesOverTheSizeClassS": "resources: over the size class's figures",
-    "sandboxSize": "sandbox size",
+    "sandboxCompute": "Sandbox compute limits",
+    "computeVcpu": "{n} vCPU",
+    "computeDisk": "{n} disk",
     "tagsThatLoadIt": "tags that load it",
     "theMostThisAgentMaySpend": "the most this agent may spend in one run",
     "theProgramThisToolRuns": "the program this tool runs",
@@ -1777,6 +1778,9 @@
     "statusPage": "Status page →"
   },
   "step-image-model": {
+    "heldDisk": "Reserved disk: {disk} GiB",
+    "heldCompute": "Reserved {compute}",
+    "configuredCompute": "Configured compute: {compute}",
     "aRunDoesnTChangeIts": "A run doesn't change its own setup — propose it as a fix, and a person applies it.",
     "apiKey": "API key",
     "bearerToken": "bearer token",

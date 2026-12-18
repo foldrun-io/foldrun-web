@@ -35,6 +35,7 @@
     "workspaceOrDefault": "{@workspace.one} یا پیش‌فرض"
   },
   "agents-agent-page": {
+    "defaultCompute": "پیش‌فرض‌ها در محدودهٔ سقف‌ها",
     "activity": "فعالیت",
     "agents": "ایجنت‌ها",
     "calledBy": "فراخوانی‌شده از",
