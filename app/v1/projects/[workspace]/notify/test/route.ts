@@ -28,7 +28,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const { workspace } = await ctx.params;
     const { tenant } = await requirePermission(req, "run:start");
     if (!fs.existsSync(workspaceDir(tenant, workspace))) {
-      return refuse(`no workspace "${workspace}"`, 404);
+      return refuse(`no project "${workspace}"`, 404);
     }
     const limited = await refuseWhenLimited(`notify-test:${tenant}:${workspace}`, TESTS_PER_HOUR, 3600);
     if (limited) return limited;

@@ -98,8 +98,8 @@ test("the flow route refuses compact: compaction is for agent runs", async () =>
 
 test("the OpenAPI agent run body has compact; the flow run body does not", () => {
   const props = (op: string) => (SHAPES[op]?.body as { properties?: Record<string, unknown> } | undefined)?.properties ?? {};
-  assert.ok("compact" in props("POST /v1/projects/{workspace}/agents/{agent}/run"));
-  assert.ok(!("compact" in props("POST /v1/projects/{workspace}/flows/{flow}/run")));
+  assert.ok("compact" in props("POST /v1/projects/{project}/agents/{agent}/run"));
+  assert.ok(!("compact" in props("POST /v1/projects/{project}/flows/{flow}/run")));
 });
 
 test("the dashboard runs table labels a compaction run as a conversation summary, from the language files (no hard-coded words)", () => {

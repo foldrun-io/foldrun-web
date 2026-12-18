@@ -23,7 +23,7 @@ import { isIntlZone } from "./trigger-timezone";
 async function patch(endpoint: string, tenant: string, body: Record<string, unknown>): Promise<Defaults> {
   const res = await fetch(endpoint, {
     method: "PATCH",
-    headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+    headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
@@ -155,15 +155,15 @@ export function ConcurrencyCard({ endpoint, tenant, initial, plan }: { endpoint:
   );
 }
 
-/** A step waiting for room to start (GET /v1/team/usage/compute `waiting`). */
+/** A step waiting for room to start (GET /v1/organization/usage/compute `waiting`). */
 export type RoomWaitRow = { workspace: string; runId: string; flow: string; step: number; agent: string; since: string; why: string; cpus: number; memGiB: number; diskGiB?: number; level?: string };
 
-/** What a level's running steps hold (GET /v1/team/usage/compute). */
+/** What a level's running steps hold (GET /v1/organization/usage/compute). */
 export type HeldRow = { vcpu: number; memGiB: number; diskGiB?: number; steps: number };
 /** The figures a level allows; null is no cap at that level. */
 export type PoolRow = { vcpu: number | null; memGiB: number | null; diskGiB?: number | null; stepVcpu?: number | null; stepMemGiB?: number | null; stepDiskGiB?: number | null; source?: string | null; stepDefault?: string[] };
 /** The account's runs waiting for their turn and the most before a new one
- *  is refused (GET /v1/team/usage/compute `runsWaiting`, FOL-100). */
+ *  is refused (GET /v1/organization/usage/compute `runsWaiting`, FOL-100). */
 export type RunsWaitingRow = { waiting: number | null; limit: number | null };
 
 const LEVEL_WORDS = localized(() => ({
@@ -212,15 +212,15 @@ export function ComputeCard({
     const blank = v.vcpu.trim() === "" && v.memGiB.trim() === "" && v.diskGiB.trim() === "";
     const res0 = await fetch(endpoint, {
       method: "PATCH",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       body: JSON.stringify({ compute: blank ? null : { vcpu: v.vcpu.trim() || null, memGiB: v.memGiB.trim() || null, diskGiB: v.diskGiB.trim() || null } }),
     });
     const d = (await res0.json().catch(() => ({}))) as { error?: string; defaults?: Defaults; flow?: { compute?: Defaults["compute"] } };
     if (!res0.ok) throw new Error(d.error ?? `${res0.status}`);
     if (level === "account") {
-      const res = await fetch("/v1/team/usage/compute", { headers: { "x-foldrun-tenant": tenant } }).catch(() => null);
+      const res = await fetch("/v1/organization/usage/compute", { headers: { "x-foldrun-organization": tenant } }).catch(() => null);
       // The API's names (agentVcpu, inUse.agents, waiting[].at) read back into the rows the page drew from the server.
-      const fresh = res && res.ok ? (fromPublic("GET", "/v1/team/usage/compute", await res.json().catch(() => null)) as { compute?: PoolRow; inUse?: HeldRow; waiting?: RoomWaitRow[]; runsWaiting?: RunsWaitingRow } | null) : null;
+      const fresh = res && res.ok ? (fromPublic("GET", "/v1/organization/usage/compute", await res.json().catch(() => null)) as { compute?: PoolRow; inUse?: HeldRow; waiting?: RoomWaitRow[]; runsWaiting?: RunsWaitingRow } | null) : null;
       if (fresh?.compute && fresh.inUse) setLive({ pool: fresh.compute, inUse: fresh.inUse, waiting: fresh.waiting ?? [], runsWaiting: fresh.runsWaiting ?? runsWaiting, at: Date.now() });
     }
     // The flow route answers the flow; the settings routes, the defaults.
@@ -395,7 +395,7 @@ export function AlertsCard({ endpoint, tenant, initial, inherited }: { endpoint:
               <Input
                 value={String(form.value[f.key] ?? "")}
                 onChange={(e) => form.setValue({ ...form.value, [f.key]: e.target.value })}
-                placeholder={inherited?.[f.key] !== undefined ? `account: ${String(inherited[f.key])}` : f.placeholder}
+                placeholder={inherited?.[f.key] !== undefined ? `organization: ${String(inherited[f.key])}` : f.placeholder}
                 className="max-w-[10rem]"
               />
             </Field>

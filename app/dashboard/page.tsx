@@ -199,7 +199,7 @@ export default async function Dashboard({
         search={$t("dashboard.page.searchWorkspace")}
         title={$t("dashboard.page.workspace")}
         actions={
-          <Link href={`/dashboard?create=workspace${rest}`} className={buttonVariants({ variant: "secondary" })}>
+          <Link href={`/dashboard?create=project${rest}`} className={buttonVariants({ variant: "secondary" })}>
             <Plus aria-hidden />
             {$t("dashboard.page.newWorkspace")}
           </Link>

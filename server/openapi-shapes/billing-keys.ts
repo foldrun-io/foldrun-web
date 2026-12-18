@@ -42,7 +42,7 @@ const ledgerLine = (extra: Record<string, Schema> = {}): Schema => ({
   ...obj({
     t: str("when, ISO"),
     kind: str("topup | run | adjustment | grant | expire"),
-    usd: { ...num, description: "positive credits the account, negative spends it; for a run, the charge" },
+    usd: { ...num, description: "positive credits the organization, negative spends it; for a run, the charge" },
     meter: obj({ steps: int, computeSecs: num, netBytes: int, netInBytes: int, netOutBytes: int }),
     split: { ...obj({ modelUsd: num, computeUsd: num, networkUsd: num }), description: "the charge in its parts; they sum to -usd. Absent on older lines" },
     waived: Waived,
@@ -102,7 +102,7 @@ const libraryKind = "tools | hooks | knowledge | memory | skills";
 // X-Foldrun-Partner, X-Foldrun-Timestamp, X-Foldrun-Signature (v1=HMAC-SHA256
 // over timestamp, method, path and body) — server/partner-topups.ts.
 const PartnerOrder = obj({
-  id: str("ptu_…"), label: str("the masked account line the customer confirmed"),
+  id: str("ptu_…"), label: str("the masked organization line the customer confirmed"),
   usd: num, toman: int, rial: { ...int, description: "toman × 10, the amount sent to the gateway" }, tomanPerUsd: int,
   status: str("pending | credited | failed"),
   authority: { type: ["string", "null"] }, refId: { type: ["string", "null"], description: "the gateway's receipt" },
@@ -119,15 +119,15 @@ const PARTNER_TOPUPS: Record<string, Shape> = {
     response: obj({ tomanPerUsd: int, setAt: { type: ["string", "null"], description: "when the operator saved it" }, min: num, max: num }),
   },
   "POST /v1/billing/partner/topups/quote": {
-    body: obj({ account: str("a sign-in email or the account id"), usd: num }, ["account", "usd"]),
-    response: obj({ account: obj({ label: str() }), usd: num, toman: int, rial: int, tomanPerUsd: int, setAt: { type: ["string", "null"] } }),
+    body: obj({ organization: str("a sign-in email or the organization id"), usd: num }, ["organization", "usd"]),
+    response: obj({ organization: obj({ label: str() }), usd: num, toman: int, rial: int, tomanPerUsd: int, setAt: { type: ["string", "null"] } }),
   },
   "POST /v1/billing/partner/topups": {
     status: "201",
     body: obj({
-      account: str(), usd: num, toman: { ...int, description: "the figure the customer was shown; 409 with a new quote when the rate moved" },
+      organization: str(), usd: num, toman: { ...int, description: "the figure the customer was shown; 409 with a new quote when the rate moved" },
       plan: obj({ plan: { type: "string", enum: ["starter", "pro", "max"] } as Schema, newOnly: bool, maxUsd: num }, ["plan"]),
-    }, ["account", "usd", "toman"]),
+    }, ["organization", "usd", "toman"]),
     response: obj({ order: PartnerOrder }),
   },
   "GET /v1/billing/partner/topups": { response: obj({ orders: arr(UnsettledOrder, "the storefront's orders with a gateway session and no credit yet, oldest first") }) },
@@ -140,7 +140,7 @@ const PARTNER_TOPUPS: Record<string, Shape> = {
   "POST /v1/billing/partner/topups/{id}/failed": { body: obj({ reason: str() }), response: obj({ order: PartnerOrder }) },
   "POST /v1/billing/partner/signups": {
     status: "202",
-    body: obj({ email: str("the address to open an account for"), ip: str("the customer's address, for the per-address limit"), next: str("charge | plans — where the link returns the customer (default charge)"), plan: { type: "string", enum: ["starter", "pro", "max"], description: "with next: plans, the size the customer chose" } as Schema }, ["email"]),
+    body: obj({ email: str("the address to open an organization for"), ip: str("the customer's address, for the per-address limit"), next: str("charge | plans — where the link returns the customer (default charge)"), plan: { type: "string", enum: ["starter", "pro", "max"], description: "with next: plans, the size the customer chose" } as Schema }, ["email"]),
     response: obj({ status: str("sent: the link is mailed; exists: the address already has a login (answered 200)") }),
   },
 };
@@ -192,7 +192,7 @@ const Entitlement = {
 } as Schema;
 // Wallet spending and limit this period.
 const ExtraUsage = obj(
-  { on: legacyExtraUsage, wallet: { ...bool, description: "True for a wallet-only team, whose period is a UTC calendar month." }, capUsd: nullable(num), spentUsd: { ...nullable(num), description: "spent this period; null to a member or key scoped to some projects" } as Schema, heldUsd: { ...nullable(num), description: "held by calls in flight; null as spentUsd" } as Schema, periodStart: str("ISO time"), periodEnd: str("ISO time") },
+  { on: legacyExtraUsage, wallet: { ...bool, description: "True for a wallet-only organization, whose period is a UTC calendar month." }, capUsd: nullable(num), spentUsd: { ...nullable(num), description: "spent this period; null to a member or key scoped to some projects" } as Schema, heldUsd: { ...nullable(num), description: "held by calls in flight; null as spentUsd" } as Schema, periodStart: str("ISO time"), periodEnd: str("ISO time") },
   ["on", "capUsd", "spentUsd", "heldUsd", "periodStart", "periodEnd"],
 );
 const PlanOffer = obj({
@@ -225,12 +225,12 @@ const CODING_PLANS: Record<string, Shape> = {
   },
   "DELETE /v1/billing/coding-plan": { noBody: "stops the renewal; the plan runs to the end of its period", response: obj({ plan: nullable(CodingPlan) }) },
   "POST /v1/billing/partner/plans": {
-    body: obj({ account: str("a sign-in email or the account id"), plan: PLAN_NAME, maxUsd: { type: "number", description: "the most this purchase may charge, USD — the price the customer confirmed" } as Schema, newOnly: { type: "boolean", description: "default true: refuse when the account already has a live plan" } as Schema }, ["account", "plan", "maxUsd"]),
-    response: obj({ account: obj({ label: str() }), plan: CodingPlan, chargedUsd: num }),
+    body: obj({ organization: str("a sign-in email or the organization id"), plan: PLAN_NAME, maxUsd: { type: "number", description: "the most this purchase may charge, USD — the price the customer confirmed" } as Schema, newOnly: { type: "boolean", description: "default true: refuse when the organization already has a live plan" } as Schema }, ["organization", "plan", "maxUsd"]),
+    response: obj({ organization: obj({ label: str() }), plan: CodingPlan, chargedUsd: num }),
   },
   "POST /v1/billing/partner/plans/offer": {
-    body: obj({ account: str("a sign-in email or the account id") }, ["account"]),
-    response: obj({ account: obj({ label: str() }), prices: obj({ starter: nullable(num), pro: nullable(num), max: nullable(num) }), available: obj({ starter: bool, pro: bool, max: bool }), plan: nullable(obj({ plan: PLAN_NAME, status: str(), periodEnd: str() })), shortfallUsd: obj({ starter: nullable(num), pro: nullable(num), max: nullable(num) }) }),
+    body: obj({ organization: str("a sign-in email or the organization id") }, ["organization"]),
+    response: obj({ organization: obj({ label: str() }), prices: obj({ starter: nullable(num), pro: nullable(num), max: nullable(num) }), available: obj({ starter: bool, pro: bool, max: bool }), plan: nullable(obj({ plan: PLAN_NAME, status: str(), periodEnd: str() })), shortfallUsd: obj({ starter: nullable(num), pro: nullable(num), max: nullable(num) }) }),
   },
 };
 
@@ -305,11 +305,11 @@ const deleteShelf: Shape = {
 
 export const SHAPES: Record<string, Shape> = {
   "POST /v1/billing": {
-    noBody: "refused with 404 for every caller since FOL-94 (28 Oct 2026): credit comes from a payment (POST /v1/billing/checkout) or the platform team",
+    noBody: "refused with 404 for every caller since FOL-94 (28 Oct 2026): credit comes from a payment (POST /v1/billing/checkout) or the platform organization",
     noResponse: "always the 404 error answer",
   },
   "POST /v1/billing/card": {
-    noBody: "starts a Stripe Checkout in setup mode for the account's own customer; nothing to choose",
+    noBody: "starts a Stripe Checkout in setup mode for the organization's own customer; nothing to choose",
     response: obj({ ok: bool, url: str("Stripe's page that collects the card; it returns to /v1/billing/confirm") }, ["ok", "url"]),
   },
   "GET /v1/billing/confirm": {
@@ -325,7 +325,7 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({
       details: nullable(BillingDetails),
       stripe: { ...bool, description: "card payments are configured on this install" },
-      customer: { ...bool, description: "the account has a Stripe customer" },
+      customer: { ...bool, description: "the organization has a Stripe customer" },
       tax: { ...bool, description: "Stripe Tax works GST out from the address" },
     }),
   },
@@ -351,7 +351,7 @@ export const SHAPES: Record<string, Shape> = {
   },
   "GET /v1/billing/invoices": {
     response: obj({
-      stripe: { ...bool, description: "Stripe is configured and the account has a customer there — false means no invoices to list" },
+      stripe: { ...bool, description: "Stripe is configured and the organization has a customer there — false means no invoices to list" },
       invoices: arr(
         obj({
           id: str(),
@@ -417,7 +417,7 @@ export const SHAPES: Record<string, Shape> = {
       cardSaved: bool,
       autoTopUp: nullable(AutoTopUp),
       email: { type: ["string", "null"], description: "where low-balance warnings go" },
-      tomanTopUp: { ...obj({ url: str("foldrun.ir's charge page with this account filled in") }), type: ["object", "null"], description: "paying in Toman at foldrun.ir; null where it cannot sell now" },
+      tomanTopUp: { ...obj({ url: str("foldrun.ir's charge page with this organization filled in") }), type: ["object", "null"], description: "paying in Toman at foldrun.ir; null where it cannot sell now" },
       topUp: obj({
         minUsd: { ...num, description: "the least card top-up or auto top-up refill (a console setting; $5 by default)" },
         maxUsd: { type: ["number", "null"], description: "the most one card top-up may be; null: any amount (up to what Stripe takes in one payment)" },
@@ -435,11 +435,11 @@ export const SHAPES: Record<string, Shape> = {
     response: OK,
   },
   "GET /v1/identity": {
-    query: [{ name: "workspace", description: "fill the workspace into the subject" }],
+    query: [{ name: "project", description: "fill the project into the subject" }],
     response: obj({
       enabled: { ...bool, description: "keyless identities are on (FOLDRUN_OIDC_ISSUER is set)" },
       issuer: { type: ["string", "null"] },
-      subject: str("account:<account>:workspace:<workspace>:agent:<agent> — pin at least the account"),
+      subject: str("account:<organization>:workspace:<project>:agent:<agent> — pin at least the organization"),
       tokenSeconds: int,
     }),
   },
@@ -452,7 +452,7 @@ export const SHAPES: Record<string, Shape> = {
           properties: { opus: str(), sonnet: str(), haiku: str() },
         },
         requireCustomer: { ...bool, description: "FOL-168: every run (an API key) or gateway call (a gateway key) with it must name an end customer; not for an A2A key" },
-        walletUsd: { type: "number", description: "an account key (credential: account): the most bought credits may pay for its calls, USD, 0 (the plan only) to 100000; sent on its own" },
+        walletUsd: { type: "number", description: "an organization key (credential: organization): the most bought credits may pay for its calls, USD, 0 (the plan only) to 100000; sent on its own" },
         mediaToText: { ...bool, description: "FOL-268: images and PDFs in this key's model calls are read into text by foldrun before the call (no image or document tokens); off by default; sent on its own" },
       },
       [],
@@ -478,49 +478,49 @@ export const SHAPES: Record<string, Shape> = {
       ["ok", "key", "id"],
     ),
   },
-  "GET /v1/knowledge": getShelf,
-  "GET /v1/tools": getShelf,
-  "GET /v1/hooks": getShelf,
-  "GET /v1/memory": getShelf,
-  "GET /v1/team/skills": getShelf,
-  "GET /v1/knowledge/history": getShelfHistory,
-  "GET /v1/tools/history": getShelfHistory,
-  "GET /v1/hooks/history": getShelfHistory,
-  "GET /v1/memory/history": getShelfHistory,
-  "GET /v1/team/skills/history": getShelfHistory,
-  "POST /v1/knowledge": postShelf,
-  "POST /v1/tools": postShelf,
-  "POST /v1/hooks": postShelf,
-  "POST /v1/memory": postShelf,
-  "POST /v1/team/skills": postShelf,
-  "POST /v1/team/skills/import": {
+  "GET /v1/organization/knowledge": getShelf,
+  "GET /v1/organization/tools": getShelf,
+  "GET /v1/organization/hooks": getShelf,
+  "GET /v1/organization/memory": getShelf,
+  "GET /v1/organization/skills": getShelf,
+  "GET /v1/organization/knowledge/history": getShelfHistory,
+  "GET /v1/organization/tools/history": getShelfHistory,
+  "GET /v1/organization/hooks/history": getShelfHistory,
+  "GET /v1/organization/memory/history": getShelfHistory,
+  "GET /v1/organization/skills/history": getShelfHistory,
+  "POST /v1/organization/knowledge": postShelf,
+  "POST /v1/organization/tools": postShelf,
+  "POST /v1/organization/hooks": postShelf,
+  "POST /v1/organization/memory": postShelf,
+  "POST /v1/organization/skills": postShelf,
+  "POST /v1/organization/skills/import": {
     noBody: "the body is one skill as a .skill or .zip (SKILL.md at its top or in its one top folder), sent as application/zip with a Content-Length, at most 10 MB; not JSON",
     bodyMedia: SkillArchiveBody,
     query: SkillImportQuery.filter((q) => q.name !== "kind"),
     response: SkillImportAnswer,
   },
-  "PUT /v1/knowledge": putShelf,
-  "PUT /v1/tools": putShelf,
-  "PUT /v1/hooks": putShelf,
-  "PUT /v1/memory": putShelf,
-  "PUT /v1/team/skills": putShelf,
-  "DELETE /v1/knowledge": deleteShelf,
-  "DELETE /v1/tools": deleteShelf,
-  "DELETE /v1/hooks": deleteShelf,
-  "DELETE /v1/memory": deleteShelf,
-  "DELETE /v1/team/skills": deleteShelf,
-  "GET /v1/team/gallery": {
+  "PUT /v1/organization/knowledge": putShelf,
+  "PUT /v1/organization/tools": putShelf,
+  "PUT /v1/organization/hooks": putShelf,
+  "PUT /v1/organization/memory": putShelf,
+  "PUT /v1/organization/skills": putShelf,
+  "DELETE /v1/organization/knowledge": deleteShelf,
+  "DELETE /v1/organization/tools": deleteShelf,
+  "DELETE /v1/organization/hooks": deleteShelf,
+  "DELETE /v1/organization/memory": deleteShelf,
+  "DELETE /v1/organization/skills": deleteShelf,
+  "GET /v1/organization/gallery": {
     response: obj({
       tools: arr(obj({
         name: str(),
         kind: str("tools | skills — the library shelf it installs onto"),
         title: str(), description: str(), metadata: DocumentMetadata,
         files: arr(obj({ kind: str("tools | skills"), file: str(), content: str(), encoding: FileEncoding }), "definition and program (a skill: SKILL.md and its references), whole"),
-        installed: { type: ["string", "null"], description: "current | differs — this account's copy; null when not installed" },
+        installed: { type: ["string", "null"], description: "current | differs — this organization's copy; null when not installed" },
       })),
     }),
   },
-  "POST /v1/team/gallery": {
+  "POST /v1/organization/gallery": {
     body: obj({ tool: str("a gallery tool's or skill's name") }, ["tool"]),
     response: obj({ ok: bool, path: str() }),
   },
@@ -582,7 +582,7 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({
       connections: arr(obj({
         name: str("the secret"),
-        workspace: str("absent for the account's own"),
+        workspace: str("absent for the organization's own"),
         client: { type: ["string", "null"], description: "the saved client a reconnect runs" },
         scopes: str(), connectedAt: str(), refreshExpiresAt: str(),
         lastError: str(), lastErrorAt: str(), notifiedAt: str(), lastOkAt: str(),
@@ -594,14 +594,14 @@ export const SHAPES: Record<string, Shape> = {
     }),
   },
   "POST /v1/oauth/handoff/{id}": {
-    noBody: "the hand-off in the path names the client, secret, workspace and scopes; a signed-in person accepts it",
+    noBody: "the hand-off in the path names the client, secret, project and scopes; a signed-in person accepts it",
     response: obj({ ok: bool, url: str("the provider's authorize URL, bound to this browser") }, ["ok", "url"]),
   },
   "POST /v1/oauth/reconnect": {
     body: obj(
       {
         secret: str("the oauth2 secret to connect again"),
-        workspace: str("its workspace; omitted, the account's"),
+        workspace: str("its project; omitted, the organization's"),
         provider: str("a saved client's name (or its prefix) for a secret that has none of its own"),
         scopes: str("space-separated, at most 2000 characters; omitted, the scopes it was connected with, else the client's default"),
       },
@@ -621,7 +621,7 @@ export const SHAPES: Record<string, Shape> = {
     body: obj({
       client: str("a saved OAuth app with a device_url"),
       secret: str("the secret the grant becomes, UPPER_SNAKE_CASE"),
-      workspace: str("omitted, the account's"),
+      workspace: str("omitted, the organization's"),
       scopes: str("space-separated, instead of the app's default"),
     }, ["client", "secret"]),
     response: obj({
@@ -661,7 +661,7 @@ export const SHAPES: Record<string, Shape> = {
       {
         client: str("a saved OAuth client's name"),
         secret: str("the secret the result becomes"),
-        workspace: str("omitted, the account's"),
+        workspace: str("omitted, the organization's"),
         scopes: str("space-separated, instead of the client's default; at most 2000 characters"),
       },
       ["client", "secret"],

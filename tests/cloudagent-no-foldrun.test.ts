@@ -30,7 +30,7 @@ const { componentName } = await import("@/components/version-table");
  *  platform reads it. Each is a known gap for CloudAgent (aliases in core
  *  are their own work), not a word of the dashboard. */
 const ALLOWED: [RegExp, string][] = [
-  [/x-foldrun-(customer|tenant)/gi, "request headers the API reads (alias needed in core)"],
+  [/x-foldrun-(customer|tenant|organization)/gi, "request headers the API reads (alias needed in core)"],
   [/X-Foldrun-Delivery/g, "the webhook delivery header (alias needed in core)"],
   [/\$?FOLDRUN_(REPLY_FILE|RUN_ID|DATE|AGENT)/g, "sandbox environment a step's script reads (alias needed in core)"],
   [/foldrun-ignore/g, "the checks' accept comment core reads (alias needed in core)"],

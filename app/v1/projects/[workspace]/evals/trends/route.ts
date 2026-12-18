@@ -16,7 +16,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
   try {
     const { workspace } = await ctx.params;
     const tenant = await requireTenant(req);
-    if (!fs.existsSync(workspaceDir(tenant, workspace))) return refuse(`no workspace "${workspace}"`, 404);
+    if (!fs.existsSync(workspaceDir(tenant, workspace))) return refuse(`no project "${workspace}"`, 404);
     return NextResponse.json({ workspace, trends: evalTrends(tenant, workspace) });
   } catch (err) {
     return errorResponse(err);

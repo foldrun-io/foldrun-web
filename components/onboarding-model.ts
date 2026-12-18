@@ -151,7 +151,7 @@ export function onboardingSteps(f: OnboardingFacts, hidden: readonly string[] = 
       id: "teammate",
       title: $t("components.onboarding-model.inviteATeammate"),
       why: $t("components.onboarding-model.someoneElseWhoCanReadThe"),
-      href: "/dashboard/settings?tab=team#team",
+      href: "/dashboard/settings?tab=members#members",
       done: f.members > 1,
     },
     ...(f.billing

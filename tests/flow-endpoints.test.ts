@@ -1,6 +1,6 @@
 // Flow endpoints (In/Out S1, FOL-786): every flow's own way in, one row per
 // flow and door, with the checks at its door, and never its token: the API's
-// `GET /v1/team/ways-in` and `foldrun … connections --in` answer this
+// `GET /v1/organization/ways-in` and `foldrun … connections --in` answer this
 // shape to any member, so a token must not ride in it.
 //
 //   node --import ./tests/register.mjs --test tests/flow-endpoints.test.ts

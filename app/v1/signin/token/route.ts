@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
       if (r.status === "pending") return oauthError("authorization_pending", "waiting for the person to approve the sign-in");
       if (r.status === "expired") return oauthError("expired_token", "this sign-in expired — start it again");
       if (r.status === "denied") return oauthError("access_denied", "the sign-in was denied in the browser");
-      return tokenAnswer(r.grant);
+      return tokenAnswer(req, r.grant);
     }
     if (p.grant_type === "authorization_code") {
       if (!p.code || !p.code_verifier || !p.redirect_uri || !p.client_id) return oauthError("invalid_request", "code, code_verifier, redirect_uri and client_id are required");
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
         if (r.grant.keyId) await revokeApiKey(r.grant.tenant, r.grant.keyId).catch(() => {});
         return oauthError("invalid_grant", "the code does not match this request (verifier, redirect_uri or client_id)");
       }
-      return tokenAnswer(r.grant);
+      return tokenAnswer(req, r.grant);
     }
     return oauthError("unsupported_grant_type", `grant_type must be authorization_code or ${DEVICE_GRANT}`);
   } catch (err) {

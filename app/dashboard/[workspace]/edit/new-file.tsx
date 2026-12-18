@@ -62,7 +62,7 @@ export function NewFile({ workspace, tenant, scope }: { workspace: string; tenan
         const rel = path.endsWith(".md") ? path : `${path}.md`;
         const res = await fetch(`/v1/projects/${workspace}/source`, {
           method: "PUT",
-          headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+          headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
           body: JSON.stringify({ path: rel, content: TEMPLATE(rel) }),
         });
         if (res.ok) {

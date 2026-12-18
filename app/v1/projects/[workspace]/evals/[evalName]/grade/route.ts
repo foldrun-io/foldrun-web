@@ -29,7 +29,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // The kill switch holds here too: a judge or a draft is paid work, and
     // neither goes through the run queue that refuses a paused workspace.
     const halt = pauseOf(await adminState(tenant), workspace);
-    if (halt) throw new ApiError(`${halt.scope === "account" ? "the account" : "this workspace"} is paused — resume it first`, 409);
+    if (halt) throw new ApiError(`${halt.scope === "account" ? "the organization" : "this project"} is paused — resume it first`, 409);
     const info = listEvals(tenant, workspace).find((e) => e.name === evalName);
     if (!info) throw new ApiError(`eval ${evalName} not found`, 404);
     const run = readRun(tenant, workspace, body.run);

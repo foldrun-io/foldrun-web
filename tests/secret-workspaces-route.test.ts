@@ -71,7 +71,7 @@ test("refused: a scoped admin, an editor, a workspace's own secret, an unknown w
 });
 
 test("sites and workspaces in one call", async () => {
-  const res = await patch(admin, { name: "STRIPE_KEY", sites: ["api.stripe.com"], workspaces: ["sales", "ops"] });
+  const res = await patch(admin, { name: "STRIPE_KEY", sites: ["api.stripe.com"], projects: ["sales", "ops"] });
   assert.equal(res.status, 200, await res.clone().text());
   const body = (await res.json()) as { sites: string[]; workspaces: string[] };
   assert.deepEqual(body.sites, ["api.stripe.com"]);
@@ -91,7 +91,7 @@ test("renaming a workspace keeps its secrets; deleting one takes its name off th
 
 test("PUT sets the value and the limit in one write, and never ignores a workspaces it was sent", async () => {
   const put = (key: string, body: unknown) => secretsRoute.PUT(call(key, "/v1/secrets", "PUT", body));
-  const made = await put(admin, { name: "CRM_KEY", value: "crm", workspaces: ["blog"] });
+  const made = await put(admin, { name: "CRM_KEY", value: "crm", projects: ["blog"] });
   assert.equal(made.status, 200, await made.clone().text());
   assert.deepEqual(((await made.json()) as { workspaces: string[] }).workspaces, ["blog"]);
   assert.equal(getSecret("acme", "CRM_KEY", "operations"), null);
@@ -101,6 +101,8 @@ test("PUT sets the value and the limit in one write, and never ignores a workspa
   assert.equal((await put(admin, { name: "BAD_KEY", value: "x", workspaces: "blog" })).status, 400);
   assert.equal((await put(admin, { name: "GHOST_KEY", value: "x", workspaces: ["nosuch"] })).status, 400);
   assert.equal((await put(scoped, { name: "SCOPED_KEY", value: "x", workspaces: ["sales"] })).status, 403);
+  assert.equal((await put(admin, { name: "AMBIGUOUS_KEY", value: "x", projects: ["blog"], workspaces: null })).status, 400);
+  assert.equal(getSecret("acme", "AMBIGUOUS_KEY"), null);
   assert.equal(getSecret("acme", "GHOST_KEY"), null);
   assert.equal(getSecret("acme", "BAD_KEY"), null);
 });

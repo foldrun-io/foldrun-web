@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
       // starts at the first, so a pause lasts until a day after the streak began.
       const streak = await rateLimit(`mfa:totp:${user.id}`, MFA_PAUSE.after, MFA_PAUSE.windowSec);
       if (!streak.allowed) {
-        return refuseWith("too many wrong codes in a row — codes from the app are paused for this account for up to a day. Sign in with a backup code, or wait", 429, { retry_after: streak.retryAfter }, { headers: { "retry-after": String(streak.retryAfter) } });
+        return refuseWith("too many wrong codes in a row — codes from the app are paused for this organization for up to a day. Sign in with a backup code, or wait", 429, { retry_after: streak.retryAfter }, { headers: { "retry-after": String(streak.retryAfter) } });
       }
       if (verifyTotp(openString(user.mfaSecret, mfaBinding(user.id)), code) && (await firstUse(user.id, code))) how = "totp";
       else if (streak.remaining === 0) {

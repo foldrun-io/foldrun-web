@@ -109,3 +109,12 @@ test("an immediate removal covers only the newly recorded operation", () => {
   assert.equal(judge([{ ...op, method: "GET" }], base({}), head).refused.length, 1);
   assert.equal(judge([{ ...op, what: "response field id is gone" }], base({}), head).refused.length, 1);
 });
+
+test("renamed path parameters preserve operations and still compare their schemas", () => {
+  const renamed = "/v1/projects/{project}/runs";
+  const before = doc({ [RUNS]: { get: op(obj({ id: str })) } });
+  assert.deepEqual(apiBreaks(before, doc({ [renamed]: { get: op(obj({ id: str })) } })), []);
+  assert.deepEqual(apiBreaks(before, doc({ [renamed]: { get: op(obj({ id: num })) } })), [
+    { method: "GET", path: RUNS, what: "response field id was string, now integer" },
+  ]);
+});

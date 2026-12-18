@@ -1,4 +1,4 @@
-// OpenAPI request/response schemas: team defaults and settings, /v1/approvals, /v1/approve/*, /v1/assistant/*, /v1/audit, /v1/team/usage/budget.
+// OpenAPI request/response schemas: team defaults and settings, /v1/approvals, /v1/approve/*, /v1/assistant/*, /v1/audit, /v1/organization/usage/budget.
 // Written from what each handler validates and answers (30 Oct 2026).
 
 import { type Schema, type Shape, obj, str, bool, int, arr, nullable, OK } from "./kit.ts";
@@ -24,12 +24,12 @@ const Telemetry = obj({ endpoint: str("the collector's OTLP/HTTP traces URL"), h
  *  URL is set but not shown; telemetry: is set but nothing of it is shown. */
 const NotifyView = obj({
   url: str("an https:// webhook, or ${SECRET_NAME} — absent when hidden"), email: str(), events: arr(str("failed | awaiting-approval | completed")),
-  hidden: { ...bool, description: "true: a webhook URL is set but not shown to a caller limited to some workspaces" },
+  hidden: { ...bool, description: "true: a webhook URL is set but not shown to a caller limited to some projects" },
 }, ["events"]);
 const TelemetryView = obj({
   endpoint: str("the collector's OTLP/HTTP traces URL; \"\" when hidden"),
   headers: { type: "object", additionalProperties: { type: "string" }, description: "name → value as written; ${NAME} names a vault secret, never its value; {} when hidden" },
-  hidden: { ...bool, description: "true: telemetry: is set but not shown to a caller limited to some workspaces" },
+  hidden: { ...bool, description: "true: telemetry: is set but not shown to a caller limited to some projects" },
 });
 const Alerts: Schema = {
   ...obj({
@@ -47,7 +47,7 @@ const Defaults = obj({
   timezone: nstr("IANA zone"),
   budget: { ...nullable(Budget), description: "a cap over a day, week or month; null for none" },
   concurrency: { ...nullable(int), description: "runs that may drive at once; null is the plan's" },
-  compute: { ...nullable(Compute), description: "the account's own pool — lowers the plan's, never raises it" },
+  compute: { ...nullable(Compute), description: "the organization's own pool — lowers the plan's, never raises it" },
   notify: nullable(Notify),
   deployBlock: nstr("none | secrets | security — what a deploy refuses beyond its own checks; null when unset"),
   networkEnforce: { ...bool, description: "refuse a site off a step's network: list, not only name it" },
@@ -56,7 +56,7 @@ const Defaults = obj({
   alerts: nullable(Alerts),
   judge: nullable(Judge),
 });
-/** GET /v1/team/defaults: the same, with notify:'s URL and telemetry: hidden from a caller limited to some workspaces. */
+/** GET /v1/organization/defaults: the same, with notify:'s URL and telemetry: hidden from a caller limited to some workspaces. */
 const DefaultsView = obj({
   ...(Defaults.properties as Record<string, Schema>),
   notify: nullable(NotifyView),
@@ -73,7 +73,7 @@ const DefaultsPatch = obj({
   notify: { ...nullable(Notify), description: "{ url?, email?, events } — a URL or an email or both, at least one event; null clears" },
   deploy_block: { type: ["string", "null"], description: "none | secrets | security; null or \"\" clears" },
   network_enforce: { type: ["boolean", "null"] },
-  telemetry: { type: ["object", "null"], description: "{ otlp: https URL, headers?: { name: value | ${SECRET} } } — needs a caller who holds every workspace; null stops sending" },
+  telemetry: { type: ["object", "null"], description: "{ otlp: https URL, headers?: { name: value | ${SECRET} } } — needs a caller who holds every project; null stops sending" },
   owner: { type: ["string", "null"], description: "an email or a name, up to 200 characters" },
   alerts: { type: ["object", "null"], description: "failure_rate, min_runs, credits_day, run_minutes, stale_days, cost_spike, runs_per_hour, new_host; blank values are left out" },
   judge: { type: ["object", "null"], description: "{ model?, effort? }" },
@@ -86,14 +86,14 @@ const BackupRecord = obj({
   bytes: { ...nullable(int), description: "the size of the (encrypted) archive" }, sha256: nstr(),
   files: nullable(int), runs: nullable(int),
   kinds: arr(str("files | database | keys")),
-  accounts: arr(str(), "this account alone"),
+  organizations: arr(str(), "this organization alone"),
   verified: bool, offsite: nstr("where the offsite copy went"), keepDays: nullable(int),
   encrypted: { ...bool, description: "sealed with age before it left the server" },
   recipient: nstr("fingerprint of the key it was sealed to, sha256:<16 hex>"),
 });
 
 const RestoreRequest = obj({
-  id: str("rr_…"), tenant: str(), workspace: nstr("null for the whole account"), target: str("the point in time wanted, as the person put it"),
+  id: str("rr_…"), tenant: str(), workspace: nstr("null for the whole organization"), target: str("the point in time wanted, as the person put it"),
   backupId: nstr(), what: str("runs | state | storage | everything"), note: nstr(), by: str(), at: str(),
   status: str("requested, until the operator acts"), notified: { ...bool, description: "the operator was mailed" },
 });
@@ -105,9 +105,9 @@ const PauseMark = obj({
   earlier: arr(obj({ from: str(), to: str() }), "earlier pause windows, kept a week and a day"),
 });
 const PauseView = obj({
-  paused: { ...nullable({ ...PauseMark, properties: { ...(PauseMark.properties as Record<string, Schema>), scope: str("account | workspace") } }), description: "what holds runs now; null when nothing does" },
-  account: { ...nullable(PauseMark), description: "the account's own pause" },
-  workspaces: { type: "object", additionalProperties: PauseMark, description: "workspaces paused on their own, by name — those the caller may see" },
+  paused: { ...nullable({ ...PauseMark, properties: { ...(PauseMark.properties as Record<string, Schema>), scope: str("organization | project") } }), description: "what holds runs now; null when nothing does" },
+  organization: { ...nullable(PauseMark), description: "the organization's own pause" },
+  workspaces: { type: "object", additionalProperties: PauseMark, description: "projects paused on their own, by name — those the caller may see" },
 });
 
 const AccountModel = obj({
@@ -115,9 +115,9 @@ const AccountModel = obj({
   provider: nstr("a preset name, custom, or null when no key is set"),
   baseUrl: nstr(), format: nstr("anthropic | openai"),
   keyHint: nstr("…and the key's last four characters"),
-  runsOn: str("account | platform | foldrun | subscription | none — what a step with no provider: runs on today (subscription: Claude, on the account's Claude Code plan)"),
+  runsOn: str("organization | platform | foldrun | subscription | none — what a step with no provider: runs on today (subscription: Claude, on the organization's Claude Code plan)"),
   platformKeyAllowed: bool,
-  source: str("own | foldrun — what the account chose: its own key, or foldrun's models"),
+  source: str("own | foldrun — what the organization chose: its own key, or foldrun's models"),
   supply: nstr("with source foldrun: anthropic | openai | gemini | deepseek | moonshot | zai | qwen | minimax | mimo"),
   choiceVersion: { ...int, description: "the choice's version, for PUT's ifVersion (0: never chosen)" },
 });
@@ -133,25 +133,25 @@ export const CustomerModelPrice = obj({ provider: str(), model: str(), ...custom
 
 const FoldrunModels = obj({
   offered: { ...bool, description: "the platform offers foldrun's models: hosted, switched on, a provider ready" },
-  refused: nstr("why this account cannot run on them now; null when it can"),
+  refused: nstr("why this organization cannot run on them now; null when it can"),
   providers: arr(obj({ name: str(), title: str(), available: bool, reason: nstr("why not, when not available"), tiers: { type: "object", additionalProperties: str(), description: "fast | default | max → the model id it runs, and a Claude family (fable, opus, sonnet, haiku) → its own id where it is not its tier's; empty: the provider's own" } })),
-  prices: arr(CustomerModelPrice, "USD per million tokens, as the account pays; `over`: a longer prompt's prices, where the model has them (Claude Haiku 5.5)"),
-  dailyCapUsd: { ...nullable(num), description: "the day's cap (UTC) in what the account pays; null: none" },
-  spentTodayUsd: { ...num, description: "spent today (UTC) on foldrun's models, in what the account pays" },
+  prices: arr(CustomerModelPrice, "USD per million tokens, as the organization pays; `over`: a longer prompt's prices, where the model has them (Claude Haiku 5.5)"),
+  dailyCapUsd: { ...nullable(num), description: "the day's cap (UTC) in what the organization pays; null: none" },
+  spentTodayUsd: { ...num, description: "spent today (UTC) on foldrun's models, in what the organization pays" },
   catalog: arr(
     obj({
       id: str("provider/model — what a model: line, /model or a gateway call names to run on it"),
       provider: str(), providerTitle: str(), model: str("the id the provider knows"),
       ...customerRates,
       available: { ...bool, description: "its provider can be had on this platform now" },
-      covered: { ...bool, description: "this account's subscription pays for it now on its cloud steps: a live plan, its provider in plans.auto_providers (or Claude on the subscription's logins), and not a model the plan leaves out (Fable on a plan whose fable_models is off); the gateway still decides each call" },
+      covered: { ...bool, description: "this organization's subscription pays for it now on its cloud steps: a live plan, its provider in plans.auto_providers (or Claude on the subscription's logins), and not a model the plan leaves out (Fable on a plan whose fable_models is off); the gateway still decides each call" },
       api: {
         type: "object",
-        description: "the same through foldrun's API with an account key (foldrun code on a computer, your own programs): the provider's key, and plan cover by plans.auto_providers",
+        description: "the same through foldrun's API with an organization key (foldrun code on a computer, your own programs): the provider's key, and plan cover by plans.auto_providers",
         properties: { available: bool, covered: bool },
       },
     }),
-    "every model behind foldrun's proxy (23 Nov 2026), from the price list; USD per million tokens, as the account pays",
+    "every model behind foldrun's proxy (23 Nov 2026), from the price list; USD per million tokens, as the organization pays",
   ),
   codeTiers: {
     type: "object",
@@ -164,7 +164,7 @@ const AccountModelView = {
   properties: {
     ...(AccountModel.properties as Record<string, Schema>),
     foldrunModels: FoldrunModels,
-    ownKeys: { type: "boolean", description: "whether an account may bring its own model key on this platform at all (setting models.byok, a platform admin's; off by default). False: storing a key or source own is refused (403), and a deploy naming a provider: is refused (config/own-model-key)" },
+    ownKeys: { type: "boolean", description: "whether an organization may bring its own model key on this platform at all (setting models.byok, a platform admin's; off by default). False: storing a key or source own is refused (403), and a deploy naming a provider: is refused (config/own-model-key)" },
   },
 };
 
@@ -172,7 +172,7 @@ const ProviderCheck = obj({
   provider: str("its preset name, or its host"), model: str("the model id a run would send"),
   verdict: str("ok | credential | not-found | busy | unreachable | provider-error"), ok: bool,
   status: { ...nullable(int), description: "the provider's HTTP status" }, ms: int, detail: str(),
-  declaredIn: str("account, <workspace> or <workspace>/<agent>"),
+  declaredIn: str("organization, <project> or <project>/<agent>"),
 });
 const LastCheck = { ...nullable(obj({ checkedAt: str(), results: arr(ProviderCheck) })), description: "the last check; null before the first" };
 
@@ -204,16 +204,16 @@ const workspaceRev = obj({
 });
 
 export const SHAPES: Record<string, Shape> = {
-  "GET /v1/team/defaults": { response: obj({ defaults: DefaultsView }) },
+  "GET /v1/organization/defaults": { response: obj({ defaults: DefaultsView }) },
   "GET /v1/customers": {
     response: obj({
-      limits: { ...obj({ startsPerMinute: int, gatewayRpm: int, gatewayConcurrency: int, maxOpenRuns: int, dailyModelUsd: nullable({ type: "number" }) }), description: "in force for this account's end customers (FOL-168): runs a customer may start a minute, gateway calls a minute and at once — only for requests that name a customer" },
+      limits: { ...obj({ startsPerMinute: int, gatewayRpm: int, gatewayConcurrency: int, maxOpenRuns: int, dailyModelUsd: nullable({ type: "number" }) }), description: "in force for this organization's end customers (FOL-168): runs a customer may start a minute, gateway calls a minute and at once — only for requests that name a customer" },
       defaults: obj({ startsPerMinute: int, gatewayRpm: int, gatewayConcurrency: int, maxOpenRuns: int, dailyModelUsd: nullable({ type: "number" }) }),
       blocked: arr(obj({ customer: str(), by: str(), reason: nullable(str()), at: str() })),
     }),
   },
   "PATCH /v1/customers": {
-    body: { ...obj({ startsPerMinute: nullable(int), gatewayRpm: nullable(int), gatewayConcurrency: nullable(int), maxOpenRuns: nullable(int), dailyModelUsd: nullable({ type: "number" }) }), description: "whole numbers 1–100,000 (dailyModelUsd: dollars a day, more than 0); null puts one back to the default. An admin over every workspace" },
+    body: { ...obj({ startsPerMinute: nullable(int), gatewayRpm: nullable(int), gatewayConcurrency: nullable(int), maxOpenRuns: nullable(int), dailyModelUsd: nullable({ type: "number" }) }), description: "whole numbers 1–100,000 (dailyModelUsd: dollars a day, more than 0); null puts one back to the default. An admin over every project" },
     response: obj({ limits: obj({ startsPerMinute: int, gatewayRpm: int, gatewayConcurrency: int, maxOpenRuns: int, dailyModelUsd: nullable({ type: "number" }) }), defaults: obj({ startsPerMinute: int, gatewayRpm: int, gatewayConcurrency: int, maxOpenRuns: int, dailyModelUsd: nullable({ type: "number" }) }) }),
   },
   "GET /v1/customers/usage": {
@@ -248,37 +248,37 @@ export const SHAPES: Record<string, Shape> = {
   "DELETE /v1/customers/{customer}/block": {
     response: obj({ ok: bool, customer: str(), blocked: bool }),
   },
-  "GET /v1/team/agents-md": {
+  "GET /v1/organization/agents-md": {
     response: obj({ content: str("the whole file, empty when there is none"), sha256: nullable(str("send it back as ifMatch")), exists: bool }),
   },
-  "PUT /v1/team/agents-md": {
+  "PUT /v1/organization/agents-md": {
     body: obj({ content: str("the whole AGENTS.md"), ifMatch: nullable(str("the sha256 a GET answered; null: there was no file")), message: str("a note for the audit log") }, ["content"]),
     response: obj({ ok: bool, sha256: str(), unchanged: { ...bool, description: "it already said that" }, issues: arr(obj({ rule: str(), level: str(), file: str(), message: str() })) }),
   },
-  "PATCH /v1/team/defaults": {
+  "PATCH /v1/organization/defaults": {
     body: { ...DefaultsPatch, description: "at least one key; null clears one. The keys are edited in place in AGENTS.md, comments kept" },
     response: obj({ ok: bool, defaults: Defaults }),
   },
-  "GET /v1/team/backups": {
+  "GET /v1/organization/backups": {
     response: obj({
       policy: obj({
         schedule: str(), keepLocal: int, keepOffsiteDays: nullable(int),
         encrypted: { ...bool, description: "the job's rule; each archive says whether it was" },
         covers: arr(str()), excludes: arr(str()),
       }),
-      last: { ...nullable(BackupRecord), description: "the newest archive holding this account" },
+      last: { ...nullable(BackupRecord), description: "the newest archive holding this organization" },
       backups: arr(BackupRecord, "newest first, at most 60"),
       requests: arr(RestoreRequest, "restore requests the caller may see, newest first"),
-      workspaces: arr(workspaceRev, "the caller's workspaces and how far back their own history reaches"),
+      workspaces: arr(workspaceRev, "the caller's projects and how far back their own history reaches"),
     }),
   },
-  "GET /v1/team/backups/requests": { response: obj({ requests: arr(RestoreRequest, "newest first, at most 20 — those the caller may see") }) },
-  "POST /v1/team/backups/requests": {
+  "GET /v1/organization/backups/requests": { response: obj({ requests: arr(RestoreRequest, "newest first, at most 20 — those the caller may see") }) },
+  "POST /v1/organization/backups/requests": {
     body: obj(
       {
         what: str("runs | state | storage | everything"),
         target: str("the date and time to restore to, as the person puts it; at most 100 characters"),
-        workspace: str("one workspace; omitted, the whole account (needs access to every workspace)"),
+        workspace: str("one project; omitted, the whole organization (needs access to every project)"),
         backupId: str("the archive, when one was picked"),
         note: str("at most 1,000 characters"),
       },
@@ -287,8 +287,8 @@ export const SHAPES: Record<string, Shape> = {
     status: "201",
     response: obj({ ok: bool, request: RestoreRequest }),
   },
-  "POST /v1/team/close": {
-    body: obj({ confirm: str("the account's name, typed back"), reason: str("at most 500 characters") }, ["confirm"]),
+  "POST /v1/organization/close": {
+    body: obj({ confirm: str("the organization's name, typed back"), reason: str("at most 500 characters") }, ["confirm"]),
     response: obj({
       ok: bool,
       suspended: { ...bool, description: "always true: no new runs from now" },
@@ -296,18 +296,18 @@ export const SHAPES: Record<string, Shape> = {
       billing: str("what happened to the subscription, in words"),
     }),
   },
-  "GET /v1/team/export": {
+  "GET /v1/organization/export": {
     media: {
       type: "application/json",
-      description: "an attachment, foldrun-<account>-export.json",
+      description: "an attachment, foldrun-<organization>-export.json",
       schema: obj({
-        account: str(), exportedAt: str(),
+        organization: str(), exportedAt: str(),
         workspaces: arr(obj({ name: str(), flows: arr(str()) })),
         members: arr(obj({ email: str(), role: nstr("owner | admin | editor | viewer"), workspaces: { type: ["array", "null"], items: str() }, since: str() })),
         runs: arr(obj({ id: str(), workspace: str(), flow: str(), status: str(), startedAt: str(), finishedAt: str(), summary: str(), startedBy: str() })),
         ledger: arr({
           ...obj({
-            t: str(), kind: str("topup | run | adjustment | grant | expire"), usd: { ...num, description: "positive credits the account, negative spends it" },
+            t: str(), kind: str("topup | run | adjustment | grant | expire"), usd: { ...num, description: "positive credits the organization, negative spends it" },
             meter: obj({ steps: int, computeSecs: num, netBytes: int, netInBytes: int, netOutBytes: int }), split: obj({ modelUsd: num, computeUsd: num, networkUsd: num }),
             waived: arr(str("models | compute | network")), workspace: str(), runId: str(), flow: str(), note: str(), key: str(), reason: str(), pricingVersion: int,
           }),
@@ -317,8 +317,8 @@ export const SHAPES: Record<string, Shape> = {
       }),
     },
   },
-  "GET /v1/team/jobs": {
-    query: [{ name: "workspace", description: "also that workspace's values" }],
+  "GET /v1/organization/jobs": {
+    query: [{ name: "project", description: "also that project's values" }],
     response: obj({
       workspace: str("echoed when asked"),
       jobs: arr(
@@ -327,9 +327,9 @@ export const SHAPES: Record<string, Shape> = {
           fields: arr(
             obj({
               key: str("the AGENTS.md key"),
-              account: { description: "the account's value as written; null when unset. To a caller limited to some workspaces, notify: and telemetry: come as { hidden: true, … } — set, never the URL, headers or token" },
-              workspace: { description: "the workspace's value, when one was asked about; null when unset" },
-              combine: str("workspace replaces | either turns it on | both apply | per key | per field | level nearest, sites from both | account only"),
+              organization: { description: "the organization's value as written; null when unset. To a caller limited to some projects, notify: and telemetry: come as { hidden: true, … } — set, never the URL, headers or token" },
+              workspace: { description: "the project's value, when one was asked about; null when unset" },
+              combine: str("project replaces | either turns it on | both apply | per key | per field | level nearest, sites from both | organization only"),
               writable: { ...bool, description: "this scope's settings PATCH writes it; otherwise it is written in AGENTS.md" },
             }),
           ),
@@ -337,11 +337,11 @@ export const SHAPES: Record<string, Shape> = {
       ),
     }),
   },
-  "GET /v1/team/model": { response: AccountModelView },
-  "PUT /v1/team/model": {
+  "GET /v1/organization/model": { response: AccountModelView },
+  "PUT /v1/organization/model": {
     body: obj({
       provider: str("a preset name (anthropic, openrouter, openai, groq, …) or custom"),
-      apiKey: str("write-only; required unless source is given; may be an API key or a Claude login token (the account's own claude.ai subscription)"),
+      apiKey: str("write-only; required unless source is given; may be an API key or a Claude login token (the organization's own claude.ai subscription)"),
       baseUrl: str("https://; required for custom and for a preset whose address is per account"),
       format: str("anthropic | openai"),
       source: str("own | foldrun — foldrun runs on foldrun's models, billed in credits; a key alone never changes it"),
@@ -350,9 +350,9 @@ export const SHAPES: Record<string, Shape> = {
     }),
     response: { ...AccountModelView, properties: { ok: bool, ...(AccountModelView.properties as Record<string, Schema>) } },
   },
-  "DELETE /v1/team/model": { response: { ...AccountModelView, properties: { ok: bool, ...(AccountModelView.properties as Record<string, Schema>) } } },
-  "GET /v1/team/pause": { response: PauseView },
-  "POST /v1/team/pause": {
+  "DELETE /v1/organization/model": { response: { ...AccountModelView, properties: { ok: bool, ...(AccountModelView.properties as Record<string, Schema>) } } },
+  "GET /v1/organization/pause": { response: PauseView },
+  "POST /v1/organization/pause": {
     body: obj({ reason: str("at most 300 characters"), stop: { ...bool, description: "true also stops every running, queued or parked run (needs run:start)" } }),
     response: {
       ...PauseView,
@@ -364,19 +364,19 @@ export const SHAPES: Record<string, Shape> = {
       },
     },
   },
-  "DELETE /v1/team/pause": { response: { ...PauseView, properties: { ok: bool, ...(PauseView.properties as Record<string, Schema>) } } },
-  "GET /v1/team/providers": {
+  "DELETE /v1/organization/pause": { response: { ...PauseView, properties: { ok: bool, ...(PauseView.properties as Record<string, Schema>) } } },
+  "GET /v1/organization/providers": {
     response: obj({
       configured: arr(obj({ provider: str("preset name or base URL"), declaredIn: str(), model: str(), format: str("anthropic | openai") }), "the provider: blocks in use the caller may see"),
       lastCheck: LastCheck,
     }),
   },
-  "POST /v1/team/providers": {
-    noBody: "It checks every provider block the account uses; there is nothing to choose.",
+  "POST /v1/organization/providers": {
+    noBody: "It checks every provider block the organization uses; there is nothing to choose.",
     response: obj({ ok: bool, lastCheck: LastCheck }),
   },
-  "POST /v1/team/telemetry/test": {
-    body: obj({ workspace: str("use its telemetry: block; omitted, the account's (needs access to every workspace)") }),
+  "POST /v1/organization/telemetry/test": {
+    body: obj({ workspace: str("use its telemetry: block; omitted, the organization's (needs access to every project)") }),
     response: obj({
       ok: { ...bool, description: "the collector took every span" },
       status: { ...int, description: "the collector's HTTP status, when it answered" },
@@ -390,14 +390,14 @@ export const SHAPES: Record<string, Shape> = {
       questions: arr(PendingQuestion, "questions agents are asking mid-step"),
     }),
   },
-  "GET /v1/approve/{tenant}/{workspace}/{runId}": {
+  "GET /v1/approve/{organization}/{project}/{runId}": {
     query: [
       { name: "token", description: "the link's token — the only credential" },
       { name: "decision", description: "reject pre-selects the Reject button; nothing is decided on GET" },
     ],
     media: { type: "text/html", schema: { type: "string" }, description: "a page showing what waits, its preview files, and Approve / Reject buttons" },
   },
-  "POST /v1/approve/{tenant}/{workspace}/{runId}": {
+  "POST /v1/approve/{organization}/{project}/{runId}": {
     query: [{ name: "token", description: "the link's token — the only credential" }],
     body: obj(
       { decision: str("approve | reject; anything else is approve"), note: str("an answer to the ask:, or a note for the agent") },
@@ -410,7 +410,7 @@ export const SHAPES: Record<string, Shape> = {
   },
   "GET /v1/assistant/conversations": {
     query: [
-      { name: "workspace", description: "only this workspace's" },
+      { name: "workspace", description: "only this project's" },
       { name: "q", description: "search the titles and every message" },
       { name: "limit", description: "default 50, 1–200" },
     ],
@@ -419,7 +419,7 @@ export const SHAPES: Record<string, Shape> = {
   "GET /v1/assistant/conversations/{id}": {
     response: obj({
       id: str(), workspace: str(), title: str(),
-      messages: arr(obj({ role: str("user | assistant"), content: str(), meta: { type: "object", additionalProperties: true, description: "what the dashboard draws under a reply: sources, tokens, charge, a proposed workspace" } }, ["role", "content"])),
+      messages: arr(obj({ role: str("user | assistant"), content: str(), meta: { type: "object", additionalProperties: true, description: "what the dashboard draws under a reply: sources, tokens, charge, a proposed project" } }, ["role", "content"])),
       files: arr(obj({ path: str(), content: str(), before: nstr("the file before the proposal; null for a new one"), sha256: nstr() }), "proposed files not saved yet"),
       createdAt: str(), updatedAt: str(),
     }),
@@ -431,7 +431,7 @@ export const SHAPES: Record<string, Shape> = {
       { name: "until", description: "the same" },
       { name: "action", description: "an exact action (apikey.created) or a family (apikey, apikey.*)" },
       { name: "actor", description: "who did it, exactly" },
-      { name: "workspace", description: "entries whose detail names this workspace" },
+      { name: "workspace", description: "entries whose detail names this project" },
       { name: "limit", description: "1–1000; default 100 (1000 for csv)" },
       { name: "cursor", description: "the previous page's next" },
       { name: "format", description: "json (default) | csv — csv answers text/csv with the cursor in X-Next-Cursor" },
@@ -442,24 +442,24 @@ export const SHAPES: Record<string, Shape> = {
       retention: str("how long entries are kept"),
     }),
   },
-  "GET /v1/team/usage/budget": {
+  "GET /v1/organization/usage/budget": {
     response: obj({
-      account: {
+      organization: {
         ...BudgetStanding,
         type: ["object", "null"],
-        description: "the account's own budget: and what every workspace together has spent in its window; null to a caller scoped to some workspaces",
+        description: "the organization's own budget: and what every project together has spent in its window; null to a caller scoped to some projects",
       },
-      accountHidden: { ...bool, description: "true when account is null because the caller is scoped to some workspaces" },
+      organizationHidden: { ...bool, description: "true when organization is null because the caller is scoped to some projects" },
       workspaces: arr(
         obj({ workspace: str(), ...(BudgetStanding.properties as Record<string, Schema>) }),
-        "each workspace the caller may open, its budget: and what it has spent in that window — most spent first",
+        "each project the caller may open, its budget: and what it has spent in that window — most spent first",
       ),
     }),
   },
-  "GET /v1/team/usage/members": {
+  "GET /v1/organization/usage/members": {
     response: obj({
       period: obj({ from: str("first UTC day"), to: str("last UTC day") }),
-      scope: str("team: every member (owner or admin with every project); own: only the caller's line"),
+      scope: str("organization: every member (owner or admin with every project); own: only the caller's line"),
       members: arr(
         obj({
           member: nullable(str("the member's user id; null: work tied to no member")),

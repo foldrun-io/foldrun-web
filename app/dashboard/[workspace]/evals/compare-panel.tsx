@@ -84,11 +84,11 @@ export function ComparePanel({
   }, []);
 
   const base = `/v1/projects/${encodeURIComponent(workspace)}/evals/${encodeURIComponent(evalName)}/compare`;
-  const headers = { "content-type": "application/json", "x-foldrun-tenant": tenant };
+  const headers = { "content-type": "application/json", "x-foldrun-organization": tenant };
   const trials = cases * rows.length * repeat;
 
   const loadPast = useCallback(async () => {
-    const res = await fetch(base, { headers: { "x-foldrun-tenant": tenant } });
+    const res = await fetch(base, { headers: { "x-foldrun-organization": tenant } });
     const data = await res.json().catch(() => ({}));
     if (res.ok) setPast((data.comparisons ?? []) as Past[]);
   }, [base, tenant]);
@@ -97,7 +97,7 @@ export function ComparePanel({
   // state is set in the request's callbacks, never in the effect's body.
   useEffect(() => {
     let alive = true;
-    fetch(base, { headers: { "x-foldrun-tenant": tenant } })
+    fetch(base, { headers: { "x-foldrun-organization": tenant } })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { comparisons?: Past[]; running?: boolean; runId?: string; progress?: { done: number; total: number } } | null) => {
         if (!alive || !data) return;
@@ -120,7 +120,7 @@ export function ComparePanel({
       for (;;) {
         await new Promise((r) => setTimeout(r, 5000));
         if (!mounted.current) return;
-        const res = await fetch(`${base}?run=${encodeURIComponent(runId)}`, { headers: { "x-foldrun-tenant": tenant } });
+        const res = await fetch(`${base}?run=${encodeURIComponent(runId)}`, { headers: { "x-foldrun-organization": tenant } });
         if (!mounted.current) return;
         const view = (await res.json().catch(() => ({}))) as { state?: string; error?: string; result?: EvalComparison; progress?: { done: number; total: number } };
         if (!res.ok) throw new Error(view.error ?? `HTTP ${res.status}`);

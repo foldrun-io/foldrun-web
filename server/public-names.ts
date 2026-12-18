@@ -87,8 +87,8 @@ export const PUBLIC_NAME_ROUTES: PublicNameRoute[] = [
   },
   {
     method: "GET",
-    path: /^\/v1\/team\/usage\/compute$/,
-    file: "app/v1/team/usage/compute/route.ts",
+    path: /^\/v1\/organization\/usage\/compute$/,
+    file: "app/v1/organization/usage/compute/route.ts",
     renames: [
       { from: "compute.stepVcpu", to: "agentVcpu" },
       { from: "compute.stepMemGiB", to: "agentMemGiB" },
@@ -102,8 +102,8 @@ export const PUBLIC_NAME_ROUTES: PublicNameRoute[] = [
   },
   {
     method: "GET",
-    path: /^\/v1\/team\/usage$/,
-    file: "app/v1/team/usage/route.ts",
+    path: /^\/v1\/organization\/usage$/,
+    file: "app/v1/organization/usage/route.ts",
     // Every usage bucket counts the agents that ran (platform usage.ts UsageBucket.steps).
     renames: [
       { from: "compute.bySize[].steps", to: "agents" },
@@ -139,7 +139,9 @@ const plain = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 function renameAt(v: unknown, segs: string[], from: string, to: string, values?: Record<string, string>): unknown {
   if (!plain(v)) return v;
   if (segs.length === 0) {
-    if (!Object.hasOwn(v, from) || Object.hasOwn(v, to)) return v;
+    if (!Object.hasOwn(v, from)) return v;
+    if (from === to) return values ? { ...v, [from]: mapValues(v[from], values) } : v;
+    if (Object.hasOwn(v, to)) return v;
     const out: Obj = {};
     for (const [k, x] of Object.entries(v)) {
       if (k !== from) out[k] = x;

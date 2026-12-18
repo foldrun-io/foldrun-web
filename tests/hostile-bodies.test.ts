@@ -35,7 +35,7 @@ const oauthClients = await mod("../app/v1/oauth/clients/route.ts");
 const { tooManyAttempts } = await import("../server/limits.ts");
 const { openapiDocument } = await import("../server/openapi.ts");
 const prefs = await mod("../app/v1/me/preferences/route.ts");
-const agentsMd = await mod("../app/v1/team/agents-md/route.ts");
+const agentsMd = await mod("../app/v1/organization/agents-md/route.ts");
 const { createUser } = await import("../server/users.ts");
 const deployRoute = await mod("../app/v1/projects/[workspace]/deploy/route.ts");
 const { jsonObject } = await import("../server/body.ts");
@@ -153,11 +153,11 @@ test("the document lists the statuses the fuzz found, and /v1/mcp refuses in JSO
     if (!op) return; // a route this edition does not serve
     assert.ok(op.responses[status], `${method.toUpperCase()} ${p} documents ${status}`);
   };
-  has("post", "/v1/knowledge", "409");
+  has("post", "/v1/organization/knowledge", "409");
   has("post", "/v1/oauth/reconnect", "404");
   has("post", "/v1/projects", "402");
-  has("post", "/v1/projects/{workspace}/deploy", "402");
-  has("post", "/v1/projects/{workspace}/flows/{flow}/run", "402");
+  has("post", "/v1/projects/{project}/deploy", "402");
+  has("post", "/v1/projects/{project}/flows/{flow}/run", "402");
   const mcp = doc.paths["/v1/mcp"].post.responses;
   assert.equal(mcp["400"].$ref, "#/components/responses/RpcError");
   assert.ok(doc.components.responses.RpcError);
@@ -167,8 +167,8 @@ test("the document lists the statuses the fuzz found, and /v1/mcp refuses in JSO
 
 // The third hosted fuzz run (43840533439): PATCH /v1/me/preferences with a
 // bare -481 (`in` on a number); the same review found PUT
-// /v1/team/agents-md reading body.content of `null`.
-test("PATCH /v1/me/preferences and PUT /v1/team/agents-md refuse a body that is not a JSON object", async () => {
+// /v1/organization/agents-md reading body.content of `null`.
+test("PATCH /v1/me/preferences and PUT /v1/organization/agents-md refuse a body that is not a JSON object", async () => {
   // A person (preferences are a person's), with a key of their own.
   await createUser("owner@prefs.test", "Qz8-vmT2-plx9-Wr4k-hst", "prefs-co", { request: "free" });
   const own = (await createApiKey("prefs-co", "test", "owner@prefs.test", undefined, "admin")).key;
@@ -176,7 +176,7 @@ test("PATCH /v1/me/preferences and PUT /v1/team/agents-md refuse a body that is 
     new NextRequest(`http://localhost${url}`, { method, body, headers: { "content-type": "application/json", authorization: `Bearer ${own}`, "x-forwarded-for": `198.51.100.${(ip++ % 250) + 1}` } });
   for (const b of [...SHAPES, "-481"]) {
     await never500(`preferences ${b}`, prefs.PATCH(as("PATCH", "/v1/me/preferences", b), params({})));
-    await never500(`agents-md ${b}`, agentsMd.PUT(as("PUT", "/v1/team/agents-md", b), params({})));
+    await never500(`agents-md ${b}`, agentsMd.PUT(as("PUT", "/v1/organization/agents-md", b), params({})));
   }
   const ok = await prefs.PATCH(as("PATCH", "/v1/me/preferences", JSON.stringify({ theme: "dark" })), params({}));
   const text = await ok.text();
@@ -202,7 +202,7 @@ test("POST …/deploy answers 400 for a path that names no file or is also a fol
 
 test("the document lists 202 (async) and 409 (already running) for an eval run", () => {
   const doc = openapiDocument() as { paths: Record<string, Record<string, { responses: Record<string, { $ref?: string; content?: unknown }> }>> };
-  const op = doc.paths["/v1/projects/{workspace}/evals/{evalName}/run"].post.responses;
+  const op = doc.paths["/v1/projects/{project}/evals/{evalName}/run"].post.responses;
   assert.ok(op["200"] && op["202"] && op["409"]);
   assert.equal(op["202"].$ref, undefined, "202 is a success with its own body, not a refusal");
   assert.ok(op["202"].content);
@@ -221,7 +221,7 @@ test("a NUL in any string or key of a body is a 400, never reaching storage", as
 
 test("the document lists 409 (that name exists) for creating a flow", () => {
   const doc = openapiDocument() as { paths: Record<string, Record<string, { responses: Record<string, unknown> }>> };
-  assert.ok(doc.paths["/v1/projects/{workspace}/flows"].post.responses["409"]);
+  assert.ok(doc.paths["/v1/projects/{project}/flows"].post.responses["409"]);
   // A mail that cannot be turned off (the sixth hosted fuzz run, 43911475419).
   assert.ok(doc.paths["/v1/me/notifications"].patch.responses["409"]);
 });

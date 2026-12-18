@@ -70,10 +70,10 @@ test("the CLI: authorize → one Approve → the code at its loopback → the ke
   const got = await token.POST(post("https://api.example.test/v1/signin/token", JSON.stringify({ grant_type: "authorization_code", code, redirect_uri: s.redirect, client_id: CLI_CLIENT_ID, code_verifier: s.verifier, state: s.state }), "application/json"));
   assert.equal(got.status, 200);
   assert.equal(got.headers.get("cache-control"), "no-store");
-  const body = (await got.json()) as { access_token: string; token_type: string; expires_in: number; account: { team: string; email_address: string; role: string } };
+  const body = (await got.json()) as { access_token: string; token_type: string; expires_in: number; organization: { organization: string; email_address: string; role: string } };
   assert.equal(body.token_type, "Bearer");
-  assert.equal(body.account.team, "signin");
-  assert.equal(body.account.email_address, "ana@signin.test");
+  assert.equal(body.organization.organization, "signin");
+  assert.equal(body.organization.email_address, "ana@signin.test");
   assert.ok(body.expires_in > 89 * 86400 && body.expires_in <= 90 * 86400);
   // An ordinary key, on the API keys page under the machine's name.
   const key = await apiKeyFor(body.access_token);

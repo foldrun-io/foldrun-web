@@ -45,7 +45,7 @@ test("a successful trigger PATCH is visible when another web pod refreshes", asy
     const timezone = "Australia/Sydney";
     const res = await PATCH(new NextRequest(`http://localhost/v1/projects/${workspace}/flows/${flow}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       body: JSON.stringify({ trigger: { trigger: "schedule", schedule, timezone } }),
     }), { params: Promise.resolve({ workspace, flow }) });
     if (!res.ok) assert.fail(await res.text());

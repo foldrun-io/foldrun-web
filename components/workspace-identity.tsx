@@ -30,7 +30,7 @@ export function WorkspaceIdentity({
   const form = useSettingsForm({ name: workspace, description }, async (v) => {
     const res = await fetch(`/v1/projects/${workspace}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       body: JSON.stringify({ name: v.name, description: v.description }),
     });
     const data = await res.json().catch(() => ({}));

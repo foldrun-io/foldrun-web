@@ -18,13 +18,13 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     const { tenant, actor } = await requireCaller(req);
     const kindParam = req.nextUrl.searchParams.get("kind") ?? "workspace";
     if (kindParam !== "workspace" && kindParam !== "flow" && kindParam !== "agent") {
-      return refuse("kind is workspace, flow or agent", 400);
+      return refuse("kind is project, flow or agent", 400);
     }
     const kind = kindParam as PackageKind;
     const name = req.nextUrl.searchParams.get("name") ?? undefined;
     const pkg = packageOf(tenant, workspace, kind, name);
     const body = packageZip(pkg);
-    await audit("workspace.exported", {
+    await audit("project.exported", {
       actor: actor.name,
       tenant,
       subject: workspace,

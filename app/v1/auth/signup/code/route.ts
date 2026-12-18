@@ -50,7 +50,7 @@ const INSTALL = SIGNUP_MAIL_BUDGET;
 const signupMailText = (code: string, brand: string) =>
   `Your ${brand} sign-up code is ${code}\n\n` +
   `It works for ${CODE_LIFETIME_TEXT}, once, in the browser where you asked for it.\n` +
-  `If you did not ask for it, ignore this email: no account is made without it.\n`;
+  `If you did not ask for it, ignore this email: no organization is made without it.\n`;
 
 export const inflight = new Set<Promise<unknown>>();
 function later(work: () => Promise<void>): void {
@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
     // Closed for everyone before anything about the address (createUser asks again with it).
     assertSignupAllowed({ joining: false, request: "free", modes: await signupModesSeated(await hasUsers(), brand), accountExists: false, emailTaken: false, nameTaken: false });
     // The install's first account comes through its setup link, with a password.
-    if (await setupTokenRequired()) return refuse("this install's first account needs its setup link", 403);
+    if (await setupTokenRequired()) return refuse("this install's first organization needs its setup link", 403);
     const email = (body.email ?? "").trim().toLowerCase();
     if (!EMAIL.test(email) || email.length > 254) return refuse("enter an email address", 400);
     const texts = smsAvailable(brand);

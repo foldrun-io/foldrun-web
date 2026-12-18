@@ -32,7 +32,6 @@ export default async function AccountGraphPage({
     <GraphClient
       tenant={tenant}
       graph={graph}
-      title="account"
       layout={isLayout(layout) ? layout : "map"}
       emptyMessage={$t("graph.page.createAWorkspaceAndAddAn")}
     />

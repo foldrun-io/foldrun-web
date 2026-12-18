@@ -66,7 +66,7 @@ export function EventWaitBox({
   const viaApprove = (decision: "approve" | "reject") =>
     send(`/v1/projects/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(runId)}/approve`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant, "idempotency-key": crypto.randomUUID() },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant, "idempotency-key": crypto.randomUUID() },
       body: JSON.stringify({
         decision,
         at: index,

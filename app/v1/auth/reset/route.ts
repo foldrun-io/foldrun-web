@@ -12,8 +12,9 @@
 // waiting for its second factor was bound to the old password and must
 // start again (app/v1/auth/mfa/verify).
 
+import { versionedJson } from "@/server/api-version";
 import { pageBrand } from "@/server/brand";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { readToken, hashFingerprint } from "@/server/auth-tokens";
 import { findUserById, redeemReset, mintSession, sessionCookieOptions, SESSION_COOKIE } from "@/server/users";
 import { assertPasswordPolicy } from "@/server/password-policy";
@@ -76,9 +77,9 @@ export async function POST(req: NextRequest) {
     sendSecurityNotice(user.tenant, user.email, { en: "your password was reset", fa: "رمز عبور شما بازنشانی شد" }, clientIp(req), pageBrand(req));
     // Read again, not the snapshot: a second factor turned on meanwhile is still owed.
     const fresh = (await findUserById(user.id)) ?? done;
-    if (fresh.mfaSecret) return NextResponse.json({ ok: true, account: user.tenant, signIn: true });
+    if (fresh.mfaSecret) return versionedJson(req, { ok: true, account: user.tenant, signIn: true });
     const session = await mintSession(fresh, req.headers.get("user-agent"));
-    const res = NextResponse.json({ ok: true, account: user.tenant });
+    const res = versionedJson(req, { ok: true, account: user.tenant });
     res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));
     return res;
   } catch (err) {

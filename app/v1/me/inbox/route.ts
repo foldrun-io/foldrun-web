@@ -12,6 +12,7 @@
 // A person's, keyed by their email. A key acts for the person who minted it,
 // inside the key's own workspace scope; a key no person minted has no inbox.
 
+import { ORGANIZATION_VERSION, pinnedBefore, versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { ApiError, errorResponse, requireCaller, sessionUser } from "@/server/api";
 import { inboxFor, markInbox, personOf, type InboxAction, type InboxKind } from "@/server/inbox";
@@ -19,7 +20,7 @@ import { jsonObject } from "@/server/body";
 
 export const dynamic = "force-dynamic";
 
-const BUCKETS = ["mine", "started", "team", "all"] as const;
+const BUCKETS = ["mine", "started", "organization", "all"] as const;
 const KINDS: InboxKind[] = ["approval", "question", "issue", "proposal", "run"];
 const ACTIONS: InboxAction[] = ["read", "unread", "dismiss", "restore"];
 
@@ -37,21 +38,24 @@ export async function GET(req: NextRequest) {
   try {
     const { tenant, actor, person } = await who(req);
     const q = req.nextUrl.searchParams;
+    const older = pinnedBefore(req, ORGANIZATION_VERSION);
     const bucket = q.get("bucket");
+    const accepted: readonly string[] = older ? ["mine", "started", "team", "all"] : BUCKETS;
+    const storedBucket = bucket === "organization" ? "team" : bucket;
     const kind = q.get("kind");
     const workspace = q.get("workspace");
-    if (bucket && !(BUCKETS as readonly string[]).includes(bucket)) throw new ApiError(`bucket is one of ${BUCKETS.join(", ")}`, 400);
+    if (bucket && !accepted.includes(bucket)) throw new ApiError(`bucket is one of ${accepted.join(", ")}`, 400);
     if (kind && !KINDS.includes(kind as InboxKind)) throw new ApiError(`kind is one of ${KINDS.join(", ")}`, 400);
     const view = await inboxFor(tenant, person, actor.workspaces, { role: actor.role });
     const wantDismissed = q.get("dismissed") === "1";
     const items = view.items.filter(
       (i) =>
         (wantDismissed ? i.dismissed : !i.dismissed) &&
-        (bucket === "all" ? true : bucket ? i.bucket === bucket : i.bucket !== "team") &&
+        (bucket === "all" ? true : bucket ? i.bucket === storedBucket : i.bucket !== "team") &&
         (!kind || i.kind === kind) &&
         (!workspace || i.workspace === workspace),
     );
-    return NextResponse.json({ person: view.person, items, counts: view.counts });
+    return versionedJson(req, { person: view.person, items, counts: view.counts });
   } catch (err) {
     return errorResponse(err);
   }

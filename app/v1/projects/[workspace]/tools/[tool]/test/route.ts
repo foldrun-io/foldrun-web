@@ -23,7 +23,7 @@ async function postOnce(
 
     const def = { ...libraryTools(tenant), ...workspaceTools(tenant, workspace) }[tool];
     if (!def) {
-      return refuse(`no tool "${tool}" in this workspace or the account library`, 404);
+      return refuse(`no tool "${tool}" in this project or the organization library`, 404);
     }
 
     const refusal = testableHere(tool);

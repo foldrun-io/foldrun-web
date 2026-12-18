@@ -48,12 +48,12 @@ export function ShellDataProvider({ account: accountProp, plan, accountAvatar = 
     const t = urlTenant !== "default" ? urlTenant : accountProp;
     fetch("/v1/auth/session")
       .then((r) => (r.ok ? r.json() : {}))
-      .then((d: { user?: { tenant?: string; accountAvatar?: string | null } }) => {
+      .then((d: { user?: { tenant?: string; organizationAvatar?: string | null } }) => {
         const tenant = d.user?.tenant ?? t;
-        return fetch("/v1/projects", { headers: { "x-foldrun-tenant": tenant } })
+        return fetch("/v1/projects", { headers: { "x-foldrun-organization": tenant } })
           .then((r) => (r.ok ? r.json() : { workspaces: [] }))
           .then((w: { workspaces?: WorkspaceRow[] }) => {
-            if (alive) setLive({ account: tenant, workspaces: w.workspaces ?? [], avatar: d.user?.accountAvatar ?? null });
+            if (alive) setLive({ account: tenant, workspaces: w.workspaces ?? [], avatar: d.user?.organizationAvatar ?? null });
           });
       })
       .catch(() => {});
@@ -209,7 +209,7 @@ export function AccountSwitcher({ collapsed = false }: { collapsed?: boolean }) 
   const first = account !== "default" ? `?tenant=${account}` : "";
   return (
     <Switcher
-      label="account"
+      label={$t("common.organizationOne")}
       placeholder={$t("components.topbar.findAccount")}
       align="stretch"
       triggerClassName={cn("h-10 w-full px-2", collapsed && "justify-center px-0 [&>svg]:hidden")}
@@ -226,7 +226,7 @@ export function AccountSwitcher({ collapsed = false }: { collapsed?: boolean }) 
         </>
       }
       items={[{ name: account, href: `/dashboard${first}`, current: true, badge: plan ?? undefined, avatar }]}
-      footer={{ title: $t("components.topbar.invitePeople"), href: `/dashboard/settings${first}` }}
+      footer={{ title: $t("components.topbar.invitePeople"), href: `/dashboard/settings${first}#members` }}
       empty={$t("components.topbar.accountsYouBelongToAppearHere")}
     />
   );
@@ -266,7 +266,7 @@ export function WorkspaceSwitcher() {
           square: true,
         })),
       ]}
-      footer={{ title: $t("components.topbar.createWorkspace"), href: `/dashboard?create=workspace${rest}` }}
+      footer={{ title: $t("components.topbar.createWorkspace"), href: `/dashboard?create=project${rest}` }}
       empty={$t("components.topbar.noWorkspaceYet")}
     />
   );

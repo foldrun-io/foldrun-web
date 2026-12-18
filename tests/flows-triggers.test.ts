@@ -62,7 +62,7 @@ async function saveSchedule(tenant: string, workspace: string, timezone = "Asia/
   const { PATCH } = await import("../app/v1/projects/[workspace]/flows/[flow]/route");
   const request = new NextRequest("http://localhost/v1/projects/shorts/flows/daily-short", {
     method: "PATCH",
-    headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+    headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
     body: JSON.stringify({ trigger: { trigger: "schedule", schedule: "0 22 * * *", timezone } }),
   });
   const saved = await PATCH(request, { params: Promise.resolve({ workspace, flow: "daily-short" }) });

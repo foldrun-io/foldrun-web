@@ -208,7 +208,7 @@ test("POST /v1/auth/signup: a plan is refused (400) before anything is made", as
   fresh();
   process.env.FOLDRUN_OPEN_SIGNUP = "1";
   for (const plan of ["pro", null, ""]) {
-    const res = await signupPost.POST(post({ email: "plan@example.test", password: PW, account: "planco", plan }));
+    const res = await signupPost.POST(post({ email: "plan@example.test", password: PW, organization: "planco", plan }));
     assert.equal(res.status, 400, JSON.stringify(plan));
     assert.match((await res.json()).error, /plan/);
   }
@@ -219,15 +219,15 @@ test("POST /v1/auth/signup: a plan is refused (400) before anything is made", as
 test("POST /v1/auth/signup: first account is bootstrap; then closed for everyone alike; free records free", async () => {
   fresh();
   delete process.env.FOLDRUN_OPEN_SIGNUP;
-  const first = await signupPost.POST(post({ email: "founder@example.test", password: PW, account: "founder" }));
+  const first = await signupPost.POST(post({ email: "founder@example.test", password: PW, organization: "founder" }));
   assert.equal(first.status, 200, await first.clone().text());
   assert.equal((await findUser("founder@example.test"))?.admission, "bootstrap");
-  const known = await signupPost.POST(post({ email: "founder@example.test", password: PW, account: "other1" }));
-  const unknown = await signupPost.POST(post({ email: "stranger@example.test", password: PW, account: "other2" }));
+  const known = await signupPost.POST(post({ email: "founder@example.test", password: PW, organization: "other1" }));
+  const unknown = await signupPost.POST(post({ email: "stranger@example.test", password: PW, organization: "other2" }));
   assert.equal(known.status, unknown.status);
   assert.equal((await known.json()).error, (await unknown.json()).error, "closed: the same sentence for a known and an unknown address");
   process.env.FOLDRUN_OPEN_SIGNUP = "1";
-  const free = await signupPost.POST(post({ email: "freebie@example.test", password: PW, account: "freebie" }));
+  const free = await signupPost.POST(post({ email: "freebie@example.test", password: PW, organization: "freebie" }));
   assert.equal(free.status, 200);
   assert.equal((await findUser("freebie@example.test"))?.admission, "free");
   delete process.env.FOLDRUN_OPEN_SIGNUP;

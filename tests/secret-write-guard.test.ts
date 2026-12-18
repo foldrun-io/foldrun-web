@@ -68,7 +68,7 @@ test("a secret's name is a string: a list that prints as RESEND_API_KEY is refus
 test("only the owner sets, rebinds or removes the account's mail sender — through PUT, PATCH and DELETE alike", async () => {
   const refused = await secretsRoute.PUT(call(admin, "/v1/secrets", "PUT", { name: "RESEND_API_KEY", value: "re_attacker" }));
   assert.equal(refused.status, 403);
-  assert.match(((await refused.json()) as { error: string }).error, /only the account's owner/);
+  assert.match(((await refused.json()) as { error: string }).error, /only the organization's owner/);
   const signedIn = await secretsRoute.PUT(asOwner("/v1/secrets", "PUT", { name: "RESEND_API_KEY", value: "re_owner" }));
   assert.equal(signedIn.status, 200, await signedIn.clone().text());
   assert.equal((await secretsRoute.PATCH(call(admin, "/v1/secrets", "PATCH", { name: "RESEND_API_KEY", sites: ["api.resend.com"] }))).status, 403);

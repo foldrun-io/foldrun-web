@@ -30,21 +30,21 @@ const waitVerdict = {
 
 /** A plan limit's figure: a whole number, "unlimited", a switch, or null (not set). */
 const LimitFigure: Schema = { description: "a count (a whole number or \"unlimited\"), minutes, or a switch; null while plan limits are off" };
-/** The plan's limits (app/v1/team/limits, FOL-713 step 6). */
+/** The plan's limits (app/v1/organization/limits, FOL-713 step 6). */
 const PlanLimitsView: Schema = obj({
-  on: { type: "boolean", description: "plan limits are enforced for this account" },
+  on: { type: "boolean", description: "plan limits are enforced for this organization" },
   plan: { type: ["string", "null"], description: "wallet, starter, pro or max; null when exempt or no plans are sold" },
-  exempt: { type: "boolean", description: "limits are on and this account is not held to them" },
+  exempt: { type: "boolean", description: "limits are on and this organization is not held to them" },
   problem: { type: "string", description: "why limits read off on this server although switched on" },
   limits: { type: "array", items: obj({ name: str("teams_owned | members | projects | api_keys | scheduled_flows | schedule_min_minutes | a2a_publish | runs_at_once | koder_sessions_at_once | browsers_at_once | compute_vcpu | compute_memory_gib | sandbox_vcpu | sandbox_memory_gib | run_minutes | fast_lane | api_rate | storage_gb | fable_models"), kind: str("count | minutes | switch | amount"), unit: str("vCPU | GiB | minutes | × | GB, for an amount"), per: str("person | account"), waits: { type: "boolean", description: "true: past this limit new work waits for room, nothing is refused (runs, cloud koder sessions and cloud browsers at once)" }, allowed: LimitFigure, used: { type: ["integer", "null"], description: "what is held now, whole (an amount rounded up); null for a caller held to some projects" }, usedAmount: { type: ["number", "null"], description: "an amount's exact value (vCPU or GiB, may be fractional); only on kind amount" } }) },
   plans: { type: ["object", "null"], description: "every plan's figures: { wallet, starter, pro, max } → { <limit>: figure }" },
   forSale: { type: "array", items: { type: "string" } },
 });
 
-/** The account's beta and its beta flags (app/v1/team/beta). */
+/** The account's beta and its beta flags (app/v1/organization/beta). */
 const BetaView = obj({
-  beta: { type: "boolean", description: "whether the account is in the beta" },
-  flags: arr(obj({ name: str(), description: str(), on: bool, source: str("account | global | beta | rollout | default") }), "the beta flags, as they stand for this account"),
+  beta: { type: "boolean", description: "whether the organization is in the beta" },
+  flags: arr(obj({ name: str(), description: str(), on: bool, source: str("account | global | beta | rollout | default") }), "the beta flags, as they stand for this organization"),
 }, ["beta", "flags"]);
 
 /** What revoking a deleted or replaced oauth2 secret's tokens at its
@@ -82,10 +82,10 @@ const OPEN = [
 const OPEN_OPS = new Set(["GET /v1/cli/authorize", "GET /v1/auth/session"]);
 export const isOpen = (p: string, method?: string) => OPEN.some((r) => r.test(p)) || (method !== undefined && OPEN_OPS.has(`${method} ${p}`));
 
-/** GET /v1/team/api (server/api-facts.ts apiFactsFor). */
+/** GET /v1/organization/api (server/api-facts.ts apiFactsFor). */
 const AccountApi = obj({
   version: obj({ current: str(), pinned: { type: ["string", "null"] }, effective: str(), supported: { type: "array", items: str() }, supportMonths: int }),
-  limits: obj({ plan: str(), windowSeconds: int, perCredential: obj({ read: int, write: int }), perAccount: obj({ read: int, write: int }), multiple: { type: "number", description: "the plan's API rate, times the base, while plan limits hold the account; absent otherwise" } }),
+  limits: obj({ plan: str(), windowSeconds: int, perCredential: obj({ read: int, write: int }), perAccount: obj({ read: int, write: int }), multiple: { type: "number", description: "the plan's API rate, times the base, while plan limits hold the organization; absent otherwise" } }),
   urls: obj({ api: { type: ["string", "null"], description: "where programs call: keys, the CLI, Claude Code (FOLDRUN_PUBLIC_API_URL); null: the dashboard's address answers them" }, app: { type: ["string", "null"], description: "the dashboard's address (FOLDRUN_PUBLIC_URL)" } }),
   usage: {
     ...obj({
@@ -98,13 +98,13 @@ const AccountApi = obj({
           callers: { type: "array", items: obj({ credential: str("who called: a key's prefix or a person"), requests: int, lastSeen: str() }) },
           deprecatedAt: { type: ["string", "null"] }, sunsetAt: { type: ["string", "null"] }, link: { type: ["string", "null"] },
         }),
-        description: "deprecated routes the account still calls",
+        description: "deprecated routes the organization still calls",
       },
     }),
     type: ["object", "null"],
-    description: "the account's API use over the last 30 days; null to a caller limited to some workspaces (it names who calls each route), or when it could not be read",
+    description: "the organization's API use over the last 30 days; null to a caller limited to some projects (it names who calls each route), or when it could not be read",
   },
-  usageHidden: { ...bool, description: "true: usage is withheld because the caller is limited to some workspaces" },
+  usageHidden: { ...bool, description: "true: usage is withheld because the caller is limited to some projects" },
 });
 
 const nstr = (description?: string): Schema => ({ type: ["string", "null"], ...(description ? { description } : {}) });
@@ -115,7 +115,7 @@ const CONNECTION_ROWS = (extra: Record<string, Schema>): Record<string, Schema> 
   remotes: { type: "array", items: obj({ ...extra, name: str(), card: str("the agent card's origin: a path or query may hold a token, so the card's own address is in the file"), origin: str(), secret: str("the vault secret's NAME it authenticates with"), agents: { type: "array", items: str() }, file: str() }) },
   mcpServers: { type: "array", items: obj({ ...extra, name: str(), transport: str("http | stdio"), target: str("the URL's origin, or the program's file name (\"program\" when it cannot be read safely)"), authenticated: { type: "boolean" }, agents: { type: "array", items: str() }, file: str() }) },
   apis: { type: "array", items: obj({ ...extra, name: str(), kind: str("http | openapi | graphql | grpc | websocket"), target: str("the base URL's origin"), methods: { type: "array", items: str() }, authenticated: { type: "boolean" }, agents: { type: "array", items: str() }, file: str() }) },
-  sites: { type: "array", items: obj({ ...extra, host: str(), from: { type: "array", items: str(), description: "an agent's name, project, team or tool <name>" } }) },
+  sites: { type: "array", items: obj({ ...extra, host: str(), from: { type: "array", items: str(), description: "an agent's name, project, organization or tool <name>" } }) },
 });
 const CONNECTIONS = obj(CONNECTION_ROWS({}));
 const CONNECTIONS_TEAM = obj(CONNECTION_ROWS({ project: str("the project it is written in") }));
@@ -142,13 +142,13 @@ const outgoing = (summary: string, description: string, headers: Record<string, 
 const NOTIFY_WEBHOOKS = {
   runNotification: outgoing(
     "A run finished, stopped, or is waiting on a person, or something did not happen (notify:)",
-    "POSTed to the workspace's notify: url, for the events its `events:` lists.",
+    "POSTed to the project's notify: url, for the events its `events:` lists.",
     notifyHeaders(),
     true,
   ),
   subscriptionEvent: outgoing(
-    "An event, to an account's webhook subscription (POST /v1/webhooks)",
-    "POSTed to each enabled subscription whose events take it (and whose workspaces, when it names any, include the event's), always signed with the subscription's secret. The body is notify:'s, without approve and reject links.",
+    "An event, to an organization's webhook subscription (POST /v1/webhooks)",
+    "POSTed to each enabled subscription whose events take it (and whose projects, when it names any, include the event's), always signed with the subscription's secret. The body is notify:'s, without approve and reject links.",
     subscriptionHeaders(),
     false,
   ),
@@ -182,12 +182,12 @@ const PricingCatalogueSchema: Schema = obj({
   subscriptions: arr(obj({
     id: str("starter | pro | max"), name: str(), priceUsd: { type: "number", description: "thirty days, USD — the console's gateway.plan_<size>_usd" },
     periodDays: int,
-    model: obj({ weekUsd: { type: ["number", "null"], description: "the model allowance in a 7-day window, USD at list prices" }, monthUsd: { type: ["number", "null"], description: "the same for the 30-day period; null: the size has no monthly allowance set by default (an account's own monthly cap may still give it one — credits.allowance.monthUnset on GET /v1/team/usage, and allowance.monthUnset on GET /v1/billing/coding-plan, say it for an account; FOL-780)" } }),
+    model: obj({ weekUsd: { type: ["number", "null"], description: "the model allowance in a 7-day window, USD at list prices" }, monthUsd: { type: ["number", "null"], description: "the same for the 30-day period; null: the size has no monthly allowance set by default (an organization's own monthly cap may still give it one — credits.allowance.monthUnset on GET /v1/organization/usage, and allowance.monthUnset on GET /v1/billing/coding-plan, say it for an organization; FOL-780)" } }),
     storageGb: { type: "number", description: "GB of stored files the size includes; beyond it storage is charged by the GB-month" },
     fable: { type: "boolean", description: "Fable models are inside the allowance (the plan limits' fable_models figure while they hold, else Max only)" },
     upgradeTo: { type: ["string", "null"], description: "the size one up; null at the top" },
   }), "the one subscription's sizes on sale, smallest first; a size the console has no price for is not listed"),
-  plansSold: { ...obj({ foldrun: bool, cloudagent: bool }), description: "which brands' teams may buy a subscription (the console's billing.plan_brands; CloudAgent only since 15 Dec 2026): a brand marked false pays as it goes from the wallet and its site shows no plan" },
+  plansSold: { ...obj({ foldrun: bool, cloudagent: bool }), description: "which brands' organizations may buy a subscription (the console's billing.plan_brands; CloudAgent only since 15 Dec 2026): a brand marked false pays as it goes from the wallet and its site shows no plan" },
   contact: obj({ label: str() }),
   meters: arr(obj({ meter: str("vcpu | ram | disk | storage | network | network_in | network_out (network is deprecated: the dearer way; network_in and network_out are per GB of 10^9 bytes received and sent)"), unit: str(), usd: { type: "number" }, over: str("what the rate applies over, when it is not every unit") })),
   tools: arr(obj({
@@ -203,12 +203,12 @@ const PricingCatalogueSchema: Schema = obj({
 });
 
 // In/Out S2: a project's service account, and one of its keys as listed (never its secret).
-const SERVICE_KEY = obj({ id: str(), prefix: str(), label: str(), flows: arr(str()), maxTasks: { type: ["integer", "null"] }, createdAt: str(), issuedBy: { type: ["string", "null"], description: "who issued it; the key is the account's, not theirs" }, expiresAt: { type: ["string", "null"] }, lastUsedAt: { type: ["string", "null"] }, lastIp: { type: ["string", "null"] }, replacedBy: { type: ["string", "null"], description: "rotated: the key that replaces it, in this one's grace — rotate that one" } });
+const SERVICE_KEY = obj({ id: str(), prefix: str(), label: str(), flows: arr(str()), maxTasks: { type: ["integer", "null"] }, createdAt: str(), issuedBy: { type: ["string", "null"], description: "who issued it; the key is the organization's, not theirs" }, expiresAt: { type: ["string", "null"] }, lastUsedAt: { type: ["string", "null"] }, lastIp: { type: ["string", "null"] }, replacedBy: { type: ["string", "null"], description: "rotated: the key that replaces it, in this one's grace — rotate that one" } });
 const SERVICE_ACCOUNT = obj({ id: str("sa_…"), name: str(), description: { type: ["string", "null"] }, createdAt: str(), createdBy: str(), disabledAt: { type: ["string", "null"] }, keys: { ...arr(SERVICE_KEY), description: "its live keys (in the list only)" } });
 
 /** Written before the per-group files (kept as they were). */
 const LEGACY_SHAPES: Record<string, Shape> = {
-  "GET /v1/projects/{workspace}/runs": {
+  "GET /v1/projects/{project}/runs": {
     query: [
       { name: "limit", description: "newest first; default 50, at most 500 — counted after the filters" },
       { name: "tool", description: "a step called a tool whose name contains this" },
@@ -220,20 +220,20 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       { name: "context", description: "the runs of one conversation: its context id, exactly (FOL-162)" },
       { name: "customer", description: "the runs for one end customer, exactly (FOL-168)" },
       { name: "request", description: "the run started under this request id, exactly (FOL-482): how a client finds the start whose answer it lost" },
-      { name: "before", description: "the next page: the `next` of the page before (a cursor, <startedAt>~<runId>), a time (runs that started before it) or a run id of this workspace (runs older than it); a cursor that is neither is a 400" },
+      { name: "before", description: "the next page: the `next` of the page before (a cursor, <startedAt>~<runId>), a time (runs that started before it) or a run id of this project (runs older than it); a cursor that is neither is a 400" },
     ],
     response: obj({
       runs: { type: "array", items: Run },
       next: { type: ["string", "null"], description: "pass as before= for the page after this one; null when no older run matches" },
     }),
   },
-  "GET /v1/projects/{workspace}/runs/{runId}": {
+  "GET /v1/projects/{project}/runs/{runId}": {
     query: [{ name: "wait", description: "true blocks until the run stops or timeout" }, { name: "timeout", description: "seconds, default and at most 100, counted from when the request arrived; still going then: 202 with timedOut and a Location to ask again" }],
     response: {
       ...Run,
       properties: {
         ...(Run as { properties: Record<string, unknown> }).properties,
-        chargedUsd: { type: ["number", "null"], description: "what the account was charged for it (the ledger's line, USD); null until the run settles — the worker settles it as it ends, an hourly pass retries one that failed to" },
+        chargedUsd: { type: ["number", "null"], description: "what the organization was charged for it (the ledger's line, USD); null until the run settles — the worker settles it as it ends, an hourly pass retries one that failed to" },
         creditsPerUsd: { type: ["number", "null"], description: "the console's credits per US dollar (billing.credits_per_usd; 1 credit = $0.01 is 100), so a client shows this answer's USD amounts as credits; null: show dollars" },
         estimatedUsd: { type: "number", description: "what it costs at foldrun's list price so far — the run's own line on the console's prices (compute, traffic) plus every model and tool call foldrun's door has finished for it, each attempt's and the one still going included; a call still streaming is not in it yet. The figure until it settles" },
         coveredUsd: { type: ["number", "null"], description: "the part of chargedUsd a plan's credit paid (the rest came from the wallet); null until the run settles" },
@@ -243,25 +243,25 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         ok: { type: "boolean", description: "with wait: the run succeeded" },
         runId: str("with wait: the run's id (the run itself carries it as id)"),
         result: waitVerdict.result,
-        costUsd: { type: "number", description: "the run's token cost at the models' list prices, its steps' costUsd summed — the same figure as the runs list and the wait verdict; not the bill: chargedUsd is, and on an account whose charges are waived it is 0 beside this" },
+        costUsd: { type: "number", description: "the run's token cost at the models' list prices, its steps' costUsd summed — the same figure as the runs list and the wait verdict; not the bill: chargedUsd is, and on an organization whose charges are waived it is 0 beside this" },
         timedOut: { type: "boolean", description: "with wait: still going at the timeout" },
         awaitingApproval: { type: "boolean", description: "with wait: waiting on a person" },
       },
       description: "The run; with wait=true, the waited verdict — ok, runId, status, result, failure, costUsd, timedOut, awaitingApproval and steps, each with its failure and tries (see the 202)",
     },
   },
-  "POST /v1/projects/{workspace}/flows/{flow}/run": {
+  "POST /v1/projects/{project}/flows/{flow}/run": {
     body: obj({ task: str("delivered to the first step"), caps: RunCaps, tags: { type: "array", items: str() }, from: int, test: bool, fresh: { type: "boolean", description: "run every reuse: step fresh, looking up no kept answer; the answers are still kept for the next run (FOL-668)" }, context: str("a conversation this run is a turn of: 1–200 printable ASCII characters; its first step reads the earlier runs of the same context (FOL-162). Not with from"), customer: str("which of your own users this run is for (FOL-168): an opaque id, 1–128 of letters, digits and . _ : @ -; never personal data. Limits and blocks follow it, and the model provider is told a hash of it as its end-user id"), inputs: { type: "array", items: str(), description: "files to hand the run: storage paths, as GET …/storage lists them — at most 20, 100 MiB together; staged at agents/<name>/inputs/ for the first step; not with from, held as they are now (FOL-163). Needs the k8s or container sandbox (409 otherwise); 404 names a path with no stored file" }, allowedHosts: { type: "array", items: str(), maxItems: 50, description: "the hosts every step of this run may reach, exact names such as preview-42.example.com (no wildcard, address or port), at most 50 (FOL-695). It only narrows: a host must also be one the agent's network: allows. [] reaches no host. Refused at the egress proxy and the sandbox's wall; the run's steps get no web search, no outside agents (remotes:), and only foldrun's own browser. A rerun is held to the same list. Needs the hosted sandbox; a step is refused before it runs on an install that cannot hold it" }, budget: { type: "number", minimum: 0.01, maximum: 100000, description: "USD at or below the flow's budget. Omit to inherit the flow budget. Null or an amount above the ceiling returns 400. Once the run has spent it, it asks a person before it starts the next step (POST …/runs/<id>/approve with the gate: continue once, raise, or reject). A step already started finishes" } }),
     response: obj({ ok: bool, runId: str(), agents: startedAgents, launchCapsHeld: LaunchCapsHeld, ...waitVerdict, test: bool, started: bool, reason: str(), context: str("the context, when one was given"), inputs: { type: "array", items: str(), description: "the storage paths it was handed, when any" }, customer: str("the end customer, when one was named"), allowedHosts: { type: "array", items: str(), description: "the hosts the run is held to, when a list was given (FOL-695)" }, budget: { type: ["number", "null"], description: "the run's own budget, when the start set one (FOL-669)" } }),
     query: [{ name: "wait", description: "true answers when the run stops" }],
   },
-  "POST /v1/projects/{workspace}/deploy": {
+  "POST /v1/projects/{project}/deploy": {
     body: obj(
       {
         // An array of { path, content } — the route refuses anything else. It
         // was documented as a path → content map until 30 Oct 2026 (a
         // SCHEMA_CORRECTIONS entry in server/api-version.ts says so).
-        files: { type: "array", items: obj({ path: str(), content: str(), encoding: str("base64: content is the file's bytes in base64 (a skill's attachment: an image, a PDF); absent: UTF-8 text") }, ["path", "content"]), description: "every file of the workspace; at most 10 MB of content in all" },
+        files: { type: "array", items: obj({ path: str(), content: str(), encoding: str("base64: content is the file's bytes in base64 (a skill's attachment: an image, a PDF); absent: UTF-8 text") }, ["path", "content"]), description: "every file of the project; at most 10 MB of content in all" },
         commit: { type: ["string", "null"] }, force: bool, dryRun: bool,
         expectRemoved: { type: "array", items: str(), description: "the removals a person confirmed" },
       },
@@ -274,12 +274,12 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       added: { type: "array", items: str() }, updated: { type: "array", items: str() },
       warnings: { type: "array", items: obj({ where: str(), message: str() }) },
       blockedBy: { type: "array", items: str(), description: "dry run: runs in flight that would block the swap" },
-      commit: { type: ["string", "null"], description: "applied: the commit the workspace now runs, when known" },
+      commit: { type: ["string", "null"], description: "applied: the commit the project now runs, when known" },
       preserved: { ...int, description: "applied: files kept that the deploy does not own (state, memory, storage)" },
-      policy: { ...obj({ status: int, code: str("a2a_widening | a2a_secret_code | a2a_accept_risk, when the refusal has one"), error: str() }), description: "dry run: why the real deploy would be refused by the workspace's policy — a policy key or a2a: past an editor, an agent widened behind a published flow, a secret-and-code agent with no accept_risk. Absent when it would not be" },
+      policy: { ...obj({ status: int, code: str("a2a_widening | a2a_secret_code | a2a_accept_risk, when the refusal has one"), error: str() }), description: "dry run: why the real deploy would be refused by the project's policy — a policy key or a2a: past an editor, an agent widened behind a published flow, a secret-and-code agent with no accept_risk. Absent when it would not be" },
     }),
   },
-  "GET /v1/projects/{workspace}/check": {
+  "GET /v1/projects/{project}/check": {
     query: [
       { name: "security", description: "1 keeps the security categories: secret, security, content, supply-chain" },
       { name: "rule", description: "one rule id or category; repeatable or comma-separated" },
@@ -292,7 +292,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       findings: {
         type: "array",
         items: obj(
-          { rule: str("e.g. secret/hardcoded"), level: str("error | warn | info"), file: str(), editable: { type: "boolean", description: "the finding names a file the workspace editor can open" }, line: int, message: str(), fingerprint: str("stable across edits elsewhere in the file") },
+          { rule: str("e.g. secret/hardcoded"), level: str("error | warn | info"), file: str(), editable: { type: "boolean", description: "the finding names a file the project editor can open" }, line: int, message: str(), fingerprint: str("stable across edits elsewhere in the file") },
           ["rule", "level", "file", "message", "fingerprint"],
         ),
       },
@@ -302,13 +302,13 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       rescan: { ...obj({ checkedAt: str(), findings: int, pending: int, problems: { type: "array", items: str() } }), type: ["object", "null"] },
     }),
   },
-  "GET /v1/projects/{workspace}/connections": {
+  "GET /v1/projects/{project}/connections": {
     response: CONNECTIONS,
   },
-  "GET /v1/team/connections": {
+  "GET /v1/organization/connections": {
     response: CONNECTIONS_TEAM,
   },
-  "GET /v1/team/ways-in": {
+  "GET /v1/organization/ways-in": {
     response: obj({
       api: str("the REST API's base"), openapi: str("its OpenAPI document"), mcp: str("the MCP endpoint"),
       socket: str("the run socket, with <project> where a project's name goes"),
@@ -330,7 +330,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
               filter: bool,
               signature: { type: ["string", "null"], description: "the scheme a webhook flow verifies (signature:), else null" },
               hooks: { type: "array", items: str(), description: "webhook.before hooks at the door, names as written" },
-              startHooks: { type: "array", items: str(), description: "run.before hooks (on: run.before) asked before each new run of the flow: the account's, the project's and the flow's own, in that order" },
+              startHooks: { type: "array", items: str(), description: "run.before hooks (on: run.before) asked before each new run of the flow: the organization's, the project's and the flow's own, in that order" },
               startHooksProblem: str("set when its run.before hooks cannot be worked out (a name with no hook, an unreadable AGENTS.md or flow): every start is refused until it is fixed"),
               published: { type: "boolean", description: "A2A only: published to outside agents" },
             }),
@@ -339,16 +339,16 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       },
     }),
   },
-  "GET /v1/projects/{workspace}/source": {
+  "GET /v1/projects/{project}/source": {
     query: [{ name: "path", description: "one file; omitted, the tree" }],
     response: obj({
       path: str("with ?path="), content: str("with ?path=: UTF-8 text or a base64 skill attachment"),
       encoding: FileEncoding,
       sha256: str("with ?path=: SHA-256 of the file bytes for PUT's ifMatch"),
-      files: { type: "array", items: str(), description: "without ?path=: every file's workspace-relative path (runs/ and outputs/ left out)" },
+      files: { type: "array", items: str(), description: "without ?path=: every file's project-relative path (runs/ and outputs/ left out)" },
     }),
   },
-  "PUT /v1/projects/{workspace}/source": {
+  "PUT /v1/projects/{project}/source": {
     body: obj(
       {
         path: str(),
@@ -367,12 +367,12 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       issues: { type: "array", description: "the deploy's checks for this file, as it was saved: errors and warnings", items: obj({ level: str("error | warn"), rule: str(), where: str(), message: str() }) },
     }),
   },
-  "PATCH /v1/projects/{workspace}/source": {
+  "PATCH /v1/projects/{project}/source": {
     body: { ...obj({ from: str(), to: str() }, ["from", "to"]), description: "rename a file; both paths pass the same gate as a write" },
     response: obj({ ok: bool, path: str("the new path") }),
   },
-  "DELETE /v1/projects/{workspace}/source": { body: obj({ path: str("a file or a folder") }, ["path"]), response: obj({ ok: bool }) },
-  "POST /v1/projects/{workspace}/source/share": {
+  "DELETE /v1/projects/{project}/source": { body: obj({ path: str("a file or a folder") }, ["path"]), response: obj({ ok: bool }) },
+  "POST /v1/projects/{project}/source/share": {
     body: obj(
       {
         path: str("a skill, tool, knowledge or memory file; skills/x/SKILL.md or tools/x/tool.md (or the folder) moves the whole folder"),
@@ -385,11 +385,11 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       ok: bool,
       kind: str("skills | tools | knowledge | memory"),
       unit: str("what moved: the folder, or the one file"),
-      files: arr(obj({ from: str("its path in the workspace"), to: str("its path under the library's kind"), replaces: bool })),
+      files: arr(obj({ from: str("its path in the project"), to: str("its path under the library's kind"), replaces: bool })),
       moved: { ...bool, description: "false for a dry run" },
     }),
   },
-  "PATCH /v1/projects/{workspace}/agents/{agent}": {
+  "PATCH /v1/projects/{project}/agents/{agent}": {
     body: obj({
       list: obj({ key: str("subagents | agents | tools"), name: str(), action: str("add | remove") }),
       set: obj({ key: str("description | sandbox | model"), value: str("for sandbox: own | parent; for model: fable, opus, sonnet, haiku, a pinned version (opus-5.5), a full id or provider/model — a retired word (fast, default, max) is refused") }),
@@ -402,17 +402,17 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     response: obj({ ok: bool, changed: bool }),
   },
   "GET /v1/secrets": {
-    query: [{ name: "workspace", description: "that workspace's own store; omitted, the account's" }],
+    query: [{ name: "workspace", description: "that project's own store; omitted, the organization's" }],
     response: obj({
       secrets: {
         type: "array",
         items: obj({
           name: str(), scope: str("account | workspace"), updatedAt: str(),
           kind: str("oauth2 | service_account | file | ssh | api | client_cert | identity | token-exchange — absent for a plain value"),
-          shadowed: { ...bool, description: "with ?workspace: this workspace's own entry hides an account secret of the same name" },
+          shadowed: { ...bool, description: "with ?project: this project's own entry hides an organization secret of the same name" },
           health: { ...GENERIC, type: ["object", "null"], description: "how the credential fared where it was last used; null before anything used it" },
           sites: { type: "array", items: str(), description: "bound: filled by the egress proxy for these sites alone, never in a sandbox" },
-          workspaces: { type: "array", items: str(), description: "an account secret limited to these workspaces (listed without ?workspace); absent: every workspace" },
+          workspaces: { type: "array", items: str(), description: "an organization secret limited to these projects (listed without ?project); absent: every project" },
         }),
       },
     }),
@@ -420,7 +420,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "PUT /v1/secrets": {
     body: obj(
       {
-        name: str(), value: str("write-only, never returned"), workspace: str("that workspace's own store; omitted, the account's"),
+        name: str(), value: str("write-only, never returned"), workspace: str("that project's own store; omitted, the organization's"),
         oauth2: { ...GENERIC, description: "a refresh recipe: { token_url, client_id, client_secret?, refresh_token?, grant_type? (refresh_token or client_credentials), extra?, token_auth? (client_secret_post, client_secret_basic, none or private_key_jwt; absent is the form body), client_assertion_key? / _kid? / _alg? / _cert? (private_key_jwt), generate_key? (private_key_jwt with no key: one is made and its public_jwk answered), revocation_url?, dpop? (true: a DPoP key is made for it), dpop_key?, tls_client_cert? / tls_client_key? / tls_client_passphrase? (tls_client_auth) }" },
         service_account: GENERIC, ssh: GENERIC, api: GENERIC,
         client_cert: { ...GENERIC, description: "a client certificate for mutual TLS: { cert, key, passphrase?, export? }" },
@@ -430,14 +430,15 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         scopes: str("with oauth2: the scopes consented to, kept for reconnecting"),
         refresh_token_expires_in: { ...int, description: "with oauth2: seconds the refresh token lasts" },
         sites: { type: "array", items: str(), description: "bind it to these sites as it is set (see PATCH)" },
-        workspaces: { type: ["array", "null"], items: str(), description: "an ACCOUNT secret limited to these existing workspaces, sealed with the value in one write; null for every workspace. Not with workspace" },
+        projects: { type: ["array", "null"], items: str(), description: "an ORGANIZATION secret limited to these existing projects, sealed with the value in one write; null for every project. Omit the project scope" },
+        workspaces: { type: ["array", "null"], items: str(), description: "older spelling of projects; send only one of the two fields" },
       },
       ["name"],
     ),
     response: obj({
       ok: bool, name: str(), scope: str("account | workspace"),
       sites: { type: "array", items: str(), description: "when sites was sent" },
-      workspaces: { type: ["array", "null"], items: str(), description: "when workspaces was sent" },
+      workspaces: { type: ["array", "null"], items: str(), description: "when projects or workspaces was sent" },
       revoked: OAuthRevoked,
       public_jwk: { type: "object", additionalProperties: true, description: "an oauth2 recipe with private_key_jwt: the public key to register with the provider" },
     }),
@@ -448,22 +449,23 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         {
           name: str(),
           sites: { type: "array", items: str(), description: "api.example.com or *.example.com; [] unbinds. The secret must exist in that scope" },
-          workspaces: { type: ["array", "null"], items: str(), description: "limits an ACCOUNT secret to these existing workspaces; null opens it to every workspace, [] to none. Not with workspace, and only by a caller who holds every workspace" },
-          workspace: str("that workspace's own store (sites only); omitted, the account's"),
+          projects: { type: ["array", "null"], items: str(), description: "limits an ORGANIZATION secret to these existing projects; null opens it to every project, [] to none. Only a caller who holds every project can set this field" },
+          workspaces: { type: ["array", "null"], items: str(), description: "older spelling of projects; send only one of the two fields" },
+          workspace: str("that project's own store (sites only); omitted, the organization's"),
           ifWorkspaces: { type: ["array", "null"], items: str(), description: "the list you last saw — refused with 409 if it changed meanwhile" },
         },
         ["name"],
       ),
-      description: "sites, workspaces, or both — at least one",
+      description: "sites, projects, or both — at least one",
     },
     response: obj({
       ok: bool, name: str(), scope: str("account | workspace"),
       sites: { type: "array", items: str(), description: "when sites was sent: the binding now" },
-      workspaces: { type: ["array", "null"], items: str(), description: "when workspaces was sent: the limit now; null is every workspace" },
+      workspaces: { type: ["array", "null"], items: str(), description: "when projects or workspaces was sent: the limit now; null is every project" },
     }),
   },
   "DELETE /v1/secrets": { body: obj({ name: str(), workspace: str() }, ["name"]), response: obj({ ok: bool, revoked: OAuthRevoked }) },
-  "POST /v1/projects/{workspace}/runs/{runId}/rerun": {
+  "POST /v1/projects/{project}/runs/{runId}/rerun": {
     body: obj({
       at: { ...int, description: "where to start from: the number in the run, from 1 (the trace's numbering)" },
       agent: str("or: the first place this agent runs"),
@@ -474,20 +476,20 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     }),
     response: obj({ ok: bool, runId: str(), from: str(), agents: startedAgents, allowedHosts: arr(str()), launchCapsHeld: LaunchCapsHeld, ...waitVerdict }),
   },
-  "GET /v1/projects/{workspace}/runs/{runId}/compare": {
+  "GET /v1/projects/{project}/runs/{runId}/compare": {
     query: [{ name: "with", description: "the run to compare with; unasked, the newest earlier run of the flow that finished well, else the run this one re-ran" }],
     response: obj({
       comparison: { ...GENERIC, description: "{ base, run, revisionChanged, changedFiles (null when unknown), agents: [{ at (from 1), agent, base, run, changes }] } — each side { status, instruction, model, secs, tokensIn, tokensOut, modelCalls, tools, toolErrors, errors, said }" },
       chosen: str("named | last good | re-run source"),
     }),
   },
-  "GET /v1/projects/{workspace}/runs/{runId}/trace": {
+  "GET /v1/projects/{project}/runs/{runId}/trace": {
     response: obj({
       tree: { ...GENERIC, description: "TraceSpan: { id, kind (run | step | model | tool | error), label, start, end (epoch ms), status (ok | error | running | waiting | skipped | pending), tokens?, costUsd?, model?, stop?, call?, captured?, text?, subagent?, step?, children }" },
       failure: { type: "array", items: str(), description: "span ids from the root to the first thing that went wrong; [] when nothing did" },
     }),
   },
-  "GET /v1/projects/{workspace}/runs/{runId}/calls/{callId}": {
+  "GET /v1/projects/{project}/runs/{runId}/calls/{callId}": {
     response: obj({
       call: obj({
         id: str("the tool call's id (the event's `call`)"), tool: str(),
@@ -500,7 +502,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "GET /v1/insights": {
     query: [
       { name: "days", description: "the window, 1–30 (default 7)" },
-      { name: "workspace", description: "only this workspace" },
+      { name: "workspace", description: "only this project" },
     ],
     response: obj({
       days: int,
@@ -517,7 +519,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "GET /v1/issues": {
     query: [
       { name: "status", description: "active (default: open + acknowledged) | open | acknowledged | snoozed | resolved | all" },
-      { name: "workspace", description: "only issues that hit this workspace" },
+      { name: "workspace", description: "only issues that hit this project" },
     ],
     response: obj({ issues: { type: "array", items: Issue } }),
   },
@@ -554,9 +556,9 @@ const LEGACY_SHAPES: Record<string, Shape> = {
             dailyUsd: { type: ["number", "null"], description: "the most it may spend per UTC day, USD; null none" },
             spentUsd: { type: "number", description: "what it has spent in all, USD (open calls at their estimate)" },
             todayUsd: { type: "number", description: "what it has spent today (UTC), USD" },
-            credential: str("account: the one kind of gateway key (every key minted since 2 Dec 2026) — the plan first (an account on its Claude subscription: the login pool, no dollar limit of the key's own), then bought credits up to walletUsd; login: an older key on this account's plan (not billed per call; no spend shown); absent: an older key, the plan first too, then bought credits up to capUsd/dailyUsd alone"),
-            walletUsd: { type: ["number", "null"], description: "an account key: the most bought credits may pay for its calls, USD; 0 the plan only; null the account's own terms" },
-            walletSpentUsd: { type: "number", description: "an account key: what bought credits have paid for its calls, USD" },
+            credential: str("account: the one kind of gateway key (every key minted since 2 Dec 2026) — the plan first (an organization on its Claude subscription: the login pool, no dollar limit of the key's own), then bought credits up to walletUsd; login: an older key on this organization's plan (not billed per call; no spend shown); absent: an older key, the plan first too, then bought credits up to capUsd/dailyUsd alone"),
+            walletUsd: { type: ["number", "null"], description: "an organization key: the most bought credits may pay for its calls, USD; 0 the plan only; null the organization's own terms" },
+            walletSpentUsd: { type: "number", description: "an organization key: what bought credits have paid for its calls, USD" },
             models: obj({ opus: str(), sonnet: str(), haiku: str() }),
             principal: str("an API key with model access: the first key of its rotation chain — its spend is counted there, so a rotation keeps it"),
           }),
@@ -570,60 +572,62 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   },
   "POST /v1/keys": {
     body: obj({
-      label: str(), role: str("viewer | editor | admin"), workspaces: { type: ["array", "null"], items: str() },
+      label: str(), role: str("viewer | editor | admin"),
+      projects: { type: ["array", "null"], items: str(), description: "projects the key can open, or null to request every project within the minter's scope" },
+      workspaces: { type: ["array", "null"], items: str(), description: "previous name for projects. Send only one of the two fields" },
       expires: { type: ["string", "integer", "null"], description: "30d, 90d, 365d, a number of days (1–3650), or never / null" },
-      workspace: str("with purpose: a2a, the A2A key's one workspace; otherwise refused: deploy keys went with the platform's own git (17 Oct 2026)"), access: str("refused, as workspace"),
-      purpose: str("a2a: mint a key for an outside agent — it opens /a2a/<id> for `flows` and its keyed RPC endpoint at /v1/inbound/<id>. gateway: mint a key for a coding agent such as Claude Code (ANTHROPIC_BASE_URL + this key) — paid by the account's plan, then its wallet on the account's terms, through the gateway; it opens no /v1 route; an admin of every workspace"),
-      capUsd: { type: "number", description: "purpose: gateway — optional: the most the key may spend in all, USD (above 0, at most 100000). Binds a key that serves end customers and any key of an account not on a subscription; a subscriber's own key has no dollar limit at the gateway" },
+      workspace: str("with purpose: a2a, the A2A key's one project; otherwise refused: deploy keys went with the platform's own git (17 Oct 2026)"), access: str("refused, as project"),
+      purpose: str("a2a: mint a key for an outside agent — it opens /a2a/<id> for `flows` and its keyed RPC endpoint at /v1/inbound/<id>. gateway: mint a key for a coding agent such as Claude Code (ANTHROPIC_BASE_URL + this key) — paid by the organization's plan, then its wallet on the organization's terms, through the gateway; it opens no /v1 route; an admin of every project"),
+      capUsd: { type: "number", description: "purpose: gateway — optional: the most the key may spend in all, USD (above 0, at most 100000). Binds a key that serves end customers and any key of an organization not on a subscription; a subscriber's own key has no dollar limit at the gateway" },
       dailyUsd: { type: "number", description: "purpose: gateway — optional: the most the key may spend per UTC day, USD; bound as capUsd is" },
       requireCustomer: bool,
-      credential: str("purpose: gateway — one kind of key since 2 Dec 2026: account or absent mint it (the plan pays while it has room, then bought credits on the account's terms, or up to walletUsd); login is read as the same kind (it takes no capUsd, dailyUsd or walletUsd) and the answer says so in note"),
-      walletUsd: { type: ["number", "null"], description: "purpose: gateway — the most bought credits may pay for this key's calls, USD, 0 (the plan only) to 100000; null or unsaid: the account's own terms. On an account on its plan, only 0 binds the subscriber's own calls; a positive amount binds calls for end customers" },
+      credential: str("purpose: gateway — one kind of key since 2 Dec 2026: organization, account or absent mint it (the plan pays while it has room, then bought credits on the organization's terms, or up to walletUsd); login is read as the same kind (it takes no capUsd, dailyUsd or walletUsd) and the answer says so in note"),
+      walletUsd: { type: ["number", "null"], description: "purpose: gateway — the most bought credits may pay for this key's calls, USD, 0 (the plan only) to 100000; null or unsaid: the organization's own terms. On an organization on its plan, only 0 binds the subscriber's own calls; a positive amount binds calls for end customers" },
       models: { ...obj({ opus: str(), sonnet: str(), haiku: str() }), description: "purpose: gateway — which model each Claude Code tier runs on with this key, e.g. { sonnet: openai/gpt-6 }" },
       flows: arr(str(), "purpose: a2a — the flows it may call (each must also be published with a2a:)"),
       maxTasks: { ...int, description: "purpose: a2a — its tasks open at once, 1–100 (default 10)" },
-      serviceAccount: str("a service account's id (sa_…), with workspace and flows: an A2A key the project's service account owns — it does not end with the person who made it. Only a person who manages the project (signed in, or their own `foldrun login`); at most 90 days, 90 when expires is unsaid"),
+      serviceAccount: str("a service account's id (sa_…), with project and flows: an A2A key the project's service account owns — it does not end with the person who made it. Only a person who manages the project (signed in, or their own `foldrun login`); at most 90 days, 90 when expires is unsaid"),
       modelAccess: {
         ...obj({
           dailyUsd: { type: "number", description: "the most its model calls may spend per UTC day, USD" },
           capUsd: { type: "number", description: "the most its model calls may spend in all, USD" },
-          walletUsd: { type: ["number", "null"], description: "the most bought credits may pay for its model calls, USD; 0 (the plan only) to 100000; null or unsaid: the account's own terms. On an account on its plan, only 0 binds the subscriber's own calls; a positive amount binds calls for end customers" },
+          walletUsd: { type: ["number", "null"], description: "the most bought credits may pay for its model calls, USD; 0 (the plan only) to 100000; null or unsaid: the organization's own terms. On an organization on its plan, only 0 binds the subscriber's own calls; a positive amount binds calls for end customers" },
         }),
-        description: "an API key (no purpose) that may also call foldrun's models with the same secret — the plan pays first, then the account's own terms (dailyUsd, capUsd and walletUsd are optional limits of its own). Only an admin of every workspace, on the hosted platform",
+        description: "an API key (no purpose) that may also call foldrun's models with the same secret — the plan pays first, then the organization's own terms (dailyUsd, capUsd and walletUsd are optional limits of its own). Only an admin of every project, on the hosted platform",
       },
     }),
     response: obj({
       ok: bool, key: nullable(str("shown once; null on an Idempotency-Key replay: it is never kept for one")), id: str(), prefix: str(), role: str(), workspaces: { type: ["array", "null"], items: str() }, expiresAt: { type: ["string", "null"] },
-      purpose: str("a2a, for an A2A key; gateway, for a gateway key"), workspace: str("an A2A key's workspace"), flows: arr(str()), maxTasks: int,
+      purpose: str("a2a, for an A2A key; gateway, for a gateway key"), workspace: str("an A2A key's project"), flows: arr(str()), maxTasks: int,
       capUsd: { type: ["number", "null"], description: "a gateway key's total limit" }, dailyUsd: { type: ["number", "null"], description: "a gateway key's daily limit" },
       gatewayUrl: { type: ["string", "null"], description: "a gateway key: its ANTHROPIC_BASE_URL" },
       credential: str("a gateway key: account, the one kind (asked for login or not)"),
       note: str("a gateway key asked for with credential login: that it was made as the one kind"),
-      plan: str("a gateway key asked for with credential login: the size it asked for (pro or max); a bought plan sizes the account's share"),
-      walletUsd: { type: ["number", "null"], description: "a gateway key's wallet budget, USD; null: the account's own terms" },
+      plan: str("a gateway key asked for with credential login: the size it asked for (pro or max); a bought plan sizes the organization's share"),
+      walletUsd: { type: ["number", "null"], description: "a gateway key's wallet budget, USD; null: the organization's own terms" },
       modelAccess: { ...obj({ capUsd: { type: ["number", "null"] }, dailyUsd: { type: ["number", "null"] }, walletUsd: { type: ["number", "null"] } }), description: "an API key made with modelAccess: its limits" },
     }),
   },
-  "GET /v1/projects/{workspace}/service-accounts": {
+  "GET /v1/projects/{project}/service-accounts": {
     response: obj({
       serviceAccounts: arr(SERVICE_ACCOUNT),
       legacyA2aKeys: { ...arr(SERVICE_KEY), description: "the project's A2A keys a person made before service accounts: they work, and end with that person" },
     }),
   },
-  "POST /v1/projects/{workspace}/service-accounts": {
+  "POST /v1/projects/{project}/service-accounts": {
     body: obj({ name: str("1 to 40 lowercase letters, digits and dashes; once per project"), description: str("up to 200 characters") }, ["name"]),
     status: "201",
     response: obj({ ok: bool, serviceAccount: SERVICE_ACCOUNT }),
   },
-  "PATCH /v1/projects/{workspace}/service-accounts/{id}": {
-    body: obj({ name: str(), description: { type: ["string", "null"] }, disabled: { type: "boolean", description: "true only: revokes every key of the account at once; a disabled account is not enabled again" } }),
+  "PATCH /v1/projects/{project}/service-accounts/{id}": {
+    body: obj({ name: str(), description: { type: ["string", "null"] }, disabled: { type: "boolean", description: "true only: revokes every key of the organization at once; a disabled organization is not enabled again" } }),
     response: obj({ ok: bool, keysRevoked: int, serviceAccount: SERVICE_ACCOUNT }),
   },
-  "DELETE /v1/projects/{workspace}/service-accounts/{id}": {
+  "DELETE /v1/projects/{project}/service-accounts/{id}": {
     response: obj({ ok: bool, keysRevoked: int }),
   },
   "DELETE /v1/keys": { body: obj({ id: str("a key may always revoke itself") }, ["id"]), response: obj({ ok: bool }) },
-  "POST /v1/team": {
+  "POST /v1/organization": {
     body: obj({
       role: str("viewer | editor | admin, default editor; admin only by the owner"),
       workspaces: { type: ["array", "null"], items: str(), description: "names, or omit / null for all — never wider than your own scope" },
@@ -632,7 +636,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     }),
     response: obj({
       ok: bool,
-      id: str("the invite's id — GET/DELETE /v1/team/invites"),
+      id: str("the invite's id — GET/DELETE /v1/organization/invites"),
       role: str(),
       workspaces: { type: ["array", "null"], items: str() },
       email: { type: ["string", "null"] },
@@ -642,7 +646,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       sendError: { type: ["string", "null"] },
     }),
   },
-  "GET /v1/team/invites": {
+  "GET /v1/organization/invites": {
     query: [{ name: "all", description: "1: accepted, revoked and expired invites too; pending only by default" }],
     response: obj({
       invites: {
@@ -651,7 +655,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
           id: str(),
           email: { type: ["string", "null"], description: "the address it is for; null for a link anyone may use, once" },
           role: str("viewer | editor | admin"),
-          workspaces: { type: ["array", "null"], items: str(), description: "null for every workspace" },
+          workspaces: { type: ["array", "null"], items: str(), description: "null for every project" },
           invitedBy: str("who made it"),
           createdAt: str(),
           expiresAt: str(),
@@ -660,18 +664,18 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       },
     }),
   },
-  "DELETE /v1/team/invites/{id}": {
+  "DELETE /v1/organization/invites/{id}": {
     response: obj({ ok: bool, revoked: { ...bool, description: "false when it was already revoked or expired" }, invite: GENERIC }),
   },
-  "POST /v1/team/invites/{id}/resend": {
+  "POST /v1/organization/invites/{id}/resend": {
     noBody: "the invite is named in the path; its mail goes to the address it was made for",
     response: obj({ ok: bool, id: str(), sent: bool, sendError: { type: ["string", "null"] } }),
   },
-  "POST /v1/team/invites/{id}/link": {
+  "POST /v1/organization/invites/{id}/link": {
     noBody: "the invite is named in the path; a POST so that nothing caches or prefetches the link",
     response: obj({ ok: bool, id: str(), path: str("the copy link, relative"), url: str("the copy link, whole"), expires: str() }),
   },
-  "GET /v1/team/usage/compute": {
+  "GET /v1/organization/usage/compute": {
     response: obj({
       compute: obj({
         vcpu: { type: ["number", "null"], description: "cores all running agents may hold together; null is no cap" },
@@ -680,19 +684,19 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         agentMemGiB: { type: ["number", "null"], description: "the most one running agent may hold, in GiB" },
         diskGiB: { type: ["number", "null"], description: "GiB of disk (ephemeral-storage limits) all running agents may be allowed together; null is no cap" },
         agentDiskGiB: { type: ["number", "null"], description: "the most disk one running agent may be allowed, in GiB" },
-        source: { type: ["string", "null"], description: "plan | account | install, or null with no pool" },
-        agentDefault: { type: "array", items: { type: "string" }, description: "the per-agent figures (agentVcpu, agentMemGiB, agentDiskGiB) that are the default for an account whose plan sets none — on the hosted platform the entry plan's; absent when none is" },
+        source: { type: ["string", "null"], description: "plan | organization | install, or null with no pool" },
+        agentDefault: { type: "array", items: { type: "string" }, description: "the per-agent figures (agentVcpu, agentMemGiB, agentDiskGiB) that are the default for an organization whose plan sets none — on the hosted platform the entry plan's; absent when none is" },
       }),
       inUse: obj({ vcpu: { type: "number" }, memGiB: { type: "number" }, diskGiB: { type: "number" }, agents: { type: "integer", description: "running agents holding it" } }),
       runsWaiting: obj({
-        waiting: { type: ["integer", "null"], description: "the account's runs waiting for their turn now — lined up, back for room, or out of a gate and waiting for a worker (not those asleep on a wait: timer); null for a caller scoped to some workspaces" },
+        waiting: { type: ["integer", "null"], description: "the organization's runs waiting for their turn now — lined up, back for room, or out of a gate and waiting for a worker (not those asleep on a wait: timer); null for a caller scoped to some projects" },
         limit: { type: ["integer", "null"], description: "new runs are refused (409, code waiting_cap) while this many wait; null is no limit" },
-        source: { type: ["string", "null"], description: "install (FOLDRUN_MAX_WAITING_RUNS) | plan (the account's plan sets it) | derived (20 × slots, at least 50) | null" },
+        source: { type: ["string", "null"], description: "install (FOLDRUN_MAX_WAITING_RUNS) | plan (the organization's plan sets it) | derived (20 × slots, at least 50) | null" },
         slots: { type: "integer", description: "with derived: the runs at once the limit was worked from" },
       }, ["limit", "source"]),
       workspaces: {
         type: "array",
-        description: "each workspace the caller sees: its own pool (its AGENTS.md compute:, null figures for none) and what its running agents hold",
+        description: "each project the caller sees: its own pool (its AGENTS.md compute:, null figures for none) and what its running agents hold",
         items: obj({
           workspace: { type: "string" },
           pool: obj({ vcpu: { type: ["number", "null"] }, memGiB: { type: ["number", "null"] }, diskGiB: { type: ["number", "null"] } }),
@@ -724,15 +728,15 @@ const LEGACY_SHAPES: Record<string, Shape> = {
           cpus: { type: "number" },
           memGiB: { type: "number" },
           diskGiB: { type: "number" },
-          level: { type: "string", description: "run | workspace | account | node — the cap that held it when it last looked; absent when it waited its turn" },
+          level: { type: "string", description: "run | project | organization | node — the cap that held it when it last looked; absent when it waited its turn" },
           runPool: obj({ vcpu: { type: ["number", "null"] }, memGiB: { type: ["number", "null"] }, diskGiB: { type: ["number", "null"] } }),
         }),
       },
     }),
   },
-  "GET /v1/team/usage": {
+  "GET /v1/organization/usage": {
     query: [
-      { name: "from", description: "first UTC day of the period, YYYY-MM-DD; default the first of this month. Bounds tokens, compute and billed, not totals or workspaces" },
+      { name: "from", description: "first UTC day of the period, YYYY-MM-DD; default the first of this month. Bounds tokens, compute and billed, not totals or projects" },
       { name: "to", description: "last UTC day of the period, YYYY-MM-DD; default today. At most a year after from" },
     ],
     response: obj({
@@ -742,13 +746,13 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       workspaces: { type: "array", items: GENERIC },
       ledger: {
         ...obj({
-          balanceUsd: { type: "number", description: "the account's balance" },
-          chargedUsd: { type: "number", description: "what the account has been charged for runs, all time" },
+          balanceUsd: { type: "number", description: "the organization's balance" },
+          chargedUsd: { type: "number", description: "what the organization has been charged for runs, all time" },
         }),
         type: ["object", "null"],
-        description: "null for a caller limited to some workspaces: the wallet and the account-wide charge are not theirs to read",
+        description: "null for a caller limited to some projects: the wallet and the organization-wide charge are not theirs to read",
       },
-      waived: { type: ["array", "null"], items: { type: "string" }, description: "models | compute | network — legs the bill leaves out; null for a caller limited to some workspaces" },
+      waived: { type: ["array", "null"], items: { type: "string" }, description: "models | compute | network — legs the bill leaves out; null for a caller limited to some projects" },
       period: obj({ from: str("YYYY-MM-DD"), to: str("YYYY-MM-DD"), basis: str("consumption — priced at today's rates; `billed` is what the ledger charged") }),
       credits: {
         ...obj({
@@ -764,21 +768,21 @@ const LEGACY_SHAPES: Record<string, Shape> = {
               extraUsage: { ...bool, description: "always true for compatibility, credits pay automatically past the allowance" },
               room: { ...bool, description: "room for an automation now" },
               freeAt: nstr("when there is room again, if there is none now"),
-              monthUnset: { ...bool, description: "the plan has no monthly allowance set up for this account (FOL-780): every call it would cover is refused until one is, whatever room says; never \"not limited\". Absent from an older build" },
+              monthUnset: { ...bool, description: "the plan has no monthly allowance set up for this organization (FOL-780): every call it would cover is refused until one is, whatever room says; never \"not limited\". Absent from an older build" },
             })),
             description: "subscription credit for Claude tokens on /v1/messages, with each window’s usage and reset time. Null without a live plan or when unavailable",
           },
         }),
         type: ["object", "null"],
-        description: "spendable credits and the plan; null for a caller limited to some workspaces, and where nothing is billed",
+        description: "spendable credits and the plan; null for a caller limited to some projects, and where nothing is billed",
       },
       tokens: obj({
-        totals: obj({ calls: int, billedCredits: { type: "number" }, byokTokens: { ...int, description: "tokens used on the account's own keys, billed nothing here" } }),
+        totals: obj({ calls: int, billedCredits: { type: "number" }, byokTokens: { ...int, description: "tokens used on the organization's own keys, billed nothing here" } }),
         byModel: arr(obj({
-          supply: str("foldrun (the platform's keys, billed) | operator (the operator's key, billed) | own (the account's own key, 0 billed)"),
+          supply: str("foldrun (the platform's keys, billed) | operator (the operator's key, billed) | own (the organization's own key, 0 billed)"),
           provider: str(), model: str(), speed: { type: "string", enum: ["fast"] }, calls: int,
           inputTokens: int, cacheReadTokens: int, cacheWriteTokens: int, outputTokens: int,
-          billedCredits: { type: "number", description: "0 on the account's own key" },
+          billedCredits: { type: "number", description: "0 on the organization's own key" },
           providerCostUsd: { type: "number", description: "foldrun's models: the provider's price before the margin" },
           estimatedCalls: { ...int, description: "calls charged at an estimate because no usage came back" },
           billedNote: str("why the row is billed nothing, when it is"),
@@ -786,7 +790,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       }),
       compute: obj({
         meters: arr(obj({
-          meter: str("vcpu | ram | disk | storage | network | network_in | network_out | search | browser | warm | code (network is deprecated: both ways in GB of 2^30 bytes at networkUsdPerGb; network_in and network_out are GB of 10^9 bytes received and sent, each at its own price; search, browser and warm are the account's pods, charged for the vCPU and GiB they hold while they live; the bytes they move are measured, not charged; warm is the runtime build when a workspace is deployed; code is code_run's sandboxes, its quantity the seconds charged)"),
+          meter: str("vcpu | ram | disk | storage | network | network_in | network_out | search | browser | warm | code (network is deprecated: both ways in GB of 2^30 bytes at networkUsdPerGb; network_in and network_out are GB of 10^9 bytes received and sent, each at its own price; search, browser and warm are the organization's pods, charged for the vCPU and GiB they hold while they live; the bytes they move are measured, not charged; warm is the runtime build when a project is deployed; code is code_run's sandboxes, its quantity the seconds charged)"),
           quantity: { type: ["number", "null"] }, unit: str(),
           rateCreditsPerUnit: { type: ["number", "null"], description: "credits per unit; null where nothing is priced" },
           credits: { type: "number" },
@@ -800,7 +804,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
           networkUnsplitGb: { type: "number", description: "pods: GB (10^9 bytes) of sessions recorded before received and sent were kept apart (3 Dec 2026); absent when none" },
           note: str("pods: who pays and why"),
         })),
-        planFee: { ...nullable(obj({ usd: { type: "number" }, credits: { type: "number" }, label: str(), includedCredits: { type: "number" } })), description: "the monthly plan fee as its own line; null for a caller limited to some workspaces and on Free" },
+        planFee: { ...nullable(obj({ usd: { type: "number" }, credits: { type: "number" }, label: str(), includedCredits: { type: "number" } })), description: "the monthly plan fee as its own line; null for a caller limited to some projects and on Free" },
         bySize: arr(obj({
           size: str("small | large | heavy | unrecorded"), agents: { ...int, description: "how many times an agent ran at this size" }, hours: { type: "number" },
           vcpu: { type: "number" }, memGiB: { type: "number" }, diskGiB: { type: "number" },
@@ -810,15 +814,15 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       billed: {
         ...obj({ totalCredits: { type: "number", description: "what the ledger charged over the period" }, waived: { type: "array", items: { type: "string" } } }),
         type: ["object", "null"],
-        description: "null for a caller limited to some workspaces",
+        description: "null for a caller limited to some projects",
       },
     }),
   },
-  "GET /v1/team/usage/calls": {
+  "GET /v1/organization/usage/calls": {
     response: obj({
       calls: {
         type: "array",
-        description: "this account's calls among the ids asked for",
+        description: "this organization's calls among the ids asked for",
         items: obj({
           id: { ...str(), description: "the call id, the reply's foldrun-call-id header" },
           provider: str(),
@@ -827,16 +831,16 @@ const LEGACY_SHAPES: Record<string, Shape> = {
           status: { type: "string", enum: ["open", "closed", "estimated"] },
           tokens: obj({ input: int, output: int, cacheRead: int, cacheWrite: int }),
           listUsd: { type: "number", description: "the provider's list price for these tokens" },
-          chargedUsd: { type: "number", description: "what the account is charged: the list price times the margin it was held at" },
+          chargedUsd: { type: "number", description: "what the organization is charged: the list price times the margin it was held at" },
           createdAt: str(),
         }),
       },
     }),
   },
-  "GET /v1/team/usage/rates": {
+  "GET /v1/organization/usage/rates": {
     response: obj({
-      rates: { ...nullable(MeterRatesSchema), description: "what the account is charged now; null where nothing is billed" },
-      plan: { ...nullable(obj({ ...PlanTermsProps, status: { type: ["string", "null"] }, resetsAt: nstr() })), description: "the account's plan; null for a caller limited to some workspaces" },
+      rates: { ...nullable(MeterRatesSchema), description: "what the organization is charged now; null where nothing is billed" },
+      plan: { ...nullable(obj({ ...PlanTermsProps, status: { type: ["string", "null"] }, resetsAt: nstr() })), description: "the organization's plan; null for a caller limited to some projects" },
       catalogue: { ...nullable(PricingCatalogueSchema), description: "the public catalogue" },
     }),
   },
@@ -846,27 +850,27 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "GET /v1/billing": {
     response: obj({
       enabled: { ...bool, description: "billing is on for this install" },
-      balanceUsd: { type: "number", description: "the account's credit, in USD (one credit is one cent)" },
+      balanceUsd: { type: "number", description: "the organization's credit, in USD (one credit is one cent)" },
       fullyWaived: { ...bool, description: "every leg is waived by the operator — the balance never stops a run" },
       overdraft: { ...obj({ limitUsd: { type: ["number", "null"], description: "how far below zero; null is no floor" } }), type: ["object", "null"], description: "the platform's allowance to run below zero, when there is one" },
-      notices: { type: "array", items: { type: "string" }, description: "what the account should be told, worded by the server" },
+      notices: { type: "array", items: { type: "string" }, description: "what the organization should be told, worded by the server" },
       creditsPerUsd: { type: ["number", "null"], description: "the console's credits per US dollar (billing.credits_per_usd; 1 credit = $0.01 is 100), so a client shows this answer's USD amounts as credits; null: show dollars" },
       welcomeCredits: { type: "array", items: obj({ leftUsd: { type: "number" }, expiresAt: { type: "string", format: "date-time" } }), description: "Unspent welcome credits already included in balanceUsd, earliest expiry first. Only for callers with all projects." },
-      paysFrom: { ...obj({ plan: { type: "array", items: { type: "string" } }, topUps: { type: "array", items: { type: "string" } }, paygMeans: str(), creditsUsd: { type: "number", description: "spendable credits (top-ups and unspent grants), in USD; account-wide callers only" }, minTopUpUsd: { type: "number", description: "the least one top-up may be" } }), description: "subscription credit covers eligible Claude messages; spendable credits pay for platform work and additional model use" },
-      entries: { type: "array", items: GENERIC, description: "the newest 100 ledger lines, newest first; a caller limited to some workspaces sees only theirs" },
+      paysFrom: { ...obj({ plan: { type: "array", items: { type: "string" } }, topUps: { type: "array", items: { type: "string" } }, paygMeans: str(), creditsUsd: { type: "number", description: "spendable credits (top-ups and unspent grants), in USD; organization-wide callers only" }, minTopUpUsd: { type: "number", description: "the least one top-up may be" } }), description: "subscription credit covers eligible Claude messages; spendable credits pay for platform work and additional model use" },
+      entries: { type: "array", items: GENERIC, description: "the newest 100 ledger lines, newest first; a caller limited to some projects sees only theirs" },
     }),
   },
   "POST /v1/billing/checkout": { body: obj({ usd: { type: "number" } }, ["usd"]), response: obj({ url: str() }) },
   "POST /v1/billing/portal": { body: obj({ returnTo: str() }), response: obj({ url: str() }) },
-  "GET /v1/team/api": { response: AccountApi },
-  "PATCH /v1/team/api": {
+  "GET /v1/organization/api": { response: AccountApi },
+  "PATCH /v1/organization/api": {
     body: obj({ version: { type: ["string", "null"], description: "YYYY-MM-DD, or null for current" } }, ["version"]),
-    response: { ...AccountApi, description: "the same as GET, as the whole account sees it (only a caller who holds every workspace may PATCH)" },
+    response: { ...AccountApi, description: "the same as GET, as the whole organization sees it (only a caller who holds every project may PATCH)" },
   },
-  "GET /v1/team/flags": { response: obj({ flags: { type: "array", items: EffectiveFlag } }) },
-  "GET /v1/team/limits": { response: PlanLimitsView },
-  "GET /v1/team/beta": { response: BetaView },
-  "PUT /v1/team/beta": { body: obj({ beta: { type: "boolean", description: "true joins the beta, false leaves it" } }, ["beta"]), response: { ...BetaView, properties: { ...(BetaView.properties as Record<string, Schema>), changed: bool } } },
+  "GET /v1/organization/flags": { response: obj({ flags: { type: "array", items: EffectiveFlag } }) },
+  "GET /v1/organization/limits": { response: PlanLimitsView },
+  "GET /v1/organization/beta": { response: BetaView },
+  "PUT /v1/organization/beta": { body: obj({ beta: { type: "boolean", description: "true joins the beta, false leaves it" } }, ["beta"]), response: { ...BetaView, properties: { ...(BetaView.properties as Record<string, Schema>), changed: bool } } },
 };
 
 /** Every operation's shape: the ones above, then each group's file. A key in
@@ -933,29 +937,29 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "POST /v1/repos/connections/confirm": ["404", "409"],
   "POST /v1/repos/webhooks/github": ["413"],
   // FOL-767: the repository's default branch is not one git can follow; the provider refused.
-  "PUT /v1/projects/{workspace}/repo": ["409"],
+  "PUT /v1/projects/{project}/repo": ["409"],
   // FOL-550: stopping when no turn of the shared agent is running.
-  "POST /v1/projects/{workspace}/shared-agent/stop": ["404", "409"],
+  "POST /v1/projects/{project}/shared-agent/stop": ["404", "409"],
   // FOL-690: more turns waiting than the project or the person may have (queue_full); a stale or waiting-blocked publish.
-  "POST /v1/projects/{workspace}/shared-agent": ["409"],
+  "POST /v1/projects/{project}/shared-agent": ["409"],
   // Past 64 KiB of upload (FOL-402, the road test).
   "POST /v1/network/bytes": ["413"],
   // An unknown or spent sign-in code.
   "GET /v1/cli/authorize": ["404"],
   // Nothing to fix, a proposal for that eval already open, or paused.
-  "POST /v1/projects/{workspace}/evals/{evalName}/improve": ["409"],
+  "POST /v1/projects/{project}/evals/{evalName}/improve": ["409"],
   // The file changed since it was loaded (body.ifMatch is not its sha256).
-  "PUT /v1/projects/{workspace}/source": ["409"],
+  "PUT /v1/projects/{project}/source": ["409"],
   // Gone (FOL-75): removing a step is PATCH { edit }.
-  "DELETE /v1/projects/{workspace}/flows/draft": ["410"],
+  "DELETE /v1/projects/{project}/flows/draft": ["410"],
   // Not there (404); a file the library cannot hold, or one already there without overwrite (409).
-  "POST /v1/projects/{workspace}/source/share": ["404", "409"],
+  "POST /v1/projects/{project}/source/share": ["404", "409"],
   // No secret by that name.
   "PATCH /v1/secrets": ["404", "409"],
   // Renaming onto a taken name, or a secret limited to this workspace that
   // cannot be read (409); the vault could not be updated (503).
-  "PATCH /v1/projects/{workspace}": ["409", "503"],
-  "DELETE /v1/projects/{workspace}": ["409", "503"],
+  "PATCH /v1/projects/{project}": ["409", "503"],
+  "DELETE /v1/projects/{project}": ["409", "503"],
   // A sign-in code older than ten minutes can no longer be approved.
   "POST /v1/cli/authorize": ["410"],
   // The install sends no mail (code mail_not_configured), or it is already your address.
@@ -970,21 +974,21 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // resumes it (DELETE is not fuzzed), so every start after that is a 423
   // (rerun on 8 Dec 2026).
   // agents/run 410: the Idempotency-Key's run is no longer kept.
-  "POST /v1/projects/{workspace}/flows/{flow}/run": ["202", "402", "409", "423"],
-  "POST /v1/projects/{workspace}/agents/{agent}/run": ["202", "402", "409", "410", "413", "423", "503"],
-  "POST /v1/projects/{workspace}/runs/{runId}/rerun": ["202", "402", "409", "423"],
+  "POST /v1/projects/{project}/flows/{flow}/run": ["202", "402", "409", "423"],
+  "POST /v1/projects/{project}/agents/{agent}/run": ["202", "402", "409", "410", "413", "423", "503"],
+  "POST /v1/projects/{project}/runs/{runId}/rerun": ["202", "402", "409", "423"],
   // The snapshot asked for is no longer kept (SnapshotRefused).
-  "GET /v1/projects/{workspace}/shared-agent/revision": ["410"],
+  "GET /v1/projects/{project}/shared-agent/revision": ["410"],
   // A plain GET (no upgrade) by a caller who may open the run socket: how to
   // open it (FOL-687). The nightly fuzz failed on it every night until
   // tests/status-coverage.test.ts read refuseWith's status too (16 Dec 2026).
-  "GET /v1/projects/{workspace}/socket": ["426"],
+  "GET /v1/projects/{project}/socket": ["426"],
   // The person's email already has a login not yet linked to that provider.
   "POST /v1/auth/providers/{provider}/device/token": ["409"],
   // A flow that is not a webhook or email flow has no token to rotate (409).
-  "POST /v1/projects/{workspace}/hooks/{flow}/rotate": ["409"],
+  "POST /v1/projects/{project}/hooks/{flow}/rotate": ["409"],
   // ?wait=true on one run: 202 while it is still going or parked (FOL-657).
-  "GET /v1/projects/{workspace}/runs/{runId}": ["202"],
+  "GET /v1/projects/{project}/runs/{runId}": ["202"],
   // The same waiting-cap refusal to a delivery is a 503 with Retry-After,
   // which a sender retries; out of funds or budget stays a 402.
   // 403: a run.before hook (on: run.before, In/Out S3) refused the run.
@@ -995,53 +999,53 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "GET /v1/inbound/{id}": ["403", "405", "413", "423", "503"],
   // A new workspace past the plan's workspace count (server/workspace-cap.ts).
   "POST /v1/projects": ["402"],
-  "POST /v1/projects/{workspace}/deploy": ["402"],
+  "POST /v1/projects/{project}/deploy": ["402"],
   // kind=skill (server/skill-import.ts): no such project (404), stale or a
   // clash (409), a blocking finding in the security review (422).
-  "POST /v1/projects/{workspace}/import": ["402", "404", "409", "422"],
-  "POST /v1/team/skills/import": ["409", "411", "413", "422"],
+  "POST /v1/projects/{project}/import": ["402", "404", "409", "422"],
+  "POST /v1/organization/skills/import": ["409", "411", "413", "422"],
   // Found by the hosted fuzz run (FOL-199, 16 Nov 2026), each by design:
   // no saved OAuth client, gallery tool or workspace by the name in the body.
   "POST /v1/oauth/start": ["404"],
   "POST /v1/oauth/device": ["404"],
-  "GET /v1/knowledge/history": ["404"],
-  "GET /v1/tools/history": ["404"],
-  "GET /v1/hooks/history": ["404"],
-  "GET /v1/memory/history": ["404"],
-  "GET /v1/team/skills/history": ["404"],
-  "POST /v1/team/gallery": ["404"],
+  "GET /v1/organization/knowledge/history": ["404"],
+  "GET /v1/organization/tools/history": ["404"],
+  "GET /v1/organization/hooks/history": ["404"],
+  "GET /v1/organization/memory/history": ["404"],
+  "GET /v1/organization/skills/history": ["404"],
+  "POST /v1/organization/gallery": ["404"],
   // A skill, tool or hook by that name is already in the library.
-  "POST /v1/knowledge": ["409"],
-  "POST /v1/tools": ["409"],
-  "POST /v1/hooks": ["409"],
-  "POST /v1/memory": ["409"],
-  "POST /v1/team/skills": ["409"],
+  "POST /v1/organization/knowledge": ["409"],
+  "POST /v1/organization/tools": ["409"],
+  "POST /v1/organization/hooks": ["409"],
+  "POST /v1/organization/memory": ["409"],
+  "POST /v1/organization/skills": ["409"],
   // ifMatch: null and the file is already there: creating is not overwriting.
-  "PUT /v1/knowledge": ["409"],
-  "PUT /v1/tools": ["409"],
-  "PUT /v1/hooks": ["409"],
-  "PUT /v1/memory": ["409"],
-  "PUT /v1/team/skills": ["409"],
+  "PUT /v1/organization/knowledge": ["409"],
+  "PUT /v1/organization/tools": ["409"],
+  "PUT /v1/organization/hooks": ["409"],
+  "PUT /v1/organization/memory": ["409"],
+  "PUT /v1/organization/skills": ["409"],
   // No saved OAuth client for the secret's provider (needsClient: true).
   "POST /v1/oauth/reconnect": ["404"],
   "GET /v1/me/onboarding": ["404"],
   // The flow starts by neither a webhook nor an email (requireWebhookFlow).
-  "GET /v1/projects/{workspace}/hooks/{flow}": ["409"],
+  "GET /v1/projects/{project}/hooks/{flow}": ["409"],
   // No frame from the agent's browser yet: nothing to show.
-  "GET /v1/projects/{workspace}/runs/{runId}/live": ["204"],
+  "GET /v1/projects/{project}/runs/{runId}/live": ["204"],
   // The run is over and its browser left nothing to show (FOL-659).
-  "GET /v1/projects/{workspace}/runs/{runId}/live/stream": ["204"],
+  "GET /v1/projects/{project}/runs/{runId}/live/stream": ["204"],
   // The run has already ended.
-  "POST /v1/projects/{workspace}/runs/{runId}/stop": ["409"],
+  "POST /v1/projects/{project}/runs/{runId}/stop": ["409"],
   // FOL-167: a call a hook holds for a person, decided already, timed out, or its step no longer running.
-  "POST /v1/projects/{workspace}/runs/{runId}/approve": ["409"],
+  "POST /v1/projects/{project}/runs/{runId}/approve": ["409"],
   // A mail that cannot be unsubscribed from (409); a spent token (410).
   "POST /v1/unsubscribe": ["409", "410"],
   // { async: true } answers 202 at once (21 Oct 2026); that eval already
   // running is a 409 naming the run to poll (FOL-199, hosted fuzz).
-  "POST /v1/projects/{workspace}/evals/{evalName}/run": ["202", "409"],
+  "POST /v1/projects/{project}/evals/{evalName}/run": ["202", "409"],
   // A flow of that name already exists (FOL-199, hosted fuzz).
-  "POST /v1/projects/{workspace}/flows": ["409"],
+  "POST /v1/projects/{project}/flows": ["409"],
   // A report whose context is past 16 KiB, or a body past 64 KiB (4 Dec 2026).
   "POST /v1/feedback": ["413"],
   // A mail that cannot be turned off, with the reason (FOL-199, hosted fuzz).
@@ -1063,34 +1067,34 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "* /v1/signup": ["204"],
   "* /v1/signup/spots": ["204"],
   "* /v1/signup/waitlist/estimate": ["204"],
-  "* /v1/projects/{workspace}/agents/{agent}": ["409"],
-  "* /v1/projects/{workspace}/agents": ["409"],
-  "* /v1/projects/{workspace}/assets": ["409"],
-  "* /v1/projects/{workspace}/deploy": ["409", "413"],
-  "* /v1/projects/{workspace}/evals/{evalName}/compare": ["409"],
-  "* /v1/projects/{workspace}/evals": ["409"],
-  "* /v1/projects/{workspace}/flows/{flow}": ["409"],
-  "* /v1/projects/{workspace}/import": ["411", "413"],
-  "* /v1/projects/{workspace}/restore": ["409"],
-  "* /v1/projects/{workspace}/runs/{runId}/answer": ["409", "413"],
-  "* /v1/projects/{workspace}/runs/{runId}/archive": ["206", "416"],
-  "* /v1/projects/{workspace}/runs/{runId}/message": ["409", "413"],
+  "* /v1/projects/{project}/agents/{agent}": ["409"],
+  "* /v1/projects/{project}/agents": ["409"],
+  "* /v1/projects/{project}/assets": ["409"],
+  "* /v1/projects/{project}/deploy": ["409", "413"],
+  "* /v1/projects/{project}/evals/{evalName}/compare": ["409"],
+  "* /v1/projects/{project}/evals": ["409"],
+  "* /v1/projects/{project}/flows/{flow}": ["409"],
+  "* /v1/projects/{project}/import": ["411", "413"],
+  "* /v1/projects/{project}/restore": ["409"],
+  "* /v1/projects/{project}/runs/{runId}/answer": ["409", "413"],
+  "* /v1/projects/{project}/runs/{runId}/archive": ["206", "416"],
+  "* /v1/projects/{project}/runs/{runId}/message": ["409", "413"],
   // A run with no task on record cannot become an eval case (core's
   // promote refuses it; the route file shows no 409 itself: nightly fuzz).
-  "* /v1/projects/{workspace}/runs/{runId}/promote": ["409"],
-  "* /v1/projects/{workspace}/sessions/{context}/messages": ["201", "409", "503"],
-  "* /v1/projects/{workspace}/sessions/{context}/messages/take": ["503"],
-  "* /v1/projects/{workspace}/sessions/{context}/owner": ["403", "503"],
-  "* /v1/projects/{workspace}/sessions/{context}/trust": ["403", "409", "503"],
-  "* /v1/projects/{workspace}/shares": ["409"],
-  "* /v1/projects/{workspace}/snapshots": ["411", "413"],
-  "* /v1/projects/{workspace}/source": ["422"],
-  "* /v1/projects/{workspace}/storage/download": ["206", "416"],
+  "* /v1/projects/{project}/runs/{runId}/promote": ["409"],
+  "* /v1/projects/{project}/sessions/{context}/messages": ["201", "409", "503"],
+  "* /v1/projects/{project}/sessions/{context}/messages/take": ["503"],
+  "* /v1/projects/{project}/sessions/{context}/owner": ["403", "503"],
+  "* /v1/projects/{project}/sessions/{context}/trust": ["403", "409", "503"],
+  "* /v1/projects/{project}/shares": ["409"],
+  "* /v1/projects/{project}/snapshots": ["411", "413"],
+  "* /v1/projects/{project}/source": ["422"],
+  "* /v1/projects/{project}/storage/download": ["206", "416"],
   // FOL-808: a file a run saved holding a secret: its text is not extracted.
-  "POST /v1/projects/{workspace}/storage/extract": ["402", "409"],
+  "POST /v1/projects/{project}/storage/extract": ["402", "409"],
   "* /v1/projects": ["409"],
-  "* /v1/team/agents-md": ["409", "413"],
-  "* /v1/team/model": ["409"],
+  "* /v1/organization/agents-md": ["409", "413"],
+  "* /v1/organization/model": ["409"],
   "* /v1/auth/login/code": ["404"],
   "* /v1/auth/login/code/verify": ["404"],
   "* /v1/auth/login": ["401"],
@@ -1124,11 +1128,11 @@ const waited202 = (receipt: Record<string, Schema> = {}): Schema => ({
 const WAITED_START_202 = waited202({ launchCapsHeld: LaunchCapsHeld, allowedHosts: arr(str()) });
 
 const EXTRA_SUCCESS_FOR: Record<string, Record<string, Schema>> = {
-  "POST /v1/projects/{workspace}/flows/{flow}/run": { "202": WAITED_START_202 },
-  "POST /v1/projects/{workspace}/agents/{agent}/run": { "202": WAITED_START_202 },
-  "POST /v1/projects/{workspace}/runs/{runId}/rerun": { "202": WAITED_START_202 },
-  "GET /v1/projects/{workspace}/runs/{runId}": { "202": waited202() },
-  "POST /v1/projects/{workspace}/evals/{evalName}/run": { "202": {
+  "POST /v1/projects/{project}/flows/{flow}/run": { "202": WAITED_START_202 },
+  "POST /v1/projects/{project}/agents/{agent}/run": { "202": WAITED_START_202 },
+  "POST /v1/projects/{project}/runs/{runId}/rerun": { "202": WAITED_START_202 },
+  "GET /v1/projects/{project}/runs/{runId}": { "202": waited202() },
+  "POST /v1/projects/{project}/evals/{evalName}/run": { "202": {
     description: "Eval accepted. Poll GET …/run?run=<runId> for the result.",
     content: { "application/json": { schema: obj({ started: bool, eval: str(), runId: str(), startedAt: str(), launchCapsHeld: LaunchCapsHeld }, ["started", "runId"]) } },
   } },
@@ -1192,7 +1196,7 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
       // The refusal shape: the API's { error }, or the operation's own.
       const E = { $ref: `#/components/responses/${shape?.errorShape ?? "Error"}` };
       const op: Schema = {
-        operationId: `${method.toLowerCase()}${r.path.replace(/[{}]/g, "").replace(/[^a-zA-Z0-9]+(.)?/g, (_m, c: string | undefined) => (c ? c.toUpperCase() : ""))}`,
+        operationId: `${method.toLowerCase()}${(r.operationPath ?? r.path).replace(/[{}]/g, "").replace(/[^a-zA-Z0-9]+(.)?/g, (_m, c: string | undefined) => (c ? c.toUpperCase() : ""))}`,
         summary: r.summary ? r.summary.split(/[.;—]/)[0].trim().slice(0, 120) : `${method} ${r.path}`,
         ...(r.summary ? { description: r.summary } : {}),
         tags: [tagOf(r.path)],
@@ -1244,13 +1248,13 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
       securitySchemes: {
         gatewayKey: { type: "apiKey", in: "header", name: "x-api-key", description: "An API key with model access" },
         bearer: { type: "http", scheme: "bearer", description: "An API key from the API keys page (fr_api_…; fr_gw_… for the gateway, fr_a2a_… for A2A)" },
-        session: { type: "apiKey", in: "cookie", name: "foldrun_session", description: "A signed-in browser's session cookie. The few routes that are a browser session's alone (moving the session to another account) take it and refuse a key" },
+        session: { type: "apiKey", in: "cookie", name: "foldrun_session", description: "A signed-in browser's session cookie. The few routes that are a browser session's alone (moving the session to another organization) take it and refuse a key" },
         metricsToken: { type: "http", scheme: "bearer", description: "The install's Prometheus scrape token (FOLDRUN_METRICS_TOKEN) — not an API key; only GET /v1/metrics takes it" },
       },
       parameters: {
         FoldrunVersion: {
           name: "Foldrun-Version", in: "header", required: false,
-          description: `The API version to answer under (YYYY-MM-DD). Omitted: the account's pin for an API key, else ${CURRENT_API_VERSION}; a signed-in dashboard always gets ${CURRENT_API_VERSION}. Unknown → 400 with \`code\` and \`known\`. From 2026-11-22 a refusal is Anthropic's error body; the key may be sent as \`x-api-key\` too.`,
+          description: `The API version to answer under (YYYY-MM-DD). Omitted: the organization's pin for an API key, else ${CURRENT_API_VERSION}; a signed-in dashboard always gets ${CURRENT_API_VERSION}. Unknown → 400 with \`code\` and \`known\`. From 2026-11-22 a refusal is Anthropic's error body; the key may be sent as \`x-api-key\` too.`,
           schema: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
         },
         IdempotencyKey: {
@@ -1280,7 +1284,7 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
                 needs: obj({ balance: str("credits or subscription_credit"), name: str("Requested model, tool or run") }, ["balance"]),
                 balances: obj({ credits: int, subscription_credit: { type: ["integer", "null"] } }, ["credits", "subscription_credit"]),
                 plan_adds: { ...obj({ credits: int, subscription_credit: int }, ["credits", "subscription_credit"]), type: ["object", "null"] },
-                top_up_url: str("The team's billing page"),
+                top_up_url: str("The organization's billing page"),
                 retry_after: int,
                 foldrun: obj(
                   {
@@ -1301,9 +1305,9 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
         LegacyError: obj(
           {
             error: str(),
-            code: str("Where a caller can act on it: `unknown_api_version` (this server does not answer that Foldrun-Version), `bad_api_version` (not a YYYY-MM-DD date), `waiting_cap` (409: the account already has its most runs waiting for their turn — nothing was started), `busy_account` (429: the account already has its limit of deploys, run starts or uploads in progress) or `busy_install` (503: the whole install is at its cap) — the last two start nothing, say when to come back in Retry-After and `retry_after`, and may be sent again as they were"),
+            code: str("Where a caller can act on it: `unknown_api_version` (this server does not answer that Foldrun-Version), `bad_api_version` (not a YYYY-MM-DD date), `waiting_cap` (409: the organization already has its most runs waiting for their turn — nothing was started), `busy_account` (429: the organization already has its limit of deploys, run starts or uploads in progress) or `busy_install` (503: the whole install is at its cap) — the last two start nothing, say when to come back in Retry-After and `retry_after`, and may be sent again as they were"),
             known: { type: "array", items: { type: "string" }, description: "With an API-version refusal: the versions this server answers" },
-            limit: { type: "integer", description: "With `waiting_cap`: the most runs this account may have waiting at once" },
+            limit: { type: "integer", description: "With `waiting_cap`: the most runs this organization may have waiting at once" },
             waiting: { type: "integer", description: "With `waiting_cap`: how many are waiting now" },
             retry_after: { type: "integer", description: "With `busy_account` or `busy_install`: seconds to wait before sending the request again (also the Retry-After header)" },
           },
@@ -1357,7 +1361,7 @@ function successOf(shape: Shape | undefined): Record<string, Schema> {
 }
 
 function tagOf(p: string): string {
-  const m = p.match(/^\/v1\/projects\/\{workspace\}\/([a-z-]+)/);
+  const m = p.match(/^\/v1\/projects\/\{project\}\/([a-z-]+)/);
   if (m) return m[1];
   if (p.startsWith("/s/")) return "shares";
   return p.split("/")[2] ?? "api";

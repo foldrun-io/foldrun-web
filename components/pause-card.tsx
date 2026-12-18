@@ -67,7 +67,7 @@ export function PauseCard({
     try {
       const headers = {
         "content-type": "application/json",
-        "x-foldrun-tenant": tenant,
+        "x-foldrun-organization": tenant,
       };
       const body = JSON.stringify({
         ...(reason.trim() ? { reason: reason.trim() } : {}),
@@ -79,7 +79,7 @@ export function PauseCard({
       const res =
         method === "POST"
           ? scope === "account"
-            ? await fetch("/v1/team/pause", {
+            ? await fetch("/v1/organization/pause", {
                 method: "POST",
                 headers,
                 body,
@@ -90,7 +90,7 @@ export function PauseCard({
                 body,
               })
           : scope === "account"
-            ? await fetch("/v1/team/pause", { method: "DELETE", headers })
+            ? await fetch("/v1/organization/pause", { method: "DELETE", headers })
             : await fetch(`/v1/projects/${ws}/pause`, {
                 method: "DELETE",
                 headers,

@@ -36,7 +36,7 @@ test("a gateway key's request is checked before anything is made (and a self-hos
   assert.equal((await mint(editor, g)).status, 403, "minting needs keys:manage");
   assert.equal((await mint(scoped, g)).status, 403, "it spends the whole account's balance: not a workspace-scoped admin");
   // Without a database nothing is minted: the gateway reads its keys there.
-  const fileMode = await mint(admin, g);
+  const fileMode = await mint(admin, { ...g, credential: "organization" });
   assert.equal(fileMode.status, 400);
   assert.match(fileMode.body.error, /hosted platform/);
   // The rest is refused whatever the database (the body is read first).
@@ -69,4 +69,15 @@ test("a gateway key's model map is checked: tiers only, served providers, priced
   }
   assert.ok("error" in checkModels({ sonnet: "openai/gpt-6" }, true, priced), "a login key is Claude-only");
   assert.deepEqual(checkModels({ opus: "claude-opus-5-5" }, true, priced), { models: { opus: "claude-opus-5-5" } });
+});
+
+test("a key minted with projects has only the requested scope", async () => {
+  fs.mkdirSync(path.join(DATA, "acme/workspaces/desk"), { recursive: true });
+  fs.mkdirSync(path.join(DATA, "acme/workspaces/other"), { recursive: true });
+  const minted = await mint(admin, { projects: ["desk"] });
+  assert.equal(minted.status, 200, JSON.stringify(minted.body));
+  assert.deepEqual(minted.body.workspaces, ["desk"]);
+  assert.equal((await mint(admin, { projects: "desk" })).status, 400);
+  assert.equal((await mint(admin, { projects: [17] })).status, 400);
+  assert.equal((await mint(admin, { projects: ["missing"] })).status, 400);
 });

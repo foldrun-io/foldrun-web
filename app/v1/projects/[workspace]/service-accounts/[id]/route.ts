@@ -27,7 +27,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     const body = ((await jsonObject(req)) ?? {}) as { name?: unknown; description?: unknown; disabled?: unknown };
     const unknown = Object.keys(body).filter((k) => !["name", "description", "disabled"].includes(k));
     if (unknown.length) return refuse(`only name, description and disabled may be changed — not ${unknown.join(", ")}`, 400);
-    if (body.disabled !== undefined && body.disabled !== true) return refuse("disabled takes true only: a disabled account is not enabled again — make a new one", 400);
+    if (body.disabled !== undefined && body.disabled !== true) return refuse("disabled takes true only: a disabled organization is not enabled again — make a new one", 400);
     let revoked: string[] = [];
     // One change a request: an edit and a disable together could land half (Codex r6).
     if (body.disabled === true && (body.name !== undefined || body.description !== undefined)) return refuse("disable on its own, or edit the name and description — not both in one request", 400);

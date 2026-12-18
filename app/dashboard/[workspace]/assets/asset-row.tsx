@@ -58,7 +58,7 @@ export function useAssetActions(item: Pick<AssetItem, "path" | "name" | "kind" |
       // its whole folder and nothing is deleted until everything is copied.
       const res = await fetch(`/v1/projects/${workspace}/source/share`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify({ path }),
       });
       if (!res.ok) {
@@ -82,7 +82,7 @@ export function useAssetActions(item: Pick<AssetItem, "path" | "name" | "kind" |
     const target = path.replace(/\/(SKILL|tool)\.md$/, "");
     const res = await fetch(writeUrl, {
       method: "DELETE",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       body: JSON.stringify({ path: target }),
     });
     if (!res.ok) {

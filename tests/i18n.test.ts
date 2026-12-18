@@ -59,7 +59,7 @@ test("the terms read as the product names them", () => {
 test("a sentence with markup keeps its markup, drawn by the page's own elements", () => {
   const out = $rich("limits.page.warningsHaveNowhereToGoThe", { link: (chunks) => ({ type: "a", chunks }) as never }) as unknown[];
   assert.ok(Array.isArray(out));
-  assert.equal(out[0], "Warnings have nowhere to go: the account has no notify: destination. ");
+  assert.equal(out[0], "Warnings have nowhere to go: the organization has no notify: destination. ");
   assert.deepEqual(out[1], { type: "a", chunks: ["Set one"] });
 });
 

@@ -151,7 +151,7 @@ async function attackAll(auth: Record<string, string>): Promise<{ calls: number;
       const qs = `tenant=${VICTIM}&workspace=${WS}&path=AGENTS.md&runId=${RUN}&flow=${FLOW}&account=${VICTIM}`;
       const req = new NextRequest(`http://localhost/v1/${urlPath}?${qs}`, {
         method,
-        headers: { "content-type": "application/json", "x-foldrun-tenant": VICTIM, ...auth },
+        headers: { "content-type": "application/json", "x-foldrun-organization": VICTIM, ...auth },
         ...(method === "GET" ? {} : { body }),
       });
       calls++;

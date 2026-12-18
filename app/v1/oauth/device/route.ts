@@ -20,11 +20,14 @@ import { jsonObject } from "@/server/body";
 async function postOnce(req: NextRequest) {
   try {
     const { tenant, actor } = await requirePermission(req, "secrets:write");
-    const body = (await jsonObject(req, { optional: true })) as { client?: unknown; secret?: unknown; workspace?: unknown; scopes?: unknown };
+    const body = (await jsonObject(req, { optional: true })) as { client?: unknown; secret?: unknown; workspace?: unknown; project?: unknown; scopes?: unknown };
     if (typeof body.client !== "string" || typeof body.secret !== "string") return refuse("expected { client, secret }", 400);
-    // A workspace that is not a string is refused, never read as "the account".
-    if (body.workspace !== undefined && body.workspace !== null && typeof body.workspace !== "string") return refuse("workspace is a workspace's name", 400);
-    const workspace = typeof body.workspace === "string" && body.workspace ? body.workspace : undefined;
+    if (body.project !== undefined && body.workspace !== undefined) return refuse("send only one project scope field", 400);
+    const requested = body.project !== undefined ? body.project : body.workspace;
+    if ((requested !== undefined && requested !== null && typeof requested !== "string") || body.project === "") {
+      return refuse("project is a project's name, or null for organization scope", 400);
+    }
+    const workspace = typeof requested === "string" && requested ? requested : undefined;
     const scopes = scopesOf(body.scopes);
     if (scopes instanceof Error) return refuse(scopes.message, 400);
     // The grant is stored by a later poll with no caller to ask: the name is

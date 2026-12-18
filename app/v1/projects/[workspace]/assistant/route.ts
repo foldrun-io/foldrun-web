@@ -65,7 +65,7 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
     if (asked.conversation !== undefined && asked.conversation !== null && (typeof asked.conversation !== "string" || !isConversationId(asked.conversation))) {
       return refuse("conversation is the id GET /v1/assistant/conversations returned", 400);
     }
-    if (!fs.existsSync(workspaceDir(tenant, workspace))) return refuse(`no workspace "${workspace}"`, 404);
+    if (!fs.existsSync(workspaceDir(tenant, workspace))) return refuse(`no project "${workspace}"`, 404);
 
     // The account's day, the person's hour, the balance — the same brakes
     // every queued assistant job takes (server/assistant-limits.ts).

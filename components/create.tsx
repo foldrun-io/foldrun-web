@@ -414,7 +414,7 @@ export function CreateForm({
 export async function postCreate(endpoint: string, tenant: string, name: string, body: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
   const res = await fetch(endpoint, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+    headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
     body: JSON.stringify({ name, ...body }),
   });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;

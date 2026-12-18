@@ -61,7 +61,7 @@ export function A2aPublish({ workspace, tenant, flow, initial, startOpen = false
   const [risks, setRisks] = useState<A2aRisk[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const headers: Record<string, string> = { "content-type": "application/json", ...(tenant !== "default" ? { "x-foldrun-tenant": tenant } : {}) };
+  const headers: Record<string, string> = { "content-type": "application/json", ...(tenant !== "default" ? { "x-foldrun-organization": tenant } : {}) };
 
   // Where the card is served — the server's answer, from the install's own
   // address (never this browser's), read when the panel opens.

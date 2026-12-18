@@ -126,12 +126,12 @@ test("every status a route returns on purpose is in the OpenAPI document", () =>
 test("an MCP notification's 202 has no body; an eval run's 202 has its own", () => {
   const doc = openapiDocument() as Doc & { paths: Record<string, Record<string, { responses: Record<string, { content?: unknown }> }>> };
   assert.equal(doc.paths["/v1/mcp"].post.responses["202"].content, undefined);
-  assert.ok(doc.paths["/v1/projects/{workspace}/evals/{evalName}/run"].post.responses["202"].content);
+  assert.ok(doc.paths["/v1/projects/{project}/evals/{evalName}/run"].post.responses["202"].content);
 });
 
 test("a 416 (Range outside the file) is documented with no body, as the routes send it", () => {
   const doc = openapiDocument() as Doc & { paths: Record<string, Record<string, { responses: Record<string, { content?: unknown; $ref?: string }> }>> };
-  for (const p of ["/v1/projects/{workspace}/storage/download", "/v1/projects/{workspace}/runs/{runId}/archive"]) {
+  for (const p of ["/v1/projects/{project}/storage/download", "/v1/projects/{project}/runs/{runId}/archive"]) {
     const r = doc.paths[p].get.responses["416"];
     assert.ok(r && r.content === undefined && r.$ref === undefined, `${p}: ${JSON.stringify(r)}`);
   }
@@ -139,7 +139,7 @@ test("a 416 (Range outside the file) is documented with no body, as the routes s
 
 test("a 206 (part of a file) is documented with the file's bytes as its body", () => {
   const doc = openapiDocument() as Doc & { paths: Record<string, Record<string, { responses: Record<string, { content?: Record<string, unknown> }> }>> };
-  for (const p of ["/v1/projects/{workspace}/storage/download", "/v1/projects/{workspace}/runs/{runId}/archive"]) {
+  for (const p of ["/v1/projects/{project}/storage/download", "/v1/projects/{project}/runs/{runId}/archive"]) {
     assert.ok(doc.paths[p].get.responses["206"].content?.["*/*"], p);
   }
 });

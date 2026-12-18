@@ -50,7 +50,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 
-/** The file's sha256 as GET /v1/team/agents-md answers it; null: no file. */
+/** The file's sha256 as GET /v1/organization/agents-md answers it; null: no file. */
 function accountMdSha(tenant: string): string | null {
   try {
     return crypto.createHash("sha256").update(fs.readFileSync(path.join(accountDir(tenant), "AGENTS.md"), "utf8")).digest("hex");
@@ -59,7 +59,7 @@ function accountMdSha(tenant: string): string | null {
   }
 }
 
-/** The account's own AGENTS.md, as GET /v1/team/agents-md answers it. */
+/** The account's own AGENTS.md, as GET /v1/organization/agents-md answers it. */
 function accountAgentsMd(tenant: string): string {
   try {
     return fs.readFileSync(path.join(accountDir(tenant), "AGENTS.md"), "utf8");
@@ -91,7 +91,6 @@ import { describeAccountModel, modelPresetChoices } from "@/server/account-model
 import { editorModelCompletions, settingsModelCatalogue } from "@/server/model-completions";
 import { ownModelKeysOn } from "@/platform/model-choice";
 import { ProviderCheck } from "./provider-check";
-import { Email } from "@/components/email";
 import { nowMs } from "@/components/overview-model";
 import { cloudagentOrigin, installOrigin } from "@/server/auth-flows";
 import { settingText } from "@/platform/settings";
@@ -153,8 +152,8 @@ export default async function SettingsPage({
   // The tab: one of the account's settings pages. An OAuth consent comes
   // back here with ?connected= — that answer is about a secret, so it opens
   // on Secrets.
-  const asked = SETTINGS_TABS.includes(tabParam as SettingsTab) ? (tabParam as SettingsTab) : null;
-  const tab: SettingsTab = asked === "team" && !session ? "general" : (asked ?? (connected || connect_error ? "secrets" : "general"));
+  const asked = tabParam === "team" ? "members" : SETTINGS_TABS.includes(tabParam as SettingsTab) ? (tabParam as SettingsTab) : null;
+  const tab: SettingsTab = asked === "members" && !session ? "general" : (asked ?? (connected || connect_error ? "secrets" : "general"));
   const tabs = settingsTabs(tenant, { team: Boolean(session), active: tab });
 
   // A member scoped to some workspaces sees only those, here as everywhere:
@@ -169,7 +168,7 @@ export default async function SettingsPage({
   const visibleWorkspaces = listWorkspaces(tenant).filter((w) => scopeAllows(scope, w.name));
   const isOwner = role === null || role === "owner";
   const fm = readAgentsMdKeys(accountDir(tenant));
-  // As GET /v1/team/defaults answers this person: limited to some workspaces,
+  // As GET /v1/organization/defaults answers this person: limited to some workspaces,
   // notify's URL and telemetry are "set", never shown (30 Oct 2026).
   const defaults = accountDefaultsFor(defaultsOf(fm), scope);
 
@@ -223,8 +222,12 @@ export default async function SettingsPage({
           <OnThisPage
             label={$t("settings.page.settings")}
             // An old anchor whose section is a page of its own now (API keys, Backups…).
-            routes={Object.fromEntries(Object.entries(SECTION_TAB).filter(([, t]) => isDoorTab(t) || t === "backups" || t === "audit").map(([id]) => [id, settingsHref(id, tenant)]))}
+            routes={{
+              team: settingsHref("members", tenant),
+              ...Object.fromEntries(Object.entries(SECTION_TAB).filter(([, t]) => isDoorTab(t) || t === "backups" || t === "audit").map(([id]) => [id, settingsHref(id, tenant)])),
+            }}
             items={[
+              ...(session ? [{ id: "profile", label: $t("settings.page.profile"), href: `/dashboard/profile${qs}` }] : []),
               ...tabs.map((t) => {
                 const url = new URL(t.href, "http://x");
                 // Audit log and Backups are pages of their own: linked, not scrolled to.
@@ -233,8 +236,8 @@ export default async function SettingsPage({
               }),
             ]}
           />
-          <PageSection id="general" title={$t("settings.tabs.general")}>{await GeneralTab({ tenant, qs, session, isOwner })}</PageSection>
-          {session && <PageSection id="team" title={$t("settings.tabs.team")}>{await TeamTab({ session, role, scope, workspaces: visibleWorkspaces.map((w) => w.name) })}</PageSection>}
+          <PageSection id="general" title={$t("settings.tabs.general")}>{await GeneralTab({ tenant, qs, isOwner })}</PageSection>
+          {session && <PageSection id="members" title={$t("settings.tabs.team")}>{await TeamTab({ session, role, scope, workspaces: visibleWorkspaces.map((w) => w.name) })}</PageSection>}
           <PageSection id="policies" title={$t("settings.tabs.policies")}>{await PoliciesTab({ tenant, scope, defaults, managesWorkspaces, provider: fm.provider, modelCatalogue })}</PageSection>
           <PageSection id="models" title={$t("settings.tabs.models")}>{await ModelsTab({ tenant, qs, scope, role, fm, modelCatalogue })}</PageSection>
           <PageSection id="secrets" title={$t("settings.tabs.secrets")}>{await SecretsTab({ tenant, scope, role })}</PageSection>
@@ -260,13 +263,13 @@ export default async function SettingsPage({
 type Session = Awaited<ReturnType<typeof verifySession>>;
 
 /** Who is signed in, the account's face, its defaults, the build, and the way out. */
-/** An admin of every workspace (PUT /v1/team/beta's rule). */
+/** An admin of every workspace (PUT /v1/organization/beta's rule). */
 async function canJoinBeta(): Promise<boolean> {
   const role = await viewerRole();
   return role !== null && can(role, "project:manage") && (await viewerScope()) === null;
 }
 
-async function GeneralTab({ tenant, qs, session, isOwner }: { tenant: string; qs: string; session: Session; isOwner: boolean }) {
+async function GeneralTab({ tenant, qs, isOwner }: { tenant: string; qs: string; isOwner: boolean }) {
   const fm = readAgentsMdKeys(accountDir(tenant));
   const defaults = accountDefaultsFor(defaultsOf(fm), await viewerScope());
   const flags = await effectiveFlags(tenant);
@@ -279,13 +282,7 @@ async function GeneralTab({ tenant, qs, session, isOwner }: { tenant: string; qs
           <AvatarEditor kind="account" id={tenant} name={tenant} src={avatarUrl(tenant, "account", tenant)} tenant={tenant} />
         </SettingsCard>
         <SettingsCard
-          title={$t("settings.page.signedIn")}
-          description={
-            <>
-              {session?.email ? <Email value={session.email} /> : $t("settings.page.noOneSignedInDevMode")}{" "}{$rich("settings.page.account", { tenant: tenant, span: (chunks) => <span className="font-mono">{chunks}</span> })}
-            </>
-          }
-          hint={$t("settings.page.yourOwnNamePasswordAndSessions")}
+          title={$t("settings.page.billing")}
           footer={
             <>
               <Link href={`/dashboard/usage${qs}`} className={buttonVariants({ variant: "secondary" })}>
@@ -296,16 +293,13 @@ async function GeneralTab({ tenant, qs, session, isOwner }: { tenant: string; qs
                   {$t("settings.page.wallet")}
                 </Link>
               )}
-              <Link href={`/dashboard/profile${qs}`} className={buttonVariants({ variant: "primary" })}>
-                {$t("settings.page.profile")}
-              </Link>
             </>
           }
         />
       </SettingsSection>
 
       <SettingsSection id="defaults">
-        <TimezoneCard endpoint="/v1/team/defaults" tenant={tenant} initial={defaults.timezone} />
+        <TimezoneCard endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.timezone} />
       </SettingsSection>
 
       <SettingsSection id="about">
@@ -326,7 +320,7 @@ async function GeneralTab({ tenant, qs, session, isOwner }: { tenant: string; qs
       </SettingsSection>
 
       <SettingsSection id="beta">
-        <SettingsCard title={$t("settings.page.betaFeatures")} description={$t("settings.page.getNewFeaturesBeforeTheyReach")} hint={<code className="font-mono text-xs">{brandWords().cli} account beta on</code>}>
+        <SettingsCard title={$t("settings.page.betaFeatures")} description={$t("settings.page.getNewFeaturesBeforeTheyReach")} hint={<code className="font-mono text-xs">{brandWords().cli} organization beta on</code>}>
           <BetaFeatures
             initial={await betaProgram(tenant)}
             flags={flags.filter((f) => f.beta).map(({ name, description, on, source }) => ({ name, description, on, source }))}
@@ -365,10 +359,10 @@ async function GeneralTab({ tenant, qs, session, isOwner }: { tenant: string; qs
 async function TeamTab({ session, role, scope, workspaces }: { session: NonNullable<Session>; role: Awaited<ReturnType<typeof viewerRole>>; scope: Awaited<ReturnType<typeof viewerScope>>; workspaces: string[] }) {
   const members = (await listMembers(session.tenant)).map((m) => ({ ...m, avatar: avatarUrl(session.tenant, "user", m.id) }));
   // The links still out, for those who may take one back (GET
-  // /v1/team/invites answers the same, through the same function).
-  const invites = role === null || can(role, "team:manage") ? await listInvites(session.tenant, { scope }) : [];
+  // /v1/organization/invites answers the same, through the same function).
+  const invites = role === null || can(role, "organization:manage") ? await listInvites(session.tenant, { scope }) : [];
   return (
-    <SettingsSection id="team">
+    <SettingsSection id="members">
       <TeamManager members={members} invites={invites} self={session.email} workspaces={workspaces} />
     </SettingsSection>
   );
@@ -404,18 +398,18 @@ async function PoliciesTab({
           edits elsewhere are kept (Codex review). */}
       <SettingsSection id="governance" title={$t("settings.page.governance")} description={$t("settings.page.whoAnswersForTheAgentsWhat")}>
         {halt.account && pause}
-        <OwnerCard key={`owner:${JSON.stringify(defaults.owner ?? null)}`} endpoint="/v1/team/defaults" tenant={tenant} initial={defaults.owner} />
+        <OwnerCard key={`owner:${JSON.stringify(defaults.owner ?? null)}`} endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.owner} />
         {/* The plan's number, not the install's alone: until 26 Oct 2026 this read only FOLDRUN_PLAN_CONCURRENCY, so a customer on a plan saw the wrong figure. */}
         <ConcurrencyCard
           key={`concurrency:${JSON.stringify(defaults.concurrency ?? null)}`}
-          endpoint="/v1/team/defaults"
+          endpoint="/v1/organization/defaults"
           tenant={tenant}
           initial={defaults.concurrency}
           plan={(await billing().plan(tenant))?.concurrency ?? (Number(settingText("FOLDRUN_PLAN_CONCURRENCY")) > 0 ? Number(settingText("FOLDRUN_PLAN_CONCURRENCY")) : null)}
         />
         <ComputeCard
           key={`compute:${JSON.stringify(defaults.compute ?? null)}`}
-          endpoint="/v1/team/defaults"
+          endpoint="/v1/organization/defaults"
           tenant={tenant}
           initial={defaults.compute}
           pool={await accountCompute(tenant)}
@@ -423,23 +417,23 @@ async function PoliciesTab({
           waiting={roomWaiting(tenant, scope)}
           runsWaiting={{ waiting: scope ? null : waitingRunCount(tenant), limit: (await waitingRunsCap(tenant)).limit }}
         />
-        <DeployBlockCard key={`deployBlock:${JSON.stringify(defaults.deployBlock ?? null)}`} endpoint="/v1/team/defaults" tenant={tenant} initial={defaults.deployBlock} />
+        <DeployBlockCard key={`deployBlock:${JSON.stringify(defaults.deployBlock ?? null)}`} endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.deployBlock} />
         <p className="px-1 text-sm text-fg-muted">{$t("settings.page.alsoGovernanceTheAccountBudgetBilling")}</p>
       </SettingsSection>
 
       <SettingsSection id="guardrail" title={$t("settings.page.guardrail")} description={$t("settings.page.whatTheAgentsMayReachAnd")}>
-        <NetworkEnforceCard key={`networkEnforce:${JSON.stringify(defaults.networkEnforce ?? null)}`} endpoint="/v1/team/defaults" tenant={tenant} initial={defaults.networkEnforce} />
+        <NetworkEnforceCard key={`networkEnforce:${JSON.stringify(defaults.networkEnforce ?? null)}`} endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.networkEnforce} />
         <p className="px-1 text-sm text-fg-muted">{$t("settings.page.eachAgentSOwnLimitsNetwork")}</p>
       </SettingsSection>
 
       <SettingsSection id="observability" title={$t("settings.page.observability")} description={$t("settings.page.whatRunsRecordAndWhoIs")}>
-        <NotifyCard key={`notify:${JSON.stringify(defaults.notify ?? null)}`} endpoint="/v1/team/defaults" tenant={tenant} initial={defaults.notify} scopeNote={$t("settings.page.everyWorkspaceInheritsThisUntilIt")} />
-        <AlertsCard key={`alerts:${JSON.stringify(defaults.alerts ?? null)}`} endpoint="/v1/team/defaults" tenant={tenant} initial={defaults.alerts} />
+        <NotifyCard key={`notify:${JSON.stringify(defaults.notify ?? null)}`} endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.notify} scopeNote={$t("settings.page.everyWorkspaceInheritsThisUntilIt")} />
+        <AlertsCard key={`alerts:${JSON.stringify(defaults.alerts ?? null)}`} endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.alerts} />
         <TelemetryCard key={`telemetry:${JSON.stringify(defaults.telemetry ?? null)}`} tenant={tenant} initial={defaults.telemetry} mayEdit={managesWorkspaces && scope === null} />
       </SettingsSection>
 
       <SettingsSection id="evaluation" title={$t("settings.page.evaluation")} description={$t("settings.page.howTheAgentsWorkIsJudged")}>
-        <JudgeCard key={`judge:${JSON.stringify(defaults.judge ?? null)}`} endpoint="/v1/team/defaults" tenant={tenant} initial={defaults.judge} />
+        <JudgeCard key={`judge:${JSON.stringify(defaults.judge ?? null)}`} endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.judge} />
       </SettingsSection>
 
       <SettingsSection id="agents-md" title="AGENTS.md" description={$t("settings.page.theAccountSOwnAgentsMd")}>
@@ -481,7 +475,7 @@ async function ModelsTab({
   modelCatalogue: Awaited<ReturnType<typeof settingsModelCatalogue>>;
 }) {
   const provider = parseProvider(fm.provider);
-  // The provider check, as GET /v1/team/providers answers it — for a
+  // The provider check, as GET /v1/organization/providers answers it — for a
   // scoped member, the account's blocks and its own workspaces' only.
   const { configured: providerConfigured, lastCheck: providerLast } = await providerFactsFor(tenant, scope);
   return (

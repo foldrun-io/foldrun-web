@@ -64,7 +64,7 @@ export function RunButton({
     try {
       const res = await fetch(endpoint, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify(runBodyOf(task, testRun, dialog && holdHosts ? hosts : undefined)),
       });
       if (!res.ok) {
@@ -82,7 +82,7 @@ export function RunButton({
           return;
         }
         if (!sameHosts(answer.allowedHosts, runBodyOf(task, testRun, hosts).allowedHosts ?? [])) {
-          const stopped = await fetch(`${endpoint.replace(/\/agents\/[^/]+\/run$/, "")}/runs/${encodeURIComponent(answer.runId)}/stop`, { method: "POST", headers: { "x-foldrun-tenant": tenant } })
+          const stopped = await fetch(`${endpoint.replace(/\/agents\/[^/]+\/run$/, "")}/runs/${encodeURIComponent(answer.runId)}/stop`, { method: "POST", headers: { "x-foldrun-organization": tenant } })
             .then((r) => r.ok)
             .catch(() => false);
           const page = runPageOf(endpoint, answer.runId, tenant);

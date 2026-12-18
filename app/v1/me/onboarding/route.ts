@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
     if (ws !== null) {
       // Out of scope reads as absent: a scoped caller learns no other
       // workspace's name, not even that it exists.
-      if (!ws || !scopeAllows(actor.workspaces, ws) || !fs.existsSync(workspaceDir(tenant, ws))) throw new ApiError(`no workspace ${ws}`, 404);
+      if (!ws || !scopeAllows(actor.workspaces, ws) || !fs.existsSync(workspaceDir(tenant, ws))) throw new ApiError(`no project ${ws}`, 404);
       checklist = workspaceChecklistFor(tenant, ws, prefs);
     }
     return NextResponse.json({
@@ -84,7 +84,7 @@ export async function PATCH(req: NextRequest) {
     const show = ids(body.show, "show", isOnboardingStepId);
     const cl = body.checklist;
     if (cl !== undefined && (!cl || typeof cl !== "object" || typeof (cl as { workspace?: unknown }).workspace !== "string")) {
-      throw new ApiError("checklist must be { workspace, dismissed?, hide?, show? }", 400);
+      throw new ApiError("checklist must be { project, dismissed?, hide?, show? }", 400);
     }
     if (body.dismissed === undefined && body.welcomed === undefined && !hide.length && !show.length && cl === undefined) {
       throw new ApiError("expected { dismissed: true | false } or welcomed, hide, show, checklist", 400);
@@ -104,7 +104,7 @@ export async function PATCH(req: NextRequest) {
       // The same reading of the account and scope GET answers with.
       const { tenant, actor } = await requireCaller(req);
       if (!c.workspace || !scopeAllows(actor.workspaces, c.workspace) || !fs.existsSync(workspaceDir(tenant, c.workspace))) {
-        throw new ApiError(`no workspace ${c.workspace}`, 404);
+        throw new ApiError(`no project ${c.workspace}`, 404);
       }
       if (c.dismissed !== undefined && typeof c.dismissed !== "boolean") throw new ApiError("checklist.dismissed must be true or false", 400);
       const chide = ids(c.hide, "checklist.hide", isChecklistItemId);

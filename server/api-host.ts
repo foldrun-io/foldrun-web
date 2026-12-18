@@ -33,9 +33,9 @@ export const DASHBOARD_ONLY: ReadonlyArray<readonly [prefix: string, reason: str
   ["/v1/oauth/start", "starts a provider sign-in in the person's browser"],
   ["/v1/oauth/callback", "where a provider sends the person's browser back"],
   ["/v1/oauth/handoff", "a person's browser picking up a finished provider sign-in"],
-  ["/v1/team/close", "closing the account: the owner, signed in, never a key"],
+  ["/v1/organization/close", "closing the organization: the owner, signed in, never a key"],
   ["/v1/me/onboarding", "ticking off getting-started is the person's own, in the dashboard; a key may read it", ["PATCH"]],
-  ["/v1/team/transfer", "handing the account to someone else: the owner, in a browser"],
+  ["/v1/organization/transfer", "handing the organization to someone else: the owner, in a browser"],
   ["/v1/billing/confirm", "Stripe's return to the dashboard after a payment"],
   ["/v1/support", "an operator's support view (hosted): its one-use ticket turns into a session cookie, which only the dashboard's address can set"],
 ];

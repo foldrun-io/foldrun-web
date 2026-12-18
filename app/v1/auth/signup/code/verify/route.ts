@@ -79,7 +79,7 @@ export async function POST(req: NextRequest) {
       await holdFloor(started);
       return refuse(CONTACT_CODE_FAILED, 401);
     }
-    if (await findUser(email)) return refuse("this address already has an account — sign in instead", 409);
+    if (await findUser(email)) return refuse("this address already has an organization — sign in instead", 409);
 
     let user: UserRecord | null = null;
     for (let tries = 0; tries < 3 && !user; tries++) {
@@ -92,10 +92,10 @@ export async function POST(req: NextRequest) {
         throw err;
       }
     }
-    if (!user) return refuse("no free team name could be found for this address — sign up again", 409);
+    if (!user) return refuse("no free organization name could be found for this address — sign up again", 409);
     // The code proved the inbox, as the confirmation link does.
     await setEmailVerified(user.id, user.email);
-    await audit("account.created", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { admission: user.admission ?? null, via: verdict.phone ? "email+sms-code" : "email-code" } });
+    await audit("organization.created", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { admission: user.admission ?? null, via: verdict.phone ? "email+sms-code" : "email-code" } });
     let phoneKept = false;
     if (verdict.phone) {
       phoneKept = (await setUserPhone(user.id, verdict.phone)) === "ok";

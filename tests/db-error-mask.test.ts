@@ -132,7 +132,7 @@ test(
         new NextRequest("http://x/v1/auth/signup", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ email, password: "correct horse battery staple 9", account: `race${Date.now()}${n}` }),
+          body: JSON.stringify({ email, password: "correct horse battery staple 9", organization: `race${Date.now()}${n}` }),
         }),
       );
     const answers = await Promise.all([1, 2, 3, 4].map(attempt));

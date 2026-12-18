@@ -27,11 +27,11 @@ export type AuditAction =
   | "app.connected"
   | "app.revoked"
   // The kill switch: a person or key paused or resumed runs (server/pause.ts).
-  | "account.paused"
+  | "organization.paused"
   // In/Out S3: a run.before hook (on: run.before) refused a new run at a door, or failed (server/start-hooks.ts).
   | "run.start_refused"
-  // The account's own AGENTS.md written whole (PUT /v1/team/agents-md).
-  | "account.agents_md_set"
+  // The account's own AGENTS.md written whole (PUT /v1/organization/agents-md).
+  | "organization.agents_md_set"
   // FOL-168: an end customer blocked or unblocked; the customer limits changed.
   | "customer.blocked"
   | "customer.unblocked"
@@ -44,12 +44,12 @@ export type AuditAction =
   | "webhook.updated"
   | "webhook.deleted"
   | "apikey.require_customer"
-  | "account.resumed"
-  // The account joined or left the beta (app/v1/team/beta).
-  | "account.beta_joined"
-  | "account.beta_left"
-  | "workspace.paused"
-  | "workspace.resumed"
+  | "organization.resumed"
+  // The account joined or left the beta (app/v1/organization/beta).
+  | "organization.beta_joined"
+  | "organization.beta_left"
+  | "project.paused"
+  | "project.resumed"
   | "login.refused"
   // Every caller together reached the quarter hour's wrong-password ceiling
   // for one account; the person was mailed (30 Oct 2026).
@@ -59,7 +59,7 @@ export type AuditAction =
   | "password.changed"
   | "password.reset_requested"
   | "password.reset"
-  | "account.provisional-revoked"
+  | "organization.provisional-revoked"
   | "email.verified"
   | "email.changed"
   // A move to a new address asked for; it happens when that inbox clicks.
@@ -86,7 +86,7 @@ export type AuditAction =
   // A mobile number proved by an SMS code, or forgotten (FOL-531): masked, never the whole number.
   | "phone.added"
   | "phone.removed"
-  | "account.created"
+  | "organization.created"
   | "timezone.changed"
   | "apikey.created"
   | "apikey.revoked"
@@ -128,14 +128,14 @@ export type AuditAction =
   | "model.key_removed"
   | "model.source_set"
   // What went live, and what went away.
-  | "workspace.deployed"
+  | "project.deployed"
   /** deploy.before refused a deploy (server/deploy-hooks.ts); what deploy.after said. */
-  | "workspace.deploy_refused"
-  | "workspace.deploy_hooks"
-  | "workspace.deleted"
+  | "project.deploy_refused"
+  | "project.deploy_hooks"
+  | "project.deleted"
   // A package taken out, or brought in (export/import routes).
-  | "workspace.exported"
-  | "workspace.imported"
+  | "project.exported"
+  | "project.imported"
   // One skill brought in from elsewhere, reviewed and converted (server/skill-import.ts).
   | "skill.import"
   // A folder sent from someone's machine for a run to work on (snapshots).
@@ -149,8 +149,8 @@ export type AuditAction =
   | "member.removed"
   | "owner.transferred"
   // The owner's own data and exit: a copy taken, a close asked for.
-  | "account.exported"
-  | "account.close_requested"
+  | "organization.exported"
+  | "organization.close_requested"
   // The platform operator's levers on a customer — mirrored here from the
   // operator's own durable file (platform/admin.ts), so an auditor's one query over
   // this table also sees what the platform did TO an account, not only what
@@ -186,7 +186,7 @@ export type AuditAction =
   | "plan.ended"
   // A workspace's source rolled back to a point in its history, and a
   // customer asking the operator for a restore from a nightly backup.
-  | "workspace.restored"
+  | "project.restored"
   | "backup.restore_requested"
   // A flow published over A2A (FOL-112, 5 Nov 2026): an admin widened what
   // an agent behind it may reach, or accepted that one holds a secret while
@@ -232,6 +232,7 @@ export interface AuditEntry {
 }
 
 export interface AuditQuery {
+  legacyActions?: boolean;
   tenant: string;
   since?: Date;
   until?: Date;
@@ -254,14 +255,33 @@ export interface AuditQuery {
  */
 const customerVisible = (action: string) => !action.startsWith("operator.");
 
+const ACTION_PREFIXES = { account: "organization", team: "organization", workspace: "project" } as const;
+
+function publicAction(action: string, legacy = false): string {
+  if (legacy) return action.replace(/^organization\./, "account.").replace(/^project\./, "workspace.");
+  const [prefix] = action.split(".", 1);
+  return Object.hasOwn(ACTION_PREFIXES, prefix)
+    ? ACTION_PREFIXES[prefix as keyof typeof ACTION_PREFIXES] + action.slice(prefix.length)
+    : action;
+}
+
+function actionFamilies(action: string): string[] {
+  const family = publicAction(action).replace(/\.\*$/, "");
+  const [prefix] = family.split(".", 1);
+  return [family, ...Object.entries(ACTION_PREFIXES)
+    .filter(([, current]) => current === prefix)
+    .map(([old]) => old + family.slice(prefix.length))];
+}
+
 function matches(e: AuditEntry, f: AuditQuery): boolean {
   if (!customerVisible(e.action)) return false;
   const t = Date.parse(e.at);
   if (f.since && t < f.since.getTime()) return false;
   if (f.until && t > f.until.getTime()) return false;
   if (f.action) {
-    const fam = f.action.replace(/\.\*$/, "");
-    if (e.action !== f.action && !e.action.startsWith(`${fam}.`) && e.action !== fam) return false;
+    const action = publicAction(e.action);
+    const [family] = actionFamilies(f.action);
+    if (action !== family && !action.startsWith(`${family}.`)) return false;
   }
   if (f.actor && e.actor !== f.actor) return false;
   if (f.workspace && e.detail?.workspace !== f.workspace) return false;
@@ -301,7 +321,7 @@ export async function queryAudit(f: AuditQuery): Promise<{ entries: AuditEntry[]
       } catch {
         continue; // a torn line from a crash mid-write is skipped, not fatal
       }
-      if (matches(e, f)) entries.push(e);
+      if (matches(e, f)) entries.push({ ...e, action: publicAction(e.action, f.legacyActions) });
     }
     const more = entries.length === limit && i >= 0;
     return { entries, next: more ? entries[entries.length - 1].id : null };
@@ -325,8 +345,9 @@ export async function queryAudit(f: AuditQuery): Promise<{ entries: AuditEntry[]
   if (f.since) where.push(gte(auditLog.at, f.since));
   if (f.until) where.push(lte(auditLog.at, f.until));
   if (f.action) {
-    const fam = f.action.replace(/\.\*$/, "");
-    where.push(sql`(${auditLog.action} = ${f.action} OR ${auditLog.action} = ${fam} OR ${auditLog.action} LIKE ${fam.replace(/[%_\\]/g, "\\$&") + ".%"})`);
+    const conditions = actionFamilies(f.action).map((family) =>
+      sql`(${auditLog.action} = ${family} OR ${auditLog.action} LIKE ${family.replace(/[%_\\]/g, "\\$&") + ".%"})`);
+    where.push(sql`(${sql.join(conditions, sql` OR `)})`);
   }
   if (f.actor) where.push(eq(auditLog.actor, f.actor));
   if (f.workspace) where.push(sql`${auditLog.detail}->>'workspace' = ${f.workspace}`);
@@ -341,7 +362,7 @@ export async function queryAudit(f: AuditQuery): Promise<{ entries: AuditEntry[]
     id: String(r.id),
     at: r.at.toISOString(),
     actor: r.actor,
-    action: r.action,
+    action: publicAction(r.action, f.legacyActions),
     subject: r.subject,
     detail: (r.detail as Record<string, unknown>) ?? {},
   }));

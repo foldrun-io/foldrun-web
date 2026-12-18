@@ -97,13 +97,13 @@ export async function GET(req: NextRequest) {
       // label is fixed (FOL-121), and an account's name is not one. Each list
       // is ranked on its own — rank 1 of one need not be rank 1 of another,
       // and a rank is not one account over time. Who it is, the console says.
-      "# HELP foldrun_queue_account_pending Ready jobs of the accounts with the most, by rank (1 = most; each gauge ranked on its own, no account named).",
+      "# HELP foldrun_queue_account_pending Ready jobs of the organizations with the most, by rank (1 = most; each gauge ranked on its own, no organization named).",
       "# TYPE foldrun_queue_account_pending gauge",
       ...top.pending.map((n, i) => `foldrun_queue_account_pending{rank="${i + 1}"} ${n}`),
-      "# HELP foldrun_queue_account_claimed Jobs being driven of the accounts with the most, by rank (each gauge ranked on its own, no account named).",
+      "# HELP foldrun_queue_account_claimed Jobs being driven of the organizations with the most, by rank (each gauge ranked on its own, no organization named).",
       "# TYPE foldrun_queue_account_claimed gauge",
       ...top.claimed.map((n, i) => `foldrun_queue_account_claimed{rank="${i + 1}"} ${n}`),
-      "# HELP foldrun_queue_account_oldest_pending_seconds Age of each account's oldest ready job, the longest by rank: an account starved by the rest shows here (each gauge ranked on its own, no account named).",
+      "# HELP foldrun_queue_account_oldest_pending_seconds Age of each organization's oldest ready job, the longest by rank: an organization starved by the rest shows here (each gauge ranked on its own, no organization named).",
       "# TYPE foldrun_queue_account_oldest_pending_seconds gauge",
       ...top.oldestPendingSecs.map((n, i) => `foldrun_queue_account_oldest_pending_seconds{rank="${i + 1}"} ${n}`),
       "# HELP foldrun_runs_awaiting_approval Runs parked on a human.",

@@ -745,7 +745,7 @@ export function createRunSocketDoor(opts: DoorOptions): RunSocketDoor {
       return true;
     }
     if (!socketName(workspace)) {
-      refuseHandshake(socket, 404, { type: "error", error: { type: "not_found_error", message: "workspace not found" } });
+      refuseHandshake(socket, 404, { type: "error", error: { type: "not_found_error", message: "project not found" } });
       return true;
     }
     if (req.method !== "GET" || String(req.headers.upgrade ?? "").toLowerCase() !== "websocket") {

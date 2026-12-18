@@ -15,7 +15,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ id: string }>
   try {
     const { tenant, actor } = await requirePerson(req, "secrets:write");
     const { id } = await ctx.params;
-    const gone = () => refuse("this connect link expired, was already used, or is for another account — start it again", 404);
+    const gone = () => refuse("this connect link expired, was already used, or is for another organization — start it again", 404);
     // Authorise against the hand-off before using it up: someone who may not
     // accept it must not be able to spend it for the person who may.
     const seen = await peekHandoff(id);

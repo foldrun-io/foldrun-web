@@ -65,7 +65,7 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({
       subscriptions: arr(Subscription, "oldest first"),
       events: arr(obj({ name: str(), about: str() }), "the events a subscription may list"),
-      max: { ...int, description: "subscriptions an account may have" },
+      max: { ...int, description: "subscriptions an organization may have" },
     }),
   },
   "POST /v1/webhooks": {

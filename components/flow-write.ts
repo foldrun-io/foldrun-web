@@ -29,7 +29,7 @@ export async function flowWrite({
   fetch?: typeof fetch;
 }): Promise<FlowWriteResult> {
   const headers: Record<string, string> = { "content-type": "application/json" };
-  if (tenant) headers["x-foldrun-tenant"] = tenant;
+  if (tenant) headers["x-foldrun-organization"] = tenant;
   const res = await f(url, {
     method,
     headers,

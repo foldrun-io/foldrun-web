@@ -106,15 +106,15 @@ test("source filters, project selection, scope isolation, read and write roles",
   assert.equal(more.next_page, null);
   assert.deepEqual((await call("GET", "?source=anthropic")).body, { data: [], next_page: null });
   for (const q of ["scope=no", "limit=0", "limit=1.5", "page=bogus", "source=other"]) assert.equal((await call("GET", "?" + q)).status, 400);
-  assert.equal((await call("GET", "?scope=team", viewer)).status, 403);
-  assert.equal((await call("POST", "?scope=team", wideEditor, form("alpha"))).status, 403);
+  assert.equal((await call("GET", "?scope=organization", viewer)).status, 403);
+  assert.equal((await call("POST", "?scope=organization", wideEditor, form("alpha"))).status, 403);
   const teamForm = form("alpha");
-  teamForm.set("scope", "team");
+  teamForm.set("scope", "organization");
   const t = await call("POST", "", admin, teamForm);
   assert.equal(t.status, 200, JSON.stringify(t.body));
   assert.notEqual(t.body.id, a.id);
-  assert.equal((await call("GET", "/" + a.id + "?scope=team", admin)).status, 404);
-  assert.equal((await call("GET", "/" + t.body.id + "?scope=team", wideEditor)).status, 200);
+  assert.equal((await call("GET", "/" + a.id + "?scope=organization", admin)).status, 404);
+  assert.equal((await call("GET", "/" + t.body.id + "?scope=organization", wideEditor)).status, 200);
   assert.equal((await call("GET", "/" + a.id, admin, undefined, { "anthropic-workspace-id": "lab" })).status, 404);
 });
 
@@ -139,17 +139,17 @@ test("an existing flat library skill gains a pinned snapshot, including on ident
   const dir = path.join(data, "acme/library/skills");
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "flat.md"), "---\nname: flat\ndescription: Legacy\n---\nOriginal\n");
-  const item = (await call("GET", "?scope=team", admin)).body.data.find((s: { latest_version: string }) => s.latest_version === null);
+  const item = (await call("GET", "?scope=organization", admin)).body.data.find((s: { latest_version: string }) => s.latest_version === null);
   assert.ok(item);
   const base = "/" + item.id + "/versions";
-  const push = (header = {}) => call("POST", base + "?scope=team", admin, form("flat", "New"), { "idempotency-key": "retry-publication", ...header });
-  const v = await push();
+  const push = (header = {}, scope = "organization") => call("POST", base + "?scope=" + scope, admin, form("flat", "New"), { "idempotency-key": "retry-publication", ...header });
+  const v = await push({ "foldrun-version": "2026-12-23" }, "team");
   assert.equal(v.status, 200, JSON.stringify(v.body));
   assert.deepEqual((await push({ "anthropic-workspace-id": "lab" })).body, v.body);
-  assert.equal((await call("GET", base + "?scope=team", admin)).body.data.length, 2);
-  assert.equal((await call("DELETE", base + "/" + v.body.version + "?scope=team", admin)).status, 200);
+  assert.equal((await call("GET", base + "?scope=organization", admin)).body.data.length, 2);
+  assert.equal((await call("DELETE", base + "/" + v.body.version + "?scope=organization", admin)).status, 200);
   assert.match(fs.readFileSync(path.join(dir, "flat/SKILL.md"), "utf8"), /Original/);
-  assert.equal((await call("DELETE", base + "/absent?scope=team", admin)).status, 404);
+  assert.equal((await call("DELETE", base + "/absent?scope=organization", admin)).status, 404);
 });
 
 test("the installed Anthropic SDK uploads paths and auto-pages using an x-api-key", async () => {
@@ -197,7 +197,7 @@ test("mirrored project and team shelves restore the earlier bundle from the shar
   setMirrorGate(() => true);
   t.after(() => { setMirrorGate(null); setRevisionBackend(null); resetJournalForTests(); });
   for (const team of [false, true]) {
-    const q = team ? "?scope=team" : "";
+    const q = team ? "?scope=organization" : "";
     const token = team ? admin : editor;
     // The library accepts editable text under outputs/, which project packaging excludes.
     const companion = team ? "outputs/note.md" : "note.md";

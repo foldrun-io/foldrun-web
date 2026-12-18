@@ -114,7 +114,7 @@ export function ApiSettings({ facts, qs }: { facts: ApiFacts; qs: string }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/v1/team/api", {
+      const res = await fetch("/v1/organization/api", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ version: pick || null }),

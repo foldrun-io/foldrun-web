@@ -1,4 +1,4 @@
-// GET/PUT /v1/team/agents-md — the account's own AGENTS.md, whole (cloudhost,
+// GET/PUT /v1/organization/agents-md — the account's own AGENTS.md, whole (cloudhost,
 // 11 Nov 2026): who may read and write it, the deploy's checks, ifMatch.
 //
 //   node --import ./tests/register.mjs --test tests/account-agents-md-route.test.ts
@@ -17,11 +17,11 @@ process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
-const route = (await import("../app/v1/team/agents-md/route.ts")) as unknown as {
+const route = (await import("../app/v1/organization/agents-md/route.ts")) as unknown as {
   GET: (req: InstanceType<typeof NextRequest>) => Promise<Response>;
   PUT: (req: InstanceType<typeof NextRequest>) => Promise<Response>;
 };
-const account = (await import("../app/v1/team/defaults/route.ts")) as unknown as {
+const account = (await import("../app/v1/organization/defaults/route.ts")) as unknown as {
   GET: (req: InstanceType<typeof NextRequest>) => Promise<Response>;
   PATCH: (req: InstanceType<typeof NextRequest>) => Promise<Response>;
 };
@@ -34,7 +34,7 @@ const { key: editor } = await createApiKey(T, "editor", "o@acme.test", undefined
 const { key: viewer } = await createApiKey(T, "viewer", "o@acme.test", undefined, "viewer");
 const { key: scopedAdmin } = await createApiKey(T, "scoped", "o@acme.test", undefined, "admin", ["desk"]);
 
-const url = "http://localhost/v1/team/agents-md";
+const url = "http://localhost/v1/organization/agents-md";
 const get = (key: string) => route.GET(new NextRequest(url, { headers: { authorization: `Bearer ${key}` } }));
 const put = (key: string, body: unknown) =>
   route.PUT(new NextRequest(url, { method: "PUT", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) }));
@@ -53,10 +53,10 @@ test("an admin of every workspace writes the whole file; GET reads it back; the 
   const back = await (await get(viewer)).json();
   assert.equal(back.content, GOOD, "an unscoped viewer may read it");
   assert.equal(back.sha256, body.sha256);
-  const defaults = await (await account.GET(new NextRequest("http://localhost/v1/team/defaults", { headers: { authorization: `Bearer ${admin}` } }))).json();
+  const defaults = await (await account.GET(new NextRequest("http://localhost/v1/organization/defaults", { headers: { authorization: `Bearer ${admin}` } }))).json();
   assert.equal(defaults.defaults.model, "openai/gpt-5.5");
   assert.equal(defaults.defaults.effort, "high");
-  assert.equal(defaults.defaults.timezone, "Asia/Tehran", "PATCH /v1/team/defaults's view reads the same file");
+  assert.equal(defaults.defaults.timezone, "Asia/Tehran", "PATCH /v1/organization/defaults's view reads the same file");
   const again = await (await put(admin, { content: GOOD })).json();
   assert.equal(again.unchanged, true);
 });
@@ -83,7 +83,7 @@ test("a file a deploy would refuse writes nothing (422 with the issues); a stale
 });
 
 test("team defaults PATCH validates, sets and clears model and effort in AGENTS.md", async () => {
-  const patch = (body: unknown) => account.PATCH(new NextRequest("http://localhost/v1/team/defaults", {
+  const patch = (body: unknown) => account.PATCH(new NextRequest("http://localhost/v1/organization/defaults", {
     method: "PATCH", headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" }, body: JSON.stringify(body),
   }));
   assert.equal((await put(admin, { content: GOOD })).status, 200);
@@ -132,7 +132,7 @@ test("defaults PATCH carries legacy policy and instructions into AGENTS.md at bo
     method: "PATCH", headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  const team = await account.PATCH(request("/v1/team/defaults", { model: "haiku" }));
+  const team = await account.PATCH(request("/v1/organization/defaults", { model: "haiku" }));
   assert.equal(team.status, 200, await team.clone().text());
   const project = await PATCH(request("/v1/projects/legacy", { effort: "high" }), {
     params: Promise.resolve({ workspace: "legacy" }),

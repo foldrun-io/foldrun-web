@@ -9,6 +9,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, requirePermission, ApiError } from "@/server/api";
+import { ORGANIZATION_VERSION, pinnedBefore } from "@/server/api-version";
 import { queryAudit, auditCsv, parseWhen } from "@/server/audit";
 
 export async function GET(req: NextRequest) {
@@ -17,7 +18,7 @@ export async function GET(req: NextRequest) {
     // The log is the whole account's: who joined, which keys exist, what
     // the owner changed. A member scoped to some workspaces sees only
     // those everywhere else, so they do not get the account's log either.
-    if (actor.workspaces !== null) throw new ApiError("the audit log covers the whole account — a member or key scoped to some workspaces cannot read it", 403);
+    if (actor.workspaces !== null) throw new ApiError("the audit log covers the whole organization — a member or key scoped to some projects cannot read it", 403);
     const p = req.nextUrl.searchParams;
     const format = p.get("format") ?? "json";
     if (format !== "json" && format !== "csv") throw new ApiError('format is "json" or "csv"', 400);
@@ -25,6 +26,7 @@ export async function GET(req: NextRequest) {
     const limit = limitRaw ? Number(limitRaw) : format === "csv" ? 1000 : 100;
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new ApiError("limit is a whole number from 1 to 1000", 400);
     const page = await queryAudit({
+      legacyActions: pinnedBefore(req, ORGANIZATION_VERSION),
       tenant,
       since: parseWhen(p.get("since")),
       until: parseWhen(p.get("until")),
@@ -47,7 +49,7 @@ export async function GET(req: NextRequest) {
       entries: page.entries,
       next: page.next,
       // Said with the data, so a caller never has to guess how far back it goes.
-      retention: "kept for the life of the account",
+      retention: "kept for the life of the organization",
     });
   } catch (err) {
     return errorResponse(err);

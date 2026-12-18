@@ -83,7 +83,7 @@ test("the buckets: named approver and owner are mine, your own runs are started,
   assert.equal(at("run:desk/run-old"), undefined, "a week at most");
   assert.equal(at("run:desk/run-bos"), undefined, "someone else's run is not yours");
   assert.equal(at("proposal:desk/prop_aaaaaaaaaa")?.bucket, "mine", "you asked for it");
-  assert.ok(v.items.some((i) => i.kind === "issue"), "the failed runs are an issue too");
+  assert.equal(v.items.find((i) => i.kind === "issue")?.href, "/dashboard/issues?project=desk&tenant=acme");
   assert.ok(v.counts.mine >= 3 && v.counts.started >= 3 && v.counts.team >= 1, JSON.stringify(v.counts));
 });
 
@@ -116,9 +116,9 @@ test("the route: a key minted by a person reads that person's inbox; one with no
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.person, ANA);
-  assert.ok(body.items.every((i: { bucket: string }) => i.bucket !== "team"), "team is asked for, not shown by default");
-  const team = await (await get(key, "?bucket=team")).json();
-  assert.ok(team.items.length >= 1 && team.items.every((i: { bucket: string }) => i.bucket === "team"));
+  assert.ok(body.items.every((i: { bucket: string }) => i.bucket !== "organization"), "team is asked for, not shown by default");
+  const team = await (await get(key, "?bucket=organization")).json();
+  assert.ok(team.items.length >= 1 && team.items.every((i: { bucket: string }) => i.bucket === "organization"));
   assert.equal((await get(key, "?bucket=nope")).status, 400);
   assert.equal((await get(orphan)).status, 400);
   const post = await inboxRoute.POST(new NextRequest("http://x/v1/me/inbox", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ id: "run:desk/run-blocked", action: "dismiss" }) }));

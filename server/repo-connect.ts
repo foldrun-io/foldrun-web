@@ -356,7 +356,7 @@ export async function githubRepoBranch(app: GithubApp, installationId: string, a
   if (!owner || !name || fullName.split("/").length !== 2) throw status("a GitHub repository is owner/name", 400);
   // An installation reaches its own account's repositories only: a token for
   // "name" would otherwise also read a public owner2/name elsewhere.
-  if (!account || owner.toLowerCase() !== account.toLowerCase()) throw status(`this connection reaches ${account ?? "its account"}'s repositories, not ${owner}'s`, 404);
+  if (!account || owner.toLowerCase() !== account.toLowerCase()) throw status(`this connection reaches ${account ?? "its organization"}'s repositories, not ${owner}'s`, 404);
   const token = await installationToken(app, installationId, { repositories: [name], permissions: { metadata: "read", contents: "read" } });
   const repoPath = `${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
   const r = await call(repoPath, { headers: ghHeaders(token, "token") }).catch(unavailable("GitHub"));
@@ -497,5 +497,5 @@ export async function repoBranchOf(conn: RepoConnection, repo: string, branch: s
 
 /** Connections are the team's, across every project: a member limited to some projects may not make or remove one. */
 export function teamWide(actor: { workspaces: string[] | null }): void {
-  if (actor.workspaces !== null) throw status("connections belong to the whole team: this needs an owner or admin of every project", 403);
+  if (actor.workspaces !== null) throw status("connections belong to the whole organization: this needs an owner or admin of every project", 403);
 }

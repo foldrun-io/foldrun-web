@@ -375,7 +375,7 @@ test("sign-up without a password: email and mobile codes together, the person ma
   assert.equal((await w.signupCode.POST(w.req("/v1/auth/signup/code", { body: { email: `c${email}` }, host: CA, ip: freshIp() }))).status, 400);
 
   // The one-POST sign-up with a password is unchanged.
-  const old = await w.signupOld.POST(w.req("/v1/auth/signup", { body: { email: `old${email}`, password: "a long enough password here 1", account: `old${Date.now().toString(36)}` }, host: IO, ip: freshIp() }));
+  const old = await w.signupOld.POST(w.req("/v1/auth/signup", { body: { email: `old${email}`, password: "a long enough password here 1", organization: `old${Date.now().toString(36)}` }, host: IO, ip: freshIp() }));
   assert.equal(old.status, 200, await old.clone().text());
 });
 

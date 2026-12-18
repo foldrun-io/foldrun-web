@@ -182,7 +182,7 @@ function StartStep(p: WelcomeProps & { kicker: string; done: boolean; next: () =
   const runNext = p.stepHref("run");
   // Carry the workspace the person just chose into First run, so it runs (or
   // offers to build) that one — not an older demo already in the account.
-  const runIn = (ws: string) => `${runNext}${runNext.includes("?") ? "&" : "?"}workspace=${ws}`;
+  const runIn = (ws: string) => `${runNext}${runNext.includes("?") ? "&" : "?"}project=${ws}`;
   return (
     <StepPanel
       kicker={p.kicker}

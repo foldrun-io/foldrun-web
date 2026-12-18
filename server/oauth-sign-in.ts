@@ -23,6 +23,7 @@
 // and the key is handed over once, to the first collect, and the row goes. What tells the two apart rides in
 // the row's sealed grant (`via`), so a code meant for one door is never collected at the other.
 
+import { versionedJson } from "@/server/api-version";
 import crypto from "node:crypto";
 
 /** The CLI's client id: one public client, a fixed UUID as Claude Code's is (and no brand's name, so both
@@ -226,7 +227,7 @@ export function redirectAfter(r: AuthorizeRequest, outcome: { code: string } | {
 /** A token answer (RFC 6749 §5.1) for a sign-in's key, as Claude Code's own token call answers: the key is the
  *  access token; no refresh token (the CLI renews its key itself, Desktop asks for one click when it ends).
  *  `account` names who it is for, Anthropic's shape with foldrun's words. */
-export function tokenAnswer(g: { key: string; tenant: string; email: string; role: string; expiresAt?: string | null; models?: boolean }, now = Date.now()): Response {
+export function tokenAnswer(req: Request, g: { key: string; tenant: string; email: string; role: string; expiresAt?: string | null; models?: boolean }, now = Date.now()): Response {
   const left = g.expiresAt ? Math.max(0, Math.floor((Date.parse(g.expiresAt) - now) / 1000)) : null;
   const body = {
     access_token: g.key,
@@ -238,5 +239,5 @@ export function tokenAnswer(g: { key: string; tenant: string; email: string; rol
     email: g.email,
     account: { email_address: g.email, team: g.tenant, role: g.role },
   };
-  return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store", pragma: "no-cache" } });
+  return versionedJson(req, body, { headers: { "cache-control": "no-store", pragma: "no-cache" } });
 }

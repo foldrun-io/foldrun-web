@@ -59,7 +59,7 @@ export function NewAgentSheet({ open, onOpenChange, workspace, tenant, place, ag
   const [created, setCreated] = useState<string | null>(null);
   const slug = agentSlug(name);
   const exists = !!slug && agents.includes(slug) && created !== slug;
-  const headers = { "content-type": "application/json", "x-foldrun-tenant": tenant };
+  const headers = { "content-type": "application/json", "x-foldrun-organization": tenant };
 
   const reset = () => {
     setName("");

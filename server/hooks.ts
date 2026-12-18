@@ -129,7 +129,7 @@ export function hookTestRefusal(env: Record<string, string | undefined> = proces
       "A hook is your own code, and on this install your code only runs inside an agent's sandbox.\n\n" +
       "Test it locally with\n  foldrun hook test <name> --event '{…}'\n" +
       "or with a test run of a flow whose agent has it under hooks:, e.g.\n" +
-      "  foldrun invoke <flow> --to <workspace> --test --wait",
+      "  foldrun invoke <flow> --to <project> --test --wait",
   };
 }
 

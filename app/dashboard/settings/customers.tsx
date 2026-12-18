@@ -61,7 +61,7 @@ export function CustomersCard({ tenant, limits, defaults, blocked, spend, canMan
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
-  const headers = { "x-foldrun-tenant": tenant, "content-type": "application/json" };
+  const headers = { "x-foldrun-organization": tenant, "content-type": "application/json" };
 
   const send = async (url: string, method: string, body?: unknown) => {
     setBusy(true);

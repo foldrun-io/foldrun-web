@@ -218,7 +218,7 @@ test("a code and a token belong to the app they were issued to", async () => {
   const w2 = pkce();
   const ok2 = (await (await approve(requestQuery(a.client.client_id, w2.challenge, { scope: "runs:read" }))).json()) as { redirect: string };
   const code2 = new URL(ok2.redirect).searchParams.get("code")!;
-  const got = (await (await tokenForm({ grant_type: "authorization_code", code: code2, redirect_uri: CALLBACK, client_id: a.client.client_id, code_verifier: w2.verifier, scope: "runs:read storage:write account:read" })).json()) as { scope: string; access_token: string };
+  const got = (await (await tokenForm({ grant_type: "authorization_code", code: code2, redirect_uri: CALLBACK, client_id: a.client.client_id, code_verifier: w2.verifier, scope: "runs:read storage:write organization:read" })).json()) as { scope: string; access_token: string };
   assert.equal(got.scope, "runs:read");
   assert.equal((await listWs(got.access_token)).status, 403);
 });
@@ -286,10 +286,10 @@ test("an app's token is not a bearer anywhere else: query string, another prefix
 test("an app limited to some projects cannot read the account library; one with every project can", async () => {
   const some = await connect({ scope: "project:read", workspaces: ["desk"] });
   const all = await connect({ scope: "project:read" });
-  const libRoute = await mod("../app/v1/tools/route.ts");
-  const lib = (t: string) => getAs(libRoute.GET, `${API}/tools`, bearer(t));
+  const libRoute = await mod("../app/v1/organization/tools/route.ts");
+  const lib = (t: string) => getAs(libRoute.GET, `${API}/organization/tools`, bearer(t));
   const refused = await lib(some.access_token);
   assert.equal(refused.status, 403);
-  assert.match(await refused.text(), /every workspace/);
+  assert.match(await refused.text(), /every project in the organization/);
   assert.equal((await lib(all.access_token)).status, 200);
 });

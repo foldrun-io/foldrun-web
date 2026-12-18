@@ -1,3 +1,4 @@
+import { ORGANIZATION_VERSION, pinnedBefore } from "./api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { apiSkillShelf, getSkill, listSkills, publishSkill, removeSkill, skillObject, skillVersions, type SkillShelf } from "@/lib/api-skills";
 import { uploadedSkill, SKILL_IMPORT_LIMITS } from "@/lib/skill-import";
@@ -11,15 +12,18 @@ import { doorPermit, idempotent, KEEP_REPLAY_HEADER } from "./idempotency";
 
 async function access(req: NextRequest, write: boolean, formScope?: FormDataEntryValue | null) {
   const { tenant, actor } = await requirePermission(req, write ? "project:write" : "project:read");
-  const query = req.nextUrl.searchParams.get("scope");
+  const normalize = (scope: FormDataEntryValue | null | undefined) =>
+    scope === "team" && pinnedBefore(req, ORGANIZATION_VERSION) ? "organization" : scope;
+  const query = normalize(req.nextUrl.searchParams.get("scope"));
+  formScope = normalize(formScope);
   if (formScope != null && query !== null && formScope !== query) throw new ApiError("conflicting scopes", 400);
   const scope = query ?? formScope ?? "project";
-  if (scope === "team") {
+  if (scope === "organization") {
     await requireAccountWide(req, write ? "instructions:write" : "project:read");
     await freshenProject(tenant, "@library");
     return { shelf: apiSkillShelf(tenant, { library: true }), by: actor.name };
   }
-  if (scope !== "project") throw new ApiError("scope must be project or team", 400);
+  if (scope !== "project") throw new ApiError("scope must be project or organization", 400);
   const workspace = await projectOfRequest(req, tenant, actor);
   return { shelf: apiSkillShelf(tenant, { workspace }), by: actor.name };
 }

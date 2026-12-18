@@ -65,8 +65,8 @@ function readCurrent(tenant: string, workspace: string, rel: string): Buffer | u
 }
 
 async function target(tenant: string, workspace: string, to: string) {
-  if (!fs.existsSync(workspaceDir(tenant, workspace))) throw new ApiError(`no workspace "${workspace}"`, 404);
-  if (!(await headRevision(tenant, workspace))) throw new ApiError("this workspace has no history to restore from yet", 409);
+  if (!fs.existsSync(workspaceDir(tenant, workspace))) throw new ApiError(`no project "${workspace}"`, 404);
+  if (!(await headRevision(tenant, workspace))) throw new ApiError("this project has no history to restore from yet", 409);
   const point = await resolveRevision(tenant, workspace, to);
   if (!point) throw new ApiError(`nothing in ${workspace}'s history at or before "${to}"`, 404);
   return { ...point, sha: point.id };

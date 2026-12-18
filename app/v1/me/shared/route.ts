@@ -9,7 +9,8 @@
 // A person: signed in to the dashboard, or their own `foldrun login` key.
 // A key made by hand, a support view and the operator console are refused.
 
-import { NextRequest, NextResponse } from "next/server";
+import { versionedJson } from "@/server/api-version";
+import { NextRequest } from "next/server";
 import { errorResponse, refuse } from "@/server/api";
 import { rateLimit } from "@/platform/cache";
 import { requireSelf } from "@/server/invite-reach";
@@ -25,10 +26,10 @@ export async function GET(req: NextRequest) {
     const tries = await rateLimit(`shared-overview:${actor.id}`, READS.limit, READS.windowSec);
     if (!tries.allowed) return refuse("too many reads of your shared sessions — try again later", 429);
     try {
-      return NextResponse.json({ sessions: await sharedOverviewFor(actor.id, from.tenant) }, { headers: { "cache-control": "no-store" } });
+      return versionedJson(req, { sessions: await sharedOverviewFor(actor.id, from.tenant) }, { headers: { "cache-control": "no-store" } });
     } catch (err) {
       // No platform database (a laptop install): no shared sessions, said as an empty list.
-      if (err instanceof SharedAgentUnavailable) return NextResponse.json({ sessions: [] }, { headers: { "cache-control": "no-store" } });
+      if (err instanceof SharedAgentUnavailable) return versionedJson(req, { sessions: [] }, { headers: { "cache-control": "no-store" } });
       throw err;
     }
   } catch (err) {

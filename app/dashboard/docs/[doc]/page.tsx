@@ -7,7 +7,7 @@
 import { $t } from "@/i18n";
 import fs from "node:fs";
 import path from "node:path";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { Page, PageHeader, Card } from "@foldrun/ui/react/page";
 import { Markdown } from "@/components/markdown";
 import { withoutBuildOnly } from "@/components/doc-body";
@@ -23,6 +23,9 @@ export const dynamic = "force-dynamic";
 export default async function DocPage({ params }: { params: Promise<{ doc: string }> }) {
   const locale = await requestLocale();
   const { doc } = await params;
+  if (doc === "team-and-access" || doc === "workspaces") {
+    permanentRedirect(`/dashboard/docs/${doc === "team-and-access" ? "organization-and-access" : "projects"}`);
+  }
   // The slug indexes a known list and is never joined from the request, so a
   // crafted `doc` cannot walk out of docs/.
   // CloudAgent's docs site may hold pages this copy lacks (brands/cloudagent/):

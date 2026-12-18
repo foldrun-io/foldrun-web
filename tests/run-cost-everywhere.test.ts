@@ -37,7 +37,7 @@ fs.writeFileSync(path.join(ws, "runs", `${RUN}.json`), JSON.stringify({ id: RUN,
 // The account's charges are waived: the line is written at nothing, with the reason.
 appendLedgerFile(T, [{ t: ago(8 * 60_000), kind: "run", usd: 0, split: { modelUsd: 0, computeUsd: 0, networkUsd: 0 }, waived: ["models", "compute", "network"], runId: RUN } as never]);
 
-const headers = { "x-foldrun-tenant": T };
+const headers = { "x-foldrun-organization": T };
 const getOne = async (q = "") => (await one.GET(new NextRequest(`http://x/v1/projects/${WS}/runs/${RUN}${q}`, { headers }), { params: Promise.resolve({ workspace: WS, runId: RUN }) })).json();
 
 test("a waived run: the run's answer, its wait verdict and the runs list give the same costUsd; the bill stays at nothing", async () => {

@@ -532,7 +532,7 @@ export function FileTree({
 
     const res = await fetch(`/v1/projects/${workspace}/source`, {
       method: "PUT",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant ?? "default" },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant ?? "default" },
       body: JSON.stringify({ path: rel, content: templateFor(rel) }),
     });
     if (!res.ok) {
@@ -559,7 +559,7 @@ export function FileTree({
     if (to === from || from === toFolder || toFolder.startsWith(`${from}/`)) return;
     const res = await fetch(`/v1/projects/${workspace}/source`, {
       method: "PATCH",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant ?? "default" },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant ?? "default" },
       body: JSON.stringify({ from, to }),
     });
     if (!res.ok) {
@@ -585,7 +585,7 @@ export function FileTree({
       return;
     const res = await fetch(`/v1/projects/${workspace}/source`, {
       method: "DELETE",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant ?? "default" },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant ?? "default" },
       body: JSON.stringify({ path: rel }),
     });
     if (!res.ok) {
@@ -611,7 +611,7 @@ export function FileTree({
     }
     const res = await fetch(`/v1/projects/${workspace}/source`, {
       method: "PATCH",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant ?? "default" },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant ?? "default" },
       body: JSON.stringify({ from, to }),
     });
     if (!res.ok) {

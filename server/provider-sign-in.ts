@@ -96,7 +96,7 @@ export async function resolvePerson(c: ProviderConfig, who: ProviderPerson, o: {
   if (!user) return { kind: "closed" };
   await setEmailVerified(user.id, user.email);
   await linkSignInIdentity(idp, who.subject, user.id, who.login);
-  await audit("account.created", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { admission: user.admission ?? null, via: c.provider } });
+  await audit("organization.created", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { admission: user.admission ?? null, via: c.provider } });
   await audit("identity.linked", { actor: user.email, tenant: user.tenant, subject: user.id, detail: { provider: idp, login: who.login, at: "sign-up" } });
   // The address is proved, so the trial (where there is one) lands now, as it does on confirming.
   await grantTrialIfEarned(user).catch((err) => opsError("auth.provider_trial_not_granted", err, { tenant: user!.tenant }, "warn"));

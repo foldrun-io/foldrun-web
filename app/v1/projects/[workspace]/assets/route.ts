@@ -81,7 +81,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     assertSafeName(body.name, meta.one);
 
     if (!meta.scopes.includes("workspace")) {
-      return refuse(`a ${meta.one} does not live in a workspace`, 400);
+      return refuse(`a ${meta.one} does not live in a project`, 400);
     }
 
     // An agent-scoped document lives under that agent, which is the whole of
@@ -91,7 +91,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     let rel = starters[0].file;
     if (body.agent) {
       if (!meta.scopes.includes("agent")) {
-        return refuse(`a ${meta.one} belongs to the workspace, not to one agent`, 400);
+        return refuse(`a ${meta.one} belongs to the project, not to one agent`, 400);
       }
       assertSafeName(body.agent, "agent");
       rel = `agents/${body.agent}/${rel}`;

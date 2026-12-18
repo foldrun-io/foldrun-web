@@ -33,7 +33,7 @@ fs.mkdirSync(path.join(ws, "runs"), { recursive: true });
 fs.writeFileSync(path.join(ws, "AGENTS.md"), `---\nname: ${WS}\n---\n`);
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const get = async (id: string) =>
-  (await route.GET(new NextRequest(`http://x/v1/projects/${WS}/runs/${id}`, { headers: { "x-foldrun-tenant": T } }), { params: Promise.resolve({ workspace: WS, runId: id }) })).json();
+  (await route.GET(new NextRequest(`http://x/v1/projects/${WS}/runs/${id}`, { headers: { "x-foldrun-organization": T } }), { params: Promise.resolve({ workspace: WS, runId: id }) })).json();
 
 type Try = { cost: number; status?: "completed" | "failed" };
 /** A step on foldrun's models: each finished try's cost is on the record

@@ -19,7 +19,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
   try {
     const { workspace } = await ctx.params;
     const { tenant, actor } = await requireCaller(req);
-    if (!fs.existsSync(workspaceDir(tenant, workspace))) throw new ApiError(`no workspace "${workspace}"`, 404);
+    if (!fs.existsSync(workspaceDir(tenant, workspace))) throw new ApiError(`no project "${workspace}"`, 404);
     // How many runs to read back through, newest first: 1..500, 50 unasked.
     const runs = intParam(req.nextUrl.searchParams.get("runs"), 50, 1, 500);
     const all = req.nextUrl.searchParams.get("all") === "1";

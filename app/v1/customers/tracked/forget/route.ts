@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
   try {
     const authorizedAt = Date.now();
     const { tenant, actor } = await requirePermission(req, "project:manage");
-    if (actor.workspaces !== null) throw new ApiError("forgetting an end customer frees a slot of the whole account — it needs an admin with access to every project", 403);
+    if (actor.workspaces !== null) throw new ApiError("forgetting an end customer frees a slot of the whole organization — it needs an admin with access to every project", 403);
     const ids = trackedIds(await jsonObject(req));
     // Each forget is committed with its audit entry (tracked-customers.ts).
     const results = await forgetTrackedCustomers(tenant, ids, actor.name, authorizedAt);

@@ -153,7 +153,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
   useEffect(() => {
     if (!open || workspaces !== null) return;
     let live = true;
-    fetch("/v1/projects", { headers: { "x-foldrun-tenant": tenant } })
+    fetch("/v1/projects", { headers: { "x-foldrun-organization": tenant } })
       .then(async (res) => {
         const body = (await res.json().catch(() => ({}))) as { workspaces?: { name: string }[]; error?: string };
         if (!live) return;
@@ -322,7 +322,7 @@ function AssistantPanel({
   const inFlight = useRef(false);
   const bottom = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
-  const headers = useMemo(() => ({ "x-foldrun-tenant": tenant, "content-type": "application/json" }), [tenant]);
+  const headers = useMemo(() => ({ "x-foldrun-organization": tenant, "content-type": "application/json" }), [tenant]);
 
   useEffect(() => {
     try {

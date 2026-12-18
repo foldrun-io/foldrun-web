@@ -68,7 +68,7 @@ test("a folder tool's page lists its files, the definition first, with Add file 
   // The header says what it is and where it lives.
   assert.match(html, /Your code · Python/);
   assert.match(html, /This project/);
-  assert.match(html, /overrides the team&#x27;s weather/);
+  assert.match(html, /overrides the organization&#x27;s weather/);
 });
 
 test("old ?tab= links still land: source opens the definition in the editor", () => {

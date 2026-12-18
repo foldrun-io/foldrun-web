@@ -1,5 +1,5 @@
 // The team library belongs to every workspace, so reading it takes every
-// workspace (C-1.1, 16 Dec 2026): GET /v1/<kind> (a list or a file),
+// workspace (C-1.1, 16 Dec 2026): GET /v1/organization/<kind> (a list or a file),
 // its /history and /gallery refuse a key limited to some workspaces with 403,
 // as the library's writes already did. A key with every workspace reads as ever.
 //
@@ -22,7 +22,7 @@ const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const shelf = await import("../server/team-shelf.ts");
 const history = await import("../server/team-shelf-history.ts");
-const gallery = await import("../app/v1/team/gallery/route.ts");
+const gallery = await import("../app/v1/organization/gallery/route.ts");
 
 const { key: everyWs } = await createApiKey("acme", "all", "admin@acme.test", undefined, "admin", null);
 const { key: viewerAll } = await createApiKey("acme", "viewer", "v@acme.test", undefined, "viewer", null);
@@ -37,15 +37,15 @@ const call = (key: string, url: string, method = "GET", body?: unknown) =>
   });
 
 test("a key limited to some workspaces cannot list or read the account library; one with every workspace can", async () => {
-  const put = await shelf.PUT(call(everyWs, "/v1/tools", "PUT", { path: "aweger/tool.md", content: "---\nname: aweger\n---\n" }), "tools");
+  const put = await shelf.PUT(call(everyWs, "/v1/organization/tools", "PUT", { path: "aweger/tool.md", content: "---\nname: aweger\n---\n" }), "tools");
   assert.equal(put.status, 200);
 
-  for (const url of ["/v1/tools", "/v1/tools?path=aweger/tool.md"]) {
+  for (const url of ["/v1/organization/tools", "/v1/organization/tools?path=aweger/tool.md"]) {
     for (const key of [oneWs, oneWsViewer]) {
       const res = await shelf.GET(call(key, url), "tools");
       assert.equal(res.status, 403, url);
       const text = await res.text();
-      assert.match(text, /every workspace/);
+      assert.match(text, /every project in the organization/);
       assert.doesNotMatch(text, /aweger/, "the refusal names nothing from the library");
     }
     for (const key of [everyWs, viewerAll]) {
@@ -56,13 +56,13 @@ test("a key limited to some workspaces cannot list or read the account library; 
 
 test("every shelf, its history and the gallery answer the same", async () => {
   for (const kind of ["tools", "skills", "hooks", "memory", "knowledge"]) {
-    const base = kind === "skills" ? "/v1/team/skills" : `/v1/${kind}`;
+    const base = `/v1/organization/${kind}`;
     assert.equal((await shelf.GET(call(oneWs, base), kind)).status, 403, kind);
     assert.equal((await history.GET(call(oneWs, `${base}/history`), kind)).status, 403, `${kind} history`);
     assert.equal((await history.GET(call(everyWs, `${base}/history`), kind)).status, 200, `${kind} history, every workspace`);
   }
-  assert.equal((await gallery.GET(call(oneWs, "/v1/team/gallery"))).status, 403);
-  const allowed = await gallery.GET(call(everyWs, "/v1/team/gallery"));
+  assert.equal((await gallery.GET(call(oneWs, "/v1/organization/gallery"))).status, 403);
+  const allowed = await gallery.GET(call(everyWs, "/v1/organization/gallery"));
   assert.equal(allowed.status, 200);
   const { tools } = await allowed.json() as { tools: { name: string; metadata?: Record<string, unknown> }[] };
   assert.equal(tools.find((t) => t.name === "webapp-testing")?.metadata?.maintainer, "foldrun");

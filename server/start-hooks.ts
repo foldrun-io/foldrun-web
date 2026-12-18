@@ -88,7 +88,7 @@ export async function checkStart(c: StartCheck): Promise<void> {
   // the team's to read: said in full to a team credential (rest, mcp, socket), and only that it failed to a door that
   // opens one flow (webhook, email, A2A); the audit line keeps the whole of it (Codex S3 r4).
   const team = c.door === "rest" || c.door === "mcp" || c.door === "socket";
-  throw new StartRefused(v.hook, v.failed && !team ? "the run.before hooks could not be checked, so nothing was started — the team can see why in its audit log" : v.reason);
+  throw new StartRefused(v.hook, v.failed && !team ? "the run.before hooks could not be checked, so nothing was started — the organization can see why in its audit log" : v.reason);
 }
 
 /** A re-run's start check, as rerunFrom's beforeCreate: the target the source

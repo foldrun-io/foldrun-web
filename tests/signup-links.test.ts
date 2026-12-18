@@ -62,12 +62,12 @@ test("an expired link reads as nothing", () => {
 });
 
 test("with registration closed a stranger is refused, but the link opens a verified account on the link door", async () => {
-  const closed = await signupPost.POST(post({ email: "sara@example.com", password: PW, account: "sara" }));
+  const closed = await signupPost.POST(post({ email: "sara@example.com", password: PW, organization: "sara" }));
   assert.equal(closed.status, 400);
   assert.match((await closed.json()).error, /closed/);
 
   const link = tokenOf(signupLinkUrl("https://d", { email: "sara@example.com", from: "partner:ir", next: "https://shop.example.ir/charge?account=sara%40example.com" }));
-  const res = await signupPost.POST(post({ email: "Sara@example.com", password: PW, account: "sara", link }));
+  const res = await signupPost.POST(post({ email: "Sara@example.com", password: PW, organization: "sara", link }));
   assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
   const body = await res.json();
   assert.equal(body.tenant, "sara");
@@ -81,19 +81,19 @@ test("with registration closed a stranger is refused, but the link opens a verif
 
 test("the link is for its address only, works once, and a forged or taken name is refused", async () => {
   const link = tokenOf(signupLinkUrl("https://d", { email: "omid@example.com", from: "partner:ir" }));
-  const other = await signupPost.POST(post({ email: "someone-else@example.com", password: PW, account: "omid", link }));
+  const other = await signupPost.POST(post({ email: "someone-else@example.com", password: PW, organization: "omid", link }));
   assert.equal(other.status, 400);
   assert.match((await other.json()).error, /omid@example\.com/);
 
-  const taken = await signupPost.POST(post({ email: "omid@example.com", password: PW, account: "sara", link }));
+  const taken = await signupPost.POST(post({ email: "omid@example.com", password: PW, organization: "sara", link }));
   assert.equal(taken.status, 409, "the account name belongs to someone else");
 
-  const bad = await signupPost.POST(post({ email: "omid@example.com", password: PW, account: "omid", link: link + "x" }));
+  const bad = await signupPost.POST(post({ email: "omid@example.com", password: PW, organization: "omid", link: link + "x" }));
   assert.equal(bad.status, 400);
 
-  const ok = await signupPost.POST(post({ email: "omid@example.com", password: PW, account: "omid", link }));
+  const ok = await signupPost.POST(post({ email: "omid@example.com", password: PW, organization: "omid", link }));
   assert.equal(ok.status, 200);
   assert.equal((await ok.json()).next, undefined, "no next in the link, none in the answer");
-  const again = await signupPost.POST(post({ email: "omid@example.com", password: PW, account: "omid2", link }));
+  const again = await signupPost.POST(post({ email: "omid@example.com", password: PW, organization: "omid2", link }));
   assert.equal(again.status, 409, "an address has one login: the second use is refused");
 });

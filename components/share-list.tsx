@@ -82,7 +82,7 @@ export function ShareList({
     try {
       const r = await fetch(`/v1/projects/${encodeURIComponent(workspace)}/shares?id=${encodeURIComponent(s.id)}`, {
         method: "DELETE",
-        headers: { "x-foldrun-tenant": tenant },
+        headers: { "x-foldrun-organization": tenant },
       });
       const j = (await r.json().catch(() => ({}))) as { revoked?: boolean; error?: string };
       if (!r.ok) throw new Error(j.error ?? $t("components.share-list.couldNotRevoke", { status: String(r.status) }));

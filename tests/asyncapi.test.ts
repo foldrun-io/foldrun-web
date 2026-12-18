@@ -72,7 +72,7 @@ test("OpenAPI's webhooks are built from the same description", () => {
 test("the run socket (FOL-687): every op the door takes is a client message, with its route; the server frames the door sends are there", async () => {
   const { SOCKET_OPS, SOCKET_PROTOCOL } = await import("../server/run-socket-spec.ts");
   const ch = (doc.channels as Record<string, { address: string; messages: Record<string, unknown>; bindings: { ws: { headers: { required: string[] } } } }>).socket;
-  assert.equal(ch.address, "/v1/projects/{workspace}/socket");
+  assert.equal(ch.address, "/v1/projects/{project}/socket");
   assert.deepEqual(ch.bindings.ws.headers.required, ["Sec-WebSocket-Protocol"]);
   const names = Object.keys(ch.messages);
   for (const op of Object.keys(SOCKET_OPS)) assert.ok(names.includes(`socket.client.${op}`), op);

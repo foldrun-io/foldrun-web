@@ -9,10 +9,10 @@ const find = (nav: ReturnType<typeof accountNav>, name: string) => items(nav).fi
 
 test("the sidebar ends with the team's section; Billing only on the hosted edition", () => {
   const community = accountNav("/dashboard", "default");
-  assert.deepEqual(items(community).map((i) => i.name).slice(-4), ["Usage", "Files", "Graph", "Team settings"]);
+  assert.deepEqual(items(community).map((i) => i.name).slice(-4), ["Usage", "Files", "Graph", "Organization"]);
   assert.equal(find(community, "Billing"), undefined, "a community install has no Billing page");
   const hosted = accountNav("/dashboard", "default", { hosted: true });
-  assert.deepEqual(items(hosted).map((i) => i.name).slice(-5), ["Usage", "Billing", "Files", "Graph", "Team settings"]);
+  assert.deepEqual(items(hosted).map((i) => i.name).slice(-5), ["Usage", "Billing", "Files", "Graph", "Organization"]);
   assert.equal(find(hosted, "Billing")?.href, "/dashboard/billing");
 });
 
@@ -29,7 +29,7 @@ test("the team's menu, in the owner's order and words", () => {
       ["", ["Storage"]],
       ["In", ["API keys", "Connected apps", "API endpoints"]],
       ["Out", ["Event subscriptions", "MCP servers", "Remote agents", "APIs & services"]],
-      ["Team", ["Usage", "Billing", "Files", "Graph", "Team settings"]],
+      ["Organization", ["Usage", "Billing", "Files", "Graph", "Organization"]],
     ],
   );
   assert.equal(find(nav, "My Inbox")?.href, "/dashboard/inbox");
@@ -57,20 +57,20 @@ test("In and Out list the team's doors, each on its Settings address, keeping th
     ["Remote agents", "/dashboard/library/connections?tab=remotes&tenant=acme"],
     ["APIs & services", "/dashboard/library/connections?tab=services&tenant=acme"],
   ]);
-  assert.equal(find(nav, "Team settings")?.href, "/dashboard/settings?tenant=acme");
+  assert.equal(find(nav, "Organization")?.href, "/dashboard/settings?tenant=acme");
 });
 
 test("on Settings' address exactly one door is current: the part shown, else Settings", () => {
   const on = (q: string) => items(accountNav("/dashboard/settings", "default", { params: new URLSearchParams(q) })).filter((i) => i.on).map((i) => i.name);
-  assert.deepEqual(on(""), ["Team settings"]);
-  assert.deepEqual(on("tab=secrets"), ["Team settings"]);
+  assert.deepEqual(on(""), ["Organization"]);
+  assert.deepEqual(on("tab=secrets"), ["Organization"]);
   assert.deepEqual(on("tab=api"), ["API keys"]);
   // The old MCP address opens Connected apps, so that door is current.
   assert.deepEqual(on("tab=mcp"), ["Connected apps"]);
   assert.deepEqual(on("tab=apps"), ["Connected apps"]);
   assert.deepEqual(on("tab=subscriptions"), ["Event subscriptions"]);
   // A repeated tab is none, as the page reads it: Settings, General.
-  assert.deepEqual(on("tab=api&tab=mcp"), ["Team settings"]);
+  assert.deepEqual(on("tab=api&tab=mcp"), ["Organization"]);
 });
 
 test("Billing is current on the billing and wallet pages", () => {

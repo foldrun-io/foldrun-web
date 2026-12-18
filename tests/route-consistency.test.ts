@@ -2,7 +2,7 @@
 // a flow's appended step answer once per Idempotency-Key (the rotate's replay
 // never repeats the token), a draft is refused before its body is read,
 // observe and triggers take `days` with `since` still read, and a key scoped
-// to some workspaces sees only those in /v1/team/usage. A person releases a
+// to some workspaces sees only those in /v1/organization/usage. A person releases a
 // `wait: event` step with a payload through approve, under their own name.
 //
 //   node --import ./tests/register.mjs --test tests/route-consistency.test.ts
@@ -29,7 +29,7 @@ const rotate = (await import("../app/v1/projects/[workspace]/hooks/[flow]/rotate
 const draft = (await import("../app/v1/projects/[workspace]/flows/draft/route.ts")) as unknown as { POST: Handler; DELETE: () => Promise<Response> };
 const triggers = (await import("../app/v1/projects/[workspace]/triggers/route.ts")) as unknown as { GET: Handler };
 const observe = (await import("../app/v1/projects/[workspace]/observe/route.ts")) as unknown as { GET: Handler };
-const usage = (await import("../app/v1/team/usage/route.ts")) as unknown as { GET: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
+const usage = (await import("../app/v1/organization/usage/route.ts")) as unknown as { GET: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
 const approve = (await import("../app/v1/projects/[workspace]/runs/[runId]/approve/route.ts")) as unknown as { POST: Handler };
 const bulk = (await import("../app/v1/projects/[workspace]/runs/bulk/route.ts")) as unknown as { POST: Handler };
 const stopRoute = (await import("../app/v1/projects/[workspace]/runs/[runId]/stop/route.ts")) as unknown as { POST: Handler };
@@ -108,10 +108,10 @@ test("triggers and observe take ?days=, still read ?since=, and clamp rather tha
   assert.equal(await window("?days=0"), 1);
 });
 
-test("a key scoped to some workspaces sees only those in /v1/team/usage", async () => {
-  const all = (await (await usage.GET(req("GET", "/v1/team/usage", admin))).json()) as { workspaces: { workspace: string }[] };
+test("a key scoped to some workspaces sees only those in /v1/organization/usage", async () => {
+  const all = (await (await usage.GET(req("GET", "/v1/organization/usage", admin))).json()) as { workspaces: { workspace: string }[] };
   assert.deepEqual(all.workspaces.map((w) => w.workspace).sort(), ["desk", "other"]);
-  const mine = (await (await usage.GET(req("GET", "/v1/team/usage", scoped))).json()) as { workspaces: { workspace: string }[] };
+  const mine = (await (await usage.GET(req("GET", "/v1/organization/usage", scoped))).json()) as { workspaces: { workspace: string }[] };
   assert.deepEqual(mine.workspaces.map((w) => w.workspace), ["desk"]);
 });
 

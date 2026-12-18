@@ -52,7 +52,7 @@ export function parseBefore(raw: string | null, runs: Positioned[]): RunCursor |
     return { startedAt: new Date(t).toISOString(), id: null };
   }
   const run = runs.find((r) => r.id === v);
-  if (!run) throw new ApiError(`before: no run ${v} in this workspace — pass a cursor (next) or a time instead`, 400);
+  if (!run) throw new ApiError(`before: no run ${v} in this project — pass a cursor (next) or a time instead`, 400);
   return { startedAt: run.startedAt, id: run.id };
 }
 

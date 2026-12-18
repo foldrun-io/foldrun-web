@@ -97,5 +97,5 @@ test("L13: the 401 for a request with no credential does not name FOLDRUN_DEV_NO
   assert.equal(r.tenant, null);
   const message = (r as { message: string }).message;
   assert.match(message, /missing API key/);
-  assert.doesNotMatch(message, /FOLDRUN_|x-foldrun-tenant|NO_AUTH/i);
+  assert.doesNotMatch(message, /FOLDRUN_|x-foldrun-organization|NO_AUTH/i);
 });

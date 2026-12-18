@@ -51,7 +51,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     const wantOnline = q.get("online") === "1" || q.get("online") === "true";
     const tenant = wantOnline ? (await requirePermission(req, "project:write")).tenant : await requireTenant(req);
     const dir = workspaceDir(tenant, workspace);
-    if (!fs.existsSync(dir)) return refuse(`no workspace "${workspace}"`, 404);
+    if (!fs.existsSync(dir)) return refuse(`no project "${workspace}"`, 404);
 
     const checked = checkTree(dir);
     let findings = workspaceCheck(tenant, workspace, checked);

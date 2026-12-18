@@ -437,7 +437,7 @@ export function FlowSpine({ workspace, tenant, flow, trigger, schedule, steps, a
     try {
       const res = await fetch(`/v1/projects/${workspace}/agents/${encodeURIComponent(st.agent)}/run`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify({ task: st.instruction ?? "", test: true }),
       });
       const data = (await res.json().catch(() => ({}))) as { runId?: string; error?: string };

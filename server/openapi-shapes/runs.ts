@@ -78,11 +78,11 @@ const sharedAgentProps = {
 const SharedAgentShape = obj(sharedAgentProps);
 
 export const SHAPES: Record<string, Shape> = {
-  "DELETE /v1/projects/{workspace}/runs/{runId}": {
+  "DELETE /v1/projects/{project}/runs/{runId}": {
     noBody: "the run is in the path; one still going is stopped first",
     response: obj({ ok: bool, deleted: str("the run's id") }),
   },
-  "POST /v1/projects/{workspace}/runs/{runId}/answer": {
+  "POST /v1/projects/{project}/runs/{runId}/answer": {
     body: obj(
       {
         question: str("the question's id"),
@@ -92,7 +92,7 @@ export const SHAPES: Record<string, Shape> = {
     ),
     response: obj({ ok: bool, question: str(), answer: str(), by: str("who answered") }),
   },
-  "POST /v1/projects/{workspace}/runs/{runId}/approve": {
+  "POST /v1/projects/{project}/runs/{runId}/approve": {
     body: obj({
       decision: str('approve | reject — required, except that a payload alone means approve'),
       reason: str("why, on a reject"),
@@ -109,7 +109,7 @@ export const SHAPES: Record<string, Shape> = {
       at: arr(int, "the indexes in the run (from 0) of the agents decided or released"),
     }),
   },
-  "GET /v1/projects/{workspace}/runs/{runId}/archive": {
+  "GET /v1/projects/{project}/runs/{runId}/archive": {
     query: [
       { name: "agent", description: "the agent whose outputs/ the file is in" },
       { name: "path", description: "the file, relative to that agent's archived outputs/" },
@@ -120,7 +120,7 @@ export const SHAPES: Record<string, Shape> = {
         "One file a run archived, served inline as what it is and never as a page: text, code, HTML and SVG as text/plain; JSON, CSV, PDF, images, webm/mp4 by type; anything else application/octet-stream. Range requests answer 206 (416 for a bad range).",
     },
   },
-  "GET /v1/projects/{workspace}/runs/{runId}/files": {
+  "GET /v1/projects/{project}/runs/{runId}/files": {
     response: obj({
       runId: str(),
       files: arr(
@@ -146,7 +146,7 @@ export const SHAPES: Record<string, Shape> = {
       refusedCount: int,
     }),
   },
-  "GET /v1/projects/{workspace}/runs/{runId}/live": {
+  "GET /v1/projects/{project}/runs/{runId}/live": {
     query: [
       {
         name: "agent",
@@ -158,7 +158,7 @@ export const SHAPES: Record<string, Shape> = {
       agents: { type: "object", additionalProperties: { type: "string" }, description: "agent → when its last frame arrived" },
     }),
   },
-  "GET /v1/projects/{workspace}/sessions/{context}/messages": {
+  "GET /v1/projects/{project}/sessions/{context}/messages": {
     query: [
       { name: "waiting", description: "1 or true: only those no turn has included yet" },
       { name: "limit", description: "the newest this many, at most 200 (default 100), shown oldest first" },
@@ -172,7 +172,7 @@ export const SHAPES: Record<string, Shape> = {
       messages: arr(SessionMessageShape),
     }),
   },
-  "POST /v1/projects/{workspace}/sessions/{context}/messages": {
+  "POST /v1/projects/{project}/sessions/{context}/messages": {
     body: obj(
       {
         text: str("the message, at most 4000 characters, trimmed"),
@@ -184,11 +184,11 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({ ok: bool, message: SessionMessageShape }),
   },
   // FOL-550: the project's shared coding agent.
-  "GET /v1/projects/{workspace}/shared-agent": {
+  "GET /v1/projects/{project}/shared-agent": {
     query: [{ name: "limit", description: "the newest this many turns, 1–100, shown oldest first" }],
     response: SharedAgentShape,
   },
-  "POST /v1/projects/{workspace}/shared-agent": {
+  "POST /v1/projects/{project}/shared-agent": {
     body: obj(
       {
         prompt: str("what the shared agent is to do this turn, at most 20 000 characters"),
@@ -207,7 +207,7 @@ export const SHAPES: Record<string, Shape> = {
       revision: { ...int, description: "the revision of the shared code it works on (for a waiting turn, the revision now: it starts on the code as it is then)" },
     }),
   },
-  "POST /v1/projects/{workspace}/shared-agent/seen": {
+  "POST /v1/projects/{project}/shared-agent/seen": {
     body: obj({ join: { ...bool, description: "true: this is the person entering the shared session; their first entry is their join, told to every member" } }),
     response: obj({
       ok: bool,
@@ -216,13 +216,13 @@ export const SHAPES: Record<string, Shape> = {
       seenBefore: { type: ["string", "null"], description: "when they last looked before this call; null: never" },
     }),
   },
-  "GET /v1/projects/{workspace}/shared-agent/revision": {
+  "GET /v1/projects/{project}/shared-agent/revision": {
     media: {
       type: "application/gzip",
       description: "The shared code as a snapshot archive (.tar.gz); x-foldrun-revision and x-foldrun-snapshot name it. 404 before there is any code, 410 when it is no longer kept.",
     },
   },
-  "POST /v1/projects/{workspace}/shared-agent/revision": {
+  "POST /v1/projects/{project}/shared-agent/revision": {
     body: obj(
       {
         snapshot: str("a snapshot id from POST …/snapshots: the folder to publish"),
@@ -233,18 +233,18 @@ export const SHAPES: Record<string, Shape> = {
     ),
     response: obj({ ok: bool, published: bool, revision: int }),
   },
-  "POST /v1/projects/{workspace}/shared-agent/stop": {
+  "POST /v1/projects/{project}/shared-agent/stop": {
     body: obj({ turn: str("a waiting turn's id: take it back (its sender, or an admin) instead of stopping the running turn") }),
     response: obj({ ...sharedAgentProps, cancelled: str("the waiting turn taken back, with `turn`") }),
   },
-  "GET /v1/projects/{workspace}/shared-agent/stream": {
+  "GET /v1/projects/{project}/shared-agent/stream": {
     media: {
       type: "text/event-stream",
       description:
         "Server-sent events. `state` carries the body GET …/shared-agent answers (turns: the last 20, and waiting), first at once and again whenever any of it changes. `live` carries one line of the running turn: { turn, runId, seq, kind: text | tool | tool_end, text?, tool?, title?, ok?, display? } with `id: <turn>:<seq>` — only the agent's words and its tool calls (name, the title koder shows, the recorded display, and on tool_end whether it succeeded), never a tool's input or output, a platform note, a cost or a file. A reconnect with Last-Event-ID resumes after that line. A `: keepalive` comment every 15 s; after 30 minutes the stream closes and a client reconnects.",
     },
   },
-  "GET /v1/projects/{workspace}/sessions": {
+  "GET /v1/projects/{project}/sessions": {
     query: [{ name: "limit", description: "at most this many, 1–200 (default 50)" }],
     response: obj({
       sessions: arr(
@@ -263,22 +263,22 @@ export const SHAPES: Record<string, Shape> = {
       ),
     }),
   },
-  "PATCH /v1/projects/{workspace}/sessions/{context}": {
+  "PATCH /v1/projects/{project}/sessions/{context}": {
     body: obj({ name: { type: ["string", "null"], description: "a few words, at most 80 characters; null takes the name away" } }, ["name"]),
     response: obj({ context: str(), name: { type: ["string", "null"] } }),
   },
-  "GET /v1/projects/{workspace}/sessions/{context}/owner": {
+  "GET /v1/projects/{project}/sessions/{context}/owner": {
     response: obj({ context: str(), registered: { ...bool, description: "whether the session has an owner" } }),
   },
-  "POST /v1/projects/{workspace}/sessions/{context}/owner": {
+  "POST /v1/projects/{project}/sessions/{context}/owner": {
     noBody: "the session is named in the path and its owner is the person signed in; nothing to choose",
     response: obj({ ok: bool, context: str(), created: { ...bool, description: "true when this call registered it; false when its owner only renewed it" } }),
   },
   // FOL-466: what a session's owner allowed, kept on the platform (messaging plan, designs 3 and 4).
-  "GET /v1/projects/{workspace}/sessions/{context}/trust": {
+  "GET /v1/projects/{project}/sessions/{context}/trust": {
     response: obj({ context: str(), grants: arr(TrustGrantShape, "the grants this session holds now, newest first") }),
   },
-  "POST /v1/projects/{workspace}/sessions/{context}/trust": {
+  "POST /v1/projects/{project}/sessions/{context}/trust": {
     body: obj(
       {
         with: str("another session of the project (a context id)"),
@@ -288,14 +288,14 @@ export const SHAPES: Record<string, Shape> = {
     ),
     response: obj({ ok: bool, context: str(), grants: arr(TrustGrantShape) }),
   },
-  "DELETE /v1/projects/{workspace}/sessions/{context}/trust": {
+  "DELETE /v1/projects/{project}/sessions/{context}/trust": {
     query: [
       { name: "with", description: "the other session whose grant is revoked" },
       { name: "direction", description: "in | out | both (the default)" },
     ],
     response: obj({ ok: bool, context: str(), revoked: int, grants: arr(TrustGrantShape) }),
   },
-  "POST /v1/projects/{workspace}/sessions/{context}/messages/take": {
+  "POST /v1/projects/{project}/sessions/{context}/messages/take": {
     body: obj({
       ids: arr(str(), "the messages a turn on a person's own computer is to carry, 1–100 ids: held for it"),
       hold: str("the hold this route gave, to settle it"),
@@ -309,7 +309,7 @@ export const SHAPES: Record<string, Shape> = {
       freed: { ...int, description: "with outcome freed: how many wait again" },
     }),
   },
-  "POST /v1/projects/{workspace}/runs/{runId}/message": {
+  "POST /v1/projects/{project}/runs/{runId}/message": {
     body: obj(
       {
         text: str("at most 4000 characters, trimmed"),
@@ -324,7 +324,7 @@ export const SHAPES: Record<string, Shape> = {
       message: obj({ text: str(), by: { type: ["string", "null"] }, at: str() }),
     }),
   },
-  "POST /v1/projects/{workspace}/runs/{runId}/promote": {
+  "POST /v1/projects/{project}/runs/{runId}/promote": {
     body: obj({
       evalName: str("the eval file to write; default <target>-regressions"),
       caseName: str(),
@@ -338,11 +338,11 @@ export const SHAPES: Record<string, Shape> = {
       caseName: str(),
     }),
   },
-  "POST /v1/projects/{workspace}/runs/{runId}/stop": {
+  "POST /v1/projects/{project}/runs/{runId}/stop": {
     noBody: "the run is in the path; stopping it destroys its sandbox",
     response: obj({ ok: bool, runId: str(), status: str("the run's status after the stop") }),
   },
-  "GET /v1/projects/{workspace}/runs/{runId}/live/stream": {
+  "GET /v1/projects/{project}/runs/{runId}/live/stream": {
     query: [{ name: "agent", description: "follow this agent's browser only; omitted, every agent of the run" }],
     media: {
       type: "text/event-stream",
@@ -350,7 +350,7 @@ export const SHAPES: Record<string, Shape> = {
         "Server-sent events (FOL-659). `frame` carries { agent, at, url, engine, ended, digest, size, jpeg } each time an agent's browser shows something new: `jpeg` is the frame, base64 (null past 1.5 MB — GET …/live?agent= has it). `end` carries { agent, at, url } when that browser closes; another call may open it again. `done` carries { status } when the run is over, or { reason: \"access\" } when the caller may no longer read it, or { reason: \"gone\" } when the run was deleted, and the stream ends: do not reconnect. Every `frame` and `end` has an `id:` (f~<agent>~<digest>~<at>, e~…); a reconnect with Last-Event-ID gets no frame or end of that agent it already has (on a stream of every agent, the others' newest frames may come again). Only the newest frame is held: nothing older is replayed. A run that is over with nothing held answers 204, as GET …/live?agent= does. A `: keepalive` comment every 15 s; after 30 minutes the stream closes and a client reconnects.",
     },
   },
-  "GET /v1/projects/{workspace}/runs/{runId}/stream": {
+  "GET /v1/projects/{project}/runs/{runId}/stream": {
     query: [{ name: "delta", description: "1: after the first whole record, `delta` events carry only what changed; a reconnect with Last-Event-ID resumes from that cursor (FOL-158)" }],
     media: {
       type: "text/event-stream",
@@ -358,11 +358,11 @@ export const SHAPES: Record<string, Shape> = {
         "Server-sent events, each with an `id:` (the cursor: each step's event count): `run` carries the whole run record (JSON) each time it changes, first at once — or, with ?delta=1, after the first one `delta` carries what changed (the run's fields; steps by index with their new events and `from`); `done` carries { status, chargedUsd, estimatedUsd, settled } when the run is over (usually not settled yet — GET …/runs/{runId} has the charge once it is), and the stream ends. A `: keepalive` comment every 15 s; after 30 minutes the stream closes without `done` and a client reconnects.",
     },
   },
-  "GET /v1/projects/{workspace}/socket": {
+  "GET /v1/projects/{project}/socket": {
     noResponse:
       "no 2xx: a WebSocket handshake is answered 101 Switching Protocols (subprotocol foldrun.runs.v1; the frames are the `socket` channel of /v1/asyncapi.json), and a plain GET by a caller who may open it 426 Upgrade Required with { protocol, credential, ops, limits, asyncapi } beside the error",
   },
-  "POST /v1/projects/{workspace}/runs/bulk": {
+  "POST /v1/projects/{project}/runs/bulk": {
     body: obj(
       {
         action: str("stop | rerun | delete — delete needs project:manage (dry runs too): runIds alone erase those runs as DELETE …/runs/{runId} does (a live run stopped first); a filter (until, since, status, flow) erases finished runs only, 100 a call"),

@@ -80,7 +80,7 @@ export function HistoryList({
     setRolling(r.id);
     setNote(null);
     try {
-      const res = await fetch(`/v1/projects/${workspace}/restore`, { method: "POST", headers: { "content-type": "application/json", "x-foldrun-tenant": tenant }, body: JSON.stringify({ to: r.id, confirm: workspace }) });
+      const res = await fetch(`/v1/projects/${workspace}/restore`, { method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant }, body: JSON.stringify({ to: r.id, confirm: workspace }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? `${res.status}`);
       if (data.applied === false) setNote(refusal(data));
@@ -104,7 +104,7 @@ export function HistoryList({
     setDetails((d) => ({ ...d, [id]: "loading" }));
     try {
       const res = await fetch(`/v1/projects/${workspace}/history?id=${encodeURIComponent(id)}`, {
-        headers: { "x-foldrun-tenant": tenant },
+        headers: { "x-foldrun-organization": tenant },
       });
       const data = (await res.json()) as Detail;
       setDetails((d) => ({ ...d, [id]: res.ok ? data : "error" }));

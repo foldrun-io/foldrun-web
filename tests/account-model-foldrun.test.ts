@@ -1,4 +1,4 @@
-// /v1/team/model, foldrun's models: an account chooses to run on the
+// /v1/organization/model, foldrun's models: an account chooses to run on the
 // platform's keys for one provider instead of its own. The owner chooses
 // (they are billed in credits); a provider the platform cannot serve is
 // refused at the choice, not at the first step; a key alone never changes
@@ -23,7 +23,7 @@ delete process.env.FOLDRUN_DEV_NO_AUTH;
 delete process.env.FOLDRUN_DATABASE_URL;
 fs.mkdirSync(path.join(process.env.FOLDRUN_DATA, "acme", "workspaces"), { recursive: true });
 const { NextRequest } = await import("next/server");
-const route = await import("../app/v1/team/model/route.ts");
+const route = await import("../app/v1/organization/model/route.ts");
 const { createApiKey } = await import("../server/auth.ts");
 const { setSupplyLeversForTest } = await import("@/platform/settings");
 const keys = await import("@/platform/model-keys");
@@ -42,8 +42,8 @@ const { key: owner } = await createApiKey("acme", "ci", "ci@acme.test", undefine
 const { key: admin } = await createApiKey("acme", "ci2", "ci2@acme.test", undefined, "admin", null);
 const { key: viewer } = await createApiKey("acme", "ro", "ro@acme.test", undefined, "viewer", null);
 const h = (k: string) => ({ authorization: `Bearer ${k}`, "content-type": "application/json" });
-const get = (k = owner) => route.GET(new NextRequest("http://x/v1/team/model", { headers: h(k) }));
-const put = (body: object, k = owner) => route.PUT(new NextRequest("http://x/v1/team/model", { method: "PUT", headers: h(k), body: JSON.stringify(body) }));
+const get = (k = owner) => route.GET(new NextRequest("http://x/v1/organization/model", { headers: h(k) }));
+const put = (body: object, k = owner) => route.PUT(new NextRequest("http://x/v1/organization/model", { method: "PUT", headers: h(k), body: JSON.stringify(body) }));
 
 resetModelChoicesForTests();
 keys.resetModelKeysForTests();
@@ -92,7 +92,7 @@ test("a key alone never changes the choice; source own goes back", hosted, async
   const b = await k.json();
   assert.deepEqual({ source: b.source, set: b.set, runsOn: b.runsOn }, { source: "foldrun", set: true, runsOn: "foldrun" });
   const back = await (await put({ source: "own", ifVersion: 1 }, admin)).json();
-  assert.deepEqual({ source: back.source, supply: back.supply, runsOn: back.runsOn }, { source: "own", supply: null, runsOn: "account" });
+  assert.deepEqual({ source: back.source, supply: back.supply, runsOn: back.runsOn }, { source: "own", supply: null, runsOn: "organization" });
 });
 
 test("a key sent with a stale choice version is not stored either", hosted, async () => {
@@ -106,7 +106,7 @@ test("refused for this account by the operator: GET says why, and the choice is 
   setSupplyLeversForTest(["acme"]);
   try {
     const r = await (await get()).json();
-    assert.match(r.foldrunModels.refused, /not available to this account/);
+    assert.match(r.foldrunModels.refused, /not available to this organization/);
     assert.equal((await put({ source: "foldrun", supply: "anthropic" })).status, 409);
   } finally {
     setSupplyLeversForTest([]);

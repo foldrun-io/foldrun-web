@@ -94,7 +94,7 @@ export const Failure = obj({
   used: { type: ["number", "null"], description: "a limit's: what the step used or asked for (null when it could not be read)" },
   allowed: { type: "number", description: "a limit's: what it may hold, in unit" },
   unit: str("GiB | vCPU | s"),
-  scope: str("a limit's owner: step | run | workspace | account | install | node"),
+  scope: str("a limit's owner: step | run | project | organization | install | node"),
   host: str("a network refusal's site"),
 });
 
@@ -106,7 +106,7 @@ export const StepFailure = (() => {
 })();
 
 /** A step waiting for room to start (27 Oct 2026). */
-export const RoomWait: Schema = { ...obj({ since: str(), why: str(), cpus: { type: "number" }, memGiB: { type: "number" }, diskGiB: { type: "number" }, level: str("run | workspace | account | node") }), type: ["object", "null"], description: "waiting for room to start: since when, why, what it asks for; null or absent when it is not" };
+export const RoomWait: Schema = { ...obj({ since: str(), why: str(), cpus: { type: "number" }, memGiB: { type: "number" }, diskGiB: { type: "number" }, level: str("run | project | organization | node") }), type: ["object", "null"], description: "waiting for room to start: since when, why, what it asks for; null or absent when it is not" };
 /** A step whose sandbox waits for a machine (9 Dec 2026). */
 export const PlacementWait: Schema = { ...obj({ since: str(), kind: { type: "string", enum: ["placement", "machine", "capacity"] } }), type: ["object", "null"], description: "its sandbox waiting for a machine: placement (none has room yet), machine (one is being started for it) or capacity (the shared machines are at their size limit), since when; null or absent when it is not" };
 
@@ -117,10 +117,10 @@ export const Run = obj({
   costUsd: { type: "number", description: "the run's token cost at the models' list prices, its agents' costUsd summed — the same in the runs list, the run's own answer and its wait verdict; not the bill (chargedUsd)" },
   outcome: str("in the runs list, the run's own answer and its wait verdict: running | queued | waiting | good | done | quiet | blocked | bad | failed | stopped — the one outcome every surface shows"),
   failure: { ...Failure, type: ["object", "null"], description: "why it failed (FOL-124) — in the runs list and on one run; null when it did not" },
-  chargedUsd: { type: ["number", "null"], description: "in the runs list: what the account was charged for the run, in USD (one credit is one cent); null until the ledger settles it (its own line and every model call it made). With plan credit included; costUsd is the token cost at the model's list price" },
+  chargedUsd: { type: ["number", "null"], description: "in the runs list: what the organization was charged for the run, in USD (one credit is one cent); null until the ledger settles it (its own line and every model call it made). With plan credit included; costUsd is the token cost at the model's list price" },
   coveredUsd: { type: ["number", "null"], description: "in the runs list: the part of chargedUsd a plan's credit paid (the rest came from the wallet); null until it settles" },
   tokens: Tokens,
-  context: { ...obj({ id: str("the context the caller gave"), key: str("what it is found by: the workspace's plain scope, or one A2A caller's"), a2a: bool }), description: "the conversation the run is a turn of (FOL-162); absent when it is none" },
+  context: { ...obj({ id: str("the context the caller gave"), key: str("what it is found by: the project's plain scope, or one A2A caller's"), a2a: bool }), description: "the conversation the run is a turn of (FOL-162); absent when it is none" },
   input: { ...obj({ text: str(), data: { description: "an A2A message's JSON part" } }), description: "on a run with a context: what it was asked, as given" },
   customer: str("the end customer the run is for (FOL-168), when one was named"),
   allowedHosts: { type: "array", items: str(), description: "the hosts every step of the run is held to (FOL-695), when the run was started with a list; [] is none" },
@@ -154,8 +154,8 @@ export const Run = obj({
 
 export const EffectiveFlag = obj({
   name: str(), description: str(), owner: str(), default: bool, on: bool,
-  beta: { type: "boolean", description: "a beta flag: on for accounts in the beta before its rollout (GET/PUT /v1/team/beta)" },
-  source: str("account | global | beta | rollout | default — what decided it"),
+  beta: { type: "boolean", description: "a beta flag: on for organizations in the beta before its rollout (GET/PUT /v1/organization/beta)" },
+  source: str("organization | global | beta | rollout | default — what decided it"),
   rollout: { type: ["integer", "null"], description: "the rollout percentage in force, when one is" },
 });
 
@@ -178,7 +178,7 @@ export const Proposal = obj({
   reply: str("the assistant's explanation"),
   files: arr(obj({
     path: str(), content: str("the proposed file"),
-    before: nullable(str("what the workspace has there now; null for a new file")),
+    before: nullable(str("what the project has there now; null for a new file")),
     sha256: nullable(str("sha256 of before"))
   })),
   issues: arr(obj({ where: str(), message: str(), level: str("error | warn") }), "the deploy's checks on the proposed files"),
@@ -203,7 +203,7 @@ export const ExtractResult = obj({
   engine: obj({ parser: str("what read it: tesseract:fas+eng, poppler, docling:<version>, ffmpeg+tesseract:…"), speech: str("the Whisper model, when there was speech") }, ["parser"]),
   truncated: { ...bool, description: "the text was cut at 8 MiB" },
   warnings: { type: "array", items: str() },
-  cached: { ...bool, description: "this account had already extracted this file with these options: no work was done" },
+  cached: { ...bool, description: "this organization had already extracted this file with these options: no work was done" },
   ms: int,
 }, ["sha256", "kind", "format", "text", "engine", "truncated", "warnings", "cached", "ms"]);
 export const ExtractJobError = obj({ status: int, code: str("unsupported | too_large | unreadable | timeout | worker_stopped | write_failed | …"), message: str() });

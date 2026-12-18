@@ -12,7 +12,7 @@ type Ask = {
   redirectHost: string;
   loopback: boolean;
   scopes: string[];
-  account: string;
+  organization: string;
   person: { id: string; email: string; role: string };
   workspaces: string[];
   allWorkspaces: boolean;
@@ -26,7 +26,7 @@ type Ask = {
 
 /** What each REST API scope lets an app do (server/oauth-app-scopes.ts); the scope itself is shown as written. */
 const SCOPE_TEXT: Record<string, () => string> = {
-  "account:read": () => $t("auth.mcp-authorize-authorize.scopeAccountRead"),
+  "organization:read": () => $t("auth.mcp-authorize-authorize.scopeAccountRead"),
   "project:read": () => $t("auth.mcp-authorize-authorize.scopeWorkspacesRead"),
   "runs:read": () => $t("auth.mcp-authorize-authorize.scopeRunsRead"),
   "storage:read": () => $t("auth.mcp-authorize-authorize.scopeStorageRead"),
@@ -82,7 +82,7 @@ export function McpAuthorize() {
       const res = await fetch("/v1/mcp/oauth/authorize", {
         method: "POST",
         // The account and the person this page named: refused if the browser has since become another.
-        headers: { "content-type": "application/json", ...(ask ? { "x-foldrun-account": ask.account, "x-foldrun-as": ask.person.id } : {}) },
+        headers: { "content-type": "application/json", ...(ask ? { "x-foldrun-account": ask.organization, "x-foldrun-as": ask.person.id } : {}) },
         body: JSON.stringify({ request, decision, access, ...(ask?.resource === "api" ? { scopes } : {}), workspaces: scope === "all" ? null : chosen, ...(ask ? { shown: { role: ask.person.role, workspaces: ask.workspaces, allWorkspaces: ask.allWorkspaces, ...(ask.projectStamps ? { projectStamps: ask.projectStamps } : {}) } } : {}) }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string; redirect?: string };
@@ -114,7 +114,7 @@ export function McpAuthorize() {
     <>
       <h1 className="mb-1 text-xl font-semibold text-fg">{$t("auth.mcp-authorize-authorize.connect", { name: ask.client.name })}</h1>
       <p className="mb-5 text-sm text-fg-muted">
-        {$rich("auth.mcp-authorize-authorize.itAsksToUseFoldrunAccount", { account: ask.account, span: (chunks) => <span className="font-mono">{chunks}</span> })}{" "}
+        {$rich("auth.mcp-authorize-authorize.itAsksToUseFoldrunAccount", { account: ask.organization, span: (chunks) => <span className="font-mono">{chunks}</span> })}{" "}
         <span className="font-medium"><Email value={ask.person.email} /></span>{" "}{api ? $t("auth.mcp-authorize-authorize.onTheRestApi", { role: ask.person.role }) : $t("auth.mcp-authorize-authorize.yourInboxRunsFlowsAndFiles", { role: ask.person.role, part: canWrite ? $t("auth.mcp-authorize-authorize.andIfYouAllowItTo") : "" })}
       </p>
 

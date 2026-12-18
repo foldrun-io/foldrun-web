@@ -232,12 +232,12 @@ export async function inboxFor(
       id: `issue:${i.id}:${i.lastSeen}`,
       kind: "issue",
       bucket: mine ? "mine" : "team",
-      why: mine ? "you own the flow" : "open in your workspaces",
+      why: mine ? "you own the flow" : "open in your projects",
       workspace: i.workspace,
       title: `${i.what} — ${i.kind === "platform" ? "a platform problem" : i.kind}${i.count > 1 ? ` ×${i.count}` : ""}`,
       detail: i.reason.split("\n")[0].slice(0, 240),
       at: i.lastSeen,
-      href: `/dashboard/issues?workspace=${encodeURIComponent(i.workspace)}${tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : ""}`,
+      href: `/dashboard/issues?project=${encodeURIComponent(i.workspace)}${tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : ""}`,
     });
   }
 

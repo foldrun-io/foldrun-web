@@ -36,12 +36,12 @@ const PER_IP = { limit: 300, windowSec: 15 * 60 };
 
 async function approved(req: NextRequest, user: UserRecord, provider: Provider, hostname: string) {
   const role = await roleOfUser(user.tenant, user.id);
-  if (!role) return refuse("this login is not on its team any more", 403);
+  if (!role) return refuse("this login is not on its organization any more", 403);
   const grant = await mintCliKeyFor({ id: user.id, tenant: user.tenant, email: user.email, role, workspaces: await allowedWorkspaces(user.tenant, user.id) }, hostname, `foldrun login --with ${provider}`);
   await audit("login", { actor: user.email, tenant: user.tenant, detail: { method: provider, via: "cli" } });
   // A device code can be phished (RFC 8628 §5.4): approving someone else's code at the provider hands them
   // this key. The browser's `foldrun login` asks on our own page; this one says so to the address, every time.
-  sendSecurityNotice(user.tenant, user.email, { en: (b: string) => `a terminal ("${hostname}") was signed in to ${b} with ${PROVIDER_NAMES[provider]}. If that was not you, revoke its key under API keys and check your ${PROVIDER_NAMES[provider]} account's authorized apps`, fa: (b: string) => `یک ترمینال («${hostname}») با ${PROVIDER_NAMES[provider]} وارد ${b} شد. اگر شما نبوده‌اید، کلید آن را در بخش کلیدهای API لغو کنید و برنامه‌های مجاز حساب ${PROVIDER_NAMES[provider]} خود را بررسی کنید` }, clientIp(req), hostBrand(req));
+  sendSecurityNotice(user.tenant, user.email, { en: (b: string) => `a terminal ("${hostname}") was signed in to ${b} with ${PROVIDER_NAMES[provider]}. If that was not you, revoke its key under API keys and check your ${PROVIDER_NAMES[provider]} organization's authorized apps`, fa: (b: string) => `یک ترمینال («${hostname}») با ${PROVIDER_NAMES[provider]} وارد ${b} شد. اگر شما نبوده‌اید، کلید آن را در بخش کلیدهای API لغو کنید و برنامه‌های مجاز حساب ${PROVIDER_NAMES[provider]} خود را بررسی کنید` }, clientIp(req), hostBrand(req));
   return versionedJson(req, { status: "approved", token: grant.key, account: grant.tenant, email: grant.email, role: grant.role });
 }
 

@@ -249,7 +249,6 @@ export function GraphClient(props: {
    * and one builder draws both instead of the two that had drifted apart.
    */
   graph: Graph;
-  title?: string;
   emptyMessage?: string;
   /** Map (columns by kind) or tree (containment), from `?layout=`. */
   layout?: LayoutName;
@@ -267,7 +266,6 @@ function GraphView({
   agents = [],
   flows = [],
   graph,
-  title,
   emptyMessage,
   layout: layoutName = "map",
 }: React.ComponentProps<typeof GraphClient>) {
@@ -547,7 +545,7 @@ function GraphView({
     setPanel("edit");
   };
 
-  const heading = workspace ? $t("workspace.graph-graph-client.graph") : `${(title ?? "account").charAt(0).toUpperCase()}${(title ?? "account").slice(1)} graph`;
+  const heading = workspace ? $t("workspace.graph-graph-client.graph") : $t("graph.page.organizationGraph");
 
   return (
     <Page width="full">

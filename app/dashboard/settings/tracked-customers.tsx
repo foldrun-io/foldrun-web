@@ -54,7 +54,7 @@ export function TrackedCustomersCard({ tenant, customers, next, count: initialCo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
-  const headers = { "x-foldrun-tenant": tenant, "content-type": "application/json" };
+  const headers = { "x-foldrun-organization": tenant, "content-type": "application/json" };
 
   const call = async (url: string, init: RequestInit): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> => {
     const res = await fetch(url, { ...init, headers });

@@ -88,7 +88,7 @@ export function InlineEditor({
   path: string;
   /** Set for an account-library file — it reads and writes a different store. */
   libraryKind?: string;
-  /** The account's own AGENTS.md (/v1/team/agents-md): every workspace's
+  /** The account's own AGENTS.md (/v1/organization/agents-md): every workspace's
    *  shared context. Never saved past the deploy's checks — no "save anyway". */
   accountFile?: boolean;
   /** The account file's sha256 as the server read it (null: no file) — sent
@@ -337,11 +337,11 @@ export function InlineEditor({
 
   // One place decides which store a file lives in; everything below is scope-blind.
   const readUrl = accountFile
-    ? "/v1/team/agents-md"
+    ? "/v1/organization/agents-md"
     : libraryKind
       ? `${teamShelfPath(libraryKind)}?path=${encodeURIComponent(path)}`
       : `/v1/projects/${workspace}/source?path=${encodeURIComponent(path)}`;
-  const writeUrl = accountFile ? "/v1/team/agents-md" : libraryKind ? teamShelfPath(libraryKind) : `/v1/projects/${workspace}/source`;
+  const writeUrl = accountFile ? "/v1/organization/agents-md" : libraryKind ? teamShelfPath(libraryKind) : `/v1/projects/${workspace}/source`;
 
   useEffect(() => {
     // Already supplied by the server — nothing to fetch. Declared inside the
@@ -359,7 +359,7 @@ export function InlineEditor({
     const source: Promise<{ text: string; sha?: string | null }> =
       cached !== undefined
         ? Promise.resolve({ text: cached })
-        : fetch(readUrl, { headers: { "x-foldrun-tenant": tenant } }).then(async (r) => {
+        : fetch(readUrl, { headers: { "x-foldrun-organization": tenant } }).then(async (r) => {
             // No file yet is an empty one, saved only while there is still
             // none (ifMatch null); any other failure is an error, never an
             // empty file a save would lay over what is there (Codex).
@@ -403,7 +403,7 @@ export function InlineEditor({
         return;
       }
       const asked = path;
-      fetch(readUrl, { headers: { "x-foldrun-tenant": tenant } })
+      fetch(readUrl, { headers: { "x-foldrun-organization": tenant } })
         .then((r) => (r.ok ? (r.json() as Promise<{ content?: string; sha256?: string }>) : null))
         .then((d) => {
           if (live.current.path !== asked) return;
@@ -431,7 +431,7 @@ export function InlineEditor({
     setRefused(null);
     const res = await fetch(writeUrl, {
       method: "PUT",
-      headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+      headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       // Checked unless the person said "save anyway" (FOL-57). The account's
       // file is always checked, and saved only over the text this editor
       // loaded (ifMatch): never over a change made since, here or elsewhere.

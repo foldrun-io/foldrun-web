@@ -143,14 +143,14 @@ test("invites in Postgres, the invited side (FOL-464): waiting invites by addres
   const ownerConsole = await mintSession(owner, null, { audience: "console" });
   const pend = await mintInvite(tenant, "viewer", { email: `pend@${tenant}.test`, by });
   for (const verb of ["link", "resend"] as const) {
-    const route = await import(`../app/v1/team/invites/[id]/${verb}/route.ts`);
-    const post = (cookie: string) => route.POST(new NextRequest(`http://localhost:3900/v1/team/invites/${pend.id}/${verb}`, { method: "POST", headers: { cookie: `${SESSION_COOKIE}=${cookie}`, origin: "http://localhost:3900" } }), { params: Promise.resolve({ id: pend.id }) });
+    const route = await import(`../app/v1/organization/invites/[id]/${verb}/route.ts`);
+    const post = (cookie: string) => route.POST(new NextRequest(`http://localhost:3900/v1/organization/invites/${pend.id}/${verb}`, { method: "POST", headers: { cookie: `${SESSION_COOKIE}=${cookie}`, origin: "http://localhost:3900" } }), { params: Promise.resolve({ id: pend.id }) });
     const refused = await post(ownerConsole.value);
     assert.ok([401, 403].includes(refused.status), `${verb}: ${refused.status}`);
   }
   const ownerDash = await mintSession(owner, null, {});
-  const linkRoute = await import("../app/v1/team/invites/[id]/link/route.ts");
-  const ok = await linkRoute.POST(new NextRequest(`http://localhost:3900/v1/team/invites/${pend.id}/link`, { method: "POST", headers: { cookie: `${SESSION_COOKIE}=${ownerDash.value}`, origin: "http://localhost:3900" } }), { params: Promise.resolve({ id: pend.id }) });
+  const linkRoute = await import("../app/v1/organization/invites/[id]/link/route.ts");
+  const ok = await linkRoute.POST(new NextRequest(`http://localhost:3900/v1/organization/invites/${pend.id}/link`, { method: "POST", headers: { cookie: `${SESSION_COOKIE}=${ownerDash.value}`, origin: "http://localhost:3900" } }), { params: Promise.resolve({ id: pend.id }) });
   assert.equal(ok.status, 200, await ok.clone().text());
 
   await deleteTenant(tenant, { confirm: tenant, by: "test" });

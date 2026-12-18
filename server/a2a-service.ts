@@ -252,7 +252,7 @@ export async function serveRpc(req: NextRequest, p: { tenant: string; workspace:
     const params = parsed.req.params;
     // `tenant` is a param of every request in 1.0; this endpoint is one
     // account's already, so a different one is a mistake, not a switch.
-    if (params.tenant !== undefined && params.tenant !== "" && params.tenant !== p.tenant) throw invalidParams("tenant does not match this agent's", "tenant");
+    if (params.tenant !== undefined && params.tenant !== "" && params.tenant !== p.tenant) throw invalidParams("organization does not match this agent's", "tenant");
     const ctx: Ctx = { target, caller: who.caller, principal: who.caller.grant.principal, req };
     // Streamed (FOL-225): an error before the first event is the plain
     // JSON-RPC answer below; once the stream has begun, every event is one.
@@ -355,7 +355,7 @@ function notAdmitted(err: unknown): A2aError {
     return new A2aError(RPC.SERVER_ERROR, "this agent has too much work waiting — send the message again later (a new messageId is not needed)", { reason: "BUSY" });
   }
   if (status === 423) return new A2aError(RPC.SERVER_ERROR, "this agent is paused by its owner — try again later", { reason: "PAUSED" });
-  if (status === 402) return new A2aError(RPC.SERVER_ERROR, "this agent cannot take work now — its owner's account is out of budget or funds", { reason: "UNAVAILABLE" });
+  if (status === 402) return new A2aError(RPC.SERVER_ERROR, "this agent cannot take work now — its owner's organization is out of budget or funds", { reason: "UNAVAILABLE" });
   if (status === 429) return new A2aError(RPC.SERVER_ERROR, "this agent is at its limit for now — try again later", { reason: "RATE_LIMITED" });
   // foldrun itself is busy at the door (FOL-477): the same words as a full queue.
   if (status === 503 && (err as { code?: unknown })?.code === "busy_install") return new A2aError(RPC.SERVER_ERROR, "this agent has too much work waiting — send the message again later (a new messageId is not needed)", { reason: "BUSY" });
@@ -521,7 +521,7 @@ async function claimAndStart(ctx: Ctx, sent: SendRequest, fingerprint: string, b
   if (limits && allowedOf(limits, "a2a_publish") === false) {
     await dropA2aTask(tenant, task.id).catch(() => {});
     opsLog("info", "a2a.plan_refused", { tenant, workspace, flow: flow.name, plan: limits.tier });
-    throw new A2aError(RPC.SERVER_ERROR, "this agent is not taking new tasks now — its owner's account does not serve agents over A2A", { reason: "NOT_SERVING" });
+    throw new A2aError(RPC.SERVER_ERROR, "this agent is not taking new tasks now — its owner's organization does not serve agents over A2A", { reason: "NOT_SERVING" });
   }
 
   const steps = flow.steps.map((s, i) => (i === 0 ? { ...s, instruction: `${s.instruction}\n\n${requestInstruction(sent)}` } : s));

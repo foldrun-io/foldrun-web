@@ -21,9 +21,9 @@ process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 const { createApiKey } = await import("../server/auth.ts");
 type H = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 const library = await import("../server/team-shelf.ts");
-const gallery = (await import("../app/v1/team/gallery/route.ts")) as unknown as { POST: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
+const gallery = (await import("../app/v1/organization/gallery/route.ts")) as unknown as { POST: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
 const share = (await import("../app/v1/projects/[workspace]/source/share/route.ts")) as unknown as { POST: H };
-const accountMd = (await import("../app/v1/team/agents-md/route.ts")) as unknown as { PUT: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
+const accountMd = (await import("../app/v1/organization/agents-md/route.ts")) as unknown as { PUT: (req: InstanceType<typeof NextRequest>) => Promise<Response> };
 
 const T = "acme";
 const ws = path.join(DATA, T, "workspaces", "desk");
@@ -43,30 +43,30 @@ const refusal = async (res: Response) => {
 };
 
 test("an editor may not create, write or delete in the shared library; an admin may", async () => {
-  await refusal(await library.POST(req("/v1/knowledge", "POST", editor, { name: "rules" }), "knowledge"));
-  await refusal(await library.PUT(req("/v1/knowledge", "PUT", editor, { path: "rules.md", content: "# Rules\n" }), "knowledge"));
+  await refusal(await library.POST(req("/v1/organization/knowledge", "POST", editor, { name: "rules" }), "knowledge"));
+  await refusal(await library.PUT(req("/v1/organization/knowledge", "PUT", editor, { path: "rules.md", content: "# Rules\n" }), "knowledge"));
   assert.equal(fs.existsSync(path.join(DATA, T, "library", "knowledge", "rules.md")), false, "nothing written");
-  const made = await library.PUT(req("/v1/knowledge", "PUT", admin, { path: "rules.md", content: "# Rules\n" }), "knowledge");
+  const made = await library.PUT(req("/v1/organization/knowledge", "PUT", admin, { path: "rules.md", content: "# Rules\n" }), "knowledge");
   assert.equal(made.status, 200, await made.clone().text());
-  await refusal(await library.DELETE(req("/v1/knowledge", "DELETE", editor, { path: "rules.md" }), "knowledge"));
+  await refusal(await library.DELETE(req("/v1/organization/knowledge", "DELETE", editor, { path: "rules.md" }), "knowledge"));
   assert.equal(fs.existsSync(path.join(DATA, T, "library", "knowledge", "rules.md")), true, "still there");
-  assert.equal((await library.DELETE(req("/v1/knowledge", "DELETE", admin, { path: "rules.md" }), "knowledge")).status, 200);
+  assert.equal((await library.DELETE(req("/v1/organization/knowledge", "DELETE", admin, { path: "rules.md" }), "knowledge")).status, 200);
 });
 
 test("an editor may not install from the gallery or move a project file to shared", async () => {
-  await refusal(await gallery.POST(req("/v1/team/gallery", "POST", editor, { tool: "web" })));
+  await refusal(await gallery.POST(req("/v1/organization/gallery", "POST", editor, { tool: "web" })));
   await refusal(await share.POST(req("/v1/projects/desk/source/share", "POST", editor, { path: "knowledge/house.md" }), desk));
   assert.equal(fs.existsSync(path.join(ws, "knowledge", "house.md")), true, "not moved");
 });
 
 test("the account's AGENTS.md: an editor is refused", async () => {
-  await refusal(await accountMd.PUT(req("/v1/team/agents-md", "PUT", editor, { content: "---\n---\n\nEveryone: be terse.\n" })));
+  await refusal(await accountMd.PUT(req("/v1/organization/agents-md", "PUT", editor, { content: "---\n---\n\nEveryone: be terse.\n" })));
 });
 
 test("ifMatch: null creates only: a file already in the library is refused, never emptied (13 Dec 2026)", async () => {
   const file = path.join(DATA, T, "library", "knowledge", "keep.md");
-  assert.equal((await library.PUT(req("/v1/knowledge", "PUT", admin, { path: "keep.md", content: "# Keep\n", ifMatch: null }), "knowledge")).status, 200);
-  const again = await library.PUT(req("/v1/knowledge", "PUT", admin, { path: "keep.md", content: "", ifMatch: null }), "knowledge");
+  assert.equal((await library.PUT(req("/v1/organization/knowledge", "PUT", admin, { path: "keep.md", content: "# Keep\n", ifMatch: null }), "knowledge")).status, 200);
+  const again = await library.PUT(req("/v1/organization/knowledge", "PUT", admin, { path: "keep.md", content: "", ifMatch: null }), "knowledge");
   assert.equal(again.status, 409);
   assert.equal(fs.readFileSync(file, "utf8"), "# Keep\n");
 });

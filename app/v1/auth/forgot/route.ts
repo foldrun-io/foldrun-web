@@ -18,7 +18,7 @@ import { errorResponse, refuse } from "@/server/api";
 import { jsonObject } from "@/server/body";
 import { resetSendAllowed } from "@/server/reset-sends";
 
-const SAME = { ok: true, message: "If that address has an account, a reset link is on its way." };
+const SAME = { ok: true, message: "If that address has an organization, a reset link is on its way." };
 
 /** Per caller — only when something honest reports one (server/limits.ts
  *  clientIp). Without an address there is no per-caller count at all: one

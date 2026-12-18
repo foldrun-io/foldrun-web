@@ -86,7 +86,7 @@ test("account answers: approvals, compute, usage, insights, observe, schedule", 
     runs: [{ runId: "r", inUse: { steps: 1 } }],
     waiting: [{ runId: "r", step: 3, agent: "b" }],
   };
-  const c = { method: "GET", path: "/v1/team/usage/compute", status: 200 };
+  const c = { method: "GET", path: "/v1/organization/usage/compute", status: 200 };
   const cn = P.toPublic(c.method, c.path, compute) as Record<string, any>;
   assert.deepEqual(cn.compute, { vcpu: 8, agentVcpu: 2, agentMemGiB: 4, agentDiskGiB: 20, agentDefault: ["agentVcpu", "agentMemGiB"] });
   assert.deepEqual([cn.inUse.agents, cn.workspaces[0].inUse.agents, cn.runs[0].inUse.agents, cn.waiting[0].at], [1, 1, 1, 3]);
@@ -94,7 +94,7 @@ test("account answers: approvals, compute, usage, insights, observe, schedule", 
   assert.deepEqual(P.fromPublic(c.method, c.path, cn), compute, "what the compute card reads back");
 
   const cases: [string, unknown, unknown][] = [
-    ["/v1/team/usage", { compute: { bySize: [{ size: "small", steps: 4 }] } }, { compute: { bySize: [{ size: "small", agents: 4 }] } }],
+    ["/v1/organization/usage", { compute: { bySize: [{ size: "small", steps: 4 }] } }, { compute: { bySize: [{ size: "small", agents: 4 }] } }],
     ["/v1/insights", { insights: [{ agent: "a", steps: 2, evidence: [{ runId: "r", step: 1 }] }] }, { insights: [{ agent: "a", ran: 2, evidence: [{ runId: "r", at: 1 }] }] }],
     ["/v1/observe", { agents: [{ agent: "a", steps: 5 }] }, { agents: [{ agent: "a", ran: 5 }] }],
     ["/v1/projects/desk/observe", { steps: 9, agents: [{ agent: "a", steps: 5 }] }, { ran: 9, agents: [{ agent: "a", ran: 5 }] }],
@@ -116,7 +116,7 @@ test("account answers: approvals, compute, usage, insights, observe, schedule", 
 
 test("routes outside the table and the onboarding checklist keep their steps", () => {
   assert.deepEqual(P.toPublic("GET", "/v1/me/onboarding", { steps: [{ id: "x" }] }), { steps: [{ id: "x" }] });
-  assert.deepEqual(downgradeBody({ steps: [1] }, OLD, { method: "GET", path: "/v1/team/diagnostics/trace", status: 200 }), { steps: [1] });
+  assert.deepEqual(downgradeBody({ steps: [1] }, OLD, { method: "GET", path: "/v1/organization/diagnostics/trace", status: 200 }), { steps: [1] });
 });
 
 test("one VersionChange for the public names, every route of the table", () => {
@@ -145,7 +145,7 @@ test("account usage: every bucket's count — totals, each project, its flows an
     ],
     compute: { bySize: [{ size: "small", steps: 4 }] },
   };
-  const ctx = { method: "GET", path: "/v1/team/usage", status: 200 };
+  const ctx = { method: "GET", path: "/v1/organization/usage", status: 200 };
   const now = P.toPublic(ctx.method, ctx.path, structuredClone(stored)) as any;
   assert.deepEqual(now.totals, { runs: 3, agents: 7, tokenCostUsd: 0.5, storageBytes: 10 });
   assert.equal(now.workspaces[0].agents, 7);

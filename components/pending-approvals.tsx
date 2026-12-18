@@ -100,7 +100,7 @@ export function PendingApprovals() {
   useEffect(() => {
     let live = true;
     const load = () =>
-      fetch("/v1/approvals", { headers: { "x-foldrun-tenant": account } })
+      fetch("/v1/approvals", { headers: { "x-foldrun-organization": account } })
         .then((r) => (r.ok ? r.json() : { approvals: [] }))
         .then((raw) => {
           if (!live) return;
@@ -155,7 +155,7 @@ export function PendingApprovals() {
     try {
       const res = await fetch(`/v1/projects/${g.workspace}/runs/${g.runId}/approve`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": account },
+        headers: { "content-type": "application/json", "x-foldrun-organization": account },
         // A budget gate is answered by naming it (FOL-669): continue once, or stop.
         // `step` beside `at` while a deploy rolls: a server that reads only `step`
         // must still decide this one gate, never every waiting one.
@@ -181,7 +181,7 @@ export function PendingApprovals() {
     try {
       const res = await fetch(`/v1/projects/${q.workspace}/runs/${q.runId}/answer`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": account },
+        headers: { "content-type": "application/json", "x-foldrun-organization": account },
         body: JSON.stringify({ question: q.id, answer: text }),
       });
       // 409: answered by someone else, or the agent stopped waiting —

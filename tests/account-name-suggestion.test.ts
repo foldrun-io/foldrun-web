@@ -54,19 +54,19 @@ test("every candidate is a valid account name, however odd the input", () => {
 test("sign-up with a taken name: refused as before, with a free name beside it that then works", async () => {
   await createUser("first@example.com", PW, "acme", { request: "free" });
   await createUser("second@example.com", PW, "acme-2", { request: "free" });
-  const res = await signupPost.POST(post({ email: "third@example.com", password: PW, account: "acme" }));
+  const res = await signupPost.POST(post({ email: "third@example.com", password: PW, organization: "acme" }));
   assert.equal(res.status, 400, "the status is what it was");
   const body = await res.json();
   assert.equal(body.error, names.NAME_TAKEN, "the sentence is what it was");
   assert.equal(body.code, "name_taken");
   assert.equal(body.suggestion, "third", "acme-2 is taken too, so the next is made from the address");
-  const again = await signupPost.POST(post({ email: "third@example.com", password: PW, account: body.suggestion }));
+  const again = await signupPost.POST(post({ email: "third@example.com", password: PW, organization: body.suggestion }));
   assert.equal(again.status, 200);
   assert.equal((await again.json()).tenant, "third");
 });
 
 test("a refusal for any other reason carries no suggestion; a taken address is not turned into a name offer", async () => {
-  const mail = await signupPost.POST(post({ email: "first@example.com", password: PW, account: "acme" }));
+  const mail = await signupPost.POST(post({ email: "first@example.com", password: PW, organization: "acme" }));
   assert.equal(mail.status, 400);
   const body = await mail.json();
   assert.match(body.error, /email/);

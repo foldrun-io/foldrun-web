@@ -117,7 +117,7 @@ export function hookRunStarter(name: string): string {
 // no relative imports — it runs from a copy taken when the agent starts.
 //
 // In:  one JSON object on stdin — the event:
-//        { event, hook, run_id, step, agent, workspace,
+//        { event, hook, run_id, step, agent, project,
 //          tool: { name, input }        (tool.before, tool.after; + result on tool.after)
 //          prompt                       (agent.before)
 //          reply                        (agent.after)

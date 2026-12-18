@@ -18,10 +18,11 @@ const { NextRequest } = await import("next/server");
 process.env.FOLDRUN_OPEN_SIGNUP = "1";
 const { createUser, setMfa, findUserById, setEmailVerified, SESSION_COOKIE } = await import("../server/users.ts");
 const { mintToken, hashFingerprint, RESET_TTL_MS } = await import("../server/auth-tokens.ts");
+const { RESOLVED_VERSION_HEADER } = await import("../server/api-version.ts");
 const reset = await import("../app/v1/auth/reset/route.ts");
 
-const post = (token: string, password: string) =>
-  reset.POST(new NextRequest("http://x/v1/auth/reset", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token, password }) }));
+const post = (token: string, password: string, version?: string) =>
+  reset.POST(new NextRequest("http://x/v1/auth/reset", { method: "POST", headers: { "content-type": "application/json", ...(version ? { [RESOLVED_VERSION_HEADER]: version } : {}) }, body: JSON.stringify({ token, password }) }));
 const linkFor = async (id: string) => {
   const u = (await findUserById(id))!;
   return mintToken("reset", { u: u.id, h: hashFingerprint(u.hash), e: u.email }, RESET_TTL_MS);
@@ -42,7 +43,7 @@ test("with MFA on, a reset changes the password but sets no session", async () =
   await setMfa(u.id, { secret: "JBSWY3DPEHPK3PXP", backupHashes: [] });
   const r = await post(await linkFor(u.id), "a brand new password, long 2");
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { ok: true, account: "reset-mfa", signIn: true });
+  assert.deepEqual(await r.json(), { ok: true, organization: "reset-mfa", signIn: true });
   assert.equal(r.cookies.get(SESSION_COOKIE), undefined, "no session: the second factor is still owed");
   assert.notEqual((await findUserById(u.id))!.hash, u.hash, "the password did change");
 });
@@ -72,10 +73,11 @@ test("FOL-316: two uses of one link at once: one reset, the other refused", asyn
   assert.deepEqual([a.status, b.status].sort(), [200, 400]);
 });
 
-test("without MFA, a reset still signs the person in", async () => {
+test("without MFA, a reset still signs the person in and an older pin receives account", async () => {
   const u = await createUser("plain@reset.test", "an old password long enough 3", "reset-plain", { request: "free" });
-  const r = await post(await linkFor(u.id), "a brand new password, long 4");
+  const r = await post(await linkFor(u.id), "a brand new password, long 4", "2026-12-23");
   assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { ok: true, account: "reset-plain" });
   assert.ok(r.cookies.get(SESSION_COOKIE)?.value, "signed in, as before");
 });
 

@@ -53,7 +53,7 @@ function secretsLetGo(tenant: string, from: string, to: string | null, done: str
   }
   if (failed.length) {
     throw new ApiError(
-      `${done}: ${failed.join(", ")} ${failed.length === 1 ? "is an account secret" : "are account secrets"} limited to ${from} that cannot be read with this install's keys, so ${from} cannot be taken off ${failed.length === 1 ? "its" : "their"} list — set ${failed.length === 1 ? "it" : "them"} again or delete ${failed.length === 1 ? "it" : "them"}, then try again.`,
+      `${done}: ${failed.join(", ")} ${failed.length === 1 ? "is an organization secret" : "are organization secrets"} limited to ${from} that cannot be read with this install's keys, so ${from} cannot be taken off ${failed.length === 1 ? "its" : "their"} list — set ${failed.length === 1 ? "it" : "them"} again or delete ${failed.length === 1 ? "it" : "them"}, then try again.`,
       409,
     );
   }
@@ -68,7 +68,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     const { workspace } = await ctx.params;
     const tenant = await tenantOf(req);
     if (!fs.existsSync(workspaceDir(tenant, workspace))) {
-      return refuse("workspace not found", 404);
+      return refuse("project not found", 404);
     }
     const ceiling = Math.min(
       sizeCap(readAgentsMdKeys(accountDir(tenant)).size) ?? Infinity,
@@ -152,7 +152,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     secretsLetGo(tenant, workspace, null, `${workspace} was deleted`);
     await forgetWorkspaceInGrants(tenant, workspace);
     await forgetWorkspaceInPeopleAndKeys(tenant, workspace, null, actor.name);
-    await audit("workspace.deleted", { actor: actor.name, tenant, subject: workspace, detail: { workspace } });
+    await audit("project.deleted", { actor: actor.name, tenant, subject: workspace, detail: { workspace } });
     return NextResponse.json({ ok: true });
   } catch (err) {
     return errorResponse(err);
@@ -182,7 +182,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
 
     const dir = workspaceDir(tenant, workspace);
     if (!fs.existsSync(dir)) {
-      return refuse("workspace not found", 404);
+      return refuse("project not found", 404);
     }
 
     // Description first: after a rename the old name no longer resolves.
@@ -224,7 +224,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
       // A name taken is refused before the vault is touched: moving the
       // grants onto it would hand them to the workspace that has it.
       if (fs.existsSync(workspaceDir(tenant, body.name))) {
-        return refuse(`workspace ${body.name} already exists`, 409);
+        return refuse(`project ${body.name} already exists`, 409);
       }
       // The account secrets limited to it move to the new name BEFORE the
       // folder does (30 Oct 2026), so the old name is never left granted

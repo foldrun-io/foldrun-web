@@ -9,6 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { openapiPath } from "../scripts/gen-openapi.mjs";
 import { SHAPES } from "../server/openapi.ts";
 
 function routesWithSecretFields(): { op: string; fields: string[] }[] {
@@ -20,7 +21,7 @@ function routesWithSecretFields(): { op: string; fields: string[] }[] {
       else if (name === "route.ts") {
         const m = fs.readFileSync(p, "utf8").match(/secretFields:\s*\[([^\]]*)\]/);
         if (!m) continue;
-        const url = "/" + path.relative("app", path.dirname(p)).split(path.sep).join("/").replace(/\[([^\]]+)\]/g, "{$1}");
+        const url = openapiPath("/" + path.relative("app", path.dirname(p)).split(path.sep).join("/"));
         out.push({ op: `POST ${url}`, fields: [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]!) });
       }
     }

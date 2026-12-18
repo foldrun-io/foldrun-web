@@ -161,26 +161,26 @@ test("Idempotency-Key: absent runs every time; a 5xx is not remembered; keys are
 
 test("every side-effect POST the brief names answers through idempotent()", () => {
   const must = [
-    "POST /v1/projects/{workspace}/agents/{agent}/run",
-    "POST /v1/projects/{workspace}/evals/{evalName}/run",
-    "POST /v1/projects/{workspace}/flows/{flow}/run",
-    "POST /v1/projects/{workspace}/runs/{runId}/rerun",
-    "POST /v1/projects/{workspace}/deploy",
-    "POST /v1/projects/{workspace}/assets",
-    "POST /v1/projects/{workspace}/flows",
+    "POST /v1/projects/{project}/agents/{agent}/run",
+    "POST /v1/projects/{project}/evals/{evalName}/run",
+    "POST /v1/projects/{project}/flows/{flow}/run",
+    "POST /v1/projects/{project}/runs/{runId}/rerun",
+    "POST /v1/projects/{project}/deploy",
+    "POST /v1/projects/{project}/assets",
+    "POST /v1/projects/{project}/flows",
     "PUT /v1/secrets",
     "POST /v1/keys",
-    "POST /v1/projects/{workspace}/runs/{runId}/approve",
-    "POST /v1/projects/{workspace}/runs/{runId}/answer",
-    "POST /v1/projects/{workspace}/runs/{runId}/message",
+    "POST /v1/projects/{project}/runs/{runId}/approve",
+    "POST /v1/projects/{project}/runs/{runId}/answer",
+    "POST /v1/projects/{project}/runs/{runId}/message",
     "POST /v1/billing/checkout",
     "POST /v1/billing/card",
     "POST /v1/billing/portal",
-    "POST /v1/projects/{workspace}/flows/draft",
-    "POST /v1/projects/{workspace}/hooks/{flow}/rotate",
-    "POST /v1/projects/{workspace}/notify/test",
-    "POST /v1/projects/{workspace}/runs/{runId}/stop",
-    "POST /v1/team/gallery",
+    "POST /v1/projects/{project}/flows/draft",
+    "POST /v1/projects/{project}/hooks/{flow}/rotate",
+    "POST /v1/projects/{project}/notify/test",
+    "POST /v1/projects/{project}/runs/{runId}/stop",
+    "POST /v1/organization/gallery",
     "POST /v1/oauth/start",
     "POST /v1/oauth/reconnect",
     "POST /v1/oauth/clients",
@@ -278,7 +278,8 @@ test("every route a version change names answers through versionedJson", () => {
       // public build; foldrun-admin's check runs this with it laid.
       if (!fs.existsSync(file) && /^app\/v1\/billing\//.test(r.file)) continue;
       const src = fs.readFileSync(file, "utf8");
-      assert.match(src, /versioned(Json|Body)\(/, `${r.file} is named by the ${c.version} change but never calls versionedJson or versionedBody`);
+      const partnerRenderer = r.file.startsWith("app/v1/billing/partner/") && /\bpartnerJson\(/.test(src);
+      assert.ok(partnerRenderer || /versioned(Json|Body)\(/.test(src), `${r.file} is named by the ${c.version} change but never calls a versioned response renderer`);
     }
   }
   for (const v of V.releasedVersions()) assert.match(v, /^\d{4}-\d{2}-\d{2}$/);
@@ -303,30 +304,56 @@ test("the API changelog: every pinnable version newest first, what each broke, w
   assert.deepEqual(log.versions[0], { version: "2027-01-15", changes: ["runs: finishedAt is endedAt"] });
   assert.ok(log.versions.some((v) => v.version === V.CURRENT_API_VERSION));
   assert.deepEqual(log.deprecations, [{ route: "DELETE /v1/old", deprecatedAt: "2026-11-01", sunsetAt: "2027-05-01", link: null }]);
-  assert.deepEqual(V.apiChangelog().versions.map((v) => v.version), [V.CURRENT_API_VERSION, "2026-12-22", "2026-12-21", "2026-12-20", "2026-12-19", "2026-12-18", "2026-12-17", "2026-12-16", "2026-12-14", "2026-12-13", "2026-11-30", "2026-11-29", "2026-11-22", "2026-10-26", V.FIRST_API_VERSION]);
-  assert.equal(V.CURRENT_API_VERSION, "2026-12-23");
-  assert.match(V.apiChangelog().versions[0].changes[0], /budget.*ceiling/);
-  assert.match(V.apiChangelog().versions[1].changes[0], /loose scripts/);
-  assert.equal(V.apiChangelog().versions[2].changes.length, 1);
-  assert.match(V.apiChangelog().versions[2].changes[0], /spendable credits/);
-  assert.match(V.apiChangelog().versions[3].changes[0], /retired plan balance/);
-  const flowChange = V.apiChangelog().versions[4].changes[0];
+  assert.deepEqual(V.apiChangelog().versions.map((v) => v.version), [V.CURRENT_API_VERSION, "2026-12-23", "2026-12-22", "2026-12-21", "2026-12-20", "2026-12-19", "2026-12-18", "2026-12-17", "2026-12-16", "2026-12-14", "2026-12-13", "2026-11-30", "2026-11-29", "2026-11-22", "2026-10-26", V.FIRST_API_VERSION]);
+  assert.equal(V.CURRENT_API_VERSION, "2026-12-24");
+  assert.match(V.apiChangelog().versions[0].changes[0], /Organization fields/);
+  assert.match(V.apiChangelog().versions[1].changes[0], /budget.*ceiling/);
+  assert.match(V.apiChangelog().versions[2].changes[0], /loose scripts/);
+  assert.equal(V.apiChangelog().versions[3].changes.length, 1);
+  assert.match(V.apiChangelog().versions[3].changes[0], /spendable credits/);
+  assert.match(V.apiChangelog().versions[4].changes[0], /retired plan balance/);
+  const flowChange = V.apiChangelog().versions[5].changes[0];
   assert.match(flowChange, /Parsed flow lines/);
   assert.match(flowChange, /Setting model or effort on a flow line returns 400 on every API pin/);
   assert.match(flowChange, /Both PATCH options forms accept null to clear either legacy setting/);
-  assert.match(V.apiChangelog().versions[5].changes[0], /skill attachments/);
-  assert.match(V.apiChangelog().versions[6].changes[0], /agentLocal/);
-  assert.match(V.apiChangelog().versions[7].changes[0], /credits_empty/);
-  assert.match(V.apiChangelog().versions[8].changes[0], /no "step" in the API/);
-  assert.match(V.apiChangelog().versions[9].changes[0], /hook events are renamed/);
-  assert.match(V.apiChangelog().versions[10].changes[0], /old platform plans are gone/);
-  assert.match(V.apiChangelog().versions[11].changes[0], /walletUsd.*may be null/);
-  assert.match(V.apiChangelog().versions[12].changes[0], /Anthropic's error body/);
-  assert.match(V.apiChangelog().versions[13].changes[0], /ledger\.providerCostUsd/);
-  assert.deepEqual(V.apiChangelog().versions[14], { version: "2026-10-01", changes: [] });
+  assert.match(V.apiChangelog().versions[6].changes[0], /skill attachments/);
+  assert.match(V.apiChangelog().versions[7].changes[0], /agentLocal/);
+  assert.match(V.apiChangelog().versions[8].changes[0], /credits_empty/);
+  assert.match(V.apiChangelog().versions[9].changes[0], /no "step" in the API/);
+  assert.match(V.apiChangelog().versions[10].changes[0], /hook events are renamed/);
+  assert.match(V.apiChangelog().versions[11].changes[0], /old platform plans are gone/);
+  assert.match(V.apiChangelog().versions[12].changes[0], /walletUsd.*may be null/);
+  assert.match(V.apiChangelog().versions[13].changes[0], /Anthropic's error body/);
+  assert.match(V.apiChangelog().versions[14].changes[0], /ledger\.providerCostUsd/);
+  assert.deepEqual(V.apiChangelog().versions[15], { version: "2026-10-01", changes: [] });
   // Older pins get a number where today's body may say null.
   const wallet = V.VERSION_CHANGES.find((c) => c.version === "2026-11-29")!;
   assert.deepEqual(wallet.downgrade({ keys: [{ gateway: { walletUsd: null } }, { gateway: { walletUsd: 5 } }], modelAccess: { walletUsd: null } }, { method: "GET", path: "/v1/keys", status: 200 }), { keys: [{ gateway: { walletUsd: 100_000 } }, { gateway: { walletUsd: 5 } }], modelAccess: { walletUsd: 100_000 } });
+});
+
+test("organization response fields follow the requested version", async () => {
+  const sessionBody = { user: { accounts: [{ tenant: "acme", role: "owner" }], accountAvatar: null } };
+  const headers = { "foldrun-version": "2026-12-23" };
+  const current = new Request("https://app.example/v1/auth/session");
+  const prior = new Request(current.url, { headers });
+  assert.deepEqual(await V.versionedJson(current, sessionBody).json(), {
+    user: { organizations: [{ tenant: "acme", role: "owner" }], organizationAvatar: null },
+  });
+  assert.deepEqual(await V.versionedJson(prior, sessionBody).json(), sessionBody);
+  const pause = { account: null, paused: { scope: "account" } };
+  const organization = new Request("https://app.example/v1/organization/pause");
+  assert.deepEqual(await V.versionedJson(organization, pause).json(), {
+    organization: null, paused: { scope: "organization" },
+  });
+  assert.deepEqual(await V.versionedJson(new Request(organization.url, { headers }), pause).json(), pause);
+  const projectPause = { account: null, paused: { scope: "workspace" } };
+  for (const method of ["GET", "POST", "DELETE"]) {
+    const url = "https://app.example/v1/projects/desk/pause";
+    assert.deepEqual(await V.versionedJson(new Request(url, { method }), projectPause).json(), {
+      organization: null, paused: { scope: "project" },
+    });
+    assert.deepEqual(await V.versionedJson(new Request(url, { method, headers }), projectPause).json(), projectPause);
+  }
 });
 
 // ---------------------------------------------------------------- openapi
@@ -379,6 +406,7 @@ test("openapi.json is OpenAPI 3.1 with bearer auth, the common headers, and an o
   assert.equal(doc.info.version, V.CURRENT_API_VERSION);
   assert.equal(doc.components.securitySchemes.bearer.scheme, "bearer");
   for (const h of ["X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "Foldrun-Version"]) assert.ok(doc.components.headers[h], h);
+  assert.equal(doc.paths["/v1/projects/{project}/runs"]?.get?.operationId, "getV1ProjectsWorkspaceRuns");
   const ids = new Set<string>();
   for (const r of ROUTES.filter((x) => billingPresent || !isBillingRoute(x.path))) {
     for (const m of r.methods.filter((x) => x !== "HEAD")) {
@@ -392,7 +420,7 @@ test("openapi.json is OpenAPI 3.1 with bearer auth, the common headers, and an o
     }
   }
   assert.deepEqual(doc.paths["/v1/healthz"].get.security, [], "open routes need no key");
-  assert.ok(doc.paths["/v1/projects/{workspace}/deploy"].post, "deploy is there");
+  assert.ok(doc.paths["/v1/projects/{project}/deploy"].post, "deploy is there");
 });
 
 // FOL-75: /v1/metrics takes the scraper's token, never a key or a session,
@@ -409,11 +437,11 @@ test("openapi: /v1/metrics says its own credential and its 404, not the bearer k
   assert.equal(m.responses["401"], undefined);
   assert.equal(m.responses["403"], undefined);
   // The old step POST and DELETE are gone (sunset 5 Nov 2026), not just marked.
-  const flow = doc.paths["/v1/projects/{workspace}/flows/{flow}"];
+  const flow = doc.paths["/v1/projects/{project}/flows/{flow}"];
   assert.equal(flow.post, undefined);
   assert.equal(flow.delete, undefined);
   assert.equal(flow.patch.deprecated, undefined, "PATCH { edit } is the one mechanism");
-  assert.equal(doc.paths["/v1/projects/{workspace}/flows/draft"].post.deprecated, undefined, "drafting a flow is not deprecated");
+  assert.equal(doc.paths["/v1/projects/{project}/flows/draft"].post.deprecated, undefined, "drafting a flow is not deprecated");
 });
 
 test("a standalone credit error downgrade retains the old wallet catalog entry", async () => {
@@ -427,7 +455,7 @@ test("a standalone credit error downgrade retains the old wallet catalog entry",
 
 test("OpenAPI lists the credit refusal at extraction submission and polling", () => {
   const doc = openapiDocument("https://example.test") as { paths: Record<string, Record<string, { responses: Record<string, unknown> }>> };
-  for (const [method, route] of [["post", "/v1/extract"], ["get", "/v1/extract/{id}"], ["post", "/v1/projects/{workspace}/storage/extract"]]) {
+  for (const [method, route] of [["post", "/v1/extract"], ["get", "/v1/extract/{id}"], ["post", "/v1/projects/{project}/storage/extract"]]) {
     assert.ok(doc.paths[route][method].responses["402"], route);
   }
 });
@@ -437,7 +465,7 @@ test("headerless API keys pull and deploy under the last contract without attach
   assert.equal((await apiGate(req("GET", "/v1/projects/desk/source", key))).headers["foldrun-version"], "2026-12-17");
   await updateAdminState("no-attachment-pin", { apiVersion: V.CURRENT_API_VERSION }, "test", "api-version");
   resetApiGateCaches();
-  for (const [method, route] of [["GET", "/v1/projects/desk/source"], ["GET", "/v1/team/skills"], ["GET", "/v1/team/gallery"], ["POST", "/v1/projects/desk/deploy"]]) {
+  for (const [method, route] of [["GET", "/v1/projects/desk/source"], ["GET", "/v1/organization/skills"], ["GET", "/v1/organization/gallery"], ["POST", "/v1/projects/desk/deploy"]]) {
     assert.equal((await apiGate(req(method, route, key))).headers["foldrun-version"], "2026-12-17");
     assert.equal((await apiGate(req(method, route, key, { "foldrun-version": "2026-12-18" }))).headers["foldrun-version"], "2026-12-18");
   }

@@ -32,7 +32,7 @@ test("every Persian mail is Persian, names the brand it was given, and carries i
     fa.verifyMail("a@b.ir", LINK, "CloudAgent", 5),
     fa.verifyMail("a@b.ir", LINK, "CloudAgent"),
     fa.signupLinkMail("a@b.ir", LINK, "CloudAgent"),
-    fa.emailChangedMail("a@b.ir", "c@d.ir", "acme", "CloudAgent"),
+    fa.emailChangedMail("a@b.ir", "c@d.ir", "CloudAgent"),
     fa.emailChangeConfirmMail("c@d.ir", "a@b.ir", LINK, "CloudAgent"),
     fa.emailTakenMail("c@d.ir", "a@b.ir", "CloudAgent"),
   ];

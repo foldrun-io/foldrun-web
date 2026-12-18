@@ -40,7 +40,7 @@ test("batch operations describe account refusals, submission parameters and retr
 
 test("flow PATCH documents queued as an optional boolean", () => {
   type ResponseSchema = { properties: Record<string, { type: string }>; required?: string[] };
-  const schema = SHAPES["PATCH /v1/projects/{workspace}/flows/{flow}"].response as ResponseSchema;
+  const schema = SHAPES["PATCH /v1/projects/{project}/flows/{flow}"].response as ResponseSchema;
   assert.equal(schema.properties.queued?.type, "boolean");
   assert.ok(!schema.required?.includes("queued"));
 });
@@ -87,16 +87,16 @@ test("the webhooks foldrun sends are in the document, with the Standard Webhooks
 test("what the nightly fuzz checks: an SSE stream is described event by event, an empty success has no body, and promote's 409 is listed", () => {
   type Op = { responses: Record<string, { content?: Record<string, { schema?: { type?: string; properties?: Record<string, unknown> } }> }> };
   const doc = openapiDocument() as unknown as { paths: Record<string, Record<string, Op>> };
-  const stream = doc.paths["/v1/projects/{workspace}/runs/{runId}/stream"].get.responses["200"].content!["text/event-stream"].schema!;
+  const stream = doc.paths["/v1/projects/{project}/runs/{runId}/stream"].get.responses["200"].content!["text/event-stream"].schema!;
   assert.equal(stream.type, "object", "Schemathesis checks each event ({ event, data, id }), not one binary body (ST108)");
   assert.ok(stream.properties?.data && stream.properties?.event && stream.properties?.id);
   assert.equal(doc.paths["/v1/mcp/oauth/revoke"].post.responses["200"].content, undefined, "RFC 7009: 200 with an empty body, no Content-Type (ST104, ST109)");
-  assert.ok(doc.paths["/v1/projects/{workspace}/runs/{runId}/promote"].post.responses["409"], "a run with no task on record (ST103)");
+  assert.ok(doc.paths["/v1/projects/{project}/runs/{runId}/promote"].post.responses["409"], "a run with no task on record (ST103)");
 });
 
 test("vocabulary describes private skill policies for each owning agent", () => {
   type Property = { type: string; items: Property; properties: Record<string, Property> };
-  const schema = SHAPES["GET /v1/projects/{workspace}/vocabulary"].response as Property;
+  const schema = SHAPES["GET /v1/projects/{project}/vocabulary"].response as Property;
   const scopes = schema.properties.agentLocal;
   assert.equal(scopes.type, "array");
   const owner = scopes.items.properties;
@@ -113,7 +113,7 @@ test("OpenAPI parsed flow steps expose retry settings and draft responses expose
   type Op = { responses: Record<string, { content: Record<string, { schema: Schema }> }> };
   const doc = openapiDocument() as unknown as { paths: Record<string, Record<string, Op>> };
   const response = (path: string, method: string) => doc.paths[path][method].responses["200"].content["application/json"].schema;
-  const edited = response("/v1/projects/{workspace}/flows/{flow}", "patch");
+  const edited = response("/v1/projects/{project}/flows/{flow}", "patch");
   const line = edited.properties.flow.properties.agents.items!.properties;
   assert.equal(line.model, undefined);
   assert.equal(line.effort, undefined);
@@ -121,14 +121,14 @@ test("OpenAPI parsed flow steps expose retry settings and draft responses expose
   assert.equal(line.retryModels.items?.type, "string");
   assert.equal(line.retryEffort.type, "string");
   assert.equal(line.run.type, "string");
-  const draft = response("/v1/projects/{workspace}/flows/draft", "post");
+  const draft = response("/v1/projects/{project}/flows/draft", "post");
   assert.equal(draft.properties.files.items?.properties.content.type, "string");
   assert.equal(draft.properties.flow, undefined);
 });
 
 test("OpenAPI flow PATCH options expose legacy model and effort as null-only clears", () => {
   type Schema = { type?: string; properties: Record<string, Schema>; items?: Schema };
-  const body = SHAPES["PATCH /v1/projects/{workspace}/flows/{flow}"].body as Schema;
+  const body = SHAPES["PATCH /v1/projects/{project}/flows/{flow}"].body as Schema;
   const fields = body.properties;
   for (const options of [fields.options, fields.edit.properties.set, fields.edits.items!.properties.set]) {
     assert.equal(options.properties.model.type, "null");

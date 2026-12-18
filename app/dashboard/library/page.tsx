@@ -263,7 +263,7 @@ export default async function LibraryPage({
 tools: [google-ads]      # a library tool becomes a callable tool
 
 # resolution order for skills and memory
-agent's own  →  the workspace's  →  this shared layer   (nearest wins)`}
+agent's own  →  the project's  →  this shared layer   (nearest wins)`}
         </pre>
       </Panel>
       </AssetBrowser>

@@ -24,9 +24,9 @@ test("every rule opens a route that exists", () => {
 
 const NEVER: RegExp[] = [
   /^\/v1\/(keys|auth|mcp|oauth|billing|secrets|audit|webhooks|cli|support|signup|unsubscribe|avatars|metrics|approve|events|inbound|inbox|identity|network|extract)(\/|$)/,
-  /^\/v1\/team(?:$|\/(?:members|invites|transfer)(?:\/|$))/,
+  /^\/v1\/organization(?:$|\/(?:members|invites|transfer)(?:\/|$))/,
   /^\/v1\/me\/(notifications|preferences|onboarding|invites)/,
-  /^\/v1\/team\/(close|export|diagnostics|model|providers|pause|beta|agents-md|telemetry|backups|usage\/members|search)/,
+  /^\/v1\/organization\/(close|export|diagnostics|model|providers|pause|beta|agents-md|telemetry|backups|usage\/members|search)/,
   /^\/v1\/projects\/x1\/(hooks|shares|sessions|shared-agent|pause|assistant|tools|snapshots|source\/share|notify\/test|notify\/deliveries\/x1)/,
   /^\/v1\/customers/,
 ];
@@ -43,7 +43,7 @@ test("nothing a person keeps for themselves is ever opened to an app", () => {
     }
   }
   // The project's own lifecycle and a run's deletion stay a person's or a key's.
-  for (const [m, p] of [["POST", "/v1/projects"], ["PATCH", "/v1/projects/x1"], ["DELETE", "/v1/projects/x1"], ["DELETE", "/v1/projects/x1/runs/x1"], ["POST", "/v1/projects/x1/runs/bulk"], ["PATCH", "/v1/team/defaults"]]) {
+  for (const [m, p] of [["POST", "/v1/projects"], ["PATCH", "/v1/projects/x1"], ["DELETE", "/v1/projects/x1"], ["DELETE", "/v1/projects/x1/runs/x1"], ["POST", "/v1/projects/x1/runs/bulk"], ["PATCH", "/v1/organization/defaults"]]) {
     assert.equal(scopeForRoute(m, p), null, `${m} ${p}`);
   }
   assert.ok(opened.length > 30, opened.join("\n"));
@@ -67,20 +67,20 @@ test("routes the table does not name are closed; odd paths and HEAD", () => {
   assert.equal(scopeForRoute("GET", "/v1/projects/desk/../../keys"), null);
   assert.equal(scopeForRoute("GET", "/v1/projects/desk/runs/r1/unknown-new-thing"), null);
   assert.equal(scopeForRoute("GET", "/v1/a-route-added-tomorrow"), null);
-  assert.equal(scopeForRoute("PUT", "/v1/team/gallery"), null);
-  assert.equal(scopeForRoute("POST", "/v1/team/gallery"), null, "installing from the gallery stays a person's");
-  assert.equal(scopeForRoute("GET", "/v1/hooks"), "project:read");
-  assert.equal(scopeForRoute("POST", "/v1/hooks/team/project/flow"), null);
-  assert.equal(scopeForRoute("PUT", "/v1/team/skills"), "project:write");
+  assert.equal(scopeForRoute("PUT", "/v1/organization/gallery"), null);
+  assert.equal(scopeForRoute("POST", "/v1/organization/gallery"), null, "installing from the gallery stays a person's");
+  assert.equal(scopeForRoute("GET", "/v1/organization/hooks"), "project:read");
+  assert.equal(scopeForRoute("POST", "/v1/organization/hooks/team/project/flow"), null);
+  assert.equal(scopeForRoute("PUT", "/v1/organization/skills"), "project:write");
   // Codex round 1: a run's promotion edits an eval file; extract reads a file; import names a second project.
   assert.equal(scopeForRoute("POST", "/v1/projects/desk/runs/r1/promote"), "project:write");
   assert.equal(scopeForRoute("POST", "/v1/projects/desk/storage/extract"), null);
   assert.equal(scopeForRoute("POST", "/v1/projects/desk/agents/import"), null);
   assert.equal(scopeForRoute("GET", "/v1/projects/desk/agents/import"), "project:read");
   // Codex round 2: notification URLs (a credential) are on these two.
-  assert.equal(scopeForRoute("GET", "/v1/team/defaults"), null);
-  assert.equal(scopeForRoute("GET", "/v1/team/jobs"), null);
-  assert.equal(scopeForRoute("GET", "/v1/team/usage"), "account:read");
+  assert.equal(scopeForRoute("GET", "/v1/organization/defaults"), null);
+  assert.equal(scopeForRoute("GET", "/v1/organization/jobs"), null);
+  assert.equal(scopeForRoute("GET", "/v1/organization/usage"), "organization:read");
 });
 
 test("roles: a grant holding only reads is a viewer; a write scope needs an editor", () => {
@@ -88,7 +88,7 @@ test("roles: a grant holding only reads is a viewer; a write scope needs an edit
   assert.equal(roleCeiling(["runs:read", "flows:run"]), "editor");
   assert.equal(roleAllows("viewer", "flows:run"), false);
   assert.equal(roleAllows("editor", "storage:write"), true);
-  assert.equal(roleAllows("viewer", "account:read"), true);
+  assert.equal(roleAllows("viewer", "organization:read"), true);
 });
 
 test("a project check that goes online needs project:write as well", async () => {

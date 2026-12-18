@@ -1,6 +1,6 @@
 "use client";
 
-// What the account's steps run on (PUT/DELETE /v1/team/model): its own
+// What the account's steps run on (PUT/DELETE /v1/organization/model): its own
 // model key, or — where the platform offers them — foldrun's models, the
 // platform's keys for one provider, billed in credits at the price list.
 // The own key is sent once and never shown again — only its last four
@@ -25,7 +25,7 @@ import { usdDp } from "@/components/money";
 
 /** ownKeys: may an account bring its own key on this platform at all
  *  (models.byok, a platform admin's switch). False: no own-key form. */
-export type AccountModelView = AccountModel & { foldrunModels: FoldrunModelsView; ownKeys?: boolean };
+export type AccountModelView = Omit<AccountModel, "runsOn"> & { runsOn: AccountModel["runsOn"] | "organization"; foldrunModels: FoldrunModelsView; ownKeys?: boolean };
 
 const usd = (n: number) => usdDp(n, n === 0 || n >= 0.01 ? 2 : 4);
 
@@ -43,6 +43,7 @@ export function ModelKey({
   const router = useRouter();
   const [model, setModel] = useState<AccountModelView>(initial);
   const fm = model.foldrunModels;
+  const ownKey = model.runsOn === "account" || model.runsOn === "organization";
   const ownKeys = model.ownKeys !== false;
   const ready = fm.providers.filter((p) => p.available);
   // Which panel is open: what the account runs on now, until the person
@@ -73,9 +74,9 @@ export function ModelKey({
             // A key saved from this panel is one the person means to run on.
             ...(model.source === "foldrun" ? { source: "own", ifVersion: model.choiceVersion } : {}),
           };
-      const res = await fetch("/v1/team/model", {
+      const res = await fetch("/v1/organization/model", {
         method,
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant, "idempotency-key": crypto.randomUUID() },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant, "idempotency-key": crypto.randomUUID() },
         body: method === "PUT" ? JSON.stringify(body) : undefined,
       });
       const data = (await res.json().catch(() => ({}))) as AccountModelView & { error?: string };
@@ -101,7 +102,7 @@ export function ModelKey({
         : { label: $t("settings.model-key.foldrunSModels"), variant: "good" as const, text: $t("settings.model-key.billedInCreditsAtThePrice", { title: String(chosen.title) }) }
       : model.runsOn === "subscription"
       ? { label: $t("settings.model-key.claudeSubscription"), variant: "good" as const, text: $t("settings.model-key.claudeOnYourClaudeCodePlan") }
-      : model.runsOn === "account"
+      : ownKey
       ? { label: $t("settings.model-key.yourOwnKey"), variant: "good" as const, text: `${model.provider ?? "custom"} ${model.keyHint ?? ""} · ${model.baseUrl ?? ""}` }
       : model.runsOn === "platform"
         ? { label: $t("settings.model-key.platformKey"), variant: "warn" as const, text: $t("settings.model-key.thisAccountRunsOnThePlatform") }
@@ -140,7 +141,7 @@ export function ModelKey({
             >
               <span className="block text-sm font-medium text-fg">
                 {o.title}
-                {(o.id === "foldrun" ? model.runsOn === "foldrun" : model.runsOn === "account") && <span className="ms-2 text-xs font-normal text-success">{$t("settings.model-key.inUse")}</span>}
+                {(o.id === "foldrun" ? model.runsOn === "foldrun" : ownKey) && <span className="ms-2 text-xs font-normal text-success">{$t("settings.model-key.inUse")}</span>}
               </span>
               <span className="mt-0.5 block text-xs text-fg-muted">{o.text}</span>
             </button>

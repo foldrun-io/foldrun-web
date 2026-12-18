@@ -1,4 +1,4 @@
-// OpenAPI request/response schemas: /v1/auth/*, /v1/cli/*, /v1/me*, /v1/feedback, /v1/team*, /v1/unsubscribe, /v1/support/*, /v1/avatars/*.
+// OpenAPI request/response schemas: /v1/auth/*, /v1/cli/*, /v1/me*, /v1/feedback, /v1/organization*, /v1/unsubscribe, /v1/support/*, /v1/avatars/*.
 // Written from what each handler validates and answers (30 Oct 2026).
 
 import { type Shape, type Schema, obj, str, bool, int, arr, OK, Notice } from "./kit.ts";
@@ -7,8 +7,8 @@ const nstr = (description?: string): Schema => ({ type: ["string", "null"], ...(
 
 /** Where a sign-in lands: the account, and its first workspace. */
 const SignedIn = {
-  tenant: str("the account signed in to"),
-  workspace: nstr("the account's first workspace, where the dashboard opens; null when it has none"),
+  tenant: str("the profile signed in to"),
+  workspace: nstr("the organization's first project, where the dashboard opens; null when it has none"),
 };
 
 /** One live session, as server/sessions.ts listSessions keeps it. */
@@ -29,20 +29,20 @@ const MailPreferences = obj({
   email: str("the person these choices are for"),
   categories: arr(
     obj({
-      category: str("the category's id, e.g. security | invites | billing | account | run-alerts …"),
+      category: str("the category's id, e.g. security | invites | billing | organization | run-alerts …"),
       label: str(),
       description: str(),
       required: { ...bool, description: "always sent; cannot be turned off" },
       why: str("for a required category: why it cannot be turned off"),
-      perWorkspace: { ...bool, description: "it can be turned off for one workspace alone" },
-      enabled: { ...bool, description: "account-wide; always true for a required category" },
-      workspaces: { type: "object", additionalProperties: { type: "boolean" }, description: "workspace → on/off where it differs from the account-wide choice; empty unless perWorkspace" },
+      perWorkspace: { ...bool, description: "it can be turned off for one project alone" },
+      enabled: { ...bool, description: "organization-wide; always true for a required category" },
+      workspaces: { type: "object", additionalProperties: { type: "boolean" }, description: "project → on/off where it differs from the organization-wide choice; empty unless perWorkspace" },
     }),
   ),
 });
 
 const OnboardingStep = obj({
-  id: str("model | workspace | agent | run | success | secret | trigger | teammate | billing | cli"),
+  id: str("model | project | agent | run | success | secret | trigger | teammate | billing | cli"),
   title: str(),
   why: str(),
   href: str("where to do it, a dashboard path"),
@@ -66,12 +66,12 @@ const WorkspaceChecklist = obj({
   done: int,
   total: int,
   complete: { ...bool, description: "every item done" },
-  dismissed: { ...bool, description: "this person hid the checklist for this workspace" },
+  dismissed: { ...bool, description: "this person hid the checklist for this project" },
   show: { ...bool, description: "whether the card is drawn: not dismissed, and an item is neither done nor hidden" },
 });
 const ChecklistPatch = obj(
   {
-    workspace: str("the workspace whose checklist this changes"),
+    workspace: str("the project whose checklist this changes"),
     dismissed: { ...bool, description: "true hides the whole checklist for you; false brings it back" },
     hide: arr(str(), "item ids to hide for you"),
     show: arr(str(), "item ids to bring back"),
@@ -89,9 +89,9 @@ const Member = obj({
   id: str(),
   email: str(),
   createdAt: str(),
-  owner: { ...bool, description: "holds the account; there is exactly one" },
+  owner: { ...bool, description: "holds the organization; there is exactly one" },
   role: str("owner | admin | editor | viewer"),
-  workspaces: { type: ["array", "null"], items: str(), description: "the workspaces they may open; null for all. To a caller scoped to some workspaces, only the ones it may open too" },
+  workspaces: { type: ["array", "null"], items: str(), description: "the projects they may open; null for all. To a caller scoped to some projects, only the ones it may open too" },
 });
 
 export const SHAPES: Record<string, Shape> = {
@@ -252,7 +252,7 @@ export const SHAPES: Record<string, Shape> = {
     body: obj({ token: str("from the reset link"), password: str("the new password") }, ["token", "password"]),
     response: obj({
       ok: bool,
-      account: str(),
+      organization: str(),
       signIn: { ...bool, description: "present (true) when a second factor is on: no session was made — sign in, and the login asks for the code" },
     }),
   },
@@ -265,26 +265,26 @@ export const SHAPES: Record<string, Shape> = {
           tenant: str(),
           role: str("owner | admin | editor | viewer"),
           avatar: nstr("the person's picture URL; null for none"),
-          accountAvatar: nstr("the account's picture URL; null for none"),
+          organizationAvatar: nstr("the organization's picture URL; null for none"),
           emailVerifiedAt: nstr(),
           mfaEnabled: bool,
-          accounts: arr(obj({ tenant: str(), role: str("owner | admin | editor | viewer"), current: { ...bool, description: "the account this session is for" } }), "every account this login is in; a session is for one of them (POST moves it)"),
+          organizations: arr(obj({ tenant: str(), role: str("owner | admin | editor | viewer"), current: { ...bool, description: "the organization this session is for" } }), "every organization this login is in; a session is for one of them (POST moves it)"),
         }),
         type: ["object", "null"],
         description: "null when not signed in",
       },
-      signupOpen: { ...bool, description: "there is a way in for a stranger to show: the install's first account, free sign-up, or paid sign-up in effect (GET /v1/signup says which, for the public)" },
-      hasUsers: { ...bool, description: "the install has at least one account" },
+      signupOpen: { ...bool, description: "there is a way in for a stranger to show: the install's first organization, free sign-up, or paid sign-up in effect (GET /v1/signup says which, for the public)" },
+      hasUsers: { ...bool, description: "the install has at least one organization" },
     }),
   },
   "POST /v1/auth/session": {
     body: {
       oneOf: [
-        obj({ account: str("move this session to another account you are in"), as: str("the user id the page showed as signed in; 412 when the browser is someone else now") }, ["account"]),
-        obj({ invite: str("join the account this invite is for with the login you are signed in with, and move there"), as: str("the user id the page showed as signed in; 412 when the browser is someone else now") }, ["invite"]),
+        obj({ organization: str("move this session to another organization you are in"), as: str("the user id the page showed as signed in; 412 when the browser is someone else now") }, ["organization"]),
+        obj({ invite: str("join the organization this invite is for with the login you are signed in with, and move there"), as: str("the user id the page showed as signed in; 412 when the browser is someone else now") }, ["invite"]),
       ],
     },
-    response: obj({ ok: bool, tenant: str("the account the new session is for") }, ["ok", "tenant"]),
+    response: obj({ ok: bool, tenant: str("the organization the new session is for") }, ["ok", "tenant"]),
   },
   "GET /v1/auth/identities": {
     response: obj(
@@ -331,13 +331,13 @@ export const SHAPES: Record<string, Shape> = {
       {
         email: str(),
         password: str("at least 10 characters, not your email, not in a known breach"),
-        account: str("the new account's name; required unless invite is given (an invite decides the account)"),
+        organization: str("the new organization's name; required unless invite is given (an invite decides the organization)"),
         invite: str("the token from an invite link"),
-        setup: str("the install's setup token (FOLDRUN_SETUP_TOKEN), for its first account"),
+        setup: str("the install's setup token (FOLDRUN_SETUP_TOKEN), for its first organization"),
       },
       ["email", "password"],
     ),
-    response: obj({ ok: bool, ...SignedIn, workspace: str("where the dashboard opens; a new account gets one called home") }),
+    response: obj({ ok: bool, ...SignedIn, workspace: str("where the dashboard opens; a new organization gets one called home") }),
   },
   "POST /v1/auth/timezone": {
     body: obj({ timezone: nstr("an IANA zone, e.g. Australia/Sydney; null goes back to the browser's") }, ["timezone"]),
@@ -389,10 +389,10 @@ export const SHAPES: Record<string, Shape> = {
       sameNetwork: { type: ["boolean", "null"], description: "the browser looking is on the network that asked; null when either side is not known" },
       approveBy: str("the request can be approved until then — ten minutes after it was made"),
       modelAccess: obj({
-        offered: { ...bool, description: "the signed-in person looking may let this sign-in also call foldrun's models (an admin of every workspace, on the hosted platform); false when no one is signed in" },
+        offered: { ...bool, description: "the signed-in person looking may let this sign-in also call foldrun's models (an admin of every project, on the hosted platform); false when no one is signed in" },
         capUsd: { type: ["number", "null"] },
         dailyUsd: { type: ["number", "null"], description: "the most its model calls may spend per UTC day, USD" },
-        walletUsd: { type: ["number", "null"], description: "the most bought credits may pay for them over the key's life, USD; null: the account's own terms; the plan pays first" },
+        walletUsd: { type: ["number", "null"], description: "the most bought credits may pay for them over the key's life, USD; null: the organization's own terms; the plan pays first" },
       }),
     }, ["code", "hostname", "expiresAt", "status", "createdAt", "requestedFrom", "requestedCountry", "sameNetwork", "approveBy"]),
   },
@@ -419,17 +419,17 @@ export const SHAPES: Record<string, Shape> = {
       interval: { ...int, description: "seconds to wait between polls" },
     }),
   },
-  "POST /v1/cli/team": {
+  "POST /v1/cli/organization": {
     body: obj(
       {
-        team: str("the other team, one the same person is a member of; not the asking key's own"),
+        organization: str("the other organization, one the same person is a member of; not the asking key's own"),
         hostname: str("the machine asking, for the key's label; letters, digits, . _ - and at most 64 kept; omitted, unknown"),
       },
-      ["team"],
+      ["organization"],
     ),
     response: obj({
-      key: str("a `foldrun login` key of that team, at the person's role and projects there (an owner's is an admin) — answered once"),
-      team: str(),
+      key: str("a `foldrun login` key of that organization, at the person's role and projects there (an owner's is an admin) — answered once"),
+      organization: str(),
       email: str("the person"),
       role: str("admin | editor | viewer"),
       workspaces: { type: ["array", "null"], items: str(), description: "the projects it may open; null for all" },
@@ -465,7 +465,7 @@ export const SHAPES: Record<string, Shape> = {
         interval: { ...int, description: "with pending: the provider asked to slow down to this many seconds" },
         challenge: str("with mfa_required: post it back with the authenticator's code"),
         token: str("with approved: the new API key, the same kind `foldrun login` mints — answered once"),
-        account: str("with approved"),
+        organization: str("with approved"),
         email: str("with approved"),
         role: str("with approved: the key's role, the person's own (an owner's is admin)"),
       },
@@ -525,7 +525,7 @@ export const SHAPES: Record<string, Shape> = {
         expires_in: { ...int, description: "seconds until the key ends: 90 days for the CLI, 30 for Claude Desktop" },
         scope: str(),
         email: str("the person who approved"),
-        account: obj({ email_address: str(), team: str("the team the key is for"), role: str("the key's role, the person's own (an owner's is admin)") }),
+        organization: obj({ email_address: str(), organization: str("the organization the key is for"), role: str("the key's role, the person's own (an owner's is admin)") }),
       },
       ["access_token", "token_type"],
     ),
@@ -539,7 +539,7 @@ export const SHAPES: Record<string, Shape> = {
       {
         status: str("pending | denied | expired | approved"),
         token: str("with approved: the new API key — answered once; the request is gone after"),
-        account: str("with approved"),
+        organization: str("with approved"),
         email: str("with approved: the person who approved"),
         role: str("with approved: the key's role, the person's own"),
       },
@@ -550,9 +550,9 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({
       sessions: arr(
         obj({
-          team: str(),
+          organization: str(),
           project: str(),
-          current: { ...bool, description: "the team the asking credential is for" },
+          current: { ...bool, description: "the organization the asking credential is for" },
           revision: int,
           busy: { type: ["object", "null"], description: "who is running a turn now", properties: { by: str(), mine: bool } },
           lastAt: { type: ["string", "null"], description: "the newest thing that happened in it" },
@@ -561,17 +561,17 @@ export const SHAPES: Record<string, Shape> = {
           unseen: { ...int, description: "what others did after you last looked: turns sent and ended, revisions published, joins" },
           unseenBy: arr(str(), "who did it, the most recent first, at most five, by name"),
         }),
-        "every shared session you may read, in every team you are in, the most recently active first",
+        "every shared session you may read, in every organization you are in, the most recently active first",
       ),
     }),
   },
   "GET /v1/me": {
     response: obj({
-      account: str(),
-      brand: str("the team's home brand, the site it signed up on: foldrun | cloudagent. Every team made before CloudAgent is foldrun"),
-      owner: nstr("the account owner's email"),
+      organization: str(),
+      brand: str("the organization's home brand, the site it signed up on: foldrun | cloudagent. Every organization made before CloudAgent is foldrun"),
+      owner: nstr("the organization owner's email"),
       role: str("owner | admin | editor | viewer"),
-      workspaces: { type: ["array", "null"], items: str(), description: "the workspaces the caller may open; null for all" },
+      workspaces: { type: ["array", "null"], items: str(), description: "the projects the caller may open; null for all" },
       actor: obj({
         kind: str("user | key"),
         email: str("kind user: the person"),
@@ -604,9 +604,9 @@ export const SHAPES: Record<string, Shape> = {
   },
   "GET /v1/me/inbox": {
     query: [
-      { name: "bucket", description: "mine | started | team | all; omitted, mine and started" },
+      { name: "bucket", description: "mine | started | organization | all; omitted, mine and started" },
       { name: "kind", description: "approval | question | issue | proposal | run" },
-      { name: "workspace", description: "one workspace's items" },
+      { name: "workspace", description: "one project's items" },
       { name: "dismissed", description: "1: the items you set aside, instead of the rest" },
     ],
     response: obj({
@@ -615,7 +615,7 @@ export const SHAPES: Record<string, Shape> = {
         obj({
           id: str(),
           kind: str("approval | question | issue | proposal | run"),
-          bucket: str("mine | started | team"),
+          bucket: str("mine | started | organization"),
           why: str("why it is in that bucket, in a few words"),
           workspace: str(),
           title: str(),
@@ -627,8 +627,8 @@ export const SHAPES: Record<string, Shape> = {
         }),
       ),
       counts: obj(
-        { mine: int, started: int, team: int, unread: { ...int, description: "unread of mine and started — the top bar's count" } },
-        ["mine", "started", "team", "unread"],
+        { mine: int, started: int, organization: int, unread: { ...int, description: "unread of mine and started — the top bar's count" } },
+        ["mine", "started", "organization", "unread"],
       ),
     }),
   },
@@ -648,9 +648,9 @@ export const SHAPES: Record<string, Shape> = {
       invites: arr(
         obj({
           id: str(),
-          account: str("the account it invites you to"),
+          organization: str("the organization it invites you to"),
           role: str("viewer | editor | admin"),
-          workspaces: { type: ["array", "null"], items: str(), description: "null for every workspace" },
+          workspaces: { type: ["array", "null"], items: str(), description: "null for every project" },
           invitedBy: str("who made it"),
           createdAt: str(),
           expiresAt: str(),
@@ -665,9 +665,9 @@ export const SHAPES: Record<string, Shape> = {
       ok: bool,
       joined: bool,
       declined: bool,
-      account: str(),
+      organization: str(),
       role: str("the role you joined with"),
-      workspaces: { type: ["array", "null"], items: str(), description: "null for every workspace" },
+      workspaces: { type: ["array", "null"], items: str(), description: "null for every project" },
     }),
   },
   "POST /v1/feedback": {
@@ -689,7 +689,7 @@ export const SHAPES: Record<string, Shape> = {
         kind: str("feedback | bug | crash"),
         text: nstr(),
         client: obj({ name: str(), version: str(), os: str(), runtime: str() }, ["name", "version"]),
-        status: str("new | seen | closed: how the foldrun team has it"),
+        status: str("new | seen | closed: how the foldrun organization has it"),
         receivedAt: str("ISO 8601"),
       }, ["id", "kind", "text", "client", "status", "receivedAt"]), "what you sent, newest first, without its context"),
     }, ["feedback"]),
@@ -699,13 +699,13 @@ export const SHAPES: Record<string, Shape> = {
     body: obj({
       category: str("one change: the category's id"),
       enabled: bool,
-      workspace: nstr("only for this workspace (a per-workspace category); omitted or null, account-wide"),
+      workspace: nstr("only for this project (a per-project category); omitted or null, organization-wide"),
       preferences: arr(obj({ category: str(), enabled: bool, workspace: nstr() }, ["category", "enabled"]), "several changes at once, in place of category/enabled/workspace"),
     }),
     response: MailPreferences,
   },
   "GET /v1/me/onboarding": {
-    query: [{ name: "workspace", description: "add that workspace's checklist to the answer; 404 for a workspace outside the caller's scope or that does not exist" }],
+    query: [{ name: "workspace", description: "add that project's checklist to the answer; 404 for a project outside the caller's scope or that does not exist" }],
     response: obj({
       steps: arr(OnboardingStep),
       done: int,
@@ -717,7 +717,7 @@ export const SHAPES: Record<string, Shape> = {
       dismissed: { ...bool, description: "this person hid the card; always false for a key" },
       dismissedAt: nstr(),
       welcomedAt: nstr("when this person first opened the welcome flow; null before, and for a key"),
-      checklist: { ...WorkspaceChecklist, description: "with ?workspace=: that workspace's checklist (absent otherwise)" },
+      checklist: { ...WorkspaceChecklist, description: "with ?workspace=: that project's checklist (absent otherwise)" },
     }),
   },
   "PATCH /v1/me/onboarding": {
@@ -745,24 +745,24 @@ export const SHAPES: Record<string, Shape> = {
     }),
     response: Preferences,
   },
-  "GET /v1/team": {
+  "GET /v1/organization": {
     response: obj({ members: arr(Member) }),
   },
-  "PATCH /v1/team/members/{id}": {
+  "PATCH /v1/organization/members/{id}": {
     body: obj({
-      role: str("admin | editor | viewer — owner is transferred, not set (POST /v1/team/transfer)"),
-      workspaces: { type: ["array", "null"], items: str(), description: "the workspaces they may open; null for all — never wider than your own" },
+      role: str("admin | editor | viewer — owner is transferred, not set (POST /v1/organization/transfer)"),
+      workspaces: { type: ["array", "null"], items: str(), description: "the projects they may open; null for all — never wider than your own" },
     }),
     response: obj({
       ok: bool,
       role: str("their role now"),
-      workspaces: { type: ["array", "null"], items: str(), description: "their workspaces now; null for all" },
+      workspaces: { type: ["array", "null"], items: str(), description: "their projects now; null for all" },
     }),
   },
-  "DELETE /v1/team/members/{id}": {
+  "DELETE /v1/organization/members/{id}": {
     response: OK,
   },
-  "POST /v1/team/transfer": {
+  "POST /v1/organization/transfer": {
     body: obj(
       {
         to: str("the member id who becomes the owner"),
@@ -781,7 +781,7 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({
       ok: bool,
       category: str("the mail category turned off"),
-      workspace: nstr("the workspace it was turned off for; null for account-wide"),
+      workspace: nstr("the project it was turned off for; null for organization-wide"),
     }),
   },
 };

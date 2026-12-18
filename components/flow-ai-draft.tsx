@@ -88,7 +88,7 @@ function DraftDialog({ workspace, tenant, flow, onClose }: { workspace: string; 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState<"draft" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const headers = useMemo(() => ({ "x-foldrun-tenant": tenant, "content-type": "application/json" }), [tenant]);
+  const headers = useMemo(() => ({ "x-foldrun-organization": tenant, "content-type": "application/json" }), [tenant]);
 
   const errors = draft?.issues.filter((i) => i.level === "error") ?? [];
 

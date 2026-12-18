@@ -108,7 +108,7 @@ export function noticeBodySchema(): Schema {
   return obj(
     {
       text: str("One line, what Slack-shaped receivers render"),
-      workspace: nullable(str("The project; null for an account-wide notice (a provider, the account's budget), which only a subscription to every project receives")),
+      workspace: nullable(str("The project; null for an organization-wide notice (a provider, the organization's budget), which only a subscription to every project receives")),
       status: str("The event"),
       summary: str(),
       flow: str(),

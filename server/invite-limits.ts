@@ -36,7 +36,8 @@ function limitsFor(tenant: string, inviter: string, email: string | null, resend
     ...(resendOf ? [{ key: `invite:resend:${resendOf}`, limit: 1, windowSec: RESEND_WAIT_SEC, refusal: (s: number) => `that invite was sent a moment ago — it can be sent again in ${Math.ceil(s / 60)} min` }] : []),
     { key: `invite:inviter:${inviter}`, limit: INVITES_PER_INVITER, windowSec: DAY, refusal: () => `you have made ${INVITES_PER_INVITER} invites today, the most in a day — try again tomorrow` },
     ...(email ? [{ key: `invite:to:${email}`, limit: INVITES_PER_RECIPIENT, windowSec: DAY, refusal: () => "no more invite mail goes to that address today — try again tomorrow, or copy the link and send it yourself" }] : []),
-    { key: `invite:account:${tenant}`, limit: INVITES_PER_ACCOUNT, windowSec: DAY, refusal: () => `this account has made ${INVITES_PER_ACCOUNT} invites today, the most in a day — try again tomorrow` },
+    // Keep the cache key so a deploy preserves today's invite count.
+    { key: `invite:account:${tenant}`, limit: INVITES_PER_ACCOUNT, windowSec: DAY, refusal: () => `this organization has made ${INVITES_PER_ACCOUNT} invites today, the most in a day — try again tomorrow` },
   ];
 }
 

@@ -24,7 +24,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     const { workspace } = await ctx.params;
     const tenant = await requireTenant(req);
     if (!fs.existsSync(workspaceDir(tenant, workspace))) {
-      return refuse(`no workspace "${workspace}"`, 404);
+      return refuse(`no project "${workspace}"`, 404);
     }
     const q = req.nextUrl.searchParams;
     const days = intParam(q.get("days") ?? q.get("since"), 7, 1, 365);

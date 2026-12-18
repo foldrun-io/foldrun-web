@@ -11,9 +11,9 @@ import { claimExpiredInvites, releaseExpiredInvite, findMember } from "./users";
 export type InviteOutcome = "accepted" | "declined" | "expired";
 
 const SENTENCE: Record<InviteOutcome, (who: string, account: string) => string> = {
-  accepted: (who, account) => `${who} accepted your invite and is now in the account "${account}".`,
-  declined: (who, account) => `${who} declined your invite to the account "${account}". Nothing was changed; invite them again if this was a mistake.`,
-  expired: (who, account) => `Your invite to ${who} for the account "${account}" ran out after 7 days without being used. Make a new one if they still need to come in.`,
+  accepted: (who, account) => `${who} accepted your invite and is now in the organization "${account}".`,
+  declined: (who, account) => `${who} declined your invite to the organization "${account}". Nothing was changed; invite them again if this was a mistake.`,
+  expired: (who, account) => `Your invite to ${who} for the organization "${account}" ran out after 7 days without being used. Make a new one if they still need to come in.`,
 };
 
 /** Tell the invite's maker how it ended: "sent", "nobody" when they have

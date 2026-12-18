@@ -1,4 +1,4 @@
-// GET /v1/team/usage/members (FOL-596): an owner or admin sees every member's spend and what is unattributed;
+// GET /v1/organization/usage/members (FOL-596): an owner or admin sees every member's spend and what is unattributed;
 // anyone else only their own line.
 //
 //   node --import ./tests/register.mjs --test tests/usage-members.test.ts
@@ -16,7 +16,7 @@ delete process.env.FOLDRUN_DEV_NO_AUTH;
 const { createApiKey } = await import("../server/auth.ts");
 const { createUser } = await import("../server/users.ts");
 const { append } = await import("@/platform/ledger");
-const route = await import("../app/v1/team/usage/members/route.ts");
+const route = await import("../app/v1/organization/usage/members/route.ts");
 
 const tenant = "members-co";
 const owner = await createUser("owner@members.test", "a long and unusual passphrase 42!", tenant, { request: "free" });
@@ -26,7 +26,7 @@ await append(tenant, { t: now, kind: "adjustment", reason: "usage", usd: -5, pay
 await append(tenant, { t: now, kind: "adjustment", reason: "usage", usd: -1, key: "m3" } as never);
 
 const key = async (role: "viewer" | "admin", workspaces: string[] | null = null) => (await createApiKey(tenant, "k", owner.email, undefined, role, workspaces)).key;
-const get = (k: string | null) => route.GET(new NextRequest("http://localhost/v1/team/usage/members", { headers: k ? { authorization: `Bearer ${k}` } : {} }));
+const get = (k: string | null) => route.GET(new NextRequest("http://localhost/v1/organization/usage/members", { headers: k ? { authorization: `Bearer ${k}` } : {} }));
 
 test("no key is refused", async () => {
   assert.equal((await get(null)).status, 401);
@@ -36,7 +36,7 @@ test("an admin with every project sees the team and the unattributed line", asyn
   const r = await get(await key("admin"));
   assert.equal(r.status, 200, await r.clone().text());
   const b = (await r.json()) as { scope: string; members: { member: string | null; usd: number }[] };
-  assert.equal(b.scope, "team");
+  assert.equal(b.scope, "organization");
   assert.deepEqual(b.members.map((m) => [m.member, m.usd]), [["someone-else", 5], [owner.id, 2], [null, 1]]);
 });
 

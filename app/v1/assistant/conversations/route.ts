@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
     const url = req.nextUrl;
     const workspace = url.searchParams.get("workspace");
     if (workspace && !scopeAllows(actor.workspaces, workspace)) {
-      throw new ApiError(`no workspace "${workspace}"`, 404);
+      throw new ApiError(`no project "${workspace}"`, 404);
     }
     const limit = intParam(url.searchParams.get("limit"), 50, 1, 200);
     const list = await listConversations(tenant, ownerOf(actor), { workspace, q: url.searchParams.get("q"), limit });

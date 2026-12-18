@@ -26,7 +26,7 @@
 import type { Role } from "@/platform/permissions.ts";
 
 export const APP_SCOPES = {
-  "account:read": "viewer",
+  "organization:read": "viewer",
   "project:read": "viewer",
   "runs:read": "viewer",
   "storage:read": "viewer",
@@ -64,11 +64,11 @@ const NAME = "[^/]+";
 /** [methods, anchored path pattern, scope]. The first rule that matches decides. */
 export const APP_ROUTES: ReadonlyArray<readonly [readonly Method[], RegExp, AppScope]> = [
   // ---- the account, read
-  // Not GET /v1/team/defaults or /v1/team/jobs: they carry notification URLs,
+  // Not GET /v1/organization/defaults or /v1/organization/jobs: they carry notification URLs,
   // which may hold a credential an app could keep after it is disconnected.
-  [["GET"], /^\/v1\/team\/(api|flags|usage|usage\/(budget|compute|history|rates))$/, "account:read"],
-  [["GET"], /^\/v1\/(approvals|issues|schedule|insights|observe|me|me\/inbox)$/, "account:read"],
-  [["GET"], new RegExp(`^/v1/issues/${NAME}$`), "account:read"],
+  [["GET"], /^\/v1\/organization\/(api|flags|usage|usage\/(budget|compute|history|rates))$/, "organization:read"],
+  [["GET"], /^\/v1\/(approvals|issues|schedule|insights|observe|me|me\/inbox)$/, "organization:read"],
+  [["GET"], new RegExp(`^/v1/issues/${NAME}$`), "organization:read"],
 
   // ---- runs (before the project rules: a run path is a project path too)
   [["GET"], new RegExp(`^${W}/runs(/${NAME}(/(archive|compare|files|live|stream|trace|calls/${NAME}))?)?$`), "runs:read"],
@@ -93,12 +93,12 @@ export const APP_ROUTES: ReadonlyArray<readonly [readonly Method[], RegExp, AppS
   [["GET"], new RegExp(`^${W}$`), "project:read"],
   [["GET"], new RegExp(`^${W}/(source|flows|agents|agents/import|evals|evals/trends|evals/${NAME}/grades|history|check|vocabulary|triggers|a2a|export|proposals|proposals/${NAME}|observe|runtimes|notify/deliveries)$`), "project:read"],
   [["POST"], new RegExp(`^${W}/flows/${NAME}/filter$`), "project:read"],
-  [["GET"], /^\/v1\/(knowledge|tools|hooks|memory|team\/(skills|gallery))$/, "project:read"],
+  [["GET"], /^\/v1\/organization\/(knowledge|tools|hooks|memory|skills|gallery)$/, "project:read"],
   [["PUT", "PATCH", "DELETE"], new RegExp(`^${W}/source$`), "project:write"],
   [["POST"], new RegExp(`^${W}/(deploy|flows|agents|evals|import|assets|restore|proposals/${NAME})$`), "project:write"],
   [["POST", "PATCH", "DELETE"], new RegExp(`^${W}/flows/draft$`), "project:write"],
   [["PATCH"], new RegExp(`^${W}/(flows|agents)/${NAME}$`), "project:write"],
-  [["POST", "PUT", "DELETE"], /^\/v1\/(knowledge|tools|hooks|memory|team\/skills)$/, "project:write"],
+  [["POST", "PUT", "DELETE"], /^\/v1\/organization\/(knowledge|tools|hooks|memory|skills)$/, "project:write"],
 ];
 
 /** A second scope a request needs because of what its query asks (FOL-682,

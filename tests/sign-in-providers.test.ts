@@ -37,6 +37,7 @@ const { forwardedUrl } = await import("../server/provider-pages.ts");
 const callback = await import("../app/auth/[provider]/callback/route.ts");
 const list = await import("../app/v1/auth/providers/route.ts");
 const deviceStart = await import("../app/v1/auth/providers/[provider]/device/route.ts");
+const { RESOLVED_VERSION_HEADER } = await import("../server/api-version.ts");
 const deviceToken = await import("../app/v1/auth/providers/[provider]/device/token/route.ts");
 const { hashBackup } = await import("../server/totp.ts");
 const { readToken, mintToken, hashFingerprint } = await import("../server/auth-tokens.ts");
@@ -307,8 +308,8 @@ test("sign-up closed: a new address is refused, and nothing is made", async () =
 
 // ---------- the CLI ----------
 
-const post = (host: string, p: string, body: unknown, provider: string) =>
-  (p.endsWith("/token") ? deviceToken : deviceStart).POST(new NextRequest(`https://${host}${p}`, { method: "POST", headers: { host, "content-type": "application/json" }, body: JSON.stringify(body) }), params(provider));
+const post = (host: string, p: string, body: unknown, provider: string, version?: string) =>
+  (p.endsWith("/token") ? deviceToken : deviceStart).POST(new NextRequest(`https://${host}${p}`, { method: "POST", headers: { host, "content-type": "application/json", ...(version ? { [RESOLVED_VERSION_HEADER]: version } : {}) }, body: JSON.stringify(body) }), params(provider));
 
 test("CLI: GitHub's device flow ends in a foldrun login key; pending, slow down and refusals are said", async () => {
   configure("foldrun", "github", true);
@@ -327,7 +328,8 @@ test("CLI: GitHub's device flow ends in a foldrun login key; pending, slow down 
   assert.deepEqual(await (await post(FOLDRUN, "/v1/auth/providers/github/device/token", { device: started.device }, "github")).json(), { status: "pending", interval: 10 });
   const ok = await (await post(FOLDRUN, "/v1/auth/providers/github/device/token", { device: started.device }, "github")).json();
   assert.equal(ok.status, "approved");
-  assert.equal(ok.account, tenant);
+  assert.equal(ok.organization, tenant);
+  assert.equal(ok.account, undefined);
   assert.equal(ok.email, u.email);
   assert.match(ok.token, /^fr_/);
   // A device request from one brand's host is refused on the other's, and one not ours is refused.
@@ -377,7 +379,8 @@ test("CLI: an unlinked login is told to link in the browser; an unknown address 
   assert.equal((await post(FOLDRUN, "/v1/auth/providers/github/device/token", { challenge: m.challenge, code: "wrong-code-x" }, "github")).status, 401);
   const ok = await (await post(FOLDRUN, "/v1/auth/providers/github/device/token", { challenge: m.challenge, code: "backup-code-2" }, "github")).json();
   assert.equal(ok.status, "approved");
-  assert.equal(ok.account, tenant);
+  assert.equal(ok.organization, tenant);
+  assert.equal(ok.account, undefined);
 });
 
 test("CLI: GitLab's device flow starts and polls through this server with the secret, which never leaves it", async () => {
@@ -395,8 +398,10 @@ test("CLI: GitLab's device flow starts and polls through this server with the se
     assert.equal(new URLSearchParams(calls.find((c) => c.url === "https://gitlab.test/oauth/authorize_device")!.body).get("client_secret"), "foldrun-gitlab-secret");
     glPerson = { sub: "77", nickname: "tanuki", email: u.email, email_verified: true };
     devicePolls = ["token"];
-    const ok = await (await post(FOLDRUN, "/v1/auth/providers/gitlab/device/token", { device: started.device }, "gitlab")).json();
+    const ok = await (await post(FOLDRUN, "/v1/auth/providers/gitlab/device/token", { device: started.device }, "gitlab", "2026-12-23")).json();
     assert.equal(ok.status, "approved");
+    assert.equal(ok.account, tenant);
+    assert.equal(ok.organization, undefined);
     assert.equal(new URLSearchParams(calls.find((c) => c.url === "https://gitlab.test/oauth/token")!.body).get("client_secret"), "foldrun-gitlab-secret");
     assert.ok(calls.some((c) => c.url === "https://gitlab.test/oauth/revoke"), "the token went back at once");
     // An address GitLab has not verified is refused.

@@ -2,7 +2,7 @@
 // and by model, then the newest calls one by one. Counts and words only — the
 // page never shows what was said or done. A reply with several tool calls at
 // once, or the same tool twice, is how "the app opens a window per step"
-// shows up. Read from the same store as GET /v1/team/diagnostics.
+// shows up. Read from the same store as GET /v1/organization/diagnostics.
 
 import { DiagnosticsTraceCard } from "@/components/diagnostics-trace";
 import { traceView } from "@/platform/gateway-trace";
@@ -32,7 +32,7 @@ export default async function DiagnosticsPage({ searchParams }: { searchParams: 
   const { tenant = "default" } = await searchParams;
   if (!fs.existsSync(accountDir(tenant))) return <Page><EmptyState icon={<Activity />} title={$t("observe.page.diagnosticsNoAccount")} /></Page>;
   // The whole account's calls: not for a member limited to some projects
-  // (FOL-650), as GET /v1/team/diagnostics refuses them.
+  // (FOL-650), as GET /v1/organization/diagnostics refuses them.
   if ((await viewerScope()) !== null) return <Page><PageHeader title={$t("observe.page.diagnosticsTitle")} /><EmptyState icon={<Activity />} title={$t("observe.page.diagnosticsNeedsEveryWorkspace")} /></Page>;
   const [summary, calls, trace, role, scope] = await Promise.all([gatewaySummary(tenant, 7), recentGatewayCalls(tenant, { days: 1, limit: 100 }), traceView(tenant, 100), viewerRole(), viewerScope()]);
   const mayManage = (role === null || can(role, "project:manage")) && scope === null;

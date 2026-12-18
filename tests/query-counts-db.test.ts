@@ -77,6 +77,8 @@ test("the role and workspaces the session read carries are the ones the full rea
   for (const u of [ownerA, ownerB]) await U.setEmailVerified(u.id);
   // ownerA joins B as an editor limited to one project.
   await U.joinAccount((await U.mintInvite(B, "editor", { email: ownerA.email, workspaces: ["desk"], by: { id: ownerB.id, email: ownerB.email } })).token, ownerA.id);
+  assert.deepEqual((await U.findMember(B, { id: ownerA.id }))?.workspaces, ["desk"]);
+  assert.deepEqual(await U.allowedWorkspaces(B, ownerA.id), ["desk"]);
   const stays: [string, string][] = [[A, ownerA.id], [A, editor.id], [A, viewer.id], [A, admin.id], [B, ownerB.id], [B, ownerA.id]];
   const seen: string[] = [];
   for (const [tenant, id] of stays) {

@@ -521,13 +521,13 @@ export async function mintTeamKey(
   team: string,
   hostname: string,
 ): Promise<{ key: string; team: string; email: string; role: Role; workspaces: string[] | null; expiresAt: string | null }> {
-  if (team === from.tenant) throw new ApiError("this machine is already signed in to that team", 400);
+  if (team === from.tenant) throw new ApiError("this machine is already signed in to that organization", 400);
   const { listApiKeys } = await import("./auth.ts");
   const { standingOf } = await import("./users.ts");
   const source = (await listApiKeys(from.tenant)).find((k) => k.id === from.keyId);
   if (!source || source.revokedAt || source.origin !== "cli-login") throw new ApiError("this machine's sign-in no longer stands — run `foldrun login` again", 401);
   // The one sentence for a team they are not in and one that does not exist (as moveSession says it).
-  const notIn = () => new ApiError("you are not a member of that team", 404);
+  const notIn = () => new ApiError("you are not a member of that organization", 404);
   const standing = await standingOf(team, from.userId).catch(() => null);
   if (!standing) throw notIn();
   const role: Role = standing.role === "owner" ? "admin" : standing.role;

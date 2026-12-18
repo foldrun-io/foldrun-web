@@ -35,14 +35,14 @@ export function refuseUnknownWorkspaces(tenant: string, body: Record<string, unk
   // every name to its one folder (Codex review).
   const have = new Set(listWorkspaces(tenant).map((w) => w.name));
   const missing = names.filter((w) => !have.has(w));
-  if (missing.length) throw new ApiError(`no project named ${missing.join(", ")} in this account`, 400);
+  if (missing.length) throw new ApiError(`no project named ${missing.join(", ")} in this organization`, 400);
 }
 
 /** Test sends per subscription per hour (a new test or one sent again), as notify/test holds a workspace's. */
 export const TESTS_PER_HOUR = 10;
 
 export function refuseReadOnlyView(actor: Pick<Actor, "readOnly">): void {
-  if (actor.readOnly) throw new ApiError("a read-only view does not see the account's webhook subscriptions: their urls may carry tokens", 403);
+  if (actor.readOnly) throw new ApiError("a read-only view does not see the organization's webhook subscriptions: their urls may carry tokens", 403);
 }
 
 /** After a write that committed (a rotated secret is the only copy): the

@@ -282,6 +282,10 @@ const STARTS_A_RUN = /\/(run|rerun)$/;
 
 /** The query as it counts toward the fingerprint. */
 export function requestQuery(url: URL): string {
+  if (/^\/v1\/skills(?:\/|$)/.test(url.pathname)) {
+    // Hash the same query bytes as the pre-rename upload.
+    return url.search.replace(/([?&]scope=)organization(?=&|$)/g, "$1team");
+  }
   if (!STARTS_A_RUN.test(url.pathname)) return url.search;
   const kept = [...url.searchParams].filter(([k]) => !HOW_TO_ANSWER.has(k));
   return kept.length ? `?${new URLSearchParams(kept).toString()}` : "";
@@ -318,8 +322,9 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
   // Persist the pre-rename route identity so both pod generations see the same claim.
   const path = req.nextUrl.pathname
     .replace(/^\/v1\/projects(?=\/|$)/, "/v1/workspaces")
-    .replace(/^\/v1\/(knowledge|tools|hooks|memory)$/, "/v1/library/$1")
-    .replace(/^\/v1\/team\/(skills(?:\/import)?|gallery)$/, "/v1/library/$1");
+    .replace(/^\/v1\/organization\/(knowledge|tools|hooks|memory)$/, "/v1/library/$1")
+    .replace(/^\/v1\/organization\/(skills(?:\/import)?|gallery)$/, "/v1/library/$1")
+    .replace(/^\/v1\/organization(?=\/|$)/, "/v1/team");
   const operation = `${req.method} ${path}`;
   const scopeId = (scope?: string) => sha(`${auth.tenant}\n${auth.actor.kind}:${auth.actor.id}\n${operation}${scope ? `\n${scope}` : ""}\n${key}`).slice(0, 40);
   let id: string | undefined;

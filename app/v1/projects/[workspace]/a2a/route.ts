@@ -16,7 +16,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
   try {
     const { workspace } = await ctx.params;
     const { tenant, actor } = await requireCaller(req);
-    if (!listWorkspaces(tenant).some((w) => w.name === workspace)) return refuse(`no such workspace: ${workspace}`, 404);
+    if (!listWorkspaces(tenant).some((w) => w.name === workspace)) return refuse(`no such project: ${workspace}`, 404);
     const view = await workspaceA2a(req, tenant, workspace);
     return NextResponse.json(can(actor.role, "keys:manage") ? view : { ...view, keys: null });
   } catch (err) {

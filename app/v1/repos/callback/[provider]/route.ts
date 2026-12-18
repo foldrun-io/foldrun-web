@@ -45,7 +45,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ provider: s
   const q = req.nextUrl.searchParams;
   const state = openState(q.get("state"));
   // Without our own state there is nowhere trusted to send the browser.
-  if (!state || state.p !== provider) return new NextResponse("This link has expired or was not made here. Start again from Team settings → Git.", { status: 400, headers: { "content-type": "text/plain; charset=utf-8" } });
+  if (!state || state.p !== provider) return new NextResponse("This link has expired or was not made here. Start again from Organization settings → Git.", { status: 400, headers: { "content-type": "text/plain; charset=utf-8" } });
   const back = (what: Record<string, string>) => {
     const u = new URL(`${brandDashboard(state.b, req)}/dashboard/settings`);
     u.searchParams.set("tab", "git");

@@ -10,7 +10,7 @@ import { $t } from "@/i18n";
 import type { EvalResult } from "@/lib/evals";
 
 export async function runEval(workspace: string, tenant: string, name: string): Promise<EvalResult> {
-  const headers = { "content-type": "application/json", "x-foldrun-tenant": tenant };
+  const headers = { "content-type": "application/json", "x-foldrun-organization": tenant };
   const res = await fetch(`/v1/projects/${workspace}/evals/${name}/run`, {
     method: "POST",
     headers,

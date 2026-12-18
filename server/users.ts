@@ -504,7 +504,7 @@ async function addUser(
   // check and sweep (Codex, FOL-317).
   if (normalized.startsWith("key:")) throw new Error("that is not an email address");
   if (!opts.passwordless) await assertPasswordPolicy(password, normalized);
-  assertSafeName(tenant, "account name");
+  assertSafeName(tenant, "organization name");
   const allowed = await decide();
 
   const salt = crypto.randomBytes(16).toString("hex");
@@ -650,7 +650,7 @@ export async function createUser(email: string, password: string, tenant: string
     // the route checked the token before the lock, and the lock checks the
     // door it actually took, so a first sign-up cannot slip in between.
     if (admission === "bootstrap" && process.env.FOLDRUN_SETUP_TOKEN && !setupToken) {
-      throw Object.assign(new Error("this install's first account needs its setup link"), { status: 403 });
+      throw Object.assign(new Error("this install's first organization needs its setup link"), { status: 403 });
     }
     return admission;
   });
@@ -696,8 +696,8 @@ export async function createLinkedAccount(email: string, password: string, tenan
   return addUser(email, password, tenant, { brand, waitlistOffer: opts.waitlistOffer }, async () => (facts) => {
     // CloudAgent's sign-up paused while this waited for the lock: no new team there either (Codex r1).
     if (brand === "cloudagent" && cloudagentSignupPaused()) throw Object.assign(new Error("signups are closed on this install"), { status: 400 });
-    if (facts.emailTaken) throw Object.assign(new Error("an account with that email already exists"), { status: 409 });
-    if (facts.nameTaken) throw Object.assign(new Error("that account name is taken"), { status: 409 });
+    if (facts.emailTaken) throw Object.assign(new Error("an organization with that email already exists"), { status: 409 });
+    if (facts.nameTaken) throw Object.assign(new Error("that organization name is taken"), { status: 409 });
     return "link";
   });
 }
@@ -902,7 +902,7 @@ export function sessionCookieOptions(req: { headers: Headers; url: string }, exp
 // grants and to whom, and is used up in the same transaction that creates
 // the member. Removing or demoting the member who made it, or removing the
 // person it was for, revokes it; so does a newer invite to the same
-// address, and Settings → Team. Older link forms (inv1–inv3) are refused.
+// address, and Settings → Members. Older link forms (inv1–inv3) are refused.
 
 const INVITE_DAYS = 7;
 // Two links name one invite (FOL-464), each with its own secret: `inv5` is
@@ -951,7 +951,7 @@ function parseInviteToken(token: string | undefined): { id: string; expires: num
  *  and every workspace it opens still one they can open. */
 function minterStillMay(users: UserRecord[], row: InviteRow): boolean {
   const role = roleOfMembers(users, row.tenant, row.createdBy);
-  if (!role || !can(role, "team:manage")) return false;
+  if (!role || !can(role, "organization:manage")) return false;
   if (row.role === "admin" && !can(role, "admins:manage")) return false;
   const minter = users.find((u) => u.tenant === row.tenant && u.id === row.createdBy)!;
   const scope = ownerOfMembers(users, row.tenant)?.id === minter.id ? null : (minter.workspaces ?? null);
@@ -986,17 +986,17 @@ export async function mintInvite(
     // FOL-317: an invite lets someone in; a maker whose address is not
     // confirmed makes none (a key acting for them included).
     const confirmedMaker = users.find((u) => u.tenant === tenant && u.id === opts.by.id);
-    if (!confirmedMaker) throw Object.assign(new Error("an invite is made by a person of this account"), { status: 403 });
+    if (!confirmedMaker) throw Object.assign(new Error("an invite is made by a person of this organization"), { status: 403 });
     assertConfirmed(confirmedMaker);
     // The one thing the inviter may be told about an address: it is already
     // in this account. They can read the member list anyway.
     if (email && users.some((u) => u.tenant === tenant && u.email.toLowerCase() === email)) {
-      throw Object.assign(new Error(`${email} is already a member of this account`), { status: 409 });
+      throw Object.assign(new Error(`${email} is already a member of this organization`), { status: 409 });
     }
     let gone: InviteRow[] = [];
     if (email) {
       // Only the ones this maker could revoke by hand (DELETE
-      // /v1/team/invites/<id>): inside their scope, and an admin invite
+      // /v1/organization/invites/<id>): inside their scope, and an admin invite
       // only by the owner. Anything else stays pending beside the new one.
       const makerRole = opts.by.role ?? roleOfMembers(users, tenant, opts.by.id);
       const maker = users.find((u) => u.tenant === tenant && u.id === opts.by.id);
@@ -1172,12 +1172,12 @@ export async function reachInvite(
     if (who.credential && !(await credentialStands(tenant, me, who.credential, t as never))) throw staleCredential();
     const now = roleOfMembers(users, tenant, me.id);
     const role = now && RANK[now] < RANK[who.role] ? now : who.role;
-    if (!now || !can(role, "team:manage")) throw refuse("your role changed while the request was on its way — look again and retry", 403);
+    if (!now || !can(role, "organization:manage")) throw refuse("your role changed while the request was on its way — look again and retry", 403);
     const mine = ownerOfMembers(users, tenant)?.id === me.id ? null : (me.workspaces ?? null);
     const scope = who.workspaces === null ? mine : mine === null ? who.workspaces : who.workspaces.filter((w) => mine.includes(w));
     const row = await invites.get(id);
     if (!row || row.tenant !== tenant || inviteStatus(row) !== "pending") throw refuse("no such pending invite", 404);
-    if (!withinScope(row.workspaces, scope)) throw refuse("that invite opens workspaces you were not given — only someone with every workspace can do this", 403);
+    if (!withinScope(row.workspaces, scope)) throw refuse("that invite opens projects you were not given — only someone with every project can do this", 403);
     if (row.role === "admin" && !can(role, "admins:manage")) throw refuse("only the owner can do this with an admin invite", 403);
     return { ...viewOf(row), path: invitePath(row), mailPath: inviteMailPath(row) };
   });
@@ -1302,7 +1302,7 @@ async function joinIn(
   // account's provider (email.ts authMail), and that account's admins,
   // who can read what their provider sent, would hold the way into every
   // other account the login is in.
-  if (!installSendsMail()) throw Object.assign(new Error("this install has no mail sender of its own (FOLDRUN_RESEND_API_KEY): one login in several accounts needs it, for recovery mail no account's own provider handles"), { status: 409 });
+  if (!installSendsMail()) throw Object.assign(new Error("this install has no mail sender of its own (FOLDRUN_RESEND_API_KEY): one login in several organizations needs it, for recovery mail no organization's own provider handles"), { status: 409 });
   if (!minterStillMay(users, row)) throw invalidInvite();
   if (users.some((u) => u.id === userId && u.tenant === row.tenant)) {
     throw Object.assign(new Error(`you are already in ${row.tenant}`), { status: 409 });
@@ -1388,7 +1388,7 @@ export async function moveSession(
     if (parsed) ({ user: to, invite } = await joinIn(users, invites, t, parsed.id, me.id, seats));
     // Never "no such account": one they are not in and one that does not exist read the same.
     else to = users.find((u) => u.id === me.id && u.tenant === (target as { account: string }).account);
-    if (!to) throw Object.assign(new Error("you are not in that account"), { status: 404 });
+    if (!to) throw Object.assign(new Error("you are not in that organization"), { status: 404 });
     const session = await mintSession(to, userAgent, { mfa: from.mfa, ...(from.method ? { method: from.method } : {}), continues: { expires: from.expires!, mfaAt: from.mfaAt ?? null }, on: t });
     return { user: to, ...(invite ? { invite } : {}), session };
   });
@@ -1495,7 +1495,7 @@ export async function acceptInvite(
   return { user, invite, mailed: Boolean(user.emailVerifiedAt) };
 }
 
-/** An invite as the team page and GET /v1/team/invites show it — never
+/** An invite as the team page and GET /v1/organization/invites show it — never
  *  the link, which exists only in the answer that minted it. */
 export interface InviteView {
   id: string;
@@ -1581,14 +1581,14 @@ export async function revokeInvitesBeyond(
     if (r.createdBy !== member.id) return false;
     if (before && Date.parse(String(r.createdAt)) >= before.getTime()) return false;
     if (!now) return true;
-    if (!can(now.role, "team:manage")) return true;
+    if (!can(now.role, "organization:manage")) return true;
     if (r.role === "admin" && !can(now.role, "admins:manage")) return true;
     return !withinScope(r.workspaces, now.workspaces);
   };
   return mutateUsers(async (_users, invites) => {
     const pending = (await invites.ofTenant(tenant)).filter((r) => inviteStatus(r) === "pending");
     const ids = pending.filter((r) => beyond(r) || (!now && r.email === email)).map((r) => r.id);
-    const reason = now ? "its maker's role or workspaces narrowed" : "its maker or addressee left the team";
+    const reason = now ? "its maker's role or projects narrowed" : "its maker or addressee left the organization";
     return (await invites.revoke(ids, by, reason)).map((r) => r.id);
   });
 }
@@ -1700,10 +1700,10 @@ export async function setMemberScope(tenant: string, id: string, workspaces: str
   return mutateUsers((users) => {
   const target = users.find((u) => u.tenant === tenant && u.id === id);
   if (!target) throw Object.assign(new Error("no such member"), { status: 404 });
-  if (ownerOfMembers(users, tenant)?.id === id) throw Object.assign(new Error("the owner sees every workspace"), { status: 400 });
+  if (ownerOfMembers(users, tenant)?.id === id) throw Object.assign(new Error("the owner sees every project"), { status: 400 });
   const actual = roleOfMembers(users, tenant, actorId);
   const actorRole = actual && ceiling && outranks(actual, ceiling) ? ceiling : actual;
-  if (!actorRole || !can(actorRole, "team:manage")) throw Object.assign(new Error("your role cannot change who sees what"), { status: 403 });
+  if (!actorRole || !can(actorRole, "organization:manage")) throw Object.assign(new Error("your role cannot change who sees what"), { status: 403 });
   if (id !== actorId && actorRole !== "owner") {
     // Strictly above them: an admin narrowing another admin to no
     // workspaces would lock them out, and only the owner makes or unmakes
@@ -1752,7 +1752,7 @@ function assertWithinCeiling(users: UserRecord[], tenant: string, targetId: stri
   if (!ceiling) return;
   const actual = roleOfMembers(users, tenant, actorId);
   if (!actual || !outranks(actual, ceiling)) return;
-  if (!can(ceiling, "team:manage")) throw Object.assign(new Error(`this sign-in acts as ${ceiling}, which cannot manage the team`), { status: 403 });
+  if (!can(ceiling, "organization:manage")) throw Object.assign(new Error(`this sign-in acts as ${ceiling}, which cannot manage the organization`), { status: 403 });
   const target = roleOfMembers(users, tenant, targetId);
   if ((next === "admin" || target === "admin") && !can(ceiling, "admins:manage")) {
     throw Object.assign(new Error("making, changing or removing an admin is the owner's, in the browser — a `foldrun login` key acts as admin"), { status: 403 });
@@ -1793,12 +1793,12 @@ export async function transferOwnership(tenant: string, toId: string, actorId: s
       const now = ownedBy(users, toId).filter((a) => a !== tenant);
       if (now.length !== owned.length || now.some((a) => !owned.includes(a))) {
         if (attempt < 2) return true;
-        throw Object.assign(new Error("the accounts this person owns changed while the request was on its way — try again"), { status: 409 });
+        throw Object.assign(new Error("the organizations this person owns changed while the request was on its way — try again"), { status: 409 });
       }
       assertCanTransfer(users, tenant, toId, actorId); // throws with a status
       // Every account involved is exempt (or limits off): nothing to count.
       if (lead && allowed !== null && allowed !== "unlimited" && typeof allowed === "number" && now.length + 1 > allowed) {
-        throw new PlanLimitRefused(lead, "teams_owned", now.length, { allowed, needed: now.length + 1, what: `they already own ${now.length} account${now.length === 1 ? "" : "s"}, and their largest plan lets one person own ${allowed}` });
+        throw new PlanLimitRefused(lead, "teams_owned", now.length, { allowed, needed: now.length + 1, what: `they already own ${now.length} organization${now.length === 1 ? "" : "s"}, and their largest plan lets one person own ${allowed}` });
       }
       transferIn(users, tenant, toId, actorId);
       return false;
@@ -1807,7 +1807,7 @@ export async function transferOwnership(tenant: string, toId: string, actorId: s
   }
 }
 
-/** The accounts this person owns now (GET /v1/team/limits). */
+/** The accounts this person owns now (GET /v1/organization/limits). */
 export async function accountsOwnedBy(personId: string): Promise<string[]> {
   return ownedBy(await readUsers(), personId);
 }
@@ -1868,7 +1868,7 @@ export async function removeMember(tenant: string, id: string, actorId: string, 
     const ids = (await invites.ofTenant(tenant))
       .filter((r) => inviteStatus(r) === "pending" && (r.createdBy === id || r.email === email))
       .map((r) => r.id);
-    const revoked = await invites.revoke(ids, by, "its maker or addressee left the team");
+    const revoked = await invites.revoke(ids, by, "its maker or addressee left the organization");
     // Their keys too, under the same lock (FOL-320, Codex): a key minted for
     // a person takes this lock to check them (createApiKey's makerId), so
     // none slips in between, and a crash here rolls the removal back with

@@ -35,7 +35,7 @@ const resultLine = obj({
 type Operation = Shape & { summary: string; description?: string; errors: number[] };
 export const BATCH_SHAPES: Record<string, Operation> = {
   [`GET ${base}`]: {
-    summary: "List the team's message batches, newest first", errors: [400, 404],
+    summary: "List the organization's message batches, newest first", errors: [400, 404],
     query: [
       { name: "limit", description: "Page size", schema: { ...int, minimum: 1, maximum: 1000, default: 20 } },
       { name: "before_id", description: "Newer than this batch. Use at most one cursor.", schema: id },

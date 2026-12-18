@@ -23,7 +23,7 @@ type View = { serviceAccounts: Account[]; legacyA2aKeys: Key[] };
 
 export function ServiceAccountsPanel({ workspace, tenant, published }: { workspace: string; tenant: string; published: string[] }) {
   const base = `/v1/projects/${encodeURIComponent(workspace)}/service-accounts`;
-  const hdr = (json = false): Record<string, string> => ({ ...(tenant !== "default" ? { "x-foldrun-tenant": tenant } : {}), ...(json ? { "content-type": "application/json" } : {}) });
+  const hdr = (json = false): Record<string, string> => ({ ...(tenant !== "default" ? { "x-foldrun-organization": tenant } : {}), ...(json ? { "content-type": "application/json" } : {}) });
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

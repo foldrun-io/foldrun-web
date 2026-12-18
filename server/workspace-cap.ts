@@ -40,7 +40,7 @@ export async function workspaceCapRefusal(tenant: string, name: string): Promise
   if (cap === null) return null;
   const existing = listWorkspaces(tenant);
   if (existing.some((w) => w.name === name) || existing.length < cap) return null;
-  return `this plan includes ${cap} workspace${cap === 1 ? "" : "s"} — delete one or upgrade`;
+  return `this plan includes ${cap} project${cap === 1 ? "" : "s"} — delete one or upgrade`;
 }
 
 /**

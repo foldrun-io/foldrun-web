@@ -239,7 +239,7 @@ test("a closed install refuses a sign-up before it looks at the password", async
   process.env.FOLDRUN_OPEN_SIGNUP = "0";
   try {
     // "short" would fail the password policy first if that still ran first.
-    const r = await signup.POST(new NextRequest("http://x/v1/auth/signup", json({ email: "stranger@people.test", password: "short", account: "stranger" })));
+    const r = await signup.POST(new NextRequest("http://x/v1/auth/signup", json({ email: "stranger@people.test", password: "short", organization: "stranger" })));
     assert.equal(r.status, 400);
     assert.equal((await r.json()).error, "signups are closed on this install");
   } finally {
@@ -283,7 +283,7 @@ test("the /verify page's messages show the address it confirms, or both addresse
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { $rich, $el } = await import("@/i18n");
   const html = (n: unknown) => renderToStaticMarkup(React.createElement(React.Fragment, null, n as never)).replace(/<[^>]+>/g, "");
-  assert.equal(html($rich("auth.verify-page.confirmThatIsYours", { email: $el(React.createElement("span", null, "ana@example.test")) })), "Confirm that ana@example.test is yours, to turn your account on.");
+  assert.equal(html($rich("auth.verify-page.confirmThatIsYours", { email: $el(React.createElement("span", null, "ana@example.test")) })), "Confirm that ana@example.test is yours to activate your profile.");
   assert.equal(html($rich("auth.verify-page.moveFromTo", { from: $el(React.createElement("span", null, "a@x.test")), to: $el(React.createElement("span", null, "b@x.test")) })), "Move your foldrun login from a@x.test to b@x.test.");
   const src = fs.readFileSync(path.join(import.meta.dirname, "../app/(auth)/verify/page.tsx"), "utf8");
   assert.match(src, /referrer: "strict-origin"/, "the token in the URL goes in no Referer, and the POST keeps its Origin");

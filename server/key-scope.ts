@@ -34,10 +34,10 @@ export function withinMinter(minter: KeyGrant, asked: { role: Role; workspaces?:
   if (minter.workspaces !== null) {
     if (asked.workspaces === undefined) workspaces = [...minter.workspaces];
     else if (workspaces === null) {
-      throw new KeyScopeError("you are scoped to some workspaces, so a key must name which — it cannot open them all");
+      throw new KeyScopeError("you are scoped to some projects, so a key must name which — it cannot open them all");
     } else {
       const beyond = workspaces.filter((w) => !scopeAllows(minter.workspaces, w));
-      if (beyond.length) throw new KeyScopeError(`you cannot give a key a workspace you cannot open: ${beyond.join(", ")}`);
+      if (beyond.length) throw new KeyScopeError(`you cannot give a key a project you cannot open: ${beyond.join(", ")}`);
     }
   }
   return { role: asked.role, workspaces };

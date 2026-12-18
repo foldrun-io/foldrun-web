@@ -131,7 +131,10 @@ test("every route in the generated list and in app/v1 has a row, and every row i
   const rows = new Set(TABLE.map(([m, p]) => `${m} ${p}`));
   const overlayHere = OVERLAY_ROWS.some(([, p]) => fs.existsSync(fileOf(p)));
   const listed = new Set<string>();
-  for (const r of ROUTES) for (const m of r.methods) listed.add(`${m} ${r.path}`);
+  for (const r of ROUTES) {
+    const routeFileShape = r.path.replace("{project}", "{workspace}").replace("{organization}", "{tenant}");
+    for (const m of r.methods) listed.add(`${m} ${routeFileShape}`);
+  }
   const missing = [...listed].filter((k) => !rows.has(k) && (overlayHere || !OVERLAY_ONLY.test(k.split(" ")[1])) && !k.split(" ")[1].startsWith("/s/"));
   assert.deepEqual(missing, [], `routes with no row in authz-matrix-table.ts: ${missing.join(", ")}`);
   const stale = [...rows].filter((k) => !listed.has(k) && !k.includes("/v1/support/"));
@@ -229,10 +232,10 @@ test("a stranger asking for A's workspace or run is told exactly what it is told
 });
 
 // ---- a caller's own claims about who it is are not read --------------------------------------
-test("x-foldrun-tenant, forwarded headers, ?tenant=, a body's tenant and a method override change nothing", async () => {
+test("x-foldrun-organization, forwarded headers, ?tenant=, a body's tenant and a method override change nothing", async () => {
   const spoof = {
     extraHeaders: {
-      "x-foldrun-tenant": A.tenant, "x-tenant": A.tenant, "x-forwarded-for": "127.0.0.1", "x-forwarded-host": "localhost", "x-forwarded-proto": "https",
+      "x-foldrun-organization": A.tenant, "x-tenant": A.tenant, "x-forwarded-for": "127.0.0.1", "x-forwarded-host": "localhost", "x-forwarded-proto": "https",
       "x-real-ip": "127.0.0.1", "x-original-url": `/v1/projects/${A.ws}`, "x-http-method-override": "DELETE", "x-middleware-subrequest": "middleware:middleware:middleware:middleware:middleware",
     },
     query: `tenant=${A.tenant}&account=${A.tenant}&_method=DELETE`,
@@ -414,7 +417,7 @@ test("the workspace export a viewer may take, and the account export an owner ma
   assert.ok(all.includes(A.content), "the export has the workspace's files");
   for (const s of [...NEVER_SHOWN, ...Object.values(TOKENS)]) assert.ok(!all.includes(s), `the export holds ${s.slice(0, 18)}…`);
   assert.deepEqual(ws.map((e) => e.path).filter((p) => /^(runs|\.|secrets|hooks\.json|state\/keys)/.test(p) || /secret|\.env|credential/i.test(p)), [], "no run records, secrets or dotfiles");
-  const acct = await call({ method: "GET", path: "/v1/team/export", params: PARAM_A, who: WHO.ownerSession });
+  const acct = await call({ method: "GET", path: "/v1/organization/export", params: PARAM_A, who: WHO.ownerSession });
   assert.equal(acct!.status, 200);
   for (const s of [...NEVER_SHOWN, ...Object.values(TOKENS)]) assert.ok(!acct!.body.includes(s), `the account export holds ${s.slice(0, 18)}…`);
   assert.ok(!/"(hash|salt)"/.test(acct!.body));
@@ -430,8 +433,22 @@ test("the key list and the team list show each caller only what its role and sco
   assert.deepEqual(await keysOf(WHO.strangerKey), [IDS.keyB]);
   for (const who of [WHO.viewerKey, WHO.editorKey, WHO.viewerSession, WHO.scopedSession, WHO.anon]) assert.ok([401, 403].includes((await call({ method: "GET", path: "/v1/keys", params: PARAM_A, who }))!.status), `${who.label} cannot list keys`);
   // The team list: the people of the caller's own account, no credentials.
-  const team = JSON.parse((await call({ method: "GET", path: "/v1/team", params: PARAM_A, who: WHO.viewerSession }))!.body) as { members: Record<string, unknown>[] };
+  const team = JSON.parse((await call({ method: "GET", path: "/v1/organization", params: PARAM_A, who: WHO.viewerSession }))!.body) as { members: Record<string, unknown>[] };
   assert.ok(team.members.length >= 5 && team.members.every((m) => !("hash" in m) && !("salt" in m) && !("password" in m) && !("mfa" in m)));
-  const other = JSON.parse((await call({ method: "GET", path: "/v1/team", params: PARAM_A, who: WHO.strangerSession }))!.body) as { members: { email: string }[] };
+  const other = JSON.parse((await call({ method: "GET", path: "/v1/organization", params: PARAM_A, who: WHO.strangerSession }))!.body) as { members: { email: string }[] };
   assert.deepEqual(other.members.map((m) => m.email), ["owner@" + B.emailDomain]);
+});
+
+test("dev auth reads either organization header and prefers the current spelling", async (t) => {
+  const { resolveTenant } = await import("../server/auth.ts");
+  const old = process.env.FOLDRUN_DEV_NO_AUTH;
+  process.env.FOLDRUN_DEV_NO_AUTH = "1";
+  t.after(() => {
+    if (old === undefined) delete process.env.FOLDRUN_DEV_NO_AUTH;
+    else process.env.FOLDRUN_DEV_NO_AUTH = old;
+  });
+  const req = (headers: Record<string, string>) => new NextRequest("http://localhost/v1/me", { headers });
+  assert.equal((await resolveTenant(req({ "x-foldrun-tenant": "legacy" }))).tenant, "legacy");
+  assert.equal((await resolveTenant(req({ "x-foldrun-tenant": "legacy", "x-foldrun-organization": "current" }))).tenant, "current");
+  assert.equal((await resolveTenant(req({}))).tenant, "default");
 });

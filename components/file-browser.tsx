@@ -254,7 +254,7 @@ export function FileBrowser({
   const picker = useFilePicker({ multiple: true, onFiles: (chosen) => void uploadTo(pending.current.desk, chosen, pending.current.dir) });
   const pending = useRef<{ desk: string; dir: string }>({ desk: "", dir: "" });
   const clearToast = useCallback(() => setToast(null), []);
-  const headers = useMemo(() => ({ "x-foldrun-tenant": tenant }), [tenant]);
+  const headers = useMemo(() => ({ "x-foldrun-organization": tenant }), [tenant]);
   const go = (desk: string | null, dir = "") => {
     setAt({ desk, dir });
     setOffset(0);

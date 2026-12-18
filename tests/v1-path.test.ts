@@ -34,7 +34,7 @@ test("no route takes a name the gateway answers on the API host", () => {
     assert.ok(!V1_MODEL_ROUTES.includes(r.path), `${r.path} is the gateway's`);
     assert.ok(!V1_GATEWAY_PREFIXES.some((p) => under(r.path, p)), `${r.path} is under the gateway's ${V1_GATEWAY_PREFIXES.find((p) => under(r.path, p))}`);
   }
-  assert.ok(ROUTES.some((r) => r.path === "/v1/team/usage"), "the account's usage is /v1/team/usage");
+  assert.ok(ROUTES.some((r) => r.path === "/v1/organization/usage"), "the account's usage is /v1/organization/usage");
 });
 
 test("no route takes a method and path the gateway's direct tool routes answer (FOL-520): nginx picks the upstream by both", () => {

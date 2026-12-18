@@ -98,7 +98,7 @@ export function VersionsSheet({ tenant, source, path, onClose }: VersionsTarget 
   const where = "workspace" in source ? `w:${source.workspace}` : `l:${source.libraryKind}`;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const urls = useMemo(() => versionsUrls({ tenant, source, path }), [tenant, where, path]);
-  const headers = useMemo(() => ({ "x-foldrun-tenant": tenant }), [tenant]);
+  const headers = useMemo(() => ({ "x-foldrun-organization": tenant }), [tenant]);
   const library = "libraryKind" in source;
   const mayWrite = useCan(library ? "instructions:write" : "project:write");
   const [ask, dialog] = useConfirm();

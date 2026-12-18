@@ -92,10 +92,10 @@ test("localized(): a table reads as itself, in the reader's language", () => {
 
   assert.ok(Array.isArray(TABS));
   assert.equal(TABS.length, 2);
-  assert.deepEqual(TABS.map((t) => t.label), ["Sign in", "Create account"]);
+  assert.deepEqual(TABS.map((t) => t.label), ["Sign in", "Sign up"]);
   assert.deepEqual([...TABS].map((t) => t.key), ["in", "up"]);
   assert.equal(TABS.find((t) => t.key === "in")?.label, "Sign in");
-  assert.equal(JSON.stringify(TABS), '[{"key":"in","label":"Sign in"},{"key":"up","label":"Create account"}]');
+  assert.equal(JSON.stringify(TABS), '[{"key":"in","label":"Sign in"},{"key":"up","label":"Sign up"}]');
   assert.equal(LABEL.in, "Sign in");
   assert.equal(LABEL.missing, undefined);
   assert.ok("in" in LABEL);
@@ -122,10 +122,10 @@ test("localized(): a table reads as itself, in the reader's language", () => {
   const fn = () => 1;
   const WITH_FN = localized(() => ({ label: $t("auth.login-page.signIn"), fn }));
   assert.equal(WITH_FN.fn, fn);
-  assert.deepEqual(TABS.filter((t) => t.key === "up").map((t) => t.label), ["Create account"]);
+  assert.deepEqual(TABS.filter((t) => t.key === "up").map((t) => t.label), ["Sign up"]);
   assert.deepEqual(TABS.slice(1).length, 1);
   assert.equal(TABS.some((t) => t.key === "in"), true);
-  assert.deepEqual(Object.fromEntries(TABS.map((t) => [t.key, t.label])), { in: "Sign in", up: "Create account" });
+  assert.deepEqual(Object.fromEntries(TABS.map((t) => [t.key, t.label])), { in: "Sign in", up: "Sign up" });
 
   // Nobody writes to a shared table.
   assert.throws(() => { (LABEL as Record<string, string>).in = "x"; }, TypeError);

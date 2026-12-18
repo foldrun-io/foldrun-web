@@ -3,7 +3,7 @@
 // optionally stopping the runs already going, and resume. The state is the
 // platform's (admin.ts `paused`), not a file: a deploy must never un-pause.
 
-import { NextResponse } from "next/server";
+import { versionedJson } from "@/server/api-version";
 import { adminState, setPaused, pauseOf, workspacePause, type PauseMark } from "@/platform/admin";
 import { stopRun } from "@/platform/queue";
 import { listRuns, listWorkspaces } from "@/lib/store";
@@ -36,7 +36,7 @@ export async function pauseView(tenant: string, workspace: string | null, scope:
 }
 
 /** Pause, and with `stop` stop every running or queued run it covers. */
-export async function pause(tenant: string, actor: Actor, workspace: string | null, body: { reason?: unknown; stop?: unknown }) {
+export async function pause(req: Request, tenant: string, actor: Actor, workspace: string | null, body: { reason?: unknown; stop?: unknown }) {
   const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 300) : "";
   const stop = body.stop === true;
   if (stop && !can(actor.role, "run:start")) throw new ApiError(`your role (${actor.role}) cannot stop runs`, 403);
@@ -60,17 +60,17 @@ export async function pause(tenant: string, actor: Actor, workspace: string | nu
       }
     }
   }
-  await audit(workspace ? "workspace.paused" : "account.paused", {
+  await audit(workspace ? "project.paused" : "organization.paused", {
     actor: actor.name,
     tenant,
     ...(workspace ? { subject: workspace } : {}),
     detail: { ...(reason ? { reason } : {}), stop, stopped: stopped.length },
   });
-  return NextResponse.json({ ok: true, ...(await pauseView(tenant, workspace, actor.workspaces)), stopped, failed });
+  return versionedJson(req, { ok: true, ...(await pauseView(tenant, workspace, actor.workspaces)), stopped, failed });
 }
 
-export async function resume(tenant: string, actor: Actor, workspace: string | null) {
+export async function resume(req: Request, tenant: string, actor: Actor, workspace: string | null) {
   await setPaused(tenant, workspace, { resume: { by: actor.name } });
-  await audit(workspace ? "workspace.resumed" : "account.resumed", { actor: actor.name, tenant, ...(workspace ? { subject: workspace } : {}) });
-  return NextResponse.json({ ok: true, ...(await pauseView(tenant, workspace, actor.workspaces)) });
+  await audit(workspace ? "project.resumed" : "organization.resumed", { actor: actor.name, tenant, ...(workspace ? { subject: workspace } : {}) });
+  return versionedJson(req, { ok: true, ...(await pauseView(tenant, workspace, actor.workspaces)) });
 }

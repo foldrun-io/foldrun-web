@@ -89,7 +89,7 @@ export function FlowText({
     try {
       const res = await fetch(`/v1/projects/${workspace}/source`, {
         method: "PUT",
-        headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+        headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         body: JSON.stringify({ path: `flows/${file}`, content: draft, check: true, ifMatch: baseSha, message: `flows/${file} edited as text` }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };

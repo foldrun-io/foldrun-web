@@ -36,11 +36,11 @@ async function postOnce(req: NextRequest) {
     // this stay's rights: the lower of what let the request in and what they
     // hold now.
     const standing = await standingOf(tenant, userId);
-    if (!standing) return refuse("a machine client is registered by a person of this account", 403);
+    if (!standing) return refuse("a machine client is registered by a person of this organization", 403);
     if (!can(standing.role, "keys:manage")) return refuse(`your role (${standing.role}) cannot register machine clients — it needs admin`, 403);
     // And the same stay the request was let in on: removed and let back in
     // since, even as an admin again, is not who asked.
-    const changed = () => refuse("your membership of this account changed while the request was on its way — look again and retry", 403);
+    const changed = () => refuse("your membership of this organization changed while the request was on its way — look again and retry", 403);
     if (actor.credential?.stay !== undefined && actor.credential.stay !== standing.stay) return changed();
     // A key names no stay, but a removal revokes it: still live AFTER the
     // standing was read, no removal came before that read.
@@ -51,7 +51,7 @@ async function postOnce(req: NextRequest) {
     if (typeof body.name !== "string" || !body.name.trim()) return refuse("expected { name } — what the machine client is, as people will read it", 400);
     const role = (body.role ?? "viewer") as Role;
     if (!(ROLES as readonly string[]).includes(role)) return refuse(`role is one of ${ROLES.join(", ")}`, 400);
-    if (body.workspaces !== undefined && body.workspaces !== null && (!Array.isArray(body.workspaces) || body.workspaces.some((w) => typeof w !== "string"))) return refuse("workspaces is a list of workspace names, or null for all", 400);
+    if (body.workspaces !== undefined && body.workspaces !== null && (!Array.isArray(body.workspaces) || body.workspaces.some((w) => typeof w !== "string"))) return refuse("projects is a list of project names, or null for all", 400);
     if (body.access !== undefined && body.access !== "read" && body.access !== "write") return refuse("access is read or write", 400);
     const auth = (body.token_auth ?? "client_secret_basic") as string;
     if (!["client_secret_basic", "client_secret_post", "private_key_jwt"].includes(auth)) return refuse("token_auth is client_secret_basic, client_secret_post or private_key_jwt", 400);

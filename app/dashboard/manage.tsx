@@ -11,7 +11,7 @@ import type { Action } from "@/platform/permissions";
 async function api(endpoint: string, tenant: string, method: string, body?: unknown) {
   const res = await fetch(endpoint, {
     method,
-    headers: { "content-type": "application/json", "x-foldrun-tenant": tenant },
+    headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
