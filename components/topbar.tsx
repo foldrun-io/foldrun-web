@@ -16,6 +16,7 @@
 // page's is (on the box it came back empty), and a list fetched the way the
 // pages read their data is the one that agrees with them.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -47,11 +48,11 @@ export function ShellDataProvider({ account: accountProp, plan, accountAvatar = 
     let alive = true;
     const t = urlTenant !== "default" ? urlTenant : accountProp;
     fetch("/v1/auth/session")
-      .then((r) => (r.ok ? r.json() : {}))
+      .then((r) => (r.ok ? dashboardJson(r) : {}))
       .then((d: { user?: { tenant?: string; organizationAvatar?: string | null } }) => {
         const tenant = d.user?.tenant ?? t;
         return fetch("/v1/projects", { headers: { "x-foldrun-organization": tenant } })
-          .then((r) => (r.ok ? r.json() : { workspaces: [] }))
+          .then((r) => (r.ok ? dashboardJson(r) : { workspaces: [] }))
           .then((w: { workspaces?: WorkspaceRow[] }) => {
             if (alive) setLive({ account: tenant, workspaces: w.workspaces ?? [], avatar: d.user?.organizationAvatar ?? null });
           });

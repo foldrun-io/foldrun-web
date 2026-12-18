@@ -1,9 +1,10 @@
+import { versionedJson } from "@/server/api-version";
 // Exchange a password for a session cookie. One generic refusal for a wrong
 // password and an unknown email — the difference is nobody's business.
 
 import { pageBrand } from "@/server/brand";
 import { opsError, opsLog } from "@/lib/ops-log.ts";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { clientIp, tooManyAttempts } from "@/server/limits";
 import { verifyPassword, findUser, mintSession, sessionCookieOptions, SESSION_COOKIE } from "@/server/users";
 import { sendSecurityNotice } from "@/server/email";
@@ -126,12 +127,12 @@ export async function POST(req: NextRequest) {
     if (user.mfaSecret) {
       // Bound to the password as it is now (FOL-316): a reset in between ends it.
       const challenge = mintToken("mfa-challenge", { u: user.id, h: hashFingerprint(user.hash) }, CHALLENGE_TTL_MS);
-      return NextResponse.json({ ok: true, mfa: true, challenge });
+      return versionedJson(req, { ok: true, mfa: true, challenge });
     }
 
     const session = await mintSession(user, req.headers.get('user-agent'), { method: "password" });
     await audit('login', { actor: user.email, tenant: user.tenant, subject: session.sessionId, detail: { method: "password" } });
-    const res = NextResponse.json({
+    const res = versionedJson(req, {
       ok: true,
       tenant: user.tenant,
       // Sign in lands inside a workspace, not on a list of them.

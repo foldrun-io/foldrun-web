@@ -16,6 +16,7 @@
 // in the same frame; the refetch confirms it against the step's own status,
 // so the gate cannot come back while the worker is still picking the run up.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { moneyAt } from "@/components/money";
 import { toPublic } from "@/server/public-names";
 import { $t } from "@/i18n";
@@ -101,7 +102,7 @@ export function PendingApprovals() {
     let live = true;
     const load = () =>
       fetch("/v1/approvals", { headers: { "x-foldrun-organization": account } })
-        .then((r) => (r.ok ? r.json() : { approvals: [] }))
+        .then((r) => (r.ok ? dashboardJson(r) : { approvals: [] }))
         .then((raw) => {
           if (!live) return;
           // Today's names whichever server answered: one a release behind

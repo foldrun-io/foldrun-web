@@ -304,10 +304,11 @@ test("the API changelog: every pinnable version newest first, what each broke, w
   assert.deepEqual(log.versions[0], { version: "2027-01-15", changes: ["runs: finishedAt is endedAt"] });
   assert.ok(log.versions.some((v) => v.version === V.CURRENT_API_VERSION));
   assert.deepEqual(log.deprecations, [{ route: "DELETE /v1/old", deprecatedAt: "2026-11-01", sunsetAt: "2027-05-01", link: null }]);
-  assert.deepEqual(V.apiChangelog().versions.map((v) => v.version), [V.CURRENT_API_VERSION, "2026-12-25", "2026-12-24", "2026-12-23", "2026-12-22", "2026-12-21", "2026-12-20", "2026-12-19", "2026-12-18", "2026-12-17", "2026-12-16", "2026-12-14", "2026-12-13", "2026-11-30", "2026-11-29", "2026-11-22", "2026-10-26", V.FIRST_API_VERSION]);
-  assert.equal(V.CURRENT_API_VERSION, "2026-12-26");
-  const [current, keyRetirement, ...previous] = V.apiChangelog().versions;
-  assert.match(current.changes[0], /project: null/);
+  assert.deepEqual(V.apiChangelog().versions.map((v) => v.version), [V.CURRENT_API_VERSION, "2026-12-26", "2026-12-25", "2026-12-24", "2026-12-23", "2026-12-22", "2026-12-21", "2026-12-20", "2026-12-19", "2026-12-18", "2026-12-17", "2026-12-16", "2026-12-14", "2026-12-13", "2026-11-30", "2026-11-29", "2026-11-22", "2026-10-26", V.FIRST_API_VERSION]);
+  assert.equal(V.CURRENT_API_VERSION, "2026-12-27");
+  const [current, connections, keyRetirement, ...previous] = V.apiChangelog().versions;
+  assert.match(current.changes[0], /project and organization/);
+  assert.match(connections.changes[0], /project: null/);
   assert.match(keyRetirement.changes[0], /modelAccess/);
   assert.match(previous[0].changes[0], /Organization fields/);
   assert.match(previous[1].changes[0], /budget.*ceiling/);
@@ -340,7 +341,7 @@ test("organization response fields follow the requested version", async () => {
   const current = new Request("https://app.example/v1/auth/session");
   const prior = new Request(current.url, { headers });
   assert.deepEqual(await V.versionedJson(current, sessionBody).json(), {
-    user: { organizations: [{ tenant: "acme", role: "owner" }], organizationAvatar: null },
+    user: { organizations: [{ organization: "acme", role: "owner" }], organizationAvatar: null },
   });
   assert.deepEqual(await V.versionedJson(prior, sessionBody).json(), sessionBody);
   const pause = { account: null, paused: { scope: "account" } };

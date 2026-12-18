@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // Finishing a connection (FOL-767): the dashboard posts what the callback
 // handed it (`pending`), as the signed-in person who started.
 //
@@ -13,7 +14,7 @@
 // installation belongs to one team (409 when another has it). With several
 // to choose from and none named, the choices come back instead.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { errorResponse, refuse, requirePerson } from "@/server/api";
 import { jsonObject } from "@/server/body";
 import { hostBrand } from "@/server/brand";
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
       const app = githubApp(p.b);
       if (!app) throw notOffered("github");
       const named = typeof body.installationId === "string" ? body.installationId : typeof body.installationId === "number" ? String(body.installationId) : null;
-      if (!named && p.installations.length > 1) return NextResponse.json({ choose: p.installations });
+      if (!named && p.installations.length > 1) return versionedJson(req, { choose: p.installations });
       const pick = p.installations.find((i) => i.id === (named ?? p.installations[0].id));
       if (!pick) return refuse("that installation is not one your GitHub account showed", 403);
       const now = await githubInstallation(app, pick.id);
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
       const { connection, created } = await bindGithubInstallation({ tenant, brand: p.b, installationId: pick.id, account: now.account ?? pick.account, accountType: now.accountType ?? pick.accountType, createdBy: actor.id });
       const out = now.suspended ? await setGithubInstallationSuspended(p.b, pick.id, true) : connection;
       if (created) await audit("repo.connected", { actor: actor.name, tenant, subject: connection.id, detail: { provider: "github", account: connection.account, installation: pick.id, brand: p.b } });
-      return NextResponse.json({ connection: out ?? connection, created });
+      return versionedJson(req, { connection: out ?? connection, created });
     }
     const app = gitlabApp(p.b);
     if (!app) throw notOffered("gitlab");
@@ -56,7 +57,7 @@ export async function POST(req: NextRequest) {
     // The same person connecting again: the pair it replaces goes back to GitLab.
     if (replaced) await Promise.all([gitlabRevoke(app, replaced.access), gitlabRevoke(app, replaced.refresh)]);
     await audit("repo.connected", { actor: actor.name, tenant, subject: connection.id, detail: { provider: "gitlab", account: connection.account, host: p.host, brand: p.b, again: !created } });
-    return NextResponse.json({ connection, created });
+    return versionedJson(req, { connection, created });
   } catch (err) {
     return errorResponse(err);
   }

@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { versionedJson } from "@/server/api-version";
+import { NextRequest } from "next/server";
 import { requireCaller, requireAccountWide, errorResponse, refuse } from "@/server/api";
 import { updateAdminState } from "@/platform/admin";
 import { forgetAccountProfile } from "@/server/api-limits";
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
     const { tenant, actor } = await requireCaller(req);
     // Who calls which route is the whole account's: shown to a caller with
     // every workspace (apiFactsFor).
-    return NextResponse.json(await apiFactsFor(tenant, actor.workspaces, req));
+    return versionedJson(req, await apiFactsFor(tenant, actor.workspaces, req));
   } catch (err) {
     return errorResponse(err);
   }
@@ -39,7 +40,7 @@ export async function PATCH(req: NextRequest) {
     }
     await updateAdminState(tenant, { apiVersion: version }, actor.name, "api-version", { version: version ?? null });
     forgetAccountProfile(tenant);
-    return NextResponse.json(await apiFactsFor(tenant, null, req));
+    return versionedJson(req, await apiFactsFor(tenant, null, req));
   } catch (err) {
     return errorResponse(err);
   }

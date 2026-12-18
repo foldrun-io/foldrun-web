@@ -21,6 +21,7 @@ const { createApiKey, listApiKeys, parseKeyExpiry, parseGrace, coarseIp, resetKe
 process.env.FOLDRUN_OPEN_SIGNUP = "1";
 const { createUser } = await import("../server/users.ts");
 const keysRoute = await import("../app/v1/keys/route.ts");
+const { keptAnswersForTest, resetIdempotencyMemory } = await import("../server/idempotency.ts");
 const rotateRoute = await import("../app/v1/keys/[id]/rotate/route.ts");
 const auditRoute = await import("../app/v1/audit/route.ts");
 const { warnExpiringKeys } = await import("../server/key-expiry.ts");
@@ -44,6 +45,45 @@ const mint = async (body: Record<string, unknown>) => {
   return { status: res.status, body: (await res.json()) as { key: string; id: string; expiresAt: string | null; error?: string } };
 };
 const DAY = 86_400_000;
+
+test("key creation replays its scope in the retry's API version", async () => {
+  const { workspaceDir } = await import("@/lib/store.ts");
+  fs.mkdirSync(workspaceDir("acme", "replay-desk"), { recursive: true });
+  const projects = ["replay-desk"];
+  const versions = ["2026-12-26", "2026-12-27"];
+  const scopeField = (version: string) => version === versions[0] ? "workspaces" : "projects";
+  for (const firstVersion of versions) {
+    resetIdempotencyMemory();
+    const retryVersion = versions.find((version) => version !== firstVersion)!;
+    const label = `replay-${firstVersion}`;
+    const send = (version: string) => keysRoute.POST(call(admin, "/v1/keys", {
+      method: "POST",
+      body: { label, role: "viewer", workspaces: projects },
+      headers: { "foldrun-version": version, "idempotency-key": label },
+    }));
+
+    const first = await send(firstVersion);
+    assert.equal(first.status, 200);
+    const firstBody = await first.json();
+    assert.equal(typeof firstBody.key, "string");
+    const { [scopeField(firstVersion)]: scope, ...rest } = firstBody;
+    assert.deepEqual(scope, projects);
+    assert.ok(!Object.hasOwn(firstBody, scopeField(retryVersion)));
+
+    const [kept] = keptAnswersForTest();
+    const replayBody = { ...rest, key: null };
+    assert.deepEqual(JSON.parse(kept.canonical!), { ...replayBody, projects });
+    assert.deepEqual(JSON.parse(kept.body!), { ...replayBody, workspaces: projects });
+    for (const canonical of [kept.canonical, undefined]) {
+      kept.canonical = canonical;
+      const replay = await send(retryVersion);
+      assert.equal(replay.status, first.status);
+      assert.equal(replay.headers.get("idempotent-replayed"), "true");
+      assert.deepEqual(await replay.json(), { ...replayBody, [scopeField(retryVersion)]: projects });
+    }
+    assert.equal((await listApiKeys("acme")).filter((key) => key.label === label).length, 1);
+  }
+});
 
 test("parseKeyExpiry and parseGrace take days and durations, and refuse the rest", () => {
   const now = Date.UTC(2026, 9, 1);
@@ -113,9 +153,9 @@ test("rotate with a grace: a new key with the same label, role and scope; the ol
   const { key: oldKey, record } = await createApiKey("acme", "deploy-bot", "owner@acme.test", undefined, "viewer", ["leads"], { expiresAt: new Date(Date.now() + 30 * DAY) });
   const res = await rotateRoute.POST(call(admin, `/v1/keys/${record.id}/rotate`, { method: "POST", body: { grace: "1h" } }), { params: Promise.resolve({ id: record.id }) });
   assert.equal(res.status, 200);
-  const out = (await res.json()) as { key: string; id: string; role: string; workspaces: string[]; expiresAt: string; replaced: { id: string; endsAt: string } };
+  const out = (await res.json()) as { key: string; id: string; role: string; projects: string[]; expiresAt: string; replaced: { id: string; endsAt: string } };
   assert.equal(out.role, "viewer");
-  assert.deepEqual(out.workspaces, ["leads"]);
+  assert.deepEqual(out.projects, ["leads"]);
   assert.ok(Math.abs(Date.parse(out.expiresAt) - (Date.now() + 30 * DAY)) < 60_000, "the same lifetime, from today");
   assert.ok(Math.abs(Date.parse(out.replaced.endsAt) - (Date.now() + 3_600_000)) < 60_000);
   const all = await listApiKeys("acme");

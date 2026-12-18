@@ -277,12 +277,12 @@ export const SkillImportProps: Record<string, Schema> = {
   refusal: { type: ["string", "null"], description: "kind=skill dry run: why it would not" },
   accepted: arr(obj({ rule: str(), file: str(), line: int }), "kind=skill install: the findings it was installed with (kept in its .import.json)"),
 };
-export const SkillImportAnswer: Schema = obj({
+export const skillImportAnswer = (project: boolean): Schema => obj({
   ok: { ...bool, description: "installed" },
   dryRun: { ...bool, description: "dryRun=1 only" },
   kind: str("skill"),
   name: str("the name it is (or would be) installed under"),
-  workspace: str("the project, for a project import"),
+  ...(project ? { workspace: str("the project") } : {}),
   ...SkillImportProps,
   written: arr(str(), "installed: the paths written, relative to dir"),
   revision: nullable(str("installed: the History revision, for undo")),

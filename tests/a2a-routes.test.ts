@@ -112,8 +112,8 @@ const rivalA2a = (await mint(rivalAdmin, { purpose: "a2a", workspace: "desk", fl
 test("an admin mints an A2A key for one workspace's flows; the request is checked", async () => {
   assert.equal(minted.status, 200);
   assert.equal(minted.body.purpose, "a2a");
-  assert.equal(minted.body.workspace, "desk");
-  assert.deepEqual(minted.body.workspaces, ["desk"]);
+  assert.equal(minted.body.project, "desk");
+  assert.deepEqual(minted.body.projects, ["desk"]);
   assert.equal(minted.body.maxTasks, 50);
   assert.equal(secondMinted.body.maxTasks, 10, "the default");
   assert.match(a2a, /^fr_a2a_[0-9a-f]{48}$/, "an A2A key says so (FOL-154)");

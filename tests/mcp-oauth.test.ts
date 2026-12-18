@@ -149,7 +149,7 @@ test("the approval page's request: a person only, the app and where the answer g
   assert.equal(ask.client.name, "Claude");
   assert.equal(ask.redirectHost, "claude.ai");
   assert.equal(ask.organization, "acme");
-  assert.deepEqual(ask.workspaces.sort(), ["desk", "other"]);
+  assert.deepEqual(ask.projects.sort(), ["desk", "other"]);
 
   const elsewhere = requestQuery(client.client_id, challenge, { redirect_uri: "https://evil.example/cb" });
   const refused = await get(authorize.GET, `${ORIGIN}/v1/mcp/oauth/authorize?request=${encodeURIComponent(elsewhere)}`, { cookie: ownerCookie });

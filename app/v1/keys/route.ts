@@ -298,7 +298,7 @@ async function mintA2aKey(
     detail: { label: record.label, prefix: record.prefix, purpose: "a2a", workspace, flows, maxTasks, expiresAt: record.expiresAt ?? null, ...(owner ? { serviceAccount: owner.serviceAccount, serviceAccountName: owner.name } : {}) },
   });
   if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, { en: "a new A2A key was created", fa: "یک کلید A2A جدید ساخته شد" }, clientIp(req), pageBrand(req));
-  return NextResponse.json({
+  return versionedJson(req, {
     ok: true,
     key,
     id: record.id,

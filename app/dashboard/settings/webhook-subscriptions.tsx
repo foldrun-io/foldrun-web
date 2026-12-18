@@ -6,6 +6,7 @@
 // `foldrun webhooks subscriptions` (/v1/webhooks); rendered only for an admin
 // over every project, as those routes refuse anyone else.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import { useRouter } from "next/navigation";
@@ -86,7 +87,7 @@ export function WebhookSubscriptionsCard({
     setSaid(null);
     try {
       const res = await fetch(path, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
-      const out = (await res.json().catch(() => ({}))) as Record<string, unknown> & { error?: string };
+      const out = (await dashboardJson(res, method).catch(() => ({}))) as Record<string, unknown> & { error?: string };
       if (!res.ok) throw new Error(out.error ?? $t("settings.webhook-subscriptions.refused", { status: String(res.status) }));
       router.refresh();
       return out;

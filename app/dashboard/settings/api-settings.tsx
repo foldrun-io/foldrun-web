@@ -1,5 +1,6 @@
 "use client";
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t, brandDocsUrl, currentBrand } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
@@ -120,7 +121,7 @@ export function ApiSettings({ facts, qs }: { facts: ApiFacts; qs: string }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ version: pick || null }),
       });
-      if (!res.ok) setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${res.status}`);
+      if (!res.ok) setError(((await dashboardJson(res, "PATCH").catch(() => ({}))) as { error?: string }).error ?? `HTTP ${res.status}`);
       else router.refresh();
     } finally {
       setBusy(false);

@@ -11,6 +11,7 @@
 // by name. Results come from /v1/organization/search, ranked by find-model.ts; the
 // page list is ranked here with the same rules, so the two never disagree.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { $rich, $t } from "@/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -148,7 +149,7 @@ export function Find({ tenant: defaultTenant, showMembers }: { tenant: string; s
     const asked = q;
     const t = setTimeout(() => {
       fetch(`/v1/organization/search?q=${encodeURIComponent(asked)}`, { headers: { "x-foldrun-organization": tenant }, signal: ctrl.signal })
-        .then((r) => (r.ok ? r.json() : { hits: [] }))
+        .then((r) => (r.ok ? dashboardJson(r) : { hits: [] }))
         .then((d: { hits?: FindHit[] }) => {
           if (!ctrl.signal.aborted) setRemote({ query: asked, tenant, hits: d.hits ?? [] });
         })

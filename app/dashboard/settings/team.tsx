@@ -8,6 +8,7 @@
 // place; the owner is never scoped and is the only one who can hand the
 // account on.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { ROLE_LABEL, labelOf } from "@/components/value-labels";
 import { $el, $rich, $t, localized } from "@/i18n";
 import { useState } from "react";
@@ -111,7 +112,7 @@ export function TeamManager({ members, invites = [], self, workspaces }: { membe
   async function call(path: string, method: string, body?: unknown): Promise<Record<string, unknown> | null> {
     setError(null);
     const res = await fetch(path, { method, headers: body === undefined ? undefined : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
-    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    const data = (await dashboardJson(res, method).catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) {
       setError((data.error as string) ?? `${res.status}`);
       return null;

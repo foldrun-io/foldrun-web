@@ -1,3 +1,4 @@
+import { versionedBody } from "@/server/api-version";
 // The project's shared session, live (FOL-690; the contract is
 // foldrun-infra docs/session-messaging-plan.md, "The contract for slices 1,
 // 4 and 6"). Server-sent events, for a person only (signed in, or their own
@@ -131,7 +132,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
           reader: actor.id,
           state: (view) =>
             send(() => {
-              const body = JSON.stringify({ ok: true, workspace, ...view });
+              const body = JSON.stringify(versionedBody(req, { ok: true, workspace, ...view }));
               if (body === lastState) return null;
               lastState = body;
               return sseFrame("state", body);

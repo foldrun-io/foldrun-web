@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // Propose a fix now (platform improve.ts): for a grader, from its failed
 // grades no proposal has covered; for an eval that runs cases, from its last
 // result's failed cases. The assistant drafts it; nothing is written until a
@@ -8,7 +9,7 @@
 // 409 when there is nothing to fix, or a proposal for this eval is already
 // open. Needs run:start: the draft is a model call on the account.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { requirePermission, errorResponse, actorOf, ApiError } from "@/server/api";
 import { idempotent } from "@/server/idempotency";
 import { adminState, pauseOf } from "@/platform/admin";
@@ -29,7 +30,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const limited = await refuseAssistantJob(tenant, workspace, actor);
     if (limited) return limited;
     const p = await proposeNow(tenant, workspace, evalName, await actorOf(req));
-    return NextResponse.json(p, { status: 202 });
+    return versionedJson(req, p, { status: 202 });
   } catch (err) {
     return errorResponse(err);
   }

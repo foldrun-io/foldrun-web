@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // The sessions you are signed in on, and ending them.
 //
 // GET  lists your live sessions, marking the one making the request.
@@ -21,13 +22,13 @@ export async function GET(req: NextRequest) {
     if (!revocable()) {
       // Say so rather than returning an empty list, which would read as "you are
       // signed in nowhere" when the truth is "this install cannot tell".
-      return NextResponse.json({ revocable: false, current: null, sessions: [] });
+      return versionedJson(req, { revocable: false, current: null, sessions: [] });
     }
     const current = sessionIdOf(token);
     // A support view is of one account (FOL-464): the owner's devices in the
     // other accounts they are in are not that account's to show.
     const sessions = (await listSessions(user.id)).filter((s) => !user.viewAs || s.tenant === user.tenant);
-    return NextResponse.json({
+    return versionedJson(req, {
       revocable: true,
       current,
       sessions: sessions.map((s) => ({ ...s, isCurrent: s.id === current })),

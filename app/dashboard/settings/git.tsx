@@ -6,6 +6,7 @@
 // finish (POST /v1/repos/connections/confirm). The same routes as
 // `foldrun team git`.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import { useEffect, useState } from "react";
@@ -56,7 +57,7 @@ export function GitConnections({ manage }: { manage: boolean }) {
     fetch("/v1/repos/connections")
       .then(async (res) => {
         if (!res.ok) return setError($t("settings.git.couldNotLoad"));
-        setState(await res.json());
+        setState(await dashboardJson(res, "POST"));
       })
       .catch(() => setError($t("settings.git.couldNotLoad")));
 
@@ -69,7 +70,7 @@ export function GitConnections({ manage }: { manage: boolean }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ pending, ...(installationId ? { installationId } : {}) }),
       });
-      const b = (await res.json().catch(() => ({}))) as { choose?: Choice[]; error?: string; connection?: ConnectionView };
+      const b = (await dashboardJson(res, "POST").catch(() => ({}))) as { choose?: Choice[]; error?: string; connection?: ConnectionView };
       if (!res.ok) return setError(b.error ?? $t("settings.git.couldNotConnect"));
       if (b.choose) return setChoices({ pending, list: b.choose });
       setChoices(null);
@@ -109,7 +110,7 @@ export function GitConnections({ manage }: { manage: boolean }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ provider, ...(existing ? { existing: true } : {}) }),
       });
-      const b = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+      const b = (await dashboardJson(res, "POST").catch(() => ({}))) as { url?: string; error?: string };
       if (!res.ok || !b.url) {
         setBusy("");
         return setError(b.error ?? $t("settings.git.couldNotConnect"));
@@ -133,7 +134,7 @@ export function GitConnections({ manage }: { manage: boolean }) {
     try {
       const res = await fetch(`/v1/repos/connections/${encodeURIComponent(c.id)}`, { method: "DELETE" });
       if (!res.ok) {
-        const b = (await res.json().catch(() => ({}))) as { error?: string };
+        const b = (await dashboardJson(res, "POST").catch(() => ({}))) as { error?: string };
         setError(b.error ?? $t("settings.git.couldNotDisconnect"));
       }
       await load();

@@ -1,10 +1,11 @@
+import { versionedJson } from "@/server/api-version";
 // Send one of a subscription's deliveries again, now (FOL-683): the same
 // X-Foldrun-Delivery id and body, signed afresh with the subscription's
 // current secret, to its current url. The attempt joins the delivery's log;
 // an accepted one switches a subscription foldrun had switched off back on.
 // 200 either way, as the notify: redeliver.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { errorResponse, refuse } from "@/server/api";
 import { requireWebhookAdmin, TESTS_PER_HOUR } from "@/server/webhook-subscriptions";
 import { getSubscriptionDelivery, redeliverSubscription } from "@/platform/webhook-deliveries";
@@ -30,7 +31,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ id: string; d
     if (!done) return refuse(`no delivery "${deliveryId}" for webhook subscription "${id}"`, 404);
     // This call's own attempt, not the log's last (another may have finished meanwhile).
     const { ok, ...attempt } = done.attempt;
-    return NextResponse.json({ ok, attempt, delivery: done.delivery });
+    return versionedJson(req, { ok, attempt, delivery: done.delivery });
   } catch (err) {
     return errorResponse(err);
   }

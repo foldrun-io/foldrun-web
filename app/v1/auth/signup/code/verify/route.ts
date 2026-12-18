@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // Sign up without a password, step two (FOL-531, cloudhost D54): both codes
 // typed back from the browser that asked; the person, their team and a
 // session are made, the address and number recorded as proved.
@@ -15,7 +16,7 @@
 // it is renamed in team settings. There is no password: the login gets a
 // random one nobody is told, and signs in by code, number or passkey.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import crypto from "node:crypto";
 import { rateLimit, rateLimitPeek } from "@/platform/cache";
 import { errorResponse, refuse } from "@/server/api";
@@ -106,7 +107,7 @@ export async function POST(req: NextRequest) {
     const fresh = (await findUserById(user.id)) ?? user;
     const session = await mintSession(fresh, req.headers.get("user-agent"), { method: "email-code" });
     await audit("login", { actor: fresh.email, tenant: fresh.tenant, subject: session.sessionId, detail: { method: "email-code", at: "sign-up" } });
-    const res = NextResponse.json({ ok: true, tenant: fresh.tenant, workspace, phone: phoneKept });
+    const res = versionedJson(req, { ok: true, tenant: fresh.tenant, workspace, phone: phoneKept });
     res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));
     res.cookies.set(SIGNUP_COOKIE, "", { ...sessionCookieOptions(req, new Date(0)), path: "/v1/auth/signup/code", maxAge: 0 });
     return res;

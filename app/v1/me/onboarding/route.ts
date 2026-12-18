@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // Getting started — the account's first steps, each derived from what is
 // really there (components/onboarding-model.ts), what this person hid, and
 // with ?workspace= that workspace's checklist (workspace-checklist-model.ts).
@@ -47,7 +48,7 @@ export async function GET(req: NextRequest) {
       if (!ws || !scopeAllows(actor.workspaces, ws) || !fs.existsSync(workspaceDir(tenant, ws))) throw new ApiError(`no project ${ws}`, 404);
       checklist = workspaceChecklistFor(tenant, ws, prefs);
     }
-    return NextResponse.json({
+    return versionedJson(req, {
       ...(await onboardingFor(tenant, actor.workspaces, prefs.hidden)),
       dismissed: Boolean(prefs.dismissedAt),
       dismissedAt: prefs.dismissedAt,

@@ -1,7 +1,7 @@
 // OpenAPI request/response schemas: /v1/billing*, /v1/keys*, /v1/secrets*, /v1/oauth/*, team shelves, /v1/identity.
 // Written from what each handler validates and answers (30 Oct 2026).
 
-import { DocumentMetadata, type Schema, type Shape, obj, str, bool, int, arr, nullable, OK, FileEncoding, SkillArchiveBody, SkillImportAnswer, SkillImportQuery } from "./kit.ts";
+import { DocumentMetadata, type Schema, type Shape, obj, str, bool, int, arr, nullable, OK, FileEncoding, SkillArchiveBody, skillImportAnswer, SkillImportQuery } from "./kit.ts";
 
 const num = { type: "number" };
 
@@ -497,7 +497,7 @@ export const SHAPES: Record<string, Shape> = {
     noBody: "the body is one skill as a .skill or .zip (SKILL.md at its top or in its one top folder), sent as application/zip with a Content-Length, at most 10 MB; not JSON",
     bodyMedia: SkillArchiveBody,
     query: SkillImportQuery.filter((q) => q.name !== "kind"),
-    response: SkillImportAnswer,
+    response: skillImportAnswer(false),
   },
   "PUT /v1/organization/knowledge": putShelf,
   "PUT /v1/organization/tools": putShelf,

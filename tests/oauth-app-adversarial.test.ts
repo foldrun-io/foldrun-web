@@ -235,16 +235,16 @@ test("a token never leaves its account: another account's person cannot see, rev
   // Both accounts have a project "desk": the token is acme's and only acme's.
   const mine = (await (await getWs(a.access_token)).json()) as { name?: string; workspace?: { name: string } };
   assert.equal(mine.name ?? mine.workspace?.name, "desk");
-  const listedWs = (await (await listWs(a.access_token)).json()) as { workspaces: { name: string; tenant?: string }[] };
-  assert.ok(listedWs.workspaces.every((w) => !w.tenant || w.tenant === "acme"));
+  const listedWs = (await (await listWs(a.access_token)).json()) as { projects: { name: string; organization?: string }[] };
+  assert.ok(listedWs.projects.every((w) => !w.organization || w.organization === "acme"));
   assert.equal((await listWs(a.access_token)).status, 200);
   // A beta person's approval, exchanged by acme's app, is a grant in beta: the app may not mix accounts by client.
   const w = pkce();
   const bok = (await (await approve(requestQuery(a.client.client_id, w.challenge), {}, betaCookie)).json()) as { redirect: string };
   const bcode = new URL(bok.redirect).searchParams.get("code")!;
   const bt = (await (await tokenForm({ grant_type: "authorization_code", code: bcode, redirect_uri: CALLBACK, client_id: a.client.client_id, code_verifier: w.verifier })).json()) as { access_token: string };
-  const betaWs = (await (await listWs(bt.access_token)).json()) as { workspaces: { name: string }[] };
-  assert.equal(betaWs.workspaces.length, 1);
+  const betaWs = (await (await listWs(bt.access_token)).json()) as { projects: { name: string }[] };
+  assert.equal(betaWs.projects.length, 1);
   fs.writeFileSync(path.join(DATA, "beta", "workspaces", "desk", "SECRET.txt"), "beta only");
   assert.equal((await getAs(storageRoute.GET, `${API}/projects/desk/storage`, bearer(bt.access_token), { workspace: "desk" })).status, 403, "beta's token has no storage scope");
 });

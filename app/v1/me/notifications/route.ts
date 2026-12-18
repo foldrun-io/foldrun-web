@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // What mail you get: every category, whether it is on, and the workspaces
 // where it differs. Yours alone — a person's choices, keyed by their email.
 // A key acts for the person who minted it, so `foldrun notifications` works
@@ -29,7 +30,7 @@ async function who(req: NextRequest) {
 export async function GET(req: NextRequest) {
   try {
     const { tenant, email } = await who(req);
-    return NextResponse.json({ email, categories: await preferenceSummary(tenant, email) });
+    return versionedJson(req, { email, categories: await preferenceSummary(tenant, email) });
   } catch (err) {
     return errorResponse(err);
   }
@@ -57,7 +58,7 @@ export async function PATCH(req: NextRequest) {
         throw err;
       }
     }
-    return NextResponse.json({ email, categories: await preferenceSummary(tenant, email) });
+    return versionedJson(req, { email, categories: await preferenceSummary(tenant, email) });
   } catch (err) {
     return errorResponse(err);
   }

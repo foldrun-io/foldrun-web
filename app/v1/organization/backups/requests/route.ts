@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // Ask the operator to restore what an account cannot restore itself.
 //
 //   GET                       this account's requests, newest first
@@ -12,7 +13,7 @@
 // ask, mails the operator and audit-logs it; it restores nothing.
 
 import { opsLog } from "@/lib/ops-log.ts";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { requireCaller, requirePermission, actorOf, errorResponse, ApiError, assertWorkspaceScope } from "@/server/api";
 import { createRestoreRequest, listRestoreRequests, markRestoreRequestNotified } from "@/platform/backups";
 import { platformAccount } from "@/platform/admin";
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest) {
     const requests = (await listRestoreRequests(tenant)).filter((r) =>
       r.workspace ? scopeAllows(actor.workspaces, r.workspace) : actor.workspaces === null,
     );
-    return NextResponse.json({ requests });
+    return versionedJson(req, { requests });
   } catch (err) {
     return errorResponse(err);
   }
@@ -74,7 +75,7 @@ async function requestPost(req: NextRequest) {
       : ({ ok: false, error: "no operator to tell" } as const);
     if (!mail.ok) opsLog("error", "backups.restore_request_not_mailed", { tenant, jobId: request.id });
     await markRestoreRequestNotified(request.id, mail.ok);
-    return NextResponse.json({ ok: true, request: { ...request, notified: mail.ok } }, { status: 201 });
+    return versionedJson(req, { ok: true, request: { ...request, notified: mail.ok } }, { status: 201 });
   } catch (err) {
     return errorResponse(err);
   }

@@ -73,6 +73,21 @@ test("tenant isolation: one account never reads another's rows, whatever the req
   assert.doesNotMatch(JSON.stringify(theirs), /CRM_TOKEN|laptop/);
 });
 
+test("refused background starts expose only project on the new pin and keep both names on older pins", async () => {
+  const { auditStartRefused } = await import("@/platform/start-check.ts");
+  const target = { kind: "flow", name: "publish" } as const;
+  const refusal = { hook: "guard", reason: "refused", failed: false };
+  await auditStartRefused({ tenant: "acme", workspace: "leads", door: "stream", target }, { allow: false, ...refusal });
+  const publicDetail = { door: "stream", project: "leads", target, ...refusal };
+  for (const [version, expected] of [["2026-12-26", { ...publicDetail, workspace: "leads" }], ["2026-12-27", publicDetail]] as const) {
+    const res = await read(acmeAdmin, "?action=run.start_refused", { "foldrun-version": version });
+    assert.equal(res.status, 200);
+    const { entries } = await res.json();
+    assert.equal(entries.length, 1);
+    assert.deepEqual(entries[0].detail, expected);
+  }
+});
+
 test("only the owner and unscoped admins: an editor key and a workspace-scoped admin key are refused", async () => {
   assert.equal((await read(acmeEditor)).status, 403);
   const scoped = await read(acmeScoped);
@@ -140,12 +155,14 @@ test("organization and project filters include events stored under the previous 
 });
 
 test("legacy pins keep audit action names in JSON and CSV", async () => {
-  await audit("project.deployed", { tenant: "acme", actor: "fixture", subject: "desk" });
+  await audit("project.deployed", { tenant: "acme", actor: "fixture", subject: "desk", detail: { workspace: "desk" } });
   const headers = { "foldrun-version": "2026-12-23" };
   const query = "?action=workspace.deployed&actor=fixture";
   const current = await (await read(acmeAdmin, query)).json();
   assert.equal(current.entries[0].action, "project.deployed");
+  assert.deepEqual(current.entries[0].detail, { project: "desk" });
   const legacy = await (await read(acmeAdmin, query, headers)).json();
   assert.equal(legacy.entries[0].action, "workspace.deployed");
+  assert.deepEqual(legacy.entries[0].detail, { workspace: "desk" });
   assert.match(await (await read(acmeAdmin, query + "&format=csv", headers)).text(), /,workspace\.deployed,/);
 });

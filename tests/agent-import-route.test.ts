@@ -52,7 +52,7 @@ test("the dashboard's create makes a blank workspace", async () => {
 
 test("GET lists the other workspaces' agents; POST copies one without its memory", async () => {
   const list = await (await imp.GET(req("/v1/projects/fresh/agents/import", admin), ctx("fresh"))).json();
-  assert.deepEqual(list.workspaces.map((w: { name: string }) => w.name).sort(), ["blog", "secret-desk"]);
+  assert.deepEqual(list.projects.map((w: { name: string }) => w.name).sort(), ["blog", "secret-desk"]);
 
   const r = await imp.POST(req("/v1/projects/fresh/agents/import", admin, "POST", { from: "blog", agent: "reviewer" }), ctx("fresh"));
   assert.equal(r.status, 200, await r.clone().text());
@@ -68,7 +68,7 @@ test("GET lists the other workspaces' agents; POST copies one without its memory
 test("a key scoped to some workspaces cannot copy out of another", async () => {
   const { key } = await createApiKey(TENANT, "scoped", "owner@acme.test", undefined, "editor", ["fresh", "blog"]);
   const list = await (await imp.GET(req("/v1/projects/fresh/agents/import", key), ctx("fresh"))).json();
-  assert.deepEqual(list.workspaces.map((w: { name: string }) => w.name), ["blog"]);
+  assert.deepEqual(list.projects.map((w: { name: string }) => w.name), ["blog"]);
   const r = await imp.POST(req("/v1/projects/fresh/agents/import", key, "POST", { from: "secret-desk", agent: "spy" }), ctx("fresh"));
   assert.equal(r.status, 403);
 });

@@ -4,6 +4,7 @@
 // each with Join, which opens the invite's own page, and Decline. Shown at
 // the top of the inbox; nothing when there is none.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { $t, $rich, $el } from "@/i18n";
 import { useEffect, useState } from "react";
 import { Mail } from "lucide-react";
@@ -28,7 +29,7 @@ export function useMyInvites(): [MyInvite[], () => void] {
   useEffect(() => {
     let live = true;
     fetch("/v1/me/invites")
-      .then((r) => (r.ok ? r.json() : { invites: [] }))
+      .then((r) => (r.ok ? dashboardJson(r) : { invites: [] }))
       .then((d: { invites?: MyInvite[] }) => live && setInvites(d.invites ?? []))
       .catch(() => {});
     return () => {

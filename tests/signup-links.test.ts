@@ -70,7 +70,7 @@ test("with registration closed a stranger is refused, but the link opens a verif
   const res = await signupPost.POST(post({ email: "Sara@example.com", password: PW, organization: "sara", link }));
   assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
   const body = await res.json();
-  assert.equal(body.tenant, "sara");
+  assert.equal(body.organization, "sara");
   assert.equal(body.next, "https://shop.example.ir/charge?account=sara%40example.com");
   assert.match(res.headers.get("set-cookie") ?? "", /foldrun_session=/);
   const u = await findUser("sara@example.com");

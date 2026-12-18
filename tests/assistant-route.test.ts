@@ -361,11 +361,11 @@ test("proposes a new workspace only under a free, well-formed name", async () =>
     verdicts.push(await call(tools, "propose_project", { name: "ads-desk", purpose: "Runs  the ad\naccounts." }));
     return { text: "Create ads-desk, then I write its files there.", costUsd: 0, supply: "mock" };
   });
-  const body = (await (await ask("set up a separate desk for ads")).json()) as { workspace: { name: string; purpose: string } | null };
+  const body = (await (await ask("set up a separate desk for ads")).json()) as { project: { name: string; purpose: string } | null };
   assert.match(verdicts[0], /exists/);
   assert.match(verdicts[1], /refused/);
   assert.match(verdicts[2], /proposed/);
-  assert.deepEqual(body.workspace, { name: "ads-desk", purpose: "Runs the ad accounts." });
+  assert.deepEqual(body.project, { name: "ads-desk", purpose: "Runs the ad accounts." });
   assert.equal(fs.existsSync(path.join(DATA, TENANT, "workspaces", "ads-desk")), false, "proposing creates nothing");
 });
 
@@ -414,12 +414,12 @@ test("every reply is kept as a conversation its asker can list, search, read, co
   ).json()) as { conversation: string };
   assert.equal(again.conversation, first.conversation, "carried on, not a new one");
 
-  const mine = (await (await list.GET(get("http://localhost/v1/assistant/conversations?q=CSV"))).json()) as { conversations: { id: string; title: string; messages: number; workspace: string }[] };
+  const mine = (await (await list.GET(get("http://localhost/v1/assistant/conversations?q=CSV"))).json()) as { conversations: { id: string; title: string; messages: number; project: string }[] };
   const found = mine.conversations.find((c) => c.id === first.conversation)!;
   assert.ok(found, JSON.stringify(mine));
   assert.equal(found.title, "how do I skip an empty csv step?");
   assert.equal(found.messages, 4, "both questions and both answers");
-  assert.equal(found.workspace, WS);
+  assert.equal(found.project, WS);
   const theirs = (await (await list.GET(get("http://localhost/v1/assistant/conversations", other))).json()) as { conversations: unknown[] };
   assert.equal(theirs.conversations.length, 0, "another key sees none of mine");
 

@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // What each desk and each agent has actually cost, week by week.
 //
 // The Usage page next door reads the run records, which is right for step
@@ -11,7 +12,7 @@
 // hundred daily columns is a table nobody reads. A caller scoped to some
 // workspaces sees the charges in those.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { requireCaller, errorResponse } from "@/server/api";
 import { intParam } from "@/server/query";
 import { spendHistory } from "@/platform/usage";
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
   try {
     const { tenant, actor } = await requireCaller(req);
     const days = intParam(req.nextUrl.searchParams.get("days"), 56, 1, 365);
-    return NextResponse.json(await spendHistory(tenant, days, { workspaces: actor.workspaces }));
+    return versionedJson(req, await spendHistory(tenant, days, { workspaces: actor.workspaces }));
   } catch (err) {
     return errorResponse(err);
   }

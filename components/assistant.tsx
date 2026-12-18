@@ -14,6 +14,8 @@
 // Opened by the button at the bottom right, or by any control that
 // dispatches `foldrun:assistant` with an optional `{ prompt }` to start from.
 
+import { projectResponseNames } from "@/server/project-response-names";
+import { dashboardJson } from "@/components/dashboard-response";
 import { $rich, $t, localizedList } from "@/i18n";
 import { Sparkles } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -155,7 +157,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
     let live = true;
     fetch("/v1/projects", { headers: { "x-foldrun-organization": tenant } })
       .then(async (res) => {
-        const body = (await res.json().catch(() => ({}))) as { workspaces?: { name: string }[]; error?: string };
+        const body = (await dashboardJson(res).catch(() => ({}))) as { workspaces?: { name: string }[]; error?: string };
         if (!live) return;
         if (!res.ok) setListError(body.error ?? $t("components.assistant.couldNotListWorkspace", { status: String(res.status) }));
         else setWorkspaces((body.workspaces ?? []).map((w) => w.name));
@@ -429,7 +431,7 @@ function AssistantPanel({
         else if (e.event === "error") fail(e.error);
         else if (e.event === "done") {
           finished = true;
-          const r: AssistantReply = e.reply;
+          const r = projectResponseNames("POST", `/v1/projects/${encodeURIComponent(workspace)}/assistant`, e.reply, true) as AssistantReply;
           setMessages((m) => [...m, { role: "assistant", content: r.reply || $t("components.assistant.noAnswer"), sources: r.sources, workspace: r.workspace ?? null, meter: meterLine(r) }]);
           setFiles(r.files);
           setIssues(r.issues);
@@ -517,7 +519,7 @@ function AssistantPanel({
     setShowHistory(false);
     try {
       const res = await fetch(`/v1/assistant/conversations/${encodeURIComponent(id)}`, { headers });
-      const c = (await res.json().catch(() => ({}))) as {
+      const c = (await dashboardJson(res).catch(() => ({}))) as {
         id?: string;
         workspace?: string;
         messages?: { role: "user" | "assistant"; content: string; meta?: Record<string, unknown> }[];
@@ -717,7 +719,7 @@ function History({ headers, current, onOpen }: { headers: Record<string, string>
     const t = setTimeout(() => {
       fetch(`/v1/assistant/conversations?limit=100${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`, { headers })
         .then(async (res) => {
-          const body = (await res.json().catch(() => ({}))) as { conversations?: ConversationSummary[]; error?: string };
+          const body = (await dashboardJson(res).catch(() => ({}))) as { conversations?: ConversationSummary[]; error?: string };
           if (!live) return;
           if (!res.ok) setError(body.error ?? $t("components.assistant.couldNotListThem", { status: String(res.status) }));
           else {

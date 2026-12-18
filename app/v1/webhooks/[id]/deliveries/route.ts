@@ -1,10 +1,11 @@
+import { versionedJson } from "@/server/api-version";
 // One subscription's delivery log (FOL-683), newest first: each event sent,
 // its status and every attempt — as a workspace's notify/deliveries.
 //
 //   GET ?status=pending|delivered|failed|skipped&event=failed&limit=50&offset=0
 //   → { deliveries, total, limit, offset, endpoint }
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { errorResponse, refuse } from "@/server/api";
 import { intParam } from "@/server/query";
 import { requireWebhookAdmin, withEndpoint } from "@/server/webhook-subscriptions";
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     const limit = intParam(q.get("limit"), 50, 1, 200);
     const offset = intParam(q.get("offset"), 0, 0, Number.MAX_SAFE_INTEGER);
     const { deliveries, total } = await listSubscriptionDeliveries(tenant, id, { status, event: q.get("event") || undefined, limit, offset });
-    return NextResponse.json({ deliveries, total, limit, offset, endpoint: (await withEndpoint(tenant, s)).endpoint });
+    return versionedJson(req, { deliveries, total, limit, offset, endpoint: (await withEndpoint(tenant, s)).endpoint });
   } catch (err) {
     return errorResponse(err);
   }

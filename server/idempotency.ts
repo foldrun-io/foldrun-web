@@ -44,6 +44,7 @@ import type { Action } from "@/platform/permissions.ts";
 import { currentErrorShape, errorBody, legacyErrorBody } from "./error-shape.ts";
 import { currentBodyOf, versionedBody } from "./api-version.ts";
 import { fromPublic, publicNameRoute, toPublic } from "./public-names.ts";
+import { projectResponseNames, projectResponseRoute } from "./project-response-names.ts";
 
 /** A stored refusal in the shape THIS request is answered in: the first
  *  answer may have been made under another version or as a browser (one
@@ -104,11 +105,8 @@ interface Stored {
   type?: string;
   /** The answer's Location (a ?wait's 202 names the run to ask next), kept for its replay. */
   location?: string;
-  /** On a route whose names changed on 2026-12-14: the answer in today's
-   *  shape, which a replay renders for the retry's version. `body` then
-   *  holds the pre-rename names, so a pod from before 2026-12-14
-   *  — which replays `body` as it is — still answers an older pin
-   *  rightly while a deploy rolls (Codex r3, 13 Dec 2026). */
+  /** On a route whose response fields were renamed: today's shape for
+   *  rendering the retry's version. `body` holds the pre-rename names. */
   canonical?: string;
 }
 
@@ -410,13 +408,14 @@ function versionedReplay(req: NextRequest, body: string, status: number): string
   }
 }
 
-/** A kept answer from before answers were kept in today's shape (one from
- *  the release before 2026-12-14, up to IDEMPOTENCY_TTL_SEC old): on a
- *  route whose names changed it is read into today's names, then rendered
- *  for this retry's version like any other; every other route's is byte
- *  for byte. Nothing runs again (Codex r2, 13 Dec 2026). */
+function hasVersionedNames(method: string, path: string): boolean {
+  return !!(publicNameRoute(method, path) || projectResponseRoute(method, path));
+}
+
+/** A kept answer without a canonical form is read into today's names
+ *  and rendered for the retry's version on routes whose names changed. */
 function legacyReplay(req: NextRequest, body: string, status: number, type: string | undefined): string {
-  if (!(type ?? "application/json").includes("json") || !publicNameRoute(req.method, req.nextUrl.pathname)) return body;
+  if (!(type ?? "application/json").includes("json") || !hasVersionedNames(req.method, req.nextUrl.pathname)) return body;
   try {
     return JSON.stringify(versionedBody(req, toPublic(req.method, req.nextUrl.pathname, JSON.parse(body)), status));
   } catch {
@@ -424,17 +423,16 @@ function legacyReplay(req: NextRequest, body: string, status: number, type: stri
   }
 }
 
-/** Pre-rename pods replay `body` verbatim. Keep its pre-2026-12-14 names
- *  across later API bumps. Pods that understand `canonical` render it for
- *  the caller, or convert the legacy body back with toPublic. */
+/** Keep both the current response and its pre-rename form. */
 function keptForms(req: NextRequest, res: Response, text: string, type: string): { canonical: string; legacy: string } | null {
   const method = req.method.toUpperCase();
   const path = req.nextUrl.pathname;
-  if (!publicNameRoute(method, path) || !(type || "application/json").includes("json")) return null;
+  if (!hasVersionedNames(method, path) || !(type || "application/json").includes("json")) return null;
   try {
     const current = currentBodyOf(res);
-    const today = current !== undefined ? current : toPublic(method, path, JSON.parse(text));
-    return { canonical: JSON.stringify(today), legacy: JSON.stringify(fromPublic(method, path, today)) };
+    const today = current !== undefined ? current : projectResponseNames(method, path, toPublic(method, path, JSON.parse(text)));
+    const legacy = fromPublic(method, path, projectResponseNames(method, path, today, true));
+    return { canonical: JSON.stringify(today), legacy: JSON.stringify(legacy) };
   } catch {
     return null;
   }

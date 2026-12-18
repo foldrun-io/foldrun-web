@@ -8,6 +8,7 @@
 // person on the install. That was true, and it was the gap. Sessions are rows
 // now, so the honest answer is a list and a button.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { $el, $rich, $t } from "@/i18n";
 import { useEffect, useState } from "react";
 import { buttonVariants } from "@foldrun/ui/react/button";
@@ -53,7 +54,7 @@ export function SessionList() {
   const load = () =>
     fetch("/v1/auth/sessions").then(async (res) => {
       if (!res.ok) return setError($t("profile.sessions.couldNotLoadYourSessions"));
-      setState(await res.json());
+      setState(await dashboardJson(res));
     });
   useEffect(() => {
     void load();

@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { versionedJson } from "@/server/api-version";
+import { NextRequest } from "next/server";
 import type { Permit } from "@/platform/admission";
 import { flushRevisions } from "@/lib/workspace-revisions";
 import { requirePermission, errorResponse, reportError, actorOf, refuse, ApiError } from "@/server/api";
@@ -42,7 +43,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const plan = planImport(tenant, workspace, pkg);
     const q = req.nextUrl.searchParams;
     const flag = (k: string) => q.get(k) === "1" || q.get(k) === "true";
-    if (flag("dryRun")) return NextResponse.json({ dryRun: true, ...plan });
+    if (flag("dryRun")) return versionedJson(req, { dryRun: true, ...plan });
 
     if (plan.creates) {
       await requirePermission(req, "project:manage");
@@ -97,7 +98,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const flushed = await flushRevisions({ tenant, workspace });
     const revision = result.revision ? await importRevision(tenant, workspace, result.revision, result.written, by, started, flushed.pending) : null;
     const hooks = await deployAfter(tenant, workspace, hooked, actor.name);
-    return NextResponse.json({ ok: true, ...result, revision, ...(hooks.length ? { hooks } : {}) });
+    return versionedJson(req, { ok: true, ...result, revision, ...(hooks.length ? { hooks } : {}) });
   } catch (err) {
     // A write that failed is the server's fault, and its message is a Node
     // error naming the data path (30 Oct 2026): logged by reportError, and

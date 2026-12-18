@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // One account webhook subscription (FOL-683).
 //
 //   GET                         { subscription }   (its endpoint's state in subscription.endpoint)
@@ -20,7 +21,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     const { tenant } = await requireWebhookAdmin(req);
     const s = await getSubscription(tenant, id);
     if (!s) return refuse(`no webhook subscription "${id}"`, 404);
-    return NextResponse.json({ subscription: await withEndpoint(tenant, s) });
+    return versionedJson(req, { subscription: await withEndpoint(tenant, s) });
   } catch (err) {
     return errorResponse(err);
   }
@@ -42,7 +43,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     const out = await updateSubscription(tenant, id, body as Parameters<typeof updateSubscription>[2]);
     if (!out) return refuse(`no webhook subscription "${id}"`, 404);
     await audit("webhook.updated", { actor: actor.name, tenant, subject: id, detail: { changed: Object.keys(body!) } });
-    return NextResponse.json({ subscription: await withEndpointAfterWrite(tenant, out.subscription), ...(out.secret ? { secret: out.secret } : {}) });
+    return versionedJson(req, { subscription: await withEndpointAfterWrite(tenant, out.subscription), ...(out.secret ? { secret: out.secret } : {}) });
   } catch (err) {
     return errorResponse(err);
   }

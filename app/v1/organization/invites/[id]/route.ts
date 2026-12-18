@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // Take back one invite before it is used. The link stops working at once.
 // 404 for an id that is not this account's; 409 for one already accepted
 // (remove the member instead); one already revoked or expired answers 200,
@@ -8,7 +9,7 @@
 // invites inside its scope, and an admin invite is the owner's to take
 // back, as it is the owner's to make.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { requirePermission, errorResponse, ApiError } from "@/server/api";
 import { findInvite, revokeInvite } from "@/server/users";
 import { audit } from "@/server/audit";
@@ -31,7 +32,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
     if (changed) {
       await audit("member.invite_revoked", { actor: actor.name, tenant, subject: after.email, detail: { invites: [after.id], role: after.role, workspaces: after.workspaces, reason: "revoked" } });
     }
-    return NextResponse.json({ ok: true, revoked: changed, invite: after });
+    return versionedJson(req, { ok: true, revoked: changed, invite: after });
   } catch (err) {
     return errorResponse(err);
   }

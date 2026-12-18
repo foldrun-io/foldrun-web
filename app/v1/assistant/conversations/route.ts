@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // GET /v1/assistant/conversations?workspace=&q=&limit=
 //
 // The assistant conversations of whoever asks — a person's own, or a key's
@@ -7,7 +8,7 @@
 // /v1/assistant/conversations/<id>; carry it on by sending its id as
 // `conversation` to POST /v1/projects/<ws>/assistant.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { ApiError, errorResponse, requireCaller } from "@/server/api";
 import { intParam } from "@/server/query";
 import { listConversations } from "@/platform/assistant/conversations";
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest) {
     const limit = intParam(url.searchParams.get("limit"), 50, 1, 200);
     const list = await listConversations(tenant, ownerOf(actor), { workspace, q: url.searchParams.get("q"), limit });
     // A key or member scoped to some workspaces sees those alone.
-    return NextResponse.json({ conversations: list.filter((c) => scopeAllows(actor.workspaces, c.workspace)) });
+    return versionedJson(req, { conversations: list.filter((c) => scopeAllows(actor.workspaces, c.workspace)) });
   } catch (err) {
     return errorResponse(err);
   }

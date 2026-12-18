@@ -121,10 +121,10 @@ test("GET /v1/organization/usage: the ledger and the waivers only to a caller wi
   const full = JSON.parse(await text(await usageRoute.GET(call(everyWs, "/v1/organization/usage")))) as { ledger: unknown; waived: unknown };
   assert.ok(full.ledger && typeof full.ledger === "object");
   assert.ok(Array.isArray(full.waived));
-  const scoped = JSON.parse(await text(await usageRoute.GET(call(oneWs, "/v1/organization/usage")))) as { ledger: unknown; waived: unknown; workspaces: { workspace: string }[] };
+  const scoped = JSON.parse(await text(await usageRoute.GET(call(oneWs, "/v1/organization/usage")))) as { ledger: unknown; waived: unknown; projects: { project: string }[] };
   assert.equal(scoped.ledger, null);
   assert.equal(scoped.waived, null);
-  assert.deepEqual(scoped.workspaces.map((w) => w.workspace), ["mine"]);
+  assert.deepEqual(scoped.projects.map((w) => w.project), ["mine"]);
 });
 
 test("GET …/vocabulary: the account's secret names only to a caller with every workspace", async () => {

@@ -4,6 +4,7 @@
 // billing, docs, help, what's new, status, settings), the theme, sign out.
 // The sidebar is for the work; this is for who you are.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -51,7 +52,7 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
     let shown: string | undefined;
     const look = (first: boolean) =>
       fetch("/v1/auth/session")
-        .then((r) => (r.ok ? r.json() : {}))
+        .then((r) => (r.ok ? dashboardJson(r) : {}))
         .then((d: { user?: typeof who }) => {
           if (first) {
             shown = d.user?.tenant;

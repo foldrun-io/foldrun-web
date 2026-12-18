@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { versionedJson } from "@/server/api-version";
+import { NextRequest } from "next/server";
 import { errorResponse, refuse, requireCaller } from "@/server/api";
 import { needsCredits } from "@/platform/entitlement";
 import { CREDIT_ERROR_VERSION, pinnedBefore } from "@/server/api-version";
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     if (job.error?.status === 402 && needsCredits(job.error.code) && !pinnedBefore(req, CREDIT_ERROR_VERSION)) {
       return await answerFor(job);
     }
-    return NextResponse.json(jobView(job));
+    return versionedJson(req, jobView(job));
   } catch (err) {
     return errorResponse(err, req);
   }

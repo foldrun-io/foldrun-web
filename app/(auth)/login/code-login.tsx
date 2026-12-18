@@ -18,6 +18,7 @@
 // A code already sent survives a reload in this tab: the address and when
 // "Resend" opens are kept in session storage, never the code.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
@@ -97,7 +98,7 @@ export function CodeLogin({ next, link, providers, passkeys = true, mobile = nul
 
   async function post(path: string, body: Record<string, string>) {
     const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const payload = (await res.json().catch(() => ({}))) as { error?: string; code?: string; minutes?: number; workspace?: string; mfa?: boolean; challenge?: string };
+    const payload = (await dashboardJson(res, "POST").catch(() => ({}))) as { error?: string; code?: string; minutes?: number; workspace?: string; mfa?: boolean; challenge?: string };
     return { ok: res.ok, payload };
   }
 

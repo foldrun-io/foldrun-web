@@ -9,6 +9,7 @@
 // The same choices an unsubscribe link in a mail makes, and the ones
 // `foldrun notifications set` makes.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { $t } from "@/i18n";
 import { useEffect, useState } from "react";
 import { Card, Tag } from "@foldrun/ui/react/page";
@@ -35,7 +36,7 @@ export function NotificationPreferences({ workspaces }: { workspaces: string[] }
   useEffect(() => {
     void fetch("/v1/me/notifications")
       .then(async (r) => {
-        const body = await r.json().catch(() => ({}));
+        const body = await dashboardJson(r).catch(() => ({}));
         if (!r.ok) throw new Error(body.error ?? `HTTP ${r.status}`);
         setCats(body.categories);
         setEmail(body.email);
@@ -52,7 +53,7 @@ export function NotificationPreferences({ workspaces }: { workspaces: string[] }
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ category, enabled, ...(workspace ? { workspace } : {}) }),
       });
-      const body = await res.json().catch(() => ({}));
+      const body = await dashboardJson(res, "PATCH").catch(() => ({}));
       if (!res.ok) setError(body.error ?? `HTTP ${res.status}`);
       else setCats(body.categories);
     } finally {

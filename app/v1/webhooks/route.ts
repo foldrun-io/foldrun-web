@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // The account's webhook subscriptions (FOL-683): where foldrun POSTs the
 // events each one lists, from every workspace or the ones it names, signed
 // with a secret foldrun makes.
@@ -8,7 +9,7 @@
 //
 // An admin over every workspace (server/webhook-subscriptions.ts).
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { ApiError, errorResponse } from "@/server/api";
 import { refuseUnknownWorkspaces, requireWebhookAdmin, withEndpoint } from "@/server/webhook-subscriptions";
 import { createSubscription, listSubscriptions, subscriptionProblem, urlProblem, MAX_SUBSCRIPTIONS, SubscriptionLimit } from "@/platform/webhook-subscriptions";
@@ -20,7 +21,7 @@ export async function GET(req: NextRequest) {
   try {
     const { tenant } = await requireWebhookAdmin(req);
     const subscriptions = await Promise.all((await listSubscriptions(tenant)).map((s) => withEndpoint(tenant, s)));
-    return NextResponse.json({
+    return versionedJson(req, {
       subscriptions,
       events: WEBHOOK_EVENTS.filter((e) => e.name !== "test").map(({ name, about }) => ({ name, about })),
       max: MAX_SUBSCRIPTIONS,
@@ -60,7 +61,7 @@ async function postOnce(req: NextRequest) {
     // A new url has no history: no further read between the commit and the
     // answer, which could fail and lose the one copy of the secret (Codex review).
     const endpoint = { failingSince: null, lastSuccessAt: null, lastFailureAt: null, disabledAt: null, disabledReason: null };
-    return NextResponse.json({ subscription: { ...made.subscription, endpoint }, secret: made.secret }, { status: 201 });
+    return versionedJson(req, { subscription: { ...made.subscription, endpoint }, secret: made.secret }, { status: 201 });
   } catch (err) {
     return errorResponse(err);
   }

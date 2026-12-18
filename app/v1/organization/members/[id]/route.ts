@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // One teammate: change their role, or remove them. Scoped to the caller's own
 // account by the same funnel as everything else — the id alone reaches
 // nothing outside it. The rules for who may do what to whom live in
@@ -53,7 +54,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       }
     }
     const after = (await listMembers(tenant)).find((m) => m.id === id);
-    return NextResponse.json({ ok: true, role: after?.role, workspaces: after?.workspaces ?? null });
+    return versionedJson(req, { ok: true, role: after?.role, workspaces: after?.workspaces ?? null });
   } catch (err) {
     return errorResponse(err);
   }

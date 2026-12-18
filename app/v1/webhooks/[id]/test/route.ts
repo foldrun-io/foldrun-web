@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // Send one `test` event to a subscription now and say what came back
 // (FOL-683): recorded in its delivery log, attempted once. An accepted test
 // switches a subscription foldrun had switched off back on. 200 either way:
@@ -5,7 +6,7 @@
 //
 //   POST   { ok, deliveryId, statusCode, detail, delivery }
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { errorResponse, refuse } from "@/server/api";
 import { requireWebhookAdmin, TESTS_PER_HOUR } from "@/server/webhook-subscriptions";
 import { testSubscription } from "@/platform/webhook-deliveries";
@@ -24,7 +25,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ id: string }>
     }
     const r = await testSubscription(tenant, id);
     if (!r) return refuse(`no webhook subscription "${id}"`, 404);
-    return NextResponse.json({ ok: r.ok, deliveryId: r.deliveryId, statusCode: r.statusCode, detail: r.detail.replace(/\s+/g, " ").slice(0, 400), delivery: r.delivery });
+    return versionedJson(req, { ok: r.ok, deliveryId: r.deliveryId, statusCode: r.statusCode, detail: r.detail.replace(/\s+/g, " ").slice(0, 400), delivery: r.delivery });
   } catch (err) {
     return errorResponse(err);
   }

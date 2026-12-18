@@ -211,7 +211,7 @@ test("the route: welcomed, per-step hide and show, a workspace's checklist", asy
   assert.equal((await get("?workspace=nope")).status, 404);
   deployWorkspace("acme3", "desk", [{ path: "AGENTS.md", content: AGENTS }], { by: "a@b.c", message: "made" });
   read = (await get("?workspace=desk")).body;
-  assert.equal(read.checklist.workspace, "desk");
+  assert.equal(read.checklist.project, "desk");
   assert.equal(read.checklist.total, 5);
   assert.equal(read.checklist.show, true);
   assert.equal((await get()).body.checklist, undefined, "only when asked for");
@@ -252,7 +252,7 @@ test("jobs reads project values before a partial settings update", async () => {
   const res = await jobs(new NextRequest("http://x/v1/organization/jobs?project=desk", { headers: { authorization: `Bearer ${key}` } }));
   assert.equal(res.status, 200);
   const body = await res.json();
-  const fields = body.jobs.flatMap((job: { fields: { key: string; workspace?: unknown }[] }) => job.fields);
-  assert.deepEqual(fields.find((f: {key: string}) => f.key === "alerts")?.workspace, { min_runs: 4, new_host: true });
-  assert.deepEqual(fields.find((f: {key: string}) => f.key === "judge")?.workspace, { model: "sonnet", effort: "high" });
+  const fields = body.jobs.flatMap((job: { fields: { key: string; project?: unknown }[] }) => job.fields);
+  assert.deepEqual(fields.find((f: {key: string}) => f.key === "alerts")?.project, { min_runs: 4, new_host: true });
+  assert.deepEqual(fields.find((f: {key: string}) => f.key === "judge")?.project, { model: "sonnet", effort: "high" });
 });

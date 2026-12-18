@@ -65,3 +65,15 @@ test("an impossible cron is valid with no upcoming fires, answered fast; a real 
   assert.deepEqual(sydney.upcoming, ref);
   assert.ok(took < 2000, `answered in ${Math.round(took)} ms`);
 });
+
+test("schedule answers project on the current pin and both historical names on the old pin", async () => {
+  for (const version of ["2026-12-27", "2026-12-26"]) {
+    const response = await route.GET(new NextRequest("http://x/v1/schedule", {
+      headers: { authorization: `Bearer ${key}`, "Foldrun-Version": version },
+    }));
+    assert.equal(response.status, 200);
+    const { scheduled } = await response.json();
+    assert.equal(scheduled[0].project, "desk");
+    assert.equal(scheduled[0].workspace, version === "2026-12-26" ? "desk" : undefined);
+  }
+});

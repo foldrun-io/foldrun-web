@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { oauthBefore, revokeReplaced } from "@/platform/oauth-revoke";
 import { generateClientKey, publicJwkOf } from "@/lib/oauth-assertion";
@@ -42,7 +43,7 @@ export async function GET(req: NextRequest) {
     // green tick for one would be the worst of the three answers.
     // A scoped caller sees its workspace's own entries, not the account's.
     const entries = listSecrets(tenant, scope).filter((s) => actor.workspaces === null || s.scope === "workspace");
-    return NextResponse.json({
+    return versionedJson(req, {
       // Keyed by the entry it actually is: an account API_KEY and a
       // workspace API_KEY are two credentials, and one's refusal must not
       // show on the other.
@@ -166,7 +167,7 @@ async function putOnce(req: NextRequest) {
     const workspaces = requested !== undefined ? (listSecrets(tenant).find((x) => x.name === body.name)?.workspaces ?? null) : undefined;
     const revoked = await revokeReplaced(tenant, body.name, scope, before, body.oauth2);
     await audit("secret.set", { actor: actor.name, tenant, subject: body.name, detail: { name: body.name, kind, ...(scope ? { workspace: scope } : {}), ...(sites ? { sites } : {}), ...(workspaces !== undefined ? { workspaces } : {}), ...(revoked ? { revoked } : {}) } });
-    return NextResponse.json({
+    return versionedJson(req, {
       ok: true,
       name: body.name,
       scope: scope ? "workspace" : "account",
@@ -261,7 +262,7 @@ export async function PATCH(req: NextRequest) {
     }
     if (sites !== undefined) await audit("secret.sites", { actor: actor.name, tenant, subject: body.name, detail: { name: body.name, sites, ...(scope ? { workspace: scope } : {}) } });
     if (workspaces !== undefined) await audit("secret.workspaces", { actor: actor.name, tenant, subject: body.name, detail: { name: body.name, workspaces } });
-    return NextResponse.json({
+    return versionedJson(req, {
       ok: true,
       name: body.name,
       scope: scope ? "workspace" : "account",
