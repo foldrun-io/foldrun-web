@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireCaller, errorResponse, requireAccountWide, refuse } from "@/server/api";
 import { accountDir } from "@/lib/store";
 import { readAgentsMdKeys, setAgentsMdKeys } from "@/lib/agents-md";
-import { defaultsPatch, defaultsOf, accountDefaultsFor } from "@/components/defaults-model";
+import { defaultsOf, accountDefaultsFor } from "@/components/defaults-model";
+import { defaultsPatch } from "@/server/defaults-patch";
 import { noteAccountFilesChanged } from "@/lib/workspace-revisions";
 import { jsonObject } from "@/server/body";
 

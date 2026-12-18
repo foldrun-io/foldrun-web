@@ -87,8 +87,9 @@ import { apiFactsFor } from "@/server/api-facts";
 import { effectiveFlags, betaProgram } from "@/platform/flags";
 import { providerFactsFor } from "@/server/provider-facts";
 import { ModelKey } from "./model-key";
-import { describeAccountModelNow, modelPresetChoices } from "@/server/account-model";
-import { foldrunModelsView, ownModelKeysOn } from "@/platform/model-choice";
+import { describeAccountModel, modelPresetChoices } from "@/server/account-model";
+import { editorModelCompletions, settingsModelCatalogue } from "@/server/model-completions";
+import { ownModelKeysOn } from "@/platform/model-choice";
 import { ProviderCheck } from "./provider-check";
 import { Email } from "@/components/email";
 import { nowMs } from "@/components/overview-model";
@@ -189,6 +190,7 @@ export default async function SettingsPage({
   // and Event subscriptions are the team sidebar's doors:
   // each opens under its own heading, without Settings' tabs.
   const door = isDoorTab(tab) ? (tab as "api" | "mcp" | "apps" | "subscriptions") : null;
+  const modelCatalogue = door ? null : await settingsModelCatalogue(tenant);
   const DOOR_TITLE = { api: $t("components.nav-model.apiKeys"), mcp: $t("components.nav-model.connectedApps"), apps: $t("components.nav-model.connectedApps"), subscriptions: $t("components.nav-model.eventSubscriptions") };
   const DOOR_ADD = {
     api: { target: "create-key", label: $t("settings.keys.createKey") },
@@ -214,7 +216,7 @@ export default async function SettingsPage({
     >
       {door ? (
         await ApiTab({ part: door, tenant, qs, scope, role, workspaces: visibleWorkspaces.map((w) => w.name) })
-      ) : (
+      ) : modelCatalogue && (
         <>
           {/* One page, no tabs (owner, 13 Dec 2026): every part stacked under
               its heading; an old `?tab=` or `#section` link scrolls to it. */}
@@ -233,8 +235,8 @@ export default async function SettingsPage({
           />
           <PageSection id="general" title={$t("settings.tabs.general")}>{await GeneralTab({ tenant, qs, session, isOwner })}</PageSection>
           {session && <PageSection id="team" title={$t("settings.tabs.team")}>{await TeamTab({ session, role, scope, workspaces: visibleWorkspaces.map((w) => w.name) })}</PageSection>}
-          <PageSection id="policies" title={$t("settings.tabs.policies")}>{await PoliciesTab({ tenant, scope, defaults, managesWorkspaces })}</PageSection>
-          <PageSection id="models" title={$t("settings.tabs.models")}>{await ModelsTab({ tenant, qs, scope, role, fm })}</PageSection>
+          <PageSection id="policies" title={$t("settings.tabs.policies")}>{await PoliciesTab({ tenant, scope, defaults, managesWorkspaces, provider: fm.provider, modelCatalogue })}</PageSection>
+          <PageSection id="models" title={$t("settings.tabs.models")}>{await ModelsTab({ tenant, qs, scope, role, fm, modelCatalogue })}</PageSection>
           <PageSection id="secrets" title={$t("settings.tabs.secrets")}>{await SecretsTab({ tenant, scope, role })}</PageSection>
           <PageSection id="git" title={$t("settings.tabs.git")}><GitConnections manage={role === null || can(role, "secrets:write")} /></PageSection>
           <PageSection id="schedules" title={$t("settings.tabs.schedules")}>
@@ -378,13 +380,20 @@ async function PoliciesTab({
   scope,
   defaults,
   managesWorkspaces,
+  provider,
+  modelCatalogue,
 }: {
   tenant: string;
   scope: Awaited<ReturnType<typeof viewerScope>>;
   defaults: ReturnType<typeof accountDefaultsFor>;
   managesWorkspaces: boolean;
+  provider: unknown;
+  modelCatalogue: Awaited<ReturnType<typeof settingsModelCatalogue>>;
 }) {
-  const halt = await pauseView(tenant, null, scope);
+  const [halt, models] = await Promise.all([
+    pauseView(tenant, null, scope),
+    scope === null ? editorModelCompletions(tenant, provider, modelCatalogue) : undefined,
+  ]);
   const pause = <PauseCard tenant={tenant} scope="account" own={halt.account} mayManage={managesWorkspaces && scope === null} />;
   const pausedOnTheirOwn = Object.keys(halt.workspaces ?? {});
   return (
@@ -438,7 +447,7 @@ async function PoliciesTab({
           <p className="px-1 text-sm text-fg-muted">{$t("settings.page.itIsEveryWorkspaceSOnly")}</p>
         ) : (
           <SettingsCard title={$t("settings.page.theAccountSAgentsMd")} description={$t("settings.page.proseEveryAgentReadsAboveIts")}>
-            <InlineEditor accountFile accountFileSha={accountMdSha(tenant)} tenant={tenant} path="AGENTS.md" initialContent={accountAgentsMd(tenant)} rows={18} hideSibling bare />
+            <InlineEditor accountFile models={models} accountFileSha={accountMdSha(tenant)} tenant={tenant} path="AGENTS.md" initialContent={accountAgentsMd(tenant)} rows={18} hideSibling bare />
             {!managesWorkspaces && <p className="mt-2 text-xs text-fg-muted">{$t("settings.page.anAdminSavesChangesYoursWould")}</p>}
           </SettingsCard>
         )}
@@ -462,12 +471,14 @@ async function ModelsTab({
   scope,
   role,
   fm,
+  modelCatalogue,
 }: {
   tenant: string;
   qs: string;
   scope: Awaited<ReturnType<typeof viewerScope>>;
   role: Awaited<ReturnType<typeof viewerRole>>;
   fm: ReturnType<typeof readAgentsMdKeys>;
+  modelCatalogue: Awaited<ReturnType<typeof settingsModelCatalogue>>;
 }) {
   const provider = parseProvider(fm.provider);
   // The provider check, as GET /v1/team/providers answers it — for a
@@ -475,7 +486,7 @@ async function ModelsTab({
   const { configured: providerConfigured, lastCheck: providerLast } = await providerFactsFor(tenant, scope);
   return (
     <SettingsSection id="provider">
-      <ModelKey tenant={tenant} initial={{ ...(await describeAccountModelNow(tenant)), foldrunModels: await foldrunModelsView(tenant), ownKeys: ownModelKeysOn() }} presets={modelPresetChoices()} mayEdit={role === null || can(role, "secrets:write")} />
+      <ModelKey tenant={tenant} initial={{ ...describeAccountModel(tenant), foldrunModels: await modelCatalogue(), ownKeys: ownModelKeysOn() }} presets={modelPresetChoices()} mayEdit={role === null || can(role, "secrets:write")} />
       <SettingsCard
         id="gateway"
         title={$t("settings.page.yourOwnGateway")}

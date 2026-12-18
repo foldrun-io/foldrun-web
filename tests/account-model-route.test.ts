@@ -109,6 +109,7 @@ test("vocabulary offers models its supply can resolve when the catalogue is unav
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.deepEqual(body.agents, ["writer"]);
+    assert.ok(Array.isArray(body.models), "vocabulary always serializes its models array");
     return body.models.map((m: { id: string }) => m.id);
   };
   const calls: string[] = [];
@@ -161,6 +162,44 @@ test("vocabulary offers models its supply can resolve when the catalogue is unav
     assert.deepEqual(await read(), families);
   } finally {
     await del();
+  }
+});
+
+test("Settings shares one catalogue read even when vocabulary has cached completions", async () => {
+  const { cachedModelCompletions, editorModelCompletions, resetModelCompletionsCacheForTests, settingsModelCatalogue } = await import("../server/model-completions.ts");
+  const { foldrunModelsView } = await import("@/platform/model-choice");
+  const modelSupply = platform.modelSupply;
+  registerPlatform({ modelSupply: () => ({ kind: "foldrun", provider: "anthropic", tiers: {} }) });
+  resetModelCompletionsCacheForTests();
+  try {
+    let reads = 0;
+    const model = {
+      id: "anthropic/claude-sonnet-5-5", provider: "anthropic", providerTitle: "Anthropic", model: "claude-sonnet-5-5",
+      inputPerMTok: 3, outputPerMTok: 15, cacheReadPerMTok: null, cacheWritePerMTok: null,
+      available: true, covered: false, api: { available: true, covered: false },
+    } as const;
+    const load = await settingsModelCatalogue("acme", async (tenant) => {
+      reads++;
+      assert.equal(tenant, "acme");
+      return {
+        ...await foldrunModelsView(tenant),
+        refused: null,
+        catalog: [model],
+      };
+    });
+    const cached = await cachedModelCompletions("acme", async (tenant) => ({
+      ...await foldrunModelsView(tenant), catalog: [{ ...model, available: false, topUp: true }],
+    }));
+    assert.equal(cached[0]?.facts.state, "topup");
+    assert.equal(reads, 0);
+    const completions = await editorModelCompletions("acme", undefined, load);
+    const catalogue = await load();
+    assert.deepEqual(completions?.map(({ id }) => id), catalogue.catalog.map(({ id }) => id));
+    assert.match(completions?.[0]?.hint ?? "", /top-ups$/);
+    assert.equal(reads, 1);
+  } finally {
+    registerPlatform({ modelSupply });
+    resetModelCompletionsCacheForTests();
   }
 });
 

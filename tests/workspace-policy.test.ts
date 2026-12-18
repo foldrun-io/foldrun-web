@@ -26,6 +26,7 @@ const { workspaceDir } = await import("@/lib/store");
 const { headRevision } = await import("@/lib/history");
 const { packageZip } = await import("@/lib/package");
 type Handler = (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ workspace: string }> }) => Promise<Response>;
+const project = (await import("../app/v1/projects/[workspace]/route.ts")) as unknown as { PATCH: Handler };
 const source = (await import("../app/v1/projects/[workspace]/source/route.ts")) as unknown as { PUT: Handler };
 const deployRoute = (await import("../app/v1/projects/[workspace]/deploy/route.ts")) as unknown as { POST: Handler };
 const importRoute = (await import("../app/v1/projects/[workspace]/import/route.ts")) as unknown as { POST: Handler };
@@ -100,6 +101,33 @@ test("PUT /source: project.md is the config only where there is no AGENTS.md", a
   const shadowed = await source.PUT(json("/v1/projects/desk/source", "PUT", editor, { path: "project.md", content: "---\nbudget: 9999\n---\n" }), ctx);
   assert.equal(shadowed.status, 200, await shadowed.clone().text());
   fs.rmSync(path.join(workspaceDir("acme", "desk"), "project.md"));
+});
+
+test("editors can add, change and remove project model and effort defaults", async (t) => {
+  t.after(() => reset());
+  const added = POLICY.replace("name: desk\n", "name: desk\nmodel: opus\neffort: high\n");
+  const changed = added.replace("model: opus\neffort: high\n", "model: sonnet\neffort: low\n");
+  const save = (content: string) => source.PUT(json("/v1/projects/desk/source", "PUT", editor, { path: "AGENTS.md", content, check: true }), ctx);
+  for (const [write, expected] of [
+    [() => save(added), added],
+    [() => deployRoute.POST(json("/v1/projects/desk/deploy", "POST", editor, { files: tree(changed) }), ctx), changed],
+    [() => save(POLICY), POLICY],
+  ] as const) {
+    const response = await write();
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal(agentsMd(), expected);
+  }
+});
+
+test("project settings PATCH requires project:manage even for just model and effort", async (t) => {
+  t.after(() => reset());
+  const patch = (key: string) => project.PATCH(json("/v1/projects/desk", "PATCH", key, { model: "opus", effort: "high" }), ctx);
+  assert.equal((await patch(editor)).status, 403);
+  assert.equal(agentsMd(), POLICY);
+  const response = await patch(admin);
+  assert.equal(response.status, 200, await response.clone().text());
+  assert.match(agentsMd(), /^model: opus$/m);
+  assert.match(agentsMd(), /^effort: high$/m);
 });
 
 test("deploy: an editor's deploy that drops network_enforce is refused, nothing changes; one that keeps the keys goes through", async () => {

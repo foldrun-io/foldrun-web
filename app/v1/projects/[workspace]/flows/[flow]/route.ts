@@ -30,7 +30,7 @@ import { flushRevisions } from "@/lib/workspace-revisions";
 import { applyPatternEdit, setStepOptions, type PatternEdit } from "@/lib/flow-patterns";
 import { configMatter } from "@/lib/matter";
 import { patchFrontmatter } from "@/lib/agents-md";
-import { computePatch } from "@/components/defaults-model";
+import { computePatch } from "@/server/defaults-patch";
 import { a2aPatch } from "@/components/a2a-model";
 import { jsonObject } from "@/server/body";
 import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";

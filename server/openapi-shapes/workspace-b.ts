@@ -57,6 +57,8 @@ const Judge = obj({ model: str(), effort: str() });
 
 /** components/defaults-model.ts Defaults, as this workspace's AGENTS.md sets them. */
 const Defaults = obj({
+  model: nullable(str("default model; null inherits")),
+  effort: nullable(str("default effort; null inherits")),
   timezone: nullable(str()),
   budget: nullable(Budget),
   concurrency: nullable(int),
@@ -207,6 +209,8 @@ export const SHAPES: Record<string, Shape> = {
     body: obj({
       name: str("rename it — every webhook URL changes; refused (409) while it is paused"),
       description: str("written as one YAML value, recorded as a revision"),
+      model: nullable(str("default model; null clears")),
+      effort: nullable(str("default effort; null clears")),
       timezone: nullable(str("an IANA zone; null or \"\" clears")),
       budget: { type: ["number", "string", "object", "null"], description: "a USD cap: a number (per month), \"60/day\", \"60/week\", or { usd, period }; null clears" },
       compute: nullable({ ...obj({ vcpu: nullable(num), memGiB: nullable(num), diskGiB: nullable(num) }), description: "this workspace's pool, merged over what is set (a key not sent is kept, null drops one); null clears" }),

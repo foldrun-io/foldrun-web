@@ -500,7 +500,8 @@
     "isNotAnIanaTimeZone": "«{v0}» منطقه زمانی IANA نیست؛ نمونه: Australia/Sydney، UTC، America/New_York",
     "mi": "{v0}Mi",
     "networkEnforceIsTrueOrFalse": "مقدار network_enforce باید true یا false باشد، نه «{v0}»",
-    "nothingToChangeSendTimezoneBudget": "چیزی برای تغییر نیست: یکی از timezone، budget، concurrency، compute، notify، deploy_block، network_enforce، telemetry، owner، alerts یا judge را بفرستید",
+    "invalidEffort": "effort باید یکی از این مقادیر باشد: {levels}",
+    "nothingToChangeSendTimezoneBudget": "چیزی برای تغییر نیست: یکی از model، effort، timezone، budget، concurrency، compute، notify، deploy_block، network_enforce، telemetry، owner، alerts یا judge را بفرستید",
     "notifyMustBeUrlEmailEvents": "notify باید '{' url?, email?, events '}' باشد",
     "notifyNeedsAWebhookUrlAn": "notify به یک URL وب‌هوک، یک ایمیل یا هر دو نیاز دارد",
     "ownerIsAPersonSEmail": "مقدار owner ایمیل یا نام یک شخص است و حداکثر ۲۰۰ نویسه دارد",
@@ -1767,12 +1768,7 @@
     "main": "اصلی"
   },
   "smart-textarea": {
-    "toMoveTabOrEnterTo": "↑↓ برای جابه‌جایی · tab یا enter برای درج · esc برای بستن",
-    "modelPlanCredit": "{in}/{out} برای هر میلیون توکن · اعتبار اشتراک",
-    "modelTopUps": "{in}/{out} برای هر میلیون توکن · از اعتبار کیف پول",
-    "modelTopUpToUse": "{in}/{out} برای هر میلیون توکن · برای استفاده، افزایش اعتبار",
-    "modelNotAvailable": "{in}/{out} برای هر میلیون توکن · فعلاً در دسترس نیست",
-    "modelFamilyLatest": "خانوادهٔ مدل"
+    "toMoveTabOrEnterTo": "↑↓ برای جابه‌جایی · tab یا enter برای درج · esc برای بستن"
   },
   "status-banner": {
     "incident": "رخداد",

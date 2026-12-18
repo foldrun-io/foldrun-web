@@ -50,7 +50,9 @@ function sourceFiles() {
  *  one and ignored by git; tests/billing-files.ts billingUiFiles). */
 export function dashboardFiles() {
   const keep = (f) => /\.(tsx|ts)$/.test(f) && !f.startsWith("app/v1/") && !f.startsWith("app/.well-known/") && !/(^|\/)route\.ts$/.test(f) && !/\.(test|d)\.ts$/.test(f);
-  return [...new Set([...sourceFiles().filter(keep), ...billingUiFiles(WEB).filter((f) => keep(f) || f.startsWith("server/"))])].sort();
+  // The Settings forms display the localized validation messages from this parser.
+  const settingsValidation = "server/defaults-patch.ts";
+  return [...new Set([...sourceFiles().filter(keep), settingsValidation, ...billingUiFiles(WEB).filter((f) => keep(f) || f.startsWith("server/"))])].sort();
 }
 
 export function fingerprint(text) {
