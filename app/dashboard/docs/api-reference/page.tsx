@@ -64,7 +64,7 @@ export default async function ApiReference() {
         title={$t("docs.api-reference-page.apiReference")}
         description={
           <>
-            {$rich("docs.api-reference-page.versionEveryRouteFromApiOpenapi", { version: doc.info.version, span: (chunks) => <span className="font-mono">{chunks}</span>, a: (chunks) => <a href="/v1/openapi.json" className="text-link hover:underline">{chunks}</a>, link: (chunks) => <Link href="/dashboard/docs/api-usage" className="text-link hover:underline">{chunks}</Link> })}
+            {$rich("docs.api-reference-page.versionEveryRouteFromApiOpenapi", { version: doc.info.version, span: (chunks) => <span className="font-mono">{chunks}</span>, a: (chunks) => <a href="/v1/openapi.json" className="text-link underline underline-offset-2">{chunks}</a>, link: (chunks) => <Link href="/dashboard/docs/api-usage" className="text-link underline underline-offset-2">{chunks}</Link> })}
           </>
         }
       />

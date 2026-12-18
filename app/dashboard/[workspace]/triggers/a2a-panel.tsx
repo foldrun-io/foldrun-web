@@ -105,10 +105,10 @@ export function A2aPanel({ workspace, tenant }: { workspace: string; tenant: str
                 {f.published && (
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <div className="text-xs text-fg-muted">
-                      {$rich("workspace.triggers-a2a-panel.agentCard", { copyField: $el(<CopyField value={f.card} className="mt-1" />) })}
+                      {$rich("workspace.triggers-a2a-panel.agentCard", { copyField: $el(<CopyField label={$t("components.a2a-publish.agentCard")} value={f.card} className="mt-1" />) })}
                     </div>
                     <div className="text-xs text-fg-muted">
-                      {$rich("workspace.triggers-a2a-panel.jsonRpcEndpoint", { copyField: $el(<CopyField value={f.url} className="mt-1" />) })}
+                      {$rich("workspace.triggers-a2a-panel.jsonRpcEndpoint", { copyField: $el(<CopyField label={$t("components.copy-field.jsonRpcEndpoint")} value={f.url} className="mt-1" />) })}
                     </div>
                   </div>
                 )}

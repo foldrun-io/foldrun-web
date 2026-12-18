@@ -301,7 +301,7 @@ export function EditorShell({
               ))}
             </div>
           )}
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+          <div tabIndex={viewer ? 0 : undefined} role={viewer ? "region" : undefined} aria-label={viewer ? $t("components.editor-shell.filePreview") : undefined} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
             {viewer ? (
               <div className="pt-4">{viewer}</div>
             ) : content === null || !selected ? (

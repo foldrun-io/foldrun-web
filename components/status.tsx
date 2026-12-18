@@ -10,7 +10,7 @@ import { Tooltip } from "@foldrun/ui/react/tooltip";
 
 export function StatusDot({ outcome, className, label }: { outcome: Outcome; className?: string; label?: string }) {
   const o = OUTCOME[outcome];
-  const dot = <span role="img" aria-label={label ?? o.label} className={cn("inline-block size-2 shrink-0 rounded-full", o.dot, className)} />;
+  const dot = <span {...(label === "" ? { "aria-hidden": true } : { role: "img", "aria-label": label ?? o.label })} className={cn("inline-block size-2 shrink-0 rounded-full", o.dot, className)} />;
   // A dot beside its word (label="") needs no hint of its own.
   return label === "" ? dot : <Tooltip label={o.hint}>{dot}</Tooltip>;
 }

@@ -65,7 +65,7 @@ function ReleaseCard({ r: release, current }: { r: Release; current: boolean }) 
         </h2>
         <p className="text-sm text-fg-muted">
           {day(r.released_at)}
-          {r.previous && <>{" "}{$rich("whats-new.page.since", { previous: r.previous, a: (chunks) => <a href={`#${r.previous}`} className="font-mono hover:underline">{chunks}</a> })}</>}
+          {r.previous && <>{" "}{$rich("whats-new.page.since", { previous: r.previous, a: (chunks) => <a href={`#${r.previous}`} className="font-mono underline underline-offset-2">{chunks}</a> })}</>}
         </p>
       </div>
       {!r.notes ? (
@@ -105,7 +105,7 @@ function ApiCard({ api }: { api: ApiChangelog }) {
           <Chip tone="good">{$t("whats-new.page.current")}</Chip>
         </h2>
         <p className="text-sm text-fg-muted">
-          {$rich("whats-new.page.pinAVersionInSettingsApi", { link: (chunks) => <Link href="/dashboard/settings?tab=api#api" className="text-link hover:underline">{chunks}</Link>, supportMonths: String(api.supportMonths), link2: (chunks) => <Link href="/dashboard/docs/api-usage" className="text-link hover:underline">{chunks}</Link> })}
+          {$rich("whats-new.page.pinAVersionInSettingsApi", { link: (chunks) => <Link href="/dashboard/settings?tab=api#api" className="text-link underline underline-offset-2">{chunks}</Link>, supportMonths: String(api.supportMonths), link2: (chunks) => <Link href="/dashboard/docs/api-usage" className="text-link underline underline-offset-2">{chunks}</Link> })}
         </p>
       </div>
       {broke.length === 0 && api.deprecations.length === 0 ? (
@@ -140,7 +140,7 @@ function ApiCard({ api }: { api: ApiChangelog }) {
                     {d.link && (
                       <>
                         {" "}
-                        · <a href={brandDocsUrl(d.link)} className="text-link hover:underline">{$t("whats-new.page.whatReplacesIt")}</a>
+                        · <a href={brandDocsUrl(d.link)} className="text-link underline underline-offset-2">{$t("whats-new.page.whatReplacesIt")}</a>
                       </>
                     )}
                   </li>
@@ -164,7 +164,7 @@ export default async function WhatsNewPage() {
         title={$t("whats-new.page.whatSNew")}
         description={
           <>
-            {$rich("whats-new.page.thisInstallRunsAVersionIs", { version: info.version, span: (chunks) => <span className="font-mono text-fg">{chunks}</span>, link: (chunks) => <Link href="/dashboard/docs/versions" className="text-link hover:underline">{chunks}</Link> })}
+            {$rich("whats-new.page.thisInstallRunsAVersionIs", { version: info.version, span: (chunks) => <span className="font-mono text-fg">{chunks}</span>, link: (chunks) => <Link href="/dashboard/docs/versions" className="text-link underline underline-offset-2">{chunks}</Link> })}
           </>
         }
       />

@@ -490,7 +490,7 @@ async function ModelsTab({
           </>
         }
         hint={
-          <Link href={`/dashboard/docs/providers${qs}`} className="text-link hover:underline">
+          <Link href={`/dashboard/docs/providers${qs}`} className="text-link underline underline-offset-2">
             {$t("settings.page.providersReference")}
           </Link>
         }
@@ -639,13 +639,13 @@ function McpSection({ origin, qs }: { origin: string; qs: string }) {
             </>
           }
           hint={
-            <Link href={`/dashboard/docs/mcp${qs}`} className="text-link hover:underline">
+            <Link href={`/dashboard/docs/mcp${qs}`} className="text-link underline underline-offset-2">
               {$t("settings.page.mcpDocs")}
             </Link>
           }
         >
           <div className="space-y-3">
-            <CopyField value={`${origin}/v1/mcp`} />
+            <CopyField label={$t("components.copy-field.mcpEndpoint")} value={`${origin}/v1/mcp`} />
             <pre className="overflow-x-auto rounded-md border border-line bg-sunken p-3 font-mono text-xs leading-relaxed text-fg-secondary">
               {`${$t("settings.page.mcpSignInComment", { cli: w.cli })}
 claude mcp add ${w.cli} -- ${w.cli} mcp
@@ -736,7 +736,7 @@ async function SecretsTab({
           but an old #webhooks link still lands on a way there. */}
       <SettingsSection id="webhooks" title={$t("settings.page.webhookAddressesMoved")}>
         <p className="text-sm text-fg-muted">
-          {$rich("settings.page.webhookAddressesMovedLine", { link: (c) => <Link href={`/dashboard/library/connections?tab=in${tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : ""}`} className="text-link hover:underline">{c}</Link> })}
+          {$rich("settings.page.webhookAddressesMovedLine", { link: (c) => <Link href={`/dashboard/library/connections?tab=in${tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : ""}`} className="text-link underline underline-offset-2">{c}</Link> })}
         </p>
       </SettingsSection>
     </>

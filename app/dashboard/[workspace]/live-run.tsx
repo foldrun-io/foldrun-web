@@ -1376,6 +1376,7 @@ export function LiveRun({
                 workspace={workspace}
                 tenant={tenant}
                 path={$t("workspace.live-run.flowsMd", { v0: String(run.flow ?? "flow") })}
+                label={step.ask ? $t("workspace.live-run.yourAnswerItReachesTheStep") : $t("workspace.live-run.optionalGuidanceForThisStepIf")}
                 value={notes[i] ?? ""}
                 onChange={(next) => setNotes((n) => ({ ...n, [i]: next }))}
                 placeholder={step.ask ? $t("workspace.live-run.yourAnswerItReachesTheStep") : $t("workspace.live-run.optionalGuidanceForThisStepIf")}

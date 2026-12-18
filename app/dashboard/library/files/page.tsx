@@ -152,12 +152,12 @@ export default async function AccountFilesPage({
       now={now}
       header={
         <>
-          {downloadable && <a className="text-link hover:underline" download href={`/dashboard/library/files/download?path=${encodeURIComponent(relative)}${rest}`}>{$t("components.file-browser.download")}</a>}
+          {downloadable && <a className="text-link underline underline-offset-2" download href={`/dashboard/library/files/download?path=${encodeURIComponent(relative)}${rest}`}>{$t("components.file-browser.download")}</a>}
           <PageHeader
             title={$t("components.nav-model.files")}
             description={
               <>
-                {$rich("library.files-page.theWholeAccountAsOneTree", { length: String(files.length), link: (chunks) => <Link href={`/dashboard/library${qs}`} className="text-link hover:underline">{chunks}</Link> })}
+                {$rich("library.files-page.theWholeAccountAsOneTree", { length: String(files.length), link: (chunks) => <Link href={`/dashboard/library${qs}`} className="text-link underline underline-offset-2">{chunks}</Link> })}
               </>
             }
             className="mb-6"

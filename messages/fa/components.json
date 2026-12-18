@@ -336,8 +336,18 @@
     "failed": "تغییر نام ممکن نشد ({status})"
   },
   "copy-field": {
+    "apiKey": "کلید API",
     "copied": "کپی شد",
-    "copy": "کپی"
+    "copy": "کپی",
+    "flowEndpoint": "نقطهٔ پایانی {type} برای {flow}",
+    "jsonRpcEndpoint": "نقطهٔ پایانی JSON-RPC",
+    "mcpEndpoint": "نقطهٔ پایانی MCP",
+    "modelEndpoint": "نقطهٔ پایانی مدل",
+    "openapi": "سند OpenAPI",
+    "projectRunSocket": "سوکت اجرای {project}",
+    "restApi": "نقطهٔ پایانی REST API",
+    "runSocket": "سوکت اجرا",
+    "signingSecret": "سکرت امضای وب‌هوک"
   },
   "create": {
     "blank": "خالی",
@@ -548,6 +558,7 @@
     "whenItRuns": "زمان اجرا"
   },
   "editor-shell": {
+    "filePreview": "پیش‌نمایش فایل",
     "fileOwner": "مالک",
     "fileMetadata": "فراداده",
     "findAFile": "یافتن فایل…",
@@ -1740,6 +1751,7 @@
     "saving": "در حال ذخیره…"
   },
   "settings-shell": {
+    "good": "خوب",
     "needsAttention": "نیازمند توجه"
   },
   "share-list": {
@@ -1769,6 +1781,7 @@
     "main": "اصلی"
   },
   "smart-textarea": {
+    "fileContents": "محتوای {path}",
     "toMoveTabOrEnterTo": "↑↓ برای جابه‌جایی · tab یا enter برای درج · esc برای بستن"
   },
   "status-banner": {

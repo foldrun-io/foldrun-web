@@ -81,11 +81,11 @@ export function ConnectionsView({ tab, project, data, ways, qs, tenant, agents, 
         <PageHeader title={$t("components.nav-model.apiEndpoints")} description={$rich("components.connections-view.inLine", { link: (c) => <Link href="/dashboard/docs/doors">{c}</Link> })} />
         <Panel title={$t("components.connections-view.programs")}>
           <div className="grid gap-3 text-sm">
-            <div>{$rich("components.connections-view.restApi", { copyField: $el(<CopyField value={ways.api} className="mt-1" />) })}</div>
-            <div>{$rich("components.connections-view.openapi", { copyField: $el(<CopyField value={ways.openapi} className="mt-1" />) })}</div>
-            <div>{$rich("components.connections-view.mcpEndpoint", { copyField: $el(<CopyField value={ways.mcp} className="mt-1" />) })}</div>
-            <div>{$rich("components.connections-view.socketEndpoint", { copyField: $el(<CopyField value={ways.socket} className="mt-1" />) })}</div>
-            {ways.messages ? <div>{$rich("components.connections-view.modelEndpoint", { copyField: $el(<CopyField value={ways.messages} className="mt-1" />) })}</div> : null}
+            <div>{$rich("components.connections-view.restApi", { copyField: $el(<CopyField label={$t("components.copy-field.restApi")} value={ways.api} className="mt-1" />) })}</div>
+            <div>{$rich("components.connections-view.openapi", { copyField: $el(<CopyField label={$t("components.copy-field.openapi")} value={ways.openapi} className="mt-1" />) })}</div>
+            <div>{$rich("components.connections-view.mcpEndpoint", { copyField: $el(<CopyField label={$t("components.copy-field.mcpEndpoint")} value={ways.mcp} className="mt-1" />) })}</div>
+            <div>{$rich("components.connections-view.socketEndpoint", { copyField: $el(<CopyField label={$t("components.copy-field.runSocket")} value={ways.socket} className="mt-1" />) })}</div>
+            {ways.messages ? <div>{$rich("components.connections-view.modelEndpoint", { copyField: $el(<CopyField label={$t("components.copy-field.modelEndpoint")} value={ways.messages} className="mt-1" />) })}</div> : null}
           </div>
         </Panel>
         <Panel title={$t("components.connections-view.flowAddresses")} description={$t("components.connections-view.flowAddressesLine")}>
@@ -100,7 +100,7 @@ export function ConnectionsView({ tab, project, data, ways, qs, tenant, agents, 
                     <Chip>{$t("components.connections-view.flowEndpointCount", { n: p.endpoints.length })}</Chip>
                   </Link>
                   {/* This project's run socket, the shared address filled in. */}
-                  <CopyField value={p.socket} className="w-full min-w-0" />
+                  <CopyField label={$t("components.copy-field.projectRunSocket", { project: p.project })} value={p.socket} className="w-full min-w-0" />
                 </li>
               ))}
             </ul>

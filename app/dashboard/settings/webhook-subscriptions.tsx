@@ -135,7 +135,7 @@ export function WebhookSubscriptionsCard({
       {secret && (
         <Callout tone="warning" role="status" title={$t("settings.webhook-subscriptions.secretTitle", { id: secret.id })} className="mb-4 px-4 py-3">
           <p className="mb-2 text-[13px]">{$t("settings.webhook-subscriptions.secretBody")}</p>
-          <CopyField value={secret.value} />
+          <CopyField label={$t("components.copy-field.signingSecret")} value={secret.value} />
           <div className="mt-2 flex justify-end">
             <Button variant="ghost" size="xs" onClick={() => setSecret(null)}>
               {$t("settings.webhook-subscriptions.secretStored")}

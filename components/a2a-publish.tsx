@@ -194,7 +194,7 @@ export function A2aPublish({ workspace, tenant, flow, initial, startOpen = false
         <div className="mt-3 space-y-2 border-t border-line-faint pt-3">
           <div>
             <span className={labelClass}>{$t("components.a2a-publish.agentCard")}</span>
-            <CopyField value={where.card} className="mt-1" />
+            <CopyField label={$t("components.a2a-publish.agentCard")} value={where.card} className="mt-1" />
           </div>
           <div>
             <span className={labelClass}>{$t("components.a2a-publish.tryItWithAnA2aKey")}</span>
