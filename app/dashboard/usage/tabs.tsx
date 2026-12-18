@@ -2,6 +2,7 @@
 // (FOL-125). Server components over what GET /v1/organization/usage and GET /v1/organization/usage/rates
 // answer: the page and the API read the same function, so they cannot differ.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $el, $rich, $t } from "@/i18n";
 import { Calculator, Coins } from "lucide-react";
 import { Callout, Chip, EmptyState, SectionTitle, Stat, StatGrid } from "@foldrun/ui/react/page";
@@ -24,7 +25,7 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
   const bars = plan?.status === "active" ? allowanceLine(c.allowance) : null;
   return (
     <section className="mb-10">
-      <SectionTitle title={$t("usage.tabs.yourCredits")} description={bars && !c.allowance?.monthUnset ? $t("usage.tabs.oneCreditAllowanceFirst") : $t("usage.tabs.oneCreditIsOneCent")} />
+      <SectionTitle title={$t("usage.tabs.yourCredits")} description={bars && !c.allowance?.monthUnset ? withLearnMore($t("usage.tabs.oneCreditAllowanceFirst"), "budgets-and-billing#what-a-credit-buys") : $t("usage.tabs.oneCreditIsOneCent")} />
       <StatGrid className="md:grid-cols-3 xl:grid-cols-3">
         {plan?.status === "active" && c.allowance?.credit ? (
           <Stat

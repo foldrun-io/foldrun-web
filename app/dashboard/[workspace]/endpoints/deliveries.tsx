@@ -3,6 +3,7 @@
 // some deliveries, with a box to try one. Moved from Triggers → Deliveries to
 // Flow endpoints → Deliveries; the words are the ones it had there.
 
+import { withLearnMore } from "@/components/learn-more";
 import { WEBHOOK_OUTCOME_LABEL, labelOf } from "@/components/value-labels";
 import { $rich, $t } from "@/i18n";
 import { readDeliveries } from "@/lib/webhook";
@@ -78,7 +79,7 @@ export function DeliveriesSection({ workspace, tenant, flows }: { workspace: str
             title={$t("workspace.triggers-page.filters")}
             description={
               <>
-                {$rich("workspace.triggers-page.aFlowWithFilterStartsOnly", { code: (chunks) => <code className="font-mono text-[13px]">{chunks}</code> })}
+                {withLearnMore($rich("workspace.triggers-page.aFlowWithFilterStartsOnly", { code: (chunks) => <code className="font-mono text-[13px]">{chunks}</code> }), "flows")}
               </>
             }
             flush

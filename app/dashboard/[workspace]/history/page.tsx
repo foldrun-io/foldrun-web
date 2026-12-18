@@ -7,6 +7,7 @@
 // Every row since history moved off git (17 Oct 2026) holds the whole tree,
 // so any of them can be rolled back to.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import fs from "node:fs";
 import { Pager } from "@foldrun/ui/react/pager";
@@ -46,7 +47,7 @@ export default async function HistoryPage({
 
   return (
     <Page>
-      <PageHeader title={$t("workspace.history-page.history")} description={$t("workspace.history-page.everyChangeToThisWorkspaceSaves")} />
+      <PageHeader title={$t("workspace.history-page.history")} description={withLearnMore($t("workspace.history-page.everyChangeToThisWorkspaceSaves"), "projects")} />
       {revisions.length === 0 ? (
         <EmptyState
           icon={<HistoryIcon />}

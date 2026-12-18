@@ -7,35 +7,43 @@
 import { $t } from "@/i18n";
 import { useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { SECTION_TAB, settingsHref } from "./tabs";
+import { isDoorTab, legacyTab, normalizeSettingsSection, settingsHref, settingsSection } from "./tabs";
 
-export function SettingsAnchor({ tenant, current, tabs }: { tenant: string; current: string; tabs: string[] }) {
+export function SettingsAnchor({ tenant, current, team }: { tenant: string; current: string; team: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
-  const handled = useRef<string | null>(null);
-  const allowed = tabs.join(",");
   useEffect(() => {
     const go = () => {
-      const id = decodeURIComponent(window.location.hash.replace(/^#/, ""));
-      if (!id) return;
-      // Once per address: a refresh after a save must not scroll the page back.
-      const where = `${window.location.search}#${id}`;
-      if (handled.current === where) return;
-      handled.current = where;
-      const tab = SECTION_TAB[id];
-      if (!tab || tab === current) {
-        document.getElementById(id)?.scrollIntoView({ block: "start" });
+      const legacy = legacyTab(params.get("tab"));
+      let id: string;
+      try {
+        id = decodeURIComponent(window.location.hash.slice(1)) || legacy?.anchor || "";
+      } catch {
         return;
       }
-      // A section on a tab this person does not have (Team without a
-      // session) stays where it is.
-      if (tab !== "backups" && tab !== "audit" && !allowed.split(",").includes(tab)) return;
-      router.replace(settingsHref(id, tenant));
+      const from = id;
+      id = normalizeSettingsSection(id);
+      const tab = settingsSection(id);
+      if ((tab === "members" || tab === "profile") && !team && !legacy) return;
+      // The API and MCP pages have their own sections, some with the same names.
+      const onDoor = isDoorTab(current);
+      const element = document.getElementById(id);
+      if (!legacy && (!tab || (id === from && (tab === current || (onDoor && element))))) {
+        element?.scrollIntoView({ block: "start" });
+        return;
+      }
+      const href = tab && (tab !== "members" || team) ? settingsHref(id, tenant) : settingsHref(current, tenant);
+      const target = new URL(href, window.location.origin);
+      if (params.get("tab") === "schedules") target.searchParams.set("schedules", "1");
+      for (const [key, value] of params) {
+        if (key !== "tab" && !target.searchParams.has(key)) target.searchParams.set(key, value);
+      }
+      router.replace(target.pathname + target.search + target.hash);
     };
     go();
     window.addEventListener("hashchange", go);
     return () => window.removeEventListener("hashchange", go);
-  }, [router, params, tenant, current, allowed]);
+  }, [router, params, tenant, current, team]);
   return null;
 }
 

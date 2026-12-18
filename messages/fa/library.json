@@ -12,7 +12,7 @@
     "nothingHereYet": "هنوز چیزی اینجا نیست",
     "reference": "مرجع",
     "secrets": "سکرت‌ها",
-    "sharedWithEveryWorkspaceInThis": "با هر {@workspace.one} این سازمان مشترک است. ایجنت‌ها در مسیر ../../../../library/ به این فایل‌ها می‌رسند.",
+    "sharedWithEveryWorkspaceInThis": "فایل‌های library/ بین همهٔ {@workspace.one}ها مشترک‌اند.",
     "usedBy": "استفاده‌کننده‌ها"
   },
   "files-page": {
@@ -23,7 +23,7 @@
     "openInTheShelfEditor": "باز کردن در ویرایشگر قفسه",
     "readOnlyHere": "اینجا فقط‌خواندنی",
     "theSharedShelf": "قفسه مشترک",
-    "theWholeAccountAsOneTree": "کل سازمان به‌صورت یک درخت: {length} فایل، همان‌طور که روی دیسک هستند، به‌جز فایل‌های داخلی خود پلتفرم. افزودن و حذف را در <link>هر قفسه</link> یا در یک {@workspace.one} انجام دهید.",
+    "theWholeAccountAsOneTree": "{length} فایل سازمان را ببینید و در <link>کتابخانه</link> یا {@workspace.one} مدیریت کنید.",
     "previewTooLarge": "حد پیش‌نمایش ۵۱۲ کیبی‌بایت است",
     "previewUnavailable": "خواندن فایل ممکن نبود",
     "thisFileIsOnDiskAnd": "این فایل روی دیسک هست و اینجا فهرست شده، اما محتوایش نمایش داده نمی‌شود: {sealed}",
@@ -63,13 +63,13 @@
     "overriddenIn": "جایگزین‌شده در {length}",
     "overriddenIn2": "جایگزین‌شده در",
     "reaches": "می‌رسد به",
-    "referenceMaterialYouGiveAgentsSpecs": "مطالب مرجعی که به ایجنت‌ها می‌دهید: مشخصات، فهرست قیمت‌ها، راهنمای برند. خوانده می‌شوند و هرگز بازنویسی نمی‌شوند.",
+    "referenceMaterialYouGiveAgentsSpecs": "منابع فقط‌خواندنی ایجنت‌ها، مثل مشخصات و فهرست قیمت‌ها.",
     "rotateACredentialItUsesAnd": "اگر اطلاعات احراز هویتی را که این ابزار استفاده می‌کند عوض کنید، این تغییر فقط روی همین ایجنت‌ها اثر می‌گذارد.",
     "runs": "{runs} را اجرا می‌کند",
     "searchShared": "جست‌وجوی {kind} مشترک…",
     "type": "نوع",
     "usedBy": "استفاده‌کننده‌ها",
-    "whatAgentsHaveLearnedSharedAcross": "آنچه ایجنت‌ها یاد گرفته‌اند، مشترک میان {@workspace.other}. هر فایل یک واقعیت؛ نمایه خودکار ساخته می‌شود.",
-    "yourOwnCodeAtEveryTool": "کد خودتان پیش و پس از هر فراخوانی ابزار و هر ایجنت، روی هر مدل؛ هر کدام یک پوشه، با hook.md در کنار run.mjs. با نام و از راه `hooks: [name]` روشن می‌شود، یا از یک AGENTS.md برای همه ایجنت‌ها."
+    "whatAgentsHaveLearnedSharedAcross": "دانسته‌های ایجنت‌ها در {@workspace.other} مشترک‌اند و خودکار فهرست می‌شوند.",
+    "yourOwnCodeAtEveryTool": "با `hooks: [name]` کد خودتان را قبل و بعد از اجرای ایجنت یا فراخوانی ابزار اجرا کنید."
   }
 }

@@ -6,6 +6,7 @@
 // `foldrun webhooks subscriptions` (/v1/webhooks); rendered only for an admin
 // over every project, as those routes refuse anyone else.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
@@ -158,7 +159,7 @@ export function WebhookSubscriptionsCard({
   };
 
   return (
-    <SettingsCard title={$t("settings.webhook-subscriptions.title")} description={$t("settings.webhook-subscriptions.description")}>
+    <SettingsCard title={$t("settings.webhook-subscriptions.title")} description={withLearnMore($t("settings.webhook-subscriptions.description"), "notifications#organization-webhook-subscriptions")}>
       {dialog}
       {secret && (
         <Callout tone="warning" role="status" title={$t("settings.webhook-subscriptions.secretTitle", { id: secret.id })} className="mb-4 px-4 py-3">

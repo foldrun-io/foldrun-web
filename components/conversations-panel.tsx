@@ -2,6 +2,7 @@
 // used first, each opening the runs page filtered to its turns. Rendered on
 // the server from the function GET /v1/projects/<ws>/sessions calls.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { Panel } from "@foldrun/ui/react/page";
@@ -16,7 +17,7 @@ const WHEN: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", hour:
 export function ConversationsPanel({ sessions, workspace, tenant, tenantParam }: { sessions: SessionSummary[]; workspace: string; tenant: string; tenantParam: string }) {
   if (!sessions.length) return null;
   return (
-    <Panel title={$t("workspace.conversations-panel.title")} description={$t("workspace.conversations-panel.description")} flush className="mb-6">
+    <Panel title={$t("workspace.conversations-panel.title")} description={withLearnMore($t("workspace.conversations-panel.description"), "runs#conversations")} flush className="mb-6">
       <Table className="min-w-[640px]">
         <THead>
           <tr>

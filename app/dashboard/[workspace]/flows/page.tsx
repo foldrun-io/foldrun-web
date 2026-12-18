@@ -8,6 +8,7 @@
 // as a list or as its file, then its runs and its settings.
 // `?create=flows` opens the New flow dialog.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { createHash } from "node:crypto";
@@ -389,7 +390,7 @@ export default async function FlowsPage({
             <div>
               <SettingsCard
                 title={$t("workspace.flows-page.outsideAgentsA2a")}
-                description={f.a2a?.publish ? $t("workspace.flows-page.publishedAnOutsideAgentWithAn", { v0: String(f.a2a.publicCard ? $t("workspace.flows-page.withAPublicCard") : "") }) : $t("workspace.flows-page.notPublishedPublishingLetsAnotherCompany")}
+                description={f.a2a?.publish ? $t("workspace.flows-page.publishedAnOutsideAgentWithAn", { v0: String(f.a2a.publicCard ? $t("workspace.flows-page.withAPublicCard") : "") }) : withLearnMore($t("workspace.flows-page.notPublishedPublishingLetsAnotherCompany"), "a2a")}
                 hint={<Link href={`/dashboard/${workspace}/endpoints?tab=a2a${tenantParam}`} className="text-link hover:underline">{$t("workspace.flows-page.keysAndRecentTasks")}</Link>}
               >
                 <A2aPublish workspace={workspace} tenant={tenant} flow={f.name} initial={f.a2a ?? null} />
@@ -531,7 +532,7 @@ export default async function FlowsPage({
           <EmptyState
             icon={<Workflow />}
             title={$t("workspace.flows-page.noFlowsInThisWorkspaceYet")}
-            description={$t("workspace.flows-page.aFlowIsANumberedList")}
+            description={withLearnMore($t("workspace.flows-page.aFlowIsANumberedList"), "flows")}
             action={
               <Link href={`${base}?create=flows${tenantParam}`} className={buttonVariants({ variant: "primary" })}>
                 {$t("workspace.flows-page.newFlow")}

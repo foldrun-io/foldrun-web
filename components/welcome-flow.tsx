@@ -8,6 +8,7 @@
 // store. The one thing kept is that this person has seen it, so the home
 // page stops sending them here.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t, localizedList } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -140,7 +141,7 @@ export function WelcomeFlow(p: WelcomeProps) {
               <EmptyState
                 icon={<Sparkles />}
                 title={$t("components.welcome-flow.nothingToRunYet")}
-                description={$t("components.welcome-flow.hasNoFlowAFlowIs", { emptyWorkspace: String(p.emptyWorkspace) })}
+                description={withLearnMore($t("components.welcome-flow.hasNoFlowAFlowIs", { emptyWorkspace: String(p.emptyWorkspace) }), "flows")}
                 action={
                   <Link href={`/dashboard/${encodeURIComponent(p.emptyWorkspace)}/flows?create=flows${t ? `&${t}` : ""}`} className={buttonVariants({ variant: "primary", size: "md" })}>
                     {$t("components.welcome-flow.writeAFlow")}

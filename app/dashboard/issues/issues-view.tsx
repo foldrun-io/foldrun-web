@@ -4,6 +4,7 @@
 // own (/dashboard/<project>/issues, owner 13 Dec 2026), so a project's Issues
 // keeps the project's sidebar, as its Runs does.
 
+import { withLearnMore } from "@/components/learn-more";
 import { ISSUE_STATUS_LABEL, labelOf } from "@/components/value-labels";
 import { $el, $rich, $t, localized, localizedList } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
@@ -62,7 +63,7 @@ export async function IssuesView({ tenant = "default", status: statusParam, work
 
   return (
     <Page>
-      <PageHeader title={$t("issues.page.issues")} description={$t("issues.page.whatWentWrongGroupedAndKept")} />
+      <PageHeader title={$t("issues.page.issues")} description={withLearnMore($t("issues.page.whatWentWrongGroupedAndKept"), "runs#issues")} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Segmented label={$t("issues.page.status")} value={status} items={TABS.map((t) => ({ key: t.key, label: t.label, href: q(t.key), count: count(t.key) }))} />

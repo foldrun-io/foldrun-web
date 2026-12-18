@@ -5,6 +5,7 @@
 // same SettingsForm, posting to the scope's PATCH. A workspace shows what
 // it would inherit from the account beside each empty field.
 
+import { withLearnMore } from "@/components/learn-more";
 import { fromPublic } from "@/server/public-names";
 import { $rich, $t, localized, localizedList } from "@/i18n";
 import { useEffect, useState } from "react";
@@ -36,6 +37,28 @@ async function patch(endpoint: string, tenant: string, body: Record<string, unkn
 
 /** A pool amount, or "any" when the level above sets none. */
 const amount = (n: number | null | undefined): string => (n == null ? $t("components.defaults-cards.any") : String(n));
+
+export function RunDefaultsCard({ tenant, model, effort }: { tenant: string; model: string | null; effort: string | null }) {
+  const form = useSettingsForm({ model: model ?? "", effort: effort ?? "" }, async (value) => {
+    const saved = await patch("/v1/organization/defaults", tenant, {
+      model: value.model.trim() || null,
+      effort: value.effort.trim() || null,
+    });
+    return { model: saved.model ?? "", effort: saved.effort ?? "" };
+  });
+  return (
+    <SettingsForm form={form} title={$t("components.defaults-cards.runDefaults")}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={$t("components.defaults-cards.defaultModel")}>
+          <Input value={form.value.model} onChange={(e) => form.setValue({ ...form.value, model: e.target.value })} className="font-mono" />
+        </Field>
+        <Field label={$t("components.defaults-cards.effort")}>
+          <Input value={form.value.effort} onChange={(e) => form.setValue({ ...form.value, effort: e.target.value })} className="font-mono" />
+        </Field>
+      </div>
+    </SettingsForm>
+  );
+}
 
 export function TimezoneCard({ endpoint, tenant, initial, inherited }: { endpoint: string; tenant: string; initial: string | null; inherited?: string | null }) {
   const form = useSettingsForm(initial ?? "", async (tz) => {
@@ -81,6 +104,7 @@ export function BudgetCard({ endpoint, tenant, initial, spent, compact = false }
     },
   );
   const period = PERIODS.find((p) => p.value === form.value.period) ?? PERIODS[2];
+  const spentPeriod = PERIODS.find((p) => p.value === (initial?.period ?? "month")) ?? PERIODS[2];
   const empty = form.value.usd.trim() === "";
   // Compact drops the label and the help text, because the row this sits in
   // already says the same two things — the old page printed "No limit. Runs
@@ -131,7 +155,7 @@ export function BudgetCard({ endpoint, tenant, initial, spent, compact = false }
       description={
         empty
           ? $t("components.defaults-cards.noLimitRunsStartAsLong")
-          : $t("components.defaults-cards.runsStopStartingOnceSSpend", { window: String(period.window), v1: String(Number(form.value.usd) || 0), label: String(period.label), v3: String(spent !== undefined ? $t("components.defaults-cards.spent", { v0: String(spent.toFixed(2)), window: String(period.window) }) : "") })
+          : $t("components.defaults-cards.runsStopStartingOnceSSpend", { window: String(period.window), v1: String(Number(form.value.usd) || 0), label: String(period.label), v3: String(spent !== undefined ? $t("components.defaults-cards.spent", { v0: String(spent.toFixed(2)), window: String(spentPeriod.window) }) : "") })
       }
       hint={<>{$rich("components.defaults-cards.budgetInAgentsMdInUsd", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}</>}
     >
@@ -293,7 +317,7 @@ export function ComputeCard({
           </div>
         )}
       </div>
-      <Field label={words.own} hint={words.help}>
+      <Field label={words.own} hint={withLearnMore(words.help, "budgets-and-billing#waiting-for-room")}>
         <div className="flex flex-wrap gap-2">
           <Input type="number" min={0.5} step={0.5} value={form.value.vcpu} onChange={(e) => form.setValue({ ...form.value, vcpu: e.target.value })} placeholder="vCPU" aria-label="vCPU" className="max-w-[7rem]" />
           <Input type="number" min={0.25} step={0.25} value={form.value.memGiB} onChange={(e) => form.setValue({ ...form.value, memGiB: e.target.value })} placeholder="GiB" aria-label="GiB" className="max-w-[7rem]" />
@@ -380,11 +404,11 @@ export function AlertsCard({ endpoint, tenant, initial, inherited }: { endpoint:
       form={form}
       id="alerts"
       title={$t("components.defaults-cards.alerts")}
-      description={$t("components.defaults-cards.thresholdsThatTellNotifyWhenSomething")}
+      description={withLearnMore($t("components.defaults-cards.thresholdsThatTellNotifyWhenSomething"), "notifications")}
       hint={<>{$rich("components.defaults-cards.alertsInAgentsMd", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}</>}
     >
       {workspace && (
-        <Field label={$t("components.defaults-cards.thresholds")} hint={own ? $t("components.defaults-cards.setHereTheseReplaceTheAccount") : $t("components.defaults-cards.theAccountSThresholdsApplyHere")}>
+        <Field label={$t("components.defaults-cards.thresholds")} hint={own ? withLearnMore($t("components.defaults-cards.setHereTheseReplaceTheAccount"), "notifications") : $t("components.defaults-cards.theAccountSThresholdsApplyHere")}>
           <Select value={own ? "own" : "account"} onChange={(e) => form.setValue({ ...form.value, own: e.target.value === "own" })} className="max-w-[14rem]">
             <option value="account">{$t("components.defaults-cards.theAccountS")}</option>
             <option value="own">{$t("components.defaults-cards.thisWorkspaceSOwn")}</option>
@@ -429,7 +453,7 @@ export function JudgeCard({ endpoint, tenant, initial, inherited }: { endpoint: 
       hint={<>{$rich("components.defaults-cards.judgeInAgentsMd", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}</>}
     >
       <div className="flex flex-wrap gap-4">
-        <Field label={$t("components.defaults-cards.judgesGradeWith")} hint={form.value.model ? $t("components.defaults-cards.everyJudgeInAnEvalAnd") : $t("components.defaults-cards.unset", { from: String(from) })}>
+        <Field label={$t("components.defaults-cards.judgesGradeWith")} hint={form.value.model ? withLearnMore($t("components.defaults-cards.everyJudgeInAnEvalAnd"), "four-jobs") : $t("components.defaults-cards.unset", { from: String(from) })}>
           <Select value={form.value.model} onChange={(e) => form.setValue({ ...form.value, model: e.target.value })} className="max-w-[12rem]">
             <option value="">{inherited?.model ? $t("components.defaults-cards.theAccountS3", { model: String(inherited.model) }) : $t("components.defaults-cards.haikuDefault")}</option>
             {/* Each family's latest (FOL-753), written as in the file. */}
@@ -492,10 +516,10 @@ export function NetworkEnforceCard({ endpoint, tenant, initial, inherited }: { e
       title={$t("components.defaults-cards.aSiteOffAnAgentS")}
       description={
         inherited
-          ? $t("components.defaults-cards.theAccountRefusesAlreadySoEvery")
+          ? withLearnMore($t("components.defaults-cards.theAccountRefusesAlreadySoEvery"), "network")
           : form.value === "refuse"
-            ? $t("components.defaults-cards.refusedTheStepGetsA403")
-            : $t("components.defaults-cards.allowedAndNamedOnceInThe")
+            ? withLearnMore($t("components.defaults-cards.refusedTheStepGetsA403"), "network")
+            : withLearnMore($t("components.defaults-cards.allowedAndNamedOnceInThe"), "network")
       }
       hint={<>{$rich("components.defaults-cards.networkEnforceInAgentsMd", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}</>}
     >
@@ -577,7 +601,7 @@ export function NotifyCard({
           <Field label={$t("components.defaults-cards.email")} hint={$t("components.defaults-cards.sentThroughTheAccountSResend")}>
             <CompletingInput type="email" source={(memberNames ?? vocab.members ?? []).map(label => ({ label }))} value={v.email ?? ""} onChange={(e) => set({ email: e.target.value })} placeholder="ops@example.com" className="w-full max-w-sm" />
           </Field>
-          <Field label={$t("components.defaults-cards.webhookUrl")} hint={$t("components.defaults-cards.slackDiscordNtfyAnyRelayA")}>
+          <Field label={$t("components.defaults-cards.webhookUrl")} hint={withLearnMore($t("components.defaults-cards.slackDiscordNtfyAnyRelayA"), "notifications#declaring-one")}>
             <CompletingInput source={(secretNames ?? vocab.secrets).map(label => ({ label, insert: "$" + "{" + label + "}" }))} known={!v.url?.startsWith("$" + "{") || (secretNames ?? vocab.secrets).some(name => v.url === "$" + "{" + name + "}")} value={v.url ?? ""} onChange={(e) => set({ url: e.target.value })} placeholder="${SLACK_WEBHOOK_URL}" className="w-full font-mono" autoFocus={startAdding} />
           </Field>
           <fieldset>

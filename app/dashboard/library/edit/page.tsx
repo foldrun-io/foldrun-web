@@ -3,6 +3,7 @@
 // and agents use it and which secrets it names. The library keeps history
 // too, but has no route for it yet, so the Changes section waits.
 
+import { withLearnMore } from "@/components/learn-more";
 import { scopeAllows } from "@/platform/scope";
 import { viewerScope } from "@/server/users";
 import { libraryKindTitle } from "@/components/nav-model";
@@ -120,7 +121,7 @@ export default async function LibraryEditPage({
         <>
           <PageHeader
             title={libraryKindTitle(kind)}
-            description={kindBlurb(kind) ?? $t("library.edit-page.sharedWithEveryWorkspaceInThis")}
+            description={kindBlurb(kind) ?? withLearnMore($t("library.edit-page.sharedWithEveryWorkspaceInThis"), "projects")}
             back={{ href: `/dashboard/library?kind=${kind}${rest}`, label: $t("library.edit-page.backToTheShelf") }}
             className="mb-6"
           />

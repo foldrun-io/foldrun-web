@@ -1,3 +1,4 @@
+import { withLearnMore } from "@/components/learn-more";
 import { DoorAddButton } from "@/components/door-add-button";
 import { FLAG_DESCRIPTION, labelOf } from "@/components/value-labels";
 import { $rich, $t, brandWords, localized } from "@/i18n";
@@ -20,7 +21,7 @@ import { TeamManager } from "./team";
 import { accountDir, parseProvider } from "@/lib/store";
 import { readAgentsMdKeys } from "@/lib/agents-md";
 import { defaultsOf, accountDefaultsFor } from "@/components/defaults-model";
-import { TimezoneCard, NotifyCard, ConcurrencyCard, ComputeCard, DeployBlockCard, NetworkEnforceCard, OwnerCard, AlertsCard, JudgeCard } from "@/components/defaults-cards";
+import { TimezoneCard, BudgetCard, RunDefaultsCard, NotifyCard, ConcurrencyCard, ComputeCard, DeployBlockCard, NetworkEnforceCard, OwnerCard, AlertsCard, JudgeCard } from "@/components/defaults-cards";
 import { accountCompute, computeInUse, roomWaiting, waitingRunCount, waitingRunsCap } from "@/platform/limits";
 import { billing } from "@/platform/billing";
 import { AvatarEditor } from "@/components/avatar";
@@ -31,7 +32,7 @@ import { SettingsShell, SettingsSection, StatusRow } from "@/components/settings
 import { SettingsCard, EmptyState, Chip, Tag, Callout } from "@foldrun/ui/react/page";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { CalendarClock, ScrollText } from "lucide-react";
-import { settingsTabs, settingsHref, SECTION_TAB, SETTINGS_TABS, isDoorTab, type SettingsTab } from "./tabs";
+import { settingsTabs, settingsHref, resolveSettingsTab, isDoorTab } from "./tabs";
 import { CustomersCard } from "./customers";
 import { GitConnections } from "./git";
 import { TrackedCustomersCard } from "./tracked-customers";
@@ -67,7 +68,7 @@ function accountAgentsMd(tenant: string): string {
   }
 }
 import { BetaFeatures } from "./beta";
-import { OnThisPage, PageSection } from "@/components/page-sections";
+import { SettingsAnchor } from "./anchor";
 import { KeyManager, TickButton } from "./keys";
 import { gatewayKeysOnPlan, gatewayOffered, gatewayUrl, withGatewaySpend } from "@/server/gateway-keys";
 import { listSecrets } from "@/lib/secrets";
@@ -78,8 +79,7 @@ import { Connections } from "./connections";
 import { listOAuthClients } from "@/platform/oauth-clients";
 import { AccountData } from "./close-account";
 import { adminState } from "@/platform/admin";
-import { versionInfo } from "@/server/release";
-import { VersionFacts, ComponentTable } from "@/components/version-table";
+import { accountBudgetStanding } from "@/platform/limits";
 
 import { ApiSettings } from "./api-settings";
 import { apiFactsFor } from "@/server/api-facts";
@@ -139,20 +139,16 @@ const FLAG_SOURCE: Record<string, string> = localized(() => ({
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tenant?: string; connected?: string; connect_error?: string; tab?: string }>;
+  searchParams: Promise<{ tenant?: string; connected?: string; connect_error?: string; tab?: string; schedules?: string }>;
 }) {
   await requestLocale();
-  const { tenant = "default", connected, connect_error, tab: tabParam } = await searchParams;
+  const { tenant = "default", connected, connect_error, tab: tabParam, schedules } = await searchParams;
   const qs = tenant !== "default" ? `?tenant=${tenant}` : "";
   const amp = tenant !== "default" ? `&tenant=${tenant}` : "";
 
   // Who is signed in (nobody, under dev no-auth).
   const session = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
-  // The tab: one of the account's settings pages. An OAuth consent comes
-  // back here with ?connected= — that answer is about a secret, so it opens
-  // on Secrets.
-  const asked = tabParam === "team" ? "members" : SETTINGS_TABS.includes(tabParam as SettingsTab) ? (tabParam as SettingsTab) : null;
-  const tab: SettingsTab = asked === "members" && !session ? "general" : (asked ?? (connected || connect_error ? "secrets" : "general"));
+  const tab = resolveSettingsTab(tabParam, { team: Boolean(session), oauthResult: Boolean(connected || connect_error) });
   const tabs = settingsTabs(tenant, { team: Boolean(session), active: tab });
 
   // A member scoped to some workspaces sees only those, here as everywhere:
@@ -164,12 +160,8 @@ export default async function SettingsPage({
   // No session — dev mode — is the owner.
   const role = await viewerRole();
   const managesWorkspaces = role === null || can(role, "project:manage");
-  const visibleWorkspaces = listWorkspaces(tenant).filter((w) => scopeAllows(scope, w.name));
+  const workspaces = () => listWorkspaces(tenant).filter((w) => scopeAllows(scope, w.name)).map((w) => w.name);
   const isOwner = role === null || role === "owner";
-  const fm = readAgentsMdKeys(accountDir(tenant));
-  // As GET /v1/organization/defaults answers this person: limited to some workspaces,
-  // notify's URL and telemetry are "set", never shown (30 Oct 2026).
-  const defaults = accountDefaultsFor(defaultsOf(fm), scope);
 
   const connectedNote =
     connected || connect_error ? (
@@ -187,8 +179,7 @@ export default async function SettingsPage({
   // API keys, Connected apps (MCP setup included; ?tab=mcp is the same page)
   // and Event subscriptions are the team sidebar's doors:
   // each opens under its own heading, without Settings' tabs.
-  const door = isDoorTab(tab) ? (tab as "api" | "mcp" | "apps" | "subscriptions") : null;
-  const modelCatalogue = door ? null : await settingsModelCatalogue(tenant);
+  const door = isDoorTab(tab) ? tab : null;
   const DOOR_TITLE = { api: $t("components.nav-model.apiKeys"), mcp: $t("components.nav-model.connectedApps"), apps: $t("components.nav-model.connectedApps"), subscriptions: $t("components.nav-model.eventSubscriptions") };
   const DOOR_ADD = {
     api: { target: "create-key", label: $t("settings.keys.createKey") },
@@ -196,7 +187,40 @@ export default async function SettingsPage({
     apps: { target: "add-machine-client", label: $t("settings.mcp-connections.addAMachineClient") },
     subscriptions: { target: "add-subscription", label: $t("settings.webhook-subscriptions.add") },
   };
-  const DOOR_BLURB = { api: $t("settings.page.doorApi"), mcp: $t("settings.page.doorApps"), apps: $t("settings.page.doorApps"), subscriptions: $t("settings.page.doorSubscriptions") };
+  const appsBlurb = withLearnMore($t("settings.page.doorApps"), "doors#mcp");
+  const DOOR_BLURB = {
+    api: withLearnMore($t("settings.page.doorApi"), "api-usage"),
+    mcp: appsBlurb,
+    apps: appsBlurb,
+    subscriptions: $t("settings.page.doorSubscriptions"),
+  };
+  const defaults = () => accountDefaultsFor(defaultsOf(readAgentsMdKeys(accountDir(tenant))), scope);
+  let content;
+  switch (tab) {
+    case "general":
+      content = <GeneralTab tenant={tenant} qs={qs} timezone={defaults().timezone} profile={Boolean(session)} />;
+      break;
+    case "members":
+      content = session && <TeamTab session={session} role={role} scope={scope} workspaces={workspaces()} />;
+      break;
+    case "policies":
+      content = <PoliciesTab tenant={tenant} qs={qs} scope={scope} defaults={defaults()} managesWorkspaces={managesWorkspaces} provider={readAgentsMdKeys(accountDir(tenant)).provider} modelCatalogue={await settingsModelCatalogue(tenant)} />;
+      break;
+    case "models":
+      content = <ModelsTab tenant={tenant} role={role} modelCatalogue={await settingsModelCatalogue(tenant)} />;
+      break;
+    case "secrets":
+      content = <SecretsTab tenant={tenant} qs={qs} scope={scope} role={role} />;
+      break;
+    case "security":
+      content = <SecurityTab tenant={tenant} qs={qs} />;
+      break;
+    case "advanced":
+      content = <AdvancedTab tenant={tenant} qs={qs} amp={amp} workspaces={schedules === "1" ? workspaces() : null} isOwner={isOwner} manageGit={role === null || can(role, "secrets:write")} />;
+      break;
+    default:
+      content = <ApiTab part={tab} tenant={tenant} qs={qs} scope={scope} role={role} workspaces={workspaces()} />;
+  }
   return (
     <SettingsShell
       title={door ? DOOR_TITLE[door] : $t("settings.page.settings")}
@@ -207,117 +231,60 @@ export default async function SettingsPage({
         </>
         )
       }
+      tabs={door ? undefined : tabs}
       above={connectedNote}
       // Each door's add, in the header as on every page that holds things
       // (owner, 11 Dec 2026); it opens the form already on the page.
       actions={door ? <DoorAddButton target={DOOR_ADD[door].target} label={DOOR_ADD[door].label} /> : undefined}
     >
-      {door ? (
-        await ApiTab({ part: door, tenant, qs, scope, role, workspaces: visibleWorkspaces.map((w) => w.name) })
-      ) : modelCatalogue && (
-        <>
-          {/* One page, no tabs (owner, 13 Dec 2026): every part stacked under
-              its heading; an old `?tab=` or `#section` link scrolls to it. */}
-          <OnThisPage
-            label={$t("settings.page.settings")}
-            // An old anchor whose section is a page of its own now (API keys, Backups…).
-            routes={{
-              team: settingsHref("members", tenant),
-              ...Object.fromEntries(Object.entries(SECTION_TAB).filter(([, t]) => isDoorTab(t) || t === "backups" || t === "audit").map(([id]) => [id, settingsHref(id, tenant)])),
-            }}
-            items={[
-              ...(session ? [{ id: "profile", label: $t("settings.page.profile"), href: `/dashboard/profile${qs}` }] : []),
-              ...tabs.map((t) => {
-                const url = new URL(t.href, "http://x");
-                // Audit log and Backups are pages of their own: linked, not scrolled to.
-                const away = url.pathname.startsWith("/dashboard/settings/");
-                return away ? { id: url.pathname.split("/").pop()!, label: t.label, href: t.href } : { id: url.searchParams.get("tab") ?? "general", label: t.label };
-              }),
-            ]}
-          />
-          <PageSection id="general" title={$t("settings.tabs.general")}>{await GeneralTab({ tenant, qs, isOwner })}</PageSection>
-          {session && <PageSection id="members" title={$t("settings.tabs.team")}>{await TeamTab({ session, role, scope, workspaces: visibleWorkspaces.map((w) => w.name) })}</PageSection>}
-          <PageSection id="policies" title={$t("settings.tabs.policies")}>{await PoliciesTab({ tenant, scope, defaults, managesWorkspaces, provider: fm.provider, modelCatalogue })}</PageSection>
-          <PageSection id="models" title={$t("settings.tabs.models")}>{await ModelsTab({ tenant, qs, scope, role, fm, modelCatalogue })}</PageSection>
-          <PageSection id="secrets" title={$t("settings.tabs.secrets")}>{await SecretsTab({ tenant, scope, role })}</PageSection>
-          <PageSection id="git" title={$t("settings.tabs.git")}><GitConnections manage={role === null || can(role, "secrets:write")} /></PageSection>
-          <PageSection id="schedules" title={$t("settings.tabs.schedules")}>
-            {/* Working out every schedule's next times is the page's dearest
-                part: done only when asked for (Codex, 13 Dec 2026). */}
-            {tab === "schedules" ? (
-              <SchedulesTab tenant={tenant} qs={qs} amp={amp} workspaces={visibleWorkspaces.map((w) => w.name)} />
-            ) : (
-              <Link href={`/dashboard/settings?tab=schedules${amp}`} className={buttonVariants({ variant: "secondary" })}>
-                {$t("settings.page.showSchedules")}
-              </Link>
-            )}
-          </PageSection>
-          <PageSection id="security" title={$t("settings.tabs.security")}><SecurityTab tenant={tenant} qs={qs} /></PageSection>
-        </>
-      )}
+      <SettingsAnchor tenant={tenant} current={tab} team={Boolean(session)} />
+      <div id={tab === "members" || tab === "security" || door ? undefined : tab} className="scroll-mt-20">
+        {content}
+      </div>
     </SettingsShell>
   );
 }
 
 type Session = Awaited<ReturnType<typeof verifySession>>;
 
-/** Who is signed in, the account's face, its defaults, the build, and the way out. */
 /** An admin of every workspace (PUT /v1/organization/beta's rule). */
 async function canJoinBeta(): Promise<boolean> {
   const role = await viewerRole();
   return role !== null && can(role, "project:manage") && (await viewerScope()) === null;
 }
 
-async function GeneralTab({ tenant, qs, isOwner }: { tenant: string; qs: string; isOwner: boolean }) {
-  const fm = readAgentsMdKeys(accountDir(tenant));
-  const defaults = accountDefaultsFor(defaultsOf(fm), await viewerScope());
-  const flags = await effectiveFlags(tenant);
-  const closeRequestedAt = platform.edition() === "hosted" ? ((await adminState(tenant)).closeRequested?.at ?? null) : null;
-  const info = versionInfo();
+function GeneralTab({ tenant, qs, timezone, profile }: { tenant: string; qs: string; timezone: string | null; profile: boolean }) {
   return (
     <>
       <SettingsSection id="account">
         <SettingsCard title={$t("settings.page.accountPicture")} description={$t("settings.page.shownBesideTheAccountSName")}>
-          <AvatarEditor kind="account" id={tenant} name={tenant} src={avatarUrl(tenant, "account", tenant)} tenant={tenant} />
-        </SettingsCard>
-        <SettingsCard
-          title={$t("settings.page.billing")}
-          footer={
-            <>
-              <Link href={`/dashboard/usage${qs}`} className={buttonVariants({ variant: "secondary" })}>
-                {$t("settings.page.usage")}
-              </Link>
-              {platform.edition() === "hosted" && (
-                <Link href={`/dashboard/wallet${qs}`} className={buttonVariants({ variant: "secondary" })}>
-                  {$t("settings.page.wallet")}
-                </Link>
-              )}
-            </>
-          }
-        />
-      </SettingsSection>
-
-      <SettingsSection id="defaults">
-        <TimezoneCard endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.timezone} />
-      </SettingsSection>
-
-      <SettingsSection id="about">
-        <SettingsCard
-          title={$t("settings.page.about")}
-          description={$t("settings.page.theVersionOfFoldrunThisInstall")}
-          footer={
-            <Link href={`/dashboard/whats-new${qs}`} className={buttonVariants({ variant: "secondary" })}>
-              {$t("settings.page.whatSNew")}
-            </Link>
-          }
-        >
-          <div className="space-y-6">
-            <VersionFacts info={info} />
-            <ComponentTable info={info} />
+          <div className="flex items-center gap-3">
+            <AvatarEditor kind="account" id={tenant} name={tenant} src={avatarUrl(tenant, "account", tenant)} tenant={tenant} />
+            <dl>
+              <dt className="text-xs text-fg-muted">{$t("settings.page.organizationName")}</dt>
+              <dd className="break-all font-medium text-fg">{tenant}</dd>
+            </dl>
           </div>
         </SettingsCard>
       </SettingsSection>
 
+      <SettingsSection id="defaults">
+        <TimezoneCard endpoint="/v1/organization/defaults" tenant={tenant} initial={timezone} />
+      </SettingsSection>
+
+      <div id="about" className="flex scroll-mt-20 flex-wrap gap-3 px-1 py-3 text-sm">
+        <Link href={`/dashboard/whats-new${qs}#about`} className="text-link hover:underline">{$t("settings.page.about")}</Link>
+        {profile && <Link href={`/dashboard/profile${qs}`} className="text-link hover:underline">{$t("settings.page.profile")}</Link>}
+      </div>
+    </>
+  );
+}
+
+async function AdvancedTab({ tenant, qs, amp, workspaces, isOwner, manageGit }: { tenant: string; qs: string; amp: string; workspaces: string[] | null; isOwner: boolean; manageGit: boolean }) {
+  const flags = await effectiveFlags(tenant);
+  const closeRequestedAt = platform.edition() === "hosted" ? ((await adminState(tenant)).closeRequested?.at ?? null) : null;
+  return (
+    <>
       <SettingsSection id="beta">
         <SettingsCard title={$t("settings.page.betaFeatures")} description={$t("settings.page.getNewFeaturesBeforeTheyReach")} hint={<code className="font-mono text-xs">{brandWords().cli} organization beta on</code>}>
           <BetaFeatures
@@ -329,7 +296,7 @@ async function GeneralTab({ tenant, qs, isOwner }: { tenant: string; qs: string;
       </SettingsSection>
 
       <SettingsSection id="flags">
-        <SettingsCard title={$t("settings.page.featureFlags")} description={$t("settings.page.featuresThePlatformTurnsOnAccount")} hint={<code className="font-mono text-xs">{brandWords().cli} flags</code>} flush>
+        <SettingsCard title={$t("settings.page.featureFlags")} description={withLearnMore($t("settings.page.featuresThePlatformTurnsOnAccount"), "feature-flags")} hint={<code className="font-mono text-xs">{brandWords().cli} flags</code>} flush>
           <ul className="divide-y divide-line">
             {flags.map((f) => (
               <li key={f.name} className="flex flex-wrap items-start justify-between gap-3 px-5 py-3 sm:px-6">
@@ -347,9 +314,21 @@ async function GeneralTab({ tenant, qs, isOwner }: { tenant: string; qs: string;
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection id="data">
-        <AccountData account={tenant} owner={isOwner} hosted={platform.edition() === "hosted"} closeRequestedAt={closeRequestedAt} />
-      </SettingsSection>
+      <GitConnections manage={manageGit} />
+      {workspaces ? (
+        <SchedulesTab tenant={tenant} qs={qs} amp={amp} workspaces={workspaces} />
+      ) : (
+        <SettingsCard
+          id="schedules"
+          title={$t("settings.page.scheduledFlows")}
+          footer={<Link href={`/dashboard/settings?tab=advanced&schedules=1${amp}#schedules`} prefetch={false} className={buttonVariants({ variant: "secondary" })}>{$t("settings.page.showSchedules")}</Link>}
+        />
+      )}
+      <SettingsCard
+        title={$t("settings.tabs.backups")}
+        footer={<Link href={settingsHref("backups", tenant)} className={buttonVariants({ variant: "secondary" })}>{$t("settings.page.openBackups")}</Link>}
+      />
+      <AccountData account={tenant} owner={isOwner} hosted={platform.edition() === "hosted"} closeRequestedAt={closeRequestedAt} />
     </>
   );
 }
@@ -370,6 +349,7 @@ async function TeamTab({ session, role, scope, workspaces }: { session: NonNulla
 /** The four jobs (frontmatter-fields.ts JOBS): governance, guardrail, observability, evaluation. */
 async function PoliciesTab({
   tenant,
+  qs,
   scope,
   defaults,
   managesWorkspaces,
@@ -377,16 +357,19 @@ async function PoliciesTab({
   modelCatalogue,
 }: {
   tenant: string;
+  qs: string;
   scope: Awaited<ReturnType<typeof viewerScope>>;
   defaults: ReturnType<typeof accountDefaultsFor>;
   managesWorkspaces: boolean;
   provider: unknown;
   modelCatalogue: Awaited<ReturnType<typeof settingsModelCatalogue>>;
 }) {
-  const [halt, models] = await Promise.all([
+  const [halt, models, budgetStanding] = await Promise.all([
     pauseView(tenant, null, scope),
     scope === null ? editorModelCompletions(tenant, provider, modelCatalogue) : undefined,
+    managesWorkspaces && scope === null ? accountBudgetStanding(tenant) : undefined,
   ]);
+  const budget = budgetStanding ? budgetStanding.budget : defaults.budget;
   const pause = <PauseCard tenant={tenant} scope="account" own={halt.account} mayManage={managesWorkspaces && scope === null} />;
   const pausedOnTheirOwn = Object.keys(halt.workspaces ?? {});
   const secretNames = scope === null ? listSecrets(tenant).map(secret => secret.name) : [];
@@ -396,8 +379,14 @@ async function PoliciesTab({
           remounted when the value changes on the server (the AGENTS.md editor
           below wrote it) and never because a sibling card saved, so pending
           edits elsewhere are kept (Codex review). */}
-      <SettingsSection id="governance" title={$t("settings.page.governance")} description={$t("settings.page.whoAnswersForTheAgentsWhat")}>
-        {halt.account && pause}
+      <SettingsSection id="governance" title={$t("settings.page.governance")} description={withLearnMore($t("settings.page.whoAnswersForTheAgentsWhat"), "four-jobs")}>
+        {managesWorkspaces && scope === null && (
+          <>
+            <RunDefaultsCard key={JSON.stringify([defaults.model, defaults.effort])} tenant={tenant} model={defaults.model} effort={defaults.effort} />
+            <BudgetCard key={JSON.stringify(budget)} endpoint="/v1/organization/defaults" tenant={tenant} initial={budget} spent={budgetStanding?.spentUsd} />
+          </>
+        )}
+        {halt.account && <div id="pause-runs">{pause}</div>}
         <OwnerCard key={`owner:${JSON.stringify(defaults.owner ?? null)}`} endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.owner} />
         {/* The plan's number, not the install's alone: until 26 Oct 2026 this read only FOLDRUN_PLAN_CONCURRENCY, so a customer on a plan saw the wrong figure. */}
         <ConcurrencyCard
@@ -418,25 +407,40 @@ async function PoliciesTab({
           runsWaiting={{ waiting: scope ? null : waitingRunCount(tenant), limit: (await waitingRunsCap(tenant)).limit }}
         />
         <DeployBlockCard key={`deployBlock:${JSON.stringify(defaults.deployBlock ?? null)}`} endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.deployBlock} />
-        <p className="px-1 text-sm text-fg-muted">{$t("settings.page.alsoGovernanceTheAccountBudgetBilling")}</p>
+        <SettingsCard
+          id="billing"
+          title={$t("settings.page.billing")}
+          footer={
+            <>
+              <Link href={`/dashboard/usage${qs}`} className={buttonVariants({ variant: "secondary" })}>
+                {$t("settings.page.usage")}
+              </Link>
+              {platform.edition() === "hosted" && (
+                <Link href={`/dashboard/wallet${qs}`} className={buttonVariants({ variant: "secondary" })}>
+                  {$t("settings.page.wallet")}
+                </Link>
+              )}
+            </>
+          }
+        />
       </SettingsSection>
 
-      <SettingsSection id="guardrail" title={$t("settings.page.guardrail")} description={$t("settings.page.whatTheAgentsMayReachAnd")}>
+      <SettingsSection id="guardrail" title={$t("settings.page.guardrail")} description={withLearnMore($t("settings.page.whatTheAgentsMayReachAnd"), "network")}>
         <NetworkEnforceCard key={`networkEnforce:${JSON.stringify(defaults.networkEnforce ?? null)}`} endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.networkEnforce} />
         <p className="px-1 text-sm text-fg-muted">{$t("settings.page.eachAgentSOwnLimitsNetwork")}</p>
       </SettingsSection>
 
-      <SettingsSection id="observability" title={$t("settings.page.observability")} description={$t("settings.page.whatRunsRecordAndWhoIs")}>
+      <SettingsSection id="observability" title={$t("settings.page.observability")} description={withLearnMore($t("settings.page.whatRunsRecordAndWhoIs"), "notifications")}>
         <NotifyCard key={`notify:${JSON.stringify(defaults.notify ?? null)}`} endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.notify} memberNames={(await listMembers(tenant)).map(m => m.email)} secretNames={secretNames} scopeNote={$t("settings.page.everyWorkspaceInheritsThisUntilIt")} />
         <AlertsCard key={`alerts:${JSON.stringify(defaults.alerts ?? null)}`} endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.alerts} />
         <TelemetryCard key={`telemetry:${JSON.stringify(defaults.telemetry ?? null)}`} tenant={tenant} initial={defaults.telemetry} secretNames={secretNames} mayEdit={managesWorkspaces && scope === null} />
       </SettingsSection>
 
-      <SettingsSection id="evaluation" title={$t("settings.page.evaluation")} description={$t("settings.page.howTheAgentsWorkIsJudged")}>
+      <SettingsSection id="evaluation" title={$t("settings.page.evaluation")} description={withLearnMore($t("settings.page.howTheAgentsWorkIsJudged"), "four-jobs")}>
         <JudgeCard key={`judge:${JSON.stringify(defaults.judge ?? null)}`} endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.judge} />
       </SettingsSection>
 
-      <SettingsSection id="agents-md" title="AGENTS.md" description={$t("settings.page.theAccountSOwnAgentsMd")}>
+      <SettingsSection id="agents-md" title="AGENTS.md" description={withLearnMore($t("settings.page.theAccountSOwnAgentsMd"), "organization-and-access#instructions-are-an-admins")}>
         {scope !== null ? (
           <p className="px-1 text-sm text-fg-muted">{$t("settings.page.itIsEveryWorkspaceSOnly")}</p>
         ) : (
@@ -459,28 +463,28 @@ async function PoliciesTab({
 }
 
 /** Where model calls go for every workspace that does not name its own provider. */
-async function ModelsTab({
-  tenant,
-  qs,
-  scope,
-  role,
-  fm,
-  modelCatalogue,
-}: {
+async function ModelsTab({ tenant, role, modelCatalogue }: {
+  tenant: string;
+  role: Awaited<ReturnType<typeof viewerRole>>;
+  modelCatalogue: Awaited<ReturnType<typeof settingsModelCatalogue>>;
+}) {
+  return (
+    <SettingsSection id="provider">
+      <ModelKey tenant={tenant} initial={{ ...describeAccountModel(tenant), foldrunModels: await modelCatalogue(), ownKeys: ownModelKeysOn() }} presets={modelPresetChoices()} mayEdit={role === null || can(role, "secrets:write")} />
+    </SettingsSection>
+  );
+}
+
+async function GatewaySettings({ tenant, qs, scope, role }: {
   tenant: string;
   qs: string;
   scope: Awaited<ReturnType<typeof viewerScope>>;
   role: Awaited<ReturnType<typeof viewerRole>>;
-  fm: ReturnType<typeof readAgentsMdKeys>;
-  modelCatalogue: Awaited<ReturnType<typeof settingsModelCatalogue>>;
 }) {
-  const provider = parseProvider(fm.provider);
-  // The provider check, as GET /v1/organization/providers answers it — for a
-  // scoped member, the account's blocks and its own workspaces' only.
+  const provider = parseProvider(readAgentsMdKeys(accountDir(tenant)).provider);
   const { configured: providerConfigured, lastCheck: providerLast } = await providerFactsFor(tenant, scope);
   return (
-    <SettingsSection id="provider">
-      <ModelKey tenant={tenant} initial={{ ...describeAccountModel(tenant), foldrunModels: await modelCatalogue(), ownKeys: ownModelKeysOn() }} presets={modelPresetChoices()} mayEdit={role === null || can(role, "secrets:write")} />
+    <>
       <SettingsCard
         id="gateway"
         title={$t("settings.page.yourOwnGateway")}
@@ -510,7 +514,7 @@ async function ModelsTab({
         </div>
       </SettingsCard>
       <ProviderCheck tenant={tenant} configured={providerConfigured} initial={providerLast} mayCheck={(role === null || can(role, "run:start")) && scope === null} />
-    </SettingsSection>
+    </>
   );
 }
 
@@ -634,7 +638,7 @@ function McpSection({ origin, qs }: { origin: string; qs: string }) {
           title={$t("settings.page.connectAnAiAppMcp")}
           description={
             <>
-              {$rich("settings.page.claudeCodeClaudeDesktopCursorAnd", { span: (chunks) => <span className="font-mono">{chunks}</span> })}
+              {withLearnMore($rich("settings.page.claudeCodeClaudeDesktopCursorAnd", { span: (chunks) => <span className="font-mono">{chunks}</span> }), "doors#mcp")}
             </>
           }
           hint={
@@ -703,10 +707,12 @@ async function SubscriptionsSection({
 /** Credentials, and the flows that start when something POSTs their URL. */
 async function SecretsTab({
   tenant,
+  qs,
   scope,
   role,
 }: {
   tenant: string;
+  qs: string;
   scope: Awaited<ReturnType<typeof viewerScope>>;
   role: Awaited<ReturnType<typeof viewerRole>>;
 }) {
@@ -719,17 +725,19 @@ async function SecretsTab({
   }));
   return (
     <>
-      <SettingsSection id="secrets">
+      <SettingsSection id="connections">
         <Connections
           tenant={tenant}
           secrets={secrets}
           clients={(await listOAuthClients(tenant)).map((c) => ({ name: c.name, scopes: c.scopes, ...(c.device_url ? { device_url: c.device_url } : {}) }))}
           connections={await connectionStatus(tenant)}
-          heading={false}
+          heading
           callbackUrl={process.env.FOLDRUN_OAUTH_CALLBACK_URL ?? null}
           limitTo={scope === null && (role === null || can(role, "secrets:write")) ? listWorkspaces(tenant).map((w) => w.name) : undefined}
         />
       </SettingsSection>
+
+      <GatewaySettings tenant={tenant} qs={qs} scope={scope} role={role} />
 
       {/* Each flow's webhook address and token have one home, its project's
           Flow endpoints (In/Out S1, FOL-786); this tab no longer repeats them,
@@ -764,7 +772,7 @@ function SchedulesTab({ tenant, qs, amp, workspaces }: { tenant: string; qs: str
       }),
   );
   return (
-    <SettingsSection id="schedules" title={$t("settings.page.scheduledFlows")} description={$t("settings.page.everyCronInEveryWorkspaceWith")} action={<TickButton />}>
+    <SettingsSection id="schedules" title={$t("settings.page.scheduledFlows")} description={withLearnMore($t("settings.page.everyCronInEveryWorkspaceWith"), "scheduling#schedules")} action={<TickButton />}>
       {scheduled.length === 0 ? (
         <EmptyState
           icon={<CalendarClock />}

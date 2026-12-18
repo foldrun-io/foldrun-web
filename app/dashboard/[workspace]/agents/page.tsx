@@ -2,6 +2,7 @@
 // scanning the Overview list, which put them below memory files in the
 // navigation. A workspace is made of agents; they get their own page.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import fs from "node:fs";
 import { notFound } from "next/navigation";
@@ -127,7 +128,7 @@ export default async function AgentsPage({
           <EmptyState
             icon={<Bot />}
             title={$t("workspace.agents-page.noAgentsInThisWorkspaceYet")}
-            description={$t("workspace.agents-page.anAgentIsAFolderUnder")}
+            description={withLearnMore($t("workspace.agents-page.anAgentIsAFolderUnder"), "agents")}
             action={
               <>
                 {/* Only Import here: the header's New agent is always on the page,

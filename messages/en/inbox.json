@@ -1,9 +1,9 @@
 {
   "page": {
     "all": "All",
-    "anInboxIsAPersonS": "An inbox is a person's: what you approve, what you own, what you started. Nobody is signed in here.",
+    "anInboxIsAPersonS": "Sign in to see approvals and work assigned to you.",
     "approvals": "Approvals",
-    "everythingElseWaitingInYourWorkspace": "Everything else waiting in your {@workspace.other}, for whoever picks it up.",
+    "everythingElseWaitingInYourWorkspace": "Unassigned items waiting in your {@workspace.other}.",
     "forMe": "For me",
     "inbox": "My Inbox",
     "issues": "Issues",
@@ -18,8 +18,8 @@
     "startedByMe": "Started by me",
     "team": "Organization",
     "whatIsWaitingOnYouAcross": "What is waiting on you, across your {@workspace.other}.",
-    "whatIsWaitingOnYouAcross2": "What is waiting on you, across your {@workspace.other}. An item leaves on its own once it is done where it lives.",
-    "whatYouHidFromYourView": "What you hid from your view. Each one is still waiting where it lives.",
+    "whatIsWaitingOnYouAcross2": "Items waiting for you across your {@workspace.other}, until resolved.",
+    "whatYouHidFromYourView": "Items you hid that are still waiting.",
     "youAreAllCaughtUp": "You are all caught up.",
     "youAreNamedAsAnApprover": "You are named as an approver, you own the flow or agent, or you asked for it.",
     "yourRuns": "Your runs"

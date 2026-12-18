@@ -4,6 +4,7 @@
 // records and file stores at render time; there is no second counter to
 // drift from the facts.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $el, $rich, $t, localizedList } from "@/i18n";
 import { Page, PageHeader, SectionTitle, StatGrid, Stat, Callout } from "@foldrun/ui/react/page";
 import { PageTabs } from "@foldrun/ui/react/page-tabs";
@@ -308,7 +309,7 @@ export default async function UsagePage({
 
       {memberRows.length > 0 && (
         <section className="mb-10">
-          <SectionTitle title={$t("usage.page.byMember")} description={$t("usage.page.byMemberDescription")} />
+          <SectionTitle title={$t("usage.page.byMember")} description={withLearnMore($t("usage.page.byMemberDescription"), "budgets-and-billing#what-a-credit-buys")} />
           <DataTable
             columns={[{ label: $t("usage.page.member") }, { label: $t("usage.page.total"), align: "end" }, { label: $t("usage.page.coveredByPlan"), align: "end" }, { label: $t("usage.page.paidFromWallet"), align: "end" }]}
             rows={memberRows.map((m) => ({

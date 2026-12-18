@@ -169,7 +169,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </Suspense>
         {session && !session.emailVerifiedAt && edition === "hosted" && <VerifyBanner email={session.email} />}
         <Suspense>
-          <Find />
+          <Find tenant={tenant} showMembers={Boolean(session)} />
         </Suspense>
         <Suspense>
           <PendingApprovals />

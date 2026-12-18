@@ -4,6 +4,7 @@
 // once, or the same tool twice, is how "the app opens a window per step"
 // shows up. Read from the same store as GET /v1/organization/diagnostics.
 
+import { withLearnMore } from "@/components/learn-more";
 import { DiagnosticsTraceCard } from "@/components/diagnostics-trace";
 import { traceView } from "@/platform/gateway-trace";
 import { can } from "@/platform/permissions";
@@ -46,7 +47,7 @@ export default async function DiagnosticsPage({ searchParams }: { searchParams: 
   );
   return (
     <Page className="pb-16">
-      <PageHeader title={$t("observe.page.diagnosticsTitle")} description={$t("observe.page.diagnosticsAbout")} />
+      <PageHeader title={$t("observe.page.diagnosticsTitle")} description={withLearnMore($t("observe.page.diagnosticsAbout"), "api-usage#diagnostics-how-your-model-calls-went")} />
       {summary.byClient.length === 0 ? <EmptyState icon={<Activity />} title={$t("observe.page.diagnosticsNone")} /> : (
         <>
           <SectionTitle title={$t("observe.page.diagnosticsLast7Days")} />

@@ -1,8 +1,9 @@
-// Settings → Backups. What is backed up and how often, the snapshots this
+// Settings → Advanced → Backups. What is backed up and how often, the snapshots this
 // account is in, and the two ways back: restore a workspace's source from
 // its own history (self-serve, here), or ask the operator to restore runs,
 // state, storage or the database from a nightly archive.
 
+import { withLearnMore } from "@/components/learn-more";
 import { fromPlatformEnglish } from "@/components/value-labels";
 import { $t } from "@/i18n";
 import { backupPolicy, listBackups, listRestoreRequests } from "@/platform/backups";
@@ -19,6 +20,7 @@ import { LocalTime } from "@/components/local-time";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { RestoreWorkspace, RequestRestore } from "./controls";
 
+import { settingsHref } from "../tabs";
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
 
@@ -44,12 +46,12 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
   const yes = (on: boolean, good: string, bad: string) => <Chip tone={on ? "good" : "warn"}>{on ? good : bad}</Chip>;
 
   return (
-    <SettingsShell title={$t("settings.tabs.backups")} subtitle={$t("settings.backups-page.howThisAccountIsBackedUp")} back={{ href: `/dashboard/settings${tenant !== "default" ? `?tenant=${encodeURIComponent(tenant)}` : ""}`, label: $t("settings.page.settings") }}>
+    <SettingsShell title={$t("settings.tabs.backups")} subtitle={$t("settings.backups-page.howThisAccountIsBackedUp")} back={{ href: settingsHref("advanced", tenant), label: $t("settings.page.settings") }}>
       <SettingsSection id="covered">
         <SettingsCard
           title={$t("settings.backups-page.whatIsBackedUp")}
-          description={$t("settings.backups-page.thePlatformBacksUpEveryAccount")}
-          hint={$t("settings.backups-page.everyChangeToAWorkspaceS")}
+          description={withLearnMore($t("settings.backups-page.thePlatformBacksUpEveryAccount"), "backups-and-restore#seeing-your-snapshots")}
+          hint={withLearnMore($t("settings.backups-page.everyChangeToAWorkspaceS"), "backups-and-restore#restoring-a-project-yourself")}
         >
           <div className="space-y-5 text-sm text-fg-secondary">
             <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
@@ -129,7 +131,7 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
       <SettingsSection
         id="restore"
         title={$t("settings.backups-page.restoreAWorkspace")}
-        description={$t("settings.backups-page.putAWorkspaceSAgentsFlows")}
+        description={withLearnMore($t("settings.backups-page.putAWorkspaceSAgentsFlows"), "backups-and-restore#restoring-a-project-yourself")}
       >
         <RestoreWorkspace workspaces={workspaces} canWrite={canWrite} />
       </SettingsSection>
@@ -137,7 +139,7 @@ export default async function BackupsPage({ searchParams }: { searchParams: Prom
       <SettingsSection
         id="request"
         title={$t("settings.backups-page.requestARestore")}
-        description={$t("settings.backups-page.runsStateStorageFilesAndThe")}
+        description={withLearnMore($t("settings.backups-page.runsStateStorageFilesAndThe"), "backups-and-restore#asking-for-a-restore-from-a-snapshot")}
       >
         <RequestRestore workspaces={workspaces.map((w) => w.name)} backups={backups.map((b) => ({ id: b.id, at: b.at }))} canAsk={canAsk} requests={requests} />
       </SettingsSection>

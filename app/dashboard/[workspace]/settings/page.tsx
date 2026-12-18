@@ -3,6 +3,7 @@
 // it. cloudhost's settings: a narrow column of cards, tabs by ?tab=, the
 // Danger zone last.
 
+import { withLearnMore } from "@/components/learn-more";
 import { readWorkspaceFileVia } from "@/lib/workspace-revisions";
 import { createHash } from "node:crypto";
 import { GuardedEditor } from "@/components/guarded-editor";
@@ -165,7 +166,7 @@ export default async function WorkspaceSettingsPage({
               title={$t("workspace.settings-page.modelProvider")}
               description={
                 <>
-                  {$rich("workspace.settings-page.whereThisTermSModelCalls", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}
+                  {withLearnMore($rich("workspace.settings-page.whereThisTermSModelCalls", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> }), "providers")}
                 </>
               }
               hint={
@@ -190,7 +191,7 @@ export default async function WorkspaceSettingsPage({
           </SettingsSection>
 
           <SettingsSection id="agents-md" title="AGENTS.md">
-            <SettingsCard title={$t("workspace.settings-page.projectAgentsMd")} description={$t("workspace.settings-page.projectAgentsMdBlurb")}>
+            <SettingsCard title={$t("workspace.settings-page.projectAgentsMd")} description={withLearnMore($t("workspace.settings-page.projectAgentsMdBlurb"), "projects")}>
               {projectAgentsMdUnreadable ? (
                 <p className="text-sm text-danger">{$t("workspace.settings-page.projectAgentsMdUnreadable")}</p>
               ) : (
@@ -200,13 +201,13 @@ export default async function WorkspaceSettingsPage({
           </SettingsSection>
 
           <SettingsSection id="repository">
-            <ProjectRepo workspace={workspace} canEdit={role === null || can(role, "project:write")} gitHref={`/dashboard/settings?tab=git${rest}`} />
+            <ProjectRepo workspace={workspace} canEdit={role === null || can(role, "project:write")} gitHref={`/dashboard/settings?tab=advanced${rest}#git`} />
           </SettingsSection>
 
           <SettingsSection id="export">
             <SettingsCard
               title={$t("workspace.settings-page.exportAndImport")}
-              description={$t("workspace.settings-page.thisWorkspaceAsAZipAgents")}
+              description={withLearnMore($t("workspace.settings-page.thisWorkspaceAsAZipAgents"), "projects#export-and-import")}
               hint={$t("workspace.settings-page.importPreviewsWhatItAddsAnd")}
               footer={
                 <>
@@ -231,7 +232,7 @@ export default async function WorkspaceSettingsPage({
 
       <PageSection id="policies" title={$t("workspace.settings-page.policies")}>
         <div>
-          <SettingsSection id="governance" title={$t("workspace.settings-page.governance")} description={$t("workspace.settings-page.whoAnswersForThisWorkspaceS")}>
+          <SettingsSection id="governance" title={$t("workspace.settings-page.governance")} description={withLearnMore($t("workspace.settings-page.whoAnswersForThisWorkspaceS"), "four-jobs")}>
             {halt.workspace || halt.account ? <PauseCard workspace={workspace} tenant={tenant} scope="workspace" own={halt.workspace ?? null} heldByAccount={halt.account} mayManage={managesWorkspace} /> : null}
             <OwnerCard endpoint={endpoint} tenant={tenant} initial={own.owner} inherited={inherited.owner} />
             <BudgetCard endpoint={endpoint} tenant={tenant} initial={budget} spent={spent} />
@@ -248,11 +249,11 @@ export default async function WorkspaceSettingsPage({
             />
           </SettingsSection>
 
-          <SettingsSection id="guardrail" title={$t("workspace.settings-page.guardrail")} description={$t("workspace.settings-page.whatThisWorkspaceSAgentsMay")}>
+          <SettingsSection id="guardrail" title={$t("workspace.settings-page.guardrail")} description={withLearnMore($t("workspace.settings-page.whatThisWorkspaceSAgentsMay"), "network")}>
             <NetworkEnforceCard endpoint={endpoint} tenant={tenant} initial={own.networkEnforce || inherited.networkEnforce} inherited={inherited.networkEnforce} />
           </SettingsSection>
 
-          <SettingsSection id="observability" title={$t("workspace.settings-page.observability")} description={$t("workspace.settings-page.whoIsToldAboutThisWorkspace")}>
+          <SettingsSection id="observability" title={$t("workspace.settings-page.observability")} description={withLearnMore($t("workspace.settings-page.whoIsToldAboutThisWorkspace"), "notifications")}>
             <NotifyCard
               endpoint={endpoint}
               tenant={tenant}
@@ -281,7 +282,7 @@ export default async function WorkspaceSettingsPage({
       </PageSection>
 
       <PageSection id="secrets" title={$t("workspace.settings-page.secrets")}>
-        <SettingsSection id="secrets" title={$t("workspace.settings-page.secrets")} description={$t("workspace.settings-page.credentialsThisWorkspaceSAgentsRead")}>
+        <SettingsSection id="secrets" title={$t("workspace.settings-page.secrets")} description={withLearnMore($t("workspace.settings-page.credentialsThisWorkspaceSAgentsRead"), "secrets#scopes")}>
           <Connections
             tenant={tenant}
             secrets={secrets}

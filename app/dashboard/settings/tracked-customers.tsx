@@ -8,6 +8,7 @@
 // (while ids are only being recorded, every one; after that, as the plan
 // allows). GET/POST /v1/customers/tracked, POST …/tracked/forget.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -135,7 +136,7 @@ export function TrackedCustomersCard({ tenant, customers, next, count: initialCo
 
   const figure = allowed === null || typeof allowed === "boolean" ? $t("settings.tracked.notSet") : allowed === "unlimited" ? $t("settings.tracked.unlimited") : String(allowed);
   return (
-    <SettingsCard title={$t("settings.tracked.title")} description={phase === "enforced" ? $t("settings.tracked.descriptionEnforced") : $t("settings.tracked.descriptionRecordOnly")}>
+    <SettingsCard title={$t("settings.tracked.title")} description={phase === "enforced" ? withLearnMore($t("settings.tracked.descriptionEnforced"), "runs#end-customers") : withLearnMore($t("settings.tracked.descriptionRecordOnly"), "runs#end-customers")}>
       <p className="text-[13px] text-fg-muted">{$t("settings.tracked.count", { count, figure })}</p>
       {rows.length === 0 ? (
         <p className="mt-2 text-[13px] text-fg-muted">{$t("settings.tracked.none")}</p>

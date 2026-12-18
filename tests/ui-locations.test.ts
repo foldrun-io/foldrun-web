@@ -4,9 +4,8 @@
 // still sent people to "Settings → Model provider" or "Settings → Governance",
 // which no longer exist as such (8 Nov 2026).
 //
-// The first step must be a tab (app/dashboard/settings/tabs.ts) or a section
-// of the General tab, which is what Settings opens on; a second step must be
-// a section or card title on the Settings pages.
+// The first step must be an Organization tab or Project section; a second
+// step must be a section or card title.
 //
 //   node --import ./tests/register.mjs --test tests/ui-locations.test.ts
 import test from "node:test";
@@ -14,6 +13,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { english } from "./i18n-source";
+import { settingsTabs } from "../app/dashboard/settings/tabs";
 
 const WEB = path.join(import.meta.dirname, "..");
 
@@ -30,15 +30,12 @@ function files(dir: string, keep: RegExp, out: string[] = []): string[] {
   return out;
 }
 
-// The parts of each Settings page (tabs until 13 Dec 2026, now sections of
-// one page): the account's Settings (tabs.ts) and a workspace's own
-// Settings ("its Settings → Triggers").
-const tabsSrc = english(fs.readFileSync(path.join(WEB, "app/dashboard/settings/tabs.ts"), "utf8"));
+// The Organization tabs come from the kit's navigation input. Project
+// Settings still has a separate section list.
+const ORGANIZATION_TABS = settingsTabs("default", { team: true, active: "general" }).map(({ label }) => label);
 const wsSettings = english(fs.readFileSync(path.join(WEB, "app/dashboard/[workspace]/settings/page.tsx"), "utf8"));
-const TABS = new Set([
-  ...[...tabsSrc.matchAll(/tab\("[a-z]+", "([^"]+)"\)/g), ...tabsSrc.matchAll(/label: "([^"]+)", href: `\$\{ROUTE/g)].map((m) => m[1]),
-  ...[...wsSettings.matchAll(/\{ id: "[a-z]+", label: "([^"]+)"/g)].map((m) => m[1]),
-]);
+const PROJECT_SECTIONS = [...wsSettings.matchAll(/\{ id: "[a-z]+", label: "([^"]+)"/g)].map((m) => m[1]);
+const TABS = new Set([...ORGANIZATION_TABS, ...PROJECT_SECTIONS]);
 // What the Settings pages call their sections and cards.
 const settingsSrc = files(path.join(WEB, "app/dashboard/settings"), /\.tsx?$/)
   .concat(files(path.join(WEB, "app/dashboard/[workspace]/settings"), /\.tsx?$/))
@@ -48,13 +45,14 @@ const settingsSrc = files(path.join(WEB, "app/dashboard/settings"), /\.tsx?$/)
 const TITLES = new Set(
   [...settingsSrc.matchAll(/(?:title|label)=\{?"([^"]+)"|title: "([^"]+)"|<h[23][^>]*>([^<{]+)</g)].map((m) => (m[1] ?? m[2] ?? m[3]).trim().replace(/^"(.*)"$/, "$1")),
 );
-// Sections of the General tab, the one Settings opens on — the account's,
-// and a workspace's own.
-const GENERAL = ["About", "Your data", "Feature flags", "Export and import"];
+TITLES.add(english('$t("settings.page.about")').replace(/^"|"$/g, "").replace("{brand}", "foldrun"));
 
 test("the tabs and titles this test reads are there", () => {
-  for (const t of ["General", "Members", "Policies", "Models", "Secrets", "Schedules", "Security", "Audit log", "Backups", "Triggers"]) assert.ok(TABS.has(t), `tab ${t}`);
-  for (const t of [...GENERAL, "Governance", "Connections", "API", "Pause runs"]) assert.ok(TITLES.has(t), `title ${t}`);
+  assert.deepEqual(ORGANIZATION_TABS, ["General", "Members", "Defaults & policies", "Models", "Secrets & connections", "Security & audit", "Advanced"]);
+  assert.ok(TABS.has("Triggers"));
+  for (const title of ["About foldrun", "Take a copy", "Feature flags", "Backups", "Audit log", "Export and import", "Governance", "Connections", "Provider check", "API", "Pause runs"]) {
+    assert.ok(TITLES.has(title), `title ${title}`);
+  }
 });
 
 test("every Settings → … in the docs, the messages and the pages names a place that exists", () => {
@@ -63,6 +61,9 @@ test("every Settings → … in the docs, the messages and the pages names a pla
     ...files(path.join(ROOT, "foldrun-core/src"), /\.(ts|mjs)$/),
     ...files(path.join(ROOT, "foldrun-platform/src"), /\.ts$/),
     ...files(path.join(ROOT, "foldrun-cli/src"), /\.mjs$/),
+    ...files(path.join(WEB, "messages/en"), /\.json$/),
+    ...files(path.join(ROOT, "foldrun-admin/web/messages/en"), /\.json$/),
+    ...files(path.join(ROOT, "foldrun-cli/docs"), /\.md$/),
     ...files(path.join(WEB, "server"), /\.ts$/),
     ...files(path.join(WEB, "app"), /\.tsx?$/),
     ...files(path.join(WEB, "components"), /\.tsx?$/),
@@ -77,7 +78,7 @@ test("every Settings → … in the docs, the messages and the pages names a pla
     "foldrun-cli/src/commands.mjs: Settings → Privacy & Security": "macOS System Settings, where `foldrun talk` asks for the terminal to be allowed the microphone",
   };
   // The longest known name the text after an arrow starts with (a sentence
-  // usually goes on after it: "Settings → Secrets → Connections walks …").
+  // usually goes on after it: "Settings → Secrets & connections → Connections walks …").
   const known = (text: string, names: Iterable<string>) => {
     const t = text.replace(/^\*+/, "");
     return [...names].filter((n) => t.startsWith(n) && !/[A-Za-z0-9']/.test(t[n.length] ?? "")).sort((x, y) => y.length - x.length)[0];
@@ -90,9 +91,10 @@ test("every Settings → … in the docs, the messages and the pages names a pla
     const text = f.endsWith(".md") ? raw.replace(/([^\n])\n(?=[^\n|#>-])/g, "$1 ") : raw;
     for (const m of text.matchAll(/Settings → ([^\n`|]{1,80})/g)) {
       const [firstText, ...rest] = m[1].split(" → ");
-      const first = known(firstText, [...TABS, ...GENERAL]);
+      const first = known(firstText, TABS);
       if (!first) {
-        const key = Object.keys(OTHER).find((k) => `${rel}: Settings → ${firstText}`.startsWith(k));
+        const source = rel.replace(/^foldrun-cli\/docs\//, "foldrun-docs/");
+        const key = Object.keys(OTHER).find((k) => `${source}: Settings → ${firstText}`.startsWith(k));
         if (!key) bad.push(`${rel}: Settings → ${m[1].slice(0, 40)} — not a Settings tab`);
         continue;
       }

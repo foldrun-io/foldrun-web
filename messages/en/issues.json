@@ -35,6 +35,6 @@
     "until": "until <localTime></localTime>",
     "untilTime": " until <time></time>",
     "whatToDo": "What to do:",
-    "whatWentWrongGroupedAndKept": "What went wrong, grouped, and kept open until someone resolves it. A later good run does not close one."
+    "whatWentWrongGroupedAndKept": "Failures grouped and kept open until someone resolves them."
   }
 }

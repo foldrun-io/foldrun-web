@@ -53,7 +53,7 @@ export async function assertMayWriteSecret(tenant: string, actor: Actor, name: u
   // Only the owner chooses the mail sender: an admin who pointed it at their
   // own Resend account could read the owner's reset link and take the account.
   if (!scope && MAIL_SENDER.has(name) && !(await actsForOwner(tenant, actor))) {
-    throw new ApiError(`only the organization's owner, signed in, can set ${name} — Settings → Secrets in the browser. It is the sender of everyone's sign-in and reset mail, so no API key can, not even your own \`foldrun login\``, 403);
+    throw new ApiError(`only the organization's owner, signed in, can set ${name} — Settings → Secrets & connections in the browser. It is the sender of everyone's sign-in and reset mail, so no API key can, not even your own \`foldrun login\``, 403);
   }
   return name;
 }

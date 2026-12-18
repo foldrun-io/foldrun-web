@@ -6,6 +6,7 @@
 // The page frames it; the panel asks GET …/check, the same answer a CI job
 // gets, so the dashboard and the API cannot disagree about a finding.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t, docsHref } from "@/i18n";
 import fs from "node:fs";
 import Link from "@foldrun/ui/react/link";
@@ -41,7 +42,7 @@ export default async function ChecksPage({
     <Page>
       <PageHeader
         title={$t("workspace.checks-page.checks")}
-        description={$t("workspace.checks-page.whatFoldrunCheckSaysAboutThis")}
+        description={withLearnMore($t("workspace.checks-page.whatFoldrunCheckSaysAboutThis"), "checks")}
         actions={
           <Link href={docsHref("checks")} className={buttonVariants({ variant: "secondary", size: "md" })}>
             <BookOpen aria-hidden />

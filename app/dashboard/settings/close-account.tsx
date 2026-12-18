@@ -9,6 +9,7 @@
 // typed back is the confirmation — a dialog's "OK" is too easy to press
 // on the way somewhere else.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t } from "@/i18n";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -88,8 +89,8 @@ export function AccountData({ account, owner, hosted, closeRequestedAt }: { acco
               closeRequestedAt
                 ? $t("settings.close-account.youAskedToCloseItOn", { v0: String(closeRequestedAt.slice(0, 10)) })
                 : open
-                  ? $t("settings.close-account.newRunsStopAtOnceAnd")
-                  : $t("settings.close-account.suspendsTheAccountAndAsksThe")
+                  ? withLearnMore($t("settings.close-account.newRunsStopAtOnceAnd"), "budgets-and-billing#the-billing-section")
+                  : withLearnMore($t("settings.close-account.suspendsTheAccountAndAsksThe"), "budgets-and-billing#the-billing-section")
             }
             hint={open && !closeRequestedAt ? $t("settings.close-account.thisCannotBeUndoneFromHere") : undefined}
             footer={

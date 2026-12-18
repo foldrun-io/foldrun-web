@@ -1,6 +1,6 @@
 {
   "page": {
-    "aFewStepsToADesk": "A few steps to a project that works. Skip any of them; this page picks up wherever your organization is.",
+    "aFewStepsToADesk": "Set up your first project at your own pace.",
     "foldrunLoginUrl": "{cli} login --url {origin}",
     "httpsThisInstall": "https://'<'this install's address'>'",
     "skipSetup": "Skip setup",

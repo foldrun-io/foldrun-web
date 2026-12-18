@@ -5,11 +5,11 @@
     "couldNotStartTheConnection": "could not start the connection"
   },
   "id-page": {
-    "aConnectionWasStartedFromA": "A connection was started from a terminal. Check it is yours before you go on.",
+    "aConnectionWasStartedFromA": "Confirm you started this connection in your terminal.",
     "acceptingSendsYouToTheProvider": "Accepting sends you to the provider to approve it; the grant lands in this secret.",
     "app": "App",
     "connectAnAccount": "Connect an organization",
-    "itExpiredWasAlreadyUsedOr": "It expired, was already used, or belongs to another organization. Start it again from where you began.",
+    "itExpiredWasAlreadyUsedOr": "This connection request is unavailable, so restart it where you began.",
     "scopes": "Scopes",
     "secret": "Secret",
     "startedBy": "Started by",

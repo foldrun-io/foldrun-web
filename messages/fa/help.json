@@ -30,7 +30,7 @@
     "fanOutOneInstancePerElement": "تکثیر: یک نمونه به ازای هر عضو آرایه output: json ایجنت قبل",
     "fanOutOneInstancePerLine": "تکثیر: یک نمونه به ازای هر خط از نتیجه قبلی",
     "flowAfterOn": "flow + after: + on:",
-    "foldersAreAgentsAFlowIs": "پوشه‌ها ایجنت‌اند، فلو فهرستی شماره‌دار از لینک‌هاست، و هر قابلیت فایلی است که ایجنت در frontmatter خود نام می‌برد. این صفحه کل دستور زبان است.",
+    "foldersAreAgentsAFlowIs": "قالب فایل ایجنت‌ها، فلوها و قابلیت‌هایشان را اینجا پیدا کنید.",
     "holdBeforeThisStepRunsS": "پیش از اجرای این ایجنت صبر می‌کند (s/m/h/d، حداکثر 30d)؛ اجرا در صف منتظر می‌ماند، نه در یک پردازه",
     "holdUntilSomethingPostsTheRun": "صبر می‌کند تا چیزی به URL رویداد اجرا POST کند (این URL در ردگیری ایجنت آمده است)؛ بدنه درخواست به ایجنت می‌رسد و یک نفر همچنان می‌تواند از همین‌جا آن را آزاد کند",
     "howFoldrunReadsYourFiles": "{brand} فایل‌های شما را چطور می‌خواند",

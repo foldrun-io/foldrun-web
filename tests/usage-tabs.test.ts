@@ -79,8 +79,9 @@ test("Rates shows the rates, the subscription's sizes (price and model allowance
   assert.doesNotMatch(tabs, /monthUsd === null \? [^\n]*not limited/);
   // The plan tile the same (FOL-780): the server's monthUnset, before a null month reads as "no limit".
   assert.match(tabs, /c\.allowance\?\.monthUnset \? [^\n]*Not configured/);
-  // …and its heading says nothing of plan credits paying first (Codex): one credit is one cent, no more.
-  assert.match(tabs, /bars && !c\.allowance\?\.monthUnset \? "One credit is one cent\. Subscription credit pays/);
+  // Only an active, configured allowance gets the wallet explanation.
+  assert.match(tabs, /bars && !c\.allowance\?\.monthUnset \? withLearnMore\("[^"]*wallet covers usage outside your subscription/);
+  assert.match(tabs, /: "One credit is one cent\."/);
   assert.match(tabs, /Nothing is billed here/);
   assert.doesNotMatch(tabs, /runs at once|concurrency/i, "runs at once is not sold");
   assert.doesNotMatch(tabs, /catalogue\.plans/, "the old platform plans are not shown (27 Nov 2026)");
@@ -104,7 +105,7 @@ test("usage shows spendable credits separately from subscription credit", () => 
   const tabs = read("app/dashboard/usage/tabs.tsx");
   assert.match(tabs, /label="Credits"/);
   assert.match(tabs, /label="Subscription credit left"/);
-  assert.match(tabs, /Subscription credit pays for Claude tokens on \/v1\/messages/);
+  assert.match(tabs, /wallet covers usage outside your subscription's Claude \/v1\/messages allowance/);
   assert.doesNotMatch(tabs, /planUsd|roll over|plan credits first/i);
   assert.doesNotMatch(tabs, /label="Plan credits"/);
 });

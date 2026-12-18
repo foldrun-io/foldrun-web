@@ -1,6 +1,7 @@
 // Profile: you, on this install — your picture, your clock, your password,
 // where you are signed in, and what mail you get.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t } from "@/i18n";
 import { cookies } from "next/headers";
 import Link from "@foldrun/ui/react/link";
@@ -93,10 +94,10 @@ export default async function ProfilePage({
           <SettingsCard id="name" title={$t("profile.page.name")} description={$t("profile.page.howYouAreAddressedInMail")}>
             <NameForm firstName={session.firstName ?? null} lastName={session.lastName ?? null} />
           </SettingsCard>
-          <SettingsCard id="email" title={$t("profile.page.email")} description={$t("profile.page.yourLoginChangingItAsksFor")}>
+          <SettingsCard id="email" title={$t("profile.page.email")} description={withLearnMore($t("profile.page.yourLoginChangingItAsksFor"), "dashboard-sign-in")}>
             <EmailForm current={session.email} />
           </SettingsCard>
-          <SettingsCard id="timezone" title={$t("profile.page.timezone")} description={$t("profile.page.howYouReadTimestampsEveryRun")}>
+          <SettingsCard id="timezone" title={$t("profile.page.timezone")} description={withLearnMore($t("profile.page.howYouReadTimestampsEveryRun"), "scheduling#schedules")}>
             <TimezoneForm current={session.timezone ?? null} />
           </SettingsCard>
           <SettingsCard id="appearance" title={$t("profile.page.appearance")} description={$t("profile.page.lightDarkOrTheSameAs")}>
@@ -110,19 +111,19 @@ export default async function ProfilePage({
           <SettingsCard id="password" title={$t("profile.page.password")} description={$t("profile.page.changingItDoesNotEndSessions")}>
             <PasswordForm />
           </SettingsCard>
-          <SettingsCard id="mfa" title={$t("profile.page.twoFactorAuthentication")} description={$t("profile.page.aCodeFromAnAuthenticatorApp")}>
+          <SettingsCard id="mfa" title={$t("profile.page.twoFactorAuthentication")} description={withLearnMore($t("profile.page.aCodeFromAnAuthenticatorApp"), "dashboard-sign-in")}>
             <MfaSection enabled={!!session.mfaEnabledAt} />
           </SettingsCard>
-          <SettingsCard id="passkeys" title={$t("profile.page.passkeys")} description={$t("profile.page.passkeysHint")}>
+          <SettingsCard id="passkeys" title={$t("profile.page.passkeys")} description={withLearnMore($t("profile.page.passkeysHint"), "dashboard-sign-in")}>
             <PasskeyList />
           </SettingsCard>
-          <SettingsCard id="phone" title={$t("profile.page.mobileNumber")} description={$t("profile.page.mobileNumberHint")}>
+          <SettingsCard id="phone" title={$t("profile.page.mobileNumber")} description={withLearnMore($t("profile.page.mobileNumberHint"), "dashboard-sign-in")}>
             <PhoneNumber />
           </SettingsCard>
-          <SettingsCard id="sessions" title={$t("profile.page.signedInOn")} description={$t("profile.page.everyDeviceHoldingASessionFor")}>
+          <SettingsCard id="sessions" title={$t("profile.page.signedInOn")} description={withLearnMore($t("profile.page.everyDeviceHoldingASessionFor"), "organization-and-access#sessions")}>
             <SessionList />
           </SettingsCard>
-          <SettingsCard id="sign-ins" title={$t("profile.page.signInWith")} description={$t("profile.page.theAccountsYouSignInWith")}>
+          <SettingsCard id="sign-ins" title={$t("profile.page.signInWith")} description={withLearnMore($t("profile.page.theAccountsYouSignInWith"), "organization-and-access#signing-in-with-github-or-gitlab")}>
             <SignInList />
           </SettingsCard>
         </>
@@ -132,7 +133,7 @@ export default async function ProfilePage({
         <SettingsSection
           id="notifications"
           title={$t("profile.page.notifications")}
-          description={$t("profile.page.whatMailYouGetRunAlerts")}
+          description={withLearnMore($t("profile.page.whatMailYouGetRunAlerts"), "notifications#choosing-what-mail-you-get")}
         >
           <NotificationPreferences workspaces={workspaces} />
         </SettingsSection>

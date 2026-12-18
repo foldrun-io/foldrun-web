@@ -6,6 +6,7 @@
 // finish (POST /v1/repos/connections/confirm). The same routes as
 // `foldrun team git`.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import { useEffect, useState } from "react";
 import { Button } from "@foldrun/ui/react/button";
@@ -86,7 +87,9 @@ export function GitConnections({ manage }: { manage: boolean }) {
     // connection is confirmed at once, never behind the list (it reloads the list itself); a notice or an
     // error is shown once the list has answered, so no state is set in the effect's own body.
     const h = new URLSearchParams(window.location.hash.slice(1));
-    if (h.size) history.replaceState(null, "", window.location.pathname + window.location.search);
+    if (["connect", "requested", "error"].some((key) => h.has(key))) {
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
     const pending = h.get("connect");
     if (pending) void Promise.resolve(pending).then((p) => confirmPending(p));
     void load().then(() => {
@@ -144,7 +147,7 @@ export function GitConnections({ manage }: { manage: boolean }) {
   const offered = state?.offered ?? { github: false, gitlab: false };
   const none = state && !offered.github && !offered.gitlab;
   return (
-    <SettingsCard id="git" title={$t("settings.git.title")} description={$t("settings.git.description")}>
+    <SettingsCard id="git" title={$t("settings.git.title")} description={withLearnMore($t("settings.git.description"), "repositories")}>
       {dialog}
       <div className="space-y-4">
         {notice && (

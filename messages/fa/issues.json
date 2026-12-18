@@ -35,6 +35,6 @@
     "until": "تا <localTime></localTime>",
     "untilTime": " تا <time></time>",
     "whatToDo": "چه باید کرد:",
-    "whatWentWrongGroupedAndKept": "مشکل‌ها اینجا به‌صورت گروه‌بندی‌شده نمایش داده می‌شوند. هر مشکل تا وقتی کسی آن را حل کند باز می‌ماند، حتی اگر اجرای بعدی موفق باشد."
+    "whatWentWrongGroupedAndKept": "خطاها دسته‌بندی می‌شوند و تا رسیدگی باز می‌مانند."
   }
 }

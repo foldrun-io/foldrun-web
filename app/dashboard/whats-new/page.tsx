@@ -5,6 +5,7 @@
 // the API's own changelog: its dated versions, what each one broke, and the
 // routes on their way out, from server/api-version.ts.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t, brandDocsUrl, currentBrand, localizedList } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { Page, PageHeader, Card, Chip, EmptyState, Panel } from "@foldrun/ui/react/page";
@@ -171,16 +172,18 @@ export default async function WhatsNewPage() {
       <div className="flex flex-col gap-4">
         <ApiCard api={apiChangelog()} />
         {list.length === 0 ? (
-          <EmptyState icon={<Sparkles />} title={$t("whats-new.page.noReleaseNotesOnThisInstall")} description={$t("whats-new.page.theDeployWritesThemALocal")} />
+          <EmptyState icon={<Sparkles />} title={$t("whats-new.page.noReleaseNotesOnThisInstall")} description={withLearnMore($t("whats-new.page.theDeployWritesThemALocal"), "versions#release-notes")} />
         ) : (
           list.map((r) => <ReleaseCard key={r.version} r={r} current={r.version === info.version} />)
         )}
-        <Panel title={$t("whats-new.page.thisVersion")} className="mt-4">
-          <div className="space-y-6">
-            <VersionFacts info={info} />
-            <ComponentTable info={info} />
-          </div>
-        </Panel>
+        <div id="about" className="mt-4 scroll-mt-20">
+          <Panel title={$t("whats-new.page.thisVersion")}>
+            <div className="space-y-6">
+              <VersionFacts info={info} />
+              <ComponentTable info={info} />
+            </div>
+          </Panel>
+        </div>
       </div>
     </Page>
   );

@@ -4,6 +4,7 @@
 // Triggers, a label the team's event subscriptions also wore; the two are now
 // named for what they are (plan foldrun-infra docs/in-out-plan.md).
 
+import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import fs from "node:fs";
@@ -36,7 +37,7 @@ export default async function FlowNotificationsPage({ params, searchParams }: { 
       <Panel
         id="deliveries"
         title={$t("workspace.triggers-page.outboundWebhookDeliveries")}
-        description={$rich("workspace.triggers-page.everyNotificationThisTermSNotify", { code: (chunks) => <code className="font-mono text-[13px]">{chunks}</code> })}
+        description={withLearnMore($rich("workspace.triggers-page.everyNotificationThisTermSNotify", { code: (chunks) => <code className="font-mono text-[13px]">{chunks}</code> }), "notifications#webhook-deliveries-retries-and-redelivery")}
         bodyClassName="p-0 border-0 bg-transparent overflow-visible"
       >
         <WebhookDeliveries workspace={workspace} tenant={tenant} />
