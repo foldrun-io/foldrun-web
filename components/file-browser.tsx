@@ -788,7 +788,7 @@ export function FileBrowser({
               <Tooltip label={current.updatedAt}><span>{$t("components.file-browser.modified2", { fmtAge: fmtAge(current.updatedAt, now) })}</span></Tooltip>
               {(() => {
                 const by = provenance(current.by);
-                if (by.kind === "run") return <Link href={runHref(current.workspace, by.runId, tenant)} className="font-medium text-link hover:underline">{$t("components.file-browser.fromOpenTheRun", { agent: by.agent })}</Link>;
+                if (by.kind === "run") return <Link href={runHref(current.workspace, by.runId, tenant)} className="font-medium text-link underline underline-offset-2">{$t("components.file-browser.fromOpenTheRun", { agent: by.agent })}</Link>;
                 if (by.kind === "user") return <span>{$t("components.file-browser.uploadedBy", { who: by.who })}</span>;
                 return null;
               })()}
@@ -1067,7 +1067,7 @@ function ServerView({ f, p }: { f: BrowserFile; p: ServerPreview }) {
       return (
         <div className="flex h-full min-h-[30vh] flex-col items-center justify-center gap-3 text-center">
           <p className="text-sm text-fg-muted">{$t("components.file-browser.aSavedLink")}</p>
-          <a href={p.url} target="_blank" rel="noreferrer noopener" className="max-w-lg break-all text-lg font-medium text-link underline-offset-2 hover:underline">{p.url}</a>
+          <a href={p.url} target="_blank" rel="noreferrer noopener" className="max-w-lg break-all text-lg font-medium text-link underline underline-offset-2">{p.url}</a>
         </div>
       );
     case "mesh":

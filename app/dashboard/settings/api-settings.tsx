@@ -60,7 +60,7 @@ function ApiUsage({ usage, hidden }: { usage: ApiFacts["usage"]; hidden?: boolea
                 {d.link && (
                   <>
                     {" "}
-                    · <a href={brandDocsUrl(d.link)} className="text-link hover:underline">{$t("settings.api-settings.whatReplacesIt")}</a>
+                    · <a href={brandDocsUrl(d.link)} className="text-link underline underline-offset-2">{$t("settings.api-settings.whatReplacesIt")}</a>
                   </>
                 )}
                 <ul className="mt-0.5 ps-3 text-fg-muted">
@@ -206,11 +206,11 @@ export function ApiSettings({ facts, qs }: { facts: ApiFacts; qs: string }) {
         description={$t("settings.api-settings.requestsByApiVersionAndAny")}
         hint={
           <>
-            <Link href={`/dashboard/docs/api-reference${qs}`} className="text-link hover:underline">
+            <Link href={`/dashboard/docs/api-reference${qs}`} className="text-link underline underline-offset-2">
               {$t("settings.api-settings.apiReference")}
             </Link>
             <span className="text-fg-subtle"> · </span>
-            <a href="/v1/openapi.json" className="text-link hover:underline">
+            <a href="/v1/openapi.json" className="text-link underline underline-offset-2">
               {$t("settings.api-settings.openapiJson")}
             </a>
           </>

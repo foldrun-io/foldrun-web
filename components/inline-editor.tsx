@@ -627,7 +627,7 @@ export function InlineEditor({
                 {$t("components.inline-editor.draftRestored")}
                 <button
                   type="button"
-                  className="text-link hover:underline"
+                  className="text-link underline underline-offset-2"
                   onClick={() => {
                     setContent(saved);
                     setRestored(false);

@@ -331,7 +331,7 @@ export function TeamManager({ members, invites = [], self, workspaces }: { membe
                           setEditing(editing === m.id ? null : m.id);
                           setDraftScope(m.workspaces);
                         }}
-                        className="ms-2 font-medium text-link underline-offset-2 hover:underline"
+                        className="ms-2 font-medium text-link underline underline-offset-2"
                       >
                         {editing === m.id ? "cancel" : $t("settings.team.changeAccess")}
                       </button>

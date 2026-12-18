@@ -86,7 +86,7 @@ export function A2aPanel({ workspace, tenant }: { workspace: string; tenant: str
             title={$t("workspace.triggers-a2a-panel.noFlowHereSaysA2a")}
             description={
               <>
-                {$rich("workspace.triggers-a2a-panel.publishOneFromItsSettingsTab", { link: (chunks) => <Link href={flowsHref} className="text-link hover:underline">{chunks}</Link> })}
+                {$rich("workspace.triggers-a2a-panel.publishOneFromItsSettingsTab", { link: (chunks) => <Link href={flowsHref} className="text-link underline underline-offset-2">{chunks}</Link> })}
               </>
             }
           />
@@ -174,7 +174,7 @@ export function A2aPanel({ workspace, tenant }: { workspace: string; tenant: str
                     </td>
                     <td className="px-4 py-3">
                       {t.runId ? (
-                        <Link href={runHref(workspace, t.runId, tenant)} className="font-mono text-[13px] text-link hover:underline">
+                        <Link href={runHref(workspace, t.runId, tenant)} className="font-mono text-[13px] text-link underline underline-offset-2">
                           {t.runId}
                         </Link>
                       ) : (

@@ -331,7 +331,7 @@ export default async function FlowsPage({
                     {$rich("workspace.flows-page.keptAsTriggerInFile", { f: triggerLine(f), scheduled: f.schedule ? "yes" : "no", schedule: f.schedule ?? "", span: (chunks) => <span className="font-mono">{chunks}</span> })}
                   </>
                 }
-                hint={f.trigger === "webhook" || f.trigger === "email" || f.trigger === "storage" || f.trigger === "websocket" ? <Link href={triggersHref(workspace, tenant)} className="text-link hover:underline">{$t("workspace.flows-page.whatFiredAndWhatWasHeld")}</Link> : $t("workspace.flows-page.savedToTheFlowFileAt")}
+                hint={f.trigger === "webhook" || f.trigger === "email" || f.trigger === "storage" || f.trigger === "websocket" ? <Link href={triggersHref(workspace, tenant)} className="text-link underline underline-offset-2">{$t("workspace.flows-page.whatFiredAndWhatWasHeld")}</Link> : $t("workspace.flows-page.savedToTheFlowFileAt")}
               >
                 {socket && <div className="mb-4"><SocketStateView state={socket} /></div>}
                 {(f.trigger === "webhook" || f.trigger === "email") && <FlowWayIn tenant={tenant} workspace={workspace} flow={f} />}
@@ -391,7 +391,7 @@ export default async function FlowsPage({
               <SettingsCard
                 title={$t("workspace.flows-page.outsideAgentsA2a")}
                 description={f.a2a?.publish ? $t("workspace.flows-page.publishedAnOutsideAgentWithAn", { v0: String(f.a2a.publicCard ? $t("workspace.flows-page.withAPublicCard") : "") }) : withLearnMore($t("workspace.flows-page.notPublishedPublishingLetsAnotherCompany"), "a2a")}
-                hint={<Link href={`/dashboard/${workspace}/endpoints?tab=a2a${tenantParam}`} className="text-link hover:underline">{$t("workspace.flows-page.keysAndRecentTasks")}</Link>}
+                hint={<Link href={`/dashboard/${workspace}/endpoints?tab=a2a${tenantParam}`} className="text-link underline underline-offset-2">{$t("workspace.flows-page.keysAndRecentTasks")}</Link>}
               >
                 <A2aPublish workspace={workspace} tenant={tenant} flow={f.name} initial={f.a2a ?? null} />
               </SettingsCard>

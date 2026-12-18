@@ -250,7 +250,7 @@ export function ComparePanel({
                 {p.status === "done" && p.result ? (
                   <>
                     <span className="text-fg-secondary">{p.result.configs.map((c) => `${c.label}: ${pct(c.rate)}`).join(" · ")}</span>
-                    <button onClick={() => setShown(p.result!)} className="text-link hover:underline">{$t("workspace.evals-compare-panel.show")}</button>
+                    <button onClick={() => setShown(p.result!)} className="text-link underline underline-offset-2">{$t("workspace.evals-compare-panel.show")}</button>
                   </>
                 ) : (
                   <span className="text-danger">{p.error ?? $t("workspace.evals-compare-panel.failed")}</span>
@@ -307,7 +307,7 @@ export function ComparisonTable({ workspace, tenant, result }: { workspace: stri
       <p className="mt-1 text-xs text-fg-muted">
         {$t("workspace.evals-compare-panel.judge", { model: result.judge.model })}{result.judge.effort ? ` · ${result.judge.effort}` : ""}{" "}{$t("workspace.evals-compare-panel.spentOfCostIncludesTheJudges", { toFixed: result.spentUsd.toFixed(2), toFixed2: result.maxUsd.toFixed(2) })}
         {result.configs[0]?.runIds[0] && (
-          <> · e.g. <Link href={runHref(workspace, result.configs[0].runIds[0], tenant)} className="text-link hover:underline">{$t("workspace.evals-compare-panel.aRun")}</Link></>
+          <> · e.g. <Link href={runHref(workspace, result.configs[0].runIds[0], tenant)} className="text-link underline underline-offset-2">{$t("workspace.evals-compare-panel.aRun")}</Link></>
         )}
       </p>
     </div>
