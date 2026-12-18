@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
-import { Checkbox } from "@foldrun/ui/react/choice";
+import { MultiSelect } from "@foldrun/ui/react/multi-select";
 import { SettingsCard, Field, Chip, Callout, EmptyState } from "@foldrun/ui/react/page";
 import { useConfirm } from "@foldrun/ui/react/confirm";
 import { Webhook } from "lucide-react";
@@ -43,18 +43,20 @@ export function WebhookSubscriptionsCard({
   tenant,
   subscriptions,
   events,
+  projectNames,
   max,
 }: {
   tenant: string;
   subscriptions: SubscriptionView[];
   events: { name: string; about: string }[];
   max: number;
+  projectNames: string[];
 }) {
   const router = useRouter();
   const [ask, dialog] = useConfirm();
   const [url, setUrl] = useState("");
   const [chosen, setChosen] = useState<string[]>(["failed", "awaiting-approval"]);
-  const [projects, setProjects] = useState("");
+  const [projects, setProjects] = useState<string[]>([]);
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,20 +84,17 @@ export function WebhookSubscriptionsCard({
   };
 
   const add = async () => {
-    const workspaces = projects.split(",").map((p) => p.trim()).filter(Boolean);
     const out = await send("add", "/v1/webhooks", "POST", {
       url: url.trim(),
       events: chosen,
-      // Only commas typed is sent empty, for the API to refuse: dropped, it
-      // would mean every project (Codex review).
-      ...(projects.trim() ? { workspaces } : {}),
+      ...(projects.length ? { workspaces: projects } : {}),
       ...(description.trim() ? { description: description.trim() } : {}),
     });
     if (!out) return;
     const made = out.subscription as SubscriptionView;
     setSecret({ id: made.id, value: String(out.secret) });
     setUrl("");
-    setProjects("");
+    setProjects([]);
     setDescription("");
     setSaid($t("settings.webhook-subscriptions.subscribed", { id: made.id }));
   };
@@ -127,7 +126,8 @@ export function WebhookSubscriptionsCard({
     }
   };
 
-  const pick = (name: string, on: boolean) => setChosen((c) => (on ? [...new Set([...c, name])] : c.filter((x) => x !== name)));
+  const eventOptions = [...events, ...FILTERS.map(filter => ({ name: filter.word, about: filter.about() }))];
+  const removeLabel = (name: string) => $t("settings.webhook-subscriptions.removeChoice", { name });
 
   return (
     <SettingsCard title={$t("settings.webhook-subscriptions.title")} description={$t("settings.webhook-subscriptions.description")}>
@@ -209,32 +209,17 @@ export function WebhookSubscriptionsCard({
             <Field label={$t("settings.webhook-subscriptions.url")} hint={$t("settings.webhook-subscriptions.urlHint")}>
               <Input value={url} disabled={busy !== null} placeholder="https://" onChange={(e) => setUrl(e.target.value)} aria-label={$t("settings.webhook-subscriptions.url")} className="w-full font-mono" />
             </Field>
-            <Field label={$t("settings.webhook-subscriptions.projects")} hint={$t("settings.webhook-subscriptions.projectsHint")}>
-              <Input value={projects} disabled={busy !== null} onChange={(e) => setProjects(e.target.value)} aria-label={$t("settings.webhook-subscriptions.projects")} className="w-full font-mono" />
+            <Field htmlFor="webhook-subscriptions-projects" label={$t("settings.webhook-subscriptions.projects")} hint={$t("settings.webhook-subscriptions.projectsHint")}>
+              <MultiSelect id="webhook-subscriptions-projects" value={projects} options={projectNames} disabled={busy !== null} onChange={setProjects} label={$t("settings.webhook-subscriptions.projects")} removeLabel={removeLabel} />
             </Field>
           </div>
-          <fieldset className="mt-3">
-            <legend className="text-[13px] font-medium text-fg">{$t("settings.webhook-subscriptions.events")}</legend>
-            <div className="mt-1 grid gap-1 sm:grid-cols-2">
-              {events.map((e) => (
-                <label key={e.name} className="inline-flex items-start gap-2 text-[13px]">
-                  <Checkbox checked={chosen.includes(e.name)} disabled={busy !== null} onCheckedChange={(on: boolean) => pick(e.name, on)} />
-                  <span>
-                    <span className="font-mono text-fg">{e.name}</span> <span className="text-fg-muted">{e.about}</span>
-                  </span>
-                </label>
-              ))}
-              {FILTERS.map((f) => (
-                <label key={f.word} className="inline-flex items-start gap-2 text-[13px]">
-                  <Checkbox checked={chosen.includes(f.word)} disabled={busy !== null} onCheckedChange={(on: boolean) => pick(f.word, on)} />
-                  <span>
-                    <span className="font-mono text-fg">{f.word}</span>{" "}
-                    <span className="text-fg-muted">{f.about()}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <Field htmlFor="webhook-subscriptions-events" className="mt-3" label={$t("settings.webhook-subscriptions.events")}>
+            <MultiSelect id="webhook-subscriptions-events"
+              value={chosen} options={eventOptions.map(event => event.name)} onChange={setChosen}
+              label={$t("settings.webhook-subscriptions.events")} removeLabel={removeLabel} disabled={busy !== null}
+              optionLabel={name => <><span className="font-mono">{name}</span> <span className="text-fg-muted">{eventOptions.find(event => event.name === name)?.about}</span></>}
+            />
+          </Field>
           <div className="mt-3 max-w-md">
             <Field label={$t("settings.webhook-subscriptions.note")}>
               <Input value={description} disabled={busy !== null} maxLength={200} onChange={(e) => setDescription(e.target.value)} aria-label={$t("settings.webhook-subscriptions.note")} className="w-full" />

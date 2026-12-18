@@ -54,6 +54,7 @@ const workspacesRoute = await mod("../app/v1/projects/route.ts");
 const workspaceRoute = await mod("../app/v1/projects/[workspace]/route.ts");
 const runsRoute = await mod("../app/v1/projects/[workspace]/runs/route.ts");
 const storageRoute = await mod("../app/v1/projects/[workspace]/storage/route.ts");
+const vocabularyRoute = await mod("../app/v1/projects/[workspace]/vocabulary/route.ts");
 const flowRun = await mod("../app/v1/projects/[workspace]/flows/[flow]/run/route.ts");
 const keysRoute = await mod("../app/v1/keys/route.ts");
 const socketRoute = await mod("../app/v1/projects/[workspace]/socket/route.ts");
@@ -170,6 +171,20 @@ test("an existing project grant opens only its original projects after the renam
   }
   const refreshed = await tokenForm({ grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: t.client.client_id });
   assert.equal((await refreshed.json()).scope, "project:read");
+});
+
+test("project vocabulary gives member suggestions to the dashboard, never to OAuth apps", async () => {
+  const app = await connect({ scope: "project:read", workspaces: ["desk"] });
+  const url = `${API}/projects/desk/vocabulary`;
+  const params = { workspace: "desk" };
+  const personal = await getAs(vocabularyRoute.GET, url, { cookie: ownerCookie }, params);
+  assert.equal(personal.status, 200);
+  assert.ok((await personal.json()).members.includes("vic@acme.test"));
+  const response = await getAs(vocabularyRoute.GET, url, bearer(app.access_token, { cookie: ownerCookie }), params);
+  assert.equal(response.status, 200);
+  const vocabulary = await response.json();
+  assert.deepEqual(vocabulary.agents, ["writer"]);
+  assert.deepEqual(vocabulary.members, []);
 });
 
 test("stored organization scopes continue to authorize and refresh", async () => {

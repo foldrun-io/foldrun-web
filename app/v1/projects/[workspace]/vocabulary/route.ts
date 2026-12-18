@@ -12,6 +12,8 @@ import { projectVocabulary } from "@/lib/project-vocabulary";
 import { platform } from "@/lib/platform";
 import { readAgentsMdKeys } from "@/lib/agents-md";
 import { accountDir } from "@/lib/store";
+import { listMembers } from "@/server/users";
+import { scopeAllows } from "@/platform/scope";
 import { editorModelCompletions } from "@/server/model-completions";
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
@@ -31,7 +33,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
       try {
         return listStorage(tenant, workspace);
       } catch {
-        return []; // single-workspace mode: files/ is a plain folder
+        return undefined; // A local install can have a plain storage directory.
       }
     })();
     const vocab = projectVocabulary(dir, {
@@ -40,6 +42,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
       libraryDir: wide ? libraryDir(tenant) : undefined,
       galleryDir: platform.galleryDir(),
       includeHumanOnlySkills: pinnedBefore(req, AGENT_LOCAL_VERSION),
+      members: actor.oauthApp || actor.mcp
+        ? []
+        : (await listMembers(tenant)).filter(m => scopeAllows(m.workspaces, workspace)).map(m => m.email),
       secrets: listSecrets(tenant, workspace).filter((s) => wide || s.scope === "workspace").map((s) => s.name),
     });
 

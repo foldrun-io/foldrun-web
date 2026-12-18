@@ -56,7 +56,7 @@ export interface AssetItem {
 
 // ---- reading and writing frontmatter -------------------------------------
 
-const FM = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
+const FM = /^\uFEFF?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
 
 export function splitDoc(raw: string): { front: string | null; head: string; body: string } {
   const m = raw.match(FM);

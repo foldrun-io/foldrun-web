@@ -12,6 +12,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useBrowserValue } from "@/components/browser-value";
 import { buttonVariants, Button } from "@foldrun/ui/react/button";
+import { CompletingInput } from "@foldrun/ui/react/completing-input";
+import { useVocabulary } from "@/components/smart-textarea";
 import { Input, Textarea } from "@foldrun/ui/react/input";
 import { Select } from "@foldrun/ui/react/select";
 import { KeyRound } from "lucide-react";
@@ -334,6 +336,7 @@ export function Connections({
   const [confirm, confirmDialog] = useConfirm();
   const [name, setName] = useState("");
   const [kind, setKind] = useState<Kind>("key");
+  const vocab = useVocabulary(kind === "oauth" ? workspace : undefined, tenant);
   const [f, setF] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   // What revoking a deleted connection at its provider came to.
@@ -838,7 +841,7 @@ export function Connections({
                   <option value="client_secret_basic">{$t("settings.connections.httpBasic")}</option>
                 </Select>
               </Field>
-              <Field label={$t("settings.connections.subjectTheSecretWhoseTokenIs")}><Input value={f.subject_secret ?? ""} onChange={set("subject_secret")} placeholder="UPSTREAM_TOKEN" className="font-mono" autoComplete="off" /></Field>
+              <Field label={$t("settings.connections.subjectTheSecretWhoseTokenIs")}><CompletingInput source={(workspace ? vocab.secrets : secrets.map(secret => secret.name)).map(label => ({ label }))} value={f.subject_secret ?? ""} onChange={set("subject_secret")} placeholder="UPSTREAM_TOKEN" className="font-mono" autoComplete="off" /></Field>
               <Field label={$t("settings.connections.audienceOptional")}><Input value={f.audience ?? ""} onChange={set("audience")} className="font-mono" autoComplete="off" /></Field>
               <Field label={$t("settings.connections.scopesOptionalFewerThanTheSubject")}><Input value={f.scope ?? ""} onChange={set("scope")} className="font-mono" autoComplete="off" /></Field>
               <Field label={$t("settings.connections.requestedTokenTypeOptional")}><Input value={f.requested_token_type ?? ""} onChange={set("requested_token_type")} placeholder="urn:ietf:params:oauth:token-type:access_token" className="font-mono" autoComplete="off" /></Field>

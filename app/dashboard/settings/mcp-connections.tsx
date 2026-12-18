@@ -16,6 +16,7 @@ import { LocalTime } from "@/components/local-time";
 import { useConfirm } from "@foldrun/ui/react/confirm";
 import { Email } from "@/components/email";
 import { Input } from "@foldrun/ui/react/input";
+import { MultiSelect } from "@foldrun/ui/react/multi-select";
 import { Select } from "@foldrun/ui/react/select";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@foldrun/ui/react/dialog";
 
@@ -44,14 +45,14 @@ interface ConnectionDetail extends ConnectionRow {
   revokedBy: string | null;
 }
 
-export function McpConnections({ connections, everyone }: { connections: ConnectionRow[]; everyone: boolean }) {
+export function McpConnections({ connections, everyone, projectNames }: { connections: ConnectionRow[]; everyone: boolean; projectNames: string[] }) {
   const router = useRouter();
   const [confirm, confirmDialog] = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // Add a machine client (client credentials): admins only.
   const [adding, setAdding] = useState(false);
-  const [m, setM] = useState<{ name: string; role: string; access: "read" | "write"; workspaces: string }>({ name: "", role: "viewer", access: "read", workspaces: "" });
+  const [m, setM] = useState<{ name: string; role: string; access: "read" | "write"; workspaces: string[] }>({ name: "", role: "viewer", access: "read", workspaces: [] });
   const [made, setMade] = useState<{ client_id: string; client_secret?: string; token_endpoint: string } | null>(null);
 
   async function addMachine() {
@@ -59,7 +60,7 @@ export function McpConnections({ connections, everyone }: { connections: Connect
     setBusy("add");
     // Empty means "the ones you can open": left out, so a scoped admin's own
     // scope is used (null would ask for every workspace, which they cannot give).
-    const workspaces = m.workspaces.trim() ? m.workspaces.split(",").map((w) => w.trim()).filter(Boolean) : undefined;
+    const workspaces = m.workspaces.length ? m.workspaces : undefined;
     const res = await fetch("/v1/mcp/clients", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ role: m.role, access: m.access, ...(workspaces ? { workspaces } : {}), name: m.name }),
@@ -69,7 +70,7 @@ export function McpConnections({ connections, everyone }: { connections: Connect
     if (!res.ok || !j.client_id) { setError(j.error ?? $t("settings.mcp-connections.couldNotRegisterIt")); return; }
     setMade({ client_id: j.client_id, ...(j.client_secret ? { client_secret: j.client_secret } : {}), token_endpoint: j.token_endpoint ?? "" });
     setAdding(false);
-    setM({ name: "", role: "viewer", access: "read", workspaces: "" });
+    setM({ name: "", role: "viewer", access: "read", workspaces: [] });
     router.refresh();
   }
 
@@ -90,7 +91,9 @@ export function McpConnections({ connections, everyone }: { connections: Connect
             <Field label={$t("settings.mcp-connections.name")}><Input value={m.name} onChange={(e) => setM({ ...m, name: e.target.value })} placeholder={$t("settings.mcp-connections.nightlyReportBot")} /></Field>
             <Field label={$t("settings.mcp-connections.role")}><Select value={m.role} onChange={(e) => setM({ ...m, role: e.target.value })} className="w-full">{["viewer", "editor", "admin"].map((r) => <option key={r} value={r}>{r}</option>)}</Select></Field>
             <Field label={$t("settings.mcp-connections.access")}><Select value={m.access} onChange={(e) => setM({ ...m, access: e.target.value as "read" | "write" })} className="w-full"><option value="read">{$t("settings.mcp-connections.readOnly")}</option><option value="write">{$t("settings.mcp-connections.readAndAct")}</option></Select></Field>
-            <Field label={<>{$t("settings.mcp-connections.workspace")}{" "}<span className="font-normal text-fg-muted">{$t("settings.mcp-connections.commaSeparatedEmptyForAllYou")}</span></>} className="sm:col-span-3"><Input value={m.workspaces} onChange={(e) => setM({ ...m, workspaces: e.target.value })} /></Field>
+            <Field htmlFor="mcp-connections-workspace" label={$t("settings.mcp-connections.workspace")} hint={$t("settings.mcp-connections.emptyForAllYou")} className="sm:col-span-3">
+              <MultiSelect id="mcp-connections-workspace" value={m.workspaces} options={projectNames} onChange={workspaces => setM({ ...m, workspaces })} label={$t("settings.mcp-connections.workspace")} removeLabel={name => $t("settings.webhook-subscriptions.removeChoice", { name })} />
+            </Field>
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setAdding(false)}>{$t("settings.mcp-connections.cancel")}</Button>

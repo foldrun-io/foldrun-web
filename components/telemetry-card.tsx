@@ -8,6 +8,7 @@
 import { $rich, $t } from "@/i18n";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { CompletingInput } from "@foldrun/ui/react/completing-input";
 import { Input } from "@foldrun/ui/react/input";
 import { SettingsCard, Field, Callout } from "@foldrun/ui/react/page";
 import { Button } from "@foldrun/ui/react/button";
@@ -15,7 +16,7 @@ import type { TelemetryConfig } from "./defaults-model";
 
 const SECRET_REF = /^\$\{([A-Z][A-Z0-9_]{1,63})\}$/;
 
-export function TelemetryCard({ tenant, initial, mayEdit }: { tenant: string; initial: (TelemetryConfig & { hidden?: true }) | null; mayEdit: boolean }) {
+export function TelemetryCard({ tenant, initial, mayEdit, secretNames }: { tenant: string; initial: (TelemetryConfig & { hidden?: true }) | null; mayEdit: boolean; secretNames: string[] }) {
   const router = useRouter();
   // The one header this form edits: the first whose value is a secret.
   // Every other header — a literal one too — is kept as AGENTS.md has it.
@@ -118,7 +119,7 @@ export function TelemetryCard({ tenant, initial, mayEdit }: { tenant: string; in
                 <Input value={header} onChange={(e) => setHeader(e.target.value)} disabled={!mayEdit} className="w-48 font-mono" />
               </Field>
               <Field label={$t("components.telemetry-card.itsValueAVaultSecretBy")}>
-                <Input value={secret} onChange={(e) => setSecret(e.target.value.toUpperCase())} placeholder="OTEL_TOKEN" disabled={!mayEdit} className="w-56 font-mono" />
+                <CompletingInput source={secretNames.map(label => ({ label }))} value={secret} onChange={(e) => setSecret(e.target.value.toUpperCase())} placeholder="OTEL_TOKEN" disabled={!mayEdit} className="w-56 font-mono" />
               </Field>
             </div>
           </>

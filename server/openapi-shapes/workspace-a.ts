@@ -138,7 +138,7 @@ export const SHAPES: Record<string, Shape> = {
   },
   "GET /v1/projects/{project}/agents": { response: obj({ agents: arr(Agent) }) },
   "POST /v1/projects/{project}/agents": {
-    body: obj({ name: str("agents/<name>/agent.md"), description: str(), model: str() }, ["name"]),
+    body: obj({ name: str("agents/<name>/agent.md"), description: str(), model: str("Omit to keep the template model. Send an empty string to inherit the project model.") }, ["name"]),
     response: obj({ ok: bool, path: str() }),
   },
   "POST /v1/projects/{project}/agents/{agent}/run": {

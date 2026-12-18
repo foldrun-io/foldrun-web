@@ -495,6 +495,8 @@ export const SHAPES: Record<string, Shape> = {
         agent: str("the agent that owns these files"),
         skills: arr(obj({ name: str(), modelMayStart: { ...bool, description: "the model may invoke this skill" } }, ["name", "modelMayStart"])),
       }, ["agent", "skills"])),
+      paths: arr(str(), "partial completion list of project-relative paths, including indexed storage; folders end in /"),
+      members: arr(str(), "email addresses of members with access to the project (empty for OAuth apps)"),
       types: arr(str(), "OKF type: values already used here"),
       docs: arr(obj({ name: str("what goes between [[ ]]"), hint: str() }), "what [[ ]] reaches besides agents and flows: knowledge, memory, state/ and storage/ files"),
       models: arr(obj({ id: str(), hint: str("provider, price and payer when available") }), "model completions for this project's supply"),

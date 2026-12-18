@@ -8,7 +8,7 @@
 
 import { $t } from "@/i18n";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject, type KeyboardEvent } from "react";
-import { completionsAt, type CompletionContext, type Vocabulary } from "@/lib/completions";
+import { completionsAt, flowOptionCompletionsAt, type CompletionContext, type Vocabulary } from "@/lib/completions";
 
 // Fixed by the textarea's own style below, so caret maths stays exact.
 const LINE_HEIGHT = 20;
@@ -55,6 +55,8 @@ export function useVocabulary(workspace?: string, tenant?: string, pendingRef?: 
 
 export function SmartTextarea({
   workspace,
+  vocabulary,
+  flowOption,
   models,
   tenant,
   path,
@@ -72,6 +74,9 @@ export function SmartTextarea({
   /** Omit at account scope: there's no workspace to draw real names from,
    *  but fields, methods and types still suggest. */
   workspace?: string;
+  vocabulary?: Vocabulary;
+  /** When the box edits only a flow option value, rather than a document. */
+  flowOption?: string;
   models?: Vocabulary["models"];
   tenant: string;
   /** The file being edited — decides which fields are offered. */
@@ -96,7 +101,8 @@ export function SmartTextarea({
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
-  const loaded = useVocabulary(workspace, tenant);
+  const fetched = useVocabulary(vocabulary ? undefined : workspace, tenant);
+  const loaded = vocabulary ?? fetched;
   const vocab = models ? { ...loaded, models } : loaded;
   const [ctx, setCtx] = useState<CompletionContext | null>(null);
   const [active, setActive] = useState(0);
@@ -112,7 +118,9 @@ export function SmartTextarea({
   // offering fields where none belong (owner, 13 Dec 2026).
   const refresh = (text: string, cursor: number, selectionEnd: number, mayOpen: boolean) => {
     if (!mayOpen && !ctx) return;
-    const next = selectionEnd === cursor ? completionsAt(path, text, cursor, vocab) : null;
+    const next = selectionEnd !== cursor ? null : flowOption
+      ? flowOptionCompletionsAt(flowOption, text, cursor, vocab)
+      : completionsAt(path, text, cursor, vocab);
     const el = ref.current;
     const at = next && next.items.length && el ? placeAt(el, text, cursor) : null;
     setCtx(at ? next : null);

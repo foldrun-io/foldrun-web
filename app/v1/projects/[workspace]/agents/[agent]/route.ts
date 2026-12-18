@@ -1,6 +1,6 @@
 // PATCH one agent's team, line by line — what the flow canvas's docks post.
 //
-//   { list: { key: "subagents" | "agents" | "tools", name, action: "add" | "remove" } }
+//   { list: { key: "subagents" | "agents" | "tools" | "skills", name, action: "add" | "remove" } }
 //   { set:  { key: "description" | "sandbox" | "model", value } }   — sandbox: own | parent;
 //                                                        model: a name core's modelWordProblem accepts
 //   { network: { level?, allow?, defaults? } | null }   — the sites its sandbox may reach; null inherits
@@ -85,7 +85,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
       }
       if (action !== "add" && action !== "remove") return refuse("action is add or remove", 400);
       if (!name || !/^[a-z0-9][a-z0-9_-]*$/i.test(name)) return refuse("expected a name", 400);
-      if (key !== "tools") assertSafeName(name, "agent");
+      if (key !== "tools") assertSafeName(name, key === "skills" ? "skill" : "agent");
       next = editFrontmatterList(raw, key, name, action);
       message = `${action === "add" ? "added" : "removed"} ${name} ${action === "add" ? "to" : "from"} ${key}: on the canvas`;
     } else if (body.set) {

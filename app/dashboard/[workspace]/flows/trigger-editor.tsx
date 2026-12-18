@@ -15,6 +15,7 @@ import { Select } from "@foldrun/ui/react/select";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Zap } from "lucide-react";
 import { ScheduleZonePicker } from "@/components/schedule-zone-picker";
+import { FLOW_TRIGGERS } from "@/lib/frontmatter-fields";
 import { isTimezone } from "@/lib/clock";
 import { triggerTimezone } from "@/components/trigger-timezone";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
@@ -133,10 +134,13 @@ function TriggerForm({ workspace, flow, trigger, schedule, timezone, onClose, te
       <div className="flex flex-wrap items-end gap-3">
         <label>
           <span className={labelClass}>{$t("workspace.flows-trigger-editor.starts")}</span>
-          <Select className="w-full" value={kind} onChange={(e) => setKind(e.target.value)} >
-            <option value="manual">{$t("workspace.flows-trigger-editor.manuallyRunButtonCliApi")}</option>
-            <option value="schedule">{$t("workspace.flows-trigger-editor.onASchedule")}</option>
-            <option value="webhook">{$t("workspace.flows-trigger-editor.whenAUrlIsPosted")}</option>
+          <Select className="w-full" searchable value={kind} onChange={(e) => setKind(e.target.value)} >
+            {FLOW_TRIGGERS.map(event => {
+              const label = event === "manual" ? $t("workspace.flows-trigger-editor.manuallyRunButtonCliApi")
+                : event === "schedule" ? $t("workspace.flows-trigger-editor.onASchedule")
+                : event === "webhook" ? $t("workspace.flows-trigger-editor.whenAUrlIsPosted") : null;
+              return label ? <option key={event} value={event}>{label}</option> : null;
+            })}
           </Select>
         </label>
 

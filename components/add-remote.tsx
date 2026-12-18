@@ -11,6 +11,8 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Button } from "@foldrun/ui/react/button";
 import { Input, labelClass } from "@foldrun/ui/react/input";
+import { useVocabulary } from "@/components/smart-textarea";
+import { CompletingInput } from "@foldrun/ui/react/completing-input";
 import { Select } from "@foldrun/ui/react/select";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@foldrun/ui/react/dialog";
 import { useCan } from "@/components/role";
@@ -26,6 +28,7 @@ export function AddRemoteButton({ tenant, agents }: { tenant: string; agents: { 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const multiProject = useMemo(() => new Set(agents.map((a) => a.project)).size > 1, [agents]);
+  const vocab = useVocabulary(open && mayWrite ? target.split("/")[0] : undefined, tenant);
   if (!mayWrite) return null;
 
   const save = async () => {
@@ -78,7 +81,7 @@ export function AddRemoteButton({ tenant, agents }: { tenant: string; agents: { 
                 <>
                   <label className="block space-y-1.5">
                     <span className={labelClass}>{$t("components.add-remote.agent")}</span>
-                    <Select className="w-full" value={target} onValueChange={setTarget} aria-label={$t("components.add-remote.agent")}>
+                    <Select className="w-full" searchable value={target} onValueChange={setTarget} aria-label={$t("components.add-remote.agent")}>
                       {agents.map((a) => (
                         <option key={`${a.project}/${a.agent}`} value={`${a.project}/${a.agent}`}>
                           {multiProject ? `${a.project} · ${a.agent}` : a.agent}
@@ -96,7 +99,7 @@ export function AddRemoteButton({ tenant, agents }: { tenant: string; agents: { 
                   </label>
                   <label className="block space-y-1.5">
                     <span className={labelClass}>{$t("components.add-remote.secret")}</span>
-                    <Input value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="INVOICE_AGENT_TOKEN" className="w-full font-mono" />
+                    <CompletingInput source={vocab.secrets.map(label => ({ label }))} value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="INVOICE_AGENT_TOKEN" className="w-full font-mono" />
                     <span className="block text-xs text-fg-muted">{$t("components.add-remote.secretHint")}</span>
                   </label>
                 </>

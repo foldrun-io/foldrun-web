@@ -390,6 +390,7 @@ async function PoliciesTab({
   ]);
   const pause = <PauseCard tenant={tenant} scope="account" own={halt.account} mayManage={managesWorkspaces && scope === null} />;
   const pausedOnTheirOwn = Object.keys(halt.workspaces ?? {});
+  const secretNames = scope === null ? listSecrets(tenant).map(secret => secret.name) : [];
   return (
     <>
       {/* Each card holds its own copy of its key: keyed by that value, it is
@@ -427,9 +428,9 @@ async function PoliciesTab({
       </SettingsSection>
 
       <SettingsSection id="observability" title={$t("settings.page.observability")} description={$t("settings.page.whatRunsRecordAndWhoIs")}>
-        <NotifyCard key={`notify:${JSON.stringify(defaults.notify ?? null)}`} endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.notify} scopeNote={$t("settings.page.everyWorkspaceInheritsThisUntilIt")} />
+        <NotifyCard key={`notify:${JSON.stringify(defaults.notify ?? null)}`} endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.notify} memberNames={(await listMembers(tenant)).map(m => m.email)} secretNames={secretNames} scopeNote={$t("settings.page.everyWorkspaceInheritsThisUntilIt")} />
         <AlertsCard key={`alerts:${JSON.stringify(defaults.alerts ?? null)}`} endpoint="/v1/organization/defaults" tenant={tenant} initial={defaults.alerts} />
-        <TelemetryCard key={`telemetry:${JSON.stringify(defaults.telemetry ?? null)}`} tenant={tenant} initial={defaults.telemetry} mayEdit={managesWorkspaces && scope === null} />
+        <TelemetryCard key={`telemetry:${JSON.stringify(defaults.telemetry ?? null)}`} tenant={tenant} initial={defaults.telemetry} secretNames={secretNames} mayEdit={managesWorkspaces && scope === null} />
       </SettingsSection>
 
       <SettingsSection id="evaluation" title={$t("settings.page.evaluation")} description={$t("settings.page.howTheAgentsWorkIsJudged")}>
@@ -549,7 +550,7 @@ async function ApiTab({
       <>
         <McpSection origin={mcpOrigin} qs={qs} />
         <SettingsSection id="mcp-connections">
-          <McpConnections connections={connections} everyone={seesAllConnections} />
+          <McpConnections connections={connections} everyone={seesAllConnections} projectNames={workspaces} />
         </SettingsSection>
       </>
     );
@@ -687,6 +688,7 @@ async function SubscriptionsSection({
         {scope === null && (role === null || can(role, "project:manage")) && (await viewerSeesTokens()) ? (
           <WebhookSubscriptionsCard
             tenant={tenant}
+            projectNames={listWorkspaces(tenant).map(w => w.name)}
             subscriptions={await Promise.all((await listSubscriptions(tenant)).map((s) => withEndpoint(tenant, s)))}
             events={WEBHOOK_EVENTS.filter((e) => e.name !== "test").map(({ name, about }) => ({ name, about: WEBHOOK_EVENT_LABEL[name] ?? about }))}
             max={MAX_SUBSCRIPTIONS}

@@ -1,9 +1,7 @@
 "use client";
 
-import { Callout } from "@foldrun/ui/react/page";
-
 // "Edit agent definition…": the agent's own file, not this flow — its role,
-// model, tools, sub-agents and the agents it consults — with its own "Save agent".
+// model, tools, skills, sub-agents and the agents it consults — with its own "Save agent".
 // The agent is the project's: when other flows use it the sheet says so
 // before anything is written. Each change is the agents route's PATCH
 // ({ set } or { list }), so the file keeps every other line as it was.
@@ -11,20 +9,20 @@ import { Callout } from "@foldrun/ui/react/page";
 import { $t } from "@/i18n";
 import { useState } from "react";
 import { buttonVariants } from "@foldrun/ui/react/button";
-import { Field } from "@foldrun/ui/react/page";
+import { Callout, Field } from "@foldrun/ui/react/page";
 import { Link } from "@foldrun/ui/react/link";
 import { Textarea, labelClass } from "@foldrun/ui/react/input";
-import { Combobox } from "@foldrun/ui/react/combobox";
+import { CompletingInput } from "@foldrun/ui/react/completing-input";
+import { MultiSelect } from "@foldrun/ui/react/multi-select";
+import { useVocabulary } from "@/components/smart-textarea";
+import { fieldCompletions } from "@/lib/completions";
 import { modelWordProblem } from "@/lib/model-names";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@foldrun/ui/react/dialog";
 import type { AgentTeam } from "@/components/flow-canvas-model";
 
-/** The names offered; any other model name may be typed. */
-const MODELS = ["haiku", "sonnet", "opus", "fable"];
+type Change = { set: { key: string; value: string } } | { list: { key: "tools" | "subagents" | "agents" | "skills"; name: string; action: "add" | "remove" } };
 
-type Change = { set: { key: string; value: string } } | { list: { key: "tools" | "subagents" | "agents"; name: string; action: "add" | "remove" } };
-
-type Definition = Pick<AgentTeam, "description" | "tools" | "subagents" | "consults"> & { model?: string };
+type Definition = Pick<AgentTeam, "description" | "tools" | "subagents" | "consults" | "skills"> & { model?: string };
 
 /** The writes that turn `from` into `to`, one per change. An emptied model
  *  is no change: the agent keeps the one its file names, or inherits. */
@@ -33,10 +31,11 @@ export function agentChanges(from: Definition, to: Definition): Change[] {
   if (to.description.trim() && to.description.trim() !== from.description.trim()) out.push({ set: { key: "description", value: to.description.trim() } });
   const model = (to.model ?? "").trim();
   if (model && model !== (from.model ?? "").trim()) out.push({ set: { key: "model", value: model } });
-  const lists: ["tools" | "subagents" | "agents", string[], string[]][] = [
+  const lists: ["tools" | "subagents" | "agents" | "skills", string[], string[]][] = [
     ["tools", from.tools, to.tools],
     ["subagents", from.subagents, to.subagents],
     ["agents", from.consults, to.consults],
+    ["skills", from.skills ?? [], to.skills ?? []],
   ];
   for (const [key, a, b] of lists) {
     for (const n of b) if (!a.includes(n)) out.push({ list: { key, name: n, action: "add" } });
@@ -75,12 +74,16 @@ export function AgentDefinitionSheet({
   const [tools, setTools] = useState(agent.tools);
   const [subagents, setSubagents] = useState(agent.subagents);
   const [consults, setConsults] = useState(agent.consults);
+  const [skills, setSkills] = useState(agent.skills ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const changes = agentChanges({ ...agent, model: declared }, { description: role, model, tools, subagents, consults });
+  const changes = agentChanges({ ...agent, model: declared }, { description: role, model, tools, subagents, consults, skills });
   // Checked as the agents route checks it, before anything is sent.
   const modelBad = model.trim() !== "" && model.trim() !== declared.trim() && modelWordProblem(model) !== null;
-  const others = agents.filter((a) => a !== agent.name);
+  const vocab = useVocabulary(open ? workspace : undefined, tenant);
+  const path = `agents/${agent.name}/agent.md`;
+  const others = (vocab.agents.length ? vocab.agents : agents).filter(a => a !== agent.name);
+  const availableTools = fieldCompletions(path, "tools", vocab, { list: true }).map(item => item.label);
   const q = tenant !== "default" ? `?tenant=${encodeURIComponent(tenant)}` : "";
 
   const save = async () => {
@@ -108,17 +111,13 @@ export function AgentDefinitionSheet({
   const pick = (label: string, choices: readonly string[], value: string[], setValue: (v: string[]) => void, help?: string) => (
     <fieldset>
       <legend className={labelClass}>{label}</legend>
-      <div className="mt-1 flex flex-wrap gap-1.5">
-        {choices.map((t) => {
-          const on = value.includes(t);
-          return (
-            <button key={t} type="button" aria-pressed={on} onClick={() => setValue(on ? value.filter((x) => x !== t) : [...value, t])} className={buttonVariants({ variant: on ? "primary" : "secondary", size: "xs" })}>
-              <span dir="ltr">{t}</span>
-            </button>
-          );
-        })}
-        {!choices.length && <span className="text-sm text-fg-muted">{$t("workspace.flows-agent-definition.noOtherAgents")}</span>}
-      </div>
+      <MultiSelect
+        label={label}
+        options={choices}
+        value={value}
+        onChange={setValue}
+        removeLabel={name => $t("settings.webhook-subscriptions.removeChoice", { name })}
+      />
       {help && <span className="mt-1 block text-[13px] leading-[18px] text-fg-muted">{help}</span>}
     </fieldset>
   );
@@ -140,8 +139,8 @@ export function AgentDefinitionSheet({
             <Textarea rows={2} value={role} onChange={(e) => setRole(e.target.value)} />
           </Field>
           <Field label={$t("workspace.flows-agent-definition.model")} hint={modelBad ? undefined : $t("workspace.flows-agent-definition.modelHelp")}>
-            <Combobox
-              options={MODELS}
+            <CompletingInput
+              source={fieldCompletions(path, "model", vocab).map(item => ({ label: item.label, hint: item.hint }))}
               value={model}
               onChange={(e) => setModel(e.target.value)}
               placeholder={declared ? $t("workspace.flows-agent-definition.keepsModel", { model: declared }) : $t("workspace.flows-agent-definition.inheritedModel")}
@@ -161,7 +160,9 @@ export function AgentDefinitionSheet({
               {$t("workspace.flows-agent-definition.openAgent")}
             </Link>
           </p>
-          {pick($t("workspace.flows-agent-definition.tools"), [...new Set([...toolChoices, ...agent.tools])], tools, setTools)}
+          {pick($t("workspace.flows-agent-definition.tools"), availableTools.length ? availableTools : toolChoices, tools, setTools)}
+          {pick($t("workspace.flows-agent-definition.skills"), fieldCompletions(path, "skills", vocab, { list: true }).map(item => item.label), skills ?? [], setSkills,
+            skills === null ? $t("workspace.flows-agent-definition.inheritedSkills") : undefined)}
           {pick($t("workspace.flows-agent-definition.subagents"), others, subagents, setSubagents, $t("workspace.flows-agent-definition.subagentsHelp"))}
           {pick($t("workspace.flows-agent-definition.consults"), others, consults, setConsults, $t("workspace.flows-agent-definition.consultsHelp"))}
           {error && (

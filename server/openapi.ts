@@ -391,7 +391,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   },
   "PATCH /v1/projects/{project}/agents/{agent}": {
     body: obj({
-      list: obj({ key: str("subagents | agents | tools"), name: str(), action: str("add | remove") }),
+      list: obj({ key: str("subagents | agents | tools | skills"), name: str(), action: str("add | remove") }),
       set: obj({ key: str("description | sandbox | model"), value: str("for sandbox: own | parent; for model: fable, opus, sonnet, haiku, a pinned version (opus-5.5), a full id or provider/model — a retired word (fast, default, max) is refused") }),
       network: {
         type: ["object", "string", "array", "null"],

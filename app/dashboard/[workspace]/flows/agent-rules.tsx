@@ -15,10 +15,15 @@ import { useRouter } from "next/navigation";
 import { Link } from "@foldrun/ui/react/link";
 import { Field } from "@foldrun/ui/react/page";
 import type { FlowStep } from "@/lib/store";
+import { splitInputs } from "@/lib/flow-option-values";
+import { flowStepPathSource } from "@/lib/completions";
+import { SmartTextarea, useVocabulary } from "@/components/smart-textarea";
+import { CompletingInput } from "@foldrun/ui/react/completing-input";
+import { MultiSelect } from "@foldrun/ui/react/multi-select";
 import { X } from "lucide-react";
 
 import { buttonVariants } from "@foldrun/ui/react/button";
-import { Input, Textarea, labelClass } from "@foldrun/ui/react/input";
+import { Input, labelClass } from "@foldrun/ui/react/input";
 import { Select } from "@foldrun/ui/react/select";
 import { Switch } from "@foldrun/ui/react/choice";
 import { Combobox } from "@foldrun/ui/react/combobox";
@@ -40,7 +45,6 @@ import { WEB_ACTIONS } from "@/lib/providers.ts";
 import { flowWrite } from "@/components/flow-write";
 import { BehaviorPicker, BEHAVIOR_LABEL } from "./behavior-picker";
 
-const MODELS = ["haiku", "sonnet", "opus", "fable"];
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 const VERIFY_LABEL = localized(() => ({
@@ -193,7 +197,13 @@ export function AgentRules({
     ? $t("workspace.flows-agent-rules.approvalAskConflict")
     : null;
   const limitKeys = ["calls", "web", ...WEB_ACTIONS.map((a) => `web.${a}`), ...(agentTools ?? []).filter((t) => t !== "web")];
-  const others = agents.filter((a) => a !== step.agent);
+  const vocab = useVocabulary(workspace, tenant ?? "default");
+  const others = agents.filter(a => a !== step.agent);
+  const removeLabel = (name: string) => $t("settings.webhook-subscriptions.removeChoice", { name });
+  const addLabel = (name: string) => $t("settings.webhook-subscriptions.addChoice", { name });
+  const filePaths = (vocab.paths ?? []).filter(rel => !rel.endsWith("/"));
+  const inputs = filePaths.map(rel => "project/" + rel).filter(rel => splitInputs(rel).length === 1 && !/[\r\n]/.test(rel));
+  const previews = filePaths.filter(rel => rel.startsWith("storage/") && !/[,\r\n]/.test(rel)).map(rel => rel.slice("storage/".length));
 
   async function save() {
     if (gateError) return;
@@ -237,7 +247,11 @@ export function AgentRules({
         </div>
         <div data-rule="when">
           <Field label={draft.whenKind === "rows" ? $t("workspace.flows-agent-rules.csvPath") : $t("workspace.flows-agent-rules.marker")} hint={$t("workspace.flows-agent-rules.whenHelp")}>
-            <Input value={draft.when} onChange={(e) => set("when", e.target.value)} placeholder={draft.whenKind === "rows" ? "workspace/storage/queue.csv" : "URGENT"} className="font-mono" dir="ltr" />
+            {draft.whenKind === "rows" ? (
+              <CompletingInput source={flowStepPathSource(vocab, "when", "rows of ")} known={inputs.includes(draft.when.replace(/^workspace\//, "project/"))} value={draft.when} onChange={e => set("when", e.target.value)} placeholder="project/storage/queue.csv" className="font-mono" dir="ltr" />
+            ) : (
+              <Input value={draft.when} onChange={e => set("when", e.target.value)} placeholder="URGENT" className="font-mono" dir="ltr" />
+            )}
           </Field>
         </div>
       </>
@@ -284,7 +298,7 @@ export function AgentRules({
         {draft.each === "rows" && (
           <div data-rule="eachPath">
             <Field label={$t("workspace.flows-agent-rules.csvPath")}>
-              <Input value={draft.eachPath} onChange={(e) => set("eachPath", e.target.value)} placeholder="workspace/storage/leads.csv" className="font-mono" dir="ltr" />
+              <CompletingInput source={flowStepPathSource(vocab, "each", "rows of ")} known={inputs.includes(draft.eachPath) || inputs.includes(draft.eachPath.replace(/^workspace\//, "project/"))} value={draft.eachPath} onChange={(e) => set("eachPath", e.target.value)} placeholder="workspace/storage/leads.csv" className="font-mono" dir="ltr" />
             </Field>
           </div>
         )}
@@ -314,13 +328,15 @@ export function AgentRules({
         {draft.verifyKind && (
           <div data-rule="verify">
             <Field label={VERIFY_LABEL[draft.verifyKind]} hint={VERIFY_HELP[draft.verifyKind]}>
-              <Input
+              {draft.verifyKind === "file" ? (
+                <CompletingInput source={flowStepPathSource(vocab, "verify", "file: ")} known={inputs.includes(draft.verify.replace(/^workspace\//, "project/"))} value={draft.verify} onChange={e => set("verify", e.target.value)} placeholder={VERIFY_PLACEHOLDER.file} className="font-mono" dir="ltr" />
+              ) : <Input
                 value={draft.verify}
                 onChange={(e) => set("verify", e.target.value)}
                 placeholder={draft.verifyKind === "judge" ? $t("workspace.flows-agent-rules.verifyPlaceholderJudge") : VERIFY_PLACEHOLDER[draft.verifyKind]}
                 className={draft.verifyKind === "judge" ? "" : "font-mono"}
                 dir={draft.verifyKind === "judge" ? undefined : "ltr"}
-              />
+              />}
             </Field>
           </div>
         )}
@@ -335,7 +351,7 @@ export function AgentRules({
           <div className="grid grid-cols-2 gap-3">
             <div data-rule="retryModel">
               <Field label={$t("workspace.flows-agent-rules.model")} hint={$t("workspace.flows-agent-rules.modelHelp")}>
-                <Combobox options={MODELS} value={draft.retryModel} onChange={(e) => set("retryModel", e.target.value)} placeholder={$t("workspace.flows-agent-rules.theAgentsOwn")} aria-label={$t("workspace.flows-agent-rules.model")} />
+                <CompletingInput source={(vocab.models ?? []).map(model => ({ label: model.id, hint: model.hint }))} value={draft.retryModel} onChange={(e) => set("retryModel", e.target.value)} placeholder={$t("workspace.flows-agent-rules.theAgentsOwn")} aria-label={$t("workspace.flows-agent-rules.model")} />
               </Field>
             </div>
             <div data-rule="retryEffort">
@@ -353,7 +369,7 @@ export function AgentRules({
     onFail: () => (
       <div data-rule="onFail">
         <Field label={$t("workspace.flows-agent-rules.onFail")} hint={$t("workspace.flows-agent-rules.onFailHelp")}>
-          <Select className="w-full" value={draft.onFail} onChange={(e) => set("onFail", e.target.value)} size="sm">
+          <Select className="w-full" searchable value={draft.onFail} onChange={(e) => set("onFail", e.target.value)} size="sm">
             <option value="">{$t("workspace.flows-agent-rules.chooseAgent")}</option>
             {others.map((a) => <option key={a} value={a}>{a}</option>)}
           </Select>
@@ -363,8 +379,8 @@ export function AgentRules({
     optional: () => <p className="text-sm text-fg-secondary">{$t("workspace.flows-agent-rules.optionalHelp")}</p>,
     approve: () => (
       <div data-rule="preview">
-        <Field label={$t("workspace.flows-agent-rules.preview")} hint={$t("workspace.flows-agent-rules.previewHelp")}>
-          <Input value={draft.preview} onChange={(e) => set("preview", e.target.value)} placeholder="draft/*.md" className="font-mono" dir="ltr" />
+        <Field htmlFor={`step-${index}-preview`} label={$t("workspace.flows-agent-rules.preview")} hint={$t("workspace.flows-agent-rules.previewHelp")}>
+          <MultiSelect id={`step-${index}-preview`} value={draft.preview.split(",").map(value => value.trim()).filter(Boolean)} options={previews} onChange={values => set("preview", values.join(", "))} label={$t("workspace.flows-agent-rules.preview")} removeLabel={removeLabel} addLabel={addLabel} allowCustom />
         </Field>
       </div>
     ),
@@ -442,8 +458,8 @@ export function AgentRules({
     inputs: () => (
       <>
         <div data-rule="inputs">
-          <Field label={$t("workspace.flows-agent-rules.inputs")} hint={$t("workspace.flows-agent-rules.inputsHelp")}>
-            <Input value={draft.inputs} onChange={(e) => set("inputs", e.target.value)} placeholder="workspace/storage/leads.csv" className="font-mono" dir="ltr" />
+          <Field htmlFor={`step-${index}-inputs`} label={$t("workspace.flows-agent-rules.inputs")} hint={$t("workspace.flows-agent-rules.inputsHelp")}>
+            <MultiSelect id={`step-${index}-inputs`} value={splitInputs(draft.inputs).filter(Boolean)} options={["none", ...inputs]} onChange={values => set("inputs", (values.at(-1) === "none" ? ["none"] : values.filter(value => value !== "none")).join(", "))} label={$t("workspace.flows-agent-rules.inputs")} removeLabel={removeLabel} addLabel={addLabel} allowCustom />
           </Field>
         </div>
         <Toggle checked={draft.contextInputs} onChange={(v) => set("contextInputs", v)} label={$t("workspace.flows-agent-rules.contextInputs")} help={$t("workspace.flows-agent-rules.contextInputsHelp")} />
@@ -452,7 +468,8 @@ export function AgentRules({
     output: () => (
       <div data-rule="schema">
         <Field label={$t("workspace.flows-agent-rules.schema")} hint={$t("workspace.flows-agent-rules.schemaHelp")}>
-          <Textarea rows={2} value={draft.schema} onChange={(e) => set("schema", e.target.value)} placeholder='{"type": "array"}' className="font-mono" dir="ltr" />
+          <SmartTextarea vocabulary={vocab} tenant={tenant ?? "default"} path={`flows/${flow}.md`} flowOption="schema"
+            rows={2} value={draft.schema} onChange={value => set("schema", value)} placeholder='{"type": "array"}' />
         </Field>
       </div>
     ),
@@ -460,30 +477,14 @@ export function AgentRules({
     run: () => (
       <div data-rule="run">
         <Field label={$t("workspace.flows-agent-rules.run")} hint={$t("workspace.flows-agent-rules.runHelp")}>
-          <Input value={draft.run} onChange={(e) => set("run", e.target.value)} placeholder={$t("workspace.flows-agent-rules.runPlaceholder")} className="font-mono" dir="ltr" />
+          <SmartTextarea vocabulary={vocab} tenant={tenant ?? "default"} path={`flows/${flow}.md`} flowOption="run" rows={2} value={draft.run} onChange={value => set("run", value)} placeholder={$t("workspace.flows-agent-rules.runPlaceholder")} />
         </Field>
       </div>
     ),
     delegate: () => (
       <fieldset data-rule="delegate">
         <legend className={labelClass}>{$t("workspace.flows-agent-rules.delegate")}</legend>
-        <div className="mt-1 flex flex-wrap gap-1.5">
-          {others.map((a) => {
-            const on = draft.delegate.includes(a);
-            return (
-              <button
-                key={a}
-                type="button"
-                aria-pressed={on}
-                disabled={!on && draft.delegate.length >= 5}
-                onClick={() => set("delegate", on ? draft.delegate.filter((x) => x !== a) : [...draft.delegate, a])}
-                className={buttonVariants({ variant: on ? "primary" : "secondary", size: "xs" })}
-              >
-                {a}
-              </button>
-            );
-          })}
-        </div>
+        <MultiSelect options={others} value={draft.delegate} onChange={values => set("delegate", values)} max={5} label={$t("workspace.flows-agent-rules.delegate")} removeLabel={removeLabel} />
         <span className="mt-1 block text-[13px] leading-[18px] text-fg-muted">{$t("workspace.flows-agent-rules.delegateHelp")}</span>
       </fieldset>
     ),
@@ -515,7 +516,8 @@ export function AgentRules({
 
       <div className="pb-4" data-rule="instruction">
         <Field label={$t("workspace.flows-agent-rules.instruction")}>
-          <Textarea rows={3} value={draft.instruction} onChange={(e) => set("instruction", e.target.value)} placeholder={$t("workspace.flows-agent-rules.instructionPlaceholder")} className="text-sm leading-[21px]" />
+          <SmartTextarea vocabulary={vocab} tenant={tenant ?? "default"} path={`agents/${step.agent}/agent.md`} rows={3} value={draft.instruction}
+            onChange={value => set("instruction", value)} placeholder={$t("workspace.flows-agent-rules.instructionPlaceholder")} />
         </Field>
       </div>
 
