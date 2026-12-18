@@ -219,14 +219,14 @@ export function RunsTable({
                     <Status outcome={outcomeOf(runDisplayStatus(r), r.status === "completed" ? runVerdict(r) : null)} />
                     {r.test && (
                       <Tooltip label={$t("components.runs-table.aTestRunEveryStepRan")}>
-                        <a href={docsHref("runs#test-runs")} className="relative z-10 rounded-sm text-link underline underline-offset-2">
+                        <a href={docsHref("runs#test-runs")} className="relative z-10 rounded-sm text-link hover:underline">
                           <Tag className="h-5 text-link">{$t("components.runs-table.test")}</Tag>
                         </a>
                       </Tooltip>
                     )}
                     {r.context?.compaction === true && (
                       <Tooltip label={$t("components.runs-table.conversationSummaryHint")}>
-                        <a href={docsHref("runs#compaction")} className="relative z-10 rounded-sm text-link underline underline-offset-2">
+                        <a href={docsHref("runs#compaction")} className="relative z-10 rounded-sm text-link hover:underline">
                           <Tag className="h-5 text-link">{$t("components.runs-table.conversationSummary")}</Tag>
                         </a>
                       </Tooltip>
