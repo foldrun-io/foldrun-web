@@ -62,12 +62,14 @@ jar="$DIR/cookies"
 # The published images may predate the Organization rename (18 Dec 2026), whose
 # sign-up field was `account`: one 400 for the new name tries the old one.
 signup() {
-  curl -fsS -c "$jar" -H "content-type: application/json" -H "origin: $BASE" \
+  curl -sS -o /dev/null -w '%{http_code}' -c "$jar" -H "content-type: application/json" -H "origin: $BASE" \
     -d "{\"email\":\"owner@install.example.test\",\"password\":\"$password\",\"$1\":\"install\",\"setup\":\"$setup\"}" \
-    "$BASE/v1/auth/signup" >/dev/null
+    "$BASE/v1/auth/signup"
 }
 password="install-$(openssl rand -hex 10)"
-{ signup organization 2>/dev/null || signup account; } && ok "the first account signs up with the setup token" || bad "signup"
+code=$(signup organization)
+[ "$code" = 400 ] && code=$(signup account)
+[ "${code:0:1}" = 2 ] && ok "the first account signs up with the setup token" || bad "signup ($code)"
 token=$(curl -fsS -b "$jar" -H "content-type: application/json" -H "origin: $BASE" -d '{"label":"installer","role":"admin"}' "$BASE/v1/keys" \
   | python3 -c 'import sys,json; print(json.load(sys.stdin)["key"])') && ok "an API key" || bad "key"
 
