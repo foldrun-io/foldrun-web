@@ -4,8 +4,9 @@
 
 import { headers } from "next/headers";
 import { listAgents, listWorkspaces } from "@/lib/store";
+import { can } from "@/platform/permissions";
 import { scopeAllows } from "@/platform/scope";
-import { viewerScope } from "@/server/users";
+import { viewerRole, viewerScope } from "@/server/users";
 import { requestBrand, requestLocale } from "@/server/locale";
 import { installOrigin } from "@/server/auth-flows";
 import { teamConnections, waysIn } from "@/server/connections";
@@ -18,7 +19,7 @@ export default async function TeamConnectionsPage({ searchParams }: { searchPara
   await requestLocale();
   const { tenant = "default", tab } = await searchParams;
   const qs = tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : "";
-  const scope = await viewerScope();
+  const [scope, role] = await Promise.all([viewerScope(), viewerRole()]);
   const projects = listWorkspaces(tenant).filter((w) => scopeAllows(scope, w.name)).map((w) => w.name);
   const reqHeaders = await headers();
   const host = reqHeaders.get("host");
@@ -34,7 +35,9 @@ export default async function TeamConnectionsPage({ searchParams }: { searchPara
       ways={waysIn(origin, tenant, projects, brand, { headers: reqHeaders })}
       qs={qs}
       tenant={tenant}
-      accountWide={scope === null}
+      writableProjects={role === null || can(role, "project:write") ? projects : []}
+      organizationWrite={scope === null && (role === null || can(role, "instructions:write"))}
+      canConnectOAuth={role === null || can(role, "secrets:write")}
       agents={connectionsTab(typeof tab === "string" ? tab : null) === "remotes" ? projects.flatMap((w) => listAgents(tenant, w).map((a) => ({ project: w, agent: a.name }))) : []}
     />
   );

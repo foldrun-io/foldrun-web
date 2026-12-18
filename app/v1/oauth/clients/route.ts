@@ -34,6 +34,7 @@ async function postOnce(req: NextRequest) {
     const body = (await jsonObject(req, { optional: true })) as {
       name?: string;
       config?: OAuthProviderConfig & { generate_key?: unknown };
+      create_only?: unknown;
       mcp?: unknown;
       client_id?: unknown;
       client_secret?: unknown;
@@ -46,7 +47,11 @@ async function postOnce(req: NextRequest) {
     // generate_key: a private_key_jwt app with no key of its own gets one;
     // the answer's public_jwk is what the provider registers.
     const { generate_key, ...config } = body.config;
-    const saved = await saveOAuthClient(tenant, body.name, config, { generateKey: generate_key === true });
+    if (body.create_only !== undefined && typeof body.create_only !== "boolean") return refuse("create_only must be a boolean", 400);
+    const saved = await saveOAuthClient(tenant, body.name, config, {
+      generateKey: generate_key === true,
+      ...(body.create_only ? { only: "absent" } : {}),
+    });
     return NextResponse.json({ ok: true, name: body.name, ...(saved.publicJwk ? { public_jwk: saved.publicJwk } : {}) });
   } catch (err) {
     return errorResponse(err);

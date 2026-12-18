@@ -159,3 +159,133 @@ test("a callback pinned to another host than the dashboard's refuses to start, n
     delete process.env.FOLDRUN_OAUTH_CALLBACK_URL;
   }
 });
+
+test("the public presets endpoint serves the shared catalogue without credentials", async () => {
+  const { GET } = await import("../app/v1/oauth/presets/route.ts");
+  const { OAUTH_PROVIDER_PRESETS } = await import("../../foldrun-core/src/oauth-presets.ts");
+  const res = GET();
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("cache-control") ?? "", /public/);
+  assert.deepEqual(await res.json(), { providers: OAUTH_PROVIDER_PRESETS });
+});
+
+test("tool OAuth consent returns to the same organization, project and draft", async () => {
+  const flow = "44fd3a9b-b061-4722-a312-6bd09f295e2d";
+  const body = { client: "any-app", secret: "TOOL_OAUTH", workspace: "desk" };
+  const invalid = await asPerson(start.POST, "/v1/oauth/start", { ...body, connection_flow: "https://elsewhere.test" });
+  assert.equal(invalid.status, 400);
+  const started = await asPerson(start.POST, "/v1/oauth/start", { ...body, connection_flow: flow });
+  assert.equal(started.status, 200, await started.clone().text());
+  const state = new URL(((await started.json()) as { url: string }).url).searchParams.get("state")!;
+  const cookie = started.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ");
+  const url = `http://x/v1/oauth/callback?state=${state}&error=access_denied`;
+  const response = await callback.GET(new NextRequest(url, { headers: { cookie } }));
+  const returned = new URL(response.headers.get("location")!);
+  assert.equal(returned.pathname, "/dashboard/library/oauth");
+  assert.equal(returned.searchParams.get("tenant"), "acme");
+  assert.equal(returned.searchParams.get("project"), "desk");
+  assert.equal(returned.searchParams.get("flow"), flow);
+  assert.equal(returned.searchParams.get("connect_error"), "access_denied");
+  assert.equal(response.headers.getSetCookie().length, 2);
+  const unbound = await callback.GET(new NextRequest(url));
+  assert.equal(new URL(unbound.headers.get("location")!).pathname, "/dashboard/settings");
+});
+
+test("new dashboard apps atomically reserve an organization-wide name", async () => {
+  const { POST } = await import("../app/v1/oauth/clients/route.ts");
+  const { getOAuthClient } = await import("../../foldrun-platform/src/oauth-clients.ts");
+  const save = (client_id: string, create_only: boolean) => asPerson(POST, "/v1/oauth/clients", {
+    name: "shared-app", config: { ...APP, client_id }, create_only,
+  });
+  const attempts = await Promise.all([save("project-one", true), save("project-two", true)]);
+  assert.deepEqual(attempts.map((res) => res.status).sort(), [200, 409]);
+  const winner = attempts[0].ok ? "project-one" : "project-two";
+  assert.equal((await getOAuthClient("acme", "shared-app"))?.client_id, winner);
+  assert.equal((await save("replacement", true)).status, 409);
+  assert.equal((await getOAuthClient("acme", "shared-app"))?.client_id, winner);
+  assert.equal((await save("replacement", false)).status, 200);
+});
+
+test("a standalone reconnect returns to the project Connections page", async (t) => {
+  const { hop_ } = await import("../../foldrun-platform/src/ssrf.ts");
+  t.mock.method(hop_, "fetch", async (url: string) => {
+    assert.equal(url, APP.token_url);
+    return Response.json({ access_token: "fresh-access", refresh_token: "fresh-refresh" });
+  });
+  const body = { secret: "RECONNECT_TOKEN", workspace: "desk", connection_flow: "dashboard" };
+  setOAuth2Secret("acme", body.secret, { token_url: APP.token_url, client_id: "cid", client_secret: "shh", refresh_token: "old-refresh" }, body.workspace);
+  await rememberConnection("acme", body.secret, body.workspace, APP);
+
+  for (const result of ["error=access_denied", "code=approved"]) {
+    const r = await asPerson(reconnect.POST, "/v1/oauth/reconnect", body);
+    assert.equal(r.status, 200, await r.clone().text());
+    const state = new URL(((await r.json()) as { url: string }).url).searchParams.get("state")!;
+    const cookie = r.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ");
+    const response = await callback.GET(new NextRequest(`http://x/v1/oauth/callback?state=${state}&${result}`, { headers: { cookie } }));
+    const returned = new URL(response.headers.get("location")!);
+    assert.equal(returned.pathname, "/dashboard/library/oauth");
+    assert.equal(returned.searchParams.get("tenant"), "acme");
+    assert.equal(returned.searchParams.get("project"), "desk");
+    if (result.startsWith("error=")) assert.equal(returned.searchParams.get("connect_error"), "access_denied");
+    else assert.equal(returned.searchParams.get("connected"), body.secret);
+  }
+});
+
+test("draft consent refuses a secret created after approval starts", async (t) => {
+  const { hop_ } = await import("../../foldrun-platform/src/ssrf.ts");
+  const { oauth2ValueAt } = await import("../../foldrun-core/src/secrets.ts");
+  const exchange = t.mock.method(hop_, "fetch", async (_url: string, init?: RequestInit) => {
+    assert.equal(new URLSearchParams(String(init?.body)).get("grant_type"), "authorization_code");
+    return Response.json({ access_token: "fresh-access", refresh_token: "fresh-refresh" });
+  });
+  const secret = "DRAFT_RACE_TOKEN";
+  const request = { client: "any-app", secret, workspace: "desk", create_only: true, connection_flow: "e5ed4a36-3f5e-4eca-9ba1-1e4accc06876" };
+  const result = await asPerson(start.POST, "/v1/oauth/start", request);
+  assert.equal(result.status, 200, await result.clone().text());
+  setOAuth2Secret("acme", secret, { token_url: APP.token_url, client_id: "other-app", refresh_token: "existing-refresh" }, "desk");
+
+  const state = new URL((await result.json()).url).searchParams.get("state")!;
+  const cookie = result.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ");
+  const response = await callback.GET(new NextRequest(`http://x/v1/oauth/callback?state=${state}&code=approved`, { headers: { cookie } }));
+  const returned = new URL(response.headers.get("location")!);
+  assert.equal(returned.searchParams.get("connected"), null);
+  assert.match(returned.searchParams.get("connect_error") ?? "", /already exists/);
+  assert.equal(JSON.parse(oauth2ValueAt("acme", secret, "desk")!.slice("@oauth2 ".length)).refresh_token, "existing-refresh");
+  assert.equal(exchange.mock.callCount(), 1);
+});
+
+test("draft client credentials are claimed atomically in the destination vault", async () => {
+  const { PUT } = await import("../app/v1/secrets/route.ts");
+  const { oauth2ValueAt } = await import("../../foldrun-core/src/secrets.ts");
+  const name = "DRAFT_SERVICE_TOKEN";
+  const save = (client_id: string) => PUT(new NextRequest("http://x/v1/secrets", {
+    method: "PUT",
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    body: JSON.stringify({ name, create_only: true, oauth2: { token_url: APP.token_url, client_id, client_secret: "shh", grant_type: "client_credentials" } }),
+  }));
+  const results = await Promise.all([save("one"), save("two")]);
+  assert.deepEqual(results.map((result) => result.status).sort(), [200, 409]);
+  assert.equal(JSON.parse(oauth2ValueAt("acme", name)!.slice("@oauth2 ".length)).client_id, results[0].ok ? "one" : "two");
+});
+
+test("draft device consent refuses a secret created before the approving poll", async (t) => {
+  const device = await import("../app/v1/oauth/device/route.ts");
+  const poll = await import("../app/v1/oauth/device/[id]/route.ts");
+  const { hop_ } = await import("../../foldrun-platform/src/ssrf.ts");
+  const { oauth2ValueAt } = await import("../../foldrun-core/src/secrets.ts");
+  const deviceUrl = "https://auth.example.test/device";
+  await saveOAuthClient("acme", "device-app", { ...APP, device_url: deviceUrl });
+  t.mock.method(hop_, "fetch", async (url: string) => url === deviceUrl
+    ? Response.json({ device_code: "private-code", user_code: "PUBLIC-CODE", verification_uri: deviceUrl, expires_in: 600, interval: 5 })
+    : Response.json({ access_token: "new-access", refresh_token: "new-refresh" }));
+
+  const secret = "DRAFT_DEVICE_TOKEN";
+  const result = await asPerson(device.POST, "/v1/oauth/device", { client: "device-app", secret, workspace: "desk", create_only: true });
+  assert.equal(result.status, 200, await result.clone().text());
+  const { id } = await result.json();
+  setOAuth2Secret("acme", secret, { token_url: APP.token_url, client_id: "other-app", refresh_token: "existing-refresh" }, "desk");
+
+  const response = await asPerson(poll.POST as Fn, `/v1/oauth/device/${id}`, {}, { params: Promise.resolve({ id }) });
+  assert.equal(response.status, 409, await response.clone().text());
+  assert.equal(JSON.parse(oauth2ValueAt("acme", secret, "desk")!.slice("@oauth2 ".length)).refresh_token, "existing-refresh");
+});

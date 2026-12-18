@@ -1,15 +1,19 @@
 "use client";
 
 // Connections: how agents reach external tools. One form. Pick a type, fill
-// the fields that type needs — no presets, no wizard; the users are
-// programmers and know what a token URL is. Every connection is a vault
+// the fields that type needs. Every connection is a vault
 // secret under the hood; the type only decides which fields to ask for and
 // how the value is used at run time.
 
-import { connectionSubmitBlocked } from "./connection-submit";
+import { connectionSubmitBlocked, finishOAuthAppRegistration, newConnectionProjectChoices } from "./connection-submit";
 import { $el, $rich, $t, localized } from "@/i18n";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import Link from "@foldrun/ui/react/link";
+import type { OAUTH_PROVIDER_PRESETS } from "@/lib/oauth-presets";
+import { draftForConnection, returnToConnectionTool, writeConnectionToolDraft } from "@/components/connection-tool-draft";
+import { isConnectionDraftId } from "@/shared/oauth-connection-location";
+import { draftSecretExists, isConnectionUrl } from "@/components/connection-tool-model";
 import { useBrowserValue } from "@/components/browser-value";
 import { buttonVariants, Button } from "@foldrun/ui/react/button";
 import { CompletingInput } from "@foldrun/ui/react/completing-input";
@@ -314,6 +318,7 @@ function SecretWorkspaces({ row, tenant, choices }: { row: ConnectionRow; tenant
 
 export function Connections({
   tenant, secrets, clients, workspace, heading = true, callbackUrl = null, connections = [], limitTo,
+  editable = true, canSaveApp = !workspace, connectionFlow,
 }: {
   tenant: string;
   secrets: ConnectionRow[];
@@ -331,19 +336,34 @@ export function Connections({
    *  limit an account secret to some of them; otherwise the limit is shown
    *  and not offered. */
   limitTo?: string[];
+  editable?: boolean;
+  canSaveApp?: boolean;
+  /** Standalone Connections page, optionally opened from an Add tool draft. */
+  connectionFlow?: string;
 }) {
   const router = useRouter();
   const [confirm, confirmDialog] = useConfirm();
+  const initialMcp = useBrowserValue(() => {
+    const draft = connectionFlow && draftForConnection(tenant, workspace, connectionFlow);
+    return canSaveApp && draft && draft.mcp && isConnectionUrl(draft.address, ["https:"]) ? draft.address.trim() : "";
+  }, "");
+  const mcpDefault = !!initialMcp;
+  const createOnly = isConnectionDraftId(connectionFlow);
+  const newSecretProjects = newConnectionProjectChoices(limitTo, connectionFlow);
+  const [registeredApps, setRegisteredApps] = useState<SavedClientRow[]>([]);
+  const availableApps = [...clients, ...registeredApps.filter((app) => !clients.some((client) => client.name === app.name))];
   const [name, setName] = useState("");
-  const [kind, setKind] = useState<Kind>("key");
-  const vocab = useVocabulary(kind === "oauth" ? workspace : undefined, tenant);
+  const [chosenKind, setKind] = useState<Kind>();
+  const kind = chosenKind ?? (mcpDefault ? "mcp" : connectionFlow && (canSaveApp || clients.length) ? "oauth" : connectionFlow ? "oauth_m2m" : "key");
+  const vocab = useVocabulary(kind === "token_exchange" ? workspace : undefined, tenant);
   const [f, setF] = useState<Record<string, string>>({});
+  const mcpUrl = f.mcp_url ?? (mcpDefault && chosenKind === undefined ? initialMcp : "");
   const [error, setError] = useState<string | null>(null);
   // What revoking a deleted connection at its provider came to.
   const [notice, setNotice] = useState<string | null>(null);
   // A signing key foldrun made (private_key_jwt): its public JWK, to register
   // with the provider before consent — and the connection that waits for it.
-  const [jwk, setJwk] = useState<{ key: string; connect?: string } | null>(null);
+  const [jwk, setJwk] = useState<{ key: string; connect?: string; created?: string } | null>(null);
   // A device-code connection in progress (RFC 8628): the code to type and where.
   const [device, setDevice] = useState<{ id: string; user_code: string; verification_uri: string; verification_uri_complete?: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -351,12 +371,37 @@ export function Connections({
   // only those — sent with the value in the same PUT, so it is never open
   // to every workspace in between (30 Oct 2026).
   const [newLimit, setNewLimit] = useState<string[] | null>(null);
-  // Nothing is chosen for the person: "" = no app picked yet, NEW_APP = enter
-  // one, else a saved app's name (no client id or secret again). With no saved
-  // app on an account page there is nothing to pick, so a new one is implied.
+  // A saved OAuth app can be reused by name. If there are no saved apps,
+  // show the new-app form directly to someone who can register one.
   const [app, setApp] = useState("");
-  const savedApp = kind === "oauth" ? clients.find((c) => c.name === app) : undefined;
-  const newApp = kind === "oauth" && !workspace && (app === NEW_APP || clients.length === 0);
+  const savedApp = kind === "oauth" ? availableApps.find((c) => c.name === app) : undefined;
+  const newApp = kind === "oauth" && canSaveApp && (app === NEW_APP || availableApps.length === 0);
+  type Provider = (typeof OAUTH_PROVIDER_PRESETS)[number];
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [providerId, setProviderId] = useState("");
+  const provider = providers.find((item) => item.id === providerId);
+  useEffect(() => {
+    if (!editable || !newApp) return;
+    const controller = new AbortController();
+    void fetch("/v1/oauth/presets", { signal: controller.signal })
+      .then((res) => res.ok ? res.json() as Promise<{ providers: Provider[] }> : null)
+      .then((data) => { if (data && !controller.signal.aborted) setProviders(data.providers); })
+      .catch(() => { /* Custom fields are always available. */ });
+    return () => controller.abort();
+  }, [editable, newApp]);
+
+  function chooseProvider(id: string) {
+    const item = providers.find((p) => p.id === id);
+    setProviderId(id);
+    setError(null);
+    // A different provider must never inherit the previous app's credentials.
+    setF(item ? {
+      issuer: item.issuer ?? "", authorize_url: item.authorize_url, token_url: item.token_url,
+      scope: item.scopes_example, token_auth: item.token_auth ?? "client_secret_post",
+      token_format: item.token_format ?? "", pkce: item.pkce === false ? "off" : "on",
+      authorize_extra: Object.entries(item.authorize_extra ?? {}).map(([key, value]) => `${key}=${value}`).join("\n"),
+    } : {});
+  }
   const [copied, setCopied] = useState(false);
   // Resolved after mount: the server does not know which address the browser
   // used, and the consent flow builds the redirect from exactly that.
@@ -423,7 +468,10 @@ export function Connections({
     setError(null);
     const res = await fetch("/v1/oauth/reconnect", {
       method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
-      body: JSON.stringify({ secret: row.name, workspace: row.scope === "workspace" ? workspace : undefined }),
+      body: JSON.stringify({
+        secret: row.name, workspace: row.scope === "workspace" ? workspace : undefined,
+        ...(connectionFlow ? { connection_flow: "dashboard" } : {}),
+      }),
     });
     const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
     if (res.ok && data.url) window.location.href = data.url;
@@ -431,13 +479,13 @@ export function Connections({
   }
 
   const clientNameFor = (n: string) => n.toLowerCase().replaceAll("_", "-");
-  const hasClient = (n: string) => clients.some((c) => c.name === clientNameFor(n));
+  const hasClient = (n: string) => availableApps.some((c) => c.name === clientNameFor(n));
 
   async function put(payload: object): Promise<{ public_jwk?: Record<string, unknown> }> {
     const res = await fetch("/v1/secrets", {
       method: "PUT",
       headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
-      body: JSON.stringify({ workspace, ...payload, name, ...(!workspace && limitTo && newLimit !== null ? { workspaces: newLimit } : {}) }),
+      body: JSON.stringify({ workspace, ...payload, name, ...(createOnly ? { create_only: true } : {}), ...(!workspace && newSecretProjects && newLimit !== null ? { workspaces: newLimit } : {}) }),
     });
     const answer = (await res.json().catch(() => ({}))) as { error?: string; public_jwk?: Record<string, unknown> };
     if (!res.ok) throw new Error(answer.error ?? $t("settings.connections.couldNotSave"));
@@ -452,9 +500,21 @@ export function Connections({
     ? { client_assertion_key: f.client_assertion_key.trim(), ...(f.client_assertion_cert?.trim() ? { client_assertion_cert: f.client_assertion_cert.trim() } : {}) }
     : { generate_key: true };
 
+  function returnWithCreatedConnection(secretName: string) {
+    return connectionFlow && returnToConnectionTool(tenant, workspace, connectionFlow, secretName);
+  }
+
+  function requireUnusedDraftSecret() {
+    if (draftSecretExists(secrets, name, workspace, connectionFlow)) {
+      throw new Error($t("components.add-connection-tool.secretExists"));
+    }
+  }
+
   async function submit() {
+    if (busy || discovering) return;
     setError(null); setBusy(true);
     try {
+      requireUnusedDraftSecret();
       if (kind === "key") await put({ value: f.value ?? "", ...(f.sites?.trim() ? { sites: parseSites(f.sites) } : {}) });
       else if (kind === "file") await put({ file: f.file ?? "" });
       else if (kind === "ssh") {
@@ -483,11 +543,11 @@ export function Connections({
         if (!name) throw new Error($t("settings.connections.nameItFirst"));
         const saved = await fetch("/v1/oauth/clients", {
           method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
-          body: JSON.stringify({ mcp: (f.mcp_url ?? "").trim(), name: clientNameFor(name), ...(f.client_id?.trim() ? { client_id: f.client_id.trim() } : {}), ...(f.scope?.trim() ? { scopes: f.scope.trim() } : {}) }),
+          body: JSON.stringify({ mcp: mcpUrl.trim(), name: clientNameFor(name), ...(f.client_id?.trim() ? { client_id: f.client_id.trim() } : {}), ...(f.scope?.trim() ? { scopes: f.scope.trim() } : {}) }),
         });
         const answer = (await saved.json().catch(() => ({}))) as { error?: string; name?: string };
         if (!saved.ok || !answer.name) throw new Error(answer.error ?? $t("settings.connections.couldNotSaveTheClient"));
-        return connect(name, answer.name);
+        return await connect(name, answer.name);
       }
       else if (kind === "token_exchange") {
         // RFC 8693: another secret's token traded for a narrower one.
@@ -527,14 +587,17 @@ export function Connections({
           ...(f.token_auth === "client_secret_basic" || signedJwt() || certAuth() ? { token_auth: f.token_auth } : {}),
           ...(f.dpop === "on" ? { dpop: true } : {}),
         }});
-        if (signedJwt() && !f.client_assertion_key?.trim() && answer.public_jwk) setJwk({ key: JSON.stringify(answer.public_jwk, null, 2) });
+        if (signedJwt() && !f.client_assertion_key?.trim() && answer.public_jwk) {
+          setJwk({ key: JSON.stringify(answer.public_jwk, null, 2), created: name });
+          return;
+        }
       } else {
         // Browser OAuth from a saved app: only this connection's scopes,
         // asked for in so many words — an empty field would quietly mean the
         // app's default (Codex review).
         if (savedApp) {
-          if (!f.scope?.trim()) throw new Error($t("settings.connections.typeTheScopesThisConnectionNeeds"));
-          return connect(name, savedApp.name, f.scope);
+          if (savedApp.scopes?.trim() && !f.scope?.trim()) throw new Error($t("settings.connections.typeTheScopesThisConnectionNeeds"));
+          return await connect(name, savedApp.name, f.scope);
         }
         if (!newApp) throw new Error($t("settings.connections.chooseAnAppASavedOne"));
         const authorize_extra = parseAuthorizeExtra(f.authorize_extra ?? "");
@@ -543,14 +606,22 @@ export function Connections({
         // takes for an app like this one.
         let tokenAuth = f.token_auth;
         const hasSecret = !!f.client_secret?.trim();
-        if (!signedJwt() && !certAuth() && f.discovered_secret && f.issuer?.trim() && f.discovered_secret !== (hasSecret ? "1" : "0")) {
-          tokenAuth = (await fetchDiscovery(f.issuer.trim(), hasSecret)).token_auth ?? "client_secret_post";
-        }
+        const issuer = f.issuer?.trim();
+        const usePresetDiscovery = !!issuer && provider?.issuer === issuer;
+        const discoverAtSave = !!issuer && (
+          usePresetDiscovery && !f.discovered_secret ||
+          !!f.discovered_secret && f.discovered_secret !== (hasSecret ? "1" : "0")
+        );
+        const discovered = discoverAtSave ? await fetchDiscovery(issuer, hasSecret) : undefined;
+        if (discovered && !signedJwt() && !certAuth()) tokenAuth = discovered.token_auth ?? "client_secret_post";
+        const deviceUrl = discovered?.device_url ?? f.device_url;
         // Browser OAuth: save the client, then straight into consent.
         const saved = await fetch("/v1/oauth/clients", {
           method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
           body: JSON.stringify({ config: {
-            authorize_url: f.authorize_url, token_url: f.token_url,
+            authorize_url: usePresetDiscovery && f.authorize_url === provider?.authorize_url ? discovered?.authorize_url ?? f.authorize_url : f.authorize_url,
+            token_url: usePresetDiscovery && f.token_url === provider?.token_url ? discovered?.token_url ?? f.token_url : f.token_url,
+            ...(f.token_format === "json" ? { token_format: "json" } : {}),
             client_id: f.client_id, client_secret: signedJwt() || certAuth() ? "" : f.client_secret ?? "", scopes: f.scope ?? "",
             ...(signedJwt() ? { token_auth: "private_key_jwt", ...keyFields() } : {}),
             ...(certAuth() ? { token_auth: "tls_client_auth", ...certFields() } : {}),
@@ -559,26 +630,28 @@ export function Connections({
             ...(f.pkce === "off" ? { pkce: false } : {}),
             ...(f.issuer?.trim() ? { issuer: f.issuer.trim() } : {}),
             // Found by Discover: the server's own facts, kept with the app.
-            ...(f.iss_parameter ? { iss_parameter: f.iss_parameter === "true" } : {}),
-            ...(f.revocation_url ? { revocation_url: f.revocation_url } : {}),
-            ...(f.device_url ? { device_url: f.device_url } : {}),
-            ...(f.par_url ? { par_url: f.par_url } : {}),
-            // Absent is the form body (or none, for a public app). A public
-            // app sends no secret whatever was discovered.
-            ...(!signedJwt() && !certAuth() && tokenAuth === "client_secret_basic" && hasSecret ? { token_auth: "client_secret_basic" } : {}),
-          }, name: clientNameFor(name) }),
+            ...(discovered ? { iss_parameter: discovered.iss_parameter === true } : f.iss_parameter ? { iss_parameter: f.iss_parameter === "true" } : {}),
+            ...((discovered?.revocation_url ?? f.revocation_url) ? { revocation_url: discovered?.revocation_url ?? f.revocation_url } : {}),
+            ...(deviceUrl ? { device_url: deviceUrl } : {}),
+            ...((discovered?.par_url ?? f.par_url) ? { par_url: discovered?.par_url ?? f.par_url } : {}),
+            // The default is the form body (or none for a public app).
+            ...(!signedJwt() && !certAuth() && tokenAuth === "client_secret_basic" ? { token_auth: "client_secret_basic" } : {}),
+          }, name: clientNameFor(name), create_only: true }),
         });
-        const answer = (await saved.json().catch(() => ({}))) as { error?: string; public_jwk?: Record<string, unknown> };
-        if (!saved.ok) throw new Error(answer.error ?? $t("settings.connections.couldNotSaveTheClient"));
-        // A key foldrun just made: the provider must know its public half
-        // before any consent can be signed for — shown, and Connect waits.
-        if (signedJwt() && !f.client_assertion_key?.trim() && answer.public_jwk) {
-          setJwk({ key: JSON.stringify(answer.public_jwk, null, 2), connect: name });
-          return;
-        }
-        return connect(name);
+        return await finishOAuthAppRegistration(saved, (appName) => {
+          setRegisteredApps((apps) => [...apps.filter((app) => app.name !== appName), { name: appName, scopes: f.scope, device_url: deviceUrl }]);
+          setApp(appName);
+        }, async (app) => {
+          // The provider must know the public key before consent starts.
+          if (signedJwt() && !f.client_assertion_key?.trim() && app.public_jwk) {
+            setJwk({ key: JSON.stringify(app.public_jwk, null, 2), connect: name });
+            return;
+          }
+          await connect(name, app.name);
+        }, () => $t("settings.connections.couldNotSaveTheClient"));
       }
-      setName(""); setF({});
+      if ((kind === "oauth_m2m" || kind === "service_account") && returnWithCreatedConnection(name)) return;
+      setName(""); setF({}); setProviderId("");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -590,13 +663,14 @@ export function Connections({
   /** Connect a saved app with a code instead of a redirect, polling until
    *  the grant is stored (POST /v1/oauth/device, then …/device/<id>). */
   async function connectWithCode() {
-    if (!savedApp) return;
-    if (!f.scope?.trim()) { setError($t("settings.connections.typeTheScopesThisConnectionNeeds")); return; }
+    if (!savedApp || busy || discovering) return;
+    if (savedApp.scopes?.trim() && !f.scope?.trim()) { setError($t("settings.connections.typeTheScopesThisConnectionNeeds")); return; }
     setError(null); setBusy(true);
     try {
+      requireUnusedDraftSecret();
       const res = await fetch("/v1/oauth/device", {
         method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
-        body: JSON.stringify({ client: savedApp.name, secret: name, workspace, scopes: f.scope }),
+        body: JSON.stringify({ client: savedApp.name, secret: name, workspace, ...(createOnly ? { create_only: true } : {}), ...(f.scope?.trim() ? { scopes: f.scope } : {}) }),
       });
       const started = (await res.json().catch(() => ({}))) as { id?: string; user_code?: string; verification_uri?: string; verification_uri_complete?: string; interval?: number; error?: string };
       if (!res.ok || !started.id) throw new Error(started.error ?? "could not start");
@@ -624,6 +698,7 @@ export function Connections({
         else if (r.status === "connected") break;
         else if (r.status === "denied" || r.status === "expired") throw new Error(r.reason ?? r.status);
       }
+      if (returnWithCreatedConnection(name)) return;
       setDevice(null); setName(""); setF({});
       router.refresh();
     } catch (err) {
@@ -637,11 +712,14 @@ export function Connections({
   async function connect(secretName: string, client = clientNameFor(secretName), scopes?: string) {
     const res = await fetch("/v1/oauth/start", {
       method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
-      body: JSON.stringify({ client, secret: secretName, workspace, ...(scopes?.trim() ? { scopes } : {}) }),
+      body: JSON.stringify({ client, secret: secretName, workspace, ...(createOnly ? { create_only: true } : {}), ...(scopes?.trim() ? { scopes } : {}), ...(connectionFlow ? { connection_flow: connectionFlow } : {}) }),
     });
     const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
-    if (res.ok && data.url) window.location.href = data.url;
-    else setError(data.error ?? $t("settings.connections.couldNotStartTheFlow"));
+    if (res.ok && data.url) {
+      const draft = connectionFlow && draftForConnection(tenant, workspace, connectionFlow);
+      if (draft) writeConnectionToolDraft({ ...draft, pending: secretName });
+      window.location.href = data.url;
+    } else setError(data.error ?? $t("settings.connections.couldNotStartTheFlow"));
   }
 
   async function remove(row: ConnectionRow) {
@@ -687,7 +765,7 @@ export function Connections({
     <section className={heading ? "mb-8" : ""}>
       {confirmDialog}
       {heading && <SectionTitle title={$t("settings.connections.connections")} />}
-      <div className="mb-8 min-w-0 overflow-hidden rounded-lg border border-line bg-surface">
+      {editable && <div className="mb-8 min-w-0 overflow-hidden rounded-lg border border-line bg-surface">
         <div className="p-5 sm:p-6">
         <div className="mb-4 min-w-0 space-y-1.5">
           <h2 className="text-lg font-semibold text-fg">{$t("settings.connections.addAConnection")}</h2>
@@ -707,30 +785,33 @@ export function Connections({
                   setError(null);
                   setKind(e.target.value as Kind);
                   setApp("");
+                  setProviderId("");
                   setF({});
                 }}
                 className="w-full"
               >
+                {(!connectionFlow || connectionFlow === "dashboard") && <>
                 <option value="key">{$t("settings.connections.apiKeyToken")}</option>
                 <option value="api">{$t("settings.connections.apiBaseUrlHeaders")}</option>
                 <option value="ssh">{$t("settings.connections.ssh")}</option>
                 <option value="client_cert">{$t("settings.connections.clientCertificateMutualTls")}</option>
                 <option value="identity">{$t("settings.connections.identityKeylessCloudAccess")}</option>
                 <option value="token_exchange">{$t("settings.connections.oauthTokenExchange2")}</option>
+                <option value="file">{$t("settings.connections.fileSshKeyCertificate")}</option>
+                </>}
                 {/* Browser OAuth needs a saved app, which is account-scoped (an
                     app belongs to the account): a workspace connects through one
                     the account saved, and saves none itself. The other two are
                     self-contained secrets and work at either scope. */}
-                {(!workspace || clients.length > 0) && <option value="oauth">{$t("settings.connections.oauthBrowserSignIn")}</option>}
-                {!workspace && <option value="mcp">{$t("settings.connections.mcpServerOauthSignIn")}</option>}
+                {(canSaveApp || clients.length > 0) && <option value="oauth">{$t("settings.connections.oauthBrowserSignIn")}</option>}
+                {canSaveApp && <option value="mcp">{$t("settings.connections.mcpServerOauthSignIn")}</option>}
                 <option value="oauth_m2m">{$t("settings.connections.oauthClientCredentials")}</option>
                 <option value="service_account">{$t("settings.connections.serviceAccountJsonKey")}</option>
-                <option value="file">{$t("settings.connections.fileSshKeyCertificate")}</option>
               </Select>
             </Field>
           </div>
 
-          {!workspace && limitTo && !oauthBrowser && (
+          {!workspace && newSecretProjects && !oauthBrowser && (
             <div className="space-y-1.5 text-sm text-fg-secondary" role="radiogroup" aria-label={$t("settings.connections.workspaceThatMayUseIt")}>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="text-sm font-medium text-fg">{$t("settings.connections.workspace")}</span>
@@ -745,7 +826,7 @@ export function Connections({
               </div>
               {newLimit !== null && (
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
-                  {limitTo.map((w) => (
+                  {newSecretProjects.map((w) => (
                     <label key={w} className="flex items-center gap-1.5 font-mono">
                       <Checkbox checked={newLimit.includes(w)}
                         onCheckedChange={(checked: boolean) => setNewLimit(checked ? [...newLimit, w] : newLimit.filter((x) => x !== w))} />
@@ -836,7 +917,7 @@ export function Connections({
               <Field label="client_id"><Input value={f.client_id ?? ""} onChange={set("client_id")} className="font-mono" autoComplete="off" /></Field>
               <Field label="client_secret"><Input type="password" value={f.client_secret ?? ""} onChange={set("client_secret")} className="font-mono" autoComplete="new-password" /></Field>
               <Field label={$t("settings.connections.clientAuthenticationAtTheTokenUrl")}>
-                <Select value={f.token_auth ?? "client_secret_post"} onChange={set("token_auth")} className="w-56">
+                <Select value={f.token_auth ?? "client_secret_post"} onChange={set("token_auth")} className="w-full">
                   <option value="client_secret_post">{$t("settings.connections.inTheFormBody")}</option>
                   <option value="client_secret_basic">{$t("settings.connections.httpBasic")}</option>
                 </Select>
@@ -866,7 +947,7 @@ export function Connections({
                   <Input value={f.sites ?? ""} onChange={set("sites")} placeholder="api.bank.example" className={`w-72 ${cred}`} autoComplete="off" />
                 </Field>
                 <Field label={$t("settings.connections.inTheSandbox")}>
-                  <Select value={f.cert_export ?? "no"} onChange={set("cert_export")} className="w-64">
+                  <Select value={f.cert_export ?? "no"} onChange={set("cert_export")} className="w-full">
                     <option value="no">{$t("settings.connections.neverTheEgressProxyPresentsIt")}</option>
                     <option value="yes">{$t("settings.connections.asFilesTooAStepWith")}</option>
                   </Select>
@@ -881,7 +962,7 @@ export function Connections({
           {kind === "mcp" && (
             <div className="space-y-3">
               <Field label={$t("settings.connections.mcpServerUrl")}>
-                <Input value={f.mcp_url ?? ""} onChange={set("mcp_url")} placeholder="https://mcp.example.com/mcp" className={`w-full ${cred}`} autoComplete="off" />
+                <Input value={mcpUrl} onChange={set("mcp_url")} placeholder="https://mcp.example.com/mcp" className={`w-full ${cred}`} autoComplete="off" />
               </Field>
               <p className="text-xs text-fg-muted">
                 {$rich("settings.connections.mcpServerHow", { code: (chunks) => <code className="font-mono">{chunks}</code>, header: `Bearer ${"${"}${name || "NAME"}}` })}
@@ -917,18 +998,18 @@ export function Connections({
 
           {(kind === "oauth" || kind === "oauth_m2m") && (
             <div className="grid gap-3 sm:grid-cols-2">
-              {kind === "oauth" && clients.length > 0 && (
+              {kind === "oauth" && availableApps.length > 0 && (
                 <Field label={$t("settings.connections.app")}>
                   <Select
                     value={app}
                     // Scopes are not carried over from the app: each connection
                     // asks for its own, typed for what it is for.
-                    onChange={(e) => { setError(null); setApp(e.target.value); setF({ ...f, scope: "" }); }}
-                    className="w-72"
+                    onChange={(e) => { setError(null); setApp(e.target.value); setProviderId(""); setF({ scope: "" }); }}
+                    className="w-full"
                   >
                     <option value="" disabled>{$t("settings.connections.chooseAnApp")}</option>
-                    {!workspace && <option value={NEW_APP}>{$t("settings.connections.aNewAppEnterItsClient")}</option>}
-                    {clients.map((c) => <option key={c.name} value={c.name}>{$t("settings.connections.saved", { name: c.name })}</option>)}
+                    {canSaveApp && <option value={NEW_APP}>{$t("settings.connections.aNewAppEnterItsClient")}</option>}
+                    {availableApps.map((c) => <option key={c.name} value={c.name}>{$t("settings.connections.saved", { name: c.name })}</option>)}
                   </Select>
                 </Field>
               )}
@@ -938,9 +1019,18 @@ export function Connections({
                 </p>
               )}
               {newApp && (
-                // First, because it is the step people do somewhere else: the
-                // provider's console refuses a redirect it has not seen, and
-                // the address is whichever one this page was opened at.
+                <div className="sm:col-span-2">
+                  <Field label={$t("settings.connections.providerPreset")}>
+                    <Select className="w-full" value={providerId} onValueChange={chooseProvider} disabled={busy || discovering}>
+                      <option value="">{$t("settings.connections.customProvider")}</option>
+                      {providers.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                    </Select>
+                  </Field>
+                  {provider && <Link href={provider.docs_url} target="_blank" rel="noreferrer" className="text-sm">{$t("settings.connections.providerDocs", { name: provider.label })}</Link>}
+                </div>
+              )}
+              {newApp && (
+                // The app on the provider must register this callback exactly.
                 <Callout tone="warning" className="sm:col-span-2 px-3 py-2 text-xs">
                   <div className="font-medium">{$t("settings.connections.1RegisterThisRedirectUrlOn")}</div>
                   <div className="mt-1 flex items-center gap-2">
@@ -975,10 +1065,10 @@ export function Connections({
               <Field label={$t("settings.connections.tokenUrl")}><Input value={f.token_url ?? ""} onChange={set("token_url")} placeholder="https://auth.example.com/token" className={cred} autoComplete="off" /></Field>
               <Field label="client_id"><Input value={f.client_id ?? ""} onChange={set("client_id")} className={cred} autoComplete="off" /></Field>
               {f.token_auth !== "private_key_jwt" && f.token_auth !== "tls_client_auth" && (
-                <Field label={kind === "oauth" ? $t("settings.connections.clientSecretEmptyForAPublic") : "client_secret"}><Input type="password" value={f.client_secret ?? ""} onChange={set("client_secret")} className={cred} autoComplete="new-password" /></Field>
+                <Field label={kind === "oauth" && f.pkce !== "off" && f.token_auth !== "client_secret_basic" ? $t("settings.connections.clientSecretEmptyForAPublic") : "client_secret"}><Input type="password" value={f.client_secret ?? ""} onChange={set("client_secret")} className={cred} autoComplete="new-password" /></Field>
               )}
               <Field label={$t("settings.connections.clientAuthenticationAtTheTokenUrl")}>
-                <Select value={f.token_auth ?? "client_secret_post"} onChange={set("token_auth")} className="w-56">
+                <Select value={f.token_auth ?? "client_secret_post"} onChange={set("token_auth")} className="w-full">
                   <option value="client_secret_post">{$t("settings.connections.inTheFormBodyMostProviders")}</option>
                   <option value="client_secret_basic">{$t("settings.connections.httpBasicNotionSpotifyRedditZoom")}</option>
                   <option value="private_key_jwt">{$t("settings.connections.signedJwtWithAKeyEntra")}</option>
@@ -986,7 +1076,7 @@ export function Connections({
                 </Select>
               </Field>
               <Field label={$t("settings.connections.dpopBoundTokensBlueskyOktaDpop")}>
-                <Select value={f.dpop ?? "off"} onChange={set("dpop")} className="w-56">
+                <Select value={f.dpop ?? "off"} onChange={set("dpop")} className="w-full">
                   <option value="off">{$t("settings.connections.offMostProviders")}</option>
                   <option value="on">{$t("settings.connections.onUseItThroughASite")}</option>
                 </Select>
@@ -1017,7 +1107,7 @@ export function Connections({
               )}
               {kind === "oauth" && (
                 <Field label="PKCE">
-                  <Select value={f.pkce ?? "on"} onChange={set("pkce")} className="w-56">
+                  <Select value={f.pkce ?? "on"} onChange={set("pkce")} className="w-full">
                     <option value="on">{$t("settings.connections.onRecommended")}</option>
                     <option value="off">{$t("settings.connections.offOnlyIfTheProviderRefuses")}</option>
                   </Select>
@@ -1056,7 +1146,7 @@ export function Connections({
             <div className="mt-2 flex gap-2">
               <button type="button" onClick={() => void navigator.clipboard?.writeText(jwk.key)} className={buttonVariants({ variant: "secondary", size: "md" })}>{$t("settings.connections.copy")}</button>
               {jwk.connect && <button type="button" onClick={() => { const n = jwk.connect!; setJwk(null); void connect(n); }} className={buttonVariants({ variant: "primary", size: "md" })}>{$t("settings.connections.registeredConnect")}</button>}
-              {!jwk.connect && <button type="button" onClick={() => setJwk(null)} className={buttonVariants({ variant: "ghost", size: "md" })}>{$t("settings.connections.done")}</button>}
+              {!jwk.connect && <button type="button" onClick={() => { if (jwk.created && returnWithCreatedConnection(jwk.created)) return; setJwk(null); setName(""); setF({}); router.refresh(); }} className={buttonVariants({ variant: "ghost", size: "md" })}>{$t("settings.connections.done")}</button>}
             </div>
           </div>
         )}
@@ -1067,12 +1157,12 @@ export function Connections({
             {savedApp?.device_url && (
               <Button type="button" variant="secondary" disabled={busy || !name} onClick={() => void connectWithCode()}>{$t("settings.connections.connectWithACode")}</Button>
             )}
-            <Button type="submit" form="new-connection" variant="primary" disabled={connectionSubmitBlocked({ busy, name, kind, savedApp: !!savedApp, newApp, mcpUrl: f.mcp_url })}>
+            <Button type="submit" form="new-connection" variant="primary" disabled={connectionSubmitBlocked({ busy: busy || discovering, name, kind, savedApp: !!savedApp, newApp, mcpUrl })}>
               {oauthBrowser ? (savedApp ? $t("settings.connections.connect") : $t("settings.connections.saveConnect")) : $t("settings.connections.save")}
             </Button>
           </div>
         </div>
-      </div>
+      </div>}
 
       <div className="mb-3 flex items-end justify-between gap-2 px-1">
         <h2 className="text-base font-medium text-fg">{workspace ? $t("settings.connections.connectionsHere") : $t("settings.connections.connections")}</h2>
@@ -1096,10 +1186,10 @@ export function Connections({
                   <p className="mt-0.5 text-xs text-fg-muted">{$t("settings.connections.updated", { slice: s.updatedAt.slice(0, 10) })}</p>
                   {grant && <GrantStatus c={grant} />}
                   <SecretHealth health={s.health ?? null} />
-                  <SecretSites row={s} tenant={tenant} workspace={workspace} editable={!workspace || s.scope === "workspace"} />
+                  <SecretSites row={s} tenant={tenant} workspace={workspace} editable={editable && (!workspace || s.scope === "workspace")} />
                   {!workspace && s.scope === "account" && <SecretWorkspaces row={s} tenant={tenant} choices={limitTo} />}
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
+                {editable && <div className="flex shrink-0 items-center gap-1">
                 {grant?.client && (!workspace || s.scope === "workspace") ? (
                   <Button variant={grant.status === "ok" ? "secondary" : "primary"} onClick={() => reconnect(s)}>{$t("settings.connections.reconnect")}</Button>
                 ) : !workspace && hasClient(s.name) && (
@@ -1108,7 +1198,7 @@ export function Connections({
                 {(!workspace || s.scope === "workspace") && (
                   <Button variant="ghost" className="hover:text-danger" onClick={() => remove(s)}>{$t("settings.connections.delete2")}</Button>
                 )}
-                </div>
+                </div>}
               </li>
             ); })}
           </ul>

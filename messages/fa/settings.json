@@ -375,7 +375,11 @@
     "mcpServerUrl": "آدرس سرور MCP",
     "mcpServerHow": "{brand} روش ورود سرور را پیدا می‌کند، خودش را آنجا ثبت می‌کند و صفحه‌ی تأیید را باز می‌کند. اتصال به سایت همان سرور محدود می‌شود و توکن هیچ‌وقت وارد سندباکس نمی‌شود. در فایل ابزار یا <code>mcpServers:</code> زیر <code>headers:</code> بنویسید <code>Authorization: {header}</code>.",
     "mcpClientIdOptional": "شناسه‌ی کلاینت (فقط اگر سرور اجازه‌ی ثبت خودکار نمی‌دهد)",
-    "mcpRedirectForApp": "اپ را با این آدرس بازگشت ثبت کنید: <code>{url}</code>"
+    "mcpRedirectForApp": "اپ را با این آدرس بازگشت ثبت کنید: <code>{url}</code>",
+    "providerPreset": "ارائه‌دهنده",
+    "customProvider": "OAuth 2.0 سفارشی",
+    "providerDocs": "راه‌اندازی OAuth برای {name}",
+    "aCredentialAgentsUseByNameText": "اعتبارنامه‌هایی را مدیریت کنید که عامل‌ها و ابزارها برای ورود به سرویس‌ها به کار می‌برند."
   },
   "customers": {
     "anAdminWithEveryWorkspaceChanges": "ادمینی که به هر {@workspace.one} دسترسی دارد این‌ها را تغییر می‌دهد.",
@@ -854,7 +858,7 @@
     "linkCopied": "لینک کپی شد"
   },
   "webhook-subscriptions": {
-    "title": "اشتراک‌های وب‌هوک",
+    "title": "اشتراک‌های رویداد",
     "description": "وب‌هوک‌های خود سازمان: {brand} رویدادهایی را که هر کدام فهرست کرده، از همه {@workspace.other} یا آن‌هایی که نام می‌برید، با کلید امضای خودش (Standard Webhooks) POST می‌کند. همان {cli} webhooks subscriptions و /v1/webhooks.",
     "refused": "رد شد (HTTP {status})",
     "subscribed": "{id} ساخته شد.",
@@ -878,7 +882,7 @@
     "stateSwitchedOff": "خاموش‌شده",
     "stateOn": "روشن",
     "facts": "رویدادها {events} · {projects} · کلید {hint}",
-    "everyProject": "همه {@workspace.other}",
+    "everyProject": "همهٔ {@workspace.Other}",
     "switchedOffWhy": "{brand} آن را خاموش کرد: {reason}. گیرنده را درست کنید، سپس یک آزمایش یا تحویل دوباره بفرستید: با پذیرفته شدن، دوباره روشن می‌شود.",
     "test": "فرستادن آزمایش",
     "turnOff": "خاموش کردن",
@@ -887,17 +891,24 @@
     "hideDeliveries": "پنهان کردن تحویل‌ها",
     "addTitle": "افزودن اشتراک",
     "url": "URL",
-    "urlHint": "https؛ هر رویداد به این نشانی POST می‌شود",
+    "urlHint": "رویدادها به این نشانی HTTPS فرستاده می‌شوند.",
     "projects": "{@workspace.Other}",
     "removeChoice": "حذف {name}",
     "addChoice": "افزودن «{name}»",
-    "projectsHint": "برای همه {@workspace.other} خالی بگذارید.",
+    "projectsHint": "برای همهٔ {@workspace.Other} خالی بگذارید.",
     "events": "رویدادها",
-    "everyEvent": "همه رویدادها",
-    "askingOnly": "پرسش‌های یک عامل",
+    "askingOnly": "یک اجرا منتظر پاسخ به پرسشی است که عاملی مطرح کرده است.",
     "note": "یادداشت",
     "add": "افزودن اشتراک",
-    "needsAdmin": "اشتراک‌های وب‌هوک رویدادهای همه {@workspace.other} را می‌گیرند: مدیری که به همه {@workspace.other} دسترسی دارد آن‌ها را مدیریت می‌کند."
+    "needsAdmin": "اشتراک‌های وب‌هوک رویدادهای همه {@workspace.other} را می‌گیرند: مدیری که به همه {@workspace.other} دسترسی دارد آن‌ها را مدیریت می‌کند.",
+    "urlInvalid": "یک نشانی معتبر HTTP یا HTTPS وارد کنید.",
+    "eventsHint": "رویدادهایی را که باید فرستاده شوند انتخاب کنید.",
+    "runs": "اجراها",
+    "people": "افراد",
+    "money": "هزینه",
+    "health": "سلامت",
+    "all": "همه",
+    "everyEventAbout": "همهٔ رویدادها به‌جز تحویل‌های آزمایشی را بفرست."
   },
   "tracked": {
     "add": "افزودن",

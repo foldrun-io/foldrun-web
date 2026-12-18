@@ -5,6 +5,7 @@
 // `scopes`, when given, is what this connection asks for instead of the
 // client's default; the connection keeps it, so a reconnect asks again for
 // the same. One registered app serves every API its provider offers.
+// create_only refuses to store consent under a name already in the vault.
 
 import { NextRequest } from "next/server";
 import { errorResponse, requirePermission, refuse } from "@/server/api";
@@ -14,6 +15,7 @@ import { getOAuthClient } from "@/platform/oauth-clients";
 import { idempotent } from "@/server/idempotency";
 import { startBound, handoff, inBrowser } from "@/server/oauth-browser";
 import { scopesOf } from "@/server/oauth-scopes";
+import { isConnectionDraftId } from "@/shared/oauth-connection-location";
 import { jsonObject } from "@/server/body";
 
 async function postOnce(req: NextRequest) {
@@ -24,10 +26,15 @@ async function postOnce(req: NextRequest) {
       secret?: string;
       workspace?: string;
       scopes?: unknown;
+      connection_flow?: unknown;
+      create_only?: unknown;
     };
     if (!body.client || !body.secret) {
       return refuse("expected { client, secret }", 400);
     }
+    if (body.create_only !== undefined && typeof body.create_only !== "boolean") return refuse("create_only must be a boolean", 400);
+    const flow = body.connection_flow;
+    if (flow !== undefined && flow !== "dashboard" && !isConnectionDraftId(flow)) return refuse("connection_flow must be dashboard or a draft UUID", 400);
     const scopes = scopesOf(body.scopes);
     if (scopes instanceof Error) return refuse(scopes.message, 400);
     // The callback stores what this starts, with no caller left to ask: the
@@ -41,8 +48,8 @@ async function postOnce(req: NextRequest) {
     // callback must see again). A key — the CLI — has no browser here, so it
     // gets a hand-off page where a signed-in person accepts first; the answer
     // is `{ url }` either way, so a CLI that opens it needs no change.
-    if (!inBrowser(actor)) return await handoff(req, tenant, actor, { client: body.client, secret: body.secret, workspace: body.workspace || undefined, scopes });
-    return await startBound(req, tenant, body.secret, scopes === null ? config : { ...config, scopes }, body.workspace || undefined);
+    if (!inBrowser(actor)) return await handoff(req, tenant, actor, { client: body.client, secret: body.secret, workspace: body.workspace || undefined, scopes, createOnly: body.create_only });
+    return await startBound(req, tenant, body.secret, scopes === null ? config : { ...config, scopes }, body.workspace || undefined, {}, undefined, flow, body.create_only);
   } catch (err) {
     return errorResponse(err);
   }

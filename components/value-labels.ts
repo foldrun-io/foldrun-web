@@ -53,7 +53,29 @@ export const SOCKET_REASON_LABEL: Readonly<Record<string, string>> = localized((
 export const WEBHOOK_OUTCOME_LABEL: Readonly<Record<string, string>> = localized(() => ({ "error": $t("values.webhookOutcome.error"), "accepted": $t("values.webhookOutcome.accepted"), "invalid-token": $t("values.webhookOutcome.invalidToken"), "invalid-signature": $t("values.webhookOutcome.invalidSignature"), "not-webhook": $t("values.webhookOutcome.notWebhook"), "no-flow": $t("values.webhookOutcome.noFlow"), "dropped": $t("values.webhookOutcome.dropped"), "hook-refused": $t("values.webhookOutcome.hookRefused"), "answered": $t("values.webhookOutcome.answered") }));
 
 /** What each webhook event means (FOL-683), core's names in the reader's language. */
-export const WEBHOOK_EVENT_LABEL: Readonly<Record<string, string>> = localized(() => ({ "failed": $t("values.webhookEvent.failed"), "completed": $t("values.webhookEvent.completed"), "blocked": $t("values.webhookEvent.blocked"), "awaiting-approval": $t("values.webhookEvent.awaiting-approval"), "quarantined": $t("values.webhookEvent.quarantined"), "sla": $t("values.webhookEvent.sla"), "budget": $t("values.webhookEvent.budget"), "security": $t("values.webhookEvent.security"), "room": $t("values.webhookEvent.room"), "alert": $t("values.webhookEvent.alert"), "provider": $t("values.webhookEvent.provider"), "paused": $t("values.webhookEvent.paused") }));
+const WEBHOOK_EVENT_DESCRIPTION: Readonly<Record<string, string>> = localized(() => ({ "failed": $t("values.webhookEvent.failed"), "completed": $t("values.webhookEvent.completed"), "blocked": $t("values.webhookEvent.blocked"), "awaiting-approval": $t("values.webhookEvent.awaiting-approval"), "quarantined": $t("values.webhookEvent.quarantined"), "sla": $t("values.webhookEvent.sla"), "budget": $t("values.webhookEvent.budget"), "security": $t("values.webhookEvent.security"), "room": $t("values.webhookEvent.room"), "alert": $t("values.webhookEvent.alert"), "provider": $t("values.webhookEvent.provider"), "paused": $t("values.webhookEvent.paused") }));
+
+export const WEBHOOK_EVENT_LABEL: Readonly<Record<string, string>> = localized(() => ({
+  "failed": $t("values.webhookFilter.failed"),
+  "completed": $t("values.webhookFilter.completed"),
+  "blocked": $t("values.webhookFilter.blocked"),
+  "paused": $t("values.webhookFilter.paused"),
+  "quarantined": $t("values.webhookFilter.quarantined"),
+  "sla": $t("values.webhookFilter.sla"),
+  "awaiting-approval": $t("values.webhookFilter.awaiting-approval"),
+  "asking": $t("values.webhookFilter.asking"),
+  "budget": $t("values.webhookFilter.budget"),
+  "room": $t("values.webhookFilter.room"),
+  "provider": $t("values.webhookFilter.provider"),
+  "alert": $t("values.webhookFilter.alert"),
+  "security": $t("values.webhookFilter.security"),
+  "*": $t("values.webhookFilter.all"),
+}));
+
+export function webhookEventDescriptions() {
+  return Object.entries(WEBHOOK_EVENT_DESCRIPTION).map(([name, about]) => ({ name, about }));
+}
+
 export const DELIVERY_STATUS_LABEL: Readonly<Record<string, string>> = localized(() => ({ "failed": $t("values.deliveryStatus.failed"), "skipped": $t("values.deliveryStatus.skipped"), "delivered": $t("values.deliveryStatus.delivered"), "retrying": $t("values.deliveryStatus.retrying") }));
 
 export const ISSUE_STATUS_LABEL: Readonly<Record<string, string>> = localized(() => ({ "acknowledged": $t("values.issueStatus.acknowledged"), "snoozed": $t("values.issueStatus.snoozed"), "resolved": $t("values.issueStatus.resolved") }));
@@ -80,7 +102,7 @@ export const TOOL_UNIT_LABEL: Readonly<Record<string, string>> = localized(() =>
 export const toolUnitLabel = (unit: string): string => TOOL_UNIT_LABEL[unit.trim().replace(/\s+/g, "-")] ?? unit;
 
 /** An MCP server's transport and an API's kind (the Connections pages, 6 Dec 2026). */
-export const MCP_TRANSPORT_LABEL: Readonly<Record<string, string>> = localized(() => ({ "http": $t("values.mcpTransport.http"), "stdio": $t("values.mcpTransport.stdio") }));
+export const MCP_TRANSPORT_LABEL: Readonly<Record<string, string>> = localized(() => ({ "http": $t("values.mcpTransport.http"), "stdio": $t("values.mcpTransport.stdio"), "sse": $t("values.mcpTransport.sse") }));
 export const API_KIND_LABEL: Readonly<Record<string, string>> = localized(() => ({ "http": $t("values.apiKind.http"), "openapi": $t("values.apiKind.openapi"), "graphql": $t("values.apiKind.graphql"), "grpc": $t("values.apiKind.grpc"), "websocket": $t("values.apiKind.websocket") }));
 export const ENDPOINT_DOOR_LABEL: Readonly<Record<string, string>> = localized(() => ({ "webhook": $t("values.endpointDoor.webhook"), "email": $t("values.endpointDoor.email"), "a2a": $t("values.endpointDoor.a2a") }));
 

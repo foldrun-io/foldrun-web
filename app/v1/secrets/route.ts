@@ -61,6 +61,7 @@ async function putOnce(req: NextRequest) {
     const { tenant, actor } = await requirePermission(req, "secrets:write");
     const body = (await jsonObject(req)) as {
       name?: string;
+      create_only?: unknown;
       value?: string;
       oauth2?: OAuth2Config;
       service_account?: ServiceAccountConfig;
@@ -86,6 +87,7 @@ async function putOnce(req: NextRequest) {
       workspaces?: unknown;
       projects?: unknown;
     };
+    if (body.create_only !== undefined && typeof body.create_only !== "boolean") return refuse("create_only must be a boolean", 400);
     if (!body.name) return refuse("expected { name }", 400);
     if (body.sites !== undefined && !isSiteList(body.sites)) return refuse("sites is a list of domains, like [\"api.example.com\", \"*.example.com\"]", 400);
     const scope = scopeOf(req, body);
@@ -99,7 +101,10 @@ async function putOnce(req: NextRequest) {
     // server/secret-writes.ts, shared with the OAuth connect routes.
     body.name = await assertMayWriteSecret(tenant, actor, body.name, scope);
     // The value and its limit in one locked write: never open in between.
-    const limit = requested !== undefined ? { workspaces: requested, exists: workspaceExists(tenant) } : {};
+    const limit = {
+      createOnly: body.create_only === true,
+      ...(requested !== undefined ? { workspaces: requested, exists: workspaceExists(tenant) } : {}),
+    };
     // An oauth2 secret being replaced (a reconnect from the CLI, a rotation):
     // its old grant is revoked at the provider once the new value is in.
     let before!: ReturnType<typeof oauthBefore>;

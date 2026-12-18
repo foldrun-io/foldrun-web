@@ -10,11 +10,11 @@ import Link from "@foldrun/ui/react/link";
 import { Page, PageHeader, Panel, EmptyState, Tag, Chip } from "@foldrun/ui/react/page";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
 import { CopyField } from "@/components/copy-field";
-import { CreateButton } from "@/components/create";
+import { AddConnectionTool } from "@/components/add-connection-tool";
 import { AddRemoteButton } from "@/components/add-remote";
-import { startFrom } from "@/server/starters";
 import { API_KIND_LABEL, MCP_TRANSPORT_LABEL, labelOf } from "@/components/value-labels";
 import { listNoMatch, listText } from "@/components/list-text";
+import { oauthConnectionsHref } from "@/shared/oauth-connection-location";
 import type { ConnectionTab } from "@/components/nav-model";
 import type { TeamConnections, WaysIn } from "@/server/connections";
 
@@ -29,15 +29,9 @@ type Props = {
   tenant: string;
   /** The agents a remote may be added to, each with its project. */
   agents: { project: string; agent: string }[];
-  /** The viewer sees every project: may add to the team's shelf. */
-  accountWide: boolean;
-};
-
-// The tool shapes each page adds (server/starters.ts): an MCP server is a
-// tool with transport: mcp; an API is an HTTP, GraphQL, WebSocket or gRPC tool.
-const shapesFor = (keep: string[]) => {
-  const all = startFrom("tools");
-  return all ? { key: all.key, choices: all.choices.filter((c) => keep.includes(c.value)) } : undefined;
+  writableProjects: string[];
+  organizationWrite: boolean;
+  canConnectOAuth: boolean;
 };
 
 // A team tool's row opens nothing: the library editor lists every project that
@@ -45,8 +39,8 @@ const shapesFor = (keep: string[]) => {
 // Every other row opens the thing that defines it, on its own page (owner,
 // 12 Dec 2026: Files is only a way in): an agent's mcpServers: its agent, a
 // tool its tool, the project's AGENTS.md its settings.
-const fileHref = (project: string, file: string, qs: string) => {
-  if (file.startsWith("library/")) return undefined;
+const fileHref = (project: string | null, file: string, qs: string) => {
+  if (project === null || file.startsWith("library/")) return undefined;
   const base = `/dashboard/${encodeURIComponent(project)}`;
   const amp = qs.startsWith("?") ? `&${qs.slice(1)}` : qs;
   const agent = /^agents\/([^/]+)\/agent\.md$/.exec(file);
@@ -61,15 +55,18 @@ function Agents({ agents }: { agents: string[] }) {
   return <span className="flex flex-wrap gap-1">{agents.map((a) => <Chip key={a}>{a}</Chip>)}</span>;
 }
 
-export function ConnectionsView({ tab, project, data, ways, qs, tenant, agents, accountWide }: Props) {
-  // A new tool lands on the team's shelf from the team's page, in the project from a project's (owner, 11 Dec 2026: an add on every page that holds things).
-  // The team's shelf takes writes from an account-wide viewer alone.
-  const addTool = (label: string, keep: string[]) => (!project && !accountWide ? null : (
-    <CreateButton key={keep.join(",")} kind="tools" tenant={tenant} workspace={project ?? undefined} scopes={project ? ["workspace"] : ["account"]} label={label} variants={shapesFor(keep)} />
-  ));
+export function ConnectionsView({ tab, project, data, ways, qs, tenant, agents, writableProjects, organizationWrite, canConnectOAuth }: Props) {
+  const addTool = (mcp: boolean) => (organizationWrite || writableProjects.length > 0)
+    ? <AddConnectionTool key={tab} mcp={mcp} tenant={tenant} project={project} projects={writableProjects} organization={organizationWrite} canConnectOAuth={canConnectOAuth} />
+    : null;
+  const oauthLink = <p className="text-sm"><Link href={oauthConnectionsHref(tenant, project ?? undefined)}>
+    {$t("components.connections-view.signInWithOAuth")}
+  </Link></p>;
   const team = project === null;
   const projectCol = team ? [{ key: "project", header: $t("components.connections-view.project"), hide: "sm" as const }] : [];
   const projectCell = (p: string) => (team ? { project: <Tag>{p}</Tag> } : {});
+  const scopeCol = { key: "scope", header: $t("components.add-connection-tool.scope") };
+  const scopeLabel = (p: string | null) => p ?? $t("components.connections-view.organizationScope");
 
   // The team's API endpoints (In/Out S1, FOL-786): the shared addresses any
   // key or connected app calls. A flow's own address (webhook, email, A2A)
@@ -144,13 +141,13 @@ export function ConnectionsView({ tab, project, data, ways, qs, tenant, agents, 
   if (tab === "mcp") {
     const rows: Row[] = data.mcpServers.map((m) => ({
       key: `${m.project}/${m.name}/${m.target}/${m.file}`,
-      search: [m.name, m.target, m.project, ...m.agents].join(" "),
+      search: [m.name, m.target, scopeLabel(m.project), ...m.agents].join(" "),
       href: fileHref(m.project, m.file, qs),
       icon: <Server />,
       name: m.name,
       sub: <span className="font-mono">{m.target}</span>,
       cells: {
-        ...projectCell(m.project),
+        scope: <Tag>{scopeLabel(m.project)}</Tag>,
         transport: <Tag>{labelOf(MCP_TRANSPORT_LABEL, m.transport)}</Tag>,
         auth: m.authenticated ? <Chip>{$t("components.connections-view.authenticated")}</Chip> : <span className="text-fg-tertiary">—</span>,
         agents: <Agents agents={m.agents} />,
@@ -158,14 +155,15 @@ export function ConnectionsView({ tab, project, data, ways, qs, tenant, agents, 
     }));
     return (
       <Page>
-        <PageHeader title={$t("components.nav-model.mcpServers")} description={$t("components.connections-view.mcpLine")} actions={addTool($t("components.connections-view.addMcp"), ["mcp"])} />
+        <PageHeader title={$t("components.nav-model.mcpServers")} description={$t("components.connections-view.mcpLine")} actions={addTool(true)} />
+        {oauthLink}
         <ResourceList
           text={listText()}
           noMatch={listNoMatch()}
           id={team ? "team-mcp-servers" : "mcp-servers"}
           search={$t("components.connections-view.search")}
           nameHeader={$t("components.connections-view.name")}
-          columns={[...projectCol, { key: "transport", header: $t("components.connections-view.transport"), hide: "sm" }, { key: "auth", header: $t("components.connections-view.auth"), hide: "md" }, { key: "agents", header: $t("components.connections-view.agents") }]}
+          columns={[scopeCol, { key: "transport", header: $t("components.connections-view.transport"), hide: "sm" }, { key: "auth", header: $t("components.connections-view.auth"), hide: "md" }, { key: "agents", header: $t("components.connections-view.agents") }]}
           rows={rows}
           empty={<EmptyState icon={<Server />} title={$t("components.connections-view.noMcp")} description={$t("components.connections-view.noMcpHint")} />}
         />
@@ -175,13 +173,13 @@ export function ConnectionsView({ tab, project, data, ways, qs, tenant, agents, 
 
   const rows: Row[] = data.apis.map((a) => ({
     key: `${a.project}/${a.name}/${a.target}/${a.file}`,
-    search: [a.name, a.target, a.kind, a.project, ...a.agents].join(" "),
+    search: [a.name, a.target, a.kind, scopeLabel(a.project), ...a.agents].join(" "),
     href: fileHref(a.project, a.file, qs),
     icon: <Cable />,
     name: a.name,
     sub: <span className="font-mono">{a.target}</span>,
     cells: {
-      ...projectCell(a.project),
+      scope: <Tag>{scopeLabel(a.project)}</Tag>,
       kind: <Tag>{labelOf(API_KIND_LABEL, a.kind)}</Tag>,
       methods: <span className="font-mono text-fg-secondary">{a.methods.join(" ")}</span>,
       agents: <Agents agents={a.agents} />,
@@ -196,14 +194,15 @@ export function ConnectionsView({ tab, project, data, ways, qs, tenant, agents, 
   }));
   return (
     <Page>
-      <PageHeader title={$t("components.nav-model.apisServices")} description={$t("components.connections-view.servicesLine")} actions={addTool($t("components.connections-view.addApi"), ["http", "graphql", "websocket", "grpc"])} />
+      <PageHeader title={$t("components.nav-model.apisServices")} description={$t("components.connections-view.servicesLine")} actions={addTool(false)} />
+      {oauthLink}
       <ResourceList
         text={listText()}
         noMatch={listNoMatch()}
         id={team ? "team-services" : "services"}
         search={$t("components.connections-view.search")}
         nameHeader={$t("components.connections-view.name")}
-        columns={[...projectCol, { key: "kind", header: $t("components.connections-view.kind"), hide: "sm" }, { key: "methods", header: $t("components.connections-view.methods"), hide: "md" }, { key: "agents", header: $t("components.connections-view.agents") }]}
+        columns={[scopeCol, { key: "kind", header: $t("components.connections-view.kind"), hide: "sm" }, { key: "methods", header: $t("components.connections-view.methods"), hide: "md" }, { key: "agents", header: $t("components.connections-view.agents") }]}
         rows={rows}
         empty={<EmptyState icon={<Cable />} title={$t("components.connections-view.noApis")} description={$t("components.connections-view.noApisHint")} />}
       />

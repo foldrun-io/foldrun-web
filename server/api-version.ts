@@ -107,9 +107,25 @@ export function attachmentDefault(method: string, path: string): string | null {
 
 export const ORGANIZATION_VERSION = "2026-12-24";
 
+export const ORGANIZATION_CONNECTIONS_VERSION = "2026-12-26";
+
 export const GATEWAY_KEY_RETIREMENT = 'Claude Code keys can no longer be issued. Create an API key with model access on POST /v1/keys and omit "purpose". Move any top-level "capUsd", "dailyUsd", and "walletUsd" into "modelAccess". Send "modelAccess": {} only for a key without per-key spending limits.';
 
 export const VERSION_CHANGES: VersionChange[] = [
+  {
+    version: ORGANIZATION_CONNECTIONS_VERSION,
+    summary: "Organization connections list each shared MCP server and API once with project: null. Organization and project connections identify legacy SSE servers with transport: sse.",
+    routes: [
+      { method: "GET", path: /^\/v1\/organization\/connections$/, file: "app/v1/organization/connections/route.ts" },
+      { method: "GET", path: /^\/v1\/projects\/[^/]+\/connections$/, file: "app/v1/projects/[workspace]/connections/route.ts" },
+    ],
+    // The organization handler assembles the per-project rows for older pins.
+    downgrade(body) {
+      const data = body as { mcpServers?: { transport: string }[] } | null;
+      if (!Array.isArray(data?.mcpServers)) return body;
+      return { ...data, mcpServers: data.mcpServers.map((row) => row.transport === "sse" ? { ...row, transport: "http" } : row) };
+    },
+  },
   {
     version: "2026-12-25",
     summary: "Creating or rotating the older Claude Code key kind is refused on all pins. Use an API key with modelAccess.",

@@ -1,3 +1,4 @@
+import { oauthConnectionsHref, OAUTH_CONNECTIONS_PATH } from "@/shared/oauth-connection-location";
 // The dashboard's navigation, as data (UI refactor, Nov 2026). The sidebar,
 // the bar's title, the phone menu and the tests all read this one place.
 //
@@ -297,6 +298,7 @@ export function accountNav(pathname: string, tenant: string, counts: { inbox?: n
           { name: $t("components.nav-model.mcpServers"), href: tconn("mcp"), icon: "servers" as const, on: tconnTab === "mcp" },
           { name: $t("components.nav-model.remoteAgents"), href: tconn("remotes"), icon: "remotes" as const, on: tconnTab === "remotes" },
           { name: $t("components.nav-model.apisServices"), href: tconn("services"), icon: "services" as const, on: tconnTab === "services" },
+          { name: $t("components.nav-model.secretsConnections"), href: oauthConnectionsHref(tenant), icon: "keys" as const, on: pathname === OAUTH_CONNECTIONS_PATH },
         ],
       },
       // Usage, Billing and Settings are in the sidebar too (30 Nov 2026, UX

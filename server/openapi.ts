@@ -73,7 +73,7 @@ const OPEN = [
   /^\/v1\/billing\/stripe$/, /^\/v1\/billing\/confirm$/,
   // A storefront's HMAC signature (X-Foldrun-Partner/Timestamp/Signature), never a key.
   /^\/v1\/billing\/partner\//,
-  /^\/v1\/auth\/(signup|login|forgot|reset|verify|mfa\/verify)$/, /^\/v1\/cli\/login(\/\{id\})?$/, /^\/v1\/oauth\/callback$/, /^\/v1\/oauth\/client-metadata$/,
+  /^\/v1\/auth\/(signup|login|forgot|reset|verify|mfa\/verify)$/, /^\/v1\/cli\/login(\/\{id\})?$/, /^\/v1\/oauth\/callback$/, /^\/v1\/oauth\/(client-metadata|presets)$/,
   // An app signing in (server/oauth-sign-in.ts): there is no key yet; that is what is being made.
   /^\/v1\/signin\/(authorize|device|verify|token|revoke)$/,
   /^\/s\//,
@@ -113,8 +113,8 @@ const nullable = (s: Schema): Schema => ({ ...s, type: [s.type as string, "null"
 // The In/Out doors (server/connections.ts): names, hosts and paths, never a secret's value.
 const CONNECTION_ROWS = (extra: Record<string, Schema>): Record<string, Schema> => ({
   remotes: { type: "array", items: obj({ ...extra, name: str(), card: str("the agent card's origin: a path or query may hold a token, so the card's own address is in the file"), origin: str(), secret: str("the vault secret's NAME it authenticates with"), agents: { type: "array", items: str() }, file: str() }) },
-  mcpServers: { type: "array", items: obj({ ...extra, name: str(), transport: str("http | stdio"), target: str("the URL's origin, or the program's file name (\"program\" when it cannot be read safely)"), authenticated: { type: "boolean" }, agents: { type: "array", items: str() }, file: str() }) },
-  apis: { type: "array", items: obj({ ...extra, name: str(), kind: str("http | openapi | graphql | grpc | websocket"), target: str("the base URL's origin"), methods: { type: "array", items: str() }, authenticated: { type: "boolean" }, agents: { type: "array", items: str() }, file: str() }) },
+  mcpServers: { type: "array", items: obj({ ...extra, ...(extra.project ? { project: nstr("project name, or null for an organization tool") } : {}), name: str(), transport: str("http | sse | stdio"), target: str("the URL's origin, or the program's file name (\"program\" when it cannot be read safely)"), authenticated: { type: "boolean" }, agents: { type: "array", items: str() }, file: str() }) },
+  apis: { type: "array", items: obj({ ...extra, ...(extra.project ? { project: nstr("project name, or null for an organization tool") } : {}), name: str(), kind: str("http | openapi | graphql | grpc | websocket"), target: str("the base URL's origin"), methods: { type: "array", items: str() }, authenticated: { type: "boolean" }, agents: { type: "array", items: str() }, file: str() }) },
   sites: { type: "array", items: obj({ ...extra, host: str(), from: { type: "array", items: str(), description: "an agent's name, project, organization or tool <name>" } }) },
 });
 const CONNECTIONS = obj(CONNECTION_ROWS({}));
@@ -401,6 +401,15 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     }),
     response: obj({ ok: bool, changed: bool }),
   },
+  "GET /v1/oauth/presets": {
+    response: obj({
+      providers: { type: "array", items: obj({
+        id: str(), label: str(), docs_url: str(), authorize_url: str(), token_url: str(),
+        issuer: str(), scopes_example: str(), authorize_extra: { type: "object", additionalProperties: str() },
+        token_auth: str(), token_format: str(), pkce: bool,
+      }, ["id", "label", "docs_url", "authorize_url", "token_url", "scopes_example"]) },
+    }, ["providers"]),
+  },
   "GET /v1/secrets": {
     query: [{ name: "workspace", description: "that project's own store; omitted, the organization's" }],
     response: obj({
@@ -421,7 +430,8 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     body: obj(
       {
         name: str(), value: str("write-only, never returned"), workspace: str("that project's own store; omitted, the organization's"),
-        oauth2: { ...GENERIC, description: "a refresh recipe: { token_url, client_id, client_secret?, refresh_token?, grant_type? (refresh_token or client_credentials), extra?, token_auth? (client_secret_post, client_secret_basic, none or private_key_jwt; absent is the form body), client_assertion_key? / _kid? / _alg? / _cert? (private_key_jwt), generate_key? (private_key_jwt with no key: one is made and its public_jwk answered), revocation_url?, dpop? (true: a DPoP key is made for it), dpop_key?, tls_client_cert? / tls_client_key? / tls_client_passphrase? (tls_client_auth) }" },
+        create_only: { ...bool, description: "claim an unused name in this scope; 409 if the name is already stored" },
+        oauth2: { ...GENERIC, description: "a refresh recipe: { token_url, refresh_url? (a separate HTTPS refresh endpoint), client_id, client_secret?, refresh_token?, grant_type? (refresh_token or client_credentials), extra?, token_auth? (client_secret_post, client_secret_basic, none or private_key_jwt; absent is the form body), token_format? (json for providers that require it), client_assertion_key? / _kid? / _alg? / _cert? (private_key_jwt), generate_key? (private_key_jwt with no key: one is made and its public_jwk answered), revocation_url?, dpop? (true: a DPoP key is made for it), dpop_key?, tls_client_cert? / tls_client_key? / tls_client_passphrase? (tls_client_auth) }" },
         service_account: GENERIC, ssh: GENERIC, api: GENERIC,
         client_cert: { ...GENERIC, description: "a client certificate for mutual TLS: { cert, key, passphrase?, export? }" },
         identity: { ...GENERIC, description: "a keyless cloud identity: { audience }" },
@@ -944,6 +954,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "DELETE /v1/projects/{project}/flows/draft": ["410"],
   // Not there (404); a file the library cannot hold, or one already there without overwrite (409).
   "POST /v1/projects/{project}/source/share": ["404", "409"],
+  // A create-only write found a secret already in that scope.
+  "PUT /v1/secrets": ["409"],
   // No secret by that name.
   "PATCH /v1/secrets": ["404", "409"],
   // Renaming onto a taken name, or a secret limited to this workspace that
@@ -998,6 +1010,7 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // no saved OAuth client, gallery tool or workspace by the name in the body.
   "POST /v1/oauth/start": ["404"],
   "POST /v1/oauth/device": ["404"],
+  "POST /v1/oauth/device/{id}": ["409"],
   "GET /v1/organization/knowledge/history": ["404"],
   "GET /v1/organization/tools/history": ["404"],
   "GET /v1/organization/hooks/history": ["404"],

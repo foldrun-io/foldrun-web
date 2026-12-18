@@ -22,13 +22,12 @@ const ts = createRequire(import.meta.url)(path.join(WEB, "node_modules/typescrip
 const VISIBLE_ATTRS = new Set(["title", "label", "placeholder", "aria-label", "alt", "description", "hint", "help", "empty", "emptyText", "confirmLabel", "cancelLabel", "noun", "meta", "subtitle", "heading", "message", "text", "tooltip", "summary", "allLabel", "caption", "legend"]);
 const VISIBLE_KEYS = /^(title|label|placeholder|description|hint|help|empty|message|text|tooltip|summary|meta|subtitle|heading|allLabel|blurb|body|lead|detail|note|why|cta|caption)$/;
 
-/** The files under app/ and components/ in this checkout: what git tracks,
- *  or — in a copy with no .git, such as foldrun-admin's hosted check, which
- *  unpacks `git archive` — what is on disk. */
+/** The files under app/ and components/, including new, non-ignored source
+ *  files in an uncommitted worktree. In a copy with no .git, read the disk. */
 function sourceFiles() {
   let tracked = [];
   try {
-    tracked = execFileSync("git", ["ls-files", "app", "components"], { cwd: WEB, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter(Boolean);
+    tracked = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "app", "components"], { cwd: WEB, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter(Boolean);
   } catch {
     // not a git checkout: read the disk below
   }

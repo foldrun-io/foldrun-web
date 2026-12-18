@@ -1,6 +1,5 @@
 import { DoorAddButton } from "@/components/door-add-button";
 import { FLAG_DESCRIPTION, labelOf } from "@/components/value-labels";
-import { WEBHOOK_EVENT_LABEL } from "@/components/value-labels";
 import { $rich, $t, brandWords, localized } from "@/i18n";
 import { scopeAllows } from "@/platform/scope";
 import { platform } from "@/lib/platform";
@@ -41,7 +40,7 @@ import { allowedOf, enforcedLimits } from "@/platform/plan-limits";
 import { WebhookSubscriptionsCard } from "./webhook-subscriptions";
 import { listSubscriptions, MAX_SUBSCRIPTIONS } from "@/platform/webhook-subscriptions";
 import { withEndpoint } from "@/server/webhook-subscriptions";
-import { WEBHOOK_EVENTS } from "@/lib/webhook-events";
+import { webhookEventDescriptions } from "@/components/value-labels";
 import { customerLimits, listBlocked, CUSTOMER_DEFAULTS } from "@/platform/customers";
 import { spendByCustomer } from "@/platform/model-usage";
 import { chargeMargin } from "@/platform/model-gateway";
@@ -688,9 +687,9 @@ async function SubscriptionsSection({
         {scope === null && (role === null || can(role, "project:manage")) && (await viewerSeesTokens()) ? (
           <WebhookSubscriptionsCard
             tenant={tenant}
-            projectNames={listWorkspaces(tenant).map(w => w.name)}
             subscriptions={await Promise.all((await listSubscriptions(tenant)).map((s) => withEndpoint(tenant, s)))}
-            events={WEBHOOK_EVENTS.filter((e) => e.name !== "test").map(({ name, about }) => ({ name, about: WEBHOOK_EVENT_LABEL[name] ?? about }))}
+            events={webhookEventDescriptions()}
+            availableProjects={listWorkspaces(tenant).map((w) => w.name)}
             max={MAX_SUBSCRIPTIONS}
           />
         ) : (

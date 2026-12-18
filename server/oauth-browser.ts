@@ -12,12 +12,14 @@ import { publicOrigin, browserHost } from "@/server/auth-flows";
 import type { Actor } from "@/server/auth";
 import { NO_REPLAY_HEADER } from "@/server/idempotency";
 import { refuseWith } from "./api.ts";
+import { oauthConnectionsHref } from "@/shared/oauth-connection-location";
 
 const TTL_MS = 10 * 60 * 1000;
 
 /** The cookie a consent's binding rides in: one per consent, so two
  *  connects in two tabs do not unbind each other. */
 export const bindingCookie = (state: string) => `foldrun_oauth_${state.slice(0, 16)}`;
+export const destinationCookie = (state: string) => `${bindingCookie(state)}_destination`;
 
 /** The redirect URI every consent uses (FOLDRUN_OAUTH_CALLBACK_URL pins it). */
 export const callbackUri = (req: NextRequest) => process.env.FOLDRUN_OAUTH_CALLBACK_URL || `${publicOrigin(req)}/v1/oauth/callback`;
@@ -35,6 +37,8 @@ export async function startBound(
   workspace: string | undefined,
   extra: Record<string, unknown> = {},
   handoffId?: string,
+  connectionFlow?: string,
+  createOnly = false,
 ): Promise<NextResponse> {
   // The binding cookie can only reach the callback if it is on the callback's
   // own host. A callback pinned to another address than the one this page is
@@ -45,14 +49,16 @@ export async function startBound(
     return refuseWith(`open the dashboard at ${callback.origin} to connect — the consent must come back to the browser that starts it`, 409);
   }
   const binding = newBinding();
-  const { url, nonce } = await startOAuthConnect(tenant, secret, config, callback.href, workspace, binding.hash, handoffId);
+  const { url, nonce } = await startOAuthConnect(tenant, secret, config, callback.href, workspace, binding.hash, handoffId, createOnly);
   // Not replayable: an Idempotency-Key retry must get its own cookie with
   // its own consent, not the first one's URL without the cookie.
   const res = NextResponse.json({ ok: true, url, ...extra }, { headers: { [NO_REPLAY_HEADER]: "1" } });
-  res.cookies.set(bindingCookie(nonce), binding.cookie, {
+  const cookieOptions = {
     ...sessionCookieOptions(req, new Date(Date.now() + TTL_MS)),
     path: "/v1/oauth/callback",
-  });
+  };
+  res.cookies.set(bindingCookie(nonce), binding.cookie, cookieOptions);
+  if (connectionFlow) res.cookies.set(destinationCookie(nonce), oauthConnectionsHref(tenant, workspace, connectionFlow), cookieOptions);
   return res;
 }
 
@@ -61,7 +67,7 @@ export async function handoff(
   req: NextRequest,
   tenant: string,
   actor: Actor,
-  h: { client: string; secret: string; workspace?: string; scopes?: string | null },
+  h: { client: string; secret: string; workspace?: string; scopes?: string | null; createOnly?: boolean },
 ): Promise<NextResponse> {
   const id = await parkHandoff({
     tenant,
@@ -70,6 +76,7 @@ export async function handoff(
     ...(h.workspace ? { workspace: h.workspace } : {}),
     // Kept even when empty: a connection made with no scopes reconnects with none.
     ...(typeof h.scopes === "string" ? { scopes: h.scopes } : {}),
+    ...(h.createOnly ? { createOnly: true } : {}),
     by: actor.name,
   });
   return NextResponse.json({ ok: true, url: `${publicOrigin(req)}/dashboard/connect/${id}`, handoff: true });
