@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // The second step of a sign-in. A challenge (from /v1/auth/login) plus a
 // six-digit code from the app, or one backup code. Rate limited per user:
 // six digits is a million guesses, and five minutes is enough to try them
@@ -12,7 +13,7 @@
 // says to reset the password — whoever typed the codes had it.
 
 import { pageBrand } from "@/server/brand";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { readToken, hashFingerprint } from "@/server/auth-tokens";
 import { findUserById, openString, mfaBinding, rebindMfa, consumeBackupCode, mintSession, sessionCookieOptions, SESSION_COOKIE } from "@/server/users";
 import { verifyTotp, hashBackup } from "@/server/totp";
@@ -77,7 +78,7 @@ export async function POST(req: NextRequest) {
     const method = signInMethod(claims.m);
     const session = await mintSession(user, req.headers.get("user-agent"), { mfa: true, method });
     await audit("login", { actor: user.email, tenant: user.tenant, subject: session.sessionId, detail: { mfa: how, method } });
-    const res = NextResponse.json({ ok: true, tenant: user.tenant, workspace: listWorkspaces(user.tenant)[0]?.name ?? null, ...(how === "backup" ? { backupUsed: true } : {}) });
+    const res = versionedJson(req, { ok: true, tenant: user.tenant, workspace: listWorkspaces(user.tenant)[0]?.name ?? null, ...(how === "backup" ? { backupUsed: true } : {}) });
     res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));
     // A GitHub / GitLab sign-in waiting on this login's emailed code is linked
     // once the whole sign-in is done, the second factor included (FOL-539).

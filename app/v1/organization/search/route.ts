@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { versionedJson } from "@/server/api-version";
+import { NextRequest } from "next/server";
 import path from "node:path";
 import fs from "node:fs";
 import { allDocs, docsDir, docSummary, docTitle, withoutBrandMarks } from "@/docs-index";
@@ -117,7 +118,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ hits: rank(hits, q, PER_KIND) });
+    return versionedJson(req, { hits: rank(hits, q, PER_KIND) });
   } catch (err) {
     return errorResponse(err);
   }

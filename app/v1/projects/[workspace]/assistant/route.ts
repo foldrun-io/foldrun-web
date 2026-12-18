@@ -1,3 +1,4 @@
+import { versionedBody, versionedJson } from "@/server/api-version";
 // POST /v1/projects/<ws>/assistant { messages, files?, page?, conversation? }
 //
 // The assistant: one reply in a conversation about building on foldrun,
@@ -21,7 +22,7 @@
 // without it a new one is started. Either way the answer names it.
 
 import fs from "node:fs";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { errorResponse, requirePermission, refuse } from "@/server/api";
 import { parseAssistantRequest } from "@/server/assistant";
 import { pageBrand } from "@/server/brand";
@@ -90,7 +91,7 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
     if (!(req.headers.get("accept") ?? "").includes("text/event-stream")) {
       if (inline) await running;
       const end = await followJob(tenant, job.id, () => undefined);
-      if (end?.type === "done") return NextResponse.json(doneBody(end));
+      if (end?.type === "done") return versionedJson(req, doneBody(end));
       const err = end?.type === "error" ? end : { error: "no answer", status: 500 };
       return refuse(err.error, err.status);
     }
@@ -140,7 +141,7 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
             if (e.type === "queued") send("status", { text: "Waiting for a free assistant" });
             else if (e.type === "started") send("status", { text: "Thinking" });
             else if (e.type === "status" || e.type === "text") send(e.type, { text: e.text });
-            else if (e.type === "done") send("done", doneBody(e));
+            else if (e.type === "done") send("done", versionedBody(req, doneBody(e)));
             else if (e.type === "error") send("error", errorBody(e.error, e.status, { status: e.status }, shape));
           },
           { signal: stop.signal },

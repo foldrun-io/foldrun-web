@@ -6,6 +6,7 @@
 // /v1/mcp/connections/<id>: scopes, projects, who ended it) and Disconnect,
 // which ends every token the connection issued at once.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { $el, $rich, $t } from "@/i18n";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -65,7 +66,7 @@ export function McpConnections({ connections, everyone, projectNames }: { connec
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ role: m.role, access: m.access, ...(workspaces ? { workspaces } : {}), name: m.name }),
     });
-    const j = (await res.json().catch(() => ({}))) as { client_id?: string; client_secret?: string; token_endpoint?: string; error?: string };
+    const j = (await dashboardJson(res).catch(() => ({}))) as { client_id?: string; client_secret?: string; token_endpoint?: string; error?: string };
     setBusy(null);
     if (!res.ok || !j.client_id) { setError(j.error ?? $t("settings.mcp-connections.couldNotRegisterIt")); return; }
     setMade({ client_id: j.client_id, ...(j.client_secret ? { client_secret: j.client_secret } : {}), token_endpoint: j.token_endpoint ?? "" });
@@ -115,7 +116,7 @@ export function McpConnections({ connections, everyone, projectNames }: { connec
     setError(null);
     setBusy(`d:${c.id}`);
     const res = await fetch(`/v1/mcp/connections/${encodeURIComponent(c.id)}`);
-    const j = (await res.json().catch(() => ({}))) as { connection?: ConnectionDetail; error?: string };
+    const j = (await dashboardJson(res).catch(() => ({}))) as { connection?: ConnectionDetail; error?: string };
     setBusy(null);
     if (!res.ok || !j.connection) { setError(j.error ?? $t("settings.mcp-connections.couldNotReadIt")); return; }
     setDetail(j.connection);
@@ -127,7 +128,7 @@ export function McpConnections({ connections, everyone, projectNames }: { connec
     setBusy(c.id);
     setError(null);
     const res = await fetch(`/v1/mcp/connections/${encodeURIComponent(c.id)}`, { method: "DELETE" });
-    if (!res.ok) setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? $t("settings.mcp-connections.couldNotDisconnectIt"));
+    if (!res.ok) setError(((await dashboardJson(res).catch(() => ({}))) as { error?: string }).error ?? $t("settings.mcp-connections.couldNotDisconnectIt"));
     setBusy(null);
     router.refresh();
   }

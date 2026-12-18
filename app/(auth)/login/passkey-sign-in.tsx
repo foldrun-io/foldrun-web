@@ -5,6 +5,7 @@
 // address asked), send the answer back. The session lands in its cookie like
 // any other sign-in; `onSignedIn` then goes where the page goes.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { useState } from "react";
 import { startAuthentication, browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { PasskeyButton } from "@foldrun/ui/react/passkey-button";
@@ -38,7 +39,7 @@ export function PasskeySignIn({ onSignedIn }: { onSignedIn: (payload: { workspac
         return;
       }
       const v = await fetch("/v1/auth/passkeys/signin/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ challengeId, credential }) });
-      const payload = (await v.json().catch(() => ({}))) as { workspace?: string };
+      const payload = (await dashboardJson(v, "POST").catch(() => ({}))) as { workspace?: string };
       if (!v.ok) {
         setError($t("auth.login-page.passkeyFailed"));
         return;

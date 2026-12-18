@@ -109,10 +109,10 @@ test("triggers and observe take ?days=, still read ?since=, and clamp rather tha
 });
 
 test("a key scoped to some workspaces sees only those in /v1/organization/usage", async () => {
-  const all = (await (await usage.GET(req("GET", "/v1/organization/usage", admin))).json()) as { workspaces: { workspace: string }[] };
-  assert.deepEqual(all.workspaces.map((w) => w.workspace).sort(), ["desk", "other"]);
-  const mine = (await (await usage.GET(req("GET", "/v1/organization/usage", scoped))).json()) as { workspaces: { workspace: string }[] };
-  assert.deepEqual(mine.workspaces.map((w) => w.workspace), ["desk"]);
+  const all = (await (await usage.GET(req("GET", "/v1/organization/usage", admin))).json()) as { projects: { project: string }[] };
+  assert.deepEqual(all.projects.map((w) => w.project).sort(), ["desk", "other"]);
+  const mine = (await (await usage.GET(req("GET", "/v1/organization/usage", scoped))).json()) as { projects: { project: string }[] };
+  assert.deepEqual(mine.projects.map((w) => w.project), ["desk"]);
 });
 
 test("approve with a payload releases a wait: event step as the caller, and is a 400 anywhere else", async () => {

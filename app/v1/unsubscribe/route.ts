@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // One-click unsubscribe (RFC 8058). No login: the signed token in the URL is
 // the whole credential, and it can do one thing — turn off the category of
 // mail it was minted for, for the address it was minted for.
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest) {
       to.search = `?token=${encodeURIComponent(token!)}&done=1`;
       return NextResponse.redirect(to, 303);
     }
-    return NextResponse.json({ ok: true, category: claim.category, workspace: claim.workspace });
+    return versionedJson(req, { ok: true, category: claim.category, workspace: claim.workspace });
   } catch (err) {
     return errorResponse(err);
   }

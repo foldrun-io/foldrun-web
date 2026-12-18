@@ -82,11 +82,11 @@ test("a key minted with projects has only the requested scope", async () => {
   fs.mkdirSync(path.join(DATA, "acme/workspaces/other"), { recursive: true });
   const minted = await mint(admin, { projects: ["desk"] });
   assert.equal(minted.status, 200, JSON.stringify(minted.body));
-  assert.deepEqual(minted.body.workspaces, ["desk"]);
+  assert.deepEqual(minted.body.projects, ["desk"]);
   const noProjects = await mint(admin, { role: "viewer", projects: [] });
   assert.equal(noProjects.status, 200, JSON.stringify(noProjects.body));
   assert.equal(noProjects.body.role, "viewer");
-  assert.deepEqual(noProjects.body.workspaces, []);
+  assert.deepEqual(noProjects.body.projects, []);
   assert.equal((await mint(admin, { projects: "desk" })).status, 400);
   assert.equal((await mint(admin, { projects: [17] })).status, 400);
   assert.equal((await mint(admin, { projects: ["missing"] })).status, 400);

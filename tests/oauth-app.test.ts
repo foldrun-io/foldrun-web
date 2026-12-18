@@ -392,8 +392,8 @@ test("a project deleted or renamed is no longer any app's", async () => {
   workspace("acme", "scratch");
   assert.equal((await listRuns(t.access_token, "scratch")).status, 403);
   assert.equal((await listRuns(t.access_token, "desk")).status, 200);
-  const listed = (await (await getAs(connections.GET, `${API}/mcp/connections`, { cookie: ownerCookie })).json()) as { connections: { id: string; workspaces: string[] | null }[] };
-  assert.ok(listed.connections.some((c) => JSON.stringify(c.workspaces) === '["desk"]'));
+  const listed = (await (await getAs(connections.GET, `${API}/mcp/connections`, { cookie: ownerCookie })).json()) as { connections: { id: string; projects: string[] | null }[] };
+  assert.ok(listed.connections.some((c) => JSON.stringify(c.projects) === '["desk"]'));
 });
 
 test("an AI app's /v1/mcp token still opens /v1/mcp only", async () => {
@@ -461,12 +461,12 @@ test("a project replaced while the consent page was open is refused; another pro
   const client = await newClient();
   const { verifier, challenge } = pkce();
   const request = requestQuery(client.client_id, challenge);
-  const page = (await (await getAs(authorize.GET, `${ORIGIN}/v1/mcp/oauth/authorize?request=${encodeURIComponent(request)}`, { cookie: ownerCookie })).json()) as { person: { role: string }; workspaces: string[]; allWorkspaces: boolean; projectStamps: Record<string, number> };
-  const shown = { role: page.person.role, workspaces: page.workspaces, allWorkspaces: page.allWorkspaces, projectStamps: page.projectStamps };
+  const page = (await (await getAs(authorize.GET, `${ORIGIN}/v1/mcp/oauth/authorize?request=${encodeURIComponent(request)}`, { cookie: ownerCookie })).json()) as { person: { role: string }; projects: string[]; allProjects: boolean; projectStamps: Record<string, number> };
+  const shown = { role: page.person.role, workspaces: page.projects, allWorkspaces: page.allProjects, projectStamps: page.projectStamps };
   // memo is deleted and made again under the same name while the page is open.
   await workspaceRoute.DELETE(new NextRequest(`${API}/projects/memo`, { method: "DELETE", headers: { cookie: ownerCookie, origin: ORIGIN, "x-foldrun-confirm": "memo" } }), ctx({ workspace: "memo" }));
   workspace("acme", "memo");
-  const stale = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", workspaces: ["memo"], shown: { ...shown, workspaces: [...page.workspaces] } }, { cookie: ownerCookie });
+  const stale = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", workspaces: ["memo"], shown: { ...shown, workspaces: [...page.projects] } }, { cookie: ownerCookie });
   assert.equal(stale.status, 412);
   // Only notes was chosen: memo's change does not void it.
   const fresh = (await (await getAs(authorize.GET, `${ORIGIN}/v1/mcp/oauth/authorize?request=${encodeURIComponent(request)}`, { cookie: ownerCookie })).json()) as { projectStamps: Record<string, number> };
@@ -483,8 +483,8 @@ test("project stamps: own names only (constructor is a project name), and a page
   assert.equal((await oauth.projectStamps("acme", ["constructor"])).constructor, 1);
   const client = await newClient();
   const request = requestQuery(client.client_id, pkce().challenge);
-  const page = (await (await getAs(authorize.GET, `${ORIGIN}/v1/mcp/oauth/authorize?request=${encodeURIComponent(request)}`, { cookie: ownerCookie })).json()) as { person: { role: string }; workspaces: string[]; allWorkspaces: boolean };
-  const old = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", workspaces: ["desk"], shown: { role: page.person.role, workspaces: page.workspaces, allWorkspaces: page.allWorkspaces } }, { cookie: ownerCookie });
+  const page = (await (await getAs(authorize.GET, `${ORIGIN}/v1/mcp/oauth/authorize?request=${encodeURIComponent(request)}`, { cookie: ownerCookie })).json()) as { person: { role: string }; projects: string[]; allProjects: boolean };
+  const old = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", workspaces: ["desk"], shown: { role: page.person.role, workspaces: page.projects, allWorkspaces: page.allProjects } }, { cookie: ownerCookie });
   assert.equal(old.status, 412);
 });
 

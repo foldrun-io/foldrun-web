@@ -34,7 +34,7 @@ import { cache } from "@/platform/cache";
 import { RunCaps } from "./openapi-shapes/kit.ts";
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { ORGANIZATION_VERSION, RESOLVED_VERSION_HEADER } from "./api-version.ts";
+import { ORGANIZATION_VERSION, PROJECT_RESPONSE_VERSION, RESOLVED_VERSION_HEADER, requestVersion } from "./api-version.ts";
 import { versionInfo } from "./release.ts";
 import { publicOrigin } from "./auth-flows.ts";
 import { MCP_INNER_HEADER, fingerprintAs, mcpInnerSecret } from "./mcp-inner.ts";
@@ -949,6 +949,9 @@ async function callRoute(req: NextRequest, name: string, c: Call): Promise<{ isE
   if (host) headers.set("host", host);
   if (name === "inbox" && c.query?.bucket === "organization") {
     headers.set(RESOLVED_VERSION_HEADER, ORGANIZATION_VERSION);
+  } else if (requestVersion(req) >= PROJECT_RESPONSE_VERSION) {
+    // The tools have their own response shapes, based on the earlier HTTP fields.
+    headers.set(RESOLVED_VERSION_HEADER, "2026-12-26");
   }
   if (c.body) headers.set("content-type", "application/json");
   // The mark that lets an AI app's OAuth token through to this one route.

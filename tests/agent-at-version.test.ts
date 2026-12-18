@@ -1,3 +1,4 @@
+import { projectResponseNames } from "../server/project-response-names.ts";
 // The 2026-12-14 VersionChange: no "step" in the API. Today's answers say
 // `agents` and `at` (server/public-names.ts); a caller pinned earlier gets
 // `steps` and `step` back, as the CLI (pinned 2026-10-01) reads them.
@@ -38,7 +39,7 @@ test("a run record: today's names at the edge, the old ones for an older pin", (
   assert.deepEqual(now.agents[0].reusedFrom, { run: "r0", at: 0, time: "2026-12-13T00:00:00Z" });
   assert.deepEqual(before, stored(), "the record passed in is never changed");
 
-  assert.deepEqual(downgradeBody(now, OLD, ctx), stored(), "a pin before 2026-12-14 gets the record as it was");
+  assert.deepEqual(downgradeBody(projectResponseNames(ctx.method, ctx.path, now), OLD, ctx), stored(), "a pin before 2026-12-14 gets the record as it was");
   assert.deepEqual(downgradeBody(now, NOW, ctx), now, "today's pin: today's names");
   assert.deepEqual(P.runFromPublic(now), stored(), "what the run page reads back");
 });
@@ -90,7 +91,7 @@ test("account answers: approvals, compute, usage, insights, observe, schedule", 
   const cn = P.toPublic(c.method, c.path, compute) as Record<string, any>;
   assert.deepEqual(cn.compute, { vcpu: 8, agentVcpu: 2, agentMemGiB: 4, agentDiskGiB: 20, agentDefault: ["agentVcpu", "agentMemGiB"] });
   assert.deepEqual([cn.inUse.agents, cn.workspaces[0].inUse.agents, cn.runs[0].inUse.agents, cn.waiting[0].at], [1, 1, 1, 3]);
-  assert.deepEqual(downgradeBody(cn, OLD, c), compute);
+  assert.deepEqual(downgradeBody(projectResponseNames(c.method, c.path, cn), OLD, c), compute);
   assert.deepEqual(P.fromPublic(c.method, c.path, cn), compute, "what the compute card reads back");
 
   const cases: [string, unknown, unknown][] = [
@@ -154,7 +155,7 @@ test("account usage: every bucket's count — totals, each project, its flows an
   assert.deepEqual(now.workspaces[0].byFlow.steps, { runs: 1, agents: 2, tokenCostUsd: 0.5 }, "a flow named steps keeps its name; its count is renamed");
   assert.deepEqual(Object.values(now.workspaces[0].byAgent).map((b: any) => b.agents), [4, 3]);
   assert.equal(now.compute.bySize[0].agents, 4);
-  assert.deepEqual(downgradeBody(now, OLD, ctx), stored, "a pin before 2026-12-14 gets every count as steps");
+  assert.deepEqual(downgradeBody(projectResponseNames(ctx.method, ctx.path, now), OLD, ctx), stored, "a pin before 2026-12-14 gets every count as steps");
   assert.deepEqual(downgradeBody(now, NOW, ctx), now);
 });
 

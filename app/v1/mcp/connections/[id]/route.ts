@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // GET /v1/mcp/connections/<id> — one connected app, inspected (FOL-682): the
 // app, where its answers go, whose approval, its scopes and projects, when it
 // was connected and last used, and how many of its tokens are live now.
@@ -20,7 +21,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     const grant = await getGrant(tenant, id);
     // Someone else's reads as absent to a caller who may not manage it.
     if (!grant || (!ownsConnection(grant, await personIdOf(tenant, actor)) && !can(actor.role, "keys:manage"))) return refuse("no such connection", 404);
-    return NextResponse.json({ connection: { ...connectionView(grant), revokedBy: grant.revokedBy ?? null } });
+    return versionedJson(req, { connection: { ...connectionView(grant), revokedBy: grant.revokedBy ?? null } });
   } catch (err) {
     return errorResponse(err);
   }

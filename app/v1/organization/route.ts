@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // The team behind an account. GET lists members with their roles; POST mints
 // an invite link that grants one. An invite is a row (since 29 Oct 2026):
 // the link names it, it works once, for seven days, and it can be revoked —
@@ -5,7 +6,7 @@
 // the older ones still pending.
 
 import { mailBrand, originFor } from "@/server/brand";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { requireCaller, requirePerson, errorResponse, ApiError, viaDetail } from "@/server/api";
 import { listMembers, mintInvite, findMember } from "@/server/users";
 import { assertActorConfirmed } from "@/server/email-confirmed";
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
     const visible = actor.workspaces === null
       ? members
       : members.map((m) => ({ ...m, workspaces: m.workspaces === null ? null : m.workspaces.filter((w) => scopeAllows(actor.workspaces, w)) }));
-    return NextResponse.json({ members: visible });
+    return versionedJson(req, { members: visible });
   } catch (err) {
     return errorResponse(err);
   }
@@ -84,7 +85,7 @@ async function postOnce(req: NextRequest) {
       await audit("member.invite_revoked", { actor: actor.name, tenant, subject: email, detail: { invites: invite.superseded, reason: "superseded by a newer invite to the same address", ...viaDetail(actor) } });
     }
     await audit("member.invited", { actor: actor.name, tenant, subject: email, detail: { inviteId: invite.id, role, workspaces, email, sent: sent?.ok ?? null, superseded: invite.superseded, ...viaDetail(actor) } });
-    return NextResponse.json({
+    return versionedJson(req, {
       ok: true,
       id: invite.id,
       role,

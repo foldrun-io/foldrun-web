@@ -41,18 +41,18 @@ const call = (key: string, url: string, method: string, body?: unknown) =>
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 const patch = (key: string, body: unknown) => secretsRoute.PATCH(call(key, "/v1/secrets", "PATCH", body));
-const listed = async () => ((await (await secretsRoute.GET(call(admin, "/v1/secrets", "GET"))).json()) as { secrets: { name: string; workspaces?: string[] }[] }).secrets;
+const listed = async () => ((await (await secretsRoute.GET(call(admin, "/v1/secrets", "GET"))).json()) as { secrets: { name: string; projects?: string[] }[] }).secrets;
 
 setSecret("acme", "STRIPE_KEY", "sk_live");
 
 test("an account-wide admin limits an account secret; GET lists it; other workspaces find it not set", async () => {
   const res = await patch(admin, { name: "STRIPE_KEY", workspaces: ["sales", "ops"] });
   assert.equal(res.status, 200, await res.clone().text());
-  const body = (await res.json()) as { workspaces: string[]; scope: string; sites?: unknown };
-  assert.deepEqual(body.workspaces, ["ops", "sales"]);
+  const body = (await res.json()) as { projects: string[]; scope: string; sites?: unknown };
+  assert.deepEqual(body.projects, ["ops", "sales"]);
   assert.equal(body.scope, "account");
   assert.equal(body.sites, undefined, "sites untouched and not answered when not sent");
-  assert.deepEqual((await listed()).find((s) => s.name === "STRIPE_KEY")?.workspaces, ["ops", "sales"]);
+  assert.deepEqual((await listed()).find((s) => s.name === "STRIPE_KEY")?.projects, ["ops", "sales"]);
   assert.equal(getSecret("acme", "STRIPE_KEY", "sales")?.value, "sk_live");
   assert.equal(getSecret("acme", "STRIPE_KEY", "blog"), null);
 });
@@ -67,33 +67,33 @@ test("refused: a scoped admin, an editor, a workspace's own secret, an unknown w
   assert.equal((await patch(admin, { name: "STRIPE_KEY", workspaces: "sales" })).status, 400);
   assert.equal((await patch(admin, { name: "STRIPE_KEY" })).status, 400);
   assert.equal((await patch(admin, { name: "NO_SUCH", workspaces: ["sales"] })).status, 404);
-  assert.deepEqual((await listed()).find((s) => s.name === "STRIPE_KEY")?.workspaces, ["ops", "sales"], "nothing changed");
+  assert.deepEqual((await listed()).find((s) => s.name === "STRIPE_KEY")?.projects, ["ops", "sales"], "nothing changed");
 });
 
 test("sites and workspaces in one call", async () => {
   const res = await patch(admin, { name: "STRIPE_KEY", sites: ["api.stripe.com"], projects: ["sales", "ops"] });
   assert.equal(res.status, 200, await res.clone().text());
-  const body = (await res.json()) as { sites: string[]; workspaces: string[] };
+  const body = (await res.json()) as { sites: string[]; projects: string[] };
   assert.deepEqual(body.sites, ["api.stripe.com"]);
-  assert.deepEqual(body.workspaces, ["ops", "sales"]);
+  assert.deepEqual(body.projects, ["ops", "sales"]);
 });
 
 test("renaming a workspace keeps its secrets; deleting one takes its name off the list", async () => {
   const renamed = await wsRoute.PATCH(call(admin, "/v1/projects/ops", "PATCH", { name: "operations" }), { params: Promise.resolve({ workspace: "ops" }) });
   assert.equal(renamed.status, 200, await renamed.clone().text());
   assert.equal(getSecret("acme", "STRIPE_KEY", "operations")?.value, "sk_live");
-  assert.deepEqual((await listed()).find((s) => s.name === "STRIPE_KEY")?.workspaces, ["operations", "sales"]);
+  assert.deepEqual((await listed()).find((s) => s.name === "STRIPE_KEY")?.projects, ["operations", "sales"]);
 
   const gone = await wsRoute.DELETE(call(admin, "/v1/projects/sales", "DELETE"), { params: Promise.resolve({ workspace: "sales" }) });
   assert.equal(gone.status, 200, await gone.clone().text());
-  assert.deepEqual((await listed()).find((s) => s.name === "STRIPE_KEY")?.workspaces, ["operations"]);
+  assert.deepEqual((await listed()).find((s) => s.name === "STRIPE_KEY")?.projects, ["operations"]);
 });
 
 test("PUT sets the value and the limit in one write, and never ignores a workspaces it was sent", async () => {
   const put = (key: string, body: unknown) => secretsRoute.PUT(call(key, "/v1/secrets", "PUT", body));
   const made = await put(admin, { name: "CRM_KEY", value: "crm", projects: ["blog"] });
   assert.equal(made.status, 200, await made.clone().text());
-  assert.deepEqual(((await made.json()) as { workspaces: string[] }).workspaces, ["blog"]);
+  assert.deepEqual(((await made.json()) as { projects: string[] }).projects, ["blog"]);
   assert.equal(getSecret("acme", "CRM_KEY", "operations"), null);
   assert.equal(getSecret("acme", "CRM_KEY", "blog")?.value, "crm");
   // Refused, and nothing stored: a workspace's own secret, a bad list, an unknown name, a scoped caller.
@@ -138,7 +138,7 @@ test("renaming onto a name that is taken is refused before the vault is touched"
 test("null opens it to every workspace again", async () => {
   const res = await patch(admin, { name: "STRIPE_KEY", workspaces: null });
   assert.equal(res.status, 200);
-  assert.equal(((await res.json()) as { workspaces: unknown }).workspaces, null);
-  assert.equal((await listed()).find((s) => s.name === "STRIPE_KEY")?.workspaces, undefined);
+  assert.equal(((await res.json()) as { projects: unknown }).projects, null);
+  assert.equal((await listed()).find((s) => s.name === "STRIPE_KEY")?.projects, undefined);
   assert.equal(getSecret("acme", "STRIPE_KEY", "blog")?.value, "sk_live");
 });

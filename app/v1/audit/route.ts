@@ -9,7 +9,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, requirePermission, ApiError } from "@/server/api";
-import { ORGANIZATION_VERSION, pinnedBefore } from "@/server/api-version";
+import { ORGANIZATION_VERSION, pinnedBefore, PROJECT_RESPONSE_VERSION, versionedJson } from "@/server/api-version";
 import { queryAudit, auditCsv, parseWhen } from "@/server/audit";
 
 export async function GET(req: NextRequest) {
@@ -45,8 +45,16 @@ export async function GET(req: NextRequest) {
         },
       });
     }
-    return NextResponse.json({
-      entries: page.entries,
+    // Background start refusals were recorded with both names. Older pins
+    // keep those fields exactly as recorded.
+    const entries = pinnedBefore(req, PROJECT_RESPONSE_VERSION) ? page.entries : page.entries.map((entry) => {
+      const { workspace, ...detail } = entry.detail;
+      return entry.action === "run.start_refused" && typeof workspace === "string" && workspace === detail.project
+        ? { ...entry, detail }
+        : entry;
+    });
+    return versionedJson(req, {
+      entries,
       next: page.next,
       // Said with the data, so a caller never has to guess how far back it goes.
       retention: "kept for the life of the organization",

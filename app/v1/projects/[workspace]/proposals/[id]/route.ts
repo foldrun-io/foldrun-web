@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // One proposed fix (platform improve.ts): read it, apply it, or dismiss it.
 //
 //   GET                         → the proposal (settled if it was drafting)
@@ -9,7 +10,7 @@
 // Applying and dismissing need project:write: applying writes the files a
 // save would, and nothing else.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { requireTenant, requirePermission, errorResponse, ApiError, actorOf } from "@/server/api";
 import { idempotent } from "@/server/idempotency";
 import { getProposal, settleProposal, applyProposal, dismissProposal, isProposalId } from "@/platform/improve";
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     if (!isProposalId(id)) throw new ApiError(`not a proposal id: ${id}`, 400);
     const p = await getProposal(tenant, workspace, id);
     if (!p) throw new ApiError(`no proposal ${id} in ${workspace}`, 404);
-    return NextResponse.json(await settleProposal(tenant, p));
+    return versionedJson(req, await settleProposal(tenant, p));
   } catch (err) {
     return errorResponse(err);
   }
@@ -52,9 +53,9 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       const policyEvents = proposal ? assertMayChangeWorkspacePolicy(actor, tenant, workspace, proposal.files.map((f) => ({ path: f.path, content: f.content })), "merge") : [];
       const applied = await applyProposal(tenant, workspace, id, by);
       await auditPolicyEvents(policyEvents, actor.name, tenant);
-      return NextResponse.json(applied);
+      return versionedJson(req, applied);
     }
-    if (body.action === "dismiss") return NextResponse.json(await dismissProposal(tenant, workspace, id, by));
+    if (body.action === "dismiss") return versionedJson(req, await dismissProposal(tenant, workspace, id, by));
     throw new ApiError('expected { action: "apply" | "dismiss" }', 400);
   } catch (err) {
     return errorResponse(err);

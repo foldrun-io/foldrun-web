@@ -29,6 +29,7 @@ import { NextResponse } from "next/server";
 import type { Vocabulary } from "@/lib/completions";
 import { catalogError } from "@/platform/error-catalog";
 import { ORGANIZATION_NAME_ROUTES, organizationNames } from "./organization-names.ts";
+import { PROJECT_RESPONSE_ROUTES, projectResponseNames } from "./project-response-names.ts";
 import { API_VERSION } from "./release.ts";
 import { accountRouteRemovals, organizationRouteRemovals } from "./v1-path.ts";
 import { PUBLIC_NAME_ROUTES, fromPublic, withOldNamesBeside } from "./public-names.ts";
@@ -111,7 +112,17 @@ export const ORGANIZATION_CONNECTIONS_VERSION = "2026-12-26";
 
 export const GATEWAY_KEY_RETIREMENT = 'Claude Code keys can no longer be issued. Create an API key with model access on POST /v1/keys and omit "purpose". Move any top-level "capUsd", "dailyUsd", and "walletUsd" into "modelAccess". Send "modelAccess": {} only for a key without per-key spending limits.';
 
+export const PROJECT_RESPONSE_VERSION = "2026-12-27";
+
 export const VERSION_CHANGES: VersionChange[] = [
+  {
+    version: PROJECT_RESPONSE_VERSION,
+    summary: "HTTP JSON responses use project and organization fields. Older pins receive the previous field names.",
+    routes: PROJECT_RESPONSE_ROUTES,
+    downgrade(body, { method, path }) {
+      return projectResponseNames(method, path, body, true);
+    },
+  },
   {
     version: ORGANIZATION_CONNECTIONS_VERSION,
     summary: "Organization connections list each shared MCP server and API once with project: null. Organization and project connections identify legacy SSE servers with transport: sse.",
@@ -492,13 +503,17 @@ export function downgradeBody(
   return out;
 }
 
+function currentResponseBody(method: string, path: string, body: unknown): unknown {
+  return projectResponseNames(method, path, organizationNames(method, path, body));
+}
+
 /** The body a caller pinned by `req` is promised, for a route that writes
  *  its own response (an ETag over the bytes, say) instead of versionedJson. */
 export function versionedBody(req: Request, body: unknown, status = 200, changes: VersionChange[] = VERSION_CHANGES): unknown {
   const pinned = requestVersion(req);
   const method = req.method.toUpperCase();
   const path = new URL(req.url).pathname;
-  return oldNamesFor(req, method, path, downgradeBody(organizationNames(method, path, body), pinned, { method, path, status }, changes));
+  return oldNamesFor(req, method, path, downgradeBody(currentResponseBody(method, path, body), pinned, { method, path, status }, changes));
 }
 
 /** The old names beside today's, for a request the proxy marked (BOTH_NAMES_HEADER). */
@@ -519,7 +534,7 @@ export function versionedJson(
   const pinned = requestVersion(req);
   const url = new URL(req.url);
   const method = req.method.toUpperCase();
-  const current = organizationNames(method, url.pathname, body);
+  const current = currentResponseBody(method, url.pathname, body);
   const out = oldNamesFor(req, method, url.pathname, downgradeBody(current, pinned, { method, path: url.pathname, status: init.status ?? 200 }, changes));
   const res = NextResponse.json(out, init);
   CURRENT_BODIES.set(res, current);
@@ -600,6 +615,16 @@ export const DEPRECATIONS: Deprecation[] = [
  * API does: that is a VersionChange.
  */
 export const SCHEMA_CORRECTIONS: { method: string; path: string; reason: string }[] = [
+  {
+    method: "POST",
+    path: "/v1/organization/skills/import",
+    reason: "The shared-library import never returns a project field. The old schema also described project imports.",
+  },
+  {
+    method: "POST",
+    path: "/v1/projects/{project}/shared-agent/stop",
+    reason: "The stop response carries the shared state without the workspace field, which is added only by GET and the stream.",
+  },
   {
     method: "PATCH",
     path: "/v1/billing/coding-plan",

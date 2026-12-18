@@ -48,7 +48,6 @@ const SharedTurnShape = obj({
 
 const sharedAgentProps = {
   ok: bool,
-  workspace: str(),
   revision: { ...int, description: "the shared code's revision, 0 before any" },
   snapshot: { type: ["string", "null"], description: "the shared code's snapshot id" },
   busy: {
@@ -75,7 +74,7 @@ const sharedAgentProps = {
     "who has joined the shared session, first first (FOL-688)",
   ),
 };
-const SharedAgentShape = obj(sharedAgentProps);
+const SharedAgentShape = obj({ ...sharedAgentProps, workspace: str() });
 
 export const SHAPES: Record<string, Shape> = {
   "DELETE /v1/projects/{project}/runs/{runId}": {

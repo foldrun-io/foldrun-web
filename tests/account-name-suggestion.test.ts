@@ -62,7 +62,7 @@ test("sign-up with a taken name: refused as before, with a free name beside it t
   assert.equal(body.suggestion, "third", "acme-2 is taken too, so the next is made from the address");
   const again = await signupPost.POST(post({ email: "third@example.com", password: PW, organization: body.suggestion }));
   assert.equal(again.status, 200);
-  assert.equal((await again.json()).tenant, "third");
+  assert.equal((await again.json()).organization, "third");
 });
 
 test("a refusal for any other reason carries no suggestion; a taken address is not turned into a name offer", async () => {

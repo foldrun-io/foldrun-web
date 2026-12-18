@@ -11,6 +11,7 @@
 // secrets, library tools, an agent it consults — before anything is written.
 // See core package.ts.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { $el, $rich, $t } from "@/i18n";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -112,7 +113,7 @@ export function ImportPackageButton({
       headers: { "content-type": "application/zip", "x-foldrun-organization": tenant },
       body: file,
     });
-    const body = await r.json().catch(() => ({}));
+    const body = await dashboardJson(r, "POST").catch(() => ({}));
     if (!r.ok) throw new Error(body.error ?? `HTTP ${r.status}`);
     return body as Plan;
   };

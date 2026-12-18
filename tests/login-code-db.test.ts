@@ -169,8 +169,8 @@ test("the right code signs in once, only from the browser that asked; the sessio
   const ok = await w.answer(p.email, code, mine);
   assert.equal(ok.status, 200, await ok.clone().text());
   assert.match(ok.headers.get("set-cookie") ?? "", /foldrun_session=/);
-  const body = (await ok.json()) as { ok: boolean; tenant: string };
-  assert.equal(body.tenant, p.tenant);
+  const body = (await ok.json()) as { ok: boolean; organization: string };
+  assert.equal(body.organization, p.tenant);
   assert.equal((await w.sessions.listSessions(p.user.id))[0].method, "email-code");
   const entry = (await w.audit.queryAudit({ tenant: p.tenant, limit: 20 })).entries.find((e) => e.action === "login");
   assert.deepEqual(entry?.detail, { method: "email-code" });

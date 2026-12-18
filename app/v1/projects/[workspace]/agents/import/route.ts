@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { requireCaller, errorResponse, requirePermission, assertWorkspaceScope, actorOf, refuse } from "@/server/api";
 import { scopeAllows } from "@/platform/scope";
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
         agents: listAgents(tenant, w.name).map((a) => ({ name: a.name, description: a.description ?? "" })),
       }))
       .filter((w) => w.agents.length > 0);
-    return NextResponse.json({ workspaces });
+    return versionedJson(req, { workspaces });
   } catch (err) {
     return errorResponse(err);
   }

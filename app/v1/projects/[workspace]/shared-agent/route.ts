@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // The project's shared coding agent (FOL-550): GET reads it (every member —
 // the same history for all), POST takes a turn (an editor, one at a time;
 // the project's account pays, the starter recorded). A turn sent while
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     tenant = who.tenant;
     projectOf(workspace, tenant);
     const limit = Number(new URL(req.url).searchParams.get("limit") ?? "") || undefined;
-    return NextResponse.json({ ok: true, workspace, ...(await currentShared(tenant, workspace, who.actor.id, limit)) });
+    return versionedJson(req, { ok: true, workspace, ...(await currentShared(tenant, workspace, who.actor.id, limit)) });
   } catch (err) {
     return (await sharedRefusal(tenant, err)) ?? errorResponse(err);
   }

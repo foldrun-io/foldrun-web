@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // Session messages (19 Nov 2026): send one conversation of this project a
 // message, or read what it was sent. A message waits until the person in
 // that conversation includes it in a turn (POST …/agents/<agent>/run with
@@ -50,17 +51,17 @@ export async function GET(req: NextRequest, ctx: Ctx) {
       const otherProblem = contextIdProblem(other);
       if (otherProblem) return refuse(`with: ${otherProblem}`, 400);
       if (other === context) return refuse("with: name another conversation, not this one", 400);
-      return NextResponse.json({ context, with: other, messages: await listSessionThread(tenant, workspace, context, other, { limit }) });
+      return versionedJson(req, { context, with: other, messages: await listSessionThread(tenant, workspace, context, other, { limit }) });
     }
     const sent = req.nextUrl.searchParams.get("sent");
-    if (sent === "1" || sent === "true") return NextResponse.json({ context, sent: true, messages: await listSentSessionMessages(tenant, workspace, context, { limit }) });
+    if (sent === "1" || sent === "true") return versionedJson(req, { context, sent: true, messages: await listSentSessionMessages(tenant, workspace, context, { limit }) });
     const messages = await listSessionMessages(tenant, workspace, context, { waiting: waiting === "1" || waiting === "true", limit });
     // FOL-466 (design 4): whether each came from a session of this session's own owner. Material from another person's
     // session counts as outside for whoever reads it, whatever its sender reported: a client marks its conversation so.
     const receiver = await sessionOwner(tenant, workspace, context);
     const owners = new Map<string, string | null>();
     for (const m of messages) if (m.fromContext && !owners.has(m.fromContext)) owners.set(m.fromContext, await sessionOwner(tenant, workspace, m.fromContext));
-    return NextResponse.json({ context, messages: messages.map((m) => ({ ...m, sameOwner: receiver !== null && !!m.fromContext && owners.get(m.fromContext) === receiver })) });
+    return versionedJson(req, { context, messages: messages.map((m) => ({ ...m, sameOwner: receiver !== null && !!m.fromContext && owners.get(m.fromContext) === receiver })) });
   } catch (err) {
     return known(err) ?? errorResponse(err);
   }
@@ -112,7 +113,7 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
       text: (body.text as string).trim(),
       stillThere: () => fs.existsSync(workspaceDir(tenant, workspace)),
     });
-    return NextResponse.json({ ok: true, message }, { status: 201 });
+    return versionedJson(req, { ok: true, message }, { status: 201 });
   } catch (err) {
     return known(err) ?? errorResponse(err);
   }

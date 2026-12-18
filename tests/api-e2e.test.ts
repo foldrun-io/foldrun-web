@@ -344,7 +344,7 @@ test("compute: account, workspace and flow each take a merging PATCH, and usage 
   const usage = await (await api("/v1/organization/usage/compute")).json();
   assert.equal(usage.compute.vcpu, 6);
   assert.equal(usage.compute.diskGiB, 60);
-  const hello = usage.workspaces.find((w: { workspace: string }) => w.workspace === "hello");
+  const hello = usage.projects.find((w: { project: string }) => w.project === "hello");
   assert.deepEqual(hello.pool, { vcpu: 2, memGiB: null, diskGiB: 20 });
   assert.ok(Array.isArray(usage.runs) && Array.isArray(usage.waiting));
 
@@ -936,7 +936,7 @@ test("a team grows by invite link and refuses to lose its last member", opts, as
   });
   const joinedBody = await joined.text();
   assert.equal(joined.status, 200, joinedBody);
-  assert.equal((JSON.parse(joinedBody) as { tenant: string }).tenant, "acme-e2e");
+  assert.equal((JSON.parse(joinedBody) as { organization: string }).organization, "acme-e2e");
 
   // It works once: the same link, another address, is refused.
   const twice = await fetch(`${base}/v1/auth/signup`, {

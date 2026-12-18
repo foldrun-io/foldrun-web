@@ -1,5 +1,6 @@
 "use client";
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { $rich, $t, $el } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -81,7 +82,7 @@ export function CliAuthorize() {
   // The login page is one of the app's own, so the router takes us there.
   useEffect(() => {
     fetch("/v1/auth/session")
-      .then((r) => r.json() as Promise<Me>)
+      .then((r) => dashboardJson(r) as Promise<Me>)
       .then((s) => {
         if (s.user) setMe(s.user);
         // The whole query comes back: an app's sealed request rides in it.

@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // Messages a turn on a person's own computer carries (FOL-236). It makes no
 // run to bind them to, so it does it here, in two steps:
 //
@@ -16,7 +17,7 @@
 // registered keeps today's behaviour.
 
 import crypto from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { cliLoginPerson, errorResponse, requirePermission, refuse } from "@/server/api";
 import { sessionOwner } from "@/platform/code-sessions";
 import { requireWorkspace } from "@/lib/storage";
@@ -47,8 +48,8 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
     if (body.hold !== undefined) {
       if (typeof body.hold !== "string" || !HOLD.test(body.hold)) return refuse("hold: the hold this route gave", 400);
       // Only this project's and conversation's: a hold is no key to another's messages (Codex).
-      if (body.outcome === "used") return NextResponse.json({ used: await spendHeldSessionMessages(tenant, workspace, context, body.hold) });
-      if (body.outcome === "freed") return NextResponse.json({ freed: await freeHeldSessionMessages(tenant, workspace, context, body.hold) });
+      if (body.outcome === "used") return versionedJson(req, { used: await spendHeldSessionMessages(tenant, workspace, context, body.hold) });
+      if (body.outcome === "freed") return versionedJson(req, { freed: await freeHeldSessionMessages(tenant, workspace, context, body.hold) });
       return refuse('outcome: "used" (the turn reached the model) or "freed" (it did not)', 400);
     }
     const ids = body.ids;
@@ -57,7 +58,7 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
     }
     const hold = `lt-${crypto.randomBytes(18).toString("base64url")}`;
     const { taken, refused } = await holdSessionMessages(tenant, workspace, context, ids as string[], hold);
-    return NextResponse.json({ taken, refused, hold });
+    return versionedJson(req, { taken, refused, hold });
   } catch (err) {
     if (err instanceof SessionMessagesUnavailable) return refuse(err.message, 503);
     return errorResponse(err);

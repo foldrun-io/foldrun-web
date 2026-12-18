@@ -1,5 +1,6 @@
 "use client";
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { $el, $rich, $t } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -59,7 +60,7 @@ export function McpAuthorize() {
           return;
         }
         const res = await fetch(`/v1/mcp/oauth/authorize?request=${encodeURIComponent(request)}`);
-        const body = (await res.json().catch(() => ({}))) as Ask & { error?: string; redirect?: string };
+        const body = (await dashboardJson(res).catch(() => ({}))) as Ask & { error?: string; redirect?: string };
         if (body.redirect) {
           window.location.assign(body.redirect);
           return;

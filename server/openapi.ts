@@ -1,3 +1,4 @@
+import { projectResponseRoute, projectResponseSchema } from "./project-response-names.ts";
 // The OpenAPI 3.1 document served at /v1/openapi.json.
 //
 // Paths and methods come from server/openapi-routes.ts, which
@@ -579,6 +580,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         type: "array",
         items: obj({
           id: str(), prefix: str(), label: str(), tenant: str(), role: str(), workspaces: { type: ["array", "null"], items: str() },
+          scope: obj({ workspace: str(), access: str() }),
           createdAt: str(), createdBy: str(), revokedAt: { type: ["string", "null"] },
           expiresAt: { type: ["string", "null"], description: "when it stops working; null never" },
           lastUsedAt: { type: ["string", "null"] }, lastIp: { type: ["string", "null"], description: "coarse: an IPv4 /24 or IPv6 /48" },
@@ -691,7 +693,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     }),
   },
   "DELETE /v1/organization/invites/{id}": {
-    response: obj({ ok: bool, revoked: { ...bool, description: "false when it was already revoked or expired" }, invite: GENERIC }),
+    response: obj({ ok: bool, revoked: { ...bool, description: "false when it was already revoked or expired" }, invite: { ...obj({ workspaces: { type: ["array", "null"], items: str() } }), additionalProperties: true } }),
   },
   "POST /v1/organization/invites/{id}/resend": {
     noBody: "the invite is named in the path; its mail goes to the address it was made for",
@@ -883,7 +885,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       creditsPerUsd: { type: ["number", "null"], description: "the console's credits per US dollar (billing.credits_per_usd; 1 credit = $0.01 is 100), so a client shows this answer's USD amounts as credits; null: show dollars" },
       welcomeCredits: { type: "array", items: obj({ leftUsd: { type: "number" }, expiresAt: { type: "string", format: "date-time" } }), description: "Unspent welcome credits already included in balanceUsd, earliest expiry first. Only for callers with all projects." },
       paysFrom: { ...obj({ plan: { type: "array", items: { type: "string" } }, topUps: { type: "array", items: { type: "string" } }, paygMeans: str(), creditsUsd: { type: "number", description: "spendable credits (top-ups and unspent grants), in USD; organization-wide callers only" }, minTopUpUsd: { type: "number", description: "the least one top-up may be" } }), description: "subscription credit covers eligible Claude messages; spendable credits pay for platform work and additional model use" },
-      entries: { type: "array", items: GENERIC, description: "the newest 100 ledger lines, newest first; a caller limited to some projects sees only theirs" },
+      entries: { type: "array", items: { ...obj({ workspace: str("the project, for a run charge") }), additionalProperties: true }, description: "the newest 100 ledger lines, newest first; a caller limited to some projects sees only theirs" },
     }),
   },
   "POST /v1/billing/checkout": { body: obj({ usd: { type: "number" } }, ["usd"]), response: obj({ url: str() }) },
@@ -1257,6 +1259,16 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
           ...(IDEMPOTENT_ROUTES.has(`${method} ${r.path}`) ? { "422": E } : {}),
         },
       };
+      const responseNames = projectResponseRoute(method, r.path.replace(/\{[^}]+\}/g, "example"));
+      if (responseNames) {
+        const responses = op.responses as Record<string, Schema>;
+        for (const [status, response] of Object.entries(responses)) {
+          const content = response.content as Record<string, { schema: Schema }> | undefined;
+          if (content?.["application/json"]?.schema) {
+            responses[status] = { ...response, content: { ...content, "application/json": { ...content["application/json"], schema: projectResponseSchema(content["application/json"].schema, responseNames.renames) } } };
+          }
+        }
+      }
       item[method.toLowerCase()] = op;
     }
     paths[r.path] = item;

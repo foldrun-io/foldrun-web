@@ -7,6 +7,7 @@
 // settings). cloudhost also asks for an invite code here; foldrun does not
 // (owner: no invite code), and team invites keep their own form.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@foldrun/ui/react/button";
@@ -41,7 +42,7 @@ export function CodeSignup({ mobile = null }: { mobile?: Brand | null }) {
 
   async function post(path: string, body: Record<string, string>) {
     const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const payload = (await res.json().catch(() => ({}))) as { error?: string; code?: string; minutes?: number; workspace?: string | null; phone?: boolean };
+    const payload = (await dashboardJson(res, "POST").catch(() => ({}))) as { error?: string; code?: string; minutes?: number; workspace?: string | null; phone?: boolean };
     return { ok: res.ok, payload };
   }
 

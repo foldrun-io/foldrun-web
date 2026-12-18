@@ -5,6 +5,7 @@
 // `foldrun workspace repo` (/v1/projects/<ws>/repo). Nothing deploys on a
 // push yet (FOL-56).
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import { useEffect, useState } from "react";
@@ -59,7 +60,7 @@ export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string
       if (!l.ok) return { error: $t("components.project-repo.couldNotLoad") };
       const link = ((await l.json()) as { link: RepoLinkView | null }).link;
       // A connections answer that cannot be read leaves the link standing: the card still shows and unlinks it.
-      const conns = c.ok ? await c.json().then((b: { connections: Conn[] }) => b.connections, () => null) : null;
+      const conns = c.ok ? await dashboardJson(c).then((b: { connections: Conn[] }) => b.connections, () => null) : null;
       return { link, conns };
     } catch {
       return { error: $t("components.project-repo.couldNotLoad") };

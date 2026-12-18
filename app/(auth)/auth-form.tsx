@@ -4,6 +4,7 @@
 // endpoint, and keeping them in one component keeps their behaviour —
 // errors, redirect, disabled state — from drifting apart.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { $t, currentLocale } from "@/i18n";
 import { CODE_MS, lifetimeText } from "@/server/code-lifetime";
 import { useState, type FormEvent } from "react";
@@ -99,7 +100,7 @@ export function AuthForm({ mode, invite, inviteEmail, setup, link, codeSignIn }:
       if (res.ok) {
         // Land inside a workspace when the answer names one — the workspace is
         // the home; the account is a drawer you visit.
-        const payload = (await res.json().catch(() => ({}))) as { workspace?: string; mfa?: boolean; challenge?: string; next?: string };
+        const payload = (await dashboardJson(res, "POST").catch(() => ({}))) as { workspace?: string; mfa?: boolean; challenge?: string; next?: string };
         if (payload.mfa && payload.challenge) {
           setChallenge(payload.challenge);
           setBusy(false);

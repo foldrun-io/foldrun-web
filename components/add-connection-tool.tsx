@@ -1,5 +1,6 @@
 "use client";
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -109,8 +110,8 @@ function ConnectionToolForm({ mcp, tenant, project, projects, organization, canC
           auth === "oauth" ? fetch("/v1/oauth/connections", options) : undefined,
         ]);
         if (!res.ok || (oauthRes && !oauthRes.ok)) throw new Error();
-        const data = await res.json() as { secrets: Secret[] };
-        const grants = oauthRes ? (await oauthRes.json() as { connections: Grant[] }).connections : [];
+        const data = await dashboardJson(res) as { secrets: Secret[] };
+        const grants = oauthRes ? (await dashboardJson(oauthRes) as { connections: Grant[] }).connections : [];
         if (!controller.signal.aborted) setVault({ key: vaultKey, entries: data.secrets, grants });
       } catch {
         if (!controller.signal.aborted) setVault({ key: vaultKey, entries: [], grants: [], failed: true });

@@ -155,8 +155,8 @@ test("backups: the account sees the snapshots it is in, the policy, and its work
   assert.ok("files" in body.backups[1] && body.backups[1].files === null && body.backups[1].runs === null);
   assert.equal(body.policy.encrypted, true);
   assert.ok(body.policy.covers.length > 0);
-  assert.equal(body.workspaces[0].name, "desk");
-  assert.equal(body.workspaces[0].history, true);
+  assert.equal(body.projects[0].name, "desk");
+  assert.equal(body.projects[0].history, true);
 });
 
 test("a restore request is recorded and listed; a viewer cannot ask; bad input is a 400", async () => {
@@ -171,7 +171,7 @@ test("a restore request is recorded and listed; a viewer cannot ask; bad input i
   assert.equal(request.notified, false, "no mail credential in tests: recorded, and says it was not mailed");
   const list = await (await requestsRoute.GET(new NextRequest("http://x/v1/organization/backups/requests", { headers: auth() }))).json();
   assert.equal(list.requests[0].id, request.id);
-  assert.equal(list.requests[0].workspace, "desk");
+  assert.equal(list.requests[0].project, "desk");
 });
 
 test("restore requests are listed only for the workspaces a caller was given; an account-wide one only to an unscoped caller", async () => {
@@ -184,14 +184,14 @@ test("restore requests are listed only for the workspaces a caller was given; an
     const a = await (await requestsRoute.GET(new NextRequest("http://x/v1/organization/backups/requests", { headers: auth(k) }))).json();
     const b = await (await backupsRoute.GET(new NextRequest("http://x/v1/organization/backups", { headers: auth(k) }))).json();
     assert.deepEqual(a.requests, b.requests);
-    return a.requests as { workspace: string | null }[];
+    return a.requests as { project: string | null }[];
   };
   assert.deepEqual(await listed(scoped), [], "another workspace's requests, and the account-wide one, are not listed");
   const desk = await listed(deskOnly);
   assert.ok(desk.length > 0);
-  assert.ok(desk.every((r) => r.workspace === "desk"));
+  assert.ok(desk.every((r) => r.project === "desk"));
   const all = await listed(key);
-  assert.ok(all.some((r) => r.workspace === null) && all.some((r) => r.workspace === "desk"));
+  assert.ok(all.some((r) => r.project === null) && all.some((r) => r.project === "desk"));
 });
 
 test("a dry run to a point that would fail the deploy checks carries their issues, and the warnings", async () => {

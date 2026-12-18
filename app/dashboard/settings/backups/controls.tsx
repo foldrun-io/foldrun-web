@@ -4,6 +4,7 @@
 // file by file, with the diff), then the workspace's name typed back to do
 // it. Request: what, where, when — recorded and mailed to the operator.
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { FILE_CHANGE_LABEL, labelOf } from "@/components/value-labels";
 import { $el, $rich, $t } from "@/i18n";
 import { useState } from "react";
@@ -30,7 +31,7 @@ interface Plan {
 
 async function post(url: string, body: unknown): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
   const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  return { ok: res.ok, status: res.status, body: (await res.json().catch(() => ({}))) as Record<string, unknown> };
+  return { ok: res.ok, status: res.status, body: (await dashboardJson(res, "POST").catch(() => ({}))) as Record<string, unknown> };
 }
 
 function Diff({ ops }: { ops: DiffOp[] }) {

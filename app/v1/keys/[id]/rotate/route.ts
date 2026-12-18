@@ -18,7 +18,7 @@ import { GATEWAY_KEY_RETIREMENT, versionedJson } from "@/server/api-version";
 // old key inside that grace rotates the replacement, if nobody has used it.
 // Only a key marked cli-login: a person's CI key keeps the end its owner chose.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { listApiKeys, rotateApiKey, parseGrace, resolveTenant } from "@/server/auth";
 import { keyWithin } from "@/server/key-scope";
 import { assertServiceKeyManager } from "@/server/service-accounts";
@@ -63,7 +63,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ id: string }>
           subject: record.id,
           detail: { label: record.label, prefix: record.prefix, replaces: from.id, replacesPrefix: from.prefix, oldEndsAt, graceMs, expiresAt: record.expiresAt ?? null, self: true, ...(retry ? { retryOf: id } : {}) },
         });
-        return NextResponse.json({ ok: true, key, id: record.id, prefix: record.prefix, role: record.role, workspaces: record.workspaces ?? null, expiresAt: record.expiresAt ?? null, replaced: { id: from.id, endsAt: oldEndsAt } });
+        return versionedJson(req, { ok: true, key, id: record.id, prefix: record.prefix, role: record.role, workspaces: record.workspaces ?? null, expiresAt: record.expiresAt ?? null, replaced: { id: from.id, endsAt: oldEndsAt } });
       }
     }
     const { tenant, actor } = await requirePermission(req, "keys:manage");
@@ -97,7 +97,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ id: string }>
       subject: record.id,
       detail: { label: record.label, prefix: record.prefix, replaces: id, replacesPrefix: target.prefix, oldEndsAt, graceMs, expiresAt: record.expiresAt ?? null },
     });
-    return NextResponse.json({
+    return versionedJson(req, {
       ok: true,
       key,
       id: record.id,

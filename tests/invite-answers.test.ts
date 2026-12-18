@@ -173,7 +173,7 @@ test("join by id: the invited person becomes a member, their own account kept, a
   const from = mails.length;
   const r = await answerRoute.POST(req("POST", `/v1/me/invites/${inv.id}`, ana.cookie, { action: "join" }), withId(inv.id));
   assert.equal(r.status, 200, await r.clone().text());
-  assert.deepEqual(await json(r), { ok: true, joined: true, organization: "ans-co", role: "viewer", workspaces: null });
+  assert.deepEqual(await json(r), { ok: true, joined: true, organization: "ans-co", role: "viewer", projects: null });
   assert.deepEqual((await accountsOf(ana.id)).map((a) => [a.tenant, a.role]), [["ana-home", "owner"], ["ans-co", "viewer"]]);
   assert.ok(mails.slice(from).some((m) => m.to === "boss@ans.test" && /accepted/.test(m.subject)));
   assert.ok(await findMember("ans-co", { id: ana.id }));

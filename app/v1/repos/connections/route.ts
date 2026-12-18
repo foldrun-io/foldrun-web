@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // A team's GitHub and GitLab connections, for its repositories (FOL-767;
 // server/repo-connect.ts says how a connection is made).
 //
@@ -20,7 +21,7 @@ import { teamWide, callbackUrl, githubApp, githubAuthorizeUrl, githubInstallUrl,
 export async function GET(req: NextRequest) {
   try {
     const tenant = await requireTenant(req);
-    return NextResponse.json({ connections: await listRepoConnections(tenant), offered: repoProvidersOffered(hostBrand(req)) });
+    return versionedJson(req, { connections: await listRepoConnections(tenant), offered: repoProvidersOffered(hostBrand(req)) });
   } catch (err) {
     return errorResponse(err);
   }

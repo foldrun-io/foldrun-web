@@ -4,6 +4,7 @@
 // it read; Set aside hides it from your view only — a gate still waits, an
 // issue stays open for everyone else (POST /v1/me/inbox).
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { $t, localized } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useRouter } from "next/navigation";
@@ -43,7 +44,7 @@ export function InboxList({ items, tenant, dismissedView }: { items: InboxItem[]
           headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
           body: JSON.stringify({ ids: ids.slice(i, i + 200), action }),
         });
-        const data = await res.json().catch(() => ({}));
+        const data = await dashboardJson(res).catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
       }
       router.refresh();

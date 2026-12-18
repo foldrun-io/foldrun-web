@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // What `foldrun check` would say about the DEPLOYED copy of a workspace, as
 // findings with rule ids: what a deploy refuses, what it warns about, and
 // the scanner — hard-coded secrets, hidden text, an agent that reads the web,
@@ -8,7 +9,7 @@
 // only the security categories, `?rule=` (repeatable or comma-separated) one
 // rule or category, `?online=1` adds the network checks (FOL-58).
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { requireTenant, requirePermission, errorResponse, refuse } from "@/server/api";
@@ -91,7 +92,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     const counts = { error: 0, warn: 0, info: 0 };
     for (const f of findings) counts[f.level]++;
     const used = new Set(findings.map((f) => f.rule));
-    return NextResponse.json({
+    return versionedJson(req, {
       workspace,
       counts,
       coverage: checked.coverage,

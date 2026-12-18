@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // GET    /v1/assistant/conversations/<id>  one conversation, whole:
 //        { id, workspace, title, messages: [{ role, content, meta? }], files, createdAt, updatedAt }
 // DELETE /v1/assistant/conversations/<id>  delete it.
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     if (!c || !scopeAllows(actor.workspaces, c.workspace)) return refuse("no such conversation", 404);
     const { owner: _owner, ...shown } = c;
     void _owner;
-    return NextResponse.json(shown);
+    return versionedJson(req, shown);
   } catch (err) {
     return errorResponse(err);
   }

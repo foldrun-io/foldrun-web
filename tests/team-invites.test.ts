@@ -67,7 +67,7 @@ async function invite(cookie: string, body: Record<string, unknown> = {}): Promi
 }
 async function signup(token: string, email: string, password = PW) {
   const r = await signupRoute.POST(req("POST", "/v1/auth/signup", {}, { email, password, account: "ignored", invite: token }));
-  return { status: r.status, body: (await r.json()) as { error?: string; tenant?: string } };
+  return { status: r.status, body: (await r.json()) as { error?: string; organization?: string } };
 }
 const status = (id: string) => readInvitesFile().find((r) => r.id === id);
 /** A second pending invite to an address that is a member by now. The form
@@ -98,7 +98,7 @@ test("an invite works once: the second signup on the same link is refused, and t
   assert.ok(await peekInvite(inv.token), "a good link previews");
   const first = await signup(inv.token, email);
   assert.equal(first.status, 200, JSON.stringify(first.body));
-  assert.equal(first.body.tenant, tenant);
+  assert.equal(first.body.organization, tenant);
   const joined = (await listMembers(tenant)).find((m) => m.email === email)!;
   assert.equal(joined.role, "editor", "the row's role");
   assert.deepEqual(joined.workspaces, ["desk-a"], "the row's scope");

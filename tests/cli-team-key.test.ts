@@ -46,17 +46,17 @@ const cliKey = async (tenant: string, email: string, user: string, opts: { origi
   });
 const post = (key: string, body: unknown) =>
   route.POST(new NextRequest(`${BASE}/v1/cli/organization`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) }));
-const me = async (key: string) => (await meRoute.GET(new NextRequest(`${BASE}/v1/me`, { headers: { authorization: `Bearer ${key}` } }))).json() as Promise<{ organization: string; role: string; workspaces: string[] | null }>;
+const me = async (key: string) => (await meRoute.GET(new NextRequest(`${BASE}/v1/me`, { headers: { authorization: `Bearer ${key}` } }))).json() as Promise<{ organization: string; role: string; projects: string[] | null }>;
 
 test("a person's own sign-in gets one for another team they are in, at their standing there", async () => {
   const { key, record } = await cliKey("ana-co", ana.email, ana.id, { origin: "cli-login", days: 10 });
   const r = await post(key, { organization: "shop", hostname: "ana-mac" });
   assert.equal(r.status, 200, await r.clone().text());
   assert.equal(r.headers.get("cache-control"), "no-store");
-  const got = (await r.json()) as { key: string; organization: string; role: string; workspaces: string[] | null; expiresAt: string };
+  const got = (await r.json()) as { key: string; organization: string; role: string; projects: string[] | null; expiresAt: string };
   assert.equal(got.organization, "shop");
   assert.equal(got.role, "editor", "shop's invite, not ana-co's ownership");
-  assert.deepEqual(got.workspaces, ["desk"]);
+  assert.deepEqual(got.projects, ["desk"]);
   assert.ok(Date.parse(got.expiresAt) <= Date.parse(record.expiresAt!), "starts with no more time than the asking key has left");
   const there = await me(got.key);
   assert.equal(there.organization, "shop");

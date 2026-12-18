@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // The outbound webhook log: every notify: delivery from this workspace —
 // a run failed, a gate is waiting, a test — with each attempt's status,
 // time and answer. "Did Slack get it?" used to have no answer here.
@@ -8,7 +9,7 @@
 // `endpoint` says whether this workspace's webhook is switched off after
 // days of failures, and since when it has been failing.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import fs from "node:fs";
 import { errorResponse, requireTenant, refuse } from "@/server/api";
 import { intParam } from "@/server/query";
@@ -34,7 +35,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     const offset = intParam(q.get("offset"), 0, 0, Number.MAX_SAFE_INTEGER);
     const { deliveries, total } = await listDeliveries(tenant, workspace, { status, event: q.get("event") || undefined, limit, offset });
     const endpoint = notifyConfig(tenant, workspace)?.url ? await endpointState(tenant, workspace) : null;
-    return NextResponse.json({ deliveries, total, limit, offset, endpoint });
+    return versionedJson(req, { deliveries, total, limit, offset, endpoint });
   } catch (err) {
     return errorResponse(err);
   }

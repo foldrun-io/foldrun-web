@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 import { withSourceLock } from "@/lib/source-lock";
 // Import a skill: the HTTP half of core skill-import.ts (plan: foldrun-infra
 // docs/skill-import-plan.md). Two doors answer the same way:
@@ -18,7 +19,6 @@ import { withSourceLock } from "@/lib/source-lock";
 // { code: "clash" } (the name is taken), 422 { code: "blocked", findings }.
 
 import type { NextRequest } from "next/server";
-import { NextResponse } from "next/server";
 import {
   readSkillArchive,
   reviewSkill,
@@ -132,7 +132,7 @@ export async function importSkill(req: NextRequest, tenant: string, actor: strin
         installable: plan.installable,
         refusal: plan.refusal,
       };
-      return NextResponse.json(answer);
+      return versionedJson(req, answer);
     }
 
     if (!expect) return refuseWith("install with expect=<digest> from the dry run (dryRun=1) — what you reviewed is what is written", 400, { code: "bad-request" });
@@ -168,7 +168,7 @@ export async function importSkill(req: NextRequest, tenant: string, actor: strin
       // but not in the revision (its text is the same).
       revision = await importRevision(tenant, scope, revision, paths, actor, started, flushed.pending, `import skill ${result.name} from ${result.source === "plain" ? "file" : result.source}`);
     }
-    return NextResponse.json({
+    return versionedJson(req, {
       ok: true,
       kind: "skill",
       name: result.name,

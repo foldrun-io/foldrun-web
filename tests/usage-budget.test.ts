@@ -43,7 +43,7 @@ const key = async (role: "viewer" | "admin", workspaces: string[] | null = null)
 const get = (k: string | null) => route.GET(new NextRequest("http://localhost/v1/organization/usage/budget", { headers: k ? { authorization: `Bearer ${k}` } : {} }));
 
 type Standing = { budget: { usd: number; period: string } | null; label: string | null; spentUsd: number; window: string };
-type Body = { organization: Standing | null; organizationHidden?: boolean; workspaces: (Standing & { workspace: string })[] };
+type Body = { organization: Standing | null; organizationHidden?: boolean; projects: (Standing & { project: string })[] };
 
 test("a viewer with every workspace sees the account's cap and each workspace's, spent in each one's window", async () => {
   const r = await get(await key("viewer"));
@@ -51,12 +51,12 @@ test("a viewer with every workspace sees the account's cap and each workspace's,
   const body = (await r.json()) as Body;
   assert.deepEqual(body.organization, { budget: { usd: 500, period: "month" }, label: "$500/month", spentUsd: 15.5, window: "this month" });
   assert.equal(body.organizationHidden, undefined);
-  assert.deepEqual(body.workspaces.map((w) => w.workspace), ["desk", "other", "quiet"], "most spent first");
-  const desk = body.workspaces[0];
+  assert.deepEqual(body.projects.map((w) => w.project), ["desk", "other", "quiet"], "most spent first");
+  const desk = body.projects[0];
   assert.deepEqual(desk.budget, { usd: 60, period: "day" });
   assert.equal(desk.window, "today");
   assert.equal(desk.spentUsd, 12.5, "only today's charge counts against a daily cap");
-  const quiet = body.workspaces.find((w) => w.workspace === "quiet")!;
+  const quiet = body.projects.find((w) => w.project === "quiet")!;
   assert.equal(quiet.budget, null);
   assert.equal(quiet.label, null);
   assert.equal(quiet.window, "this month", "no cap: the month's spend, for the number alone");
@@ -68,9 +68,9 @@ test("a key scoped to one workspace sees that one, and not the account's figure"
   const body = (await r.json()) as Body;
   assert.equal(body.organization, null);
   assert.equal(body.organizationHidden, true);
-  assert.deepEqual(body.workspaces.map((w) => w.workspace), ["other"]);
-  assert.equal(body.workspaces[0].label, "$100/week");
-  assert.equal(body.workspaces[0].spentUsd, 3);
+  assert.deepEqual(body.projects.map((w) => w.project), ["other"]);
+  assert.equal(body.projects[0].label, "$100/week");
+  assert.equal(body.projects[0].spentUsd, 3);
 });
 
 test("no caller: refused", async () => {

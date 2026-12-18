@@ -11,6 +11,7 @@
 // API → Webhook subscriptions renders it with `subscription`, against
 // /v1/webhooks/<id>/deliveries, for an admin (who may redeliver).
 
+import { dashboardJson } from "@/components/dashboard-response";
 import { DELIVERY_STATUS_LABEL, labelOf } from "@/components/value-labels";
 import { $el, $rich, $t } from "@/i18n";
 import { Fragment, useCallback, useEffect, useState } from "react";
@@ -86,7 +87,7 @@ export function WebhookDeliveries(props: { workspace: string; tenant?: string } 
     const q = new URLSearchParams({ limit: String(PAGE), offset: String(offset) });
     if (filter) q.set("status", filter);
     return list(q).then(async (res) => {
-      const body = await res.json().catch(() => ({}));
+      const body = await dashboardJson(res).catch(() => ({}));
       if (!res.ok) setError(body.error ?? `HTTP ${res.status}`);
       else {
         setError(null);
@@ -104,7 +105,7 @@ export function WebhookDeliveries(props: { workspace: string; tenant?: string } 
     setNote(null);
     try {
       const res = await resend(id);
-      const body = await res.json().catch(() => ({}));
+      const body = await dashboardJson(res).catch(() => ({}));
       if (!res.ok) setNote(body.error ?? `HTTP ${res.status}`);
       else setNote(body.ok ? $t("workspace.triggers-webhook-deliveries.redeliveredAccepted", { id: String(id), statusCode: String(body.attempt?.statusCode) }) : $t("workspace.triggers-webhook-deliveries.redelivered", { id: String(id), v1: String(body.attempt?.error ?? $t("workspace.triggers-webhook-deliveries.refused")) }));
       await load();

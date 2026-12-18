@@ -49,8 +49,6 @@ export async function GET(req: NextRequest) {
         const valid = parseCron(flow.schedule) !== null;
         scheduled.push({
           workspace: workspace.name,
-          /** @deprecated use `workspace` */
-          project: workspace.name,
           flow: flow.name,
           schedule: flow.schedule,
           timezone: tz,

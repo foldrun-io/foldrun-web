@@ -1,7 +1,8 @@
+import { versionedJson } from "@/server/api-version";
 // One issue: read it, or act on it — acknowledge, snooze, resolve, reopen
 // (FOL-54 step 3). Each act is kept in the issue's history with who did it.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { errorResponse, requireCaller, requirePermission, ApiError } from "@/server/api";
 import { accountIssues } from "@/server/issues";
 import { actOnIssue } from "@/platform/issues";
@@ -17,7 +18,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     const { tenant, actor } = await requireCaller(req);
     const issue = (await accountIssues(tenant, actor.workspaces)).find((i) => i.id === id);
     if (!issue) throw new ApiError(`no issue "${id}"`, 404);
-    return NextResponse.json({ issue });
+    return versionedJson(req, { issue });
   } catch (err) {
     return errorResponse(err);
   }
@@ -50,7 +51,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     }
     await actOnIssue(tenant, id, { action, by: actor.name, until, untilCount, note: typeof body?.note === "string" ? body.note : undefined });
     const after = (await accountIssues(tenant, actor.workspaces)).find((i) => i.id === id) ?? issue;
-    return NextResponse.json({ issue: after });
+    return versionedJson(req, { issue: after });
   } catch (err) {
     return errorResponse(err);
   }

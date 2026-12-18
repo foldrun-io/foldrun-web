@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { versionedJson } from "@/server/api-version";
+import { NextRequest } from "next/server";
 import { assertPlanLimitsOnWrite } from "@/server/workspace-policy";
 import { requireCaller, errorResponse, requirePermission, refuse, refuseWith, ApiError } from "@/server/api";
 import { scopeAllows } from "@/platform/scope";
@@ -18,7 +19,7 @@ import { jsonObject } from "@/server/body";
 export async function GET(req: NextRequest) {
   try {
     const { tenant, actor } = await requireCaller(req);
-    return NextResponse.json({ workspaces: listWorkspaces(tenant).filter((w) => scopeAllows(actor.workspaces, w.name)).map((w) => ({ ...w, avatar: avatarUrl(tenant, "workspace", w.name) })) });
+    return versionedJson(req, { workspaces: listWorkspaces(tenant).filter((w) => scopeAllows(actor.workspaces, w.name)).map((w) => ({ ...w, avatar: avatarUrl(tenant, "workspace", w.name) })) });
   } catch (err) {
     return errorResponse(err);
   }
@@ -149,7 +150,7 @@ async function postOnce(req: NextRequest) {
     }
     const agents = listAgents(tenant, body.name);
     const flows = listFlows(tenant, body.name);
-    return NextResponse.json({
+    return versionedJson(req, {
       ok: true,
       name: body.name,
       tenant,

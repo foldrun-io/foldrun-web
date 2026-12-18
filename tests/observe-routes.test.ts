@@ -86,9 +86,9 @@ type Obs = {
   timezone: string;
   previous: { runs: number };
   kpis: { runs: number; rate: number | null; prevRate: number | null; deskFailures: number; platformFailures: number };
-  causes: { kind: string; platform: boolean; count: number; desks: string[]; newest: { workspace: string; id: string } }[];
-  desks: { workspace: string; runs: number; deskFailures: number; platformFailures: number; lastBad: { id: string } | null }[];
-  agents: { workspace: string; agent: string; steps: number; failed: number }[];
+  causes: { kind: string; platform: boolean; count: number; desks: string[]; newest: { project: string; id: string } }[];
+  desks: { project: string; runs: number; deskFailures: number; platformFailures: number; lastBad: { id: string } | null }[];
+  agents: { project: string; agent: string; steps: number; failed: number }[];
   tools: unknown[];
   daily: { day: string }[];
 };
@@ -111,14 +111,14 @@ test("GET /v1/observe: the window against the one before, why runs went wrong, d
   const error = o.causes.find((c) => c.kind === "error")!;
   assert.equal(error.count, 2);
   assert.deepEqual(error.desks, ["mine", "other"]);
-  assert.deepEqual(Object.keys(o.causes[0].newest).sort(), ["failure", "finishedAt", "id", "outcome", "startedAt", "what", "workspace"]);
-  assert.deepEqual(o.desks.map((d) => d.workspace).sort(), ["mine", "other"]);
-  const mine = o.desks.find((d) => d.workspace === "mine")!;
+  assert.deepEqual(Object.keys(o.causes[0].newest).sort(), ["failure", "finishedAt", "id", "outcome", "project", "startedAt", "what"]);
+  assert.deepEqual(o.desks.map((d) => d.project).sort(), ["mine", "other"]);
+  const mine = o.desks.find((d) => d.project === "mine")!;
   assert.equal(mine.runs, 4);
   assert.equal(mine.deskFailures, 1);
   assert.equal(mine.platformFailures, 1);
   assert.ok(mine.lastBad?.id);
-  assert.ok(o.agents.some((a) => a.workspace === "mine" && a.agent === "writer" && a.failed === 2));
+  assert.ok(o.agents.some((a) => a.project === "mine" && a.agent === "writer" && a.failed === 2));
   assert.ok(o.daily.length >= 7);
 });
 
@@ -135,10 +135,10 @@ test("GET /v1/observe: a key scoped to one workspace sees that one, nothing of t
   assert.equal(res.status, 200);
   const text = await res.text();
   // ("other" is also a day bucket's field, so the workspace is looked for by name.)
-  assert.doesNotMatch(text, /"workspace":"other"|"other"\]|\["other"|secret-desk-only/);
+  assert.doesNotMatch(text, /"project":"other"|"other"\]|\["other"|secret-desk-only/);
   const o = JSON.parse(text) as Obs;
   assert.equal(o.kpis.runs, 4);
-  assert.deepEqual(o.desks.map((d) => d.workspace), ["mine"]);
+  assert.deepEqual(o.desks.map((d) => d.project), ["mine"]);
   assert.ok(o.causes.every((c) => c.desks.every((d) => d === "mine")));
 });
 
@@ -149,8 +149,8 @@ test("GET /v1/observe without a key is refused", async () => {
 test("GET …/evals/trends: the latest run against the last on a different commit, the drop first", async () => {
   const res = await trendsRoute.GET(call(every, "/v1/projects/mine/evals/trends"), ws("mine"));
   assert.equal(res.status, 200, await res.clone().text());
-  const t = (await res.json()) as { workspace: string; trends: { eval: string; latest: { commit: string; passed: number }; previous: { commit: string; passed: number } | null; delta: number | null }[] };
-  assert.equal(t.workspace, "mine");
+  const t = (await res.json()) as { project: string; trends: { eval: string; latest: { commit: string; passed: number }; previous: { commit: string; passed: number } | null; delta: number | null }[] };
+  assert.equal(t.project, "mine");
   assert.deepEqual(t.trends.map((x) => x.eval), ["quality", "tone"]);
   const q = t.trends[0];
   assert.equal(q.latest.passed, 2);

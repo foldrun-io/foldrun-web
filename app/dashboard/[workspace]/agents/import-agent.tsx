@@ -4,6 +4,8 @@
 // this account into this one — its agent.md and own skills and knowledge, never
 // its memory. POST /v1/projects/<ws>/agents/import (core agent-import.ts).
 
+import { dashboardJson } from "@/components/dashboard-response";
+
 import { $t } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -40,7 +42,7 @@ export function ImportAgentButton({
     if (!open || sources) return;
     fetch(`/v1/projects/${encodeURIComponent(workspace)}/agents/import`, { headers })
       .then(async (r) => {
-        const body = await r.json();
+        const body = await dashboardJson(r);
         if (!r.ok) throw new Error(body.error ?? `HTTP ${r.status}`);
         setSources(body.workspaces ?? []);
       })
@@ -68,7 +70,7 @@ export function ImportAgentButton({
         headers,
         body: JSON.stringify({ from, agent, ...(as.trim() ? { as: as.trim() } : {}) }),
       });
-      const body = await r.json();
+      const body = await dashboardJson(r);
       if (!r.ok) throw new Error(body.error ?? `HTTP ${r.status}`);
       router.refresh();
       // Say what it still needs before closing — a missing secret is the

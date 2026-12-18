@@ -277,7 +277,7 @@ export const SHAPES: Record<string, Shape> = {
   },
   "GET /v1/organization/diagnostics/calls": {
     query: [{ name: "days", description: "default 1, 1–14" }, { name: "client", description: "one client name" }, { name: "model", description: "one model" }, { name: "parallel", description: "keep replies with at least this many tool calls" }, { name: "errors", description: "1 keeps failed calls and calls with tool errors" }, { name: "limit", description: "default 100, 1–500" }],
-    response: obj({ calls: arr(obj({ id: str(), at: str(), client: str(), model: str(), provider: str(), status: num, ms: num, inputTokens: num, outputTokens: num, tools: num, toolCalls: num, parallelCalls: num, repeatedCalls: num, toolErrors: num, stopReason: str() })) }),
+    response: obj({ calls: arr(obj({ id: str(), tenant: str(), at: str(), client: str(), model: str(), provider: str(), status: num, ms: num, inputTokens: num, outputTokens: num, tools: num, toolCalls: num, parallelCalls: num, repeatedCalls: num, toolErrors: num, stopReason: str() })) }),
   },
   "GET /v1/organization/diagnostics/trace": {
     query: [{ name: "limit", description: "most steps to return, default 200, 1–500" }],

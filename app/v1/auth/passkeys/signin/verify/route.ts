@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // Sign in with a passkey, step two (FOL-766): the authenticator's answer.
 //
 //   POST /v1/auth/passkeys/signin/verify { challengeId, credential }
@@ -47,7 +48,7 @@ export async function POST(req: NextRequest) {
     if (!user) return clear(refuse(PASSKEY_FAILED, 401));
     const session = await mintSession(user, req.headers.get("user-agent"), { method: "passkey", mfa: true });
     await audit("login", { actor: user.email, tenant: user.tenant, subject: session.sessionId, detail: { method: "passkey", passkey: found.passkey.id } });
-    const res = NextResponse.json({ ok: true, tenant: user.tenant, workspace: listWorkspaces(user.tenant)[0]?.name ?? null });
+    const res = versionedJson(req, { ok: true, tenant: user.tenant, workspace: listWorkspaces(user.tenant)[0]?.name ?? null });
     res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));
     return clear(res);
   } catch (err) {

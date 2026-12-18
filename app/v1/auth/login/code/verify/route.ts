@@ -1,3 +1,4 @@
+import { versionedJson } from "@/server/api-version";
 // Sign in with an emailed code, step two (FOL-185): the code typed back.
 //
 //   POST /v1/auth/login/code/verify { email, code }
@@ -88,11 +89,11 @@ export async function POST(req: NextRequest) {
     // session list.
     if (user.mfaSecret) {
       const challengeToken = mintToken("mfa-challenge", { u: user.id, m: method, h: hashFingerprint(user.hash) }, CHALLENGE_TTL_MS);
-      return done(NextResponse.json({ ok: true, mfa: true, challenge: challengeToken }));
+      return done(versionedJson(req, { ok: true, mfa: true, challenge: challengeToken }));
     }
     const session = await mintSession(user, req.headers.get("user-agent"), { method });
     await audit("login", { actor: user.email, tenant: user.tenant, subject: session.sessionId, detail: { method } });
-    const res = NextResponse.json({ ok: true, tenant: user.tenant, workspace: listWorkspaces(user.tenant)[0]?.name ?? null });
+    const res = versionedJson(req, { ok: true, tenant: user.tenant, workspace: listWorkspaces(user.tenant)[0]?.name ?? null });
     res.cookies.set(SESSION_COOKIE, session.value, sessionCookieOptions(req, session.expires));
     // The code proved this address in this browser: a GitHub / GitLab sign-in
     // that found it waiting is linked now (FOL-539; with an authenticator, after it).

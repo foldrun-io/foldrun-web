@@ -196,7 +196,7 @@ const ConversationSummary = obj({ id: str("c_…"), workspace: str(), title: str
 
 const AuditEntry = obj({
   id: str("opaque, stable, increasing — what cursor takes"), at: str(), actor: str(), action: str("e.g. apikey.created"),
-  subject: nstr(), detail: { type: "object", additionalProperties: true },
+  subject: nstr(), detail: { ...obj({ workspace: str(), workspaces: { type: ["array", "null", "string"], items: str() } }), additionalProperties: true },
 });
 
 const workspaceRev = obj({
@@ -422,7 +422,7 @@ export const SHAPES: Record<string, Shape> = {
   "GET /v1/assistant/conversations/{id}": {
     response: obj({
       id: str(), workspace: str(), title: str(),
-      messages: arr(obj({ role: str("user | assistant"), content: str(), meta: { type: "object", additionalProperties: true, description: "what the dashboard draws under a reply: sources, tokens, charge, a proposed project" } }, ["role", "content"])),
+      messages: arr(obj({ role: str("user | assistant"), content: str(), meta: { ...obj({ workspace: nullable(obj({ name: str(), purpose: str() })) }), additionalProperties: true, description: "what the dashboard draws under a reply: sources, tokens, charge, a proposed project" } }, ["role", "content"])),
       files: arr(obj({ path: str(), content: str(), before: nstr("the file before the proposal; null for a new one"), sha256: nstr() }), "proposed files not saved yet"),
       createdAt: str(), updatedAt: str(),
     }),

@@ -53,10 +53,10 @@ test("start → pending → approved → stored; another account's key cannot po
   const foreign = await poll.POST(req(`/v1/oauth/device/${started.id}`, otherKey), { params: Promise.resolve({ id: started.id }) });
   assert.equal(foreign.status, 400);
   approved = true;
-  const done = (await (await poll.POST(req(`/v1/oauth/device/${started.id}`, key), ctx)).json()) as { status: string; name: string; tenant?: string };
+  const done = (await (await poll.POST(req(`/v1/oauth/device/${started.id}`, key), ctx)).json()) as { status: string; name: string; organization?: string };
   assert.equal(done.status, "connected");
   assert.equal(done.name, "TV_TOKEN");
-  assert.equal(done.tenant, undefined, "the account is not echoed");
+  assert.equal(done.organization, undefined, "the account is not echoed");
   assert.ok(listSecrets("acme", "desk").some((x) => x.name === "TV_TOKEN" && x.kind === "oauth2"));
   assert.ok(!listSecrets("acme").some((x) => x.name === "TV_TOKEN"));
 });

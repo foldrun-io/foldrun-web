@@ -29,7 +29,7 @@ test("a mail client's one-click POST turns off that category for that workspace,
   const token = unsubscribeToken({ tenant: "acme", email: "ops@example.test", category: "run-alerts", workspace: "desk" });
   const res = await post(token);
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { ok: true, category: "run-alerts", workspace: "desk" });
+  assert.deepEqual(await res.json(), { ok: true, category: "run-alerts", project: "desk" });
   assert.equal(await mailAllowed("acme", "ops@example.test", "run-alerts", "desk"), false);
   assert.equal(await mailAllowed("acme", "ops@example.test", "run-alerts", "other"), true);
 });
