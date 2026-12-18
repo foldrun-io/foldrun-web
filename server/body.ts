@@ -21,16 +21,29 @@ export type JsonObject = Record<string, unknown>;
  * gives a SyntaxError.
  */
 export async function jsonObject(req: Request, opts: { optional?: boolean } = {}): Promise<JsonObject> {
-  let text: string;
-  try {
-    text = await req.text();
-  } catch {
-    throw new ApiError("could not read the request body", 400);
-  }
+  const text = new TextDecoder().decode(await bodyBytes(req));
   if (!text.trim()) {
     if (opts.optional) return {};
     throw new ApiError("expected a JSON object body", 400);
   }
+  return parseJsonObject(text);
+}
+
+/** An empty request has no object. Any supplied bytes must form an object. */
+export async function optionalJsonObject(req: Request): Promise<JsonObject | undefined> {
+  const bytes = await bodyBytes(req);
+  return bytes.byteLength === 0 ? undefined : parseJsonObject(new TextDecoder().decode(bytes));
+}
+
+async function bodyBytes(req: Request): Promise<ArrayBuffer> {
+  try {
+    return await req.arrayBuffer();
+  } catch {
+    throw new ApiError("could not read the request body", 400);
+  }
+}
+
+function parseJsonObject(text: string): JsonObject {
   // A NUL (\u0000) in any string or key: Postgres cannot hold one in text or
   // jsonb ("unsupported Unicode escape sequence"), so a hosted write of it was
   // a 500 (FOL-199, hosted fuzz: POST /v1/mcp/clients with a name holding

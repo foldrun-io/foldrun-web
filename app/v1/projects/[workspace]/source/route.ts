@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { flushRevisions, readWorkspaceFileSentVia } from "@/lib/workspace-revisions";
 import { requireTenant, errorResponse, actorOf, requirePermission, refuse, refuseWith, ApiError } from "@/server/api";
 import { requireWorkspace } from "@/lib/storage";
-import { jsonObject } from "@/server/body";
+import { jsonObject, optionalJsonObject } from "@/server/body";
 import { fileSha256, requireAttachmentVersion, writeContent } from "@/server/source-file";
 import { readWorkspaceFile, readWorkspaceFileSent, writeWorkspaceFile, deleteWorkspacePath, listWorkspaceFiles, renameWorkspaceFile, assertEditablePath } from "@/lib/store";
 import { saveCheck } from "@/server/checks";
@@ -165,17 +165,18 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
     // that, not what the body should have looked like.
     await requirePermission(req, "project:write");
     const { workspace } = await ctx.params;
-    const raw = await jsonObject(req);
-    if (typeof raw.path !== "string" || !raw.path) return refuse("expected { path }", 400);
-    const body = raw as { path: string };
+    // Preserve the legacy body as the authority when the caller sends one.
+    const body = await optionalJsonObject(req);
+    const rel = body === undefined ? req.nextUrl.searchParams.get("path") : body.path;
+    if (typeof rel !== "string" || !rel) return refuse("expected ?path= or { path }", 400);
     const { tenant, actor } = await requirePermission(req, "project:write");
     const by = await actorOf(req);
     return await withSourceLock(tenant, workspace, async () => {
       // Removing a file can widen too: AGENTS.md's hooks: or network:, or an
       // agent file that leaves its Claude Code twin in use (FOL-112).
-      await assertPlanLimitsOnWrite(tenant, workspace, [], "merge", { removed: [body.path] });
-      const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [], "merge", { removed: [body.path] });
-      deleteWorkspacePath(tenant, workspace, body.path, { by });
+      await assertPlanLimitsOnWrite(tenant, workspace, [], "merge", { removed: [rel] });
+      const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [], "merge", { removed: [rel] });
+      deleteWorkspacePath(tenant, workspace, rel, { by });
       await auditPolicyEvents(policyEvents, actor.name, tenant);
       // Committed as a revision before the answer (when revisions are on).
       await flushRevisions({ tenant, workspace });

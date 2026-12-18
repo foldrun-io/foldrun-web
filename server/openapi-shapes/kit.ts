@@ -12,6 +12,7 @@ export type Schema = Record<string, unknown>;
  *  has no schema — tests/openapi-coverage.test.ts wants one or the other. */
 export type Shape = {
   body?: Schema;
+  bodyOptional?: boolean;
   response?: Schema;
   query?: { name: string; description: string; required?: boolean; schema?: Schema }[];
   /** Request headers the operation reads beside the standard ones (the

@@ -82,6 +82,14 @@ test("a browser's sign-in, approve pages and card forms are not", () => {
   }
 });
 
+test("A2A discovery and cards are served on the API host", () => {
+  for (const p of ["/a2a", "/a2a/a2a_example"]) {
+    assert.ok(apiHostServes(p, "GET"), p);
+    assert.ok(!apiHostServes(p, "POST"), p);
+  }
+  for (const p of ["/a2a-test", "/a2a/a2a_example/extra"]) assert.ok(!apiHostServes(p), p);
+});
+
 test("most of the platform API is on the API host", () => {
   const served = paths.filter((p) => apiHostServes(p)).length;
   assert.ok(served / paths.length > 0.7, `${served} of ${paths.length}`);

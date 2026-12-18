@@ -89,6 +89,7 @@ test("source routes (GET, PUT, PATCH rename, DELETE): hostile paths are refused 
         await fine(`DELETE ${p}`, await source.DELETE(new NextRequest(url(`/v1/projects/${WS}/source`), { method: "DELETE", headers, body: JSON.stringify({ path: p }) }), c));
       }
       await fine(`DELETE-raw ${p}`, await source.DELETE(new NextRequest(url(`/v1/projects/${WS}/source`), { method: "DELETE", headers, body: JSON.stringify({ path: p }) }), c));
+      await fine(`DELETE-query ${p}`, await source.DELETE(new NextRequest(url(`/v1/projects/${WS}/source`, { path: p }), { method: "DELETE", headers }), c));
     }
   }
   assert.ok(okWrites > 10, String(okWrites));

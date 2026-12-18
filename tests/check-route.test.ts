@@ -38,7 +38,7 @@ write(ws, "AGENTS.md", "---\nname: desk\n---\n");
 // the files alone could not.
 write(lib, "tools/post_x/tool.md", "---\nname: post_x\ndescription: posts\noutward: true\ntransport: http\nbase: https://api.x.com\n---\n");
 write(ws, "agents/poster/agent.md", "---\nname: poster\ndescription: posts\ntools: [read, post_x]\nsecrets: [X]\nnetwork: [api.x.com]\n---\n\nPost.\n");
-write(ws, "agents/scout/agent.md", "---\nname: scout\ndescription: reads\ntools: [web]\nsecrets: [CRM]\n---\n\nRead.\n");
+write(ws, "agents/scout/agent.md", "---\nname: scout\ndescription: reads\nmodel: banana\ntools: [web]\nsecrets: [CRM]\n---\n\nRead.\n");
 write(ws, "flows/go.md", "---\ntrigger: manual\n---\n\n1. [[scout]] — Read.\n");
 write(ws, "knowledge/k.md", `---\ntype: Fact\n---\n\nKey: ${KEY}\n`);
 
@@ -59,6 +59,7 @@ test("a viewer reads the findings, with rule ids, levels and the rules they name
   const rules = body.findings.map((f: any) => `${f.rule} ${f.file}`);
   assert.ok(rules.includes("secret/hardcoded knowledge/k.md"), rules.join("\n"));
   assert.ok(rules.includes("security/lethal-trifecta agents/scout/agent.md"), rules.join("\n"));
+  assert.ok(body.findings.some((f: any) => f.rule === "config/unknown-model" && f.level === "warn"));
   assert.ok(!JSON.stringify(body).includes(KEY), "the key never leaves in the answer");
   assert.equal(body.counts.warn, body.findings.filter((f: any) => f.level === "warn").length);
   assert.ok(body.rules.some((r: any) => r.id === "secret/hardcoded" && r.help));
@@ -268,4 +269,39 @@ test("an inventory limit that only omits unrelated files keeps missing targets a
   for (const ref of ["[[ghost]]", "[[flow:missing]]"]) {
     assert.equal(issues.find(i => i.message.includes(ref))?.level, "error", ref);
   }
+});
+
+test("the deployed and local check return the same rules for a project", async t => {
+  const cli = path.resolve(import.meta.dirname, "../../foldrun-cli/bin/foldrun.mjs");
+  if (!fs.existsSync(path.resolve(path.dirname(cli), "../node_modules/@foldrun/core"))) {
+    assert.ok(!process.env.CI, "CI must install the CLI with the sibling core checkout");
+    t.skip("needs the sibling CLI with dependencies installed");
+    return;
+  }
+  const { spawnSync } = await import("node:child_process");
+  const root = path.join(DATA, TENANT, "workspaces", "parity");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-check-parity-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  write(root, "AGENTS.md", "---\nname: parity\n---\n");
+  write(root, "agents/writer/agent.md", "---\nname: writer\ndescription: writes\nmodel: banana\n---\nWrite.\n");
+  write(root, "flows/write.md", "1. [[writer]] — Write.\n   verify: the reply names the file\n");
+  write(root, "knowledge/notes.md", "---\ntype: Fact\n---\n\nText\u200b.\n");
+
+  const local = spawnSync(process.execPath, [cli, "check", root, "--local", "--format", "json"], {
+    encoding: "utf8",
+    cwd: root,
+    env: { ...process.env, FOLDRUN_DATA: undefined, KODER_HOME: undefined, FOLDRUN_HOME: home, FOLDRUN_NO_AUTO_UPDATE: "1", NO_COLOR: "1" },
+  });
+  assert.equal(local.status, 1, local.stderr || local.stdout);
+  const deployed = await route.GET(
+    new NextRequest("http://localhost/v1/projects/parity/check", { headers: { authorization: `Bearer ${viewer}` } }),
+    { params: Promise.resolve({ workspace: "parity" }) },
+  );
+  assert.equal(deployed.status, 200);
+  const rules = (findings: { rule: string }[]) => findings.map(f => f.rule).sort();
+  const localRules = rules(JSON.parse(local.stdout).findings);
+  for (const rule of ["flow/config", "content/hidden-unicode", "config/unknown-model"]) {
+    assert.ok(localRules.includes(rule), local.stdout);
+  }
+  assert.deepEqual(rules((await deployed.json()).findings), localRules);
 });

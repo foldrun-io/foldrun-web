@@ -143,3 +143,13 @@ test("OpenAPI flow PATCH options expose legacy model and effort as null-only cle
     assert.equal(options.properties.effort.type, "null");
   }
 });
+
+test("source DELETE documents the query path and the optional legacy JSON body", () => {
+  const { paths } = openapiDocument(undefined, "https://gateway.example.test") as {
+    paths: Record<string, { delete: { parameters: { name: string; in: string; required?: boolean }[]; requestBody: { required: boolean; content: Record<string, { schema: { required: string[] } }> } } }>;
+  };
+  const op = paths["/v1/projects/{project}/source"].delete;
+  assert.equal(op.parameters.find(p => p.in === "query" && p.name === "path")?.required, false);
+  assert.equal(op.requestBody.required, false);
+  assert.deepEqual(op.requestBody.content["application/json"].schema.required, ["path"]);
+});
