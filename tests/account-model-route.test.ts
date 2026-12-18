@@ -94,7 +94,7 @@ test("an operator's account may store a login token (its own subscription)", asy
   }
 });
 
-test("vocabulary offers models its supply can resolve when the catalogue is unavailable", async (t) => {
+test("vocabulary shows Claude families and catalogue models for operator-backed steps and honors own providers", async (t) => {
   const vocab = await import("../app/v1/projects/[workspace]/vocabulary/route.ts");
   const root = path.join(process.env.FOLDRUN_DATA!, "acme/workspaces/blog");
   fs.mkdirSync(path.join(root, "agents/writer"), { recursive: true });
@@ -122,8 +122,43 @@ test("vocabulary offers models its supply can resolve when the catalogue is unav
   });
   assert.deepEqual(await read(), []);
   registerPlatform({ platformKeyAllowed: () => true });
+  const { resetModelCompletionsCacheForTests } = await import("../server/model-completions.ts");
+  resetModelCompletionsCacheForTests();
   try {
-    assert.deepEqual(await read(), families);
+    const { billing } = await import("@/platform/billing");
+    const { edition } = await import("@/platform/ledger");
+    const { setSupplyLeversForTest } = await import("@/platform/settings");
+    const { setModelKey, resetModelKeysForTests } = await import("@/platform/model-keys");
+    const { setEntitlementForTests } = await import("@/platform/entitlement");
+    const env = {
+      FOLDRUN_EDITION: "hosted", FOLDRUN_BILLING: "1", FOLDRUN_MODEL_SUPPLY: "1", FOLDRUN_MODEL_DOOR: "1",
+      FOLDRUN_PLATFORM_KEY_ACCOUNTS: "acme", FOLDRUN_MODEL_SUPPLY_OPENAI_TIERS: "default=gpt-6-luna",
+    };
+    const previous = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, env);
+    setSupplyLeversForTest([]);
+    setEntitlementForTests(() => ({ kind: "exempt", reason: "operator" }));
+    const id = "openai/gpt-6-luna";
+    const rates = { provider: "openai", model: "gpt-6-luna", inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: null, cacheWritePerMTok: null };
+    const billingHooks = billing();
+    const previousPriceList = billingHooks.modelPriceList;
+    billingHooks.modelPriceList = () => [rates];
+    try {
+      await t.test("operator catalogue on hosted billing", {
+        skip: edition() === "hosted" ? false : "the hosted check runs this with billing",
+      }, async () => {
+        await setModelKey("openai", "fixture-openai-key-0123456789", "vocabulary-test");
+        assert.deepEqual(await read(), [id, ...families]);
+        const res = await vocab.GET(new NextRequest("http://x/v1/projects/blog/vocabulary", { headers: h(admin) }), { params: Promise.resolve({ workspace: "blog" }) });
+        assert.match((await res.json()).models[0].hint, /^OpenAI .*wallet top-ups$/);
+      });
+    } finally {
+      billingHooks.modelPriceList = previousPriceList;
+      resetModelKeysForTests();
+      setEntitlementForTests(null);
+      for (const [k, v] of Object.entries(previous)) (v === undefined ? delete process.env[k] : (process.env[k] = v));
+      resetModelCompletionsCacheForTests();
+    }
     const own = platform.ownModelKeys;
     registerPlatform({ ownModelKeys: () => false });
     try {
@@ -165,8 +200,37 @@ test("vocabulary offers models its supply can resolve when the catalogue is unav
   }
 });
 
+test("model suggestions follow family mappings and direct operator credentials", async (t) => {
+  const { editorModelCompletions, familyCompletions } = await import("../server/model-completions.ts");
+  const { foldrunModelsView } = await import("@/platform/model-choice");
+  t.mock.method(platform, "platformKeyAllowed", () => true);
+  const model = {
+    id: "anthropic/claude-sonnet-5-5", provider: "anthropic", providerTitle: "Anthropic", model: "claude-sonnet-5-5",
+    inputPerMTok: 3, outputPerMTok: 15, cacheReadPerMTok: null, cacheWritePerMTok: null,
+    available: true, covered: false, api: { available: true, covered: false },
+  } as const;
+  const load = async () => ({ ...await foldrunModelsView("acme"), refused: null, catalog: [model] });
+  const ids = async () => (await editorModelCompletions("acme", undefined, load))?.map(({ id }) => id);
+  const door = process.env.FOLDRUN_MODEL_DOOR;
+  const actualSupply = platform.modelSupply;
+  try {
+    process.env.FOLDRUN_MODEL_DOOR = "0";
+    registerPlatform({ modelSupply: () => ({ kind: "none" }) });
+    assert.deepEqual(await ids(), familyCompletions().map(({ id }) => id));
+    process.env.FOLDRUN_MODEL_DOOR = "1";
+    registerPlatform({ modelSupply: () => ({ kind: "foldrun", provider: "openai", tiers: { default: "gpt-6-luna" } }) });
+    assert.deepEqual(await ids(), [model.id, "sonnet"]);
+    registerPlatform({ modelSupply: () => ({ kind: "refused", reason: "the default provider is unavailable" }) });
+    assert.deepEqual(await ids(), [model.id], "the available explicit choice still runs");
+  } finally {
+    registerPlatform({ modelSupply: actualSupply });
+    if (door === undefined) delete process.env.FOLDRUN_MODEL_DOOR;
+    else process.env.FOLDRUN_MODEL_DOOR = door;
+  }
+});
+
 test("Settings shares one catalogue read even when vocabulary has cached completions", async () => {
-  const { cachedModelCompletions, editorModelCompletions, resetModelCompletionsCacheForTests, settingsModelCatalogue } = await import("../server/model-completions.ts");
+  const { cachedModelCompletions, editorModelCompletions, familyCompletions, resetModelCompletionsCacheForTests, settingsModelCatalogue } = await import("../server/model-completions.ts");
   const { foldrunModelsView } = await import("@/platform/model-choice");
   const modelSupply = platform.modelSupply;
   registerPlatform({ modelSupply: () => ({ kind: "foldrun", provider: "anthropic", tiers: {} }) });
@@ -188,14 +252,14 @@ test("Settings shares one catalogue read even when vocabulary has cached complet
       };
     });
     const cached = await cachedModelCompletions("acme", async (tenant) => ({
-      ...await foldrunModelsView(tenant), catalog: [{ ...model, available: false, topUp: true }],
+      ...await foldrunModelsView(tenant), refused: null, catalog: [{ ...model, available: false, topUp: true }],
     }));
-    assert.equal(cached[0]?.facts.state, "topup");
+    assert.deepEqual(cached, []);
     assert.equal(reads, 0);
     const completions = await editorModelCompletions("acme", undefined, load);
     const catalogue = await load();
-    assert.deepEqual(completions?.map(({ id }) => id), catalogue.catalog.map(({ id }) => id));
-    assert.match(completions?.[0]?.hint ?? "", /top-ups$/);
+    assert.deepEqual(completions?.map(({ id }) => id), [...catalogue.catalog, ...familyCompletions()].map(({ id }) => id));
+    assert.match(completions?.[0]?.hint ?? "", /Anthropic .*credits$/);
     assert.equal(reads, 1);
   } finally {
     registerPlatform({ modelSupply });

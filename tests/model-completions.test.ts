@@ -2,7 +2,7 @@
 // each costs and who pays (owner, 16 Dec 2026).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cachedModelCompletions, familyCompletions, supplyCompletions, modelCompletions, resetModelCompletionsCacheForTests, settingsModelCatalogue, usd } from "../server/model-completions.ts";
+import { cachedModelCompletions, familyCompletions, modelCompletions, resetModelCompletionsCacheForTests, settingsModelCatalogue, usd } from "../server/model-completions.ts";
 import type { FoldrunModelsView } from "../../foldrun-platform/src/model-choice.ts";
 
 const row = (o: Partial<FoldrunModelsView["catalog"][number]>) => ({
@@ -13,21 +13,20 @@ const row = (o: Partial<FoldrunModelsView["catalog"][number]>) => ({
 
 const view = (catalog: FoldrunModelsView["catalog"]) => ({ catalog }) as FoldrunModelsView;
 
-test("every catalogue model is offered by its provider/model name, with its price, who pays and whether it can run", () => {
+test("only runnable cloud models are offered, with their provider, price and payer", () => {
   const got = modelCompletions(view([
     row({}),
-    row({ id: "bedrock/global.moonshotai.kimi-k3.1", provider: "bedrock", providerTitle: "Amazon Bedrock", model: "global.moonshotai.kimi-k3.1", inputPerMTok: 3.6, outputPerMTok: 18, covered: false, walletOnly: true }),
+    row({ id: "bedrock/global.moonshotai.kimi-k3.1", provider: "bedrock", providerTitle: "Amazon Bedrock", model: "global.moonshotai.kimi-k3.1", inputPerMTok: 3.6, outputPerMTok: 18, covered: false, walletOnly: true, payer: "wallet top-ups" }),
     row({ id: "openai/gpt-6-luna", provider: "openai", providerTitle: "OpenAI", model: "gpt-6-luna", inputPerMTok: 0.12, outputPerMTok: 0.6, covered: false, available: false, topUp: true }),
     row({ id: "gemini/x", provider: "gemini", providerTitle: "Google Gemini", model: "x", covered: false, available: false }),
   ]));
   assert.deepEqual(got.map((m) => [m.id, m.hint]), [
-    ["anthropic/claude-sonnet-5-5", "$2.4/$12 per MTok · plan credit"],
-    ["bedrock/global.moonshotai.kimi-k3.1", "$3.6/$18 per MTok · top-ups"],
-    ["openai/gpt-6-luna", "$0.12/$0.6 per MTok · top-ups · top up to use"],
-    ["gemini/x", "$2.4/$12 per MTok · top-ups · not available now"],
+    ["anthropic/claude-sonnet-5-5", "Anthropic · $2.4/$12 per MTok · plan credit"],
+    ["bedrock/global.moonshotai.kimi-k3.1", "Amazon Bedrock · $3.6/$18 per MTok · wallet top-ups"],
   ]);
-  assert.deepEqual(got[2].facts, { in: "$0.12", out: "$0.6", payer: "topups", state: "topup" });
-  assert.deepEqual(modelCompletions(view([])), [], "an empty catalogue offers nothing, not a fixed list");
+  assert.deepEqual(got[1].facts, { in: "$3.6", out: "$18", payer: "topups", state: "ok" });
+  assert.deepEqual(modelCompletions(view([])), []);
+  assert.deepEqual(modelCompletions({ ...view([row({})]), refused: "disabled" }), []);
 });
 
 test("a price under a cent is shown as it is, never as $0 (Codex review)", () => {
@@ -54,13 +53,6 @@ test("the list is read once a minute per team, not on every editor (Codex review
 test("where foldrun's catalogue is not the supply, model: still offers the family names every supply runs — never nothing (16 Dec 2026)", () => {
   assert.deepEqual(familyCompletions().map((m) => m.id), ["fable", "opus", "sonnet", "haiku"]);
   assert.ok(familyCompletions().every((m) => m.family === true && m.hint));
-});
-
-test("a runnable supply keeps its configured names if the catalogue read fails", () => {
-  assert.deepEqual(supplyCompletions({ kind: "foldrun", provider: "bedrock", tiers: { fast: "first", max: "next", default: "first" } })
-    .map((m) => m.id), ["bedrock/first", "bedrock/next"]);
-  assert.deepEqual(supplyCompletions({ kind: "foldrun", provider: "anthropic", tiers: {} }), familyCompletions());
-  assert.deepEqual(supplyCompletions({ kind: "none" }), []);
 });
 
 test("the Settings Models section can retry a failed policy catalogue read", async () => {
