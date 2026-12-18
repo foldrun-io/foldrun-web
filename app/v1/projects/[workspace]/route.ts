@@ -5,6 +5,7 @@ import { captureProjectRuns } from "@/platform/tracked-customers";
 import { requireTenant, errorResponse, requirePermission, actorOf, ApiError, refuse, assertWorkspaceScope } from "@/server/api";
 import { audit } from "@/server/audit";
 import fs from "node:fs";
+import path from "node:path";
 import {
   workspaceDir,
   deleteWorkspaceAsync,
@@ -17,8 +18,9 @@ import {
 } from "@/lib/store";
 import { accountDir, readWorkspaceFile, writeWorkspaceFile } from "@/lib/store";
 import { SIZES, sizeCap } from "@/lib/config-caps";
-import { patchFrontmatter, readAgentsMdKeys } from "@/lib/agents-md";
-import { defaultsPatch, defaultsOf, WORKSPACE_PATCHABLE } from "@/components/defaults-model";
+import { agentsMdName, patchFrontmatter, readAgentsMdKeys } from "@/lib/agents-md";
+import { defaultsOf } from "@/components/defaults-model";
+import { defaultsPatch, WORKSPACE_PATCHABLE } from "@/server/defaults-patch";
 import { configMatter } from "@/lib/matter";
 import { adminState, workspacePause } from "@/platform/admin";
 import { requireWorkspace, purgeWorkspaceStorage, moveWorkspaceStorage } from "@/lib/storage";
@@ -178,7 +180,8 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
     // scope already names it would see them. Deploy and import make the same demand.
     if (body.name && body.name !== workspace) assertWorkspaceScope(actor, body.name);
 
-    if (!fs.existsSync(workspaceDir(tenant, workspace))) {
+    const dir = workspaceDir(tenant, workspace);
+    if (!fs.existsSync(dir)) {
       return refuse("workspace not found", 404);
     }
 
@@ -188,15 +191,11 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
       // newline in it can no longer add a key past WORKSPACE_PATCHABLE.
       setWorkspaceDescription(tenant, workspace, body.description, { by: await actorOf(req) });
     }
-    // The defaults — timezone, budget, notify, network_enforce — edited as
-    // frontmatter keys in place, through the writer that records a revision.
+    // Patch the active frontmatter and carry forward any legacy file content
+    // when writing AGENTS.md through the revision writer.
     if (WORKSPACE_PATCHABLE.some((k) => k in body)) {
-      let before = "";
-      try {
-        before = readWorkspaceFile(tenant, workspace, "AGENTS.md");
-      } catch {
-        before = "";
-      }
+      const active = agentsMdName(dir);
+      const before = fs.existsSync(path.join(dir, active)) ? readWorkspaceFile(tenant, workspace, active) : "";
       // Only the keys a workspace's settings may write: a body that also
       // carried an account-only key (concurrency, telemetry, deploy_block)
       // used to pass it through to the workspace's file (Codex review).

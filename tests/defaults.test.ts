@@ -2,10 +2,21 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultsOf, defaultsPatch } from "../components/defaults-model.ts";
+import { defaultsOf } from "../components/defaults-model.ts";
+import { defaultsPatch } from "../server/defaults-patch.ts";
+
+test("default model validation follows AGENTS.md syntax for gateway IDs", () => {
+  for (const model of ["@preset/name", "meta-llama/Llama-3.3-70B-Instruct"]) {
+    assert.deepEqual(defaultsPatch({ model }), { keys: { model } });
+  }
+  assert.ok("error" in defaultsPatch({ model: "fast" }));
+  assert.ok("error" in defaultsPatch({ model: ["opus"] }));
+});
 
 test("defaults read out of frontmatter, with the notify events defaulted", () => {
   assert.deepEqual(defaultsOf({ timezone: "Australia/Sydney", budget: "40", concurrency: 3, notify: { email: "x@y.z" } }), {
+    model: null,
+    effort: null,
     timezone: "Australia/Sydney",
     budget: { usd: 40, period: "month" },
     concurrency: 3,
@@ -18,7 +29,7 @@ test("defaults read out of frontmatter, with the notify events defaulted", () =>
     judge: null,
     compute: null,
   });
-  assert.deepEqual(defaultsOf({}), { timezone: null, budget: null, concurrency: null, notify: null, deployBlock: null, networkEnforce: false, telemetry: null, owner: null, alerts: null, judge: null, compute: null });
+  assert.deepEqual(defaultsOf({}), { model: null, effort: null, timezone: null, budget: null, concurrency: null, notify: null, deployBlock: null, networkEnforce: false, telemetry: null, owner: null, alerts: null, judge: null, compute: null });
   assert.equal(defaultsOf({ concurrency: "2.5" }).concurrency, null, "runs are whole");
   assert.equal(defaultsOf({ concurrency: 0 }).concurrency, null);
 });

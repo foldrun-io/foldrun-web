@@ -17,6 +17,7 @@ import { Button } from "@foldrun/ui/react/button";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { Chip } from "@foldrun/ui/react/page";
 import { useCan, useViewerId } from "@/components/role";
+import type { Vocabulary } from "@/lib/completions";
 import { SmartTextarea } from "@/components/smart-textarea";
 import { isDefinitionFile, kindQualifiedPath } from "@/components/editor-context-model";
 import { CodeEditor, isCodePath } from "@/components/code-editor";
@@ -44,6 +45,7 @@ const errorLineOf = (message: string | null): number | null => {
 
 export function InlineEditor({
   workspace,
+  models,
   tenant,
   path,
   libraryKind,
@@ -78,9 +80,10 @@ export function InlineEditor({
   /**
    * The workspace this file belongs to. Omitted at account scope, matching
    * SmartTextarea and FrontmatterForm: there is no workspace to draw agent,
-   * script or secret names from, so completion is skipped rather than guessed.
+   * script or secret names from. Schema and supplied model completions still work.
    */
   workspace?: string;
+  models?: Vocabulary["models"];
   tenant: string;
   path: string;
   /** Set for an account-library file — it reads and writes a different store. */
@@ -570,6 +573,7 @@ export function InlineEditor({
           />
         ) : (
           <SmartTextarea
+            models={models}
             errorLine={errorLineOf(error)}
             workspace={workspace}
             tenant={tenant}

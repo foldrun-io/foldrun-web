@@ -142,3 +142,29 @@ test("the flow editor pairs quotes, parentheses and braces while core closes lin
   }
   assert.equal(insertBracket(state, "["), null);
 });
+
+test("AGENTS.md uses schema fields and the scope's model catalogue in the editor", () => {
+  const vocab: Vocabulary = { agents: [], flows: [], secrets: [], tools: [], types: [], skills: [], models: [{ id: "openai/gpt-5.5", hint: "" }] };
+  const complete = (line: string) => {
+    const content = `---\n${line}`;
+    return completionsAt("AGENTS.md", content, content.length, vocab)?.items.map(({ label }) => label) ?? [];
+  };
+  assert.ok(complete("mo").includes("model"));
+  assert.ok(complete("ef").includes("effort"));
+  assert.deepEqual(complete("model: openai/"), ["openai/gpt-5.5"]);
+  assert.ok(complete("effort: x").includes("xhigh"));
+});
+
+test("frontmatter model completions keep the supplied English family and catalogue hints", () => {
+  const models = [
+    { id: "sonnet", hint: "model family", family: true },
+    { id: "openai/gpt-5.5", hint: "$1/$2 per MTok · plan credit", facts: { in: "$1", out: "$2", payer: "plan", state: "ok" } },
+  ] as const;
+  const vocab: Vocabulary = { agents: [], flows: [], secrets: [], tools: [], types: [], skills: [], models: [...models] };
+  const content = "---\nmodel: ";
+  for (const model of models) {
+    const text = content + model.id;
+    const completion = completionsAt("AGENTS.md", text, text.length, vocab)?.items.find(item => item.label === model.id);
+    assert.equal(completion?.hint, model.hint);
+  }
+});

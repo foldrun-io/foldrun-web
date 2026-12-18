@@ -500,7 +500,8 @@
     "isNotAnIanaTimeZone": "\"{v0}\" is not an IANA time zone — Australia/Sydney, UTC, America/New_York",
     "mi": "{v0}Mi",
     "networkEnforceIsTrueOrFalse": "network_enforce is true or false — not \"{v0}\"",
-    "nothingToChangeSendTimezoneBudget": "nothing to change — send timezone, budget, concurrency, compute, notify, deploy_block, network_enforce, telemetry, owner, alerts or judge",
+    "invalidEffort": "effort must be one of {levels}",
+    "nothingToChangeSendTimezoneBudget": "nothing to change — send model, effort, timezone, budget, concurrency, compute, notify, deploy_block, network_enforce, telemetry, owner, alerts or judge",
     "notifyMustBeUrlEmailEvents": "notify must be '{' url?, email?, events '}'",
     "notifyNeedsAWebhookUrlAn": "notify needs a webhook URL, an email, or both",
     "ownerIsAPersonSEmail": "owner is a person's email or name, up to 200 characters",
@@ -1767,12 +1768,7 @@
     "main": "Main"
   },
   "smart-textarea": {
-    "toMoveTabOrEnterTo": "↑↓ to move · tab or enter to insert · esc to dismiss",
-    "modelPlanCredit": "{in}/{out} per MTok · plan credit",
-    "modelTopUps": "{in}/{out} per MTok · top-ups",
-    "modelTopUpToUse": "{in}/{out} per MTok · top up to use",
-    "modelNotAvailable": "{in}/{out} per MTok · not available now",
-    "modelFamilyLatest": "model family"
+    "toMoveTabOrEnterTo": "↑↓ to move · tab or enter to insert · esc to dismiss"
   },
   "status-banner": {
     "incident": "Incident",

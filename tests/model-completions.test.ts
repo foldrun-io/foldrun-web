@@ -2,7 +2,7 @@
 // each costs and who pays (owner, 16 Dec 2026).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cachedModelCompletions, familyCompletions, supplyCompletions, modelCompletions, resetModelCompletionsCacheForTests, usd } from "../server/model-completions.ts";
+import { cachedModelCompletions, familyCompletions, supplyCompletions, modelCompletions, resetModelCompletionsCacheForTests, settingsModelCatalogue, usd } from "../server/model-completions.ts";
 import type { FoldrunModelsView } from "../../foldrun-platform/src/model-choice.ts";
 
 const row = (o: Partial<FoldrunModelsView["catalog"][number]>) => ({
@@ -61,4 +61,37 @@ test("a runnable supply keeps its configured names if the catalogue read fails",
     .map((m) => m.id), ["bedrock/first", "bedrock/next"]);
   assert.deepEqual(supplyCompletions({ kind: "foldrun", provider: "anthropic", tiers: {} }), familyCompletions());
   assert.deepEqual(supplyCompletions({ kind: "none" }), []);
+});
+
+test("the Settings Models section can retry a failed policy catalogue read", async () => {
+  let reads = 0;
+  const catalogue = view([row({})]);
+  const load = await settingsModelCatalogue("t1", async () => {
+    if (++reads === 1) throw new Error("catalogue unavailable");
+    return catalogue;
+  }, async () => false);
+  await assert.rejects(load(), /catalogue unavailable/);
+  assert.equal(await load(), catalogue);
+  assert.equal(reads, 2);
+});
+
+test("the first Settings catalogue read sees the refreshed subscription", async () => {
+  resetModelCompletionsCacheForTests();
+  let subscribed = false;
+  let reads = 0;
+  const load = await settingsModelCatalogue("settings-plan", async () => {
+    reads++;
+    return view([row({ available: subscribed, covered: subscribed })]);
+  }, async () => {
+    await Promise.resolve();
+    subscribed = true;
+    return subscribed;
+  });
+  assert.equal(reads, 0, "the catalogue stays lazy");
+  const completions = await cachedModelCompletions("settings-plan", load);
+  assert.equal(completions[0].facts.state, "ok");
+  assert.equal(completions[0].facts.payer, "plan");
+  assert.equal((await load()).catalog[0].covered, true);
+  assert.equal(reads, 1);
+  resetModelCompletionsCacheForTests();
 });

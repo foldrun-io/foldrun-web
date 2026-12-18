@@ -10,7 +10,8 @@
 import { JOBS, fieldsOfJob, type Job } from "@/lib/frontmatter-fields";
 import { readAgentsMdKeys } from "@/lib/agents-md";
 import { accountDir, workspaceDir } from "@/lib/store";
-import { ACCOUNT_PATCHABLE, WORKSPACE_PATCHABLE, accountFieldFor } from "@/components/defaults-model";
+import { accountFieldFor } from "@/components/defaults-model";
+import { ACCOUNT_PATCHABLE, WORKSPACE_PATCHABLE } from "@/server/defaults-patch";
 
 /** How an account's and a workspace's value for a field combine at run time. */
 export type Combine = "workspace replaces" | "either turns it on" | "both apply" | "per key" | "per field" | "level nearest, sites from both" | "account only";

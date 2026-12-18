@@ -36,7 +36,6 @@ import { readAgentsMdKeys } from "@/lib/agents-md";
 import { secretSites } from "@/lib/secrets";
 import { a2aTree, a2aWriteEffect, flowSecretCode, secretCodeSentence, type A2aTree, type TreeFile } from "@/lib/a2a-reach";
 import { audit, type AuditAction } from "./audit.ts";
-import { WORKSPACE_PATCHABLE } from "@/components/defaults-model";
 import { can } from "@/platform/permissions.ts";
 import { refuseInternalUrl } from "@/platform/ssrf";
 import { guardsUntrustedUrls } from "@/lib/platform";
@@ -47,12 +46,10 @@ import { PlanLimitRefused, assertSwitch, cronShortestGapMinutes, enforcedLimits,
 import { parseCron } from "@/lib/cron";
 import type { Actor } from "./auth.ts";
 
-/** The keys PATCH /v1/projects/<ws> writes, all behind project:manage —
- *  and telemetry:, which the settings form does not write but which sends
- *  every run, with header secrets filled from the vault, to the URL it
- *  names: notify:'s risk and more. A key the job blocks group
- *  (`governance: { budget }`) counts the same: configMatter folds them. */
-export const WORKSPACE_POLICY_KEYS: readonly string[] = [...WORKSPACE_PATCHABLE, "telemetry"];
+/** Project-wide policy protected on every file-write route. Editors may
+ *  change model and effort defaults. Keys grouped under job blocks such as
+ *  `governance: { budget }` count too: configMatter folds them. */
+export const WORKSPACE_POLICY_KEYS: readonly string[] = ["timezone", "budget", "compute", "notify", "network_enforce", "owner", "alerts", "judge", "telemetry"];
 
 /** The two names the workspace's config is read from, in the runtime's
  *  order (core agents-md.ts readAgentsMdKeys): AGENTS.md, else project.md. */

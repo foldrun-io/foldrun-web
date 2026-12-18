@@ -15,24 +15,6 @@ const LINE_HEIGHT = 20;
 const CHAR_WIDTH = 7.2;
 const PADDING = 12;
 
-type ModelFacts = { in: string; out: string; payer: "plan" | "topups"; state: "ok" | "topup" | "off" };
-
-/** A catalogue model's hint in the reader's language, from the facts the
- *  vocabulary sends (its price, who pays, whether it can run); a list from
- *  elsewhere (a provider's own catalogue) keeps its hint. */
-function modelHint(m: { id: string; hint: string; facts?: ModelFacts; family?: boolean }): { id: string; hint: string } {
-  if (m.family) return { id: m.id, hint: $t("components.smart-textarea.modelFamilyLatest") };
-  const f = m.facts;
-  if (!f) return m;
-  const values = { in: f.in, out: f.out };
-  const hint =
-    f.state === "topup" ? $t("components.smart-textarea.modelTopUpToUse", values)
-    : f.state === "off" ? $t("components.smart-textarea.modelNotAvailable", values)
-    : f.payer === "plan" ? $t("components.smart-textarea.modelPlanCredit", values)
-    : $t("components.smart-textarea.modelTopUps", values);
-  return { id: m.id, hint };
-}
-
 const EMPTY: Vocabulary = {
   docs: [],
   agents: [],
@@ -54,9 +36,8 @@ export function useVocabulary(workspace?: string, tenant?: string, pendingRef?: 
       .then((r) => r.ok ? r.json() : EMPTY)
       .then((v: Vocabulary) => {
         if (controller.signal.aborted) return null;
-        const vocab = { ...v, models: v.models?.map(modelHint) };
-        setLoaded({ workspace, tenant, vocab });
-        return vocab;
+        setLoaded({ workspace, tenant, vocab: v });
+        return v;
       })
       .catch(() => null);
     if (pendingRef) pendingRef.current = request;
@@ -74,6 +55,7 @@ export function useVocabulary(workspace?: string, tenant?: string, pendingRef?: 
 
 export function SmartTextarea({
   workspace,
+  models,
   tenant,
   path,
   value,
@@ -89,6 +71,7 @@ export function SmartTextarea({
   /** Omit at account scope: there's no workspace to draw real names from,
    *  but fields, methods and types still suggest. */
   workspace?: string;
+  models?: Vocabulary["models"];
   tenant: string;
   /** The file being edited — decides which fields are offered. */
   path: string;
@@ -111,7 +94,8 @@ export function SmartTextarea({
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
-  const vocab = useVocabulary(workspace, tenant);
+  const loaded = useVocabulary(workspace, tenant);
+  const vocab = models ? { ...loaded, models } : loaded;
   const [ctx, setCtx] = useState<CompletionContext | null>(null);
   const [active, setActive] = useState(0);
   // Where the caret is, so the list appears next to what you're typing rather

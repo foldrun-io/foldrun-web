@@ -1,8 +1,13 @@
 // The editor's model: list from foldrun's own catalogue (owner, 16 Dec 2026:
 // every model by its real name, nothing fixed at the top).
 
-import type { FoldrunModelsView } from "@/platform/model-choice";
+import { foldrunModelsView, onSubscriptionNow, type FoldrunModelsView } from "@/platform/model-choice";
 import { CLAUDE_FAMILIES } from "@/lib/model-names";
+import { catalogCompletions, gatewayCompletions, readCatalog } from "@/lib/catalog";
+import { platform } from "@/lib/platform";
+import { providerPreset } from "@/lib/providers";
+import { parseProvider } from "@/lib/store";
+import { accountModelSupply, describeAccountModel } from "@/server/account-model";
 
 /** What the dashboard words a model's hint from (messages, never here): its
  *  price per million tokens in and out, who pays, and whether it can run. */
@@ -74,4 +79,55 @@ export function cachedModelCompletions(tenant: string, load: (tenant: string) =>
 
 export function resetModelCompletionsCacheForTests(): void {
   cache.clear();
+}
+
+/** Refresh the plan before either Settings section can choose a model
+ *  supply. The sections then share one lazy catalogue read. */
+export async function settingsModelCatalogue(tenant: string, load = foldrunModelsView, refresh = onSubscriptionNow): Promise<() => Promise<FoldrunModelsView>> {
+  await refresh(tenant);
+  let view: Promise<FoldrunModelsView> | undefined;
+  return () => view ??= load(tenant).catch((err) => {
+    view = undefined;
+    throw err;
+  });
+}
+
+// The account key is never sent by the editor. Only refresh an account
+// catalogue known to be public. Project gateways may publish their own list.
+async function providerModels(baseUrl: string, format: string | null, mapped: { id: string; hint: string }[], accountKey = false) {
+  const base = baseUrl.replace(/\/+$/, "");
+  const publicList = base === providerPreset("openrouter")?.baseUrl;
+  const anthropic = base === providerPreset("anthropic")?.baseUrl;
+  const privateList = anthropic || base === providerPreset("openai")?.baseUrl;
+  const names = privateList || (accountKey && !publicList)
+    ? catalogCompletions(readCatalog(baseUrl, format))
+    : await gatewayCompletions(baseUrl, mapped, format);
+  if (names.length) return names;
+  if (mapped.length) return mapped;
+  return anthropic && format === "anthropic" ? familyCompletions() : [];
+}
+
+/** The catalogue of the supply an editor's scope runs on. */
+export async function editorModelCompletions(tenant: string, writtenProvider: unknown, requestCatalogue?: () => Promise<FoldrunModelsView>) {
+  if (writtenProvider && platform.ownModelKeys?.(tenant) === false) return undefined;
+  const provider = parseProvider(writtenProvider);
+  if (provider?.baseUrl) {
+    const mapped = [...new Set(Object.values(provider.models))].map((id) => ({ id, hint: provider.name ?? "" }));
+    return providerModels(provider.baseUrl, provider.format, mapped);
+  }
+
+  const supply = accountModelSupply(tenant);
+  const catalogue = supply === "foldrun" || supply === "subscription"
+    ? await (requestCatalogue
+      ? requestCatalogue().then(modelCompletions)
+      : cachedModelCompletions(tenant, foldrunModelsView)).catch(() => [])
+    : [];
+  if (catalogue.length) return catalogue;
+  if (supply === "foldrun") return supplyCompletions(platform.modelSupply?.(tenant));
+  if (supply === "account") {
+    const own = describeAccountModel(tenant);
+    if (own.baseUrl) return providerModels(own.baseUrl, own.format, [], true);
+    if ((own.provider ?? "anthropic") === "anthropic" && own.format === "anthropic") return familyCompletions();
+  }
+  if (supply === "platform" || supply === "subscription") return familyCompletions();
 }

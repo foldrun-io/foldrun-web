@@ -42,6 +42,8 @@ const Alerts: Schema = {
 const Judge = obj({ model: str(), effort: str() });
 
 const Defaults = obj({
+  model: nstr("default model; null inherits"),
+  effort: nstr("default effort; null inherits"),
   timezone: nstr("IANA zone"),
   budget: { ...nullable(Budget), description: "a cap over a day, week or month; null for none" },
   concurrency: { ...nullable(int), description: "runs that may drive at once; null is the plan's" },
@@ -62,6 +64,8 @@ const DefaultsView = obj({
 });
 
 const DefaultsPatch = obj({
+  model: nstr("default model; null clears"),
+  effort: nstr("default effort; null clears"),
   timezone: { type: ["string", "null"], description: "an IANA zone; null or \"\" clears" },
   budget: { type: ["number", "string", "object", "null"], description: "60 (a month), \"60/day\", \"60/week\", or { usd, period }; null or \"\" clears" },
   concurrency: { type: ["integer", "string", "null"], description: "1–64; null or \"\" for the plan's" },
