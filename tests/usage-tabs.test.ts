@@ -63,7 +63,7 @@ test("Compute shows meters with quantity, rate and credits, the plan fee on its 
   const tabs = read("app/dashboard/usage/tabs.tsx");
   for (const col of ["Quantity", "Rate", "Credits"]) assert.match(tabs, new RegExp(`label: "${col}"`));
   assert.match(tabs, /title="Plan fee"/);
-  assert.match(tabs, /title="By sandbox size"/);
+  assert.match(tabs, /title="Sandbox compute"/);
   assert.match(tabs, /No compute in this period/);
 });
 

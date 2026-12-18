@@ -1,4 +1,5 @@
 import { $t } from "@/i18n";
+import { readCompute } from "@/lib/resources";
 // What the editor's header and side panel say about a file, read from its
 // path and its frontmatter. Pure; tests/editor-context.test.ts pins it.
 
@@ -57,14 +58,13 @@ function limitsTitle(v: unknown): string | null {
  * The frontmatter, as chips a reader can take in without parsing YAML:
  * `http · POST · api.resend.com` for a tool, `sonnet · 3 tools` for an agent.
  */
-/** `resources:` as a chip: "1 cpu · 3Gi · 12Gi disk", or null when it sets none. */
-export function resourcesLabel(r: unknown): string | null {
-  if (!r || typeof r !== "object" || Array.isArray(r)) return null;
-  const o = r as Record<string, unknown>;
+/** The dimensions configured for this agent. */
+export function computeLabel(raw: unknown): string | null {
+  const { value: { vcpu, memGiB, diskGiB } } = readCompute(raw, "agent");
   const parts = [
-    o.cpu !== undefined ? `${String(o.cpu)} cpu` : null,
-    o.memory !== undefined ? String(o.memory) : null,
-    o.disk !== undefined ? `${String(o.disk)} disk` : null,
+    vcpu !== undefined ? $t("components.editor-context-model.computeVcpu", { n: String(vcpu) }) : null,
+    memGiB !== undefined ? `${memGiB}Gi` : null,
+    diskGiB !== undefined ? $t("components.editor-context-model.computeDisk", { n: `${diskGiB}Gi` }) : null,
   ].filter(Boolean);
   return parts.length ? parts.join(" · ") : null;
 }
@@ -89,8 +89,8 @@ export function chipsFor(kind: FileKind, fm: Record<string, unknown>): Chip[] {
       if (s("effort")) chips.push({ label: `effort ${s("effort")}`, title: "effort" });
       if (fm.tools) chips.push({ label: $t("components.editor-context-model.nTools", { n: count(fm.tools) }), title: Array.isArray(fm.tools) ? fm.tools.join(", ") : undefined });
       if (fm.agents) chips.push({ label: `asks ${count(fm.agents)}`, title: $t("components.editor-context-model.agentsItMayConsult") });
-      if (s("size")) chips.push({ label: s("size")!, title: $t("components.editor-context-model.sandboxSize") });
-      if (resourcesLabel(fm.resources)) chips.push({ label: resourcesLabel(fm.resources)!, title: $t("components.editor-context-model.resourcesOverTheSizeClassS") });
+      const compute = computeLabel(fm.compute);
+      if (compute) chips.push({ label: compute, title: $t("components.editor-context-model.sandboxCompute") });
       if (fm.budget) chips.push({ label: $t("components.editor-context-model.budget", { budget: String(fm.budget) }), title: $t("components.editor-context-model.theMostThisAgentMaySpend") });
       if (limitsTitle(fm.limits)) chips.push({ label: $t("components.editor-context-model.nLimits", { n: count(fm.limits) }), title: limitsTitle(fm.limits)! });
       break;

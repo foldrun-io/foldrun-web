@@ -35,6 +35,7 @@
     "workspaceOrDefault": "{@workspace.one} or default"
   },
   "agents-agent-page": {
+    "defaultCompute": "Defaults within applicable caps",
     "activity": "Activity",
     "agents": "Agents",
     "calledBy": "Called by",

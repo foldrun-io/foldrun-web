@@ -173,14 +173,14 @@ export function ComputeTab({ u }: { u: UsageBreakdowns }) {
           <DataTable
             title={$t("usage.tabs.byStepSize")}
             minWidth="min-w-[640px]"
-            columns={[{ label: $t("usage.tabs.size") }, { label: $t("usage.tabs.steps"), align: "end" }, { label: $t("usage.tabs.hours"), align: "end" }, { label: $t("usage.tabs.reserved"), align: "end" }, { label: $t("usage.tabs.creditsPerHour"), align: "end" }]}
+            columns={[{ label: $t("usage.tabs.reserved") }, { label: $t("usage.tabs.size") }, { label: $t("usage.tabs.steps"), align: "end" }, { label: $t("usage.tabs.hours"), align: "end" }, { label: $t("usage.tabs.creditsPerHour"), align: "end" }]}
             rows={c.bySize.map((s) => ({
               key: s.size,
               cells: [
+                $t("usage.tabs.vcpuGibGibDisk", { v0: String(fmtQuantity(s.vcpu)), v1: String(fmtQuantity(s.memGiB)), v2: String(fmtQuantity(s.diskGiB)) }),
                 <span key="s" className="font-medium">{s.size === "unrecorded" ? $t("values.size.unrecorded") : s.size}</span>,
                 s.steps,
                 fmtQuantity(s.hours),
-                $t("usage.tabs.vcpuGibGibDisk", { v0: String(fmtQuantity(s.vcpu)), v1: String(fmtQuantity(s.memGiB)), v2: String(fmtQuantity(s.diskGiB)) }),
                 s.creditsPerHour === null ? dim : fmtCredits(s.creditsPerHour),
               ],
             }))}
