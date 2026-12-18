@@ -78,7 +78,7 @@ export function AddRemoteButton({ tenant, agents }: { tenant: string; agents: { 
                 <>
                   <label className="block space-y-1.5">
                     <span className={labelClass}>{$t("components.add-remote.agent")}</span>
-                    <Select value={target} onValueChange={setTarget} aria-label={$t("components.add-remote.agent")}>
+                    <Select className="w-full" value={target} onValueChange={setTarget} aria-label={$t("components.add-remote.agent")}>
                       {agents.map((a) => (
                         <option key={`${a.project}/${a.agent}`} value={`${a.project}/${a.agent}`}>
                           {multiProject ? `${a.project} · ${a.agent}` : a.agent}

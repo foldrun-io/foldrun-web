@@ -162,7 +162,7 @@ export function NewAgentSheet({ open, onOpenChange, workspace, tenant, place, ag
               <Textarea rows={2} value={role} onChange={(e) => setRole(e.target.value)} placeholder={$t("workspace.flows-new-agent.rolePlaceholder")} />
             </Field>
             <Field label={$t("workspace.flows-new-agent.model")}>
-              <Select value={model} onChange={(e) => setModel(e.target.value)} size="sm">
+              <Select className="w-full" value={model} onChange={(e) => setModel(e.target.value)} size="sm">
                 {models.map((m) => (
                   <option key={m} value={m}>
                     {m}

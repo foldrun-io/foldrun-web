@@ -775,7 +775,7 @@ export function Connections({
                 <Field label={$t("settings.connections.port")}><Input value={f.port ?? ""} onChange={set("port")} placeholder="22" className={`w-20 ${cred}`} autoComplete="off" /></Field>
                 <Field label={$t("settings.connections.username")}><Input value={f.user ?? ""} onChange={set("user")} placeholder="deploy" className={`w-40 ${cred}`} autoComplete="off" /></Field>
                 <Field label={$t("settings.connections.auth")}>
-                  <Select value={f.auth ?? "key"} onChange={set("auth")} >
+                  <Select className="w-full" value={f.auth ?? "key"} onChange={set("auth")} >
                     <option value="key">{$t("settings.connections.privateKey")}</option>
                     <option value="password">{$t("settings.connections.password")}</option>
                   </Select>

@@ -45,7 +45,7 @@ function ChoiceField({ label, value, options, set, empty, ltr }: {
 }) {
   return (
     <Field label={label}>
-      <Select value={value} onChange={(e) => set(e.target.value)}>
+      <Select className="w-full" value={value} onChange={(e) => set(e.target.value)}>
         {empty !== undefined && <option value="">{empty}</option>}
         {options.map((o) => <option key={o.value} value={o.value}>{ltr ? <bdi dir="ltr">{o.label}</bdi> : o.label}</option>)}
       </Select>

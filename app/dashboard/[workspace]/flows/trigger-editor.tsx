@@ -133,7 +133,7 @@ function TriggerForm({ workspace, flow, trigger, schedule, timezone, onClose, te
       <div className="flex flex-wrap items-end gap-3">
         <label>
           <span className={labelClass}>{$t("workspace.flows-trigger-editor.starts")}</span>
-          <Select value={kind} onChange={(e) => setKind(e.target.value)} >
+          <Select className="w-full" value={kind} onChange={(e) => setKind(e.target.value)} >
             <option value="manual">{$t("workspace.flows-trigger-editor.manuallyRunButtonCliApi")}</option>
             <option value="schedule">{$t("workspace.flows-trigger-editor.onASchedule")}</option>
             <option value="webhook">{$t("workspace.flows-trigger-editor.whenAUrlIsPosted")}</option>
@@ -158,7 +158,7 @@ function TriggerForm({ workspace, flow, trigger, schedule, timezone, onClose, te
             {preset === "weekly" && (
               <label>
                 <span className={labelClass}>{$t("workspace.flows-trigger-editor.on")}</span>
-                <Select value={day} onChange={(e) => setDay(e.target.value)} >
+                <Select className="w-full" value={day} onChange={(e) => setDay(e.target.value)} >
                   {DAYS.map((d) => (
                     <option key={d} value={d}>
                       {DAY_NAMES[d]}

@@ -143,7 +143,7 @@ export function AgentNetwork(p: AgentNetworkProps) {
         <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="mt-3 flex flex-wrap items-end gap-2">
           <label className="block">
             <span className={labelClass}>{$t("workspace.agents-agent-agent-network.level")}</span>
-            <Select value={level} onChange={(e) => setLevel(e.target.value as NetworkLevel | "")} >
+            <Select className="w-full" value={level} onChange={(e) => setLevel(e.target.value as NetworkLevel | "")} >
               <option value="">{$t("workspace.agents-agent-agent-network.inherit")}{r.from === "agent" ? $t("workspace.agents-agent-agent-network.workspaceOrDefault") : r.level})</option>
               <option value="trusted">{$t("workspace.agents-agent-agent-network.trusted")}</option>
               <option value="open">{$t("workspace.agents-agent-agent-network.open")}</option>

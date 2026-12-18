@@ -184,7 +184,7 @@ export function ComparePanel({
             </label>
             <label>
               <span className={labelClass}>{$t("workspace.evals-compare-panel.effort")}</span>
-              <Select value={r.effort} onChange={(e) => set(i, { effort: e.target.value })} >
+              <Select className="w-full" value={r.effort} onChange={(e) => set(i, { effort: e.target.value })} >
                 {EFFORTS.map((e) => (
                   <option key={e} value={e}>{e || $t("workspace.evals-compare-panel.asWritten")}</option>
                 ))}
@@ -193,7 +193,7 @@ export function ComparePanel({
             {flowAgents && (
               <label>
                 <span className={labelClass}>{$t("workspace.evals-compare-panel.steps")}</span>
-                <Select value={r.agent} onChange={(e) => set(i, { agent: e.target.value })} >
+                <Select className="w-full" value={r.agent} onChange={(e) => set(i, { agent: e.target.value })} >
                   <option value="">{$t("workspace.evals-compare-panel.everyStep")}</option>
                   {flowAgents.map((a) => (
                     <option key={a} value={a}>{$t("workspace.evals-compare-panel.only", { a: a })}</option>
