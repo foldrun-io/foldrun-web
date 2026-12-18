@@ -1,21 +1,20 @@
-// The editor's model: list from foldrun's own catalogue (owner, 16 Dec 2026:
-// every model by its real name, nothing fixed at the top).
+// The editor's model choices follow the supply that will run the step.
 
-import { foldrunModelsView, onSubscriptionNow, type FoldrunModelsView } from "@/platform/model-choice";
+import { availableCatalogueModels, foldrunModelsView, onSubscriptionNow, type FoldrunModelsView } from "@/platform/model-choice";
 import { CLAUDE_FAMILIES } from "@/lib/model-names";
+import { SUPPLY_TITLES, supplyFamilyModels } from "@/lib/model-supply";
 import { catalogCompletions, gatewayCompletions, readCatalog } from "@/lib/catalog";
 import { platform } from "@/lib/platform";
 import { providerPreset } from "@/lib/providers";
 import { parseProvider } from "@/lib/store";
 import { accountModelSupply, describeAccountModel } from "@/server/account-model";
 
-/** What the dashboard words a model's hint from (messages, never here): its
- *  price per million tokens in and out, who pays, and whether it can run. */
+/** A runnable model's price per million tokens in and out and who pays. */
 export interface ModelFacts {
   in: string;
   out: string;
   payer: "plan" | "topups";
-  state: "ok" | "topup" | "off";
+  state: "ok";
 }
 
 /** A price as it is, never rounded to nothing: $0.004 stays $0.004. */
@@ -26,34 +25,21 @@ export function usd(v: number): string {
 export type ModelCompletion = { id: string; hint: string; facts: ModelFacts };
 
 /** Model family choices when the supply has no catalogue IDs to show. */
-export function familyCompletions(): { id: string; hint: string; family: true }[] {
-  return CLAUDE_FAMILIES.map((f) => ({ id: f, hint: "model family", family: true as const }));
-}
-
-/** The runner's configured provider/model IDs when the billing catalogue is
- * unavailable. Claude's own supply can also resolve its family aliases. */
-export function supplyCompletions(supply: import("@/lib/model-supply").SupplyAnswer | undefined) {
-  if (supply?.kind !== "foldrun") return [];
-  const ids = [...new Set(Object.values(supply.tiers).filter(Boolean))];
-  return ids.length ? ids.map((id) => ({ id: `${supply.provider}/${id}`, hint: supply.provider }))
-    : supply.provider === "anthropic" ? familyCompletions() : [];
+export function familyCompletions(hint = "Anthropic · model family"): { id: (typeof CLAUDE_FAMILIES)[number]; hint: string; family: true }[] {
+  return CLAUDE_FAMILIES.map((f) => ({ id: f, hint, family: true as const }));
 }
 
 /** One completion per catalogue model: its `provider/model` name as a step
- *  writes it, with the facts the dashboard words in the reader's language
- *  and an English hint for any other client. */
+ *  writes it, with the provider, price and payer in the hint. */
 export function modelCompletions(view: FoldrunModelsView): ModelCompletion[] {
-  return view.catalog.map((m) => {
+  return availableCatalogueModels(view, "steps").map((m) => {
     const facts: ModelFacts = {
       in: usd(m.inputPerMTok),
       out: usd(m.outputPerMTok),
       payer: m.covered ? "plan" : "topups",
-      // Foldrun's models refused to the whole team (switched off, denied):
-      // nothing runs but what its subscription covers (Codex review).
-      state: m.available && (!view.refused || m.covered) ? "ok" : m.topUp ? "topup" : "off",
+      state: "ok",
     };
-    const tail = facts.state === "topup" ? " · top up to use" : facts.state === "off" ? " · not available now" : "";
-    return { id: m.id, hint: `${facts.in}/${facts.out} per MTok · ${facts.payer === "plan" ? "plan credit" : "top-ups"}${tail}`, facts };
+    return { id: m.id, hint: `${m.providerTitle} · ${facts.in}/${facts.out} per MTok · ${m.payer ?? (facts.payer === "plan" ? "plan credit" : "credits")}`, facts };
   });
 }
 
@@ -117,17 +103,22 @@ export async function editorModelCompletions(tenant: string, writtenProvider: un
   }
 
   const supply = accountModelSupply(tenant);
-  const catalogue = supply === "foldrun" || supply === "subscription"
-    ? await (requestCatalogue
+  if (supply === "platform" || supply === "foldrun" || supply === "subscription") {
+    const base = platform.modelSupply?.(tenant);
+    const familyHint = base?.kind === "foldrun"
+      ? `${SUPPLY_TITLES[base.provider]} · ${base.via === "login" ? "subscription" : "wallet top-ups"}`
+      : supply === "subscription" ? "Anthropic · subscription" : "Anthropic · operator credential · credits";
+    const mappings = base?.kind === "foldrun" && base.provider !== "anthropic" ? supplyFamilyModels(base.tiers) : null;
+    const families = base?.kind === "refused" ? [] : familyCompletions(familyHint).filter(({ id }) => !mappings || Boolean(mappings[id]));
+    if (supply === "platform" && process.env.FOLDRUN_MODEL_DOOR !== "1") return families;
+    const catalogue = await (requestCatalogue
       ? requestCatalogue().then(modelCompletions)
-      : cachedModelCompletions(tenant, foldrunModelsView)).catch(() => [])
-    : [];
-  if (catalogue.length) return catalogue;
-  if (supply === "foldrun") return supplyCompletions(platform.modelSupply?.(tenant));
+      : cachedModelCompletions(tenant, foldrunModelsView)).catch(() => []);
+    return [...catalogue, ...families];
+  }
   if (supply === "account") {
     const own = describeAccountModel(tenant);
     if (own.baseUrl) return providerModels(own.baseUrl, own.format, [], true);
     if ((own.provider ?? "anthropic") === "anthropic" && own.format === "anthropic") return familyCompletions();
   }
-  if (supply === "platform" || supply === "subscription") return familyCompletions();
 }

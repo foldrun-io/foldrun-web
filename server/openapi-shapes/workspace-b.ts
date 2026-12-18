@@ -497,7 +497,7 @@ export const SHAPES: Record<string, Shape> = {
       }, ["agent", "skills"])),
       types: arr(str(), "OKF type: values already used here"),
       docs: arr(obj({ name: str("what goes between [[ ]]"), hint: str() }), "what [[ ]] reaches besides agents and flows: knowledge, memory, state/ and storage/ files"),
-      models: arr(obj({ id: str(), hint: str("price and context") }), "the gateway's catalogue, when a provider: with a baseUrl is declared"),
+      models: arr(obj({ id: str(), hint: str("provider, price and payer when available") }), "model completions for this project's supply"),
     }, ["agents", "flows", "skills", "tools", "secrets", "types"]),
   },
 };

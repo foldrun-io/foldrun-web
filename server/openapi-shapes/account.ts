@@ -138,17 +138,20 @@ const FoldrunModels = obj({
   prices: arr(CustomerModelPrice, "USD per million tokens, as the organization pays; `over`: a longer prompt's prices, where the model has them (Claude Haiku 5.5)"),
   dailyCapUsd: { ...nullable(num), description: "the day's cap (UTC) in what the organization pays; null: none" },
   spentTodayUsd: { ...num, description: "spent today (UTC) on foldrun's models, in what the organization pays" },
+  platformCatalogue: { ...bool, description: "cloud steps using the operator's Claude credential can also name catalogue providers" },
   catalog: arr(
     obj({
       id: str("provider/model — what a model: line, /model or a gateway call names to run on it"),
       provider: str(), providerTitle: str(), model: str("the id the provider knows"),
+      aliases: arr(str(), "alternative model names accepted by foldrun"),
       ...customerRates,
       available: { ...bool, description: "its provider can be had on this platform now" },
       covered: { ...bool, description: "this organization's subscription pays for it now on its cloud steps: a live plan, its provider in plans.auto_providers (or Claude on the subscription's logins), and not a model the plan leaves out (Fable on a plan whose fable_models is off); the gateway still decides each call" },
+      payer: str("who pays for this model on cloud steps"),
       api: {
         type: "object",
         description: "the same through foldrun's API with an organization key (foldrun code on a computer, your own programs): the provider's key, and plan cover by plans.auto_providers",
-        properties: { available: bool, covered: bool },
+        properties: { available: bool, covered: bool, payer: str("who pays for this model through the API") },
       },
     }),
     "every model behind foldrun's proxy (23 Nov 2026), from the price list; USD per million tokens, as the organization pays",
