@@ -88,8 +88,8 @@ test("a current admin can preview by session or their login key without enumerat
   assert.doesNotMatch(JSON.stringify(report), /private-vault-value|Source text/);
 
   const send = await preview(headers, "target", "true");
-  assert.equal(send.status, 400);
-  assert.match(JSON.stringify(await send.json()), /move_preview_required/);
+  assert.equal(send.status, 404);
+  assert.match(JSON.stringify(await send.json()), /feature_off/);
 
   const people = readUsersFile();
   fs.writeFileSync(usersFile, JSON.stringify(people.map((person) => person.id === owner.id ? { ...person, also: [] } : person)));

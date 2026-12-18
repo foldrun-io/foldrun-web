@@ -160,6 +160,7 @@ function scanFile(file, shelfPaths) {
         if (["remoteCall"].includes(name)) method = args[3] ? methodOfObj(args[3]) : "GET";
         else if (["remoteFetch"].includes(name)) method = args[2] ? methodOfObj(args[2]) : "GET";
         else if (name === "remoteBytes") method = "GET";
+        else if (name === "moveRequest") method = args[3] ? "POST" : "GET";
         else if (name === "fetch" || name === "EventSource") method = args[idx + 1] ? methodOfObj(args[idx + 1]) : "GET";
         else if (name === "post") method = "POST";
         else {

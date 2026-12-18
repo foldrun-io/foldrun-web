@@ -21,6 +21,8 @@ import { listSecrets } from "@/lib/secrets";
 import { secretHealth, healthKey } from "@/lib/secret-health";
 import { parseCron } from "@/platform/scheduler";
 import { projectMoveViewerId } from "@/server/project-move";
+import { moveReceipt, projectMoveOffersEnabled } from "@/server/project-move-offers";
+import { projectMoveForSettings } from "@/platform/project-move-offers";
 import { viewerRole, viewerScope } from "@/server/users";
 import { can } from "@/platform/permissions";
 import { workspaceBudgetStanding, accountCompute, computeHeld, roomWaiting, workspaceCompute } from "@/platform/limits";
@@ -60,6 +62,8 @@ export default async function WorkspaceSettingsPage({
   const { tenant = "default", add } = await searchParams;
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
   const moveViewerId = await projectMoveViewerId(tenant);
+  const offersEnabled = projectMoveOffersEnabled();
+  const moveOffer = moveViewerId ? await projectMoveForSettings(tenant, workspace) : null;
 
   // With each secret's health, keyed as GET /v1/secrets keys it — an
   // inherited account secret's health is the account entry's, not this one's.
@@ -224,7 +228,8 @@ export default async function WorkspaceSettingsPage({
 
           {moveViewerId && (
             <SettingsSection id="move">
-              <ProjectMove tenant={tenant} workspace={workspace} userId={moveViewerId} />
+              <ProjectMove tenant={tenant} workspace={workspace} userId={moveViewerId}
+                offersEnabled={offersEnabled} initialOffer={moveOffer ? moveReceipt(moveOffer, "outgoing") : undefined} />
             </SettingsSection>
           )}
 

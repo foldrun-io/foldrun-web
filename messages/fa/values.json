@@ -1,4 +1,12 @@
 {
+  "projectMoveStatus": {
+    "accepted": "پذیرفته‌شده، در انتظار انتقال",
+    "awaitingName": "در انتظار تأیید نام",
+    "cancelled": "لغو شده",
+    "declined": "رد شده",
+    "expired": "منقضی شده",
+    "requested": "درخواست‌شده"
+  },
   "flowTrigger": {
     "manual": "دستی",
     "schedule": "زمان‌بندی‌شده",

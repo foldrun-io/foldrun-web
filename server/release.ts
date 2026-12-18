@@ -15,9 +15,9 @@ import path from "node:path";
 /**
  * The HTTP API's contract version, Stripe-style: a date that changes only
  * when a route changes in a way an existing caller would break on. Additive
- * changes — a new route, a new field — do not move it.
+ * changes can preserve older pins. New operations may require a minimum version.
  */
-export const API_VERSION = "2026-12-27";
+export const API_VERSION = "2026-12-28";
 
 export const COMPONENTS = ["core", "platform", "web", "docs", "infra", "cli", "admin"] as const;
 export type Component = (typeof COMPONENTS)[number];
