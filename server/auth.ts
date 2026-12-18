@@ -129,14 +129,13 @@ export interface ApiKeyRecord {
    * gateway door — `ANTHROPIC_BASE_URL` + this key — and nowhere else:
    * the management API refuses it (resolveTenant), so it can never read a
    * workspace or mint a key. Its grant is its own spending limits, on top of
-   * the account's balance. Minted by an admin with POST /v1/keys
-   * { purpose: "gateway", capUsd?, dailyUsd? }.
+   * the organization's balance. Kept for older keys until they expire or are revoked.
    *
    * On an API key (no purpose; one key, 22 Nov 2026) it is the key's model
    * grant: always `credential: "account"` with its own limits and a
    * `principal`, given when the key was made — by the person at
    * `foldrun login`, or by an admin of every workspace with POST /v1/keys
-   * { models } — so the same key opens the platform API (its role and
+   * { modelAccess } — so the same key opens the platform API (its role and
    * workspaces, as ever) and the model routes (this grant). Read through
    * modelGrantOf; an API key without one opens no model route.
    */
@@ -228,7 +227,7 @@ const hash = (key: string) => crypto.createHash("sha256").update(key).digest("he
 
 /** A new key's prefix by what it is for (FOL-154). Deploy keys are no longer
  *  minted (17 Oct 2026); the prefix stays reserved for the scanners. */
-export const KEY_PREFIX = { api: "fr_api", gateway: "fr_gw", a2a: "fr_a2a", deploy: "fr_dep" } as const;
+export const KEY_PREFIX = { api: "fr_api", a2a: "fr_a2a", deploy: "fr_dep" } as const;
 
 /** FOL-168: whether a live key's runs and gateway calls must name an end
  *  customer. False when there is no such live key. */
@@ -256,7 +255,6 @@ export async function createApiKey(
     expiresAt?: Date | null;
     origin?: ApiKeyRecord["origin"];
     a2a?: Omit<A2aGrant, "principal"> & { principal?: string };
-    gateway?: GatewayGrant;
     /** One key (22 Nov 2026): a model grant on this API key — its limits, and
      *  the chain it continues (a rotation hands its predecessor's on). */
     models?: ModelGrantInput & { principal?: string };
@@ -297,7 +295,7 @@ export async function createApiKey(
   // repository or a config file is recognised — by a person and by the
   // secret scanners — and for what. Only the hash is ever looked up: keys
   // minted before (mda_, mdk_) keep working.
-  const key = `${KEY_PREFIX[scope ? "deploy" : opts.gateway ? "gateway" : opts.a2a ? "a2a" : "api"]}_${crypto.randomBytes(24).toString("hex")}`;
+  const key = `${KEY_PREFIX[scope ? "deploy" : opts.a2a ? "a2a" : "api"]}_${crypto.randomBytes(24).toString("hex")}`;
   const record: ApiKeyRecord = {
     id: crypto.randomBytes(6).toString("hex"),
     hash: hash(key),
@@ -330,7 +328,7 @@ export async function createApiKey(
     };
   }
   if (opts.models) {
-    if (opts.gateway || opts.a2a) throw new Error("a model grant goes on an API key, not on a gateway or A2A key");
+    if (scope || opts.a2a) throw new Error("a model grant requires an API key");
     if (!databaseEnabled()) throw new Error("model access needs the platform's database");
     // Purpose stays unset: it is an API key, and the grant is plan-first
     // (credential "account") with the limits it was given — the gateway
@@ -342,20 +340,6 @@ export async function createApiKey(
       walletUsd: typeof opts.models.walletUsd === "number" ? Math.max(0, opts.models.walletUsd) : null,
       principal: opts.models.principal || record.id,
       ...(opts.models.models ? { models: opts.models.models } : {}),
-    };
-  }
-  if (opts.gateway) {
-    // The gateway door is the hosted platform's: it reads keys from the
-    // database, so a key minted without one could never be used.
-    if (!databaseEnabled()) throw new Error("gateway keys need the platform's database");
-    record.purpose = "gateway";
-    record.gateway = {
-      capUsd: opts.gateway.capUsd ?? null,
-      dailyUsd: opts.gateway.dailyUsd ?? null,
-      ...(opts.gateway.credential === "login" ? { credential: "login" as const } : {}),
-      ...(opts.gateway.credential === "account" ? { credential: "account" as const, walletUsd: typeof opts.gateway.walletUsd === "number" ? Math.max(0, opts.gateway.walletUsd) : null } : {}),
-      ...(opts.gateway.credential === "login" && opts.gateway.plan === "max" ? { plan: "max" as const } : {}),
-      ...(opts.gateway.models ? { models: opts.gateway.models } : {}),
     };
   }
   // The plan's API keys (FOL-713 step 6, platform plan-limits.ts): read
@@ -717,6 +701,7 @@ export async function rotateApiKey(
   if (old.replacedBy) throw alreadyRotated(all.find((k) => k.id === old.replacedBy));
   if (old.revokedAt) throw Object.assign(new Error("key not found"), { status: 404 });
   if (keyExpired(old)) throw Object.assign(new Error("that key has already expired — mint a new one instead"), { status: 409 });
+  if (old.purpose === "gateway") throw Object.assign(new Error("Claude Code keys can no longer be issued. Create an API key with model access."), { status: 400 });
   const lifetime = old.expiresAt ? Date.parse(old.expiresAt) - Date.parse(old.createdAt) : null;
   const made = await createApiKey(tenant, old.label, by === undefined ? old.createdBy : by ?? undefined, old.scope, (old.role ?? "admin") === "owner" ? "admin" : (old.role ?? "admin"), old.workspaces ?? null, {
     expiresAt: lifetime && lifetime > 0 ? new Date(Date.now() + lifetime) : null,
@@ -737,9 +722,6 @@ export async function rotateApiKey(
     // so the tasks the old key made are still the new one's to read and
     // cancel (a deliberate choice: rotation is the same caller's new secret).
     ...(old.purpose === "a2a" && old.a2a ? { a2a: { ...old.a2a, principal: old.a2a.principal || old.id } } : {}),
-    // A gateway key stays one, with the same limits. (What it has spent is
-    // booked against the key's id, so the new key starts its cap afresh.)
-    ...(old.purpose === "gateway" && old.gateway ? { gateway: old.gateway } : {}),
     // An API key's model grant goes on whole — limits, wallet budget, model
     // map and its chain, so what it has spent still counts (one key).
     ...(old.purpose === undefined && modelGrantOf(old) ? { models: rotatedModels(old.id, modelGrantOf(old)!) } : {}),

@@ -1,3 +1,5 @@
+import { errorBody } from "@/server/error-shape";
+import { GATEWAY_KEY_RETIREMENT, versionedJson } from "@/server/api-version";
 // Rotate one key: a new key with the same label, role, workspaces and
 // deploy scope, and the old one ended — now, or after a grace long enough
 // to move a CI job across.
@@ -77,6 +79,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ id: string }>
     // workspaces it opens: its new secret goes only to whom could have given
     // that grant — an admin of every workspace, the mint rule (Codex review).
     if (modelGrantOf(target) && actor.workspaces !== null) throw new ApiError("this key may call foldrun's models, which spends the whole organization's balance — only an admin of every project may rotate it", 403);
+    if (target.purpose === "gateway") return versionedJson(req, errorBody(GATEWAY_KEY_RETIREMENT, 400, { code: "gateway_key_retired" }), { status: 400 });
     // The new key acts as whoever rotated it — never as the old key's
     // minter on the word of a caller who is no person (rotateApiKey).
     // A service account's key (In/Out S2): rotated only by a person who

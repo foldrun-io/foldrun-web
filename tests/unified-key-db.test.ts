@@ -96,8 +96,9 @@ test("one key: issued with model access, it opens the API at its role and the ga
     const plain = await gate(admin);
     assert.ok("status" in plain && plain.status === 403 && plain.reason === "no_model_grant");
     const gw = await post(admin, { purpose: "gateway", capUsd: 5 });
-    const gwApi = await resolveTenant(new NextRequest("https://app.example.test/v1/projects", { headers: { authorization: `Bearer ${gw.body.key}` } }));
-    assert.equal(gwApi.tenant, null);
+    assert.equal(gw.status, 400);
+    assert.match(gw.body.error, /modelAccess/);
+    assert.equal(gw.body.key, undefined);
 
     // A wallet budget changes on the key itself.
     const idRoute = (await import("../app/v1/keys/[id]/route.ts")) as { PATCH: (req: InstanceType<typeof NextRequest>, ctx: { params: Promise<{ id: string }> }) => Promise<Response> };

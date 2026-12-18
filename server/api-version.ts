@@ -107,7 +107,19 @@ export function attachmentDefault(method: string, path: string): string | null {
 
 export const ORGANIZATION_VERSION = "2026-12-24";
 
+export const GATEWAY_KEY_RETIREMENT = 'Claude Code keys can no longer be issued. Create an API key with model access on POST /v1/keys and omit "purpose". Move any top-level "capUsd", "dailyUsd", and "walletUsd" into "modelAccess". Send "modelAccess": {} only for a key without per-key spending limits.';
+
 export const VERSION_CHANGES: VersionChange[] = [
+  {
+    version: "2026-12-25",
+    summary: "Creating or rotating the older Claude Code key kind is refused on all pins. Use an API key with modelAccess.",
+    routes: [
+      { method: "POST", path: /^\/v1\/keys$/, file: "app/v1/keys/route.ts" },
+      { method: "POST", path: /^\/v1\/keys\/[^/]+\/rotate$/, file: "app/v1/keys/[id]/rotate/route.ts" },
+    ],
+    // Older requests cannot safely be converted to a key with platform access.
+    downgrade: (body) => body,
+  },
   {
     version: ORGANIZATION_VERSION,
     summary: "Organization fields replace account and team fields. Older pins receive the previous response field names and audit actions. The former team routes, flat shelves and CLI team sign-in route were removed without aliases. MCP tools and arguments, OAuth scopes and current audit actions use organization and project.",
