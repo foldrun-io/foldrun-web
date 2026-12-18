@@ -55,7 +55,7 @@ test("the editor displays saved zones and the scheduler default, and allows savi
       value: Object.create(null),
       children: createElement(ViewerTimeZoneProvider, { timezone: "Australia/Sydney", children: editor }),
     }));
-    assert.equal(html.match(/<input[^>]*role="combobox"[^>]*value="([^"]*)"/)?.[1], zone || "Default (UTC)");
+    assert.equal(html.match(/<input[^>]*aria-label="Timezone"[^>]*value="([^"]*)"/)?.[1], zone || "Default (UTC)");
     const save = html.match(/<button([^>]*)>Save<\/button>/);
     assert.ok(save);
     assert.doesNotMatch(save[1], /\sdisabled(?:=|\s|$)/);
