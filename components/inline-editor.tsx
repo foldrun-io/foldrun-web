@@ -549,9 +549,7 @@ export function InlineEditor({
               {alt.label}
             </button>
           </div>
-          {((!altNode && "why" in alt) || (showAlt && altNode)) && (
-            <span className="text-xs text-fg-subtle">{!altNode && "why" in alt ? alt.why : $t("components.inline-editor.switchToEditToMakeChanges")}</span>
-          )}
+          {!altNode && "why" in alt && <span className="text-xs text-fg-subtle">{alt.why}</span>}
         </div>
       )}
       <div className="relative">

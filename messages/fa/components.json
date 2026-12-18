@@ -1124,7 +1124,6 @@
     "saveWithTheErrorsTheFile": "ذخیره با وجود خطاها: فایل همین‌طور که هست فعال می‌شود و اجراهایی که آن را می‌خوانند ممکن است ناموفق شوند",
     "saving": "در حال ذخیره…",
     "sharedWithEveryWorkspace": "· مشترک بین همه {@workspace.one}‌ها",
-    "switchToEditToMakeChanges": "برای تغییر دادن به حالت «ویرایش» بروید",
     "theBoardAboveIsThisFlow": "برد بالا نمای نهایی همین فلو است؛ در حالت markdown، خط‌های فلو ",
     "theDefinitionForThisProgram": "تعریف این برنامه: ",
     "theProgramThisToolRuns": "برنامه‌ای که این ابزار اجرا می‌کند: ",
