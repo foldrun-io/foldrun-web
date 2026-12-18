@@ -17,7 +17,7 @@
 // that already passed.
 
 import { createContext, useContext, type ReactNode } from "react";
-import { useBrowserValue, useHydrated } from "./browser-value";
+import { useBrowserValue } from "./browser-value";
 import { $t, currentLocale } from "@/i18n";
 
 const ViewerTimeZone = createContext<string | null>(null);
@@ -64,21 +64,62 @@ function detectedTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 }
 
+/** Use the viewer's calendar and zone when deciding whether to show the year or time. */
+export function shortViewerTime(date: Date, now: Date, locale?: string, timeZone?: string): string {
+  if (!Number.isFinite(date.getTime())) return "";
+  const day = { day: "numeric", month: "short", timeZone } as const;
+  let dayAndYear: Intl.DateTimeFormat;
+  try {
+    dayAndYear = new Intl.DateTimeFormat(locale, { ...day, year: "numeric" });
+  } catch (error) {
+    if (!(error instanceof RangeError) || timeZone === undefined) throw error;
+    return shortViewerTime(date, now, locale);
+  }
+  const fullDate = dayAndYear.format(date);
+  if (fullDate === dayAndYear.format(now)) {
+    return new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone }).format(date);
+  }
+  const year = new Intl.DateTimeFormat(locale, { year: "numeric", timeZone });
+  return year.format(date) === year.format(now)
+    ? new Intl.DateTimeFormat(locale, day).format(date)
+    : fullDate;
+}
+
+/** Recheck on minute boundaries, including midnight in the viewer's zone. */
+export function subscribeToViewerClock(notify: () => void): () => void {
+  const minute = 60_000;
+  const schedule = () => setTimeout(tick, minute - Date.now() % minute);
+  const tick = () => {
+    timer = schedule();
+    notify();
+  };
+  let timer = schedule();
+  document.addEventListener("visibilitychange", notify);
+  return () => {
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", notify);
+  };
+}
+
 /**
  * Format an instant for the viewer. Rendered empty on the server and filled
  * after hydration, so the HTML the server sends never disagrees with what the
  * client computes — the server has no business guessing a viewer's clock.
  */
-export function useViewerTime(iso: string, opts?: Intl.DateTimeFormatOptions): string {
+export function useViewerTime(iso: string, opts?: Intl.DateTimeFormatOptions | "short"): string {
   const timeZone = useViewerTimeZone();
-  if (!useHydrated()) return "";
-  try {
+  return useBrowserValue(() => {
     // A Persian page reads the Persian calendar in Persian digits; any other
     // page keeps the browser's own way of writing a date.
-    return new Date(iso).toLocaleString(currentLocale() === "fa" ? "fa-IR-u-ca-persian" : undefined, { ...opts, timeZone });
-  } catch {
-    return new Date(iso).toLocaleString();
-  }
+    const locale = currentLocale() === "fa" ? "fa-IR-u-ca-persian" : undefined;
+    const date = new Date(iso);
+    if (opts === "short") return shortViewerTime(date, new Date(), locale, timeZone);
+    try {
+      return date.toLocaleString(locale, { ...opts, timeZone });
+    } catch {
+      return date.toLocaleString();
+    }
+  }, "", opts === "short" ? subscribeToViewerClock : undefined);
 }
 
 export function timezoneLabels(automatic?: string) {

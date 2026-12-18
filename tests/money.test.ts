@@ -2,7 +2,11 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { usd, signedUsd, moneyAt, moneyShortAt } from "../components/money.ts";
+import { LocaleContext } from "@/i18n/locale-context";
+import "@/i18n/persian";
 
 test("usd carries the minus itself", () => {
   assert.equal(usd(-0.42), "−$0.42");
@@ -56,6 +60,16 @@ test("a negative that rounds to zero has no minus sign", () => {
   assert.equal(usd(-0.001), "$0.00");
   assert.equal(usd(-0), "$0.00");
   assert.equal(usd(-0.005), "−$0.01");
+});
+
+test("Persian credits display unsigned zero after rounding", () => {
+  const Amount = ({ usd, tenths }: { usd: number; tenths: boolean }) => moneyAt(usd, 100, { tenths });
+  const format = (usd: number, tenths = false) => renderToStaticMarkup(
+    createElement(LocaleContext, { value: "fa" }, createElement(Amount, { usd, tenths })),
+  );
+  assert.equal(format(-0.001), "۰ اعتبار");
+  assert.equal(format(-0.0001, true), "۰ اعتبار");
+  assert.match(format(-0.01), /−۱ اعتبار/);
 });
 
 test("moneyAt with tenths and dp: a step's share in credits at the console's rate, a tenth kept under ten; dollars without one (FOL-660)", () => {

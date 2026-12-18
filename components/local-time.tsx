@@ -22,7 +22,7 @@ export function LocalTime({
 }: {
   iso: string;
   className?: string;
-  options?: Intl.DateTimeFormatOptions;
+  options?: Intl.DateTimeFormatOptions | "short";
 }) {
   const text = useViewerTime(iso, options);
   return (
