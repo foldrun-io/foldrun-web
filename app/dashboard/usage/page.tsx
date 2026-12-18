@@ -371,10 +371,6 @@ export default async function UsagePage({
         </CollapsibleCard>
       ))}
       </div>
-
-      <p className="max-w-3xl px-1 text-sm leading-relaxed text-fg-muted">
-        {$rich("usage.page.modelsIsWhatTheModelCalls", { strong: (chunks) => <strong className="font-medium text-fg">{chunks}</strong>, br: $el(<br />), cpus: String(u.podLimits.cpus), memoryGiB: String(u.podLimits.memoryGiB) })}
-      </p>
         </>
       )}
     </Page>

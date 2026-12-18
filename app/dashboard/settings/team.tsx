@@ -222,7 +222,7 @@ export function TeamManager({ members, invites = [], self, workspaces }: { membe
                 <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="teammate@company.com" className="w-full" />
               </Field>
               <Field label={$t("settings.team.role")}>
-                <Select value={inviteRole} onChange={(e) => setInviteRole(e.target.value as Role)}  title={DESCRIBE[inviteRole]}>
+                <Select className="w-full" value={inviteRole} onChange={(e) => setInviteRole(e.target.value as Role)}  title={DESCRIBE[inviteRole]}>
                   {offer.map((r) => (
                     <option key={r} value={r}>{labelOf(ROLE_LABEL, r)}</option>
                   ))}

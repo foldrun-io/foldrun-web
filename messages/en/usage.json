@@ -59,7 +59,6 @@
     "modelTokens": "model tokens",
     "models": "Models",
     "modelsAgainstPlatform": "models against platform",
-    "modelsIsWhatTheModelCalls": "<strong>Models</strong> is what the model calls list at — the provider's price with the platform's margin. On your own model key it is zero: those tokens are billed to your provider account, never through us. <strong>Platform</strong> is everything underneath — the sandbox each agent reserved and the network it moved. Hover either for the dollars and the reservations behind it.<br></br>* The reservation is sandbox seconds × the pod limits in force ({cpus} CPU, {memoryGiB} GiB per running agent); what an agent actually touched inside it is not metered, because reserved capacity is the quantity compute is priced on. Flow rows count whole runs; agent rows attribute each sandbox to the agent that ran in it, so the two views sum to the same totals by different cuts.",
     "noStepHereReportsCacheReads": "no agent here reports cache reads yet",
     "ofInputTokensReadFromThe": "{v0} of {v1} input tokens read from the prompt cache",
     "overRuns": " over {runs} runs",

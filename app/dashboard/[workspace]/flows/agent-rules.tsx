@@ -229,7 +229,7 @@ export function AgentRules({
       <>
         <div data-rule="whenKind">
           <Field label={$t("workspace.flows-agent-rules.whenKind")}>
-            <Select value={draft.whenKind} onChange={(e) => set("whenKind", e.target.value as RulesDraft["whenKind"])} size="sm">
+            <Select className="w-full" value={draft.whenKind} onChange={(e) => set("whenKind", e.target.value as RulesDraft["whenKind"])} size="sm">
               <option value="marker">{$t("workspace.flows-agent-rules.whenMarker")}</option>
               <option value="rows">{$t("workspace.flows-agent-rules.whenRows")}</option>
             </Select>
@@ -274,7 +274,7 @@ export function AgentRules({
       <>
         <div data-rule="each">
           <Field label={$t("workspace.flows-agent-rules.each")}>
-            <Select value={draft.each} onChange={(e) => set("each", e.target.value as RulesDraft["each"])} size="sm">
+            <Select className="w-full" value={draft.each} onChange={(e) => set("each", e.target.value as RulesDraft["each"])} size="sm">
               <option value="lines">{$t("workspace.flows-agent-rules.eachLines")}</option>
               <option value="items">{$t("workspace.flows-agent-rules.eachItems")}</option>
               <option value="rows">{$t("workspace.flows-agent-rules.eachRows")}</option>
@@ -306,7 +306,7 @@ export function AgentRules({
       <>
         <div data-rule="verifyKind">
           <Field label={$t("workspace.flows-agent-rules.verifyKind")}>
-            <Select value={draft.verifyKind} onChange={(e) => set("verifyKind", e.target.value as RulesDraft["verifyKind"])} size="sm">
+            <Select className="w-full" value={draft.verifyKind} onChange={(e) => set("verifyKind", e.target.value as RulesDraft["verifyKind"])} size="sm">
               {VERIFY_KINDS.map((k) => <option key={k} value={k}>{VERIFY_LABEL[k]}</option>)}
             </Select>
           </Field>
@@ -340,7 +340,7 @@ export function AgentRules({
             </div>
             <div data-rule="retryEffort">
               <Field label={$t("workspace.flows-agent-rules.effort")}>
-                <Select value={draft.retryEffort} onChange={(e) => set("retryEffort", e.target.value)} size="sm">
+                <Select className="w-full" value={draft.retryEffort} onChange={(e) => set("retryEffort", e.target.value)} size="sm">
                   <option value="">{$t("workspace.flows-agent-rules.theAgentsOwn")}</option>
                   {EFFORTS.map((x) => <option key={x} value={x}>{x}</option>)}
                 </Select>
@@ -353,7 +353,7 @@ export function AgentRules({
     onFail: () => (
       <div data-rule="onFail">
         <Field label={$t("workspace.flows-agent-rules.onFail")} hint={$t("workspace.flows-agent-rules.onFailHelp")}>
-          <Select value={draft.onFail} onChange={(e) => set("onFail", e.target.value)} size="sm">
+          <Select className="w-full" value={draft.onFail} onChange={(e) => set("onFail", e.target.value)} size="sm">
             <option value="">{$t("workspace.flows-agent-rules.chooseAgent")}</option>
             {others.map((a) => <option key={a} value={a}>{a}</option>)}
           </Select>
@@ -379,7 +379,7 @@ export function AgentRules({
       <>
         <div data-rule="waitKind">
           <Field label={$t("workspace.flows-agent-rules.wait")}>
-            <Select value={draft.waitKind} onChange={(e) => set("waitKind", e.target.value as RulesDraft["waitKind"])} size="sm">
+            <Select className="w-full" value={draft.waitKind} onChange={(e) => set("waitKind", e.target.value as RulesDraft["waitKind"])} size="sm">
               <option value="duration">{$t("workspace.flows-agent-rules.waitDuration")}</option>
               <option value="event">{$t("workspace.flows-agent-rules.waitEvent")}</option>
             </Select>

@@ -1124,7 +1124,6 @@
     "saveWithTheErrorsTheFile": "Save with the errors: the file goes live as it is, and runs that read it may fail",
     "saving": "saving…",
     "sharedWithEveryWorkspace": "· shared with every {@workspace.one}",
-    "switchToEditToMakeChanges": "Switch to Edit to make changes",
     "theBoardAboveIsThisFlow": "the board above is this flow's rendered view — as markdown, the flow lines would be ",
     "theDefinitionForThisProgram": "The definition for this program: ",
     "theProgramThisToolRuns": "The program this tool runs: ",
