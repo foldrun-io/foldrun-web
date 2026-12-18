@@ -74,7 +74,7 @@ export function NewForFlow({ what, workspace, tenant, flows }: { what: "trigger"
               // email, storage, watch, chained…: their settings live in the flow's file.
               <p className="text-sm text-fg-muted">
                 {$t("workspace.triggers-new-for-flow.otherKind", { kind: picked.trigger })}{" "}
-                <Link href={`/dashboard/${workspace}/flows?flow=${encodeURIComponent(picked.name)}${tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : ""}`} className="text-link hover:underline">
+                <Link href={`/dashboard/${workspace}/flows?flow=${encodeURIComponent(picked.name)}${tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : ""}`} className="text-link underline underline-offset-2">
                   {$t("workspace.triggers-new-for-flow.openFlow")}
                 </Link>
               </p>

@@ -222,7 +222,7 @@ export function GraderDetail({
             <PanelList>
               {failures.map((g) => (
                 <li key={g.runId} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-3 text-sm">
-                  <Link href={runHref(workspace, g.runId, tenant)} className="font-mono text-[13px] text-link hover:underline">
+                  <Link href={runHref(workspace, g.runId, tenant)} className="font-mono text-[13px] text-link underline underline-offset-2">
                     {g.runId}
                   </Link>
                   <span className="text-[13px] text-fg-muted">{g.at.slice(0, 16).replace("T", " ")}</span>

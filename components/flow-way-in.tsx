@@ -73,7 +73,7 @@ export async function FlowWayIn({ tenant, workspace, flow: f }: { tenant: string
         </>
       ) : null}
       <p className="text-xs">
-        <Link href={`/dashboard/${workspace}/endpoints?tab=deliveries${amp}`} className="text-link hover:underline">{$t("components.flow-way-in.recentDeliveries")}</Link>
+        <Link href={`/dashboard/${workspace}/endpoints?tab=deliveries${amp}`} className="text-link underline underline-offset-2">{$t("components.flow-way-in.recentDeliveries")}</Link>
       </p>
     </div>
   );

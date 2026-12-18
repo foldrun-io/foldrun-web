@@ -174,7 +174,7 @@ export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string
         {link === null && conns.length === 0 && (
           <p className="text-sm text-fg-tertiary">
             {$t("components.project-repo.noConnection")}{" "}
-            <Link href={gitHref} className="text-link hover:underline">
+            <Link href={gitHref} className="text-link underline underline-offset-2">
               {$t("components.project-repo.teamGit")}
             </Link>
           </p>

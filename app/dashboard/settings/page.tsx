@@ -273,8 +273,8 @@ function GeneralTab({ tenant, qs, timezone, profile }: { tenant: string; qs: str
       </SettingsSection>
 
       <div id="about" className="flex scroll-mt-20 flex-wrap gap-3 px-1 py-3 text-sm">
-        <Link href={`/dashboard/whats-new${qs}#about`} className="text-link hover:underline">{$t("settings.page.about")}</Link>
-        {profile && <Link href={`/dashboard/profile${qs}`} className="text-link hover:underline">{$t("settings.page.profile")}</Link>}
+        <Link href={`/dashboard/whats-new${qs}#about`} className="text-link underline underline-offset-2">{$t("settings.page.about")}</Link>
+        {profile && <Link href={`/dashboard/profile${qs}`} className="text-link underline underline-offset-2">{$t("settings.page.profile")}</Link>}
       </div>
     </>
   );

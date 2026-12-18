@@ -197,7 +197,7 @@ function SecretSites({ row, tenant, workspace, editable }: { row: ConnectionRow;
             <span>{$t("settings.connections.notBoundToSitesAStep")}</span>
           )}
           {editable && (
-            <button type="button" onClick={() => setEditing(true)} className="font-medium text-link underline-offset-2 hover:underline">
+            <button type="button" onClick={() => setEditing(true)} className="font-medium text-link underline underline-offset-2">
               {sites.length ? $t("settings.connections.editSites") : $t("settings.connections.bindToSites")}
             </button>
           )}
@@ -276,7 +276,7 @@ function SecretWorkspaces({ row, tenant, choices }: { row: ConnectionRow; tenant
               setPicked(row.workspaces ?? []);
               setError(null);
               setEditing(true);
-            }} className="font-medium text-link underline-offset-2 hover:underline">
+            }} className="font-medium text-link underline underline-offset-2">
               {$t("settings.connections.change")}
             </button>
           )}

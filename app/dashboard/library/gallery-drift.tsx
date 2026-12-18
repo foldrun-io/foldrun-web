@@ -49,7 +49,7 @@ export function GalleryDrift({ tenant, name, status }: { tenant: string; name: s
           setBusy(false);
           router.refresh();
         }}
-        className="text-xs font-medium text-link hover:underline disabled:opacity-50"
+        className="text-xs font-medium text-link underline underline-offset-2 disabled:opacity-50"
       >
         {busy ? $t("library.gallery-drift.updating") : $t("library.gallery-drift.updateToGalleryVersion")}
       </button>

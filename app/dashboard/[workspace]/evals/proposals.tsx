@@ -144,7 +144,7 @@ export function Proposals({
               <ul className="mt-1 space-y-0.5">
                 {p.failures.map((f, i) => (
                   <li key={i} className="text-xs text-fg-secondary">
-                    {f.runId ? <Link href={runHref(workspace, f.runId, tenant)} className="font-mono text-link hover:underline">{f.runId}</Link> : <span className="font-medium">{f.case}</span>} — <WithEmails text={`${f.check}: ${f.detail}`} />
+                    {f.runId ? <Link href={runHref(workspace, f.runId, tenant)} className="font-mono text-link underline underline-offset-2">{f.runId}</Link> : <span className="font-medium">{f.case}</span>} — <WithEmails text={`${f.check}: ${f.detail}`} />
                   </li>
                 ))}
               </ul>

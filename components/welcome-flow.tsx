@@ -258,7 +258,7 @@ function StartStep(p: WelcomeProps & { kicker: string; done: boolean; next: () =
                 {$t("components.welcome-flow.aZipExportedFromFoldrunA")}
                 {p.workspaces[0] && (
                   <>
-                    {" "}{$rich("components.welcome-flow.toCopyAnAgentFromA2", { link: (chunks) => <Link href={`/dashboard/${encodeURIComponent(p.workspaces[0])}/agents${p.qs}`} className="text-link hover:underline">{chunks}</Link> })}
+                    {" "}{$rich("components.welcome-flow.toCopyAnAgentFromA2", { link: (chunks) => <Link href={`/dashboard/${encodeURIComponent(p.workspaces[0])}/agents${p.qs}`} className="text-link underline underline-offset-2">{chunks}</Link> })}
                   </>
                 )}
               </>
@@ -280,7 +280,7 @@ function StartStep(p: WelcomeProps & { kicker: string; done: boolean; next: () =
                 // No installer of the brand's own (CloudAgent with no site): no blank step.
               ].filter((it) => it.value.trim() !== "")}
             />
-            <Link href={`/dashboard/docs/getting-started${p.qs}`} className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
+            <Link href={`/dashboard/docs/getting-started${p.qs}`} className="inline-flex items-center gap-1.5 text-sm text-link underline underline-offset-2">
               <BookOpen className="size-4" aria-hidden />
               {$t("components.welcome-flow.gettingStartedWithTheCli")}
             </Link>

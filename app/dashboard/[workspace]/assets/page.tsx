@@ -441,7 +441,7 @@ function ReachPanel({ r, e, kind, workspace, qs }: { r: Reach; e: Entry; kind: K
       )}
       {e.account && (
         <p className="text-xs text-fg-muted">
-          {$rich("workspace.assets-page.sharedFromTheAccountLibraryEditing2", { link: (chunks) => <Link href={`/dashboard/library?kind=${kind}${qs.replace("?", "&")}`} className="text-link hover:underline">{chunks}</Link> })}
+          {$rich("workspace.assets-page.sharedFromTheAccountLibraryEditing2", { link: (chunks) => <Link href={`/dashboard/library?kind=${kind}${qs.replace("?", "&")}`} className="text-link underline underline-offset-2">{chunks}</Link> })}
         </p>
       )}
     </div>
