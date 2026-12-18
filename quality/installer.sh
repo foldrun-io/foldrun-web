@@ -76,8 +76,13 @@ docker run --rm --network host -e FOLDRUN_URL="$BASE" -e FOLDRUN_TOKEN="$token" 
   -v "$QUALITY_DIR/fixtures:/fixtures:ro" -w /fixtures "${QUALITY_NODE_IMAGE:-node:22-slim}" \
   npx -y "foldrun@${QUALITY_CLI:-latest}" deploy /fixtures/hello --to installed --yes >/dev/null \
   && ok "foldrun deploy to the fresh install" || bad "deploy"
-out=$(curl -sS -H "authorization: Bearer $token" -H "content-type: application/json" -H "idempotency-key: install-$(date +%s)" \
-  -X POST -d '{}' "$BASE/v1/projects/installed/flows/hello/run?wait=true&timeout=300" -w '\n%{http_code}')
+# Images before 18 Dec 2026 serve the project routes as /v1/workspaces/…: a 404 for the new path tries the old one.
+run_flow() {
+  curl -sS -H "authorization: Bearer $token" -H "content-type: application/json" -H "idempotency-key: install-$1-$(date +%s)" \
+    -X POST -d '{}' "$BASE/v1/$1/installed/flows/hello/run?wait=true&timeout=300" -w '\n%{http_code}'
+}
+out=$(run_flow projects)
+[ "${out##*$'\n'}" = 404 ] && out=$(run_flow workspaces)
 [ "${out##*$'\n'}" = 200 ] && printf '%s' "$out" | grep -q QUALITY-OK && ok "a run end to end on the fresh install" || bad "the run: ${out:0:400}"
 
 [ "$fails" = 0 ] && echo "installer: all ok" || { echo "installer: $fails failed"; tail -30 "$DIR/install.log"; exit 1; }
