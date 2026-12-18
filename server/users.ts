@@ -1227,11 +1227,14 @@ export async function findMember(tenant: string, who: { id: string } | { email: 
 }
 
 /** The accounts a person is in, their first one first, then as they joined. */
-export async function accountsOf(userId: string): Promise<{ tenant: string; role: Role; owner: boolean; joined: string | null }[]> {
+export async function accountsOf(userId: string): Promise<{ tenant: string; role: Role; owner: boolean; joined: string | null; workspaces: string[] | null }[]> {
   const users = await readUsers();
   return users
     .filter((u) => u.id === userId)
-    .map((u) => ({ tenant: u.tenant, role: roleOfMembers(users, u.tenant, u.id) ?? "viewer", owner: ownerOfMembers(users, u.tenant)?.id === u.id, joined: u.joined ?? null }));
+    .map((u) => ({
+      tenant: u.tenant, role: roleOfMembers(users, u.tenant, u.id) ?? "viewer",
+      owner: ownerOfMembers(users, u.tenant)?.id === u.id, joined: u.joined ?? null, workspaces: u.workspaces ?? null,
+    }));
 }
 
 /** The teams a person is in now and, in each, the projects they may read (null: all): their role and scope there,
@@ -2220,7 +2223,7 @@ export async function setUserPrefs(userId: string, patch: Record<string, unknown
  * outliving the moment its owner ended it. Async because the second one is a
  * query, and a revocation checked on only some paths is not a revocation.
  */
-export async function verifySession(token: string | undefined): Promise<UserRecord | null> {
+export async function verifySession(token: string | undefined, opts: { readOnly?: boolean } = {}): Promise<UserRecord | null> {
   if (!token) return null;
   const parts = token.split(".");
   if (parts.length !== 4) return null;
@@ -2268,7 +2271,7 @@ export async function verifySession(token: string | undefined): Promise<UserReco
     // no later stay has.
     const user = expandPeople([read.user as Stored<UserRecord>]).find((u) => u.id === live.userId && u.tenant === live.tenant && (u.membership ?? null) === live.membership);
     if (!user) return null;
-    noteSessionSeen(subject, live.lastSeenAt);
+    if (!opts.readOnly) noteSessionSeen(subject, live.lastSeenAt);
     // roleOf and allowedWorkspaces (permissions.ts, above), from the owner the read named.
     const isOwner = ownerId === user.id;
     const standing = { role: (isOwner ? "owner" : user.role && user.role !== "owner" ? user.role : "admin") as Role, workspaces: isOwner ? null : (user.workspaces ?? null) };

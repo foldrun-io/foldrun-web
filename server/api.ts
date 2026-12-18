@@ -161,8 +161,9 @@ function refusedHere(tenant: string, actor: Actor, status: number, reason: strin
 export async function requirePermission(
   req: NextRequest,
   action: Action,
+  opts: { readOnly?: boolean } = {},
 ): Promise<{ tenant: string; actor: Actor }> {
-  const auth = await resolveTenant(req);
+  const auth = await resolveTenant(req, opts);
   if (auth.tenant === null) throw refusedCaller(auth);
   try {
     assertScope(req, auth.actor);
@@ -177,7 +178,7 @@ export async function requirePermission(
       403,
     );
   }
-  await freshen(req, auth.tenant);
+  if (!opts.readOnly) await freshen(req, auth.tenant);
   return { tenant: auth.tenant, actor: auth.actor };
 }
 
@@ -195,9 +196,9 @@ export async function requirePermission(
 export async function requirePerson(
   req: NextRequest,
   action: Action,
-  opts: { cliLogin?: boolean } = {},
+  opts: { cliLogin?: boolean; readOnly?: boolean } = {},
 ): Promise<{ tenant: string; actor: Actor & { kind: "user" } }> {
-  const { tenant, actor } = await requirePermission(req, action);
+  const { tenant, actor } = await requirePermission(req, action, opts);
   if (actor.kind === "user") return { tenant, actor: actor as Actor & { kind: "user" } };
   if (opts.cliLogin && actor.origin === "cli-login") {
     const person = await cliLoginPerson(tenant, actor);

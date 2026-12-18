@@ -11,7 +11,7 @@
 // FOLDRUN_PLAN_WORKSPACES is set, because there is no plan.
 
 import fs from "node:fs";
-import { listWorkspaces, workspaceDir } from "@/lib/store";
+import { listWorkspaces, listWorkspaceNames, workspaceDir } from "@/lib/store";
 import { platform } from "@/lib/platform";
 import { billing } from "@/platform/billing";
 import { settingText } from "@/platform/settings";
@@ -81,8 +81,8 @@ export async function withProjectLock<T>(tenant: string, fn: (room: { names: Set
 /** The account's projects as a plan counts them: this pod's folders, and
  *  every project whose source head the database holds, so one another pod
  *  made and committed counts before this pod mirrors it (Codex r1 #3). */
-export async function projectNames(tenant: string): Promise<Set<string>> {
-  const names = new Set(listWorkspaces(tenant).map((w) => w.name));
+export async function projectNames(tenant: string, bothLayouts = false): Promise<Set<string>> {
+  const names = new Set(listWorkspaceNames(tenant, bothLayouts));
   const pool = databaseEnabled() ? db() : null;
   if (pool) {
     // Not the account's shelf ("@library", core data-import.ts SHELF): it is

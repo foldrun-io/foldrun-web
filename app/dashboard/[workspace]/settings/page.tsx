@@ -20,6 +20,7 @@ import { workspaceDir, listFlows, parseProvider, accountDir, listWorkspaces } fr
 import { listSecrets } from "@/lib/secrets";
 import { secretHealth, healthKey } from "@/lib/secret-health";
 import { parseCron } from "@/platform/scheduler";
+import { projectMoveViewerId } from "@/server/project-move";
 import { viewerRole, viewerScope } from "@/server/users";
 import { can } from "@/platform/permissions";
 import { workspaceBudgetStanding, accountCompute, computeHeld, roomWaiting, workspaceCompute } from "@/platform/limits";
@@ -39,6 +40,7 @@ import { connectionStatus } from "@/platform/oauth-connections";
 import { listOAuthClients } from "@/platform/oauth-clients";
 import { Connections } from "../../settings/connections";
 import { PauseCard } from "@/components/pause-card";
+import { ProjectMove } from "@/components/project-move";
 import { ProjectRepo } from "@/components/project-repo";
 import { pauseView } from "@/server/pause";
 
@@ -57,6 +59,7 @@ export default async function WorkspaceSettingsPage({
   const { workspace } = await params;
   const { tenant = "default", add } = await searchParams;
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
+  const moveViewerId = await projectMoveViewerId(tenant);
 
   // With each secret's health, keyed as GET /v1/secrets keys it — an
   // inherited account secret's health is the account entry's, not this one's.
@@ -76,7 +79,8 @@ export default async function WorkspaceSettingsPage({
   const own = defaultsOf(readAgentsMdKeys(workspaceDir(tenant, workspace)));
   // The account's, as GET /v1/organization/defaults answers this person: limited to
   // some workspaces, its notify URL is "set", not shown (30 Oct 2026).
-  const inherited = accountDefaultsFor(defaultsOf(readAgentsMdKeys(accountDir(tenant))), await viewerScope());
+  const scope = await viewerScope();
+  const inherited = accountDefaultsFor(defaultsOf(readAgentsMdKeys(accountDir(tenant))), scope);
   const endpoint = `/v1/projects/${workspace}`;
   const halt = await pauseView(tenant, workspace);
 
@@ -217,6 +221,12 @@ export default async function WorkspaceSettingsPage({
               }
             />
           </SettingsSection>
+
+          {moveViewerId && (
+            <SettingsSection id="move">
+              <ProjectMove tenant={tenant} workspace={workspace} userId={moveViewerId} />
+            </SettingsSection>
+          )}
 
           <SettingsSection id="danger">
             <SettingsCard

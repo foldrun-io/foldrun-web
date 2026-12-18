@@ -884,15 +884,16 @@ export const ACCOUNT_MOVED = 412;
  * the person shown (`x-foldrun-as`). Returns the
  * refusal's words, or null.
  */
-export function accountMoved(req: { method: string; headers: Headers }, tenant: string, userId?: string): string | null {
-  if (["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase())) return null;
+export function accountMoved(req: { method: string; headers: Headers }, tenant: string, userId?: string, checkReads = false): string | null {
+  const read = ["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase());
+  if (read && !checkReads) return null;
   // And the person it showed (`x-foldrun-as`, a user id): another tab may
   // have signed in as someone else, in this same account, with other rights.
   const as = req.headers.get("x-foldrun-as");
   if (as !== null && userId !== undefined && as !== userId) return "this page is showing another person than the one this browser is signed in as now — reload the page";
   const exact = req.headers.get("x-foldrun-account");
-  // This is a write precondition only. The session still selects the organization.
-  const older = req.headers.get("x-foldrun-organization") ?? req.headers.get("x-foldrun-tenant");
+  // The session still selects the organization.
+  const older = read ? null : req.headers.get("x-foldrun-organization") ?? req.headers.get("x-foldrun-tenant");
   const shown = exact !== null ? exact : older && older !== "default" ? older : null;
   if (shown === null || shown === tenant) return null;
   return `this page is showing the organization "${shown}", and this browser has since moved to "${tenant}" — reload the page`;
@@ -978,13 +979,14 @@ export async function apiKeyFor(
    *  the once-a-minute guard then skips the route's own note — so a lookup
    *  without them left lastIp empty for every Bearer caller. */
   headers: Headers = new Headers(),
+  { readOnly = false }: { readOnly?: boolean } = {},
 ): Promise<{ tenant: string; label: string; prefix: string; role: Role; workspaces: string[] | null; scope?: ApiKeyRecord["scope"]; purpose?: "a2a" | "gateway" } | null> {
   const record = await keyByHash(hash(presented.trim()));
   // A deploy key opens nothing since the platform's own git went: refused
   // here as well as in resolveTenant, so no caller of this lookup (the rate
   // gate today, whatever reads keys tomorrow) can treat one as live.
   if (!record || record.revokedAt || keyExpired(record) || record.scope) return null;
-  await noteKeyUse(record, headers);
+  if (!readOnly) await noteKeyUse(record, headers);
   return {
     tenant: record.tenant,
     // How a person recognises the key (API usage, deprecation warnings) —
@@ -1141,7 +1143,9 @@ function keyRefused(req: NextRequest, status: number, message: string, reason: s
  *  request began; a failed resolution is not kept, so a retry in the same
  *  request asks again. */
 const callers = new WeakMap<object, Promise<AuthResult>>();
-export function resolveTenant(req: NextRequest): Promise<AuthResult> {
+export function resolveTenant(req: NextRequest, opts: { readOnly?: boolean } = {}): Promise<AuthResult> {
+  // Some inventory reads must skip last-used and session-seen updates.
+  if (opts.readOnly) return resolveTenantOnce(req, true);
   let got = callers.get(req);
   if (!got) {
     got = resolveTenantOnce(req);
@@ -1165,7 +1169,7 @@ export function sessionOf(req: NextRequest): ReturnType<typeof verifySession> {
   return got;
 }
 
-async function resolveTenantOnce(req: NextRequest): Promise<AuthResult> {
+async function resolveTenantOnce(req: NextRequest, readOnly = false): Promise<AuthResult> {
   const authz = req.headers.get("authorization");
   // `Bearer` however it is capitalised: a hand-written script that sends
   // `bearer` is not a different scheme.
@@ -1188,7 +1192,7 @@ async function resolveTenantOnce(req: NextRequest): Promise<AuthResult> {
     if (record.purpose === "a2a") return keyRefused(req, 403, "this is an A2A key — it opens the cards at /a2a/<id> and RPC endpoints at /v1/inbound/<id> of its granted flows; use an API key here", "a2a_key_here", record);
     // A gateway key opens the gateway door and nothing here, the same way.
     if (record.purpose === "gateway") return keyRefused(req, 403, "this is a gateway key — it is for a coding agent's ANTHROPIC_BASE_URL (the gateway's /v1/messages) and opens no /v1 route; use an API key here", "gateway_key_here", record);
-    await noteKeyUse(record, req.headers);
+    if (!readOnly) await noteKeyUse(record, req.headers);
     return {
       tenant: record.tenant,
       // The workspaces the key was minted for — its minter's, at the time.
@@ -1204,7 +1208,8 @@ async function resolveTenantOnce(req: NextRequest): Promise<AuthResult> {
   // cookie, same-origin. Verifying it here keeps one funnel for every API
   // caller instead of a parallel "browser API".
   {
-    const session = await sessionOf(req);
+    const session = readOnly ? await verifySession(req.cookies.get(SESSION_COOKIE)?.value, { readOnly }) : await sessionOf(req);
+    if (readOnly && session?.session?.audience) return { tenant: null, status: 403, message: "this session is not one for the dashboard" };
     if (session?.viewAs) {
       // Support, viewing as the owner: every read the owner has, no write.
       // Enforced here, in the funnel, not in proxy.ts (server/view-as.ts):

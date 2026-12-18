@@ -153,3 +153,17 @@ test("source DELETE documents the query path and the optional legacy JSON body",
   assert.equal(op.requestBody.required, false);
   assert.deepEqual(op.requestBody.content["application/json"].schema.required, ["path"]);
 });
+
+test("project move operations document browser sessions and CLI sign-ins", () => {
+  const doc = openapiDocument() as {
+    paths: Record<string, Record<string, { security: unknown[]; responses: Record<string, unknown> }>>;
+    components: { securitySchemes: Record<string, { type: string; scheme?: string; in?: string }> };
+  };
+  const move = "/v1/projects/{project}/move";
+  for (const op of [doc.paths[move].post, doc.paths[move + "/targets"].get]) {
+    assert.deepEqual(op.security, [{ session: [] }, { cliLogin: [] }]);
+    assert.ok(op.responses["412"]);
+  }
+  assert.equal(doc.components.securitySchemes.cliLogin.scheme, "bearer");
+  assert.equal(doc.components.securitySchemes.session.in, "cookie");
+});
