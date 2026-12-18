@@ -75,6 +75,8 @@ test.describe("dashboard search", () => {
     await page.getByLabel(/password/i).fill(password);
     await page.getByRole("button", { name: /sign in|log in|continue/i }).first().click();
     await page.waitForURL(/\/dashboard/);
+    // The trigger works once React has hydrated; a key pressed before that is lost.
+    await page.waitForLoadState("networkidle");
   });
 
   test("opens from the top bar and supports keyboard navigation", async ({ page }) => {
@@ -149,7 +151,7 @@ test("organization settings changes the URL and unmounts the previous section", 
   await expect(preview).toBeVisible();
   await expect(page.locator('#schedules a[href$="scheduling#schedules"]')).toHaveCount(0);
   await preview.click();
-  await expect(page).toHaveURL(/schedules=1#schedules$/);
+  await expect(page).toHaveURL(/[?&]schedules=1(&[^#]*)?#schedules$/);
   await expect(page.locator('#schedules a[href$="scheduling#schedules"]')).toBeVisible();
 
   await page.goto(`${base}/dashboard/settings#provider-check`);
