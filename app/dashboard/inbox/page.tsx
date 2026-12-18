@@ -11,6 +11,9 @@ import { Segmented } from "@foldrun/ui/react/segmented";
 import { viewerEmail, viewerRole, viewerScope } from "@/server/users";
 import { inboxFor, type InboxItem, type InboxKind } from "@/server/inbox";
 import { InboxList } from "@/components/inbox-list";
+import { ProjectMoveInbox } from "@/components/project-move-inbox";
+import { projectMoveViewerId } from "@/server/project-move";
+import { projectMoveOffersEnabled } from "@/server/project-move-offers";
 import { MyInvites } from "@/components/my-invites";
 
 import { requestLocale } from "@/server/locale";
@@ -32,9 +35,9 @@ const KINDS: { key: InboxKind; label: string }[] = localizedList(() => [
   { key: "run", label: $t("inbox.page.yourRuns") },
 ]);
 
-export default async function InboxPage({ searchParams }: { searchParams: Promise<{ tenant?: string; tab?: string; kind?: string }> }) {
+export default async function InboxPage({ searchParams }: { searchParams: Promise<{ tenant?: string; tab?: string; kind?: string; move?: string }>  }) {
   await requestLocale();
-  const { tenant = "default", tab: tabParam, kind: kindParam } = await searchParams;
+  const { tenant = "default", tab: tabParam, kind: kindParam, move } = await searchParams;
   const tab: Tab = TABS.some((t) => t.key === tabParam) ? (tabParam as Tab) : "mine";
   const kind = KINDS.some((k) => k.key === kindParam) ? (kindParam as InboxKind) : null;
   const person = await viewerEmail();
@@ -48,6 +51,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     );
   }
 
+  const moveViewer = await projectMoveViewerId(tenant);
   const view = await inboxFor(tenant, person, await viewerScope(), { role: await viewerRole() });
   const inTab = (i: InboxItem) => (tab === "dismissed" ? i.dismissed : !i.dismissed && i.bucket === tab);
   const items = view.items.filter((i) => inTab(i) && (!kind || i.kind === kind));
@@ -66,6 +70,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     <Page>
       <PageHeader title={$t("inbox.page.inbox")} description={$t("inbox.page.whatIsWaitingOnYouAcross2")} />
       <MyInvites />
+      {moveViewer && <ProjectMoveInbox tenant={tenant} userId={moveViewer} enabled={projectMoveOffersEnabled()} selectedId={move} />}
       <PageTabs tabs={TABS.map((t) => ({ label: t.label, href: href(t.key, kind), badge: count(t.key), active: t.key === tab }))} className="mb-4" />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <Segmented

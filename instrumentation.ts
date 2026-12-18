@@ -84,6 +84,10 @@ export async function register() {
       const deprecations = () => void withHousekeeping("api-deprecations", () => warnDeprecatedCallers()).catch((err) => opsError("api.deprecation_warnings_failed", err));
       setTimeout(deprecations, 90_000).unref();
       setInterval(deprecations, 3_600_000).unref();
+      const { deliverProjectMoveNotices } = await import("@/server/project-move-notices.ts");
+      const moves = () => void deliverProjectMoveNotices().catch((err) => opsError("project_moves.notices_failed", err));
+      setTimeout(moves, 5_000).unref();
+      setInterval(moves, 30_000).unref();
       // Invites that ran out unused: their makers are told, once (FOL-464).
       const { noticeExpiredInvites } = await import("@/server/invite-notices.ts");
       const invites = () => void withHousekeeping("invite-expiry", () => noticeExpiredInvites()).catch((err) => opsError("invites.expiry_notices_failed", err));

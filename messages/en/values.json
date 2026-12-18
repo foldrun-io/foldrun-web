@@ -1,4 +1,12 @@
 {
+  "projectMoveStatus": {
+    "accepted": "Accepted, awaiting the move",
+    "awaitingName": "Awaiting name confirmation",
+    "cancelled": "Cancelled",
+    "declined": "Declined",
+    "expired": "Expired",
+    "requested": "Requested"
+  },
   "flowTrigger": {
     "manual": "Manual",
     "schedule": "Scheduled",

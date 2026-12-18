@@ -16,6 +16,8 @@ import { orm, auditLog, and, desc, eq, gte, lt, lte, sql } from "@/platform/orm"
 import { dataRoot } from "@/lib/paths.ts";
 
 export type AuditAction =
+  | "project_move.requested"
+  | "project_move.decision"
   | "login"
   // An AI app connected to /v1/mcp over OAuth, or its connection was
   // revoked — by a person, or because a refresh token was used twice.

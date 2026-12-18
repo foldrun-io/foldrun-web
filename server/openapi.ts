@@ -207,6 +207,27 @@ const PricingCatalogueSchema: Schema = obj({
 const SERVICE_KEY = obj({ id: str(), prefix: str(), label: str(), flows: arr(str()), maxTasks: { type: ["integer", "null"] }, createdAt: str(), issuedBy: { type: ["string", "null"], description: "who issued it; the key is the organization's, not theirs" }, expiresAt: { type: ["string", "null"] }, lastUsedAt: { type: ["string", "null"] }, lastIp: { type: ["string", "null"] }, replacedBy: { type: ["string", "null"], description: "rotated: the key that replaces it, in this one's grace — rotate that one" } });
 const SERVICE_ACCOUNT = obj({ id: str("sa_…"), name: str(), description: { type: ["string", "null"] }, createdAt: str(), createdBy: str(), disabledAt: { type: ["string", "null"] }, keys: { ...arr(SERVICE_KEY), description: "its live keys (in the list only)" } });
 
+const MOVE_STATUS = { type: "string", enum: ["requested", "awaiting_name_confirmation", "accepted", "declined", "cancelled", "expired"] };
+const MOVE_IMPACT = arr(obj({
+  kind: str(), disposition: { type: "string", enum: ["moves", "stays", "revoked", "reconnect"] },
+  count: nullable(int), bytes: int,
+}, ["kind", "disposition", "count"]));
+const MOVE_BLOCKERS = arr(obj({ code: str(), count: int }, ["code", "count"]));
+const MOVE_CAPACITY = obj({
+  projects: obj({ used: int, limit: nullable(int), fits: bool, nameAvailable: bool }, ["used", "limit", "fits", "nameAvailable"]),
+  storage: obj({
+    usedBytes: nullable(int), incomingBytes: nullable(int), projectedBytes: nullable(int), includedBytes: nullable(int), withinAllowance: nullable(bool),
+  }, ["usedBytes", "incomingBytes", "projectedBytes", "includedBytes", "withinAllowance"]),
+}, ["projects", "storage"]);
+const MOVE_FIELDS = {
+  id: str(), project: str(), status: MOVE_STATUS, expiresAt: { type: "string", format: "date-time" },
+  direction: { type: "string", enum: ["incoming", "outgoing"] }, sourceOrganization: str(), targetProject: str(),
+};
+const REQUIRED_MOVE_FIELDS = ["id", "project", "status", "expiresAt", "direction"];
+const MOVE_DECISION_RECEIPT = obj({ id: str(), status: MOVE_STATUS }, ["id", "status"]);
+const MOVE_ID_DESTINATION = { ...obj({ organizationId: str() }, ["organizationId"]), additionalProperties: false };
+const MOVE_EMAIL_DESTINATION = { ...obj({ ownerEmail: { type: "string", format: "email" } }, ["ownerEmail"]), additionalProperties: false };
+
 /** Written before the per-group files (kept as they were). */
 const LEGACY_SHAPES: Record<string, Shape> = {
   "GET /v1/projects/{project}/move/targets": {
@@ -214,7 +235,10 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     response: obj({ organizations: arr(obj({ id: str(), name: str() }, ["id", "name"])) }, ["organizations"]),
   },
   "POST /v1/projects/{project}/move": {
-    body: obj({ to: obj({ organizationId: str() }, ["organizationId"]), preview: { type: "boolean", const: true } }, ["to", "preview"]),
+    body: { oneOf: [
+      obj({ to: MOVE_ID_DESTINATION, preview: { type: "boolean", const: true } }, ["to", "preview"]),
+      obj({ to: { oneOf: [MOVE_ID_DESTINATION, MOVE_EMAIL_DESTINATION] }, preview: { type: "boolean", const: false } }, ["to"]),
+    ] },
     response: obj({
       impact: arr(obj({
         kind: str(), disposition: { type: "string", enum: ["moves", "stays", "revoked", "reconnect"] },
@@ -229,6 +253,26 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         }, ["usedBytes", "incomingBytes", "projectedBytes", "includedBytes", "withinAllowance"]),
       }, ["projects", "storage"]),
     }, ["impact", "blockers", "capacity"]),
+  },
+  "GET /v1/organization/project-moves": {
+    query: [
+      { name: "direction", required: true, description: "Which side of the move this organization is on", schema: MOVE_FIELDS.direction },
+      { name: "cursor", description: "The previous page's nextCursor" },
+    ],
+    response: obj({ moves: arr(obj(MOVE_FIELDS, REQUIRED_MOVE_FIELDS)), nextCursor: nullable(str()) }, ["moves", "nextCursor"]),
+  },
+  "GET /v1/organization/project-moves/{id}": {
+    response: obj({
+      ...MOVE_FIELDS, impact: MOVE_IMPACT, blockers: MOVE_BLOCKERS, capacity: MOVE_CAPACITY,
+      reviewVersion: str(), accessCount: int, needsNameConfirmation: bool, sourceUnavailable: bool,
+    }, REQUIRED_MOVE_FIELDS),
+  },
+  "POST /v1/organization/project-moves/{id}/decision": {
+    body: obj({
+      action: { type: "string", enum: ["accept", "decline", "cancel", "propose_name", "confirm_name"] },
+      projectName: str("The proposed name (propose_name)"), reviewVersion: str("The current review (accept and confirm_name)"),
+    }, ["action"]),
+    response: MOVE_DECISION_RECEIPT,
   },
   "GET /v1/projects/{project}/runs": {
     query: [
@@ -941,6 +985,8 @@ const IDEMPOTENT_ROUTES = new Set(ROUTES.flatMap((r) => (r.idempotent ?? []).map
 /** Statuses a route answers by design that the general rules above do not
  *  cover — found by the API fuzz (quality/fuzz.sh, 27 Oct 2026). */
 const EXTRA_STATUSES: Record<string, string[]> = {
+  "POST /v1/projects/{project}/move": ["202", "409", "503"],
+  "POST /v1/organization/project-moves/{id}/decision": ["202", "402", "409", "410", "503"],
   "* /v1/skills": ["404", "409"],
   "POST /v1/skills": ["413", "503"],
   "* /v1/skills/{id}": ["404", "409"],
@@ -1159,6 +1205,15 @@ const waited202 = (receipt: Record<string, Schema> = {}): Schema => ({
 const WAITED_START_202 = waited202({ launchCapsHeld: LaunchCapsHeld, allowedHosts: arr(str()) });
 
 const EXTRA_SUCCESS_FOR: Record<string, Record<string, Schema>> = {
+  "POST /v1/projects/{project}/move": { "202": {
+    description: "Offer requested. The receipt does not disclose the destination lookup.",
+    headers: { Location: { schema: str() } },
+    content: { "application/json": { schema: obj({ id: str(), status: { const: "requested" }, expiresAt: MOVE_FIELDS.expiresAt }, ["id", "status", "expiresAt"]) } },
+  } },
+  "POST /v1/organization/project-moves/{id}/decision": { "202": {
+    description: "Accepted and awaiting the move.",
+    content: { "application/json": { schema: MOVE_DECISION_RECEIPT } },
+  } },
   "POST /v1/projects/{project}/flows/{flow}/run": { "202": WAITED_START_202 },
   "POST /v1/projects/{project}/agents/{agent}/run": { "202": WAITED_START_202 },
   "POST /v1/projects/{project}/runs/{runId}/rerun": { "202": WAITED_START_202 },
@@ -1203,7 +1258,10 @@ const OP_AUTH: Record<string, { security: Schema[]; refusals: string[] }> = {
   // does not say it is there — and too many wrong ones a 429.
   "GET /v1/metrics": { security: [{ metricsToken: [] }], refusals: ["404"] },
   "GET /v1/projects/{project}/move/targets": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
-  "POST /v1/projects/{project}/move": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
+  "POST /v1/projects/{project}/move": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "404", "412"] },
+  "GET /v1/organization/project-moves": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
+  "GET /v1/organization/project-moves/{id}": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "404", "412"] },
+  "POST /v1/organization/project-moves/{id}/decision": { security: [{ session: [] }], refusals: ["401", "403", "404", "412"] },
 };
 
 export function openapiDocument(origin?: string, gateway?: string | null): Schema {

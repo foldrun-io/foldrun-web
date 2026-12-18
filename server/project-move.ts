@@ -15,7 +15,7 @@ import { inventoryProjectMove, moveSourceExists, moveTargetStorage } from "@/pla
 import { projectNames, workspaceCap } from "@/server/workspace-cap";
 
 interface Organization { id: string; name: string }
-const managesOrganization = (standing: Pick<NonNullable<Awaited<ReturnType<typeof standingOf>>>, "role" | "workspaces"> | null) =>
+export const managesOrganization = (standing: Pick<NonNullable<Awaited<ReturnType<typeof standingOf>>>, "role" | "workspaces"> | null) =>
   !!standing && (standing.role === "owner" || (standing.role === "admin" && standing.workspaces === null));
 
 export async function canShowProjectMove(tenant: string, session: UserRecord | null) {
@@ -28,11 +28,11 @@ export async function projectMoveViewerId(tenant: string) {
   return session && await canShowProjectMove(tenant, session) ? session.id : null;
 }
 
-export async function movePerson(req: NextRequest, project: string) {
-  if (carriesAppToken(req)) throw new ApiError("A project move preview requires a person's sign-in.", 401);
-  const who = await requirePerson(req, "project:manage", { cliLogin: true, readOnly: true });
+export async function movePerson(req: NextRequest, project?: string, { cliLogin = true } = {}) {
+  if (carriesAppToken(req)) throw new ApiError("A project move requires a person's sign-in.", 401);
+  const who = await requirePerson(req, "project:manage", { cliLogin, readOnly: true });
   if (who.actor.readOnly || (!who.actor.credential && !who.actor.via)) {
-    throw new ApiError("A project move preview requires a person's sign-in.", 401);
+    throw new ApiError("A project move requires a person's sign-in.", 401);
   }
   if (req.method === "GET" || req.method === "HEAD") {
     const moved = accountMoved(req, who.tenant, who.actor.id, true);
@@ -40,9 +40,9 @@ export async function movePerson(req: NextRequest, project: string) {
   }
   const current = await standingOf(who.tenant, who.actor.id);
   if (!managesOrganization(current) || who.actor.workspaces !== null) {
-    throw new ApiError("A project move preview requires an Organization admin or owner with access to every Project.", 403);
+    throw new ApiError("A project move requires an Organization admin or owner with access to every Project.", 403);
   }
-  if (!isSafeName(project)) throw new ApiError("Invalid Project name.", 400);
+  if (project !== undefined && !isSafeName(project)) throw new ApiError("Invalid Project name.", 400);
   return who;
 }
 
@@ -71,6 +71,16 @@ export async function previewProjectMove(who: Awaited<ReturnType<typeof movePers
   if (!await canPreviewInto(who.actor.id, who.tenant, target)) throw targetUnavailable();
   const inventory = await inventoryProjectMove(who.tenant, project);
   if (!inventory) throw new ApiError("Project not found.", 404);
+  const capacity = await projectMoveCapacity(target, project, inventory.meteredBytes);
+  if (!await canPreviewInto(who.actor.id, who.tenant, target)) throw targetUnavailable();
+  const source = await standingOf(who.tenant, who.actor.id);
+  if (!managesOrganization(source)) {
+    throw new ApiError("Project move preview access changed.", 403);
+  }
+  return { impact: inventory.impact, blockers: inventory.blockers, capacity };
+}
+
+export async function projectMoveCapacity(target: string, project: string, incomingBytes: number | null) {
   const names = await projectNames(target, true);
   const hosted = platform.edition() === "hosted";
   const limits = hosted ? await enforcedLimits(target, { fresh: true }) : null;
@@ -85,11 +95,10 @@ export async function previewProjectMove(who: Awaited<ReturnType<typeof movePers
   const filesystemBytes = await moveTargetStorage(target, names);
   const usedBytes = filesystemBytes === null ? null : (await measureStorage(target, filesystemBytes)).bytes;
   const includedBytes = includedGb === null ? null : Math.round(includedGb * 2 ** 30);
-  const incomingBytes = inventory.meteredBytes;
   const projectedBytes = usedBytes === null || incomingBytes === null ? null : usedBytes + incomingBytes;
   // Storage beyond the plan's included bytes is metered. Projects have a
   // hard count cap, while the storage check reports the estimated overage.
-  const capacity = {
+  return {
     projects: {
       used: names.size, limit: typeof allowed === "number" ? allowed : null, fits: countHasRoom(allowed, names.size),
       nameAvailable: !names.has(project) && await moveTargetNameAvailable(target, project),
@@ -99,12 +108,6 @@ export async function previewProjectMove(who: Awaited<ReturnType<typeof movePers
       withinAllowance: projectedBytes === null || includedBytes === null ? null : projectedBytes <= includedBytes,
     },
   };
-  if (!await canPreviewInto(who.actor.id, who.tenant, target)) throw targetUnavailable();
-  const source = await standingOf(who.tenant, who.actor.id);
-  if (!managesOrganization(source)) {
-    throw new ApiError("Project move preview access changed.", 403);
-  }
-  return { impact: inventory.impact, blockers: inventory.blockers, capacity };
 }
 
 function targetUnavailable() {

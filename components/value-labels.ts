@@ -31,6 +31,15 @@ export const BATCH_STATUS_LABEL = localized(() => ({
   in_progress: $t("values.batchStatus.inProgress"), canceling: $t("values.batchStatus.canceling"), ended: $t("values.batchStatus.ended"),
 }));
 
+export const PROJECT_MOVE_STATUS_LABEL = localized(() => ({
+  requested: $t("values.projectMoveStatus.requested"),
+  awaiting_name_confirmation: $t("values.projectMoveStatus.awaitingName"),
+  accepted: $t("values.projectMoveStatus.accepted"),
+  declined: $t("values.projectMoveStatus.declined"),
+  cancelled: $t("values.projectMoveStatus.cancelled"),
+  expired: $t("values.projectMoveStatus.expired"),
+}));
+
 export const RUN_STATUS_LABEL: Readonly<Record<string, string>> = localized(() => ({ "queued": $t("values.runStatus.queued"), "running": $t("values.runStatus.running"), "awaiting-approval": $t("values.runStatus.awaitingApproval"), "completed": $t("values.runStatus.completed"), "failed": $t("values.runStatus.failed"), "stopped": $t("values.runStatus.stopped") }));
 
 export const STEP_STATUS_LABEL: Readonly<Record<string, string>> = localized(() => ({ "pending": $t("values.stepStatus.pending"), "awaiting-approval": $t("values.stepStatus.awaitingApproval"), "running": $t("values.stepStatus.running"), "completed": $t("values.stepStatus.completed"), "failed": $t("values.stepStatus.failed"), "skipped": $t("values.stepStatus.skipped") }));

@@ -3,12 +3,45 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProjectMove, ProjectMoveResult } from "../components/project-move.tsx";
+import { moveSelection } from "../components/project-move-selection.ts";
+
+test("inbox ignores stale detail requests and decision refreshes after selection changes", async () => {
+  const first = Promise.withResolvers<string>();
+  const second = Promise.withResolvers<string>();
+  const failed = Promise.withResolvers<string>();
+  const requests = [first, second, failed];
+  const loaded: string[] = [];
+  const shown: string[] = [];
+  const selection = moveSelection((id) => {
+    loaded.push(id);
+    return requests.shift()!.promise;
+  }, (detail) => shown.push(detail), () => assert.fail("stale failures must be ignored"));
+
+  const openingFirst = selection.select("first");
+  const openingSecond = selection.select("second");
+  await selection.refresh("first");
+  second.resolve("second detail");
+  await openingSecond;
+  first.resolve("first detail");
+  await openingFirst;
+  await selection.refresh("first");
+  assert.deepEqual(loaded, ["first", "second"]);
+  assert.deepEqual(shown, ["second detail"]);
+
+  const refreshing = selection.refresh("second");
+  assert.deepEqual(loaded, ["first", "second", "second"]);
+  selection.clear();
+  failed.reject(new Error("detail request failed"));
+  await refreshing;
+  assert.deepEqual(shown, ["second detail"]);
+});
 
 test("Project Settings describes preview availability and renders impact, blockers and capacity", () => {
-  const section = renderToStaticMarkup(createElement(ProjectMove, { tenant: "source", workspace: "desk", userId: "owner" }));
+  const section = renderToStaticMarkup(createElement(ProjectMove, { tenant: "source", workspace: "desk", userId: "owner", offersEnabled: false }));
   assert.match(section, /Move project/);
-  assert.match(section, /Sending the offer comes later/);
   assert.doesNotMatch(section, /<button[^>]*>Send/);
+  const enabled = renderToStaticMarkup(createElement(ProjectMove, { tenant: "source", workspace: "desk", userId: "owner", offersEnabled: true }));
+  assert.match(enabled, /Send offer/);
   const result = renderToStaticMarkup(createElement(ProjectMoveResult, { preview: {
     impact: [{ kind: "vault_secrets", disposition: "moves", count: 1, names: ["TOKEN"] },
       { kind: "repo_link", disposition: "reconnect", count: 1 }],
@@ -33,7 +66,10 @@ test("both move catalogs expand the shared project term across capacity and impa
     import("../messages/fa/workspace.json", { with: { type: "json" } }),
   ]);
   for (const { default: catalog } of catalogs) {
-    const expanded = expandTerms(catalog["project-move"], { workspace: { one: "TEST_TERM", One: "TEST_TERM" } });
+    const expanded = expandTerms(catalog["project-move"], {
+      workspace: { one: "TEST_TERM", One: "TEST_TERM" },
+      account: { one: "TEST_ORGANIZATION" },
+    });
     for (const key of ["projectUnlimited", "projectLimit", "projectFull", "nameTaken", "pauseState", "skills",
       "itemMemberGrants", "itemScopedInvites", "itemAvatar", "itemApiKeys", "itemApiKeyGrants", "itemMemory",
       "itemProjectHistory", "itemVaultSecrets"]) assert.match(String(expanded[key]), /TEST_TERM/, key);

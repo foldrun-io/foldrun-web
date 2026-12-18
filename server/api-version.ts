@@ -114,7 +114,20 @@ export const GATEWAY_KEY_RETIREMENT = 'Claude Code keys can no longer be issued.
 
 export const PROJECT_RESPONSE_VERSION = "2026-12-27";
 
+export const PROJECT_MOVE_VERSION = "2026-12-28";
+
 export const VERSION_CHANGES: VersionChange[] = [
+  {
+    version: PROJECT_MOVE_VERSION,
+    summary: "Project move offers support sending, reading and recording decisions. Project move previews remain available on older pins.",
+    routes: [
+      { method: "POST", path: /^\/v1\/projects\/[^/]+\/move$/, file: "app/v1/projects/[workspace]/move/route.ts" },
+      { method: "GET", path: /^\/v1\/organization\/project-moves$/, file: "app/v1/organization/project-moves/route.ts" },
+      { method: "GET", path: /^\/v1\/organization\/project-moves\/[^/]+$/, file: "app/v1/organization/project-moves/[id]/route.ts" },
+      { method: "POST", path: /^\/v1\/organization\/project-moves\/[^/]+\/decision$/, file: "app/v1/organization/project-moves/[id]/decision/route.ts" },
+    ],
+    downgrade: (body) => body,
+  },
   {
     version: PROJECT_RESPONSE_VERSION,
     summary: "HTTP JSON responses use project and organization fields. Older pins receive the previous field names.",

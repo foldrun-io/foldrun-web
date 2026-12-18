@@ -863,9 +863,12 @@ export async function stayOf(tenant: string, userId: string): Promise<string | n
  *  workspaces from ONE read, for a caller that must not pair one stay's
  *  authority with another's id. */
 export async function standingOf(tenant: string, userId: string): Promise<{ person: UserRecord; stay: string | null; role: Role; workspaces: string[] | null } | null> {
-  const users = await readUsers();
+  return standingIn(await readUsers(), tenant, userId);
+}
+
+export function standingIn(users: readonly UserRecord[], tenant: string, userId: string) {
   const person = users.find((u) => u.tenant === tenant && u.id === userId);
-  const role = person ? roleOfMembers(users, tenant, userId) : null;
+  const role = person ? roleOfMembers([...users], tenant, userId) : null;
   if (!person || !role) return null;
   return { person, stay: person.membership ?? null, role, workspaces: person.workspaces ?? null };
 }
@@ -1813,6 +1816,13 @@ export async function transferOwnership(tenant: string, toId: string, actorId: s
 /** The accounts this person owns now (GET /v1/organization/limits). */
 export async function accountsOwnedBy(personId: string): Promise<string[]> {
   return ownedBy(await readUsers(), personId);
+}
+
+/** Resolve a verified address and its currently owned organizations from one snapshot. */
+export async function verifiedOwnerOrganizations(email: string): Promise<string[]> {
+  const users = await readUsers();
+  const person = users.find((u) => u.email === email);
+  return person?.emailVerifiedAt ? ownedBy(users, person.id) : [];
 }
 
 /** The accounts this person owns, by the ownership rule (an owner flag, else

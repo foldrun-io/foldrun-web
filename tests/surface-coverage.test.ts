@@ -19,6 +19,9 @@ const CALLBACK = "called by something else holding its own proof, not by a perso
 
 /** Operations the CLI does not call, and why. */
 const NOT_IN_CLI: Record<string, string> = {
+  "GET /v1/organization/project-moves": "The Inbox lists incoming and sent offers. The CLI reads individual move receipts.",
+  "POST /v1/organization/project-moves/[id]/decision": "The dashboard handles offer decisions and requires a fresh browser sign-in to accept.",
+
   // Feedback (4 Dec 2026): koder sends reports and lists the person's own; the CLI half lands in a follow-up. Take
   // these out in the same change as the CLI's call.
   "GET /v1/feedback": "koder sends reports (POST); listing what was sent is not in the CLI yet",

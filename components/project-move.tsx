@@ -1,20 +1,30 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "@foldrun/ui/react/link";
 import { Button } from "@foldrun/ui/react/button";
 import { Callout, Field, SettingsCard } from "@foldrun/ui/react/page";
 import { Select } from "@foldrun/ui/react/select";
-import { $t } from "@/i18n";
+import { Combobox } from "@foldrun/ui/react/combobox";
+import { MoveDecision, MoveState, moveRequest } from "@/components/project-move-decision";
+import { LocalTime } from "@/components/local-time";
+import type { moveReceipt } from "@/server/project-move-offers";
+import { $el, $rich, $t } from "@/i18n";
 import type { ProjectMovePreview } from "@/server/project-move";
 
 interface Organization { id: string; name: string }
 
-export function ProjectMove({ tenant, workspace, userId }: { tenant: string; workspace: string; userId: string }) {
+export function ProjectMove({ tenant, workspace, userId, offersEnabled, initialOffer }: {
+  tenant: string; workspace: string; userId: string; offersEnabled: boolean; initialOffer?: ReturnType<typeof moveReceipt>;
+}) {
+  const [offer, setOffer] = useState(initialOffer);
+  const active = offer && ["requested", "awaiting_name_confirmation", "accepted"].includes(offer.status);
   const [organizations, setOrganizations] = useState<Organization[] | null>(null);
   const [target, setTarget] = useState("");
   const [preview, setPreview] = useState<ProjectMovePreview | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"preview" | "send" | null>(null);
+  const sendKey = useRef<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -27,7 +37,7 @@ export function ProjectMove({ tenant, workspace, userId }: { tenant: string; wor
         const result = await res.json() as { organizations: Organization[] };
         if (!controller.signal.aborted) setOrganizations(result.organizations);
       } catch {
-        if (!controller.signal.aborted) setError(true);
+        if (!controller.signal.aborted) setError("preview");
       }
     })();
     return () => controller.abort();
@@ -35,7 +45,7 @@ export function ProjectMove({ tenant, workspace, userId }: { tenant: string; wor
 
   async function loadPreview() {
     setBusy(true);
-    setError(false);
+    setError(null);
     setPreview(null);
     try {
       const res = await fetch(`/v1/projects/${encodeURIComponent(workspace)}/move`, {
@@ -46,7 +56,32 @@ export function ProjectMove({ tenant, workspace, userId }: { tenant: string; wor
       if (!res.ok) throw new Error();
       setPreview(await res.json() as ProjectMovePreview);
     } catch {
-      setError(true);
+      setError("preview");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function choose(id: string) {
+    sendKey.current = null;
+    setTarget(id);
+    setPreview(null);
+    setError(null);
+  }
+
+  async function send() {
+    setBusy(true);
+    setError(null);
+    try {
+      const to = target.includes("@") ? { ownerEmail: target.trim() } : { organizationId: target.trim() };
+      sendKey.current ??= crypto.randomUUID();
+      const receipt = await moveRequest<{ id: string; status: "requested"; expiresAt: string }>(
+        `/v1/projects/${encodeURIComponent(workspace)}/move`, tenant, userId, { to }, sendKey.current,
+      );
+      sendKey.current = null;
+      setOffer({ ...receipt, project: workspace, direction: "outgoing" });
+    } catch {
+      setError("send");
     } finally {
       setBusy(false);
     }
@@ -54,30 +89,60 @@ export function ProjectMove({ tenant, workspace, userId }: { tenant: string; wor
 
   return (
     <SettingsCard title={$t("workspace.project-move.title")} description={$t("workspace.project-move.description")}>
-      {organizations?.length ? (
+      {offer && (
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <MoveState offer={offer} />
+          <Link className="text-sm underline" href={`/dashboard/inbox?move=${encodeURIComponent(offer.id)}`}>
+            {$t("workspace.project-move.viewOffer")}
+          </Link>
+          {(offer.status === "requested" || offer.status === "awaiting_name_confirmation") && <span className="text-sm text-fg-muted">
+            {$rich("workspace.project-move.offerExpiry", { time: $el(<LocalTime iso={offer.expiresAt} />) })}
+          </span>}
+          {offersEnabled && active && <MoveDecision tenant={tenant} userId={userId} offer={offer} action="cancel"
+            onDone={(status) => setOffer({ ...offer, status })} />}
+        </div>
+      )}
+      {offersEnabled || organizations?.length ? (
         <div className="flex flex-wrap items-end gap-3">
           <Field label={$t("workspace.project-move.target")} htmlFor="project-move-target">
-            <Select id="project-move-target" value={target} onValueChange={(id) => {
-              setTarget(id);
-              setPreview(null);
-              setError(false);
-            }} disabled={busy} placeholder={$t("workspace.project-move.choose")} searchable>
-              {organizations.map(({ id, name }) => <option key={id} value={id}>{name === id ? name : `${name} (${id})`}</option>)}
-            </Select>
+            {offersEnabled ? (
+              <Combobox id="project-move-target" value={target} onChange={(event) => choose(event.target.value)}
+                options={organizations?.map(({ id }) => id) ?? []} disabled={busy} openOnFocus
+                spellCheck={false} placeholder={$t("workspace.project-move.destination")}
+                optionLabel={(id) => {
+                  const organization = organizations?.find((org) => org.id === id);
+                  return organization && organization.name !== id ? `${organization.name} (${id})` : id;
+                }}
+                optionMatches={(id, query) => {
+                  const name = organizations?.find((org) => org.id === id)?.name ?? id;
+                  return id.toLowerCase().includes(query) || name.toLowerCase().includes(query);
+                }}
+              />
+            ) : (
+              <Select id="project-move-target" value={target} onValueChange={choose}
+                disabled={busy} placeholder={$t("workspace.project-move.choose")} searchable>
+                {organizations?.map(({ id, name }) => <option key={id} value={id}>{name === id ? name : `${name} (${id})`}</option>)}
+              </Select>
+            )}
           </Field>
-          <Button disabled={!target || busy} onClick={() => void loadPreview()}>
+          <Button disabled={!organizations?.some(({ id }) => id === target) || busy} onClick={() => void loadPreview()}>
             {busy ? $t("workspace.project-move.loading") : $t("workspace.project-move.preview")}
           </Button>
+          {offersEnabled && !active && <Button disabled={!target.trim() || busy} onClick={() => void send()}>
+            {$t("workspace.project-move.send")}
+          </Button>}
         </div>
       ) : organizations && <p className="text-sm text-fg-muted">{$t("workspace.project-move.noTargets")}</p>}
-      {error && <Callout tone="danger">{$t("workspace.project-move.error")}</Callout>}
+      {error && <Callout tone="danger">{error === "send" ? $t("workspace.project-move.sendError") : $t("workspace.project-move.error")}</Callout>}
       <div aria-live="polite">{preview && <ProjectMoveResult preview={preview} />}</div>
     </SettingsCard>
   );
 }
 
-export function ProjectMoveResult({ preview }: { preview: ProjectMovePreview }) {
-  const { projects, storage } = preview.capacity;
+export function ProjectMoveResult({ preview }: {
+  preview: Pick<ProjectMovePreview, "impact" | "blockers"> & Partial<Pick<ProjectMovePreview, "capacity">>;
+}) {
+  const { projects, storage } = preview.capacity ?? {};
   const groups = [
     { disposition: "moves", title: $t("workspace.project-move.moves") },
     { disposition: "stays", title: $t("workspace.project-move.stays") },
@@ -106,7 +171,7 @@ export function ProjectMoveResult({ preview }: { preview: ProjectMovePreview }) 
           $t("workspace.project-move.itemCount", { label: blockerLabel(code), count })).join(" · ")
           : $t("workspace.project-move.noBlockers")}</p>
       </div>
-      <div>
+      {projects && storage && <div>
         <h3 className="font-medium">{$t("workspace.project-move.capacity")}</h3>
         <p className="text-fg-muted">{projects.limit === null
           ? $t("workspace.project-move.projectUnlimited")
@@ -119,7 +184,7 @@ export function ProjectMoveResult({ preview }: { preview: ProjectMovePreview }) 
             ? $t("workspace.project-move.storageProjected", { projected: storage.projectedBytes })
             : $t("workspace.project-move.storageAllowance", { projected: storage.projectedBytes, included: storage.includedBytes })}</p>
         {storage.withinAllowance === false && <p>{$t("workspace.project-move.storageOverage")}</p>}
-      </div>
+      </div>}
     </div>
   );
 }
