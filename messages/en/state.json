@@ -1,7 +1,7 @@
 {
   "page": {
     "state": "State",
-    "line": "What the runs of every {@workspace.one} carry from one to the next: cursors, seen lists, tables. Open a file to read or fix it in its {@workspace.one}.",
+    "line": "Browse files that carry state between runs across your {@workspace.other}.",
     "search": "Search state files",
     "file": "File",
     "project": "{@workspace.One}",

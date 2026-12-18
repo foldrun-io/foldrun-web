@@ -5,6 +5,7 @@
 // `foldrun workspace repo` (/v1/projects/<ws>/repo). Nothing deploys on a
 // push yet (FOL-56).
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import { useEffect, useState } from "react";
 import Link from "@foldrun/ui/react/link";
@@ -141,7 +142,7 @@ export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string
     <SettingsCard
       id="repository"
       title={$t("components.project-repo.title")}
-      description={$t("components.project-repo.description")}
+      description={withLearnMore($t("components.project-repo.description"), "repositories")}
       footer={
         link && canEdit ? (
           <Button variant="secondary" disabled={busy !== ""} onClick={() => void unlink()}>

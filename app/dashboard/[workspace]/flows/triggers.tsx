@@ -1,3 +1,4 @@
+import { withLearnMore } from "@/components/learn-more";
 import { $t, localized, localizedList } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { listFlows, type FlowInfo } from "@/lib/store";
@@ -239,7 +240,7 @@ export async function Triggers({ workspace, tenant, since, activity }: {
               <EmptyState
                 icon={<Zap />}
                 title={$t("workspace.triggers-page.noFlowHereStartsOnIts")}
-                description={$t("workspace.triggers-page.scheduledWebhookEmailStorageWatchAnd")}
+                description={withLearnMore($t("workspace.triggers-page.scheduledWebhookEmailStorageWatchAnd"), "scheduling")}
                 action={
                   <Link href={`/dashboard/${workspace}/flows${qs}`} className={buttonVariants({ variant: "secondary" })}>
                     {$t("workspace.triggers-page.flows")}

@@ -14,8 +14,9 @@
 // exactly what was reviewed: the server refuses (409 stale) otherwise.
 // Routes: server/skill-import.ts. Plan: foldrun-infra docs/skill-import-plan.md.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t } from "@/i18n";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Upload } from "lucide-react";
 import { buttonVariants } from "@foldrun/ui/react/button";
@@ -267,7 +268,7 @@ export function ImportSkillButton({ tenant, workspace }: { tenant: string; /** T
                       <FindingGroup tone="bad" title={$t("components.import-skill.blockTitle")} hint={$t("components.import-skill.blockHint")} items={blocks} />
                     )}
                     {confirms.length > 0 && (
-                      <FindingGroup tone="warn" title={$t("components.import-skill.confirmTitle")} hint={$t("components.import-skill.confirmHint")} items={confirms} />
+                      <FindingGroup tone="warn" title={$t("components.import-skill.confirmTitle")} hint={withLearnMore($t("components.import-skill.confirmHint"), "checks#skill-safety-rules")} items={confirms} />
                     )}
                     {infos.length > 0 && <FindingGroup tone="info" title={$t("components.import-skill.infoTitle")} items={infos} />}
                     {review.findings.length === 0 && <p className="text-xs text-success">{$t("components.import-skill.clean")}</p>}
@@ -404,7 +405,7 @@ function NameField({ value, onChange, busy, placeholder, disabled, onUse }: { va
   );
 }
 
-function FindingGroup({ tone, title, hint, items }: { tone: "bad" | "warn" | "info"; title: string; hint?: string; items: Finding[] }) {
+function FindingGroup({ tone, title, hint, items }: { tone: "bad" | "warn" | "info"; title: string; hint?: ReactNode; items: Finding[] }) {
   return (
     <section>
       <div className="flex items-center gap-2">

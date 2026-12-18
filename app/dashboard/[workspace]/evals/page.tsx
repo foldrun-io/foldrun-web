@@ -4,6 +4,7 @@
 // tells you whether it was any good. The list is every eval that runs cases,
 // then the graders that read real runs; `?eval=<name>` opens one on its own.
 
+import { withLearnMore } from "@/components/learn-more";
 import { TARGET_KIND_LABEL, labelOf } from "@/components/value-labels";
 import { $t } from "@/i18n";
 import fs from "node:fs";
@@ -224,14 +225,14 @@ export default async function EvalsPage({
       <EvalAnchor names={all.map((e) => e.name)} proposals={proposals.map((p) => ({ id: p.id, eval: p.eval }))} tenant={tenant} />
       <PageHeader
         title={$t("workspace.evals-page.evals")}
-        description={$t("workspace.evals-page.testsForAgentsAndFlowsCases")}
+        description={withLearnMore($t("workspace.evals-page.testsForAgentsAndFlowsCases"), "evals")}
         actions={create}
       />
       {all.length === 0 ? (
         <EmptyState
           icon={<FlaskConical />}
           title={$t("workspace.evals-page.noEvalsInThisWorkspaceYet")}
-          description={$t("workspace.evals-page.addEvalsNameMdNamingAn")}
+          description={withLearnMore($t("workspace.evals-page.addEvalsNameMdNamingAn"), "evals")}
           action={create}
         />
       ) : (

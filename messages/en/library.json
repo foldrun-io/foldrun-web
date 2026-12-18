@@ -12,7 +12,7 @@
     "nothingHereYet": "Nothing here yet",
     "reference": "Reference",
     "secrets": "Secrets",
-    "sharedWithEveryWorkspaceInThis": "Shared with every {@workspace.one} in this organization. Agents reach these files at ../../../../library/.",
+    "sharedWithEveryWorkspaceInThis": "Files under library/ are shared with every {@workspace.one}.",
     "usedBy": "Used by"
   },
   "files-page": {
@@ -23,7 +23,7 @@
     "openInTheShelfEditor": "Open in the shelf editor",
     "readOnlyHere": "read-only here",
     "theSharedShelf": "the shared shelf",
-    "theWholeAccountAsOneTree": "The whole organization as one tree: {length} files as they sit on disk, minus the platform's own bookkeeping. Add or remove under <link>each shelf</link> or in a {@workspace.one}.",
+    "theWholeAccountAsOneTree": "Browse {length} organization files and manage them through <link>the library</link> or a {@workspace.one}.",
     "previewTooLarge": "the preview limit is 512 KiB",
     "previewUnavailable": "the file could not be read",
     "thisFileIsOnDiskAnd": "This file is on disk and listed here, but its contents are not served: {sealed}",
@@ -63,13 +63,13 @@
     "overriddenIn": "overridden in {length}",
     "overriddenIn2": "Overridden in",
     "reaches": "Reaches",
-    "referenceMaterialYouGiveAgentsSpecs": "Reference material you give agents — specs, price lists, brand guidelines. Read, never rewritten.",
+    "referenceMaterialYouGiveAgentsSpecs": "Read-only references for agents, such as specifications and price lists.",
     "rotateACredentialItUsesAnd": "Rotate a credential it uses and exactly these agents are affected.",
     "runs": "runs {runs}",
     "searchShared": "Search shared {kind}…",
     "type": "Type",
     "usedBy": "Used by",
-    "whatAgentsHaveLearnedSharedAcross": "What agents have learned, shared across {@workspace.other}. One fact per file; the index is generated.",
-    "yourOwnCodeAtEveryTool": "Your own code before and after every tool call and every agent, on every model — one folder each, hook.md beside run.mjs. Turned on by name with `hooks: [name]`, or for every agent from an AGENTS.md."
+    "whatAgentsHaveLearnedSharedAcross": "Facts agents have learned, shared across {@workspace.other} and indexed automatically.",
+    "yourOwnCodeAtEveryTool": "Run custom code before and after tool calls or agents using `hooks: [name]`."
   }
 }

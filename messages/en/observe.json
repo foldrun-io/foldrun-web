@@ -18,7 +18,7 @@
     "deskPlatform": "{deskFailures} project · {platformFailures} platform",
     "desks": "Projects",
     "desksWorstFirst": "Projects, worst first",
-    "diagnosticsAbout": "How your model calls through {brand} went: speed, failures, and what the model asked tools to do. Counts only; what was said or done is never shown.",
+    "diagnosticsAbout": "See timing, failures and tool-call counts for model calls through {brand}.",
     "diagnosticsByClient": "By client",
     "diagnosticsByModel": "By model",
     "diagnosticsCalls": "Calls",

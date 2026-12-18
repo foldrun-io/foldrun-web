@@ -8,6 +8,7 @@
 // (welcomeFlow), so it ticks however the work was done and resumes where the
 // account is. Nothing here is a second progress store.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { cookies, headers } from "next/headers";
@@ -95,7 +96,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
     <Page>
       <PageHeader
         title={$t("welcome.page.welcomeToFoldrun")}
-        description={$t("welcome.page.aFewStepsToADesk")}
+        description={withLearnMore($t("welcome.page.aFewStepsToADesk"), "getting-started")}
         actions={
           <Link href={`/dashboard${qs}`} className={buttonVariants({ variant: "ghost" })}>
             {$t("welcome.page.skipSetup")}

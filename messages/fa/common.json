@@ -1,5 +1,6 @@
 {
   "organizationOne": "{@account.one}",
   "workspaceOne": "{@workspace.one}",
-  "workspaceOther": "{@workspace.other}"
+  "workspaceOther": "{@workspace.other}",
+  "learnMore": "بیشتر بخوانید"
 }

@@ -5,6 +5,7 @@
 // held to, and the block list. Reading is everyone's; changing is an admin's
 // over every workspace (the routes refuse anyone else).
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t, localizedList } from "@/i18n";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -120,7 +121,7 @@ export function CustomersCard({ tenant, limits, defaults, blocked, spend, canMan
   return (
     <SettingsCard
       title={$t("settings.customers.customers")}
-      description={$t("settings.customers.yourOwnUsersByTheId")}
+      description={withLearnMore($t("settings.customers.yourOwnUsersByTheId"), "runs#end-customers")}
     >
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {LABELS.map(({ key, label, hint }) => (

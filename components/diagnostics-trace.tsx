@@ -5,6 +5,7 @@
 // account's tools to do (names and inputs, secrets masked), never a prompt, a
 // reply or a result. server: app/v1/organization/diagnostics/trace/route.ts.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -39,7 +40,7 @@ export function DiagnosticsTraceCard({ tenant, on, until, mayManage }: { tenant:
   };
 
   return (
-    <SettingsCard title={$t("components.diagnostics-trace.title")} description={$t("components.diagnostics-trace.about")}>
+    <SettingsCard title={$t("components.diagnostics-trace.title")} description={withLearnMore($t("components.diagnostics-trace.about"), "api-usage#trace-tool-calls-opt-in")}>
       {error && <Callout tone="danger" role="alert">{error}</Callout>}
       {on && <Callout tone="warning">{$t("components.diagnostics-trace.onUntil", { v0: String(until ? until.slice(11, 16) : "") })}</Callout>}
       {mayManage ? (

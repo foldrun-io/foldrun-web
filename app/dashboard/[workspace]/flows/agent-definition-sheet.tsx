@@ -1,5 +1,6 @@
 "use client";
 
+import { withLearnMore } from "@/components/learn-more";
 // "Edit agent definition…": the agent's own file, not this flow — its role,
 // model, tools, skills, sub-agents and the agents it consults — with its own "Save agent".
 // The agent is the project's: when other flows use it the sheet says so
@@ -138,7 +139,7 @@ export function AgentDefinitionSheet({
           <Field label={$t("workspace.flows-agent-definition.role")} hint={$t("workspace.flows-agent-definition.roleHelp")}>
             <Textarea rows={2} value={role} onChange={(e) => setRole(e.target.value)} />
           </Field>
-          <Field label={$t("workspace.flows-agent-definition.model")} hint={modelBad ? undefined : $t("workspace.flows-agent-definition.modelHelp")}>
+          <Field label={$t("workspace.flows-agent-definition.model")} hint={modelBad ? undefined : withLearnMore($t("workspace.flows-agent-definition.modelHelp"), "flows")}>
             <CompletingInput
               source={fieldCompletions(path, "model", vocab).map(item => ({ label: item.label, hint: item.hint }))}
               value={model}

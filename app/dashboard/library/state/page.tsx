@@ -6,6 +6,7 @@
 // is read, fixed and made. Under library/, not its own top segment: a project
 // may be named "state" (Codex).
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import { Database } from "lucide-react";
 import { Page, PageHeader, EmptyState, Tag } from "@foldrun/ui/react/page";
@@ -55,7 +56,7 @@ export default async function TeamStatePage({ searchParams }: { searchParams: Pr
 
   return (
     <Page>
-      <PageHeader title={$t("state.page.state")} description={$t("state.page.line")} />
+      <PageHeader title={$t("state.page.state")} description={withLearnMore($t("state.page.line"), "knowledge-and-memory#state-is-the-bookmark")} />
       <ResourceList
         text={listText()}
         noMatch={listNoMatch()}

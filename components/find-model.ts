@@ -1,4 +1,5 @@
 import { $t, localized } from "@/i18n";
+import { settingsTabs } from "../app/dashboard/settings/tabs";
 // The Find palette's reading of a query: what matches, how well, in what
 // order, under which heading. Pure, shared by the search API (server) and
 // the palette (client) so both rank the same way; tests/find.test.ts pins it.
@@ -13,6 +14,8 @@ export type FindKind =
   | "knowledge"
   | "memory"
   | "run"
+  | "settings"
+  | "doc"
   | "page";
 
 export interface FindHit {
@@ -28,10 +31,12 @@ export interface FindHit {
   score?: number;
 }
 
-/** Heading order in the palette — what you most often jump to first. */
-export const KIND_ORDER: FindKind[] = ["workspace", "agent", "flow", "run", "tool", "hook", "skill", "knowledge", "memory", "page"];
+type FindGroup = FindKind | "library";
 
-export const KIND_LABEL: Record<FindKind, string> = localized(() => ({
+/** Heading order in the palette — what you most often jump to first. */
+export const KIND_ORDER: FindGroup[] = ["workspace", "agent", "flow", "run", "tool", "hook", "skill", "knowledge", "memory", "library", "settings", "doc", "page"];
+
+export const KIND_LABEL: Record<FindGroup, string> = localized(() => ({
   workspace: $t("components.find-model.workspace"),
   agent: $t("components.find-model.agents"),
   flow: $t("components.find-model.flows"),
@@ -41,6 +46,9 @@ export const KIND_LABEL: Record<FindKind, string> = localized(() => ({
   skill: $t("components.find-model.skills"),
   knowledge: $t("components.find-model.knowledge"),
   memory: $t("components.find-model.memory"),
+  library: $t("components.find-model.library"),
+  settings: $t("components.find-model.settings2"),
+  doc: $t("components.find-model.docs"),
   page: $t("components.find-model.pages"),
 }));
 
@@ -90,8 +98,15 @@ export function rank(hits: FindHit[], query: string, perKind = 6): FindHit[] {
   });
 }
 
-export function groupHits(hits: FindHit[]): { kind: FindKind; label: string; hits: FindHit[] }[] {
-  return KIND_ORDER.map((kind) => ({ kind, label: KIND_LABEL[kind], hits: hits.filter((h) => h.kind === kind) })).filter(
+export function groupHits(hits: FindHit[]): { kind: FindGroup; label: string; hits: FindHit[] }[] {
+  const groups = new Map<FindGroup, FindHit[]>();
+  for (const hit of hits) {
+    const kind = hit.href.startsWith("/dashboard/library?") && hit.kind !== "page" ? "library" : hit.kind;
+    const group = groups.get(kind);
+    if (group) group.push(hit);
+    else groups.set(kind, [hit]);
+  }
+  return KIND_ORDER.map((kind) => ({ kind, label: KIND_LABEL[kind], hits: groups.get(kind) ?? [] })).filter(
     (g) => g.hits.length > 0,
   );
 }
@@ -100,7 +115,7 @@ export function groupHits(hits: FindHit[]): { kind: FindKind; label: string; hit
  * The dashboard's own doors, as hits — so the palette is also a way to get
  * anywhere. Inside a workspace its pages come first; the account's follow.
  */
-export function pagesFor(workspace: string | null, qs: string): FindHit[] {
+export function pagesFor(workspace: string | null, qs: string, showMembers = true): FindHit[] {
   const q = (first: boolean) => (first ? (qs ? `?${qs}` : "") : qs ? `&${qs}` : "");
   const ws: FindHit[] = workspace
     ? [
@@ -142,5 +157,9 @@ export function pagesFor(workspace: string | null, qs: string): FindHit[] {
     { kind: "page", title: $t("components.find-model.docs"), href: `/dashboard/docs${q(true)}` },
     { kind: "page", title: $t("components.find-model.help"), href: `/dashboard/help${q(true)}` },
   ];
-  return [...ws, ...account];
+  const tenant = new URLSearchParams(qs).get("tenant") ?? "default";
+  const settings = settingsTabs(tenant, { team: showMembers, active: "general" }).map(({ label, href }): FindHit => ({
+    kind: "settings", title: label, subtitle: $t("components.find-model.settings2"), href,
+  }));
+  return [...ws, ...account, ...settings];
 }

@@ -7,6 +7,7 @@
 // A check spends a real model request at each endpoint, so the button needs
 // run:start, as the route does.
 
+import { withLearnMore } from "@/components/learn-more";
 import { PROVIDER_VERDICT_LABEL, labelOf } from "@/components/value-labels";
 import { $el, $rich, $t } from "@/i18n";
 import { useState } from "react";
@@ -95,8 +96,8 @@ export function ProviderCheck({
         configured.length === 0
           ? $t("settings.provider-check.noAgentHereNamesItsOwn")
           : last
-            ? <>{$rich("settings.provider-check.eachProviderYourAgentsUseIs", { localTime: $el(<LocalTime iso={last.checkedAt} />) })}</>
-            : $t("settings.provider-check.eachProviderYourAgentsUseIs2")
+            ? <>{withLearnMore($rich("settings.provider-check.eachProviderYourAgentsUseIs", { localTime: $el(<LocalTime iso={last.checkedAt} />) }), "providers#is-the-key-still-good")}</>
+            : withLearnMore($t("settings.provider-check.eachProviderYourAgentsUseIs2"), "providers#is-the-key-still-good")
       }
       hint={error ? <span role="alert" className="text-danger">{error}</span> : undefined}
       footer={

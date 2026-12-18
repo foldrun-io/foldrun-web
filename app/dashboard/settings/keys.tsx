@@ -1,5 +1,6 @@
 "use client";
 
+import { withLearnMore } from "@/components/learn-more";
 import { labelOf, ROLE_LABEL } from "@/components/value-labels";
 import { $el, $rich, $t, brandWords, currentBrand, localized, localizedList } from "@/i18n";
 import { keyEnvName } from "@/components/a2a-model";
@@ -423,7 +424,7 @@ export function KeyManager({
           <SettingsCard
             id="create-key"
             title={$t("settings.keys.createAKey")}
-            description={$t("settings.keys.aKeyIsYouOnA")}
+            description={withLearnMore($t("settings.keys.aKeyIsYouOnA"), "organization-and-access#api-keys")}
             hint={
               kind === "a2a"
                 ? $t("settings.keys.opensA2aOnlyEveryApiRoute")

@@ -5,6 +5,7 @@
 // optionally stopping the runs already going, and resume. server/pause.ts
 // is the route side.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $el, $rich, $t } from "@/i18n";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -175,7 +176,7 @@ export function PauseCard({
         title={$t("components.pause-card.pauseRuns")}
         description={
           <>
-            {$t("components.pause-card.stopsStartingAnythingSchedulesWebhooksChained", { what: what })}
+            {withLearnMore($t("components.pause-card.stopsStartingAnythingSchedulesWebhooksChained", { what: what }), "projects")}
           </>
         }
         hint={mayManage ? undefined : $t("components.pause-card.anAdminOfThisAccountCan2")}

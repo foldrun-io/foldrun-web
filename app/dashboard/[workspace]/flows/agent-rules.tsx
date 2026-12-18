@@ -9,6 +9,7 @@
 // role, model, tools, sub-agents) is not edited here: "Edit agent
 // definition…" on the card's menu, saved to the agent's own file.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t, localized } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -344,7 +345,7 @@ export function AgentRules({
     ),
     retry: () => (
       <div data-rule="retry" className="space-y-3">
-        <Field label={$t("workspace.flows-agent-rules.retry")} hint={$t("workspace.flows-agent-rules.retryHelp")}>
+        <Field label={$t("workspace.flows-agent-rules.retry")} hint={withLearnMore($t("workspace.flows-agent-rules.retryHelp"), "flows")}>
           <Input value={draft.retry} onChange={(e) => set("retry", e.target.value)} inputMode="numeric" placeholder="2" />
         </Field>
         {offersRetrySettings(step, draft.run) && (

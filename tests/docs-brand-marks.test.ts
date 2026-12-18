@@ -18,7 +18,7 @@ test("no doc the dashboard shows keeps a brand mark", () => {
 });
 
 test("every page that reads a doc raw takes the marks out", () => {
-  const pages = ["app/dashboard/docs/[doc]/page.tsx", "app/dashboard/docs/page.tsx", "app/dashboard/help/notes/[doc]/page.tsx", "app/dashboard/help/page.tsx"];
+  const pages = ["app/dashboard/docs/[doc]/page.tsx", "app/dashboard/docs/page.tsx", "app/dashboard/help/notes/[doc]/page.tsx", "app/dashboard/help/page.tsx", "app/v1/organization/search/route.ts"];
   for (const p of pages) {
     const src = fs.readFileSync(p, "utf8");
     for (const m of src.matchAll(/(\S*)\(?fs\.readFileSync\(path\.join\(docsDir\(\)/g)) assert.equal(m[1], "withoutBrandMarks(", `${p} reads a doc without withoutBrandMarks`);

@@ -1,5 +1,6 @@
 "use client";
 
+import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t, brandDocsUrl, currentBrand } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useRouter } from "next/navigation";
@@ -138,7 +139,7 @@ export function ApiSettings({ facts, qs }: { facts: ApiFacts; qs: string }) {
             {currentBrand() === "cloudagent"
               ? $rich("settings.api-settings.apiKeyRequestsWithoutAVersion", { effective: version.effective, span: (chunks) => <span className="font-mono text-fg">{chunks}</span> })
               : $rich("settings.api-settings.apiKeyRequestsWithoutAFoldrun", { code: (chunks) => <code className="font-mono">{chunks}</code>, effective: version.effective, span: (chunks) => <span className="font-mono text-fg">{chunks}</span> })}
-            {version.pinned ? $t("settings.api-settings.pinnedMark") : $t("settings.api-settings.currentMark")}{$t("settings.api-settings.theDashboardAlwaysUsesTheCurrent", { supportMonths: String(version.supportMonths) })}
+            {version.pinned ? $t("settings.api-settings.pinnedMark") : $t("settings.api-settings.currentMark")}{withLearnMore($t("settings.api-settings.theDashboardAlwaysUsesTheCurrent", { supportMonths: String(version.supportMonths) }), "api-usage#deprecation-policy")}
           </>
         }
         hint={error ? <span role="alert" className="text-danger">{error}</span> : !manages ? $t("settings.api-settings.anAdminCanChangeThePin") : undefined}
@@ -161,7 +162,7 @@ export function ApiSettings({ facts, qs }: { facts: ApiFacts; qs: string }) {
       <SettingsCard
         id="api-address"
         title={$t("settings.api-settings.apiAddress")}
-        description={$t("settings.api-settings.apiAddressHelp")}
+        description={withLearnMore($t("settings.api-settings.apiAddressHelp"), "api-usage")}
       >
         <p className="font-mono text-sm text-fg">{facts.urls?.api ?? facts.urls?.app ?? $t("settings.api-settings.apiAddressThisSite")}</p>
       </SettingsCard>
@@ -171,7 +172,7 @@ export function ApiSettings({ facts, qs }: { facts: ApiFacts; qs: string }) {
         title={$t("settings.api-settings.rateLimits")}
         description={
           <>
-            {$rich("settings.api-settings.perMinuteOnThePlanEvery", { plan: limits.plan, span: (chunks) => <span className="font-mono">{chunks}</span>, code: (chunks) => <code className="font-mono">{chunks}</code> })}
+            {withLearnMore($rich("settings.api-settings.perMinuteOnThePlanEvery", { plan: limits.plan, span: (chunks) => <span className="font-mono">{chunks}</span>, code: (chunks) => <code className="font-mono">{chunks}</code> }), "api-usage#rate-limits")}
           </>
         }
         flush

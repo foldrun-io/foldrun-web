@@ -3,6 +3,7 @@
 // and the team's, which adds a Project column. Read-only: names, hosts and
 // paths only (server/connections.ts); a row opens the file it is written in.
 
+import { withLearnMore } from "@/components/learn-more";
 import { assetOpenId } from "@/components/asset-fields";
 import { $rich, $t, $el } from "@/i18n";
 import { Cable, DoorOpen, Globe, Server } from "lucide-react";
@@ -123,7 +124,7 @@ export function ConnectionsView({ tab, project, data, ways, qs, tenant, agents, 
     }));
     return (
       <Page>
-        <PageHeader title={$t("components.nav-model.remoteAgents")} description={$t("components.connections-view.remotesLine")} actions={<AddRemoteButton tenant={tenant} agents={agents} />} />
+        <PageHeader title={$t("components.nav-model.remoteAgents")} description={withLearnMore($t("components.connections-view.remotesLine"), "a2a")} actions={<AddRemoteButton tenant={tenant} agents={agents} />} />
         <ResourceList
           text={listText()}
           noMatch={listNoMatch()}
@@ -155,7 +156,7 @@ export function ConnectionsView({ tab, project, data, ways, qs, tenant, agents, 
     }));
     return (
       <Page>
-        <PageHeader title={$t("components.nav-model.mcpServers")} description={$t("components.connections-view.mcpLine")} actions={addTool(true)} />
+        <PageHeader title={$t("components.nav-model.mcpServers")} description={withLearnMore($t("components.connections-view.mcpLine"), "mcp")} actions={addTool(true)} />
         {oauthLink}
         <ResourceList
           text={listText()}

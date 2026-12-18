@@ -11,6 +11,7 @@
 // workspace cards), each block added on top of the last. mission-control.tsx
 // holds the pieces, which the workspace page shares.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import { viewerScope } from "@/server/users";
 import { scopeAllows } from "@/platform/scope";
@@ -215,7 +216,7 @@ export default async function Dashboard({
           <EmptyState
             icon={<Boxes />}
             title={$t("dashboard.page.noWorkspaceYet")}
-            description={$t("dashboard.page.aWorkspaceHoldsItsOwnAgents")}
+            description={withLearnMore($t("dashboard.page.aWorkspaceHoldsItsOwnAgents"), "getting-started")}
             action={
               <>
                 <DemoButton tenant={tenant} exists={false} then={`/dashboard/welcome?step=run${rest}`} label={$t("dashboard.page.tryTheDemoPipeline")} variant="primary" />

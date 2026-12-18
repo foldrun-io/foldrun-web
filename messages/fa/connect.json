@@ -5,11 +5,11 @@
     "couldNotStartTheConnection": "شروع اتصال ممکن نشد"
   },
   "id-page": {
-    "aConnectionWasStartedFromA": "یک اتصال از ترمینال شروع شده است. پیش از ادامه مطمئن شوید که مال شماست.",
+    "aConnectionWasStartedFromA": "تأیید کنید این اتصال را خودتان از ترمینال شروع کرده‌اید.",
     "acceptingSendsYouToTheProvider": "با پذیرفتن، برای تأیید به سایت ارائه‌دهنده می‌روید؛ مجوز دسترسی در همین سکرت ذخیره می‌شود.",
     "app": "برنامه",
     "connectAnAccount": "اتصال یک سازمان",
-    "itExpiredWasAlreadyUsedOr": "منقضی شده، قبلاً استفاده شده یا متعلق به سازمان دیگری است. آن را از همان جایی که شروع کرده بودید دوباره شروع کنید.",
+    "itExpiredWasAlreadyUsedOr": "درخواست اتصال را دوباره از همان‌جا شروع کنید.",
     "scopes": "دامنه‌های دسترسی",
     "secret": "سکرت",
     "startedBy": "شروع‌کننده",

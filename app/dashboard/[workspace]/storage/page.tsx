@@ -3,6 +3,7 @@
 // and a preview of the file as itself. The account's Storage page shows
 // the same rows for every desk; both read server/storage-browser.ts.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t } from "@/i18n";
 import fs from "node:fs";
 import { notFound } from "next/navigation";
@@ -41,7 +42,7 @@ export default async function WorkspaceFilesPage({
         <EmptyState
           icon={<HardDrive />}
           title={$t("workspace.storage-page.noFileStoreOnThisInstance")}
-          description={<>{$rich("workspace.storage-page.thisInstanceRunsASingleTerm", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}</>}
+          description={<>{withLearnMore($rich("workspace.storage-page.thisInstanceRunsASingleTerm", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> }), "storage-and-sharing")}</>}
         />
       </Page>
     );

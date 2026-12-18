@@ -1,10 +1,11 @@
-// Settings → Audit log: what people did in this account — sign-ins, keys,
+// Settings → Security & audit → Audit log: what people did in this account — sign-ins, keys,
 // invites, secrets by name, deploys, plan changes, and support's visits —
 // newest first, filtered, a page at a time, and as CSV for an auditor.
 //
 // The same reader as GET /v1/audit, with the same gate: the owner and
 // admins who can see the whole account.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $el, $rich, $t, localizedList } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { Input } from "@foldrun/ui/react/input";
@@ -22,6 +23,7 @@ import { queryAudit, parseWhen, type AuditEntry } from "@/server/audit";
 import { WithEmails } from "@/components/email";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 
+import { settingsHref } from "../tabs";
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
 export async function generateMetadata() {
@@ -110,13 +112,13 @@ export default async function AuditLogPage({
     return s ? `?${s}` : "";
   };
 
-  const back = { href: `/dashboard/settings${tenant !== "default" ? `?tenant=${encodeURIComponent(tenant)}` : ""}`, label: $t("settings.page.settings") };
-  const subtitle = $t("settings.audit-page.whoSignedInMintedAKey");
+  const back = { href: settingsHref("security", tenant), label: $t("settings.page.settings") };
+  const subtitle = withLearnMore($t("settings.audit-page.whoSignedInMintedAKey"), "organization-and-access#audit-log");
 
   if (!allowed) {
     return (
       <SettingsShell title={$t("settings.tabs.auditLog")} subtitle={subtitle} back={back}>
-        <EmptyState icon={<ScrollText />} title={$t("settings.audit-page.ownerAndAdminsOnly")} description={$t("settings.audit-page.theAuditLogIsForThe")} />
+        <EmptyState icon={<ScrollText />} title={$t("settings.audit-page.ownerAndAdminsOnly")} description={withLearnMore($t("settings.audit-page.theAuditLogIsForThe"), "organization-and-access#audit-log")} />
       </SettingsShell>
     );
   }

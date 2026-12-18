@@ -5,6 +5,7 @@
 // rides in); more are written in AGENTS.md. The token itself is a vault
 // secret, named, never typed into this form.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t } from "@/i18n";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -79,7 +80,7 @@ export function TelemetryCard({ tenant, initial, mayEdit, secretNames }: { tenan
       title={$t("components.telemetry-card.sendRunsToYourTracing")}
       description={
         <>
-          {$rich("components.telemetry-card.eachFinishedRunGoesToYour2", { code: (chunks) => <code className="font-mono">{chunks}</code> })}
+          {withLearnMore($rich("components.telemetry-card.eachFinishedRunGoesToYour2", { code: (chunks) => <code className="font-mono">{chunks}</code> }), "runs#sending-the-trace-to-your-own-tracing")}
         </>
       }
       hint={mayEdit ? <>{$rich("components.telemetry-card.telemetryInAgentsMd", { code: (chunks) => <code className="font-mono text-xs">{chunks}</code> })}</> : $t("components.telemetry-card.anAdminOfThisAccountCan")}

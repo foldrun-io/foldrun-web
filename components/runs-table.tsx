@@ -9,7 +9,7 @@
 // what it cost.
 
 import { TARGET_KIND_LABEL, labelOf } from "@/components/value-labels";
-import { $t, localized } from "@/i18n";
+import { $t, docsHref, localized } from "@/i18n";
 import { moneyShortAt } from "@/components/money";
 import { creditsRate } from "@/lib/run-budget";
 import Link from "@foldrun/ui/react/link";
@@ -218,10 +218,18 @@ export function RunsTable({
                         "blocked" here too, not "completed". */}
                     <Status outcome={outcomeOf(runDisplayStatus(r), r.status === "completed" ? runVerdict(r) : null)} />
                     {r.test && (
-                      <Tag className="h-5" hint={$t("components.runs-table.aTestRunEveryStepRan")}>{$t("components.runs-table.test")}</Tag>
+                      <Tooltip label={$t("components.runs-table.aTestRunEveryStepRan")}>
+                        <a href={docsHref("runs#test-runs")} className="relative z-10 rounded-sm text-link underline-offset-2 hover:underline focus-visible:underline">
+                          <Tag className="h-5 text-link">{$t("components.runs-table.test")}</Tag>
+                        </a>
+                      </Tooltip>
                     )}
                     {r.context?.compaction === true && (
-                      <Tag className="h-5" hint={$t("components.runs-table.conversationSummaryHint")}>{$t("components.runs-table.conversationSummary")}</Tag>
+                      <Tooltip label={$t("components.runs-table.conversationSummaryHint")}>
+                        <a href={docsHref("runs#compaction")} className="relative z-10 rounded-sm text-link underline-offset-2 hover:underline focus-visible:underline">
+                          <Tag className="h-5 text-link">{$t("components.runs-table.conversationSummary")}</Tag>
+                        </a>
+                      </Tooltip>
                     )}
                     {a2a && (
                       <Tooltip label={$t("components.runs-table.startedByAnOutsideAgentOver")}>

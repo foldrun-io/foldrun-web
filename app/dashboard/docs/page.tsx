@@ -6,6 +6,7 @@
 // CLI and the HTTP API were documented in the repo and nowhere a user could
 // reach, which is the same failure as prose that reached no model.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t } from "@/i18n";
 import fs from "node:fs";
 import path from "node:path";
@@ -37,7 +38,7 @@ export default async function DocsPage() {
     <Page className="pb-16">
       <PageHeader
         title={$t("docs.page.docs")}
-        description={$t("docs.page.agentsAreJustFoldersAndFlows")}
+        description={withLearnMore($t("docs.page.agentsAreJustFoldersAndFlows"), "getting-started")}
       />
 
       <Panel title={$t("docs.page.theLoop")} className="mb-10">

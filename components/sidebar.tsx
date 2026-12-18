@@ -16,7 +16,6 @@ import {
   KeyRound, LayoutGrid, Library, Link2, Network, Play, Plug, AppWindow, Settings, DoorOpen, Globe, Server, Cable, Share2, ShieldCheck, Sparkles, Webhook, Workflow, Wrench,
   type LucideIcon,
 } from "lucide-react";
-import { FindTrigger } from "./find";
 import { accountNav, workspaceNav, workspaceOf, pageTitle, type Nav, type NavIcon } from "./nav-model";
 import { AccountSwitcher } from "./topbar";
 import { UserMenu } from "./user-menu";
@@ -177,9 +176,6 @@ export function Sidebar() {
     <aside aria-label={$t("components.sidebar.main")} className="sticky top-0 hidden h-svh w-[260px] shrink-0 flex-col border-e border-line bg-paper md:flex">
       <div className="px-2 pb-2 pt-2">
         <AccountSwitcher />
-      </div>
-      <div className="px-2 pb-2">
-        <FindTrigger />
       </div>
       <nav aria-label={$t("components.sidebar.main")} className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         <NavList nav={nav} />

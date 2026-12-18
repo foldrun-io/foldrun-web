@@ -5,6 +5,7 @@
 // what GET …/shared-agent answers; SharedAgentLive then follows the stream
 // (FOL-690).
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import { Panel } from "@foldrun/ui/react/page";
 import { SharedAgentLive } from "@/components/shared-agent-live";
@@ -28,7 +29,7 @@ export async function SharedAgentPanel({ tenant, workspace, viewer }: { tenant: 
   const editor = can(viewer.role, "run:start") && (scope === null || scope.includes(workspace));
   const admin = can(viewer.role, "project:manage");
   return (
-    <Panel title={$t("workspace.shared-agent-panel.title")} description={$t("workspace.shared-agent-panel.description")} className="mb-6">
+    <Panel title={$t("workspace.shared-agent-panel.title")} description={withLearnMore($t("workspace.shared-agent-panel.description"), "runs#the-shared-session")} className="mb-6">
       <SharedAgentLive workspace={workspace} tenant={tenant} initial={view} editor={editor} admin={admin} />
     </Panel>
   );

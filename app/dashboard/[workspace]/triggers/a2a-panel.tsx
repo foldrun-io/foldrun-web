@@ -7,6 +7,7 @@
 // with the key that asked and the run that served each. One read: GET
 // /v1/projects/<ws>/a2a. Publishing is on each flow's card (Flows page).
 
+import { withLearnMore } from "@/components/learn-more";
 import { $el, $rich, $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useEffect, useState } from "react";
@@ -74,7 +75,7 @@ export function A2aPanel({ workspace, tenant }: { workspace: string; tenant: str
     <div className="space-y-8">
       <Panel
         title={$t("workspace.triggers-a2a-panel.flowsServedOverA2a")}
-        description={$t("workspace.triggers-a2a-panel.flowsPublishedWithA2aCanBe")}
+        description={withLearnMore($t("workspace.triggers-a2a-panel.flowsPublishedWithA2aCanBe"), "a2a")}
         flush
       >
         {view.flows.length === 0 ? (

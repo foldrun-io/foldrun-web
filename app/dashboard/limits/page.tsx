@@ -2,6 +2,7 @@
 // window the spend is, and where the warnings sit — editable in place. A
 // cap is over a day, a week or a month; unset is no limit.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t } from "@/i18n";
 import fs from "node:fs";
 import Link from "@foldrun/ui/react/link";
@@ -72,10 +73,10 @@ export default async function LimitsPage({ searchParams }: { searchParams: Promi
 
   return (
     <Page className="pb-16">
-      <PageHeader title={platform.edition() === "hosted" ? $t("limits.page.billing") : $t("limits.page.usage")} description={$t("limits.page.howMuchMayBeSpentIn")} />
+      <PageHeader title={platform.edition() === "hosted" ? $t("limits.page.billing") : $t("limits.page.usage")} description={withLearnMore($t("limits.page.howMuchMayBeSpentIn"), "budgets-and-billing#four-caps")} />
       <BillingTabs current="limits" tenant={tenant} hosted={platform.edition() === "hosted"} />
       <div className="space-y-8">
-        <Panel title={$t("limits.page.wholeAccount")} description={$t("limits.page.acrossEveryWorkspaceAtTheCap")} flush>
+        <Panel title={$t("limits.page.wholeAccount")} description={withLearnMore($t("limits.page.acrossEveryWorkspaceAtTheCap"), "budgets-and-billing#four-caps")} flush>
           <CapRow title={$t("limits.page.accountCap")} standing={account} endpoint="/v1/organization/defaults" tenant={tenant} />
           {!accountNotify && (
             <p className="border-t border-line bg-warning-soft px-5 py-3 text-sm text-warning">

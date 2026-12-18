@@ -7,6 +7,7 @@
 // of another's uploads — so uploading happens on a desk's own page, a link
 // away on each card. Genuinely shared assets belong in the account library.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { listWorkspaces } from "@/lib/store";
@@ -56,7 +57,7 @@ export default async function AccountStoragePage({ searchParams }: { searchParam
     <Page>
       <PageHeader
         title={$t("storage.page.storage")}
-        description={$t("storage.page.everyFileYourDesksKeepWhat")}
+        description={withLearnMore($t("storage.page.everyFileYourDesksKeepWhat"), "storage-and-sharing")}
         actions={
           <Link href={`/dashboard/library/files${qs}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
             <Library />{" "}{$t("storage.page.sharedLibrary")}

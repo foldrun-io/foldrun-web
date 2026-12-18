@@ -3,6 +3,7 @@
 // on this page, either the feature or this page is wrong; the consistency
 // suite can't check that, so keep the two in the same commit.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $rich, $t } from "@/i18n";
 import fs from "node:fs";
 import path from "node:path";
@@ -64,7 +65,7 @@ export default async function HelpPage() {
     <Page width="narrow" className="space-y-8 pb-16">
       <PageHeader
         title={$t("help.page.howFoldrunReadsYourFiles")}
-        description={$t("help.page.foldersAreAgentsAFlowIs")}
+        description={withLearnMore($t("help.page.foldersAreAgentsAFlowIs"), "how-it-works")}
       />
 
       <Panel title={$t("help.page.theWorkspaceOnDisk")}>

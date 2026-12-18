@@ -1,9 +1,9 @@
 {
   "page": {
     "all": "همه",
-    "anInboxIsAPersonS": "هر کاربر صندوق ورودی خودش را دارد. مواردی که به تأیید شما نیاز دارند، مالکشان هستید یا خودتان شروع کرده‌اید، در صندوق ورودی شما نمایش داده می‌شوند. هنوز کسی وارد نشده است.",
+    "anInboxIsAPersonS": "برای دیدن درخواست‌های تأیید و کارهای خودتان وارد شوید.",
     "approvals": "تأییدها",
-    "everythingElseWaitingInYourWorkspace": "سایر موارد در انتظار رسیدگی در {@workspace.other} شما. هر عضو سازمان می‌تواند رسیدگی به آن‌ها را بر عهده بگیرد.",
+    "everythingElseWaitingInYourWorkspace": "موارد بدون مسئول که در {@workspace.other} شما منتظرند.",
     "forMe": "برای من",
     "inbox": "صندوق من",
     "issues": "مشکل‌ها",
@@ -18,8 +18,8 @@
     "startedByMe": "شروع‌شده توسط من",
     "team": "سازمان",
     "whatIsWaitingOnYouAcross": "آنچه در {@workspace.other} شما منتظر شماست.",
-    "whatIsWaitingOnYouAcross2": "مواردی در {@workspace.other} شما که به اقدام شما نیاز دارند. وقتی به موردی در بخش مربوط به آن رسیدگی شود، به‌طور خودکار از این فهرست حذف می‌شود.",
-    "whatYouHidFromYourView": "مواردی که از فهرست خود پنهان کرده‌اید. این موارد همچنان در بخش مربوط به خود در انتظار رسیدگی هستند.",
+    "whatIsWaitingOnYouAcross2": "موارد {@workspace.other} شما که تا رسیدگی منتظر اقدام شما هستند.",
+    "whatYouHidFromYourView": "مواردی که پنهان کرده‌اید و هنوز منتظر رسیدگی‌اند.",
     "youAreAllCaughtUp": "کار عقب‌افتاده‌ای ندارید.",
     "youAreNamedAsAnApprover": "نام شما به‌عنوان تأییدکننده آمده، مالک فلو یا ایجنت هستید، یا خودتان آن را خواسته‌اید.",
     "yourRuns": "اجراهای شما"

@@ -75,7 +75,7 @@ ENV
   local jar="$STATE/cookies"
   rm -f "$jar"
   curl -fsS -c "$jar" -H "content-type: application/json" -H "origin: $URL" \
-    -d "{\"email\":\"$email\",\"password\":\"$password\",\"account\":\"$account\",\"setup\":\"$setup\"}" \
+    -d "{\"email\":\"$email\",\"password\":\"$password\",\"organization\":\"$account\",\"setup\":\"$setup\"}" \
     "$URL/v1/auth/signup" >/dev/null
   # Confirm the address, as its owner does by opening the mailed link: an
   # unconfirmed login makes no keys wherever confirmation is required (the

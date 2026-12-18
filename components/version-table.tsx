@@ -1,5 +1,5 @@
 // The version and the commits behind it, as a table. One rendering for
-// Settings → About and What's new, so the two cannot disagree about what a component is called or where its sha links.
+// What's new, so the two cannot disagree about what a component is called or where its sha links.
 
 import { $rich, $t, currentBrand, localized } from "@/i18n";
 import type { VersionInfo } from "@/server/release";

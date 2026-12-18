@@ -30,7 +30,7 @@
     "fanOutOneInstancePerElement": "fan out — one instance per element of the previous agent's output: json array",
     "fanOutOneInstancePerLine": "fan out — one instance per line of the previous result",
     "flowAfterOn": "flow + after: + on:",
-    "foldersAreAgentsAFlowIs": "Folders are agents, a flow is a numbered list of links, and every capability is a file the agent names in its frontmatter. This page is the whole grammar.",
+    "foldersAreAgentsAFlowIs": "Look up the file format for agents, flows, and their capabilities.",
     "holdBeforeThisStepRunsS": "hold before this agent runs (s/m/h/d, max 30d) — the run parks in the queue, not in a process",
     "holdUntilSomethingPostsTheRun": "hold until something POSTs the run's event URL (printed in the agent's trace) — the body reaches the agent; a person can still release it here",
     "howFoldrunReadsYourFiles": "How {brand} reads your files",

@@ -3,6 +3,7 @@
 // sent them, oldest first, each with where it stands. Rendered on the server
 // from the functions GET …/sessions/<context>/messages (and ?sent=1) call.
 
+import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import { Panel } from "@foldrun/ui/react/page";
 import { LocalTime } from "@/components/local-time";
@@ -25,7 +26,7 @@ export async function SessionMessagesPanel({ tenant, workspace, context }: { ten
   }
   if (!messages.length) return null;
   return (
-    <Panel title={$t("workspace.session-messages-panel.title")} description={$t("workspace.session-messages-panel.description")} className="mb-6">
+    <Panel title={$t("workspace.session-messages-panel.title")} description={withLearnMore($t("workspace.session-messages-panel.description"), "runs#session-messages")} className="mb-6">
       <ol className="space-y-4">
         {messages.map((m) => {
           const other = m.direction === "out" ? m.context : (m.fromContext ?? null);

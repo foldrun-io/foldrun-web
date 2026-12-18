@@ -18,7 +18,7 @@
     "deskPlatform": "{deskFailures} پروژه · {platformFailures} پلتفرم",
     "desks": "پروژه‌ها",
     "desksWorstFirst": "پروژه‌ها به‌ترتیب عملکرد، از ضعیف‌ترین",
-    "diagnosticsAbout": "فراخوانی‌های مدل شما از طریق {brand} چگونه بوده‌اند: سرعت، خطاها و کاری که مدل از ابزارها خواست. فقط شمارش؛ محتوا هرگز نمایش داده نمی‌شود.",
+    "diagnosticsAbout": "زمان، خطاها و تعداد فراخوانی ابزار در درخواست‌های مدل از طریق {brand} را ببینید.",
     "diagnosticsByClient": "بر اساس برنامه",
     "diagnosticsByModel": "بر اساس مدل",
     "diagnosticsCalls": "فراخوانی",

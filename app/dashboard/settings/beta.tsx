@@ -1,6 +1,6 @@
 "use client";
 
-// Settings → General → Beta features (13 Nov 2026): the account joins or
+// Settings → Advanced → Beta features (13 Nov 2026): the account joins or
 // leaves the beta — every flag marked beta is on for it before its rollout
 // reaches everyone. The same choice as `foldrun account beta on|off` and
 // PUT /v1/organization/beta. Only an admin of every workspace may change it; the

@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import Link from "@foldrun/ui/react/link";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Chip, Field, SettingsCard } from "@foldrun/ui/react/page";
+import { Disclosure } from "@foldrun/ui/react/disclosure";
 import { Input } from "@foldrun/ui/react/input";
 import { Select } from "@foldrun/ui/react/select";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
@@ -232,6 +233,15 @@ function ProxyModels({ fm, tenant }: { fm: FoldrunModelsView; tenant: string }) 
   const code = (chunks: React.ReactNode) => <code className="font-mono">{chunks}</code>;
   const tiers = Object.entries(fm.codeTiers ?? {});
   const fastRates = new Map(fm.prices.map(p => [`${p.provider}/${p.model}`, p.fast]));
+  const [filter, setFilter] = useState("");
+  const query = filter.trim().toLowerCase();
+  const byProvider = new Map<string, FoldrunModelsView["catalog"]>();
+  for (const model of fm.catalog) {
+    if (!`${model.id} ${model.providerTitle}`.toLowerCase().includes(query)) continue;
+    const group = byProvider.get(model.providerTitle) ?? [];
+    group.push(model);
+    byProvider.set(model.providerTitle, group);
+  }
   return (
     <div className="mt-6 grid min-w-0 gap-2 border-t border-line-faint pt-4">
       <h3 className="text-sm font-medium text-fg">{$t("settings.model-key.proxyModels")}</h3>
@@ -246,44 +256,61 @@ function ProxyModels({ fm, tenant }: { fm: FoldrunModelsView; tenant: string }) 
           ))}
         </p>
       )}
-      <div className="overflow-x-auto">
-        <table className="w-full text-start text-xs">
-          <thead className="text-fg-subtle">
-            <tr>
-              <th className="py-1 pe-3 font-medium">{$t("settings.model-key.model")}</th>
-              <th className="py-1 pe-3 font-medium">{$t("settings.model-key.provider2")}</th>
-              <th className="py-1 pe-3 font-medium">{$t("settings.model-key.in")}</th>
-              <th className="py-1 pe-3 font-medium">{$t("settings.model-key.out")}</th>
-              <th className="py-1 font-medium" />
-            </tr>
-          </thead>
-          <tbody className="text-fg-secondary">
-            {fm.catalog.map((m) => (
-              <tr key={m.id} className={`border-t border-line-faint ${m.available ? "" : "opacity-60"}`}>
-                <td className="py-1 pe-3">
-                  <span className="flex items-center gap-2">
-                    <code className="font-mono text-fg">{m.id}</code>
-                    <CopyButton value={m.id} label={m.id} />
-                  </span>
-                  {m.over && <span className="block text-xs text-fg-subtle">{$t("settings.model-key.overPrompt", { tokens: fmtTokens(m.over.overPromptTokens), input: usd(m.over.inputPerMTok), output: usd(m.over.outputPerMTok) })}</span>}
-                  <FastPrice rates={fastRates.get(m.id)} />
-                </td>
-                <td className="py-1 pe-3">
-                  {m.providerTitle}
-                  {!m.available && <span className="ms-1 text-fg-subtle">({$t("settings.model-key.notAvailableNow")})</span>}
-                  {m.walletOnly && !m.available && m.topUp && <span className="block text-xs text-fg-subtle">{$rich("settings.model-key.walletOnlyTopUp", { link: (chunks) => <Link href={`/dashboard/billing${tenant !== "default" ? `?tenant=${encodeURIComponent(tenant)}` : ""}`} className="underline underline-offset-2">{chunks}</Link> })}</span>}
-                </td>
-                <td className="py-1 pe-3 font-mono">{usd(m.inputPerMTok)}</td>
-                <td className="py-1 pe-3 font-mono">{usd(m.outputPerMTok)}</td>
-                <td className="py-1">
-                  <Chip tone={m.covered ? "good" : "default"}>{m.walletOnly ? $t("settings.model-key.walletOnly") : m.covered ? $t("settings.model-key.coveredByPlan") : $t("settings.model-key.payAsYouGo")}</Chip>
-                </td>
+      <Input
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+        placeholder={$t("settings.model-key.filterModels")}
+        aria-label={$t("settings.model-key.filterModels")}
+        className="max-w-sm"
+      />
+      {byProvider.size === 0 && <p role="status" className="text-xs text-fg-muted">{$t("settings.model-key.noMatchingModels")}</p>}
+      {Array.from(byProvider, ([provider, models]) => (
+        <Disclosure
+          key={`${provider}:${query ? "filtered" : "all"}`}
+          summary={provider}
+          defaultOpen={Boolean(query)}
+          className="border-b border-line-faint py-1"
+          summaryClassName="min-h-8 text-sm font-medium text-fg"
+          contentClassName="overflow-x-auto pb-2"
+        >
+          <table className="w-full text-start text-xs">
+            <thead className="text-fg-subtle">
+              <tr>
+                <th className="py-1 pe-3 font-medium">{$t("settings.model-key.model")}</th>
+                <th className="py-1 pe-3 font-medium">{$t("settings.model-key.provider2")}</th>
+                <th className="py-1 pe-3 font-medium">{$t("settings.model-key.in")}</th>
+                <th className="py-1 pe-3 font-medium">{$t("settings.model-key.out")}</th>
+                <th className="py-1 font-medium" />
               </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="mt-1 text-xs text-fg-subtle">{$t("settings.model-key.usdPerMillionTokensOfInput")}</p>
-      </div>
+            </thead>
+            <tbody className="text-fg-secondary">
+              {models.map((m) => (
+                <tr key={m.id} className={`border-t border-line-faint ${m.available ? "" : "opacity-60"}`}>
+                  <td className="py-1 pe-3">
+                    <span className="flex items-center gap-2">
+                      <code className="font-mono text-fg">{m.id}</code>
+                      <CopyButton value={m.id} label={m.id} />
+                    </span>
+                    {m.over && <span className="block text-xs text-fg-subtle">{$t("settings.model-key.overPrompt", { tokens: fmtTokens(m.over.overPromptTokens), input: usd(m.over.inputPerMTok), output: usd(m.over.outputPerMTok) })}</span>}
+                    <FastPrice rates={fastRates.get(m.id)} />
+                  </td>
+                  <td className="py-1 pe-3">
+                    {m.providerTitle}
+                    {!m.available && <span className="ms-1 text-fg-subtle">({$t("settings.model-key.notAvailableNow")})</span>}
+                    {m.walletOnly && !m.available && m.topUp && <span className="block text-xs text-fg-subtle">{$rich("settings.model-key.walletOnlyTopUp", { link: (chunks) => <Link href={`/dashboard/billing${tenant !== "default" ? `?tenant=${encodeURIComponent(tenant)}` : ""}`} className="underline underline-offset-2">{chunks}</Link> })}</span>}
+                  </td>
+                  <td className="py-1 pe-3 font-mono">{usd(m.inputPerMTok)}</td>
+                  <td className="py-1 pe-3 font-mono">{usd(m.outputPerMTok)}</td>
+                  <td className="py-1">
+                    <Chip tone={m.covered ? "good" : "default"}>{m.walletOnly ? $t("settings.model-key.walletOnly") : m.covered ? $t("settings.model-key.coveredByPlan") : $t("settings.model-key.payAsYouGo")}</Chip>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Disclosure>
+      ))}
+      {byProvider.size > 0 && <p className="text-xs text-fg-subtle">{$t("settings.model-key.usdPerMillionTokensOfInput")}</p>}
     </div>
   );
 }
@@ -336,7 +363,7 @@ function FoldrunPanel({
         </p>
       )}
       {prices.length > 0 ? (
-        <div className="overflow-x-auto">
+        <Disclosure summary={$t("settings.model-key.providerRates")} contentClassName="overflow-x-auto pt-2">
           <table className="w-full text-start text-xs">
             <thead className="text-fg-subtle">
               <tr>
@@ -366,7 +393,7 @@ function FoldrunPanel({
             </tbody>
           </table>
           <p className="mt-1 text-xs text-fg-subtle">{$t("settings.model-key.usdPerMillionTokensOfInput")}</p>
-        </div>
+        </Disclosure>
       ) : (
         <p className="text-xs text-fg-muted">{$t("settings.model-key.noModelsArePricedForThis")}</p>
       )}

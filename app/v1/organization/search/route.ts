@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import path from "node:path";
+import fs from "node:fs";
+import { allDocs, docsDir, docSummary, docTitle, withoutBrandMarks } from "@/docs-index";
+import { withoutBuildOnly } from "@/components/doc-body";
+import { assetOpenId } from "@/components/asset-fields";
 import { requireCaller, errorResponse } from "@/server/api";
 import { scopeAllows } from "@/platform/scope";
 import { listWorkspaces, listAgents, listFlows, listAllRunSummaries, workspaceTools, workspaceDir, runDisplayStatus } from "@/lib/store";
@@ -24,7 +28,7 @@ export async function GET(req: NextRequest) {
   try {
     const { tenant, actor } = await requireCaller(req);
     const q = (req.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 100);
-    const qs = tenant !== "default" ? `tenant=${tenant}` : "";
+    const qs = tenant !== "default" ? `tenant=${encodeURIComponent(tenant)}` : "";
     const first = qs ? `?${qs}` : "";
     const rest = qs ? `&${qs}` : "";
     const hits: FindHit[] = [];
@@ -86,10 +90,16 @@ export async function GET(req: NextRequest) {
 
     if (q) {
       for (const kind of LIBRARY_KINDS) {
-        const findKind: FindHit["kind"] = kind === "tools" ? "tool" : kind === "hooks" ? "hook" : kind === "skills" ? "skill" : kind;
+        const findKind = kind === "tools" ? "tool" : kind === "hooks" ? "hook" : kind === "skills" ? "skill" : kind;
         for (const e of listLibrary(tenant, kind)) {
-          hits.push({ kind: findKind, title: e.name, subtitle: `shared · ${e.description}`, href: `/dashboard/library?kind=${kind}${rest}` });
+          const open = encodeURIComponent(assetOpenId({ path: e.path, account: true }));
+          hits.push({ kind: findKind, title: e.name, subtitle: e.description, href: `/dashboard/library?kind=${kind}&open=${open}${rest}` });
         }
+      }
+      for (const slug of allDocs()) {
+        const marked = withoutBrandMarks(fs.readFileSync(path.join(docsDir(), `${slug}.md`), "utf8"));
+        const raw = withoutBuildOnly(marked).trimStart();
+        hits.push({ kind: "doc", title: docTitle(raw, slug), subtitle: docSummary(raw), href: `/dashboard/docs/${encodeURIComponent(slug)}${first}` });
       }
       for (const r of listAllRunSummaries(tenant)) {
         if (!scopeAllows(actor.workspaces, r.workspace)) continue;
@@ -102,7 +112,7 @@ export async function GET(req: NextRequest) {
           subtitle: [r.flow, r.summary?.trim()].filter(Boolean).join(" — "),
           workspace: r.workspace,
           status,
-          href: `/dashboard/${r.workspace}/runs/${r.id}${rest.replace("&", "?")}`,
+          href: `/dashboard/${r.workspace}/runs/${r.id}${first}`,
         });
       }
     }

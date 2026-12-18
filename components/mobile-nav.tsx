@@ -6,7 +6,7 @@
 //                toggle and the workspace switcher at the start, the page's
 //                name in the middle, "Create new" and money at the end.
 //   PhoneHeader  phones: the mark, the account in the middle, the bell.
-//   PhoneBar     phones: a floating pill at the bottom — Find | Ask AI | the menu,
+//   PhoneBar     phones: a floating pill at the bottom — Ask AI and the menu,
 //                which opens the sidebar's list as a sheet from below.
 //   StatusFooter a quiet line under every page: the platform's status and
 //                the version.
@@ -14,7 +14,7 @@
 import { $t, brandName } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useState, type ReactNode } from "react";
-import { Menu as MenuIcon, PanelLeft, Search, Sparkles } from "lucide-react";
+import { Menu as MenuIcon, PanelLeft, Sparkles } from "lucide-react";
 import { openAssistant } from "./assistant";
 import { useCan } from "./role";
 import { NavList, setSidebarHidden, useNav, useSidebarHidden } from "./sidebar";
@@ -23,7 +23,7 @@ import { Sheet, SheetContent, SheetTitle } from "@foldrun/ui/react/dialog";
 import { AccountSwitcher, WorkspaceSwitcher } from "./topbar";
 import { InboxLink } from "./inbox-link";
 import { UserMenu } from "./user-menu";
-import { openFind } from "./find";
+import { FindTrigger } from "./find";
 import { useVersion } from "./version";
 import { cn } from "@foldrun/ui/react/cn";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
@@ -32,7 +32,7 @@ export function ShellBar({ actions }: { actions?: ReactNode }) {
   const hidden = useSidebarHidden();
   const { title } = useNav();
   return (
-    <div className="sticky top-0 z-30 hidden h-14 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line bg-paper/90 px-4 backdrop-blur md:grid">
+    <div className="sticky top-0 z-30 hidden h-14 grid-cols-[minmax(0,1fr)_minmax(0,auto)_auto] items-center gap-3 border-b border-line bg-paper/90 px-4 backdrop-blur md:grid">
       <div className="flex min-w-0 items-center gap-1">
         <Tooltip label={$t("components.mobile-nav.sidebarCtrlB", { v0: String(hidden ? $t("components.mobile-nav.show") : $t("components.mobile-nav.hide")) })} side="bottom">
           <button
@@ -46,15 +46,15 @@ export function ShellBar({ actions }: { actions?: ReactNode }) {
         </Tooltip>
         <WorkspaceSwitcher />
       </div>
-      <p className="max-w-[40vw] truncate text-center text-sm font-medium text-fg">{title}</p>
-      <div className="flex min-w-0 items-center justify-end gap-1">{actions}</div>
+      <p className="max-w-[30vw] truncate text-center text-sm font-medium text-fg">{title}</p>
+      <div className="flex min-w-0 items-center justify-end gap-1"><FindTrigger />{actions}</div>
     </div>
   );
 }
 
 export function PhoneHeader() {
   return (
-    <header className="sticky top-0 z-30 grid h-14 grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center gap-2 border-b border-line bg-surface/90 px-3 backdrop-blur md:hidden">
+    <header className="sticky top-0 z-30 grid h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-line bg-surface/90 px-3 backdrop-blur md:hidden">
       <Link href="/dashboard" aria-label={brandName()} className="justify-self-start rounded-md p-1">
         <BrandMark />
       </Link>
@@ -63,7 +63,8 @@ export function PhoneHeader() {
           <AccountSwitcher />
         </div>
       </div>
-      <div className="justify-self-end">
+      <div className="flex items-center justify-self-end">
+        <FindTrigger compact />
         <InboxLink />
       </div>
     </header>
@@ -78,11 +79,6 @@ export function PhoneBar({ actions }: { actions?: ReactNode }) {
     <>
       <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center md:hidden">
         <div className="flex h-12 items-center rounded-2xl border border-line bg-surface/95 shadow-overlay backdrop-blur">
-          <button type="button" onClick={() => openFind()} className="flex h-full items-center gap-2 ps-4 pe-5 text-sm text-fg-muted">
-            <Search className="size-4" />
-            {$t("components.mobile-nav.find")}
-          </button>
-          <span className="h-6 w-px bg-line" aria-hidden />
           {mayAsk && (
             <>
               <button type="button" onClick={() => openAssistant()} className="flex h-full items-center gap-1.5 px-4 text-sm text-fg">
