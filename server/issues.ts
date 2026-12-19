@@ -6,6 +6,7 @@
 import { listAllRuns, listFlows, listRuns, listWorkspaces } from "@/lib/store";
 import { projectOperations } from "@/platform/project-lifecycle";
 import { uploadEvents } from "@/lib/storage";
+import { missedStarts } from "@/platform/flow-state";
 import { foldIssues, type Issue, type IssueRun } from "@/lib/issues";
 import { issueStates } from "@/platform/issues";
 import { scopeAllows } from "@/platform/scope";
@@ -48,7 +49,8 @@ export async function accountIssues(tenant: string, scope: string[] | null, now 
       if (event.stopped) stopped(workspace, event.id, "Storage trigger for " + event.path, event.stopped, "Correct the trigger failure and upload the file again");
     }
   }
-  return foldIssues([...runs, ...missed, ...operations], await issueStates(tenant), now, { autoClose: (ws, what) => autoClose.has(`${ws}\u0000${what}`) });
+  const expired = (await missedStarts(tenant)).filter(r => workspaces.includes(r.workspace));
+  return foldIssues([...runs, ...missed, ...operations, ...expired], await issueStates(tenant), now, { autoClose: (ws, what) => autoClose.has(`${ws}\u0000${what}`) });
 }
 
 /** One project's issues, grouped from that project's runs alone (its Issues
