@@ -427,8 +427,8 @@ export async function draftFlow(
   // The platform pays for the call on its own credential, so the account's
   // balance is asked first, as a run's start asks. A provider of the
   // account's own is its own bill.
-  const supplyIsPlatform = !override && complete === modelCompleter && draftModelEnv(tenant, workspace).supply !== "provider";
-  if (supplyIsPlatform) {
+  const hostedModel = !override && complete === modelCompleter;
+  if (hostedModel && draftModelEnv(tenant, workspace).supply !== "provider") {
     await requireCloudCredits(tenant, "flow draft");
   }
 
@@ -436,7 +436,8 @@ export async function draftFlow(
   let supply: DraftResult["supply"] = "platform";
   const ask = async (prompt: string) => {
     const r = await complete({ system: DRAFT_SYSTEM, prompt, maxOutputTokens: DRAFT_LIMITS.outputTokens, tenant, workspace });
-    cost += r.costUsd;
+    // The gateway settles its own meter. Only a direct platform credential needs a ledger line here.
+    if (r.supply === "platform") cost += r.costUsd;
     supply = r.supply;
     return r.text;
   };
@@ -463,7 +464,7 @@ export async function draftFlow(
     });
     return { files, issues, repaired, notes: parsed.notes, supply };
   } finally {
-    if (supplyIsPlatform && cost > 0) {
+    if (hostedModel && cost > 0) {
       // One line, like a run's, attributed to the drafting rather than to a
       // flow that does not exist yet. A ledger that blinks here must not
       // turn a finished draft into an error.
