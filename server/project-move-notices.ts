@@ -9,9 +9,10 @@ import { listMembers, standingOf, verifiedOwnerOrganizations } from "@/server/us
 import { managesOrganization } from "@/server/project-move";
 import { projectMoveOffersEnabled, resolveMoveDestination } from "@/server/project-move-offers";
 
-type Action = Exclude<MoveNotice["action"], "requested">;
+type Action = MoveNotice["action"];
 const messages = {
   en: {
+    requested: (brand, project) => [`Project move requested on ${brand}`, `Someone in your organization offered to move the project “${project}” to another organization. If you did not expect this, open Inbox and cancel the offer before it is accepted.`],
     offer: (brand, project, source) => [`Project move offer on ${brand}`, `The organization “${source}” offered to move the project “${project}” to your organization. Sign in and open Inbox in the receiving organization to review the offer within seven days.`],
     ambiguous: (brand) => [`Which organization should receive a project on ${brand}?`, "Someone used your email for a project move. You own several organizations. Give the sender the exact organization ID you want them to use."],
     accept: (brand, project) => [`Project move accepted on ${brand}`, `The offer for “${project}” was accepted and is awaiting the move.`],
@@ -23,6 +24,7 @@ const messages = {
     confirm_name: (brand, project) => [`Project name confirmed on ${brand}`, `The proposed name for “${project}” was confirmed. The receiving organization can now review and accept the offer.`],
   },
   fa: {
+    requested: (brand, project) => [`درخواست انتقال پروژه در ${brand}`, `یکی از اعضای سازمان شما پیشنهاد داده است پروژهٔ «${project}» به سازمان دیگری منتقل شود. اگر انتظار آن را نداشتید، پیش از پذیرفته شدن، به صندوق ورودی بروید و پیشنهاد را لغو کنید.`],
     offer: (brand, project, source) => [`پیشنهاد انتقال پروژه در ${brand}`, `سازمان «${source}» پیشنهاد داده است پروژهٔ «${project}» را به سازمان شما منتقل کند. وارد شوید و تا هفت روز پیشنهاد را در صندوق ورودی سازمان دریافت‌کننده بررسی کنید.`],
     ambiguous: (brand) => [`کدام سازمان باید پروژه را در ${brand} دریافت کند؟`, "فردی برای انتقال یک پروژه از نشانی ایمیل شما استفاده کرده است. شما مالک چند سازمان هستید. شناسهٔ دقیق سازمان موردنظرتان را به فرستنده بدهید."],
     accept: (brand, project) => [`پذیرش انتقال پروژه در ${brand}`, `پیشنهاد انتقال پروژهٔ «${project}» پذیرفته شد و در انتظار انتقال است.`],
@@ -35,28 +37,30 @@ const messages = {
   },
 } satisfies Record<"en" | "fa", Record<Action, (brand: string, project: string, source: string) => [string, string]>>;
 
+async function managers(tenant: string) {
+  const eligible = (await listMembers(tenant))
+    .filter((member) => member.owner || (member.role === "admin" && member.workspaces === null));
+  const verified = await Promise.all(eligible.map(async (member) => {
+    const standing = await standingOf(tenant, member.id);
+    return managesOrganization(standing) && standing?.person.emailVerifiedAt ? standing.person.email : null;
+  }));
+  return [...new Set(verified.filter((address) => address !== null))];
+}
+
 async function recipients(move: MoveOffer, notice: MoveNotice, destination: boolean) {
   if (notice.action === "ambiguous") {
     const email = notice.email!;
     if ((await verifiedOwnerOrganizations(email)).length < 2) return [];
     return [email];
   }
-  if (destination) {
-    if (!move.target) return [];
-    const eligible = (await listMembers(move.target))
-      .filter((member) => member.owner || (member.role === "admin" && member.workspaces === null));
-    const verified = await Promise.all(eligible.map(async (member) => {
-      const standing = await standingOf(move.target!, member.id);
-      return managesOrganization(standing) && standing?.person.emailVerifiedAt ? standing.person.email : null;
-    }));
-    return [...new Set(verified.filter((address) => address !== null))];
-  }
+  if (destination) return move.target ? managers(move.target) : [];
+  // Every source owner and admin hears of a request, not only its sender (C-2).
+  if (notice.action === "requested") return managers(move.source);
   const sender = await standingOf(move.source, move.sourceActor);
   return managesOrganization(sender) && sender?.stay === move.sourceStay && sender.person.emailVerifiedAt ? [sender.person.email] : [];
 }
 
 async function mailNotice(move: MoveOffer, notice: MoveNotice) {
-  if (notice.action === "requested") return true;
   if ((notice.action === "offer" || notice.action === "ambiguous") && moveStatus(move) !== "requested") return true;
   if (Date.now() - notice.at > 12 * 3_600_000) return true;
   const terminal = notice.action === "moved" || notice.action === "failed";
@@ -105,7 +109,7 @@ export async function deliverProjectMoveNotices() {
       }
       const [notice, ...later] = move.notices;
       if (!notice || (notice.retryAt ?? 0) > Date.now()) continue;
-      if (notice.action !== "requested") {
+      {
         // Claim the mail before calling the provider. Its idempotency key also
         // covers a crash after delivery but before this notice is removed.
         const claim = await saveMove(move, { notices: [{ ...notice, retryAt: Date.now() + 120_000 }, ...later] });
