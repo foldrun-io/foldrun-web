@@ -24,6 +24,7 @@ const RAW = /(^|[^.\w$]|\b(?:globalThis|window|self)\.)(fetch|undiciFetch)\s*\(|
 
 const ALLOWED: Record<string, { count: number; why: string }> = {
   "server/password-policy.ts": { count: 1, why: "api.pwnedpasswords.com, a fixed host" },
+  "server/seed-linked-repo.ts": { count: 1, why: "GitHub or the operator-configured GitLab origin, encoded repository path, redirects refused" },
   "server/sms.ts": { count: 2, why: "Kavenegar and Twilio, fixed hosts (the account's own credentials, not an address it chose)" },
   "server/sign-in-providers.ts": { count: 1, why: "the sign-in providers' endpoints (GitHub, GitLab/OIDC bases) from operator configuration, redirect: error; repo-connect reuses it for the same providers" },
   "server/run-socket.ts": { count: 2, why: "the web server's own upstream (its /v1 socket loops back to the server that opened it, address set by serve.mts), never a tenant's" },
