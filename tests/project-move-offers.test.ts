@@ -429,7 +429,7 @@ test("execution admits storage overage when the destination has a project slot",
 
 test("send needs a fresh browser sign-in and tells every source owner and admin", async (t) => {
   await deliver();
-  const cli = await createApiKey("source", "cli", source.email, undefined, "owner", null, { origin: "cli-login" });
+  const cli = await createApiKey("source", "cli", source.email, undefined, "admin", null, { origin: "cli-login" });
   project("send-proof");
   await codeIs(await send("send-proof", idDestination, { authorization: `Bearer ${cli.key}` }), 401, "fresh_sign_in_required");
   await codeIs(await send("send-proof", idDestination, await session(source, true)), 401, "fresh_sign_in_required");
