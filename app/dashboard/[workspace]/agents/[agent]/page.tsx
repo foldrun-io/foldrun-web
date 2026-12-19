@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // One agent, and everything it has actually done.
 //
 // The runs list is keyed by flow, which answers "did Monday's flow finish".
@@ -72,7 +73,8 @@ export default async function AgentPage({
 }) {
   await requestLocale();
   const { workspace, agent } = await params;
-  const { tenant = "default", page: pageParam } = await searchParams;
+  const { tenant: requestedTenant, page: pageParam } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   const info = listAgents(tenant, workspace).find((a) => a.name === agent);

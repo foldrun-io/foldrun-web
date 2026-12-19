@@ -1,3 +1,5 @@
+import { projectMoveNames } from "@/platform/project-move-fence";
+import { withSourceLock } from "@/lib/source-lock";
 import { versionedJson } from "@/server/api-version";
 import { NextRequest } from "next/server";
 import { assertPlanLimitsOnWrite } from "@/server/workspace-policy";
@@ -10,7 +12,7 @@ import { avatarUrl } from "@/platform/avatars";
 import { demoWorkspaceFiles, DEMO_WORKSPACE } from "@/platform/demo-workspace";
 import { idempotent } from "@/server/idempotency";
 import { admit, type Permit } from "@/platform/admission";
-import { withProjectLock, workspaceCapRefusal } from "@/server/workspace-cap";
+import { freshenProjectCreation, withProjectLock, workspaceCapRefusal } from "@/server/workspace-cap";
 import { deployWorkspace, planDeploy } from "@/lib/deploy";
 import { deployAfter, deployBefore } from "@/server/deploy-hooks";
 import { audit } from "@/server/audit";
@@ -19,7 +21,8 @@ import { jsonObject } from "@/server/body";
 export async function GET(req: NextRequest) {
   try {
     const { tenant, actor } = await requireCaller(req);
-    return versionedJson(req, { workspaces: listWorkspaces(tenant).filter((w) => scopeAllows(actor.workspaces, w.name)).map((w) => ({ ...w, avatar: avatarUrl(tenant, "workspace", w.name) })) });
+    const { retired } = await projectMoveNames(tenant);
+    return versionedJson(req, { workspaces: listWorkspaces(tenant).filter((w) => !retired.has(w.name) && scopeAllows(actor.workspaces, w.name)).map((w) => ({ ...w, avatar: avatarUrl(tenant, "workspace", w.name) })) });
   } catch (err) {
     return errorResponse(err);
   }
@@ -64,6 +67,7 @@ async function postOnce(req: NextRequest) {
     // deploy's door (FOL-477), taken before which of the two is decided, so
     // nothing it checks can change while it waits (Codex r2 #4).
     permit = await admit("deploy", tenant);
+    await freshenProjectCreation(tenant, body.name);
     // A member scoped to some workspaces may create a new one, never replace
     // the source of one they were not given (the URL names no workspace
     // here, so the usual scope check never sees it).
@@ -88,7 +92,8 @@ async function postOnce(req: NextRequest) {
       // Under the plan's project count (FOL-713 step 6). A project of this
       // name committed on another pod, not yet mirrored here, is taken too
       // (Codex code r3 #1).
-      const taken = await withProjectLock(tenant, (room) => {
+      const taken = await withProjectLock(tenant, async (room) => {
+        await freshenProjectCreation(tenant, name);
         if (room.names.has(name)) return true;
         fs.mkdirSync(path.dirname(dir), { recursive: true });
         try {
@@ -117,7 +122,8 @@ async function postOnce(req: NextRequest) {
       // deploy.before / deploy.after, as at POST …/deploy (server/deploy-hooks.ts).
       const willChange = planDeploy(tenant, body.name, body.files);
       const hooked = await deployBefore({ tenant, workspace: body.name, actor, door: "deploy", added: willChange.added, updated: willChange.updated, removed: willChange.removed });
-      const result = deployWorkspace(tenant, body.name, body.files, { expectChanges: hooked.expect });
+      const { name, files } = body;
+      const result = await withSourceLock(tenant, name, async () => deployWorkspace(tenant, name, files, { expectChanges: hooked.expect }));
       if (result.changedSinceAsked) return refuse(`${body.name} changed while its deploy.before hooks were asked — nothing was changed; try again`, 409);
       if (result.applied) await deployAfter(tenant, body.name, hooked, actor.name);
       if (!result.applied) {
@@ -141,7 +147,8 @@ async function postOnce(req: NextRequest) {
       // Decided again under the project lock: a create of the same name that
       // landed while this one waited is not overwritten without the deploy's
       // checks (Codex code r1 #1).
-      await withProjectLock(tenant, (room) => {
+      await withProjectLock(tenant, async (room) => {
+        await freshenProjectCreation(tenant, name);
         // Made a moment ago, here or on another pod (its head committed).
         if (fs.existsSync(workspaceDir(tenant, name)) || room.names.has(name)) throw new ApiError(`a project called ${name} was made a moment ago — deploy to it instead; nothing was changed`, 409);
         room.assertRoom();

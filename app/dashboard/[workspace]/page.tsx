@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // Workspace overview — one desk, read the same way as the account home
 // (mission-control.tsx): the status line, what needs attention here, what
 // is running and what fires next, then the flows with their last runs as a
@@ -26,7 +27,7 @@ import { fmtAgo, nowMs } from "@/components/overview-model";
 import { moneyShortAt } from "@/components/money";
 import { creditsRate } from "@/lib/run-budget";
 import { runLite } from "@/server/run-lite";
-import { runCharges, runCharge, agentCharge } from "@/server/run-charges";
+import { runChargesFor, runCharge, agentCharge } from "@/server/run-charges";
 import { AutoRefresh, RunButton } from "../run-button";
 import { workspaceRuntimeReport } from "@/platform/runtime-warm.ts";
 import { RuntimesPanel } from "@/components/workspace-runtimes";
@@ -51,7 +52,8 @@ export default async function ProjectPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default" } = await searchParams;
+  const { tenant: requestedTenant } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
   const qs = tenant !== "default" ? `?tenant=${tenant}` : "";
   const tenantParam = tenant !== "default" ? `&tenant=${tenant}` : "";
@@ -68,8 +70,8 @@ export default async function ProjectPage({
   const commit = deployedCommit(tenant, workspace);
   const { budget, spentUsd: spent, window } = await workspaceBudgetStanding(tenant, workspace);
 
-  const charges = await runCharges(tenant);
-  const lite = runs.map((r) => runLite({ ...r, workspace }, charges));
+  const chargesFor = await runChargesFor(tenant, runs);
+  const lite = runs.map((r) => runLite({ ...r, workspace }, chargesFor(r)));
   const board = nowBoard(lite, now);
   // Whether the viewer sees every workspace: only then may they act on a
   // platform issue, which is the account's.
@@ -77,7 +79,7 @@ export default async function ProjectPage({
   // This desk's issues, from its own runs (the page already checked access).
   const needs = needsList(lite, await projectIssues(tenant, workspace, now, lite), now);
   const upcoming = upcomingRuns(tenant, 500).filter((u) => u.workspace === workspace);
-  const rows = flowRows(flows, runs, now, nextFireAt, (r) => runCharge(r, charges));
+  const rows = flowRows(flows, runs, now, nextFireAt, (r) => runCharge(r, chargesFor(r)));
   const strips = flowStrips(rows.map((f) => f.name), lite, now);
   // What GET /runtimes answers: each runtime the agents declare and whether
   // the worker has built it. Empty — and the panel absent — when none do.
@@ -136,7 +138,7 @@ export default async function ProjectPage({
       ),
     };
   });
-  const agentList = agentRows(agents, runs, now, (r, a) => agentCharge(r, a, charges));
+  const agentList = agentRows(agents, runs, now, (r, a) => agentCharge(r, a, chargesFor(r)));
   // What this desk still needs before it can be left to run (cloudhost's
   // Production checklist), hidden per person.
   const person = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);

@@ -18,7 +18,8 @@ export function ProjectMove({ tenant, workspace, userId, offersEnabled, initialO
   tenant: string; workspace: string; userId: string; offersEnabled: boolean; initialOffer?: ReturnType<typeof moveReceipt>;
 }) {
   const [offer, setOffer] = useState(initialOffer);
-  const active = offer && ["requested", "awaiting_name_confirmation", "accepted"].includes(offer.status);
+  const cancellable = offer && ["requested", "awaiting_name_confirmation", "accepted"].includes(offer.status);
+  const active = cancellable || offer?.status === "moving" || offer?.status === "moved";
   const [organizations, setOrganizations] = useState<Organization[] | null>(null);
   const [target, setTarget] = useState("");
   const [preview, setPreview] = useState<ProjectMovePreview | null>(null);
@@ -42,6 +43,19 @@ export function ProjectMove({ tenant, workspace, userId, offersEnabled, initialO
     })();
     return () => controller.abort();
   }, [tenant, workspace, userId]);
+
+  const offerId = offer?.id;
+  const polling = Boolean(cancellable || offer?.status === "moving");
+  useEffect(() => {
+    if (!offerId || !polling) return;
+    let current = true;
+    const timer = setInterval(() => {
+      void moveRequest<ReturnType<typeof moveReceipt>>(
+        `/v1/organization/project-moves/${encodeURIComponent(offerId)}`, tenant, userId,
+      ).then((receipt) => { if (current) setOffer(receipt); }).catch(() => {});
+    }, 5_000);
+    return () => { current = false; clearInterval(timer); };
+  }, [offerId, polling, tenant, userId]);
 
   async function loadPreview() {
     setBusy(true);
@@ -98,7 +112,7 @@ export function ProjectMove({ tenant, workspace, userId, offersEnabled, initialO
           {(offer.status === "requested" || offer.status === "awaiting_name_confirmation") && <span className="text-sm text-fg-muted">
             {$rich("workspace.project-move.offerExpiry", { time: $el(<LocalTime iso={offer.expiresAt} />) })}
           </span>}
-          {offersEnabled && active && <MoveDecision tenant={tenant} userId={userId} offer={offer} action="cancel"
+          {offersEnabled && cancellable && <MoveDecision tenant={tenant} userId={userId} offer={offer} action="cancel"
             onDone={(status) => setOffer({ ...offer, status })} />}
         </div>
       )}

@@ -182,5 +182,5 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     return errorResponse(err);
   }
-  return idempotent(req, () => postOnce(req, project), { door: { at: "upload", needs: "project:write" }, scope: `project:${project}`, fingerprint: uploadFingerprint });
+  return idempotent(req, () => postOnce(req, project), { door: { at: "upload", needs: "project:write" }, project, scope: `project:${project}`, fingerprint: uploadFingerprint });
 }

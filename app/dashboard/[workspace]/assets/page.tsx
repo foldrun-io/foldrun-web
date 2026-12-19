@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 import { $rich, $t, currentLocale, localized, localizedList } from "@/i18n";
 import fs from "node:fs";
 import path from "node:path";
@@ -457,7 +458,8 @@ export default async function ProjectAssetsPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", kind: rawKind } = await searchParams;
+  const { tenant: requestedTenant, kind: rawKind } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   const dir = workspaceDir(tenant, workspace);
   if (!fs.existsSync(dir)) notFound();
 

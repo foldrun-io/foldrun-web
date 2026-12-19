@@ -1,5 +1,8 @@
 {
   "projectMoveStatus": {
+    "moving": "Moving",
+    "moved": "Moved",
+    "failed": "Move failed",
     "accepted": "Accepted, awaiting the move",
     "awaitingName": "Awaiting name confirmation",
     "cancelled": "Cancelled",

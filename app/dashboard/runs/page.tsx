@@ -5,12 +5,12 @@ import { $t } from "@/i18n";
 import { RunSearch, RunQuery } from "@/components/run-search";
 import { parseRunFilter, matchesRunFilter, isEmptyFilter } from "@/lib/runs-filter";
 import { SEARCH_KEYS } from "@/components/run-views-model";
-import { runCharges, runCharge, runSettled } from "@/server/run-charges";
+import { runChargesFor, runCharge, runSettled } from "@/server/run-charges";
 import { listApiKeys } from "@/server/auth";
 import { a2aKeyLabels } from "@/components/a2a-model";
 import { listAllRuns, runDisplayStatus } from "@/lib/store";
 import { viewerRole, viewerScope } from "@/server/users";
-import { runFor } from "@/server/run-links";
+import { runFor, withoutPayer } from "@/server/run-links";
 import { scopeAllows } from "@/platform/scope";
 import { AutoRefresh } from "../run-button";
 import Link from "@foldrun/ui/react/link";
@@ -71,7 +71,8 @@ export default async function RunsPage({
   // As the viewer may read them (FOL-657, Codex): a failure explanation kept
   // whole in the index may quote a release link. No session is dev mode.
   const role = await viewerRole();
-  const all: RunRow[] = listAllRuns(tenant).filter((r) => scopeAllows(scope, r.workspace)).map((r) => (role === null ? r : runFor(r, { role })));
+  const stored = listAllRuns(tenant).filter((r) => scopeAllows(scope, r.workspace));
+  const all: RunRow[] = stored.map((r) => (role === null ? withoutPayer(r) : runFor(r, { role })));
   // Nothing has ever run here: no stats and filters over nothing — the way
   // to a first run instead (the welcome flow's First run).
   if (!all.length) {
@@ -91,7 +92,7 @@ export default async function RunsPage({
       </Page>
     );
   }
-  const charges = await runCharges(tenant);
+  const chargesFor = await runChargesFor(tenant, stored);
   // Runs an outside agent started read "A2A · <key label>".
   const a2aLabels = all.some((r) => r.a2a || r.trigger === "a2a") ? a2aKeyLabels(await listApiKeys(tenant)) : {};
 
@@ -128,7 +129,7 @@ export default async function RunsPage({
       <AutoRefresh active={runs.some((r) => r.status === "running" || r.status === "queued")} />
       <PageHeader title={$t("runs.page.allRuns")} description={$t("runs.page.everyRunAcrossEveryWorkspaceIn")} />
 
-      <RunStats runs={runs} chargedUsd={runs.reduce((n, r) => n + runCharge(r, charges), 0)} />
+      <RunStats runs={runs} chargedUsd={runs.reduce((n, r) => n + runCharge(r, chargesFor(r)), 0)} />
 
       <div className="mb-4 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -153,7 +154,7 @@ export default async function RunsPage({
       >
         <RunsTable
           runs={rows}
-          money={Object.fromEntries(rows.map((r) => [r.id, { usd: runCharge(r, charges), charged: runSettled(r, charges) }]))}
+          money={Object.fromEntries(rows.map((r) => [r.id, { usd: runCharge(r, chargesFor(r)), charged: runSettled(r, chargesFor(r)) }]))}
           a2aLabels={a2aLabels}
           tenant={tenant}
           tenantParam={tenantParam}

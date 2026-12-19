@@ -17,7 +17,13 @@
 // failure is logged by the sync, never thrown — freshness must not become an
 // outage. Off (mirror off, a laptop, self-host on one disk): nothing happens.
 
+import { cache } from "react";
+import { notFound } from "next/navigation";
+import { cookies } from "next/headers";
+import { allowedWorkspaces, SESSION_COOKIE, verifySession } from "@/server/users";
+import { scopeAllows } from "@/platform/scope";
 import type { NextRequest } from "next/server";
+import { assertProjectMoveAccess } from "@/platform/project-move-fence";
 import { mirrorOn } from "@/lib/mirror-base";
 import { syncFromHeads, syncTenantFromHeads } from "@/lib/workspace-revisions";
 
@@ -39,18 +45,45 @@ export function freshTarget(pathname: string, workspaceParam: string | null): { 
 }
 
 export async function freshen(req: NextRequest, tenant: string): Promise<void> {
-  if (!mirrorOn()) return;
   const t = freshTarget(req.nextUrl.pathname, req.nextUrl.searchParams.get("workspace"));
   if (!t) return;
+  if ("workspace" in t && t.workspace !== "@library") {
+    const creating = req.method === "POST" && /^\/v1\/projects\/[^/]+\/(deploy|import)$/.test(req.nextUrl.pathname);
+    const authority = await assertProjectMoveAccess(tenant, t.workspace, !["GET", "HEAD", "OPTIONS"].includes(req.method), creating);
+    if (authority === "moved_target" || authority === "recreate_source") {
+      await syncFromHeads(tenant, t.workspace);
+      return;
+    }
+  }
+  if (!mirrorOn()) return;
   await bounded("account" in t ? syncTenantFromHeads(tenant) : syncFromHeads(tenant, t.workspace));
 }
 
 /** One project brought level, for a route that settles which only after the
  *  caller is known (the Files API). */
-export async function freshenProject(tenant: string, workspace: string): Promise<void> {
+export async function freshenProject(tenant: string, workspace: string, write = false): Promise<void> {
+  await assertProjectMoveAccess(tenant, workspace, write);
   if (!mirrorOn()) return;
   await bounded(syncFromHeads(tenant, workspace));
 }
+
+export const freshenDashboardProject = cache(async (workspace: string, requestedTenant?: string) => {
+  // Outside a request (a page rendered by a test, a background render) there are no
+  // cookies and so no session: the same as dev mode, never a throw.
+  let jar: Awaited<ReturnType<typeof cookies>> | null = null;
+  try { jar = await cookies(); } catch { jar = null; }
+  const session = await verifySession(jar?.get(SESSION_COOKIE)?.value, { readOnly: true });
+  const tenant = session?.tenant ?? requestedTenant ?? "default";
+  if (session && requestedTenant !== undefined && requestedTenant !== tenant) notFound();
+  if (session && !scopeAllows(await allowedWorkspaces(tenant, session.id), workspace)) notFound();
+  try {
+    if (await assertProjectMoveAccess(tenant, workspace, false) === "moved_target") await syncFromHeads(tenant, workspace);
+  } catch (err) {
+    if ((err as { status?: number }).status === 404) notFound();
+    throw err;
+  }
+  return tenant;
+});
 
 async function bounded(work: Promise<unknown>): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;

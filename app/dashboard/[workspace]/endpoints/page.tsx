@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // Flow endpoints (In/Out S1, FOL-786; plan foldrun-infra docs/in-out-plan.md):
 // every flow's own way in, in one place. A flow started by a webhook or an
 // email, or published to outside agents over A2A, has an address of its own,
@@ -37,7 +38,8 @@ const ICON: Record<FlowEndpoint["door"], React.ReactNode> = { webhook: <Webhook 
 export default async function FlowEndpointsPage({ params, searchParams }: { params: Promise<{ workspace: string }>; searchParams: Promise<{ tenant?: string; tab?: string | string[] }> }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", tab: rawTab } = await searchParams;
+  const { tenant: requestedTenant, tab: rawTab } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
   const tab = endpointsTab(typeof rawTab === "string" ? rawTab : null);
 

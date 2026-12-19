@@ -172,7 +172,7 @@ async function postOnce(
           expectChanges: hooked.expect,
         }),
       };
-    }));
+    }), { ownershipChange: true });
     // Every deploy is evaluated, and the score is stamped with the commit
     // when there is one and the saved revision otherwise — so Observe can say
     // which change moved it. A plain `foldrun deploy` sends no commit, and

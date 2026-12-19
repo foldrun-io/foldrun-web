@@ -8,9 +8,9 @@ import { inboundId } from "@/lib/inbound";
 // No agent runs (FOLDRUN_DISABLE_WORKER): where a run must move, the test
 // writes its record as the worker would.
 //
-//   node --import ./tests/register.mjs --test tests/a2a-routes.test.ts
+//   node --import ./tests/register.mjs --experimental-test-module-mocks --test tests/a2a-routes.test.ts
 
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -27,6 +27,17 @@ process.env.FOLDRUN_A2A_WAIT_MS = "0";
 process.env.FOLDRUN_A2A_POLL_MS = "25";
 process.env.ANTHROPIC_API_KEY = "sk-ant-test-invalid-a2a";
 
+const setup = await import("@/platform/project-move-setup");
+let movedSetup: { moveId: string; a2a: Record<string, string> } | undefined;
+mock.module(import.meta.resolve("@/platform/project-move-setup"), {
+  namedExports: {
+    ...setup,
+    moveSetup: () => movedSetup,
+    approveMovedA2a: (_tenant: string, _workspace: string, flow: string, digest: string | null) => {
+      if (movedSetup && digest) movedSetup.a2a[flow] = digest;
+    },
+  },
+});
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 const { readRun, writeRun, listRunSummaries } = await import("@/lib/store");
@@ -503,6 +514,28 @@ test("PATCH …/flows/<f> { a2a }: merged over the block, admin only, checked; n
 
   assert.equal((await patch(admin, null)).status, 200);
   assert.ok(!/^a2a:/m.test(fs.readFileSync(file, "utf8")), "null removes the block");
+});
+
+test("republishing a moved flow approves the bytes actually saved", async (t) => {
+  const file = path.join(WS, "flows/plain.md");
+  const previous = fs.readFileSync(file);
+  t.after(() => { movedSetup = undefined; fs.writeFileSync(file, previous); });
+  movedSetup = { moveId: "pm-test", a2a: {} };
+  const cardId = inboundId("a2a", "acme", "desk", "plain");
+  const card = () => cardRoute.GET(new NextRequest(`https://app.example.test/a2a/${cardId}`),
+    { params: Promise.resolve({ id: cardId }) });
+  const { createHash } = await import("node:crypto");
+  for (const ending of ["", "\n\n\n"]) {
+    fs.writeFileSync(file, flow("plain", "  publish: true\n  public_card: true\n").trimEnd() + ending);
+    movedSetup.a2a = {};
+    assert.equal((await card()).status, 401);
+    const response = await flowRoute.PATCH(new NextRequest("https://app.example.test/v1/projects/desk/flows/plain", {
+      method: "PATCH", headers: json(admin), body: JSON.stringify({ a2a: { publish: true } }),
+    }), { params: Promise.resolve({ workspace: "desk", flow: "plain" }) });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal(movedSetup.a2a.plain, createHash("sha256").update(fs.readFileSync(file)).digest("hex"));
+    assert.equal((await card()).status, 200);
+  }
 });
 
 /** Make the file store forget a task's run, as a process that died (or a

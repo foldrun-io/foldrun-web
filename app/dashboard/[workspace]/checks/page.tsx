@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // Checks: what `foldrun check` says about the deployed copy of this
 // workspace — the deploy's own rules and the scanner (secrets written into a
 // file, text a reviewer cannot see, an agent that could be talked into
@@ -31,7 +32,8 @@ export default async function ChecksPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default" } = await searchParams;
+  const { tenant: requestedTenant } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
   // The online checks fetch OSV and remote MCP servers, an editor's ask
   // since 30 Oct 2026; a viewer is not offered a button the API refuses.

@@ -81,3 +81,38 @@ test("PATCH rename onto a name that is taken is a 409 and moves nothing", async 
   assert.equal((await headOf("b1")).workspace?.id, idB);
   assert.ok((await headOf("a1")).workspace);
 });
+
+test("delete waits for the source lock and refuses a newly reserved move before touching storage", async (t) => {
+  const workspace = "reserved";
+  await make(workspace, "memory/kept.md", "content");
+  const { withSourceLock, setSourceWriteGuard } = await import("@/lib/source-lock");
+  const { putFile, getFile } = await import("@/lib/storage");
+  const { ProjectMoving } = await import("@/platform/project-move-fence");
+  await putFile("acme", workspace, "kept.txt", Buffer.from("source storage"), "test");
+  const entered = Promise.withResolvers<void>();
+  const reserve = Promise.withResolvers<void>();
+  let fenced = false;
+  setSourceWriteGuard(async (tenant, project) => {
+    if (fenced && tenant === "acme" && project === workspace) throw new ProjectMoving();
+  });
+  t.after(() => setSourceWriteGuard(async () => {}));
+  const reservation = withSourceLock("acme", workspace, async () => {
+    entered.resolve();
+    await reserve.promise;
+    fenced = true;
+  }, { ownershipChange: true });
+  await entered.promise;
+  try {
+    const deletion = route.DELETE(call(`/v1/projects/${workspace}`, "DELETE"), ctx(workspace));
+    const first = await Promise.race([deletion, new Promise<string>((resolve) => setTimeout(() => resolve("waiting"), 75))]);
+    assert.equal(first, "waiting", "deletion must wait behind reservation");
+    reserve.resolve();
+    await reservation;
+    const response = await deletion;
+    assert.equal(response.status, 409, await response.clone().text());
+    assert.ok(getFile("acme", workspace, "kept.txt"));
+    assert.equal((await readAtHead("acme", workspace, "memory/kept.md"))?.toString(), "content\n");
+  } finally {
+    reserve.resolve();
+  }
+});

@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // A project's Out doors read from its files (owner, 6 Dec 2026): MCP servers,
 // Remote agents, APIs & services, by ?tab= (components/nav-model.ts). Its
 // ways in moved to Flow endpoints (In/Out S1, FOL-786); `?tab=in` or no tab
@@ -20,7 +21,8 @@ export const dynamic = "force-dynamic";
 export default async function ProjectConnectionsPage({ params, searchParams }: { params: Promise<{ workspace: string }>; searchParams: Promise<{ tenant?: string; tab?: string | string[] }> }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", tab } = await searchParams;
+  const { tenant: requestedTenant, tab } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   const [scope, role] = await Promise.all([viewerScope(), viewerRole()]);
   if (!scopeAllows(scope, workspace)) notFound();
   if (!listWorkspaces(tenant).some((w) => w.name === workspace)) notFound();

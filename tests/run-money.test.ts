@@ -189,3 +189,19 @@ test("a carried step untouched here takes nothing of the final line; one that ra
   assert.deepEqual(get("run-money-8"), [0, 1], "the untouched carried step ran elsewhere");
   assert.deepEqual(get("run-money-9"), [1, 1], "the step that ran again here takes its share");
 });
+
+test("dashboard list charges use the original ledger without exposing billing origin", async () => {
+  const original = "prior-payer", moved = "moved-run", local = "local-run";
+  const t = new Date(Date.now() - 120_000).toISOString();
+  appendLedgerFile(original, [{ t, kind: "run", usd: -0.7, runId: moved } as never]);
+  appendLedgerFile(T, [{ t, kind: "run", usd: -0.2, runId: local } as never]);
+  const { runChargesFor } = await import("@/server/run-charges");
+  const { runLite } = await import("@/server/run-lite");
+  const { withoutPayer } = await import("@/server/run-links");
+  const base = { flow: "f", workspace: WS, status: "completed" as const, startedAt: t, finishedAt: t, steps: [] };
+  const records = [{ ...base, id: moved, billingOrigin: original }, { ...base, id: local }];
+  const chargesFor = await runChargesFor(T, records);
+  const shown = records.map((run) => runLite(withoutPayer(run), chargesFor(run)));
+  assert.deepEqual(shown.map(({ costUsd, charged }) => [costUsd, charged]), [[0.7, true], [0.2, true]]);
+  assert.doesNotMatch(JSON.stringify(shown), /prior-payer|billingOrigin/);
+});

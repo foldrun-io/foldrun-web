@@ -1,7 +1,8 @@
 // Shared route helpers: resolve the caller's workspace (API key first, dev
 // header fallback) and turn thrown errors into the right status code.
 
-import { freshen } from "@/server/fresh";
+import { assertProjectMoveAccess, ProjectMoving } from "@/platform/project-move-fence";
+import { freshen, freshTarget } from "@/server/fresh";
 import { opsLog, opsError, errorFields } from "@/lib/ops-log.ts";
 import type { CreditError } from "@/platform/billing.ts";
 import { currentErrorShape, errorVersion, errorBody } from "./error-shape.ts";
@@ -118,6 +119,8 @@ export async function callerStill(req: NextRequest, tenant: string): Promise<Act
   if (auth.tenant === null || auth.tenant !== tenant) return null;
   try {
     assertScope(again, auth.actor);
+    const target = freshTarget(again.nextUrl.pathname, again.nextUrl.searchParams.get("workspace"));
+    if (target && "workspace" in target) await assertProjectMoveAccess(tenant, target.workspace, false);
   } catch {
     return null;
   }
@@ -583,6 +586,7 @@ function leftRun(err: unknown): string | null {
 }
 
 export function errorResponse(err: unknown, req?: Request) {
+  if (databaseFault(err)?.code === "FR409") err = new ProjectMoving();
   const reported = reportError(err);
   const { status, internal } = reported;
   let { message } = reported;
@@ -634,7 +638,7 @@ export function errorResponse(err: unknown, req?: Request) {
   }
   // A run.before hook's refusal (In/Out S3) is its policy now: a retry under the same key asks again.
   // A wallet with too little topped up (wallet_only_unfunded, FOL-784) is lifted by a top-up: asked again too.
-  const now = code === "plan_limit" || code === "customer_new_rate" || code === "busy_account" || code === "start_refused" || code === "wallet_only_unfunded";
+  const now = code === "project_moving" || code === "plan_limit" || code === "customer_new_rate" || code === "busy_account" || code === "start_refused" || code === "wallet_only_unfunded";
   const headers = { ...(retry ? { "retry-after": retry } : {}), ...(challenge ? { "www-authenticate": challenge } : {}), ...(now ? { "x-foldrun-no-replay": "1" } : {}), ...(keep ? { "x-foldrun-keep-replay": "1" } : {}) };
   const extra = internal ? { ...(retry ? { retry_after: Number(retry) } : {}), ...(left ? { runId: left } : {}) } : { ...refusalFields(err), ...(unreadable && retry ? { retry_after: Number(retry) } : {}) };
   return NextResponse.json(errorBody(message, status, extra), { status, ...(retry || challenge || now || keep ? { headers } : {}) });

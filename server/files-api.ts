@@ -17,7 +17,7 @@ export { fileNotFound, PROJECT_HEADER } from "@/platform/file-project";
 
 export async function projectOfRequest(req: NextRequest, tenant: string, actor: Actor): Promise<string> {
   const project = fileProject(actor.workspaces, req.headers.get(PROJECT_HEADER));
-  await freshenProject(tenant, project);
+  await freshenProject(tenant, project, !["GET", "HEAD", "OPTIONS"].includes(req.method));
   requireWorkspace(tenant, project);
   return project;
 }

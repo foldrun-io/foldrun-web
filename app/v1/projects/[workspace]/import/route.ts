@@ -1,3 +1,4 @@
+import { withSourceLock } from "@/lib/source-lock";
 import { versionedJson } from "@/server/api-version";
 import { NextRequest } from "next/server";
 import type { Permit } from "@/platform/admission";
@@ -65,7 +66,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const started = new Date().toISOString();
     // Under the plan's project count when it makes the project (FOL-713 step
     // 6), with the policy check and the write one synchronous step inside it.
-    const { policyEvents, result } = await withProjectRoom(tenant, workspace, () => {
+    const { policyEvents, result } = await withSourceLock(tenant, workspace, () => withProjectRoom(tenant, workspace, () => {
       // The checks above were for the files the first plan would write. If
       // the project changed since (an admin's edit makes a file that was
       // unchanged an overwrite), they would not cover what applyImport
@@ -77,7 +78,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       }
       const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, pkg.files.filter((f) => written.has(f.path)), "merge");
       return { policyEvents, result: applyImport(tenant, workspace, pkg, { overwrite: flag("overwrite"), expect: plan.creates ? "create" : "merge", ...(by ? { by } : {}) }) };
-    });
+    }), { ownershipChange: true });
     await auditPolicyEvents(policyEvents, actor.name, tenant);
     await audit("project.imported", {
       actor: actor.name,

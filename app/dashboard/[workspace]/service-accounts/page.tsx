@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // Service accounts (In/Out S2, FOL-787; plan foldrun-infra docs/in-out-plan.md):
 // the project's own identities for partners' keys. A key made here belongs to
 // the project, not to the person who made it, so it keeps working when that
@@ -23,7 +24,8 @@ export const dynamic = "force-dynamic";
 export default async function ServiceAccountsPage({ params, searchParams }: { params: Promise<{ workspace: string }>; searchParams: Promise<{ tenant?: string }> }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default" } = await searchParams;
+  const { tenant: requestedTenant } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
   // Only someone who manages the project sees its accounts and the form (the API says the same).
   const role = await viewerRole();

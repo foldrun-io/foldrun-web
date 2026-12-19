@@ -44,6 +44,8 @@ import { readRemotes } from "@/lib/a2a-remotes";
 import { ApiError } from "./api.ts";
 import { PlanLimitRefused, assertSwitch, cronShortestGapMinutes, enforcedLimits, minScheduleMinutes, allowedOf, countHasRoom } from "@/platform/plan-limits";
 import { parseCron } from "@/lib/cron";
+import { snapshotFiles } from "@/lib/workspace-revisions";
+import { db } from "@/platform/db";
 import type { Actor } from "./auth.ts";
 
 /** Project-wide policy protected on every file-write route. Editors may
@@ -585,6 +587,36 @@ export async function assertPlanLimitsOnWrite(
   // A2A: a flow that publishes now and did not before.
   for (const [rel, text] of after) if (publishes(text) && !publishes(onDisk.get(rel) ?? null)) assertSwitch(limits, "a2a_publish");
 
+  await assertScheduleLimits(limits, onDisk, after, () => scheduledElsewhere(tenant, workspace));
+}
+
+/** A move brings in new schedules, while inherited A2A publications need review.
+ * Count other projects from the durable heads while the move holds the project cap lock. */
+export async function assertMoveScheduleLimits(tenant: string, workspace: string, files: { path: string; content: string }[]) {
+  const limits = await enforcedLimits(tenant, { fresh: true });
+  if (!limits) return;
+  const after = new Map(files.filter(({ path }) => FLOW_FILE.test(path)).map(({ path, content }) => [path, content]));
+  await assertScheduleLimits(limits, new Map(), after, async () => {
+    const { rows } = await db()!.query<{ workspace: string; revision_id: string }>(
+      "SELECT workspace, revision_id FROM workspace_heads WHERE tenant=$1 AND workspace<>$2 AND workspace NOT LIKE '@%' AND scope='workspace'",
+      [tenant, workspace],
+    );
+    let count = 0;
+    for (const head of rows) {
+      const files = await snapshotFiles(tenant, head.workspace, head.revision_id, "flows");
+      if (!files) throw new Error("A destination project revision could not be read.");
+      count += files.filter(({ path, content }) => FLOW_FILE.test(path) && scheduleOf(content)).length;
+    }
+    return count;
+  });
+}
+
+async function assertScheduleLimits(
+  limits: NonNullable<Awaited<ReturnType<typeof enforcedLimits>>>,
+  onDisk: ReadonlyMap<string, string>,
+  after: ReadonlyMap<string, string>,
+  elsewhere: () => number | Promise<number>,
+) {
   // The shortest gap: every schedule this write adds or changes.
   const min = minScheduleMinutes(limits);
   const newly: string[] = [];
@@ -605,9 +637,9 @@ export async function assertPlanLimitsOnWrite(
     }
   }
   // The count: only when this write adds a schedule.
-  if (!newly.length) return;
-  const total = scheduledElsewhere(tenant, workspace) + [...after.values()].filter((t) => scheduleOf(t)).length;
   const allowed = allowedOf(limits, "scheduled_flows");
+  if (!newly.length || typeof allowed !== "number") return;
+  const total = (await elsewhere()) + [...after.values()].filter((t) => scheduleOf(t)).length;
   // No count in the refusal: it is the whole account's, which a member held
   // to some projects is not shown (GET /v1/organization/limits; Codex code r1 #12).
   if (!countHasRoom(allowed, total, 0)) throw new PlanLimitRefused(limits, "scheduled_flows", null, { needed: total });

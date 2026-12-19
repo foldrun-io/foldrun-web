@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // Runs for one workspace. Previously "Runs" in the workspace menu pointed at
 // the account-wide page with a ?workspace= filter — the rows were right, but
 // the sidebar fell back to account-level nav and the switcher read "none
@@ -8,7 +9,7 @@ import { runFor, withoutPayer } from "@/server/run-links";
 import { RunSearch, RunQuery } from "@/components/run-search";
 import { parseRunFilter, matchesRunFilter, isEmptyFilter } from "@/lib/runs-filter";
 import { SEARCH_KEYS } from "@/components/run-views-model";
-import { runCharges, runCharge, runSettled } from "@/server/run-charges";
+import { runChargesFor, runCharge, runSettled } from "@/server/run-charges";
 import { listApiKeys } from "@/server/auth";
 import { a2aKeyLabels } from "@/components/a2a-model";
 import Link from "@foldrun/ui/react/link";
@@ -42,7 +43,8 @@ export default async function WorkspaceRunsPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", flow: flowFilter, status: statusFilter, run: selectedRunId, since, page: pageParam, q = "" } = await searchParams;
+  const { tenant: requestedTenant, flow: flowFilter, status: statusFilter, run: selectedRunId, since, page: pageParam, q = "" } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
   // A run has its own page now; the old ?run= links (emails, bookmarks,
   // notifications) land there.
@@ -51,8 +53,9 @@ export default async function WorkspaceRunsPage({
   // As the viewer may read them (FOL-657, Codex): a failure message may quote
   // a release link. No session is dev mode.
   const role = await viewerRole();
-  const all: RunRow[] = listRuns(tenant, workspace).map((r) => ({ ...(role === null ? withoutPayer(r) : runFor(r, { role })), workspace }));
-  const charges = await runCharges(tenant);
+  const stored = listRuns(tenant, workspace);
+  const all: RunRow[] = stored.map((r) => ({ ...(role === null ? withoutPayer(r) : runFor(r, { role })), workspace }));
+  const chargesFor = await runChargesFor(tenant, stored);
   // Runs an outside agent started read "A2A · <key label>".
   const a2aLabels = all.some((r) => r.a2a || r.trigger === "a2a") ? a2aKeyLabels(await listApiKeys(tenant)) : {};
   const flows = [...new Set(all.map((r) => whatRan(r.flow)))].sort();
@@ -115,7 +118,7 @@ export default async function WorkspaceRunsPage({
         }
       />
 
-      <RunStats runs={runs} chargedUsd={runs.reduce((n, r) => n + runCharge(r, charges), 0)} />
+      <RunStats runs={runs} chargedUsd={runs.reduce((n, r) => n + runCharge(r, chargesFor(r)), 0)} />
 
       {/* The project's conversations (FOL-236) — hidden while one is open: its turns are the list below. */}
       {/* One conversation open: its messages with other sessions (FOL-307). */}
@@ -151,7 +154,7 @@ export default async function WorkspaceRunsPage({
       >
         <RunsTable
           runs={rows}
-          money={Object.fromEntries(rows.map((r) => [r.id, { usd: runCharge(r, charges), charged: runSettled(r, charges) }]))}
+          money={Object.fromEntries(rows.map((r) => [r.id, { usd: runCharge(r, chargesFor(r)), charged: runSettled(r, chargesFor(r)) }]))}
           a2aLabels={a2aLabels}
           tenant={tenant}
           tenantParam={tenantParam}

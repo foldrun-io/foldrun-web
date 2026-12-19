@@ -294,6 +294,23 @@ export async function runCharges(tenant: string, opts: { calls?: RunRecord[] } =
   return out;
 }
 
+/** Read each original payer's ledger once for a list, before redacting the runs. */
+export async function runChargesFor(tenant: string, runs: readonly { id: string; billingOrigin?: string }[]) {
+  const groups = new Map<string, string[]>();
+  for (const run of runs) {
+    const origin = run.billingOrigin ?? tenant;
+    const ids = groups.get(origin) ?? [];
+    ids.push(run.id);
+    groups.set(origin, ids);
+  }
+  const charges = new Map<string, RunCharges>();
+  await Promise.all([...groups].map(async ([origin, ids]) => {
+    const ledger = await runCharges(origin);
+    for (const id of ids) charges.set(id, ledger);
+  }));
+  return (run: { id: string }) => charges.get(run.id);
+}
+
 /** Each step's money (FOL-660), index-aligned with r.steps.
  *
  *  Estimate: the step's door calls (doorParts: its finished rows, or what
@@ -391,7 +408,7 @@ export function runSettled(r: { id: string }, charges?: RunCharges): boolean {
  *  what it costs at the list price meanwhile, which of the two is final, and
  *  how much of the charge a plan's credit paid (FOL-635). */
 export async function runMoney(tenant: string, r: RunRecord, charges?: RunCharges): Promise<{ chargedUsd: number | null; coveredUsd: number | null; estimatedUsd: number; settled: boolean }> {
-  charges ??= await runCharges(tenant, { calls: [r] });
+  charges ??= await runCharges(r.billingOrigin ?? tenant, { calls: [r] });
   const settled = runSettled(r, charges);
   return {
     chargedUsd: settled ? charges.usd.get(r.id) ?? null : null,
@@ -404,7 +421,7 @@ export async function runMoney(tenant: string, r: RunRecord, charges?: RunCharge
 /** One run's money and each step's (FOL-658), from one read of the ledger
  *  and the door's rows: the run route answers both. */
 export async function runMoneyWithSteps(tenant: string, r: RunRecord): Promise<{ money: Awaited<ReturnType<typeof runMoney>>; steps: StepMoney[] }> {
-  const charges = await runCharges(tenant, { calls: [r] });
+  const charges = await runCharges(r.billingOrigin ?? tenant, { calls: [r] });
   return { money: await runMoney(tenant, r, charges), steps: charges.stepsOf(r) };
 }
 

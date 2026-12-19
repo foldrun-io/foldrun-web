@@ -46,6 +46,7 @@ import { ProjectMove } from "@/components/project-move";
 import { ProjectRepo } from "@/components/project-repo";
 import { pauseView } from "@/server/pause";
 
+import { freshenDashboardProject } from "@/server/fresh";
 import { requestLocale } from "@/server/locale";
 export const dynamic = "force-dynamic";
 
@@ -59,7 +60,8 @@ export default async function WorkspaceSettingsPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", add } = await searchParams;
+  const { tenant: requestedTenant, add } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
   const moveViewerId = await projectMoveViewerId(tenant);
   const offersEnabled = projectMoveOffersEnabled();

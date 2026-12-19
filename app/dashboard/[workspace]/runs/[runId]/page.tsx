@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // One run, on a page of its own. Everything about it, in the order a person
 // asks: what was this and how did it end; if it went wrong, where and what to
 // do next (rerun, approve, answer, the doctor); how this flow has been doing;
@@ -56,7 +57,8 @@ export default async function RunPage({
 }) {
   await requestLocale();
   const { workspace, runId } = await params;
-  const { tenant = "default" } = await searchParams;
+  const { tenant: requestedTenant } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
   const stored = readRun(tenant, workspace, runId);
   if (!stored) notFound();
@@ -74,7 +76,7 @@ export default async function RunPage({
   const older = at >= 0 && at < all.length - 1 ? all[at + 1] : null;
   // With this run's own calls at the door (FOL-660): its estimate counts every
   // call as it ends; the history strip's summaries stay on their own figures.
-  const charges = await runCharges(tenant, { calls: [run] });
+  const charges = await runCharges(stored.billingOrigin ?? tenant, { calls: [run] });
   const same = all.filter((r) => r.flow === run.flow).slice(0, 40).reverse().map((r) => runLite({ ...r, workspace }, charges));
 
   // A run an outside agent started: "A2A · <key label>" (1 Nov 2026).

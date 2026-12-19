@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // The workspace's files, in the editor shell: a tree with a filter, an
 // editor with a header that says what the file is, and a panel with what
 // it relates to — who uses it, the secrets it names, its runs, its recent
@@ -97,7 +98,8 @@ export default async function EditPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", path: filePath, scope: rawScope } = await searchParams;
+  const { tenant: requestedTenant, path: filePath, scope: rawScope } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   const dir = workspaceDir(tenant, workspace);
   if (!fs.existsSync(dir)) notFound();
   const now = nowMs();

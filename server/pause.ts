@@ -4,6 +4,11 @@
 // platform's (admin.ts `paused`), not a file: a deploy must never un-pause.
 
 import { versionedJson } from "@/server/api-version";
+import { confirmMoveSetup } from "@/platform/project-move-setup";
+import { databaseEnabled, ormRequired } from "@/platform/db";
+import { kickWaitingShared } from "@/platform/shared-agent";
+import { withSourceLock } from "@/lib/source-lock";
+import { lockMoveEndpoints } from "@/platform/project-move-fence";
 import { adminState, setPaused, pauseOf, workspacePause, type PauseMark } from "@/platform/admin";
 import { stopRun } from "@/platform/queue";
 import { listRuns, listWorkspaces } from "@/lib/store";
@@ -70,7 +75,17 @@ export async function pause(req: Request, tenant: string, actor: Actor, workspac
 }
 
 export async function resume(req: Request, tenant: string, actor: Actor, workspace: string | null) {
-  await setPaused(tenant, workspace, { resume: { by: actor.name } });
+  const resume = { resume: { by: actor.name } };
+  if (workspace && databaseEnabled()) {
+    await withSourceLock(tenant, workspace, () => ormRequired().transaction(async (tx) => {
+      await lockMoveEndpoints(tx, [[tenant, workspace]]);
+      await confirmMoveSetup(tx, tenant, workspace);
+      await setPaused(tenant, workspace, resume, tx);
+    }));
+    await kickWaitingShared({ tenant });
+  } else {
+    await setPaused(tenant, workspace, resume);
+  }
   await audit(workspace ? "project.resumed" : "organization.resumed", { actor: actor.name, tenant, ...(workspace ? { subject: workspace } : {}) });
   return versionedJson(req, { ok: true, ...(await pauseView(tenant, workspace, actor.workspaces)) });
 }

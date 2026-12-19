@@ -30,18 +30,18 @@ export function mayReleaseRuns(actor: Pick<Actor, "role">): boolean {
  * id. Kept on the record for the charges; no run route or page shows it.
  */
 export function withoutPayer<T extends object>(run: T): T {
-  if (!("payer" in run)) return run;
-  const { payer: _payer, ...rest } = run as T & { payer?: unknown };
-  return rest as T;
+  if (!("payer" in run) && !("billingOrigin" in run)) return run;
+  const { payer: _payer, billingOrigin, ...rest } = run as T & { payer?: unknown; billingOrigin?: unknown };
+  return { ...rest, ...(billingOrigin ? { billedBeforeMove: true } : {}) } as T;
 }
 
 /** A run record's JSON text, as this caller may read it. */
 export function runTextFor(raw: string, actor: Pick<Actor, "role">): string {
   // The payer is a top-level field: parsed out, never matched as text (a
   // step's result may say anything).
-  if (raw.includes('"payer"')) {
+  if (raw.includes('"payer"') || raw.includes('"billingOrigin"')) {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    if (parsed && typeof parsed === "object" && "payer" in parsed) raw = JSON.stringify(withoutPayer(parsed), null, raw.startsWith("{\n") ? 2 : undefined);
+    if (parsed && typeof parsed === "object" && ("payer" in parsed || "billingOrigin" in parsed)) raw = JSON.stringify(withoutPayer(parsed), null, raw.startsWith("{\n") ? 2 : undefined);
   }
   if (!raw.includes("release it with POST")) return raw;
   if (!mayReleaseRuns(actor)) return raw.replace(EVENT_LINK, HIDDEN);
