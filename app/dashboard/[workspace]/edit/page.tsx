@@ -1,3 +1,4 @@
+import { readRepoLink } from "@/platform/repo-links";
 import { freshenDashboardProject } from "@/server/fresh";
 // The workspace's files, in the editor shell: a tree with a filter, an
 // editor with a header that says what the file is, and a panel with what
@@ -14,7 +15,7 @@ import matter, { configMatter } from "@/lib/matter";
 import { documentDisplay } from "@/server/document-display";
 import { schemaKindOf } from "@/lib/frontmatter-fields";
 import {
-  workspaceDir, readWorkspaceFile, listWorkspaceFiles, listAccountFiles, WORKSPACE_DIRS, listAgents, listFlows, listRuns, runDisplayStatus, workspaceTools,
+  workspaceDir, isRuntimeDataPath, readWorkspaceFile, listWorkspaceFiles, listAccountFiles, WORKSPACE_DIRS, listAgents, listFlows, listRuns, runDisplayStatus, workspaceTools,
 } from "@/lib/store";
 import { listSecrets } from "@/lib/secrets";
 import { LIBRARY_KINDS } from "@/lib/library";
@@ -256,7 +257,9 @@ export default async function EditPage({
     ...(selected ? crumbs(selected).map((c, i, arr) => (i < arr.length - 1 ? { label: c.label, href: `/dashboard/${workspace}/edit?path=${encodeURIComponent(c.prefix)}${rest}` } : { label: c.label })) : []),
   ];
 
-  return (
+  const link = readRepoLink(tenant, workspace);
+  return (<>
+    {link && link.deployOnPush !== false && selected && !isRuntimeDataPath(selected) && <p className="text-sm text-fg-muted">{$t("components.project-repo.replaceNote")}</p>}
     <EditorShell
       tenant={tenant}
       workspace={workspace}
@@ -311,5 +314,5 @@ export default async function EditPage({
         />
       }
     />
-  );
+  </>);
 }

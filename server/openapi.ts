@@ -66,6 +66,7 @@ import { jsonOnly } from "./csrf.ts";
 /** Routes that carry their own proof (a token in the URL, a signature) or
  *  none at all — everything else takes the bearer key or the session. */
 const OPEN = [
+  /^\/v1\/repos\/webhooks\/(github|gitlab)$/,
   /^\/v1\/schemas\/[^/]+$/,
   /^\/v1\/healthz$/, /^\/v1\/version$/, /^\/v1\/openapi\.json$/, /^\/v1\/asyncapi\.json$/,
   /^\/v1\/status(\/history)?$/,
@@ -1013,7 +1014,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "DELETE /v1/auth/identities": ["404", "409"],
   // FOL-767: the installation is gone or taken by another team, the pending value spent; a webhook too long.
   "POST /v1/repos/connections/confirm": ["404", "409"],
-  "POST /v1/repos/webhooks/github": ["413"],
+  "POST /v1/repos/webhooks/github": ["409", "413"],
+  "POST /v1/repos/webhooks/gitlab": ["401", "404", "413"],
   // FOL-767: the repository's default branch is not one git can follow; the provider refused.
   "PUT /v1/projects/{project}/repo": ["409"],
   // FOL-550: stopping when no turn of the shared agent is running.

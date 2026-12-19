@@ -97,6 +97,9 @@ export async function register() {
 
     // Finish reserved moves even when flow scheduling or new execution is disabled.
     if (databaseEnabled()) {
+      const { runRepoPushJobs } = await import("@/server/repo-push-worker.ts");
+      const pushJobs = () => void runRepoPushJobs().catch(err => opsError("repo_push.worker_failed", err));
+      setInterval(pushJobs, 2000).unref();
       const { runProjectMoveJobs } = await import("@/server/project-move-worker.ts");
       const moveJobs = () => void runProjectMoveJobs().catch((err) => opsError("project_moves.worker_failed", err));
       setTimeout(moveJobs, 5_000).unref();
