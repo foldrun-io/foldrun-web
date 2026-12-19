@@ -2123,9 +2123,12 @@ export async function changeEmail(userId: string, newEmail: string, opts: { ifMo
     if (user.email === to) throw Object.assign(new Error("that is already their address"), { status: 409 });
     if (users.some((u) => u.email === to)) throw Object.assign(new Error("that address already belongs to someone"), { status: 409 });
     const was = user.email;
+    // A login that confirmed an address has had its one chance at the
+    // welcome gift, granted or not: the new address cannot bring another.
+    const decided = user.emailVerifiedAt ? { [WELCOME_DECIDED]: true } : {};
     user.email = to;
     user.emailVerifiedAt = null;
-    user.prefs = { ...(user.prefs ?? {}), [EMAIL_MOVES]: emailMovesOf(user) + 1 };
+    user.prefs = { ...(user.prefs ?? {}), ...decided, [EMAIL_MOVES]: emailMovesOf(user) + 1 };
     // Their API keys name them by address: they move too (FOL-97), in every
     // account they are in (FOL-464), and under this lock: a removal, which
     // finds their keys by address and takes the same lock, never runs between
@@ -2158,18 +2161,23 @@ export function seatsGoneError(): Error & { status: number; code: string } {
 
 type WelcomeGift = { tenant: string; email: string; usd: number };
 
+// Set once a login's first confirmed address had its welcome gift decided,
+// whatever the answer (a gift, an address already claimed, or confirmed
+// before the gift existed): a later change of address is not a second chance.
+const WELCOME_DECIDED = "welcomeDecided";
+
 // Under the people lock, after the seat check. A login can also belong to
 // teams it does not own. Only an owned team can receive the gift.
 async function confirmOwnerEmail(users: UserRecord[], user: UserRecord, t?: UsersTx): Promise<WelcomeGift | undefined> {
   user.emailVerifiedAt = new Date().toISOString();
-  // A login that changes address has already had its gift. The separate
-  // billing claim also survives deletion and reuse of the original email.
-  if (platform.edition() !== "hosted" || user.prefs?.welcomeGranted === true) return;
+  // The separate billing claim also survives deletion and reuse of the
+  // original email.
+  if (platform.edition() !== "hosted" || user.prefs?.welcomeGranted === true || user.prefs?.[WELCOME_DECIDED] === true) return;
   const [tenant] = ownedBy(users, user.id);
   if (!tenant) return;
   const usd = await billing().grantWelcome(tenant, user.email, t);
+  user.prefs = { ...user.prefs, [WELCOME_DECIDED]: true, ...(usd > 0 ? { welcomeGranted: true } : {}) };
   if (usd <= 0) return;
-  user.prefs = { ...user.prefs, welcomeGranted: true };
   return { tenant, email: user.email, usd };
 }
 
