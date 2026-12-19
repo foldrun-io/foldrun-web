@@ -50,7 +50,8 @@ for (const provider of ["github","gitlab"] as const) {
       manual: false, providerCheckId: null, confirmedRemoved: null, waitingSince: null, retryAt: null, status: "queued", createdAt: new Date(), reason: null };
     const source = "---\nname: site\n---\n\nDeployed from git.\n";
     let archive = packSnapshot([{ path: "prefix/AGENTS.md", mode: 0o644, content: Buffer.from(source) }]).archive;
-    let lostCheck = false;
+    let lostCheck = "";
+    const recoveredMethods: string[] = [];
     const states: string[] = [];
     const requests: string[] = [];
     const guarded: string[] = [];
@@ -71,12 +72,13 @@ for (const provider of ["github","gitlab"] as const) {
       if (url.pathname.includes("/tarball/")) return new Response(null, {status:302, headers:{location:"https://codeload.github.com/org/app/tar.gz/" + next.sha}});
       if (url.pathname.endsWith("/archive.tar.gz")) return new Response(new Uint8Array(archive));
       if (provider === "github") {
-        if (init?.method === "GET") return Response.json({ check_runs: lostCheck ? [{ name: "Foldrun deploy", id: 123, external_id: String(next.id), app: { id: 99 } }] : [] });
+        if (init?.method === "GET") return Response.json({ check_runs: lostCheck ? [{ name: lostCheck, id: 123, external_id: String(next.id), app: { id: 99 } }] : [] });
+        if (lostCheck) recoveredMethods.push(init?.method ?? "GET");
         const body = JSON.parse(String(init?.body));
         states.push(body.conclusion ?? body.status);
         assert.equal(body.details_url,"https://dash.example.test/dashboard/site/history");
         if (next.id === 2 && body.status === "queued" && init?.method === "POST") {
-          lostCheck = true;
+          lostCheck = body.name;
           throw new Error("lost create-check response");
         }
         if (body.status === "queued") return Response.json({ id: 123 }, { status: 201 });
@@ -148,6 +150,7 @@ for (const provider of ["github","gitlab"] as const) {
     assert.deepEqual(fs.readFileSync(path.join(root,"memory","index.bin")),Buffer.from([0,255]));
     assert.ok(requests.every(url => !url.includes("temporary")));
     if (provider === "github") {
+      assert.deepEqual(recoveredMethods, ["PATCH", "PATCH"]);
       assert.ok(requests.includes("https://api.github.com/repos/org/app/tarball/" + next.sha));
       assert.deepEqual(grants.filter(g => JSON.stringify(g).includes("contents")), [{ repositories:["app"], permissions:{contents:"read"} }]);
       assert.deepEqual(states, ["queued","in_progress","success"]);
