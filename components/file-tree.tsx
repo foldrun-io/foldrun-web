@@ -9,6 +9,7 @@
 
 import { useRenamePath } from "./path-rename";
 import { useAccountWide, useCan } from "./role";
+import { kindsAt } from "@/lib/kinds";
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useRouter } from "next/navigation";
@@ -17,6 +18,9 @@ import { useConfirm } from "@foldrun/ui/react/confirm";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { matchesQuery } from "@foldrun/ui/react/list-search-model";
 import { ChevronRight, FilePlus, FileText, Folder, FolderOpen, FolderPlus, Pencil, Trash2 } from "lucide-react";
+
+const workspaceKinds = new Set<string>(kindsAt("workspace"));
+const accountKinds = new Set<string>(kindsAt("account"));
 
 interface TreeNode {
   name: string;
@@ -575,12 +579,12 @@ export function FileTree({
     const parts = rel.split("/");
     if (linkBase === "/dashboard/library/files" && ["projects", "workspaces"].includes(parts[0])) {
       const [, project, ...source] = parts;
-      if (!projectWrite || source.length < 2 || !["agents", "evals", "flows", "hooks", "knowledge", "memory", "skills", "tools"].includes(source[0])) return;
+      if (!projectWrite || source.length < 2 || !workspaceKinds.has(source[0])) return;
       return {endpoint: `/v1/projects/${project}/source`, rel: source.join("/")};
     }
     if (linkStyle === "library" || linkBase === "/dashboard/library/files" && parts.shift() === "library") {
       const kind = parts.shift();
-      if (!libraryWrite || !accountWide || !kind || !["skills", "tools", "hooks", "knowledge", "memory"].includes(kind) || !parts.length) return;
+      if (!libraryWrite || !accountWide || !kind || !accountKinds.has(kind) || !parts.length) return;
       return {endpoint: "/v1/organization/" + kind, rel: parts.join("/")};
     }
     if (!workspace || readOnly || !projectWrite) return;
