@@ -876,6 +876,16 @@ test("retired project URLs answer as the project routes, with the same sign-in",
     (await fetch(base + "/v1/projects/hello/agents", { headers: { "x-api-key": token } })).status);
 });
 
+test("a key scoped to one project is refused another through the old path too", opts, async () => {
+  const made = await api("/v1/keys", { method: "POST", body: JSON.stringify({ label: "r1-alias-scope", role: "viewer", projects: ["hello"], expires: "1d" }) });
+  assert.equal(made.status, 200, await made.clone().text());
+  const scoped = (await made.json()).key as string;
+  for (const p of ["/v1/projects/r1-alias-other/runs", "/v1/workspaces/r1-alias-other/runs"]) {
+    assert.equal((await fetch(base + p, { headers: { "x-api-key": scoped } })).status, 403, p);
+  }
+  assert.equal((await fetch(base + "/v1/workspaces/hello/runs", { headers: { "x-api-key": scoped } })).status, 200);
+});
+
 test("the project overview, agents and flows pages load for a member", opts, async () => {
   const created = await fetch(base + "/v1/projects", {
     method: "POST", headers: { cookie, "content-type": "application/json" },

@@ -12,7 +12,7 @@ import { NextRequest } from "next/server";
 import { proxy } from "../proxy.ts";
 import { ROUTE_REMOVALS } from "../server/api-version.ts";
 import {
-  LEGACY_ALIAS_SUNSET_AT, LEGACY_ALIAS_VERSION, LEGACY_DEPRECATIONS, LEGACY_OPERATIONS, legacyAlias, legacyAliasOpen, legacyTarget,
+  LEGACY_ALIAS_SUNSET_AT, LEGACY_ALIAS_VERSION, LEGACY_DEPRECATIONS, LEGACY_OPERATIONS, legacyAlias, legacyAliasOpen, legacyTarget, routedPath,
 } from "../server/legacy-routes.ts";
 
 const APP = path.join(import.meta.dirname, "../app");
@@ -156,4 +156,13 @@ test("API keys → API finds each recorded alias route with its dates", () => {
     assert.equal(dep.sunsetAt, LEGACY_ALIAS_SUNSET_AT);
     assert.equal(dep.movedTo, alias.target);
   }
+});
+
+test("a handler reads an alias as its new path, so scope checks and names see the route it serves", () => {
+  const at = (method: string, p: string) => routedPath({ method, url: "http://x" + p });
+  assert.equal(at("GET", "/v1/workspaces/other/runs?x=1"), "/v1/projects/other/runs", "a key's projects are checked on /v1/projects/<name>");
+  assert.equal(at("PATCH", "/v1/account"), "/v1/organization/defaults");
+  assert.equal(at("GET", "/v1/projects/desk/runs"), "/v1/projects/desk/runs");
+  assert.equal(at("POST", "/v1/hooks/acme/desk/note"), "/v1/hooks/acme/desk/note", "R2 is never read as a shelf");
+  assert.equal(at("DELETE", "/v1/workspaces/desk/runs"), "/v1/workspaces/desk/runs", "no alias, no mapping");
 });
