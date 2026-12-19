@@ -7,6 +7,7 @@ import { callbackFlow, callbackIdentity } from "@/lib/flow-identity";
 // Without a key the request is refused. `FOLDRUN_DEV_NO_AUTH=1` opts out and
 // falls back to the x-foldrun-organization header, which is what `next dev` sets.
 
+import { organizationDeleting } from "@/platform/organization-deletion";
 import { opsError, opsLog } from "@/lib/ops-log.ts";
 import { noteTenant } from "./access-log.ts";
 import fs from "node:fs";
@@ -253,6 +254,7 @@ export async function createApiKey(
   role: Role = "editor",
   workspaces: string[] | null = null,
   opts: {
+    limits?: Awaited<ReturnType<typeof enforcedLimits>>;
     expiresAt?: Date | null;
     origin?: ApiKeyRecord["origin"];
     a2a?: Omit<A2aGrant, "principal"> & { principal?: string };
@@ -275,6 +277,8 @@ export async function createApiKey(
     setup?: boolean;
     /** A rotation: the new key replaces one, so the plan's key count is not asked (FOL-713 step 6). */
     replaces?: boolean;
+    on?: Db;
+    writes?: Map<string, string>;
   } = {},
 ): Promise<{ record: ApiKeyRecord; key: string }> {
   assertSafeName(tenant, "tenant");
@@ -350,7 +354,7 @@ export async function createApiKey(
   // before any lock (a plan fact), counted with the insert under the
   // account's advisory lock. A `foldrun login` key and a rotation are never
   // refused (api-keys-db.ts liveKeyCountDb).
-  const limits = databaseEnabled() && opts.origin !== "cli-login" && !opts.replaces ? await enforcedLimits(tenant, { fresh: true }) : null;
+  const limits = opts.limits !== undefined ? opts.limits : databaseEnabled() && opts.origin !== "cli-login" && !opts.replaces ? await enforcedLimits(tenant, { fresh: true }) : null;
   const room = limits ? (live: number) => assertCountRoom(limits, "api_keys", live) : undefined;
   const owner = record.a2a?.serviceAccount ?? null;
   const write = async (on?: Db) => {
@@ -372,7 +376,9 @@ export async function createApiKey(
         // Never for an account whose name a delete retired (FOL-574): the setup door names its account itself.
         if (accountNameRetired(tenant)) throw retiredNameError(tenant);
         if (opts.setup && (anyAccountRetired() || readUsersFileRaw().length > 0)) throw setupClosed();
-        writeKeys([...readKeys(), record]);
+        const next = [...readKeys(), record];
+        if (opts.writes) opts.writes.set("keys.json", JSON.stringify(next, null, 2));
+        else writeKeys(next);
       });
   };
   // A key for a person is written holding the people lock, after looking at
@@ -413,7 +419,7 @@ export async function createApiKey(
       }
       if (c && !(await credentialStands(tenant, person, c, on, users))) throw staleCredential();
       await write(on);
-    });
+    }, opts.on);
   } else if (c && "key" in c) {
     // A key that names no person (`key:<label>`) mints too: the key it came with must still stand when the
     // new one is written, under the lock the account delete and a revoke take (FOL-574, Codex) — else a
@@ -424,7 +430,7 @@ export async function createApiKey(
       const k = (await keysOf(tenant, on)).find((x) => x.id === c.key);
       if (!k || k.revokedAt || keyExpired(k)) throw staleCredential();
       await write(on);
-    });
+    }, opts.on);
   } else if (opts.setup) {
     // Through the setup door: under the people lock, checked against the people it holds, so a first
     // sign-up that commits meanwhile shuts it (Codex, FOL-574). Without a database the write rechecks too.
@@ -432,8 +438,8 @@ export async function createApiKey(
     await withPeople(async (users, t) => {
       if (users.length > 0 || anyAccountRetired()) throw setupClosed();
       await write(t as Db | undefined);
-    });
-  } else await write();
+    }, opts.on);
+  } else await write(opts.on);
   return { record, key }; // full key is returned exactly once
 }
 
@@ -1157,7 +1163,12 @@ export function resolveTenant(req: NextRequest, opts: { readOnly?: boolean } = {
   if (opts.readOnly) return resolveTenantOnce(req, true);
   let got = callers.get(req);
   if (!got) {
-    got = resolveTenantOnce(req);
+    got = resolveTenantOnce(req).then(async result => {
+      if (result.tenant && !["GET", "HEAD", "OPTIONS"].includes(req.method) && await organizationDeleting(result.tenant)) {
+        return { tenant: null, status: 409, message: "Organization deletion is in progress" };
+      }
+      return result;
+    });
     // The access line (FOL-760) names the account the caller turned out to be.
     void got.then((a) => noteTenant(a.tenant), () => {});
     callers.set(req, got);

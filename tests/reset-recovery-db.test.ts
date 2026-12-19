@@ -62,7 +62,7 @@ test("a verified address: a reset keeps the second factor and the keys, and ends
   await w.auth.createApiKey(tenant, "their key", u.email);
   const r = await w.post(await w.linkFor(u.id), "a brand new password long 4");
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { ok: true, account: tenant, signIn: true }, "the second factor is still owed");
+  assert.deepEqual(await r.json(), { ok: true, organization: tenant, signIn: true }, "the second factor is still owed");
   assert.equal(await w.users.verifySession(stolen.value), null);
   assert.ok((await w.users.findUserById(u.id))!.mfaSecret, "MFA kept");
   assert.equal((await w.auth.listApiKeys(tenant)).filter((k) => !k.revokedAt).length, 1, "keys kept");

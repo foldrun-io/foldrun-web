@@ -591,6 +591,7 @@ function leftRun(err: unknown): string | null {
 
 export function errorResponse(err: unknown, req?: Request) {
   if (databaseFault(err)?.code === "FR409") err = new ProjectMoving();
+  if (databaseFault(err)?.code === "FR410") err = new ApiError("Organization deletion is in progress", 409);
   const reported = reportError(err);
   const { status, internal } = reported;
   let { message } = reported;

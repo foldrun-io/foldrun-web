@@ -82,7 +82,7 @@ test("joins, looks and the overview across a person's teams, through the routes"
   };
   const overview = async (cred: { key?: string; cookie?: string }) => {
     const r = await mine.GET(new NextRequest(`${ORIGIN}/v1/me/shared`, { headers: auth(cred) }));
-    return { status: r.status, body: (await r.json()) as { sessions?: { team: string; project: string; current: boolean; unseen: number; unseenBy: string[]; busy: { by: string } | null }[] } };
+    return { status: r.status, body: (await r.json()) as { sessions?: { organization: string; project: string; current: boolean; unseen: number; unseenBy: string[]; busy: { by: string } | null }[] } };
   };
 
   // A look is not a join; the first entry is, once.
@@ -134,7 +134,7 @@ test("joins, looks and the overview across a person's teams, through the routes"
   const o = await overview({ key: anaOwn });
   assert.equal(o.status, 200, JSON.stringify(o.body));
   const rows = o.body.sessions!;
-  assert.deepEqual(rows.map((r) => `${r.team}/${r.project}`), [`${shop}/desk`]);
+  assert.deepEqual(rows.map((r) => `${r.organization}/${r.project}`), [`${shop}/desk`]);
   assert.equal(rows[0]!.current, false);
   assert.equal(rows[0]!.busy?.by, bo.email);
   assert.ok(rows[0]!.unseen >= 2, `Bo's turns and his join: ${rows[0]!.unseen}`);

@@ -18,13 +18,15 @@ import { billing } from "@/platform/billing";
 import { platform } from "@/lib/platform";
 import { opsError } from "@/lib/ops-log.ts";
 import { setNewTeamBrand, teamBrand, type Brand } from "@/platform/team-brand";
+import { withFencedLock, assertFence } from "@/platform/fenced-lock";
+import { organizationDeleting } from "@/platform/organization-deletion";
 import { ensureTenantKey } from "@/platform/tenant-keys.ts";
 import { assertPasswordPolicy } from "@/server/password-policy";
-import { withDataLock } from "@/platform/data-lock.ts";
+import { commitMembership, memberFileContents, withDataLock, writeFileWhole } from "@/platform/data-lock.ts";
 import { anyAccountRetired, accountNameRetired, INSTALL_DIRS } from "@/platform/retired-names.ts";
 import { allUsersDb, liveSessionDb, upsertUserDb, setMembershipsDb, importUsersToDatabase, PEOPLE_LOCK } from "@/platform/users-db";
 import { expandPeople, collapsePeople, snapshotPeople, type Stored } from "@/platform/people.ts";
-import { tx, databaseEnabled, users as usersTable, sessions as sessionsTable, loginCodes as loginCodesTable, and, isNull, eq, gt, sql, type Db } from "@/platform/orm";
+import { ormRequired, schema, tx, databaseEnabled, users as usersTable, sessions as sessionsTable, loginCodes as loginCodesTable, and, isNull, eq, gt, sql, type Db } from "@/platform/orm";
 import { hashFingerprint } from "./auth-tokens.ts";
 import { assertConfirmed, mustConfirm } from "./email-confirmed.ts";
 import { revokeSessions, signInMethod, type SignInMethod } from "./sessions";
@@ -82,6 +84,7 @@ import {
 const usersFile = () => path.join(dataRoot(), "users.json");
 
 export interface UserRecord {
+  provisioning?: boolean;
   id: string;
   email: string;
   /** The account this record is the person's membership of. One login may be
@@ -238,8 +241,7 @@ export const isUnboundSeal = (sealed: string) => !sealed.startsWith(S2);
 /** The file — still the fallback, still what a backup carries. Exported so
  *  the boot import can hand it to the database once. */
 export function readUsersFile(): UserRecord[] {
-  if (!fs.existsSync(usersFile())) return [];
-  return JSON.parse(fs.readFileSync(usersFile(), "utf8"));
+  return JSON.parse(memberFileContents("users"));
 }
 
 /** Everyone, one record per account they are in (people.ts). */
@@ -288,7 +290,7 @@ function dbInviteStore(t: Db): InviteStore {
   };
 }
 
-function fileInviteStore(): InviteStore & { flush(): void } {
+function fileInviteStore(): InviteStore & { changed(): InviteRow[] | null } {
   let rows: InviteRow[] | null = null;
   let dirty = false;
   const load = () => (rows ??= readInvitesFile());
@@ -326,8 +328,8 @@ function fileInviteStore(): InviteStore & { flush(): void } {
       if (out.length) dirty = true;
       return out;
     },
-    flush() {
-      if (dirty && rows) writeInvitesFile(rows);
+    changed() {
+      return dirty ? rows : null;
     },
   };
 }
@@ -381,18 +383,13 @@ async function mutateUsers<T>(fn: (users: UserRecord[], invites: InviteStore, t?
     const value = await fn(users, invites);
     if (was) assertPeopleChange(was, users);
     const stored = JSON.stringify(collapsePeople(users, handed), null, 2);
-    // The invites first: a crash between the two writes then leaves an
-    // invite used and no member — refused, never a link that works twice.
-    invites.flush();
-    // Only when the people changed (a look under the lock writes nothing),
-    // and whole: a temp file beside it, renamed over, so a crash leaves the
-    // old list or the new one, never half of either.
-    if (stored !== before) {
-      const file = usersFile();
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
-      fs.writeFileSync(tmp, stored, { mode: 0o600 });
-      fs.renameSync(tmp, file);
+    const changed = invites.changed();
+    if (changed && stored !== before) {
+      commitMembership({ invites: JSON.stringify(changed, null, 2), users: stored });
+    } else if (changed) {
+      writeInvitesFile(changed);
+    } else if (stored !== before) {
+      writeFileWhole(usersFile(), stored);
     }
     return value;
   });
@@ -585,7 +582,11 @@ async function addUser(
     // transaction, or the people-files lock), so the team never exists
     // without it; a leftover record for the name is replaced. A joiner's
     // team keeps its own.
-    if (!opts.joining) await setNewTeamBrand(tenant, brand, t);
+    if (!opts.joining) {
+      await setNewTeamBrand(tenant, brand, t);
+      if (t) await t.insert(schema.platformMarks).values({ tenant, kind: "signup-provision", key: user.id, data: {} });
+      else user.provisioning = true;
+    }
   });
   if (databaseEnabled()) await write();
   else
@@ -594,17 +595,48 @@ async function addUser(
       await (afterPeople as (() => Promise<void>) | null)?.();
     });
 
-  // The account exists the moment its owner does — same lazy scaffold every
-  // other path goes through, just earlier, so the first dashboard render
-  // has something to show.
+  if (opts.joining) await provisionAccount(tenant);
+  else await finishSignup(tenant, user.id);
+  delete user.provisioning;
+  return user;
+}
+
+async function provisionAccount(tenant: string) {
   fs.mkdirSync(path.join(accountDir(tenant), "workspaces"), { recursive: true });
   ensureAccountFiles(tenant);
-  // The account's own encryption key, minted the moment the account exists.
-  // It used to be minted only at boot, so an account created after boot
-  // kept its secrets under the install key until the next deploy. Idempotent
-  // across replicas; a no-op without a database.
   await ensureTenantKey(tenant);
-  return user;
+}
+
+async function finishSignup(tenant: string, id: string) {
+  if (!databaseEnabled()) return withDataLock(async () => {
+    const users = readUsersFile();
+    const owner = users.find(u => u.id === id && u.tenant === tenant && u.provisioning);
+    if (!owner || accountNameRetired(tenant)) return;
+    await provisionAccount(tenant);
+    delete owner.provisioning;
+    writeFileWhole(usersFile(), JSON.stringify(users, null, 2));
+  });
+  const { platformMarks } = schema;
+  await withFencedLock("organization-lifecycle:" + tenant, async fence => {
+    const where = and(eq(platformMarks.tenant, tenant), eq(platformMarks.kind, "signup-provision"), eq(platformMarks.key, id));
+    const [job] = await ormRequired().select().from(platformMarks).where(where);
+    if (!job || await organizationDeleting(tenant)) return;
+    await provisionAccount(tenant);
+    await tx(async t => {
+      await assertFence(t, fence);
+      await t.delete(platformMarks).where(where);
+    });
+  });
+}
+
+export async function resumeSignupProvisioning() {
+  const jobs = databaseEnabled()
+    ? await ormRequired().select({ tenant: schema.platformMarks.tenant, id: schema.platformMarks.key }).from(schema.platformMarks).where(eq(schema.platformMarks.kind, "signup-provision"))
+    : readUsersFile().filter(u => u.provisioning);
+  for (const job of jobs) {
+    try { await finishSignup(job.tenant, job.id); }
+    catch (err) { opsError("signup.provision_failed", err, { tenant: job.tenant }); }
+  }
 }
 
 /** A free account name near the one asked for (account-names.ts), or null. A
@@ -1919,7 +1951,11 @@ export async function removeMember(tenant: string, id: string, actorId: string, 
 
 /** Run `fn` holding the people lock — for a write elsewhere that must agree
  *  with who is on the team at that moment (a key minted for a person). */
-export async function withPeople<T>(fn: (users: readonly UserRecord[], t?: UsersTx) => Promise<T>): Promise<T> {
+export async function withPeople<T>(fn: (users: readonly UserRecord[], t?: UsersTx) => Promise<T>, on?: Db): Promise<T> {
+  if (on) {
+    await on.execute(sql`select pg_advisory_xact_lock(${USERS_LOCK})`);
+    return fn(expandPeople(await allUsersDb(on) as Stored<UserRecord>[]), on);
+  }
   // `t` is the lock's own transaction (a database install): a write made
   // inside must use it, or it waits on a second connection while this one
   // holds the lock (Codex, FOL-320) and commits apart from the people.

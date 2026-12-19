@@ -85,16 +85,17 @@ test("the CLI: authorize → one Approve → the code at its loopback → the ke
   assert.equal(((await again.json()) as { error: string }).error, "invalid_grant");
 });
 
-test("a code with the wrong verifier is spent and its key revoked; the right verifier then gets nothing", async () => {
+test("only the matching verifier collects the approved key", async () => {
   const s = await start();
   const back = new URL(((await (await decide({ code: s.code, decision: "approve", request: s.request })).json()) as { redirect: string }).redirect);
   const code = back.searchParams.get("code")!;
   const wrong = await token.POST(post("https://api.example.test/v1/signin/token", form({ grant_type: "authorization_code", code, redirect_uri: s.redirect, client_id: CLI_CLIENT_ID, code_verifier: pkce().verifier })));
   assert.equal(((await wrong.json()) as { error: string }).error, "invalid_grant");
   const right = await token.POST(post("https://api.example.test/v1/signin/token", form({ grant_type: "authorization_code", code, redirect_uri: s.redirect, client_id: CLI_CLIENT_ID, code_verifier: s.verifier })));
-  assert.equal(right.status, 400);
+  assert.equal(right.status, 200);
   const keys = (await listApiKeys("signin")).filter((k) => k.label === "cli · ana-laptop");
-  assert.ok(keys.some((k) => k.revokedAt), "the key the wrong verifier would have had is revoked");
+  const body = await right.json();
+  assert.ok(keys.some(k => !k.revokedAt && body.access_token.startsWith(k.prefix.replace(/…$/, ""))));
 });
 
 test("an authorization code is never collected at the device door, nor without its sealed request", async () => {

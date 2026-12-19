@@ -126,3 +126,16 @@ test("delete: an editor is refused; an admin erases the named runs, and one not 
   assert.ok(!fs.existsSync(path.join(dir, "run-x.json")) && !fs.existsSync(path.join(dir, "run-y.json")));
   assert.ok(fs.existsSync(path.join(dir, "run-z.json")), "only the runs named");
 });
+
+test("single and bulk stop record the authenticated actor", async () => {
+  const single = await import("../app/v1/projects/[workspace]/runs/[runId]/stop/route.ts");
+  for (const id of ["run-single", "run-bulk"]) {
+    put(id, "digest", "queued", new Date().toISOString());
+    const res = id === "run-bulk" ? await bulk({ action: "stop", runIds: [id] }) :
+      await single.POST(new NextRequest(`http://localhost/v1/projects/${WS}/runs/${id}/stop`, {
+        method: "POST", headers: { authorization: `Bearer ${key}` },
+      }), { params: Promise.resolve({ workspace: WS, runId: id }) });
+    assert.equal(res.status, 200);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(runs, id + ".json"), "utf8")).stoppedBy, "owner@acme.test");
+  }
+});

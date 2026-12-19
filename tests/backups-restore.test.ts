@@ -207,3 +207,32 @@ test("a dry run to a point that would fail the deploy checks carries their issue
   const clean = await (await restore({ to: (await headSha("acme", "desk"))!, dryRun: true })).json();
   assert.deepEqual(clean.issues, []);
 });
+
+test("the restore request and its pending notice survive a lost answer", async () => {
+  const send = () => requestsRoute.POST(new NextRequest("http://x/v1/organization/backups/requests", {
+    method: "POST", headers: { ...auth(), "idempotency-key": "restore-interrupted" },
+    body: JSON.stringify({ what: "runs", target: "yesterday" }),
+  }));
+  const first = (await (await send()).json()).request;
+  assert.equal(first.notified, false);
+  (await import("../server/idempotency.ts")).resetIdempotencyMemory();
+  const next = (await (await send()).json()).request;
+  assert.equal(next.id, first.id);
+  const pending = await (await import("../server/restore-notices.ts")).pendingRestoreNotices();
+  assert.equal(pending.filter(r => r.id === first.id).length, 1);
+});
+
+test("a sweep and an immediate restore notice cannot both enter delivery", async t => {
+  const notices = await import("../server/restore-notices.ts");
+  const file = path.join(process.env.FOLDRUN_DATA!, ".restore-mail.json");
+  const request = { id: "rr_contended", tenant: "acme", status: "requested" } as import("@/platform/backups").RestoreRequest;
+  fs.writeFileSync(file, JSON.stringify([request]));
+  const read = fs.readFileSync;
+  let lookups = 0;
+  t.mock.method(fs, "readFileSync", (...args: Parameters<typeof read>) => {
+    if (String(args[0]) === path.join(process.env.FOLDRUN_DATA!, "users.json")) lookups++;
+    return read(...args);
+  });
+  await Promise.all([notices.deliverRestoreNotice(request), notices.deliverRestoreNotice(request)]);
+  assert.equal(lookups, 1, "only the claim holder looks up the mail recipient");
+});

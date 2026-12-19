@@ -70,6 +70,26 @@ export async function register() {
       }
     }
 
+    const { resumeSignupProvisioning } = await import("@/server/users.ts");
+    const provision = () => resumeSignupProvisioning().catch(err => opsError("signup.provision_failed", err));
+    await provision();
+    setInterval(() => void provision(), 60_000).unref();
+
+    const { pendingRestoreNotices, deliverRestoreNotice } = await import("@/server/restore-notices");
+    const { withHousekeeping: noticeLease } = await import("@/platform/housekeeping");
+    const notices = () => void noticeLease("restore-mail", async () => {
+      for (const row of await pendingRestoreNotices()) {
+        await deliverRestoreNotice(row).catch(err => opsError("backups.restore_request_not_mailed", err, { jobId: row.id }));
+      }
+    }).catch(err => opsError("backups.notice_sweep_failed", err));
+    setTimeout(notices, 5_000).unref();
+    setInterval(notices, 60_000).unref();
+
+    const { sweepExpiredCliGrants } = await import("@/server/cli-login");
+    const revokeGrants = () => void sweepExpiredCliGrants().catch(err => opsError("cli.grant_sweep_failed", err));
+    revokeGrants();
+    setInterval(revokeGrants, 60_000).unref();
+
     // A week's notice before an API key expires (server/key-expiry.ts). Every
     // role, hourly, under the housekeeping lease; each key is mailed once.
     if (process.env.FOLDRUN_DISABLE_SCHEDULER !== "1") {

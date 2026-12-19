@@ -151,6 +151,8 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   if (url === "https://gitlab.test/oauth/token") {
     if (form.get("grant_type") === "authorization_code") return form.get("code") === "gl-good" && form.get("code_verifier") ? json({ access_token: "gl-a1", refresh_token: "gl-r1", expires_in: 30 }) : json({ error: "invalid_grant" }, 400);
     if (form.get("grant_type") === "refresh_token") {
+      if (form.get("refresh_token") === "offline") throw Error("offline");
+      if (form.get("refresh_token") === "overloaded") return json({ error: "invalid_grant" }, 503);
       glRefreshes++;
       await new Promise((r) => setTimeout(r, 50));
       return form.get("refresh_token") === "gl-r1" ? json({ access_token: "gl-a2", refresh_token: "gl-r2", expires_in: 7200 }) : json({ error: "invalid_grant" }, 400);
@@ -366,4 +368,13 @@ test("GitLab: connected, refreshed once under two callers, disconnected with its
   const revokes = calls.filter((c) => c.url === "https://gitlab.test/oauth/revoke").map((c) => new URLSearchParams(c.body).get("token"));
   assert.deepEqual(revokes.sort(), ["gl-a2", "gl-r2"]);
   assert.equal(await rc.getRepoConnection(A, made.connection.id), null);
+});
+
+test("GitLab refresh distinguishes a rejected grant from provider unavailability", async () => {
+  configure("foldrun", true);
+  const { gitlabApp, gitlabRefresh } = await import("../server/repo-connect.ts");
+  const refresh = (token: string) => gitlabRefresh(gitlabApp("foldrun")!, token, "https://example.test/cb");
+  await assert.rejects(refresh("overloaded"), { status: 502 });
+  await assert.rejects(refresh("offline"), (err: Error & { code?: string }) => err.code !== "invalid_grant");
+  await assert.rejects(refresh("rejected"), { status: 409, code: "invalid_grant" });
 });

@@ -40,6 +40,12 @@ fake.set = async (k: string, v: string, ...args: unknown[]) => {
   return "OK";
 };
 fake.get = async (k: string) => kv.get(k) ?? null;
+fake.eval = async (_script: string, _count: number, k: string, expected: string, action: string, _ttl: number, value: string) => {
+  if (kv.get(k) !== expected) return 0;
+  if (action === "release") kv.delete(k);
+  if (action === "store") kv.set(k, value);
+  return 1;
+};
 fake.expire = async () => 1;
 fake.del = async (k: string) => (kv.delete(k) ? 1 : 0);
 

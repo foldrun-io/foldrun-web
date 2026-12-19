@@ -990,6 +990,7 @@ const IDEMPOTENT_ROUTES = new Set(ROUTES.flatMap((r) => (r.idempotent ?? []).map
 /** Statuses a route answers by design that the general rules above do not
  *  cover — found by the API fuzz (quality/fuzz.sh, 27 Oct 2026). */
 const EXTRA_STATUSES: Record<string, string[]> = {
+  "POST /v1/signin/token": ["204", "409"],
   "POST /v1/projects/{project}/move": ["202", "409", "503"],
   "POST /v1/organization/project-moves/{id}/decision": ["202", "402", "409", "410", "503"],
   "* /v1/skills": ["404", "409"],

@@ -13,7 +13,10 @@ import { withinMinter, keyWithin } from "@/server/key-scope";
 import { listWorkspaces, listFlows } from "@/lib/store";
 import { isA2aPublished } from "@/lib/a2a-publish";
 import { errorResponse, ApiError, refuse } from "@/server/api";
-import { idempotent } from "@/server/idempotency";
+import { databaseEnabled } from "@/platform/db";
+import { enforcedLimits } from "@/platform/plan-limits";
+import { domainMutation } from "@/server/domain-receipt";
+import { identifySetupMint, idempotent } from "@/server/idempotency";
 import { gatewayOffered, gatewayUrl, withGatewaySpend } from "@/server/gateway-keys";
 import { jsonObject } from "@/server/body";
 import { assertServiceKeyManager, getServiceAccount, isServiceKey, serviceManager, SERVICE_KEY_MAX_DAYS } from "@/server/service-accounts";
@@ -90,6 +93,15 @@ export async function GET(req: NextRequest) {
   }
 }
 
+async function mintOnce(req: NextRequest, ...args: Parameters<typeof createApiKey>) {
+  const [tenant, label, who, scope, role, workspaces, opts] = args;
+  const limits = databaseEnabled() ? await enforcedLimits(tenant, { fresh: true }) : null;
+  return domainMutation(req, tenant, async mutation => {
+    const { record, key } = await createApiKey(tenant, label, who, scope, role, workspaces, { ...opts, ...mutation, limits });
+    return { record: { id: record.id, prefix: record.prefix, createdBy: record.createdBy, label: record.label, role: record.role, workspaces: record.workspaces, expiresAt: record.expiresAt }, key: key as string | null };
+  }, result => ({ ...result, key: null }));
+}
+
 async function postOnce(req: NextRequest) {
   try {
     // The body is read once, lazily: an identified caller never needs its
@@ -98,6 +110,7 @@ async function postOnce(req: NextRequest) {
     const bodyOf = async () => (parsed ??= ((await jsonObject(req)) ?? {}) as Record<string, unknown>);
     const { tenant, minter, who, by } = await authorize(req, async () => (await bodyOf()).tenant as string | undefined);
     const raw = await bodyOf();
+    if (by === "setup") identifySetupMint(req, tenant, raw);
     if (raw.purpose === "gateway") {
       return versionedJson(req, errorBody(GATEWAY_KEY_RETIREMENT, 400, { code: "gateway_key_retired" }), { status: 400 });
     }
@@ -169,7 +182,7 @@ async function postOnce(req: NextRequest) {
     const grant = withinMinter(minter, { role, workspaces: asked });
     // Checked before anything is made: a refusal mints nothing.
     const modelAccess = body.modelAccess === undefined ? null : modelAccessOf(body.modelAccess, minter);
-    const { record, key } = await createApiKey(tenant, body.label ?? "", who, undefined, grant.role, grant.workspaces, { personBound: bound(req), ...setup(req), ...descent(req), expiresAt, ...requireCustomer, ...(modelAccess ? { models: modelAccess } : {}) });
+    const { value: { record, key }, replay } = await mintOnce(req, tenant, body.label ?? "", who, undefined, grant.role, grant.workspaces, { personBound: bound(req), ...setup(req), ...descent(req), expiresAt, ...requireCustomer, ...(modelAccess ? { models: modelAccess } : {}) });
     // Read the caller again once the key exists: a demotion whose sweep ran
     // between the first read and the insert would miss this key, and the
     // secret below would outlive the standing that gave it (Codex review,
@@ -182,13 +195,13 @@ async function postOnce(req: NextRequest) {
       }
     }
     const access = modelAccess ? { modelAccess: { capUsd: modelAccess.capUsd, dailyUsd: modelAccess.dailyUsd, walletUsd: modelAccess.walletUsd } } : {};
-    await audit("apikey.created", {
+    if (!replay) await audit("apikey.created", {
       actor: by,
       tenant,
       subject: record.id,
       detail: { label: record.label, prefix: record.prefix, role: record.role, workspaces: record.workspaces ?? null, expiresAt: record.expiresAt ?? null, ...access },
     });
-    if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, { en: modelAccess ? (name: string) => `a new API key that may also call ${name}'s models was created` : "a new API key was created", fa: modelAccess ? (name: string) => `یک کلید API جدید ساخته شد که می‌تواند مدل‌های ${name} را هم صدا بزند` : "یک کلید API جدید ساخته شد" }, clientIp(req), pageBrand(req));
+    if (!replay && who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, { en: modelAccess ? (name: string) => `a new API key that may also call ${name}'s models was created` : "a new API key was created", fa: modelAccess ? (name: string) => `یک کلید API جدید ساخته شد که می‌تواند مدل‌های ${name} را هم صدا بزند` : "یک کلید API جدید ساخته شد" }, clientIp(req), pageBrand(req));
     return versionedJson(req, { ok: true, key, id: record.id, prefix: record.prefix, role: record.role, workspaces: record.workspaces ?? null, expiresAt: record.expiresAt ?? null, ...access, ...(modelAccess ? { gatewayUrl: brandAddress(gatewayUrl(req), discoveryBrand(req), "gateway") } : {}) });
   } catch (err) {
     return errorResponse(err);
@@ -283,7 +296,7 @@ async function mintA2aKey(
   // A service key lives at most SERVICE_KEY_MAX_DAYS, and that long when
   // unsaid: it outlives every person, so it must not outlive its rotation.
   const expiresAt = owner ? serviceKeyExpiry(body.expires) : parseKeyExpiry(body.expires);
-  const { record, key } = await createApiKey(tenant, body.label ?? "", who, undefined, grant.role, grant.workspaces, {
+  const { value: { record, key }, replay } = await mintOnce(req, tenant, body.label ?? "", who, undefined, grant.role, grant.workspaces, {
     personBound: bound(req),
     // Never through the setup door or as a `foldrun login` descendant: a
     // service key is the project's, and a password change is not its end.
@@ -291,13 +304,13 @@ async function mintA2aKey(
     expiresAt,
     a2a: { workspace, flows, maxTasks, ...(owner ? { serviceAccount: owner.serviceAccount } : {}) },
   });
-  await audit("apikey.created", {
+  if (!replay) await audit("apikey.created", {
     actor: by,
     tenant,
     subject: record.id,
     detail: { label: record.label, prefix: record.prefix, purpose: "a2a", workspace, flows, maxTasks, expiresAt: record.expiresAt ?? null, ...(owner ? { serviceAccount: owner.serviceAccount, serviceAccountName: owner.name } : {}) },
   });
-  if (who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, { en: "a new A2A key was created", fa: "یک کلید A2A جدید ساخته شد" }, clientIp(req), pageBrand(req));
+  if (!replay && who && record.createdBy) sendSecurityNotice(tenant, record.createdBy, { en: "a new A2A key was created", fa: "یک کلید A2A جدید ساخته شد" }, clientIp(req), pageBrand(req));
   return versionedJson(req, {
     ok: true,
     key,

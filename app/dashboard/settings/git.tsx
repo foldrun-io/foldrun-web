@@ -25,6 +25,7 @@ export interface ConnectionView {
   accountType: string | null;
   createdAt: string;
   suspendedAt: string | null;
+  reconnectNeeded?: boolean;
 }
 
 interface Choice {
@@ -197,6 +198,7 @@ export function GitConnections({ manage }: { manage: boolean }) {
                     <span>{NAME[c.provider]}</span>
                     <span className="font-mono">{c.account ?? c.id}</span>
                     {c.provider === "gitlab" && c.host !== "gitlab.com" && <span className="text-fg-tertiary">({c.host})</span>}
+                    {c.reconnectNeeded && <Chip tone="warn">{$t("settings.git.reconnectNeeded")}</Chip>}
                     {c.suspendedAt && <Chip tone="warn">{$t("settings.git.suspended")}</Chip>}
                   </p>
                   <p className="text-xs text-fg-tertiary">

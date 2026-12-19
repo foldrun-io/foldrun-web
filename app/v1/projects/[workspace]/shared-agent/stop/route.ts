@@ -40,7 +40,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     const how = await stopSharedTurn(tenant, workspace, state.busy.runId);
     if (how === "run") {
       try {
-        stopRun(tenant, workspace, state.busy.runId);
+        stopRun(tenant, workspace, state.busy.runId, { by: who.actor.name });
       } catch {
         /* it ended meanwhile: the finish below says how */
       }

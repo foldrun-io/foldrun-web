@@ -17,6 +17,7 @@ const Connection = obj(
     createdBy: str("the member who connected it (a user id)"),
     createdAt: str(),
     updatedAt: str(),
+    reconnectNeeded: bool,
     suspendedAt: nullable(str("GitHub suspended the installation")),
   },
   ["id", "provider", "brand", "host", "externalId", "createdAt"],

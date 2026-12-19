@@ -135,7 +135,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
             done.push({ runId: run.id, ok: false, error: SHARED_STOP_REFUSED });
             continue;
           }
-          stopRun(tenant, workspace, run.id);
+          stopRun(tenant, workspace, run.id, { by: actor.name });
           done.push({ runId: run.id, ok: true });
         } else if (body.action === "delete") {
           // DELETE …/runs/<id>'s own erase: stopped first when still going.

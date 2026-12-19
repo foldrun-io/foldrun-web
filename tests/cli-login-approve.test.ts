@@ -51,3 +51,37 @@ test("two DIFFERENT requests approved at once both land: neither write loses the
   assert.equal((await pollCliLogin(a.id)).status, "approved", "a was not written back to approving by b");
   assert.equal((await pollCliLogin(b.id)).status, "approved");
 });
+
+test("the CLI can retry a lost collection response until it acknowledges the grant", async () => {
+  const req = await beginCliLogin("receipt");
+  assert.equal(await decideCliLogin(req.code, "approve", person), "approved");
+  const first = await pollCliLogin(req.id, "device", true);
+  assert.equal(first.status, "approved");
+  const replay = await pollCliLogin(req.id, "device", true);
+  assert.equal(replay.status, "approved");
+  assert.ok(first.status === "approved" && replay.status === "approved" && first.grant.key === replay.grant.key);
+  const { acknowledgeCliLogin, sweepExpiredCliGrants } = await import("../server/cli-login.ts");
+  const file = path.join(process.env.FOLDRUN_DATA!, "cli-logins.json");
+  const rows = JSON.parse(fs.readFileSync(file, "utf8"));
+  rows.find((r: {id: string}) => r.id === req.id).expiresAt = new Date(Date.now() - 1000).toISOString();
+  fs.writeFileSync(file, JSON.stringify(rows));
+  await sweepExpiredCliGrants();
+  await acknowledgeCliLogin(req.id, first.grant.key);
+  assert.ok(!(await listApiKeys("acme")).find(k => k.id === first.grant.keyId)?.revokedAt);
+  await assert.rejects(acknowledgeCliLogin(req.id, first.grant.key), { status: 409 });
+  assert.equal((await pollCliLogin(req.id, "device", true)).status, "expired");
+});
+
+test("an interrupted approval cannot leave a minted key without its grant", async t => {
+  const req = await beginCliLogin("interrupted");
+  const before = (await listApiKeys("acme")).length;
+  const write = fs.writeFileSync;
+  t.mock.method(fs, "writeFileSync", (...args: Parameters<typeof write>) => {
+    if (String(args[0]).includes("cli-logins.json") && String(args[1]).includes('"approved"')) throw new Error("interrupted approval");
+    return write(...args);
+  });
+  await assert.rejects(decideCliLogin(req.code, "approve", person), /interrupted approval/);
+  t.mock.restoreAll();
+  const poll = await pollCliLogin(req.id);
+  assert.ok((await listApiKeys("acme")).length === before || poll.status === "approved");
+});
