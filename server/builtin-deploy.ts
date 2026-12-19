@@ -7,7 +7,7 @@ import { LIBRARY_KINDS, LIBRARY_TEXT_EXT, validateLibraryFile, type LibraryKind 
 import { checkFiles } from "@/lib/deploy";
 import { flushRevisions } from "@/lib/workspace-revisions";
 import { newRevisionId, revisionFile } from "@/lib/history";
-import { randomBytes } from "node:crypto";
+import { interruptedPushResult, pushOperationId } from "./repo-push-receipt";
 import { ownModelKeysOn } from "@/platform/model-choice";
 import { isSkillAsset, fileBytes } from "@/lib/deploy-file";
 import { accountDir } from "@/lib/store";
@@ -44,7 +44,7 @@ function liveOrganizationPaths(dir: string) {
 }
 
 export async function builtinDeploy(job: PushJob) {
-  if (job.status === "in_progress") return { status: "failed", reason: "Worker interrupted. Check Versions before retrying." };
+  if (job.status === "in_progress") return interruptedPushResult(job);
   const superseded = new Error("A newer push or repository link replaced this job");
   return admitted("deploy", job.tenant, async () => {
     if (await newerPush(job)) throw superseded;
@@ -123,7 +123,7 @@ export async function builtinDeploy(job: PushJob) {
         }
         replaceSource(dir, removed, [...prune].sort().reverse(), writes, { tenant: job.tenant, scope: "@library",
           files: changes,
-          meta: { id: newRevisionId(), operationId: randomBytes(12).toString("hex"), by: job.pusher, message: "Deploy Organization Git " + sha, commit: sha, forceRevision: true, fromOrganizationGit: true },
+          meta: { id: newRevisionId(), operationId: pushOperationId(job), by: job.pusher, message: "Deploy Organization Git " + sha, commit: sha, forceRevision: true, fromOrganizationGit: true },
         });
         return { status: "success" };
       })));
@@ -131,7 +131,7 @@ export async function builtinDeploy(job: PushJob) {
     await freshenProject(job.tenant, job.project, true);
     const response = await withRepoChanges(job.tenant, () => applyProjectDeploy({ tenant: job.tenant, workspace: job.project, files, commit: sha,
       actor: { name: job.pusher, kind: "key", role: "editor" }, git: {
-        confirmedRemoved: job.confirmedRemoved,
+        operationId: pushOperationId(job), confirmedRemoved: job.confirmedRemoved,
         source: { source: "git", provider: "foldrun", sha, repo: job.repo, branch: "main", pusher: job.pusher, delivery: job.delivery },
         applyCurrent: write => applyCurrent(() => {
           if (readRepoLink(job.tenant, job.project, true)) throw superseded;

@@ -1,5 +1,6 @@
 import { repoDeployOutcome } from "./repo-deploy-outcome";
 import { RUN_WAIT_EXPIRED } from "../shared/repo-push-reasons";
+import { interruptedPushResult, pushOperationId } from "./repo-push-receipt";
 import { builtinDeploy } from "./builtin-deploy";
 import { NextRequest } from "next/server";
 import { fetchPublic } from "@/platform/ssrf";
@@ -96,6 +97,7 @@ async function download(job: PushJob, conn: RepoConnection, req: NextRequest) {
 async function run(job: PushJob) {
   if (job.provider === "foldrun") return builtinDeploy(job);
   const conn = await getRepoConnection(job.tenant, job.connectionId);
+  if ((!conn || conn.suspendedAt) && job.status === "in_progress") return interruptedPushResult(job);
   if (!conn || conn.suspendedAt) return { status: "failed", reason: "Repository connection unavailable" };
   const dashboard = conn.brand === "cloudagent" ? cloudagentOrigin() : installOrigin();
   const req = new NextRequest(dashboard ?? "http://localhost");
@@ -114,6 +116,23 @@ async function run(job: PushJob) {
       await response.body?.cancel();
     } else {
       const token = await githubToken(conn, job.repo, "checks");
+      if (!check) {
+        // The previous POST may have succeeded even if its response was lost.
+        for (let page = 1; ; page++) {
+          const list = await call(`${GITHUB_API}/repos/${job.repo}/commits/${job.sha}/check-runs?filter=all&per_page=100&page=${page}`, {
+            method: "GET", headers: { authorization: "Bearer " + token },
+          });
+          const runs = list.body.check_runs;
+          if (list.status !== 200 || !Array.isArray(runs)) throw new Error("Could not reconcile GitHub checks");
+          const prior = runs.find(r => r.external_id === String(job.id) && r.name === name && String(r.app?.id) === String(githubApp(conn.brand)?.appId));
+          if (prior && typeof prior.id === "number") {
+            check = String(prior.id);
+            await saveProviderCheck(job, prior.id);
+            break;
+          }
+          if (runs.length < 100) break;
+        }
+      }
       const finished = state === "success" || state === "failure";
       const result = await call(`${GITHUB_API}/repos/${job.repo}/check-runs${check ? "/" + check : ""}`, { method: check ? "PATCH" : "POST",
         headers: { authorization: "Bearer " + token, "content-type": "application/json" },
@@ -126,9 +145,9 @@ async function run(job: PushJob) {
     }
   };
   if (job.status === "in_progress") {
-    const reason = "Worker interrupted. Check Versions before retrying.";
-    await report("failure", reason).catch(() => {});
-    return { status: "failed", reason };
+    const result = await interruptedPushResult(job);
+    await report(result.status === "success" ? "success" : "failure", result.reason).catch(() => {});
+    return result;
   }
   if (!job.waitingSince) await report("queued").catch(() => {});
   let outcome: { status: string; reason?: string };
@@ -147,7 +166,7 @@ async function run(job: PushJob) {
       });
       if (!samePushLink(job, readRepoLink(job.tenant, job.project)) || await newerPush(job)) throw stale;
       const response = await applyProjectDeploy({ tenant: job.tenant, workspace: job.project, files: archiveFiles(bytes, job.sha, job.folder), commit: job.sha,
-        actor: { kind: "key", name: "key:git:" + job.provider + ":" + job.pusher, role: "editor" }, git: { applyCurrent: write => applyCurrentPush(job, stale, write), confirmedRemoved: job.confirmedRemoved,
+        actor: { kind: "key", name: "key:git:" + job.provider + ":" + job.pusher, role: "editor" }, git: { operationId: pushOperationId(job), applyCurrent: write => applyCurrentPush(job, stale, write), confirmedRemoved: job.confirmedRemoved,
           source: { source: "git", provider: job.provider, repo: job.repo, branch: job.branch, sha: job.sha, pusher: job.pusher, delivery: job.delivery } } });
       return repoDeployOutcome(response);
     });

@@ -27,7 +27,7 @@ mock.module("@/platform/repo-push", { namedExports: {
   newerPush: async () => newer, applyCurrentPush: async (_job: PushJob, _stale: Error, write: () => unknown) => write(),
 } });
 mock.module("../server/repo-connect.ts", { namedExports: {
-  ...connect, githubApp: () => ({}), installationToken: async (_app: unknown, _id: string, grant: unknown) => { grants.push(grant); return "temporary"; },
+  ...connect, githubApp: () => ({ appId: "99" }), installationToken: async (_app: unknown, _id: string, grant: unknown) => { grants.push(grant); return "temporary"; },
   gitlabTokenFor: async () => ({ app: { base: "https://gitlab.example.test" }, token: "temporary" }),
 } });
 const { runRepoPushJobs } = await import("../server/repo-push-worker.ts");
@@ -50,6 +50,7 @@ for (const provider of ["github","gitlab"] as const) {
       manual: false, providerCheckId: null, confirmedRemoved: null, waitingSince: null, retryAt: null, status: "queued", createdAt: new Date(), reason: null };
     const source = "---\nname: site\n---\n\nDeployed from git.\n";
     let archive = packSnapshot([{ path: "prefix/AGENTS.md", mode: 0o644, content: Buffer.from(source) }]).archive;
+    let lostCheck = false;
     const states: string[] = [];
     const requests: string[] = [];
     const guarded: string[] = [];
@@ -70,9 +71,14 @@ for (const provider of ["github","gitlab"] as const) {
       if (url.pathname.includes("/tarball/")) return new Response(null, {status:302, headers:{location:"https://codeload.github.com/org/app/tar.gz/" + next.sha}});
       if (url.pathname.endsWith("/archive.tar.gz")) return new Response(new Uint8Array(archive));
       if (provider === "github") {
+        if (init?.method === "GET") return Response.json({ check_runs: lostCheck ? [{ name: "Foldrun deploy", id: 123, external_id: String(next.id), app: { id: 99 } }] : [] });
         const body = JSON.parse(String(init?.body));
         states.push(body.conclusion ?? body.status);
         assert.equal(body.details_url,"https://dash.example.test/dashboard/site/history");
+        if (next.id === 2 && body.status === "queued" && init?.method === "POST") {
+          lostCheck = true;
+          throw new Error("lost create-check response");
+        }
         if (body.status === "queued") return Response.json({ id: 123 }, { status: 201 });
         assert.equal(init?.method, "PATCH");
       } else {
@@ -125,7 +131,10 @@ for (const provider of ["github","gitlab"] as const) {
       const revision = (await listRevisions(tenant, project))[0];
       assert.equal(JSON.parse(revision.message).delivery, "delivery-1");
       assert.equal(revision.by, "key:git:" + provider + ":external-contributor");
-      next = { ...next, waitingSince: null, reason: null, sha: "4".repeat(40), delivery: "delivery-2" };
+      next = { ...next, status: "in_progress" };
+      await runRepoPushJobs();
+      assert.equal(result?.status, "success", "the revision survived the lost job result");
+      next = { ...next, status: "queued", id: 2, waitingSince: null, reason: null, sha: "4".repeat(40), delivery: "delivery-2" };
       states.length = 0;
       grants.length = 0;
       await runRepoPushJobs();

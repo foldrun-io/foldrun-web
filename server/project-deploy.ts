@@ -29,7 +29,7 @@ function refusedPlan(plan: ReturnType<typeof planDeploy>) {
 export async function applyProjectDeploy({ tenant, workspace, actor, files, commit, force = false, keepSkillAssets = false, expectRemoved, git }: {
   tenant: string; workspace: string; actor: Pick<Actor, "kind" | "name" | "role">;
   files: DeployFile[]; commit: string | null; force?: boolean; keepSkillAssets?: boolean; expectRemoved?: string[];
-  git?: { source: Record<string, string>; confirmedRemoved: string[] | null; applyCurrent<T>(write: () => T): Promise<T> };
+  git?: { operationId?: string; source: Record<string, string>; confirmedRemoved: string[] | null; applyCurrent<T>(write: () => T): Promise<T> };
 }) {
   // The deployed AGENTS.md may not change the workspace's policy keys
   // past an editor (server/workspace-policy.ts, 30 Oct 2026); a deploy
@@ -72,7 +72,7 @@ export async function applyProjectDeploy({ tenant, workspace, actor, files, comm
           policyEvents,
           result: deployWorkspace(tenant, workspace, files, {
             commit, by: actor.name,
-            ...(git && { by: actor.name, message: JSON.stringify(git.source), fromOrganizationGit: git.source.provider === "foldrun", forceRevision: true }),
+            ...(git && { by: actor.name, operationId: git.operationId, message: JSON.stringify(git.source), fromOrganizationGit: git.source.provider === "foldrun", forceRevision: true }),
             force,
             keepSkillAssets,
             preserveRuntimeData: !!git,
