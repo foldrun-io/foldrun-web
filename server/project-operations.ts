@@ -118,6 +118,10 @@ async function cleanDeletedProject(op: ProjectOperation) {
 }
 
 export async function removeProject(tenant: string, project: string, actor: string, expectedId?: string) {
+  // Only a delete resuming its own pending operation passes the source write
+  // guard (which refuses any project with an operation); a fresh delete keeps
+  // the guard, so a move reserved meanwhile still refuses it.
+  const resuming = !!projectOperation(tenant, project);
   return withSourceLock(tenant, project, async () => {
     let op = projectOperation(tenant, project);
     if (expectedId && op?.id !== expectedId) return;
@@ -129,7 +133,7 @@ export async function removeProject(tenant: string, project: string, actor: stri
       saveProjectOperation(op);
     }
     await cleanDeletedProject(op);
-  }, { ownershipChange: true });
+  }, { ownershipChange: resuming });
 }
 
 export async function renameProject(tenant: string, project: string, to: string, actor: string, expectedId?: string, updateSettings?: () => Promise<void>) {
