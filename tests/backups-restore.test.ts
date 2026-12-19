@@ -221,3 +221,18 @@ test("the restore request and its pending notice survive a lost answer", async (
   const pending = await (await import("../server/restore-notices.ts")).pendingRestoreNotices();
   assert.equal(pending.filter(r => r.id === first.id).length, 1);
 });
+
+test("a sweep and an immediate restore notice cannot both enter delivery", async t => {
+  const notices = await import("../server/restore-notices.ts");
+  const file = path.join(process.env.FOLDRUN_DATA!, ".restore-mail.json");
+  const request = { id: "rr_contended", tenant: "acme", status: "requested" } as import("@/platform/backups").RestoreRequest;
+  fs.writeFileSync(file, JSON.stringify([request]));
+  const read = fs.readFileSync;
+  let lookups = 0;
+  t.mock.method(fs, "readFileSync", (...args: Parameters<typeof read>) => {
+    if (String(args[0]) === path.join(process.env.FOLDRUN_DATA!, "users.json")) lookups++;
+    return read(...args);
+  });
+  await Promise.all([notices.deliverRestoreNotice(request), notices.deliverRestoreNotice(request)]);
+  assert.equal(lookups, 1, "only the claim holder looks up the mail recipient");
+});
