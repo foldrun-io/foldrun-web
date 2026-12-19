@@ -12,6 +12,7 @@ process.env.FOLDRUN_SECRET_KEY = "project-move-offers-test";
 delete process.env.FOLDRUN_DATABASE_URL;
 delete process.env.FOLDRUN_REDIS_URL;
 delete process.env.FOLDRUN_PROJECT_MOVE_OFFERS;
+delete process.env.FOLDRUN_PROJECT_MOVE_EXECUTION;
 delete process.env.FOLDRUN_RESEND_API_KEY;
 delete process.env.FOLDRUN_CLOUDAGENT_RESEND_API_KEY;
 
@@ -271,6 +272,8 @@ test("accept saves consent without creating a destination project", async () => 
   assert.equal(row?.acceptedReview, review.reviewVersion);
   assert.ok(fs.existsSync(folder("accepted")));
   assert.ok(!fs.existsSync(folder("accepted", "target")));
+  await codeIs(await decide(id, "accept", targetHeaders, { reviewVersion: review.reviewVersion, execute: true }, "execute-later"),
+    409, "move_state_conflict");
 });
 
 test("CloudAgent's offer notice uses Persian, its branded sign-in link and a stable delivery key", async (t) => {
@@ -354,4 +357,46 @@ test("offer and name confirmation reach the receiving admins on the sender's mov
   });
   assert.ok(invited.ok);
   assert.equal(platformMailAllowance(owner.tenant, "invites", key), inviteAllowance - 1);
+});
+
+test("execution on refuses a file-backed project before accepting", async () => {
+  const { id } = await offer("local-execution", idDestination, sourceHeaders);
+  await deliver();
+  process.env.FOLDRUN_PROJECT_MOVE_EXECUTION = "1";
+  try {
+    const review = await (await read(id, targetHeaders)).json();
+    assert.equal(review.executionAvailable, false);
+    assert.equal(review.executionBlocker, "unsupported_layout");
+    await codeIs(await decide(id, "accept", targetHeaders, { reviewVersion: review.reviewVersion, execute: true }), 422, "unsupported_project_data");
+    assert.equal((await readMove(id))?.status, "requested");
+    const pinned = { ...targetHeaders, "foldrun-version": "2026-12-28" };
+    assert.equal((await (await decide(id, "accept", pinned, { reviewVersion: review.reviewVersion })).json()).status, "accepted");
+    assert.equal((await readMove(id))?.execution, undefined);
+    assert.equal((await (await decide(id, "cancel", sourceHeaders)).json()).status, "cancelled");
+  } finally {
+    delete process.env.FOLDRUN_PROJECT_MOVE_EXECUTION;
+  }
+});
+
+test("cutover rejects a destination roster changed after the review", async () => {
+  const { assertMoveRoster } = await import("../server/project-move-offers.ts");
+  const { id } = await offer("locked-roster");
+  await deliver();
+  const stored = (await readMove(id))!;
+  const accepted = { ...stored, execution: { phase: "verified" as const, startedAt: Date.now(), roster: [[target.id, "owner"]] } };
+  assert.doesNotThrow(() => assertMoveRoster(accepted, people));
+  const granted = { ...sender, tenant: "target", owner: false, role: "editor" as const, workspaces: ["locked-roster"] };
+  assert.throws(() => assertMoveRoster(accepted, [...people, granted]), { code: "move_target_changed" });
+  const reviewed = { ...accepted, execution: { ...accepted.execution, roster: [[target.id, "owner"], [sender.id, "editor"]].sort() } };
+  assert.throws(() => assertMoveRoster(reviewed, [...people, { ...granted, role: "admin" }]), { code: "move_target_changed" });
+});
+
+test("execution admits storage overage when the destination has a project slot", async () => {
+  const { assertMoveCapacity } = await import("../server/project-move-offers.ts");
+  const capacity = {
+    projects: { used: 1, limit: 2, fits: true, nameAvailable: true },
+    storage: { usedBytes: 90, incomingBytes: 20, projectedBytes: 110, includedBytes: 100, withinAllowance: false },
+  };
+  assert.doesNotThrow(() => assertMoveCapacity(capacity));
+  assert.throws(() => assertMoveCapacity({ ...capacity, projects: { ...capacity.projects, fits: false } }), { status: 402 });
 });

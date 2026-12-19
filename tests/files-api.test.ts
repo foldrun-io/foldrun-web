@@ -2,9 +2,9 @@
 // docs/anthropic-api-plan.md, F1): upload, list, get, content, delete; the
 // project from the key or `anthropic-workspace-id`; expiry folded in the id.
 //
-//   node --import ./tests/register.mjs --test tests/files-api.test.ts
+//   node --import ./tests/register.mjs --experimental-test-module-mocks --test tests/files-api.test.ts
 
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -19,6 +19,11 @@ delete process.env.FOLDRUN_REDIS_URL;
 process.env.FOLDRUN_DISABLE_WORKER = "1";
 process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 
+const fence = await import("@/platform/project-move-fence");
+let deskGeneration = "";
+mock.module(import.meta.resolve("@/platform/project-move-fence"), {
+  namedExports: { ...fence, projectMoveGeneration: (tenant: string, workspace: string) => tenant === "acme" && workspace === "desk" ? deskGeneration : "" },
+});
 const { NextRequest } = await import("next/server");
 const { createApiKey } = await import("../server/auth.ts");
 type Req = InstanceType<typeof NextRequest>;
@@ -324,4 +329,29 @@ test("Files API objects are not a run's files: the run mirror never holds them, 
   fs.writeFileSync(path.join(root, "api-files", up.id, "mirror.txt"), "an old copy");
   await materializeFiles(TENANT, "desk");
   assert.equal(fs.existsSync(path.join(root, "api-files")), false);
+});
+
+test("Files retries use the authorized project's incarnation for both scope and header selectors", async (t) => {
+  t.after(() => { deskGeneration = ""; });
+  for (const { key, header, selector } of [
+    { key: deskOnly, header: {}, selector: "scope" },
+    { key: admin, header: { "anthropic-workspace-id": "desk" }, selector: "header" },
+  ]) {
+    const send = async () => {
+      const headers = new Headers({ authorization: `Bearer ${key}`, "idempotency-key": `file-move-${selector}` });
+      if (header["anthropic-workspace-id"]) headers.set("anthropic-workspace-id", header["anthropic-workspace-id"]);
+      const response = await files.POST(new NextRequest("http://localhost/v1/files", {
+        method: "POST", headers, body: form("same.txt", "same bytes"),
+      }));
+      assert.equal(response.status, 200);
+      return (await response.json()).id as string;
+    };
+    deskGeneration = "";
+    const before = await send();
+    assert.equal(await send(), before);
+    deskGeneration = "incoming-instance";
+    const after = await send();
+    assert.notEqual(after, before);
+    assert.equal(await send(), after);
+  }
 });

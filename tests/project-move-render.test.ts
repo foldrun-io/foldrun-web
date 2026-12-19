@@ -75,3 +75,18 @@ test("both move catalogs expand the shared project term across capacity and impa
       "itemProjectHistory", "itemVaultSecrets"]) assert.match(String(expanded[key]), /TEST_TERM/, key);
   }
 });
+
+test("polling a moving receipt keeps all loaded inbox rows and the next cursor", async () => {
+  const { refreshMovingReceipt } = await import("../components/project-move-inbox.tsx");
+  const { moveReceipt } = await import("../server/project-move-offers.ts");
+  const base = {
+    id: "first", project: "desk", source: "source", target: "target", status: "requested",
+    expiresAt: new Date(Date.now() + 60_000).toISOString(), revision: 0,
+    sourceActor: "source-owner", sourceStay: null, sourceInstance: "head", sendFingerprint: "", decisions: {}, notices: [],
+  } as const;
+  const first = moveReceipt({ ...base, notices: [] }, "incoming");
+  const moving = moveReceipt({ ...base, id: "second", status: "moving", notices: [] }, "incoming");
+  const finished = { ...moving, status: "moved" as const };
+  assert.deepEqual(refreshMovingReceipt({ moves: [first, moving], nextCursor: "second" }, finished),
+    { moves: [first, finished], nextCursor: "second" });
+});

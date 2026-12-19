@@ -95,6 +95,14 @@ export async function register() {
       setInterval(invites, 3_600_000).unref();
     }
 
+    // Finish reserved moves even when flow scheduling or new execution is disabled.
+    if (databaseEnabled()) {
+      const { runProjectMoveJobs } = await import("@/server/project-move-worker.ts");
+      const moveJobs = () => void runProjectMoveJobs().catch((err) => opsError("project_moves.worker_failed", err));
+      setTimeout(moveJobs, 5_000).unref();
+      setInterval(moveJobs, 5_000).unref();
+    }
+
     // What the hosted app runs beside itself (server/hosted-services.ts —
     // foldrun-admin's); nothing in the public edition.
     const { startHostedServices } = await import("@/server/hosted-services.ts");

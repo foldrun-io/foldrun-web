@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { arrivalNow } from "@/lib/arrival";
 import { callerOf, type InboundStart } from "@/server/start-hooks";
+import { assertProjectMoveAccess, projectMoveGeneration } from "@/platform/project-move-fence";
 import { openInboundId } from "@/lib/inbound";
 import { webhookToken, hookGeneration } from "@/lib/webhook";
 import { assertWorkspaceScope, errorResponse, payerOf, starterOf, refuse, requirePermission } from "@/server/api";
@@ -36,6 +37,8 @@ async function deliver(req: NextRequest, ctx: Context) {
       return limited || refuse("invalid inbound ID", 401);
     }
     if (req.method === "GET" && target.kind !== "webhook") return refuse("POST required", 405);
+    await assertProjectMoveAccess(target.tenant, target.workspace, true);
+    if ((target.generation ?? "") !== projectMoveGeneration(target.tenant, target.workspace)) return refuse("invalid inbound ID", 401);
     if (target.kind === "a2a") return serveRpc(req, { ...target, flow: target.name });
 
     // A reader may see a header-only address. It cannot deliver by itself,

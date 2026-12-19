@@ -1,3 +1,5 @@
+import { moveSetup } from "@/platform/project-move-setup";
+import { assertProjectMoveAccess } from "@/platform/project-move-fence";
 import { capRefusal } from "@/lib/caps";
 import { runBudgetOverride } from "@/lib/run-budget";
 // A2A — serving published flows to outside agents (1 Nov 2026). The routes
@@ -112,9 +114,24 @@ function reachable(caller: A2aCaller | null, tenant: string, workspace: string, 
     return null; // a name that is not one, a workspace that is not there
   }
   const pub = flow?.a2a;
-  if (!flow || flow.name !== flowName || !isA2aPublished(pub)) return null;
+  if (!flow || flow.name !== flowName || !isA2aPublished(pub) || !isPublicationReviewed(tenant, workspace, flow)) return null;
   return { tenant, workspace, flow, pub };
 }
+
+function isPublicationReviewed(tenant: string, workspace: string, flow: FlowInfo): boolean {
+  const setup = moveSetup(tenant, workspace);
+  if (!setup) return true;
+  const digest = setup.a2a?.[flow.name];
+  if (typeof digest !== "string") return false;
+  try {
+    const file = path.join(workspaceDir(tenant, workspace), "flows", path.basename(flow.file));
+    return createHashOfFlow(file) === digest;
+  } catch {
+    return false;
+  }
+}
+
+const createHashOfFlow = (file: string) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 
 /** A refusal at the HTTP layer, in JSON-RPC's shape (the caller's client
  *  reads `error` either way). 401s say how to authenticate. */
@@ -171,6 +188,7 @@ export async function serveCard(req: NextRequest, p: { tenant: string; workspace
     // names the flow. Either way an unpublished flow has no card at all —
     // and without a key every other card is the same 401, so a stranger
     // cannot tell a private card from no card.
+    await assertProjectMoveAccess(p.tenant, p.workspace, false);
     const open = reachable(null, p.tenant, p.workspace, p.flow);
     let target: Target | null = open && open.pub.publicCard ? open : null;
     if (target) {
@@ -207,6 +225,7 @@ export async function serveIndex(req: NextRequest): Promise<Response> {
     if (!who.ok) return who.res;
     const c = who.caller;
     const p = { tenant: c.tenant, workspace: c.grant.workspace };
+    await assertProjectMoveAccess(p.tenant, p.workspace, false);
     const origin = publicOrigin(req);
     const agents = c.grant.flows
       .map((f) => reachable(c, p.tenant, p.workspace, f))
@@ -875,7 +894,7 @@ export async function workspaceA2a(req: NextRequest, tenant: string, workspace: 
       const pub = f.a2a!;
       return {
         flow: f.name,
-        published: pub.publish,
+        published: pub.publish && isPublicationReviewed(tenant, workspace, f),
         publicCard: pub.publicCard,
         name: pub.name ?? f.name,
         description: pub.description ?? f.description ?? null,

@@ -11,11 +11,14 @@
 // FOLDRUN_PLAN_WORKSPACES is set, because there is no plan.
 
 import fs from "node:fs";
-import { listWorkspaces, listWorkspaceNames, workspaceDir } from "@/lib/store";
+import { syncFromHeads } from "@/lib/workspace-revisions";
+import { withSourceLock } from "@/lib/source-lock";
+import { listWorkspaceNames, workspaceDir } from "@/lib/store";
 import { platform } from "@/lib/platform";
 import { billing } from "@/platform/billing";
 import { settingText } from "@/platform/settings";
 import { databaseEnabled, db, withNamedLock } from "@/platform/db";
+import { assertProjectMoveAccess, projectMoveNames } from "@/platform/project-move-fence";
 import { PlanLimitRefused, allowedOf, countHasRoom, enforcedLimits, limitsSwitchedOn } from "@/platform/plan-limits";
 
 /** How many workspaces the account may have, or null for no limit. */
@@ -38,8 +41,8 @@ export async function workspaceCapRefusal(tenant: string, name: string): Promise
   // account with no plan, or with operator levers but no plan name.
   const cap = workspaceCap(await billing().plan(tenant), Number(settingText("FOLDRUN_PLAN_WORKSPACES")));
   if (cap === null) return null;
-  const existing = listWorkspaces(tenant);
-  if (existing.some((w) => w.name === name) || existing.length < cap) return null;
+  const existing = await projectNames(tenant);
+  if (existing.has(name) || existing.size < cap) return null;
   return `this plan includes ${cap} project${cap === 1 ? "" : "s"} — delete one or upgrade`;
 }
 
@@ -54,6 +57,7 @@ export async function workspaceCapRefusal(tenant: string, name: string): Promise
  */
 export async function withProjectRoom<T>(tenant: string, name: string, make: () => T | Promise<T>): Promise<T> {
   return withProjectLock(tenant, async (room) => {
+    await freshenProjectCreation(tenant, name);
     // A project another pod made and committed is not new either: counting
     // it as one would refuse its own name at the last slot (Codex r2 #3).
     if (!fs.existsSync(workspaceDir(tenant, name)) && !room.names.has(name)) room.assertRoom();
@@ -61,27 +65,43 @@ export async function withProjectRoom<T>(tenant: string, name: string, make: () 
   });
 }
 
+export async function freshenProjectCreation(tenant: string, name: string) {
+  if (await assertProjectMoveAccess(tenant, name, true, true) === "recreate_source") await syncFromHeads(tenant, name);
+}
+
 /** The project lock itself, for a caller that decides inside it whether it
  *  makes a project at all (sign-up's first `home`): `names` the account's
  *  projects now, `assertRoom` throws plan_limit when one more is too many. */
 export async function withProjectLock<T>(tenant: string, fn: (room: { names: Set<string>; assertRoom: () => void }) => T | Promise<T>): Promise<T> {
-  const limits = platform.edition() === "hosted" ? await enforcedLimits(tenant, { fresh: true }) : null;
-  if (!limits) return fn({ names: new Set(), assertRoom: () => {} });
   const go = async () => {
+    const hosted = platform.edition() === "hosted";
+    const limits = hosted ? await enforcedLimits(tenant, { fresh: true }) : null;
     const names = await projectNames(tenant);
-    // No count in the refusal: a member held to some projects may make one,
-    // and is not shown how many the account holds (Codex code r1 #12).
+    const legacy = hosted && !limits && !await limitsSwitchedOn(tenant);
+    const cap = legacy ? workspaceCap(await billing().plan(tenant), Number(settingText("FOLDRUN_PLAN_WORKSPACES"))) : null;
     return fn({ names, assertRoom: () => {
-      if (!countHasRoom(allowedOf(limits, "projects"), names.size)) throw new PlanLimitRefused(limits, "projects", null, { needed: names.size + 1 });
+      if (limits && !countHasRoom(allowedOf(limits, "projects"), names.size)) throw new PlanLimitRefused(limits, "projects", null, { needed: names.size + 1 });
+      if (cap !== null && names.size >= cap) {
+        throw Object.assign(new Error(`this plan includes ${cap} project${cap === 1 ? "" : "s"} — delete one or upgrade`), { status: 402, code: "plan_limit" });
+      }
     } });
   };
   return databaseEnabled() ? withNamedLock(`plan:projects:${tenant}`, go, 30_000) : go();
 }
 
+export async function withMoveProjectLocks<T>(
+  source: string, project: string, target: string, targetProject: string, fn: () => Promise<T>,
+) {
+  const [first, second] = source < target ? [[source, project], [target, targetProject]] : [[target, targetProject], [source, project]];
+  const move = { ownershipChange: true };
+  return withSourceLock(first[0], first[1], () => withSourceLock(second[0], second[1],
+    () => withProjectLock(first[0], () => withProjectLock(second[0], fn)), move), move);
+}
+
 /** The account's projects as a plan counts them: this pod's folders, and
  *  every project whose source head the database holds, so one another pod
  *  made and committed counts before this pod mirrors it (Codex r1 #3). */
-export async function projectNames(tenant: string, bothLayouts = false): Promise<Set<string>> {
+export async function projectNames(tenant: string, bothLayouts = false, ignoringMove?: string): Promise<Set<string>> {
   const names = new Set(listWorkspaceNames(tenant, bothLayouts));
   const pool = databaseEnabled() ? db() : null;
   if (pool) {
@@ -89,6 +109,9 @@ export async function projectNames(tenant: string, bothLayouts = false): Promise
     // kept as a head of its own and is no project (Codex code r2 #1).
     const r = await pool.query<{ workspace: string }>("SELECT DISTINCT workspace FROM workspace_heads WHERE tenant = $1 AND scope = 'workspace' AND workspace NOT LIKE '@%'", [tenant]);
     for (const row of r.rows) names.add(row.workspace);
+    const { reserved, retired } = await projectMoveNames(tenant, ignoringMove);
+    for (const name of retired) names.delete(name);
+    for (const name of reserved) names.add(name);
   }
   return names;
 }

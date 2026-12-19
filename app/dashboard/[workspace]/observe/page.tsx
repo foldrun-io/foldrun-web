@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // Observability for one workspace: what the agents actually did, read from
 // the run journals that already hold every fact.
 //
@@ -64,7 +65,8 @@ export default async function ObservePage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", since } = await searchParams;
+  const { tenant: requestedTenant, since } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   const sinceDays = Math.min(Math.max(Number(since) || 30, 1), 365);

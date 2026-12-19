@@ -1,3 +1,4 @@
+import { withSourceLock } from "@/lib/source-lock";
 // A project's linked repository (FOL-767).
 //
 //   GET                                          → { link: { connectionId, provider, repo, repoId, branch, linkedBy, linkedAt } | null }
@@ -56,7 +57,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
     const bad = branchProblem(branch);
     if (bad) return refuse(`the repository's branch ${branch} is not one foldrun can follow: ${bad}`, 409);
     const link = { connectionId: conn.id, provider: conn.provider, repo: repo.name, repoId: repo.id, branch, linkedBy: actor.name, linkedAt: new Date().toISOString() };
-    writeRepoLink(tenant, workspace, link);
+    await withSourceLock(tenant, workspace, async () => writeRepoLink(tenant, workspace, link));
     await audit("repo.linked", { actor: actor.name, tenant, subject: workspace, detail: { provider: conn.provider, repo: repo.name, branch, connection: conn.id } });
     return NextResponse.json({ link });
   } catch (err) {
@@ -69,8 +70,9 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
     const { workspace } = await ctx.params;
     const { tenant, actor } = await requirePermission(req, "project:write");
     known(tenant, workspace);
-    const had = readRepoLink(tenant, workspace);
-    const unlinked = clearRepoLink(tenant, workspace);
+    const { had, unlinked } = await withSourceLock(tenant, workspace, async () => ({
+      had: readRepoLink(tenant, workspace), unlinked: clearRepoLink(tenant, workspace),
+    }));
     if (unlinked) await audit("repo.unlinked", { actor: actor.name, tenant, subject: workspace, detail: { repo: had?.repo ?? null } });
     return NextResponse.json({ ok: true, unlinked });
   } catch (err) {

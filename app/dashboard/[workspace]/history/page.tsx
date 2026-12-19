@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // Every change to this workspace, newest first — the log.
 //
 // The per-file History button answers "what did THIS file used to say". This
@@ -34,7 +35,8 @@ export default async function HistoryPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", page: pageParam, q = "" } = await searchParams;
+  const { tenant: requestedTenant, page: pageParam, q = "" } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   // A workspace no save has touched since history moved off git still has

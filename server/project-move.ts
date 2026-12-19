@@ -1,3 +1,4 @@
+import { assertProjectMoveAccess } from "@/platform/project-move-fence";
 import type { NextRequest } from "next/server";
 import { ApiError, carriesAppToken, requirePerson } from "@/server/api";
 import { accountMoved, ACCOUNT_MOVED } from "@/server/auth";
@@ -54,6 +55,7 @@ async function canPreviewInto(user: string, source: string, target: string) {
 }
 
 export async function moveTargets(who: Awaited<ReturnType<typeof movePerson>>, project: string, q: string): Promise<Organization[]> {
+  await assertProjectMoveAccess(who.tenant, project, false);
   if (!await moveSourceExists(who.tenant, project)) throw new ApiError("Project not found.", 404);
   // An organization's slug is its display name. Read candidates only from
   // this person's current memberships, with the same check used by POST.
@@ -69,6 +71,7 @@ export async function moveTargets(who: Awaited<ReturnType<typeof movePerson>>, p
 
 export async function previewProjectMove(who: Awaited<ReturnType<typeof movePerson>>, project: string, target: string) {
   if (!await canPreviewInto(who.actor.id, who.tenant, target)) throw targetUnavailable();
+  await assertProjectMoveAccess(who.tenant, project, false);
   const inventory = await inventoryProjectMove(who.tenant, project);
   if (!inventory) throw new ApiError("Project not found.", 404);
   const capacity = await projectMoveCapacity(target, project, inventory.meteredBytes);
@@ -80,8 +83,8 @@ export async function previewProjectMove(who: Awaited<ReturnType<typeof movePers
   return { impact: inventory.impact, blockers: inventory.blockers, capacity };
 }
 
-export async function projectMoveCapacity(target: string, project: string, incomingBytes: number | null) {
-  const names = await projectNames(target, true);
+export async function projectMoveCapacity(target: string, project: string, incomingBytes: number | null, ignoringMove?: string) {
+  const names = await projectNames(target, true, ignoringMove);
   const hosted = platform.edition() === "hosted";
   const limits = hosted ? await enforcedLimits(target, { fresh: true }) : null;
   const legacy = hosted && !limits && !await limitsSwitchedOn(target);

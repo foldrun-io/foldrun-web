@@ -1599,11 +1599,14 @@ export async function revokeInvitesBeyond(
   });
 }
 
-export async function listMembers(tenant: string): Promise<{ id: string; email: string; createdAt: string; owner: boolean; role: Role; workspaces: string[] | null }[]> {
+export async function listMembers(tenant: string) {
+  return membersFrom(await readUsers(), tenant);
+}
+export function membersFrom(snapshot: readonly UserRecord[], tenant: string): { id: string; email: string; createdAt: string; owner: boolean; role: Role; workspaces: string[] | null }[] {
   // The owner is marked, so the team list can say who holds the account and
   // hide a Remove button that would only 403. The role is the effective one —
   // derived for the owner, defaulted for members older than roles.
-  const users = await readUsers();
+  const users = [...snapshot];
   const ownerId = ownerOfMembers(users, tenant)?.id;
   return users
     .filter((u) => u.tenant === tenant)

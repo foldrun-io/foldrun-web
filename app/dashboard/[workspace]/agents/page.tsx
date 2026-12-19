@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // Agents — the primary noun. Previously agents were only reachable by
 // scanning the Overview list, which put them below memory files in the
 // navigation. A workspace is made of agents; they get their own page.
@@ -35,7 +36,8 @@ export default async function AgentsPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default" } = await searchParams;
+  const { tenant: requestedTenant } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   const agents = agentsWithActivity(tenant, workspace);

@@ -1,3 +1,5 @@
+import { withSourceLock } from "@/lib/source-lock";
+import { assertProjectMoveAccess } from "@/platform/project-move-fence";
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenant, requireCaller, requirePermission, errorResponse, ApiError, refuse } from "@/server/api";
 import { verifySession, SESSION_COOKIE } from "@/server/users";
@@ -47,6 +49,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
     // as its write is (30 Oct 2026): assertScope guards /v1/projects/…
     // paths only, and this one names the workspace in its own.
     if (kind === "workspace" && actor.workspaces !== null && !scopeAllows(actor.workspaces, id)) throw new ApiError("this project is not one you were given access to", 403);
+    if (kind === "workspace") await assertProjectMoveAccess(tenant, id, false);
     const hit = readAvatar(tenant, kind, id);
     if (!hit) return refuse("no picture", 404);
     return new NextResponse(new Uint8Array(hit.bytes), {
@@ -65,7 +68,8 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ kind: strin
     const tenant = await mayWrite(req, kind, id);
     if (Number(req.headers.get("content-length") ?? 0) > AVATAR_MAX_BYTES) return refuse("image too large — the limit is 1 MB", 413);
     const bytes = Buffer.from(await req.arrayBuffer());
-    setAvatar(tenant, kind, id, bytes);
+    if (kind === "workspace") await withSourceLock(tenant, id, async () => setAvatar(tenant, kind, id, bytes));
+    else setAvatar(tenant, kind, id, bytes);
     return NextResponse.json({ ok: true, url: avatarUrl(tenant, kind, id) });
   } catch (err) {
     return errorResponse(err);
@@ -78,7 +82,10 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ kind: st
     const kind = kindOf(rawKind);
     if (!kind) return refuse("no such kind", 404);
     const tenant = await mayWrite(req, kind, id);
-    return NextResponse.json({ ok: true, removed: deleteAvatar(tenant, kind, id) });
+    const removed = kind === "workspace"
+      ? await withSourceLock(tenant, id, async () => deleteAvatar(tenant, kind, id))
+      : deleteAvatar(tenant, kind, id);
+    return NextResponse.json({ ok: true, removed });
   } catch (err) {
     return errorResponse(err);
   }

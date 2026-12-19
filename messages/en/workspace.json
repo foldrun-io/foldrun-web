@@ -1824,6 +1824,14 @@
     "saveFailed": "The pattern could not be saved. Try again."
   },
   "project-move": {
+    "executionUnavailable": "Project move execution is unavailable for this layout.",
+    "failedDetail": "The move failed. The project remains in the source organization.",
+    "setup": "The project is paused. Review this checklist before resuming it.",
+    "checkSecrets": "Verify project secrets and approve any replacements for inherited secrets.",
+    "checkSchedules": "Review schedules and the destination time zone.",
+    "checkNotifications": "Review project and organization notification destinations.",
+    "checkConnections": "Reconnect integrations and issue new project credentials.",
+    "openTarget": "Open the destination project",
     "title": "Move {@workspace.one}",
     "description": "Preview what a move would affect and check the destination’s capacity.",
     "target": "Destination organization",
@@ -1847,6 +1855,7 @@
     "storageUnknown": "The storage estimate is unavailable.",
     "storageProjected": "Estimated storage after the move is {projected, number} bytes.",
     "storageAllowance": "Estimated storage after the move is {projected, number} bytes. The plan includes {included, number} bytes.",
+    "skillIds": "Skill IDs after the move",
     "storageOverage": "Storage above the included allowance is billed.",
     "revisionBlobs": "Revision blobs",
     "pauseState": "{@workspace.One} pause state",

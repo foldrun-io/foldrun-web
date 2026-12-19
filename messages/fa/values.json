@@ -1,5 +1,8 @@
 {
   "projectMoveStatus": {
+    "moving": "در حال انتقال",
+    "moved": "منتقل شد",
+    "failed": "انتقال ناموفق",
     "accepted": "پذیرفته‌شده، در انتظار انتقال",
     "awaitingName": "در انتظار تأیید نام",
     "cancelled": "لغو شده",

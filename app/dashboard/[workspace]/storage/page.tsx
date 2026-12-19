@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // A desk's storage, as a file browser: upload at the top, then every file
 // with its size, age, origin and sharing, download and share on the row,
 // and a preview of the file as itself. The account's Storage page shows
@@ -32,7 +33,8 @@ export default async function WorkspaceFilesPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default" } = await searchParams;
+  const { tenant: requestedTenant } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   if (!fileStoreEnabled()) {

@@ -207,7 +207,7 @@ const PricingCatalogueSchema: Schema = obj({
 const SERVICE_KEY = obj({ id: str(), prefix: str(), label: str(), flows: arr(str()), maxTasks: { type: ["integer", "null"] }, createdAt: str(), issuedBy: { type: ["string", "null"], description: "who issued it; the key is the organization's, not theirs" }, expiresAt: { type: ["string", "null"] }, lastUsedAt: { type: ["string", "null"] }, lastIp: { type: ["string", "null"] }, replacedBy: { type: ["string", "null"], description: "rotated: the key that replaces it, in this one's grace — rotate that one" } });
 const SERVICE_ACCOUNT = obj({ id: str("sa_…"), name: str(), description: { type: ["string", "null"] }, createdAt: str(), createdBy: str(), disabledAt: { type: ["string", "null"] }, keys: { ...arr(SERVICE_KEY), description: "its live keys (in the list only)" } });
 
-const MOVE_STATUS = { type: "string", enum: ["requested", "awaiting_name_confirmation", "accepted", "declined", "cancelled", "expired"] };
+const MOVE_STATUS = { type: "string", enum: ["requested", "awaiting_name_confirmation", "accepted", "declined", "cancelled", "expired", "moving", "moved", "failed"] };
 const MOVE_IMPACT = arr(obj({
   kind: str(), disposition: { type: "string", enum: ["moves", "stays", "revoked", "reconnect"] },
   count: nullable(int), bytes: int,
@@ -222,6 +222,7 @@ const MOVE_CAPACITY = obj({
 const MOVE_FIELDS = {
   id: str(), project: str(), status: MOVE_STATUS, expiresAt: { type: "string", format: "date-time" },
   direction: { type: "string", enum: ["incoming", "outgoing"] }, sourceOrganization: str(), targetProject: str(),
+  phase: str(), failure: str(), checklist: arr(str()),
 };
 const REQUIRED_MOVE_FIELDS = ["id", "project", "status", "expiresAt", "direction"];
 const MOVE_DECISION_RECEIPT = obj({ id: str(), status: MOVE_STATUS }, ["id", "status"]);
@@ -264,13 +265,15 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "GET /v1/organization/project-moves/{id}": {
     response: obj({
       ...MOVE_FIELDS, impact: MOVE_IMPACT, blockers: MOVE_BLOCKERS, capacity: MOVE_CAPACITY,
-      reviewVersion: str(), accessCount: int, needsNameConfirmation: bool, sourceUnavailable: bool,
+      skillMapping: { type: "array", items: obj({ from: str(), to: str() }) },
+      reviewVersion: str(), accessCount: int, needsNameConfirmation: bool, sourceUnavailable: bool, executionAvailable: bool, executionBlocker: str(),
     }, REQUIRED_MOVE_FIELDS),
   },
   "POST /v1/organization/project-moves/{id}/decision": {
     body: obj({
       action: { type: "string", enum: ["accept", "decline", "cancel", "propose_name", "confirm_name"] },
       projectName: str("The proposed name (propose_name)"), reviewVersion: str("The current review (accept and confirm_name)"),
+      execute: bool,
     }, ["action"]),
     response: MOVE_DECISION_RECEIPT,
   },
@@ -299,6 +302,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       ...Run,
       properties: {
         ...(Run as { properties: Record<string, unknown> }).properties,
+        billedBeforeMove: { type: "boolean", description: "True for a retained run paid for before it moved to this organization" },
         chargedUsd: { type: ["number", "null"], description: "what the organization was charged for it (the ledger's line, USD); null until the run settles — the worker settles it as it ends, an hourly pass retries one that failed to" },
         creditsPerUsd: { type: ["number", "null"], description: "the console's credits per US dollar (billing.credits_per_usd; 1 credit = $0.01 is 100), so a client shows this answer's USD amounts as credits; null: show dollars" },
         estimatedUsd: { type: "number", description: "what it costs at foldrun's list price so far — the run's own line on the console's prices (compute, traffic) plus every model and tool call foldrun's door has finished for it, each attempt's and the one still going included; a call still streaming is not in it yet. The figure until it settles" },

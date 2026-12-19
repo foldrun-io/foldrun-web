@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // Flow notifications (In/Out S1, FOL-786): what this project's flows sent
 // out to tell a URL how a run went (`notify:`), each attempt, and Redeliver.
 // Out, because foldrun starts the call. It was "Outgoing webhooks" under
@@ -20,7 +21,8 @@ export const dynamic = "force-dynamic";
 export default async function FlowNotificationsPage({ params, searchParams }: { params: Promise<{ workspace: string }>; searchParams: Promise<{ tenant?: string }> }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default" } = await searchParams;
+  const { tenant: requestedTenant } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
   const qs = tenant !== "default" ? `tenant=${encodeURIComponent(tenant)}&` : "";
   const teamSubscriptions = `/dashboard/settings?${qs}tab=subscriptions`;

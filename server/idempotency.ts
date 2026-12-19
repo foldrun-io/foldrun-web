@@ -31,6 +31,7 @@
 // `secretFields`: the secret is answered once and stored as null, so a
 // replay says what was done without repeating — or keeping — the secret.
 
+import { projectMoveGeneration } from "@/platform/project-move-fence";
 import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { cacheClient } from "@/platform/cache";
@@ -195,6 +196,8 @@ export interface IdempotentOptions {
    *  named in a header): a key used again for another is a different
    *  request, never the first one's answer. */
   scope?: string | { resolve: () => Promise<string>; candidates: string[] };
+  /** The authorized project when the route resolves it outside the URL. */
+  project?: string;
   /** The bytes that make the request the same request, when the body's own
    *  bytes differ between two sends of it (a multipart boundary). */
   /** Confirm a previously applied write from its stored 503 receipt. A
@@ -324,7 +327,15 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
     .replace(/^\/v1\/organization\/(skills(?:\/import)?|gallery)$/, "/v1/library/$1")
     .replace(/^\/v1\/organization(?=\/|$)/, "/v1/team");
   const operation = `${req.method} ${path}`;
-  const scopeId = (scope?: string) => sha(`${auth.tenant}\n${auth.actor.kind}:${auth.actor.id}\n${operation}${scope ? `\n${scope}` : ""}\n${key}`).slice(0, 40);
+  let incarnation = "";
+  try {
+    const segment = /^\/v1\/workspaces\/([^/]+)/.exec(path)?.[1];
+    const project = opts.project ?? (segment ? decodeURIComponent(segment) : req.nextUrl.searchParams.get("workspace"));
+    if (project) incarnation = projectMoveGeneration(auth.tenant, project);
+  } catch (err) {
+    return errorResponse(err);
+  }
+  const scopeId = (scope?: string) => sha(`${auth.tenant}\n${auth.actor.kind}:${auth.actor.id}\n${operation}${scope ? `\n${scope}` : ""}${incarnation ? `\n${incarnation}` : ""}\n${key}`).slice(0, 40);
   let id: string | undefined;
   const claimId = async () => id ??= scopeId(typeof opts.scope === "object" ? await opts.scope.resolve() : opts.scope);
   // The door first (opts.door): a full one reads no body and claims no key.

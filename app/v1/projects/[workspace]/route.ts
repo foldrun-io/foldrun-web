@@ -1,3 +1,5 @@
+import { withSourceLock } from "@/lib/source-lock";
+import { assertProjectMoveAccess } from "@/platform/project-move-fence";
 import { publicBody } from "@/server/public-names";
 import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
@@ -90,70 +92,73 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ workspac
   try {
     const { workspace } = await ctx.params;
     const { tenant, actor } = await requirePermission(req, "project:manage");
-    requireWorkspace(tenant, workspace);
-    // Off every account secret's list of workspaces FIRST (30 Oct 2026): a
-    // name left there would hand those secrets to the next workspace given
-    // it. Before anything is deleted, so a vault that cannot be updated
-    // stops the delete instead of leaving the grant behind.
-    // Its runs' end customers recorded before anything goes (plan limits
-    // slice 1b); read again under the lock below, where a rename cannot
-    // move another project under this name in between.
-    await captureProjectRuns(tenant, workspace);
-    secretsLetGo(tenant, workspace, null, "Nothing was deleted");
-    // What it published and stored goes with it (30 Oct 2026). The store and
-    // the share rows are kept by name beside the folder, so a delete used to
-    // leave every public link serving and hand the files to the next
-    // workspace given this name. Links first: they are the public part.
-    await revokeWorkspaceShares(tenant, workspace);
-    await purgeWorkspaceStorage(tenant, workspace);
-    // Its history goes with it (8 Nov 2026): a new workspace of this name
-    // starts empty. A store that cannot be reached stops the delete here.
-    // The messages its conversations were sent go in the same step, under
-    // the lock every send to it takes (19 Nov 2026): no send lands after,
-    // and either both go or neither.
-    // Under that same lock (FOL-683), the account webhook subscriptions that
-    // name it stop naming it (one naming only it is turned off, never
-    // widened), its subscription deliveries go, then the folder: a filter
-    // write or a delivery for it waits for the lock and then finds no such
-    // project, so nothing is left to be heard by a later project of this
-    // name. A delete that fails after puts back exactly what this changed.
-    // Connected apps given this project by name stop naming it (FOL-682), so
-    // a later project of this name is not theirs; again after, for a grant an
-    // approval in flight wrote meanwhile.
-    await forgetWorkspaceInGrants(tenant, workspace);
-    await forgetWorkspaceInPeopleAndKeys(tenant, workspace, null, actor.name);
-    await deleteWorkspaceSessionMessages(tenant, workspace, () =>
-      holdingProjectsForSubscriptions(tenant, [workspace], async () => {
-        const undo = await retargetSubscriptionWorkspaces(tenant, workspace, null);
-        try {
-          // Its runs' end customers recorded first (plan limits slice 1b),
-          // under the lock a rename takes too, so what is read is what is
-          // deleted (Codex s1b d8 P1 #2). A failure stops the delete here.
-          await captureProjectRuns(tenant, workspace);
-          await deleteWorkspaceSubscriptionDeliveries(tenant, workspace);
-          // Its service accounts end first, under the project's lock their making takes (In/Out S2): failing
-          // closed — a delete that then fails leaves them ended (made again in a moment), and the name is never
-          // free while they stand, so a new project of it never inherits one (Codex r4, r5).
-          await retargetServiceAccounts(tenant, workspace, null);
-          await deleteWorkspaceAsync(tenant, workspace);
-        } catch (err) {
-          // Put back under the same lock, while nothing else can delete it (Codex review).
-          if (fs.existsSync(workspaceDir(tenant, workspace))) {
-            await restoreSubscriptionWorkspaces(tenant, workspace, undo).catch((e) =>
-              opsError("webhooks.restore_failed", e, { tenant, workspace, subscriptions: undo.subs.map((u) => u.id) }),
-            );
+    return await withSourceLock(tenant, workspace, async () => {
+      await assertProjectMoveAccess(tenant, workspace, true);
+      requireWorkspace(tenant, workspace);
+      // Off every account secret's list of workspaces FIRST (30 Oct 2026): a
+      // name left there would hand those secrets to the next workspace given
+      // it. Before anything is deleted, so a vault that cannot be updated
+      // stops the delete instead of leaving the grant behind.
+      // Its runs' end customers recorded before anything goes (plan limits
+      // slice 1b); read again under the lock below, where a rename cannot
+      // move another project under this name in between.
+      await captureProjectRuns(tenant, workspace);
+      secretsLetGo(tenant, workspace, null, "Nothing was deleted");
+      // What it published and stored goes with it (30 Oct 2026). The store and
+      // the share rows are kept by name beside the folder, so a delete used to
+      // leave every public link serving and hand the files to the next
+      // workspace given this name. Links first: they are the public part.
+      await revokeWorkspaceShares(tenant, workspace);
+      await purgeWorkspaceStorage(tenant, workspace);
+      // Its history goes with it (8 Nov 2026): a new workspace of this name
+      // starts empty. A store that cannot be reached stops the delete here.
+      // The messages its conversations were sent go in the same step, under
+      // the lock every send to it takes (19 Nov 2026): no send lands after,
+      // and either both go or neither.
+      // Under that same lock (FOL-683), the account webhook subscriptions that
+      // name it stop naming it (one naming only it is turned off, never
+      // widened), its subscription deliveries go, then the folder: a filter
+      // write or a delivery for it waits for the lock and then finds no such
+      // project, so nothing is left to be heard by a later project of this
+      // name. A delete that fails after puts back exactly what this changed.
+      // Connected apps given this project by name stop naming it (FOL-682), so
+      // a later project of this name is not theirs; again after, for a grant an
+      // approval in flight wrote meanwhile.
+      await forgetWorkspaceInGrants(tenant, workspace);
+      await forgetWorkspaceInPeopleAndKeys(tenant, workspace, null, actor.name);
+      await deleteWorkspaceSessionMessages(tenant, workspace, () =>
+        holdingProjectsForSubscriptions(tenant, [workspace], async () => {
+          const undo = await retargetSubscriptionWorkspaces(tenant, workspace, null);
+          try {
+            // Its runs' end customers recorded first (plan limits slice 1b),
+            // under the lock a rename takes too, so what is read is what is
+            // deleted (Codex s1b d8 P1 #2). A failure stops the delete here.
+            await captureProjectRuns(tenant, workspace);
+            await deleteWorkspaceSubscriptionDeliveries(tenant, workspace);
+            // Its service accounts end first, under the project's lock their making takes (In/Out S2): failing
+            // closed — a delete that then fails leaves them ended (made again in a moment), and the name is never
+            // free while they stand, so a new project of it never inherits one (Codex r4, r5).
+            await retargetServiceAccounts(tenant, workspace, null);
+            await deleteWorkspaceAsync(tenant, workspace);
+          } catch (err) {
+            // Put back under the same lock, while nothing else can delete it (Codex review).
+            if (fs.existsSync(workspaceDir(tenant, workspace))) {
+              await restoreSubscriptionWorkspaces(tenant, workspace, undo).catch((e) =>
+                opsError("webhooks.restore_failed", e, { tenant, workspace, subscriptions: undo.subs.map((u) => u.id) }),
+              );
+            }
+            throw err;
           }
-          throw err;
-        }
-      }),
-    );
-    // And again: a limit saved while the folder still existed (the secrets
-    // route checks the name under the vault lock) is taken off now.
-    secretsLetGo(tenant, workspace, null, `${workspace} was deleted`);
-    await forgetWorkspaceInGrants(tenant, workspace);
-    await forgetWorkspaceInPeopleAndKeys(tenant, workspace, null, actor.name);
-    await audit("project.deleted", { actor: actor.name, tenant, subject: workspace, detail: { workspace } });
-    return NextResponse.json({ ok: true });
+        }),
+      );
+      // And again: a limit saved while the folder still existed (the secrets
+      // route checks the name under the vault lock) is taken off now.
+      secretsLetGo(tenant, workspace, null, `${workspace} was deleted`);
+      await forgetWorkspaceInGrants(tenant, workspace);
+      await forgetWorkspaceInPeopleAndKeys(tenant, workspace, null, actor.name);
+      await audit("project.deleted", { actor: actor.name, tenant, subject: workspace, detail: { workspace } });
+      return NextResponse.json({ ok: true });
+    });
   } catch (err) {
     return errorResponse(err);
   }
@@ -178,7 +183,10 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
     // The new name is a workspace this caller must be given too (FOL-237): the
     // rename moves the files, shares and secret grants onto it, and whoever's
     // scope already names it would see them. Deploy and import make the same demand.
-    if (body.name && body.name !== workspace) assertWorkspaceScope(actor, body.name);
+    if (body.name && body.name !== workspace) {
+      assertWorkspaceScope(actor, body.name);
+      await assertProjectMoveAccess(tenant, body.name, true);
+    }
 
     const dir = workspaceDir(tenant, workspace);
     if (!fs.existsSync(dir)) {

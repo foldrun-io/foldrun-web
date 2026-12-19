@@ -1,3 +1,4 @@
+import { withSourceLock } from "@/lib/source-lock";
 import { timezoneProblem } from "@/lib/clock";
 import { atConflict, publicBody } from "@/server/public-names";
 import { FLOW_RETRY_SETTINGS_VERSION, pinnedBefore, versionedJson } from "@/server/api-version";
@@ -12,6 +13,7 @@ import { NextRequest } from "next/server";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
+import { can } from "@/platform/permissions";
 import { ApiError, errorResponse, requirePermission, actorOf, refuse, refuseWith } from "@/server/api";
 import { cronCanFire, parseCron } from "@/platform/scheduler";
 import {
@@ -31,6 +33,7 @@ import { applyPatternEdit, setStepOptions, type PatternEdit } from "@/lib/flow-p
 import { configMatter } from "@/lib/matter";
 import { patchFrontmatter } from "@/lib/agents-md";
 import { computePatch } from "@/server/defaults-patch";
+import { approveMovedA2a, moveSetup } from "@/platform/project-move-setup";
 import { a2aPatch } from "@/components/a2a-model";
 import { jsonObject } from "@/server/body";
 import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";
@@ -43,15 +46,23 @@ const REVISION_PUBLISH_WAIT_MS = 3_000;
 /** Write a flow file the way /source does: through writeWorkspaceFile, so
  *  the change is on the workspace's revision log with who made it. A
  *  flow-board edit used to be a bare fs write that history never saw. */
-async function saveFlow(req: NextRequest, tenant: string, workspace: string, file: string, content: string, message: string) {
+async function saveFlow(req: NextRequest, tenant: string, workspace: string, file: string, content: string, message: string, publication?: { flow: string; enabled: boolean }) {
   const rel = path.relative(workspaceDir(tenant, workspace), file).split(path.sep).join("/");
   // `a2a:` — publishing to outside agents — is an admin's, here as on every
   // other door into the file (server/workspace-policy.ts).
   const { actor } = await requirePermission(req, "project:write");
   const by = await actorOf(req);
-  await assertPlanLimitsOnWrite(tenant, workspace, [{ path: rel, content }], "merge");
-  const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [{ path: rel, content }], "merge");
-  writeWorkspaceFile(tenant, workspace, rel, content, { by, message });
+  const policyEvents = await withSourceLock(tenant, workspace, async () => {
+    await assertPlanLimitsOnWrite(tenant, workspace, [{ path: rel, content }], "merge");
+    const events = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [{ path: rel, content }], "merge");
+    const reviewing = publication && moveSetup(tenant, workspace);
+    if (reviewing && !can(actor.role, "project:manage")) throw new ApiError("Publishing a moved flow requires a project admin.", 403);
+    const saved = writeWorkspaceFile(tenant, workspace, rel, content, { by, message });
+    if (reviewing && publication) {
+      approveMovedA2a(tenant, workspace, publication.flow, publication.enabled ? createHash("sha256").update(saved).digest("hex") : null);
+    }
+    return events;
+  });
   await auditPolicyEvents(policyEvents, actor.name, tenant);
   if (!mirrorOn()) return false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -199,8 +210,8 @@ export async function PATCH(
     const file = flowFile(tenant, workspace, flow);
     if (!file) return refuse("flow not found", 404);
     const before = fs.readFileSync(file, "utf8");
-    const save = async (text: string, message: string) => {
-      const queued = await saveFlow(req, tenant, workspace, file, text, message);
+    const save = async (text: string, message: string, publication?: { flow: string; enabled: boolean }) => {
+      const queued = await saveFlow(req, tenant, workspace, file, text, message, publication);
       return versionedJson(req, publicBody(req, { ok: true, queued, flow: parseProjectFlow(tenant, workspace, path.basename(file), text), before, text }));
     };
     // `expect` on any shape: the text the caller's step indices were read
@@ -264,7 +275,7 @@ export async function PATCH(
       const a = a2aPatch(body.a2a, current);
       if ("error" in a) return refuse(a.error, 400);
       const rewritten = patchFrontmatter(before, { a2a: a.value });
-      return await save(rewritten, a.value === null ? "flow a2a: removed" : a.value.publish === true ? "flow published over A2A" : "flow a2a: set, not published");
+      return await save(rewritten, a.value === null ? "flow a2a: removed" : a.value.publish === true ? "flow published over A2A" : "flow a2a: set, not published", { flow, enabled: a.value?.publish === true });
     }
 
     if (body.trigger) {

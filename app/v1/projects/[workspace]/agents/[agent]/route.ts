@@ -1,3 +1,4 @@
+import { withSourceLock } from "@/lib/source-lock";
 // PATCH one agent's team, line by line — what the flow canvas's docks post.
 //
 //   { list: { key: "subagents" | "agents" | "tools" | "skills", name, action: "add" | "remove" } }
@@ -188,8 +189,11 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
       // A tool, sub-agent, network or `sandbox: own` added here widens an
       // agent behind a published flow as surely as a save (FOL-112).
       const by = await actorOf(req);
-      const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [{ path: rel, content: next }], "merge");
-      writeWorkspaceFile(tenant, workspace, rel, next, { by, message });
+      const policyEvents = await withSourceLock(tenant, workspace, async () => {
+        const events = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [{ path: rel, content: next }], "merge");
+        writeWorkspaceFile(tenant, workspace, rel, next, { by, message });
+        return events;
+      });
       await auditPolicyEvents(policyEvents, actor.name, tenant);
     }
     return NextResponse.json({ ok: true, changed: next !== raw });

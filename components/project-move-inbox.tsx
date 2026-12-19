@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "@foldrun/ui/react/link";
 import { Button } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
 import { Callout, Field, SettingsCard } from "@foldrun/ui/react/page";
@@ -15,6 +16,10 @@ import type { moveReceipt, MoveReceipt } from "@/server/project-move-offers";
 type Receipt = ReturnType<typeof moveReceipt>;
 type Listing = { moves: Receipt[]; nextCursor: string | null };
 const EMPTY: Listing = { moves: [], nextCursor: null };
+
+export function refreshMovingReceipt(page: Listing, receipt: Receipt): Listing {
+  return { ...page, moves: page.moves.map((offer) => offer.id === receipt.id && offer.status === "moving" ? receipt : offer) };
+}
 
 function getPage(tenant: string, userId: string, direction: MoveDirection, cursor?: string) {
   const query = new URLSearchParams({ direction });
@@ -67,6 +72,27 @@ export function ProjectMoveInbox({ tenant, userId, enabled, selectedId }: {
     };
   }, [tenant, userId, selectedId, selection]);
 
+  const movingIds = [...incoming.moves, ...outgoing.moves].filter((offer) => offer.status === "moving").map(({ id }) => id).join(",");
+  const movingId = selected?.status === "moving" ? selected.id : undefined;
+  useEffect(() => {
+    if (!movingIds && !movingId) return;
+    let active = true;
+    const timer = setInterval(() => {
+      if (movingId) void selection.refresh(movingId);
+      for (const id of movingIds.split(",").filter(Boolean)) {
+        void getDetail(tenant, userId, id).then((receipt) => {
+          if (!active) return;
+          const set = receipt.direction === "incoming" ? setIncoming : setOutgoing;
+          set((previous) => refreshMovingReceipt(previous, receipt));
+        }).catch(() => {});
+      }
+    }, 5_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [movingIds, movingId, selection, tenant, userId]);
+
   if (!incoming.moves.length && !outgoing.moves.length && !selected && !failed) return null;
   const show = (id: string) => {
     setSelected(null);
@@ -109,6 +135,26 @@ export function ProjectMoveInbox({ tenant, userId, enabled, selectedId }: {
         {typeof selected.accessCount === "number" && (
           <p>{$t("workspace.project-move.accessCount", { count: selected.accessCount })}</p>
         )}
+        {selected.executionBlocker && <Callout tone="warning">{$t("workspace.project-move.executionUnavailable")}</Callout>}
+        {selected.status === "failed" && <Callout tone="danger">{$t("workspace.project-move.failedDetail")}</Callout>}
+        {selected.checklist && selected.targetProject && <Callout>
+          <p>{$t("workspace.project-move.setup")}</p>
+          <ul className="list-disc ps-5">
+            {selected.checklist.includes("secrets") && <li>{$t("workspace.project-move.checkSecrets")}</li>}
+            {selected.checklist.includes("schedules") && <li>{$t("workspace.project-move.checkSchedules")}</li>}
+            {selected.checklist.includes("notifications") && <li>{$t("workspace.project-move.checkNotifications")}</li>}
+            {selected.checklist.includes("connections") && <li>{$t("workspace.project-move.checkConnections")}</li>}
+          </ul>
+          {!!selected.skillMapping?.length && <>
+            <p>{$t("workspace.project-move.skillIds")}</p>
+            <ul className="list-disc ps-5">
+              {selected.skillMapping.map(({ from, to }) => <li key={from}><code>{from}</code> → <code>{to}</code></li>)}
+            </ul>
+          </>}
+          <Link href={`/dashboard/${encodeURIComponent(selected.targetProject)}/settings`} className="underline">
+            {$t("workspace.project-move.openTarget")}
+          </Link>
+        </Callout>}
         {selected.sourceUnavailable && <Callout tone="danger">{$t("workspace.project-move.sourceUnavailable")}</Callout>}
         {selected.impact && <ProjectMoveResult preview={{
           impact: selected.impact, blockers: selected.blockers ?? [], capacity: selected.capacity,
@@ -132,7 +178,7 @@ export function ProjectMoveInbox({ tenant, userId, enabled, selectedId }: {
             </>;
             if (!pending) return null;
             return <>
-              {version && <MoveDecision {...props} action="accept" reviewVersion={version} disabled={
+              {version && selected.executionAvailable && <MoveDecision {...props} action="accept" reviewVersion={version} disabled={
                 selected.status !== "requested" || selected.needsNameConfirmation || !!selected.blockers?.length
                 || (!selected.capacity?.projects.nameAvailable || !selected.capacity.projects.fits)
               } />}

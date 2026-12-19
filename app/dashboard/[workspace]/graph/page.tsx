@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 import fs from "node:fs";
 import { notFound } from "next/navigation";
 import { workspaceDir, listAgents, listFlows, agentAssets } from "@/lib/store";
@@ -18,7 +19,8 @@ export default async function GraphPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", layout } = await searchParams;
+  const { tenant: requestedTenant, layout } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   // Built here, like the account view: reading a workspace off disk is the

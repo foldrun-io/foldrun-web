@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // Evals — the answer to "did that prompt edit make things worse?"
 //
 // Every other page here tells you what happened. This is the only one that
@@ -42,7 +43,8 @@ export default async function EvalsPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", eval: open } = await searchParams;
+  const { tenant: requestedTenant, eval: open } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   if (!fs.existsSync(workspaceDir(tenant, workspace))) notFound();
 
   // A flow's saved inputs (`inputs: true`) live in evals/ but test nothing;

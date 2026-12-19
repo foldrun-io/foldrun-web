@@ -60,7 +60,7 @@ export function MoveDecision({ tenant, userId, offer, action, projectName, revie
     setBusy(true);
     setError(null);
     try {
-      const body = { action, projectName, reviewVersion };
+      const body = { action, projectName, reviewVersion, ...(action === "accept" ? { execute: true } : {}) };
       const serialized = JSON.stringify(body);
       if (request.current?.body !== serialized) request.current = { body: serialized, id: crypto.randomUUID() };
       const result = await moveRequest<{ status: MoveStatus }>(

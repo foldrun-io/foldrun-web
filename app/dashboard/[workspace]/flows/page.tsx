@@ -1,3 +1,4 @@
+import { freshenDashboardProject } from "@/server/fresh";
 // Flows — the other primary noun. A flow file is the orchestration: which
 // agents run, in what order, what runs in parallel, and where a human is
 // asked.
@@ -79,7 +80,8 @@ export default async function FlowsPage({
 }) {
   await requestLocale();
   const { workspace } = await params;
-  const { tenant = "default", flow: chosen, file: chosenFile, tab, since, view } = await searchParams;
+  const { tenant: requestedTenant, flow: chosen, file: chosenFile, tab, since, view } = await searchParams;
+  const tenant = await freshenDashboardProject(workspace, requestedTenant);
   // A trigger edit can be served by a different web pod than this read.
   if (mirrorOn()) {
     if (!scopeAllows(await viewerScope(), workspace)) notFound();

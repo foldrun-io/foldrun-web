@@ -1,3 +1,4 @@
+import { projectMoveNames } from "@/platform/project-move-fence";
 // The account overview. Top to bottom, the questions a person running
 // agents asks, each answered once:
 //
@@ -29,7 +30,7 @@ import { deskRows } from "@/components/desks-model";
 import { needsList, heartbeats, nowBoard, spendWithin, fmtSpan, DAY_MS } from "@/components/mission-model";
 import { accountIssues } from "@/server/issues";
 import { runLite } from "@/server/run-lite";
-import { runCharges } from "@/server/run-charges";
+import { runChargesFor } from "@/server/run-charges";
 import { AutoRefresh } from "./run-button";
 import { ImportPackageButton } from "@/components/package-buttons";
 import { cookies } from "next/headers";
@@ -67,7 +68,8 @@ export default async function Dashboard({
 
   // A member scoped to some workspaces sees only those, here as everywhere.
   const scope = await viewerScope();
-  const workspaces = listWorkspaces(tenant).filter((w) => scopeAllows(scope, w.name));
+  const { retired } = await projectMoveNames(tenant);
+  const workspaces = listWorkspaces(tenant).filter((w) => !retired.has(w.name) && scopeAllows(scope, w.name));
   const runs = listAllRuns(tenant).filter((r) => scopeAllows(scope, r.workspace));
   // The balance and its alert are billing's to word (billing-notices.ts);
   // without billing there are none.
@@ -90,8 +92,8 @@ export default async function Dashboard({
   });
 
   // Every run reduced once, read four ways.
-  const charges = await runCharges(tenant);
-  const lite = runs.map((r) => runLite(r, charges));
+  const chargesFor = await runChargesFor(tenant, runs);
+  const lite = runs.map((r) => runLite(r, chargesFor(r)));
   const board = nowBoard(lite, now);
   // Waiting and stuck from the runs; failures, BLOCKED, BAD and platform
   // causes as issues, open until a person resolves them (FOL-54 step 3).
