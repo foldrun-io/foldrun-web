@@ -114,7 +114,7 @@ async function postOnce(req: NextRequest) {
       const { name, files } = body;
       const operationId = randomUUID();
       const result = await withSourceLock(tenant, name, async () => deployWorkspace(tenant, name, files, {
-        by: actor.name, expectChanges: hooked.expect, operationId, forceRevision: true,
+        by: actor.name, expectChanges: hooked.expect, operationId,
         notice: { actor: actor.name, input: hooked.input, policy: [], detail: {
           workspace: name, commit: null, added: willChange.added.length, updated: willChange.updated.length, removed: willChange.removed.length,
         } },

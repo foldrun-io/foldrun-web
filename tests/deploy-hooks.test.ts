@@ -97,6 +97,9 @@ test("a lost after-hook acknowledgement replays the deployed hook with the same 
   fault.mock.restore();
   fs.writeFileSync(path.join(ws, "hooks/told/run.mjs"), "export default () => ({ note: 'later version' })");
   const { deliverDeployEvents } = await import("../server/deploy-event-worker.ts");
-  assert.deepEqual(await deliverDeployEvents("acme", "desk"), [first]);
+  assert.deepEqual(await deliverDeployEvents("acme", "desk"), [], "background sweep leaves a new event to the request");
+  const { deployEvents } = await import("@/lib/deploy-events");
+  const [event] = deployEvents("acme", "desk");
+  assert.deepEqual(await deliverDeployEvents("acme", "desk", event.id), [first]);
   assert.deepEqual(await deliverDeployEvents("acme", "desk"), []);
 });

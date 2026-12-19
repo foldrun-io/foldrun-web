@@ -72,8 +72,20 @@ test("deploy audit recovers after an interruption writing the audit entry", asyn
   await deploy(body);
   fault.mock.restore();
   const { resumeProjectOperations } = await import("../server/project-operations.ts");
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now + 120_001);
   await resumeProjectOperations();
   await resumeProjectOperations();
   const entries = (fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n") : []).map(l => JSON.parse(l)).filter(e => e.detail.commit === body.commit);
   assert.equal(entries.length, 1);
+});
+
+test("an unchanged ordinary deploy keeps the previous revision", async () => {
+  const { latestRevisionIdLocal } = await import("@/lib/history");
+  const body = { files: files() };
+  assert.equal((await deploy(body)).status, 200);
+  const before = latestRevisionIdLocal("acme", "desk");
+  assert.ok(before);
+  assert.equal((await deploy(body)).status, 200);
+  assert.equal(latestRevisionIdLocal("acme", "desk"), before);
 });
