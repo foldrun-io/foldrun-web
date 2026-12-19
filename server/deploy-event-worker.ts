@@ -1,12 +1,13 @@
 import { deployEvents, saveDeployEvent } from "@/lib/deploy-events";
 import { deployHookLine } from "@/lib/deploy-project";
 import { runPlatformHooks } from "@/lib/platform-hooks";
-import { withSourceLock } from "@/lib/source-lock";
+import { recoverSourceIfNeeded, withSourceLock } from "@/lib/source-lock";
 import { flushRevisions, sourceOperationCommitted } from "@/lib/workspace-revisions";
 import { opsError } from "@/lib/ops-log";
 import { audit } from "./audit";
 
 export async function deliverDeployEvents(tenant: string, workspace: string, only?: string) {
+  await recoverSourceIfNeeded(tenant, workspace);
   if (!deployEvents(tenant, workspace).length) return [];
   return withSourceLock(tenant, workspace, async () => {
     await flushRevisions({ tenant, workspace });
