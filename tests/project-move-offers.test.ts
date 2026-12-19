@@ -375,7 +375,7 @@ test("offer and name confirmation reach the receiving admins on the sender's mov
   await deliver();
   assert.deepEqual(mail.filter((m) => /name confirmed/.test(m.subject)).map((m) => m.to).sort(), [admin.email, owner.email]);
   assert.equal(platformMailAllowance(owner.tenant, "invites", key), inviteAllowance);
-  assert.equal(platformMailAllowance(from.tenant, "project-moves", key), moveAllowance - 5);
+  assert.equal(platformMailAllowance(from.tenant, "project-moves", key), moveAllowance - 6);
 
   const invited = await sendMail({
     tenant: owner.tenant, mail: { key, from: "example@example.test" }, to: "invitee@example.test",
@@ -425,4 +425,25 @@ test("execution admits storage overage when the destination has a project slot",
   };
   assert.doesNotThrow(() => assertMoveCapacity(capacity));
   assert.throws(() => assertMoveCapacity({ ...capacity, projects: { ...capacity.projects, fits: false } }), { status: 402 });
+});
+
+test("send needs a fresh browser sign-in and tells every source owner and admin", async (t) => {
+  await deliver();
+  const cli = await createApiKey("source", "cli", source.email, undefined, "owner", null, { origin: "cli-login" });
+  project("send-proof");
+  await codeIs(await send("send-proof", idDestination, { authorization: `Bearer ${cli.key}` }), 401, "fresh_sign_in_required");
+  await codeIs(await send("send-proof", idDestination, await session(source, true)), 401, "fresh_sign_in_required");
+
+  const key = "test-move-requested";
+  process.env.FOLDRUN_RESEND_API_KEY = key;
+  t.after(() => { delete process.env.FOLDRUN_RESEND_API_KEY; });
+  const mail: Array<{ to: string; subject: string }> = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    mail.push(JSON.parse(init.body as string));
+    return new Response("{}", { status: 200 });
+  });
+  const res = await send("send-proof", idDestination, senderHeaders);
+  assert.equal(res.status, 202, await res.clone().text());
+  await deliver();
+  assert.deepEqual(mail.filter((m) => /move requested/.test(m.subject)).map((m) => m.to).sort(), [sender.email, source.email].sort());
 });
