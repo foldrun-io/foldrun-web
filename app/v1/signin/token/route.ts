@@ -10,7 +10,6 @@
 
 import { NextRequest } from "next/server";
 import { acknowledgeCliLogin, pollCliLogin } from "@/server/cli-login";
-import { revokeApiKey } from "@/server/auth";
 import { errorResponse } from "@/server/api";
 import { oauthError, oauthParams, tokenAnswer, verifierMatches } from "@/server/oauth-sign-in";
 
@@ -37,15 +36,11 @@ export async function POST(req: NextRequest) {
     if (p.grant_type === "authorization_code") {
       if (!p.code || !p.code_verifier || !p.redirect_uri || !p.client_id) return oauthError("invalid_request", "code, code_verifier, redirect_uri and client_id are required");
       const replay = req.headers.get("x-foldrun-receipt") === "1";
-      const r = await pollCliLogin(p.code, "pkce", replay);
-      if (r.status !== "approved") return oauthError("invalid_grant", "this code is not one that can be used — it may have expired, been used, or not been approved");
-      const b = r.grant.pkce;
-      // The code is spent whatever happens next: one that comes with the wrong verifier, redirect or client
-      // revokes the key it would have handed over (RFC 6749 §4.1.2, §10.5).
-      if (!b || b.clientId !== p.client_id || b.redirectUri !== p.redirect_uri || !verifierMatches(p.code_verifier, b.challenge)) {
-        if (r.grant.keyId) await revokeApiKey(r.grant.tenant, r.grant.keyId).catch(() => {});
-        return oauthError("invalid_grant", "the code does not match this request (verifier, redirect_uri or client_id)");
-      }
+      const r = await pollCliLogin(p.code, "pkce", replay, grant => {
+        const b = grant.pkce;
+        return grant.via === "pkce" && !!b && b.clientId === p.client_id && b.redirectUri === p.redirect_uri && verifierMatches(p.code_verifier, b.challenge);
+      });
+      if (r.status !== "approved") return oauthError("invalid_grant", "the code does not match a live approved request");
       const res = tokenAnswer(req, r.grant);
       if (replay) res.headers.set("x-foldrun-receipt", "1");
       return res;

@@ -60,7 +60,15 @@ test("the CLI can retry a lost collection response until it acknowledges the gra
   const replay = await pollCliLogin(req.id, "device", true);
   assert.equal(replay.status, "approved");
   assert.ok(first.status === "approved" && replay.status === "approved" && first.grant.key === replay.grant.key);
-  await (await import("../server/cli-login.ts")).acknowledgeCliLogin(req.id, first.grant.key);
+  const { acknowledgeCliLogin, sweepExpiredCliGrants } = await import("../server/cli-login.ts");
+  const file = path.join(process.env.FOLDRUN_DATA!, "cli-logins.json");
+  const rows = JSON.parse(fs.readFileSync(file, "utf8"));
+  rows.find((r: {id: string}) => r.id === req.id).expiresAt = new Date(Date.now() - 1000).toISOString();
+  fs.writeFileSync(file, JSON.stringify(rows));
+  await sweepExpiredCliGrants();
+  await acknowledgeCliLogin(req.id, first.grant.key);
+  assert.ok(!(await listApiKeys("acme")).find(k => k.id === first.grant.keyId)?.revokedAt);
+  await assert.rejects(acknowledgeCliLogin(req.id, first.grant.key), { status: 409 });
   assert.equal((await pollCliLogin(req.id, "device", true)).status, "expired");
 });
 

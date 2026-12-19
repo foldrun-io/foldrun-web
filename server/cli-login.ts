@@ -36,6 +36,7 @@ import {
   findCliLoginByCodeDb,
   decideCliLoginDb,
   claimCliLoginDb,
+  CLI_ACK_GRACE_MS,
   pollCliLoginDb,
 } from "@/platform/short-lived-db.ts";
 import { createApiKey, revokeApiKey, coarseIp, CLI_KEY_DAYS, CLI_MODEL_GRANT, type PersonCredential } from "./auth.ts";
@@ -112,13 +113,14 @@ export interface CliLogin {
  *  made before 16 Dec 2026) or "pkce" (an authorization code, collected only with its verifier). `keyId`:
  *  the minted key's id, so a collect at the wrong door can revoke what it will not hand over. */
 type Grant = { key: string; tenant: string; email: string; role: Role; keyId?: string; expiresAt?: string | null; models?: boolean; via?: "device" | "pkce"; pkce?: PkceBinding };
-type SealedGrant = Omit<Grant, "key"> & { key: ReturnType<typeof encryptValue> | string };
+type SealedGrant = Omit<Grant, "key"> & { received?: boolean; key: ReturnType<typeof encryptValue> | string };
 
 const seal = (g: Grant): SealedGrant => ({ ...g, key: encryptValue(g.tenant, g.key) });
 /** A grant written before 2026-09-24 carries its key in the clear. */
 function open(g: SealedGrant): Grant | null {
+  const { received: _received, ...payload } = g;
   const key = typeof g.key === "string" ? g.key : decryptValue(g.tenant, g.key);
-  return key === null ? null : { ...g, key };
+  return key === null ? null : { ...payload, key };
 }
 
 function read(): CliLogin[] {
@@ -160,6 +162,7 @@ async function sweepFile(keep: CliLogin[], expired: CliLogin[]) {
   write([...keep, ...uncollected]);
   const done = new Set<string>();
   for (const row of uncollected) {
+    if (row.grant?.received && live(row, Date.now() - CLI_ACK_GRACE_MS)) continue;
     if (await revokeUncollected(row.grant!)) done.add(row.id);
   }
   if (done.size) write(read().filter((r) => !done.has(r.id)));
@@ -410,6 +413,7 @@ export async function pollCliLogin(
    *  the answer is "expired", so an authorization code is never collected without its verifier. */
   door: "device" | "pkce" = "device",
   replay = false,
+  accepts?: (grant: Grant) => boolean,
 ): Promise<
   | { status: "pending" }
   | { status: "denied" }
@@ -422,10 +426,13 @@ export async function pollCliLogin(
     return { status: "expired" };
   };
   if (databaseEnabled()) {
-    const got = await pollCliLoginDb(id, undefined, replay);
+    const got = await pollCliLoginDb(id, undefined, replay, accepts ? sealed => {
+      const grant = open(sealed as SealedGrant);
+      return !!grant && accepts(grant);
+    } : undefined);
     // A late poll still revokes the key nobody collected, at once rather than at the next sign-in (Codex); a revoke
     // that fails leaves the row for the next sweep.
-    if (got.state === "expired") await revokeUncollectedCliLoginsDb(revokeUncollected, { id }).catch(() => 0);
+    if (got.state === "expired" && !accepts) await revokeUncollectedCliLoginsDb(revokeUncollected, { id }).catch(() => 0);
     if (got.state !== "decided") return { status: got.state };
     const grant = got.row.grant ? open(got.row.grant as unknown as SealedGrant) : null;
     if (got.row.status === "denied" || !grant) return { status: "denied" };
@@ -437,12 +444,17 @@ export async function pollCliLogin(
     if (!row) return { status: "expired" };
     const now = Date.now();
     if (!live(row, now)) {
-      await sweepFile(rows.filter((r) => r !== row), [row]);
+      if (!accepts) await sweepFile(rows.filter((r) => r !== row), [row]);
       return { status: "expired" };
     }
     if (row.status === "pending" || row.status === "approving") return { status: "pending" };
-    if (!replay || row.status !== "approved") write(rows.filter((r) => r !== row));
     const grant = row.grant ? open(row.grant) : null;
+    if (accepts && (!grant || !accepts(grant))) return { status: "expired" };
+    if (!replay || row.status !== "approved") write(rows.filter((r) => r !== row));
+    else if (row.grant && !row.grant.received) {
+      row.grant.received = true;
+      write(rows);
+    }
     if (row.status === "denied" || !grant) return { status: "denied" };
     return handOver(grant);
   });
@@ -453,14 +465,16 @@ export async function acknowledgeCliLogin(id: string, token: string) {
   const matches = (grant: SealedGrant | undefined | null) => grant && open(grant)?.key === token;
   if (!databaseEnabled()) return withDataLock(() => {
     const rows = read();
-    const row = rows.find(r => r.id === id && r.status === "approved" && live(r));
-    if (matches(row?.grant)) write(rows.filter(r => r !== row));
+    const row = rows.find(r => r.id === id && r.status === "approved" && live(r, Date.now() - CLI_ACK_GRACE_MS));
+    if (!matches(row?.grant)) throw new ApiError("Sign-in receipt expired or unavailable", 409);
+    write(rows.filter(r => r !== row));
   });
   const table = schema.cliLogins;
   await tx(async t => {
-    const where = and(eq(table.id, id), eq(table.status, "approved"), gt(table.expiresAt, new Date()));
+    const where = and(eq(table.id, id), eq(table.status, "approved"), gt(table.expiresAt, new Date(Date.now() - CLI_ACK_GRACE_MS)));
     const [row] = await t.select().from(table).where(where).for("update");
-    if (matches(row?.grant as SealedGrant)) await t.delete(table).where(where);
+    if (!matches(row?.grant as SealedGrant)) throw new ApiError("Sign-in receipt expired or unavailable", 409);
+    await t.delete(table).where(where);
   });
 }
 

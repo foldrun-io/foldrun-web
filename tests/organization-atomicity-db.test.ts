@@ -55,7 +55,10 @@ test("Postgres resumes provisioning, replays committed keys and restore requests
   assert.ok(first.status === "approved");
   assert.deepEqual(await pollCliLogin(login.id, "device", true), first);
   assert.equal((await listApiKeys(tenant)).length, before + 1);
+  await db.update(schema.cliLogins).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(schema.cliLogins.id, login.id));
+  await (await import("../server/cli-login.ts")).sweepExpiredCliGrants();
   await acknowledgeCliLogin(login.id, first.grant.key);
+  await assert.rejects(acknowledgeCliLogin(login.id, first.grant.key), { status: 409 });
   assert.equal((await pollCliLogin(login.id, "device", true)).status, "expired");
 
   const req = new Request("https://example.test/request");
