@@ -400,6 +400,10 @@ export const SHAPES: Record<string, Shape> = {
     noBody: "The request body is the file's raw bytes, not JSON — any content type, not empty, within the per-file limit.",
     response: obj({ file: FileRecord }),
   },
+  "PATCH /v1/projects/{project}/storage": {
+    body: obj({ from: str(), to: str(), dryRun: bool }, ["from", "to"]),
+    response: obj({ moves: arr(obj({ from: str(), to: str() }, ["from", "to"])) }),
+  },
   "DELETE /v1/projects/{project}/storage": {
     query: [{ name: "path", description: "the file to delete (required)" }],
     noBody: "The file is named by ?path=.",

@@ -1,7 +1,10 @@
+import { planLibraryRename } from "@/lib/source-rename";
+import { listWorkspaces } from "@/lib/store";
+import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";
 import { versionedJson } from "@/server/api-version";
 import { withSourceLock } from "@/lib/source-lock";
 import { NextRequest, NextResponse } from "next/server";
-import { ApiError, errorResponse, actorOf, requireAccountWide, refuse } from "@/server/api";
+import { ApiError, errorResponse, actorOf, requireAccountWide, refuse, refuseWith } from "@/server/api";
 import { startingFiles } from "@/server/starters";
 import {
   LIBRARY_KINDS,
@@ -134,4 +137,43 @@ export async function DELETE(req: NextRequest, rawKind: string) {
   } catch (err) {
     return errorResponse(err);
   }
+}
+
+export async function PATCH(req: NextRequest, rawKind: string) {
+  try {
+    const {tenant, actor} = await requireAccountWide(req, "instructions:write");
+    const kind = kindOf(rawKind);
+    const {from, to, updateReferences = true, dryRun = false} = await jsonObject(req);
+    if (typeof from !== "string" || typeof to !== "string" || typeof dryRun !== "boolean" || typeof updateReferences !== "boolean") return refuse("expected { from, to, updateReferences?, dryRun? }", 400);
+    const by = await actorOf(req);
+    return await withSourceLock(tenant, "@library", async () => {
+      const projects = updateReferences ? listWorkspaces(tenant).map(w => w.name).sort() : [];
+      const run = async () => {
+        const prepare = () => planLibraryRename(tenant, kind + "/" + from, kind + "/" + to, updateReferences, projects);
+        const plan = prepare();
+        const events: ReturnType<typeof assertMayChangeWorkspacePolicy> = [];
+        const denied: string[] = [];
+        for (const [project, edits] of plan.projectFiles) {
+          const writes = edits.map(f => ({path:f.path, content:f.after!}));
+          await assertPlanLimitsOnWrite(tenant, project, writes, "merge");
+          try {
+            events.push(...assertMayChangeWorkspacePolicy(actor, tenant, project, writes, "merge"));
+          } catch (err) {
+            if (!(err instanceof ApiError && err.status === 403)) throw err;
+            denied.push(project);
+          }
+        }
+        if (denied.length) return refuseWith("the rename needs write access to the listed projects", 403, { projects: denied });
+        const current = prepare();
+        if (JSON.stringify([plan.files, [...plan.projectFiles]]) !== JSON.stringify([current.files, [...current.projectFiles]])) throw new ApiError("source changed while checking the move", 409);
+        if (!dryRun) {
+          current.commit({by});
+          await auditPolicyEvents(events, actor.name, tenant);
+        }
+        return NextResponse.json({ok:true, path:to, moves:current.moves, changed:current.changed});
+      };
+      const lock = (i: number): Promise<NextResponse> => i === projects.length ? run() : withSourceLock(tenant, projects[i], () => lock(i + 1));
+      return lock(0);
+    });
+  } catch (err) { return errorResponse(err); }
 }

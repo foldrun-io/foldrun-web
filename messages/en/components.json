@@ -1,4 +1,8 @@
 {
+  "rename-path": {
+    "preview": "Review changed files",
+    "name": "New name"
+  },
   "timezone-picker": {
     "search": "Search timezones",
     "noMatches": "No matching timezones",
@@ -744,7 +748,6 @@
     "couldNotCreate": "could not create {rel}",
     "couldNotDelete": "could not delete {rel}",
     "couldNotMove": "could not move {from}",
-    "couldNotRename": "could not rename {from}",
     "delete": "Delete",
     "delete2": "Delete {rel}?",
     "deleteThisAndEverythingInIt": "Delete this and everything in it",
@@ -760,6 +763,7 @@
     "rename": "Rename",
     "runsAndAgentsThatExpectThis": "Runs and agents that expect this file stop finding it.",
     "skillMdNamesItsSkillTo": "SKILL.md names its skill — to rename the skill, rename its folder",
+    "hookManifest": "Rename the folder containing hook.md to rename the hook.",
     "toolMdNamesItsToolTo": "tool.md names its tool — to rename the tool, rename its folder"
   },
   "filter-bar": {

@@ -4,6 +4,7 @@
 // Compare models, its proposed fixes and its file. Running waits for every
 // case — a partial verdict is worse than waiting.
 
+import { PathRename } from "@/components/path-rename";
 import { $rich, $t } from "@/i18n";
 import { useState } from "react";
 import type React from "react";
@@ -107,6 +108,7 @@ export function EvalDetail({
         }
         actions={
           <>
+            <PathRename workspace={workspace} tenant={tenant} path={`evals/${info.file}`} returnTo={listHref} />
             {info.cases.length > 0 && (
               <Tooltip label={canRun ? $t("workspace.evals-eval-card.runTheCasesUnderTwoTo") : $t("workspace.evals-eval-card.theComparisonsRunSoFar")}>
                 <Button variant="secondary" size="md" onClick={() => setComparing((v) => !v)} aria-expanded={comparing}>

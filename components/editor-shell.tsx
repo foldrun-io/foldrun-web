@@ -203,7 +203,7 @@ export function EditorShell({
             />
             {secondTree && (
               <div className="mt-3 border-t border-line pt-2">
-                <FileTree files={secondTree.files} folders={secondTree.folders} linkBase={secondTree.linkBase} linkSuffix={linkSuffix} rootName={secondTree.rootName} readOnly filter={filter} />
+                <FileTree tenant={tenant} files={secondTree.files} folders={secondTree.folders} linkBase={secondTree.linkBase} linkSuffix={linkSuffix} rootName={secondTree.rootName} readOnly filter={filter} />
               </div>
             )}
             {filter.trim() && [...files, ...(secondTree?.files ?? [])].filter((f) => f.toLowerCase().includes(filter.trim().toLowerCase())).length === 0 && (

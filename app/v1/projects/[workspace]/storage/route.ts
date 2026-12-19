@@ -7,6 +7,7 @@ import {
   putFile,
   registerUpload,
   deleteFile,
+  renameStoragePath,
   usedBytes,
   driverFor,
   requireWorkspace,
@@ -102,6 +103,20 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ workspace: 
     return errorResponse(err);
   } finally {
     await permit?.release();
+  }
+}
+
+export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace: string }> }) {
+  try {
+    const { tenant } = await requirePermission(req, "project:write");
+    const { workspace } = await ctx.params;
+    const { from, to, dryRun } = await jsonObject(req);
+    if (typeof from !== "string" || typeof to !== "string" || (dryRun !== undefined && typeof dryRun !== "boolean")) {
+      return refuse("expected { from, to, dryRun? }", 400);
+    }
+    return NextResponse.json(await renameStoragePath(tenant, workspace, from, to, dryRun));
+  } catch (err) {
+    return errorResponse(err);
   }
 }
 

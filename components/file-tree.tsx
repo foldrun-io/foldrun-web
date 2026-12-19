@@ -7,6 +7,8 @@
 // link *template* rather than a function (functions can't cross the server
 // component boundary).
 
+import { useRenamePath } from "./path-rename";
+import { useAccountWide, useCan } from "./role";
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useRouter } from "next/navigation";
@@ -111,6 +113,7 @@ function anchoredWhy(rel: string): string | null {
   }
   if (base === "agent.md") return $t("components.file-tree.agentMdIsTheAgentBecause");
   if (base === "SKILL.md") return $t("components.file-tree.skillMdNamesItsSkillTo");
+  if (base === "hook.md") return $t("components.file-tree.hookManifest");
   if (base === "tool.md") return $t("components.file-tree.toolMdNamesItsToolTo");
   if (/(^|\/)(knowledge|memory)\/(.*\/)?(index|log)\.md$/.test(rel)) {
     return $t("components.file-tree.isGeneratedFromTheFilesAround", { base: String(base) });
@@ -136,7 +139,7 @@ type Draft = { parent: string; kind: "file" | "folder" } | null;
 
 function Node({
   node, depth, expanded, toggle, selected, hrefFor, draft, setDraft, create, error,
-  renaming, setRenaming, rename, canEdit, move, remove, onAnchored, dropTarget, setDropTarget,
+  renaming, setRenaming, rename, canRename, canEdit, move, remove, onAnchored, dropTarget, setDropTarget,
 }: {
   node: TreeNode;
   depth: number;
@@ -152,6 +155,7 @@ function Node({
   renaming: string | null;
   setRenaming: (p: string | null) => void;
   rename: (from: string, newName: string) => void;
+  canRename: (rel: string) => boolean;
   canEdit: boolean;
   move: (from: string, toFolder: string) => void;
   remove: (rel: string, folder: boolean) => void;
@@ -180,7 +184,7 @@ function Node({
     return (
       <span
         className="group/file flex items-center"
-        draggable={canEdit}
+        draggable={canRename(node.id)}
         onDragStart={(e) => {
           // The refusal happens where the gesture starts, with the reason —
           // an undraggable row that just doesn't respond reads as a bug.
@@ -207,7 +211,7 @@ function Node({
             <span className="truncate">{node.name}</span>
           </Link>
         </Tooltip>
-        {canEdit && (
+        {canRename(node.id) && (
           <Tooltip label={anchoredWhy(node.path!) ?? $t("components.file-tree.rename")}>
             <button
               type="button"
@@ -247,12 +251,19 @@ function Node({
     );
   }
 
+  if (renaming === node.id) return <RenameRow depth={depth} initial={node.name} error={error}
+    onCancel={() => setRenaming(null)} onSubmit={name => rename(node.id, name)} />;
   return (
     <>
       <div
         style={{ paddingInlineStart: indent + 6 }}
+        draggable={canRename(node.id)}
+        onDragStart={e => {
+          e.dataTransfer.setData("text/foldrun-path", node.id);
+          e.dataTransfer.effectAllowed = "move";
+        }}
         onDragOver={(e) => {
-          if (!canEdit || !e.dataTransfer.types.includes("text/foldrun-path")) return;
+          if ( !e.dataTransfer.types.includes("text/foldrun-path")) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = "move";
           setDropTarget(node.id);
@@ -261,7 +272,7 @@ function Node({
         onDrop={(e) => {
           const from = e.dataTransfer.getData("text/foldrun-path");
           setDropTarget(null);
-          if (from && canEdit) move(from, node.id);
+          if (from && canRename(from)) move(from, node.id);
         }}
         className={`group flex min-h-7 items-center gap-1 rounded-md pe-1 text-[13px] text-fg-secondary hover:bg-muted ${
           dropTarget === node.id ? "bg-muted-strong/80 ring-1 ring-inset ring-line-strong" : ""
@@ -276,6 +287,8 @@ function Node({
           {open ? <FolderOpen aria-hidden className="size-3.5 shrink-0 text-fg-muted" /> : <Folder aria-hidden className="size-3.5 shrink-0 text-fg-muted" />}
           <span className="truncate text-fg">{node.name}</span>
         </button>
+        {canRename(node.id) && <button type="button" aria-label={$t("components.file-tree.rename")}
+          onClick={() => setRenaming(node.id)} className="rounded p-1 text-fg-muted"><RenameIcon /></button>}
         {canEdit && <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
           <Tooltip label={$t("components.file-tree.newFile")}>
             <button
@@ -352,6 +365,7 @@ function Node({
                 setRenaming={setRenaming}
                 rename={rename}
                 canEdit={canEdit}
+                canRename={canRename}
                 move={move}
                 remove={remove}
                 onAnchored={onAnchored}
@@ -553,22 +567,46 @@ export function FileTree({
   // rules (an agent.md cannot leave agents/, kinds have extensions) — the
   // tree already refused the drags that can never work, and whatever else
   // the server refuses surfaces as the tree's error line.
-  const move = async (from: string, toFolder: string) => {
-    setError(null);
-    const to = `${toFolder}/${from.split("/").pop()}`;
-    if (to === from || from === toFolder || toFolder.startsWith(`${from}/`)) return;
-    const res = await fetch(`/v1/projects/${workspace}/source`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json", "x-foldrun-organization": tenant ?? "default" },
-      body: JSON.stringify({ from, to }),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error ?? $t("components.file-tree.couldNotMove", { from: String(from) }));
+  const preview = useRenamePath(tenant ?? "default");
+  const projectWrite = useCan("project:write");
+  const accountWide = useAccountWide();
+  const libraryWrite = useCan("instructions:write");
+  const location = (rel: string) => {
+    const parts = rel.split("/");
+    if (linkBase === "/dashboard/library/files" && ["projects", "workspaces"].includes(parts[0])) {
+      const [, project, ...source] = parts;
+      if (!projectWrite || source.length < 2 || !["agents", "evals", "flows", "hooks", "knowledge", "memory", "skills", "tools"].includes(source[0])) return;
+      return {endpoint: `/v1/projects/${project}/source`, rel: source.join("/")};
+    }
+    if (linkStyle === "library" || linkBase === "/dashboard/library/files" && parts.shift() === "library") {
+      const kind = parts.shift();
+      if (!libraryWrite || !accountWide || !kind || !["skills", "tools", "hooks", "knowledge", "memory"].includes(kind) || !parts.length) return;
+      return {endpoint: "/v1/organization/" + kind, rel: parts.join("/")};
+    }
+    if (!workspace || readOnly || !projectWrite) return;
+    return {endpoint: `/v1/projects/${workspace}/source`, rel};
+  };
+  const canRename = (rel: string) => {
+    const target = location(rel);
+    return Boolean(target && (target.rel.includes("/") || target.endpoint.startsWith("/v1/organization/")));
+  };
+  const relocate = async (from: string, to: string) => {
+    const src = location(from), dst = location(to);
+    if (!src || !dst || src.endpoint !== dst.endpoint) {
+      setError($t("components.file-tree.couldNotMove", {from}));
       return;
     }
-    if (selected === from) router.push(`${linkBase}?path=${encodeURIComponent(to)}${linkSuffix}`);
-    router.refresh();
+    try {
+      if (!await preview.requestRename(src.endpoint, src.rel, dst.rel)) return;
+      setRenaming(null);
+      if (selected === from || selected?.startsWith(from + "/")) router.push(hrefFor(to + selected.slice(from.length)));
+      router.refresh();
+    } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+  };
+  const move = async (from: string, toFolder: string) => {
+    setError(null);
+    const to = toFolder + "/" + from.split("/").pop();
+    if (from !== to && from !== toFolder && !toFolder.startsWith(from + "/")) await relocate(from, to);
   };
 
   const remove = async (rel: string, folder: boolean) => {
@@ -609,20 +647,7 @@ export function FileTree({
       setRenaming(null);
       return;
     }
-    const res = await fetch(`/v1/projects/${workspace}/source`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json", "x-foldrun-organization": tenant ?? "default" },
-      body: JSON.stringify({ from, to }),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error ?? $t("components.file-tree.couldNotRename", { from: String(from) }));
-      return;
-    }
-    setRenaming(null);
-    // If the renamed file is the one open, follow it to its new name.
-    if (selected === from) router.push(`${linkBase}?path=${encodeURIComponent(to)}${linkSuffix}`);
-    router.refresh();
+    await relocate(from, to);
   };
 
   const hrefFor = (rel: string) => {
@@ -693,6 +718,7 @@ export function FileTree({
           setRenaming={setRenaming}
           rename={rename}
           canEdit={canCreate}
+          canRename={canRename}
           move={move}
           remove={remove}
           onAnchored={setError}
@@ -701,6 +727,7 @@ export function FileTree({
         />
       ))}
       {confirmDialog}
+      {preview.dialog}
     </div>
   );
 }

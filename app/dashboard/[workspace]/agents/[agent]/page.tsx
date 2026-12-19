@@ -1,3 +1,4 @@
+import { PathRename } from "@/components/path-rename";
 import { freshenDashboardProject } from "@/server/fresh";
 // One agent, and everything it has actually done.
 //
@@ -163,6 +164,7 @@ export default async function AgentPage({
         description={info.description || $t("workspace.agents-agent-page.noDescription")}
         actions={
           <>
+            <PathRename workspace={workspace} tenant={tenant} path={`agents/${agent}`} returnTo={`/dashboard/${workspace}/agents?tenant=${tenant}`} />
             <RunButton endpoint={`/v1/projects/${workspace}/agents/${agent}/run`} tenant={tenant} label={$t("workspace.agents-agent-page.run")} dialog />
             <MoreMenu target={{ tenant, source: { workspace }, path: `agents/${agent}/agent.md` }} label={$t("components.versions.moreFor", { name: agent })} />
           </>

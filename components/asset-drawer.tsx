@@ -24,6 +24,7 @@
 // definition in the editor, `tab=test` and `tab=usage` scroll to those
 // sections. Every saved version is the editor's History.
 
+import { PathRename } from "@/components/path-rename";
 import { teamShelfPath } from "@/components/team-shelf-path";
 import { $rich, $t } from "@/i18n";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -619,6 +620,7 @@ function AssetDetail({
         <p className="mt-3 line-clamp-2 text-sm text-fg-muted">{item.description || $t("components.asset-drawer.noDescriptionYet")}</p>
         {kindBlurb(item.kind) && <p className="mt-1 text-xs text-fg-subtle">{kindBlurb(item.kind)}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-2">
+        {item.kind !== "state" && <PathRename workspace={workspace} tenant={tenant} shelf={item.account ? item.kind : undefined} path={item.path.replace(/\/(?:SKILL|tool|hook)\.md$/, "")} />}
           {hasTest(item) && testable(item, workspace) && (
             <Button variant="secondary" size="sm" onClick={() => document.getElementById(SECTION_ID.test)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
               <Play />{" "}{$t("components.asset-drawer.test")}
