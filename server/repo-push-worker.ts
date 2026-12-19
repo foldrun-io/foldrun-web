@@ -1,4 +1,5 @@
 import { repoDeployOutcome } from "./repo-deploy-outcome";
+import { gitEnabled } from "@/platform/git-rpc";
 import { RUN_WAIT_EXPIRED } from "../shared/repo-push-reasons";
 import { interruptedPushResult, pushOperationId } from "./repo-push-receipt";
 import { builtinDeploy } from "./builtin-deploy";
@@ -151,7 +152,7 @@ async function redeliverReport(job: PushJob) {
 }
 
 async function run(job: PushJob) {
-  if (job.provider === "foldrun") return builtinDeploy(job);
+  if (job.provider === "foldrun") return gitEnabled() ? builtinDeploy(job) : { status: "failed", reason: "Organization Git is turned off on this install" };
   const conn = await getRepoConnection(job.tenant, job.connectionId);
   if ((!conn || conn.suspendedAt) && job.status === "in_progress") return { ...await interruptedPushResult(job), reportPending: true };
   if (!conn || conn.suspendedAt) return { status: "failed", reason: "Repository connection unavailable", reportPending: true };
