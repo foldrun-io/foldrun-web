@@ -1,3 +1,4 @@
+import { SourceLinks } from "@/components/source-links";
 import { PathRename } from "@/components/path-rename";
 import { freshenDashboardProject } from "@/server/fresh";
 // Flows — the other primary noun. A flow file is the orchestration: which
@@ -390,6 +391,7 @@ export default async function FlowsPage({
               </div>
             ))}
           </PageSection>
+          <SourceLinks workspace={workspace} tenant={tenant} path={`flows/${f.file}`} />
           <PageSection id="settings" title={$t("workspace.flows-page.settings")}>
             <div>
               <SettingsCard

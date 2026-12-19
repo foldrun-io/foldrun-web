@@ -1,3 +1,4 @@
+import { SourceLinks } from "@/components/source-links";
 import { freshenDashboardProject } from "@/server/fresh";
 // Evals — the answer to "did that prompt edit make things worse?"
 //
@@ -77,12 +78,13 @@ export default async function EvalsPage({
   // One eval, on its own.
   const chosen = open ? all.find((e) => e.name === open) : undefined;
   if (chosen) {
+    const links = <SourceLinks workspace={workspace} tenant={tenant} path={`evals/${chosen.file}`} />;
     const target = chosen.flow ?? chosen.agent;
     const missingTarget = !!target && !known.has(target);
     if (chosen.trigger === "runs") {
       const d = gradesOf(chosen.name);
       return (
-        <GraderDetail
+        <><GraderDetail
           workspace={workspace}
           tenant={tenant}
           info={chosen}
@@ -102,7 +104,7 @@ export default async function EvalsPage({
               canPropose={unreviewedGrades(d.month, proposals, chosen.name).length > 0}
             />
           }
-        />
+        />{links}</>
       );
     }
     // An eval that runs cases: its proposals, and Propose a fix while its
@@ -114,7 +116,7 @@ export default async function EvalsPage({
     // Each flow's agents, for comparing one agent's steps of a flow eval alone.
     const flowAgents = chosen.flow ? [...new Set((flowInfos.find((f) => f.name === chosen.flow)?.steps ?? []).map((s) => s.agent).filter(Boolean))] : null;
     return (
-      <EvalDetail
+      <><EvalDetail
         workspace={workspace}
         tenant={tenant}
         info={chosen}
@@ -125,7 +127,7 @@ export default async function EvalsPage({
         runningSince={holder?.startedAt ?? null}
         flowAgents={flowAgents}
         proposals={failing || mine.length ? <Proposals key={`proposals-${chosen.name}`} workspace={workspace} tenant={tenant} evalName={chosen.name} proposals={mine} canPropose={failing} /> : null}
-      />
+      />{links}</>
     );
   }
 

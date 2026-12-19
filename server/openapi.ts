@@ -20,6 +20,13 @@ import { CURRENT_API_VERSION, deprecationFor } from "./api-version.ts";
 
 import { type Schema, type Shape, obj, str, bool, int, arr, GENERIC, Issue, Run, EffectiveFlag, Failure, WaitedStep, FileEncoding, RunCaps, LaunchCapsHeld } from "./openapi-shapes/kit.ts";
 
+const sourceEdge = obj({ kind: str(), name: str(), path: { type: ["string", "null"] }, field: str(), line: int },
+  ["kind", "name", "path", "field", "line"]);
+const sourceLinks: Shape = {
+  query: [{ name: "path", required: true, description: "relative source document path" }],
+  response: obj({ path: str(), links: arr(sourceEdge), backlinks: arr(sourceEdge) }, ["path", "links", "backlinks"]),
+};
+
 /** A start's `agents`: how many the run has, or with ?wait=true each one's
  *  verdict (server/wait.ts, FOL-657); and the verdict's other fields. */
 const startedAgents: Schema = { oneOf: [int, arr(WaitedStep)], description: "how many agents the run has; with wait: each one, why it failed and each try's (FOL-657)" };
@@ -410,6 +417,8 @@ const LEGACY_SHAPES: Record<string, Shape> = {
       },
     }),
   },
+  "GET /v1/projects/{project}/links": sourceLinks,
+  "GET /v1/organization/library/links": sourceLinks,
   "GET /v1/projects/{project}/source": {
     query: [{ name: "path", description: "one file; omitted, the tree" }],
     response: obj({

@@ -1,3 +1,6 @@
+import { SourceLinks } from "@/components/source-links";
+import { viewerScope } from "@/server/users";
+import { projectSourceLinks } from "@/server/source-links";
 import { PathRename } from "@/components/path-rename";
 import { freshenDashboardProject } from "@/server/fresh";
 // One agent, and everything it has actually done.
@@ -18,7 +21,7 @@ import { createHash } from "node:crypto";
 import { Pager } from "@foldrun/ui/react/pager";
 import { paginate, pageFrom, PAGE_SIZE } from "@foldrun/ui/react/paging";
 import { notFound } from "next/navigation";
-import { workspaceDir, listAgents, listAgentSteps, agentAssets, listFlows } from "@/lib/store";
+import { workspaceDir, listAgents, listAgentSteps, agentAssets } from "@/lib/store";
 import { Email } from "@/components/email";
 import { ExportLink } from "@/components/package-buttons";
 import { LocalTime } from "@/components/local-time";
@@ -85,9 +88,9 @@ export default async function AgentPage({
   const activity = paginate(steps, pageFrom(pageParam));
   const assets = agentAssets(tenant, workspace, agent);
   const qs = tenant !== "default" ? `?tenant=${tenant}` : "";
-  const callers = listFlows(tenant, workspace)
-    .filter((f) => f.steps.some((s) => !s.subflow && s.agent === agent))
-    .map((f) => f.name);
+  const sourcePath = `agents/${agent}/agent.md`;
+  const graph = projectSourceLinks(tenant, workspace, sourcePath, (await viewerScope()) === null);
+  const callers = [...new Set(graph?.backlinks.map(edge => edge.path) ?? [])];
 
   // Spend and reliability over what is on record — the two questions a person
   // opens this page with, answered before the list rather than by reading it.
@@ -184,12 +187,12 @@ export default async function AgentPage({
               { label: $t("workspace.agents-agent-page.model"), value: <span className="font-mono">{info.model}</span> },
               { label: $t("components.editor-context-model.sandboxCompute"), value: ownCompute ?? $t("workspace.agents-agent-page.defaultCompute") },
               { label: $t("workspace.agents-agent-page.owner"), value: info.owner ? <><Email value={info.owner} />{info.ownerFrom !== "agent" && <span className="text-fg-muted">{" "}{$t("workspace.agents-agent-page.fromThe", { ownerFrom: info.ownerFrom ?? "" })}</span>}</> : "none" },
-              { label: $t("workspace.agents-agent-page.calledBy"), value: callers.length ? callers.join(", ") : $t("workspace.agents-agent-page.noFlow") },
               { label: $t("workspace.agents-agent-page.stepsOnRecord"), value: steps.length },
               { label: $t("workspace.agents-agent-page.failed"), value: failed },
               { label: $t("workspace.agents-agent-page.spend"), value: money(spend) },
             ]}
           />
+          <SourceLinks workspace={workspace} tenant={tenant} path={sourcePath} initial={graph} />
           <Panel title={$t("workspace.agents-agent-page.whatItMayDo")} description={$t("workspace.agents-agent-page.itsFrontmatterIsTheWholeContract")}>
             <div className="flex flex-wrap gap-1.5">
               {info.effort ? <Chip>{$t("workspace.agents-agent-page.effort", { effort: info.effort })}</Chip> : null}

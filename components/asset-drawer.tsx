@@ -24,6 +24,7 @@
 // definition in the editor, `tab=test` and `tab=usage` scroll to those
 // sections. Every saved version is the editor's History.
 
+import { SourceLinks } from "@/components/source-links";
 import { PathRename } from "@/components/path-rename";
 import { teamShelfPath } from "@/components/team-shelf-path";
 import { $rich, $t } from "@/i18n";
@@ -582,6 +583,9 @@ function AssetDetail({
     </Panel>
   );
 
+  const linkPath = current ?? item.path;
+  const links = <SourceLinks workspace={item.account ? undefined : workspace} tenant={tenant}
+    path={item.account ? item.kind + "/" + linkPath : linkPath} key={`${sourceVersion}:${overviewVersion}`} />;
   const usedBy = (
     <Panel id={SECTION_ID.usage} title={$t("components.asset-drawer.usedBy")}>
       {item.usedBy ?? <p className="text-sm text-fg-muted">{$t("components.asset-drawer.nothingRecordsWhoUsesThis")}</p>}
@@ -686,6 +690,7 @@ function AssetDetail({
               {settings}
               {test}
               {usedBy}
+              {links}
             </div>
           </div>
         ) : (
@@ -703,6 +708,7 @@ function AssetDetail({
               {settings}
               {test}
               {usedBy}
+              {links}
             </div>
           </div>
         )}
