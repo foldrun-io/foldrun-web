@@ -33,6 +33,7 @@ export interface LimitRow {
   display?: true;
   /** End customers (slice 1b): recorded only, or refused past the figure
    *  for a NEW id; since when; and whether a missing beat reset the marker. */
+  trustLevel?: import("@/platform/billing").TrustLevel;
   phase?: "record-only" | "enforced";
   recordingFrom?: string | null;
   enforcedFrom?: string | null;
@@ -140,7 +141,8 @@ export async function limitsBody(tenant: string, viewer: LimitsViewer): Promise<
   const fable = on ? (billing().fableIncluded ? await billing().fableIncluded!(tenant) : false) : null;
   // End customers (slice 1b): where tracking stands, said beside the row.
   const status = await customerTrackingStatus(tenant);
-  const customersRow = { phase: on ? status.phase : ("record-only" as const), recordingFrom: status.recordingFrom, enforcedFrom: on ? status.enforcedFrom : null, ...(status.reset ? { reset: true as const } : {}) };
+  const trust = await billing().trustLimits?.(tenant);
+  const customersRow = { phase: status.phase, recordingFrom: status.recordingFrom, enforcedFrom: status.enforcedFrom, ...(status.reset ? { reset: true as const } : {}) };
   const plans = Object.fromEntries(PLAN_TIERS.map((t) => [t, Object.fromEntries(PLAN_LIMITS.map((d) => [d.name, view.on ? view.table[t][d.name] : null]))])) as LimitsBody["plans"];
   return {
     on,
@@ -151,7 +153,8 @@ export async function limitsBody(tenant: string, viewer: LimitsViewer): Promise<
       name: d.name,
       kind: d.kind,
       per: d.per,
-      allowed: !on ? null : d.name === "teams_owned" ? teams : d.name === "fable_models" ? fable : allowedOf(view, d.name),
+      ...(trust && (d.name === "end_customers" || d.name === "history_days" || d.name === "audit_days") ? { trustLevel: trust.level } : {}),
+      allowed: d.name === "end_customers" || d.name === "history_days" || d.name === "audit_days" ? trust?.[d.name] ?? null : !on ? null : d.name === "teams_owned" ? teams : d.name === "fable_models" ? fable : allowedOf(view, d.name),
       used: d.kind === "amount" && used[d.name] !== null ? Math.ceil((used[d.name] as number) - 1e-9) : used[d.name],
       ...(d.kind === "amount" ? { usedAmount: used[d.name] } : {}),
       ...(d.waits ? { waits: true as const } : {}),
