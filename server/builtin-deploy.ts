@@ -1,19 +1,21 @@
+import fs from "node:fs";
+import path from "node:path";
+import { readPlain } from "@/lib/safe-open";
 import { withSourceLock } from "@/lib/source-lock";
 import { replaceSource } from "@/lib/deploy-journal";
-import { LIBRARY_KINDS, validateLibraryFile, type LibraryKind } from "@/lib/library";
+import { LIBRARY_KINDS, LIBRARY_TEXT_EXT, validateLibraryFile, type LibraryKind } from "@/lib/library";
 import { checkFiles } from "@/lib/deploy";
 import { flushRevisions } from "@/lib/workspace-revisions";
 import { newRevisionId, revisionFile } from "@/lib/history";
 import { randomBytes } from "node:crypto";
-import { pendingSource } from "@/platform/organization-repo-source";
 import { ownModelKeysOn } from "@/platform/model-choice";
 import { isSkillAsset, fileBytes } from "@/lib/deploy-file";
 import { accountDir } from "@/lib/store";
 import { isUtf8 } from "node:buffer";
 import { admitted } from "@/platform/admission";
-import { RepoRace, organizationRepo, readBundle } from "@/platform/organization-repo";
+import { RepoRace, organizationRepo, readBundle, withOrganizationMain } from "@/platform/organization-repo";
 import { withGit } from "@/platform/git-rpc";
-import { newerPush, type PushJob } from "@/platform/repo-push";
+import { RUN_WAIT_MS, newerPush, type PushJob } from "@/platform/repo-push";
 import { readRepoLink } from "@/platform/repo-links";
 import { deployFile } from "@/lib/deploy-file";
 import { isRuntimeDataPath, isPlatformPath } from "@/lib/store";
@@ -22,19 +24,44 @@ import { snapshotPathProblem } from "@/lib/snapshot-archive";
 import { withRepoChanges } from "./gitlab-repo-hooks";
 import { freshenProject } from "./fresh";
 import { applyProjectDeploy } from "./project-deploy";
+import { RUN_WAIT_EXPIRED, WAITING_FOR_RUNS } from "../shared/repo-push-reasons";
+import { repoDeployOutcome } from "./repo-deploy-outcome";
+
+function liveOrganizationPaths(dir: string) {
+  const live: string[] = [];
+  if (fs.lstatSync(path.join(dir, "AGENTS.md"), { throwIfNoEntry: false })?.isFile()) live.push("AGENTS.md");
+  if (!fs.lstatSync(path.join(dir, "library"), { throwIfNoEntry: false })?.isDirectory()) return live;
+  for (const kind of LIBRARY_KINDS) {
+    const shelf = path.join(dir, "library", kind);
+    if (!fs.lstatSync(shelf, { throwIfNoEntry: false })?.isDirectory()) continue;
+    for (const entry of fs.readdirSync(shelf, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const rel = path.relative(dir, path.join(entry.parentPath, entry.name));
+      if (LIBRARY_TEXT_EXT.test(rel) || isSkillAsset(rel.slice("library/".length))) live.push(rel);
+    }
+  }
+  return live;
+}
 
 export async function builtinDeploy(job: PushJob) {
   if (job.status === "in_progress") return { status: "failed", reason: "Worker interrupted. Check Versions before retrying." };
+  const superseded = new Error("A newer push or repository link replaced this job");
   return admitted("deploy", job.tenant, async () => {
+    if (await newerPush(job)) throw superseded;
+    if (job.reason === WAITING_FOR_RUNS && job.waitingSince && Date.now() - job.waitingSince.getTime() >= RUN_WAIT_MS) {
+      return { status: "failed", reason: RUN_WAIT_EXPIRED };
+    }
     const repo = await organizationRepo(job.tenant);
-    if (repo.id !== job.repoId || !repo.mainSha) throw new RepoRace();
+    if (repo.id !== job.repoId) throw superseded;
+    if (!repo.mainSha) throw new RepoRace();
+    const sha = repo.mainSha;
+    if (job.project !== "@library" && readRepoLink(job.tenant, job.project, true)) throw superseded;
     const organization = job.project === "@library";
     const files = await withGit(null, new AbortController().signal, async git => {
-      await git.restore(await readBundle(repo, git.signal), repo.mainSha!);
-      await git.command(["merge-base", "--is-ancestor", job.sha, repo.mainSha!]);
+      await git.restore(await readBundle(repo, git.signal), sha);
       const affected = organization ? ["AGENTS.md", "library"] : [job.folder];
-      if ((await git.command(["diff", "--name-only", "-z", job.sha, repo.mainSha!, "--", ...affected])).length) throw new RepoRace();
-      const tree = await git.command(["ls-tree", "-r", "-z", job.sha, "--", ...(organization ? ["AGENTS.md", "library"] : [job.folder])]);
+      const tree = await git.command(["ls-tree", "-r", "-z", sha, "--", ...affected]);
+      if (!organization && !tree.length) return null;
       if (!isUtf8(tree)) throw new Error("Invalid source path");
       const files = [];
       let total = 0;
@@ -51,9 +78,14 @@ export async function builtinDeploy(job: PushJob) {
       }
       return files;
     });
-    async function assertCurrent() {
+    if (!files) return { status: "superseded", reason: "Project folder was removed from main" };
+    async function applyCurrent<T>(write: () => T) {
       const { pending } = await flushRevisions({ tenant: job.tenant, workspace: job.project });
-      if (pending || await pendingSource(job.tenant) || (await organizationRepo(job.tenant)).generation !== repo.generation || await newerPush(job)) throw new RepoRace();
+      if (pending) throw new RepoRace();
+      return withOrganizationMain(repo, async db => {
+        if (await newerPush(job, db)) throw superseded;
+        return write();
+      });
     }
     if (organization) {
       const writes = new Map<string, { bytes: Buffer; executable: boolean }>();
@@ -73,26 +105,54 @@ export async function builtinDeploy(job: PushJob) {
         }
         writes.set(file.path, { bytes, executable });
       }
-      await withRepoChanges(job.tenant, () => withSourceLock(job.tenant, "@library", async () => {
-        await assertCurrent();
-        replaceSource(accountDir(job.tenant), [], [], writes, { tenant: job.tenant, scope: "@library",
-          files: files.map(f => revisionFile(f.path.replace(/^library\//, ""), undefined, f)),
-          meta: { id: newRevisionId(), operationId: randomBytes(12).toString("hex"), by: job.pusher, message: "Deploy Organization Git " + job.sha, commit: job.sha, forceRevision: true, fromOrganizationGit: true },
+      return withRepoChanges(job.tenant, () => withSourceLock(job.tenant, "@library", () => applyCurrent(() => {
+        const dir = accountDir(job.tenant);
+        const live = liveOrganizationPaths(dir);
+        const removed = live.filter(rel => !writes.has(rel)).sort();
+        const confirmed = new Set(job.confirmedRemoved);
+        const clearsShelf = removed.some(rel => rel.startsWith("library/")) && !files.some(f => f.path.startsWith("library/"));
+        if ((removed.length * 2 > live.length || clearsShelf || job.confirmedRemoved) && removed.some(rel => !confirmed.has(rel))) {
+          return { status: "failed", reason: JSON.stringify({ error: "Confirm the files this commit would delete", removed }) };
+        }
+        const previous = new Set(live);
+        const changes = [...removed, ...writes.keys()].map(rel => revisionFile(rel.replace(/^library\//, ""),
+          previous.has(rel) ? readPlain(path.join(dir, rel), { root: dir, noParentLinks: true }) : undefined, writes.get(rel)?.bytes));
+        const prune = new Set<string>();
+        for (const rel of removed) {
+          for (let parent = path.dirname(rel); parent.split("/").length > 2; parent = path.dirname(parent)) prune.add(parent);
+        }
+        replaceSource(dir, removed, [...prune].sort().reverse(), writes, { tenant: job.tenant, scope: "@library",
+          files: changes,
+          meta: { id: newRevisionId(), operationId: randomBytes(12).toString("hex"), by: job.pusher, message: "Deploy Organization Git " + sha, commit: sha, forceRevision: true, fromOrganizationGit: true },
         });
-      }));
-      return { status: "success" };
+        return { status: "success" };
+      })));
     }
     await freshenProject(job.tenant, job.project, true);
-    const response = await withRepoChanges(job.tenant, () => applyProjectDeploy({ tenant: job.tenant, workspace: job.project, files, commit: job.sha,
+    const response = await withRepoChanges(job.tenant, () => applyProjectDeploy({ tenant: job.tenant, workspace: job.project, files, commit: sha,
       actor: { name: job.pusher, kind: "key", role: "editor" }, git: {
         confirmedRemoved: job.confirmedRemoved,
-        source: { source: "git", provider: "foldrun", sha: job.sha, repo: job.repo, branch: "main", pusher: job.pusher, delivery: job.delivery },
-        applyCurrent: async write => {
-          await assertCurrent();
-          if (readRepoLink(job.tenant, job.project, true)) throw new RepoRace();
+        source: { source: "git", provider: "foldrun", sha, repo: job.repo, branch: "main", pusher: job.pusher, delivery: job.delivery },
+        applyCurrent: write => applyCurrent(() => {
+          if (readRepoLink(job.tenant, job.project, true)) throw superseded;
           return write();
-        },
+        }),
       } }));
-    return response.ok ? { status: "success" } : { status: "failed", reason: JSON.stringify(await response.json()) };
+    if (response.status === 409) {
+      const { reason } = await response.clone().json();
+      if (reason === "changed while asked" || reason === "removals changed") throw new RepoRace();
+    }
+    const outcome = await repoDeployOutcome(response);
+    // Refusals from preflight can bypass the guarded write entirely.
+    if (outcome.status !== "success") await applyCurrent(() => {});
+    return outcome;
+  }).catch(error => {
+    if (error === superseded) return { status: "superseded", reason: superseded.message };
+    if (error instanceof RepoRace) return { status: "queued", reason: "Organization source changed. Retrying deployment.", sourceRace: true };
+    // Database errors can contain full queries and their parameters.
+    if (error && typeof error === "object" && ("query" in error || "database" in error)) {
+      return { status: "failed", reason: "Could not read or record the Organization Git deployment in the database" };
+    }
+    return { status: "failed", reason: error instanceof Error && error.message ? error.message : "Could not validate or deploy Organization Git main" };
   });
 }
