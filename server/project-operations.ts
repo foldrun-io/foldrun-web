@@ -146,6 +146,7 @@ export async function removeProject(tenant: string, project: string, actor: stri
     if (op && (op.project !== project || op.to !== null)) throw new ApiError("Project is moving", 409);
     if (!op) {
       requireWorkspace(tenant, project);
+      records()?.checkWorkspaceLifecycle?.(tenant, project, null);
       await captureProjectRuns(tenant, project);
       secretsLetGo(tenant, project, null, "Nothing was deleted", true);
       op = { id: randomUUID(), tenant, project, actor, to: null, phase: "delete", webhookFlows: [] };
@@ -170,6 +171,7 @@ export async function renameProject(tenant: string, project: string, to: string,
       const held = workspacePause(await adminState(tenant), project);
       if (held && !held.resumedAt) throw new ApiError(`${project} is paused — resume it before renaming it`, 409);
       if (fs.existsSync(workspaceDir(tenant, to)) || (await projectNames(tenant, true)).has(to)) throw new ApiError(`project ${to} already exists`, 409);
+      records()?.checkWorkspaceLifecycle?.(tenant, project, to);
       if ((await liveRunsAsync(tenant, project)).length) throw new ApiError("Runs are in flight. Retry the rename after they finish.", 409);
       secretsLetGo(tenant, project, to, "Nothing was renamed", true);
       await updateSettings?.();

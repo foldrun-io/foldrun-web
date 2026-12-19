@@ -202,3 +202,19 @@ test("a permanent move failure stays in account issues and the sweep leaves it a
   assert.equal(calls, 1);
   assert.ok((await accountIssues("acme", null)).some(i => i.workspace === "stuck" && i.reason.includes("read-only")));
 });
+
+test("a records routing refusal leaves the source and its names available", async t => {
+  const { platform, registerPlatform } = await import("@/lib/platform");
+  const { renameProject } = await import("../server/project-operations");
+  const { projectOperation } = await import("@/platform/project-lifecycle");
+  const { workspaceDir } = await import("@/lib/store");
+  const old = platform.records;
+  const refuse = () => { throw Error("the records are still being imported"); };
+  registerPlatform({ records: { onFiles: () => true, lock: async (_key: string, fn: () => Promise<void>) => fn(),
+    workspaceDrop: () => {}, checkWorkspaceLifecycle: refuse, workspaceMove: refuse } as never });
+  t.after(() => registerPlatform({ records: old }));
+  fs.mkdirSync(workspaceDir("acme", "importing"), { recursive: true });
+  await assert.rejects(renameProject("acme", "importing", "future", "owner"), /records are still being imported/);
+  assert.equal(projectOperation("acme", "importing"), undefined);
+  assert.ok(fs.existsSync(workspaceDir("acme", "importing")));
+});
