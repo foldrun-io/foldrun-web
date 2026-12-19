@@ -993,6 +993,7 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "POST /v1/signin/token": ["204", "409"],
   "POST /v1/projects/{project}/move": ["202", "409", "503"],
   "POST /v1/organization/project-moves/{id}/decision": ["202", "402", "409", "410", "503"],
+  "GET /v1/organization/repo": ["404"],
   "* /v1/skills": ["404", "409"],
   "POST /v1/skills": ["413", "503"],
   "* /v1/skills/{id}": ["404", "409"],
