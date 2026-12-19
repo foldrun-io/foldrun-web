@@ -45,13 +45,14 @@ export function freshTarget(pathname: string, workspaceParam: string | null): { 
   return null;
 }
 
-export async function freshen(req: NextRequest, tenant: string): Promise<void> {
+export async function freshen(req: NextRequest, tenant: string, resumeId?: string): Promise<void> {
   const t = freshTarget(req.nextUrl.pathname, req.nextUrl.searchParams.get("workspace"));
   if (!t) return;
   if ("workspace" in t) await recoverSourceIfNeeded(tenant, t.workspace);
   if ("workspace" in t && t.workspace !== "@library") {
     const creating = req.method === "POST" && /^\/v1\/projects\/[^/]+\/(deploy|import)$/.test(req.nextUrl.pathname);
-    const authority = await assertProjectMoveAccess(tenant, t.workspace, !["GET", "HEAD", "OPTIONS"].includes(req.method), creating);
+    const authority = await assertProjectMoveAccess(tenant, t.workspace, !["GET", "HEAD", "OPTIONS"].includes(req.method), creating, resumeId);
+    if (resumeId) return;
     if (authority === "moved_target" || authority === "recreate_source") {
       await syncFromHeads(tenant, t.workspace);
       return;

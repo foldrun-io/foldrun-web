@@ -124,6 +124,8 @@ test("a delete is refused, and nothing deleted, while a secret limited to it can
   assert.equal(res.status, 409);
   assert.match(((await res.json()) as { error: string }).error, /Nothing was deleted: CRM_KEY/);
   assert.ok(fs.existsSync(path.join(process.env.FOLDRUN_DATA!, "acme", "workspaces", "blog")));
+  const { projectOperation } = await import("@/platform/project-lifecycle");
+  assert.equal(projectOperation("acme", "blog"), undefined);
   const back = JSON.parse(fs.readFileSync(file, "utf8"));
   back.CRM_KEY = good;
   fs.writeFileSync(file, JSON.stringify(back));
@@ -141,4 +143,78 @@ test("null opens it to every workspace again", async () => {
   assert.equal(((await res.json()) as { projects: unknown }).projects, null);
   assert.equal((await listed()).find((s) => s.name === "STRIPE_KEY")?.projects, undefined);
   assert.equal(getSecret("acme", "STRIPE_KEY", "blog")?.value, "sk_live");
+});
+
+test("a live writer prevents rename before either name is reserved", async () => {
+  const { writeRun, workspaceDir } = await import("@/lib/store");
+  const { renameProject } = await import("../server/project-operations");
+  const { projectOperation } = await import("@/platform/project-lifecycle");
+  fs.mkdirSync(workspaceDir("acme", "working"), { recursive: true });
+  writeRun("acme", "working", { id: "live", status: "running", flow: "daily", startedAt: new Date().toISOString(), steps: [] } as never);
+  await assert.rejects(renameProject("acme", "working", "later", "owner"), { status: 409 });
+  assert.equal(projectOperation("acme", "working"), undefined);
+});
+
+test("a delete replay after audit acknowledgement writes one audit entry", async t => {
+  const { removeProject } = await import("../server/project-operations");
+  const { workspaceDir } = await import("@/lib/store");
+  fs.mkdirSync(workspaceDir("acme", "retire"), { recursive: true });
+  const unlink = fs.unlinkSync;
+  const fault = t.mock.method(fs, "unlinkSync", (file: fs.PathLike) => {
+    if (String(file).endsWith("/.project-operations/acme/retire.json")) throw Error("interrupted finish");
+    unlink(file);
+  });
+  await assert.rejects(removeProject("acme", "retire", "owner"), /interrupted finish/);
+  fault.mock.restore();
+  await removeProject("acme", "retire", "owner");
+  const rows = fs.readFileSync(path.join(process.env.FOLDRUN_DATA!, "audit/acme.jsonl"), "utf8").trim().split("\n").map(s => JSON.parse(s));
+  assert.equal(rows.filter(r => r.action === "project.deleted" && r.subject === "retire").length, 1);
+});
+
+test("a refusal in prepare releases both names", async t => {
+  const { renameProject } = await import("../server/project-operations");
+  const { workspaceDir } = await import("@/lib/store");
+  const { projectOperation } = await import("@/platform/project-lifecycle");
+  fs.mkdirSync(workspaceDir("acme", "prepare-source"), { recursive: true });
+  const rm = fs.rmSync;
+  t.mock.method(fs, "rmSync", (...args: Parameters<typeof rm>) => {
+    if (String(args[0]).includes("/.history/prepare-target")) throw Error("cannot clean destination");
+    return rm(...args);
+  });
+  await assert.rejects(renameProject("acme", "prepare-source", "prepare-target", "owner"), /cannot clean destination/);
+  assert.equal(projectOperation("acme", "prepare-target"), undefined);
+});
+
+test("a permanent move failure stays in account issues and the sweep leaves it alone", async t => {
+  const { renameProject, resumeProjectOperations } = await import("../server/project-operations");
+  const { accountIssues } = await import("../server/issues");
+  const { workspaceDir } = await import("@/lib/store");
+  const src = workspaceDir("acme", "stuck");
+  fs.mkdirSync(src, { recursive: true });
+  const rename = fs.renameSync;
+  let calls = 0;
+  t.mock.method(fs, "renameSync", (...args: Parameters<typeof rename>) => {
+    if (args[0] === src) { calls++; throw Object.assign(Error("read-only volume"), { code: "EROFS" }); }
+    return rename(...args);
+  });
+  await assert.rejects(renameProject("acme", "stuck", "stuck-to", "owner"), /read-only/);
+  await resumeProjectOperations();
+  assert.equal(calls, 1);
+  assert.ok((await accountIssues("acme", null)).some(i => i.workspace === "stuck" && i.reason.includes("read-only")));
+});
+
+test("a records routing refusal leaves the source and its names available", async t => {
+  const { platform, registerPlatform } = await import("@/lib/platform");
+  const { renameProject } = await import("../server/project-operations");
+  const { projectOperation } = await import("@/platform/project-lifecycle");
+  const { workspaceDir } = await import("@/lib/store");
+  const old = platform.records;
+  const refuse = () => { throw Error("the records are still being imported"); };
+  registerPlatform({ records: { onFiles: () => true, lock: async (_key: string, fn: () => Promise<void>) => fn(),
+    workspaceDrop: () => {}, checkWorkspaceLifecycle: refuse, workspaceMove: refuse } as never });
+  t.after(() => registerPlatform({ records: old }));
+  fs.mkdirSync(workspaceDir("acme", "importing"), { recursive: true });
+  await assert.rejects(renameProject("acme", "importing", "future", "owner"), /records are still being imported/);
+  assert.equal(projectOperation("acme", "importing"), undefined);
+  assert.ok(fs.existsSync(workspaceDir("acme", "importing")));
 });

@@ -1,6 +1,7 @@
 // Shared route helpers: resolve the caller's workspace (API key first, dev
 // header fallback) and turn thrown errors into the right status code.
 
+import { projectOperation } from "@/platform/project-lifecycle";
 import { assertProjectMoveAccess, ProjectMoving } from "@/platform/project-move-fence";
 import { freshen, freshTarget } from "@/server/fresh";
 import { opsLog, opsError, errorFields } from "@/lib/ops-log.ts";
@@ -164,7 +165,7 @@ function refusedHere(tenant: string, actor: Actor, status: number, reason: strin
 export async function requirePermission(
   req: NextRequest,
   action: Action,
-  opts: { readOnly?: boolean } = {},
+  opts: { readOnly?: boolean; resumeProject?: string } = {},
 ): Promise<{ tenant: string; actor: Actor }> {
   const auth = await resolveTenant(req, opts);
   if (auth.tenant === null) throw refusedCaller(auth);
@@ -181,7 +182,10 @@ export async function requirePermission(
       403,
     );
   }
-  if (!opts.readOnly) await freshen(req, auth.tenant);
+  if (!opts.readOnly) {
+    const op = opts.resumeProject && projectOperation(auth.tenant, opts.resumeProject);
+    await freshen(req, auth.tenant, op && op.project === opts.resumeProject ? op.id : undefined);
+  }
   return { tenant: auth.tenant, actor: auth.actor };
 }
 

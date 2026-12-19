@@ -206,20 +206,28 @@ const auditFile = (tenant: string) => path.join(dataRoot(), "audit", `${tenant}.
 
 export async function audit(
   action: AuditAction,
-  opts: { actor: string; tenant?: string | null; subject?: string | null; detail?: Record<string, unknown> },
+  opts: { actor: string; tenant?: string | null; subject?: string | null; deliveryId?: string; detail?: Record<string, unknown> },
 ): Promise<void> {
   const q = orm();
   try {
+    if (opts.deliveryId) opts.detail = { ...opts.detail, deliveryId: opts.deliveryId };
     if (!q) {
       if (!opts.tenant || !SAFE_TENANT.test(opts.tenant)) return;
       const file = auditFile(opts.tenant);
       fs.mkdirSync(path.dirname(file), { recursive: true });
+      if (opts.deliveryId && fs.existsSync(file) && fs.readFileSync(file, "utf8").split("\n").some(line => {
+        try { return JSON.parse(line).detail?.deliveryId === opts.deliveryId; } catch { return false; }
+      })) return;
       // O_APPEND: a whole line lands whole when two requests write at once.
-      fs.appendFileSync(file, JSON.stringify({ at: new Date().toISOString(), actor: opts.actor, action, subject: opts.subject ?? null, detail: opts.detail ?? {} }) + "\n", { mode: 0o600 });
+      fs.appendFileSync(file, JSON.stringify({ at: new Date().toISOString(), actor: opts.actor, action, subject: opts.subject ?? null, detail: opts.detail ?? {} }) + "\n", { mode: 0o600, flush: !!opts.deliveryId });
       return;
     }
+    if (opts.deliveryId && opts.tenant && (await q.select({ id: auditLog.id }).from(auditLog).where(and(
+      eq(auditLog.tenant, opts.tenant), eq(auditLog.action, action), sql`${auditLog.detail}->>'deliveryId' = ${opts.deliveryId}`,
+    )).limit(1)).length) return;
     await q.insert(auditLog).values({ tenant: opts.tenant ?? null, actor: opts.actor, action, subject: opts.subject ?? null, detail: opts.detail ?? {} });
   } catch (err) {
+    if (opts.deliveryId) throw err;
     opsError("audit.not_recorded", err, { op: action.replace(/\W+/g, "_").toLowerCase() });
   }
 }

@@ -4,7 +4,9 @@
 // list the same issues.
 
 import { listAllRuns, listFlows, listRuns, listWorkspaces } from "@/lib/store";
-import { foldIssues, type Issue } from "@/lib/issues";
+import { projectOperations } from "@/platform/project-lifecycle";
+import { uploadEvents } from "@/lib/storage";
+import { foldIssues, type Issue, type IssueRun } from "@/lib/issues";
 import { issueStates } from "@/platform/issues";
 import { scopeAllows } from "@/platform/scope";
 import { runLite } from "@/server/run-lite";
@@ -33,7 +35,20 @@ export async function accountIssues(tenant: string, scope: string[] | null, now 
   }
   const state = await adminState(tenant).catch(() => ({}));
   const missed = missedFires(tenant, workspaces, runs, now, (ws) => pauseWindows(state, ws));
-  return foldIssues([...runs, ...missed], await issueStates(tenant), now, { autoClose: (ws, what) => autoClose.has(`${ws}\u0000${what}`) });
+  const operations: IssueRun[] = [];
+  function stopped(workspace: string, id: string, what: string, failure: { at: string; reason: string }, operationAction: string) {
+    operations.push({ workspace, id, what, outcome: "failed", startedAt: failure.at, headline: failure.reason, operationAction });
+  }
+  for (const op of projectOperations(tenant)) {
+    if (!op.stopped || !scopeAllows(scope, op.project) || (only && !only.includes(op.project))) continue;
+    stopped(op.project, op.id, op.to ? "Project rename" : "Project deletion", op.stopped, "Correct the failure and retry the project operation");
+  }
+  for (const workspace of workspaces) {
+    for (const event of uploadEvents(tenant, workspace)) {
+      if (event.stopped) stopped(workspace, event.id, "Storage trigger for " + event.path, event.stopped, "Correct the trigger failure and upload the file again");
+    }
+  }
+  return foldIssues([...runs, ...missed, ...operations], await issueStates(tenant), now, { autoClose: (ws, what) => autoClose.has(`${ws}\u0000${what}`) });
 }
 
 /** One project's issues, grouped from that project's runs alone (its Issues

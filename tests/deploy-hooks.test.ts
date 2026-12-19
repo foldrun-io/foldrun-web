@@ -80,3 +80,26 @@ test("the copy being deployed never judges itself; a broken deploy.before is men
   assert.equal(mended.status, 200, "this deploy changes hooks/freeze/, so a failure there is not held closed");
   assert.match(fs.readFileSync(path.join(ws, "hooks/freeze/run.mjs"), "utf8"), /publish stays/);
 });
+
+test("a lost after-hook acknowledgement replays the deployed hook with the same delivery ID", async (t) => {
+  const rename = fs.renameSync;
+  const fault = t.mock.method(fs, "renameSync", (...args: Parameters<typeof rename>) => {
+    if (String(args[1]).includes("/.deploy-events/")) {
+      const event = JSON.parse(fs.readFileSync(args[0], "utf8"));
+      if (event.completed.includes("hook-0")) throw new Error("lost hook acknowledgement");
+    }
+    return rename(...args);
+  });
+  const response = await deploy({ files: files({ "hooks/told/run.mjs": "export default d => ({ note: d.deliveryId })" }) });
+  assert.equal(response.status, 200, await response.clone().text());
+  const [first] = (await response.json()).hooks;
+  assert.match(first, /hook-0$/);
+  fault.mock.restore();
+  fs.writeFileSync(path.join(ws, "hooks/told/run.mjs"), "export default () => ({ note: 'later version' })");
+  const { deliverDeployEvents } = await import("../server/deploy-event-worker.ts");
+  assert.deepEqual(await deliverDeployEvents("acme", "desk"), [], "background sweep leaves a new event to the request");
+  const { deployEvents } = await import("@/lib/deploy-events");
+  const [event] = deployEvents("acme", "desk");
+  assert.deepEqual(await deliverDeployEvents("acme", "desk", event.id), [first]);
+  assert.deepEqual(await deliverDeployEvents("acme", "desk"), []);
+});
