@@ -449,18 +449,25 @@ function keptForms(req: NextRequest, res: Response, text: string, type: string):
   }
 }
 
+// A domain mutation can commit this caller-, route- and payload-bound ID
+// with its own result, closing the gap before the HTTP response is cached.
+const operationIds = new WeakMap<NextRequest, string>();
+export function requestOperationId(req: NextRequest) { return operationIds.get(req); }
+
 /** Run the handler under the claim `id` and keep what may be kept of its answer. */
 async function answer(req: NextRequest, id: string, fp: string, handler: () => Promise<Response>, opts: IdempotentOptions, again: boolean): Promise<Response> {
   let res: Response;
   const beat = setInterval(() => void touch(id), HEARTBEAT_MS);
   beat.unref?.();
   try {
+    operationIds.set(req, sha(id + fp));
     res = await handler();
   } catch (err) {
     // A key that was kept fresh stays so: its fingerprint still guards it.
     if (!again) await release(id);
     throw err;
   } finally {
+    operationIds.delete(req);
     clearInterval(beat);
   }
   if (res.headers.get(REPLAY_FRESH_HEADER)) {

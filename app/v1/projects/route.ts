@@ -1,4 +1,4 @@
-import { deployPending } from "@/lib/deploy-journal";
+import { sourceOperationCommitted, flushRevisions } from "@/lib/workspace-revisions";
 import { projectMoveNames } from "@/platform/project-move-fence";
 import { withSourceLock } from "@/lib/source-lock";
 import { versionedJson } from "@/server/api-version";
@@ -7,11 +7,10 @@ import { assertPlanLimitsOnWrite } from "@/server/workspace-policy";
 import { requireCaller, errorResponse, requirePermission, refuse, refuseWith, ApiError } from "@/server/api";
 import { scopeAllows } from "@/platform/scope";
 import fs from "node:fs";
-import path from "node:path";
 import { listWorkspaces, saveWorkspace, listAgents, listFlows, templateFiles, blankTemplateFiles, workspaceDir, type DeployFile } from "@/lib/store";
 import { avatarUrl } from "@/platform/avatars";
 import { demoWorkspaceFiles, DEMO_WORKSPACE } from "@/platform/demo-workspace";
-import { idempotent } from "@/server/idempotency";
+import { idempotent, requestOperationId } from "@/server/idempotency";
 import { admit, type Permit } from "@/platform/admission";
 import { freshenProjectCreation, withProjectLock, workspaceCapRefusal } from "@/server/workspace-cap";
 import { deployWorkspace, planDeploy } from "@/lib/deploy";
@@ -69,6 +68,15 @@ async function postOnce(req: NextRequest) {
     // nothing it checks can change while it waits (Codex r2 #4).
     permit = await admit("deploy", tenant);
     await freshenProjectCreation(tenant, body.name);
+    const createId = requestOperationId(req);
+    const name = body.name;
+    const replayedCreate = async () => {
+      if (!createId) return false;
+      await flushRevisions({ tenant, workspace: name });
+      return sourceOperationCommitted(tenant, name, createId);
+    };
+    const exists = () => fs.existsSync(workspaceDir(tenant, name));
+    if (exists() && await withSourceLock(tenant, name, replayedCreate)) return created();
     // A member scoped to some workspaces may create a new one, never replace
     // the source of one they were not given (the URL names no workspace
     // here, so the usual scope check never sees it).
@@ -84,36 +92,14 @@ async function postOnce(req: NextRequest) {
     // on either branch below (Codex r1 #5).
     await assertPlanLimitsOnWrite(tenant, body.name, body.files, "replace");
     if (body.ifAbsent === true) {
-      // Claimed atomically: a folder made without `recursive` fails when it
-      // is there, so two creates of one name cannot both win — listing first
-      // and posting after could (the assistant's Create workspace sends this).
-      const dir = workspaceDir(tenant, body.name);
       const files = body.files;
-      const name = body.name;
-      // Under the plan's project count (FOL-713 step 6). A project of this
-      // name committed on another pod, not yet mirrored here, is taken too
-      // (Codex code r3 #1).
-      const taken = await withProjectLock(tenant, async (room) => {
+      const taken = await withSourceLock(tenant, name, () => withProjectLock(tenant, async (room) => {
         await freshenProjectCreation(tenant, name);
-        if (room.names.has(name)) return true;
-        fs.mkdirSync(path.dirname(dir), { recursive: true });
-        try {
-          fs.mkdirSync(dir);
-        } catch (err) {
-          if ((err as NodeJS.ErrnoException).code === "EEXIST") return true;
-          throw err;
-        }
-        try {
-          room.assertRoom();
-          saveWorkspace(tenant, body.name!, files, { by: actor.name, forceRevision: true });
-        } catch (err) {
-          // The name was claimed for this create alone: a save that failed
-          // gives it back, or the empty folder would block it for good.
-          if (!deployPending(dir) && fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
-          throw err;
-        }
+        if (room.names.has(name) || exists()) return !(await replayedCreate());
+        room.assertRoom();
+        saveWorkspace(tenant, name, files, { by: actor.name, operationId: createId, forceRevision: true });
         return false;
-      });
+      }));
       if (taken) return refuse(`a project called ${body.name} exists — nothing was changed`, 409);
     } else if (fs.existsSync(workspaceDir(tenant, body.name))) {
       // Over a workspace that exists, this POST is a deploy, so it takes the
@@ -148,24 +134,28 @@ async function postOnce(req: NextRequest) {
       // Decided again under the project lock: a create of the same name that
       // landed while this one waited is not overwritten without the deploy's
       // checks (Codex code r1 #1).
-      await withProjectLock(tenant, async (room) => {
+      await withSourceLock(tenant, name, () => withProjectLock(tenant, async (room) => {
         await freshenProjectCreation(tenant, name);
+        if (await replayedCreate()) return;
         // Made a moment ago, here or on another pod (its head committed).
         if (fs.existsSync(workspaceDir(tenant, name)) || room.names.has(name)) throw new ApiError(`a project called ${name} was made a moment ago — deploy to it instead; nothing was changed`, 409);
         room.assertRoom();
-        saveWorkspace(tenant, name, files, { by: actor.name, forceRevision: true });
+        saveWorkspace(tenant, name, files, { by: actor.name, operationId: createId, forceRevision: true });
+      }));
+    }
+    return created();
+    function created() {
+      const agents = listAgents(tenant, name);
+      const flows = listFlows(tenant, name);
+      return versionedJson(req, {
+        ok: true,
+        name: name,
+        tenant,
+        agents: agents.length,
+        flows: flows.length,
+        dashboard: `/dashboard/${name}${tenant !== "default" ? `?tenant=${tenant}` : ""}`,
       });
     }
-    const agents = listAgents(tenant, body.name);
-    const flows = listFlows(tenant, body.name);
-    return versionedJson(req, {
-      ok: true,
-      name: body.name,
-      tenant,
-      agents: agents.length,
-      flows: flows.length,
-      dashboard: `/dashboard/${body.name}${tenant !== "default" ? `?tenant=${tenant}` : ""}`,
-    });
   } catch (err) {
     return errorResponse(err);
   } finally {
