@@ -36,6 +36,8 @@ import { webhookToken, approveToken, eventToken } from "../../foldrun-core/src/w
 
 /** The hosted edition, with the private overlay laid over this tree (see OVERLAY_ROWS). */
 const HOSTED = process.env.FOLDRUN_EDITION === "hosted";
+// The matrix checks who may reach each route with organization Git on (git.enabled, off by default).
+process.env.FOLDRUN_GIT_ENABLED = "1";
 const TABLE: Row[] = [...PUBLIC_TABLE, ...OVERLAY_ROWS.filter(([, p]) => fs.existsSync(fileOf(p)))];
 const RANK = { viewer: 0, editor: 1, admin: 2, owner: 3 } as const;
 type Expect = { kind: "deny"; statuses: number[]; why: string } | { kind: "pass" };
