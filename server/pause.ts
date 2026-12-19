@@ -57,7 +57,7 @@ export async function pause(req: Request, tenant: string, actor: Actor, workspac
         // Each run its own outcome, like a bulk stop: one that finished a
         // second ago must not leave the other thirty going.
         try {
-          stopRun(tenant, ws, run.id);
+          stopRun(tenant, ws, run.id, { by: actor.name });
           stopped.push(`${ws}/${run.id}`);
         } catch (err) {
           failed.push({ runId: run.id, workspace: ws, error: err instanceof Error ? err.message : String(err) });
