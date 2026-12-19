@@ -50,7 +50,10 @@ export async function accountIssues(tenant: string, scope: string[] | null, now 
     }
   }
   const expired = (await missedStarts(tenant)).filter(r => workspaces.includes(r.workspace));
-  return foldIssues([...runs, ...missed, ...operations, ...expired], await issueStates(tenant), now, { autoClose: (ws, what) => autoClose.has(`${ws}\u0000${what}`) });
+  const occurrenceKey = (r: { workspace: string; what: string; startedAt: string }) => JSON.stringify([r.workspace, r.what, r.startedAt]);
+  const recorded = new Set(expired.map(occurrenceKey));
+  const inferred = missed.filter(r => !recorded.has(occurrenceKey(r)));
+  return foldIssues([...runs, ...inferred, ...operations, ...expired], await issueStates(tenant), now, { autoClose: (ws, what) => autoClose.has(`${ws}\u0000${what}`) });
 }
 
 /** One project's issues, grouped from that project's runs alone (its Issues
