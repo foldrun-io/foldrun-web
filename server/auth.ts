@@ -1,3 +1,4 @@
+import { callbackFlow, callbackIdentity } from "@/lib/flow-identity";
 // Workspace API keys. Keys look like `fr_api_<48 hex>` (fr_gw_ for the gateway,
 // fr_a2a_ for A2A; mda_ before FOL-154, still accepted); only a SHA-256 hash is
 // stored. A valid `Authorization: Bearer` key *is* the tenant — it overrides
@@ -316,9 +317,12 @@ export async function createApiKey(
     record.purpose = "a2a";
     // The principal owns the tasks: this key's own id, unless it continues
     // a chain (a rotation hands its predecessor's on).
+    const flows = [...new Set(opts.a2a.flows)];
+    const identities = opts.a2a.flowIdentities ?? flows.map(flow => callbackIdentity(tenant, opts.a2a!.workspace, flow));
     record.a2a = {
       workspace: opts.a2a.workspace,
-      flows: [...new Set(opts.a2a.flows)],
+      flows,
+      ...(identities.some((id, i) => id !== flows[i]) ? {flowIdentities: identities} : {}),
       principal: opts.a2a.principal ?? record.id,
       maxTasks: opts.a2a.maxTasks,
       // In/Out S2 (FOL-787): a project's service account owns it, not the
@@ -480,8 +484,13 @@ async function keyByHash(h: string): Promise<ApiKeyRecord | null> {
   return readKeys().find((k) => k.hash === h) ?? null;
 }
 
+function currentGrant(tenant: string, grant: A2aGrant): A2aGrant {
+  const {flowIdentities = grant.flows, ...rest} = grant;
+  return {...rest, flows: flowIdentities.flatMap(id => callbackFlow(tenant, grant.workspace, id) ?? [])};
+}
+
 export async function listApiKeys(tenant: string, on?: Db): Promise<Omit<ApiKeyRecord, "hash">[]> {
-  return (await keysOf(tenant, on)).map(({ hash: _hash, ...rest }) => rest);
+  return (await keysOf(tenant, on)).map(({ hash: _hash, ...rest }) => rest.a2a ? {...rest, a2a: currentGrant(tenant, rest.a2a)} : rest);
 }
 
 export async function revokeApiKey(tenant: string, id: string, on?: Db): Promise<boolean> {
@@ -721,7 +730,7 @@ export async function rotateApiKey(
     // An A2A key stays one, with the same grant — and the same principal,
     // so the tasks the old key made are still the new one's to read and
     // cancel (a deliberate choice: rotation is the same caller's new secret).
-    ...(old.purpose === "a2a" && old.a2a ? { a2a: { ...old.a2a, principal: old.a2a.principal || old.id } } : {}),
+    ...(old.purpose === "a2a" && old.a2a ? { a2a: { ...old.a2a, flowIdentities: old.a2a.flowIdentities ?? old.a2a.flows, principal: old.a2a.principal || old.id } } : {}),
     // An API key's model grant goes on whole — limits, wallet budget, model
     // map and its chain, so what it has spent still counts (one key).
     ...(old.purpose === undefined && modelGrantOf(old) ? { models: rotatedModels(old.id, modelGrantOf(old)!) } : {}),
@@ -1294,7 +1303,7 @@ export async function resolveA2aKey(req: Pick<NextRequest, "headers">): Promise<
     if (!sa || sa.disabledAt || sa.deletedAt || sa.workspace !== record.a2a.workspace) return { ok: false, status: 401, message: "A2A key revoked (its service account is disabled)" };
   }
   await noteKeyUse(record, req.headers as Headers);
-  return { ok: true, caller: { tenant: record.tenant, keyId: record.id, label: record.label, prefix: record.prefix, grant: { ...record.a2a, principal: record.a2a.principal || record.id } } };
+  return { ok: true, caller: { tenant: record.tenant, keyId: record.id, label: record.label, prefix: record.prefix, grant: { ...currentGrant(record.tenant, record.a2a), principal: record.a2a.principal || record.id } } };
 }
 
 /** The setup door shut while a mint through it waited (someone signed up, or an account was deleted). */

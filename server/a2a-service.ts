@@ -1,3 +1,4 @@
+import { callbackIdentity, callbackFlow } from "@/lib/flow-identity";
 import { moveSetup } from "@/platform/project-move-setup";
 import { assertProjectMoveAccess } from "@/platform/project-move-fence";
 import { capRefusal } from "@/lib/caps";
@@ -309,7 +310,7 @@ async function dispatch(ctx: Ctx, method: string, params: Record<string, unknown
 async function ownTask(ctx: Ctx, id: unknown): Promise<A2aTask | null> {
   if (typeof id !== "string" || !id || id.length > 200) return null;
   const t = await getA2aTask(ctx.target.tenant, id);
-  if (!t || t.workspace !== ctx.target.workspace || t.flow !== ctx.target.flow.name || t.callerKeyId !== ctx.principal) return null;
+  if (!t || t.workspace !== ctx.target.workspace || t.flow !== callbackIdentity(ctx.target.tenant, ctx.target.workspace, ctx.target.flow.name) || t.callerKeyId !== ctx.principal) return null;
   return t;
 }
 
@@ -459,7 +460,7 @@ async function claimAndStart(ctx: Ctx, sent: SendRequest, fingerprint: string, b
     const claimed = await claimA2aTask({
       tenant,
       workspace,
-      flow: flow.name,
+      flow: callbackIdentity(tenant, workspace, flow.name),
       contextId: sent.contextId ?? crypto.randomUUID(),
       callerKeyId: ctx.principal,
       messageId: sent.message.messageId,
@@ -637,14 +638,14 @@ async function listTasks(ctx: Ctx, params: Record<string, unknown>) {
 
   // The caller's open tasks first brought up to date, so the order and the
   // status filter read what the runs say now (the cap keeps this short).
-  for (const t of await openA2aTasks(tenant, workspace, ctx.principal)) if (t.flow === flow.name) await current(t, { artifacts: "never" });
+  for (const t of await openA2aTasks(tenant, workspace, ctx.principal)) if (t.flow === callbackIdentity(tenant, workspace, flow.name)) await current(t, { artifacts: "never" });
 
   // One clock for the filter and the projection: the status filter matches
   // the state each task SHOWS — a claim still starting shows SUBMITTED, a
   // dead one FAILED — not the row's own "admitting" (Codex review).
   const now = Date.now();
   const shownFilter = state ? { state, staleBefore: new Date(now - STALE_CLAIM_MS).toISOString() } : undefined;
-  const page = await listA2aTasks({ tenant, workspace, flow: flow.name, callerKeyId: ctx.principal, contextId, shown: shownFilter, updatedAfter, after, limit: pageSize + 1 });
+  const page = await listA2aTasks({ tenant, workspace, flow: callbackIdentity(tenant, workspace, flow.name), callerKeyId: ctx.principal, contextId, shown: shownFilter, updatedAfter, after, limit: pageSize + 1 });
   const more = page.tasks.length > pageSize;
   const tasks = page.tasks.slice(0, pageSize);
   const shown = tasks.map((t) => projectTask(t, runOf(t), { historyLength, artifacts: includeArtifacts ? "always" : "never", now }).json);
@@ -930,8 +931,9 @@ export async function workspaceA2a(req: NextRequest, tenant: string, workspace: 
     // to whoever manages the project (In/Out S2), not to every admin key here.
     keys: keys.filter((k) => !k.revokedAt && !k.a2a?.serviceAccount).map((k) => ({ id: k.id, label: k.label, prefix: k.prefix, flows: k.a2a?.flows ?? [], maxTasks: k.a2a?.maxTasks ?? null, expiresAt: k.expiresAt ?? null })),
     tasks: tasks.map((t) => {
-      const shown = projectTask(t, runOf(t), { artifacts: "never", historyLength: 0 });
-      return { id: t.id, flow: t.flow, state: shown.state, runId: t.runId, contextId: t.contextId, key: labelOf(t.callerKeyId), createdAt: t.createdAt, updatedAt: shown.at };
+      const run = runOf(t);
+      const shown = projectTask(t, run, { artifacts: "never", historyLength: 0 });
+      return { id: t.id, flow: run?.flow ?? callbackFlow(tenant,workspace,t.flow) ?? t.flow, state: shown.state, runId: t.runId, contextId: t.contextId, key: labelOf(t.callerKeyId), createdAt: t.createdAt, updatedAt: shown.at };
     }),
   };
 }

@@ -1,3 +1,4 @@
+import { recordedFlowName } from "@/lib/flow-identity";
 // Your inbox (feature 6, 24 Oct 2026): what is waiting on YOU, across every
 // workspace you may see, in one list — instead of a banner for gates, a page
 // for issues, a card for proposals and a run list to scan for your failures.
@@ -156,8 +157,8 @@ export async function inboxFor(
   // ---- gates and questions
   const { approvals, questions } = await pendingForPeople(tenant, scope);
   for (const g of approvals) {
-    const flow = flowOf(g.workspace, g.flow);
     const run = runs.get(g.runId);
+    const flow = flowOf(g.workspace, run ? recordedFlowName(tenant, g.workspace, run) ?? "" : g.flow);
     const mineByList = !!flow?.approvers?.includes(person);
     const startedByMe = same(run?.startedBy, person);
     // Only someone who may decide it: the flow's approvers: allow it, and the
@@ -198,7 +199,7 @@ export async function inboxFor(
     // An ad-hoc run (adhoc:…, agent: …) has no flow and so no approvers:;
     // its agent's owner is the one it is "mine" for, as for its questions.
     const adhoc = q.flow.startsWith("adhoc:") || q.flow.startsWith("agent: ");
-    const flow = approval && !adhoc ? flowOf(q.workspace, q.flow) : undefined;
+    const flow = approval && !adhoc ? flowOf(q.workspace, run ? recordedFlowName(tenant, q.workspace, run) ?? "" : q.flow) : undefined;
     const mineByList = approval ? !!flow?.approvers?.includes(person) : false;
     if (approval && !startedByMe && !((!opts.role || can(opts.role as Role, "run:start")) && mayApprove(flow, { email: person, role: opts.role ?? null }))) continue;
     const bucket: InboxBucket = startedByMe ? "started" : approval && !adhoc ? (mineByList || same(flow?.owner, person) ? "mine" : "team") : ownsWhat(q.workspace, q.flow) ? "mine" : "team";

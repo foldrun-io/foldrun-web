@@ -1,3 +1,4 @@
+import { withFlowRenameLocks } from "@/lib/flow-rename-state";
 import { planWorkspaceRename } from "@/lib/source-rename";
 import { withSourceLock } from "@/lib/source-lock";
 import { versionedJson } from "@/server/api-version";
@@ -115,8 +116,12 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
     }
     if ((dryRun !== undefined && typeof dryRun !== "boolean") || (updateReferences !== undefined && typeof updateReferences !== "boolean")) return refuse("expected boolean rename options", 400);
     const by = await actorOf(req);
-    return await withSourceLock(tenant, workspace, async () => {
+    const rename = () => withSourceLock(tenant, workspace, async () => {
       const plan = planWorkspaceRename(tenant, workspace, from, to, updateReferences);
+      if (plan.replayed) {
+        if (!dryRun) await flushRevisions({ tenant, workspace });
+        return NextResponse.json({ok: true, path: to, changed: plan.changed, moves: plan.moves});
+      }
       const removed = plan.moves.map(m => m.from);
       const writes = plan.files.flatMap(f => f.after === null ? [] : [{path: f.path, content: f.after}]);
       await assertPlanLimitsOnWrite(tenant, workspace, writes, "merge", {removed});
@@ -132,6 +137,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
       await flushRevisions({ tenant, workspace });
       return NextResponse.json(result);
     });
+    return await (from.startsWith("flows/") || to.startsWith("flows/") ? withFlowRenameLocks(tenant, workspace, rename) : rename());
   } catch (err) {
     return errorResponse(err);
   }

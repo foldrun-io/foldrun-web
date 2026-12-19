@@ -5,6 +5,8 @@
 import { assertActorConfirmed } from "@/server/email-confirmed";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, requirePermission } from "@/server/api";
+import { withDeliveryFence } from "@/lib/flow-rename-state";
+import { recoverSourceIfNeeded } from "@/lib/source-lock";
 import { rotateWebhook } from "@/lib/webhook";
 import { idempotent } from "@/server/idempotency";
 import { requireWebhookFlow } from "@/server/webhook-flow";
@@ -20,9 +22,12 @@ async function postOnce(
     const { workspace, flow } = await ctx.params;
     // 404 for no such flow, 409 for one that is not a webhook or email flow,
     // as GET …/hooks/<flow> answers, rather than a URL nothing will ever call.
-    const door = requireWebhookFlow(tenant, workspace, flow);
-    const path = rotateWebhook(tenant, workspace, flow, door);
-    return NextResponse.json({ ok: true, path });
+    await recoverSourceIfNeeded(tenant, workspace);
+    return await withDeliveryFence(tenant, workspace, async () => {
+      const door = requireWebhookFlow(tenant, workspace, flow);
+      const path = rotateWebhook(tenant, workspace, flow, door);
+      return NextResponse.json({ ok: true, path });
+    });
   } catch (err) {
     return errorResponse(err);
   }
