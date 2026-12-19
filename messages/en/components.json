@@ -2315,7 +2315,9 @@
   "project-repo": {
     "builtinFolder": "This Project follows {folder} in your Organization repository.",
     "deletedBranch": "Branch deleted",
-    "recentDeploys": "Recent push deploys",
+    "recentDeploys": "Recent deployments",
+    "land": "Land",
+    "push": "Push",
     "reviewDeletions": "Review the files this commit would delete.",
     "folder": "Repository folder (leave empty for root)",
     "deployOnPush": "Deploy on push",

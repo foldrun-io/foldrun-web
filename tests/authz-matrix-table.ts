@@ -53,6 +53,7 @@ export const TABLE: Row[] = [
   ["POST", "/v1/organization/close", "hosted owner ownerOnly"],
   ["GET", "/v1/organization/export", "owner"],
   ["GET", "/v1/organization/flags", "viewer"],
+  ["POST", "/v1/organization/repo/land", "editor keyOnly"],
   ["GET", "/v1/organization/repo", "viewer wide", { ok: [200, 503] }],
   ["GET", "/v1/git/{tenant}/info/refs", "token", { q: "service=git-upload-pack", ok: [401] }],
   ["POST", "/v1/git/{tenant}/git-upload-pack", "token", { ok: [401] }],

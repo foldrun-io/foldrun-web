@@ -7,8 +7,8 @@ import { projectPushes, retryPush, type PushJob } from "@/platform/repo-push";
 
 type Ctx = { params: Promise<{ workspace: string }> };
 
-function publicDeploy({ id, status, sha, repo, branch, pusher, createdAt, reason }: PushJob) {
-  return { id, status, sha, repo, branch, pusher, createdAt, reason };
+function publicDeploy({ id, status, sha, repo, branch, pusher, createdAt, reason, provider, delivery }: PushJob) {
+  return { id, status, sha, repo, branch, pusher, createdAt, reason, landed: provider === "foldrun" && delivery.startsWith("foldrun-land:") };
 }
 
 export async function GET(req: NextRequest, ctx: Ctx) {

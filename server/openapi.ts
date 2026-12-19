@@ -1159,6 +1159,7 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "* /v1/projects/{project}/evals": ["409"],
   "* /v1/projects/{project}/flows/{flow}": ["409"],
   "* /v1/projects/{project}/import": ["411", "413"],
+  "POST /v1/organization/repo/land": ["409"],
   "* /v1/projects/{project}/restore": ["409"],
   "* /v1/projects/{project}/runs/{runId}/answer": ["409", "413"],
   "* /v1/projects/{project}/runs/{runId}/archive": ["206", "416"],
@@ -1212,6 +1213,15 @@ const waited202 = (receipt: Record<string, Schema> = {}): Schema => ({
 const WAITED_START_202 = waited202({ launchCapsHeld: LaunchCapsHeld, allowedHosts: arr(str()) });
 
 const EXTRA_SUCCESS_FOR: Record<string, Record<string, Schema>> = {
+  "POST /v1/organization/repo/land": { "409": {
+    description: "Conflicting files, a refused deletion, or retryable contention",
+    content: { "application/json": { schema: { oneOf: [
+      { $ref: "#/components/schemas/Error" },
+      obj({ sha: str(), main: str(), conflicts: arr(obj({
+        path: str(), base: nullable(str()), ours: nullable(str()), theirs: nullable(str()),
+      }, ["path", "base", "ours", "theirs"])) }, ["sha", "main", "conflicts"]),
+    ] } } },
+  } },
   "POST /v1/projects/{project}/move": { "202": {
     description: "Offer requested. The receipt does not disclose the destination lookup.",
     headers: { Location: { schema: str() } },
@@ -1263,6 +1273,7 @@ const OP_AUTH: Record<string, { security: Schema[]; refusals: string[] }> = {
   // The scraper's token (FOLDRUN_METRICS_TOKEN), never an account's key or a
   // session; no token, a wrong one, or none configured is a 404 — the route
   // does not say it is there — and too many wrong ones a 429.
+  "POST /v1/organization/repo/land": { security: [{ bearer: [] }], refusals: ["401", "403", "404", "413", "503"] },
   "GET /v1/git/{organization}/info/refs": { security: [{ gitBasic: [] }], refusals: ["401", "403", "503"] },
   "POST /v1/git/{organization}/git-upload-pack": { security: [{ gitBasic: [] }], refusals: ["401", "403", "413", "503"] },
   "POST /v1/git/{organization}/git-receive-pack": { security: [{ gitBasic: [] }], refusals: ["401", "403", "409", "413", "503"] },
