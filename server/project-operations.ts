@@ -19,11 +19,11 @@ import { retargetSecretWorkspaces } from "@/lib/secrets";
 import { forgetWorkspaceInGrants } from "@/server/mcp-oauth";
 import { retargetKeyWorkspaces } from "@/server/auth";
 import { retargetServiceAccounts } from "@/server/service-accounts";
-import { databaseEnabled } from "@/platform/db";
+import { databaseEnabled, db } from "@/platform/db";
 import { retargetMemberWorkspaces } from "@/server/users";
 import { ApiError } from "./api";
 import { randomUUID } from "node:crypto";
-import { renameImpact, renameWorkspaceAsync, listTenants, deleteWorkspaceAsync, workspaceDir } from "@/lib/store";
+import { renameImpact, renameWorkspaceAsync, listTenants, listWorkspaceNames, deleteWorkspaceAsync, workspaceDir } from "@/lib/store";
 import { projectOperations, projectOperation, saveProjectOperation, finishProjectOperation, type ProjectOperation } from "@/platform/project-lifecycle";
 import { markList, marksInDatabase } from "@/platform/marks";
 
@@ -191,5 +191,25 @@ export async function resumeProjectOperations() {
       if (op.to === null) await removeProject(op.tenant, op.project, op.actor, op.id);
       else await renameProject(op.tenant, op.project, op.to, op.actor, op.id);
     } catch (err) { opsError("project.cleanup_failed", err, { tenant: op.tenant, project: op.project, operation: op.id }); }
+  }
+  const pending = new Map<string, [string, string]>();
+  const add = (tenant: string, project: string) => pending.set(JSON.stringify([tenant, project]), [tenant, project]);
+  for (const tenant of listTenants()) for (const project of listWorkspaceNames(tenant)) add(tenant, project);
+  const pool = db();
+  if (pool) {
+    const rows = await pool.query<{ tenant: string; workspace: string }>(
+      "SELECT DISTINCT tenant, workspace FROM workspace_docs WHERE kind IN ('storage-upload-events', 'deploy-events')",
+    );
+    for (const row of rows.rows) add(row.tenant, row.workspace);
+  }
+  const { deliverDeployEvents } = await import("./deploy-event-worker");
+  const { drainUploadEvents } = await import("@/lib/storage");
+  for (const [tenant, project] of pending.values()) {
+    if (ops.some(op => op.tenant === tenant && (op.project === project || op.to === project))) continue;
+    try {
+      if (mirrorOn() && !fs.existsSync(workspaceDir(tenant, project))) await syncFromHeads(tenant, project);
+      await deliverDeployEvents(tenant, project);
+      await drainUploadEvents(tenant, project);
+    } catch (err) { opsError("project.delivery_failed", err, { tenant, project }); }
   }
 }

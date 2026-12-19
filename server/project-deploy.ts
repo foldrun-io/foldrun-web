@@ -5,12 +5,13 @@ import { withSourceLock } from "@/lib/source-lock";
 import { flushRevisions } from "@/lib/workspace-revisions";
 import { evaluateDeployed } from "@/lib/evals";
 import { refuseWith } from "./api";
-import { audit } from "./audit";
+import { randomUUID } from "node:crypto";
+import { deliverDeployEvents } from "./deploy-event-worker";
 import { deployWorkspace, planDeploy } from "@/lib/deploy";
 import type { DeployFile } from "@/lib/store";
 import { withProjectRoom } from "./workspace-cap";
-import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "./workspace-policy";
-import { deployAfter, deployBefore } from "./deploy-hooks";
+import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite } from "./workspace-policy";
+import { deployBefore } from "./deploy-hooks";
 import type { Actor } from "./auth";
 
 // Answer validation failures before calling any project hooks. Check again
@@ -64,15 +65,19 @@ export async function applyProjectDeploy({ tenant, workspace, actor, files, comm
   // (FOL-713 step 6); to one that exists, withProjectRoom never refuses.
   // The policy check and the write are one synchronous step inside it, so
   // nothing lands between them (FOL-112).
-  const { policyEvents, result } = await withSourceLock(tenant, workspace, async () => {
+  const operationId = git?.operationId ?? randomUUID();
+  const { result } = await withSourceLock(tenant, workspace, async () => {
     return withProjectRoom(tenant, workspace, () => {
       const write = () => {
         const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, files, "replace");
         return {
           policyEvents,
           result: deployWorkspace(tenant, workspace, files, {
-            commit, by: actor.name,
-            ...(git && { by: actor.name, operationId: git.operationId, message: JSON.stringify(git.source), fromOrganizationGit: git.source.provider === "foldrun", forceRevision: true }),
+            commit, by: actor.name, operationId, forceRevision: true,
+            notice: { actor: actor.name, input: hooked.input, policy: policyEvents, detail: {
+              ...git?.source, workspace, commit, added: willChange.added.length, updated: willChange.updated.length, removed: willChange.removed.length,
+            } },
+            ...(git && { by: actor.name, message: JSON.stringify(git.source), fromOrganizationGit: git.source.provider === "foldrun", forceRevision: true }),
             force,
             keepSkillAssets,
             preserveRuntimeData: !!git,
@@ -91,17 +96,10 @@ export async function applyProjectDeploy({ tenant, workspace, actor, files, comm
   // not awaited: a deploy answers in milliseconds and an eval takes minutes
   // and money.
   if (result.applied) {
-    await audit("project.deployed", {
-      actor: actor.name,
-      tenant,
-      subject: workspace,
-      detail: { ...git?.source, workspace, commit: result.commit ?? null, added: result.added.length, updated: result.updated.length, removed: result.removed.length },
-    });
-    await auditPolicyEvents(policyEvents, actor.name, tenant);
     void evaluateDeployed(tenant, workspace, result.commit).catch(() => {});
   }
   // deploy.after: the new copy is live; its hooks watch (never a refusal).
-  const hooks = result.applied ? await deployAfter(tenant, workspace, hooked, actor.name) : hooked.lines;
+  const hooks = result.applied ? [...hooked.lines, ...await deliverDeployEvents(tenant, workspace, operationId)] : hooked.lines;
 
   if (!result.applied && result.changedSinceAsked) {
     return refuseWith(`${workspace} changed while its deploy.before hooks were asked — nothing was deployed; deploy again`, 409, { ok: false, reason: "changed while asked" });

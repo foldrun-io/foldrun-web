@@ -14,8 +14,9 @@ import { idempotent, requestOperationId } from "@/server/idempotency";
 import { admit, type Permit } from "@/platform/admission";
 import { freshenProjectCreation, withProjectLock, workspaceCapRefusal } from "@/server/workspace-cap";
 import { deployWorkspace, planDeploy } from "@/lib/deploy";
-import { deployAfter, deployBefore } from "@/server/deploy-hooks";
-import { audit } from "@/server/audit";
+import { deployBefore } from "@/server/deploy-hooks";
+import { deliverDeployEvents } from "@/server/deploy-event-worker";
+import { randomUUID } from "node:crypto";
 import { jsonObject } from "@/server/body";
 
 export async function GET(req: NextRequest) {
@@ -110,9 +111,14 @@ async function postOnce(req: NextRequest) {
       const willChange = planDeploy(tenant, body.name, body.files);
       const hooked = await deployBefore({ tenant, workspace: body.name, actor, door: "deploy", added: willChange.added, updated: willChange.updated, removed: willChange.removed });
       const { name, files } = body;
-      const result = await withSourceLock(tenant, name, async () => deployWorkspace(tenant, name, files, { by: actor.name, expectChanges: hooked.expect }));
+      const operationId = randomUUID();
+      const result = await withSourceLock(tenant, name, async () => deployWorkspace(tenant, name, files, {
+        by: actor.name, expectChanges: hooked.expect, operationId, forceRevision: true,
+        notice: { actor: actor.name, input: hooked.input, policy: [], detail: {
+          workspace: name, commit: null, added: willChange.added.length, updated: willChange.updated.length, removed: willChange.removed.length,
+        } },
+      }));
       if (result.changedSinceAsked) return refuse(`${body.name} changed while its deploy.before hooks were asked — nothing was changed; try again`, 409);
-      if (result.applied) await deployAfter(tenant, body.name, hooked, actor.name);
       if (!result.applied) {
         return refuseWith(
           result.issues.length
@@ -122,12 +128,7 @@ async function postOnce(req: NextRequest) {
           { ok: false, reason: result.issues.length ? "did not check out" : "runs in flight", issues: result.issues, warnings: result.warnings, blockedBy: result.blockedBy },
         );
       }
-      await audit("project.deployed", {
-        actor: actor.name,
-        tenant,
-        subject: body.name,
-        detail: { workspace: body.name, commit: null, added: result.added.length, updated: result.updated.length, removed: result.removed.length },
-      });
+      await deliverDeployEvents(tenant, name, operationId);
     } else {
       const files = body.files;
       const name = body.name;

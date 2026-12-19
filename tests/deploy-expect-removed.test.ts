@@ -60,3 +60,20 @@ test("expectRemoved must be an array of strings", async () => {
   assert.equal((await deploy({ files: files(), expectRemoved: "flows/old.md" })).status, 400);
   assert.equal((await deploy({ files: files(), expectRemoved: [1] })).status, 400);
 });
+
+test("deploy audit recovers after an interruption writing the audit entry", async (t) => {
+  const file = path.join(process.env.FOLDRUN_DATA!, "audit/acme.jsonl");
+  const append = fs.appendFileSync;
+  const fault = t.mock.method(fs, "appendFileSync", (...args: Parameters<typeof append>) => {
+    if (args[0] === file) throw new Error("audit temporarily unavailable");
+    return append(...args);
+  });
+  const body = { files: files(), commit: "audit-interruption" };
+  await deploy(body);
+  fault.mock.restore();
+  const { resumeProjectOperations } = await import("../server/project-operations.ts");
+  await resumeProjectOperations();
+  await resumeProjectOperations();
+  const entries = (fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n") : []).map(l => JSON.parse(l)).filter(e => e.detail.commit === body.commit);
+  assert.equal(entries.length, 1);
+});
