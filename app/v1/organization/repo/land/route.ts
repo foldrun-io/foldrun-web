@@ -1,5 +1,5 @@
 import { type NextRequest } from "next/server";
-import { agentRef, GitRefusal, withGit } from "@/platform/git-rpc";
+import { agentRef, gitEnabled, GitRefusal, withGit } from "@/platform/git-rpc";
 import { loadOrganizationMain } from "@/platform/organization-repo-source";
 import { can } from "@/platform/permissions";
 import { carriesAppToken, cliLoginPerson, errorResponse, refuse, requirePermission } from "@/server/api";
@@ -9,6 +9,7 @@ import { idempotent } from "@/server/idempotency";
 import { land } from "@/server/organization-land";
 
 export async function POST(req: NextRequest) {
+  if (!gitEnabled()) return refuse("Organization Git is turned off on this install", 404);
   if (!/^bearer\s/i.test(req.headers.get("authorization") ?? "") || carriesAppToken(req)) return refuse("An Organization API key is required", 401);
   return idempotent(req, async () => {
     try {
