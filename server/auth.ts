@@ -254,6 +254,7 @@ export async function createApiKey(
   role: Role = "editor",
   workspaces: string[] | null = null,
   opts: {
+    limits?: Awaited<ReturnType<typeof enforcedLimits>>;
     expiresAt?: Date | null;
     origin?: ApiKeyRecord["origin"];
     a2a?: Omit<A2aGrant, "principal"> & { principal?: string };
@@ -353,7 +354,7 @@ export async function createApiKey(
   // before any lock (a plan fact), counted with the insert under the
   // account's advisory lock. A `foldrun login` key and a rotation are never
   // refused (api-keys-db.ts liveKeyCountDb).
-  const limits = databaseEnabled() && opts.origin !== "cli-login" && !opts.replaces ? await enforcedLimits(tenant, { fresh: true }) : null;
+  const limits = opts.limits !== undefined ? opts.limits : databaseEnabled() && opts.origin !== "cli-login" && !opts.replaces ? await enforcedLimits(tenant, { fresh: true }) : null;
   const room = limits ? (live: number) => assertCountRoom(limits, "api_keys", live) : undefined;
   const owner = record.a2a?.serviceAccount ?? null;
   const write = async (on?: Db) => {

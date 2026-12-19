@@ -13,6 +13,8 @@ import { withinMinter, keyWithin } from "@/server/key-scope";
 import { listWorkspaces, listFlows } from "@/lib/store";
 import { isA2aPublished } from "@/lib/a2a-publish";
 import { errorResponse, ApiError, refuse } from "@/server/api";
+import { databaseEnabled } from "@/platform/db";
+import { enforcedLimits } from "@/platform/plan-limits";
 import { domainMutation } from "@/server/domain-receipt";
 import { identifySetupMint, idempotent } from "@/server/idempotency";
 import { gatewayOffered, gatewayUrl, withGatewaySpend } from "@/server/gateway-keys";
@@ -93,8 +95,9 @@ export async function GET(req: NextRequest) {
 
 async function mintOnce(req: NextRequest, ...args: Parameters<typeof createApiKey>) {
   const [tenant, label, who, scope, role, workspaces, opts] = args;
+  const limits = databaseEnabled() ? await enforcedLimits(tenant, { fresh: true }) : null;
   return domainMutation(req, tenant, async mutation => {
-    const { record, key } = await createApiKey(tenant, label, who, scope, role, workspaces, { ...opts, ...mutation });
+    const { record, key } = await createApiKey(tenant, label, who, scope, role, workspaces, { ...opts, ...mutation, limits });
     return { record: { id: record.id, prefix: record.prefix, createdBy: record.createdBy, label: record.label, role: record.role, workspaces: record.workspaces, expiresAt: record.expiresAt }, key: key as string | null };
   }, result => ({ ...result, key: null }));
 }
