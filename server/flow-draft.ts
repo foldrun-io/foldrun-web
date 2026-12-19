@@ -29,7 +29,7 @@ import { sdkEnv } from "@/lib/step-exec";
 import { withModelEnv } from "@/lib/model-env";
 import { recordRunCost } from "@/platform/ledger";
 import { billing } from "@/platform/billing";
-import { creditFailure, requireSubscription } from "@/platform/entitlement";
+import { requireCloudCredits } from "@/platform/entitlement";
 import { draftModelEnv, mergedIssues, FLOW_PATH, AGENT_PATH, type DraftFile, type DraftIssue } from "@/platform/assistant/shared";
 
 export { draftModelEnv, mergedIssues, type DraftFile, type DraftIssue };
@@ -427,18 +427,17 @@ export async function draftFlow(
   // The platform pays for the call on its own credential, so the account's
   // balance is asked first, as a run's start asks. A provider of the
   // account's own is its own bill.
-  const supplyIsPlatform = !override && complete === modelCompleter && draftModelEnv(tenant, workspace).supply === "platform";
-  // A subscription first (23 Nov 2026): a balance alone does not pay.
-  if (supplyIsPlatform) {
-    await requireSubscription(tenant);
-    await billing().assertFunds(tenant).catch((err) => creditFailure(tenant, err, "flow draft"));
+  const hostedModel = !override && complete === modelCompleter;
+  if (hostedModel && draftModelEnv(tenant, workspace).supply !== "provider") {
+    await requireCloudCredits(tenant, "flow draft");
   }
 
   let cost = 0;
   let supply: DraftResult["supply"] = "platform";
   const ask = async (prompt: string) => {
     const r = await complete({ system: DRAFT_SYSTEM, prompt, maxOutputTokens: DRAFT_LIMITS.outputTokens, tenant, workspace });
-    cost += r.costUsd;
+    // The gateway settles its own meter. Only a direct platform credential needs a ledger line here.
+    if (r.supply === "platform") cost += r.costUsd;
     supply = r.supply;
     return r.text;
   };
@@ -465,7 +464,7 @@ export async function draftFlow(
     });
     return { files, issues, repaired, notes: parsed.notes, supply };
   } finally {
-    if (supplyIsPlatform && cost > 0) {
+    if (hostedModel && cost > 0) {
       // One line, like a run's, attributed to the drafting rather than to a
       // flow that does not exist yet. A ledger that blinks here must not
       // turn a finished draft into an error.

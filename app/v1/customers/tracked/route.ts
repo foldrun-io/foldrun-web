@@ -20,11 +20,11 @@ import { jsonObject } from "@/server/body";
 import { intParam } from "@/server/query";
 import { trackedIds } from "@/server/tracked-customers-body";
 import { addTrackedCustomers, customerTrackingStatus, listTrackedCustomers, trackedCount } from "@/platform/tracked-customers";
-import { allowedOf, enforcedLimits } from "@/platform/plan-limits";
+import { billing } from "@/platform/billing";
 
 async function admin(req: NextRequest) {
   const got = await requirePermission(req, "project:manage");
-  if (got.actor.workspaces !== null) throw new ApiError("the end customers the plan counts are the whole organization's — they need an admin with access to every project", 403);
+  if (got.actor.workspaces !== null) throw new ApiError("the tracked end customers are the whole organization's — they need an admin with access to every project", 403);
   return got;
 }
 
@@ -34,8 +34,8 @@ export async function GET(req: NextRequest) {
     const { tenant } = await admin(req);
     const limit = intParam(req.nextUrl.searchParams.get("limit"), 100, 1, 500);
     const page = await listTrackedCustomers(tenant, { limit, cursor: req.nextUrl.searchParams.get("cursor"), authorizedAt });
-    const limits = await enforcedLimits(tenant);
-    return NextResponse.json({ ...page, count: await trackedCount(tenant), allowed: limits ? allowedOf(limits, "end_customers") : null, ...(await customerTrackingStatus(tenant)) });
+    const limits = await billing().trustLimits?.(tenant);
+    return NextResponse.json({ ...page, count: await trackedCount(tenant), allowed: limits?.end_customers ?? null, ...(await customerTrackingStatus(tenant)) });
   } catch (err) {
     return errorResponse(err);
   }

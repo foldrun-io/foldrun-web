@@ -37,7 +37,7 @@ import { CustomersCard } from "./customers";
 import { GitConnections } from "./git";
 import { TrackedCustomersCard } from "./tracked-customers";
 import { customerTrackingStatus, listTrackedCustomers, trackedCount } from "@/platform/tracked-customers";
-import { allowedOf, enforcedLimits } from "@/platform/plan-limits";
+
 import { WebhookSubscriptionsCard } from "./webhook-subscriptions";
 import { listSubscriptions, MAX_SUBSCRIPTIONS } from "@/platform/webhook-subscriptions";
 import { withEndpoint } from "@/server/webhook-subscriptions";
@@ -872,8 +872,8 @@ function SecurityTab({ tenant, qs }: { tenant: string; qs: string }) {
 /** The tracked end customers card, read on the server (GET /v1/customers/tracked's own readers). */
 async function trackedCustomersProps(tenant: string) {
   const page = await listTrackedCustomers(tenant, { limit: 50 });
-  const limits = await enforcedLimits(tenant).catch(() => null);
+  const limits = await billing().trustLimits?.(tenant);
   const status = await customerTrackingStatus(tenant);
   const count = await trackedCount(tenant);
-  return <TrackedCustomersCard tenant={tenant} customers={page.customers} next={page.next} count={count} allowed={limits ? allowedOf(limits, "end_customers") : null} phase={status.phase} />;
+  return <TrackedCustomersCard tenant={tenant} customers={page.customers} next={page.next} count={count} allowed={limits?.end_customers ?? null} phase={status.phase} />;
 }
