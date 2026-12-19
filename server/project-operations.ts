@@ -4,6 +4,7 @@ import { dropWorkspaceRevisions, syncFromHeads } from "@/lib/workspace-revisions
 import { mirrorOn } from "@/lib/mirror-base";
 import { adminState, workspacePause } from "@/platform/admin";
 import { projectNames } from "./workspace-cap";
+import { records } from "@/lib/records";
 import { withSourceLock } from "@/lib/source-lock";
 import { assertProjectMoveAccess } from "@/platform/project-move-fence";
 import { captureProjectRuns } from "@/platform/tracked-customers";
@@ -156,6 +157,7 @@ export async function renameProject(tenant: string, project: string, to: string,
       await revokeWorkspaceShares(tenant, to);
       await dropWorkspaceRevisions(tenant, to);
       dropLocalHistory(tenant, to);
+      records()?.workspaceDrop(tenant, to);
       op.phase = "move";
       saveProjectOperation(op);
     }
