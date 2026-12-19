@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse, requireAccountWide } from "@/server/api";
+import { errorResponse, refuse, requireAccountWide } from "@/server/api";
 import { apiOrigin, publicOrigin } from "@/server/auth-flows";
 import { brandApiOrigin, hostBrand } from "@/server/brand";
 import { organizationRepo } from "@/platform/organization-repo";
 import { loadOrganizationMain } from "@/platform/organization-repo-source";
-import { withGit } from "@/platform/git-rpc";
+import { gitEnabled, withGit } from "@/platform/git-rpc";
 
 export async function GET(req: NextRequest) {
+  if (!gitEnabled()) return refuse("Organization Git is turned off on this install", 404);
   try {
     const { tenant } = await requireAccountWide(req, "project:read");
     try {
