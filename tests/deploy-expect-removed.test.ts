@@ -89,3 +89,17 @@ test("an unchanged ordinary deploy keeps the previous revision", async () => {
   assert.equal((await deploy(body)).status, 200);
   assert.equal(latestRevisionIdLocal("acme", "desk"), before);
 });
+
+test("posting the same files over an existing project keeps its revision", async () => {
+  const projects = await import("../app/v1/projects/route");
+  const { latestRevisionIdLocal } = await import("@/lib/history");
+  assert.equal((await deploy({ files: files() })).status, 200);
+  const before = latestRevisionIdLocal("acme", "desk");
+  assert.ok(before);
+  const response = await projects.POST(new NextRequest("http://x/v1/projects", {
+    method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    body: JSON.stringify({ name: "desk", files: files() }),
+  }));
+  assert.ok(response.ok, await response.text());
+  assert.equal(latestRevisionIdLocal("acme", "desk"), before);
+});
