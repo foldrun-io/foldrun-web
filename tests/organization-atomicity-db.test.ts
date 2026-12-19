@@ -29,7 +29,7 @@ test("Postgres resumes provisioning, replays committed keys and restore requests
   const users = await import("../server/users.ts");
   const { beginCliLogin, decideCliLogin, pollCliLogin, acknowledgeCliLogin } = await import("../server/cli-login.ts");
   const { createApiKey, listApiKeys } = await import("../server/auth.ts");
-  const { recordRestore, pendingRestoreNotices } = await import("../server/restore-notices.ts");
+  const { recordRestore, pendingRestoreNotices, claimRestoreNotice } = await import("../server/restore-notices.ts");
   const { requestReceipts } = await import("../server/idempotency.ts");
   const { domainMutation } = await import("../server/domain-receipt.ts");
   const home = path.join(process.env.FOLDRUN_DATA, tenant, "workspaces");
@@ -79,6 +79,8 @@ test("Postgres resumes provisioning, replays committed keys and restore requests
   const restore = () => recordRestore(req, { tenant, workspace: null, target: "yesterday", backupId: null, what: "runs", note: null, by: email });
   const restored = await restore();
   assert.equal((await restore()).value.id, restored.value.id);
+  const claims = await Promise.all([claimRestoreNotice(restored.value), claimRestoreNotice(restored.value)]);
+  assert.equal(claims.filter(Boolean).length, 1);
   assert.equal((await pendingRestoreNotices()).filter(r => r.tenant === tenant).length, 1);
   assert.equal((await db.select().from(schema.restoreRequests).where(eq(schema.restoreRequests.tenant, tenant))).length, 1);
 

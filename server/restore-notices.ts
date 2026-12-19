@@ -37,28 +37,38 @@ export function recordRestore(req: Request, input: Omit<RestoreRequest, "id" | "
   }, row => row);
 }
 
-export async function deliverRestoreNotice(request: RestoreRequest) {
+const noticeKey = (request: RestoreRequest) => and(
+  eq(schema.platformMarks.tenant, request.tenant), eq(schema.platformMarks.kind, kind), eq(schema.platformMarks.key, request.id),
+);
+
+export async function claimRestoreNotice(request: RestoreRequest): Promise<string | null> {
   const claim = crypto.randomUUID();
-  const table = schema.platformMarks;
-  const item = and(eq(table.tenant, request.tenant), eq(table.kind, kind), eq(table.key, request.id));
   const claimMs = 60_000;
-  const claimed = databaseEnabled()
-    ? (await ormRequired().update(table).set({
-        data: sql`${table.data} || jsonb_build_object('claim', ${claim}::text, 'claimUntil', extract(epoch from now()) * 1000 + ${claimMs}::int)`,
-      }).where(and(item, sql`coalesce((${table.data}->>'claimUntil')::numeric, 0) <= extract(epoch from now()) * 1000`)).returning({ key: table.key })).length > 0
-    : await withDataLock(() => {
-        const rows = fileNotices();
-        const row = rows.find(r => r.id === request.id && r.tenant === request.tenant);
-        if (!row || (row.claimUntil ?? 0) > Date.now()) return false;
-        Object.assign(row, { claim, claimUntil: Date.now() + claimMs });
-        commitDataFiles(new Map([[outbox, JSON.stringify(rows)]]));
-        return true;
-      });
-  if (!claimed) return restoreWasNotified(request);
+  if (databaseEnabled()) {
+    const table = schema.platformMarks;
+    const rows = await ormRequired().update(table).set({
+      data: sql`${table.data} || jsonb_build_object('claim', ${claim}::text, 'claimUntil', extract(epoch from now()) * 1000 + ${claimMs}::int)`,
+    }).where(and(noticeKey(request), sql`coalesce((${table.data}->>'claimUntil')::numeric, 0) <= extract(epoch from now()) * 1000`)).returning({ key: table.key });
+    return rows.length ? claim : null;
+  }
+  return withDataLock(() => {
+    const rows = fileNotices();
+    const row = rows.find(r => r.id === request.id && r.tenant === request.tenant);
+    if (!row || (row.claimUntil ?? 0) > Date.now()) return null;
+    Object.assign(row, { claim, claimUntil: Date.now() + claimMs });
+    commitDataFiles(new Map([[outbox, JSON.stringify(rows)]]));
+    return claim;
+  });
+}
+
+export async function deliverRestoreNotice(request: RestoreRequest) {
+  const claim = await claimRestoreNotice(request);
+  if (!claim) return restoreWasNotified(request);
   const admin = await ownerOf(platformAccount());
   if (!admin || !(await sendRestoreRequestNotice(platformAccount(), admin.email, request)).ok) return false;
   if (databaseEnabled()) await tx(async t => {
-    const removed = await t.delete(table).where(and(item, sql`${table.data}->>'claim' = ${claim}`)).returning({ key: table.key });
+    const table = schema.platformMarks;
+    const removed = await t.delete(table).where(and(noticeKey(request), sql`${table.data}->>'claim' = ${claim}`)).returning({ key: table.key });
     if (!removed.length) return;
     await t.update(schema.restoreRequests).set({ notified: true }).where(eq(schema.restoreRequests.id, request.id));
   });
