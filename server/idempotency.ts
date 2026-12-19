@@ -112,6 +112,8 @@ interface Stored {
   canonical?: string;
 }
 
+export const requestReceipts = new WeakMap<Request, { id: string; fp: string }>();
+
 const memory = new Map<string, { v: Stored; until: number }>();
 
 /** A Redis that is configured but did not answer. A claim then is not made
@@ -392,6 +394,7 @@ async function keyed(req: NextRequest, id: string, operation: string, handler: (
     });
   }
 
+  requestReceipts.set(req, { id, fp });
   return answer(req, id, pending, handler, opts, false);
 }
 

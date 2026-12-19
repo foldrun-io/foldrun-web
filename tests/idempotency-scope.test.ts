@@ -82,3 +82,16 @@ test("the in-flight claim is short and kept alive, so a crash does not block the
   const later = await idempotent(req(admin.key, "crash-1"), async () => NextResponse.json({ ok: true }));
   assert.equal(later.status, 200, "after the pending TTL the key is free again");
 });
+
+test("key creation replays its domain receipt after a cache restart", async () => {
+  const { POST } = await import("../app/v1/keys/route.ts");
+  const admin = await createApiKey("mint-crash", "fixture", undefined, undefined, "admin");
+  const issue = () => POST(req(admin.key, "mint-after-restart", JSON.stringify({ label: "example" })));
+  const initial = await issue();
+  assert.equal(initial.status, 200);
+  const id = (await initial.json()).id;
+  resetIdempotencyMemory();
+  const replay = await (await issue()).json();
+  assert.equal(replay.id, id);
+  assert.equal(replay.key, null);
+});

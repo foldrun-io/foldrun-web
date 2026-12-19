@@ -1946,7 +1946,11 @@ export async function removeMember(tenant: string, id: string, actorId: string, 
 
 /** Run `fn` holding the people lock — for a write elsewhere that must agree
  *  with who is on the team at that moment (a key minted for a person). */
-export async function withPeople<T>(fn: (users: readonly UserRecord[], t?: UsersTx) => Promise<T>): Promise<T> {
+export async function withPeople<T>(fn: (users: readonly UserRecord[], t?: UsersTx) => Promise<T>, on?: Db): Promise<T> {
+  if (on) {
+    await on.execute(sql`select pg_advisory_xact_lock(${USERS_LOCK})`);
+    return fn(expandPeople(await allUsersDb(on) as Stored<UserRecord>[]), on);
+  }
   // `t` is the lock's own transaction (a database install): a write made
   // inside must use it, or it waits on a second connection while this one
   // holds the lock (Codex, FOL-320) and commits apart from the people.
