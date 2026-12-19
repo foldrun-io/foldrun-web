@@ -758,7 +758,7 @@ const inboundRemovals = [
 ].map((op) => ({ ...op, reason: "R2 owner-approved removal, 16 Dec 2026. CLI and docs moved to /v1/inbound/{id} in the same release." }));
 
 // Freeze the retired inventory independently of future project routes.
-const projectRouteRemovals = [
+export const projectRouteRemovals = [
   { path: "/v1/workspaces", methods: ["GET", "POST"] },
   { path: "/v1/workspaces/{workspace}", methods: ["GET", "PATCH", "DELETE"] },
   { path: "/v1/workspaces/{workspace}/a2a", methods: ["GET"] },
@@ -845,7 +845,7 @@ const projectRouteRemovals = [
   { path: "/v1/workspaces/{workspace}/vocabulary", methods: ["GET"] },
 ].flatMap(({ path, methods }) => methods.map((method) => ({ method, path, reason: "R1a owner-approved removal. Use /v1/projects with the same method and suffix." })));
 
-const shelfRouteRemovals = [
+export const shelfRouteRemovals = [
   { path: "/v1/library/{kind}", methods: ["GET", "POST", "PUT", "DELETE"] },
   { path: "/v1/library/{kind}/history", methods: ["GET"] },
   { path: "/v1/library/skills/import", methods: ["POST"] },
