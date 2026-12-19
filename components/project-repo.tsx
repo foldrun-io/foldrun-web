@@ -4,6 +4,7 @@
 // GitLab connections, which repository, which branch. The same routes as
 // `foldrun workspace repo` (/v1/projects/<ws>/repo). Each push deploy appears here with its commit and outcome.
 
+import { WAITING_FOR_RUNS, RUN_WAIT_EXPIRED } from "../shared/repo-push-reasons";
 import { dashboardJson } from "@/components/dashboard-response";
 import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
@@ -37,6 +38,8 @@ interface PushDeploy {
 }
 function refusalDetails(reason: string | null): { text: string; deletions: boolean } {
   if (!reason) return { text: "", deletions: false };
+  if (reason === WAITING_FOR_RUNS) return { text: $t("components.project-repo.waitingForRuns"), deletions: false };
+  if (reason === RUN_WAIT_EXPIRED) return { text: $t("components.project-repo.waitTimedOut"), deletions: false };
   try {
     const data = JSON.parse(reason);
     if (Array.isArray(data.removed)) {

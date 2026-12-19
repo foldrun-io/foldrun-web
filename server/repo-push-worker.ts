@@ -1,10 +1,11 @@
+import { WAITING_FOR_RUNS, RUN_WAIT_EXPIRED } from "../shared/repo-push-reasons";
 import { NextRequest } from "next/server";
 import { admitted } from "@/platform/admission";
 import { BRAND_NAMES } from "@/platform/team-brand";
 import { getRepoConnection, type RepoConnection } from "@/platform/repo-connections";
 import { readRepoLink } from "@/platform/repo-links";
-import { applyCurrentPush, newerPush, samePushLink, saveProviderCheck, workPush, type PushJob } from "@/platform/repo-push";
-import { SnapshotRefused, unpackSnapshot } from "@/lib/snapshot-archive";
+import { applyCurrentPush, newerPush, samePushLink, saveProviderCheck, RUN_WAIT_MS, workPush, type PushJob } from "@/platform/repo-push";
+import { SnapshotLimitRefused, SnapshotRefused, unpackSnapshot } from "@/lib/snapshot-archive";
 import { deployFile } from "@/lib/deploy-file";
 import { isSourcePath } from "@/lib/deploy";
 import { keptOnDeploy } from "@/lib/store";
@@ -17,8 +18,18 @@ import { call } from "./sign-in-providers";
 
 const limits = { maxFiles: 10000, maxFileBytes: 10 << 20, maxTotalBytes: 32 << 20, maxCompressedBytes: 16 << 20 };
 
+function repositorySizeError(detail: string) {
+  return new ApiError(`The whole repository exceeds the archive limit (${detail}). Move the project folder to a smaller repository.`, 422);
+}
+
 export function archiveFiles(bytes: Buffer, sha: string, folder: string) {
-  const { entries } = unpackSnapshot(bytes, limits, sha);
+  let entries;
+  try {
+    ({ entries } = unpackSnapshot(bytes, limits, sha));
+  } catch (err) {
+    if (err instanceof SnapshotLimitRefused) throw repositorySizeError(err.message);
+    throw err;
+  }
   const wrapper = entries[0]?.path.split("/")[0];
   const prefix = folder ? `${wrapper}/${folder}/` : `${wrapper}/`;
   const empty = new Set<string>();
@@ -29,7 +40,7 @@ export function archiveFiles(bytes: Buffer, sha: string, folder: string) {
     const path = entry.path.slice(prefix.length);
     if (!isSourcePath(path) || keptOnDeploy(path.toLowerCase(), empty, false, true)) return [];
     size += entry.content.length;
-    if (size > 10 << 20) throw new Error("Project source exceeds 10 MiB");
+    if (size > 10 << 20) throw new ApiError("Project source exceeds 10 MiB. Select a smaller project folder.", 422);
     return [deployFile(path, entry.content)];
   });
 }
@@ -68,7 +79,7 @@ async function download(job: PushJob, conn: RepoConnection, req: NextRequest) {
     total += value.length;
     if (total > limits.maxCompressedBytes) {
       await reader.cancel();
-      throw new Error("Repository archive exceeds 16 MiB");
+      throw repositorySizeError("16 MiB compressed");
     }
     chunks.push(value);
   }
@@ -106,15 +117,19 @@ async function run(job: PushJob) {
     await report("failure", reason).catch(() => {});
     return { status: "failed", reason };
   }
-  await report("queued").catch(() => {});
+  if (!job.waitingSince) await report("queued").catch(() => {});
   let outcome: { status: string; reason?: string };
   const stale = new Error("A newer push or repository link replaced this job");
   try {
     if (!samePushLink(job, readRepoLink(job.tenant, job.project)) || await newerPush(job)) throw stale;
-    await report("in_progress").catch(() => {});
+    if (job.waitingSince && Date.now() - job.waitingSince.getTime() >= RUN_WAIT_MS) {
+      throw new ApiError(RUN_WAIT_EXPIRED, 422);
+    }
+    if (!job.waitingSince) await report("in_progress").catch(() => {});
     outcome = await admitted("deploy", job.tenant, async () => {
       await freshenProject(job.tenant, job.project, true);
-      const bytes = await download(job, conn, req).catch(() => {
+      const bytes = await download(job, conn, req).catch(err => {
+        if (err instanceof ApiError) throw err;
         throw new ApiError("Could not download the commit archive within the repository limits. Check repository access and size.", 422);
       });
       if (!samePushLink(job, readRepoLink(job.tenant, job.project)) || await newerPush(job)) throw stale;
@@ -122,19 +137,22 @@ async function run(job: PushJob) {
         actor: { kind: "key", name: "key:git:" + job.provider + ":" + job.pusher, role: "editor" }, git: { applyCurrent: write => applyCurrentPush(job, stale, write), confirmedRemoved: job.confirmedRemoved,
           source: { source: "git", provider: job.provider, repo: job.repo, branch: job.branch, sha: job.sha, pusher: job.pusher, delivery: job.delivery } } });
       const result = await response.json();
+      if (response.status === 422 && result.reason === "runs in flight" && result.issues?.length === 0 && result.blockedBy?.length) {
+        return { status: "queued", reason: WAITING_FOR_RUNS };
+      }
       return response.ok ? { status: "success", reason: result.warnings?.length ? JSON.stringify(result.warnings) : undefined }
         : { status: "failed", reason: JSON.stringify(result) };
     });
   } catch (err) {
     outcome = err === stale ? { status: "superseded", reason: stale.message } : { status: "failed", reason: err instanceof ApiError || err instanceof SnapshotRefused ? err.message : "Could not validate or deploy the repository commit" };
   }
-  await report(outcome.status === "success" ? "success" : "failure", outcome.reason).catch(() => {});
+  if (outcome.status !== "queued") await report(outcome.status === "success" ? "success" : "failure", outcome.reason).catch(() => {});
   return outcome;
 }
 
-let busy = false;
+let activeWorkers = 0;
 export async function runRepoPushJobs() {
-  if (busy) return;
-  busy = true;
-  try { await workPush(run); } finally { busy = false; }
+  if (activeWorkers >= 2) return;
+  activeWorkers++;
+  try { await workPush(run); } finally { activeWorkers--; }
 }

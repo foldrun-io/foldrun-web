@@ -39,3 +39,11 @@ test("deleting all definitions or a majority requires confirmation of each remov
   assert.equal(result.status, 409);
   assert.ok(paths.every(p => fs.existsSync(path.join(root,p))));
 });
+
+test("the entry limit explains that files outside the linked folder count", () => {
+  const entries = Array.from({ length: 10001 }, (_, i) => ({
+    path: `repo/other/${i}.txt`, mode: 0o644, content: Buffer.alloc(0),
+  }));
+  const { archive } = packSnapshot(entries);
+  assert.throws(() => archiveFiles(archive, "a".repeat(40), "desk"), /whole repository.*10000 entries.*smaller repository/i);
+});

@@ -54,6 +54,10 @@ export async function applyProjectDeploy({ tenant, workspace, actor, files, comm
     expectRemoved = removed;
   }
   if (willChange.issues.length) return refusedPlan(willChange);
+  if (git && !force && willChange.blockedBy.length) {
+    assertMayChangeWorkspacePolicy(actor, tenant, workspace, files, "replace");
+    return refusedPlan(willChange);
+  }
   const hooked = await deployBefore({ tenant, workspace, actor, door: "deploy", commit, added: willChange.added, updated: willChange.updated, removed: willChange.removed });
 
   // A deploy that makes the project does it under the plan's project count

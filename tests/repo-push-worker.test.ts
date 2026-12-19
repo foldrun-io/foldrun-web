@@ -18,10 +18,12 @@ const queue = await import("@/platform/repo-push");
 const connect = await import("../server/repo-connect.ts");
 let next: PushJob;
 let result: { status: string; reason?: string } | undefined;
+let newer = false;
+let onTick: (() => Promise<void>) | undefined;
 const grants: unknown[] = [];
 mock.module("@/platform/repo-push", { namedExports: {
-  ...queue, saveProviderCheck: async () => {}, workPush: async (run: (job: PushJob) => Promise<typeof result>) => { result = await run(next); },
-  newerPush: async () => false, applyCurrentPush: async (_job: PushJob, _stale: Error, write: () => unknown) => write(),
+  ...queue, saveProviderCheck: async () => {}, workPush: async (run: (job: PushJob) => Promise<typeof result>) => { if (onTick) await onTick(); else result = await run(next); },
+  newerPush: async () => newer, applyCurrentPush: async (_job: PushJob, _stale: Error, write: () => unknown) => write(),
 } });
 mock.module("../server/repo-connect.ts", { namedExports: {
   ...connect, githubApp: () => ({}), installationToken: async (_app: unknown, _id: string, grant: unknown) => { grants.push(grant); return "temporary"; },
@@ -44,7 +46,7 @@ for (const provider of ["github","gitlab"] as const) {
     const link = { connectionId: connection.id, provider, repo: "org/app", repoId: "42", branch: "main", linkedAt: "now", linkedBy: "previous-member" };
     writeRepoLink(tenant, project, link);
     next = { ...link, id: 1, tenant, project, folder: "", sha: "3".repeat(40), pusher: "external-contributor", delivery: "delivery-1",
-      manual: false, providerCheckId: null, confirmedRemoved: null, status: "queued", createdAt: new Date(), reason: null };
+      manual: false, providerCheckId: null, confirmedRemoved: null, waitingSince: null, retryAt: null, status: "queued", createdAt: new Date(), reason: null };
     const source = "---\nname: site\n---\n\nDeployed from git.\n";
     let archive = packSnapshot([{ path: "prefix/AGENTS.md", mode: 0o644, content: Buffer.from(source) }]).archive;
     const states: string[] = [];
@@ -83,11 +85,41 @@ for (const provider of ["github","gitlab"] as const) {
         { path: "prefix/AGENTS.md", mode: 0o644, content: Buffer.from("# Previous") },
         { path: "prefix/agents/worker/agent.md", mode: 0o644, content: Buffer.from("---\nname: worker\ndescription: does work\n---\n\nWork.\n") },
       ]).archive;
+      const runs = path.join(root, "runs");
+      fs.mkdirSync(runs, { recursive: true });
+      const running = path.join(runs, "r1.json");
+      fs.writeFileSync(running, JSON.stringify({ id: "r1", flow: "publish", status: "running", startedAt: new Date().toISOString(), steps: [] }));
+      const valid = archive;
+      archive = packSnapshot([{ path: "prefix/AGENTS.md", mode: 0o644, content: Buffer.from(source) }]).archive;
       await runRepoPushJobs();
+      assert.equal(result?.status, "failed");
+      assert.match(result?.reason ?? "", /instructions:write/);
+      archive = valid;
+      states.length = 0;
+      await runRepoPushJobs();
+      assert.deepEqual(result, { status: "queued", reason: "Waiting for runs" });
+      assert.deepEqual(states, provider === "github" ? ["queued", "in_progress"] : ["pending", "running"]);
+      assert.ok(!fs.existsSync(path.join(root, "agents/worker/agent.md")));
+      next = { ...next, reason: "Waiting for runs", waitingSince: new Date(Date.now() - 30 * 60_000) };
+      states.length = 0;
+      await runRepoPushJobs();
+      assert.equal(result?.status, "failed");
+      assert.match(result?.reason ?? "", /waiting for runs.*30 minutes/i);
+      assert.deepEqual(states, provider === "github" ? ["failure"] : ["failed"]);
+      newer = true;
+      try {
+        await runRepoPushJobs();
+        assert.equal(result?.status, "superseded");
+      } finally { newer = false; }
+      next = { ...next, waitingSince: new Date() };
+      fs.unlinkSync(running);
+      states.length = 0;
+      await runRepoPushJobs();
+      assert.deepEqual(states, ["success"]);
       const revision = (await listRevisions(tenant, project))[0];
       assert.equal(JSON.parse(revision.message).delivery, "delivery-1");
       assert.equal(revision.by, "key:git:" + provider + ":external-contributor");
-      next = { ...next, sha: "4".repeat(40), delivery: "delivery-2" };
+      next = { ...next, waitingSince: null, reason: null, sha: "4".repeat(40), delivery: "delivery-2" };
       states.length = 0;
       grants.length = 0;
       await runRepoPushJobs();
@@ -110,3 +142,19 @@ for (const provider of ["github","gitlab"] as const) {
     }
   });
 }
+
+test("a second tick can service another project while the first deploy runs", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let ticks = 0;
+  onTick = async () => { if (++ticks === 1) await gate; };
+  const first = runRepoPushJobs();
+  try {
+    await runRepoPushJobs();
+    assert.equal(ticks, 2);
+  } finally {
+    release();
+    await first;
+    onTick = undefined;
+  }
+});

@@ -2318,6 +2318,8 @@
     "reviewDeletions": "Review the files this commit would delete.",
     "folder": "Repository folder (leave empty for root)",
     "deployOnPush": "Deploy on push",
+    "waitingForRuns": "Waiting for runs",
+    "waitTimedOut": "Waiting for runs timed out after 30 minutes",
     "deployCommit": "Deploy this commit",
     "queued": "Queued",
     "running": "Deploying",
