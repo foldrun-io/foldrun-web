@@ -27,7 +27,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { dataRoot } from "@/lib/paths.ts";
 import { encryptValue, decryptValue } from "@/lib/secrets.ts";
-import { tx, type Db, databaseEnabled } from "@/platform/db.ts";
+import { tx, txHolding, onConnection, type Db, databaseEnabled } from "@/platform/db.ts";
 import {
   sweepCliLoginsUncollectedDb,
   revokeUncollectedCliLoginsDb,
@@ -122,10 +122,10 @@ function open(g: SealedGrant): Grant | null {
 }
 
 function read(): CliLogin[] {
-  if (!fs.existsSync(file())) return [];
   try {
     return JSON.parse(fs.readFileSync(file(), "utf8")) as CliLogin[];
-  } catch {
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
     return [];
   }
 }
@@ -144,10 +144,10 @@ export class SignInsFull extends Error {
 }
 
 // A missing key is done too. Only a failed call needs another try (16 Dec 2026).
-async function revokeUncollected(grant: Record<string, unknown>): Promise<boolean> {
+async function revokeUncollected(grant: Record<string, unknown>, on?: Db): Promise<boolean> {
   if (typeof grant.tenant !== "string" || typeof grant.keyId !== "string") return true;
   try {
-    await revokeApiKey(grant.tenant, grant.keyId);
+    await revokeApiKey(grant.tenant, grant.keyId, on);
     return true;
   } catch {
     return false;
@@ -394,7 +394,7 @@ export async function decideCliLogin(
     await audit("apikey.created", { actor: person.email, tenant: person.tenant, subject: record.id, detail: { label: record.label, prefix: record.prefix, role, via: "foldrun login", ...(record.gateway ? { modelAccess: { capUsd: record.gateway.capUsd, dailyUsd: record.gateway.dailyUsd, walletUsd: record.gateway.walletUsd ?? null } } : {}) } });
     return "approved";
   };
-  return databaseEnabled() ? tx(decide) : withDataLock(() => decide());
+  return databaseEnabled() ? txHolding((on, client) => onConnection(client, () => decide(on))) : withDataLock(() => decide());
 
 }
 
