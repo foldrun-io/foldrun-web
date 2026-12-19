@@ -5,7 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
+import { takeTurnsOnLiveDb } from "../../foldrun-platform/tests/live-db-lock.ts";
+
 const url = process.env.FOLDRUN_TEST_DATABASE_URL;
+takeTurnsOnLiveDb(url);
+
 test("Postgres resumes provisioning, replays committed keys and restore requests, and fences writes during deletion", { skip: !url && "set FOLDRUN_TEST_DATABASE_URL" }, async t => {
   const endpoint = new URL(url!);
   process.env.FOLDRUN_DATABASE_PASSWORD = endpoint.password;
@@ -13,6 +17,7 @@ test("Postgres resumes provisioning, replays committed keys and restore requests
   process.env.FOLDRUN_DATABASE_URL = endpoint.toString();
   process.env.FOLDRUN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "organization-atomicity-"));
   process.env.FOLDRUN_SECRET_KEY ??= "test-install-key";
+  process.env.FOLDRUN_RUN_ISOLATION = "container";
   process.env.FOLDRUN_OPEN_SIGNUP = "1";
   process.env.FOLDRUN_SKIP_BREACH_CHECK = "1";
   const { migrate, ormRequired } = await import("@/platform/db.ts");
@@ -35,7 +40,9 @@ test("Postgres resumes provisioning, replays committed keys and restore requests
   });
   await assert.rejects(users.createUser(email, "an unusual fixture password 42!", tenant, { request: "free" }), /interrupted provisioning/);
   hook.mock.restore();
-  assert.ok(await users.ownerOf(tenant));
+  const owner = await users.ownerOf(tenant);
+  assert.ok(owner);
+  await users.setEmailVerified(owner.id);
   await users.resumeSignupProvisioning();
   assert.ok(fs.existsSync(home));
 

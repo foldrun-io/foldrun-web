@@ -37,7 +37,7 @@ export async function domainMutation<T>(
     }
     const value = await make(mutation);
     if (key && file) {
-      const data = { value: redact(value), fp: key.fp, until: Date.now() + IDEMPOTENCY_TTL_SEC * 1000 };
+      const data = { tenant, value: redact(value), fp: key.fp, until: Date.now() + IDEMPOTENCY_TTL_SEC * 1000 };
       if (on) await on.insert(table).values({ tenant, kind: "http-receipt", key: key.id, data }).onConflictDoUpdate({
         target: [table.tenant, table.kind, table.key], set: { data, updatedAt: new Date() },
       });
