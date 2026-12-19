@@ -80,8 +80,8 @@ test("memberships in Postgres: join, a session per account, a race, removal, and
     const rowOf = async (cookie: string) => (await orm()!.select().from(sessions).where(eq(sessions.id, cookie.split(".")[1])))[0];
     const before = await rowOf(start);
     await new Promise((r) => setTimeout(r, 20));
-    const move = (cookie: string, account: string) =>
-      route.POST(new NextRequest("http://localhost:3900/v1/auth/session", { method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:3900", cookie: `${U.SESSION_COOKIE}=${cookie}` }, body: JSON.stringify({ account }) }));
+    const move = (cookie: string, organization: string) =>
+      route.POST(new NextRequest("http://localhost:3900/v1/auth/session", { method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:3900", cookie: `${U.SESSION_COOKIE}=${cookie}` }, body: JSON.stringify({ organization }) }));
     const [one, two] = await Promise.all([move(start, B), move(start, B)]);
     assert.deepEqual([one.status, two.status].sort(), [200, 401], "of two moves at once, one");
     const moved = /foldrun_session=([^;]+)/.exec((one.status === 200 ? one : two).headers.get("set-cookie") ?? "")![1];

@@ -50,7 +50,7 @@ test("invites in Postgres: one member per link under a race, a refused accept ro
   assert.equal((await row(bound.id)).usedAt, null, "still unused after a refused accept");
   // As does a taken address on a link with none.
   const anyone = await mintInvite(tenant, "viewer", { by: { id: owner.id, email: owner.email } });
-  await assert.rejects(() => acceptInvite(anyone.token, owner.email, PW), /already exists/);
+  await assert.rejects(() => acceptInvite(anyone.token, owner.email, PW), /that email is already registered — sign in instead/);
   assert.equal((await row(anyone.id)).usedAt, null);
   const ok = await acceptInvite(bound.token, `right@${tenant}.test`, PW);
   assert.equal(ok.user.role, "editor");
