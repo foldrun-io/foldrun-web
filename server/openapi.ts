@@ -439,8 +439,8 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     }),
   },
   "PATCH /v1/projects/{project}/source": {
-    body: { ...obj({ from: str(), to: str() }, ["from", "to"]), description: "rename a file; both paths pass the same gate as a write" },
-    response: obj({ ok: bool, path: str("the new path") }),
+    body: { ...obj({ from: str(), to: str(), dryRun: bool, updateReferences: bool }, ["from", "to"]), description: "Preview or rename a project source file or folder" },
+    response: obj({ ok: bool, path: str("the new path"), changed: arr(str()), moves: arr(obj({ from: str(), to: str() })) }),
   },
   "DELETE /v1/projects/{project}/source": {
     query: [{ name: "path", description: "a file or folder to remove, required when the JSON body does not supply a path" }],

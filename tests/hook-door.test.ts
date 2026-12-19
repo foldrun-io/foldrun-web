@@ -115,3 +115,18 @@ test("review fixes: a proxy header is refused before any run; a GET on a signed 
   assert.doesNotMatch(JSON.stringify(readDeliveries("acme", WS)), /v-123/);
   assert.match(last().detail ?? "", /\[secret\]/);
 });
+
+test("a sender can POST its saved URL after a rotated webhook flow is renamed", async () => {
+  const { rotateWebhook } = await import("@/lib/webhook");
+  const { renameWorkspaceFile } = await import("@/lib/store");
+  flow("before", null);
+  rotateWebhook("acme", WS, "before");
+  const address = url("before");
+  const params = ctx("before");
+  renameWorkspaceFile("acme", WS, "flows/before.md", "flows/after.md");
+  assert.equal(url("after"), address);
+  const res = await POST(new NextRequest(address, { method: "POST", body: "{}" }), params);
+  assert.ok(res.ok, await res.text());
+  assert.equal(last().flow, "after");
+  assert.ok(listRuns("acme", WS).some((r) => r.flow === "after"));
+});

@@ -284,6 +284,8 @@ const postShelf: Shape = {
   response: obj({ ok: bool, path: str("the first file written, relative to the kind's folder") }),
 };
 
+const renameShelf: Shape = { body: obj({ from: str(), to: str(), dryRun: bool, updateReferences: bool }, ["from", "to"]), response: obj({ok: bool, path: str(), changed: arr(str()), moves: arr(obj({from: str(), to: str()}))}) };
+
 const putShelf: Shape = {
   body: obj(
     {
@@ -505,6 +507,11 @@ export const SHAPES: Record<string, Shape> = {
   "PUT /v1/organization/memory": putShelf,
   "PUT /v1/organization/skills": putShelf,
   "DELETE /v1/organization/knowledge": deleteShelf,
+  "PATCH /v1/organization/tools": renameShelf,
+  "PATCH /v1/organization/skills": renameShelf,
+  "PATCH /v1/organization/hooks": renameShelf,
+  "PATCH /v1/organization/knowledge": renameShelf,
+  "PATCH /v1/organization/memory": renameShelf,
   "DELETE /v1/organization/tools": deleteShelf,
   "DELETE /v1/organization/hooks": deleteShelf,
   "DELETE /v1/organization/memory": deleteShelf,

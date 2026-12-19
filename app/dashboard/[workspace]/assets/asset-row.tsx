@@ -8,6 +8,7 @@
 // happens in the detail drawer — components/asset-drawer.tsx — and the row is
 // one link.)
 
+import { PathRename } from "@/components/path-rename";
 import { teamShelfPath } from "@/components/team-shelf-path";
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
@@ -151,6 +152,7 @@ export function AssetMenu({ item, workspace, tenant }: { item: Pick<AssetItem, "
   const actions = useAssetActions(item, { workspace, tenant });
   return (
     <span className="inline-flex items-center gap-2">
+        {item.kind !== "state" && <PathRename workspace={workspace} tenant={tenant} shelf={item.account ? item.kind : undefined} path={item.path.replace(/\/(?:SKILL|tool|hook)\.md$/, "")} />}
       {actions.confirmDialog}
       {actions.status && (
         <Tooltip label={actions.status.text}>

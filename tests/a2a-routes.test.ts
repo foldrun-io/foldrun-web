@@ -920,3 +920,23 @@ test("A2A cannot raise default tool-call caps and can tighten an owner's configu
     fs.writeFileSync(file, original);
   }
 });
+
+test("a private card and its grant follow a rename and keep the recreated old flow private", async () => {
+  const { renameWorkspaceFile } = await import("@/lib/store");
+  fs.writeFileSync(path.join(WS, "flows/partner.md"), flow("partner", "  publish: true\n  name: partner\n"));
+  const key = (await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["partner"] })).body.key;
+  const task = (await send(key, "hello", { flow: "partner", messageId: "before-rename" })).body.result.task;
+  const id = inboundId("a2a", "acme", "desk", "partner");
+  const card = (id: string) =>
+    cardRoute.GET(new NextRequest("https://app.example.test/a2a/" + id, { headers: json(key) }), {
+      params: Promise.resolve({ id }),
+    });
+  renameWorkspaceFile("acme", "desk", "flows/partner.md", "flows/renamed-partner.md");
+  assert.equal(inboundId("a2a", "acme", "desk", "renamed-partner"), id);
+  const saved = await card(id);
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json()).name, "renamed-partner");
+  assert.equal((await call(key, "GetTask", { id: task.id }, { flow: "renamed-partner" })).body.result.id, task.id);
+  fs.writeFileSync(path.join(WS, "flows/partner.md"), flow("partner", "  publish: true\n"));
+  assert.equal((await card(inboundId("a2a", "acme", "desk", "partner"))).status, 404);
+});

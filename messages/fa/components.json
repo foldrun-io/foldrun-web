@@ -1,4 +1,8 @@
 {
+  "rename-path": {
+    "preview": "بررسی فایل‌های تغییریافته",
+    "name": "نام جدید"
+  },
   "timezone-picker": {
     "search": "جستجوی منطقهٔ زمانی",
     "noMatches": "هیچ منطقهٔ زمانی پیدا نشد",
@@ -744,7 +748,6 @@
     "couldNotCreate": "ایجاد {rel} ممکن نشد",
     "couldNotDelete": "حذف {rel} ممکن نشد",
     "couldNotMove": "جابه‌جایی {from} ممکن نشد",
-    "couldNotRename": "تغییر نام {from} ممکن نشد",
     "delete": "حذف",
     "delete2": "{rel} حذف شود؟",
     "deleteThisAndEverythingInIt": "حذف این مورد و هرچه درون آن است",
@@ -760,6 +763,7 @@
     "rename": "تغییر نام",
     "runsAndAgentsThatExpectThis": "اجراها و ایجنت‌هایی که به این فایل نیاز دارند دیگر آن را پیدا نمی‌کنند.",
     "skillMdNamesItsSkillTo": "SKILL.md نام مهارت خودش را تعیین می‌کند؛ برای تغییر نام مهارت، نام پوشه‌اش را تغییر دهید",
+    "hookManifest": "برای تغییر نام هوک، نام پوشهٔ حاوی hook.md را تغییر دهید.",
     "toolMdNamesItsToolTo": "tool.md نام ابزار خودش را تعیین می‌کند؛ برای تغییر نام ابزار، نام پوشه‌اش را تغییر دهید"
   },
   "filter-bar": {

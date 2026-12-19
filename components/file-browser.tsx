@@ -9,6 +9,7 @@
 // text. ←/→ step through what is listed; drop files on the list (or on a
 // desk's row) to upload them there.
 
+import { PathRename } from "@/components/path-rename";
 import { $rich, $t } from "@/i18n";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "@foldrun/ui/react/link";
@@ -525,7 +526,7 @@ export function FileBrowser({
         age={fmtAge(f.updatedAt, now)}
         ageTitle={f.updatedAt}
         sharing={<SharePill share={f.share} now={now} />}
-        action={fileMenu(f)}
+        action={<><PathRename workspace={f.workspace} tenant={tenant} path={f.path} storage />{fileMenu(f)}</>}
         onOpen={() => { if (!closed(f)) setPreviewKey(keyOf(f)); }}
         active={previewKey === keyOf(f)}
       />
@@ -757,6 +758,7 @@ export function FileBrowser({
                   age={fmtAge(d.latest, now)}
                   ageTitle={d.latest}
                   sharing={d.shared > 0 ? <Chip tone="good">{$t("components.file-browser.shared2", { shared: String(d.shared) })}</Chip> : <span className="text-fg-subtle">—</span>}
+                  action={at.desk && <PathRename workspace={at.desk} tenant={tenant} path={at.dir + d.name} storage />}
                   onOpen={() => go(at.desk, `${at.dir}${d.name}/`)}
                 />
               ))}
@@ -823,6 +825,7 @@ export function FileBrowser({
               <span className="ms-auto hidden text-xs text-fg-subtle sm:inline">
                 {$rich("components.file-browser.nextFileEscClose", { kbd: (chunks) => <kbd className="rounded border border-line px-1">{chunks}</kbd> })}
               </span>
+              <PathRename workspace={current.workspace} tenant={tenant} path={current.path} storage />
               <Button variant="danger-outline" size="md" onClick={() => void remove(current)} className="max-sm:ms-auto">
                 <Trash2 />{" "}{$t("components.file-browser.delete2")}
               </Button>

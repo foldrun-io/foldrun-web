@@ -1,3 +1,4 @@
+import { PathRename } from "@/components/path-rename";
 import { freshenDashboardProject } from "@/server/fresh";
 // Flows — the other primary noun. A flow file is the orchestration: which
 // agents run, in what order, what runs in parallel, and where a human is
@@ -260,6 +261,7 @@ export default async function FlowsPage({
             }
             actions={
               <>
+                <PathRename workspace={workspace} tenant={tenant} path={`flows/${f.file}`} returnTo={base + qs} />
                 <FlowMoreMenu workspace={workspace} tenant={tenant} flow={f.name} file={f.file} deleteHref={`${self}${tenantParam}#delete`} />
                 <FlowRunWith workspace={workspace} tenant={tenant} flow={f.name} ceiling={f.budget} primary />
               </>

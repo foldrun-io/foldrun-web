@@ -17,3 +17,7 @@ export function PUT(req: NextRequest) {
 export function DELETE(req: NextRequest) {
   return shelf.DELETE(req, "tools");
 }
+
+export function PATCH(req: NextRequest) {
+  return shelf.PATCH(req, "tools");
+}

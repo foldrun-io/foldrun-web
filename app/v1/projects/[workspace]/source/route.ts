@@ -1,3 +1,5 @@
+import { withFlowRenameLocks } from "@/lib/flow-rename-state";
+import { planWorkspaceRename } from "@/lib/source-rename";
 import { withSourceLock } from "@/lib/source-lock";
 import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
@@ -6,7 +8,7 @@ import { requireTenant, errorResponse, actorOf, requirePermission, refuse, refus
 import { requireWorkspace } from "@/lib/storage";
 import { jsonObject, optionalJsonObject } from "@/server/body";
 import { fileSha256, requireAttachmentVersion, writeContent } from "@/server/source-file";
-import { readWorkspaceFile, readWorkspaceFileSent, writeWorkspaceFile, deleteWorkspacePath, listWorkspaceFiles, renameWorkspaceFile, assertEditablePath } from "@/lib/store";
+import { readWorkspaceFileSent, writeWorkspaceFile, deleteWorkspacePath, listWorkspaceFiles } from "@/lib/store";
 import { saveCheck } from "@/server/checks";
 import { assertMayChangeWorkspacePolicy, assertPlanLimitsOnWrite, auditPolicyEvents } from "@/server/workspace-policy";
 
@@ -105,55 +107,37 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ workspace
   try {
     // Refuse before reading the body: a caller who may not do this learns
     // that, not what the body should have looked like.
-    await requirePermission(req, "project:write");
+    const {tenant, actor} = await requirePermission(req, "project:write");
     const { workspace } = await ctx.params;
     const raw = await jsonObject(req);
-    if (typeof raw.from !== "string" || typeof raw.to !== "string" || !raw.from || !raw.to) {
+    const { from, to, dryRun, updateReferences } = raw;
+    if (typeof from !== "string" || typeof to !== "string" || !from || !to) {
       return refuse("expected { from, to }", 400);
     }
-    const body = raw as { from: string; to: string };
-    const { tenant, actor } = await requirePermission(req, "project:write");
-    // A file moved arrives with whatever it holds: moved into flows/ with
-    // `a2a:`, it is as much a publication as writing it there
-    // (server/workspace-policy.ts). The destination is read the way the
-    // rename itself reads it — assertEditablePath, which normalises
-    // `./flows/x.md` and `flows//x.md` to flows/x.md — so no spelling of
-    // the path slips past the check and still lands in flows/.
-    let dest: string | null = null;
-    try {
-      dest = assertEditablePath(body.to).replaceAll("\\", "/");
-    } catch {
-      dest = null; // not a path the rename takes: it refuses with the reason
-    }
+    if ((dryRun !== undefined && typeof dryRun !== "boolean") || (updateReferences !== undefined && typeof updateReferences !== "boolean")) return refuse("expected boolean rename options", 400);
     const by = await actorOf(req);
-    return await withSourceLock(tenant, workspace, async () => {
-      let policyEvents: ReturnType<typeof assertMayChangeWorkspacePolicy> = [];
-      if (dest !== null) {
-        const readFrom = (): string | null => {
-          try {
-            return readWorkspaceFile(tenant, workspace, body.from);
-          } catch {
-            return null; // nothing there: the rename says so itself
-          }
-        };
-        // The plan's schedules and A2A (FOL-713 step 6) on what is there now;
-        // an await, so the bytes are read again below and must be the same.
-        const planned = readFrom();
-        if (planned !== null) await assertPlanLimitsOnWrite(tenant, workspace, [{ path: dest, content: planned }], "merge", { removed: [body.from] });
-        const content = readFrom();
-        if (content !== planned) throw new ApiError(`${body.from} changed while the move was being checked — nothing was moved; try again`, 409);
-        // The source goes as the destination arrives: moving AGENTS.md (its
-        // hooks:, its network:) or an agent file away changes what the agents
-        // behind a published flow may reach as surely as a write (FOL-112).
-        if (content !== null) policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, [{ path: dest, content }], "merge", { removed: [body.from] });
+    const rename = () => withSourceLock(tenant, workspace, async () => {
+      const plan = planWorkspaceRename(tenant, workspace, from, to, updateReferences);
+      if (plan.replayed) {
+        if (!dryRun) await flushRevisions({ tenant, workspace });
+        return NextResponse.json({ok: true, path: to, changed: plan.changed, moves: plan.moves});
       }
-      renameWorkspaceFile(tenant, workspace, body.from, body.to, { by });
+      const removed = plan.moves.map(m => m.from);
+      const writes = plan.files.flatMap(f => f.after === null ? [] : [{path: f.path, content: f.after}]);
+      await assertPlanLimitsOnWrite(tenant, workspace, writes, "merge", {removed});
+      const current = planWorkspaceRename(tenant, workspace, from, to, updateReferences);
+      if (JSON.stringify(plan.files) !== JSON.stringify(current.files)) throw new ApiError("source changed while checking the move", 409);
+      const policyEvents = assertMayChangeWorkspacePolicy(actor, tenant, workspace, writes, "merge", {removed});
+      const result = {ok: true, path: to, changed: current.changed, moves: current.moves};
+      if (dryRun) return NextResponse.json(result);
+      current.commit({by});
       await auditPolicyEvents(policyEvents, actor.name, tenant);
       // Committed as a revision before the answer (when revisions are on): the
       // folder is already changed, so a store that is down only leaves it queued.
       await flushRevisions({ tenant, workspace });
-      return NextResponse.json({ ok: true, path: body.to });
+      return NextResponse.json(result);
     });
+    return await (from.startsWith("flows/") || to.startsWith("flows/") ? withFlowRenameLocks(tenant, workspace, rename) : rename());
   } catch (err) {
     return errorResponse(err);
   }

@@ -5,6 +5,7 @@
 // that failed and why, and a box to grade one run now (POST …/evals/<e>/grade).
 // Nothing here starts a run; a grader only reads the ones that happened.
 
+import { PathRename } from "@/components/path-rename";
 import { EVAL_RESULT_LABEL, labelOf } from "@/components/value-labels";
 import { $rich, $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
@@ -127,7 +128,7 @@ export function GraderDetail({
             {$rich("workspace.evals-grader-card.gradesRealFinishedRunsOfAgainst", { kind: kind, target: target, span: (chunks) => <span className="font-medium text-fg">{chunks}</span> })}
           </>
         }
-        actions={<EvalMenu workspace={workspace} tenant={tenant} file={info.file} listHref={listHref} confirmText={$t("workspace.evals-grader-card.deleteGraderTheGradesItGave", { name: String(info.name) })} />}
+        actions={<><PathRename workspace={workspace} tenant={tenant} path={`evals/${info.file}`} returnTo={listHref} /><EvalMenu workspace={workspace} tenant={tenant} file={info.file} listHref={listHref} confirmText={$t("workspace.evals-grader-card.deleteGraderTheGradesItGave", { name: String(info.name) })} /></>}
       />
 
       <div className="space-y-8 pb-12">
