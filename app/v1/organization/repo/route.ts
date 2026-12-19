@@ -1,3 +1,4 @@
+import { disabledGitResponse } from "@/server/organization-git-setting";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, requireAccountWide } from "@/server/api";
 import { apiOrigin, publicOrigin } from "@/server/auth-flows";
@@ -7,6 +8,8 @@ import { loadOrganizationMain } from "@/platform/organization-repo-source";
 import { withGit } from "@/platform/git-rpc";
 
 export async function GET(req: NextRequest) {
+  const disabled = disabledGitResponse();
+  if (disabled) return disabled;
   try {
     const { tenant } = await requireAccountWide(req, "project:read");
     try {

@@ -7,6 +7,7 @@ import { NextRequest } from "next/server";
 import { withGit, type PrivateGit } from "@/platform/git-rpc";
 import type { LandRecord, RepoHead } from "@/platform/organization-repo";
 
+process.env.FOLDRUN_GIT_ENABLED = "true";
 const heads = await import("@/platform/organization-repo");
 const api = await import("../server/api.ts");
 const owners = new Map<string, string>();

@@ -36,6 +36,7 @@ import { CalendarClock, Webhook, Zap } from "lucide-react";
 import { WorkspaceIdentity } from "@/components/workspace-identity";
 import { AvatarEditor } from "@/components/avatar";
 import { avatarUrl } from "@/platform/avatars";
+import { setting } from "@/platform/settings";
 import { SettingsSection } from "@/components/settings-shell";
 import { ExportLink, ImportPackageButton } from "@/components/package-buttons";
 import { connectionStatus } from "@/platform/oauth-connections";
@@ -211,7 +212,7 @@ export default async function WorkspaceSettingsPage({
           </SettingsSection>
 
           <SettingsSection id="repository">
-            <ProjectRepo workspace={workspace} canEdit={role === null || can(role, "project:write")} gitHref={`/dashboard/settings?tab=advanced${rest}#git`} />
+            <ProjectRepo builtinEnabled={setting("git.enabled") === true} workspace={workspace} canEdit={role === null || can(role, "project:write")} gitHref={`/dashboard/settings?tab=advanced${rest}#git`} />
           </SettingsSection>
 
           <SettingsSection id="export">

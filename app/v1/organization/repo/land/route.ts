@@ -1,3 +1,4 @@
+import { disabledGitResponse } from "@/server/organization-git-setting";
 import { type NextRequest } from "next/server";
 import { agentRef, GitRefusal, withGit } from "@/platform/git-rpc";
 import { loadOrganizationMain } from "@/platform/organization-repo-source";
@@ -9,6 +10,8 @@ import { idempotent } from "@/server/idempotency";
 import { land } from "@/server/organization-land";
 
 export async function POST(req: NextRequest) {
+  const disabled = disabledGitResponse();
+  if (disabled) return disabled;
   if (!/^bearer\s/i.test(req.headers.get("authorization") ?? "") || carriesAppToken(req)) return refuse("An Organization API key is required", 401);
   return idempotent(req, async () => {
     try {

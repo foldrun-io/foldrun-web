@@ -33,6 +33,9 @@ import { NextRequest } from "next/server";
 import { shareId } from "../../foldrun-platform/src/shares.ts";
 import { unzip } from "../../foldrun-core/src/zip.ts";
 import { webhookToken, approveToken, eventToken } from "../../foldrun-core/src/webhook.ts";
+// The matrix checks who may call each route with every feature on: built-in
+// git is off by default (git.enabled), which would answer 404 before any check.
+process.env.FOLDRUN_GIT_ENABLED = "true";
 
 /** The hosted edition, with the private overlay laid over this tree (see OVERLAY_ROWS). */
 const HOSTED = process.env.FOLDRUN_EDITION === "hosted";

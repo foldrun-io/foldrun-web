@@ -29,6 +29,7 @@ mock.module("../server/api.ts", { namedExports: { ...api, requirePermission: asy
 const { gitHttp } = await import("../server/organization-git.ts");
 
 test("Smart HTTP advertises v2, accepts a gzip stream, and queues only an authorized Project", async t => {
+  process.env.FOLDRUN_GIT_ENABLED = "true";
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-git-http-"));
   const before = process.env.FOLDRUN_DATA;
   process.env.FOLDRUN_DATA = root;
@@ -49,15 +50,16 @@ test("Smart HTTP advertises v2, accepts a gzip stream, and queues only an author
   assert.match(await adv.text(), /version 2/);
   scoped = true;
   assert.match(await (await discovery()).text(), /foldrun deploy/);
-  const push = async (file: string) => withGit(null, signal, async git => {
+  const push = async (file: string, content = "Instructions\n", ref = "refs/heads/main") => withGit(null, signal, async git => {
     await git.restore(bundle, main);
     await git.command(["read-tree", main]);
-    const blob = (await git.command(["hash-object", "-w", "--stdin"], Buffer.from("Instructions\n"))).toString().trim();
+    const blob = (await git.command(["hash-object", "-w", "--stdin"], Buffer.from(content))).toString().trim();
     await git.command(["update-index", "--add", "--cacheinfo", "100644", blob, file]);
     const tree = (await git.command(["write-tree"])).toString().trim();
     const sha = (await git.command(["commit-tree", tree, "-p", main, "-m", "Edit"])).toString().trim();
     const pack = await git.command(["pack-objects", "--stdout", "--revs"], Buffer.from(sha + "\n^" + main + "\n"));
-    const command = main + " " + sha + " refs/heads/main\0report-status\n";
+    const old = ref === "refs/heads/main" ? main : "0".repeat(40);
+    const command = old + " " + sha + " " + ref + "\0report-status side-band-64k\n";
     const bytes = gzipSync(Buffer.concat([Buffer.from((4 + command.length).toString(16).padStart(4, "0") + command + "0000"), pack]));
     const body = new ReadableStream({ start(controller) { controller.enqueue(bytes.subarray(0, 8)); controller.enqueue(bytes.subarray(8)); controller.close(); } });
     return gitHttp(new NextRequest(url + "git-receive-pack", { method: "POST", duplex: "half", body, headers: {
@@ -67,8 +69,46 @@ test("Smart HTTP advertises v2, accepts a gzip stream, and queues only an author
   const original = main;
   assert.equal((await push("AGENTS.md")).status, 403);
   assert.equal(main, original);
+  const key = "ghp_" + "aB19Xz83LK".repeat(4);
+  const refused = await push("projects/site/note.txt", key);
+  assert.equal(refused.status, 200);
+  const status = await refused.text();
+  assert.match(status, /ng refs\/heads\/main secret found: projects\/site\/note.txt:1 \(secret\/hardcoded\)/);
+  assert.ok(!status.includes(key));
+  assert.equal(main, original);
+  assert.deepEqual(published, []);
+  const proposal = await push("projects/site/note.txt", key, "refs/agents/example");
+  assert.match(await proposal.text(), /ng refs\/agents\/example secret found:/);
+  assert.equal(main, original);
+  assert.deepEqual(published, []);
+  const reserved = await push("projects/site/agents/helper/agent.md", "---\nsecrets: [LD_PRELOAD]\n---\n");
+  assert.match(await reserved.text(), /secret\/reserved-env-name/);
+  const many = await push("projects/site/dist/notes.txt", Array(12).fill(key).join("\n"));
+  assert.equal((await many.text()).split("(secret/hardcoded)").length - 1, 10);
+  assert.equal(main, original);
+  const ignored = await push("projects/site/note.txt", "<!-- foldrun-ignore secret/hardcoded: revoked fixture -->\n" + key);
+  assert.match(await ignored.text(), /ok refs\/heads\/main/);
   const accepted = await push("projects/site/AGENTS.md");
   assert.equal(accepted.status, 200, await accepted.clone().text());
   assert.match(await accepted.text(), /ok refs\/heads\/main/);
   assert.deepEqual(published, ["site"]);
+});
+
+test("disabled installation refuses discovery, fetch, push, metadata and land", async () => {
+  process.env.FOLDRUN_GIT_ENABLED = "false";
+  const root = "https://example.test/v1/";
+  for (const tail of ["info/refs", "git-upload-pack", "git-receive-pack"]) {
+    const req = new NextRequest(root + "git/acme.git/" + tail, { headers: { "user-agent": "git/2" }, method: tail === "info/refs" ? "GET" : "POST" });
+    const res = await gitHttp(req, "acme.git", tail);
+    assert.equal(res.status, 404);
+    assert.equal(await res.text(), "Built-in git is not enabled here");
+  }
+  const { GET } = await import("../app/v1/organization/repo/route.ts");
+  const { POST } = await import("../app/v1/organization/repo/land/route.ts");
+  const { withErrorShape } = await import("../server/error-shape.ts");
+  for (const handler of [GET, POST]) {
+    const res = await withErrorShape("anthropic", () => handler(new NextRequest(root + "organization/repo")));
+    assert.equal(res.status, 404);
+    assert.deepEqual((await res.json()).error, { type: "not_found_error", message: "Built-in git is not enabled here" });
+  }
 });
