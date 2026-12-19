@@ -1041,6 +1041,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "POST /v1/projects/{project}/evals/{evalName}/improve": ["409"],
   // The file changed since it was loaded (body.ifMatch is not its sha256).
   "PUT /v1/projects/{project}/source": ["409"],
+  // A library document that does not exist.
+  "GET /v1/organization/library/links": ["404"],
   // Gone (FOL-75): removing a step is PATCH { edit }.
   "DELETE /v1/projects/{project}/flows/draft": ["410"],
   // Not there (404); a file the library cannot hold, or one already there without overwrite (409).
