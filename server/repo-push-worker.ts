@@ -185,7 +185,8 @@ async function run(job: PushJob) {
       return repoDeployOutcome(response);
     });
   } catch (err) {
-    outcome = err === stale ? { status: "superseded", reason: stale.message } : { status: "failed", reason: err instanceof ApiError || err instanceof SnapshotRefused ? err.message : "Could not validate or deploy the repository commit" };
+    const receipt = await interruptedPushResult(job);
+    outcome = receipt.status === "success" ? receipt : err === stale ? { status: "superseded", reason: stale.message } : { status: "failed", reason: err instanceof ApiError || err instanceof SnapshotRefused ? err.message : "Could not validate or deploy the repository commit" };
   }
   if (outcome.status !== "queued") {
     try { await report(outcome.status === "success" ? "success" : "failure", outcome.reason); }
