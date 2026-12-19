@@ -18,6 +18,8 @@ import { billing } from "@/platform/billing";
 import { platform } from "@/lib/platform";
 import { opsError } from "@/lib/ops-log.ts";
 import { setNewTeamBrand, teamBrand, type Brand } from "@/platform/team-brand";
+import { withFencedLock, assertFence } from "@/platform/fenced-lock";
+import { organizationDeleting } from "@/platform/organization-deletion";
 import { ensureTenantKey } from "@/platform/tenant-keys.ts";
 import { assertPasswordPolicy } from "@/server/password-policy";
 import { commitMembership, memberFileContents, withDataLock, writeFileWhole } from "@/platform/data-lock.ts";
@@ -615,12 +617,15 @@ async function finishSignup(tenant: string, id: string) {
     writeFileWhole(usersFile(), JSON.stringify(users, null, 2));
   });
   const { platformMarks } = schema;
-  await tx(async t => {
+  await withFencedLock("organization-lifecycle:" + tenant, async fence => {
     const where = and(eq(platformMarks.tenant, tenant), eq(platformMarks.kind, "signup-provision"), eq(platformMarks.key, id));
-    const [job] = await t.select().from(platformMarks).where(where).for("update");
-    if (!job) return;
+    const [job] = await ormRequired().select().from(platformMarks).where(where);
+    if (!job || await organizationDeleting(tenant)) return;
     await provisionAccount(tenant);
-    await t.delete(platformMarks).where(where);
+    await tx(async t => {
+      await assertFence(t, fence);
+      await t.delete(platformMarks).where(where);
+    });
   });
 }
 
