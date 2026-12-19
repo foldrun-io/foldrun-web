@@ -84,7 +84,7 @@ async function commit(git: PrivateGit, base: string | null, files: Record<string
 
 test("twenty agent pushes preserve both sides of the CAS race and deploy each clean merge once", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "git-land-"));
-  const env = { FOLDRUN_DATA: root, FOLDRUN_GIT_CONCURRENCY: "24", FOLDRUN_GIT_REQUEST_MS: "300000" };
+  const env = { FOLDRUN_DATA: root, FOLDRUN_GIT_CONCURRENCY: "24", FOLDRUN_GIT_REQUEST_MS: "300000", FOLDRUN_GIT_ENABLED: "1" };
   for (const [key, value] of Object.entries(env)) {
     const before = process.env[key];
     process.env[key] = value;
