@@ -609,7 +609,7 @@ export const DEPRECATIONS: Deprecation[] = [
   // six-month default — a deprecation with customers on it gets the six.
   { method: "GET", path: /^\/v1\/projects\/[^/]+\/repo$/, route: "GET /v1/projects/<ws>/repo", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/backups-and-restore" },
   { method: "POST", path: /^\/v1\/projects\/[^/]+\/repo$/, route: "POST /v1/projects/<ws>/repo", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/backups-and-restore" },
-  { method: "POST", path: /^\/v1\/git\/[^/]+\/[^/]+$/, route: "POST /v1/git/<organization>/<ws>", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/deploying" },
+  { method: "POST", path: /^\/v1\/git\/(?![^/]+\.git\/git-(?:receive|upload)-pack$)[^/]+\/[^/]+$/, route: "POST /v1/git/<organization>/<ws>", deprecatedAt: "2026-10-17", sunsetAt: "2026-10-17", link: "https://docs.foldrun.io/deploying" },
   // One mechanism per flow edit (FOL-75, 5 Nov 2026): adding and removing a
   // step are PATCH { edit: { op: "insert" | "remove" } } — what the canvas,
   // the list view's board and the CLI all send. The older POST (a step at

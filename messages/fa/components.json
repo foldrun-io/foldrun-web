@@ -2313,6 +2313,7 @@
     "theme": "پوسته: {name}"
   },
   "project-repo": {
+    "builtinFolder": "این پروژه پوشهٔ {folder} را در مخزن سازمان شما دنبال می‌کند.",
     "deletedBranch": "شاخه حذف شد",
     "recentDeploys": "استقرارهای اخیر با پوش",
     "reviewDeletions": "فایل‌هایی را که این کامیت حذف می‌کند بررسی کنید.",

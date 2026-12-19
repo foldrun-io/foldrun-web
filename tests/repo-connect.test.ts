@@ -302,7 +302,9 @@ test("a project links a repository the connection reaches, after checking the br
   const slashed = await put({ connectionId: conn.id, repo: "acme/site", branch: "feature/x" });
   assert.equal(slashed.status, 200, await slashed.clone().text());
   assert.ok(calls.some((c) => c.url === "https://api.github.com/repos/acme/site/branches/feature/x"));
-  assert.equal((await put({ connectionId: conn.id, repo: "acme/site", branch: "nope" })).status, 404);
+  const missing = await put({ connectionId: conn.id, repo: "acme/site", branch: "nope" });
+  assert.equal(missing.status, 409);
+  assert.match(await missing.text(), /Postgres/);
   assert.equal((await put({ connectionId: conn.id, repo: "acme/site", branch: "../x" })).status, 400);
   assert.equal((await put({ connectionId: "rc_notateamsrow", repo: "acme/site" })).status, 404);
   const made = await put({ connectionId: conn.id, repo: "acme/site" });

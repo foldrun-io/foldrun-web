@@ -43,7 +43,7 @@ FROM ${NODE_IMAGE}
 # each step's container through the mounted socket.
 RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
- && apt-get install -y --no-install-recommends ca-certificates curl gnupg python3 python3-venv \
+ && apt-get install -y --no-install-recommends ca-certificates curl git gnupg python3 python3-venv \
  && install -m 0755 -d /etc/apt/keyrings \
  && curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg \
  && gpg --show-keys --with-colons /etc/apt/keyrings/docker.gpg | grep -q '^fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:$' \

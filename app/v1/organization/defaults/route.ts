@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireCaller, errorResponse, requireAccountWide, refuse } from "@/server/api";
-import { accountDir } from "@/lib/store";
-import { readAgentsMdKeys, setAgentsMdKeys } from "@/lib/agents-md";
+import fs from "node:fs";
+import path from "node:path";
+import { withSourceLock } from "@/lib/source-lock";
+import { accountDir, writeSourceFiles } from "@/lib/store";
+import { agentsMdName, patchFrontmatter, readAgentsMdKeys } from "@/lib/agents-md";
 import { defaultsOf, accountDefaultsFor } from "@/components/defaults-model";
 import { defaultsPatch } from "@/server/defaults-patch";
-import { noteAccountFilesChanged } from "@/lib/workspace-revisions";
 import { jsonObject } from "@/server/body";
 
 // The account's defaults — what its AGENTS.md frontmatter sets for every
@@ -35,11 +37,16 @@ export async function PATCH(req: NextRequest) {
     if ("telemetry" in body && actor.workspaces !== null) {
       return refuse("the organization's telemetry needs access to every project — set telemetry: in a project's own AGENTS.md instead", 403);
     }
-    const patch = defaultsPatch(body, readAgentsMdKeys(accountDir(tenant)));
-    if ("error" in patch) return refuse(patch.error, 400);
-    setAgentsMdKeys(accountDir(tenant), patch.keys);
-    noteAccountFilesChanged(tenant); // the account shelf's revision (FOL-126)
-    return NextResponse.json({ ok: true, defaults: defaultsOf(readAgentsMdKeys(accountDir(tenant))) });
+    return await withSourceLock(tenant, "@library", async () => {
+      const dir = accountDir(tenant);
+      const patch = defaultsPatch(body, readAgentsMdKeys(dir));
+      if ("error" in patch) return refuse(patch.error, 400);
+      const active = path.join(dir, agentsMdName(dir));
+      const before = fs.existsSync(active) ? fs.readFileSync(active, "utf8") : null;
+      const after = patchFrontmatter(before ?? "", patch.keys);
+      writeSourceFiles(tenant, "@library", dir, [{ path: "AGENTS.md", before, after }], { by: actor.name, message: "Edit Organization defaults" });
+      return NextResponse.json({ ok: true, defaults: defaultsOf(readAgentsMdKeys(dir)) });
+    });
   } catch (err) {
     return errorResponse(err);
   }

@@ -938,6 +938,10 @@
     "viaRun": "a run"
   },
   "git": {
+    "builtin": "Your {brand} Organization repository",
+    "bundleBytes": "Repository size: {n, number} bytes",
+    "cloneUrl": "Clone URL",
+    "cloneCommand": "Clone command",
     "title": "Git connections",
     "description": "Connect GitHub or GitLab once so projects can link repositories and branches on {brand}.",
     "loading": "Loading…",

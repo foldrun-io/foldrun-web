@@ -8,7 +8,9 @@ import { idempotent } from "@/server/idempotency";
 import { accountDir } from "@/lib/store";
 import { checkFiles } from "@/lib/deploy";
 import { ownModelKeysOn } from "@/platform/model-choice";
-import { noteAccountFilesChanged } from "@/lib/workspace-revisions";
+import { replaceSource } from "@/lib/deploy-journal";
+import { withSourceLock } from "@/lib/source-lock";
+import { newRevisionId } from "@/lib/history";
 import { jsonObject } from "@/server/body";
 
 // The account's own AGENTS.md, the whole file — the shared context and
@@ -67,27 +69,28 @@ async function putOnce(req: NextRequest) {
       return refuseWith(`AGENTS.md has ${errors.length} problem${errors.length === 1 ? "" : "s"} a deploy would refuse, so nothing was written — ${what}${errors.length > 3 ? "; …" : ""}`, 422, { issues });
     }
 
-    const file = fileOf(tenant);
-    const exists = fs.existsSync(file);
-    const before = exists ? fs.readFileSync(file, "utf8") : null;
-    if (body.ifMatch !== undefined) {
-      const now = before === null ? null : sha(before);
-      if (now !== body.ifMatch) return refuse(now === null ? "the file is gone since you read it" : "the file changed since you read it — GET it again and merge", 409);
-    }
-    if (before === body.content) return NextResponse.json({ ok: true, sha256: sha(body.content), unchanged: true, issues });
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-    fs.writeFileSync(tmp, body.content);
-    fs.renameSync(tmp, file);
-    // Published as the account shelf's revision (FOL-126): every pod's copy follows.
-    noteAccountFilesChanged(tenant);
-    await audit("organization.agents_md_set", {
-      actor: actor.name,
-      tenant,
-      subject: "AGENTS.md",
-      detail: { bytes: Buffer.byteLength(body.content), sha256: sha(body.content), created: before === null, ...(typeof body.message === "string" ? { message: body.message.slice(0, 200) } : {}) },
+    const content = body.content;
+    return await withSourceLock(tenant, "@library", async () => {
+      const file = fileOf(tenant);
+      const exists = fs.existsSync(file);
+      const before = exists ? fs.readFileSync(file, "utf8") : null;
+      if (body.ifMatch !== undefined) {
+        const now = before === null ? null : sha(before);
+        if (now !== body.ifMatch) return refuse(now === null ? "the file is gone since you read it" : "the file changed since you read it — GET it again and merge", 409);
+      }
+      if (before === content) return NextResponse.json({ ok: true, sha256: sha(content), unchanged: true, issues });
+      replaceSource(accountDir(tenant), [], [], new Map([["AGENTS.md", { bytes: Buffer.from(content), executable: false }]]), {
+        tenant, scope: "@library", files: [{ path: "AGENTS.md", before, after: content }],
+        meta: { operationId: crypto.randomBytes(12).toString("hex"), id: newRevisionId(), commit: null, by: actor.name, message: typeof body.message === "string" ? body.message.slice(0, 200) : "Edit Organization AGENTS.md" },
+      });
+      await audit("organization.agents_md_set", {
+        actor: actor.name,
+        tenant,
+        subject: "AGENTS.md",
+        detail: { bytes: Buffer.byteLength(content), sha256: sha(content), created: before === null, ...(typeof body.message === "string" ? { message: body.message.slice(0, 200) } : {}) },
+      });
+      return NextResponse.json({ ok: true, sha256: sha(content), issues });
     });
-    return NextResponse.json({ ok: true, sha256: sha(body.content), issues });
   } catch (err) {
     return errorResponse(err);
   }

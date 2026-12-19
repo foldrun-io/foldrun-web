@@ -351,7 +351,7 @@ export async function githubRepos(app: GithubApp, installationId: string, q: str
 }
 
 /** One repository through an installation, and whether `branch` is in it (empty: its default). */
-export async function githubRepoBranch(app: GithubApp, installationId: string, account: string | null, fullName: string, branch: string | null): Promise<{ repo: RepoRow; branch: string }> {
+export async function githubRepoBranch(app: GithubApp, installationId: string, account: string | null, fullName: string, branch: string | null): Promise<{ repo: RepoRow; branch: string; unborn?: boolean }> {
   const [owner, name] = fullName.split("/");
   if (!owner || !name || fullName.split("/").length !== 2) throw status("a GitHub repository is owner/name", 400);
   // An installation reaches its own account's repositories only: a token for
@@ -365,10 +365,9 @@ export async function githubRepoBranch(app: GithubApp, installationId: string, a
   const repo: RepoRow = { id: String(r.body.id), name: r.body.full_name, private: r.body.private === true, defaultBranch: typeof r.body.default_branch === "string" ? r.body.default_branch : null };
   // The token is for the repository under this owner; one GitHub resolved elsewhere (a transfer) is not it.
   if (repo.name.toLowerCase() !== fullName.toLowerCase()) throw status(`that repository is now ${repo.name}: link it by that name`, 409);
-  const want = branch || repo.defaultBranch;
-  if (!want) throw status("the repository has no branch yet: push one first", 409);
+  const want = branch || repo.defaultBranch || "main";
   const b = await call(`${repoPath}/branches/${want.split("/").map(encodeURIComponent).join("/")}`, { headers: ghHeaders(token, "token") }).catch(unavailable("GitHub"));
-  if (b.status === 404) throw status(`no branch ${want} in ${repo.name}`, 404);
+  if (b.status === 404) return { repo, branch: want, unborn: true };
   if (b.status !== 200) throw status(`GitHub did not answer for the branch (${b.status})`, 502);
   return { repo, branch: want };
 }
@@ -437,16 +436,16 @@ export async function gitlabRepos(c: ProviderConfig, token: string, q: string): 
 }
 
 /** One project, and whether `branch` is in it (empty: its default). */
-export async function gitlabRepoBranch(c: ProviderConfig, token: string, fullName: string, branch: string | null): Promise<{ repo: RepoRow; branch: string }> {
+export async function gitlabRepoBranch(c: ProviderConfig, token: string, fullName: string, branch: string | null): Promise<{ repo: RepoRow; branch: string; unborn?: boolean }> {
   const base = `${c.base}/api/v4/projects/${encodeURIComponent(fullName)}`;
   const r = await call(base, { headers: { authorization: `Bearer ${token}` } }).catch(unavailable("GitLab"));
   if (r.status === 404) throw status("that project is not one this connection can reach", 404);
   if (r.status !== 200 || typeof r.body.path_with_namespace !== "string") throw status(`GitLab did not answer for the project (${r.status})`, 502);
   const repo: RepoRow = { id: String(r.body.id), name: r.body.path_with_namespace, private: r.body.visibility !== "public", defaultBranch: typeof r.body.default_branch === "string" ? r.body.default_branch : null };
-  const want = branch || repo.defaultBranch;
-  if (!want) throw status("the project has no branch yet: push one first", 409);
+  const want = branch || repo.defaultBranch || "main";
+  if (r.body.empty_repo === true) return { repo, branch: want, unborn: true };
   const b = await call(`${base}/repository/branches/${encodeURIComponent(want)}`, { headers: { authorization: `Bearer ${token}` } }).catch(unavailable("GitLab"));
-  if (b.status === 404) throw status(`no branch ${want} in ${repo.name}`, 404);
+  if (b.status === 404) return { repo, branch: want, unborn: true };
   if (b.status !== 200) throw status(`GitLab did not answer for the branch (${b.status})`, 502);
   return { repo, branch: want };
 }
@@ -484,7 +483,7 @@ export async function reposOf(conn: RepoConnection, q: string, req: NextRequest)
 }
 
 /** One repository and branch through a connection, checked with the provider. */
-export async function repoBranchOf(conn: RepoConnection, repo: string, branch: string | null, req: NextRequest): Promise<{ repo: RepoRow; branch: string }> {
+export async function repoBranchOf(conn: RepoConnection, repo: string, branch: string | null, req: NextRequest): Promise<{ repo: RepoRow; branch: string; unborn?: boolean }> {
   if (conn.provider === "github") {
     const app = githubApp(conn.brand);
     if (!app) throw notOffered("github");

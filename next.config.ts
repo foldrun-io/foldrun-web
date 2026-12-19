@@ -26,6 +26,14 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Static files never pass through proxy.ts, so they get its two headers
   // that matter for them here (27 Oct 2026, ZAP 10021/90004).
+  async rewrites() {
+    return ["git.foldrun.io", "git.foldrun.dev", "git.cloudagent.ir"].flatMap(host =>
+      ["info/refs", "git-upload-pack", "git-receive-pack"].map(rpc => ({
+        source: "/:organization([a-zA-Z0-9_-]+).git/" + rpc,
+        has: [{ type: "host" as const, value: host.replaceAll(".", "\\.") }],
+        destination: "/v1/git/:organization.git/" + rpc,
+      })));
+  },
   async headers() {
     return [
       {

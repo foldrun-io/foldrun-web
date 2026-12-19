@@ -222,6 +222,9 @@ async function proxyRefusal(req: NextRequest, message: string, status: number): 
 
 export async function proxy(incoming: NextRequest) {
   let req = incoming;
+  if (["git.foldrun.io", "git.foldrun.dev", "git.cloudagent.ir"].includes((req.headers.get("host") ?? req.nextUrl.hostname).split(":")[0].toLowerCase())) {
+    return new NextResponse(null, { status: 404 });
+  }
   const nonce = makeNonce();
   if (/^\/a2a(\/|$)|^\/v1\/inbound\/a2a_/.test(req.nextUrl.pathname)) {
     return harden(stamped(await a2aIngress(req)), req, nonce);
@@ -306,5 +309,6 @@ export async function proxy(incoming: NextRequest) {
 export const config = {
   // Every page and route (27 Oct 2026): every response gets the security
   // headers. Static assets stay out (next.config.ts sets theirs).
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // Smart HTTP reads its stream directly. Proxy buffers and truncates large bodies.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|(?:v1/git/)?[a-zA-Z0-9_-]+\\.git/(?:info/refs|git-upload-pack|git-receive-pack)/?$).*)"],
 };

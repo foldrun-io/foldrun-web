@@ -1,4 +1,5 @@
 import { WAITING_FOR_RUNS, RUN_WAIT_EXPIRED } from "../shared/repo-push-reasons";
+import { builtinDeploy } from "./builtin-deploy";
 import { NextRequest } from "next/server";
 import { fetchPublic } from "@/platform/ssrf";
 import { admitted } from "@/platform/admission";
@@ -92,6 +93,7 @@ async function download(job: PushJob, conn: RepoConnection, req: NextRequest) {
 }
 
 async function run(job: PushJob) {
+  if (job.provider === "foldrun") return builtinDeploy(job);
   const conn = await getRepoConnection(job.tenant, job.connectionId);
   if (!conn || conn.suspendedAt) return { status: "failed", reason: "Repository connection unavailable" };
   const dashboard = conn.brand === "cloudagent" ? cloudagentOrigin() : installOrigin();

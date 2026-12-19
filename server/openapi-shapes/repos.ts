@@ -34,6 +34,21 @@ const RepoLink = obj(
 
 const PushDeploy = obj({ id: int, status: str(), sha: str(), repo: str(), branch: str(), pusher: str(), createdAt: str(), reason: nullable(str()) }, ["id", "status", "sha", "pusher", "createdAt"]);
 export const SHAPES: Record<string, Shape> = {
+  "GET /v1/organization/repo": {
+    response: obj({ organization: str(), cloneUrl: str(), main: str(), bytes: int }, ["organization", "cloneUrl", "main", "bytes"]),
+  },
+  "GET /v1/git/{organization}/info/refs": {
+    query: [{ name: "service", required: true, description: "git-upload-pack or git-receive-pack" }],
+    media: { type: "application/x-git-upload-pack-advertisement", description: "Git discovery response for the requested service. Push uses application/x-git-receive-pack-advertisement." },
+  },
+  "POST /v1/git/{organization}/git-upload-pack": {
+    bodyMedia: { type: "application/x-git-upload-pack-request", schema: { type: "string", format: "binary" } },
+    media: { type: "application/x-git-upload-pack-result", description: "Git negotiation result and requested pack" },
+  },
+  "POST /v1/git/{organization}/git-receive-pack": {
+    bodyMedia: { type: "application/x-git-receive-pack-request", schema: { type: "string", format: "binary" } },
+    media: { type: "application/x-git-receive-pack-result", description: "Git receive status after publication" },
+  },
   "GET /v1/repos/connections": {
     response: obj({ connections: arr(Connection, "oldest first"), offered: obj({ github: bool, gitlab: bool }, ["github", "gitlab"]) }, ["connections", "offered"]),
   },
