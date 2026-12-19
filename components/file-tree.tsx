@@ -13,7 +13,7 @@ import { kindsAt } from "@/lib/kinds";
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useConfirm } from "@foldrun/ui/react/confirm";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { matchesQuery } from "@foldrun/ui/react/list-search-model";
@@ -731,7 +731,8 @@ export function FileTree({
         />
       ))}
       {confirmDialog}
-      {preview.dialog}
+      {/* useConfirm keys every dialog "confirm": this one sits beside confirmDialog. */}
+      <Fragment key="rename-preview">{preview.dialog}</Fragment>
     </div>
   );
 }
