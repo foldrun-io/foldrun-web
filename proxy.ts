@@ -22,6 +22,7 @@ import { partnerSelectsVersion } from "@/server/organization-names";
 import { versionHeaders } from "@/server/release";
 import { storeOrigin } from "@/lib/storage";
 import { unsafeApiPath } from "@/server/raw-path";
+import { legacyAlias } from "@/server/legacy-routes";
 import { LOCALE_COOKIE, brandForHost, localeForHost, offersPersian } from "@/server/locale-host";
 
 /** X-Foldrun-Version (and X-Foldrun-Api, X-Foldrun-Cli) on a response, so any
@@ -252,6 +253,10 @@ export async function proxy(incoming: NextRequest) {
     const keyed = apiKeyAsBearer(req);
     if (typeof keyed === "string") return harden(stamped(await proxyRefusal(req, keyed, 400)), req, nonce);
     req = keyed;
+    // An R1 route that moved: answered by the route that took its place, for
+    // 30 days (server/legacy-routes.ts). Everything below reads the new path.
+    const alias = legacyAlias(req.method, req.nextUrl.pathname);
+    if (alias) req.nextUrl.pathname = alias.to;
     // A cookie-carrying write from an origin that is not ours — or a write
     // to a sign-in route, cookie or not. SameSite=Lax is the first layer;
     // this is the second, and it refuses before any handler runs. Bearer
@@ -267,7 +272,7 @@ export async function proxy(incoming: NextRequest) {
     const tooBig = bodyTooLarge(req.headers.get("content-length"), deploy ? DEPLOY_BODY_LIMIT_BYTES : undefined);
     if (tooBig) return harden(stamped(await proxyRefusal(req, tooBig, 413)), req, nonce);
     // API version, rate limit, deprecation — server/api-limits.ts.
-    const gate = await apiGate(req);
+    const gate = await apiGate(req, alias);
     const forwarded = new Headers(req.headers);
     forwarded.delete(RESOLVED_VERSION_HEADER);
     forwarded.delete(ERROR_SHAPE_HEADER);
@@ -278,7 +283,9 @@ export async function proxy(incoming: NextRequest) {
     // read the cookie alone included — can act as the person instead.
     if (appBearer(req)) forwarded.delete("cookie");
     for (const [k, v] of Object.entries(gate.requestHeaders)) forwarded.set(k, v);
-    const res = gate.refuse ?? NextResponse.next({ request: { headers: forwarded } });
+    const res = gate.refuse ?? (alias
+      ? NextResponse.rewrite(req.nextUrl, { request: { headers: forwarded } })
+      : NextResponse.next({ request: { headers: forwarded } }));
     const routeSelectsVersion = !gate.refuse && partnerSelectsVersion(req, req.nextUrl.pathname);
     for (const [k, v] of Object.entries(gate.headers)) {
       // Next keeps a proxy response header ahead of the route's header.
