@@ -88,6 +88,7 @@ export async function sendMove(req: NextRequest, who: Person, project: string, t
   };
   const prior = await readMove(id);
   if (prior) return receipt(prior, true);
+  await freshSignIn(req, who, "send");
   await assertProjectMoveAccess(who.tenant, project, true);
 
   const limits = await Promise.all([
@@ -224,14 +225,14 @@ function requireReview(review: Awaited<ReturnType<typeof moveReview>>, version: 
   if (review.reviewVersion !== version) fail("The move impact changed. Review it again.", 409, "stale_review");
 }
 
-async function freshSignIn(req: NextRequest, who: Person) {
+async function freshSignIn(req: NextRequest, who: Person, what = "accept") {
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value, { readOnly: true });
   // Switching organizations retains the original expiration, so it cannot refresh this proof.
   const expires = session?.session?.expires ?? 0;
   const age = Date.now() - (expires - SESSION_DAYS * DAY);
   if (session?.id !== who.actor.id || session.tenant !== who.tenant || session.viewAs
       || session.session?.audience || age < 0 || age > FRESH_SIGN_IN) {
-    fail("Sign in again to accept this project move.", 401, "fresh_sign_in_required");
+    fail(`Sign in again to ${what} this project move.`, 401, "fresh_sign_in_required");
   }
 }
 
