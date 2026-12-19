@@ -222,6 +222,7 @@ export const TABLE: Row[] = [
   ["DELETE", "/v1/repos/connections/{id}", "admin person", { ok: [404] }],
   ["GET", "/v1/repos/connections/{id}/repos", "editor", { ok: [404] }],
   ["GET", "/v1/repos/callback/{provider}", "none", { params: { provider: "github" }, ok: [400], anon: 400 }],
+  ["POST", "/v1/repos/webhooks/gitlab", "none", { ok: [401], anon: 401 }],
   ["POST", "/v1/repos/webhooks/github", "none", { ok: [401], anon: 401 }],
   ["DELETE", "/v1/auth/identities", "session"],
   ["POST", "/v1/auth/password", "session"],
@@ -363,6 +364,8 @@ export const TABLE: Row[] = [
   ["GET", "/v1/projects/{workspace}/observe", "viewer"],
   ["GET", "/v1/projects/{workspace}/pause", "viewer"],
   // FOL-767: a project's linked repository.
+  ["GET", "/v1/projects/{workspace}/repo/deploys", "viewer", { ok: [200, 409] }],
+  ["POST", "/v1/projects/{workspace}/repo/deploys", "editor", { ok: [400] }],
   ["GET", "/v1/projects/{workspace}/repo", "viewer"],
   ["PUT", "/v1/projects/{workspace}/repo", "editor"],
   ["DELETE", "/v1/projects/{workspace}/repo", "editor"],

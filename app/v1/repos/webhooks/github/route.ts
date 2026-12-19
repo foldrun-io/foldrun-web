@@ -9,9 +9,12 @@
 //
 //   installation deleted          → the team's connection goes, its projects unlinked
 //   installation suspend/unsuspend → the connection is marked, calls stop / resume
-//   push, pull_request, others    → recorded (event, repository, ref, commit) for deploy on push (FOL-56)
+//   push                          → recorded and queued for linked projects
+//   pull_request, others          → recorded only
 
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { receivePush } from "@/platform/repo-push";
 import { opsLog } from "@/lib/ops-log";
 import { refuse } from "@/server/api";
 import { audit } from "@/server/audit";
@@ -23,24 +26,7 @@ import { githubApp, githubSignatureOk } from "@/server/repo-connect";
 /** GitHub caps a payload at 25 MB; nothing we act on comes near 2. */
 const MAX_BODY = 2 * 1024 * 1024;
 
-/** The body, or null past `max` bytes (stops reading there). */
-async function bounded(req: NextRequest, max: number): Promise<Buffer | null> {
-  if (!req.body) return Buffer.alloc(0);
-  const reader = req.body.getReader();
-  const parts: Uint8Array[] = [];
-  let n = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    n += value.byteLength;
-    if (n > max) {
-      await reader.cancel().catch(() => undefined);
-      return null;
-    }
-    parts.push(value);
-  }
-  return Buffer.concat(parts);
-}
+import { bounded } from "@/server/repo-webhook-body";
 
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 
@@ -72,9 +58,14 @@ export async function POST(req: NextRequest) {
     const installation = body.installation as { id?: unknown } | undefined;
     const installationId = typeof installation?.id === "number" || typeof installation?.id === "string" ? String(installation.id) : null;
     const conn = installationId ? await findGithubInstallation(brand, installationId) : null;
-    const repository = body.repository as { full_name?: unknown } | undefined;
+    const repository = body.repository as { full_name?: unknown; id?: number } | undefined;
     const pr = body.pull_request as { head?: { ref?: unknown; sha?: unknown } } | undefined;
     const action = str(body.action);
+    if (event === "push" && conn && repository?.id && typeof repository.full_name === "string" && typeof body.ref === "string" && typeof body.after === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(body.after)) {
+      const result = await receivePush(conn, { fingerprint: createHash("sha256").update(raw).digest("hex"), repoId: String(repository.id), repo: repository.full_name, ref: body.ref, sha: body.after,
+        pusher: str((body.sender as { login?: unknown })?.login) ?? "github", delivery: `github:${brand}:${delivery}` });
+      return NextResponse.json({ ok: true, ...result });
+    }
     key = `github:${brand}:${delivery}`;
     const first = await recordRepoDelivery({
       key,
@@ -103,6 +94,7 @@ export async function POST(req: NextRequest) {
     opsLog("error", "repo.webhook_failed", { event, brand, error: (err as Error).message });
     // Not taken after all: GitHub's redelivery of it must act, not be told "duplicate".
     if (key) await forgetRepoDelivery(key).catch(() => undefined);
+    if ((err as { status?: number }).status === 409) return refuse((err as Error).message, 409);
     return refuse("could not take this delivery", 500);
   }
 }

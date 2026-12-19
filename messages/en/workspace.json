@@ -1863,6 +1863,8 @@
     "sessionBindings": "Live session bindings",
     "messageClaims": "Message claims",
     "repoConnections": "Organization repository connections",
+    "gitlabHooks": "GitLab repository webhooks",
+    "pushDeploys": "Repository push deployments",
     "repoDeliveries": "Repository delivery history",
     "inheritedLibrary": "Inherited library dependencies",
     "dynamicSecretReferences": "Dynamic secret references",

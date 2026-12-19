@@ -13,6 +13,7 @@ stub("@/server/hosted-services.ts", { startHostedServices: async () => {} });
 stub("@/platform/tracked-customers.ts", { startCustomerBeats: () => {} });
 const jobs = mock.fn(async () => {});
 stub("@/server/project-move-worker.ts", { runProjectMoveJobs: jobs });
+stub("@/server/repo-push-worker.ts", { runRepoPushJobs: async () => {} });
 
 test("a web process starts reserved move jobs with flow scheduling disabled", async (t) => {
   process.env.NEXT_RUNTIME = "nodejs";

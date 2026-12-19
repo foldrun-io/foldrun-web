@@ -82,6 +82,7 @@ export type AuditAction =
   // branch, or unlinked; GitHub telling us the App was uninstalled.
   | "repo.connected"
   | "repo.disconnected"
+  | "repo.deploy_requested"
   | "repo.linked"
   | "repo.unlinked"
   | "repo.installation_removed"

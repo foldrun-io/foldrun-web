@@ -2,14 +2,15 @@
 
 // A project's linked repository (FOL-767): which of the team's GitHub or
 // GitLab connections, which repository, which branch. The same routes as
-// `foldrun workspace repo` (/v1/projects/<ws>/repo). Nothing deploys on a
-// push yet (FOL-56).
+// `foldrun workspace repo` (/v1/projects/<ws>/repo). Each push deploy appears here with its commit and outcome.
 
+import { WAITING_FOR_RUNS, RUN_WAIT_EXPIRED } from "../shared/repo-push-reasons";
 import { dashboardJson } from "@/components/dashboard-response";
 import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import { useEffect, useState } from "react";
 import Link from "@foldrun/ui/react/link";
+import { Switch } from "@foldrun/ui/react/choice";
 import { Button } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
 import { Select } from "@foldrun/ui/react/select";
@@ -22,8 +23,33 @@ interface RepoLinkView {
   provider: "github" | "gitlab";
   repo: string;
   branch: string;
+  path?: string;
+  deployOnPush?: boolean;
   linkedBy: string;
   linkedAt: string;
+}
+interface PushDeploy {
+  id: number;
+  status: "queued" | "in_progress" | "superseded" | "failed" | "success" | "ignored";
+  sha: string;
+  pusher: string;
+  createdAt: string;
+  reason: string | null;
+}
+function refusalDetails(reason: string | null): { text: string; deletions: boolean } {
+  if (!reason) return { text: "", deletions: false };
+  if (reason === WAITING_FOR_RUNS) return { text: $t("components.project-repo.waitingForRuns"), deletions: false };
+  if (reason === RUN_WAIT_EXPIRED) return { text: $t("components.project-repo.waitTimedOut"), deletions: false };
+  try {
+    const data = JSON.parse(reason);
+    if (Array.isArray(data.removed)) {
+      return { text: [$t("components.project-repo.reviewDeletions"), ...data.removed].join("\n"), deletions: true };
+    }
+    const issues = Array.isArray(data) ? data : data.issues;
+    if (Array.isArray(issues) && issues.length) return { text: issues.map(i => `${i.where}: ${i.message}`).join("\n"), deletions: false };
+    if (typeof data.error === "string") return { text: data.error, deletions: false };
+  } catch { /* Provider and hook refusals may be plain text. */ }
+  return { text: reason, deletions: false };
 }
 interface Conn {
   id: string;
@@ -49,6 +75,9 @@ export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string
   const [repos, setRepos] = useState<Repo[] | null>(null);
   const [repo, setRepo] = useState<Repo | null>(null);
   const [branch, setBranch] = useState("");
+  const [folder, setFolder] = useState("");
+  const [automatic, setAutomatic] = useState(true);
+  const [deploys, setDeploys] = useState<PushDeploy[]>([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const api = `/v1/projects/${encodeURIComponent(workspace)}/repo`;
@@ -84,6 +113,49 @@ export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!link) return;
+    const controller = new AbortController();
+    async function refresh() {
+      try {
+        const res = await fetch(api + "/deploys", { signal: controller.signal });
+        if (res.ok) {
+          const data = await res.json();
+          if (!controller.signal.aborted) setDeploys(data.deploys);
+        }
+      } catch { /* The next poll retries. */ }
+    }
+    void refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => { controller.abort(); clearInterval(timer); };
+  }, [api, link]);
+
+  const changePush = async () => {
+    if (!link) return;
+    setBusy("save");
+    try {
+      const res = await fetch(api, { method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ deployOnPush: link.deployOnPush === false }) });
+      const data = await res.json();
+      if (!res.ok) return setError(data.error);
+      setLink(data.link);
+    } catch { setError($t("components.project-repo.couldNotLink")); }
+    finally { setBusy(""); }
+  };
+  const retry = async (job: PushDeploy) => {
+    const details = refusalDetails(job.reason);
+    const confirmDeletes = details.deletions;
+    if (!await ask({ title: $t("components.project-repo.deployCommit"), body: confirmDeletes ? details.text : job.sha, confirmLabel: $t("components.project-repo.deployCommit") })) return;
+    setBusy("retry");
+    try {
+      const res = await fetch(api + "/deploys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: job.id, confirmDeletes }) });
+      const data = await res.json();
+      if (!res.ok) return setError(data.error);
+      setDeploys(current => [data.deploy, ...current].slice(0,30));
+    } catch { setError($t("components.project-repo.couldNotLoad")); }
+    finally { setBusy(""); }
+  };
+
   const search = async () => {
     if (!conn) return;
     setBusy("search");
@@ -108,7 +180,7 @@ export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string
       const res = await fetch(api, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ connectionId: conn, repo: repo.name, ...(branch.trim() ? { branch: branch.trim() } : {}) }),
+        body: JSON.stringify({ connectionId: conn, repo: repo.name, path: folder, deployOnPush: automatic, ...(branch.trim() ? { branch: branch.trim() } : {}) }),
       });
       const b = (await res.json().catch(() => ({}))) as { link?: RepoLinkView; error?: string };
       if (!res.ok) return setError(b.error ?? $t("components.project-repo.couldNotLink"));
@@ -166,10 +238,21 @@ export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string
               <span className="text-fg-muted">{NAME[link.provider]}</span>
               <code className="font-mono text-fg">{link.repo}</code>
               <Tag mono>{link.branch}</Tag>
+              {link.path && <code>{link.path}</code>}
             </p>
             <p className="mt-1 text-xs text-fg-tertiary">
               {$t("components.project-repo.linkedOn")} <LocalTime iso={link.linkedAt} />
             </p>
+            <label><Switch checked={link.deployOnPush !== false} disabled={!canEdit || !!busy} onCheckedChange={() => void changePush()} aria-label={$t("components.project-repo.deployOnPush")} /> {$t("components.project-repo.deployOnPush")}</label>
+            {deploys.length > 0 && <h3 className="mt-3 font-medium">{$t("components.project-repo.recentDeploys")}</h3>}
+            {deploys.length > 0 && <ul>{deploys.map(job => <li key={job.id} className="my-2">
+              <code>{job.sha.slice(0,12)}</code> · {job.pusher} · <LocalTime iso={job.createdAt} /> · {{
+                queued: $t("components.project-repo.queued"), in_progress: $t("components.project-repo.running"),
+                ignored: $t("components.project-repo.deletedBranch"), success: $t("components.project-repo.success"), failed: $t("components.project-repo.failed"), superseded: $t("components.project-repo.superseded")
+              }[job.status]}
+              {job.reason && job.status !== "ignored" && <pre className="whitespace-pre-wrap break-all">{refusalDetails(job.reason).text}</pre>}
+              {canEdit && job.status !== "ignored" && <Button variant="secondary" disabled={!!busy} onClick={() => void retry(job)}>{$t("components.project-repo.deployCommit")}</Button>}
+            </li>)}</ul>}
           </div>
         )}
         {link === null && conns.length === 0 && (
@@ -216,6 +299,8 @@ export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string
                 <p className="text-sm">
                   <code className="font-mono text-fg">{repo.name}</code>
                 </p>
+                <Field label={$t("components.project-repo.folder")}><Input value={folder} onChange={e => setFolder(e.target.value)} /></Field>
+                <label><Switch checked={automatic} onCheckedChange={(checked: boolean) => setAutomatic(checked)} aria-label={$t("components.project-repo.deployOnPush")} /> {$t("components.project-repo.deployOnPush")}</label>
                 <Field label={$t("components.project-repo.branch")}>
                   <Input value={branch} onChange={(e) => setBranch(e.target.value)} placeholder={repo.defaultBranch ?? undefined} aria-label={$t("components.project-repo.branch")} maxLength={255} />
                 </Field>

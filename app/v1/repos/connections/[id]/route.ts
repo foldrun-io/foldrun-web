@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, refuse, requirePerson } from "@/server/api";
 import { audit } from "@/server/audit";
+import { removeGitlabHooks, withRepoChanges } from "@/server/gitlab-repo-hooks";
 import { deleteRepoConnection } from "@/platform/repo-connections";
 import { clearLinksOfConnection } from "@/platform/repo-links";
 import { gitlabApp, gitlabRevoke, teamWide } from "@/server/repo-connect";
@@ -19,9 +20,12 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
     const { id } = await ctx.params;
     const { tenant, actor } = await requirePerson(req, "secrets:write", { cliLogin: true });
     teamWide(actor);
-    const gone = await deleteRepoConnection(tenant, id);
+    const { gone, unlinked } = await withRepoChanges(tenant, async () => {
+      await removeGitlabHooks(tenant, id, req, true);
+      const gone = await deleteRepoConnection(tenant, id);
+      return { gone, unlinked: gone ? clearLinksOfConnection(tenant, id) : [] };
+    });
     if (!gone) return refuse("no such connection", 404);
-    const unlinked = clearLinksOfConnection(tenant, id);
     const app = gone.tokens ? gitlabApp(gone.connection.brand) : null;
     if (app && gone.tokens) await Promise.all([gitlabRevoke(app, gone.tokens.access), gitlabRevoke(app, gone.tokens.refresh)]);
     await audit("repo.disconnected", { actor: actor.name, tenant, subject: id, detail: { provider: gone.connection.provider, account: gone.connection.account, unlinked } });

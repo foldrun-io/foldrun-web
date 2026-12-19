@@ -1,7 +1,7 @@
 // OpenAPI request/response schemas: a team's GitHub / GitLab connections and
 // a project's linked repository (FOL-767, app/v1/repos, /v1/projects/<ws>/repo).
 
-import { type Shape, obj, str, bool, arr, nullable } from "./kit.ts";
+import { type Shape, obj, str, bool, int, arr, nullable } from "./kit.ts";
 
 /** platform repo-connections.ts RepoConnection: never a token. */
 const Connection = obj(
@@ -28,10 +28,11 @@ const Repo = obj({ id: str(), name: str("owner/name, group/…/name"), private: 
 
 /** platform repo-links.ts RepoLink. */
 const RepoLink = obj(
-  { connectionId: str(), provider: str("github | gitlab"), repo: str(), repoId: str(), branch: str(), linkedBy: str(), linkedAt: str() },
+  { connectionId: str(), provider: str("github | gitlab"), repo: str(), repoId: str(), branch: str(), path: str(), deployOnPush: bool, linkedBy: str(), linkedAt: str() },
   ["connectionId", "provider", "repo", "repoId", "branch", "linkedBy", "linkedAt"],
 );
 
+const PushDeploy = obj({ id: int, status: str(), sha: str(), repo: str(), branch: str(), pusher: str(), createdAt: str(), reason: nullable(str()) }, ["id", "status", "sha", "pusher", "createdAt"]);
 export const SHAPES: Record<string, Shape> = {
   "GET /v1/repos/connections": {
     response: obj({ connections: arr(Connection, "oldest first"), offered: obj({ github: bool, gitlab: bool }, ["github", "gitlab"]) }, ["connections", "offered"]),
@@ -61,6 +62,14 @@ export const SHAPES: Record<string, Shape> = {
     ],
     noResponse: "a 303 to Organization settings → Git, with #connect=, #error= or #requested= in the fragment",
   },
+  "GET /v1/projects/{project}/repo/deploys": { response: obj({ deploys: arr(PushDeploy) }, ["deploys"]) },
+  "POST /v1/projects/{project}/repo/deploys": { status: "202", body: obj({ id: int, confirmDeletes: bool }, ["id"]), response: obj({ deploy: PushDeploy }, ["deploy"]) },
+  "POST /v1/repos/webhooks/gitlab": {
+    query: [{ name: "hook", required: true, description: "Webhook registration ID" }],
+    headers: [{ name: "X-Gitlab-Token", required: true, description: "Webhook secret" }],
+    body: { type: "object", additionalProperties: true },
+    response: obj({ ok: bool, queued: int, duplicate: bool }, ["ok"]),
+  },
   "POST /v1/repos/webhooks/github": {
     body: { type: "object", additionalProperties: true, description: "GitHub's webhook payload, signed in X-Hub-Signature-256" },
     response: obj({ ok: bool, duplicate: bool }, ["ok"]),
@@ -69,7 +78,7 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({ link: nullable(RepoLink) }, ["link"]),
   },
   "PUT /v1/projects/{project}/repo": {
-    body: obj({ connectionId: str(), repo: str("owner/name or group/name"), branch: str("the repository's default when left out") }, ["connectionId", "repo"]),
+    body: { oneOf: [{ ...obj({ deployOnPush: bool }, ["deployOnPush"]), additionalProperties: false }, obj({ connectionId: str(), repo: str("owner/name or group/name"), branch: str("the repository's default when left out"), path: str(), deployOnPush: bool }, ["connectionId", "repo"])] },
     response: obj({ link: RepoLink }, ["link"]),
   },
   "DELETE /v1/projects/{project}/repo": {
