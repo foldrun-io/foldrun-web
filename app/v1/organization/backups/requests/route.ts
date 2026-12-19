@@ -16,7 +16,7 @@ import { opsLog } from "@/lib/ops-log.ts";
 import { NextRequest } from "next/server";
 import { requireCaller, requirePermission, actorOf, errorResponse, ApiError, assertWorkspaceScope } from "@/server/api";
 import { listRestoreRequests } from "@/platform/backups";
-import { recordRestore, deliverRestoreNotice } from "@/server/restore-notices";
+import { recordRestore, deliverRestoreNotice, restoreWasNotified } from "@/server/restore-notices";
 import { audit } from "@/server/audit";
 import { listWorkspaces } from "@/lib/store";
 import { scopeAllows } from "@/platform/scope";
@@ -68,7 +68,7 @@ async function requestPost(req: NextRequest) {
     const { value: request, replay } = await recordRestore(req, { tenant, workspace, target, backupId, what, note, by });
     if (!replay) await audit("backup.restore_requested", { actor: by, tenant, subject: request.id, detail: { workspace, what, target, backupId } });
     const notified = replay
-      ? (await listRestoreRequests(tenant)).find(r => r.id === request.id)?.notified ?? request.notified
+      ? await restoreWasNotified(request)
       : await deliverRestoreNotice(request);
     if (!notified) opsLog("error", "backups.restore_request_not_mailed", { tenant, jobId: request.id });
     return versionedJson(req, { ok: true, request: { ...request, notified } }, { status: 201 });

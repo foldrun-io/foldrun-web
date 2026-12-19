@@ -62,3 +62,17 @@ export async function pendingRestoreNotices() {
   const rows = await ormRequired().select({ data: table.data }).from(table).where(eq(table.kind, kind));
   return rows.map(r => r.data as RestoreRequest);
 }
+
+export async function restoreWasNotified(request: RestoreRequest) {
+  if (databaseEnabled()) {
+    const table = schema.restoreRequests;
+    const [row] = await ormRequired().select({ notified: table.notified }).from(table)
+      .where(and(eq(table.id, request.id), eq(table.tenant, request.tenant)));
+    return row?.notified ?? false;
+  }
+  return withDataLock(() => contents(log, "").split("\n").filter(Boolean)
+    .some(line => {
+      const row = JSON.parse(line) as RestoreRequest;
+      return row.id === request.id && row.tenant === request.tenant && row.notified;
+    }));
+}
