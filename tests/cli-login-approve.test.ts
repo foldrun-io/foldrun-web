@@ -51,3 +51,29 @@ test("two DIFFERENT requests approved at once both land: neither write loses the
   assert.equal((await pollCliLogin(a.id)).status, "approved", "a was not written back to approving by b");
   assert.equal((await pollCliLogin(b.id)).status, "approved");
 });
+
+test("the CLI can retry a lost collection response until it acknowledges the grant", async () => {
+  const req = await beginCliLogin("receipt");
+  assert.equal(await decideCliLogin(req.code, "approve", person), "approved");
+  const first = await pollCliLogin(req.id, "device", true);
+  assert.equal(first.status, "approved");
+  const replay = await pollCliLogin(req.id, "device", true);
+  assert.equal(replay.status, "approved");
+  assert.ok(first.status === "approved" && replay.status === "approved" && first.grant.key === replay.grant.key);
+  await (await import("../server/cli-login.ts")).acknowledgeCliLogin(req.id, first.grant.key);
+  assert.equal((await pollCliLogin(req.id, "device", true)).status, "expired");
+});
+
+test("an interrupted approval cannot leave a minted key without its grant", async t => {
+  const req = await beginCliLogin("interrupted");
+  const before = (await listApiKeys("acme")).length;
+  const write = fs.writeFileSync;
+  t.mock.method(fs, "writeFileSync", (...args: Parameters<typeof write>) => {
+    if (String(args[0]).includes("cli-logins.json") && String(args[1]).includes('"approved"')) throw new Error("interrupted approval");
+    return write(...args);
+  });
+  await assert.rejects(decideCliLogin(req.code, "approve", person), /interrupted approval/);
+  t.mock.restoreAll();
+  const poll = await pollCliLogin(req.id);
+  assert.ok((await listApiKeys("acme")).length === before || poll.status === "approved");
+});

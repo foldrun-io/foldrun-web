@@ -85,6 +85,11 @@ export async function register() {
     setTimeout(notices, 5_000).unref();
     setInterval(notices, 60_000).unref();
 
+    const { sweepExpiredCliGrants } = await import("@/server/cli-login");
+    const revokeGrants = () => void sweepExpiredCliGrants().catch(err => opsError("cli.grant_sweep_failed", err));
+    revokeGrants();
+    setInterval(revokeGrants, 60_000).unref();
+
     // A week's notice before an API key expires (server/key-expiry.ts). Every
     // role, hourly, under the housekeeping lease; each key is mailed once.
     if (process.env.FOLDRUN_DISABLE_SCHEDULER !== "1") {
