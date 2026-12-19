@@ -1864,7 +1864,7 @@
     "messageClaims": "Message claims",
     "repoConnections": "Organization repository connections",
     "gitlabHooks": "GitLab repository webhooks",
-    "organizationRepo": "{@account.One} repository",
+    "organizationRepo": "Organization repository",
     "pendingRepoCommits": "Pending repository commits",
     "pushDeploys": "Repository push deployments",
     "repoDeliveries": "Repository delivery history",
