@@ -68,7 +68,11 @@ export async function freshenProject(tenant: string, workspace: string, write = 
 }
 
 export const freshenDashboardProject = cache(async (workspace: string, requestedTenant?: string) => {
-  const session = await verifySession((await cookies()).get(SESSION_COOKIE)?.value, { readOnly: true });
+  // Outside a request (a page rendered by a test, a background render) there are no
+  // cookies and so no session: the same as dev mode, never a throw.
+  let jar: Awaited<ReturnType<typeof cookies>> | null = null;
+  try { jar = await cookies(); } catch { jar = null; }
+  const session = await verifySession(jar?.get(SESSION_COOKIE)?.value, { readOnly: true });
   const tenant = session?.tenant ?? requestedTenant ?? "default";
   if (session && requestedTenant !== undefined && requestedTenant !== tenant) notFound();
   if (session && !scopeAllows(await allowedWorkspaces(tenant, session.id), workspace)) notFound();
