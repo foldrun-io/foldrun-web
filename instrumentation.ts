@@ -95,6 +95,18 @@ export async function register() {
       setInterval(invites, 3_600_000).unref();
     }
 
+    const { resumeProjectOperations } = await import("@/server/project-operations");
+    let cleaning = false;
+    const cleanup = async () => {
+      if (cleaning) return;
+      cleaning = true;
+      try { await resumeProjectOperations(); }
+      catch (err) { opsError("project.cleanup_failed", err); }
+      finally { cleaning = false; }
+    };
+    setTimeout(cleanup, 5_000).unref();
+    setInterval(cleanup, 30_000).unref();
+
     // Finish reserved moves even when flow scheduling or new execution is disabled.
     if (databaseEnabled()) {
       const { runRepoPushJobs } = await import("@/server/repo-push-worker.ts");

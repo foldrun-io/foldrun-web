@@ -392,3 +392,42 @@ test("create recovers its claimed name and recognizes a retry after losing the H
   resetIdempotencyMemory();
   assert.equal((await workspaces.POST(request())).status, 200);
 });
+
+test("deletion resumes after losing the project directory", async (t) => {
+  const route = await import("../app/v1/projects/[workspace]/route.ts");
+  const name = "interrupted-delete";
+  const dir = path.join(DATA, "noisy-co", "workspaces", name);
+  fs.mkdirSync(dir);
+  const request = () => route.DELETE(call("/v1/projects/" + name, noisy, "DELETE"), { params: Promise.resolve({ workspace: name }) });
+  const rm = fs.rmSync;
+  const fault = t.mock.method(fs, "rmSync", (...args: Parameters<typeof rm>) => {
+    const result = rm(...args);
+    if (args[0] === dir) throw new Error("directory removed before cleanup completed");
+    return result;
+  });
+  assert.ok((await request()).status >= 400);
+  fault.mock.restore();
+  assert.equal((await workspaces.POST(call("/v1/projects", noisy, "POST", { name, template: true, ifAbsent: true }))).status, 409);
+  assert.equal((await request()).status, 200);
+  assert.ok(!fs.existsSync(dir));
+});
+
+test("rename resumes by the old name after the directory has moved", async (t) => {
+  const route = await import("../app/v1/projects/[workspace]/route.ts");
+  const name = "interrupted-rename";
+  const to = "rename-target";
+  const dir = path.join(DATA, "noisy-co", "workspaces", name);
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "AGENTS.md"), "# original");
+  const request = () => route.PATCH(call("/v1/projects/" + name, noisy, "PATCH", { name: to }), { params: Promise.resolve({ workspace: name }) });
+  const rename = fs.renameSync;
+  const fault = t.mock.method(fs, "renameSync", (...args: Parameters<typeof rename>) => {
+    const result = rename(...args);
+    if (args[0] === dir) throw new Error("directory renamed before cleanup completed");
+    return result;
+  });
+  assert.ok((await request()).status >= 400);
+  fault.mock.restore();
+  assert.equal((await request()).status, 200);
+  assert.ok(!fs.existsSync(dir));
+});
