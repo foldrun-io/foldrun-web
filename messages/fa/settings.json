@@ -938,6 +938,10 @@
     "viaRun": "یک اجرا"
   },
   "git": {
+    "builtin": "مخزن گیت سازمان شما در {brand}",
+    "bundleBytes": "اندازهٔ مخزن: {n, number} بایت",
+    "cloneUrl": "نشانی کلون",
+    "cloneCommand": "دستور کلون",
     "title": "اتصال‌های Git",
     "description": "GitHub یا GitLab را یک‌بار به {brand} وصل کنید تا پروژه‌ها بتوانند مخزن و شاخه را پیوند دهند.",
     "loading": "در حال بارگذاری…",

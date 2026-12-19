@@ -57,7 +57,7 @@ test("every write has a request schema, or a reason it takes no body", () => {
   const missing = documentedOperations().filter((op) => {
     if (!WRITES.has(op.split(" ")[0])) return false;
     const s = SHAPES[op];
-    return !s || !(s.body || (s.noBody && s.noBody.length > 15));
+    return !s || !(s.body || s.bodyMedia?.type || (s.noBody && s.noBody.length > 15));
   });
   assert.deepEqual(missing, [], "describe the body in server/openapi-shapes/<group>.ts, or give noBody a reason");
 });

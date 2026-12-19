@@ -2313,6 +2313,7 @@
     "theme": "Theme: {name}"
   },
   "project-repo": {
+    "builtinFolder": "This Project follows {folder} in your Organization repository.",
     "deletedBranch": "Branch deleted",
     "recentDeploys": "Recent push deploys",
     "reviewDeletions": "Review the files this commit would delete.",

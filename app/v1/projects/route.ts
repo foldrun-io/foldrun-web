@@ -1,3 +1,4 @@
+import { deployPending } from "@/lib/deploy-journal";
 import { projectMoveNames } from "@/platform/project-move-fence";
 import { withSourceLock } from "@/lib/source-lock";
 import { versionedJson } from "@/server/api-version";
@@ -104,11 +105,11 @@ async function postOnce(req: NextRequest) {
         }
         try {
           room.assertRoom();
-          saveWorkspace(tenant, body.name!, files);
+          saveWorkspace(tenant, body.name!, files, { by: actor.name, forceRevision: true });
         } catch (err) {
           // The name was claimed for this create alone: a save that failed
           // gives it back, or the empty folder would block it for good.
-          fs.rmSync(dir, { recursive: true, force: true });
+          if (!deployPending(dir) && fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
           throw err;
         }
         return false;
@@ -123,7 +124,7 @@ async function postOnce(req: NextRequest) {
       const willChange = planDeploy(tenant, body.name, body.files);
       const hooked = await deployBefore({ tenant, workspace: body.name, actor, door: "deploy", added: willChange.added, updated: willChange.updated, removed: willChange.removed });
       const { name, files } = body;
-      const result = await withSourceLock(tenant, name, async () => deployWorkspace(tenant, name, files, { expectChanges: hooked.expect }));
+      const result = await withSourceLock(tenant, name, async () => deployWorkspace(tenant, name, files, { by: actor.name, expectChanges: hooked.expect }));
       if (result.changedSinceAsked) return refuse(`${body.name} changed while its deploy.before hooks were asked — nothing was changed; try again`, 409);
       if (result.applied) await deployAfter(tenant, body.name, hooked, actor.name);
       if (!result.applied) {
@@ -152,7 +153,7 @@ async function postOnce(req: NextRequest) {
         // Made a moment ago, here or on another pod (its head committed).
         if (fs.existsSync(workspaceDir(tenant, name)) || room.names.has(name)) throw new ApiError(`a project called ${name} was made a moment ago — deploy to it instead; nothing was changed`, 409);
         room.assertRoom();
-        saveWorkspace(tenant, name, files);
+        saveWorkspace(tenant, name, files, { by: actor.name, forceRevision: true });
       });
     }
     const agents = listAgents(tenant, body.name);

@@ -21,6 +21,7 @@ import { audit } from "@/server/audit";
 import { BRANDS } from "@/platform/team-brand";
 import { findGithubInstallation, forgetRepoDelivery, recordRepoDelivery, removeGithubInstallation, setGithubInstallationSuspended } from "@/platform/repo-connections";
 import { clearLinksOfConnection } from "@/platform/repo-links";
+import { withRepoChanges } from "@/server/gitlab-repo-hooks";
 import { githubApp, githubSignatureOk } from "@/server/repo-connect";
 
 /** GitHub caps a payload at 25 MB; nothing we act on comes near 2. */
@@ -80,11 +81,13 @@ export async function POST(req: NextRequest) {
     if (!first) return NextResponse.json({ ok: true, duplicate: true });
     if (event === "installation" && installationId && conn) {
       if (action === "deleted") {
-        const gone = await removeGithubInstallation(brand, installationId);
-        if (gone) {
-          const unlinked = clearLinksOfConnection(gone.tenant, gone.id);
-          await audit("repo.installation_removed", { actor: "github", tenant: gone.tenant, subject: gone.id, detail: { installation: installationId, account: gone.account, unlinked } });
-        }
+        await withRepoChanges(conn.tenant, async () => {
+          const live = await findGithubInstallation(brand, installationId);
+          if (!live || live.id !== conn.id || live.tenant !== conn.tenant) return;
+          const unlinked = await clearLinksOfConnection(live.tenant, live.id, "github");
+          const gone = await removeGithubInstallation(brand, installationId);
+          if (gone) await audit("repo.installation_removed", { actor: "github", tenant: gone.tenant, subject: gone.id, detail: { installation: installationId, account: gone.account, unlinked } });
+        });
       } else if (action === "suspend" || action === "unsuspend") {
         await setGithubInstallationSuspended(brand, installationId, action === "suspend");
       }

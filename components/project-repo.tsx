@@ -255,6 +255,7 @@ export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string
             </li>)}</ul>}
           </div>
         )}
+        {link === null && <p>{$t("components.project-repo.builtinFolder", { folder: `projects/${workspace}/` })}</p>}
         {link === null && conns.length === 0 && (
           <p className="text-sm text-fg-tertiary">
             {$t("components.project-repo.noConnection")}{" "}

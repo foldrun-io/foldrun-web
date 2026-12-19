@@ -1,3 +1,4 @@
+import { seedLinkedRepo } from "@/server/seed-linked-repo";
 import { databaseEnabled } from "@/platform/db";
 import { requirePushDatabase } from "@/platform/repo-push";
 import { ensureGitlabHook, removeGitlabHooks, withRepoChanges } from "@/server/gitlab-repo-hooks";
@@ -75,7 +76,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
     }
     const conn = await getRepoConnection(tenant, body.connectionId);
     if (!conn) return refuse("no such connection", 404);
-    const { repo, branch } = await repoBranchOf(conn, body.repo, asked, req);
+    const { repo, branch, unborn } = await repoBranchOf(conn, body.repo, asked, req);
     const bad = branchProblem(branch);
     if (bad) return refuse(`the repository's branch ${branch} is not one foldrun can follow: ${bad}`, 409);
     if (body.deployOnPush === true) requirePushDatabase();
@@ -84,6 +85,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
     await withRepoChanges(tenant, () => withSourceLock(tenant, workspace, async () => {
       if (!await getRepoConnection(tenant, conn.id)) throw new ApiError("Connection removed", 404);
       const old = readRepoLink(tenant, workspace);
+      if (unborn) await seedLinkedRepo(conn, workspace, repo.name, branch, path ?? "", req);
       if (conn.provider === "gitlab" && databaseEnabled()) await ensureGitlabHook(conn, repo.id, req);
       if (old?.connectionId === conn.id && old.repoId === repo.id && old.branch === branch && (old.path ?? "") === link.path) {
         link.linkedAt = old.linkedAt;
@@ -109,7 +111,7 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
     const { had, unlinked } = await withRepoChanges(tenant, () => withSourceLock(tenant, workspace, async () => {
       const had = readRepoLink(tenant, workspace);
       if (had?.provider === "gitlab") await removeGitlabHooks(tenant, had.connectionId, req, false, workspace);
-      return { had, unlinked: clearRepoLink(tenant, workspace) };
+      return { had, unlinked: clearRepoLink(tenant, workspace, actor.name) };
     }));
     if (unlinked) await audit("repo.unlinked", { actor: actor.name, tenant, subject: workspace, detail: { repo: had?.repo ?? null } });
     return NextResponse.json({ ok: true, unlinked });

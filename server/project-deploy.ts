@@ -71,8 +71,8 @@ export async function applyProjectDeploy({ tenant, workspace, actor, files, comm
         return {
           policyEvents,
           result: deployWorkspace(tenant, workspace, files, {
-            commit,
-            ...(git && { by: actor.name, message: JSON.stringify(git.source), forceRevision: true }),
+            commit, by: actor.name,
+            ...(git && { by: actor.name, message: JSON.stringify(git.source), fromOrganizationGit: git.source.provider === "foldrun", forceRevision: true }),
             force,
             keepSkillAssets,
             preserveRuntimeData: !!git,

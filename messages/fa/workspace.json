@@ -1864,6 +1864,8 @@
     "messageClaims": "پیام‌های رزروشده",
     "repoConnections": "اتصال‌های مخزن سازمان",
     "gitlabHooks": "وب‌هوک‌های مخزن GitLab",
+    "organizationRepo": "مخزن سازمان",
+    "pendingRepoCommits": "کامیت‌های در انتظار ثبت در مخزن",
     "pushDeploys": "استقرارهای ناشی از پوش به مخزن",
     "repoDeliveries": "تاریخچهٔ ارسال مخزن",
     "inheritedLibrary": "وابستگی‌های کتابخانهٔ سازمان",

@@ -6,6 +6,7 @@
 // finish (POST /v1/repos/connections/confirm). The same routes as
 // `foldrun team git`.
 
+import { CopyField } from "@/components/copy-field";
 import { dashboardJson } from "@/components/dashboard-response";
 import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
@@ -48,6 +49,7 @@ const errorText = (code: string) =>
 export function GitConnections({ manage }: { manage: boolean }) {
   const [ask, dialog] = useConfirm();
   const [state, setState] = useState<{ connections: ConnectionView[]; offered: { github: boolean; gitlab: boolean } } | null>(null);
+  const [builtin, setBuiltin] = useState<{ cloneUrl: string; bytes: number } | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -87,6 +89,7 @@ export function GitConnections({ manage }: { manage: boolean }) {
     // Back from GitHub or GitLab: the fragment never reached a server; read it once and clear it. A pending
     // connection is confirmed at once, never behind the list (it reloads the list itself); a notice or an
     // error is shown once the list has answered, so no state is set in the effect's own body.
+    void fetch("/v1/organization/repo").then(async res => { if (res.ok) setBuiltin(await res.json()); }).catch(() => setError($t("settings.git.couldNotLoad")));
     const h = new URLSearchParams(window.location.hash.slice(1));
     if (["connect", "requested", "error"].some((key) => h.has(key))) {
       history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -151,6 +154,12 @@ export function GitConnections({ manage }: { manage: boolean }) {
     <SettingsCard id="git" title={$t("settings.git.title")} description={withLearnMore($t("settings.git.description"), "repositories")}>
       {dialog}
       <div className="space-y-4">
+        {builtin && <div className="space-y-2">
+          <h3 className="font-medium">{$t("settings.git.builtin")}</h3>
+          <p>{$t("settings.git.bundleBytes", { n: builtin.bytes })}</p>
+          <CopyField label={$t("settings.git.cloneUrl")} value={builtin.cloneUrl} />
+          <CopyField label={$t("settings.git.cloneCommand")} value={`git clone ${builtin.cloneUrl}`} />
+        </div>}
         {notice && (
           <Callout role="status" tone="success" title={notice} className="px-4 py-3">
             {null}

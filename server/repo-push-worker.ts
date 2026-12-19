@@ -1,4 +1,6 @@
-import { WAITING_FOR_RUNS, RUN_WAIT_EXPIRED } from "../shared/repo-push-reasons";
+import { repoDeployOutcome } from "./repo-deploy-outcome";
+import { RUN_WAIT_EXPIRED } from "../shared/repo-push-reasons";
+import { builtinDeploy } from "./builtin-deploy";
 import { NextRequest } from "next/server";
 import { fetchPublic } from "@/platform/ssrf";
 import { admitted } from "@/platform/admission";
@@ -92,6 +94,7 @@ async function download(job: PushJob, conn: RepoConnection, req: NextRequest) {
 }
 
 async function run(job: PushJob) {
+  if (job.provider === "foldrun") return builtinDeploy(job);
   const conn = await getRepoConnection(job.tenant, job.connectionId);
   if (!conn || conn.suspendedAt) return { status: "failed", reason: "Repository connection unavailable" };
   const dashboard = conn.brand === "cloudagent" ? cloudagentOrigin() : installOrigin();
@@ -146,12 +149,7 @@ async function run(job: PushJob) {
       const response = await applyProjectDeploy({ tenant: job.tenant, workspace: job.project, files: archiveFiles(bytes, job.sha, job.folder), commit: job.sha,
         actor: { kind: "key", name: "key:git:" + job.provider + ":" + job.pusher, role: "editor" }, git: { applyCurrent: write => applyCurrentPush(job, stale, write), confirmedRemoved: job.confirmedRemoved,
           source: { source: "git", provider: job.provider, repo: job.repo, branch: job.branch, sha: job.sha, pusher: job.pusher, delivery: job.delivery } } });
-      const result = await response.json();
-      if (response.status === 422 && result.reason === "runs in flight" && result.issues?.length === 0 && result.blockedBy?.length) {
-        return { status: "queued", reason: WAITING_FOR_RUNS };
-      }
-      return response.ok ? { status: "success", reason: result.warnings?.length ? JSON.stringify(result.warnings) : undefined }
-        : { status: "failed", reason: JSON.stringify(result) };
+      return repoDeployOutcome(response);
     });
   } catch (err) {
     outcome = err === stale ? { status: "superseded", reason: stale.message } : { status: "failed", reason: err instanceof ApiError || err instanceof SnapshotRefused ? err.message : "Could not validate or deploy the repository commit" };

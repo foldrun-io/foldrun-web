@@ -1263,6 +1263,9 @@ const OP_AUTH: Record<string, { security: Schema[]; refusals: string[] }> = {
   // The scraper's token (FOLDRUN_METRICS_TOKEN), never an account's key or a
   // session; no token, a wrong one, or none configured is a 404 — the route
   // does not say it is there — and too many wrong ones a 429.
+  "GET /v1/git/{organization}/info/refs": { security: [{ gitBasic: [] }], refusals: ["401", "403", "503"] },
+  "POST /v1/git/{organization}/git-upload-pack": { security: [{ gitBasic: [] }], refusals: ["401", "403", "413", "503"] },
+  "POST /v1/git/{organization}/git-receive-pack": { security: [{ gitBasic: [] }], refusals: ["401", "403", "409", "413", "503"] },
   "GET /v1/metrics": { security: [{ metricsToken: [] }], refusals: ["404"] },
   "GET /v1/projects/{project}/move/targets": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
   "POST /v1/projects/{project}/move": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "404", "412"] },
@@ -1354,6 +1357,7 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
     webhooks: NOTIFY_WEBHOOKS,
     components: {
       securitySchemes: {
+        gitBasic: { type: "http", scheme: "basic", description: "Any username and an Organization API key as the password" },
         gatewayKey: { type: "apiKey", in: "header", name: "x-api-key", description: "An API key with model access" },
         bearer: { type: "http", scheme: "bearer", description: "An API key from the API keys page (fr_api_…; fr_gw_… for the gateway, fr_a2a_… for A2A)" },
         session: { type: "apiKey", in: "cookie", name: "foldrun_session", description: "A signed-in browser's session cookie. The few routes that are a browser session's alone (moving the session to another organization) take it and refuse a key" },

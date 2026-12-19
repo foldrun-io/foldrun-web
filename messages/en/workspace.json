@@ -1864,6 +1864,8 @@
     "messageClaims": "Message claims",
     "repoConnections": "Organization repository connections",
     "gitlabHooks": "GitLab repository webhooks",
+    "organizationRepo": "Organization repository",
+    "pendingRepoCommits": "Pending repository commits",
     "pushDeploys": "Repository push deployments",
     "repoDeliveries": "Repository delivery history",
     "inheritedLibrary": "Inherited library dependencies",

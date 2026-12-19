@@ -24,6 +24,7 @@ import { allowedWorkspaces, SESSION_COOKIE, verifySession } from "@/server/users
 import { scopeAllows } from "@/platform/scope";
 import type { NextRequest } from "next/server";
 import { assertProjectMoveAccess } from "@/platform/project-move-fence";
+import { recoverSourceIfNeeded } from "@/lib/source-lock";
 import { mirrorOn } from "@/lib/mirror-base";
 import { syncFromHeads, syncTenantFromHeads } from "@/lib/workspace-revisions";
 
@@ -47,6 +48,7 @@ export function freshTarget(pathname: string, workspaceParam: string | null): { 
 export async function freshen(req: NextRequest, tenant: string): Promise<void> {
   const t = freshTarget(req.nextUrl.pathname, req.nextUrl.searchParams.get("workspace"));
   if (!t) return;
+  if ("workspace" in t) await recoverSourceIfNeeded(tenant, t.workspace);
   if ("workspace" in t && t.workspace !== "@library") {
     const creating = req.method === "POST" && /^\/v1\/projects\/[^/]+\/(deploy|import)$/.test(req.nextUrl.pathname);
     const authority = await assertProjectMoveAccess(tenant, t.workspace, !["GET", "HEAD", "OPTIONS"].includes(req.method), creating);
@@ -63,6 +65,7 @@ export async function freshen(req: NextRequest, tenant: string): Promise<void> {
  *  caller is known (the Files API). */
 export async function freshenProject(tenant: string, workspace: string, write = false): Promise<void> {
   await assertProjectMoveAccess(tenant, workspace, write);
+  await recoverSourceIfNeeded(tenant, workspace);
   if (!mirrorOn()) return;
   await bounded(syncFromHeads(tenant, workspace));
 }
@@ -82,6 +85,7 @@ export const freshenDashboardProject = cache(async (workspace: string, requested
     if ((err as { status?: number }).status === 404) notFound();
     throw err;
   }
+  await recoverSourceIfNeeded(tenant, workspace);
   return tenant;
 });
 
