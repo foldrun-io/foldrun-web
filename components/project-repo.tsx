@@ -16,6 +16,7 @@ import { Input } from "@foldrun/ui/react/input";
 import { Select } from "@foldrun/ui/react/select";
 import { SettingsCard, Field, Callout, Tag } from "@foldrun/ui/react/page";
 import { useConfirm } from "@foldrun/ui/react/confirm";
+import { WithEmails } from "@/components/email";
 import { LocalTime } from "@/components/local-time";
 
 interface RepoLinkView {
@@ -33,6 +34,7 @@ interface PushDeploy {
   status: "queued" | "in_progress" | "superseded" | "failed" | "success" | "ignored";
   sha: string;
   pusher: string;
+  landed?: boolean;
   createdAt: string;
   reason: string | null;
 }
@@ -114,7 +116,7 @@ export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string
   }, []);
 
   useEffect(() => {
-    if (!link) return;
+    if (link === undefined) return;
     const controller = new AbortController();
     async function refresh() {
       try {
@@ -244,18 +246,19 @@ export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string
               {$t("components.project-repo.linkedOn")} <LocalTime iso={link.linkedAt} />
             </p>
             <label><Switch checked={link.deployOnPush !== false} disabled={!canEdit || !!busy} onCheckedChange={() => void changePush()} aria-label={$t("components.project-repo.deployOnPush")} /> {$t("components.project-repo.deployOnPush")}</label>
-            {deploys.length > 0 && <h3 className="mt-3 font-medium">{$t("components.project-repo.recentDeploys")}</h3>}
-            {deploys.length > 0 && <ul>{deploys.map(job => <li key={job.id} className="my-2">
-              <code>{job.sha.slice(0,12)}</code> · {job.pusher} · <LocalTime iso={job.createdAt} /> · {{
-                queued: $t("components.project-repo.queued"), in_progress: $t("components.project-repo.running"),
-                ignored: $t("components.project-repo.deletedBranch"), success: $t("components.project-repo.success"), failed: $t("components.project-repo.failed"), superseded: $t("components.project-repo.superseded")
-              }[job.status]}
-              {job.reason && job.status !== "ignored" && <pre className="whitespace-pre-wrap break-all">{refusalDetails(job.reason).text}</pre>}
-              {canEdit && job.status !== "ignored" && <Button variant="secondary" disabled={!!busy} onClick={() => void retry(job)}>{$t("components.project-repo.deployCommit")}</Button>}
-            </li>)}</ul>}
+
           </div>
         )}
         {link === null && <p>{$t("components.project-repo.builtinFolder", { folder: `projects/${workspace}/` })}</p>}
+        {deploys.length > 0 && <h3 className="mt-3 font-medium">{$t("components.project-repo.recentDeploys")}</h3>}
+        {deploys.length > 0 && <ul>{deploys.map(job => <li key={job.id} className="my-2">
+          {job.landed ? $t("components.project-repo.land") : $t("components.project-repo.push")} · <code>{job.sha.slice(0,12)}</code> · <WithEmails text={job.pusher} /> · <LocalTime iso={job.createdAt} /> · {{
+            queued: $t("components.project-repo.queued"), in_progress: $t("components.project-repo.running"),
+            ignored: $t("components.project-repo.deletedBranch"), success: $t("components.project-repo.success"), failed: $t("components.project-repo.failed"), superseded: $t("components.project-repo.superseded")
+          }[job.status]}
+          {job.reason && job.status !== "ignored" && <pre className="whitespace-pre-wrap break-all">{refusalDetails(job.reason).text}</pre>}
+          {canEdit && job.status !== "ignored" && <Button variant="secondary" disabled={!!busy} onClick={() => void retry(job)}>{$t("components.project-repo.deployCommit")}</Button>}
+        </li>)}</ul>}
         {link === null && conns.length === 0 && (
           <p className="text-sm text-fg-tertiary">
             {$t("components.project-repo.noConnection")}{" "}

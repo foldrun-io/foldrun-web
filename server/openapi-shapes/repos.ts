@@ -32,8 +32,12 @@ const RepoLink = obj(
   ["connectionId", "provider", "repo", "repoId", "branch", "linkedBy", "linkedAt"],
 );
 
-const PushDeploy = obj({ id: int, status: str(), sha: str(), repo: str(), branch: str(), pusher: str(), createdAt: str(), reason: nullable(str()) }, ["id", "status", "sha", "pusher", "createdAt"]);
+const PushDeploy = obj({ landed: bool, id: int, status: str(), sha: str(), repo: str(), branch: str(), pusher: str(), createdAt: str(), reason: nullable(str()) }, ["id", "status", "sha", "pusher", "createdAt"]);
 export const SHAPES: Record<string, Shape> = {
+  "POST /v1/organization/repo/land": {
+    body: { oneOf: [obj({ ref: str("refs/agents/<session>") }, ["ref"]), obj({ sha: str("full agent commit ID") }, ["sha"])] },
+    response: obj({ sha: str("submitted commit"), main: str("published main") }, ["sha", "main"]),
+  },
   "GET /v1/organization/repo": {
     response: obj({ organization: str(), cloneUrl: str(), main: str(), bytes: int }, ["organization", "cloneUrl", "main", "bytes"]),
   },

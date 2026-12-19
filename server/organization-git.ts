@@ -1,17 +1,34 @@
-import { isUtf8 } from "node:buffer";
+import { checkChange, land, saveProposal } from "./organization-land";
 import { NextRequest } from "next/server";
-import { assertSafeName, listWorkspaceNames } from "@/lib/store";
 import { can } from "@/platform/permissions";
 import { gitLimit, GitRefusal, withGit } from "@/platform/git-rpc";
 import { publishBundle, RepoRace } from "@/platform/organization-repo";
 import { loadOrganizationMain, pendingSource } from "@/platform/organization-repo-source";
-import { assertProjectMoveAccess } from "@/platform/project-move-fence";
-import { readRepoLink } from "@/platform/repo-links";
 import { ApiError, carriesAppToken, cliLoginPerson, requirePermission } from "./api";
 import { apiGate } from "./api-limits";
 import { withRepoChanges } from "./gitlab-repo-hooks";
 
-const packet = (s: string) => Buffer.from((Buffer.byteLength(s) + 4).toString(16).padStart(4, "0") + s);
+const packet = (s: string | Buffer) => Buffer.concat([
+  Buffer.from((Buffer.byteLength(s) + 4).toString(16).padStart(4, "0")), Buffer.from(s),
+]);
+
+// A Git packet has a four-digit length, even when the JSON conflict list
+// spans many packets. The REST endpoint always carries the complete list.
+function conflictReport(ref: string, answer: string, sideband: boolean) {
+  const data = Buffer.from(answer);
+  const reason = data.length < 60000 ? answer : "Merge conflicts. Read the full result with project repo --land " + ref;
+  const status = Buffer.concat([packet("unpack ok\n"), packet("ng " + ref + " " + reason + "\n"), Buffer.from("0000")]);
+  if (!sideband) return status;
+  const packets: Buffer[] = [];
+  if (data.length >= 60000) {
+    for (let offset = 0; offset < data.length; offset += 60000) {
+      packets.push(packet(Buffer.concat([Buffer.from([2]), data.subarray(offset, offset + 60000)])));
+    }
+    packets.push(packet("\x02\n"));
+  }
+  packets.push(packet(Buffer.concat([Buffer.from([1]), status])), Buffer.from("0000"));
+  return Buffer.concat(packets);
+}
 async function bodyBytes(req: NextRequest, signal: AbortSignal) {
   const encoding = req.headers.get("content-encoding")?.toLowerCase() ?? "identity";
   if (!req.body || !["gzip", "identity"].includes(encoding)) throw new GitRefusal("Expected a Git request body", 415);
@@ -58,7 +75,7 @@ async function caller(req: NextRequest, write: boolean, gateRequest = false) {
   if (!actor || key.kind !== "key" || !key.credential || !("key" in key.credential)) throw new GitRefusal("Sign in again", 401);
   if (!can(actor.role, write ? "project:write" : "project:read")) throw new GitRefusal("Your current role does not permit this Git operation", 403);
   if (!write && actor.workspaces !== null) throw new GitRefusal("Clone needs access to every Project. Use foldrun deploy for your Project.", 403);
-  return { tenant, actor };
+  return { tenant, actor, owner: key.id };
 }
 
 export async function gitHttp(req: NextRequest, repo: string, tail: string) {
@@ -81,43 +98,22 @@ export async function gitHttp(req: NextRequest, repo: string, tail: string) {
       }
       const body = await bodyBytes(req, git.signal);
       if (!write) return git.command([command, "--stateless-rpc", "."], body);
-      const { sha, report } = await git.receive(body, base.mainSha!);
+      const update = await git.receive(body, base.mainSha!);
+      const { sha, report } = update;
       return withRepoChanges(tenant, async () => {
         const current = await caller(req, true);
         if (current.tenant !== tenant) throw new GitRefusal("Organization changed", 403);
         const { actor } = current;
+        if (update.ref !== "refs/heads/main") {
+          const pinned = await saveProposal(git, base, actor, current.owner, update);
+          const answer = await land(git, pinned, actor, current.owner, sha);
+          if (answer.conflicts) {
+            return conflictReport(update.ref, JSON.stringify(answer), body.subarray(0, body.indexOf(10)).includes("side-band-64k"));
+          }
+          return report;
+        }
         if (await pendingSource(tenant)) throw new GitRefusal("Platform source is being committed. Pull first, then retry.", 409);
-        const names = await git.command(["log", "-m", "--root", "--format=", "--no-renames", "--name-only", "-z", base.mainSha + ".." + sha]);
-        const diff = await git.command(["diff", "--no-renames", "--name-only", "-z", base.mainSha!, sha]);
-        const paths = diff.toString().split("\0").filter(Boolean);
-        if (!isUtf8(diff) || !isUtf8(names)) throw new GitRefusal("Repository paths must be UTF-8");
-        const known = new Set(listWorkspaceNames(tenant));
-        for (const p of new Set([...paths, ...names.toString().split("\0").filter(Boolean)])) {
-          const match = /^projects\/([^/]+)\//.exec(p);
-          if (!match) {
-            if (actor.workspaces !== null || !can(actor.role, "project:manage")) throw new GitRefusal("Organization files need an owner or admin", 403);
-            continue;
-          }
-          const project = match[1];
-          assertSafeName(project, "Project");
-          if (actor.workspaces && !actor.workspaces.includes(project)) throw new GitRefusal("Project outside key scope", 403);
-          if (!known.has(project) && (actor.workspaces || !can(actor.role, "project:manage"))) throw new GitRefusal("Creating a Project needs an Organization admin", 403);
-          await assertProjectMoveAccess(tenant, project, true, !known.has(project));
-          const link = readRepoLink(tenant, project, true);
-          if (link) throw new GitRefusal("projects/" + project + " now follows " + link.provider + "/" + link.repo, 403);
-        }
-        const projects = new Set<string>();
-        const removed: string[] = [];
-        for (const p of paths) {
-          const project = /^projects\/([^/]+)\//.exec(p)?.[1];
-          if (project) projects.add(project);
-          else if (p === "AGENTS.md" || p.startsWith("library/")) projects.add("@library");
-        }
-        for (const project of projects) {
-          if (project !== "@library" && !(await git.command(["ls-tree", "-d", sha, "--", "projects/" + project])).length) {
-            removed.push(project); projects.delete(project);
-          }
-        }
+        const { projects, removed } = await checkChange(git, tenant, actor, base.mainSha!, sha);
         await publishBundle(base, sha, await git.bundle(), { actor: actor.name, push: true, projects: [...projects] }, git.signal);
         if (removed.length && body.subarray(0, body.indexOf(10)).includes("side-band-64k") && report.subarray(-4).toString() === "0000") {
           return Buffer.concat([report.subarray(0, -4), packet("\x02Removed folders. Projects kept: " + removed.join(", ") + "\n"), Buffer.from("0000")]);
