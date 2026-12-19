@@ -49,19 +49,19 @@ function start(idem: string, from?: number) {
 }
 
 async function lostThenRetried(idem: string, from?: number) {
-  const rename = fs.renameSync;
+  const link = fs.linkSync;
   const readdir = fs.readdirSync;
-  let failRename = true;
+  let failLink = true;
   let failRead = false;
   // The job's write fails, then the question "did it land?" cannot be answered either.
-  (fs as { renameSync: unknown }).renameSync = ((a: fs.PathLike, b: fs.PathLike) => {
-    if (failRename && String(b).includes(`${path.sep}queue${path.sep}pending${path.sep}`)) {
-      failRename = false;
+  (fs as { linkSync: unknown }).linkSync = ((a: fs.PathLike, b: fs.PathLike) => {
+    if (failLink && String(b).includes(`${path.sep}queue${path.sep}pending${path.sep}`)) {
+      failLink = false;
       failRead = true;
-      throw Object.assign(new Error("EIO: i/o error, rename"), { code: "EIO", syscall: "rename" });
+      throw Object.assign(new Error("EIO: i/o error, link"), { code: "EIO", syscall: "link" });
     }
-    return rename(a, b);
-  }) as typeof fs.renameSync;
+    return link(a, b);
+  }) as typeof fs.linkSync;
   (fs as { readdirSync: unknown }).readdirSync = ((p: fs.PathLike, ...rest: unknown[]) => {
     if (failRead && String(p).endsWith(`${path.sep}queue${path.sep}pending`)) {
       failRead = false;
@@ -73,7 +73,7 @@ async function lostThenRetried(idem: string, from?: number) {
     const first = await start(idem, from);
     assert.ok(first.status >= 400, `the start failed: ${first.status} ${await first.clone().text()}`);
   } finally {
-    (fs as { renameSync: unknown }).renameSync = rename;
+    (fs as { linkSync: unknown }).linkSync = link;
     (fs as { readdirSync: unknown }).readdirSync = readdir;
   }
   const left = runsOnDisk().filter((r) => !seen.has(r));

@@ -175,12 +175,16 @@ test("one key at foldrun login: the person's yes gives the sign-in model access,
   const owner = { tenant, email: `owner@${tenant}.test`, role: "owner" as const, workspaces: null };
   await (await import("./people-fixture.ts")).ensurePeople(tenant, [{ email: `owner@${tenant}.test` }, { email: `ed@${tenant}.test`, role: "editor" }, { email: `ad@${tenant}.test`, role: "admin", workspaces: ["one"] }]);
   const signIn = async (person: typeof owner | { tenant: string; email: string; role: "editor" | "admin"; workspaces: string[] | null }, models?: boolean) => {
+    const existing = new Set((await listApiKeys(tenant)).map(key => key.id));
     const req = await beginCliLogin("laptop");
     assert.equal(await decideCliLogin(req.code, "approve", person, models === undefined ? {} : { models }), "approved");
     const got = await pollCliLogin(req.id);
     assert.equal(got.status, "approved");
-    const keys = await listApiKeys(tenant);
-    return keys[keys.length - 1]!;
+    const added = (await listApiKeys(tenant)).filter(key => !existing.has(key.id));
+    assert.equal(added.length, 1, "one key per successful approval");
+    assert.equal(added[0]!.id, got.grant.keyId);
+    assert.ok(!added[0]!.revokedAt);
+    return added[0]!;
   };
   assert.equal(mayGrantModels(owner), true);
   assert.equal(mayGrantModels({ role: "editor", workspaces: null }), false);
@@ -198,14 +202,12 @@ test("one key at foldrun login: the person's yes gives the sign-in model access,
   assert.equal((await signIn({ tenant, email: `ed@${tenant}.test`, role: "editor", workspaces: null }, true)).gateway, undefined, "an editor cannot let a key spend the account's balance");
   assert.equal((await signIn({ tenant, email: `ad@${tenant}.test`, role: "admin", workspaces: ["one"] }, true)).gateway, undefined, "nor a scoped admin");
 
-  // Demoted while approving: read again after the insert, the key with the
-  // grant is revoked and the person asked to approve again (Codex review).
+  // A demotion during approval rolls back the key insert and the claim together.
   const racing = await beginCliLogin("laptop");
-  const before = (await listApiKeys(tenant)).length;
+  const before = await listApiKeys(tenant);
   await assert.rejects(decideCliLogin(racing.code, "approve", owner, { models: true, recheck: async () => ({ role: "editor", workspaces: null }) }), /role or projects changed/);
   const after = await listApiKeys(tenant);
-  assert.equal(after.length, before + 1);
-  assert.ok(after[after.length - 1]!.revokedAt, "the key made meanwhile is revoked");
+  assert.deepEqual(after, before, "a rejected approval leaves existing keys intact and creates none");
   assert.equal((await pollCliLogin(racing.id)).status, "pending", "the request can be approved again");
 
   // The CLI renews its own key (FOL-71): the grant and its chain go on.

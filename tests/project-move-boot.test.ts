@@ -6,7 +6,10 @@ stub("@/lib/ops-log.ts", { installOpsBoundary: () => {}, opsLog: () => {}, opsEr
 stub("@/server/dev-auth-guard.ts", { devAuthStartupError: () => undefined });
 stub("@/platform/boot.ts", { prepareWhenDatabaseAnswers: async () => {}, markBooted: () => {}, roleOf: () => "web" });
 stub("@/platform/db.ts", { databaseEnabled: () => true });
-stub("@/server/users.ts", { importUsersFromFile: async () => 0 });
+stub("@/server/users.ts", { importUsersFromFile: async () => 0, resumeSignupProvisioning: async () => {} });
+stub("@/platform/housekeeping", { withHousekeeping: async (_name: string, work: () => Promise<void>) => work() });
+stub("@/server/restore-notices", { pendingRestoreNotices: async () => [], deliverRestoreNotice: async () => {} });
+stub("@/server/cli-login", { sweepExpiredCliGrants: async () => {} });
 stub("@/server/auth.ts", { importApiKeys: async () => 0 });
 stub("@/server/service-accounts.ts", { importServiceAccounts: async () => 0 });
 stub("@/server/hosted-services.ts", { startHostedServices: async () => {} });
