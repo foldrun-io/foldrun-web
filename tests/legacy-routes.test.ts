@@ -12,7 +12,7 @@ import { NextRequest } from "next/server";
 import { proxy } from "../proxy.ts";
 import { ROUTE_REMOVALS } from "../server/api-version.ts";
 import {
-  LEGACY_ALIAS_SUNSET_AT, LEGACY_ALIAS_VERSION, LEGACY_OPERATIONS, legacyAlias, legacyAliasOpen, legacyTarget,
+  LEGACY_ALIAS_SUNSET_AT, LEGACY_ALIAS_VERSION, LEGACY_DEPRECATIONS, LEGACY_OPERATIONS, legacyAlias, legacyAliasOpen, legacyTarget,
 } from "../server/legacy-routes.ts";
 
 const APP = path.join(import.meta.dirname, "../app");
@@ -146,4 +146,14 @@ test("past the sunset an alias is a 404 that names the new route", async (t) => 
   const body = JSON.stringify(await res.json());
   assert.match(body, /GET \/v1\/account\/agents-md was removed on 2027-01-19: it is GET \/v1\/organization\/agents-md now/);
   assert.match(body, /route_moved/);
+});
+
+test("API keys → API finds each recorded alias route with its dates", () => {
+  for (const { method, path: template } of LEGACY_OPERATIONS) {
+    const alias = legacyAlias(method, samples(template)[0])!;
+    const dep = LEGACY_DEPRECATIONS.find((d) => d.route === alias.route);
+    assert.ok(dep, alias.route);
+    assert.equal(dep.sunsetAt, LEGACY_ALIAS_SUNSET_AT);
+    assert.equal(dep.movedTo, alias.target);
+  }
 });

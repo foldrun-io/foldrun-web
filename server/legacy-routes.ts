@@ -9,7 +9,7 @@
 // (/v1/hooks/<t>/<p>/<f>, /v1/inbox, /v1/events, old /a2a) stay gone.
 
 import { LIBRARY_KINDS } from "@/lib/library";
-import { projectRouteRemovals, shelfRouteRemovals } from "./api-version.ts";
+import { projectRouteRemovals, shelfRouteRemovals, type Deprecation } from "./api-version.ts";
 import { accountRouteRemovals, organizationRouteRemovals } from "./v1-path.ts";
 
 export const LEGACY_ALIAS_DEPRECATED_AT = "2026-12-20";
@@ -69,6 +69,18 @@ export function legacyAlias(method: string, pathname: string): LegacyAlias | nul
   if (!op || !to) return null;
   return { route: `${verb} ${readable(op.path)}`, target: `${verb} ${readable(legacyTarget(op.path) ?? op.path)}`, template: op.path, to };
 }
+
+/** The aliases as deprecations, for API keys → API's dates beside their use. Not in
+ *  DEPRECATIONS: What's new and the spec would list every operation. */
+export const LEGACY_DEPRECATIONS: Deprecation[] = TABLE.map((op) => ({
+  method: op.method,
+  path: op.re,
+  route: `${op.method} ${readable(op.path)}`,
+  deprecatedAt: LEGACY_ALIAS_DEPRECATED_AT,
+  sunsetAt: LEGACY_ALIAS_SUNSET_AT,
+  link: LEGACY_ALIAS_LINK,
+  movedTo: `${op.method} ${readable(legacyTarget(op.path) ?? op.path)}`,
+}));
 
 /** Whether the aliases still answer on `day` (YYYY-MM-DD, UTC). */
 export function legacyAliasOpen(day = new Date().toISOString().slice(0, 10)): boolean {
