@@ -27,6 +27,7 @@ import { assertProjectMoveAccess } from "@/platform/project-move-fence";
 import { recoverSourceIfNeeded } from "@/lib/source-lock";
 import { mirrorOn } from "@/lib/mirror-base";
 import { syncFromHeads, syncTenantFromHeads } from "@/lib/workspace-revisions";
+import { routedPath } from "./legacy-routes.ts";
 
 const FRESH_MS = 2_000;
 const WS = /^\/v1\/projects\/([^/]+)/;
@@ -46,11 +47,11 @@ export function freshTarget(pathname: string, workspaceParam: string | null): { 
 }
 
 export async function freshen(req: NextRequest, tenant: string, resumeId?: string): Promise<void> {
-  const t = freshTarget(req.nextUrl.pathname, req.nextUrl.searchParams.get("workspace"));
+  const t = freshTarget(routedPath(req), req.nextUrl.searchParams.get("workspace"));
   if (!t) return;
   if ("workspace" in t) await recoverSourceIfNeeded(tenant, t.workspace);
   if ("workspace" in t && t.workspace !== "@library") {
-    const creating = req.method === "POST" && /^\/v1\/projects\/[^/]+\/(deploy|import)$/.test(req.nextUrl.pathname);
+    const creating = req.method === "POST" && /^\/v1\/projects\/[^/]+\/(deploy|import)$/.test(routedPath(req));
     const authority = await assertProjectMoveAccess(tenant, t.workspace, !["GET", "HEAD", "OPTIONS"].includes(req.method), creating, resumeId);
     if (resumeId) return;
     if (authority === "moved_target" || authority === "recreate_source") {

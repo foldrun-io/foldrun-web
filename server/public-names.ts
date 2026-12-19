@@ -261,9 +261,10 @@ function beside(now: unknown, old: unknown): unknown {
   return out;
 }
 
-/** For a handler: its answer in today's names, by its own request. */
-export function publicBody(req: Request, body: unknown): unknown {
-  return toPublic(req.method, new URL(req.url).pathname, body);
+/** For a handler: its answer in today's names, by its own request (or the
+ *  route's own path, for one an alias reaches: server/legacy-routes.ts). */
+export function publicBody(req: Request, body: unknown, path = new URL(req.url).pathname): unknown {
+  return toPublic(req.method, path, body);
 }
 
 // ------------------------------------------------- for the dashboard's readers

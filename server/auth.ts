@@ -52,6 +52,7 @@ import {
 
 import { cachedKeyByHash, noteKeyTouch } from "@/platform/key-cache.ts";
 import { enforcedLimits, assertCountRoom } from "@/platform/plan-limits.ts";
+import { routedPath } from "./legacy-routes.ts";
 
 export type { A2aGrant, GatewayGrant } from "@/platform/api-keys-db.ts";
 
@@ -1093,10 +1094,10 @@ async function resolveAppAccessToken(req: NextRequest, presented: string): Promi
     opsLog("warn", "auth.refused", { surface: "api", status, reason, tenant: grant.tenant, key: `app:${grant.id}` });
     return { tenant: null, status, message, code, challenge: challenge(code === "insufficient_scope" ? "insufficient_scope" : "invalid_request", extra) };
   };
-  const scope = scopeForRoute(req.method, req.nextUrl.pathname);
-  if (!scope) return refused(403, `an OAuth app's token does not open ${req.method.toUpperCase()} ${req.nextUrl.pathname} — this route is a person's own, or an API key's`, "not_open_to_apps", "app_route_closed");
+  const scope = scopeForRoute(req.method, routedPath(req));
+  if (!scope) return refused(403, `an OAuth app's token does not open ${req.method.toUpperCase()} ${routedPath(req)} — this route is a person's own, or an API key's`, "not_open_to_apps", "app_route_closed");
   if (!got.scopes.includes(scope)) return refused(403, `this needs the scope ${scope}, which the app was not given — it can ask the person to connect it again with it`, "insufficient_scope", "app_scope_missing", `, scope="${scope}"`);
-  const second = alsoNeeds(req.method, req.nextUrl.pathname, req.nextUrl.searchParams);
+  const second = alsoNeeds(req.method, routedPath(req), req.nextUrl.searchParams);
   if (second && !got.scopes.includes(second)) return refused(403, `this needs the scope ${second} as well, which the app was not given`, "insufficient_scope", "app_scope_missing", `, scope="${second}"`);
   // The person's standing from ONE read (Codex, FOL-682): their stay, role,
   // projects and address together, the stay compared to the one the grant was
@@ -1109,7 +1110,7 @@ async function resolveAppAccessToken(req: NextRequest, presented: string): Promi
   const role = lowerRole(lowerRole(grant.role, now), roleCeiling(got.scopes.filter(isAppScope)));
   if (!roleAllows(role, scope)) return refused(403, `${scope} needs an editor or above, and the person who connected this app is now ${now}`, "insufficient_scope", "app_role_too_low", `, scope="${scope}"`);
   const workspaces = intersectWorkspaces(grant.workspaces, now === "owner" ? null : standing.workspaces);
-  const m = req.nextUrl.pathname.match(/^\/v1\/projects\/([^/]+)/);
+  const m = routedPath(req).match(/^\/v1\/projects\/([^/]+)/);
   if (m && workspaces !== null) {
     let named: string | null = null;
     try {
@@ -1236,7 +1237,7 @@ async function resolveTenantOnce(req: NextRequest, readOnly = false): Promise<Au
       // which writes a view may still make (ending it, signing out) is
       // server/view-as.ts's to say, and it says so for every route the
       // same way, here.
-      const refused = supportViewRefusal(req.method, req.nextUrl.pathname);
+      const refused = supportViewRefusal(req.method, routedPath(req));
       if (refused) return { tenant: null, status: 403, message: refused };
       return {
         tenant: session.tenant,

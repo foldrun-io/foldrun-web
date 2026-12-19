@@ -31,8 +31,9 @@ import { catalogError } from "@/platform/error-catalog";
 import { ORGANIZATION_NAME_ROUTES, organizationNames } from "./organization-names.ts";
 import { PROJECT_RESPONSE_ROUTES, projectResponseNames } from "./project-response-names.ts";
 import { API_VERSION } from "./release.ts";
-import { accountRouteRemovals, organizationRouteRemovals } from "./v1-path.ts";
+import { accountRouteRemovals, organizationRouteRemovals, projectRouteRemovals, shelfRouteRemovals } from "./v1-path.ts";
 import { PUBLIC_NAME_ROUTES, fromPublic, withOldNamesBeside } from "./public-names.ts";
+import { routedPath } from "./legacy-routes.ts";
 
 export const CURRENT_API_VERSION = API_VERSION;
 export const LEGACY_TOPPED_UP_USD = Symbol("legacy topped-up balance");
@@ -492,7 +493,7 @@ export const NO_STEP_VERSION = "2026-12-14";
 // The proxy resolves the contract. Direct route calls have no proxy.
 export function requestVersion(req: Request): string {
   return req.headers.get(RESOLVED_VERSION_HEADER) ?? (req.headers.get("foldrun-version")?.trim() ||
-    attachmentDefault(req.method, new URL(req.url).pathname) || CURRENT_API_VERSION);
+    attachmentDefault(req.method, routedPath(req)) || CURRENT_API_VERSION);
 }
 
 /** Is the caller of `req` pinned before `version`? */
@@ -525,7 +526,7 @@ function currentResponseBody(method: string, path: string, body: unknown): unkno
 export function versionedBody(req: Request, body: unknown, status = 200, changes: VersionChange[] = VERSION_CHANGES): unknown {
   const pinned = requestVersion(req);
   const method = req.method.toUpperCase();
-  const path = new URL(req.url).pathname;
+  const path = routedPath(req);
   return oldNamesFor(req, method, path, downgradeBody(currentResponseBody(method, path, body), pinned, { method, path, status }, changes));
 }
 
@@ -545,10 +546,10 @@ export function versionedJson(
   changes: VersionChange[] = VERSION_CHANGES,
 ): NextResponse {
   const pinned = requestVersion(req);
-  const url = new URL(req.url);
+  const path = routedPath(req);
   const method = req.method.toUpperCase();
-  const current = currentResponseBody(method, url.pathname, body);
-  const out = oldNamesFor(req, method, url.pathname, downgradeBody(current, pinned, { method, path: url.pathname, status: init.status ?? 200 }, changes));
+  const current = currentResponseBody(method, path, body);
+  const out = oldNamesFor(req, method, path, downgradeBody(current, pinned, { method, path, status: init.status ?? 200 }, changes));
   const res = NextResponse.json(out, init);
   CURRENT_BODIES.set(res, current);
   return res;
@@ -756,100 +757,5 @@ const inboundRemovals = [
   { method: "POST", path: "/v1/inbox/{tenant}/{workspace}/{flow}" },
   { method: "POST", path: "/v1/events/{tenant}/{workspace}/{runId}" },
 ].map((op) => ({ ...op, reason: "R2 owner-approved removal, 16 Dec 2026. CLI and docs moved to /v1/inbound/{id} in the same release." }));
-
-// Freeze the retired inventory independently of future project routes.
-export const projectRouteRemovals = [
-  { path: "/v1/workspaces", methods: ["GET", "POST"] },
-  { path: "/v1/workspaces/{workspace}", methods: ["GET", "PATCH", "DELETE"] },
-  { path: "/v1/workspaces/{workspace}/a2a", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/agents", methods: ["GET", "POST"] },
-  { path: "/v1/workspaces/{workspace}/agents/{agent}", methods: ["PATCH"] },
-  { path: "/v1/workspaces/{workspace}/agents/{agent}/run", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/agents/import", methods: ["GET", "POST"] },
-  { path: "/v1/workspaces/{workspace}/assets", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/assistant", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/check", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/connections", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/deploy", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/evals", methods: ["GET", "POST"] },
-  { path: "/v1/workspaces/{workspace}/evals/{evalName}/compare", methods: ["GET", "POST"] },
-  { path: "/v1/workspaces/{workspace}/evals/{evalName}/grade", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/evals/{evalName}/grades", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/evals/{evalName}/improve", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/evals/{evalName}/run", methods: ["GET", "POST"] },
-  { path: "/v1/workspaces/{workspace}/evals/trends", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/export", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/flows", methods: ["GET", "POST"] },
-  { path: "/v1/workspaces/{workspace}/flows/{flow}", methods: ["PATCH"] },
-  { path: "/v1/workspaces/{workspace}/flows/{flow}/filter", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/flows/{flow}/run", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/flows/draft", methods: ["POST", "PATCH", "DELETE"] },
-  { path: "/v1/workspaces/{workspace}/history", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/hooks", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/hooks/{flow}", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/hooks/{flow}/rotate", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/hooks/{flow}/test", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/import", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/notify/deliveries", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/notify/deliveries/{id}/redeliver", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/notify/test", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/observe", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/pause", methods: ["GET", "POST", "DELETE"] },
-  { path: "/v1/workspaces/{workspace}/proposals", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/proposals/{id}", methods: ["GET", "POST"] },
-  { path: "/v1/workspaces/{workspace}/repo", methods: ["GET", "PUT", "DELETE"] },
-  { path: "/v1/workspaces/{workspace}/restore", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/runs", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/runs/{runId}", methods: ["GET", "DELETE"] },
-  { path: "/v1/workspaces/{workspace}/runs/{runId}/answer", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/runs/{runId}/approve", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/runs/{runId}/archive", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/runs/{runId}/calls/{callId}", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/runs/{runId}/compare", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/runs/{runId}/files", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/runs/{runId}/live", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/runs/{runId}/live/stream", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/runs/{runId}/message", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/runs/{runId}/promote", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/runs/{runId}/rerun", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/runs/{runId}/stop", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/runs/{runId}/stream", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/runs/{runId}/trace", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/runs/bulk", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/runtimes", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/service-accounts", methods: ["GET", "POST"] },
-  { path: "/v1/workspaces/{workspace}/service-accounts/{id}", methods: ["PATCH", "DELETE"] },
-  { path: "/v1/workspaces/{workspace}/sessions", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/sessions/{context}", methods: ["PATCH"] },
-  { path: "/v1/workspaces/{workspace}/sessions/{context}/messages", methods: ["GET", "POST"] },
-  { path: "/v1/workspaces/{workspace}/sessions/{context}/messages/take", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/sessions/{context}/owner", methods: ["GET", "POST"] },
-  { path: "/v1/workspaces/{workspace}/sessions/{context}/trust", methods: ["GET", "POST", "DELETE"] },
-  { path: "/v1/workspaces/{workspace}/shared-agent", methods: ["GET", "POST"] },
-  { path: "/v1/workspaces/{workspace}/shared-agent/revision", methods: ["GET", "POST"] },
-  { path: "/v1/workspaces/{workspace}/shared-agent/seen", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/shared-agent/stop", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/shared-agent/stream", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/shares", methods: ["GET", "POST", "DELETE"] },
-  { path: "/v1/workspaces/{workspace}/snapshots", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/socket", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/source", methods: ["GET", "PUT", "PATCH", "DELETE"] },
-  { path: "/v1/workspaces/{workspace}/source/share", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/storage", methods: ["GET", "POST", "PUT", "DELETE"] },
-  { path: "/v1/workspaces/{workspace}/storage/download", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/storage/extract", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/storage/preview", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/storage/upload-url", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/tools/{tool}/test", methods: ["POST"] },
-  { path: "/v1/workspaces/{workspace}/triggers", methods: ["GET"] },
-  { path: "/v1/workspaces/{workspace}/vocabulary", methods: ["GET"] },
-].flatMap(({ path, methods }) => methods.map((method) => ({ method, path, reason: "R1a owner-approved removal. Use /v1/projects with the same method and suffix." })));
-
-export const shelfRouteRemovals = [
-  { path: "/v1/library/{kind}", methods: ["GET", "POST", "PUT", "DELETE"] },
-  { path: "/v1/library/{kind}/history", methods: ["GET"] },
-  { path: "/v1/library/skills/import", methods: ["POST"] },
-  { path: "/v1/library/gallery", methods: ["GET", "POST"] },
-].flatMap(({ path, methods }) => methods.map((method) => ({ method, path, reason: "R1c owner-approved removal. Use the current organization shelf." })));
 
 export const ROUTE_REMOVALS = [...inboundRemovals, ...projectRouteRemovals, ...accountRouteRemovals, ...shelfRouteRemovals, ...organizationRouteRemovals];

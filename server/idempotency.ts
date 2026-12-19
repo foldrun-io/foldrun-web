@@ -46,6 +46,7 @@ import { currentErrorShape, errorBody, legacyErrorBody } from "./error-shape.ts"
 import { currentBodyOf, versionedBody } from "./api-version.ts";
 import { fromPublic, publicNameRoute, toPublic } from "./public-names.ts";
 import { projectResponseNames, projectResponseRoute } from "./project-response-names.ts";
+import { routedPath } from "./legacy-routes.ts";
 
 /** A stored refusal in the shape THIS request is answered in: the first
  *  answer may have been made under another version or as a browser (one
@@ -308,7 +309,7 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
   if (auth.tenant === null) return handler();
 
   // Persist the pre-rename route identity so both pod generations see the same claim.
-  const path = req.nextUrl.pathname
+  const path = routedPath(req)
     .replace(/^\/v1\/projects(?=\/|$)/, "/v1/workspaces")
     .replace(/^\/v1\/organization\/(knowledge|tools|hooks|memory)$/, "/v1/library/$1")
     .replace(/^\/v1\/organization\/(skills(?:\/import)?|gallery)$/, "/v1/library/$1")
@@ -363,7 +364,7 @@ export function identifySetupMint(req: NextRequest, tenant: string, body: unknow
   const hash = (parts: unknown[]) => crypto.createHmac("sha256", installKey()).update(JSON.stringify(parts)).digest("hex");
   requestReceipts.set(req, {
     id: hash(["setup-key", tenant, req.headers.get("x-foldrun-setup-token"), key]).slice(0, 40),
-    fp: hash([req.method, req.nextUrl.pathname, req.nextUrl.search, body]),
+    fp: hash([req.method, routedPath(req), req.nextUrl.search, body]),
   });
 }
 
@@ -430,9 +431,9 @@ function hasVersionedNames(method: string, path: string): boolean {
 /** A kept answer without a canonical form is read into today's names
  *  and rendered for the retry's version on routes whose names changed. */
 function legacyReplay(req: NextRequest, body: string, status: number, type: string | undefined): string {
-  if (!(type ?? "application/json").includes("json") || !hasVersionedNames(req.method, req.nextUrl.pathname)) return body;
+  if (!(type ?? "application/json").includes("json") || !hasVersionedNames(req.method, routedPath(req))) return body;
   try {
-    return JSON.stringify(versionedBody(req, toPublic(req.method, req.nextUrl.pathname, JSON.parse(body)), status));
+    return JSON.stringify(versionedBody(req, toPublic(req.method, routedPath(req), JSON.parse(body)), status));
   } catch {
     return body;
   }
@@ -441,7 +442,7 @@ function legacyReplay(req: NextRequest, body: string, status: number, type: stri
 /** Keep both the current response and its pre-rename form. */
 function keptForms(req: NextRequest, res: Response, text: string, type: string): { canonical: string; legacy: string } | null {
   const method = req.method.toUpperCase();
-  const path = req.nextUrl.pathname;
+  const path = routedPath(req);
   if (!hasVersionedNames(method, path) || !(type || "application/json").includes("json")) return null;
   try {
     const current = currentBodyOf(res);

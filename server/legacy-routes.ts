@@ -9,8 +9,8 @@
 // (/v1/hooks/<t>/<p>/<f>, /v1/inbox, /v1/events, old /a2a) stay gone.
 
 import { LIBRARY_KINDS } from "@/lib/library";
-import { projectRouteRemovals, shelfRouteRemovals, type Deprecation } from "./api-version.ts";
-import { accountRouteRemovals, organizationRouteRemovals } from "./v1-path.ts";
+import type { Deprecation } from "./api-version.ts";
+import { accountRouteRemovals, organizationRouteRemovals, projectRouteRemovals, shelfRouteRemovals } from "./v1-path.ts";
 
 export const LEGACY_ALIAS_DEPRECATED_AT = "2026-12-20";
 /** 30 days after the deploy that brings the aliases: move it with the deploy date. */
@@ -68,6 +68,15 @@ export function legacyAlias(method: string, pathname: string): LegacyAlias | nul
   const to = op ? legacyTarget(pathname) : null;
   if (!op || !to) return null;
   return { route: `${verb} ${readable(op.path)}`, target: `${verb} ${readable(legacyTarget(op.path) ?? op.path)}`, template: op.path, to };
+}
+
+/** The path a request's route answers for. The proxy's rewrite leaves the old
+ *  URL on the request, so an alias reads as its new path: every check that
+ *  matches /v1/projects/<name> (a key's projects, an app's scope) and the
+ *  version layer see what the route serves. */
+export function routedPath(req: { method: string; url: string }): string {
+  const path = new URL(req.url).pathname;
+  return legacyAlias(req.method, path)?.to ?? path;
 }
 
 /** The aliases as deprecations, for API keys → API's dates beside their use. Not in

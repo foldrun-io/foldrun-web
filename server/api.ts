@@ -17,6 +17,7 @@ import { can, ACTIONS, type Action } from "@/platform/permissions.ts";
 import { scopeAllows } from "@/platform/scope.ts";
 import { payerOfKey } from "@/platform/member-payer.ts";
 import { supportViewRefusal } from "./view-as.ts";
+import { routedPath } from "./legacy-routes.ts";
 
 export class ApiError extends Error {
   status: number;
@@ -61,7 +62,7 @@ const APP_TOKEN_HERE = "an OAuth app's token does not open this — it is a pers
  */
 function assertScope(req: NextRequest, actor: Actor) {
   if (actor.workspaces === null) return;
-  const m = req.nextUrl.pathname.match(/^\/v1\/projects\/([^/]+)/);
+  const m = routedPath(req).match(/^\/v1\/projects\/([^/]+)/);
   if (m && !actor.workspaces.includes(decodeURIComponent(m[1]))) {
     throw new ApiError("this project is not one you were given access to", 403);
   }
@@ -338,7 +339,7 @@ export async function requireSession(req: NextRequest): Promise<UserRecord> {
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
   if (!session) throw new ApiError("sign in first", 401);
   // A support view reads as the owner; it never acts as them.
-  const refused = session.viewAs ? supportViewRefusal(req.method, req.nextUrl.pathname) : null;
+  const refused = session.viewAs ? supportViewRefusal(req.method, routedPath(req)) : null;
   if (refused) throw new ApiError(refused, 403);
   return session;
 }
@@ -354,7 +355,7 @@ export async function requireSession(req: NextRequest): Promise<UserRecord> {
 export async function sessionUser(req: NextRequest): Promise<UserRecord | null | NextResponse> {
   if (carriesAppToken(req)) return refuseWith(APP_TOKEN_HERE, 401);
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
-  const refused = session?.viewAs ? supportViewRefusal(req.method, req.nextUrl.pathname) : null;
+  const refused = session?.viewAs ? supportViewRefusal(req.method, routedPath(req)) : null;
   if (refused) return refuseWith(refused, 403);
   // A page that showed another account than the session is in now (auth.ts accountMoved).
   const moved = session ? accountMoved(req, session.tenant, session.id) : null;
@@ -368,7 +369,7 @@ export async function requireOwner(req: NextRequest): Promise<{ tenant: string; 
   if (!session) {
     throw new ApiError("this action needs a signed-in owner, not an API key", 401);
   }
-  const refused = session.viewAs ? supportViewRefusal(req.method, req.nextUrl.pathname) : null;
+  const refused = session.viewAs ? supportViewRefusal(req.method, routedPath(req)) : null;
   if (refused) throw new ApiError(refused, 403);
   if (!await isOwner(session.tenant, session.id)) {
     throw new ApiError("only the organization owner can do this", 403);
