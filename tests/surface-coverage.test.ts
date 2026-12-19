@@ -125,6 +125,7 @@ const SEEN = (where: string) => `reached by a call the scanner cannot evaluate: 
 
 /** Operations the dashboard does not call through /v1, and why. */
 const NOT_IN_DASHBOARD: Record<string, string> = {
+  "POST /v1/organization/repo/land": "An agent's land onto main, called by the agent with its own key (CLI or git); the dashboard shows each land beside pushes in the project's repository deploys.",
   "GET /v1/billing/coding-plan": SERVER("Billing → Plans reads the plan with liveCodingPlanOf (step 8, 17 Dec 2026)"),
   "GET /v1/messages/batches": SERVER("Usage → Batches uses listBatches for the signed-in team"),
   "POST /v1/messages/batches": "Submission takes a model key and a Messages payload through the API or CLI",
