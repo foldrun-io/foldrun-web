@@ -1,7 +1,7 @@
 import { checkChange, land, saveProposal } from "./organization-land";
 import { NextRequest } from "next/server";
 import { can } from "@/platform/permissions";
-import { gitLimit, GitRefusal, withGit } from "@/platform/git-rpc";
+import { assertGitEnabled, gitLimit, GitRefusal, withGit } from "@/platform/git-rpc";
 import { publishBundle, RepoRace } from "@/platform/organization-repo";
 import { loadOrganizationMain, pendingSource } from "@/platform/organization-repo-source";
 import { ApiError, carriesAppToken, cliLoginPerson, requirePermission } from "./api";
@@ -81,6 +81,7 @@ async function caller(req: NextRequest, write: boolean, gateRequest = false) {
 export async function gitHttp(req: NextRequest, repo: string, tail: string) {
   const headers = new Headers({ "cache-control": "no-store" });
   try {
+    assertGitEnabled();
     const discover = req.method === "GET" && tail === "info/refs";
     const service = discover ? req.nextUrl.searchParams.get("service") : tail;
     if ((!discover && req.method !== "POST") || (service !== "git-receive-pack" && service !== "git-upload-pack")) throw new GitRefusal("Unknown Git operation", 404);
