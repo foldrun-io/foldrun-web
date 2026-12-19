@@ -99,6 +99,7 @@ async function postOnce(req: NextRequest) {
         if (room.names.has(name) || exists()) return !(await replayedCreate());
         room.assertRoom();
         saveWorkspace(tenant, name, files, { by: actor.name, operationId: createId, forceRevision: true });
+        await flushRevisions({ tenant, workspace: name });
         return false;
       }));
       if (taken) return refuse(`a project called ${body.name} exists — nothing was changed`, 409);
@@ -142,6 +143,7 @@ async function postOnce(req: NextRequest) {
         if (fs.existsSync(workspaceDir(tenant, name)) || room.names.has(name)) throw new ApiError(`a project called ${name} was made a moment ago — deploy to it instead; nothing was changed`, 409);
         room.assertRoom();
         saveWorkspace(tenant, name, files, { by: actor.name, operationId: createId, forceRevision: true });
+        await flushRevisions({ tenant, workspace: name });
       }));
     }
     return created();
