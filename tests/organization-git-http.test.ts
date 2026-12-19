@@ -27,6 +27,7 @@ mock.module("../server/api.ts", { namedExports: { ...api, requirePermission: asy
   return { tenant: "acme", actor: { kind: "key", name: "fixture", role: "admin", credential: { key: "fixture" }, workspaces: scoped ? ["site"] : null } };
 } } });
 const { gitHttp } = await import("../server/organization-git.ts");
+process.env.FOLDRUN_GIT_ENABLED = "1";
 
 test("Smart HTTP advertises v2, accepts a gzip stream, and queues only an authorized Project", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-git-http-"));
@@ -71,4 +72,27 @@ test("Smart HTTP advertises v2, accepts a gzip stream, and queues only an author
   assert.equal(accepted.status, 200, await accepted.clone().text());
   assert.match(await accepted.text(), /ok refs\/heads\/main/);
   assert.deepEqual(published, ["site"]);
+});
+
+test("with git.enabled off every Smart HTTP door answers 404 and nothing is published", async () => {
+  delete process.env.FOLDRUN_GIT_ENABLED;
+  try {
+    const url = "https://example.test/v1/git/acme.git/";
+    const authorization = "Basic " + Buffer.from("any:fixture-token").toString("base64");
+    const before = main;
+    published = [];
+    for (const service of ["git-upload-pack", "git-receive-pack"]) {
+      const refs = await gitHttp(new NextRequest(url + "info/refs?service=" + service, { headers: { authorization } }), "acme.git", "info/refs");
+      assert.equal(refs.status, 404);
+      assert.match(await refs.text(), /turned off/);
+      const rpc = await gitHttp(new NextRequest(url + service, { method: "POST", body: "0000", headers: {
+        authorization, "content-type": "application/x-" + service + "-request",
+      } }), "acme.git", service);
+      assert.equal(rpc.status, 404);
+    }
+    assert.equal(main, before);
+    assert.deepEqual(published, []);
+  } finally {
+    process.env.FOLDRUN_GIT_ENABLED = "1";
+  }
 });
