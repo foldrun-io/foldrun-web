@@ -1,7 +1,11 @@
+import { isUtf8 } from "node:buffer";
+import { MAX_EDITABLE_FILE } from "@/lib/paths";
+import { redactText, scanFiles, SCAN_RULES } from "@/lib/scan";
+import { disabledGitResponse } from "@/server/organization-git-setting";
 import { checkChange, land, saveProposal } from "./organization-land";
 import { NextRequest } from "next/server";
 import { can } from "@/platform/permissions";
-import { gitLimit, GitRefusal, withGit } from "@/platform/git-rpc";
+import { gitLimit, GitRefusal, type PrivateGit, withGit } from "@/platform/git-rpc";
 import { publishBundle, RepoRace } from "@/platform/organization-repo";
 import { loadOrganizationMain, pendingSource } from "@/platform/organization-repo-source";
 import { ApiError, carriesAppToken, cliLoginPerson, requirePermission } from "./api";
@@ -14,7 +18,7 @@ const packet = (s: string | Buffer) => Buffer.concat([
 
 // A Git packet has a four-digit length, even when the JSON conflict list
 // spans many packets. The REST endpoint always carries the complete list.
-function conflictReport(ref: string, answer: string, sideband: boolean) {
+function refusalReport(ref: string, answer: string, sideband: boolean) {
   const data = Buffer.from(answer);
   const reason = data.length < 60000 ? answer : "Merge conflicts. Read the full result with project repo --land " + ref;
   const status = Buffer.concat([packet("unpack ok\n"), packet("ng " + ref + " " + reason + "\n"), Buffer.from("0000")]);
@@ -29,6 +33,47 @@ function conflictReport(ref: string, answer: string, sideband: boolean) {
   packets.push(packet(Buffer.concat([Buffer.from([1]), status])), Buffer.from("0000"));
   return Buffer.concat(packets);
 }
+const secretRules = SCAN_RULES.map(rule => rule.id).filter(id => id.startsWith("secret/"));
+
+async function pushSecrets(git: PrivateGit, main: string, sha: string) {
+  const raw = await git.command(["diff", "--raw", "--no-abbrev", "--no-renames", "--diff-filter=AMT", "-z", main, sha]);
+  if (!isUtf8(raw)) throw new GitRefusal("Repository paths must be UTF-8");
+  const fields = raw.toString().split("\0");
+  const blobs: { oid: string; path: string }[] = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const [, mode, , oid] = fields[i].split(" ");
+    if (mode !== "160000") blobs.push({ oid, path: fields[i + 1] });
+  }
+  if (!blobs.length) return [];
+  const input = (items: typeof blobs) => Buffer.from(items.map(item => item.oid).join("\n") + "\n");
+  const sizes = (await git.command(["cat-file", "--batch-check=%(objectsize)"], input(blobs))).toString().trim().split("\n");
+  const eligible = blobs.filter((_, i) => Number(sizes[i]) <= MAX_EDITABLE_FILE);
+  const problems: string[] = [];
+  // Amortize process startup across small files, with at most 8 MiB of blob
+  // content in memory. Batch framing is byte-counted, including binary blobs.
+  for (let i = 0; i < eligible.length; i += 16) {
+    const group = eligible.slice(i, i + 16);
+    const batch = await git.command(["cat-file", "--batch"], input(group), group.length * (MAX_EDITABLE_FILE + 80));
+    let offset = 0;
+    for (const { oid, path } of group) {
+      const end = batch.indexOf(10, offset);
+      const [id, type, size] = batch.toString("ascii", offset, end).split(" ");
+      if (id !== oid || type !== "blob") throw new GitRefusal("Could not read pushed blob");
+      const bytes = batch.subarray(end + 1, end + 1 + Number(size));
+      offset = end + bytes.length + 2;
+      if (!isUtf8(bytes) || bytes.includes(0)) continue;
+      const file = { path: path.replace(/^projects\/[^/]+\//, ""), content: bytes.toString() };
+      for (const finding of scanFiles([file], { only: secretRules, allText: true })) {
+        if (!finding.rule.startsWith("secret/")) continue;
+        const printable = redactText(path).replace(/[\x00-\x1f\x7f]/g, "?").slice(0, 1024);
+        problems.push(printable + ":" + (finding.line ?? 1) + " (" + finding.rule + ")");
+        if (problems.length === 10) return problems;
+      }
+    }
+  }
+  return problems;
+}
+
 async function bodyBytes(req: NextRequest, signal: AbortSignal) {
   const encoding = req.headers.get("content-encoding")?.toLowerCase() ?? "identity";
   if (!req.body || !["gzip", "identity"].includes(encoding)) throw new GitRefusal("Expected a Git request body", 415);
@@ -79,6 +124,8 @@ async function caller(req: NextRequest, write: boolean, gateRequest = false) {
 }
 
 export async function gitHttp(req: NextRequest, repo: string, tail: string) {
+  const disabled = disabledGitResponse(req);
+  if (disabled) return disabled;
   const headers = new Headers({ "cache-control": "no-store" });
   try {
     const discover = req.method === "GET" && tail === "info/refs";
@@ -100,6 +147,8 @@ export async function gitHttp(req: NextRequest, repo: string, tail: string) {
       if (!write) return git.command([command, "--stateless-rpc", "."], body);
       const update = await git.receive(body, base.mainSha!);
       const { sha, report } = update;
+      const problems = await pushSecrets(git, base.mainSha!, sha);
+      if (problems.length) return refusalReport(update.ref, "secret found: " + problems.join(", "), body.subarray(0, body.indexOf(10)).includes("side-band-64k"));
       return withRepoChanges(tenant, async () => {
         const current = await caller(req, true);
         if (current.tenant !== tenant) throw new GitRefusal("Organization changed", 403);
@@ -108,7 +157,7 @@ export async function gitHttp(req: NextRequest, repo: string, tail: string) {
           const pinned = await saveProposal(git, base, actor, current.owner, update);
           const answer = await land(git, pinned, actor, current.owner, sha);
           if (answer.conflicts) {
-            return conflictReport(update.ref, JSON.stringify(answer), body.subarray(0, body.indexOf(10)).includes("side-band-64k"));
+            return refusalReport(update.ref, JSON.stringify(answer), body.subarray(0, body.indexOf(10)).includes("side-band-64k"));
           }
           return report;
         }

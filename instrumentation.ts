@@ -131,6 +131,8 @@ export async function register() {
     if (databaseEnabled()) {
       const { runRepoPushJobs } = await import("@/server/repo-push-worker.ts");
       const { commitNextSource } = await import("@/platform/organization-repo-source");
+      const { retireGitBundles } = await import("@/platform/organization-repo");
+      setInterval(() => void retireGitBundles().catch(err => opsError("repo_push.retirement_failed", err)), 60_000).unref();
       let committingSource = false;
       const commitSource = async () => {
         if (committingSource) return;

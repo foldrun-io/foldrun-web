@@ -14,6 +14,7 @@ stub("@/server/auth.ts", { importApiKeys: async () => 0 });
 stub("@/server/service-accounts.ts", { importServiceAccounts: async () => 0 });
 stub("@/server/hosted-services.ts", { startHostedServices: async () => {} });
 stub("@/platform/tracked-customers.ts", { startCustomerBeats: () => {} });
+stub("@/platform/organization-repo", { retireGitBundles: async () => {} });
 stub("@/platform/organization-repo-source", { commitNextSource: async () => {} });
 const jobs = mock.fn(async () => {});
 stub("@/server/project-move-worker.ts", { runProjectMoveJobs: jobs });

@@ -90,7 +90,7 @@ export function GitConnections({ manage }: { manage: boolean }) {
     // Back from GitHub or GitLab: the fragment never reached a server; read it once and clear it. A pending
     // connection is confirmed at once, never behind the list (it reloads the list itself); a notice or an
     // error is shown once the list has answered, so no state is set in the effect's own body.
-    void fetch("/v1/organization/repo").then(async res => { if (res.ok) setBuiltin(await res.json()); }).catch(() => setError($t("settings.git.couldNotLoad")));
+    void fetch("/v1/organization/repo").then(async res => { setBuiltin(res.ok ? await res.json() : null); }).catch(() => setError($t("settings.git.couldNotLoad")));
     const h = new URLSearchParams(window.location.hash.slice(1));
     if (["connect", "requested", "error"].some((key) => h.has(key))) {
       history.replaceState(null, "", window.location.pathname + window.location.search);

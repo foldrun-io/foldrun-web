@@ -68,7 +68,7 @@ interface Repo {
 
 const NAME = { github: "GitHub", gitlab: "GitLab" } as const;
 
-export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string; canEdit: boolean; gitHref: string }) {
+export function ProjectRepo({ workspace, canEdit, gitHref, builtinEnabled }: { builtinEnabled: boolean; workspace: string; canEdit: boolean; gitHref: string }) {
   const [ask, dialog] = useConfirm();
   const [link, setLink] = useState<RepoLinkView | null | undefined>(undefined);
   const [conns, setConns] = useState<Conn[]>([]);
@@ -249,7 +249,7 @@ export function ProjectRepo({ workspace, canEdit, gitHref }: { workspace: string
 
           </div>
         )}
-        {link === null && <p>{$t("components.project-repo.builtinFolder", { folder: `projects/${workspace}/` })}</p>}
+        {builtinEnabled && link === null && <p>{$t("components.project-repo.builtinFolder", { folder: `projects/${workspace}/` })}</p>}
         {deploys.length > 0 && <h3 className="mt-3 font-medium">{$t("components.project-repo.recentDeploys")}</h3>}
         {deploys.length > 0 && <ul>{deploys.map(job => <li key={job.id} className="my-2">
           {job.landed ? $t("components.project-repo.land") : $t("components.project-repo.push")} · <code>{job.sha.slice(0,12)}</code> · <WithEmails text={job.pusher} /> · <LocalTime iso={job.createdAt} /> · {{
