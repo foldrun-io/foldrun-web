@@ -1863,6 +1863,8 @@
     "sessionBindings": "اتصال‌های فعال نشست",
     "messageClaims": "پیام‌های رزروشده",
     "repoConnections": "اتصال‌های مخزن سازمان",
+    "gitlabHooks": "وب‌هوک‌های مخزن GitLab",
+    "pushDeploys": "استقرارهای ناشی از پوش به مخزن",
     "repoDeliveries": "تاریخچهٔ ارسال مخزن",
     "inheritedLibrary": "وابستگی‌های کتابخانهٔ سازمان",
     "dynamicSecretReferences": "ارجاع‌های پویای رمز",

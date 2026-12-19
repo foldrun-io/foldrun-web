@@ -289,6 +289,8 @@ function itemLabel(key: string) {
     case "session_bindings": return $t("workspace.project-move.sessionBindings");
     case "message_claims": return $t("workspace.project-move.messageClaims");
     case "org_repo_connections": return $t("workspace.project-move.repoConnections");
+    case "gitlab_repo_hooks": return $t("workspace.project-move.gitlabHooks");
+    case "repo_push_jobs": return $t("workspace.project-move.pushDeploys");
     case "org_repo_deliveries": return $t("workspace.project-move.repoDeliveries");
     case "inherited_library": return $t("workspace.project-move.inheritedLibrary");
     case "dynamic_secret_references": return $t("workspace.project-move.dynamicSecretReferences");

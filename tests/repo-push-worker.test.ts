@@ -14,6 +14,7 @@ const { workspaceDir } = await import("@/lib/store");
 const { packSnapshot } = await import("@/lib/snapshot-archive");
 const { bindGithubInstallation, saveGitlabConnection } = await import("@/platform/repo-connections");
 const { writeRepoLink } = await import("@/platform/repo-links");
+const { hop_ } = await import("@/platform/ssrf");
 const queue = await import("@/platform/repo-push");
 const connect = await import("../server/repo-connect.ts");
 let next: PushJob;
@@ -32,7 +33,7 @@ mock.module("../server/repo-connect.ts", { namedExports: {
 const { runRepoPushJobs } = await import("../server/repo-push-worker.ts");
 
 for (const provider of ["github","gitlab"] as const) {
-  test(provider + " deploys the pinned archive even if reporting fails", async () => {
+  test(provider + " deploys the pinned archive even if reporting fails", async (t) => {
     const tenant = provider + "-test";
     const { connection } = provider === "github"
       ? await bindGithubInstallation({ tenant, brand: "foldrun", installationId: "99", account: "org", accountType: "Organization", createdBy: "previous-member" })
@@ -51,6 +52,11 @@ for (const provider of ["github","gitlab"] as const) {
     let archive = packSnapshot([{ path: "prefix/AGENTS.md", mode: 0o644, content: Buffer.from(source) }]).archive;
     const states: string[] = [];
     const requests: string[] = [];
+    const guarded: string[] = [];
+    t.mock.method(hop_, "fetch", (url: string, init: RequestInit) => {
+      guarded.push(url);
+      return globalThis.fetch(url, init);
+    });
     const original = globalThis.fetch;
     globalThis.fetch = async (input, init) => {
       const url = new URL(String(input));
@@ -137,6 +143,7 @@ for (const provider of ["github","gitlab"] as const) {
       assert.deepEqual(grants.filter(g => JSON.stringify(g).includes("contents")), [{ repositories:["app"], permissions:{contents:"read"} }]);
       assert.deepEqual(states, ["queued","in_progress","success"]);
     } else {
+      assert.deepEqual(guarded, requests);
       assert.ok(requests.includes("https://gitlab.example.test/api/v4/projects/42/repository/archive.tar.gz?sha=" + next.sha));
       assert.deepEqual(states, ["pending","running","success"]);
     }

@@ -1,5 +1,6 @@
 import { WAITING_FOR_RUNS, RUN_WAIT_EXPIRED } from "../shared/repo-push-reasons";
 import { NextRequest } from "next/server";
+import { fetchPublic } from "@/platform/ssrf";
 import { admitted } from "@/platform/admission";
 import { BRAND_NAMES } from "@/platform/team-brand";
 import { getRepoConnection, type RepoConnection } from "@/platform/repo-connections";
@@ -63,13 +64,17 @@ async function download(job: PushJob, conn: RepoConnection, req: NextRequest) {
     url = `${auth.app.base}/api/v4/projects/${encodeURIComponent(job.repoId)}/repository/archive.tar.gz?sha=${job.sha}`;
   }
   const signal = AbortSignal.timeout(30000);
-  let response = await fetch(url, { headers: { authorization: "Bearer " + token }, redirect: "manual", signal });
+  let response = await fetchPublic(url, { headers: { authorization: "Bearer " + token }, redirect: "manual", signal }, { bound: true, maxBytes: Infinity }); // The streaming reader below enforces the archive limit.
   if (conn.provider === "github" && response.status === 302) {
     const location = new URL(response.headers.get("location") ?? "", url);
+    await response.body?.cancel();
     if (location.origin !== "https://codeload.github.com" || location.username || location.password) throw new Error("Unexpected archive location");
-    response = await fetch(location, { redirect: "error", signal });
+    response = await fetchPublic(location.href, { redirect: "error", signal }, { maxBytes: Infinity });
   }
-  if (!response.ok || !response.body) throw new Error("Archive unavailable");
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    throw new Error("Archive unavailable");
+  }
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -97,8 +102,13 @@ async function run(job: PushJob) {
     const name = BRAND_NAMES[conn.brand] + " deploy";
     if (conn.provider === "gitlab") {
       const { app, token } = await gitlabTokenFor(conn, req);
-      await call(`${app.base}/api/v4/projects/${job.repoId}/statuses/${job.sha}`, { method: "POST", headers: { authorization: "Bearer " + token },
-        form: { state: ({ queued: "pending", in_progress: "running", success: "success", failure: "failed" })[state], name: name + " (" + job.project + ")", description: reason.slice(0,255), ...(details && { target_url: details }) } });
+      const response = await fetchPublic(`${app.base}/api/v4/projects/${job.repoId}/statuses/${job.sha}`, {
+        method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ state: ({ queued: "pending", in_progress: "running", success: "success", failure: "failed" })[state],
+          name: name + " (" + job.project + ")", description: reason.slice(0,255), ...(details && { target_url: details }) }).toString(),
+        redirect: "error", signal: AbortSignal.timeout(10000),
+      }, { bound: true });
+      await response.body?.cancel();
     } else {
       const token = await githubToken(conn, job.repo, "checks");
       const finished = state === "success" || state === "failure";
