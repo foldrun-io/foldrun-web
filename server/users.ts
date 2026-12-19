@@ -20,7 +20,7 @@ import { opsError } from "@/lib/ops-log.ts";
 import { setNewTeamBrand, teamBrand, type Brand } from "@/platform/team-brand";
 import { ensureTenantKey } from "@/platform/tenant-keys.ts";
 import { assertPasswordPolicy } from "@/server/password-policy";
-import { withDataLock } from "@/platform/data-lock.ts";
+import { commitMembership, memberFileContents, withDataLock, writeFileWhole } from "@/platform/data-lock.ts";
 import { anyAccountRetired, accountNameRetired, INSTALL_DIRS } from "@/platform/retired-names.ts";
 import { allUsersDb, liveSessionDb, upsertUserDb, setMembershipsDb, importUsersToDatabase, PEOPLE_LOCK } from "@/platform/users-db";
 import { expandPeople, collapsePeople, snapshotPeople, type Stored } from "@/platform/people.ts";
@@ -238,8 +238,7 @@ export const isUnboundSeal = (sealed: string) => !sealed.startsWith(S2);
 /** The file — still the fallback, still what a backup carries. Exported so
  *  the boot import can hand it to the database once. */
 export function readUsersFile(): UserRecord[] {
-  if (!fs.existsSync(usersFile())) return [];
-  return JSON.parse(fs.readFileSync(usersFile(), "utf8"));
+  return JSON.parse(memberFileContents("users"));
 }
 
 /** Everyone, one record per account they are in (people.ts). */
@@ -288,7 +287,7 @@ function dbInviteStore(t: Db): InviteStore {
   };
 }
 
-function fileInviteStore(): InviteStore & { flush(): void } {
+function fileInviteStore(): InviteStore & { changed(): InviteRow[] | null } {
   let rows: InviteRow[] | null = null;
   let dirty = false;
   const load = () => (rows ??= readInvitesFile());
@@ -326,8 +325,8 @@ function fileInviteStore(): InviteStore & { flush(): void } {
       if (out.length) dirty = true;
       return out;
     },
-    flush() {
-      if (dirty && rows) writeInvitesFile(rows);
+    changed() {
+      return dirty ? rows : null;
     },
   };
 }
@@ -381,18 +380,13 @@ async function mutateUsers<T>(fn: (users: UserRecord[], invites: InviteStore, t?
     const value = await fn(users, invites);
     if (was) assertPeopleChange(was, users);
     const stored = JSON.stringify(collapsePeople(users, handed), null, 2);
-    // The invites first: a crash between the two writes then leaves an
-    // invite used and no member — refused, never a link that works twice.
-    invites.flush();
-    // Only when the people changed (a look under the lock writes nothing),
-    // and whole: a temp file beside it, renamed over, so a crash leaves the
-    // old list or the new one, never half of either.
-    if (stored !== before) {
-      const file = usersFile();
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
-      fs.writeFileSync(tmp, stored, { mode: 0o600 });
-      fs.renameSync(tmp, file);
+    const changed = invites.changed();
+    if (changed && stored !== before) {
+      commitMembership({ invites: JSON.stringify(changed, null, 2), users: stored });
+    } else if (changed) {
+      writeInvitesFile(changed);
+    } else if (stored !== before) {
+      writeFileWhole(usersFile(), stored);
     }
     return value;
   });
