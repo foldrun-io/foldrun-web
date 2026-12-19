@@ -98,6 +98,7 @@ const KEY_MAX = 255;
 const CLAIM_TRIES = 3;
 
 interface Stored {
+  owner?: string;
   fp: string;
   /** fresh: the fingerprint is kept, the answer is made again on a retry (REPLAY_FRESH_HEADER). */
   state: "pending" | "done" | "fresh";
@@ -153,19 +154,26 @@ async function claim(id: string, value: Stored): Promise<Stored | null | "unavai
   return null;
 }
 
-/** Keep an in-flight claim alive while its handler still runs. */
-async function touch(id: string): Promise<void> {
+/** Compare the complete prior value for legacy receipts without an owner as
+ * well. Lua conducts the read and conditional mutation in one Redis call. */
+async function changeClaim(id: string, expected: Stored, action: "renew" | "store" | "release", value?: Stored) {
   const c = await cacheClient();
+  const ttl = action === "renew" ? PENDING_TTL_SEC : IDEMPOTENCY_TTL_SEC;
   if (c) {
     try {
-      await c.expire(`idemr:${id}`, PENDING_TTL_SEC);
-      return;
-    } catch (err) {
-      cacheMissed("touch", err);
-    }
+      await c.eval(`
+        if redis.call('get', KEYS[1]) ~= ARGV[1] then return 0 end
+        if ARGV[2] == 'renew' then return redis.call('expire', KEYS[1], ARGV[3]) end
+        if ARGV[2] == 'release' then return redis.call('del', KEYS[1]) end
+        return redis.call('set', KEYS[1], ARGV[4], 'EX', ARGV[3])
+      `, 1, `idemr:${id}`, JSON.stringify(expected), action, ttl, value ? JSON.stringify(value) : "");
+    } catch (err) { cacheMissed(action, err); }
+    return;
   }
   const hit = memory.get(id);
-  if (hit && hit.v.state === "pending") hit.until = Date.now() + PENDING_TTL_SEC * 1000;
+  if (!hit || hit.until <= Date.now() || hit.v !== expected) return;
+  if (action === "release") memory.delete(id);
+  else memory.set(id, { v: value ?? expected, until: Date.now() + ttl * 1000 });
 }
 
 function withoutSecrets(body: string, fields: string[] | undefined): string {
@@ -235,29 +243,6 @@ async function claimed(id: string): Promise<boolean> {
   }
   const hit = memory.get(id);
   return !!hit && hit.until > Date.now();
-}
-
-async function store(id: string, value: Stored): Promise<void> {
-  const c = await cacheClient();
-  if (c) {
-    try {
-      await c.set(`idemr:${id}`, JSON.stringify(value), "EX", IDEMPOTENCY_TTL_SEC);
-      return;
-    } catch (err) {
-      cacheMissed("store", err);
-    }
-  }
-  memory.set(id, { v: value, until: Date.now() + IDEMPOTENCY_TTL_SEC * 1000 });
-}
-
-async function release(id: string): Promise<void> {
-  memory.delete(id);
-  const c = await cacheClient();
-  if (c) {
-    try {
-      await c.del(`idemr:${id}`);
-    } catch {}
-  }
 }
 
 /** For tests. */
@@ -375,7 +360,8 @@ async function keyed(req: NextRequest, id: string, operation: string, handler: (
   // plain sha256 of it in Redis for a day is a guessing target offline.
   const fp = sha(`${operation}${requestQuery(req.nextUrl)}\n`) + crypto.createHmac("sha256", installKey()).update(bytes).digest("hex");
 
-  const prior = await claim(id, { fp, state: "pending" });
+  const pending: Stored = { fp, state: "pending", owner: crypto.randomUUID() };
+  const prior = await claim(id, pending);
   if (prior === "unavailable") {
     // The caller asked for at most once, and this pod cannot promise it.
     return refuseWith("this request carries an Idempotency-Key, and the store that keeps it is not answering — retry in a moment", 503, { retry_after: 2 }, { headers: { "retry-after": "2" } });
@@ -388,11 +374,11 @@ async function keyed(req: NextRequest, id: string, operation: string, handler: (
       return refuseWith("a request with this Idempotency-Key is still being answered — retry in a moment", 409, { retry_after: 1 }, { headers: { "retry-after": "1" } });
     }
     // The same request, whose answer is made again (its handler finds the same work and says what it is now).
-    if (prior.state === "fresh") return answer(req, id, fp, handler, opts, true);
+    if (prior.state === "fresh") return answer(req, id, prior, handler, opts, true);
     if (prior.status === 503 && prior.body && opts.confirmReplay) {
       const confirmed = await opts.confirmReplay(prior.body);
       if (confirmed?.ok) {
-        const res = await answer(req, id, fp, async () => confirmed, opts, true);
+        const res = await answer(req, id, prior, async () => confirmed, opts, true);
         res.headers.set("idempotent-replayed", "true");
         return res;
       }
@@ -406,7 +392,7 @@ async function keyed(req: NextRequest, id: string, operation: string, handler: (
     });
   }
 
-  return answer(req, id, fp, handler, opts, false);
+  return answer(req, id, pending, handler, opts, false);
 }
 
 /** A kept answer in today's shape, rendered for the version this retry is
@@ -455,16 +441,19 @@ const operationIds = new WeakMap<NextRequest, string>();
 export function requestOperationId(req: NextRequest) { return operationIds.get(req); }
 
 /** Run the handler under the claim `id` and keep what may be kept of its answer. */
-async function answer(req: NextRequest, id: string, fp: string, handler: () => Promise<Response>, opts: IdempotentOptions, again: boolean): Promise<Response> {
+async function answer(req: NextRequest, id: string, expected: Stored, handler: () => Promise<Response>, opts: IdempotentOptions, again: boolean): Promise<Response> {
   let res: Response;
-  const beat = setInterval(() => void touch(id), HEARTBEAT_MS);
+  const { fp } = expected;
+  const store = (value: Stored) => changeClaim(id, expected, "store", { ...value, owner: crypto.randomUUID() });
+  const release = () => changeClaim(id, expected, "release");
+  const beat = setInterval(() => { if (!again) void changeClaim(id, expected, "renew"); }, HEARTBEAT_MS);
   beat.unref?.();
   try {
     operationIds.set(req, sha(id + fp));
     res = await handler();
   } catch (err) {
     // A key that was kept fresh stays so: its fingerprint still guards it.
-    if (!again) await release(id);
+    if (!again) await release();
     throw err;
   } finally {
     operationIds.delete(req);
@@ -472,7 +461,7 @@ async function answer(req: NextRequest, id: string, fp: string, handler: () => P
   }
   if (res.headers.get(REPLAY_FRESH_HEADER)) {
     res.headers.delete(REPLAY_FRESH_HEADER);
-    await store(id, { fp, state: "fresh" });
+    await store({ fp, state: "fresh" });
     return res;
   }
   const type = res.headers.get("content-type") ?? "";
@@ -483,8 +472,8 @@ async function answer(req: NextRequest, id: string, fp: string, handler: () => P
   res.headers.delete(KEEP_REPLAY_HEADER);
   if ((res.status >= 500 && !keep) || type.includes("text/event-stream") || res.headers.get(NO_REPLAY_HEADER)) {
     res.headers.delete(NO_REPLAY_HEADER);
-    if (again) await store(id, { fp, state: "fresh" });
-    else await release(id);
+    if (again) await store({ fp, state: "fresh" });
+    else await release();
     return res;
   }
   try {
@@ -500,10 +489,10 @@ async function answer(req: NextRequest, id: string, fp: string, handler: () => P
     const legacy = kept ? withoutSecrets(kept.legacy, opts.secretFields) : sent;
     const body = legacy.length <= MAX_STORED ? legacy : sent;
     const canonical = kept ? withoutSecrets(kept.canonical, opts.secretFields) : undefined;
-    if (body.length > MAX_STORED) await release(id);
-    else await store(id, { fp, state: "done", status: res.status, body, type: type || "application/json", ...(res.headers.get("location") ? { location: res.headers.get("location")! } : {}), ...(canonical !== undefined && canonical.length <= MAX_STORED ? { canonical } : {}) });
+    if (body.length > MAX_STORED) await release();
+    else await store({ fp, state: "done", status: res.status, body, type: type || "application/json", ...(res.headers.get("location") ? { location: res.headers.get("location")! } : {}), ...(canonical !== undefined && canonical.length <= MAX_STORED ? { canonical } : {}) });
   } catch {
-    await release(id);
+    await release();
   }
   return res;
 }

@@ -160,3 +160,20 @@ test("a backup retry across the route move uses the existing idempotency claim",
   assert.equal(retry.headers.get("idempotent-replayed"), "true");
   assert.deepEqual(await retry.json(), { request: "restore-1" });
 });
+
+test("a late handler cannot overwrite the replacement claim's answer", async () => {
+  const { idempotent } = await import("../server/idempotency.ts");
+  const request = () => new NextRequest("http://localhost/v1/fence", {
+    method: "POST", headers: { authorization: "Bearer " + key, "idempotency-key": "replacement" }, body: "{}",
+  });
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<Response>();
+  const old = idempotent(request(), async () => { started.resolve(); return finish.promise; });
+  await started.promise;
+  resetIdempotencyMemory();
+  await idempotent(request(), async () => Response.json({ generation: 2 }));
+  finish.resolve(Response.json({ generation: 1 }));
+  await old;
+  const replay = await idempotent(request(), async () => assert.fail("expected a receipt"));
+  assert.deepEqual(await replay.json(), { generation: 2 });
+});
