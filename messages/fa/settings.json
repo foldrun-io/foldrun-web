@@ -963,6 +963,7 @@
     "noneYet": "هنوز چیزی وصل نیست",
     "noneYetBody": "GitHub یا GitLab را وصل کنید، سپس در تنظیمات یک پروژه مخزنی را پیوند دهید.",
     "suspended": "در GitHub معلق شده",
+    "reconnectNeeded": "اتصال دوباره به GitLab",
     "connectedOn": "وصل‌شده در",
     "disconnect": "قطع اتصال",
     "disconnecting": "در حال قطع اتصال…",
