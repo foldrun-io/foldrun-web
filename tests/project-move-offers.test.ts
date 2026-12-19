@@ -260,6 +260,32 @@ test("rename needs consent to the reviewed name, and only one racing decision wi
 });
 
 
+test("accept refuses while a rename or delete of either project is still pending", async () => {
+  const { saveProjectOperation, finishProjectOperation } = await import("@/platform/project-lifecycle");
+  const { id } = await offer("stalled", idDestination, senderHeaders);
+  await deliver();
+  const review = await (await read(id, targetHeaders)).json();
+  // A delete that stopped half way keeps its mark after its lock is gone.
+  const stalled = { id: "op-stalled", tenant: "source", project: "stalled", to: null, actor: source.id, webhookFlows: [], phase: "delete-files" };
+  saveProjectOperation(stalled);
+  try {
+    await codeIs(await decide(id, "accept", targetHeaders, { reviewVersion: review.reviewVersion }), 409, "move_blocked");
+  } finally {
+    finishProjectOperation(stalled);
+  }
+  // A rename in the destination onto the name the move would take.
+  const renaming = { id: "op-renaming", tenant: "target", project: "elsewhere", to: "stalled", actor: target.id, webhookFlows: [], phase: "copy" };
+  saveProjectOperation(renaming);
+  try {
+    await codeIs(await decide(id, "accept", targetHeaders, { reviewVersion: review.reviewVersion }), 409, "move_blocked");
+  } finally {
+    finishProjectOperation(renaming);
+  }
+  assert.equal((await readMove(id))?.status, "requested");
+  const accepted = await decide(id, "accept", targetHeaders, { reviewVersion: review.reviewVersion });
+  assert.equal(accepted.status, 202, await accepted.clone().text());
+});
+
 test("accept saves consent without creating a destination project", async () => {
   const { id } = await offer("accepted", idDestination, senderHeaders);
   await deliver();

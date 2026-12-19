@@ -14,7 +14,7 @@ import type { Db } from "@/platform/db";
 import { inventoryProjectMove, projectMoveIdentity, lockedMoveInventory } from "@/platform/project-move";
 import { createMove, listMoves, moveStatus, readMove, saveMove, type MoveAction, type MoveDestination, type MoveDirection, type MoveOffer, type MoveStatus } from "@/platform/project-move-offers";
 import { setting } from "@/platform/settings";
-import { assertProjectMoveAccess, lockMoveEndpoints, lockMoveSnapshots, projectMoveNames } from "@/platform/project-move-fence";
+import { assertProjectMoveAccess, lockMoveEndpoints, ProjectMoving, lockMoveSnapshots, projectMoveNames } from "@/platform/project-move-fence";
 import { assertMoveLayout, endpoints, MoveExecutionError, moveObjectStoreAvailable } from "@/platform/project-move-worker";
 import { platform } from "@/lib/platform";
 import { flushRevisions, snapshotFiles } from "@/lib/workspace-revisions";
@@ -293,6 +293,7 @@ export async function decideMove(req: NextRequest, who: Person, id: string, body
         break;
       case "accept":
         requireReview(review!, body.reviewVersion);
+        await refuseLifecycle(offer);
         if (offer.targetProject && offer.confirmedReview !== review!.reviewVersion) fail("The source must confirm the proposed name for this review.", 409, "stale_review");
         if (!review!.capacity.projects.nameAvailable) fail("The destination project name is in use.", 409, "move_name_conflict");
         if (!review!.capacity.projects.fits) fail("The destination is at its project limit.", 402, "plan_limit");
@@ -366,6 +367,19 @@ export async function decideMove(req: NextRequest, who: Person, id: string, body
     });
   };
   return execute ? withMoveProjectLocks(offer.source, offer.project, offer.target!, offer.targetProject ?? offer.project, decide) : decide();
+}
+
+// A rename or delete that stopped half way keeps its mark after its lock is
+// gone: accepting then would copy a half-deleted project, or reserve a name a
+// rename in the destination is still taking (security check, 19 Dec 2026).
+async function refuseLifecycle(offer: MoveOffer) {
+  try {
+    await assertProjectMoveAccess(offer.source, offer.project, true);
+    await assertProjectMoveAccess(offer.target!, offer.targetProject ?? offer.project, true);
+  } catch (err) {
+    if (err instanceof ProjectMoving) fail("A rename or delete of this project, or of the destination name, has not finished.", 409, "move_blocked", 5);
+    throw err;
+  }
 }
 
 export async function checkMoveExecution(offer: MoveOffer) {
