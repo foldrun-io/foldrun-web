@@ -24,14 +24,14 @@ import { databaseEnabled, db } from "@/platform/db";
 import { retargetMemberWorkspaces } from "@/server/users";
 import { ApiError } from "./api";
 import { randomUUID } from "node:crypto";
-import { renameImpact, renameWorkspaceAsync, listTenants, listWorkspaceNames, deleteWorkspaceAsync, workspaceDir } from "@/lib/store";
+import { liveRunsAsync, renameImpact, renameWorkspaceAsync, listTenants, listWorkspaceNames, deleteWorkspaceAsync, workspaceDir } from "@/lib/store";
 import { projectOperations, projectOperation, saveProjectOperation, finishProjectOperation, type ProjectOperation } from "@/platform/project-lifecycle";
 import { markList, marksInDatabase } from "@/platform/marks";
 
-export function secretsLetGo(tenant: string, from: string, to: string | null, done: string): void {
+export function secretsLetGo(tenant: string, from: string, to: string | null, done: string, checkOnly = false): void {
   let failed: string[];
   try {
-    failed = retargetSecretWorkspaces(tenant, from, to).failed;
+    failed = retargetSecretWorkspaces(tenant, from, to, checkOnly).failed;
   } catch (err) {
     throw new ApiError(`${done}: the vault could not be updated — ${err instanceof Error ? err.message : String(err)}. Try again.`, 503);
   }
@@ -113,8 +113,25 @@ async function cleanDeletedProject(op: ProjectOperation) {
   secretsLetGo(tenant, workspace, null, `${workspace} was deleted`);
   await forgetWorkspaceInGrants(tenant, workspace);
   await forgetWorkspaceInPeopleAndKeys(tenant, workspace, null, actor);
-  await audit("project.deleted", { actor: actor, tenant, subject: workspace, detail: { workspace } });
+  await audit("project.deleted", { actor: actor, tenant, subject: workspace, deliveryId: op.id + "/deleted", detail: { workspace } });
   finishProjectOperation(op);
+}
+
+function recordOperationFailure(op: ProjectOperation, err: unknown): never {
+  if (op.phase === "prepare") {
+    finishProjectOperation(op);
+  } else {
+    const reason = err instanceof Error ? err.message : String(err);
+    const fault = err as { code?: string; status?: number } | null;
+    op.failures = (op.failures ?? 0) + 1;
+    if (op.failures >= 5 || ["EROFS", "EACCES", "EPERM"].includes(fault?.code ?? "") ||
+        (fault?.status && fault.status >= 400 && fault.status < 500 && fault.status !== 429) ||
+        reason.includes("cannot move files to a new project name")) {
+      op.stopped = { at: new Date().toISOString(), reason };
+    }
+    saveProjectOperation(op);
+  }
+  throw err;
 }
 
 export async function removeProject(tenant: string, project: string, actor: string, expectedId?: string) {
@@ -129,10 +146,13 @@ export async function removeProject(tenant: string, project: string, actor: stri
     if (op && (op.project !== project || op.to !== null)) throw new ApiError("Project is moving", 409);
     if (!op) {
       requireWorkspace(tenant, project);
+      await captureProjectRuns(tenant, project);
+      secretsLetGo(tenant, project, null, "Nothing was deleted", true);
       op = { id: randomUUID(), tenant, project, actor, to: null, phase: "delete", webhookFlows: [] };
       saveProjectOperation(op);
     }
-    await cleanDeletedProject(op);
+    if (expectedId && op.stopped) return;
+    try { await cleanDeletedProject(op); } catch (err) { recordOperationFailure(op, err); }
   }, { ownershipChange: resuming });
 }
 
@@ -150,49 +170,55 @@ export async function renameProject(tenant: string, project: string, to: string,
       const held = workspacePause(await adminState(tenant), project);
       if (held && !held.resumedAt) throw new ApiError(`${project} is paused — resume it before renaming it`, 409);
       if (fs.existsSync(workspaceDir(tenant, to)) || (await projectNames(tenant, true)).has(to)) throw new ApiError(`project ${to} already exists`, 409);
+      if ((await liveRunsAsync(tenant, project)).length) throw new ApiError("Runs are in flight. Retry the rename after they finish.", 409);
+      secretsLetGo(tenant, project, to, "Nothing was renamed", true);
       await updateSettings?.();
       op = { id: randomUUID(), tenant, project, actor, to, phase: "prepare", webhookFlows: renameImpact(tenant, project).webhookFlows };
       saveProjectOperation(op);
     }
-    if (op.phase === "prepare") {
-      // Finish every destructive destination cleanup before moving any source
-      // data. Replaying later phases only transfers remaining source records.
-      await purgeWorkspaceStorage(tenant, to);
-      await revokeWorkspaceShares(tenant, to);
-      await dropWorkspaceRevisions(tenant, to);
-      dropLocalHistory(tenant, to);
-      records()?.workspaceDrop(tenant, to);
-      op.phase = "move";
-      saveProjectOperation(op);
-    }
-    if (op.phase === "move") {
+    if (expectedId && op.stopped) return [];
+    try {
+      if (op.phase === "prepare") {
+        // Finish every destructive destination cleanup before moving any source
+        // data. Replaying later phases only transfers remaining source records.
+        await purgeWorkspaceStorage(tenant, to);
+        await revokeWorkspaceShares(tenant, to);
+        await dropWorkspaceRevisions(tenant, to);
+        dropLocalHistory(tenant, to);
+        records()?.workspaceDrop(tenant, to);
+        op.phase = "move";
+        saveProjectOperation(op);
+      }
+      if (op.phase === "move") {
+        secretsLetGo(tenant, project, to, "Project rename is pending");
+        await forgetWorkspaceInGrants(tenant, project);
+        await renameWorkspaceSessionMessages(tenant, project, to, () => holdingProjectsForSubscriptions(tenant, [project, to], async () => {
+          await retargetSubscriptionWorkspaces(tenant, project, to);
+          if (mirrorOn() && !fs.existsSync(workspaceDir(tenant, project)) && !fs.existsSync(workspaceDir(tenant, to))) {
+            await syncFromHeads(tenant, project);
+            await syncFromHeads(tenant, to);
+          }
+          await renameWorkspaceAsync(tenant, project, to, true);
+          if (!databaseEnabled()) await retargetServiceAccounts(tenant, project, to);
+          await moveWorkspaceStorage(tenant, project, to, true);
+        }));
+        op.phase = "references";
+        saveProjectOperation(op);
+      }
+      await moveWorkspaceShares(tenant, project, to, true);
       secretsLetGo(tenant, project, to, "Project rename is pending");
       await forgetWorkspaceInGrants(tenant, project);
-      await renameWorkspaceSessionMessages(tenant, project, to, () => holdingProjectsForSubscriptions(tenant, [project, to], async () => {
-        await retargetSubscriptionWorkspaces(tenant, project, to);
-        if (mirrorOn() && !fs.existsSync(workspaceDir(tenant, project)) && !fs.existsSync(workspaceDir(tenant, to))) {
-          await syncFromHeads(tenant, project);
-          await syncFromHeads(tenant, to);
-        }
-        await renameWorkspaceAsync(tenant, project, to, true);
-        if (!databaseEnabled()) await retargetServiceAccounts(tenant, project, to);
-        await moveWorkspaceStorage(tenant, project, to, true);
-      }));
-      op.phase = "references";
-      saveProjectOperation(op);
-    }
-    await moveWorkspaceShares(tenant, project, to, true);
-    secretsLetGo(tenant, project, to, "Project rename is pending");
-    await forgetWorkspaceInGrants(tenant, project);
-    await forgetWorkspaceInPeopleAndKeys(tenant, project, to, op.actor);
-    finishProjectOperation(op);
-    return op.webhookFlows;
+      await forgetWorkspaceInPeopleAndKeys(tenant, project, to, op.actor);
+      finishProjectOperation(op);
+      return op.webhookFlows;
+    } catch (err) { return recordOperationFailure(op, err); }
   }, bypass), bypass);
 }
 
 export async function resumeProjectOperations() {
   const ops = marksInDatabase() ? markList<ProjectOperation>(null, "project-lifecycle").map(r => r.data) : listTenants().flatMap(projectOperations);
   for (const op of ops) {
+    if (op.stopped) continue;
     try {
       if (op.to === null) await removeProject(op.tenant, op.project, op.actor, op.id);
       else await renameProject(op.tenant, op.project, op.to, op.actor, op.id);
