@@ -97,3 +97,18 @@ test("key creation replays its domain receipt after a cache restart", async () =
   assert.equal(replay.id, id);
   assert.equal(replay.key, null);
 });
+
+test("an authorized setup mint replays after a cache restart", async () => {
+  const { POST } = await import("../app/v1/keys/route.ts");
+  const issue = () => POST(new NextRequest("http://localhost:3900/v1/keys", {
+    method: "POST", headers: { "idempotency-key": "setup-mint", "content-type": "application/json" },
+    body: JSON.stringify({ tenant: "setup-crash", label: "setup" }),
+  }));
+  const first = await issue();
+  assert.equal(first.status, 200);
+  const id = (await first.json()).id;
+  resetIdempotencyMemory();
+  const second = await (await issue()).json();
+  assert.equal(second.id, id);
+  assert.equal(second.key, null);
+});

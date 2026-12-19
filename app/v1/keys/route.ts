@@ -14,7 +14,7 @@ import { listWorkspaces, listFlows } from "@/lib/store";
 import { isA2aPublished } from "@/lib/a2a-publish";
 import { errorResponse, ApiError, refuse } from "@/server/api";
 import { domainMutation } from "@/server/domain-receipt";
-import { idempotent } from "@/server/idempotency";
+import { identifySetupMint, idempotent } from "@/server/idempotency";
 import { gatewayOffered, gatewayUrl, withGatewaySpend } from "@/server/gateway-keys";
 import { jsonObject } from "@/server/body";
 import { assertServiceKeyManager, getServiceAccount, isServiceKey, serviceManager, SERVICE_KEY_MAX_DAYS } from "@/server/service-accounts";
@@ -107,6 +107,7 @@ async function postOnce(req: NextRequest) {
     const bodyOf = async () => (parsed ??= ((await jsonObject(req)) ?? {}) as Record<string, unknown>);
     const { tenant, minter, who, by } = await authorize(req, async () => (await bodyOf()).tenant as string | undefined);
     const raw = await bodyOf();
+    if (by === "setup") identifySetupMint(req, tenant, raw);
     if (raw.purpose === "gateway") {
       return versionedJson(req, errorBody(GATEWAY_KEY_RETIREMENT, 400, { code: "gateway_key_retired" }), { status: 400 });
     }

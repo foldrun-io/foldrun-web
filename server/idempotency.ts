@@ -355,6 +355,18 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
   }
 }
 
+/** The setup token is authorized by the keys route. Give its bootstrap mint a
+ * durable receipt even before the installation has its first user. */
+export function identifySetupMint(req: NextRequest, tenant: string, body: unknown) {
+  const key = req.headers.get("idempotency-key")?.trim();
+  if (!key || requestReceipts.has(req)) return;
+  const hash = (parts: unknown[]) => crypto.createHmac("sha256", installKey()).update(JSON.stringify(parts)).digest("hex");
+  requestReceipts.set(req, {
+    id: hash(["setup-key", tenant, req.headers.get("x-foldrun-setup-token"), key]).slice(0, 40),
+    fp: hash([req.method, req.nextUrl.pathname, req.nextUrl.search, body]),
+  });
+}
+
 async function keyed(req: NextRequest, id: string, operation: string, handler: () => Promise<Response>, opts: IdempotentOptions): Promise<Response> {
   const stated = !opts.useRouteFingerprint && isMcpInnerCall(req.headers) ? fingerprintBodyOf(req) : undefined;
   const bytes = stated !== undefined ? new TextEncoder().encode(stated) : opts.fingerprint ? await opts.fingerprint(req) : new Uint8Array(await req.clone().arrayBuffer());
