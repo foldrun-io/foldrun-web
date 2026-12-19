@@ -35,6 +35,8 @@ import { verifySession, SESSION_COOKIE } from "./users.ts";
 import { supportExempt } from "./view-as.ts";
 import { attachmentDefault, resolveVersion, deprecationFor, deprecationHeaders, errorShapeFor, RESOLVED_VERSION_HEADER, ERROR_SHAPE_HEADER, BOTH_NAMES_HEADER, CURRENT_API_VERSION, type ErrorShape } from "./api-version.ts";
 import { errorBody } from "./error-shape.ts";
+import { LEGACY_ALIAS_DEPRECATED_AT, LEGACY_ALIAS_LINK, LEGACY_ALIAS_SUNSET_AT, LEGACY_ALIAS_VERSION, legacyAliasOpen, type LegacyAlias } from "./legacy-routes.ts";
+import { opsLog } from "@/lib/ops-log.ts";
 import { brandForHost } from "./locale-host.ts";
 
 export const WINDOW_SEC = 60;
@@ -108,6 +110,15 @@ interface Caller {
   /** Who it is, for a person reading API usage: `key "ci" (fr_ab12cd34ef…)`,
    *  `a signed-in person (user <id>)`. Never the secret. */
   who: string;
+}
+
+/** What kind of credential called, for a log line: never which one. */
+function credentialKind(caller: Caller | null): string {
+  if (!caller) return "none";
+  if (caller.credential.startsWith("key:mcp-")) return "mcp";
+  if (caller.credential.startsWith("key:app-")) return "app";
+  if (caller.credential.startsWith("key:")) return "key";
+  return caller.credential.startsWith("support:") ? "support" : "session";
 }
 
 const CALLER_TTL_MS = 30_000;
@@ -262,7 +273,7 @@ export async function errorShapeOf(req: NextRequest): Promise<ErrorShape> {
  * API version answers it, whether it is over its rate limit, and whether the
  * route is deprecated. Never throws.
  */
-export async function apiGate(req: NextRequest): Promise<Gate> {
+export async function apiGate(req: NextRequest, alias: LegacyAlias | null = null): Promise<Gate> {
   const headers: Record<string, string> = {};
   const caller = await callerOf(req);
   const profile = caller ? await accountProfile(caller.tenant) : null;
@@ -286,14 +297,26 @@ export async function apiGate(req: NextRequest): Promise<Gate> {
     const legacy = attachmentDefault(req.method, req.nextUrl.pathname);
     if (legacy && version.version > legacy) version.version = legacy;
   }
+  // An R1 alias without a header or a pin answers as production did before
+  // the rename (server/legacy-routes.ts).
+  if (alias && !header?.trim() && !pin && version.version > LEGACY_ALIAS_VERSION) version.version = LEGACY_ALIAS_VERSION;
   const shape = errorShapeFor(version.version, browser);
   headers["foldrun-version"] = version.version;
   const dep = deprecationFor(req.method, req.nextUrl.pathname);
   if (dep) Object.assign(headers, deprecationHeaders(dep));
+  if (alias) {
+    Object.assign(headers, deprecationHeaders({ deprecatedAt: LEGACY_ALIAS_DEPRECATED_AT, sunsetAt: LEGACY_ALIAS_SUNSET_AT, link: LEGACY_ALIAS_LINK }));
+    headers.link += `, <${alias.to}>; rel="successor-version"`;
+    opsLog("info", "api.legacy_route", { tenant: caller?.tenant ?? "none", method: req.method, route: alias.route, target: alias.target, credential: credentialKind(caller), version: version.version });
+  }
   // Who meets which version, and who still calls a route on its way out —
   // what API keys → API shows and the sunset warnings are sent from
   // (platform api-usage.ts). Counted in memory; never waits, never throws.
-  if (caller) recordApiCall({ tenant: caller.tenant, version: version.version, ...(dep ? { route: dep.route, credential: caller.who } : {}) });
+  const outgoing = alias?.route ?? dep?.route;
+  if (caller) recordApiCall({ tenant: caller.tenant, version: version.version, ...(outgoing ? { route: outgoing, credential: caller.who } : {}) });
+  if (alias && !legacyAliasOpen()) {
+    return { refuse: NextResponse.json(errorBody(`${alias.route} was removed on ${LEGACY_ALIAS_SUNSET_AT}: it is ${alias.target} now`, 404, { code: "route_moved" }, shape, brandForHost(req.headers.get("host"))), { status: 404 }), headers, requestHeaders: {} };
+  }
   // A route that moved, past its sunset: where it went, never a bare 404.
   if (dep?.movedTo && dep.sunsetAt && dep.sunsetAt <= new Date().toISOString().slice(0, 10)) {
     return { refuse: NextResponse.json(errorBody(`${dep.route} was removed on ${dep.sunsetAt}: it is ${dep.movedTo} now`, 404, { code: "route_moved" }, shape, brandForHost(req.headers.get("host"))), { status: 404 }), headers, requestHeaders: {} };
