@@ -207,3 +207,17 @@ test("a dry run to a point that would fail the deploy checks carries their issue
   const clean = await (await restore({ to: (await headSha("acme", "desk"))!, dryRun: true })).json();
   assert.deepEqual(clean.issues, []);
 });
+
+test("the restore request and its pending notice survive a lost answer", async () => {
+  const send = () => requestsRoute.POST(new NextRequest("http://x/v1/organization/backups/requests", {
+    method: "POST", headers: { ...auth(), "idempotency-key": "restore-interrupted" },
+    body: JSON.stringify({ what: "runs", target: "yesterday" }),
+  }));
+  const first = (await (await send()).json()).request;
+  assert.equal(first.notified, false);
+  (await import("../server/idempotency.ts")).resetIdempotencyMemory();
+  const next = (await (await send()).json()).request;
+  assert.equal(next.id, first.id);
+  const pending = await (await import("../server/restore-notices.ts")).pendingRestoreNotices();
+  assert.equal(pending.filter(r => r.id === first.id).length, 1);
+});

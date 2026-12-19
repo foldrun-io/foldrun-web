@@ -87,6 +87,7 @@ export async function platformSend(
   about?: string,
   /** The brand the mail speaks for; unset: the team's home brand. */
   brand?: Brand,
+  idempotency?: { key: string; createdAt: number },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const mail = authMail(tenant, await brandOf(tenant, brand));
   if (!mail) return { ok: false, error: "the platform has no mail credential (FOLDRUN_RESEND_API_KEY)" };
@@ -101,7 +102,7 @@ export async function platformSend(
     if (person && (await accountsOf(person.id)).length > 1) return { ok: false, error: "the platform has no mail credential (FOLDRUN_RESEND_API_KEY)" };
   }
   // Branded here already (sender and words): no second brand read that could drop a reset.
-  const res = await sendMail({ tenant, mail, face: null, to, subject, text, html, category });
+  const res = await sendMail({ tenant, mail, face: null, to, subject, text, html, category, idempotency });
   if (!res.ok) return { ok: false, error: res.status ? `the mail service refused it (HTTP ${res.status})` : res.error ?? "not sent" };
   return { ok: true };
 }
@@ -352,7 +353,7 @@ export function sendRestoreRequestNotice(
     `Asked at:  ${r.at}\n` +
     `Request:   ${r.id}\n\n` +
     `Note: ${r.note || "(none)"}\n\n` +
-    `Nothing has been restored. The runbook is foldrun-infra dev/README.md, "Restore"; restore into a scratch volume and copy back only this organization's paths.\n`, undefined, "account");
+    `Nothing has been restored. The runbook is foldrun-infra dev/README.md, "Restore"; restore into a scratch volume and copy back only this organization's paths.\n`, undefined, "account", undefined, undefined, { key: "restore-" + r.id, createdAt: Date.parse(r.at) });
 }
 
 /**

@@ -15,10 +15,8 @@ import { versionedJson } from "@/server/api-version";
 import { opsLog } from "@/lib/ops-log.ts";
 import { NextRequest } from "next/server";
 import { requireCaller, requirePermission, actorOf, errorResponse, ApiError, assertWorkspaceScope } from "@/server/api";
-import { createRestoreRequest, listRestoreRequests, markRestoreRequestNotified } from "@/platform/backups";
-import { platformAccount } from "@/platform/admin";
-import { ownerOf } from "@/server/users";
-import { sendRestoreRequestNotice } from "@/server/email";
+import { listRestoreRequests } from "@/platform/backups";
+import { recordRestore, deliverRestoreNotice } from "@/server/restore-notices";
 import { audit } from "@/server/audit";
 import { listWorkspaces } from "@/lib/store";
 import { scopeAllows } from "@/platform/scope";
@@ -67,15 +65,13 @@ async function requestPost(req: NextRequest) {
     const backupId = typeof body.backupId === "string" ? body.backupId.slice(0, 200) : null;
     const by = await actorOf(req);
 
-    const request = await createRestoreRequest({ tenant, workspace, target, backupId, what, note, by });
-    await audit("backup.restore_requested", { actor: by, tenant, subject: request.id, detail: { workspace, what, target, backupId } });
-    const admin = await ownerOf(platformAccount());
-    const mail = admin?.email
-      ? await sendRestoreRequestNotice(platformAccount(), admin.email, { ...request })
-      : ({ ok: false, error: "no operator to tell" } as const);
-    if (!mail.ok) opsLog("error", "backups.restore_request_not_mailed", { tenant, jobId: request.id });
-    await markRestoreRequestNotified(request.id, mail.ok);
-    return versionedJson(req, { ok: true, request: { ...request, notified: mail.ok } }, { status: 201 });
+    const { value: request, replay } = await recordRestore(req, { tenant, workspace, target, backupId, what, note, by });
+    if (!replay) await audit("backup.restore_requested", { actor: by, tenant, subject: request.id, detail: { workspace, what, target, backupId } });
+    const notified = replay
+      ? (await listRestoreRequests(tenant)).find(r => r.id === request.id)?.notified ?? request.notified
+      : await deliverRestoreNotice(request);
+    if (!notified) opsLog("error", "backups.restore_request_not_mailed", { tenant, jobId: request.id });
+    return versionedJson(req, { ok: true, request: { ...request, notified } }, { status: 201 });
   } catch (err) {
     return errorResponse(err);
   }
