@@ -24,7 +24,7 @@ import { commitMembership, memberFileContents, withDataLock, writeFileWhole } fr
 import { anyAccountRetired, accountNameRetired, INSTALL_DIRS } from "@/platform/retired-names.ts";
 import { allUsersDb, liveSessionDb, upsertUserDb, setMembershipsDb, importUsersToDatabase, PEOPLE_LOCK } from "@/platform/users-db";
 import { expandPeople, collapsePeople, snapshotPeople, type Stored } from "@/platform/people.ts";
-import { tx, databaseEnabled, users as usersTable, sessions as sessionsTable, loginCodes as loginCodesTable, and, isNull, eq, gt, sql, type Db } from "@/platform/orm";
+import { ormRequired, schema, tx, databaseEnabled, users as usersTable, sessions as sessionsTable, loginCodes as loginCodesTable, and, isNull, eq, gt, sql, type Db } from "@/platform/orm";
 import { hashFingerprint } from "./auth-tokens.ts";
 import { assertConfirmed, mustConfirm } from "./email-confirmed.ts";
 import { revokeSessions, signInMethod, type SignInMethod } from "./sessions";
@@ -82,6 +82,7 @@ import {
 const usersFile = () => path.join(dataRoot(), "users.json");
 
 export interface UserRecord {
+  provisioning?: boolean;
   id: string;
   email: string;
   /** The account this record is the person's membership of. One login may be
@@ -579,7 +580,11 @@ async function addUser(
     // transaction, or the people-files lock), so the team never exists
     // without it; a leftover record for the name is replaced. A joiner's
     // team keeps its own.
-    if (!opts.joining) await setNewTeamBrand(tenant, brand, t);
+    if (!opts.joining) {
+      await setNewTeamBrand(tenant, brand, t);
+      if (t) await t.insert(schema.platformMarks).values({ tenant, kind: "signup-provision", key: user.id, data: {} });
+      else user.provisioning = true;
+    }
   });
   if (databaseEnabled()) await write();
   else
@@ -588,17 +593,45 @@ async function addUser(
       await (afterPeople as (() => Promise<void>) | null)?.();
     });
 
-  // The account exists the moment its owner does — same lazy scaffold every
-  // other path goes through, just earlier, so the first dashboard render
-  // has something to show.
+  if (opts.joining) await provisionAccount(tenant);
+  else await finishSignup(tenant, user.id);
+  delete user.provisioning;
+  return user;
+}
+
+async function provisionAccount(tenant: string) {
   fs.mkdirSync(path.join(accountDir(tenant), "workspaces"), { recursive: true });
   ensureAccountFiles(tenant);
-  // The account's own encryption key, minted the moment the account exists.
-  // It used to be minted only at boot, so an account created after boot
-  // kept its secrets under the install key until the next deploy. Idempotent
-  // across replicas; a no-op without a database.
   await ensureTenantKey(tenant);
-  return user;
+}
+
+async function finishSignup(tenant: string, id: string) {
+  if (!databaseEnabled()) return withDataLock(async () => {
+    const users = readUsersFile();
+    const owner = users.find(u => u.id === id && u.tenant === tenant && u.provisioning);
+    if (!owner || accountNameRetired(tenant)) return;
+    await provisionAccount(tenant);
+    delete owner.provisioning;
+    writeFileWhole(usersFile(), JSON.stringify(users, null, 2));
+  });
+  const { platformMarks } = schema;
+  await tx(async t => {
+    const where = and(eq(platformMarks.tenant, tenant), eq(platformMarks.kind, "signup-provision"), eq(platformMarks.key, id));
+    const [job] = await t.select().from(platformMarks).where(where).for("update");
+    if (!job) return;
+    await provisionAccount(tenant);
+    await t.delete(platformMarks).where(where);
+  });
+}
+
+export async function resumeSignupProvisioning() {
+  const jobs = databaseEnabled()
+    ? await ormRequired().select({ tenant: schema.platformMarks.tenant, id: schema.platformMarks.key }).from(schema.platformMarks).where(eq(schema.platformMarks.kind, "signup-provision"))
+    : readUsersFile().filter(u => u.provisioning);
+  for (const job of jobs) {
+    try { await finishSignup(job.tenant, job.id); }
+    catch (err) { opsError("signup.provision_failed", err, { tenant: job.tenant }); }
+  }
 }
 
 /** A free account name near the one asked for (account-names.ts), or null. A

@@ -418,3 +418,18 @@ test("an interrupted invite acceptance publishes the claimed membership", async 
   await assert.rejects(U.acceptInvite(token, email, PW), /interrupted/);
   assert.ok((await U.listMembers("shop")).some(m => m.email === email));
 });
+
+test("signup provisioning resumes after the owner commits", async t => {
+  const tenant = "unfinished";
+  const home = path.join(process.env.FOLDRUN_DATA!, tenant, "workspaces");
+  const mkdir = fs.mkdirSync;
+  const fault = t.mock.method(fs, "mkdirSync", (...args: Parameters<typeof mkdir>) => {
+    if (args[0] === home) throw new Error("interrupted scaffold");
+    return Reflect.apply(mkdir, fs, args);
+  });
+  await assert.rejects(U.createUser("unfinished@several.test", PW, tenant, { request: "free" }), /interrupted scaffold/);
+  fault.mock.restore();
+  assert.ok(await U.ownerOf(tenant));
+  await U.resumeSignupProvisioning();
+  assert.ok(fs.existsSync(home));
+});

@@ -70,6 +70,11 @@ export async function register() {
       }
     }
 
+    const { resumeSignupProvisioning } = await import("@/server/users.ts");
+    const provision = () => resumeSignupProvisioning().catch(err => opsError("signup.provision_failed", err));
+    await provision();
+    setInterval(() => void provision(), 60_000).unref();
+
     // A week's notice before an API key expires (server/key-expiry.ts). Every
     // role, hourly, under the housekeeping lease; each key is mailed once.
     if (process.env.FOLDRUN_DISABLE_SCHEDULER !== "1") {
