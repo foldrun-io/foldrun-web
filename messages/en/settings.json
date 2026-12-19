@@ -963,6 +963,7 @@
     "noneYet": "Nothing connected yet",
     "noneYetBody": "Connect GitHub or GitLab, then link a repository in a project's settings.",
     "suspended": "Suspended on GitHub",
+    "reconnectNeeded": "Reconnect GitLab",
     "connectedOn": "Connected",
     "disconnect": "Disconnect",
     "disconnecting": "Disconnecting…",
