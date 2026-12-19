@@ -400,7 +400,10 @@ export async function gitlabExchange(c: ProviderConfig, code: string, redirectUr
 export async function gitlabRefresh(c: ProviderConfig, refreshToken: string, redirectUri: string): Promise<GitlabTokens> {
   const r = await call(`${c.base}/oauth/token`, { method: "POST", form: { grant_type: "refresh_token", client_id: c.clientId, client_secret: c.clientSecret, refresh_token: refreshToken, redirect_uri: redirectUri } }).catch(unavailable("GitLab"));
   const t = r.status === 200 ? tokensOf(r.body) : null;
-  if (!t) throw status("GitLab no longer accepts this connection: disconnect it and connect again", 409);
+  if ((r.status === 400 || r.status === 401) && r.body.error === "invalid_grant") {
+    throw Object.assign(status("GitLab no longer accepts this connection: disconnect it and connect again", 409), { code: "invalid_grant" });
+  }
+  if (!t) throw status("GitLab could not refresh this connection", 502);
   return t;
 }
 
