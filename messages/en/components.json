@@ -1,4 +1,12 @@
 {
+  "source-links": {
+    "links": "Links",
+    "backlinks": "Backlinks",
+    "broken": "Broken link",
+    "emptyLinks": "This file has no links.",
+    "emptyBacklinks": "No file links here.",
+    "failed": "Could not load links."
+  },
   "rename-path": {
     "preview": "Review changed files",
     "name": "New name"

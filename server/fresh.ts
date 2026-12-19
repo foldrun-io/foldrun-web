@@ -41,7 +41,7 @@ export function freshTarget(pathname: string, workspaceParam: string | null): { 
   if (m) return { workspace: decodeURIComponent(m[1]) };
   if (workspaceParam) return { workspace: workspaceParam };
   if (pathname === "/v1/projects") return { account: true };
-  if (/^\/v1\/organization\/(knowledge|tools|hooks|memory|skills|gallery)(?:\/|$)/.test(pathname) || pathname === "/v1/organization/agents-md") return { workspace: "@library" };
+  if (/^\/v1\/organization\/(knowledge|tools|hooks|memory|skills|gallery)(?:\/|$)/.test(pathname) || pathname === "/v1/organization/agents-md" || pathname === "/v1/organization/library/links") return { workspace: "@library" };
   return null;
 }
 

@@ -13,6 +13,7 @@
 // editor keeps its own state (InlineEditor) and renders its controls into
 // the header through a portal, so nothing about saving moved.
 
+import { SourceLinks } from "@/components/source-links";
 import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { Disclosure } from "@foldrun/ui/react/disclosure";
@@ -328,8 +329,9 @@ export function EditorShell({
         </section>
 
         {/* What the file relates to. */}
-        {showContext && (sections.length > 0 || (test && workspace)) && (
+        {showContext && (selected || sections.length > 0 || (test && workspace)) && (
           <aside className="w-72 shrink-0 overflow-y-auto border-s border-line @max-4xl:hidden">
+            {selected && (workspace || libraryKind) && <SourceLinks workspace={workspace} tenant={tenant} path={libraryKind && treeReadOnly ? libraryKind + "/" + selected : selected} key={lastChange?.at} />}
             {sections.map((s) => (
               <div key={s.title} className="border-b border-line px-4 py-3.5 last:border-b-0">
                 <p className="mb-2 text-[13px] font-medium text-fg">{s.title}</p>

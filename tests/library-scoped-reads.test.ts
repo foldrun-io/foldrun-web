@@ -74,3 +74,24 @@ test("the retired scripts shelf and its history return 404", async () => {
   assert.equal((await shelf.PUT(call(everyWs, url, "PUT", { path: "old.py", content: "" }), "scripts")).status, 404);
   assert.equal((await history.GET(call(everyWs, url + "/history"), "scripts")).status, 404);
 });
+
+test("links use source read access and resolve only shelves visible to the caller", async () => {
+  const project = await import("../app/v1/projects/[workspace]/links/route.ts");
+  const library = await import("../app/v1/organization/library/links/route.ts");
+  const { workspaceDir } = await import("@/lib/store");
+  const { writeLibraryFile } = await import("@/lib/library");
+  const folder = path.join(workspaceDir("acme", "mine"), "knowledge");
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "start.md"), "Read [[shared]].");
+  writeLibraryFile("acme", "knowledge", "shared.md", "Shared");
+  const get = (key: string, workspace: string) => project.GET(call(key, `/v1/projects/${workspace}/links?path=knowledge/start.md`), { params: Promise.resolve({ workspace }) });
+  assert.equal((await get(oneWsViewer, "other")).status, 403);
+  const scoped = await get(oneWsViewer, "mine");
+  const body = await scoped.json();
+  assert.equal(scoped.status, 200, JSON.stringify(body));
+  assert.equal(body.links[0].path, null);
+  assert.equal((await (await get(viewerAll, "mine")).json()).links[0].path, "library/knowledge/shared.md");
+  const url = "/v1/organization/library/links?path=knowledge/shared.md";
+  assert.equal((await library.GET(call(oneWsViewer, url))).status, 403);
+  assert.equal((await (await library.GET(call(viewerAll, url))).json()).backlinks[0].path, "projects/mine/knowledge/start.md");
+});

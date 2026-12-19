@@ -91,9 +91,9 @@ export const APP_ROUTES: ReadonlyArray<readonly [readonly Method[], RegExp, AppS
   // ---- projects and their source
   [["GET"], /^\/v1\/projects$/, "project:read"],
   [["GET"], new RegExp(`^${W}$`), "project:read"],
-  [["GET"], new RegExp(`^${W}/(source|flows|agents|agents/import|evals|evals/trends|evals/${NAME}/grades|history|check|vocabulary|triggers|a2a|export|proposals|proposals/${NAME}|observe|runtimes|notify/deliveries)$`), "project:read"],
+  [["GET"], new RegExp(`^${W}/(source|links|flows|agents|agents/import|evals|evals/trends|evals/${NAME}/grades|history|check|vocabulary|triggers|a2a|export|proposals|proposals/${NAME}|observe|runtimes|notify/deliveries)$`), "project:read"],
   [["POST"], new RegExp(`^${W}/flows/${NAME}/filter$`), "project:read"],
-  [["GET"], /^\/v1\/organization\/(knowledge|tools|hooks|memory|skills|gallery)$/, "project:read"],
+  [["GET"], /^\/v1\/organization\/(knowledge|tools|hooks|memory|skills|gallery|library\/links)$/, "project:read"],
   [["PUT", "PATCH", "DELETE"], new RegExp(`^${W}/source$`), "project:write"],
   [["POST"], new RegExp(`^${W}/(deploy|flows|agents|evals|import|assets|restore|proposals/${NAME})$`), "project:write"],
   [["POST", "PATCH", "DELETE"], new RegExp(`^${W}/flows/draft$`), "project:write"],

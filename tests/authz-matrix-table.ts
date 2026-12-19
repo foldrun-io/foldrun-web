@@ -439,6 +439,8 @@ export const TABLE: Row[] = [
   ["POST", "/v1/projects/{workspace}/shares", "editor"],
   ["DELETE", "/v1/projects/{workspace}/shares", "editor"],
   ["POST", "/v1/projects/{workspace}/snapshots", "editor"],
+  ["GET", "/v1/projects/{workspace}/links", "viewer", { q: "path=AGENTS.md", ok: [200, 404] }],
+  ["GET", "/v1/organization/library/links", "viewer wide", { q: "path=knowledge/example.md", ok: [200, 404] }],
   ["GET", "/v1/projects/{workspace}/source", "viewer"],
   ["PUT", "/v1/projects/{workspace}/source", "editor"],
   ["PATCH", "/v1/projects/{workspace}/source", "editor"],
