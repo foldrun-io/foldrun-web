@@ -307,7 +307,7 @@ export async function apiGate(req: NextRequest, alias: LegacyAlias | null = null
   if (alias) {
     Object.assign(headers, deprecationHeaders({ deprecatedAt: LEGACY_ALIAS_DEPRECATED_AT, sunsetAt: LEGACY_ALIAS_SUNSET_AT, link: LEGACY_ALIAS_LINK }));
     headers.link += `, <${alias.to}>; rel="successor-version"`;
-    opsLog("info", "api.legacy_route", { tenant: caller?.tenant ?? "none", method: req.method, route: alias.route, target: alias.target, credential: credentialKind(caller), version: version.version });
+    opsLog("info", "api.legacy_route", { tenant: caller?.tenant ?? "none", method: req.method, route: alias.template, kind: credentialKind(caller) });
   }
   // Who meets which version, and who still calls a route on its way out —
   // what API keys → API shows and the sunset warnings are sent from

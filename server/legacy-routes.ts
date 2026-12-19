@@ -25,6 +25,8 @@ export interface LegacyAlias {
   route: string;
   /** The operation that answers it: `GET /v1/projects/<workspace>/runs`. */
   target: string;
+  /** The old path as a log line's route: `/v1/workspaces/{workspace}/runs`. */
+  template: string;
   /** This request's path on the new route. */
   to: string;
 }
@@ -65,7 +67,7 @@ export function legacyAlias(method: string, pathname: string): LegacyAlias | nul
   const op = TABLE.find((o) => o.method === verb && o.re.test(pathname));
   const to = op ? legacyTarget(pathname) : null;
   if (!op || !to) return null;
-  return { route: `${verb} ${readable(op.path)}`, target: `${verb} ${readable(legacyTarget(op.path) ?? op.path)}`, to };
+  return { route: `${verb} ${readable(op.path)}`, target: `${verb} ${readable(legacyTarget(op.path) ?? op.path)}`, template: op.path, to };
 }
 
 /** Whether the aliases still answer on `day` (YYYY-MM-DD, UTC). */
