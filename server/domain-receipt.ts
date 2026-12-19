@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { dataRoot } from "@/lib/paths.ts";
 import { and, databaseEnabled, eq, schema, sql, tx, type Db } from "@/platform/orm";
+import { accountNameRetired, retiredNameError } from "@/platform/retired-names";
 import { commitDataFiles, withDataLock, type FileWrites } from "@/platform/data-lock";
 import { IDEMPOTENCY_TTL_SEC, requestReceipts } from "./idempotency.ts";
 
@@ -13,6 +14,7 @@ export async function domainMutation<T>(
   const key = requestReceipts.get(req);
   const run = async (mutation: Mutation) => {
     const { on, writes } = mutation;
+    if (!on && accountNameRetired(tenant)) throw retiredNameError(tenant);
     const file = key && ".http-receipts/" + key.id + ".json";
     const table = schema.platformMarks;
     let prior: Receipt<T> | undefined;
@@ -26,7 +28,10 @@ export async function domainMutation<T>(
         catch (err) { if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err; }
       }
       if (prior && prior.until > Date.now()) {
-        if (prior.fp !== key.fp) throw Object.assign(new Error("This Idempotency-Key was already used with a different request body"), { status: 422 });
+        if (prior.fp !== key.fp) {
+          key.conflict = true;
+          throw Object.assign(new Error("This Idempotency-Key was already used with a different request body"), { status: 422 });
+        }
         return { value: prior.value, replay: true };
       }
     }

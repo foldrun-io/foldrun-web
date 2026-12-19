@@ -91,6 +91,8 @@ test("key creation replays its domain receipt after a cache restart", async () =
   assert.equal(initial.status, 200);
   const id = (await initial.json()).id;
   resetIdempotencyMemory();
+  const conflict = await POST(req(admin.key, "mint-after-restart", JSON.stringify({ label: "different" })));
+  assert.equal(conflict.status, 422);
   const replay = await (await issue()).json();
   assert.equal(replay.id, id);
   assert.equal(replay.key, null);

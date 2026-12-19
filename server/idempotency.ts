@@ -112,7 +112,7 @@ interface Stored {
   canonical?: string;
 }
 
-export const requestReceipts = new WeakMap<Request, { id: string; fp: string }>();
+export const requestReceipts = new WeakMap<Request, { id: string; fp: string; conflict?: boolean }>();
 
 const memory = new Map<string, { v: Stored; until: number }>();
 
@@ -376,7 +376,10 @@ async function keyed(req: NextRequest, id: string, operation: string, handler: (
       return refuseWith("a request with this Idempotency-Key is still being answered — retry in a moment", 409, { retry_after: 1 }, { headers: { "retry-after": "1" } });
     }
     // The same request, whose answer is made again (its handler finds the same work and says what it is now).
-    if (prior.state === "fresh") return answer(req, id, prior, handler, opts, true);
+    if (prior.state === "fresh") {
+      requestReceipts.set(req, { id, fp });
+      return answer(req, id, prior, handler, opts, true);
+    }
     if (prior.status === 503 && prior.body && opts.confirmReplay) {
       const confirmed = await opts.confirmReplay(prior.body);
       if (confirmed?.ok) {
@@ -461,6 +464,10 @@ async function answer(req: NextRequest, id: string, expected: Stored, handler: (
   } finally {
     operationIds.delete(req);
     clearInterval(beat);
+  }
+  if (requestReceipts.get(req)?.conflict) {
+    await release();
+    return res;
   }
   if (res.headers.get(REPLAY_FRESH_HEADER)) {
     res.headers.delete(REPLAY_FRESH_HEADER);
