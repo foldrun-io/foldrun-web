@@ -7,6 +7,7 @@ import { callbackFlow, callbackIdentity } from "@/lib/flow-identity";
 // Without a key the request is refused. `FOLDRUN_DEV_NO_AUTH=1` opts out and
 // falls back to the x-foldrun-organization header, which is what `next dev` sets.
 
+import { organizationDeleting } from "@/platform/organization-deletion";
 import { opsError, opsLog } from "@/lib/ops-log.ts";
 import { noteTenant } from "./access-log.ts";
 import fs from "node:fs";
@@ -1161,7 +1162,12 @@ export function resolveTenant(req: NextRequest, opts: { readOnly?: boolean } = {
   if (opts.readOnly) return resolveTenantOnce(req, true);
   let got = callers.get(req);
   if (!got) {
-    got = resolveTenantOnce(req);
+    got = resolveTenantOnce(req).then(async result => {
+      if (result.tenant && !["GET", "HEAD", "OPTIONS"].includes(req.method) && await organizationDeleting(result.tenant)) {
+        return { tenant: null, status: 409, message: "Organization deletion is in progress" };
+      }
+      return result;
+    });
     // The access line (FOL-760) names the account the caller turned out to be.
     void got.then((a) => noteTenant(a.tenant), () => {});
     callers.set(req, got);

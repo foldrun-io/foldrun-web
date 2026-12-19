@@ -1,0 +1,82 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import crypto from "node:crypto";
+
+const url = process.env.FOLDRUN_TEST_DATABASE_URL;
+test("Postgres resumes provisioning, replays committed keys and restore requests, and fences writes during deletion", { skip: !url && "set FOLDRUN_TEST_DATABASE_URL" }, async t => {
+  const endpoint = new URL(url!);
+  process.env.FOLDRUN_DATABASE_PASSWORD = endpoint.password;
+  endpoint.password = "";
+  process.env.FOLDRUN_DATABASE_URL = endpoint.toString();
+  process.env.FOLDRUN_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "organization-atomicity-"));
+  process.env.FOLDRUN_SECRET_KEY ??= "test-install-key";
+  process.env.FOLDRUN_OPEN_SIGNUP = "1";
+  process.env.FOLDRUN_SKIP_BREACH_CHECK = "1";
+  const { migrate, ormRequired } = await import("@/platform/db.ts");
+  const { eq, schema } = await import("@/platform/orm");
+  await migrate();
+  const db = ormRequired();
+  const tenant = "atomic-" + crypto.randomBytes(6).toString("hex");
+  const email = tenant + "@example.test";
+  const users = await import("../server/users.ts");
+  const { beginCliLogin, decideCliLogin, pollCliLogin, acknowledgeCliLogin } = await import("../server/cli-login.ts");
+  const { createApiKey, listApiKeys } = await import("../server/auth.ts");
+  const { recordRestore, pendingRestoreNotices } = await import("../server/restore-notices.ts");
+  const { requestReceipts } = await import("../server/idempotency.ts");
+  const { domainMutation } = await import("../server/domain-receipt.ts");
+  const home = path.join(process.env.FOLDRUN_DATA, tenant, "workspaces");
+  const mkdir = fs.mkdirSync;
+  const hook = t.mock.method(fs, "mkdirSync", (...args: Parameters<typeof mkdir>) => {
+    if (args[0] === home) throw Error("interrupted provisioning");
+    return Reflect.apply(mkdir, fs, args);
+  });
+  await assert.rejects(users.createUser(email, "an unusual fixture password 42!", tenant, { request: "free" }), /interrupted provisioning/);
+  hook.mock.restore();
+  assert.ok(await users.ownerOf(tenant));
+  await users.resumeSignupProvisioning();
+  assert.ok(fs.existsSync(home));
+
+  const login = await beginCliLogin("fixture");
+  const person = { tenant, email, role: "owner" as const, workspaces: null };
+  const before = (await listApiKeys(tenant)).length;
+  const decisions = await Promise.all([1, 2].map(() => decideCliLogin(login.code, "approve", person)));
+  assert.deepEqual(decisions.sort(), ["approved", "not-found"]);
+  const first = await pollCliLogin(login.id, "device", true);
+  assert.ok(first.status === "approved");
+  assert.deepEqual(await pollCliLogin(login.id, "device", true), first);
+  assert.equal((await listApiKeys(tenant)).length, before + 1);
+  await acknowledgeCliLogin(login.id, first.grant.key);
+  assert.equal((await pollCliLogin(login.id, "device", true)).status, "expired");
+
+  const req = new Request("https://example.test/request");
+  requestReceipts.set(req, { id: crypto.randomBytes(20).toString("hex"), fp: "fixture" });
+  const mint = (fail: boolean) => domainMutation(req, tenant, async mutation => {
+    const { record } = await createApiKey(tenant, "receipt", undefined, undefined, "admin", null, mutation);
+    if (fail) throw Error("before receipt");
+    return record.id;
+  }, id => id);
+  await assert.rejects(mint(true), /before receipt/);
+  assert.equal((await listApiKeys(tenant)).length, before + 1);
+  const [a, b] = await Promise.all([mint(false), mint(false)]);
+  assert.equal(a.value, b.value);
+  assert.notEqual(a.replay, b.replay);
+  assert.equal((await listApiKeys(tenant)).length, before + 2);
+
+  requestReceipts.set(req, { id: crypto.randomBytes(20).toString("hex"), fp: "restore" });
+  const restore = () => recordRestore(req, { tenant, workspace: null, target: "yesterday", backupId: null, what: "runs", note: null, by: email });
+  const restored = await restore();
+  assert.equal((await restore()).value.id, restored.value.id);
+  assert.equal((await pendingRestoreNotices()).filter(r => r.tenant === tenant).length, 1);
+  assert.equal((await db.select().from(schema.restoreRequests).where(eq(schema.restoreRequests.tenant, tenant))).length, 1);
+
+  await db.insert(schema.organizationDeletions).values({ tenant, actor: email, phase: "cleanup" });
+  requestReceipts.set(req, { id: crypto.randomBytes(20).toString("hex"), fp: "another restore" });
+  await assert.rejects(restore(), (err: Error & { cause?: { code?: string } }) => err.cause?.code === "FR410");
+  await db.delete(schema.organizationDeletions).where(eq(schema.organizationDeletions.tenant, tenant));
+  await db.delete(schema.restoreRequests).where(eq(schema.restoreRequests.tenant, tenant));
+  await (await import("@/platform/tenant-delete")).deleteTenant(tenant, { confirm: tenant, by: "test" });
+  fs.rmSync(process.env.FOLDRUN_DATA, { recursive: true, force: true });
+});
