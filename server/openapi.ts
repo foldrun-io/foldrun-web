@@ -1350,6 +1350,11 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
           ...(IDEMPOTENT_ROUTES.has(`${method} ${r.path}`) ? { "422": E } : {}),
         },
       };
+      if (method === "GET" && r.path === "/v1/projects/{project}/runs/{runId}/live") {
+        const ok = (op.responses as Record<string, Schema>)["200"]!;
+        ok.content = { ...ok.content as Schema, "image/jpeg": { schema: { type: "string", format: "binary" } } };
+        ok.headers = { ...RATE_HEADERS, ...Object.fromEntries(["session", "generation", "attempt", "step", "heartbeat-at"].map(name => [`x-live-${name}`, { schema: str() }])) };
+      }
       const responseNames = projectResponseRoute(method, r.path.replace(/\{[^}]+\}/g, "example"));
       if (responseNames) {
         const responses = op.responses as Record<string, Schema>;

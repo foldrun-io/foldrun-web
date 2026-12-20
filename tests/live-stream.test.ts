@@ -289,3 +289,70 @@ test("one look sends at most one frame, and a busy agent does not starve another
   }
   assert.ok(seen.includes("c"), `c was never sent: ${seen.join(",")}`);
 });
+
+test("same-name steps have independent cursors, a sign-in clears only its session and fences late frames", async () => {
+  const { updateLiveSession, liveSources } = await import("@/platform/live-view");
+  const { LiveFollower } = await import("../server/live-stream.ts");
+  const run = "run-gap", session = crypto.randomUUID();
+  const input = { project: WS, agent: "scout", step: 0, attempt: "first", session, generation: 1, url: "https://example.com", engine: "chromium" };
+  const other = { ...input, step: 1, attempt: "second", session: crypto.randomUUID() };
+  for (const s of [input, other]) for (const kind of ["start", "frame"]) assert.ok(await updateLiveSession(TENANT, run, s, kind, jpeg(s.step)));
+  assert.equal(Object.keys(await liveSources(TENANT, run, { project: "other" })).length, 0);
+  const all = new LiveFollower(TENANT, run, "scout", null, { project: WS });
+  assert.deepEqual(new Set([(await all.look())[0]?.data.session, (await all.look())[0]?.data.session]), new Set([session, other.session]));
+  const one = new LiveFollower(TENANT, run, "scout", null, { project: WS, attempt: "first" });
+  assert.equal((await one.look())[0]?.data.session, session);
+  assert.ok(await updateLiveSession(TENANT, run, input, "heartbeat", jpeg(0)));
+  assert.deepEqual(await one.look(), [], "a heartbeat cannot freshen a cached JPEG");
+  const hidden = { ...input, generation: 2 };
+  assert.ok(await updateLiveSession(TENANT, run, hidden, "suspend", jpeg(0)));
+  assert.equal((await one.look())[0]?.event, "suspend");
+  for (const late of [input, hidden]) assert.equal(await updateLiveSession(TENANT, run, late, "frame", jpeg(9)), false);
+  const resumed = { ...input, generation: 3 };
+  assert.ok(await updateLiveSession(TENANT, run, resumed, "resume", jpeg(0)));
+  assert.deepEqual(await one.look(), []);
+  assert.ok(await updateLiveSession(TENANT, run, resumed, "frame", jpeg(0)));
+  assert.equal((await one.look())[0]?.event, "frame");
+  assert.ok(await updateLiveSession(TENANT, run, resumed, "end", jpeg(0)));
+  assert.equal((await one.look())[0]?.event, "end");
+  assert.equal(await updateLiveSession(TENANT, run, resumed, "frame", jpeg(9)), false);
+});
+
+test("a missed sign-in clears history before identical resumed pixels, even with no frame at resume", async () => {
+  const { updateLiveSession } = await import("@/platform/live-view");
+  const { LiveFollower } = await import("../server/live-stream.ts");
+  const run = "run-missed", session = crypto.randomUUID();
+  const input = { project: WS, agent: "scout", step: 0, attempt: "first", session, url: "https://example.com", engine: "chromium" };
+  const send = async (kind: string, generation: number) => assert.ok(await updateLiveSession(TENANT, run, { ...input, generation }, kind, jpeg(1)));
+  const one = new LiveFollower(TENANT, run, "scout", null, { project: WS });
+  await send("start", 1);
+  await send("frame", 1);
+  assert.equal((await one.look())[0]?.event, "frame");
+  await send("suspend", 2);
+  await send("resume", 3);
+  await send("frame", 3);
+  const events = await one.look();
+  assert.deepEqual(events.map(e => [e.event, e.data.session]), [["suspend", session], ["frame", session]]);
+  await send("suspend", 4);
+  await send("resume", 5);
+  assert.deepEqual((await one.look()).map(e => e.event), ["suspend"]);
+  await send("frame", 5);
+  assert.deepEqual((await one.look()).map(e => e.event), ["frame"]);
+});
+
+test("JPEG lookup skips a newer ended session and never substitutes an unscoped legacy frame", async () => {
+  const { updateLiveSession } = await import("@/platform/live-view");
+  const runId = "run-held";
+  writeRun(runId, "running");
+  const s = { project: WS, agent: "scout", step: 0, attempt: "first", session: crypto.randomUUID(), generation: 1, url: "", engine: "chromium" };
+  const other = { ...s, attempt: "second", session: crypto.randomUUID() };
+  const get = (filter = "") => jpegRoute.GET(new NextRequest(`http://x/v1/projects/${WS}/runs/${runId}/live?agent=scout${filter}`, {
+    headers: { authorization: `Bearer ${key}` },
+  }), { params: Promise.resolve({ workspace: WS, runId }) });
+  for (const input of [s, other]) for (const kind of ["start", "frame"]) assert.ok(await updateLiveSession(TENANT, runId, input, kind, jpeg(1)));
+  assert.ok(await updateLiveSession(TENANT, runId, other, "end", jpeg(1)));
+  assert.equal((await get()).headers.get("x-live-session"), s.session);
+  await frame(runId, "scout", 2);
+  assert.equal((await get("&session=" + other.session)).status, 204);
+  assert.equal((await get("&attempt=retry")).status, 204);
+});

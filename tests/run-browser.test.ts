@@ -86,3 +86,9 @@ test("a retry inherits neither an unfinished browser call nor a previous OOM", (
     assert.ok(browseStatus({ ...step, events: [...events, start] }, true, now).text);
   }
 });
+
+test("a live controller needs both a recent capture and heartbeat between calls", () => {
+  const fresh = new Date().toISOString(), now = Date.parse(fresh), old = new Date(now - 21_000).toISOString();
+  assert.equal(browseStatus({ events: [] }, true, now, fresh, fresh).live, true);
+  for (const [at, beat] of [[fresh, old], [old, fresh]]) assert.equal(browseStatus({ events: [] }, true, now, at, beat).stale, true);
+});

@@ -14,6 +14,8 @@ import { Slider } from "@foldrun/ui/react/slider";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 
 interface Frame {
+  session?: string;
+  heartbeatAt?: string;
   src: string;
   url: string;
   at: string;
@@ -39,28 +41,37 @@ function RecTime({ at }: { at: Date }) {
  *  closed, `done` the run over; the browser's EventSource reconnects by itself
  *  with its Last-Event-ID. A step that is not running reads its last frame
  *  once (GET …/live?agent=) and keeps nothing open. */
-function useLiveFrames(workspace: string, runId: string, agent: string, active: boolean) {
+function useLiveFrames(workspace: string, runId: string, agent: string, active: boolean, attempt?: string) {
   const [frames, setFrames] = useState<Frame[]>([]);
   const kept = useRef<Frame[]>([]);
   useEffect(() => {
     const base = `/v1/projects/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(runId)}/live`;
+    const query = new URLSearchParams({ agent, ...(attempt ? { attempt } : {}) });
     let stopped = false;
     const keep = (next: Frame[]) => {
       while (next.length > REWIND_FRAMES) URL.revokeObjectURL(next.shift()!.src);
       kept.current = next;
       setFrames(next);
     };
+    const clear = (session?: string) => {
+      keep(kept.current.filter(f => {
+        if (session !== undefined && f.session !== session) return true;
+        URL.revokeObjectURL(f.src);
+        return false;
+      }));
+    };
+    if (active && kept.current.at(-1)?.session) clear();
     /** A frame unless it is the one shown already: the same picture, address and state. */
     const add = (f: Omit<Frame, "src">, bytes: Blob) => {
       const last = kept.current[kept.current.length - 1];
       // The same picture: by its bytes on the stream, by its time when the one read follows the stream.
-      if (last && (last.digest === f.digest || last.at === f.at) && last.url === f.url && last.ended === f.ended) {
+      if (last && last.session === f.session && (last.digest === f.digest || last.at === f.at) && last.url === f.url && last.ended === f.ended) {
         // A static page is still sending frames. Refresh its age without
         // adding duplicate images to the rewind buffer.
         // A one-off fetch only has a timestamp. Keep the stream digest
         // whichever arrives first, so later refresh events match.
         const digest = active ? f.digest : last.digest;
-        if (last.at !== f.at || last.digest !== digest) keep([...kept.current.slice(0, -1), { ...last, at: f.at, digest }]);
+        if (last.at !== f.at || last.digest !== digest) keep([...kept.current.slice(0, -1), { ...last, ...f, digest }]);
         return;
       }
       keep([...kept.current, { ...f, src: URL.createObjectURL(bytes) }]);
@@ -68,21 +79,27 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
     if (!active) {
       void (async () => {
         try {
-          const r = await fetch(`${base}?agent=${encodeURIComponent(agent)}`, { cache: "no-store" });
+          const r = await fetch(`${base}?${query}`, { cache: "no-store" });
           if (r.status !== 200 || stopped) return;
           const blob = await r.blob();
           if (stopped) return;
           let url = r.headers.get("x-live-url") ?? "";
           try { url = decodeURIComponent(url); } catch { /* as sent */ }
           const at = r.headers.get("x-live-at") ?? "";
-          add({ url, at, ended: r.headers.get("x-live-ended") === "1", engine: r.headers.get("x-live-engine") ?? "", digest: `at:${at}` }, blob);
+          add({ url, at, session: r.headers.get("x-live-session") ?? undefined, ended: r.headers.get("x-live-ended") === "1", engine: r.headers.get("x-live-engine") ?? "", digest: `at:${at}` }, blob);
         } catch {
           // nothing to show
         }
       })();
       return () => { stopped = true; };
     }
-    const source = new EventSource(`${base}/stream?agent=${encodeURIComponent(agent)}`);
+    const source = new EventSource(`${base}/stream?${query}`);
+    source.addEventListener("suspend", (e) => {
+      try {
+        const { session } = JSON.parse((e as MessageEvent<string>).data);
+        if (typeof session === "string") clear(session);
+      } catch { /* malformed event */ }
+    });
     source.addEventListener("frame", (e) => {
       const f = liveFrameOf((e as MessageEvent<string>).data);
       if (!f) return;
@@ -90,14 +107,17 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
       add(rest, new Blob([bytes], { type: "image/jpeg" }));
     });
     const updateLast = (e: Event) => {
-      const last = kept.current.at(-1);
-      if (!last || last.ended) return;
       try {
-        const { at, digest } = JSON.parse((e as MessageEvent<string>).data);
+        const { at, digest, session, heartbeatAt } = JSON.parse((e as MessageEvent<string>).data);
+        const i = kept.current.findLastIndex(f => f.session === session);
+        const last = kept.current[i];
+        if (!last || last.ended) return;
         const ended = e.type === "end";
         if (typeof at !== "string" || (!ended && digest !== last.digest)) return;
-        // A repeated capture or the end of a call keeps the same object URL and rewind slot.
-        keep([...kept.current.slice(0, -1), { ...last, ended, at }]);
+        // A hosted end dates the transition, not a new capture.
+        const next = kept.current.slice();
+        next[i] = { ...last, ended, at: ended && session ? last.at : at, heartbeatAt };
+        keep(next);
       } catch { /* malformed event */ }
     };
     source.addEventListener("refresh", updateLast);
@@ -105,7 +125,7 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
     // The run is over (or this page may no longer read it): nothing more comes, and no reconnect.
     source.addEventListener("done", () => source.close());
     return () => { stopped = true; source.close(); };
-  }, [workspace, runId, agent, active]);
+  }, [workspace, runId, agent, active, attempt]);
   useEffect(() => () => kept.current.forEach((f) => URL.revokeObjectURL(f.src)), []);
   return frames;
 }
@@ -124,12 +144,12 @@ export function BrowserTheater({
   runId: string;
   agent: string;
   active: boolean;
-  step: Parameters<typeof browseStatus>[0];
+  step: Parameters<typeof browseStatus>[0] & { attemptId?: string | null };
   now: number;
   files: File[];
   hrefOf: (f: File) => string;
 }) {
-  const frames = useLiveFrames(workspace, runId, agent, active);
+  const frames = useLiveFrames(workspace, runId, agent, active, step.attemptId ?? undefined);
   const media = useMemo(() => mediaFiles(files), [files]);
   // Newest recording last: by the time in its name, else as listed.
   const videos = media
@@ -139,6 +159,7 @@ export function BrowserTheater({
     .map((x) => x.f);
   const [shown, setShown] = useState<Shown | null>(null);
   const [rewind, setRewind] = useState<number | null>(null); // index into frames, null = newest
+  if (rewind !== null && !frames[rewind]) setRewind(null);
   const [theater, setTheater] = useState(false);
   // The run clock stops on completion, but the last picture keeps aging.
   const [lastNow, setLastNow] = useState(() => Date.now());
@@ -157,7 +178,7 @@ export function BrowserTheater({
   }, [theater]);
 
   const latest = frames[frames.length - 1] ?? null;
-  const status = browseStatus(step, active, now, latest?.at);
+  const status = browseStatus(step, active, now, latest?.at, latest?.heartbeatAt);
   const live = status.live && !!latest && !latest.ended;
   const stale = status.stale && !latest?.ended;
   const note = status.text && <div className="mb-2 text-sm font-medium tabular-nums">{status.text}</div>;

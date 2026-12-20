@@ -147,6 +147,7 @@ export const SHAPES: Record<string, Shape> = {
   },
   "GET /v1/projects/{project}/runs/{runId}/live": {
     query: [
+      { name: "session", description: "Opaque live browser session ID" }, { name: "attempt", description: "Only this sandbox attempt" },
       {
         name: "agent",
         description:
@@ -154,6 +155,7 @@ export const SHAPES: Record<string, Shape> = {
       },
     ],
     response: obj({
+      sessions: arr(obj({ session: str(), agent: str(), attempt: str(), generation: int, step: int, at: str() })),
       agents: { type: "object", additionalProperties: { type: "string" }, description: "agent → when its last frame arrived" },
     }),
   },
@@ -342,11 +344,11 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({ ok: bool, runId: str(), status: str("the run's status after the stop") }),
   },
   "GET /v1/projects/{project}/runs/{runId}/live/stream": {
-    query: [{ name: "agent", description: "follow this agent's browser only; omitted, every agent of the run" }],
+    query: [{ name: "session", description: "Opaque live browser session ID" }, { name: "attempt", description: "Only this sandbox attempt" }, { name: "agent", description: "follow this agent's browser only; omitted, every agent of the run" }],
     media: {
       type: "text/event-stream",
       description:
-        "Server-sent events (FOL-659). `frame` carries { agent, at, url, engine, ended, digest, size, jpeg } each time an agent's browser shows something new: `jpeg` is the frame, base64 (null past 1.5 MB — GET …/live?agent= has it). `refresh` carries { agent, at, digest } with a frame id when a new capture repeats the same picture. `end` carries { agent, at, url } when that browser closes; another call may open it again. `done` carries { status } when the run is over, or { reason: \"access\" } when the caller may no longer read it, or { reason: \"gone\" } when the run was deleted, and the stream ends: do not reconnect. Every `frame` and `end` has an `id:` (f~<agent>~<digest>~<at>, e~…); a reconnect with Last-Event-ID gets no frame or end of that agent it already has (on a stream of every agent, the others' newest frames may come again). Only the newest frame is held: nothing older is replayed. A run that is over with nothing held answers 204, as GET …/live?agent= does. A `: keepalive` comment every 15 s; after 30 minutes the stream closes and a client reconnects.",
+        "Hosted live events include session, generation, step, attempt and heartbeatAt. A suspend event clears the picture during sign-in. Only a new capture advances frame freshness. Server-sent events (FOL-659). `frame` carries { agent, at, url, engine, ended, digest, size, jpeg } each time an agent's browser shows something new: `jpeg` is the frame, base64 (null past 1.5 MB — GET …/live?agent= has it). `refresh` carries { agent, at, digest } with a frame id when a new capture repeats the same picture. `end` carries { agent, at, url } when that browser closes; another call may open it again. `done` carries { status } when the run is over, or { reason: \"access\" } when the caller may no longer read it, or { reason: \"gone\" } when the run was deleted, and the stream ends: do not reconnect. Every `frame` and `end` has an `id:` (f~<agent>~<digest>~<at>, e~…); a reconnect with Last-Event-ID gets no frame or end of that agent it already has (on a stream of every agent, the others' newest frames may come again). Only the newest frame is held: nothing older is replayed. A run that is over with nothing held answers 204, as GET …/live?agent= does. A `: keepalive` comment every 15 s; after 30 minutes the stream closes and a client reconnects.",
     },
   },
   "GET /v1/projects/{project}/runs/{runId}/stream": {

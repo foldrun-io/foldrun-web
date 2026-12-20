@@ -66,3 +66,29 @@ test("identical captures refresh one rewind slot and the final picture keeps agi
   assert.match(render(false, finished), /3s ago/);
   stop.forEach(fn => fn?.());
 });
+
+test("suspension drops only its own rewind slots and a hosted end preserves capture time", async t => {
+  const { BrowserTheater } = await import("../components/run-browser.tsx");
+  index = refIndex = effects.length = state.length = refs.length = 0;
+  const source = new EventTarget();
+  Object.assign(globalThis, { EventSource: class { constructor() { return source; } } });
+  t.after(() => Reflect.deleteProperty(globalThis, "EventSource"));
+  const revoke = t.mock.method(URL, "revokeObjectURL");
+  BrowserTheater({ workspace: "desk", runId: "run", agent: "scout", files: [], hrefOf: () => "", step: { events: [] }, active: true, now: Date.now() });
+  effects.forEach(fn => fn());
+  const send = (type: string, session: string, at: string) => source.dispatchEvent(new MessageEvent(type, {
+    data: JSON.stringify({ session, at, heartbeatAt: at, digest: "abc", ...(type === "frame" && { jpeg: "/9j/2Q==" }) }),
+  }));
+  const frames = () => state[0] as { session: string; src: string; ended: boolean; at: string }[];
+  send("frame", "a", "1");
+  send("frame", "b", "2");
+  send("frame", "a", "3");
+  const [a, b, c] = frames();
+  send("suspend", "a", "4");
+  assert.deepEqual(frames(), [b]);
+  assert.deepEqual(revoke.mock.calls.map(call => call.arguments[0]), [a.src, c.src]);
+  send("refresh", "b", "5");
+  send("end", "b", "6");
+  assert.deepEqual(frames().map(f => [f.src, f.at, f.ended]), [[b.src, "5", true]]);
+  URL.revokeObjectURL(b.src);
+});

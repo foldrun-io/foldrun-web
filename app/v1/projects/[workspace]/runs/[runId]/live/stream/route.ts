@@ -71,16 +71,17 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
   }
   const agent = req.nextUrl.searchParams.get("agent");
   if (agent !== null && !LIVE_AGENT.test(agent)) return refuse("agent: a name of letters, digits, '.', '_' or '-' (at most 64)", 400);
+  const filter = { project: workspace, agent, attempt: req.nextUrl.searchParams.get("attempt"), session: req.nextUrl.searchParams.get("session") };
   // Nothing live and nothing held: as GET …/live?agent= answers.
   try {
-    if (isRunTerminal(status as never) && !(await liveHeld(tenant, runId, agent))) {
+    if (isRunTerminal(status as never) && !(await liveHeld(tenant, runId, filter))) {
       return new NextResponse(null, { status: 204, headers: { "cache-control": "no-store" } });
     }
   } catch (err) {
     return errorResponse(err);
   }
 
-  const follower = new LiveFollower(tenant, runId, agent, parseLiveEventId(req.headers.get("last-event-id")));
+  const follower = new LiveFollower(tenant, runId, agent, parseLiveEventId(req.headers.get("last-event-id")), filter);
   const encoder = new TextEncoder();
   let cleanup = () => {};
 

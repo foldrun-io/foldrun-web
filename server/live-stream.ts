@@ -25,7 +25,7 @@
 // frames gets the newest one, which is what a live view shows anyway.
 
 import crypto from "node:crypto";
-import { getLiveFrame, liveAgents, liveMeta, LIVE_MAX_FRAME } from "@/platform/live-view";
+import { getLiveFrame, liveSources, liveMeta, LIVE_MAX_FRAME, type LiveFilter } from "@/platform/live-view";
 
 /** An agent's name as the egress writes it (egress-proxy.ts strips anything else). */
 export const LIVE_AGENT = /^[A-Za-z0-9._-]{1,64}$/;
@@ -38,7 +38,7 @@ export function setLiveAccessMsForTests(ms: number | null): void {
   accessMs = ms ?? 15_000;
 }
 
-export type LiveEvent = { event: "frame" | "refresh" | "end"; id: string; data: Record<string, unknown> };
+export type LiveEvent = { event: "frame" | "refresh" | "end" | "suspend"; id: string; data: Record<string, unknown> };
 
 type Kind = "f" | "e";
 export interface LiveEventId {
@@ -71,14 +71,14 @@ function namesOf(index: Record<string, string>): string[] {
 
 /** Whether the store holds a frame to show for this run (one agent, or any): the frame itself, not only the index,
  *  which outlives an agent's frame while another agent keeps posting. */
-export async function liveHeld(tenant: string, runId: string, agent: string | null): Promise<boolean> {
-  if (agent) return (await getLiveFrame(tenant, runId, agent)) !== null;
-  for (const name of namesOf(await liveAgents(tenant, runId))) if (await getLiveFrame(tenant, runId, name)) return true;
+export async function liveHeld(tenant: string, runId: string, filter: LiveFilter): Promise<boolean> {
+  for (const [name, source] of Object.entries(await liveSources(tenant, runId, filter)))
+    if (await getLiveFrame(tenant, source.key, name)) return true;
   return false;
 }
 
 /** What was last sent for one agent: a new frame goes out when any of it differs (unknown parts compare as equal). */
-type Sent = { at: string; digest: string; url?: string; ended?: boolean };
+type Sent = { at: string; digest: string; url?: string; ended?: boolean; generation?: number };
 
 /**
  * One viewer's place in a run's live view: `look()` answers what to send
@@ -100,14 +100,16 @@ export class LiveFollower {
   private readonly runId: string;
   private readonly agent: string | null;
   private next = 0;
+  private readonly filter: LiveFilter;
   /** The last look left an agent to read again (a failed read, a frame that changed under it, the per-look limit). */
   pending = false;
 
-  constructor(tenant: string, runId: string, agent: string | null, resume: LiveEventId | null) {
+  constructor(tenant: string, runId: string, agent: string | null, resume: LiveEventId | null, filter: LiveFilter = { project: "" }) {
     this.tenant = tenant;
     this.runId = runId;
     this.agent = agent;
-    if (resume && (agent === null || resume.agent === agent)) {
+    this.filter = filter;
+    if (resume && (agent === null || resume.agent === agent || /^[0-9a-f-]{36}$/.test(resume.agent))) {
       // The id names the bytes, and for an end that the browser was closed; the address is not known.
       this.sent.set(resume.agent, { digest: resume.digest, at: resume.at, ended: resume.kind === "e" });
       if (resume.kind === "e") {
@@ -119,11 +121,8 @@ export class LiveFollower {
 
   async look(): Promise<LiveEvent[]> {
     this.pending = false;
-    let index: Record<string, string>;
-    if (this.agent) {
-      const meta = await liveMeta(this.tenant, this.runId, this.agent);
-      index = meta ? { [this.agent]: meta.at } : {};
-    } else index = await liveAgents(this.tenant, this.runId);
+    const sources = await liveSources(this.tenant, this.runId, { ...this.filter, agent: this.agent });
+    const index = Object.fromEntries(Object.entries(sources).map(([name, s]) => [name, s.at]));
     const names = namesOf(index);
     if (!names.length) return [];
     const start = this.next % names.length;
@@ -132,6 +131,7 @@ export class LiveFollower {
     for (let i = 0; i < order.length; i++) {
       const name = order[i]!;
       const at = index[name]!;
+      const { key, agent } = sources[name]!;
       if (this.seenAt.get(name) === at) continue;
       if (read++ >= LIVE_AGENTS_PER_LOOK) {
         this.pending = true;
@@ -141,24 +141,42 @@ export class LiveFollower {
       let got: Awaited<ReturnType<typeof getLiveFrame>>;
       let again: Awaited<ReturnType<typeof liveMeta>>;
       try {
-        got = await getLiveFrame(this.tenant, this.runId, name);
-        // The meta and the bytes are two reads: a frame that landed between them is read whole next look.
-        again = got ? await liveMeta(this.tenant, this.runId, name) : null;
+        got = await getLiveFrame(this.tenant, key, name);
+        again = await liveMeta(this.tenant, key, name);
       } catch {
         this.pending = true;
         continue;
       }
+      const scope = again?.session ? { session: again.session, step: again.step, attempt: again.attempt, generation: again.generation, heartbeatAt: again.heartbeatAt } : {};
+      const out: LiveEvent[] = [];
+      const previous = this.sent.get(name);
+      // A sign-in can start and finish between looks. Clear the old rewind
+      // history even if the new generation has no picture yet.
+      if (again?.session && (again.suspended || (previous?.generation !== undefined && previous.generation !== again.generation))) {
+        this.sent.delete(name);
+        // Resume after this event must still read the current picture.
+        const cursor = again.suspended ? again.at : previous!.at;
+        out.push({ event: "suspend", id: liveEventId("e", name, "0000000000000000", cursor), data: { agent, at: again.at, ...scope } });
+      }
+      if (again?.session && (again.suspended || again.ended)) {
+        this.seenAt.set(name, again.at);
+        this.sent.delete(name);
+        this.next = names.indexOf(name) + 1;
+        if (again.ended) out.push({ event: "end", id: liveEventId("e", name, "0000000000000000", again.at), data: { agent, at: again.at, ...scope } });
+        return out;
+      }
       if (!got) {
         // Expired: nothing to show until its time moves again.
         this.seenAt.set(name, at);
+        if (out.length) return out;
         continue;
       }
-      if (!again || again.at !== got.meta.at || again.ended !== got.meta.ended || again.url !== got.meta.url) {
+      if (!again || again.generation !== got.meta.generation || again.at !== got.meta.at || again.ended !== got.meta.ended || again.url !== got.meta.url) {
         this.pending = true;
+        if (out.length) return out;
         continue;
       }
       this.seenAt.set(name, at);
-      const out: LiveEvent[] = [];
       const digest = digestOf(got.jpeg);
       const last = this.sent.get(name);
       const fresh =
@@ -168,14 +186,14 @@ export class LiveFollower {
         (last.url === undefined && last.at !== got.meta.at && !got.meta.ended) ||
         (last.url !== undefined && last.url !== got.meta.url) ||
         (last.ended !== undefined && last.ended && !got.meta.ended);
-      this.sent.set(name, { digest, at: got.meta.at, url: got.meta.url, ended: got.meta.ended });
+      this.sent.set(name, { digest, at: got.meta.at, url: got.meta.url, ended: got.meta.ended, generation: got.meta.generation });
       if (fresh) {
         const inline = got.jpeg.length <= LIVE_MAX_FRAME;
         out.push({
           event: "frame",
           id: liveEventId("f", name, digest, got.meta.at),
           data: {
-            agent: name,
+            agent, ...scope,
             at: got.meta.at,
             url: got.meta.url,
             engine: got.meta.engine,
@@ -186,7 +204,7 @@ export class LiveFollower {
           },
         });
       } else if (!got.meta.ended && got.meta.at !== last.at) {
-        out.push({ event: "refresh", id: liveEventId("f", name, digest, got.meta.at), data: { agent: name, at: got.meta.at, digest } });
+        out.push({ event: "refresh", id: liveEventId("f", name, digest, got.meta.at), data: { agent, ...scope, at: got.meta.at, digest } });
       }
       if (got.meta.ended && this.endedAt.get(name) !== got.meta.at) {
         this.endedAt.set(name, got.meta.at);

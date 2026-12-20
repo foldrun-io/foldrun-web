@@ -28,8 +28,8 @@ export function frameAge(atIso: string, now: number): string {
 
 /** One `frame` event of GET …/live/stream, read for the page: null when it
  *  is not one (or its picture was too large to ride inline). */
-export function liveFrameOf(data: string): { bytes: Uint8Array<ArrayBuffer>; url: string; at: string; ended: boolean; engine: string; digest: string } | null {
-  let d: { jpeg?: unknown; url?: unknown; at?: unknown; ended?: unknown; engine?: unknown; digest?: unknown };
+export function liveFrameOf(data: string): { session?: string; heartbeatAt?: string; bytes: Uint8Array<ArrayBuffer>; url: string; at: string; ended: boolean; engine: string; digest: string } | null {
+  let d: { session?: unknown; heartbeatAt?: unknown; jpeg?: unknown; url?: unknown; at?: unknown; ended?: unknown; engine?: unknown; digest?: unknown };
   try {
     d = JSON.parse(data);
   } catch {
@@ -44,7 +44,7 @@ export function liveFrameOf(data: string): { bytes: Uint8Array<ArrayBuffer>; url
   }
   const bytes = new Uint8Array(new ArrayBuffer(bin.length));
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return { bytes, url: typeof d.url === "string" ? d.url : "", at: d.at, ended: d.ended === true, engine: typeof d.engine === "string" ? d.engine : "", digest: d.digest };
+  return { bytes, ...(typeof d.session === "string" && typeof d.heartbeatAt === "string" ? { session: d.session, heartbeatAt: d.heartbeatAt } : {}), url: typeof d.url === "string" ? d.url : "", at: d.at, ended: d.ended === true, engine: typeof d.engine === "string" ? d.engine : "", digest: d.digest };
 }
 
 /** A recording's label from the name web's browse action gives it,
@@ -63,7 +63,7 @@ export function recordingLabel(path: string): { site: string; at: Date | null } 
 export const REWIND_FRAMES = 90;
 
 /** Use phase pairs, never picture traffic, to decide whether a call is running. */
-export function browseStatus(step: { events: readonly Pick<RunEvent, "t" | "browser">[]; tryEventsFrom?: number }, active: boolean, now: number, frameAt?: string) {
+export function browseStatus(step: { events: readonly Pick<RunEvent, "t" | "browser">[]; tryEventsFrom?: number }, active: boolean, now: number, frameAt?: string, heartbeatAt?: string) {
   const open = new Map<string, { phase: string; at: number }>();
   let oom: string | undefined;
   // Retries append to the step. A prior attempt can leave an open phase or an OOM.
@@ -81,7 +81,11 @@ export function browseStatus(step: { events: readonly Pick<RunEvent, "t" | "brow
     } else open.delete(b.callId);
   }
   const current = active && [...open.values()].at(-1);
-  const stale = !!current && !!frameAt && now - Date.parse(frameAt) > 20_000;
+  if (active && !oom && heartbeatAt && !current) {
+    const fresh = !!frameAt && now - Math.min(Date.parse(frameAt), Date.parse(heartbeatAt)) <= 20_000;
+    return { text: undefined, live: fresh, stale: !fresh };
+  }
+  const stale = !!current && !!frameAt && now - Math.min(Date.parse(frameAt), Date.parse(heartbeatAt ?? frameAt)) > 20_000;
   // Only legacy steps without browser telemetry infer liveness from the step.
   if (!current) return { text: oom, live: active && !step.events.some(e => e.browser), stale };
   const phases: Record<string, string> = {
