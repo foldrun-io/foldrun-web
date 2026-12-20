@@ -17,7 +17,7 @@ mock.module("react", {
     useState: (initial: unknown) => {
       const slot = index++;
       if (!(slot in state)) state[slot] = typeof initial === "function" ? initial() : initial;
-      return [state[slot], (value: unknown) => { state[slot] = value; }];
+      return [state[slot], (value: unknown) => { state[slot] = typeof value === "function" ? value(state[slot]) : value; }];
     },
     useEffect: (fn: () => void | (() => void)) => effects.push(fn),
   },
@@ -94,6 +94,72 @@ test("suspension drops only its own rewind slots and a hosted end preserves capt
   send("end", "b", "6");
   assert.deepEqual(frames(), []);
   URL.revokeObjectURL(b.src);
+});
+
+async function liveSessions(t: import("node:test").TestContext) {
+  const { BrowserTheater } = await import("../components/run-browser.tsx");
+  state.length = refs.length = 0;
+  const source = Object.assign(new EventTarget(), { close() {} });
+  Object.assign(globalThis, { EventSource: class { constructor() { return source; } } });
+  t.after(() => Reflect.deleteProperty(globalThis, "EventSource"));
+  const render = () => {
+    index = refIndex = effects.length = 0;
+    return BrowserTheater({ workspace: "desk", runId: "run", agent: "scout", files: [], hrefOf: () => "",
+      step: { events: [] }, active: true, mayControl: true, now: Date.now() });
+  };
+  render();
+  const cleanup = effects.map(fn => fn());
+  t.after(() => cleanup.forEach(fn => fn?.()));
+  const size = { width: 10, height: 10 };
+  const send = (type: string, sessionId?: string, jpeg: string | null = "/9j/2Q==") => source.dispatchEvent(new MessageEvent(type, {
+    data: JSON.stringify({ sessionId, at: new Date().toISOString(), digest: "abc", jpeg, generation: 1,
+      pageEpoch: 1, frameId: "f", viewport: size, contentRect: size }),
+  }));
+  const controls = () => {
+    const body = render();
+    assert.ok(body);
+    return body.props.children.find((child: { props?: { page?: unknown } }) => child?.props?.page).props;
+  };
+  const switchBrowser = () => controls().browsers.props.children[1].props.onClick();
+  return { send, controls, switchBrowser };
+}
+
+test("reconnect restores the picked browser after both buffers are suspended and replayed", async t => {
+  const { send, controls, switchBrowser } = await liveSessions(t);
+  send("frame", "a");
+  send("frame", "b");
+  switchBrowser();
+  assert.equal(controls().page.sessionId, "b");
+  send("error");
+  for (const session of ["a", "b"]) {
+    send("suspend", session);
+    assert.ok(!(state[0] as { session: string }[]).some(f => f.session === session));
+    send("frame", session);
+  }
+  assert.equal(controls().page.sessionId, "b");
+});
+
+test("controls use the selected browser's readiness on switch and suspension", async t => {
+  const { send, controls, switchBrowser } = await liveSessions(t);
+  send("frame", "a");
+  send("frame", "a", null);
+  send("frame", "b");
+  assert.equal(controls().connected, false);
+  switchBrowser();
+  assert.equal(controls().connected, true);
+  switchBrowser();
+  assert.equal(controls().connected, false);
+  send("suspend", "a");
+  assert.equal(controls().connected, true);
+});
+
+test("an ended legacy picture stays in history behind a live hosted browser", async t => {
+  const { send, controls } = await liveSessions(t);
+  send("frame");
+  send("end");
+  send("frame", "a");
+  assert.equal(controls().page.sessionId, "a");
+  assert.equal((state[0] as { ended: boolean }[])[1].ended, true);
 });
 
 test("archived media does not inherit the live frame or latest launch label", async () => {

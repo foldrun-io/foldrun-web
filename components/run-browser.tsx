@@ -52,20 +52,37 @@ function RecTime({ at }: { at: Date }) {
 function useLiveFrames(workspace: string, runId: string, agent: string, active: boolean, attempt?: string, selected?: string) {
   const [all, setFrames] = useState<Frame[]>([]);
   const [rewind, setRewind] = useState<number | null>(null); // index into frames, null = newest
-  const [connected, setConnected] = useState(false);
+  const [ready, setReady] = useState(() => new Set<string | undefined>());
   const [change, setChange] = useState(0);
   const [binding] = useState(() => globalThis.crypto.randomUUID?.());
   const kept = useRef<Frame[]>([]);
+  const preferred = useRef<string | undefined>(undefined);
   const base = `/v1/projects/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(runId)}/live`;
   useEffect(() => {
     const query = new URLSearchParams({ agent, ...(selected ? { sessionId: selected } : {}), ...(attempt ? { attempt } : {}) });
     if (attempt && !selected) query.set("legacy", "1");
     let stopped = false;
+    const connection = (session: string | undefined, connected: boolean) => setReady(previous => {
+      if (previous.has(session) === connected) return previous;
+      const next = new Set(previous);
+      if (connected) next.add(session);
+      else next.delete(session);
+      return next;
+    });
     const keep = (next: Frame[]) => {
+      // Keep an ended legacy picture as history unless explicitly picked.
+      if (next.length && !next[0].session && preferred.current !== "" && next.findLast(f => !f.session)?.ended) {
+        const live = next.findIndex(f => f.session && !f.ended);
+        if (live > 0) next.push(...next.splice(0, live));
+      }
+      preferred.current ??= next[0]?.session;
+      if (next[0]?.session !== kept.current[0]?.session) setRewind(null);
       kept.current = next;
       setFrames(next);
     };
     const clear = (session?: string) => {
+      if (session === undefined) { preferred.current = undefined; setReady(new Set()); }
+      else connection(session, false);
       if (session === undefined || kept.current[0]?.session === session) setRewind(null);
       keep(kept.current.filter(f => {
         if (session !== undefined && f.session !== session) return true;
@@ -93,7 +110,9 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
         keep(next);
         return;
       }
-      next.splice(i < 0 ? next.length : i + 1, 0, { ...f, src: URL.createObjectURL(bytes) });
+      // A reconnect suspends each session before replaying it in server order.
+      const insert = i >= 0 ? i + 1 : f.session && f.session === preferred.current ? 0 : next.length;
+      next.splice(insert, 0, { ...f, src: URL.createObjectURL(bytes) });
       if (i >= REWIND_FRAMES - 1 && next[i + 1 - REWIND_FRAMES].session === f.session)
         URL.revokeObjectURL(next.splice(i + 1 - REWIND_FRAMES, 1)[0].src);
       keep(next);
@@ -118,12 +137,12 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
     }
     if (binding) query.set("clientId", binding);
     const source = new EventSource(`${base}/stream?${query}`);
-    source.addEventListener("error", () => { setConnected(false); setChange(n => n + 1); });
+    source.addEventListener("error", () => { setReady(new Set()); setChange(n => n + 1); });
     source.addEventListener("control", e => {
       try {
         const { sessionId } = JSON.parse(e.data);
         if (sessionId === kept.current[0]?.session) setChange(n => n + 1);
-      } catch { setConnected(false); }
+      } catch { setReady(new Set()); }
     });
     source.addEventListener("suspend", (e) => {
       try {
@@ -136,11 +155,11 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
       const f = liveFrameOf(data);
       if (!f) {
         try {
-          if (JSON.parse(data).sessionId === kept.current[0]?.session) setConnected(false);
-        } catch { setConnected(false); }
+          connection(JSON.parse(data).sessionId, false);
+        } catch { setReady(new Set()); }
         return;
       }
-      if (!kept.current.length || f.session === kept.current[0].session) setConnected(true);
+      connection(f.session, !f.ended);
       const { bytes, ...rest } = f;
       add(rest, new Blob([bytes], { type: "image/jpeg" }));
     });
@@ -148,13 +167,14 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
       try {
         const meta = JSON.parse((e as MessageEvent<string>).data);
         const { at, digest, sessionId: session, heartbeatAt } = meta;
+        if (e.type === "end" && typeof at === "string" && preferred.current === (session ?? "")) preferred.current = undefined;
         const i = kept.current.findLastIndex(f => f.session === session);
         const last = kept.current[i];
         if (!last || last.ended) return;
         const ended = e.type === "end";
         if (typeof at !== "string" || (!ended && digest !== last.digest)) return;
         if (ended && session) return clear(session);
-        if (session === kept.current[0]?.session) setConnected(!ended);
+        connection(session, !ended);
         // A hosted end dates the transition, not a new capture.
         const next = kept.current.slice();
         next[i] = { ...last, ended, at: ended && session ? last.at : at, heartbeatAt: heartbeatAt ?? last.heartbeatAt, page: pageOf(meta) };
@@ -164,11 +184,12 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
     source.addEventListener("refresh", updateLast);
     source.addEventListener("end", updateLast);
     // The run is over (or this page may no longer read it): nothing more comes, and no reconnect.
-    source.addEventListener("done", () => { setConnected(false); source.close(); });
+    source.addEventListener("done", () => { setReady(new Set()); source.close(); });
     return () => { stopped = true; source.close(); };
   }, [base, agent, active, attempt, selected, binding]);
   useEffect(() => () => kept.current.forEach((f) => URL.revokeObjectURL(f.src)), []);
   const select = (session?: string) => {
+    preferred.current = session ?? "";
     setRewind(null);
     const next = [...kept.current.filter(f => f.session === session), ...kept.current.filter(f => f.session !== session)];
     kept.current = next;
@@ -176,6 +197,7 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
   };
   const sessions = [...new Set(all.map(f => f.session))];
   const frames = all.filter(f => f.session === sessions[0]);
+  const connected = ready.has(sessions[0]);
   return { frames, sessions, select, rewind, setRewind, connected, change, base, binding };
 }
 
