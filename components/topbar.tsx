@@ -186,7 +186,7 @@ function Switcher({
                 onClick={() => setOpen(false)}
                 className={cn("flex h-9 items-center gap-2.5 rounded-md px-2 text-sm", i === active && "bg-muted", it.current ? "font-medium text-fg" : "text-fg-secondary")}
               >
-                <Avatar name={it.name} src={it.avatar} size="xs" square={it.square} />
+                <Avatar name={it.name} src={it.avatar} size="xs" square={it.square} decorative />
                 <span className="min-w-0 flex-1 truncate">{it.name}</span>
                 {it.badge && <Chip className="h-5 px-1.5 text-[11px] font-normal">{it.badge}</Chip>}
                 {it.meta && <span className="shrink-0 text-xs text-fg-subtle">{it.meta}</span>}
@@ -217,7 +217,7 @@ export function AccountSwitcher({ collapsed = false }: { collapsed?: boolean }) 
       triggerClassName={cn("h-10 w-full px-2", collapsed && "justify-center px-0 [&>svg]:hidden")}
       trigger={
         <>
-          <Avatar name={account} src={avatar} size="sm" />
+          <Avatar name={account} src={avatar} size="sm" decorative />
           {!collapsed && (
             <>
               <span className="truncate">{account}</span>
@@ -250,7 +250,7 @@ export function WorkspaceSwitcher() {
       trigger={
         workspace ? (
           <>
-            <Avatar name={workspace} src={current?.avatar ?? null} size="xs" square />
+            <Avatar name={workspace} src={current?.avatar ?? null} size="xs" square decorative />
             <span className="truncate">{workspace}</span>
           </>
         ) : (

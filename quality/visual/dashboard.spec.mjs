@@ -80,7 +80,8 @@ test.describe("dashboard search", () => {
   });
 
   test("opens from the top bar and supports keyboard navigation", async ({ page }) => {
-    const trigger = page.getByRole("button", { name: "Find", exact: true });
+    // The wide trigger's name is its visible text (WCAG 2.5.3, label in name).
+    const trigger = page.getByRole("button", { name: "Find…", exact: true });
     await expect(trigger).toHaveCount(1);
     await expect(trigger).toContainText("Find");
     await trigger.focus();
