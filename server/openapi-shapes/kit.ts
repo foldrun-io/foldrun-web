@@ -31,7 +31,7 @@ export type Shape = {
   /** The shape this operation refuses in, when it is not the API's own
    *  { error } — the MCP endpoint answers every refusal as a JSON-RPC 2.0
    *  error object (FOL-199). Default "Error". */
-  errorShape?: "Error" | "RpcError";
+  errorShape?: "Error" | "RpcError" | "LiveError";
 };
 
 
@@ -156,6 +156,9 @@ export const Run = obj({
             ms: { ...int, description: "Elapsed time in this phase" },
             percent: { type: "integer", enum: [80, 90, 95] }, usedBytes: int, limitBytes: int,
           }, ["kind"]),
+        }) },
+        questions: { type: "array", items: obj({ id: str(), question: str(), askedAt: str(), answer: str(), unanswered: bool,
+          browser: obj({ sessionId: str(), generation: int, deadlineAt: str("Original paid wait deadline, ISO 8601") }),
         }) },
         roomWait: RoomWait,
         placementWait: PlacementWait,

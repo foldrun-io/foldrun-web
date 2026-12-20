@@ -46,6 +46,7 @@ export type InboxBucket = "mine" | "started" | "team";
 export interface InboxItem {
   id: string;
   kind: InboxKind;
+  browser?: { available: boolean; deadlineAt: string };
   bucket: InboxBucket;
   /** Why it is in that bucket, in a few words. */
   why: string;
@@ -155,7 +156,7 @@ export async function inboxFor(
   const runs = new Map(listAllRunSummaries(tenant).filter((r) => scopeAllows(scope, r.workspace)).map((r) => [r.id, r]));
 
   // ---- gates and questions
-  const { approvals, questions } = await pendingForPeople(tenant, scope);
+  const { approvals, questions } = await pendingForPeople(tenant, scope, { email: person, role: opts.role });
   for (const g of approvals) {
     const run = runs.get(g.runId);
     const flow = flowOf(g.workspace, run ? recordedFlowName(tenant, g.workspace, run) ?? "" : g.flow);
@@ -216,7 +217,8 @@ export async function inboxFor(
       tool: approval ? approval.tool : ASK_TOOL,
       detail: q.question.split("\n")[0].slice(0, 240),
       at: q.askedAt,
-      href: runHref(q.workspace, q.runId, tenant),
+      ...(q.browser ? { browser: q.browser } : {}),
+      href: runHref(q.workspace, q.runId, tenant) + (q.browser ? `#step-${q.step! + 1}` : ""),
     });
   }
 

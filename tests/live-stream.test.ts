@@ -173,7 +173,7 @@ test("a finished run with nothing held is 204, as GET …/live?agent= answers; r
   assert.equal(j.status, 204);
   const missing = await open("no-such-run").ready;
   assert.equal(missing.status, 404);
-  assert.deepEqual(await missing.json(), { error: "run not found" });
+  assert.deepEqual(await missing.json(), { error: "Run not found. Check the Project and runId." });
   const bad = await open(RUN, { query: "?agent=a%20b" }).ready;
   assert.equal(bad.status, 400);
   const noKey = await open(RUN, { bearer: "fr_nope" }).ready;
@@ -296,6 +296,19 @@ test("a launch change reaches the listing, JPEG and stream even with identical p
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), jpeg(7));
 });
 
+test("a frame too large to inline identifies its JPEG separately from its launch", async () => {
+  const { createHash } = await import("node:crypto");
+  const { LIVE_MAX_FRAME } = await import("@/platform/live-view");
+  const { LiveFollower } = await import("../server/live-stream.ts");
+  const bytes = Buffer.alloc(LIVE_MAX_FRAME + 1);
+  const run = "large-frame";
+  await putLiveFrame(TENANT, run, { agent: "scout", url: "", engine: "chrome", at: new Date().toISOString(), ended: false }, bytes);
+  const [event] = await new LiveFollower(TENANT, run, "scout", null).look();
+  assert.equal(event!.data.jpeg, null);
+  assert.equal(event!.data.jpegDigest, createHash("sha256").update(bytes).digest("hex").slice(0, 16));
+  assert.notEqual(event!.data.digest, event!.data.jpegDigest);
+});
+
 test("a reconnect sees a different launch that captured the same pixels and closed", async () => {
   const { LiveFollower } = await import("../server/live-stream.ts");
   const run = "run-launch-resume";
@@ -329,4 +342,272 @@ test("one look sends at most one frame, and a busy agent does not starve another
     await frame(RUN, i % 2 ? "a" : "b", 10 + i);
   }
   assert.ok(seen.includes("c"), `c was never sent: ${seen.join(",")}`);
+});
+
+test("same-name steps have independent cursors, a sign-in clears only its session and fences late frames", async () => {
+  const { updateLiveSession, liveSources } = await import("@/platform/live-view");
+  const { LiveFollower } = await import("../server/live-stream.ts");
+  const run = "run-gap", session = crypto.randomUUID();
+  const input = { project: WS, agent: "scout", step: 0, attempt: "first", session, generation: 1, url: "https://example.com", engine: "chromium" };
+  const other = { ...input, step: 1, attempt: "second", session: crypto.randomUUID() };
+  for (const s of [input, other]) for (const kind of ["start", "frame"]) assert.ok(await updateLiveSession(TENANT, run, s, kind, jpeg(s.step)));
+  assert.equal(Object.keys(await liveSources(TENANT, run, { project: "other" })).length, 0);
+  const all = new LiveFollower(TENANT, run, "scout", null, { project: WS });
+  assert.deepEqual(new Set([(await all.look())[0]?.data.sessionId, (await all.look())[0]?.data.sessionId]), new Set([session, other.session]));
+  const one = new LiveFollower(TENANT, run, "scout", null, { project: WS, attempt: "first" });
+  assert.equal((await one.look())[0]?.data.sessionId, session);
+  assert.ok(await updateLiveSession(TENANT, run, input, "heartbeat", jpeg(0)));
+  assert.deepEqual(await one.look(), [], "a heartbeat cannot freshen a cached JPEG");
+  const hidden = { ...input, generation: 2 };
+  assert.ok(await updateLiveSession(TENANT, run, hidden, "suspend", jpeg(0)));
+  assert.equal((await one.look())[0]?.event, "suspend");
+  for (const late of [input, hidden]) assert.equal(await updateLiveSession(TENANT, run, late, "frame", jpeg(9)), false);
+  const resumed = { ...input, generation: 3 };
+  assert.ok(await updateLiveSession(TENANT, run, resumed, "resume", jpeg(0)));
+  assert.deepEqual(await one.look(), []);
+  assert.ok(await updateLiveSession(TENANT, run, resumed, "frame", jpeg(0)));
+  assert.equal((await one.look())[0]?.event, "frame");
+  assert.ok(await updateLiveSession(TENANT, run, resumed, "end", jpeg(0)));
+  assert.equal((await one.look())[0]?.event, "end");
+  assert.equal(await updateLiveSession(TENANT, run, resumed, "frame", jpeg(9)), false);
+});
+
+test("a missed sign-in clears history before identical resumed pixels, even with no frame at resume", async () => {
+  const { updateLiveSession } = await import("@/platform/live-view");
+  const { LiveFollower } = await import("../server/live-stream.ts");
+  const run = "run-missed", session = crypto.randomUUID();
+  const input = { project: WS, agent: "scout", step: 0, attempt: "first", session, url: "https://example.com", engine: "chromium" };
+  const send = async (kind: string, generation: number) => assert.ok(await updateLiveSession(TENANT, run, { ...input, generation }, kind, jpeg(1)));
+  const one = new LiveFollower(TENANT, run, "scout", null, { project: WS });
+  await send("start", 1);
+  await send("frame", 1);
+  const [first] = await one.look();
+  assert.equal(first?.event, "frame");
+  const otherCursor = new LiveFollower(TENANT, run, "scout", parseLiveEventId(first!.id.replace(session, crypto.randomUUID())), { project: WS });
+  const reconnect = new LiveFollower(TENANT, run, "scout", parseLiveEventId(first!.id), { project: WS });
+  await send("suspend", 2);
+  await send("resume", 3);
+  await send("frame", 3);
+  const events = await one.look();
+  assert.deepEqual((await reconnect.look()).map(e => e.event), ["suspend", "frame"]);
+  assert.deepEqual((await otherCursor.look()).map(e => e.event), ["suspend", "frame"]);
+  assert.deepEqual(events.map(e => [e.event, e.data.sessionId]), [["suspend", session], ["frame", session]]);
+  await send("suspend", 4);
+  await send("resume", 5);
+  assert.deepEqual((await one.look()).map(e => e.event), ["suspend"]);
+  await send("frame", 5);
+  assert.deepEqual((await one.look()).map(e => e.event), ["frame"]);
+});
+
+test("JPEG lookup skips a newer ended session and never substitutes an unscoped legacy frame", async () => {
+  const { updateLiveSession } = await import("@/platform/live-view");
+  const runId = "run-held";
+  writeRun(runId, "running");
+  const browser = { kind: "browser.launch", requestedEngine: "chrome", engine: "chromium", version: "153", fallbackReason: "missing" } as const;
+  const s = { project: WS, agent: "scout", step: 0, attempt: "first", session: crypto.randomUUID(), generation: 1, url: "", engine: browser.engine, browser };
+  const other = { ...s, attempt: "second", session: crypto.randomUUID() };
+  const get = (filter = "") => jpegRoute.GET(new NextRequest(`http://x/v1/projects/${WS}/runs/${runId}/live?agent=scout${filter}`, {
+    headers: { authorization: `Bearer ${key}` },
+  }), { params: Promise.resolve({ workspace: WS, runId }) });
+  for (const input of [s, other]) for (const kind of ["start", "frame"]) assert.ok(await updateLiveSession(TENANT, runId, input, kind, jpeg(1)));
+  assert.ok(await updateLiveSession(TENANT, runId, other, "end", jpeg(1)));
+  const headers = (await get()).headers;
+  assert.equal(headers.get("x-live-version"), browser.version);
+  assert.equal(headers.get("x-live-fallback-reason"), browser.fallbackReason);
+  assert.equal(headers.get("X-Foldrun-Live-Session"), s.session);
+  assert.equal(headers.get("X-Foldrun-Live-Generation"), "1");
+  assert.equal(headers.get("X-Foldrun-Live-Attempt"), "first");
+  assert.equal(headers.get("X-Foldrun-Live-Step"), "0");
+  assert.ok(headers.get("X-Foldrun-Live-Heartbeat-At"));
+  const discovery = await jpegRoute.GET(new NextRequest(`http://x/v1/projects/${WS}/runs/${runId}/live`, {
+    headers: { authorization: `Bearer ${key}` },
+  }), { params: Promise.resolve({ workspace: WS, runId }) });
+  const { agents, sessions, browsers } = await discovery.json();
+  assert.deepEqual(browsers.scout, browser);
+  assert.deepEqual(agents, { scout: headers.get("x-live-at") });
+  assert.equal(sessions.length, 2);
+  await frame(runId, "scout", 2);
+  assert.equal((await get("&sessionId=" + other.session)).status, 204);
+  assert.equal((await get("&attempt=retry")).status, 204);
+  const legacy = await get("&attempt=retry&legacy=1");
+  assert.equal(legacy.status, 200);
+  assert.equal(legacy.headers.get("X-Foldrun-Live-Session"), null);
+  assert.equal((await get("&attempt=retry&legacy=1&sessionId=" + other.session)).status, 204);
+  const { LiveFollower } = await import("../server/live-stream.ts");
+  const view = new LiveFollower(TENANT, runId, "scout", null, { project: WS, attempt: "retry", legacy: true });
+  const [event] = await view.look();
+  assert.equal(event.data.jpeg, jpeg(2).toString("base64"));
+  assert.equal(event.data.sessionId, undefined);
+  assert.equal(event.data.frameId, undefined);
+});
+
+test("watching never grants control, and a cookie write checks origin before reading input", async () => {
+  const input = await import("../app/v1/projects/[workspace]/runs/[runId]/live/input/route.ts");
+  const control = await import("../app/v1/projects/[workspace]/runs/[runId]/live/control/route.ts");
+  const ctx = { params: Promise.resolve({ workspace: WS, runId: "run-auth" }) };
+  const post = (path: string, headers: Record<string, string>) => new NextRequest(`http://x/v1/projects/${WS}/runs/run-auth/live/${path}`,
+    { method: "POST", headers, body: "PRIVATE_INPUT" });
+  assert.equal((await input.POST(post("input", { authorization: "Bearer " + key }), ctx)).status, 403);
+  const admin = await createApiKey(TENANT, "manual", undefined, undefined, "admin");
+  assert.equal((await control.POST(post("control", { authorization: "Bearer " + admin.key }), ctx)).status, 401);
+  const { createUser, mintSession, SESSION_COOKIE } = await import("../server/users.ts");
+  process.env.FOLDRUN_OPEN_SIGNUP = "1";
+  process.env.FOLDRUN_RUN_ISOLATION = "container";
+  const { value } = await mintSession(await createUser("person@live.test", "a long and unusual passphrase 42!", "live-owner", { request: "free" }));
+  const req = post("input", { cookie: SESSION_COOKIE + "=" + value, origin: "https://elsewhere.test" });
+  const res = await input.POST(req, ctx);
+  assert.equal(res.status, 403);
+  assert.equal(req.bodyUsed, false);
+  assert.doesNotMatch(await res.text(), /PRIVATE_INPUT/);
+});
+
+test("a Project editor takes control, binds input to a scoped SSE frame and observes its acknowledgement", async t => {
+  const { createAccountOwner, mintSession, SESSION_COOKIE } = await import("../server/users.ts");
+  const { liveControls: controls, digest } = await import("@/platform/live-control");
+  const { generateKeyPairSync, createHash } = await import("node:crypto");
+  const { withErrorShape } = await import("../server/error-shape.ts");
+  const control = await import("../app/v1/projects/[workspace]/runs/[runId]/live/control/route.ts");
+  const input = await import("../app/v1/projects/[workspace]/runs/[runId]/live/input/route.ts");
+  const tenant = "live-driver", runId = "run-drive", sessionId = "tab-01", clientId = "random-client-0001";
+  const person = await createAccountOwner("driver@live.test", "an unusually long passphrase 723", tenant, () => {});
+  const cookie = SESSION_COOKIE + "=" + (await mintSession(person)).value;
+  const project = path.join(DATA, tenant, "workspaces", WS);
+  fs.mkdirSync(path.join(project, "runs"), { recursive: true });
+  fs.writeFileSync(path.join(project, "AGENTS.md"), "---\nname: desk\n---\n");
+  const ctx = { params: Promise.resolve({ workspace: WS, runId }) };
+  const root = `http://x/v1/projects/${WS}/runs/${runId}/live/`;
+  const post = (kind: "input" | "control", payload: unknown, id = "") => {
+    const req = new NextRequest(root + kind, { method: "POST", headers: { cookie, origin: "http://x", "idempotency-key": id },
+      body: typeof payload === "string" ? payload : JSON.stringify(payload) });
+    return withErrorShape("anthropic", () => (kind === "input" ? input : control).POST(req, ctx));
+  };
+  const binding = { sessionId, generation: 1, epoch: 0, clientId };
+  const take = { ...binding, action: "take", acknowledged: true };
+  // No run exists yet. Refuse malformed or oversized requests before looking for it.
+  for (const body of [{ ...take, mode: "discard" }, { ...take, action: "steal" }, { ...take, clientId: "one\0two" }, { ...take, discard: false }])
+    assert.equal((await post("control", body)).status, 400);
+  assert.equal((await post("control", " ".repeat(16385))).status, 413);
+  assert.equal((await post("input", { events: Array(33).fill({}) })).status, 413);
+  fs.writeFileSync(path.join(project, "runs", runId + ".json"), JSON.stringify({ id: runId, status: "running", steps: [
+    { agent: "scout", status: "running", attemptId: "go", sandbox: { ref: "pod", kind: "k8s" }, holding: { cpus: 1, memGiB: 1 } },
+  ] }));
+  const old = { store: controls.store, audit: controls.audit, enabled: process.env.FOLDRUN_RUNNER_BROWSER_TAKEOVER };
+  const abort = new AbortController();
+  t.after(() => {
+    abort.abort();
+    controls.store = old.store;
+    controls.audit = old.audit;
+    if (old.enabled === undefined) delete process.env.FOLDRUN_RUNNER_BROWSER_TAKEOVER;
+    else process.env.FOLDRUN_RUNNER_BROWSER_TAKEOVER = old.enabled;
+  });
+  process.env.FOLDRUN_RUNNER_BROWSER_TAKEOVER = "1";
+  let stored: string | null = null, ciphertext = "";
+  controls.audit = async () => {};
+  controls.store = {
+    async get() { return stored; },
+    async cas(_k, prior, next, q) {
+      if (stored !== prior) return false;
+      stored = next;
+      if (typeof q === "object") ciphertext = q.ciphertext;
+      return q === "consume" ? ciphertext : null;
+    },
+  };
+  const scope = { tenant, project: WS, runId, sessionId };
+  const bytes = jpeg(8), hash = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+  const frame = { sessionId, generation: 1, frameId: hash + ".2", pageEpoch: 4, viewport: { width: 800, height: 600 },
+    contentRect: { x: 0, y: 0, width: 400, height: 300 } };
+  const now = Date.now();
+  await controls.open(scope, { ...frame, frameId: hash + ".1", agent: "scout", publicKey: generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "pem" }).toString(),
+    at: now, validUntil: now + 15000, hardEnd: now + 60000, busy: false, waitSec: 30, pod: "pod", attempt: "go", step: 0, lease: "lease", credential: digest("controller") });
+  const poll = (extra = {}) => controls.controller(scope, "controller", "lease", { epoch: 1, generation: 1, busy: false, ...extra }, frame);
+  const taking = post("control", take, "take-once");
+  await until(() => stored?.includes('"claiming"') === true);
+  await poll({ action: "idle" });
+  const result = await taking;
+  assert.equal(result.status, 200);
+  const { control: status } = await result.json();
+  assert.equal(status.mine, true);
+  assert.equal(status.sessionId, sessionId);
+  assert.ok(Date.parse(status.expiresAt) <= Date.parse(status.deadlineAt));
+  const replay = await post("control", take, "take-once");
+  assert.equal(replay.headers.get("idempotent-replayed"), "true");
+  assert.deepEqual(await replay.json(), { control: status });
+  const meta = { sessionId, generation: 1, url: "https://example.com", engine: "chrome", agent: "scout", at: new Date(now).toISOString(), ended: false };
+  await putLiveFrame(tenant, runId, { ...meta, sessionId: "other", agent: "a" }, jpeg(3));
+  const { updateLiveSession } = await import("@/platform/live-view");
+  const browser = { kind: "browser.launch", requestedEngine: "chrome", engine: "chromium", version: "153", fallbackReason: "webmcp" } as const;
+  const source = { ...meta, browser, engine: browser.engine, project: WS, session: sessionId, step: 0, attempt: "go" };
+  for (const kind of ["start", "frame"]) assert.ok(await updateLiveSession(tenant, runId, source, kind, bytes));
+  const stream = await route.GET(new NextRequest(root + "stream?sessionId=" + sessionId + "&clientId=" + clientId, { headers: { cookie }, signal: abort.signal }), ctx);
+  const reader = stream.body!.getReader();
+  const read = async () => JSON.parse(new TextDecoder().decode((await reader.read()).value).match(/^data: (.+)$/m)![1]!);
+  assert.equal((await read()).state, "held");
+  const event = await read();
+  assert.deepEqual(event.browser, browser);
+  assert.notEqual(event.digest, hash, "the cursor includes the launch but the controller binds to the JPEG");
+  for (const [k, v] of Object.entries(frame)) assert.deepEqual(event[k], v);
+  // A later controller capture of the same JPEG needs no second upload.
+  frame.frameId = hash + ".3";
+  await poll();
+  const refresh = await read();
+  assert.equal(refresh.frameId, frame.frameId);
+  assert.equal(refresh.jpeg, undefined);
+  const { LiveFollower } = await import("../server/live-stream.ts");
+  const record = await controls.read(scope);
+  assert.equal(new LiveFollower(tenant, runId, "other", null).bindControl([], record, person.id, clientId), null);
+  assert.equal(new LiveFollower(tenant, runId, null, null, { project: WS, session: "other" }).bindControl([], record, person.id, clientId), null);
+  assert.equal(new LiveFollower(tenant, runId, null, null).bindControl([], record, "other", clientId)?.lastAck, undefined);
+  const bound = { ...binding, epoch: status.epoch, controlId: status.controlId };
+  const batch = { ...bound, frameId: refresh.frameId, pageEpoch: refresh.pageEpoch, firstSeq: 1, events: [{ type: "text", text: "test" }] };
+  const gap = await post("input", { ...batch, firstSeq: 2 });
+  assert.equal(gap.status, 409);
+  assert.equal((await gap.json()).error.reason, "gap");
+  const queued = await post("input", batch);
+  const receipt = await queued.json();
+  assert.deepEqual(receipt, { input: { accepted: 1, batchId: (await controls.read(scope)).batch!.batchId, status: "queued" } });
+  assert.equal((await read()).outcome, "pending");
+  const delivery = await poll();
+  assert.equal(delivery.batch?.batchId, receipt.input.batchId);
+  await poll({ action: "input", firstSeq: 1, lastAck: 1 });
+  const ack = await read();
+  assert.equal(ack.lastAck, 1);
+  assert.equal(ack.outcome, "applied");
+  assert.equal(ack.controlId, undefined);
+  const get = () => control.GET(new NextRequest(root + "control?sessionId=" + sessionId + "&clientId=" + clientId, { headers: { cookie } }), ctx);
+  assert.equal((await (await get()).json()).control.lastAck, 1);
+  const nowMs = Date.now();
+  stored = JSON.stringify({ ...await controls.read(scope), times: Array(20).fill(nowMs) });
+  const limited = await post("input", { ...batch, firstSeq: 2 });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "1");
+  assert.equal((await limited.json()).error.retry_after, 1);
+  const renew = await post("control", { ...bound, action: "renew" }, "take-once");
+  assert.equal(renew.status, 200, "a heartbeat ignores the take replay key");
+  assert.equal(renew.headers.get("idempotent-replayed"), null);
+  const { ProjectMoving } = await import("@/platform/project-move-fence");
+  const readStore = controls.store.get;
+  controls.store.get = async () => { throw new ProjectMoving(); };
+  const moving = await get();
+  assert.equal(moving.status, 409);
+  assert.equal(moving.headers.get("retry-after"), "5");
+  controls.store.get = readStore;
+  const { billing } = await import("@/platform/billing");
+  const { platform } = await import("@/lib/platform");
+  const bill = billing(), original = { price: bill.price, accountCredits: bill.accountCredits, rate: platform.creditsPerUsd };
+  t.after(() => {
+    bill.price = original.price;
+    bill.accountCredits = original.accountCredits;
+    platform.creditsPerUsd = original.rate;
+  });
+  bill.price = (...args) => ({ ...original.price(...args), computeUsd: 3600 });
+  bill.accountCredits = async () => null;
+  platform.creditsPerUsd = () => 5;
+  const release = { ...bound, action: "release", mode: "discard" };
+  const released = await post("control", release, "release-once");
+  const final = (await released.json()).control;
+  assert.equal(final.state, "closed");
+  assert.equal(final.creditsPerSec, 5);
+  assert.equal(final.remainingSec, 0);
+  assert.deepEqual((await (await get()).json()).control, final);
+  assert.equal((await post("control", release, "release-once")).headers.get("idempotent-replayed"), "true");
 });

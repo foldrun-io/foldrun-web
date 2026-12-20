@@ -223,6 +223,19 @@ test("approval.before refuses a held call's approval with its words; its note ri
     assert.equal((await answer("prod")).status, 403);
     assert.equal((await answer("staging")).status, 200);
     assert.equal((await getQuestion("acme", "run-h1", plain.id))?.answer, "staging");
+    // Seed the memory fixture with a browser opening. Without the controller it
+    // is unavailable, but the hook must still refuse before attempting release.
+    const live = await postQuestion("acme", "run-h1", { question: "Help?", step: 0, attempt: "go-1" });
+    Object.assign(live, { project: "desk", browser: { sessionId: "one", generation: 1, deadlineAt: new Date(Date.now() + 30000).toISOString() } });
+    const send = (key: string) => answerRoute.POST(post("/v1/projects/desk/runs/run-h1/answer", key, { question: live.id, answer: "prod" }), ctx("run-h1"));
+    assert.equal((await send(handKey)).status, 401);
+    assert.match(JSON.stringify(await (await send(ed)).json()), /not prod/);
+    assert.equal((await getQuestion("acme", "run-h1", live.id))?.answer, undefined);
+    const { inboxFor } = await import("../server/inbox.ts");
+    const item = async (role: string) => (await inboxFor("acme", "ed@acme.test", null, { role })).items.find(i => i.id === `ask:${live.id}`);
+    assert.equal(await item("viewer"), undefined);
+    assert.equal((await item("editor"))?.browser?.available, false);
+    assert.match((await item("editor"))!.href, /#step-1$/);
   } finally {
     fs.writeFileSync(path.join(ws, "AGENTS.md"), "---\nname: desk\n---\n");
   }

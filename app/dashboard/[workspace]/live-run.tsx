@@ -159,6 +159,7 @@ export function LiveRun({
   const clock = hydrated || run.finishedAt ? now : runClock(run);
   const [busy, setBusy] = useState(false);
   // Erasing a run's record is project:manage (an admin), as the API asks.
+  const mayControl = useCan("run:start");
   const mayErase = useCan("project:manage");
   // What the approver wants to say on the way through — guidance on approve,
   // reason on reject. Keyed by step so parallel gates don't share a box.
@@ -423,6 +424,14 @@ export function LiveRun({
   const showStep = (i: number) => {
     atPageBottom.current = false;
     setFolded((f) => ({ ...f, [foldKey(i, run.steps[i].status)]: false }));
+    if (run.steps[i].questions?.some(q => q.browser && Date.parse(q.browser.deadlineAt) > clock && !q.unanswered && q.answer === undefined)) {
+      requestAnimationFrame(() => {
+        const browser = document.getElementById(`browser-${run.id}-${i}`);
+        browser?.focus({ preventScroll: true });
+        browser?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      return;
+    }
     document.getElementById($t("workspace.live-run.step", { id: String(run.id), i: String(i) }))?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   // #step-3 in the address opens and shows that step — what a link from a
@@ -651,7 +660,7 @@ export function LiveRun({
     st.status === "awaiting-approval" && !(st.budgetGate && !st.budgetGate.answeredAt && run.steps.findIndex((o) => o.status === "awaiting-approval" && o.budgetGate?.id === st.budgetGate!.id) !== i) ? [{ st, i }] : [],
   );
   const asks = run.steps.flatMap((st, i) =>
-    st.status === "running" ? (st.questions ?? []).filter((q) => q.answer === undefined && !q.unanswered).map((q) => ({ q, i, agent: st.agent })) : [],
+    st.status === "running" ? (st.questions ?? []).filter((q) => q.answer === undefined && !q.unanswered && (!q.browser || Date.parse(q.browser.deadlineAt) > clock)).map((q) => ({ q, i, agent: st.agent })) : [],
   );
   const wentWrongOutcome = outcome === "failed" || outcome === "blocked" || outcome === "bad";
   const doctor = wentWrongOutcome ? (
@@ -847,7 +856,7 @@ export function LiveRun({
             ),
           )}
           {asks.map(({ q, i, agent }) => (
-            <Callout size="lg" role="status" key={q.id} tone="info" icon={<CircleHelp />} title={$t("workspace.live-run.stepIsAskingYou", { v0: String(i + 1), agent: String(agent) })} actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{$t("workspace.live-run.answer")}</Button>}>
+            <Callout size="lg" role="status" key={q.id} tone="info" icon={<CircleHelp />} title={q.browser ? $t("workspace.live-run.browserNeedsYou", { n: i + 1, agent }) : $t("workspace.live-run.stepIsAskingYou", { v0: String(i + 1), agent: String(agent) })} actions={<Button size="sm" variant="primary" onClick={() => showStep(i)}>{q.browser ? $t("workspace.live-run.showBrowser") : $t("workspace.live-run.answer")}</Button>}>
               <p className="break-words text-fg-secondary">{q.question}</p>
             </Callout>
           ))}
@@ -996,6 +1005,7 @@ export function LiveRun({
       )}
 
       {run.steps.map((step, i) => {
+        const help = asks.find(item => item.i === i && item.q.browser)?.q;
         const unfolded = isUnfolded(i);
         const foldedHeadline = unfolded ? null : stepOutputs(step).headline ?? null;
         const span = stepSpan(step, clock);
@@ -1034,6 +1044,7 @@ export function LiveRun({
                 <span className="shrink-0 text-fg-muted">{$t("workspace.live-run.step3", { i: String(i + 1) })}</span>
                 <span className="shrink-0 font-medium text-fg">{step.agent}</span>
                 <CloudMarker />
+                {help && <Tag>{$t("workspace.live-run.needsYou")}</Tag>}
                 {/* sandbox: own — a job another step handed this agent; it ran
                     in its own sandbox and only its reply went back. */}
                 {step.subagentOf && (
@@ -1165,7 +1176,7 @@ export function LiveRun({
           <div className={`grid transition-[grid-template-rows] duration-200 ease-out ${unfolded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
           <div className="min-h-0 overflow-hidden">
           {(unfolded || closing.has(i)) && (<div className="border-t border-line px-3 pb-4 pt-4 sm:px-4">
-          <OperatorPanel workspace={workspace} tenant={tenant} runId={run.id} step={step} stepIndex={i} />
+          <OperatorPanel now={clock} workspace={workspace} tenant={tenant} runId={run.id} step={step} stepIndex={i} />
           {/* The account's browser pod under a slim step: its reconnects,
               and — when it was lost — the re-run on full or why not. */}
           {(() => {
@@ -1597,16 +1608,21 @@ export function LiveRun({
                 </div>
                 {/* The step's browser: live while it runs (web browse
                     streams it), then its recording and screenshots. */}
+                <div id={`browser-${run.id}-${i}`} tabIndex={-1} className="scroll-mt-20">
                 <BrowserTheater
+                  needsYou={help?.browser ? { question: help.id, ...help.browser } : undefined}
                   workspace={workspace}
                   runId={run.id}
                   agent={step.agent}
+                  key={step.attemptId ?? i}
                   active={stepLive}
+                  mayControl={mayControl && run.status === "running"}
                   step={step}
                   now={clock}
                   files={files}
                   hrefOf={(f) => `/v1/projects/${workspace}/runs/${run.id}/archive?agent=${encodeURIComponent(f.agent)}&path=${encodeURIComponent(f.path)}`}
                 />
+                </div>
               </div>
             );
           })()}

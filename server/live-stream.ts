@@ -13,19 +13,21 @@
 // can distinguish launches with identical pixels. Closing a call changes only
 // its timestamp and ended flag, leaving the digest intact.
 //
-//   event: frame  id: f~<agent>~<digest>~<at>
+//   event: frame  id: f~<sessionId-or-agent>~<digest>~<at>
 //                 { agent, at, url, engine, browser?, ended, digest, size, jpeg }
-//                 jpeg: the frame, base64 (null past LIVE_MAX_FRAME: GET …/live?agent= has it)
+//                 jpeg: the frame, base64 (null past LIVE_MAX_FRAME: GET …/live by sessionId, or agent for unbound frames)
 //   event: refresh  same id format as frame   { agent, at, digest } — a new capture of the same picture
-//   event: end    id: e~<agent>~<digest>~<at>   { agent, at, url } — that browser closed
+//   event: end    id: e~<sessionId-or-agent>~<digest>~<at>   { agent, at, url } — that browser closed
 //
-// A reconnect's Last-Event-ID names what the client already has: that agent's
-// frame (and, for an `e~` id, its end) is not sent again. There is no history
+// A reconnect's Last-Event-ID names one source. Session cursors cannot
+// prove generation continuity, so reset their rewind history. There is no history
 // to replay — the store holds only the newest frame — so a client that missed
 // frames gets the newest one, which is what a live view shows anyway.
 
 import crypto from "node:crypto";
-import { getLiveFrame, liveAgents, liveMeta, LIVE_MAX_FRAME } from "@/platform/live-view";
+import { getLiveFrame, liveSources, liveMeta, LIVE_MAX_FRAME, type LiveFilter } from "@/platform/live-view";
+import type { LiveControlEvent } from "@/platform/live-control-contract";
+import { liveAcknowledgement, liveTimes, type LiveRecord } from "@/platform/live-control";
 
 /** An agent's name as the egress writes it (egress-proxy.ts strips anything else). */
 export const LIVE_AGENT = /^[A-Za-z0-9._-]{1,64}$/;
@@ -38,7 +40,7 @@ export function setLiveAccessMsForTests(ms: number | null): void {
   accessMs = ms ?? 15_000;
 }
 
-export type LiveEvent = { event: "frame" | "refresh" | "end"; id: string; data: Record<string, unknown> };
+export type LiveEvent = { event: "frame" | "refresh" | "end" | "suspend"; id: string; data: Record<string, unknown> };
 
 type Kind = "f" | "e";
 export interface LiveEventId {
@@ -58,7 +60,14 @@ export function parseLiveEventId(raw: string | null | undefined): LiveEventId | 
   return { kind: m[1] as Kind, agent: m[2]!, digest: m[3]!, at: m[4]! };
 }
 
-const digestOf = (jpeg: Buffer, browser: string) => crypto.createHash("sha256").update(jpeg).update(browser).digest("hex").slice(0, 16);
+// A controller's frameId and a separately fetched JPEG identify pixels alone.
+// The stream cursor also identifies the launch, even with identical pixels.
+function digestsOf(jpeg: Buffer, browser: string) {
+  const hash = crypto.createHash("sha256").update(jpeg);
+  const jpegDigest = hash.copy().digest("hex").slice(0, 16);
+  const digest = hash.update(browser).digest("hex").slice(0, 16);
+  return { digest, jpegDigest };
+}
 
 /** At most this many agents are read in one look; the next look starts where this one stopped. */
 export const LIVE_AGENTS_PER_LOOK = 64;
@@ -71,14 +80,14 @@ function namesOf(index: Record<string, string>): string[] {
 
 /** Whether the store holds a frame to show for this run (one agent, or any): the frame itself, not only the index,
  *  which outlives an agent's frame while another agent keeps posting. */
-export async function liveHeld(tenant: string, runId: string, agent: string | null): Promise<boolean> {
-  if (agent) return (await getLiveFrame(tenant, runId, agent)) !== null;
-  for (const name of namesOf(await liveAgents(tenant, runId))) if (await getLiveFrame(tenant, runId, name)) return true;
+export async function liveHeld(tenant: string, runId: string, filter: LiveFilter): Promise<boolean> {
+  for (const [name, source] of Object.entries(await liveSources(tenant, runId, filter)))
+    if (await getLiveFrame(tenant, source.key, name)) return true;
   return false;
 }
 
 /** What was last sent for one agent: a new frame goes out when any of it differs (unknown parts compare as equal). */
-type Sent = { at: string; digest: string; url?: string; ended?: boolean };
+type Sent = { jpegDigest?: string; frameId?: string; sessionId?: string; generation?: number; at: string; digest: string; url?: string; ended?: boolean };
 
 /**
  * One viewer's place in a run's live view: `look()` answers what to send
@@ -99,15 +108,21 @@ export class LiveFollower {
   private readonly tenant: string;
   private readonly runId: string;
   private readonly agent: string | null;
+  private readonly sessionId: string | null;
+  private readonly resuming: boolean;
   private next = 0;
+  private readonly filter: LiveFilter;
   /** The last look left an agent to read again (a failed read, a frame that changed under it, the per-look limit). */
   pending = false;
 
-  constructor(tenant: string, runId: string, agent: string | null, resume: LiveEventId | null) {
+  constructor(tenant: string, runId: string, agent: string | null, resume: LiveEventId | null, filter: LiveFilter = { project: "" }) {
     this.tenant = tenant;
     this.runId = runId;
     this.agent = agent;
-    if (resume && (agent === null || resume.agent === agent)) {
+    this.filter = filter;
+    this.sessionId = filter.session ?? null;
+    this.resuming = !!resume;
+    if (resume && (agent === null || resume.agent === agent || /^[0-9a-f-]{36}$/.test(resume.agent))) {
       // The id identifies the picture and browser. The address is unknown.
       this.sent.set(resume.agent, { digest: resume.digest, at: resume.at, ended: resume.kind === "e" });
       if (resume.kind === "e") {
@@ -117,13 +132,32 @@ export class LiveFollower {
     }
   }
 
+  /** A controller's geometry can arrive after the corresponding JPEG. Emit
+   * a metadata-only refresh then, even when the page has stopped moving.
+   * Retain no picture bytes, credential or controlId in this follower. */
+  bindControl(events: LiveEvent[], r: LiveRecord, actor: string, client: string | null): LiveControlEvent | null {
+    const { agent, sessionId, generation, epoch, state, pageEpoch, frameId, viewport, contentRect, holder } = r;
+    if ((this.filter.attempt && this.filter.attempt !== r.attempt) || (this.agent && this.agent !== agent) || (this.sessionId && this.sessionId !== sessionId)) return null;
+    const last = this.sent.get(sessionId) ?? this.sent.get(agent);
+    if (last && !last.ended && last.sessionId === sessionId && last.generation === generation &&
+        last.jpegDigest === frameId.split(".")[0] && state !== "closed" && last.frameId !== frameId &&
+        (!last.frameId || Number(frameId.split(".")[1]) > Number(last.frameId.split(".")[1]))) {
+      let frame = events.find(e => (e.event === "frame" || e.event === "refresh") && e.data.sessionId === sessionId);
+      if (!frame) {
+        const { at, digest } = last;
+        frame = { event: "refresh", id: liveEventId("f", sessionId, digest, at), data: { agent, sessionId, generation, at, digest } };
+        events.push(frame);
+      }
+      Object.assign(frame.data, { pageEpoch, frameId, viewport, contentRect });
+      last.frameId = frameId;
+    }
+    return { agent, sessionId, generation, epoch, state, ...liveTimes(holder), ...liveAcknowledgement(r, actor, client) };
+  }
+
   async look(): Promise<LiveEvent[]> {
     this.pending = false;
-    let index: Record<string, string>;
-    if (this.agent) {
-      const meta = await liveMeta(this.tenant, this.runId, this.agent);
-      index = meta ? { [this.agent]: meta.at } : {};
-    } else index = await liveAgents(this.tenant, this.runId);
+    const sources = await liveSources(this.tenant, this.runId, { ...this.filter, agent: this.agent });
+    const index = Object.fromEntries(Object.entries(sources).map(([name, s]) => [name, s.at]));
     const names = namesOf(index);
     if (!names.length) return [];
     const start = this.next % names.length;
@@ -132,6 +166,7 @@ export class LiveFollower {
     for (let i = 0; i < order.length; i++) {
       const name = order[i]!;
       const at = index[name]!;
+      const { key, agent } = sources[name]!;
       if (this.seenAt.get(name) === at) continue;
       if (read++ >= LIVE_AGENTS_PER_LOOK) {
         this.pending = true;
@@ -141,57 +176,84 @@ export class LiveFollower {
       let got: Awaited<ReturnType<typeof getLiveFrame>>;
       let again: Awaited<ReturnType<typeof liveMeta>>;
       try {
-        got = await getLiveFrame(this.tenant, this.runId, name);
-        // The meta and the bytes are two reads: a frame that landed between them is read whole next look.
-        again = got ? await liveMeta(this.tenant, this.runId, name) : null;
+        got = await getLiveFrame(this.tenant, key, name);
+        again = await liveMeta(this.tenant, key, name);
       } catch {
         this.pending = true;
         continue;
       }
+      const scope = again?.session ? { sessionId: again.session, step: again.step, attempt: again.attempt, generation: again.generation, heartbeatAt: again.heartbeatAt } : {};
+      const out: LiveEvent[] = [];
+      const previous = this.sent.get(name);
+      // A sign-in can start and finish between looks. Clear the old rewind
+      // history even if the new generation has no picture yet. A reconnect
+      // cursor names only the pixels, so its generation is unknown.
+      // Last-Event-ID names just one source on a multi-session stream.
+      const unknown = this.resuming && !this.seenAt.has(name);
+      if (again?.session && (again.suspended || unknown || (previous && previous.generation !== again.generation))) {
+        this.sent.delete(name);
+        // Resume after this event must still read the current picture.
+        const cursor = again.suspended ? again.at : new Date(Date.parse(again.at) - 1).toISOString();
+        out.push({ event: "suspend", id: liveEventId("e", name, "0000000000000000", cursor), data: { agent, at: again.at, ...scope } });
+      }
+      if (again?.session && (again.suspended || again.ended)) {
+        this.seenAt.set(name, again.at);
+        this.sent.delete(name);
+        this.next = names.indexOf(name) + 1;
+        if (again.ended) out.push({ event: "end", id: liveEventId("e", name, "0000000000000000", again.at), data: { agent, at: again.at, url: again.url, ...scope } });
+        return out;
+      }
       if (!got) {
         // Expired: nothing to show until its time moves again.
         this.seenAt.set(name, at);
+        if (out.length) return out;
         continue;
       }
-      if (!again || again.at !== got.meta.at || again.ended !== got.meta.ended || again.url !== got.meta.url) {
+      if (!again || again.generation !== got.meta.generation || again.at !== got.meta.at || again.ended !== got.meta.ended || again.url !== got.meta.url) {
         this.pending = true;
+        if (out.length) return out;
         continue;
       }
       this.seenAt.set(name, at);
-      const out: LiveEvent[] = [];
-      const digest = digestOf(got.jpeg, JSON.stringify(got.meta.browser ?? got.meta.engine));
+      const sessionId = got.meta.session ?? (this.filter.legacy ? undefined : got.meta.sessionId), generation = got.meta.generation;
+      const { frameId, pageEpoch, viewport, contentRect } = got.meta;
+      const identity = sessionId ? { sessionId, generation, ...(frameId && { frameId, pageEpoch, viewport, contentRect }) } : {};
+      const { digest, jpegDigest } = digestsOf(got.jpeg, JSON.stringify(got.meta.browser ?? got.meta.engine));
       const last = this.sent.get(name);
       const fresh =
         !last ||
         last.digest !== digest ||
+        (last.url !== undefined && (last.sessionId !== sessionId || last.generation !== generation)) ||
         // Resume ids omit the URL. A later capture may show the same pixels at a new address.
         (last.url === undefined && last.at !== got.meta.at && !got.meta.ended) ||
         (last.url !== undefined && last.url !== got.meta.url) ||
         (last.ended !== undefined && last.ended && !got.meta.ended);
-      this.sent.set(name, { digest, at: got.meta.at, url: got.meta.url, ended: got.meta.ended });
+      this.sent.set(name, { ...identity, digest, jpegDigest, at: got.meta.at, url: got.meta.url, ended: got.meta.ended,
+        ...(!fresh && last.at === got.meta.at && { frameId: last.frameId }) });
       if (fresh) {
         const inline = got.jpeg.length <= LIVE_MAX_FRAME;
         out.push({
           event: "frame",
           id: liveEventId("f", name, digest, got.meta.at),
           data: {
-            agent: name,
+            agent, ...scope, ...identity,
             at: got.meta.at,
             url: got.meta.url,
             engine: got.meta.engine,
             ...(got.meta.browser ? { browser: got.meta.browser } : {}),
             ended: got.meta.ended,
             digest,
+            ...(!inline && { jpegDigest }),
             size: got.jpeg.length,
             jpeg: inline ? got.jpeg.toString("base64") : null,
           },
         });
       } else if (!got.meta.ended && got.meta.at !== last.at) {
-        out.push({ event: "refresh", id: liveEventId("f", name, digest, got.meta.at), data: { agent: name, at: got.meta.at, digest } });
+        out.push({ event: "refresh", id: liveEventId("f", name, digest, got.meta.at), data: { agent, ...scope, ...identity, at: got.meta.at, digest } });
       }
       if (got.meta.ended && this.endedAt.get(name) !== got.meta.at) {
         this.endedAt.set(name, got.meta.at);
-        out.push({ event: "end", id: liveEventId("e", name, digest, got.meta.at), data: { agent: name, at: got.meta.at, url: got.meta.url } });
+        out.push({ event: "end", id: liveEventId("e", name, digest, got.meta.at), data: { ...identity, agent, at: got.meta.at, url: got.meta.url } });
       }
       if (out.length) {
         this.next = names.indexOf(name) + 1;

@@ -76,19 +76,74 @@ const sharedAgentProps = {
 };
 const SharedAgentShape = obj({ ...sharedAgentProps, workspace: str() });
 
+const id = { ...str(), pattern: "^[A-Za-z0-9_.-]{1,128}$", maxLength: 128 };
+const client = { ...id, minLength: 16, description: "Random per client" };
+const counter = { ...int, minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
+const legacy = { name: "legacy", description: "With agent and attempt, set to 1 to also show view-only agent frames without a session. Ignored with sessionId." };
+const iso = { ...str(), format: "date-time" };
+const num = { type: "number", minimum: 0 };
+const binding = { sessionId: id, generation: counter, epoch: counter, clientId: client };
+const control = obj({
+  sessionId: id, generation: counter, epoch: counter, state: { enum: ["idle", "busy", "claiming", "held", "releasing", "closed"] },
+  mine: bool, controlId: { ...id, description: "Holder only" }, expiresAt: iso, deadlineAt: iso, renewMs: counter,
+  lastAck: { ...counter, description: "Holder only, last confirmed sequence" }, nextSeq: { ...counter, minimum: 1, description: "Holder only" },
+  outcome: { enum: ["applied", "pending", "outcome_unknown"], description: "Holder only" },
+  warning: str(), remainingSec: counter, creditsPerSec: num, maxAdditionalCredits: num,
+}, ["sessionId", "generation", "epoch", "state", "mine", "renewMs", "warning", "remainingSec", "creditsPerSec", "maxAdditionalCredits"]);
+const single = obj({ control }, ["control"]);
+const xy = { x: num, y: num };
+const delta = { type: "number", minimum: -10000, maximum: 10000 };
+const strict = (props: Parameters<typeof obj>[0], optional: string[] = []) =>
+  ({ ...obj(props, Object.keys(props).filter(k => !optional.includes(k))), additionalProperties: false });
+const inputEvent = { oneOf: [
+  strict({ type: { const: "pointer" }, action: { enum: ["move", "down", "up"] }, button: { enum: ["left", "right", "middle"] }, ...xy }, ["button"]),
+  strict({ type: { const: "wheel" }, ...xy, deltaX: delta, deltaY: delta }),
+  strict({ type: { const: "key" }, action: { enum: ["down", "up"] },
+    key: { ...str(), pattern: /^(?:[^\p{C}]|Enter|Backspace|Tab|Escape|Arrow(?:Up|Down|Left|Right)|Delete|Home|End|PageUp|PageDown|Shift|Control|Alt|Meta)$/u.source },
+    code: id, modifiers: { ...int, minimum: 0, maximum: 15 } }, ["code", "modifiers"]),
+  strict({ type: { const: "text" }, text: { ...str("Committed Unicode text"), minLength: 1, pattern: /^[^\x00-\x08\x0b-\x1f\x7f\ud800-\udfff]+$/u.source } }),
+  strict({ type: { const: "navigate" }, url: { ...str("HTTP(S) URL without credentials, within browser policy"), format: "uri", pattern: "^[Hh][Tt][Tt][Pp][Ss]?://" } }),
+] };
 export const SHAPES: Record<string, Shape> = {
+  "GET /v1/projects/{project}/runs/{runId}/live/control": {
+    errorShape: "LiveError",
+    query: [{ name: "sessionId", description: "Omit to discover sessions", schema: id },
+      { name: "generation", description: "Expected generation, only with sessionId", schema: counter },
+      { name: "clientId", description: "Include for holder-only fields", schema: client }],
+    response: { oneOf: [single, obj({ sessions: arr(control) }, ["sessions"])] },
+  },
+  "POST /v1/projects/{project}/runs/{runId}/live/control": {
+    errorShape: "LiveError",
+    body: { description: "16 KiB maximum. Idempotency-Key applies to take and release. Renew is a moving heartbeat and cannot replay. Read status and wait for a fresh frame after uncertainty.",
+      "x-maxBytes": 16384, oneOf: [
+        strict({ ...binding, action: { const: "take" }, acknowledged: { const: true } }),
+        strict({ ...binding, action: { const: "renew" }, controlId: id }),
+        strict({ ...binding, action: { const: "release" }, controlId: id, mode: { enum: ["handback", "discard"], default: "handback" } }, ["mode"]),
+      ] }, response: single,
+  },
+  "POST /v1/projects/{project}/runs/{runId}/live/input": {
+    errorShape: "LiveError",
+    body: { ...strict({ ...binding, controlId: id, pageEpoch: counter, frameId: id, firstSeq: { ...counter, minimum: 1 },
+      events: { ...arr(inputEvent), minItems: 1, maxItems: 32 } }), "x-maxBytes": 16384,
+      description: "JPEG coordinates within contentRect. 16 KiB per request, 20 batches/s, one outstanding. Frame-bound input skips idempotency storage. Never replay uncertain input. Read status and wait for a fresh frame." },
+    response: obj({ input: obj({ batchId: id, accepted: { ...int, minimum: 1, maximum: 32 }, status: { const: "queued" } }, ["batchId", "accepted", "status"]) }, ["input"]),
+  },
   "DELETE /v1/projects/{project}/runs/{runId}": {
     noBody: "the run is in the path; one still going is stopped first",
     response: obj({ ok: bool, deleted: str("the run's id") }),
   },
   "POST /v1/projects/{project}/runs/{runId}/answer": {
-    body: obj(
-      {
-        question: str("the question's id"),
-        answer: str("at most 4000 characters, trimmed"),
-      },
-      ["question", "answer"],
-    ),
+    body: {
+      ...obj({
+        question: { ...str("the question's id"), minLength: 1 },
+        answer: str("Recorded guidance, up to 4000 characters. Never include passwords or codes."),
+        handback: { ...bool, description: "Use the fixed handback message instead of guidance. Only the holder can send this after release with mode handback." },
+      }, ["question"]),
+      anyOf: [
+        { required: ["answer"], properties: { answer: { pattern: "\\S" } } },
+        { required: ["handback"], properties: { handback: { const: true } } },
+      ],
+    },
     response: obj({ ok: bool, question: str(), answer: str(), by: str("who answered") }),
   },
   "POST /v1/projects/{project}/runs/{runId}/approve": {
@@ -147,16 +202,20 @@ export const SHAPES: Record<string, Shape> = {
   },
   "GET /v1/projects/{project}/runs/{runId}/live": {
     query: [
-      {
-        name: "agent",
-        description:
-          "one agent's newest browser frame as image/jpeg (headers x-live-url, x-live-at, x-live-ended, x-live-engine, optional x-live-version and x-live-fallback-reason), or 204 when there is none; omitted, the JSON below",
-      },
+      { name: "sessionId", description: "Newest JPEG for this live session, or 204 if none. Can be combined with agent." },
+      { name: "agent", description: "Newest matching JPEG for this agent, or 204 if none." },
+      legacy,
+      { name: "attempt", description: "Restrict discovery or JPEG lookup to this sandbox attempt." },
     ],
-    response: obj({
-      agents: { type: "object", additionalProperties: { type: "string" }, description: "agent → when its last frame arrived" },
-      browsers: { type: "object", additionalProperties: obj({ kind: str("browser.launch"), requestedEngine: str(), engine: str(), version: str(), fallbackReason: str() }), description: "Latest launch by agent when available" },
-    }),
+    response: {
+      description: "Without agent and sessionId, discover held frames and live sessions. Either selector requests image/jpeg with x-live-url, x-live-at, x-live-ended and x-live-engine headers, optional x-live-version and x-live-fallback-reason, and session, generation, attempt, step and heartbeat headers for hosted sessions.",
+      ...obj({
+        sessions: arr(obj({ sessionId: str(), agent: str(), attempt: str(), generation: int, step: int, at: str("Lifecycle cursor, even without a picture") },
+          ["sessionId", "agent", "attempt", "generation", "step", "at"])),
+        browsers: { type: "object", additionalProperties: obj({ kind: str("browser.launch"), requestedEngine: str(), engine: str(), version: str(), fallbackReason: str() }), description: "Latest launch by agent when available" },
+        agents: { type: "object", additionalProperties: str(), description: "Agent name to timestamp of the newest held JPEG" },
+      }, ["agents", "sessions"]),
+    },
   },
   "GET /v1/projects/{project}/sessions/{context}/messages": {
     query: [
@@ -343,11 +402,18 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({ ok: bool, runId: str(), status: str("the run's status after the stop") }),
   },
   "GET /v1/projects/{project}/runs/{runId}/live/stream": {
-    query: [{ name: "agent", description: "follow this agent's browser only; omitted, every agent of the run" }],
+    headers: [{ name: "Last-Event-ID", description: "Resume from a frame, refresh, end or suspend cursor." }],
+    query: [legacy, { name: "attempt", description: "Filter by sandbox attempt" }, { name: "agent", description: "Filter pictures and control events by agent", schema: { ...str(), pattern: "^[A-Za-z0-9._-]{1,64}$" } },
+      { name: "sessionId", description: "Filter pictures and control events by session", schema: id },
+      { name: "clientId", description: "Include for holder acknowledgements", schema: client }],
     media: {
       type: "text/event-stream",
       description:
-        "Server-sent events (FOL-659). `frame` carries { agent, at, url, engine, browser?, ended, digest, size, jpeg } (browser is the optional browser.launch record) each time an agent's browser shows something new: `jpeg` is the frame, base64 (null past 1.5 MB — GET …/live?agent= has it). `refresh` carries { agent, at, digest } with a frame id when a new capture repeats the same picture. `end` carries { agent, at, url } when that browser closes; another call may open it again. `done` carries { status } when the run is over, or { reason: \"access\" } when the caller may no longer read it, or { reason: \"gone\" } when the run was deleted, and the stream ends: do not reconnect. Every `frame` and `end` has an `id:` (f~<agent>~<digest>~<at>, e~…); a reconnect with Last-Event-ID gets no frame or end of that agent it already has (on a stream of every agent, the others' newest frames may come again). Only the newest frame is held: nothing older is replayed. A run that is over with nothing held answers 204, as GET …/live?agent= does. A `: keepalive` comment every 15 s; after 30 minutes the stream closes and a client reconnects.",
+        "Server-sent events. Both filters apply together. `frame` carries {agent, at, url, engine, browser?, ended, digest, jpegDigest?, size, jpeg}. The optional browser.launch record describes the actual engine, version and any fallback. The digest identifies the picture and launch. Above 1.5 MB jpeg is null and jpegDigest identifies the JPEG bytes. Fetch by sessionId (agent only for unbound frames) and verify the first 16 hex digits of SHA-256 against jpegDigest. " +
+        "`refresh` carries {agent, at, digest} without pixels. Session events add sessionId, generation and, when available, attempt, step and heartbeatAt. A matching capture adds pageEpoch, frameId, viewport {width,height} in CSS pixels and contentRect {x,y,width,height} in JPEG pixels. " +
+        "`suspend` carries {agent, at, sessionId, generation, attempt, step, heartbeatAt}. Clear that session’s picture and rewind history on suspend or `end` {agent, at, url}. Frame and refresh ids are f~<sessionId-or-agent>~<digest>~<at>. End and suspend use e~ with the same fields and a zero digest when no picture remains. Last-Event-ID resumes from the newest picture only. An unknown generation can cause another suspend and frame. " +
+        "`control` carries {agent, sessionId, generation, epoch, state}, optional ISO-8601 expiresAt and deadlineAt, and for the matching holder lastAck, nextSeq and outcome (pending, applied or outcome_unknown). " +
+        "`done` carries {status} or {reason} (access or gone) and ends the stream. A finished run with no picture returns 204. Keepalives arrive every 15 seconds. Reconnect after 30 minutes.",
     },
   },
   "GET /v1/projects/{project}/runs/{runId}/stream": {
@@ -355,7 +421,7 @@ export const SHAPES: Record<string, Shape> = {
     media: {
       type: "text/event-stream",
       description:
-        "Server-sent events, each with an `id:` (the cursor: each step's event count): `run` carries the whole run record (JSON) each time it changes, first at once — or, with ?delta=1, after the first one `delta` carries what changed (the run's fields; steps by index with their new events and `from`). Both carry optional event.browser details including browser.launch as in GET …/runs/{runId}; `done` carries { status, chargedUsd, estimatedUsd, settled } when the run is over (usually not settled yet — GET …/runs/{runId} has the charge once it is), and the stream ends. A `: keepalive` comment every 15 s; after 30 minutes the stream closes without `done` and a client reconnects.",
+        "Server-sent events, each with an `id:` (the cursor: each step's event count): `run` carries the whole run record (JSON) each time it changes, first at once — or, with ?delta=1, after the first one `delta` carries what changed (the run's fields; steps by index with their new events and `from`). Both carry optional questions[].browser (sessionId, generation, deadlineAt) and event.browser details including browser.launch as in GET …/runs/{runId}; `done` carries { status, chargedUsd, estimatedUsd, settled } when the run is over (usually not settled yet — GET …/runs/{runId} has the charge once it is), and the stream ends. A `: keepalive` comment every 15 s; after 30 minutes the stream closes without `done` and a client reconnects.",
     },
   },
   "GET /v1/projects/{project}/socket": {

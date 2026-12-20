@@ -38,6 +38,25 @@ test("batch operations describe account refusals, submission parameters and retr
   }
 });
 
+test("live discovery, session JPEGs, reconnect cursors and input throttling are documented", () => {
+  type Reply = { $ref?: string; description: string; headers: Record<string, unknown>; content: Record<string, unknown> };
+  type Op = { responses: Record<string, Reply> };
+  const doc = openapiDocument() as unknown as { paths: Record<string, Record<string, Op>>; components: { responses: Record<string, Reply> } };
+  const live = "/v1/projects/{project}/runs/{runId}/live";
+  const ok = doc.paths[live].get.responses["200"];
+  assert.ok(ok.content["application/json"] && ok.content["image/jpeg"]);
+  for (const name of ["Session", "Generation", "Attempt", "Step", "Heartbeat-At"]) assert.ok(ok.headers["X-Foldrun-Live-" + name]);
+  for (const name of ["engine", "version", "fallback-reason"]) assert.ok(ok.headers["x-live-" + name]);
+  const discovery = ok.content["application/json"] as { schema: { properties: Record<string, unknown> } };
+  for (const field of ["agents", "sessions", "browsers"]) assert.ok(discovery.schema.properties[field]);
+  const sse = doc.paths[live + "/stream"].get.responses["200"].description;
+  for (const field of ["sessionId-or-agent", "suspend", "attempt", "step", "heartbeatAt", "browser.launch", "jpegDigest", "frameId", "pageEpoch", "viewport", "contentRect"]) assert.ok(sse.includes(field));
+  const ref = doc.paths[live + "/input"].post.responses["429"].$ref!;
+  const limit = doc.components.responses[ref.split("/").at(-1)!];
+  assert.ok(limit.headers["Retry-After"]);
+  assert.match(JSON.stringify(limit.content), /RateLimited.*busy/);
+});
+
 test("flow PATCH documents queued as an optional boolean", () => {
   type ResponseSchema = { properties: Record<string, { type: string }>; required?: string[] };
   const schema = SHAPES["PATCH /v1/projects/{project}/flows/{flow}"].response as ResponseSchema;
@@ -166,4 +185,13 @@ test("project move operations document browser sessions and CLI sign-ins", () =>
   }
   assert.equal(doc.components.securitySchemes.cliLogin.scheme, "bearer");
   assert.equal(doc.components.securitySchemes.session.in, "cookie");
+});
+
+test("answer requests require guidance or an affirmative handback", () => {
+  const body = SHAPES["POST /v1/projects/{project}/runs/{runId}/answer"].body!;
+  assert.deepEqual(body.required, ["question"]);
+  assert.deepEqual(body.anyOf, [
+    { required: ["answer"], properties: { answer: { pattern: "\\S" } } },
+    { required: ["handback"], properties: { handback: { const: true } } },
+  ]);
 });

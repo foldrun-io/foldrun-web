@@ -24,7 +24,9 @@ export function OperatorPanel({
   runId,
   step,
   stepIndex,
+  now,
 }: {
+  now: number;
   workspace: string;
   tenant: string;
   runId: string;
@@ -160,7 +162,8 @@ export function OperatorPanel({
             </Callout>
           );
         }
-        const open = q.answer === undefined && !q.unanswered;
+        const expired = !!q.browser && Date.parse(q.browser.deadlineAt) <= now;
+        const open = q.answer === undefined && !q.unanswered && !expired;
         const given = sent[q.id];
         return (
           <Callout key={q.id} tone={open && !given ? "info" : "neutral"} className={`p-3 text-[13px] text-fg ${open && !given ? "" : "bg-surface"}`} bodyClassName="space-y-2.5">
@@ -172,7 +175,7 @@ export function OperatorPanel({
               <div className="text-fg-secondary">
                 <span className="text-fg-muted">{q.by ? $t("components.operator-panel.answeredBy", { by: q.by }) : $t("components.operator-panel.answered")}:</span> {q.answer}
               </div>
-            ) : q.unanswered ? (
+            ) : q.unanswered || expired ? (
               <div className="text-fg-muted">{$t("components.operator-panel.noOneAnsweredInTimeThe")}</div>
             ) : given ? (
               <div className="text-fg-secondary">
@@ -180,6 +183,7 @@ export function OperatorPanel({
               </div>
             ) : running ? (
               <div className="space-y-2">
+                {q.browser && <p className="text-fg-secondary">{$t("workspace.live-run.browserWait")}</p>}
                 {q.options?.length ? (
                   <div className="flex flex-wrap gap-1.5">
                     {q.options.map((o) => (

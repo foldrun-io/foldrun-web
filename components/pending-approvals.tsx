@@ -185,9 +185,9 @@ export function PendingApprovals() {
         headers: { "content-type": "application/json", "x-foldrun-organization": account },
         body: JSON.stringify({ question: q.id, answer: text }),
       });
-      // 409: answered by someone else, or the agent stopped waiting —
-      // either way there is nothing left to answer here.
-      if (res.ok || res.status === 409) {
+      const body = res.ok ? {} : await res.json().catch(() => ({}));
+      const conflict = (body.error?.reason ?? body.reason) === "busy";
+      if (res.ok || (res.status === 409 && !conflict)) {
         setQuestions((cur) => cur.filter((x) => x.id !== q.id));
         setAnswerError((e) => {
           const n = { ...e };
@@ -196,8 +196,7 @@ export function PendingApprovals() {
         });
       } else if (res.status === 403) fail($t("components.pending-approvals.youCannotAnswerItNeedsPermission"));
       else {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        fail(body.error ?? $t("components.pending-approvals.couldNotAnswer", { status: String(res.status) }));
+        fail((typeof body.error === "string" ? body.error : body.error?.message) ?? $t("components.pending-approvals.couldNotAnswer", { status: String(res.status) }));
       }
     } catch (err) {
       fail($t("components.pending-approvals.couldNotAnswer2", { v0: String(err instanceof Error ? err.message : String(err)) }));

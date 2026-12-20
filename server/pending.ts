@@ -5,7 +5,11 @@
 // unit is the waiting step, not the run).
 
 import { listAllRunSummaries, readRun } from "@/lib/store";
+import { findMember, standingOf } from "@/server/users";
+import { sessionTurnOf } from "@/platform/session-turns";
+import { can, type Role } from "@/platform/permissions";
 import { scopeAllows } from "@/platform/scope";
+import { browserAvailable } from "@/platform/browser-ask";
 import { openQuestions, type OpenQuestion } from "@/platform/operator-store";
 import { opsError } from "@/lib/ops-log.ts";
 
@@ -38,6 +42,7 @@ export interface PendingGate {
  *  and waiting. Answered with POST …/runs/<id>/answer {question: id}. */
 export interface PendingQuestion {
   kind: "question";
+  browser?: { available: boolean; deadlineAt: string };
   id: string;
   workspace: string;
   runId: string;
@@ -55,7 +60,7 @@ export interface PendingQuestion {
 }
 
 /** Every gate and question waiting on a person in the workspaces `scope` allows. */
-export async function pendingForPeople(tenant: string, scope: string[] | null): Promise<{ approvals: PendingGate[]; questions: PendingQuestion[] }> {
+export async function pendingForPeople(tenant: string, scope: string[] | null, viewer?: { email: string; role?: string | null }): Promise<{ approvals: PendingGate[]; questions: PendingQuestion[] }> {
   const actor = { workspaces: scope };
     const approvals: PendingGate[] = [];
     for (const r of listAllRunSummaries(tenant)) {
@@ -126,9 +131,22 @@ export async function pendingForPeople(tenant: string, scope: string[] | null): 
       if (!step) continue;
       // FOL-167: a call held by an earlier try of a step that is retrying
       // reaches nothing; the approve route refuses it, so it is not listed.
-      if (q.kind === "approval") {
-        const live = typeof q.step === "number" ? readRun(tenant, r.workspace, r.id)?.steps[q.step] : undefined;
+      if (q.kind === "approval" || q.browser) {
+        const run = readRun(tenant, r.workspace, r.id);
+        if (q.browser && (q.project !== r.workspace || run?.context?.shared)) continue;
+        const live = typeof q.step === "number" ? run?.steps[q.step] : undefined;
         if (!q.attempt || !live?.attemptId || live.attemptId !== q.attempt) continue;
+      }
+      if (q.browser) {
+        if (!viewer || Date.parse(q.browser.deadlineAt) <= Date.now()) continue;
+        const member = await findMember(tenant, { email: viewer.email });
+        const standing = member && await standingOf(tenant, member.id);
+        if (!standing || !can(standing.role, "run:start") || (viewer.role && !can(viewer.role as Role, "run:start")) ||
+            !scopeAllows(standing.workspaces, r.workspace)) continue;
+        if (readRun(tenant, r.workspace, q.runId)?.context?.session) {
+          const turn = await sessionTurnOf(tenant, q.runId);
+          if (turn && turn.owner !== standing.person.id) continue;
+        }
       }
       questions.push({
         kind: "question",
@@ -141,6 +159,7 @@ export async function pendingForPeople(tenant: string, scope: string[] | null): 
         question: q.question,
         ...(q.options?.length ? { options: q.options } : {}),
         askedAt: q.askedAt,
+        ...(q.browser ? { browser: { available: await browserAvailable(q), deadlineAt: q.browser.deadlineAt } } : {}),
         ...(q.kind === "approval" && q.approval ? { approval: { tool: q.approval.tool, hooks: [...q.approval.hooks] } } : {}),
       });
     }

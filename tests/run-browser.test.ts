@@ -2,7 +2,8 @@
 // frame is, and the byte ranges a video element needs to seek.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { browserLabel, browseStatus, frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "../components/run-browser-model.ts";
+import type { Control } from "../components/live-control-client.ts";
+import { controlState, framePoint, releaseKeys, browserLabel, browseStatus, frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "../components/run-browser-model.ts";
 import { byteRange } from "../server/byte-range.ts";
 
 test("a recording plays, a picture shows, anything else stays a link", () => {
@@ -59,6 +60,16 @@ test("a frame event of the live stream becomes the picture's bytes; anything els
   assert.equal(liveFrameOf(JSON.stringify({ at: "x", digest: "y", jpeg: "%%%" })), null);
 });
 
+test("a controllable picture keeps its own launch details and geometry", () => {
+  const browser = { kind: "browser.launch", requestedEngine: "chrome", engine: "chromium", version: "153", fallbackReason: "missing" };
+  const page = { sessionId: "s", generation: 2, pageEpoch: 3, frameId: "id.4",
+    viewport: { width: 800, height: 600 }, contentRect: { x: 0, y: 0, width: 400, height: 300 } };
+  const frame = liveFrameOf(JSON.stringify({ ...page, browser, engine: browser.engine, at: "t", heartbeatAt: "h", digest: "abc", jpeg: "/9j/2Q==" }));
+  assert.deepEqual(frame?.page, page);
+  assert.equal(frame?.heartbeatAt, "h");
+  assert.match(browserLabel({ events: [] }, frame), /Chromium 153 .*unavailable/);
+});
+
 test("browser phase advances even without frames, stale after 20s, OOM ends the call", () => {
   const t = "2026-12-20T00:00:00Z";
   const now = Date.parse(t);
@@ -74,6 +85,30 @@ test("browser phase advances even without frames, stale after 20s, OOM ends the 
   assert.equal(browseStatus({ events: [start, oom, start] }, true, now).live, true);
 });
 
+test("object-contain excludes both kinds of letterbox and JPEG margins, independent of zoom", () => {
+  const page = { sessionId: "s", generation: 1, frameId: "f", pageEpoch: 3, viewport: { width: 800, height: 600 }, contentRect: { x: 10, y: 20, width: 80, height: 60 } };
+  for (const [width, height] of [[400, 200], [200, 400], [75, 75]]) {
+    const box = { width, height, left: 9, top: 5 };
+    const point = (x: number, y: number) => framePoint(page, { width: 100, height: 100 }, box, 9 + x, 5 + y);
+    const p = point(width / 2, height / 2)!, { contentRect: r, viewport: v } = page;
+    assert.deepEqual([(p.x - r.x) * v.width / r.width, (p.y - r.y) * v.height / r.height], [400, 300]);
+    assert.equal(point(width / 2, 1), null);
+    assert.equal(point(width - 1, height / 2), null);
+  }
+});
+
+test("only the holder on the current live page can drive, blur releases each key once", () => {
+  const held = { state: "held", mine: true, controlId: "c" } as Control;
+  assert.equal(controlState(held, true, 10), "driving");
+  assert.equal(controlState(held, false, 10), "paused");
+  assert.equal(controlState(held, true, 0), "off");
+  assert.equal(controlState({ ...held, mine: false }, true, 10), "other");
+  assert.equal(controlState({ ...held, state: "claiming" }, true, 10), "busy");
+  const keys = new Map([["ShiftLeft", "Shift"]]);
+  assert.deepEqual(releaseKeys(keys), [{ type: "key", action: "up", key: "Shift", code: "ShiftLeft" }]);
+  assert.deepEqual(releaseKeys(keys), []);
+});
+
 test("a retry inherits neither an unfinished browser call nor a previous OOM", () => {
   const t = "2026-12-20T00:00:00Z";
   const now = Date.parse(t);
@@ -85,6 +120,12 @@ test("a retry inherits neither an unfinished browser call nor a previous OOM", (
     assert.equal(browseStatus({ ...step, events: [...events, oom] }, false, now).text, undefined);
     assert.ok(browseStatus({ ...step, events: [...events, start] }, true, now).text);
   }
+});
+
+test("a live controller needs both a recent capture and heartbeat between calls", () => {
+  const fresh = new Date().toISOString(), now = Date.parse(fresh), old = new Date(now - 21_000).toISOString();
+  assert.equal(browseStatus({ events: [] }, true, now, fresh, fresh).live, true);
+  for (const [at, beat] of [[fresh, old], [old, fresh]]) assert.equal(browseStatus({ events: [] }, true, now, at, beat).stale, true);
 });
 
 test("the theater names the launched browser and explains fallback on both brands", async t => {

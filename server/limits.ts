@@ -26,8 +26,8 @@ export async function refuseWhenLimited(key: string, limit: number, windowSec: n
  *  the document's RateLimited): { error, retry_after } and Retry-After. The
  *  body lacked retry_after until FOL-199 (16 Nov 2026: the hosted fuzz run
  *  found two 429 shapes for one documented response). */
-export function tooManyAttempts(retryAfter: number): NextResponse {
-  return refuseWith("too many attempts — wait a few minutes and try again", 429, { retry_after: retryAfter }, { headers: { "retry-after": String(retryAfter) } });
+export function tooManyAttempts(retryAfter: number, message = "too many attempts — wait a few minutes and try again", reason?: string): NextResponse {
+  return refuseWith(message, 429, { retry_after: retryAfter, ...(reason && { reason }) }, { headers: { "retry-after": String(retryAfter) } });
 }
 
 /** A right answer clears the counter, so one's own typos never throttle

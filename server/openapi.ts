@@ -325,7 +325,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         timedOut: { type: "boolean", description: "with wait: still going at the timeout" },
         awaitingApproval: { type: "boolean", description: "with wait: waiting on a person" },
       },
-      description: "The run, including optional agents[].events[].browser details for browser.launch (requestedEngine, engine, version, optional fallbackReason), phases, pressure, failures and confirmed OOM. With wait=true, the waited verdict — ok, runId, status, result, failure, costUsd, timedOut, awaitingApproval and steps, each with its failure and tries (see the 202)",
+      description: "The run, including optional agents[].questions[].browser for paid requests for help and agents[].events[].browser details for browser.launch (requestedEngine, engine, version, optional fallbackReason), phases, pressure, failures and confirmed OOM. With wait=true, the waited verdict — ok, runId, status, result, failure, costUsd, timedOut, awaitingApproval and steps, each with its failure and tries (see the 202)",
     },
   },
   "POST /v1/projects/{project}/flows/{flow}/run": {
@@ -978,6 +978,7 @@ export function documentedOperations(): string[] {
 }
 
 const rl = (d: string): Schema => ({ description: d, schema: { type: "integer" } });
+const LIVE_REASON = { enum: ["busy", "stale", "expired", "gap", "not_holder", "outcome_unknown", "disabled"] };
 const RATE_HEADERS = {
   "X-RateLimit-Limit": { $ref: "#/components/headers/X-RateLimit-Limit" },
   "X-RateLimit-Remaining": { $ref: "#/components/headers/X-RateLimit-Remaining" },
@@ -1129,6 +1130,9 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "GET /v1/projects/{project}/hooks/{flow}": ["409"],
   // No frame from the agent's browser yet: nothing to show.
   "GET /v1/projects/{project}/runs/{runId}/live": ["204"],
+  "GET /v1/projects/{project}/runs/{runId}/live/control": ["409", "503"],
+  "POST /v1/projects/{project}/runs/{runId}/live/control": ["409", "413", "503"],
+  "POST /v1/projects/{project}/runs/{runId}/live/input": ["409", "413", "429", "503"],
   // The run is over and its browser left nothing to show (FOL-659).
   "GET /v1/projects/{project}/runs/{runId}/live/stream": ["204"],
   // The run has already ended.
@@ -1290,6 +1294,9 @@ const OP_AUTH: Record<string, { security: Schema[]; refusals: string[] }> = {
   "POST /v1/git/{organization}/git-upload-pack": { security: [{ gitBasic: [] }], refusals: ["401", "403", "413", "503"] },
   "POST /v1/git/{organization}/git-receive-pack": { security: [{ gitBasic: [] }], refusals: ["401", "403", "409", "413", "503"] },
   "GET /v1/metrics": { security: [{ metricsToken: [] }], refusals: ["404"] },
+  "GET /v1/projects/{project}/runs/{runId}/live/control": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
+  "POST /v1/projects/{project}/runs/{runId}/live/control": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
+  "POST /v1/projects/{project}/runs/{runId}/live/input": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
   "GET /v1/projects/{project}/move/targets": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
   "POST /v1/projects/{project}/move": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "404", "412"] },
   "GET /v1/organization/project-moves": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
@@ -1346,10 +1353,20 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
           // The sign-in writes take JSON only; the proxy answers any other
           // type 415 (server/csrf.ts jsonOnly — the same test, so the two agree).
           ...(jsonOnly({ method, headers: new Headers(), url: `http://local${r.path}` }) ? { "415": E } : {}),
-          "429": { $ref: "#/components/responses/RateLimited" },
+          "429": { $ref: method === "POST" && r.path === "/v1/projects/{project}/runs/{runId}/live/input"
+            ? "#/components/responses/LiveRateLimited" : "#/components/responses/RateLimited" },
           ...(IDEMPOTENT_ROUTES.has(`${method} ${r.path}`) ? { "422": E } : {}),
         },
       };
+      if (method === "GET" && r.path === "/v1/projects/{project}/runs/{runId}/live") {
+        const ok = (op.responses as Record<string, Schema>)["200"]!;
+        ok.content = { ...ok.content as Schema, "image/jpeg": { schema: { type: "string", format: "binary" } } };
+        ok.headers = {
+          ...RATE_HEADERS,
+          ...Object.fromEntries(["url", "at", "ended", "engine", "version", "fallback-reason"].map(name => [`x-live-${name}`, { schema: str() }])),
+          ...Object.fromEntries(["Session", "Generation", "Attempt", "Step", "Heartbeat-At"].map(name => [`X-Foldrun-Live-${name}`, { schema: str() }])),
+        };
+      }
       const responseNames = projectResponseRoute(method, r.path.replace(/\{[^}]+\}/g, "example"));
       if (responseNames) {
         const responses = op.responses as Record<string, Schema>;
@@ -1456,11 +1473,24 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
         // The MCP endpoint refuses as JSON-RPC 2.0 does (§5.1); a refusal the
         // API's gate makes before the endpoint runs (a Foldrun-Version it
         // does not answer, say) keeps the API's own { error } (Codex, FOL-199).
+        LiveError: {
+          description: "Live control refusal. State failures add error.reason. Read status before continuing.",
+          content: { "application/json": { schema: { allOf: [{ $ref: "#/components/schemas/Error" },
+            { properties: { reason: LIVE_REASON, error: { properties: { reason: LIVE_REASON } } } },
+          ] } } },
+        },
         RpcError: {
           description: "A refusal: as JSON-RPC 2.0 sends one (§5.1) — no result, an error object with its code and a sentence — or, from the API's gate before the endpoint runs, the API's own { error }",
           content: { "application/json": { schema: { oneOf: [
             obj({ jsonrpc: str('"2.0"'), id: { type: ["string", "integer", "null"] }, error: obj({ code: int, message: str() }, ["code", "message"]) }, ["jsonrpc", "error"]),
             { $ref: "#/components/schemas/Error" },
+          ] } } },
+        },
+        LiveRateLimited: {
+          description: "Wait Retry-After seconds. Input throttling returns reason busy and one second. Proxy limits can vary.",
+          headers: { "Retry-After": { schema: int }, ...RATE_HEADERS },
+          content: { "application/json": { schema: { allOf: [{ $ref: "#/components/schemas/RateLimited" },
+            { properties: { reason: { const: "busy" }, error: { properties: { reason: { const: "busy" } } } } },
           ] } } },
         },
         RateLimited: {
