@@ -35,7 +35,7 @@ import { verifySession, SESSION_COOKIE } from "./users.ts";
 import { supportExempt } from "./view-as.ts";
 import { attachmentDefault, resolveVersion, deprecationFor, deprecationHeaders, errorShapeFor, RESOLVED_VERSION_HEADER, ERROR_SHAPE_HEADER, BOTH_NAMES_HEADER, CURRENT_API_VERSION, type ErrorShape } from "./api-version.ts";
 import { errorBody } from "./error-shape.ts";
-import { LEGACY_ALIAS_DEPRECATED_AT, LEGACY_ALIAS_LINK, LEGACY_ALIAS_SUNSET_AT, LEGACY_ALIAS_VERSION, legacyAliasOpen, type LegacyAlias } from "./legacy-routes.ts";
+import { LEGACY_ALIAS_DEPRECATED_AT, LEGACY_ALIAS_LINK, LEGACY_ALIAS_VERSION, legacyAliasOpen, legacySunset, type LegacyAlias } from "./legacy-routes.ts";
 import { opsLog } from "@/lib/ops-log.ts";
 import { brandForHost } from "./locale-host.ts";
 
@@ -304,8 +304,9 @@ export async function apiGate(req: NextRequest, alias: LegacyAlias | null = null
   headers["foldrun-version"] = version.version;
   const dep = deprecationFor(req.method, req.nextUrl.pathname);
   if (dep) Object.assign(headers, deprecationHeaders(dep));
+  const sunsetAt = alias ? legacySunset() : null;
   if (alias) {
-    Object.assign(headers, deprecationHeaders({ deprecatedAt: LEGACY_ALIAS_DEPRECATED_AT, sunsetAt: LEGACY_ALIAS_SUNSET_AT, link: LEGACY_ALIAS_LINK }));
+    Object.assign(headers, deprecationHeaders({ deprecatedAt: LEGACY_ALIAS_DEPRECATED_AT, sunsetAt: sunsetAt ?? undefined, link: LEGACY_ALIAS_LINK }));
     headers.link += `, <${alias.to}>; rel="successor-version"`;
     opsLog("info", "api.legacy_route", { tenant: caller?.tenant ?? "none", method: req.method, route: alias.template, kind: credentialKind(caller) });
   }
@@ -314,8 +315,8 @@ export async function apiGate(req: NextRequest, alias: LegacyAlias | null = null
   // (platform api-usage.ts). Counted in memory; never waits, never throws.
   const outgoing = alias?.route ?? dep?.route;
   if (caller) recordApiCall({ tenant: caller.tenant, version: version.version, ...(outgoing ? { route: outgoing, credential: caller.who } : {}) });
-  if (alias && !legacyAliasOpen()) {
-    return { refuse: NextResponse.json(errorBody(`${alias.route} was removed on ${LEGACY_ALIAS_SUNSET_AT}: it is ${alias.target} now`, 404, { code: "route_moved" }, shape, brandForHost(req.headers.get("host"))), { status: 404 }), headers, requestHeaders: {} };
+  if (alias && !legacyAliasOpen(undefined, sunsetAt)) {
+    return { refuse: NextResponse.json(errorBody(`${alias.route} was removed on ${sunsetAt}: it is ${alias.target} now`, 404, { code: "route_moved" }, shape, brandForHost(req.headers.get("host"))), { status: 404 }), headers, requestHeaders: {} };
   }
   // A route that moved, past its sunset: where it went, never a bare 404.
   if (dep?.movedTo && dep.sunsetAt && dep.sunsetAt <= new Date().toISOString().slice(0, 10)) {

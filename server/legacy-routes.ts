@@ -5,16 +5,17 @@
 // 2026). The proxy rewrites the path, so the new route's own sign-in, scopes
 // and version layer answer it; it adds Deprecation and Sunset and logs one
 // api.legacy_route line per call (server/api-limits.ts). Past the sunset the
-// old path is a 404 naming its new one. R2's sender URLs
+// old path is a 404 naming its new one. The sunset is the console setting
+// api.legacy_sunset, set on the deploy day (30 days ahead): unset, the
+// aliases answer with no Sunset header and no end. R2's sender URLs
 // (/v1/hooks/<t>/<p>/<f>, /v1/inbox, /v1/events, old /a2a) stay gone.
 
 import { LIBRARY_KINDS } from "@/lib/library";
+import { setting } from "@/platform/settings";
 import type { Deprecation } from "./api-version.ts";
 import { accountRouteRemovals, organizationRouteRemovals, projectRouteRemovals, shelfRouteRemovals } from "./v1-path.ts";
 
 export const LEGACY_ALIAS_DEPRECATED_AT = "2026-12-20";
-/** 30 days after the deploy that brings the aliases: move it with the deploy date. */
-export const LEGACY_ALIAS_SUNSET_AT = "2027-01-19";
 /** What production answered the old routes with (v2026.12.15.3): a caller
  *  that sends no Foldrun-Version and has no pin keeps those shapes. */
 export const LEGACY_ALIAS_VERSION = "2026-12-14";
@@ -79,19 +80,28 @@ export function routedPath(req: { method: string; url: string }): string {
   return legacyAlias(req.method, path)?.to ?? path;
 }
 
+/** The day the aliases stop answering (YYYY-MM-DD, UTC), or null while
+ *  the operator has not set one. */
+export function legacySunset(): string | null {
+  const v = setting("api.legacy_sunset");
+  return typeof v === "string" && v ? v : null;
+}
+
 /** The aliases as deprecations, for API keys → API's dates beside their use. Not in
  *  DEPRECATIONS: What's new and the spec would list every operation. */
-export const LEGACY_DEPRECATIONS: Deprecation[] = TABLE.map((op) => ({
-  method: op.method,
-  path: op.re,
-  route: `${op.method} ${readable(op.path)}`,
-  deprecatedAt: LEGACY_ALIAS_DEPRECATED_AT,
-  sunsetAt: LEGACY_ALIAS_SUNSET_AT,
-  link: LEGACY_ALIAS_LINK,
-  movedTo: `${op.method} ${readable(legacyTarget(op.path) ?? op.path)}`,
-}));
+export function legacyDeprecations(sunsetAt = legacySunset()): Deprecation[] {
+  return TABLE.map((op) => ({
+    method: op.method,
+    path: op.re,
+    route: `${op.method} ${readable(op.path)}`,
+    deprecatedAt: LEGACY_ALIAS_DEPRECATED_AT,
+    ...(sunsetAt ? { sunsetAt } : {}),
+    link: LEGACY_ALIAS_LINK,
+    movedTo: `${op.method} ${readable(legacyTarget(op.path) ?? op.path)}`,
+  }));
+}
 
 /** Whether the aliases still answer on `day` (YYYY-MM-DD, UTC). */
-export function legacyAliasOpen(day = new Date().toISOString().slice(0, 10)): boolean {
-  return day < LEGACY_ALIAS_SUNSET_AT;
+export function legacyAliasOpen(day = new Date().toISOString().slice(0, 10), sunsetAt = legacySunset()): boolean {
+  return !sunsetAt || day < sunsetAt;
 }

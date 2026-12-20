@@ -13,10 +13,10 @@ import { brandAddress, discoveryBrand } from "./brand.ts";
 import { brandDocsLink, type Brand } from "@/platform/team-brand";
 import { addressFor } from "./iran-front.ts";
 import { CURRENT_API_VERSION, DEPRECATIONS, VERSION_SUPPORT_MONTHS, releasedVersions, type Deprecation } from "./api-version.ts";
-import { LEGACY_DEPRECATIONS } from "./legacy-routes.ts";
+import { legacyDeprecations } from "./legacy-routes.ts";
 
 /** The last 30 days, with each deprecated route's dates beside its use. */
-export async function apiUsageFacts(tenant: string, deprecations: Deprecation[] = [...DEPRECATIONS, ...LEGACY_DEPRECATIONS], brand: Brand = "foldrun") {
+export async function apiUsageFacts(tenant: string, deprecations: Deprecation[] = [...DEPRECATIONS, ...legacyDeprecations()], brand: Brand = "foldrun") {
   try {
     const usage = await apiUsageFor(tenant, 30);
     return {
