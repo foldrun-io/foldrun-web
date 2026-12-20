@@ -77,3 +77,48 @@ test("uncertain input stops the queue and is never replayed", async t => {
   assert.equal(failed.mock.callCount(), 1);
   assert.equal(fetch.mock.callCount(), 1);
 });
+
+test("browser refusals retain the status, reason and proxy retry delay", async t => {
+  const client = liveClient("demo", "run-test", "s", 2, "viewer");
+  for (const status of [403, 404, 429]) {
+    const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ error: "Wait.", reason: "busy" },
+      { status, headers: { "Retry-After": "7" } }));
+    await assert.rejects(client.status(), { message: "Wait.", reason: "busy", status, retryAfterMs: 7000 });
+    fetch.mock.restore();
+  }
+});
+
+test("handback fences new input and waits for the last batch, including the batching window", async t => {
+  for (const outcome of ["applied", "outcome_unknown"]) {
+    const calls: string[] = [];
+    const fetch = t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+      const body = init.body && JSON.parse(String(init.body));
+      if (!body) {
+        calls.push("status");
+        return Response.json({ control: { ...control, lastAck: 7, outcome } });
+      }
+      if (body.events) {
+        calls.push("input");
+        assert.equal(body.events.length, 1);
+        return Response.json({ input: { batchId: "batch", accepted: 1, status: "queued" } });
+      }
+      calls.push(body.action);
+      return Response.json({ control: { ...control, state: "idle", epoch: 4 } });
+    });
+    const client = liveClient("demo", "run-test", "s", 2, "viewer");
+    const failed = t.mock.fn();
+    client.enqueue(control, page, { type: "text", text: "x" }, failed);
+    const done = client.change(control, { action: "release", mode: "handback" });
+    client.enqueue(control, page, { type: "text", text: "y" }, failed);
+    assert.deepEqual(calls, []);
+    if (outcome === "applied") {
+      assert.equal((await done).state, "idle");
+      assert.deepEqual(calls, ["input", "status", "release"]);
+    } else {
+      await assert.rejects(done, /outcome_unknown/);
+      assert.equal(failed.mock.callCount(), 1);
+      assert.deepEqual(calls, ["input", "status"]);
+    }
+    fetch.mock.restore();
+  }
+});

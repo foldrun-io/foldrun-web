@@ -13,14 +13,14 @@
 // a new `at` both for a frame and for the end of a call (endLiveFrame keeps the
 // last frame and bumps `at`), so only the bytes tell a new picture from an end.
 //
-//   event: frame  id: f~<agent>~<digest>~<at>
+//   event: frame  id: f~<sessionId-or-agent>~<digest>~<at>
 //                 { agent, at, url, engine, ended, digest, size, jpeg }
-//                 jpeg: the frame, base64 (null past LIVE_MAX_FRAME: GET …/live?agent= has it)
+//                 jpeg: the frame, base64 (null past LIVE_MAX_FRAME: GET …/live by sessionId, or agent for unbound frames)
 //   event: refresh  same id format as frame   { agent, at, digest } — a new capture of the same picture
-//   event: end    id: e~<agent>~<digest>~<at>   { agent, at, url } — that browser closed
+//   event: end    id: e~<sessionId-or-agent>~<digest>~<at>   { agent, at, url } — that browser closed
 //
-// A reconnect's Last-Event-ID names what the client already has: that agent's
-// frame (and, for an `e~` id, its end) is not sent again. There is no history
+// A reconnect's Last-Event-ID names one source. Session cursors cannot
+// prove generation continuity, so reset their rewind history. There is no history
 // to replay — the store holds only the newest frame — so a client that missed
 // frames gets the newest one, which is what a live view shows anyway.
 
@@ -102,6 +102,7 @@ export class LiveFollower {
   private readonly runId: string;
   private readonly agent: string | null;
   private readonly sessionId: string | null;
+  private readonly resuming: boolean;
   private next = 0;
   private readonly filter: LiveFilter;
   /** The last look left an agent to read again (a failed read, a frame that changed under it, the per-look limit). */
@@ -113,6 +114,7 @@ export class LiveFollower {
     this.agent = agent;
     this.filter = filter;
     this.sessionId = filter.session ?? null;
+    this.resuming = !!resume;
     if (resume && (agent === null || resume.agent === agent || /^[0-9a-f-]{36}$/.test(resume.agent))) {
       // The id names the bytes, and for an end that the browser was closed; the address is not known.
       this.sent.set(resume.agent, { digest: resume.digest, at: resume.at, ended: resume.kind === "e" });
@@ -177,11 +179,14 @@ export class LiveFollower {
       const out: LiveEvent[] = [];
       const previous = this.sent.get(name);
       // A sign-in can start and finish between looks. Clear the old rewind
-      // history even if the new generation has no picture yet.
-      if (again?.session && (again.suspended || (previous?.generation !== undefined && previous.generation !== again.generation))) {
+      // history even if the new generation has no picture yet. A reconnect
+      // cursor names only the pixels, so its generation is unknown.
+      // Last-Event-ID names just one source on a multi-session stream.
+      const unknown = this.resuming && !this.seenAt.has(name);
+      if (again?.session && (again.suspended || unknown || (previous && previous.generation !== again.generation))) {
         this.sent.delete(name);
         // Resume after this event must still read the current picture.
-        const cursor = again.suspended ? again.at : previous!.at;
+        const cursor = again.suspended ? again.at : new Date(Date.parse(again.at) - 1).toISOString();
         out.push({ event: "suspend", id: liveEventId("e", name, "0000000000000000", cursor), data: { agent, at: again.at, ...scope } });
       }
       if (again?.session && (again.suspended || again.ended)) {

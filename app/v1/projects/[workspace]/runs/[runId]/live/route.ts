@@ -25,7 +25,7 @@ export async function GET(
     const { workspace, runId } = await ctx.params;
     const tenant = await requireTenant(req);
     const run0 = readRun(tenant, workspace, runId);
-    if (!run0) return refuse("run not found", 404);
+    if (!run0) return refuse("Run not found. Check the Project and runId.", 404);
     const shared = await sharedRunRefusal(req, run0);
     if (shared) return shared;
     const agent = req.nextUrl.searchParams.get("agent");
@@ -33,7 +33,13 @@ export async function GET(
     const sources = await liveSources(tenant, runId, { project: workspace, agent, session, attempt: req.nextUrl.searchParams.get("attempt") });
     const sorted = Object.entries(sources).sort(([, a], [, b]) => b.at.localeCompare(a.at));
     if (!agent && !session) {
-      const agents = Object.fromEntries(sorted.slice().reverse().map(([, s]) => [s.agent, s.at]));
+      // A session cursor also advances on start, suspend, resume and end.
+      const agents: Record<string, string> = Object.create(null);
+      for (const [name, source] of sorted) {
+        if (agents[source.agent]) continue;
+        const held = await getLiveFrame(tenant, source.key, name);
+        if (held) agents[source.agent] = held.meta.at;
+      }
       const sessions = sorted.filter(([, s]) => s.session).map(([, s]) => ({ agent: s.agent, sessionId: s.session, at: s.at, attempt: s.attempt, generation: s.generation, step: s.step }));
       return NextResponse.json({ agents, sessions }, { headers: { "cache-control": "no-store" } });
     }
@@ -55,8 +61,8 @@ export async function GET(
         "x-live-ended": frame.meta.ended ? "1" : "0",
         "x-live-engine": frame.meta.engine,
         ...(frame.meta.session ? {
-          "x-live-session": frame.meta.session, "x-live-generation": String(frame.meta.generation),
-          "x-live-attempt": frame.meta.attempt!, "x-live-step": String(frame.meta.step), "x-live-heartbeat-at": frame.meta.heartbeatAt!,
+          "X-Foldrun-Live-Session": frame.meta.session, "X-Foldrun-Live-Generation": String(frame.meta.generation),
+          "X-Foldrun-Live-Attempt": frame.meta.attempt!, "X-Foldrun-Live-Step": String(frame.meta.step), "X-Foldrun-Live-Heartbeat-At": frame.meta.heartbeatAt!,
         } : {}),
       },
     });

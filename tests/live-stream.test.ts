@@ -173,7 +173,7 @@ test("a finished run with nothing held is 204, as GET …/live?agent= answers; r
   assert.equal(j.status, 204);
   const missing = await open("no-such-run").ready;
   assert.equal(missing.status, 404);
-  assert.deepEqual(await missing.json(), { error: "run not found" });
+  assert.deepEqual(await missing.json(), { error: "Run not found. Check the Project and runId." });
   const bad = await open(RUN, { query: "?agent=a%20b" }).ready;
   assert.equal(bad.status, 400);
   const noKey = await open(RUN, { bearer: "fr_nope" }).ready;
@@ -327,11 +327,16 @@ test("a missed sign-in clears history before identical resumed pixels, even with
   const one = new LiveFollower(TENANT, run, "scout", null, { project: WS });
   await send("start", 1);
   await send("frame", 1);
-  assert.equal((await one.look())[0]?.event, "frame");
+  const [first] = await one.look();
+  assert.equal(first?.event, "frame");
+  const otherCursor = new LiveFollower(TENANT, run, "scout", parseLiveEventId(first!.id.replace(session, crypto.randomUUID())), { project: WS });
+  const reconnect = new LiveFollower(TENANT, run, "scout", parseLiveEventId(first!.id), { project: WS });
   await send("suspend", 2);
   await send("resume", 3);
   await send("frame", 3);
   const events = await one.look();
+  assert.deepEqual((await reconnect.look()).map(e => e.event), ["suspend", "frame"]);
+  assert.deepEqual((await otherCursor.look()).map(e => e.event), ["suspend", "frame"]);
   assert.deepEqual(events.map(e => [e.event, e.data.sessionId]), [["suspend", session], ["frame", session]]);
   await send("suspend", 4);
   await send("resume", 5);
@@ -351,7 +356,18 @@ test("JPEG lookup skips a newer ended session and never substitutes an unscoped 
   }), { params: Promise.resolve({ workspace: WS, runId }) });
   for (const input of [s, other]) for (const kind of ["start", "frame"]) assert.ok(await updateLiveSession(TENANT, runId, input, kind, jpeg(1)));
   assert.ok(await updateLiveSession(TENANT, runId, other, "end", jpeg(1)));
-  assert.equal((await get()).headers.get("x-live-session"), s.session);
+  const headers = (await get()).headers;
+  assert.equal(headers.get("X-Foldrun-Live-Session"), s.session);
+  assert.equal(headers.get("X-Foldrun-Live-Generation"), "1");
+  assert.equal(headers.get("X-Foldrun-Live-Attempt"), "first");
+  assert.equal(headers.get("X-Foldrun-Live-Step"), "0");
+  assert.ok(headers.get("X-Foldrun-Live-Heartbeat-At"));
+  const discovery = await jpegRoute.GET(new NextRequest(`http://x/v1/projects/${WS}/runs/${runId}/live`, {
+    headers: { authorization: `Bearer ${key}` },
+  }), { params: Promise.resolve({ workspace: WS, runId }) });
+  const { agents, sessions } = await discovery.json();
+  assert.deepEqual(agents, { scout: headers.get("x-live-at") });
+  assert.equal(sessions.length, 2);
   await frame(runId, "scout", 2);
   assert.equal((await get("&sessionId=" + other.session)).status, 204);
   assert.equal((await get("&attempt=retry")).status, 204);

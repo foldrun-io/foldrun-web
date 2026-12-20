@@ -978,6 +978,7 @@ export function documentedOperations(): string[] {
 }
 
 const rl = (d: string): Schema => ({ description: d, schema: { type: "integer" } });
+const LIVE_REASON = { enum: ["busy", "stale", "expired", "gap", "not_holder", "outcome_unknown", "disabled"] };
 const RATE_HEADERS = {
   "X-RateLimit-Limit": { $ref: "#/components/headers/X-RateLimit-Limit" },
   "X-RateLimit-Remaining": { $ref: "#/components/headers/X-RateLimit-Remaining" },
@@ -1352,14 +1353,15 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
           // The sign-in writes take JSON only; the proxy answers any other
           // type 415 (server/csrf.ts jsonOnly — the same test, so the two agree).
           ...(jsonOnly({ method, headers: new Headers(), url: `http://local${r.path}` }) ? { "415": E } : {}),
-          "429": { $ref: "#/components/responses/RateLimited" },
+          "429": { $ref: method === "POST" && r.path === "/v1/projects/{project}/runs/{runId}/live/input"
+            ? "#/components/responses/LiveRateLimited" : "#/components/responses/RateLimited" },
           ...(IDEMPOTENT_ROUTES.has(`${method} ${r.path}`) ? { "422": E } : {}),
         },
       };
       if (method === "GET" && r.path === "/v1/projects/{project}/runs/{runId}/live") {
         const ok = (op.responses as Record<string, Schema>)["200"]!;
         ok.content = { ...ok.content as Schema, "image/jpeg": { schema: { type: "string", format: "binary" } } };
-        ok.headers = { ...RATE_HEADERS, ...Object.fromEntries(["session", "generation", "attempt", "step", "heartbeat-at"].map(name => [`x-live-${name}`, { schema: str() }])) };
+        ok.headers = { ...RATE_HEADERS, ...Object.fromEntries(["Session", "Generation", "Attempt", "Step", "Heartbeat-At"].map(name => [`X-Foldrun-Live-${name}`, { schema: str() }])) };
       }
       const responseNames = projectResponseRoute(method, r.path.replace(/\{[^}]+\}/g, "example"));
       if (responseNames) {
@@ -1470,7 +1472,7 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
         LiveError: {
           description: "Live control refusal. State failures add error.reason. Read status before continuing.",
           content: { "application/json": { schema: { allOf: [{ $ref: "#/components/schemas/Error" },
-            { properties: { error: { properties: { reason: { enum: ["busy", "stale", "expired", "gap", "not_holder", "outcome_unknown", "disabled"] } } } } },
+            { properties: { reason: LIVE_REASON, error: { properties: { reason: LIVE_REASON } } } },
           ] } } },
         },
         RpcError: {
@@ -1478,6 +1480,13 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
           content: { "application/json": { schema: { oneOf: [
             obj({ jsonrpc: str('"2.0"'), id: { type: ["string", "integer", "null"] }, error: obj({ code: int, message: str() }, ["code", "message"]) }, ["jsonrpc", "error"]),
             { $ref: "#/components/schemas/Error" },
+          ] } } },
+        },
+        LiveRateLimited: {
+          description: "Wait Retry-After seconds. Input throttling returns reason busy and one second. Proxy limits can vary.",
+          headers: { "Retry-After": { schema: int }, ...RATE_HEADERS },
+          content: { "application/json": { schema: { allOf: [{ $ref: "#/components/schemas/RateLimited" },
+            { properties: { reason: { const: "busy" }, error: { properties: { reason: { const: "busy" } } } } },
           ] } } },
         },
         RateLimited: {

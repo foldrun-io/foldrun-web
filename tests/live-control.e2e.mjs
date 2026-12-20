@@ -21,7 +21,7 @@ test("two live viewers, one driver, handback and discard", { skip: !process.env.
   t.after(() => browser.close());
   const a = await browser.newPage(), b = await browser.newPage(), events = [];
   const modes = [], down = Promise.withResolvers(), ack = Promise.withResolvers(), up = Promise.withResolvers();
-  let holder, failStatus = true;
+  let holder, epoch = 0, failStatus = true;
   for (const page of [a, b]) {
     await page.addInitScript(() => {
       const jpeg = document.createElement("canvas").toDataURL("image/jpeg").split(",")[1];
@@ -43,8 +43,8 @@ test("two live viewers, one driver, handback and discard", { skip: !process.env.
         failStatus = false;
         return route.fulfill({ status: 503, json: { type: "error", error: { type: "overloaded_error", message: "Try again." } } });
       }
-      if (body?.action === "take") { assert.ok(body.acknowledged && !holder); holder = client; }
-      if (body?.action === "release") { modes.push(body.mode); holder = undefined; }
+      if (body?.action === "take") { assert.ok(body.acknowledged && !holder); holder = client; epoch++; }
+      if (body?.action === "release") { modes.push(body.mode); holder = undefined; epoch++; }
       if (body?.events) {
         assert.equal(client, holder);
         assert.equal(body.firstSeq, events.length + 1);
@@ -53,7 +53,7 @@ test("two live viewers, one driver, handback and discard", { skip: !process.env.
         if (body.events.some(e => e.key === "Shift" && e.action === "up")) up.resolve(body);
         return route.fulfill({ json: { input: { batchId: "batch", accepted: body.events.length, status: "queued" } } });
       }
-      return route.fulfill({ json: { control: { sessionId: "s", generation: 1, epoch: 1, state: holder ? "held" : "idle", mine: holder === client,
+      return route.fulfill({ json: { control: { sessionId: "s", generation: 1, epoch, state: holder ? "held" : "idle", mine: holder === client,
         controlId: holder === client ? "c" : undefined, warning: "shared", remainingSec: 300, renewMs: 5000, creditsPerSec: 0.01,
         maxAdditionalCredits: 3, outcome: "applied", lastAck: events.length, expiresAt: new Date(Date.now() + 15000).toISOString() } } });
     });
@@ -76,6 +76,15 @@ test("two live viewers, one driver, handback and discard", { skip: !process.env.
   await a.waitForTimeout(350);
   assert.deepEqual(events.filter(e => e.type === "text").map(e => e.text), ["سلام"]);
   assert.deepEqual(new Set(events.map(e => e.type)), new Set(["pointer", "wheel", "text", "key"]));
+  // A replacement JPEG can be loading when the operator releases a key or pointer.
+  await a.mouse.down();
+  await a.keyboard.down("Control");
+  await a.evaluate(() => { for (const img of document.images) Object.defineProperty(img, "complete", { configurable: true, value: false }); });
+  await a.mouse.up();
+  await a.keyboard.up("Control");
+  await a.evaluate(() => { for (const img of document.images) delete img.complete; });
+  await a.waitForTimeout(350);
+  assert.deepEqual(events.slice(-2).map(e => [e.type, e.action]), [["pointer", "up"], ["key", "up"]]);
   // Teardown must queue ups even while the previous POST is waiting for its ack.
   await a.evaluate(() => window.pauseFrames());
   await field.hover(); await a.mouse.down(); await a.keyboard.down("Shift");
@@ -88,8 +97,11 @@ test("two live viewers, one driver, handback and discard", { skip: !process.env.
   assert.deepEqual(released.events.map(e => [e.type, e.action]), [["key", "up"], ["pointer", "up"]]);
   await a.keyboard.up("Shift"); await a.mouse.up();
   await a.evaluate(() => window.signal("frame")); await field.waitFor();
+  await field.focus();
+  await a.keyboard.insertText("last");
   await a.getByRole("button", { name: "Hand back" }).click();
   await a.getByRole("checkbox", { name: /visibility/ }).click(); await take.click();
+  assert.equal(events.at(-1).text, "last");
   await a.getByRole("button", { name: "Discard", exact: true }).click(); await take.waitFor();
   assert.deepEqual(modes, ["handback", "discard"]);
 

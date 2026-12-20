@@ -96,7 +96,7 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
           let url = r.headers.get("x-live-url") ?? "";
           try { url = decodeURIComponent(url); } catch { /* as sent */ }
           const at = r.headers.get("x-live-at") ?? "";
-          add({ url, at, session: r.headers.get("x-live-session") ?? undefined, ended: r.headers.get("x-live-ended") === "1", engine: r.headers.get("x-live-engine") ?? "", digest: `at:${at}` }, blob);
+          add({ url, at, session: r.headers.get("X-Foldrun-Live-Session") ?? undefined, ended: r.headers.get("x-live-ended") === "1", engine: r.headers.get("x-live-engine") ?? "", digest: `at:${at}` }, blob);
         } catch {
           // nothing to show
         }
@@ -384,7 +384,10 @@ function LiveControls({ question, client, page, now, connected, change, current,
     if (!request.active) return Promise.resolve();
     clearTimeout(request.timer);
     const id = ++request.id;
-    const result = operation && c ? client.change(c, operation).catch(client.status) : client.status();
+    const result = operation && c ? client.change(c, operation).catch(error => {
+      if ([400, 401, 403, 404, 413, 429].includes(error?.status)) throw error;
+      return client.status();
+    }) : client.status();
     return result.then(next => {
       if (id === request.id) setStatus({ ...next, deadlineAt: next.deadlineAt ?? new Date(Date.now() + next.remainingSec * 1000).toISOString() });
     }, error => {
@@ -416,11 +419,13 @@ function LiveControls({ question, client, page, now, connected, change, current,
   const quote = JSON.stringify([origin, page.pageEpoch, status?.epoch, status?.creditsPerSec, status?.maxAdditionalCredits]);
   function act(operation: Change) {
     setConsent(""); setPending(true);
-    if (question && status && operation.action === "release" && operation.mode === "handback") {
+    setAnswerError("");
+    if (status && operation.action === "release" && operation.mode === "handback") {
       void client.change(status, operation).then(async next => {
-        if (next.state !== "idle" || next.epoch !== status.epoch + 1) throw Error($t("components.run-browser.unknown"));
-        await client.handback(question);
-      }).catch(err => setAnswerError(err.message)).finally(() => { setPending(false); void read(); });
+        if (next.state !== "idle" || next.epoch !== status.epoch + 1) throw Error();
+        if (question) await client.handback(question);
+      }).catch(err => setAnswerError(err.message && err.message !== "outcome_unknown" ? err.message : $t("components.run-browser.unknown")))
+        .finally(() => { setPending(false); void read(); });
     } else void read(operation, status).finally(() => setPending(false));
   }
   return <>
@@ -431,7 +436,7 @@ function LiveControls({ question, client, page, now, connected, change, current,
         <span role="status">{held ? $t("components.run-browser.mine") : state === "other" ? $t("components.run-browser.other") : state === "busy" ? $t("components.run-browser.busy") : null}</span>
         {(held || state === "idle") && <span className="tabular-nums">{$t("components.run-browser.cost", { rate: status.creditsPerSec * 3600, seconds, max: status.maxAdditionalCredits })}</span>}
         {held ? <>
-          <Button disabled={pending} onClick={() => act({ action: "release", mode: "handback" })}>{$t("components.run-browser.handBack")}</Button>
+          <Button disabled={pending || blocked === page.frameId} onClick={() => act({ action: "release", mode: "handback" })}>{$t("components.run-browser.handBack")}</Button>
           <Button variant="danger-outline" disabled={pending} onClick={() => act({ action: "release", mode: "discard" })}>{$t("components.run-browser.discard")}</Button>
           <span>{blocked === page.frameId ? $t("components.run-browser.unknown") : state === "driving" ? $t("components.run-browser.focus") : $t("components.run-browser.paused")}</span>
         </> : state === "idle" && <>
@@ -459,17 +464,21 @@ function InputSurface({ client, page, status, failed }: { client: ReturnType<typ
     const el = field.current!, img = el.parentElement!.querySelector("img")!;
     const keys = new Map<string, string>();
     let pressed: Extract<Input, { type: "pointer" }> | undefined;
-    const focused = () => document.hasFocus() && document.activeElement === el && img.complete && img.naturalWidth > 0;
-    const blur = () => {
-      releaseKeys(keys).forEach(enqueue);
+    const focused = () => document.hasFocus() && document.activeElement === el;
+    const ready = () => img.complete && img.naturalWidth > 0;
+    const releasePointer = () => {
       if (pressed) enqueue({ ...pressed, action: "up" });
       pressed = undefined;
     };
+    const blur = () => {
+      releaseKeys(keys).forEach(enqueue);
+      releasePointer();
+    };
     function pointer(e: PointerEvent) {
-      const p = point(img, e);
+      const p = ready() && point(img, e);
       if (e.type === "pointerdown") { e.preventDefault(); if (!p) return; el.focus(); el.setPointerCapture(e.pointerId); }
       if (!focused()) return;
-      if (e.type === "pointercancel" || (!p && e.type === "pointerup")) return blur();
+      if (e.type === "pointercancel" || (!p && e.type === "pointerup")) return releasePointer();
       if (!p || (e.type === "pointerup" && !pressed)) return;
       const action = e.type === "pointerdown" ? "down" : e.type === "pointerup" ? "up" : "move";
       const button = (["left", "middle", "right"] as const)[e.button] ?? pressed?.button;
@@ -477,13 +486,13 @@ function InputSurface({ client, page, status, failed }: { client: ReturnType<typ
       pressed = action === "up" || !e.buttons ? undefined : { type: "pointer", action, ...p, button };
     }
     function wheel(e: WheelEvent) {
-      const p = point(img, e);
+      const p = ready() && point(img, e);
       if (!focused() || !p) return;
       e.preventDefault();
       enqueue({ type: "wheel", ...p, deltaX: e.deltaX, deltaY: e.deltaY });
     }
     function key(e: KeyboardEvent) {
-      if (!focused() || e.isComposing || e.key === "Process" || e.key === "Dead" || e.keyCode === 229) return;
+      if (!focused() || (e.type === "keydown" && !ready()) || e.isComposing || e.key === "Process" || e.key === "Dead" || e.keyCode === 229) return;
       if (e.key === "Escape") { e.stopPropagation(); el.blur(); return; }
       if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !keys.has(e.code)) return;
       e.preventDefault();
@@ -494,7 +503,7 @@ function InputSurface({ client, page, status, failed }: { client: ReturnType<typ
     }
     const text = (e: Event) => {
       if ((e as InputEvent).isComposing) return;
-      if (focused() && el.value) enqueue({ type: "text", text: el.value });
+      if (focused() && ready() && el.value) enqueue({ type: "text", text: el.value });
       el.value = "";
     };
     el.onpointerdown = el.onpointermove = el.onpointerup = el.onpointercancel = pointer;

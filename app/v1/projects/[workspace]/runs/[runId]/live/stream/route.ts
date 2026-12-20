@@ -64,10 +64,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     try {
       runFilePath(tenant, workspace, runId);
     } catch {
-      return refuseWith("run not found", 404);
+      return refuseWith("Run not found. Check the Project and runId.", 404);
     }
     const run0 = readRun(tenant, workspace, runId);
-    if (!run0) return refuseWith("run not found", 404);
+    if (!run0) return refuseWith("Run not found. Check the Project and runId.", 404);
     const shared = await sharedRunRefusal(req, run0, { actor });
     if (shared) return shared;
     status = run0.status;

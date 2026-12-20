@@ -198,17 +198,18 @@ export const SHAPES: Record<string, Shape> = {
   },
   "GET /v1/projects/{project}/runs/{runId}/live": {
     query: [
-      { name: "sessionId", description: "Opaque live browser session ID" }, { name: "attempt", description: "Only this sandbox attempt" },
-      {
-        name: "agent",
-        description:
-          "one agent's newest browser frame as image/jpeg (headers x-live-url, x-live-at, x-live-ended, x-live-engine), or 204 when there is none; omitted, the JSON below",
-      },
+      { name: "sessionId", description: "Newest JPEG for this live session, or 204 if none. Can be combined with agent." },
+      { name: "agent", description: "Newest matching JPEG for this agent, or 204 if none." },
+      { name: "attempt", description: "Restrict discovery or JPEG lookup to this sandbox attempt." },
     ],
-    response: obj({
-      sessions: arr(obj({ sessionId: str(), agent: str(), attempt: str(), generation: int, step: int, at: str() })),
-      agents: { type: "object", additionalProperties: { type: "string" }, description: "agent → when its last frame arrived" },
-    }),
+    response: {
+      description: "Without agent and sessionId, discover held frames and live sessions. Either selector requests image/jpeg with x-live-url, x-live-at, x-live-ended and x-live-engine headers.",
+      ...obj({
+        sessions: arr(obj({ sessionId: str(), agent: str(), attempt: str(), generation: int, step: int, at: str("Lifecycle cursor, even without a picture") },
+          ["sessionId", "agent", "attempt", "generation", "step", "at"])),
+        agents: { type: "object", additionalProperties: str(), description: "Agent name to timestamp of the newest held JPEG" },
+      }, ["agents", "sessions"]),
+    },
   },
   "GET /v1/projects/{project}/sessions/{context}/messages": {
     query: [
@@ -395,13 +396,18 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({ ok: bool, runId: str(), status: str("the run's status after the stop") }),
   },
   "GET /v1/projects/{project}/runs/{runId}/live/stream": {
+    headers: [{ name: "Last-Event-ID", description: "Resume from a frame, refresh, end or suspend cursor." }],
     query: [{ name: "attempt", description: "Filter by sandbox attempt" }, { name: "agent", description: "Filter pictures and control events by agent", schema: { ...str(), pattern: "^[A-Za-z0-9._-]{1,64}$" } },
       { name: "sessionId", description: "Filter pictures and control events by session", schema: id },
       { name: "clientId", description: "Include for holder acknowledgements", schema: client }],
     media: {
       type: "text/event-stream",
       description:
-        "Server-sent events (FOL-659). Clear cached pictures on suspend or end. Both filters apply together. Bound `frame` and `refresh` events include sessionId and generation. A matching controller capture supplies pageEpoch, frameId, viewport {width,height} in CSS pixels and contentRect {x,y,width,height} in JPEG pixels. `control` carries {agent, sessionId, generation, epoch, state}, optional ISO-8601 expiresAt and deadlineAt, and for the matching holder lastAck, nextSeq and outcome (pending, applied or outcome_unknown). `frame` carries { agent, at, url, engine, ended, digest, size, jpeg } each time an agent's browser shows something new: `jpeg` is the frame, base64 (null past 1.5 MB — GET …/live?agent= has it). `refresh` carries { agent, at, digest } without the JPEG when a new capture repeats the same picture. `end` carries { agent, at, url } when that browser closes; another call may open it again. `done` carries { status } when the run is over, or { reason: \"access\" } when the caller may no longer read it, or { reason: \"gone\" } when the run was deleted, and the stream ends: do not reconnect. Every `frame` and `end` has an `id:` (f~<agent>~<digest>~<at>, e~…); a reconnect with Last-Event-ID gets no frame or end of that agent it already has (on a stream of every agent, the others' newest frames may come again). Only the newest frame is held: nothing older is replayed. A run that is over with nothing held answers 204, as GET …/live?agent= does. A `: keepalive` comment every 15 s; after 30 minutes the stream closes and a client reconnects.",
+        "Server-sent events. Both filters apply together. `frame` carries {agent, at, url, engine, ended, digest, size, jpeg}. Above 1.5 MB jpeg is null. Fetch by sessionId (agent only for unbound frames) and verify the first 16 hex digits of SHA-256 against digest. " +
+        "`refresh` carries {agent, at, digest} without pixels. Session events add sessionId, generation and, when available, attempt, step and heartbeatAt. A matching capture adds pageEpoch, frameId, viewport {width,height} in CSS pixels and contentRect {x,y,width,height} in JPEG pixels. " +
+        "`suspend` carries {agent, at, sessionId, generation, attempt, step, heartbeatAt}. Clear that session’s picture and rewind history on suspend or `end` {agent, at, url}. Frame and refresh ids are f~<sessionId-or-agent>~<digest>~<at>. End and suspend use e~ with the same fields and a zero digest when no picture remains. Last-Event-ID resumes from the newest picture only. An unknown generation can cause another suspend and frame. " +
+        "`control` carries {agent, sessionId, generation, epoch, state}, optional ISO-8601 expiresAt and deadlineAt, and for the matching holder lastAck, nextSeq and outcome (pending, applied or outcome_unknown). " +
+        "`done` carries {status} or {reason} (access or gone) and ends the stream. A finished run with no picture returns 204. Keepalives arrive every 15 seconds. Reconnect after 30 minutes.",
     },
   },
   "GET /v1/projects/{project}/runs/{runId}/stream": {

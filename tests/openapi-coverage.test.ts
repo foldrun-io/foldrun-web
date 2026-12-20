@@ -38,6 +38,22 @@ test("batch operations describe account refusals, submission parameters and retr
   }
 });
 
+test("live discovery, session JPEGs, reconnect cursors and input throttling are documented", () => {
+  type Reply = { $ref?: string; description: string; headers: Record<string, unknown>; content: Record<string, unknown> };
+  type Op = { responses: Record<string, Reply> };
+  const doc = openapiDocument() as unknown as { paths: Record<string, Record<string, Op>>; components: { responses: Record<string, Reply> } };
+  const live = "/v1/projects/{project}/runs/{runId}/live";
+  const ok = doc.paths[live].get.responses["200"];
+  assert.ok(ok.content["application/json"] && ok.content["image/jpeg"]);
+  for (const name of ["Session", "Generation", "Attempt", "Step", "Heartbeat-At"]) assert.ok(ok.headers["X-Foldrun-Live-" + name]);
+  const sse = doc.paths[live + "/stream"].get.responses["200"].description;
+  for (const field of ["sessionId-or-agent", "suspend", "attempt", "step", "heartbeatAt"]) assert.ok(sse.includes(field));
+  const ref = doc.paths[live + "/input"].post.responses["429"].$ref!;
+  const limit = doc.components.responses[ref.split("/").at(-1)!];
+  assert.ok(limit.headers["Retry-After"]);
+  assert.match(JSON.stringify(limit.content), /RateLimited.*busy/);
+});
+
 test("flow PATCH documents queued as an optional boolean", () => {
   type ResponseSchema = { properties: Record<string, { type: string }>; required?: string[] };
   const schema = SHAPES["PATCH /v1/projects/{project}/flows/{flow}"].response as ResponseSchema;
