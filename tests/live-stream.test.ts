@@ -249,6 +249,29 @@ test("a browser that opens again on the same picture is sent again as open (Code
   s.close();
 });
 
+test("a repeated capture refreshes its timestamp without resending the JPEG or masking a stall", async () => {
+  const { LiveFollower } = await import("../server/live-stream.ts");
+  const run = "run-static";
+  const follower = new LiveFollower(TENANT, run, "scout", null);
+  await frame(run, "scout", 7);
+  const [first] = await follower.look();
+  await frame(run, "scout", 7);
+  const [refresh] = await follower.look();
+  assert.equal(refresh!.event, "refresh");
+  assert.deepEqual(refresh!.data, { agent: "scout", at: new Date(clock).toISOString(), digest: first!.data.digest });
+  assert.notEqual(refresh!.data.at, first!.data.at);
+  assert.deepEqual(await follower.look(), []);
+  const resumed = new LiveFollower(TENANT, run, "scout", parseLiveEventId(refresh!.id));
+  assert.deepEqual(await resumed.look(), []);
+  const reconnect = new LiveFollower(TENANT, run, "scout", parseLiveEventId(refresh!.id));
+  const url = "https://example.com/elsewhere";
+  await putLiveFrame(TENANT, run, { agent: "scout", url, engine: "chromium", at: new Date(clock += 1000).toISOString(), ended: false }, jpeg(7));
+  const [next] = await reconnect.look();
+  assert.equal(next!.event, "frame");
+  assert.equal(next!.data.url, url);
+  assert.deepEqual(await reconnect.look(), []);
+});
+
 test("one look sends at most one frame, and a busy agent does not starve another (Codex r2)", async () => {
   const { LiveFollower } = await import("../server/live-stream.ts");
   const RUN = "run-live-6";

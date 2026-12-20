@@ -8,7 +8,7 @@
 
 import { $t } from "@/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { REWIND_FRAMES, frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "@/components/run-browser-model";
+import { browseStatus, REWIND_FRAMES, frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "@/components/run-browser-model";
 import { useViewerTime } from "@/components/viewer-time";
 import { Slider } from "@foldrun/ui/react/slider";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
@@ -54,7 +54,15 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
     const add = (f: Omit<Frame, "src">, bytes: Blob) => {
       const last = kept.current[kept.current.length - 1];
       // The same picture: by its bytes on the stream, by its time when the one read follows the stream.
-      if (last && (last.digest === f.digest || last.at === f.at) && last.url === f.url && last.ended === f.ended) return;
+      if (last && (last.digest === f.digest || last.at === f.at) && last.url === f.url && last.ended === f.ended) {
+        // A static page is still sending frames. Refresh its age without
+        // adding duplicate images to the rewind buffer.
+        // A one-off fetch only has a timestamp. Keep the stream digest
+        // whichever arrives first, so later refresh events match.
+        const digest = active ? f.digest : last.digest;
+        if (last.at !== f.at || last.digest !== digest) keep([...kept.current.slice(0, -1), { ...last, at: f.at, digest }]);
+        return;
+      }
       keep([...kept.current, { ...f, src: URL.createObjectURL(bytes) }]);
     };
     if (!active) {
@@ -81,16 +89,19 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
       const { bytes, ...rest } = f;
       add(rest, new Blob([bytes], { type: "image/jpeg" }));
     });
-    source.addEventListener("end", (e) => {
-      const last = kept.current[kept.current.length - 1];
-      let at = last?.at ?? "";
+    const updateLast = (e: Event) => {
+      const last = kept.current.at(-1);
+      if (!last || last.ended) return;
       try {
-        const d = JSON.parse((e as MessageEvent<string>).data) as { at?: unknown };
-        if (typeof d.at === "string") at = d.at;
-      } catch { /* keep the frame's time */ }
-      // The end's time, as GET …/live?agent= then gives it: the one read after the stream is the same frame.
-      if (last && !last.ended) keep([...kept.current.slice(0, -1), { ...last, ended: true, at }]);
-    });
+        const { at, digest } = JSON.parse((e as MessageEvent<string>).data);
+        const ended = e.type === "end";
+        if (typeof at !== "string" || (!ended && digest !== last.digest)) return;
+        // A repeated capture or the end of a call keeps the same object URL and rewind slot.
+        keep([...kept.current.slice(0, -1), { ...last, ended, at }]);
+      } catch { /* malformed event */ }
+    };
+    source.addEventListener("refresh", updateLast);
+    source.addEventListener("end", updateLast);
     // The run is over (or this page may no longer read it): nothing more comes, and no reconnect.
     source.addEventListener("done", () => source.close());
     return () => { stopped = true; source.close(); };
@@ -104,6 +115,8 @@ export function BrowserTheater({
   runId,
   agent,
   active,
+  step,
+  now,
   files,
   hrefOf,
 }: {
@@ -111,6 +124,8 @@ export function BrowserTheater({
   runId: string;
   agent: string;
   active: boolean;
+  step: Parameters<typeof browseStatus>[0];
+  now: number;
   files: File[];
   hrefOf: (f: File) => string;
 }) {
@@ -125,12 +140,15 @@ export function BrowserTheater({
   const [shown, setShown] = useState<Shown | null>(null);
   const [rewind, setRewind] = useState<number | null>(null); // index into frames, null = newest
   const [theater, setTheater] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-
+  // The run clock stops on completion, but the last picture keeps aging.
+  const [lastNow, setLastNow] = useState(() => Date.now());
+  const hasLast = !active && frames.length > 0;
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
+    if (!hasLast) return;
+    const id = setInterval(() => setLastNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [hasLast]);
+
   useEffect(() => {
     if (!theater) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setTheater(false); };
@@ -139,12 +157,15 @@ export function BrowserTheater({
   }, [theater]);
 
   const latest = frames[frames.length - 1] ?? null;
-  const live = active && !!latest && !latest.ended;
+  const status = browseStatus(step, active, now, latest?.at);
+  const live = status.live && !!latest && !latest.ended;
+  const stale = status.stale && !latest?.ended;
+  const note = status.text && <div className="mb-2 text-sm font-medium tabular-nums">{status.text}</div>;
   // What the stage shows unless someone picked a tile: live while it is
   // live, else the latest recording, else the last frame seen.
-  const current: Shown | null = shown ?? (live ? { kind: "live" } : videos[0] ? { kind: "file", file: videos[videos.length - 1] } : latest ? { kind: "live" } : media[0] ? { kind: "file", file: media[0] } : null);
+  const current: Shown | null = shown ?? (live || stale ? { kind: "live" } : videos[0] ? { kind: "file", file: videos[videos.length - 1] } : latest ? { kind: "live" } : media[0] ? { kind: "file", file: media[0] } : null);
   const pick = useCallback((s: Shown) => { setShown(s); setRewind(null); }, []);
-  if (!current) return null;
+  if (!current) return note ?? null;
 
   const frame = current.kind === "live" ? (rewind !== null ? frames[rewind] : latest) : null;
   const address = current.kind === "live" ? frame?.url ?? "" : current.file.path;
@@ -168,9 +189,9 @@ export function BrowserTheater({
         <div className="pointer-events-none absolute start-3 top-3 flex items-center gap-2">
           <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider shadow ${live && rewind === null ? "bg-red-600 text-white" : "bg-black/70 text-gray-200"}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${live && rewind === null ? "animate-pulse bg-surface" : "bg-gray-400"}`} />
-            {live ? (rewind === null ? "live" : $t("components.run-browser.sBehind", { behind: String(behind) })) : $t("components.run-browser.lastSeen")}
+            {rewind !== null ? $t("components.run-browser.sBehind", { behind: String(behind) }) : stale ? $t("components.run-browser.stale") : live ? $t("values.linkState.live") : $t("components.run-browser.lastSeen")}
           </span>
-          <span className="rounded-full bg-black/60 px-2 py-0.5 text-[10px] tabular-nums text-gray-200">{frameAge(frame.at, now)}</span>
+          <span className="rounded-full bg-black/60 px-2 py-0.5 text-[10px] tabular-nums text-gray-200">{frameAge(frame.at, active ? now : Math.max(now, lastNow))}</span>
         </div>
       )}
     </div>
@@ -187,7 +208,7 @@ export function BrowserTheater({
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- live frame thumbnail */}
           <img src={latest.src} alt="" className="h-full w-full object-cover object-top opacity-80 group-hover:opacity-100" />
-          <span className={`absolute bottom-1 start-1 rounded px-1 text-[9px] font-semibold uppercase ${live ? "bg-red-600 text-white" : "bg-black/70 text-gray-200"}`}>{live ? $t("values.linkState.live") : $t("values.linkState.last")}</span>
+          <span className={`absolute bottom-1 start-1 rounded px-1 text-[9px] font-semibold uppercase ${live ? "bg-red-600 text-white" : "bg-black/70 text-gray-200"}`}>{stale ? $t("components.run-browser.stale") : live ? $t("values.linkState.live") : $t("values.linkState.last")}</span>
         </button>
         </Tooltip>
       )}
@@ -221,6 +242,7 @@ export function BrowserTheater({
 
   const body = (
     <div className={`palette-fixed overflow-hidden border border-gray-800 bg-neutral-900 shadow-sm ${theater ? "flex h-full flex-col rounded-lg" : "mb-3 rounded-lg"}`}>
+      {status.text && <div className="px-3 pt-2 text-gray-100">{note}</div>}
       {/* The window: traffic lights, the address, what is known about it. */}
       <div className="flex items-center gap-2 border-b border-gray-800 bg-neutral-800 px-3 py-2">
         <span className="flex gap-1.5">
@@ -266,10 +288,10 @@ export function BrowserTheater({
             className="flex-1"
             aria-label={$t("components.run-browser.rewindTheLiveView")}
           />
-          <span className="w-24 shrink-0 text-end tabular-nums">{rewind === null ? `${frames.length} frames` : $t("components.run-browser.sBehind", { behind: String(behind) })}</span>
+          <span className="w-24 shrink-0 text-end tabular-nums">{rewind === null ? $t("components.run-browser.frames", { count: frames.length }) : $t("components.run-browser.sBehind", { behind: String(behind) })}</span>
           {rewind !== null && (
             <button type="button" onClick={() => setRewind(null)} className="shrink-0 rounded bg-red-600 px-2 py-0.5 font-medium text-white hover:bg-red-500">
-              {live ? $t("components.run-browser.backToLive") : "latest"}
+              {live ? $t("components.run-browser.backToLive") : $t("components.run-browser.latest")}
             </button>
           )}
         </div>

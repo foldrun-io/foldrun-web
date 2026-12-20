@@ -145,6 +145,16 @@ export const Run = obj({
         chargedUsd: { type: ["number", "null"], description: "on one run (FOL-658): the agent's part of the run's chargedUsd once the run is settled (its calls' share of each posted line, wallet and plan credit, and its share of the run's own line); null until then. The agents sum to the run's chargedUsd less any call the door could not tie to one (calls from before 4 Dec 2026). Absent in the runs list" },
         failure: { ...StepFailure, type: ["object", "null"], description: "a failed agent only: why it failed, in the run's fixed kinds (FOL-657). Absent on any other agent of the full run; null on one in a ?wait=true answer" },
         tries: { type: "array", description: "one row per attempt", items: { ...obj({ failure: { ...StepFailure, type: ["object", "null"], description: "a failed attempt only: why that attempt failed, in the same kinds (FOL-657); null on another attempt in a ?wait=true answer" } }), additionalProperties: true } },
+        events: { type: "array", items: obj({
+          t: str(), type: str(), text: str(),
+          browser: obj({
+            kind: { type: "string", enum: ["browse.phase", "browser.crash", "browse.timeout", "browser.memory", "browser.oom"] },
+            callId: str("Opaque browser call id"), edge: { type: "string", enum: ["start", "end"] },
+            phase: { type: "string", enum: ["setup", "service", "launch", "attach", "live", "navigate", "actions", "output", "cleanup"] },
+            ms: { ...int, description: "Elapsed time in this phase" },
+            percent: { type: "integer", enum: [80, 90, 95] }, usedBytes: int, limitBytes: int,
+          }, ["kind"]),
+        }) },
         roomWait: RoomWait,
         placementWait: PlacementWait,
       }),
