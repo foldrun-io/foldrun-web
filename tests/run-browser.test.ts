@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Control } from "../components/live-control-client.ts";
-import { controlState, framePoint, releaseKeys, browseStatus, frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "../components/run-browser-model.ts";
+import { controlState, framePoint, releaseKeys, browserLabel, browseStatus, frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "../components/run-browser-model.ts";
 import { byteRange } from "../server/byte-range.ts";
 
 test("a recording plays, a picture shows, anything else stays a link", () => {
@@ -58,6 +58,16 @@ test("a frame event of the live stream becomes the picture's bytes; anything els
   assert.equal(liveFrameOf("not json"), null);
   assert.equal(liveFrameOf(JSON.stringify({ at: "x", digest: "y", jpeg: null })), null, "too large to ride inline");
   assert.equal(liveFrameOf(JSON.stringify({ at: "x", digest: "y", jpeg: "%%%" })), null);
+});
+
+test("a controllable picture keeps its own launch details and geometry", () => {
+  const browser = { kind: "browser.launch", requestedEngine: "chrome", engine: "chromium", version: "153", fallbackReason: "missing" };
+  const page = { sessionId: "s", generation: 2, pageEpoch: 3, frameId: "id.4",
+    viewport: { width: 800, height: 600 }, contentRect: { x: 0, y: 0, width: 400, height: 300 } };
+  const frame = liveFrameOf(JSON.stringify({ ...page, browser, engine: browser.engine, at: "t", heartbeatAt: "h", digest: "abc", jpeg: "/9j/2Q==" }));
+  assert.deepEqual(frame?.page, page);
+  assert.equal(frame?.heartbeatAt, "h");
+  assert.match(browserLabel({ events: [] }, frame), /Chromium 153 .*unavailable/);
 });
 
 test("browser phase advances even without frames, stale after 20s, OOM ends the call", () => {
@@ -116,4 +126,34 @@ test("a live controller needs both a recent capture and heartbeat between calls"
   const fresh = new Date().toISOString(), now = Date.parse(fresh), old = new Date(now - 21_000).toISOString();
   assert.equal(browseStatus({ events: [] }, true, now, fresh, fresh).live, true);
   for (const [at, beat] of [[fresh, old], [old, fresh]]) assert.equal(browseStatus({ events: [] }, true, now, at, beat).stale, true);
+});
+
+test("the theater names the launched browser and explains fallback on both brands", async t => {
+  await import("@/i18n/persian");
+  const browser = { kind: "browser.launch", requestedEngine: "chrome", engine: "chromium", version: "153.0", fallbackReason: "extensions" } as const;
+  const events = [{ t: new Date().toISOString(), browser }];
+  assert.equal(browserLabel({ events: [] }), "");
+  assert.equal(browserLabel({ events, tryEventsFrom: 1 }), "");
+  assert.equal(browserLabel({ events }, { engine: "chrome" }), "Google Chrome", "an older frame keeps its own label");
+  assert.equal(browserLabel({ events }, { engine: "chrome", version: "154" }), "Google Chrome 154");
+  assert.match(browserLabel({ events }), /Chromium 153.0 .*extensions require Chromium/);
+  t.after(() => Reflect.deleteProperty(globalThis, "document"));
+  Object.assign(globalThis, { document: { documentElement: { lang: "fa", dataset: { brand: "cloudagent" } } } });
+  assert.match(browserLabel({ events }), /Chromium 153.0 .*افزونه/);
+});
+
+test("a previous call's frame is historical, but a frame from an earlier phase of this call stays current", () => {
+  const at = (seconds: number) => new Date(seconds * 1000).toISOString();
+  const phase = (callId: string, t: number, edge: "start" | "end", name: "setup" | "actions") =>
+    ({ t: at(t), browser: { kind: "browse.phase", callId, phase: name, edge, ms: 0 } } as const);
+  const events = [phase("a", 0, "start", "setup"), phase("a", 2, "end", "setup"),
+    phase("b", 3, "start", "setup"), phase("b", 5, "end", "setup"), phase("b", 5, "start", "actions")];
+  for (const now of [6000, 30_000]) {
+    const status = browseStatus({ events }, true, now, at(1));
+    assert.equal(status.live, false);
+    assert.equal(status.stale, false);
+    assert.ok(status.text);
+  }
+  assert.equal(browseStatus({ events }, true, 6000, at(4)).live, true);
+  assert.equal(browseStatus({ events }, true, 30_000, at(4)).stale, true);
 });

@@ -148,7 +148,9 @@ export const Run = obj({
         events: { type: "array", items: obj({
           t: str(), type: str(), text: str(),
           browser: obj({
-            kind: { type: "string", enum: ["browse.phase", "browser.crash", "browse.timeout", "browser.memory", "browser.oom"] },
+            kind: { type: "string", enum: ["browser.launch", "browse.phase", "browser.crash", "browse.timeout", "browser.memory", "browser.oom"] },
+            requestedEngine: str("Requested engine after applying defaults"), engine: str("Engine actually launched"),
+            version: str("Browser version or unknown"), fallbackReason: { type: "string", enum: ["architecture", "missing", "incompatible", "extensions", "webmcp"] },
             callId: str("Opaque browser call id"), edge: { type: "string", enum: ["start", "end"] },
             phase: { type: "string", enum: ["setup", "service", "launch", "attach", "live", "navigate", "actions", "output", "cleanup"] },
             ms: { ...int, description: "Elapsed time in this phase" },

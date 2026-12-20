@@ -1580,6 +1580,7 @@
     "focus": "برای تعامل، صفحهٔ زنده را انتخاب کنید. برای بازگشت به {brand} کلید Esc را بزنید.",
     "paused": "ارسال ورودی متوقف شده است. برای ادامه به صفحهٔ زنده برگردید.",
     "unknown": "ممکن است ورودی به صفحه رسیده باشد. پیش از تلاش دوباره تصویر بعدی را بررسی کنید.",
+    "engine": "{engine, select, chrome {Google Chrome} chromium {Chromium} firefox {Firefox} webkit {WebKit} lightpanda {Lightpanda} obscura {Obscura} other {{engine}}} {version}{reason, select, architecture { – کروم از این معماری پشتیبانی نمی‌کند} missing { – کروم روی این میزبان در دسترس نیست} incompatible { – نسخهٔ نصب‌شدهٔ کروم سازگار نیست} extensions { – افزونه‌های بسته‌بندی‌نشده به کرومیوم نیاز دارند} webmcp { – WebMCP به کروم ۱۴۶ یا جدیدتر نیاز دارد} other {}}",
     "setup": "آماده‌سازی مرورگر",
     "service": "اتصال به سرویس مرورگر",
     "launch": "راه‌اندازی مرورگر",
@@ -2569,5 +2570,10 @@
     "chooseConnection": "یک اتصال انتخاب کنید",
     "backToTool": "بازگشت به ابزار",
     "draftFailed": "مرورگر نتوانست پیش‌نویس ابزار را ذخیره کند. برای اتصال به سرویس تازه از اینجا، ذخیره‌سازی نشست را فعال کنید."
+  },
+  "revision-message": {
+    "fromGithub": "ارسال از GitHub {repo} · {sha}",
+    "fromGitlab": "ارسال از GitLab {repo} · {sha}",
+    "gitPush": "ارسال با git · {sha}"
   }
 }

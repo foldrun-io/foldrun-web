@@ -8,7 +8,7 @@ import { getLiveFrame, liveSources } from "@/platform/live-view";
 // web tool's browse action streams frames through the step's egress lease
 // (platform/live-view.ts); this hands the newest one to the run page.
 //
-//   GET …/live               → { agents: { <agent>: <last frame at> } }
+//   GET …/live               → { agents: { <agent>: <last frame at> }, sessions: […], browsers: { <agent>: <launch> } }
 //   GET …/live?agent=<name>  → image/jpeg, or 204 when there is none,
 //                              with the page's address and state in headers
 //
@@ -30,18 +30,27 @@ export async function GET(
     if (shared) return shared;
     const agent = req.nextUrl.searchParams.get("agent");
     const session = req.nextUrl.searchParams.get("sessionId");
-    const sources = await liveSources(tenant, runId, { project: workspace, agent, session, attempt: req.nextUrl.searchParams.get("attempt") });
+    const attempt = req.nextUrl.searchParams.get("attempt");
+    const sources = await liveSources(tenant, runId, { project: workspace, agent, session, attempt });
     const sorted = Object.entries(sources).sort(([, a], [, b]) => b.at.localeCompare(a.at));
     if (!agent && !session) {
       // A session cursor also advances on start, suspend, resume and end.
+      const browsers = Object.fromEntries(run0.steps.flatMap(step => {
+        if (attempt && step.attemptId !== attempt) return [];
+        const b = step.events?.findLast((e, i) =>
+          i >= (step.tryEventsFrom ?? 0) && e.browser?.kind === "browser.launch")?.browser;
+        return b ? [[step.agent, b]] : [];
+      }));
       const agents: Record<string, string> = Object.create(null);
       for (const [name, source] of sorted) {
         if (agents[source.agent]) continue;
         const held = await getLiveFrame(tenant, source.key, name);
-        if (held) agents[source.agent] = held.meta.at;
+        if (!held) continue;
+        agents[source.agent] = held.meta.at;
+        if (held.meta.browser && !Object.hasOwn(browsers, source.agent)) browsers[source.agent] = held.meta.browser;
       }
       const sessions = sorted.filter(([, s]) => s.session).map(([, s]) => ({ agent: s.agent, sessionId: s.session, at: s.at, attempt: s.attempt, generation: s.generation, step: s.step }));
-      return NextResponse.json({ agents, sessions }, { headers: { "cache-control": "no-store" } });
+      return NextResponse.json({ agents, sessions, browsers }, { headers: { "cache-control": "no-store" } });
     }
     // Lifecycle changes advance a session's cursor without leaving a JPEG.
     let frame = null;
@@ -64,6 +73,8 @@ export async function GET(
           "X-Foldrun-Live-Session": frame.meta.session, "X-Foldrun-Live-Generation": String(frame.meta.generation),
           "X-Foldrun-Live-Attempt": frame.meta.attempt!, "X-Foldrun-Live-Step": String(frame.meta.step), "X-Foldrun-Live-Heartbeat-At": frame.meta.heartbeatAt!,
         } : {}),
+        ...(frame.meta.browser ? { "x-live-version": frame.meta.browser.version } : {}),
+        ...(frame.meta.browser?.fallbackReason ? { "x-live-fallback-reason": frame.meta.browser.fallbackReason } : {}),
       },
     });
   } catch (err) {

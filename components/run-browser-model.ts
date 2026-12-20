@@ -29,8 +29,8 @@ export function frameAge(atIso: string, now: number): string {
 
 /** One `frame` event of GET …/live/stream, read for the page: null when it
  *  is not one (or its picture was too large to ride inline). */
-export function liveFrameOf(data: string): { session?: string; heartbeatAt?: string; bytes: Uint8Array<ArrayBuffer>; url: string; at: string; ended: boolean; engine: string; digest: string; page?: LivePage } | null {
-  let d: { heartbeatAt?: unknown; jpeg?: unknown; url?: unknown; at?: unknown; ended?: unknown; engine?: unknown; digest?: unknown } & Partial<LivePage>;
+export function liveFrameOf(data: string): { session?: string; heartbeatAt?: string; bytes: Uint8Array<ArrayBuffer>; url: string; at: string; ended: boolean; engine: string; version?: string; fallbackReason?: string; digest: string; page?: LivePage } | null {
+  let d: { heartbeatAt?: unknown; jpeg?: unknown; url?: unknown; at?: unknown; ended?: unknown; engine?: unknown; browser?: { version?: unknown; fallbackReason?: unknown }; digest?: unknown } & Partial<LivePage>;
   try {
     d = JSON.parse(data);
   } catch {
@@ -45,7 +45,14 @@ export function liveFrameOf(data: string): { session?: string; heartbeatAt?: str
   }
   const bytes = new Uint8Array(new ArrayBuffer(bin.length));
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return { bytes, page: pageOf(d), ...(typeof d.sessionId === "string" ? { session: d.sessionId, heartbeatAt: typeof d.heartbeatAt === "string" ? d.heartbeatAt : undefined } : {}), url: typeof d.url === "string" ? d.url : "", at: d.at, ended: d.ended === true, engine: typeof d.engine === "string" ? d.engine : "", digest: d.digest };
+  return {
+    bytes, page: pageOf(d),
+    ...(typeof d.sessionId === "string" ? { session: d.sessionId, heartbeatAt: typeof d.heartbeatAt === "string" ? d.heartbeatAt : undefined } : {}),
+    url: typeof d.url === "string" ? d.url : "", at: d.at, ended: d.ended === true, engine: typeof d.engine === "string" ? d.engine : "",
+    version: typeof d.browser?.version === "string" ? d.browser.version : undefined,
+    fallbackReason: typeof d.browser?.fallbackReason === "string" ? d.browser.fallbackReason : undefined,
+    digest: d.digest,
+  };
 }
 
 /** A recording's label from the name web's browse action gives it,
@@ -65,12 +72,13 @@ export const REWIND_FRAMES = 90;
 
 /** Use phase pairs, never picture traffic, to decide whether a call is running. */
 export function browseStatus(step: { events: readonly Pick<RunEvent, "t" | "browser">[]; tryEventsFrom?: number }, active: boolean, now: number, frameAt?: string, heartbeatAt?: string) {
-  const open = new Map<string, { phase: string; at: number }>();
+  const firstPhase = new Map<string, number>();
+  const open = new Map<string, { phase: string; at: number; started: number }>();
   let oom: string | undefined;
   // Retries append to the step. A prior attempt can leave an open phase or an OOM.
   for (let i = step.tryEventsFrom ?? 0; i < step.events.length; i++) {
     const { t, browser: b } = step.events[i];
-    if (!b || b.kind === "browser.memory") continue;
+    if (!b || b.kind === "browser.memory" || b.kind === "browser.launch") continue;
     if (b.kind === "browser.oom") {
       if (open.size) oom = b.limitBytes
         ? $t("components.run-browser.oomLimit", { gib: b.limitBytes / 2 ** 30 })
@@ -78,7 +86,10 @@ export function browseStatus(step: { events: readonly Pick<RunEvent, "t" | "brow
       open.clear();
     } else if (b.kind === "browse.phase" && b.edge === "start") {
       oom = undefined;
-      open.set(b.callId, { phase: b.phase, at: Date.parse(t) });
+      const at = Date.parse(t);
+      const started = firstPhase.get(b.callId) ?? at;
+      firstPhase.set(b.callId, started);
+      open.set(b.callId, { phase: b.phase, at, started });
     } else open.delete(b.callId);
   }
   const current = active && [...open.values()].at(-1);
@@ -86,9 +97,12 @@ export function browseStatus(step: { events: readonly Pick<RunEvent, "t" | "brow
     const fresh = !!frameAt && now - Math.min(Date.parse(frameAt), Date.parse(heartbeatAt)) <= 20_000;
     return { text: undefined, live: fresh, stale: !fresh };
   }
-  const stale = !!current && !!frameAt && now - Math.min(Date.parse(frameAt), Date.parse(heartbeatAt ?? frameAt)) > 20_000;
   // Only legacy steps without browser telemetry infer liveness from the step.
-  if (!current) return { text: oom, live: active && !step.events.some(e => e.browser), stale };
+  if (!current) return { text: oom, live: active && !step.events.some(e => e.browser), stale: false };
+  // Keep the previous call's last picture as history until this call sends one.
+  const frame = frameAt ? Date.parse(frameAt) : undefined;
+  const historical = frame !== undefined && frame < current.started;
+  const stale = !historical && frame !== undefined && now - Math.min(frame, heartbeatAt ? Date.parse(heartbeatAt) : frame) > 20_000;
   const phases: Record<string, string> = {
     setup: $t("components.run-browser.setup"),
     service: $t("components.run-browser.service"),
@@ -101,7 +115,18 @@ export function browseStatus(step: { events: readonly Pick<RunEvent, "t" | "brow
     cleanup: $t("components.run-browser.cleanup"),
   };
   const seconds = Math.max(0, Math.floor((now - current.at) / 1000));
-  return { text: $t("components.run-browser.elapsed", { phase: phases[current.phase], seconds }), live: !stale, stale };
+  return { text: $t("components.run-browser.elapsed", { phase: phases[current.phase], seconds }), live: !historical && !stale, stale };
+}
+
+/** Prefer the displayed frame when rewinding. Without a picture, use this attempt's trail. */
+export function browserLabel(step: Parameters<typeof browseStatus>[0], frame?: { engine: string; version?: string; fallbackReason?: string } | null) {
+  const launch = !frame?.engine && step.events.findLast((e, i) =>
+    i >= (step.tryEventsFrom ?? 0) && e.browser?.kind === "browser.launch")?.browser;
+  const info = launch && launch.kind === "browser.launch" ? launch : frame;
+  if (!info?.engine) return "";
+  return $t("components.run-browser.engine", {
+    engine: info.engine, version: info.version === "unknown" ? "" : info.version ?? "", reason: info.fallbackReason ?? "",
+  }).trim();
 }
 
 /** Undo object-contain. B accepts original JPEG coordinates and alone converts contentRect to CSS pixels. */

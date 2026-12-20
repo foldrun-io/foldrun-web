@@ -203,10 +203,11 @@ export const SHAPES: Record<string, Shape> = {
       { name: "attempt", description: "Restrict discovery or JPEG lookup to this sandbox attempt." },
     ],
     response: {
-      description: "Without agent and sessionId, discover held frames and live sessions. Either selector requests image/jpeg with x-live-url, x-live-at, x-live-ended and x-live-engine headers.",
+      description: "Without agent and sessionId, discover held frames and live sessions. Either selector requests image/jpeg with x-live-url, x-live-at, x-live-ended and x-live-engine headers, optional x-live-version and x-live-fallback-reason, and session, generation, attempt, step and heartbeat headers for hosted sessions.",
       ...obj({
         sessions: arr(obj({ sessionId: str(), agent: str(), attempt: str(), generation: int, step: int, at: str("Lifecycle cursor, even without a picture") },
           ["sessionId", "agent", "attempt", "generation", "step", "at"])),
+        browsers: { type: "object", additionalProperties: obj({ kind: str("browser.launch"), requestedEngine: str(), engine: str(), version: str(), fallbackReason: str() }), description: "Latest launch by agent when available" },
         agents: { type: "object", additionalProperties: str(), description: "Agent name to timestamp of the newest held JPEG" },
       }, ["agents", "sessions"]),
     },
@@ -403,7 +404,7 @@ export const SHAPES: Record<string, Shape> = {
     media: {
       type: "text/event-stream",
       description:
-        "Server-sent events. Both filters apply together. `frame` carries {agent, at, url, engine, ended, digest, size, jpeg}. Above 1.5 MB jpeg is null. Fetch by sessionId (agent only for unbound frames) and verify the first 16 hex digits of SHA-256 against digest. " +
+        "Server-sent events. Both filters apply together. `frame` carries {agent, at, url, engine, browser?, ended, digest, size, jpeg}. The optional browser.launch record describes the actual engine, version and any fallback. The digest identifies the picture and launch. Above 1.5 MB jpeg is null and jpegDigest identifies the JPEG bytes. Fetch by sessionId (agent only for unbound frames) and verify the first 16 hex digits of SHA-256 against jpegDigest. " +
         "`refresh` carries {agent, at, digest} without pixels. Session events add sessionId, generation and, when available, attempt, step and heartbeatAt. A matching capture adds pageEpoch, frameId, viewport {width,height} in CSS pixels and contentRect {x,y,width,height} in JPEG pixels. " +
         "`suspend` carries {agent, at, sessionId, generation, attempt, step, heartbeatAt}. Clear that session’s picture and rewind history on suspend or `end` {agent, at, url}. Frame and refresh ids are f~<sessionId-or-agent>~<digest>~<at>. End and suspend use e~ with the same fields and a zero digest when no picture remains. Last-Event-ID resumes from the newest picture only. An unknown generation can cause another suspend and frame. " +
         "`control` carries {agent, sessionId, generation, epoch, state}, optional ISO-8601 expiresAt and deadlineAt, and for the matching holder lastAck, nextSeq and outcome (pending, applied or outcome_unknown). " +
@@ -415,7 +416,7 @@ export const SHAPES: Record<string, Shape> = {
     media: {
       type: "text/event-stream",
       description:
-        "Server-sent events, each with an `id:` (the cursor: each step's event count): `run` carries the whole run record (JSON) each time it changes, first at once — or, with ?delta=1, after the first one `delta` carries what changed (the run's fields; steps by index with their new events and `from`). Both carry optional questions[].browser (session, generation, deadlineAt) and event.browser details as in GET …/runs/{runId}; `done` carries { status, chargedUsd, estimatedUsd, settled } when the run is over (usually not settled yet — GET …/runs/{runId} has the charge once it is), and the stream ends. A `: keepalive` comment every 15 s; after 30 minutes the stream closes without `done` and a client reconnects.",
+        "Server-sent events, each with an `id:` (the cursor: each step's event count): `run` carries the whole run record (JSON) each time it changes, first at once — or, with ?delta=1, after the first one `delta` carries what changed (the run's fields; steps by index with their new events and `from`). Both carry optional questions[].browser (sessionId, generation, deadlineAt) and event.browser details including browser.launch as in GET …/runs/{runId}; `done` carries { status, chargedUsd, estimatedUsd, settled } when the run is over (usually not settled yet — GET …/runs/{runId} has the charge once it is), and the stream ends. A `: keepalive` comment every 15 s; after 30 minutes the stream closes without `done` and a client reconnects.",
     },
   },
   "GET /v1/projects/{project}/socket": {

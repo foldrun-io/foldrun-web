@@ -46,8 +46,11 @@ test("live discovery, session JPEGs, reconnect cursors and input throttling are 
   const ok = doc.paths[live].get.responses["200"];
   assert.ok(ok.content["application/json"] && ok.content["image/jpeg"]);
   for (const name of ["Session", "Generation", "Attempt", "Step", "Heartbeat-At"]) assert.ok(ok.headers["X-Foldrun-Live-" + name]);
+  for (const name of ["engine", "version", "fallback-reason"]) assert.ok(ok.headers["x-live-" + name]);
+  const discovery = ok.content["application/json"] as { schema: { properties: Record<string, unknown> } };
+  for (const field of ["agents", "sessions", "browsers"]) assert.ok(discovery.schema.properties[field]);
   const sse = doc.paths[live + "/stream"].get.responses["200"].description;
-  for (const field of ["sessionId-or-agent", "suspend", "attempt", "step", "heartbeatAt"]) assert.ok(sse.includes(field));
+  for (const field of ["sessionId-or-agent", "suspend", "attempt", "step", "heartbeatAt", "browser.launch", "jpegDigest", "frameId", "pageEpoch", "viewport", "contentRect"]) assert.ok(sse.includes(field));
   const ref = doc.paths[live + "/input"].post.responses["429"].$ref!;
   const limit = doc.components.responses[ref.split("/").at(-1)!];
   assert.ok(limit.headers["Retry-After"]);

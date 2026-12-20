@@ -12,7 +12,7 @@ import { Button } from "@foldrun/ui/react/button";
 import { Checkbox } from "@foldrun/ui/react/choice";
 import { Textarea } from "@foldrun/ui/react/input";
 import { liveClient, type Change, type Control, type Input, type LivePage } from "./live-control-client";
-import { controlState, framePoint, pageOf, releaseKeys, browseStatus, REWIND_FRAMES, frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "@/components/run-browser-model";
+import { controlState, framePoint, pageOf, releaseKeys, browserLabel, browseStatus, REWIND_FRAMES, frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "@/components/run-browser-model";
 import { useViewerTime } from "@/components/viewer-time";
 import { Slider } from "@foldrun/ui/react/slider";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
@@ -26,6 +26,8 @@ interface Frame {
   at: string;
   ended: boolean;
   engine: string;
+  version?: string;
+  fallbackReason?: string;
   digest: string;
 }
 type File = { agent: string; path: string };
@@ -75,7 +77,8 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
     const add = (f: Omit<Frame, "src">, bytes: Blob) => {
       const last = kept.current[kept.current.length - 1];
       // The same picture: by its bytes on the stream, by its time when the one read follows the stream.
-      if (last && last.session === f.session && (last.digest === f.digest || last.at === f.at) && last.url === f.url && last.ended === f.ended) {
+      if (last && last.session === f.session && (last.digest === f.digest || last.at === f.at) && last.url === f.url && last.ended === f.ended &&
+          last.engine === f.engine && last.version === f.version && last.fallbackReason === f.fallbackReason) {
         // A static page is still sending frames. Refresh its age without
         // adding duplicate images to the rewind buffer.
         // A one-off fetch only has a timestamp. Keep the stream digest
@@ -96,7 +99,8 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
           let url = r.headers.get("x-live-url") ?? "";
           try { url = decodeURIComponent(url); } catch { /* as sent */ }
           const at = r.headers.get("x-live-at") ?? "";
-          add({ url, at, session: r.headers.get("X-Foldrun-Live-Session") ?? undefined, ended: r.headers.get("x-live-ended") === "1", engine: r.headers.get("x-live-engine") ?? "", digest: `at:${at}` }, blob);
+          add({ url, at, session: r.headers.get("X-Foldrun-Live-Session") ?? undefined, ended: r.headers.get("x-live-ended") === "1", engine: r.headers.get("x-live-engine") ?? "",
+            version: r.headers.get("x-live-version") ?? undefined, fallbackReason: r.headers.get("x-live-fallback-reason") ?? undefined, digest: `at:${at}` }, blob);
         } catch {
           // nothing to show
         }
@@ -207,18 +211,20 @@ export function BrowserTheater({
     latest.page.generation === needsYou.generation)) ? latest?.page : undefined;
   const sessionId = page?.sessionId, generation = page?.generation;
   const client = useMemo(() => binding && sessionId && generation != null ? liveClient(workspace, runId, sessionId, generation, binding) : null, [workspace, runId, sessionId, generation, binding]);
-  const stale = page ? !connected || !(Math.abs(now - Date.parse(latest!.at)) <= 20_000) : status.stale && !latest?.ended;
+  const stale = page ? status.stale || !connected || !(Math.abs(now - Date.parse(latest!.at)) <= 20_000) : status.stale && !latest?.ended;
   const live = !!latest && !latest.ended && (page ? !stale && (status.live || !status.text) : status.live);
-  const note = (needsYou || status.text) && <div className="mb-2 text-sm font-medium tabular-nums">
-    {needsYou && <p>{$t("workspace.live-run.browserWait")}</p>}{status.text}
-  </div>;
   // What the stage shows unless someone picked a tile: live while it is
   // live, else the latest recording, else the last frame seen.
   const current: Shown | null = needsYou && latest ? { kind: "live" } : shown ?? (live || stale ? { kind: "live" } : videos[0] ? { kind: "file", file: videos[videos.length - 1] } : latest ? { kind: "live" } : media[0] ? { kind: "file", file: media[0] } : null);
   const pick = useCallback((s: Shown) => { setShown(s); setRewind(null); }, [setRewind]);
+  const frame = current?.kind === "live" ? (rewind !== null ? frames[rewind] : latest) : null;
+  const engine = current?.kind === "file" ? "" : browserLabel(step, frame);
+  const note = (needsYou || status.text || engine) && <div className="mb-2 text-sm font-medium tabular-nums">
+    {needsYou && <p>{$t("workspace.live-run.browserWait")}</p>}{status.text}
+    {engine && <div className="text-xs"><bdi>{engine}</bdi></div>}
+  </div>;
   if (!current) return note ?? null;
 
-  const frame = current.kind === "live" ? (rewind !== null ? frames[rewind] : latest) : null;
   const address = current.kind === "live" ? frame?.url ?? "" : current.file.path;
   const file = current.kind === "file" ? current.file : null;
   const behind = rewind !== null && latest && frames[rewind] ? Math.round((new Date(latest.at).getTime() - new Date(frames[rewind].at).getTime()) / 1000) : 0;
@@ -308,7 +314,6 @@ export function BrowserTheater({
           {current.kind === "live" && address && <span className="ms-auto hidden shrink-0 text-fg-muted sm:inline">{hostOf(address)}</span>}
         </div>
         </Tooltip>
-        {latest?.engine && <span className="hidden rounded bg-neutral-700 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-gray-300 sm:inline">{latest.engine}</span>}
         {videos.length > 0 && (
           <Tooltip label={$t("components.run-browser.recordingsOfThisStep")}>
             <span className="rounded bg-neutral-700 px-1.5 py-0.5 text-[10px] font-medium text-gray-200">{$t("components.run-browser.rec", { length: String(videos.length) })}</span>

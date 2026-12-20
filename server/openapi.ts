@@ -325,7 +325,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         timedOut: { type: "boolean", description: "with wait: still going at the timeout" },
         awaitingApproval: { type: "boolean", description: "with wait: waiting on a person" },
       },
-      description: "The run, including optional agents[].questions[].browser for paid requests for help and agents[].events[].browser details for browser phases, pressure, failures and confirmed OOM. With wait=true, the waited verdict — ok, runId, status, result, failure, costUsd, timedOut, awaitingApproval and steps, each with its failure and tries (see the 202)",
+      description: "The run, including optional agents[].questions[].browser for paid requests for help and agents[].events[].browser details for browser.launch (requestedEngine, engine, version, optional fallbackReason), phases, pressure, failures and confirmed OOM. With wait=true, the waited verdict — ok, runId, status, result, failure, costUsd, timedOut, awaitingApproval and steps, each with its failure and tries (see the 202)",
     },
   },
   "POST /v1/projects/{project}/flows/{flow}/run": {
@@ -1361,7 +1361,11 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
       if (method === "GET" && r.path === "/v1/projects/{project}/runs/{runId}/live") {
         const ok = (op.responses as Record<string, Schema>)["200"]!;
         ok.content = { ...ok.content as Schema, "image/jpeg": { schema: { type: "string", format: "binary" } } };
-        ok.headers = { ...RATE_HEADERS, ...Object.fromEntries(["Session", "Generation", "Attempt", "Step", "Heartbeat-At"].map(name => [`X-Foldrun-Live-${name}`, { schema: str() }])) };
+        ok.headers = {
+          ...RATE_HEADERS,
+          ...Object.fromEntries(["url", "at", "ended", "engine", "version", "fallback-reason"].map(name => [`x-live-${name}`, { schema: str() }])),
+          ...Object.fromEntries(["Session", "Generation", "Attempt", "Step", "Heartbeat-At"].map(name => [`X-Foldrun-Live-${name}`, { schema: str() }])),
+        };
       }
       const responseNames = projectResponseRoute(method, r.path.replace(/\{[^}]+\}/g, "example"));
       if (responseNames) {
