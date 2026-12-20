@@ -2,7 +2,7 @@
 // frame is, and the byte ranges a video element needs to seek.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "../components/run-browser-model.ts";
+import { browseStatus, frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "../components/run-browser-model.ts";
 import { byteRange } from "../server/byte-range.ts";
 
 test("a recording plays, a picture shows, anything else stays a link", () => {
@@ -57,4 +57,32 @@ test("a frame event of the live stream becomes the picture's bytes; anything els
   assert.equal(liveFrameOf("not json"), null);
   assert.equal(liveFrameOf(JSON.stringify({ at: "x", digest: "y", jpeg: null })), null, "too large to ride inline");
   assert.equal(liveFrameOf(JSON.stringify({ at: "x", digest: "y", jpeg: "%%%" })), null);
+});
+
+test("browser phase advances even without frames, stale after 20s, OOM ends the call", () => {
+  const t = "2026-12-20T00:00:00Z";
+  const now = Date.parse(t);
+  const start = { t, browser: { kind: "browse.phase", phase: "navigate", callId: "a", edge: "start", ms: 0 } } as const;
+  assert.equal(browseStatus({ events: [] }, true, now).live, true, "old records");
+  assert.equal(browseStatus({ events: [start] }, true, now + 20_000, t).stale, false);
+  assert.deepEqual(browseStatus({ events: [start] }, true, now + 21_000, t), { text: "Loading the page · 21s", stale: true, live: false });
+  const end = { t, browser: { ...start.browser, edge: "end" } } as const;
+  assert.equal(browseStatus({ events: [start, end] }, true, now).live, false);
+  const oom = { t, browser: { kind: "browser.oom", limitBytes: 2 ** 30 } } as const;
+  assert.equal(browseStatus({ events: [start, oom] }, false, now).text, "The step ran out of memory while browsing (1 GiB)");
+  assert.equal(browseStatus({ events: [start, end, oom] }, false, now).text, undefined);
+  assert.equal(browseStatus({ events: [start, oom, start] }, true, now).live, true);
+});
+
+test("a retry inherits neither an unfinished browser call nor a previous OOM", () => {
+  const t = "2026-12-20T00:00:00Z";
+  const now = Date.parse(t);
+  const start = { t, browser: { kind: "browse.phase", phase: "actions", callId: "a", edge: "start", ms: 0 } } as const;
+  const oom = { t, browser: { kind: "browser.oom" } } as const;
+  for (const events of [[start], [start, oom]]) {
+    const step = { events, tryEventsFrom: events.length };
+    assert.deepEqual(browseStatus(step, true, now + 30_000, t), { text: undefined, live: false, stale: false });
+    assert.equal(browseStatus({ ...step, events: [...events, oom] }, false, now).text, undefined);
+    assert.ok(browseStatus({ ...step, events: [...events, start] }, true, now).text);
+  }
 });

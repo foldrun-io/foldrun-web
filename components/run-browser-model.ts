@@ -1,3 +1,4 @@
+import type { RunEvent } from "@/lib/store";
 import { $t } from "@/i18n";
 // What the run page does with a browser's pictures — pure, so tests reach it.
 
@@ -60,3 +61,40 @@ export function recordingLabel(path: string): { site: string; at: Date | null } 
 /** How many live frames the page keeps to rewind through: about a minute
  *  at the tool's pace, a few megabytes. */
 export const REWIND_FRAMES = 90;
+
+/** Use phase pairs, never picture traffic, to decide whether a call is running. */
+export function browseStatus(step: { events: readonly Pick<RunEvent, "t" | "browser">[]; tryEventsFrom?: number }, active: boolean, now: number, frameAt?: string) {
+  const open = new Map<string, { phase: string; at: number }>();
+  let oom: string | undefined;
+  // Retries append to the step. A prior attempt can leave an open phase or an OOM.
+  for (let i = step.tryEventsFrom ?? 0; i < step.events.length; i++) {
+    const { t, browser: b } = step.events[i];
+    if (!b || b.kind === "browser.memory") continue;
+    if (b.kind === "browser.oom") {
+      if (open.size) oom = b.limitBytes
+        ? $t("components.run-browser.oomLimit", { gib: b.limitBytes / 2 ** 30 })
+        : $t("components.run-browser.oom");
+      open.clear();
+    } else if (b.kind === "browse.phase" && b.edge === "start") {
+      oom = undefined;
+      open.set(b.callId, { phase: b.phase, at: Date.parse(t) });
+    } else open.delete(b.callId);
+  }
+  const current = active && [...open.values()].at(-1);
+  const stale = !!current && !!frameAt && now - Date.parse(frameAt) > 20_000;
+  // Only legacy steps without browser telemetry infer liveness from the step.
+  if (!current) return { text: oom, live: active && !step.events.some(e => e.browser), stale };
+  const phases: Record<string, string> = {
+    setup: $t("components.run-browser.setup"),
+    service: $t("components.run-browser.service"),
+    launch: $t("components.run-browser.launch"),
+    attach: $t("components.run-browser.attach"),
+    live: $t("components.run-browser.startView"),
+    navigate: $t("components.run-browser.navigate"),
+    actions: $t("components.run-browser.actions"),
+    output: $t("components.run-browser.output"),
+    cleanup: $t("components.run-browser.cleanup"),
+  };
+  const seconds = Math.max(0, Math.floor((now - current.at) / 1000));
+  return { text: $t("components.run-browser.elapsed", { phase: phases[current.phase], seconds }), live: !stale, stale };
+}

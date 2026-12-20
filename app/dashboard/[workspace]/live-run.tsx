@@ -1602,6 +1602,8 @@ export function LiveRun({
                   runId={run.id}
                   agent={step.agent}
                   active={stepLive}
+                  step={step}
+                  now={clock}
                   files={files}
                   hrefOf={(f) => `/v1/projects/${workspace}/runs/${run.id}/archive?agent=${encodeURIComponent(f.agent)}&path=${encodeURIComponent(f.path)}`}
                 />

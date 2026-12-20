@@ -16,6 +16,7 @@
 //   event: frame  id: f~<agent>~<digest>~<at>
 //                 { agent, at, url, engine, ended, digest, size, jpeg }
 //                 jpeg: the frame, base64 (null past LIVE_MAX_FRAME: GET …/live?agent= has it)
+//   event: refresh  same id format as frame   { agent, at, digest } — a new capture of the same picture
 //   event: end    id: e~<agent>~<digest>~<at>   { agent, at, url } — that browser closed
 //
 // A reconnect's Last-Event-ID names what the client already has: that agent's
@@ -37,7 +38,7 @@ export function setLiveAccessMsForTests(ms: number | null): void {
   accessMs = ms ?? 15_000;
 }
 
-export type LiveEvent = { event: "frame" | "end"; id: string; data: Record<string, unknown> };
+export type LiveEvent = { event: "frame" | "refresh" | "end"; id: string; data: Record<string, unknown> };
 
 type Kind = "f" | "e";
 export interface LiveEventId {
@@ -77,7 +78,7 @@ export async function liveHeld(tenant: string, runId: string, agent: string | nu
 }
 
 /** What was last sent for one agent: a new frame goes out when any of it differs (unknown parts compare as equal). */
-type Sent = { digest: string; url?: string; ended?: boolean };
+type Sent = { at: string; digest: string; url?: string; ended?: boolean };
 
 /**
  * One viewer's place in a run's live view: `look()` answers what to send
@@ -108,7 +109,7 @@ export class LiveFollower {
     this.agent = agent;
     if (resume && (agent === null || resume.agent === agent)) {
       // The id names the bytes, and for an end that the browser was closed; the address is not known.
-      this.sent.set(resume.agent, resume.kind === "e" ? { digest: resume.digest, ended: true } : { digest: resume.digest });
+      this.sent.set(resume.agent, { digest: resume.digest, at: resume.at, ended: resume.kind === "e" });
       if (resume.kind === "e") {
         this.endedAt.set(resume.agent, resume.at);
         this.seenAt.set(resume.agent, resume.at);
@@ -163,9 +164,11 @@ export class LiveFollower {
       const fresh =
         !last ||
         last.digest !== digest ||
+        // Resume ids omit the URL. A later capture may show the same pixels at a new address.
+        (last.url === undefined && last.at !== got.meta.at && !got.meta.ended) ||
         (last.url !== undefined && last.url !== got.meta.url) ||
         (last.ended !== undefined && last.ended && !got.meta.ended);
-      this.sent.set(name, { digest, url: got.meta.url, ended: got.meta.ended });
+      this.sent.set(name, { digest, at: got.meta.at, url: got.meta.url, ended: got.meta.ended });
       if (fresh) {
         const inline = got.jpeg.length <= LIVE_MAX_FRAME;
         out.push({
@@ -182,6 +185,8 @@ export class LiveFollower {
             jpeg: inline ? got.jpeg.toString("base64") : null,
           },
         });
+      } else if (!got.meta.ended && got.meta.at !== last.at) {
+        out.push({ event: "refresh", id: liveEventId("f", name, digest, got.meta.at), data: { agent: name, at: got.meta.at, digest } });
       }
       if (got.meta.ended && this.endedAt.get(name) !== got.meta.at) {
         this.endedAt.set(name, got.meta.at);
