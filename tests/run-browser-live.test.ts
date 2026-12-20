@@ -66,3 +66,24 @@ test("identical captures refresh one rewind slot and the final picture keeps agi
   assert.match(render(false, finished), /3s ago/);
   stop.forEach(fn => fn?.());
 });
+
+test("archived media does not inherit the live frame or latest launch label", async () => {
+  const { BrowserTheater } = await import("../components/run-browser.tsx");
+  const at = new Date().toISOString();
+  const events = [{ t: at, browser: { kind: "browser.launch", requestedEngine: "chrome", engine: "chrome", version: "154" } }] as const;
+  const agent = "scout";
+  const render = (path?: string) => {
+    index = refIndex = effects.length = state.length = refs.length = 0;
+    state[0] = [{ src: "blob:frame", url: "", at, ended: true, engine: "chromium", version: "153" }];
+    const file = { agent, path: path ?? "" };
+    if (path) state[1] = { kind: "file", file };
+    return JSON.stringify(BrowserTheater({ workspace: "desk", runId: "run", agent, files: path ? [file] : [],
+      hrefOf: f => f.path, step: { events }, active: false, now: Date.now() }));
+  };
+  assert.match(render(), /Chromium 153/);
+  for (const path of ["earlier.webm", "earlier.png"]) {
+    const shown = render(path);
+    assert.ok(shown.includes(path));
+    assert.doesNotMatch(shown, /Chromium 153|Google Chrome 154/);
+  }
+});

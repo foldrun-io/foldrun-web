@@ -163,18 +163,18 @@ export function BrowserTheater({
   const status = browseStatus(step, active, now, latest?.at);
   const live = status.live && !!latest && !latest.ended;
   const stale = status.stale && !latest?.ended;
-  const engine = browserLabel(step, rewind === null ? latest : frames[rewind]);
-  const note = (status.text || engine) && <div className="mb-2 text-sm font-medium tabular-nums">
-    {status.text}
-    {engine && <div className="text-xs"><bdi>{engine}</bdi></div>}
-  </div>;
   // What the stage shows unless someone picked a tile: live while it is
   // live, else the latest recording, else the last frame seen.
   const current: Shown | null = shown ?? (live || stale ? { kind: "live" } : videos[0] ? { kind: "file", file: videos[videos.length - 1] } : latest ? { kind: "live" } : media[0] ? { kind: "file", file: media[0] } : null);
   const pick = useCallback((s: Shown) => { setShown(s); setRewind(null); }, []);
+  const frame = current?.kind === "live" ? (rewind !== null ? frames[rewind] : latest) : null;
+  const engine = current?.kind === "file" ? "" : browserLabel(step, frame);
+  const note = (status.text || engine) && <div className="mb-2 text-sm font-medium tabular-nums">
+    {status.text}
+    {engine && <div className="text-xs"><bdi>{engine}</bdi></div>}
+  </div>;
   if (!current) return note ?? null;
 
-  const frame = current.kind === "live" ? (rewind !== null ? frames[rewind] : latest) : null;
   const address = current.kind === "live" ? frame?.url ?? "" : current.file.path;
   const file = current.kind === "file" ? current.file : null;
   const behind = rewind !== null && latest && frames[rewind] ? Math.round((new Date(latest.at).getTime() - new Date(frames[rewind].at).getTime()) / 1000) : 0;

@@ -296,6 +296,23 @@ test("a launch change reaches the listing, JPEG and stream even with identical p
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), jpeg(7));
 });
 
+test("a reconnect sees a different launch that captured the same pixels and closed", async () => {
+  const { LiveFollower } = await import("../server/live-stream.ts");
+  const run = "run-launch-resume";
+  const browser = { kind: "browser.launch", requestedEngine: "chrome", engine: "chromium", version: "153", fallbackReason: "missing" } as const;
+  const meta = { agent: "scout", url: "https://example.com/", engine: browser.engine, ended: false };
+  await putLiveFrame(TENANT, run, { ...meta, browser, at: new Date(clock += 1000).toISOString() }, jpeg(7));
+  const [first] = await new LiveFollower(TENANT, run, "scout", null).look();
+  const changed = { ...browser, version: "154", fallbackReason: "webmcp" } as const;
+  await putLiveFrame(TENANT, run, { ...meta, browser: changed, at: new Date(clock += 1000).toISOString() }, jpeg(7));
+  await endLiveFrame(TENANT, run, "scout");
+  const resumed = new LiveFollower(TENANT, run, "scout", parseLiveEventId(first!.id));
+  const events = await resumed.look();
+  assert.deepEqual(events.map(e => e.event), ["frame", "end"]);
+  assert.deepEqual(events[0]!.data.browser, changed);
+  assert.deepEqual(await resumed.look(), []);
+});
+
 test("one look sends at most one frame, and a busy agent does not starve another (Codex r2)", async () => {
   const { LiveFollower } = await import("../server/live-stream.ts");
   const RUN = "run-live-6";

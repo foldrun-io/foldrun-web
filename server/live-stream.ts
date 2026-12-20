@@ -9,12 +9,12 @@
 // fetch it saves, and the client needs one connection, no second credential
 // use and no second rate-limit hit.
 //
-// A frame's identity is a digest of its bytes, not its time: the egress stamps
-// a new `at` both for a frame and for the end of a call (endLiveFrame keeps the
-// last frame and bumps `at`), so only the bytes tell a new picture from an end.
+// The digest covers the JPEG and the browser that captured it, so a reconnect
+// can distinguish launches with identical pixels. Closing a call changes only
+// its timestamp and ended flag, leaving the digest intact.
 //
 //   event: frame  id: f~<agent>~<digest>~<at>
-//                 { agent, at, url, engine, ended, digest, size, jpeg }
+//                 { agent, at, url, engine, browser?, ended, digest, size, jpeg }
 //                 jpeg: the frame, base64 (null past LIVE_MAX_FRAME: GET …/live?agent= has it)
 //   event: refresh  same id format as frame   { agent, at, digest } — a new capture of the same picture
 //   event: end    id: e~<agent>~<digest>~<at>   { agent, at, url } — that browser closed
@@ -58,7 +58,7 @@ export function parseLiveEventId(raw: string | null | undefined): LiveEventId | 
   return { kind: m[1] as Kind, agent: m[2]!, digest: m[3]!, at: m[4]! };
 }
 
-const digestOf = (jpeg: Buffer) => crypto.createHash("sha256").update(jpeg).digest("hex").slice(0, 16);
+const digestOf = (jpeg: Buffer, browser: string) => crypto.createHash("sha256").update(jpeg).update(browser).digest("hex").slice(0, 16);
 
 /** At most this many agents are read in one look; the next look starts where this one stopped. */
 export const LIVE_AGENTS_PER_LOOK = 64;
@@ -78,7 +78,7 @@ export async function liveHeld(tenant: string, runId: string, agent: string | nu
 }
 
 /** What was last sent for one agent: a new frame goes out when any of it differs (unknown parts compare as equal). */
-type Sent = { browser?: string; at: string; digest: string; url?: string; ended?: boolean };
+type Sent = { at: string; digest: string; url?: string; ended?: boolean };
 
 /**
  * One viewer's place in a run's live view: `look()` answers what to send
@@ -108,7 +108,7 @@ export class LiveFollower {
     this.runId = runId;
     this.agent = agent;
     if (resume && (agent === null || resume.agent === agent)) {
-      // The id names the bytes, and for an end that the browser was closed; the address is not known.
+      // The id identifies the picture and browser. The address is unknown.
       this.sent.set(resume.agent, { digest: resume.digest, at: resume.at, ended: resume.kind === "e" });
       if (resume.kind === "e") {
         this.endedAt.set(resume.agent, resume.at);
@@ -159,18 +159,16 @@ export class LiveFollower {
       }
       this.seenAt.set(name, at);
       const out: LiveEvent[] = [];
-      const digest = digestOf(got.jpeg);
+      const digest = digestOf(got.jpeg, JSON.stringify(got.meta.browser ?? got.meta.engine));
       const last = this.sent.get(name);
-      const browser = JSON.stringify(got.meta.browser ?? got.meta.engine);
       const fresh =
         !last ||
         last.digest !== digest ||
-        (last.browser !== undefined && last.browser !== browser) ||
         // Resume ids omit the URL. A later capture may show the same pixels at a new address.
         (last.url === undefined && last.at !== got.meta.at && !got.meta.ended) ||
         (last.url !== undefined && last.url !== got.meta.url) ||
         (last.ended !== undefined && last.ended && !got.meta.ended);
-      this.sent.set(name, { digest, browser, at: got.meta.at, url: got.meta.url, ended: got.meta.ended });
+      this.sent.set(name, { digest, at: got.meta.at, url: got.meta.url, ended: got.meta.ended });
       if (fresh) {
         const inline = got.jpeg.length <= LIVE_MAX_FRAME;
         out.push({
