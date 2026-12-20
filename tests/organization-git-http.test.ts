@@ -50,13 +50,13 @@ test("Smart HTTP advertises v2, accepts a gzip stream, and queues only an author
   assert.match(await adv.text(), /version 2/);
   scoped = true;
   assert.match(await (await discovery()).text(), /foldrun deploy/);
-  const push = async (file: string, content = "Instructions\n", ref = "refs/heads/main") => withGit(null, signal, async git => {
+  const push = async (file: string, content: string | Buffer = "Instructions\n", ref = "refs/heads/main", message = "Edit") => withGit(null, signal, async git => {
     await git.restore(bundle, main);
     await git.command(["read-tree", main]);
     const blob = (await git.command(["hash-object", "-w", "--stdin"], Buffer.from(content))).toString().trim();
     await git.command(["update-index", "--add", "--cacheinfo", "100644", blob, file]);
     const tree = (await git.command(["write-tree"])).toString().trim();
-    const sha = (await git.command(["commit-tree", tree, "-p", main, "-m", "Edit"])).toString().trim();
+    const sha = (await git.command(["commit-tree", tree, "-p", main, "-m", message])).toString().trim();
     const pack = await git.command(["pack-objects", "--stdout", "--revs"], Buffer.from(sha + "\n^" + main + "\n"));
     const old = ref === "refs/heads/main" ? main : "0".repeat(40);
     const command = old + " " + sha + " " + ref + "\0report-status side-band-64k\n";
@@ -107,6 +107,16 @@ test("Smart HTTP advertises v2, accepts a gzip stream, and queues only an author
   });
   assert.match(await history.text(), /ng refs\/heads\/main secret found: projects\/site\/later.txt:1 \(secret\/hardcoded\)/);
   assert.equal(main, kept);
+  // A commit message is history too; what the scan cannot read is named.
+  const told = await push("projects/site/told.txt", "fine\n", "refs/heads/main", "Use " + key);
+  assert.match(await told.text(), /ng refs\/heads\/main secret found: commit [a-f0-9]{12}:1 \(secret\/hardcoded\)/);
+  assert.equal(main, kept);
+  const big = await push("projects/site/big.txt", key + "\n" + "x".repeat(600 * 1024));
+  const bigReport = await big.text();
+  assert.match(bigReport, /ok refs\/heads\/main/);
+  assert.match(bigReport, /Not scanned for secrets: projects\/site\/big.txt \(over 512 KiB\)/);
+  const binary = await push("projects/site/key.bin", Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(key)]));
+  assert.match(await binary.text(), /Not scanned for secrets: projects\/site\/key.bin \(binary\)/);
   const accepted = await push("projects/site/AGENTS.md");
   assert.equal(accepted.status, 200, await accepted.clone().text());
   assert.match(await accepted.text(), /ok refs\/heads\/main/);
