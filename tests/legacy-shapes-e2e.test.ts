@@ -35,10 +35,12 @@ const withoutUsage = (r: { op: string; body: string }) => {
   try { const { usage: _usage, ...rest } = JSON.parse(r.body); return { ...r, body: JSON.stringify(rest) }; } catch { return r; }
 };
 
-let answers: Promise<[Record<string, unknown[]>, Record<string, unknown[]>]> | null = null;
-function both() {
+type Cases = Record<string, unknown[]>;
+let answers: Promise<[Cases, Cases]> | null = null;
+function both(): Promise<[Cases, Cases]> {
   if (!fs.existsSync(path.join(ROOT, ".next"))) throw new Error("the dashboard is not built — run `npx next build` first");
-  answers ??= Promise.all([captureAll(ROOT), captureAll(ROOT, { newPaths: true })]);
+  // legacy-shapes.mjs is plain JavaScript: next build's checker reads its answers as {}.
+  answers ??= Promise.all([captureAll(ROOT), captureAll(ROOT, { newPaths: true })]) as Promise<[Cases, Cases]>;
   return answers;
 }
 
