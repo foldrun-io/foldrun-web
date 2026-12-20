@@ -121,14 +121,14 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
       <MenuTrigger asChild>
         {wide ? (
           <button
-            aria-label={$t("components.user-menu.accountMenu")}
             className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-start transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus data-[state=open]:bg-muted"
           >
             <span className="relative">
-              <Avatar name={who.email ?? name} src={who.avatar} size="sm" />
+              <Avatar name={who.email ?? name} src={who.avatar} size="sm" decorative />
               {invites.length > 0 && <span className="absolute -end-0.5 -top-0.5 size-2 rounded-full bg-blue-600 ring-2 ring-paper"><span className="sr-only">{$t("components.user-menu.invitesWaiting", { n: invites.length })}</span></span>}
             </span>
             <span className="min-w-0 truncate text-sm text-fg">{who.email ?? name}</span>
+            <span className="sr-only">{$t("components.user-menu.accountMenu")}</span>
             <Ellipsis className="ms-auto size-4 shrink-0 text-fg-muted" aria-hidden />
           </button>
         ) : (
