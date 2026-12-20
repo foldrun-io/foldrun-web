@@ -1568,6 +1568,7 @@
     "yourRoleCannotDoThisIt": "Your role cannot do this — it needs {v0} or above"
   },
   "run-browser": {
+    "engine": "{engine, select, chrome {Google Chrome} chromium {Chromium} firefox {Firefox} webkit {WebKit} lightpanda {Lightpanda} obscura {Obscura} other {{engine}}} {version}{reason, select, architecture { – Chrome does not support this architecture} missing { – Chrome is unavailable on this host} incompatible { – The installed Chrome build is incompatible} extensions { – Unpacked extensions require Chromium} webmcp { – WebMCP requires Chrome 146 or newer} other {}}",
     "setup": "Preparing the browser",
     "service": "Connecting to the browser service",
     "launch": "Starting the browser",

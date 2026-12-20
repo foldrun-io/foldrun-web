@@ -28,8 +28,8 @@ export function frameAge(atIso: string, now: number): string {
 
 /** One `frame` event of GET …/live/stream, read for the page: null when it
  *  is not one (or its picture was too large to ride inline). */
-export function liveFrameOf(data: string): { bytes: Uint8Array<ArrayBuffer>; url: string; at: string; ended: boolean; engine: string; digest: string } | null {
-  let d: { jpeg?: unknown; url?: unknown; at?: unknown; ended?: unknown; engine?: unknown; digest?: unknown };
+export function liveFrameOf(data: string): { bytes: Uint8Array<ArrayBuffer>; url: string; at: string; ended: boolean; engine: string; version?: string; fallbackReason?: string; digest: string } | null {
+  let d: { jpeg?: unknown; url?: unknown; at?: unknown; ended?: unknown; engine?: unknown; browser?: { version?: unknown; fallbackReason?: unknown }; digest?: unknown };
   try {
     d = JSON.parse(data);
   } catch {
@@ -44,7 +44,9 @@ export function liveFrameOf(data: string): { bytes: Uint8Array<ArrayBuffer>; url
   }
   const bytes = new Uint8Array(new ArrayBuffer(bin.length));
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return { bytes, url: typeof d.url === "string" ? d.url : "", at: d.at, ended: d.ended === true, engine: typeof d.engine === "string" ? d.engine : "", digest: d.digest };
+  return { bytes, url: typeof d.url === "string" ? d.url : "", at: d.at, ended: d.ended === true, engine: typeof d.engine === "string" ? d.engine : "",
+    version: typeof d.browser?.version === "string" ? d.browser.version : undefined,
+    fallbackReason: typeof d.browser?.fallbackReason === "string" ? d.browser.fallbackReason : undefined, digest: d.digest };
 }
 
 /** A recording's label from the name web's browse action gives it,
@@ -70,7 +72,7 @@ export function browseStatus(step: { events: readonly Pick<RunEvent, "t" | "brow
   // Retries append to the step. A prior attempt can leave an open phase or an OOM.
   for (let i = step.tryEventsFrom ?? 0; i < step.events.length; i++) {
     const { t, browser: b } = step.events[i];
-    if (!b || b.kind === "browser.memory") continue;
+    if (!b || b.kind === "browser.memory" || b.kind === "browser.launch") continue;
     if (b.kind === "browser.oom") {
       if (open.size) oom = b.limitBytes
         ? $t("components.run-browser.oomLimit", { gib: b.limitBytes / 2 ** 30 })
@@ -104,4 +106,15 @@ export function browseStatus(step: { events: readonly Pick<RunEvent, "t" | "brow
   };
   const seconds = Math.max(0, Math.floor((now - current.at) / 1000));
   return { text: $t("components.run-browser.elapsed", { phase: phases[current.phase], seconds }), live: !historical && !stale, stale };
+}
+
+/** Prefer the displayed frame when rewinding. Without a picture, use this attempt's trail. */
+export function browserLabel(step: Parameters<typeof browseStatus>[0], frame?: { engine: string; version?: string; fallbackReason?: string } | null) {
+  const launch = !frame?.engine && step.events.findLast((e, i) =>
+    i >= (step.tryEventsFrom ?? 0) && e.browser?.kind === "browser.launch")?.browser;
+  const info = launch && launch.kind === "browser.launch" ? launch : frame;
+  if (!info?.engine) return "";
+  return $t("components.run-browser.engine", {
+    engine: info.engine, version: info.version === "unknown" ? "" : info.version ?? "", reason: info.fallbackReason ?? "",
+  }).trim();
 }
