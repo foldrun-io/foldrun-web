@@ -159,6 +159,7 @@ export function LiveRun({
   const clock = hydrated || run.finishedAt ? now : runClock(run);
   const [busy, setBusy] = useState(false);
   // Erasing a run's record is project:manage (an admin), as the API asks.
+  const mayControl = useCan("run:start");
   const mayErase = useCan("project:manage");
   // What the approver wants to say on the way through — guidance on approve,
   // reason on reject. Keyed by step so parallel gates don't share a box.
@@ -1601,7 +1602,9 @@ export function LiveRun({
                   workspace={workspace}
                   runId={run.id}
                   agent={step.agent}
+                  key={step.attemptId ?? i}
                   active={stepLive}
+                  mayControl={mayControl && run.status === "running"}
                   step={step}
                   now={clock}
                   files={files}
