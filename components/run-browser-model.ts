@@ -1,3 +1,4 @@
+import type { Control, Input, LivePage, Size } from "./live-control-client";
 import type { RunEvent } from "@/lib/store";
 import { $t } from "@/i18n";
 // What the run page does with a browser's pictures — pure, so tests reach it.
@@ -28,8 +29,8 @@ export function frameAge(atIso: string, now: number): string {
 
 /** One `frame` event of GET …/live/stream, read for the page: null when it
  *  is not one (or its picture was too large to ride inline). */
-export function liveFrameOf(data: string): { bytes: Uint8Array<ArrayBuffer>; url: string; at: string; ended: boolean; engine: string; digest: string } | null {
-  let d: { jpeg?: unknown; url?: unknown; at?: unknown; ended?: unknown; engine?: unknown; digest?: unknown };
+export function liveFrameOf(data: string): { bytes: Uint8Array<ArrayBuffer>; url: string; at: string; ended: boolean; engine: string; digest: string; page?: LivePage } | null {
+  let d: { jpeg?: unknown; url?: unknown; at?: unknown; ended?: unknown; engine?: unknown; digest?: unknown } & Partial<LivePage>;
   try {
     d = JSON.parse(data);
   } catch {
@@ -44,7 +45,7 @@ export function liveFrameOf(data: string): { bytes: Uint8Array<ArrayBuffer>; url
   }
   const bytes = new Uint8Array(new ArrayBuffer(bin.length));
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return { bytes, url: typeof d.url === "string" ? d.url : "", at: d.at, ended: d.ended === true, engine: typeof d.engine === "string" ? d.engine : "", digest: d.digest };
+  return { bytes, page: pageOf(d), url: typeof d.url === "string" ? d.url : "", at: d.at, ended: d.ended === true, engine: typeof d.engine === "string" ? d.engine : "", digest: d.digest };
 }
 
 /** A recording's label from the name web's browse action gives it,
@@ -97,4 +98,32 @@ export function browseStatus(step: { events: readonly Pick<RunEvent, "t" | "brow
   };
   const seconds = Math.max(0, Math.floor((now - current.at) / 1000));
   return { text: $t("components.run-browser.elapsed", { phase: phases[current.phase], seconds }), live: !stale, stale };
+}
+
+/** Undo object-contain. B accepts original JPEG coordinates and alone converts contentRect to CSS pixels. */
+export function framePoint(page: LivePage, image: Size, box: Size & { left: number; top: number }, clientX: number, clientY: number) {
+  const r = page.contentRect;
+  const scale = Math.min(box.width / image.width, box.height / image.height);
+  const x = (clientX - box.left - (box.width - image.width * scale) / 2) / scale;
+  const y = (clientY - box.top - (box.height - image.height * scale) / 2) / scale;
+  return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height ? { x, y } : null;
+}
+
+export function controlState(status: Control | undefined, current: boolean, seconds: number) {
+  if (!status || status.state === "closed" || !(seconds > 0)) return "off";
+  if (status.state === "held") return !status.mine || !status.controlId ? "other" : current ? "driving" : "paused";
+  return current ? status.state === "idle" ? "idle" : "busy" : "off";
+}
+
+export function releaseKeys(keys: Map<string, string>): Input[] {
+  const events = Array.from(keys, ([code, key]) => ({ type: "key", action: "up", key, code } as const));
+  keys.clear();
+  return events;
+}
+
+// Existing live streams identify their browser as "session".
+export function pageOf({ session, sessionId = session, generation, pageEpoch, frameId, viewport, contentRect }: Partial<LivePage> & { session?: string }) {
+  if (!sessionId || !frameId || generation == null || pageEpoch == null || !viewport || !contentRect ||
+    !(viewport.width > 0 && viewport.height > 0 && contentRect.width > 0 && contentRect.height > 0)) return;
+  return { sessionId, generation, pageEpoch, frameId, viewport, contentRect };
 }

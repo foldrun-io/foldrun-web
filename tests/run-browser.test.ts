@@ -2,7 +2,8 @@
 // frame is, and the byte ranges a video element needs to seek.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { browseStatus, frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "../components/run-browser-model.ts";
+import type { Control } from "../components/live-control-client.ts";
+import { controlState, framePoint, releaseKeys, browseStatus, frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "../components/run-browser-model.ts";
 import { byteRange } from "../server/byte-range.ts";
 
 test("a recording plays, a picture shows, anything else stays a link", () => {
@@ -72,6 +73,30 @@ test("browser phase advances even without frames, stale after 20s, OOM ends the 
   assert.equal(browseStatus({ events: [start, oom] }, false, now).text, "The step ran out of memory while browsing (1 GiB)");
   assert.equal(browseStatus({ events: [start, end, oom] }, false, now).text, undefined);
   assert.equal(browseStatus({ events: [start, oom, start] }, true, now).live, true);
+});
+
+test("object-contain excludes both kinds of letterbox and JPEG margins, independent of zoom", () => {
+  const page = { sessionId: "s", generation: 1, frameId: "f", pageEpoch: 3, viewport: { width: 800, height: 600 }, contentRect: { x: 10, y: 20, width: 80, height: 60 } };
+  for (const [width, height] of [[400, 200], [200, 400], [75, 75]]) {
+    const box = { width, height, left: 9, top: 5 };
+    const point = (x: number, y: number) => framePoint(page, { width: 100, height: 100 }, box, 9 + x, 5 + y);
+    const p = point(width / 2, height / 2)!, { contentRect: r, viewport: v } = page;
+    assert.deepEqual([(p.x - r.x) * v.width / r.width, (p.y - r.y) * v.height / r.height], [400, 300]);
+    assert.equal(point(width / 2, 1), null);
+    assert.equal(point(width - 1, height / 2), null);
+  }
+});
+
+test("only the holder on the current live page can drive, blur releases each key once", () => {
+  const held = { state: "held", mine: true, controlId: "c" } as Control;
+  assert.equal(controlState(held, true, 10), "driving");
+  assert.equal(controlState(held, false, 10), "paused");
+  assert.equal(controlState(held, true, 0), "off");
+  assert.equal(controlState({ ...held, mine: false }, true, 10), "other");
+  assert.equal(controlState({ ...held, state: "claiming" }, true, 10), "busy");
+  const keys = new Map([["ShiftLeft", "Shift"]]);
+  assert.deepEqual(releaseKeys(keys), [{ type: "key", action: "up", key: "Shift", code: "ShiftLeft" }]);
+  assert.deepEqual(releaseKeys(keys), []);
 });
 
 test("a retry inherits neither an unfinished browser call nor a previous OOM", () => {

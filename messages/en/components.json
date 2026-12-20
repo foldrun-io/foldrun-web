@@ -1568,6 +1568,18 @@
     "yourRoleCannotDoThisIt": "Your role cannot do this — it needs {v0} or above"
   },
   "run-browser": {
+    "take": "Take control",
+    "handBack": "Hand back",
+    "discard": "Discard",
+    "warning": "The agent uses this same browser. It can see the page and use your signed-in session. Other {@workspace.One} members watching live can see what you type if it appears on screen. The sandbox keeps billing while you take control.",
+    "ack": "I understand the visibility and cost.",
+    "cost": "{rate, number} credits/hour · {seconds, number}s left · up to {max, number} additional credits",
+    "busy": "The browser is busy",
+    "mine": "You have control",
+    "other": "Another viewer has control",
+    "focus": "Focus the live page to interact. Press Esc to return to {brand}.",
+    "paused": "Input paused. Return to the live page to continue.",
+    "unknown": "Input may have reached the page. Check the next frame before trying again.",
     "setup": "Preparing the browser",
     "service": "Connecting to the browser service",
     "launch": "Starting the browser",
