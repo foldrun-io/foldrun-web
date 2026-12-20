@@ -175,6 +175,9 @@ before(async () => {
       // A known install key, so a test can mint the verification link the
       // mail would have carried and follow it.
       FOLDRUN_SECRET_KEY: "e2e-install-key",
+      // The R1 aliases' sunset, as the console sets it on the deploy day:
+      // far enough ahead that the aliases answer, with a Sunset header.
+      FOLDRUN_API_LEGACY_SUNSET: "2099-01-01",
     },
     stdio: "ignore",
   });
@@ -839,23 +842,51 @@ test("edit a team skill and read its file history", opts, async () => {
   assert.equal(revisions.length, 2);
   const detail = await api(route + "/history?id=" + revisions[0].id);
   assert.equal((await detail.json()).files[0].after, content + "Edited.");
-  for (const old of ["/v1/library", "/v1/library/skills", "/v1/library/tools/history", "/v1/library/gallery", "/v1/scripts"]) {
-    assert.equal((await api(old)).status, 404, old);
+  // The R1c shelf answers through its alias for 30 days (server/legacy-routes.ts); the rest stay gone.
+  const old = await api("/v1/library/skills?path=" + encodeURIComponent(path));
+  assert.equal(old.status, 200);
+  assert.equal((await old.json()).content, content + "Edited.");
+  assert.match(old.headers.get("deprecation") ?? "", /^@\d+$/);
+  for (const alias of ["/v1/library/tools/history", "/v1/library/gallery"]) {
+    const res = await api(alias);
+    assert.notEqual(res.status, 404, alias);
+    assert.ok(res.headers.get("sunset"), alias);
+  }
+  for (const gone of ["/v1/library", "/v1/scripts"]) assert.equal((await api(gone)).status, 404, gone);
+});
+
+test("retired team settings URLs answer through their alias, deprecated", opts, async () => {
+  for (const { method, path } of accountRouteRemovals.filter((r) => r.method === "GET")) {
+    const res = await fetch(base + path, { method, headers: { "x-api-key": token } });
+    assert.notEqual(res.status, 404, method + " " + path);
+    assert.match(res.headers.get("deprecation") ?? "", /^@\d+$/, method + " " + path);
+    assert.ok(res.headers.get("sunset"), method + " " + path);
   }
 });
 
-test("retired team settings URLs answer 404", opts, async () => {
-  for (const { method, path } of accountRouteRemovals) {
-    const res = await fetch(base + path, { method, headers: { "x-api-key": token } });
-    assert.equal(res.status, 404, method + " " + path);
-  }
+test("retired project URLs answer as the project routes, with the same sign-in", opts, async () => {
+  // This suite runs without the @/ loader: the current version from the server, the alias's as written in server/legacy-routes.ts.
+  const version = { "foldrun-version": (await (await fetch(base + "/v1/version")).json()).api as string };
+  const now = await (await fetch(base + "/v1/projects", { headers: { "x-api-key": token, ...version } })).json();
+  const old = await fetch(base + "/v1/workspaces", { headers: { "x-api-key": token, ...version } });
+  assert.equal(old.status, 200);
+  assert.deepEqual(await old.json(), now);
+  assert.match(old.headers.get("link") ?? "", /<\/v1\/projects>; rel="successor-version"/);
+  const plain = await fetch(base + "/v1/workspaces", { headers: { "x-api-key": token } });
+  assert.equal(plain.headers.get("foldrun-version"), "2026-12-14", "no header and no pin: the shapes production answered with");
+  assert.equal((await fetch(base + "/v1/workspaces")).status, 401, "no key, no answer");
+  assert.equal((await fetch(base + "/v1/workspaces/hello/agents", { headers: { "x-api-key": token } })).status,
+    (await fetch(base + "/v1/projects/hello/agents", { headers: { "x-api-key": token } })).status);
 });
 
-test("retired project URLs answer 404", opts, async () => {
-  for (const [method, path] of [["GET", "/v1/workspaces"], ["GET", "/v1/workspaces/hello/agents"], ["POST", "/v1/workspaces/hello/deploy"]]) {
-    const res = await fetch(base + path, { method, headers: { "x-api-key": token } });
-    assert.equal(res.status, 404, method + " " + path);
+test("a key scoped to one project is refused another through the old path too", opts, async () => {
+  const made = await api("/v1/keys", { method: "POST", body: JSON.stringify({ label: "r1-alias-scope", role: "viewer", projects: ["hello"], expires: "1d" }) });
+  assert.equal(made.status, 200, await made.clone().text());
+  const scoped = (await made.json()).key as string;
+  for (const p of ["/v1/projects/r1-alias-other/runs", "/v1/workspaces/r1-alias-other/runs"]) {
+    assert.equal((await fetch(base + p, { headers: { "x-api-key": scoped } })).status, 403, p);
   }
+  assert.equal((await fetch(base + "/v1/workspaces/hello/runs", { headers: { "x-api-key": scoped } })).status, 200);
 });
 
 test("the project overview, agents and flows pages load for a member", opts, async () => {
@@ -1164,7 +1195,8 @@ test("a sender can use the new event URL from a run already parked before R2", o
 });
 
 test("removed callback paths return 404", opts, async () => {
-  for (const route of ["/v1/hooks", "/v1/hooks/default/hello/note", "/v1/inbox/default/hello/mail", "/v1/events/default/hello/run", "/a2a/default/hello", "/a2a/default/hello/flows/note", "/a2a/default/hello/flows/note/.well-known/agent-card.json"]) {
+  // R2: no alias. (The bare /v1/hooks is the R1c shelf, an alias for 30 days.)
+  for (const route of ["/v1/hooks/default/hello/note", "/v1/inbox/default/hello/mail", "/v1/events/default/hello/run", "/a2a/default/hello", "/a2a/default/hello/flows/note", "/a2a/default/hello/flows/note/.well-known/agent-card.json"]) {
     for (const method of ["GET", "POST"]) assert.equal((await fetch(base + route, { method })).status, 404, route);
   }
 });

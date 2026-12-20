@@ -5,7 +5,7 @@
 //
 //   node --import ./tests/register.mjs --test tests/api-deprecations.test.ts
 
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -19,7 +19,7 @@ process.env.FOLDRUN_OPEN_SIGNUP = "1";
 const { createUser } = await import("../server/users.ts");
 const usage = await import("@/platform/api-usage");
 const { stepsDue, warnDeprecatedCallers, deprecationNotice } = await import("../server/api-deprecations.ts");
-const { apiUsageFacts } = await import("../server/api-facts.ts");
+const { apiFactsFor, apiUsageFacts } = await import("../server/api-facts.ts");
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-10-13T10:00:00Z");
@@ -99,6 +99,37 @@ test("Settings → API keys → API and GET /v1/organization/api: usage by versi
   assert.equal(facts!.deprecated[0].deprecatedAt, "2026-09-01");
   assert.ok(facts!.deprecated[0].sunsetAt);
   assert.equal(facts!.deprecated[0].callers[0].credential, 'key "ci" (fr_x…)');
+});
+
+function recordAlias(t: TestContext) {
+  fresh();
+  const before = process.env.FOLDRUN_API_LEGACY_SUNSET;
+  process.env.FOLDRUN_API_LEGACY_SUNSET = "2027-01-19";
+  t.after(() => {
+    if (before === undefined) delete process.env.FOLDRUN_API_LEGACY_SUNSET;
+    else process.env.FOLDRUN_API_LEGACY_SUNSET = before;
+  });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-14T00:00:00Z") });
+  usage.recordApiCall({ tenant: "dep", version: "2026-12-14", route: "GET /v1/workspaces", credential: "key ci" });
+}
+
+test("apiFactsFor shows the configured sunset and migration link for recorded alias calls", async (t) => {
+  recordAlias(t);
+  const facts = await apiFactsFor("dep");
+  const alias = facts.usage?.deprecated.find((d) => d.route === "GET /v1/workspaces");
+  assert.equal(alias?.deprecatedAt, "2026-12-20");
+  assert.equal(alias.sunsetAt, "2027-01-19");
+  assert.equal(alias.link, "https://docs.foldrun.io/api");
+});
+
+test("the warning job mails alias callers before the configured sunset", async (t) => {
+  recordAlias(t);
+  const mails: string[] = [];
+  const send = async (_tenant: string, _to: string, _subject: string, text: string) => (mails.push(text), true);
+  assert.equal(await warnDeprecatedCallers(Date.now(), send), 1);
+  assert.match(mails[0], /GET \/v1\/workspaces/);
+  assert.match(mails[0], /in 5 days/);
+  assert.match(mails[0], /key ci: 1 request/);
 });
 
 test("the notice text holds no secret: the key's label and prefix only", () => {
