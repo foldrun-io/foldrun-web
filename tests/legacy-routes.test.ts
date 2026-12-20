@@ -12,8 +12,17 @@ import { NextRequest } from "next/server";
 import { proxy } from "../proxy.ts";
 import { ROUTE_REMOVALS } from "../server/api-version.ts";
 import {
-  LEGACY_ALIAS_SUNSET_AT, LEGACY_ALIAS_VERSION, LEGACY_DEPRECATIONS, LEGACY_OPERATIONS, legacyAlias, legacyAliasOpen, legacyTarget, routedPath,
+  LEGACY_ALIAS_VERSION, LEGACY_OPERATIONS, legacyAlias, legacyAliasOpen, legacyDeprecations, legacySunset, legacyTarget, routedPath,
 } from "../server/legacy-routes.ts";
+
+/** The sunset as the console would set it (the setting's fallback variable). */
+const SUNSET = "2027-01-19";
+function sunsetSet(t: { after: (fn: () => void) => void }, day: string | null = SUNSET): void {
+  const before = process.env.FOLDRUN_API_LEGACY_SUNSET;
+  if (day === null) delete process.env.FOLDRUN_API_LEGACY_SUNSET;
+  else process.env.FOLDRUN_API_LEGACY_SUNSET = day;
+  t.after(() => { if (before === undefined) delete process.env.FOLDRUN_API_LEGACY_SUNSET; else process.env.FOLDRUN_API_LEGACY_SUNSET = before; });
+}
 
 const APP = path.join(import.meta.dirname, "../app");
 const KINDS = ["tools", "hooks", "knowledge", "memory", "skills"];
@@ -98,6 +107,7 @@ test("each old path goes where the rename sent it", () => {
 });
 
 test("the proxy rewrites an alias with its query, Deprecation, Sunset and the successor", async (t) => {
+  sunsetSet(t);
   const lines: string[] = [];
   t.mock.method(console, "log", (...args: unknown[]) => { lines.push(args.join(" ")); });
   const res = await proxy(new NextRequest("http://x/v1/workspaces/desk/sessions/c1/messages?waiting=1"));
@@ -107,7 +117,7 @@ test("the proxy rewrites an alias with its query, Deprecation, Sunset and the su
   assert.equal(url.pathname, "/v1/projects/desk/sessions/c1/messages");
   assert.equal(url.searchParams.get("waiting"), "1");
   assert.match(res.headers.get("deprecation") ?? "", /^@\d+$/);
-  assert.equal(res.headers.get("sunset"), new Date(LEGACY_ALIAS_SUNSET_AT).toUTCString());
+  assert.equal(res.headers.get("sunset"), new Date(SUNSET).toUTCString());
   assert.match(res.headers.get("link") ?? "", /rel="deprecation"/);
   assert.match(res.headers.get("link") ?? "", /<\/v1\/projects\/desk\/sessions\/c1\/messages>; rel="successor-version"/);
   const line = lines.find((l) => l.includes("api.legacy_route"));
@@ -136,10 +146,25 @@ test("an R2 URL is not rewritten", async () => {
   assert.equal(res.headers.get("deprecation"), null);
 });
 
+test("the sunset is the console's api.legacy_sunset; unset, an alias answers with no Sunset and no end", async (t) => {
+  sunsetSet(t, null);
+  assert.equal(legacySunset(), null);
+  assert.equal(legacyAliasOpen("2099-01-01"), true);
+  const res = await proxy(new NextRequest("http://x/v1/workspaces"));
+  assert.ok(res.headers.get("x-middleware-rewrite"));
+  assert.match(res.headers.get("deprecation") ?? "", /^@\d+$/);
+  assert.equal(res.headers.get("sunset"), null);
+  assert.ok(legacyDeprecations().every((d) => d.sunsetAt === undefined));
+  process.env.FOLDRUN_API_LEGACY_SUNSET = "2027-02-03";
+  assert.equal(legacySunset(), "2027-02-03", "a new value is read on the next request, no restart");
+  assert.equal((await proxy(new NextRequest("http://x/v1/workspaces"))).headers.get("sunset"), new Date("2027-02-03").toUTCString());
+});
+
 test("past the sunset an alias is a 404 that names the new route", async (t) => {
+  sunsetSet(t);
   assert.equal(legacyAliasOpen("2026-12-20"), true);
-  assert.equal(legacyAliasOpen(LEGACY_ALIAS_SUNSET_AT), false);
-  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(LEGACY_ALIAS_SUNSET_AT + "T00:00:01Z") });
+  assert.equal(legacyAliasOpen(SUNSET), false);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(SUNSET + "T00:00:01Z") });
   const res = await proxy(new NextRequest("http://x/v1/account/agents-md", { headers: { "x-foldrun-error-shape": "" } }));
   assert.equal(res.status, 404);
   assert.equal(res.headers.get("x-middleware-rewrite"), null);
@@ -148,12 +173,14 @@ test("past the sunset an alias is a 404 that names the new route", async (t) => 
   assert.match(body, /route_moved/);
 });
 
-test("API keys → API finds each recorded alias route with its dates", () => {
+test("API keys → API finds each recorded alias route with its dates", (t) => {
+  sunsetSet(t);
+  const deps = legacyDeprecations();
   for (const { method, path: template } of LEGACY_OPERATIONS) {
     const alias = legacyAlias(method, samples(template)[0])!;
-    const dep = LEGACY_DEPRECATIONS.find((d) => d.route === alias.route);
+    const dep = deps.find((d) => d.route === alias.route);
     assert.ok(dep, alias.route);
-    assert.equal(dep.sunsetAt, LEGACY_ALIAS_SUNSET_AT);
+    assert.equal(dep.sunsetAt, SUNSET);
     assert.equal(dep.movedTo, alias.target);
   }
 });

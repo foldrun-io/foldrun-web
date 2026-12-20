@@ -175,6 +175,9 @@ before(async () => {
       // A known install key, so a test can mint the verification link the
       // mail would have carried and follow it.
       FOLDRUN_SECRET_KEY: "e2e-install-key",
+      // The R1 aliases' sunset, as the console sets it on the deploy day:
+      // far enough ahead that the aliases answer, with a Sunset header.
+      FOLDRUN_API_LEGACY_SUNSET: "2099-01-01",
     },
     stdio: "ignore",
   });
