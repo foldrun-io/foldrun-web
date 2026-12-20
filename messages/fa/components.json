@@ -1568,6 +1568,7 @@
     "yourRoleCannotDoThisIt": "نقش شما اجازه این کار را ندارد؛ به {v0} یا بالاتر نیاز است"
   },
   "run-browser": {
+    "engine": "{engine, select, chrome {Google Chrome} chromium {Chromium} firefox {Firefox} webkit {WebKit} lightpanda {Lightpanda} obscura {Obscura} other {{engine}}} {version}{reason, select, architecture { – کروم از این معماری پشتیبانی نمی‌کند} missing { – کروم روی این میزبان در دسترس نیست} incompatible { – نسخهٔ نصب‌شدهٔ کروم سازگار نیست} extensions { – افزونه‌های بسته‌بندی‌نشده به کرومیوم نیاز دارند} webmcp { – WebMCP به کروم ۱۴۶ یا جدیدتر نیاز دارد} other {}}",
     "setup": "آماده‌سازی مرورگر",
     "service": "اتصال به سرویس مرورگر",
     "launch": "راه‌اندازی مرورگر",

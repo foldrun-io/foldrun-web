@@ -2,7 +2,7 @@
 // frame is, and the byte ranges a video element needs to seek.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { browseStatus, frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "../components/run-browser-model.ts";
+import { browserLabel, browseStatus, frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "../components/run-browser-model.ts";
 import { byteRange } from "../server/byte-range.ts";
 
 test("a recording plays, a picture shows, anything else stays a link", () => {
@@ -85,4 +85,18 @@ test("a retry inherits neither an unfinished browser call nor a previous OOM", (
     assert.equal(browseStatus({ ...step, events: [...events, oom] }, false, now).text, undefined);
     assert.ok(browseStatus({ ...step, events: [...events, start] }, true, now).text);
   }
+});
+
+test("the theater names the launched browser and explains fallback on both brands", async t => {
+  await import("@/i18n/persian");
+  const browser = { kind: "browser.launch", requestedEngine: "chrome", engine: "chromium", version: "153.0", fallbackReason: "extensions" } as const;
+  const events = [{ t: new Date().toISOString(), browser }];
+  assert.equal(browserLabel({ events: [] }), "");
+  assert.equal(browserLabel({ events, tryEventsFrom: 1 }), "");
+  assert.equal(browserLabel({ events }, { engine: "chrome" }), "Google Chrome", "an older frame keeps its own label");
+  assert.equal(browserLabel({ events }, { engine: "chrome", version: "154" }), "Google Chrome 154");
+  assert.match(browserLabel({ events }), /Chromium 153.0 .*extensions require Chromium/);
+  t.after(() => Reflect.deleteProperty(globalThis, "document"));
+  Object.assign(globalThis, { document: { documentElement: { lang: "fa", dataset: { brand: "cloudagent" } } } });
+  assert.match(browserLabel({ events }), /Chromium 153.0 .*افزونه/);
 });

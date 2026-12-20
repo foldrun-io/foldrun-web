@@ -272,6 +272,30 @@ test("a repeated capture refreshes its timestamp without resending the JPEG or m
   assert.deepEqual(await reconnect.look(), []);
 });
 
+test("a launch change reaches the listing, JPEG and stream even with identical pixels", async () => {
+  const { LiveFollower } = await import("../server/live-stream.ts");
+  const run = "run-launch";
+  const browser = { kind: "browser.launch", requestedEngine: "chrome", engine: "chromium", version: "153.0", fallbackReason: "missing" } as const;
+  fs.writeFileSync(path.join(ws, "runs", run + ".json"), JSON.stringify({ id: run, flow: "f", status: "running",
+    steps: [{ agent: "scout", events: [{ type: "browser", browser }] }] }));
+  const follower = new LiveFollower(TENANT, run, "scout", null);
+  await frame(run, "scout", 7);
+  await follower.look();
+  await putLiveFrame(TENANT, run, { agent: "scout", url: "https://example.com/p7", engine: browser.engine, browser,
+    at: new Date(clock += 1000).toISOString(), ended: false }, jpeg(7));
+  const [next] = await follower.look();
+  assert.deepEqual(next!.data.browser, browser);
+  const get = (query: string) => jpegRoute.GET(new NextRequest("http://x/live" + query, {
+    headers: { authorization: "Bearer " + key },
+  }), { params: Promise.resolve({ workspace: WS, runId: run }) });
+  assert.deepEqual((await (await get("")).json()).browsers.scout, browser);
+  const response = await get("?agent=scout");
+  assert.equal(response.headers.get("x-live-engine"), "chromium");
+  assert.equal(response.headers.get("x-live-version"), "153.0");
+  assert.equal(response.headers.get("x-live-fallback-reason"), "missing");
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), jpeg(7));
+});
+
 test("one look sends at most one frame, and a busy agent does not starve another (Codex r2)", async () => {
   const { LiveFollower } = await import("../server/live-stream.ts");
   const RUN = "run-live-6";

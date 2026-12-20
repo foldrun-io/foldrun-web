@@ -150,11 +150,12 @@ export const SHAPES: Record<string, Shape> = {
       {
         name: "agent",
         description:
-          "one agent's newest browser frame as image/jpeg (headers x-live-url, x-live-at, x-live-ended, x-live-engine), or 204 when there is none; omitted, the JSON below",
+          "one agent's newest browser frame as image/jpeg (headers x-live-url, x-live-at, x-live-ended, x-live-engine, optional x-live-version and x-live-fallback-reason), or 204 when there is none; omitted, the JSON below",
       },
     ],
     response: obj({
       agents: { type: "object", additionalProperties: { type: "string" }, description: "agent → when its last frame arrived" },
+      browsers: { type: "object", additionalProperties: obj({ kind: str("browser.launch"), requestedEngine: str(), engine: str(), version: str(), fallbackReason: str() }), description: "Latest launch by agent when available" },
     }),
   },
   "GET /v1/projects/{project}/sessions/{context}/messages": {
@@ -346,7 +347,7 @@ export const SHAPES: Record<string, Shape> = {
     media: {
       type: "text/event-stream",
       description:
-        "Server-sent events (FOL-659). `frame` carries { agent, at, url, engine, ended, digest, size, jpeg } each time an agent's browser shows something new: `jpeg` is the frame, base64 (null past 1.5 MB — GET …/live?agent= has it). `refresh` carries { agent, at, digest } with a frame id when a new capture repeats the same picture. `end` carries { agent, at, url } when that browser closes; another call may open it again. `done` carries { status } when the run is over, or { reason: \"access\" } when the caller may no longer read it, or { reason: \"gone\" } when the run was deleted, and the stream ends: do not reconnect. Every `frame` and `end` has an `id:` (f~<agent>~<digest>~<at>, e~…); a reconnect with Last-Event-ID gets no frame or end of that agent it already has (on a stream of every agent, the others' newest frames may come again). Only the newest frame is held: nothing older is replayed. A run that is over with nothing held answers 204, as GET …/live?agent= does. A `: keepalive` comment every 15 s; after 30 minutes the stream closes and a client reconnects.",
+        "Server-sent events (FOL-659). `frame` carries { agent, at, url, engine, browser?, ended, digest, size, jpeg } (browser is the optional browser.launch record) each time an agent's browser shows something new: `jpeg` is the frame, base64 (null past 1.5 MB — GET …/live?agent= has it). `refresh` carries { agent, at, digest } with a frame id when a new capture repeats the same picture. `end` carries { agent, at, url } when that browser closes; another call may open it again. `done` carries { status } when the run is over, or { reason: \"access\" } when the caller may no longer read it, or { reason: \"gone\" } when the run was deleted, and the stream ends: do not reconnect. Every `frame` and `end` has an `id:` (f~<agent>~<digest>~<at>, e~…); a reconnect with Last-Event-ID gets no frame or end of that agent it already has (on a stream of every agent, the others' newest frames may come again). Only the newest frame is held: nothing older is replayed. A run that is over with nothing held answers 204, as GET …/live?agent= does. A `: keepalive` comment every 15 s; after 30 minutes the stream closes and a client reconnects.",
     },
   },
   "GET /v1/projects/{project}/runs/{runId}/stream": {
@@ -354,7 +355,7 @@ export const SHAPES: Record<string, Shape> = {
     media: {
       type: "text/event-stream",
       description:
-        "Server-sent events, each with an `id:` (the cursor: each step's event count): `run` carries the whole run record (JSON) each time it changes, first at once — or, with ?delta=1, after the first one `delta` carries what changed (the run's fields; steps by index with their new events and `from`). Both carry optional event.browser details as in GET …/runs/{runId}; `done` carries { status, chargedUsd, estimatedUsd, settled } when the run is over (usually not settled yet — GET …/runs/{runId} has the charge once it is), and the stream ends. A `: keepalive` comment every 15 s; after 30 minutes the stream closes without `done` and a client reconnects.",
+        "Server-sent events, each with an `id:` (the cursor: each step's event count): `run` carries the whole run record (JSON) each time it changes, first at once — or, with ?delta=1, after the first one `delta` carries what changed (the run's fields; steps by index with their new events and `from`). Both carry optional event.browser details including browser.launch as in GET …/runs/{runId}; `done` carries { status, chargedUsd, estimatedUsd, settled } when the run is over (usually not settled yet — GET …/runs/{runId} has the charge once it is), and the stream ends. A `: keepalive` comment every 15 s; after 30 minutes the stream closes without `done` and a client reconnects.",
     },
   },
   "GET /v1/projects/{project}/socket": {

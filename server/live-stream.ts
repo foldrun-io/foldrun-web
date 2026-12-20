@@ -78,7 +78,7 @@ export async function liveHeld(tenant: string, runId: string, agent: string | nu
 }
 
 /** What was last sent for one agent: a new frame goes out when any of it differs (unknown parts compare as equal). */
-type Sent = { at: string; digest: string; url?: string; ended?: boolean };
+type Sent = { browser?: string; at: string; digest: string; url?: string; ended?: boolean };
 
 /**
  * One viewer's place in a run's live view: `look()` answers what to send
@@ -161,14 +161,16 @@ export class LiveFollower {
       const out: LiveEvent[] = [];
       const digest = digestOf(got.jpeg);
       const last = this.sent.get(name);
+      const browser = JSON.stringify(got.meta.browser ?? got.meta.engine);
       const fresh =
         !last ||
         last.digest !== digest ||
+        (last.browser !== undefined && last.browser !== browser) ||
         // Resume ids omit the URL. A later capture may show the same pixels at a new address.
         (last.url === undefined && last.at !== got.meta.at && !got.meta.ended) ||
         (last.url !== undefined && last.url !== got.meta.url) ||
         (last.ended !== undefined && last.ended && !got.meta.ended);
-      this.sent.set(name, { digest, at: got.meta.at, url: got.meta.url, ended: got.meta.ended });
+      this.sent.set(name, { digest, browser, at: got.meta.at, url: got.meta.url, ended: got.meta.ended });
       if (fresh) {
         const inline = got.jpeg.length <= LIVE_MAX_FRAME;
         out.push({
@@ -179,6 +181,7 @@ export class LiveFollower {
             at: got.meta.at,
             url: got.meta.url,
             engine: got.meta.engine,
+            ...(got.meta.browser ? { browser: got.meta.browser } : {}),
             ended: got.meta.ended,
             digest,
             size: got.jpeg.length,
