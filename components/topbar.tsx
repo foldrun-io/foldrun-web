@@ -137,7 +137,6 @@ function Switcher({
         <button
           type="button"
           aria-haspopup="listbox"
-          aria-label={$t("components.topbar.switch", { label: String(label) })}
           className={cn(
             "flex min-w-0 items-center gap-2 rounded-md text-sm font-medium text-fg transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-muted",
             align === "stretch" && "w-full",
@@ -145,6 +144,8 @@ function Switcher({
           )}
         >
           {trigger}
+          {/* The visible name comes first in the accessible name (WCAG 2.5.3, label in name). */}
+          <span className="sr-only">{$t("components.topbar.switch", { label: String(label) })}</span>
           <ChevronsUpDown className="size-3.5 shrink-0 text-fg-subtle" aria-hidden />
         </button>
       </PopoverTrigger>
