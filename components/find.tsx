@@ -64,7 +64,7 @@ export function FindTrigger({ compact = false }: { compact?: boolean }) {
       variant="secondary"
       size="sm"
       onClick={openFind}
-      aria-label={$t("components.find.find")}
+      aria-label={compact ? $t("components.find.find") : undefined}
       aria-haspopup="dialog"
       aria-keyshortcuts="Meta+K Control+K F"
       className={compact ? "size-8 px-0" : "h-8 shrink-0 gap-2 max-lg:size-8 max-lg:px-0 lg:w-40 lg:justify-start"}
@@ -73,7 +73,8 @@ export function FindTrigger({ compact = false }: { compact?: boolean }) {
       {!compact && (
         <>
           <span className="hidden flex-1 text-start lg:inline">{$t("components.find.find2")}</span>
-          <Kbd className="hidden lg:inline">F</Kbd>
+          <span className="sr-only lg:hidden">{$t("components.find.find")}</span>
+          <Kbd className="hidden lg:inline" aria-hidden>F</Kbd>
         </>
       )}
     </Button>

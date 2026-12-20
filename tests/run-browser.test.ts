@@ -100,3 +100,19 @@ test("the theater names the launched browser and explains fallback on both brand
   Object.assign(globalThis, { document: { documentElement: { lang: "fa", dataset: { brand: "cloudagent" } } } });
   assert.match(browserLabel({ events }), /Chromium 153.0 .*افزونه/);
 });
+
+test("a previous call's frame is historical, but a frame from an earlier phase of this call stays current", () => {
+  const at = (seconds: number) => new Date(seconds * 1000).toISOString();
+  const phase = (callId: string, t: number, edge: "start" | "end", name: "setup" | "actions") =>
+    ({ t: at(t), browser: { kind: "browse.phase", callId, phase: name, edge, ms: 0 } } as const);
+  const events = [phase("a", 0, "start", "setup"), phase("a", 2, "end", "setup"),
+    phase("b", 3, "start", "setup"), phase("b", 5, "end", "setup"), phase("b", 5, "start", "actions")];
+  for (const now of [6000, 30_000]) {
+    const status = browseStatus({ events }, true, now, at(1));
+    assert.equal(status.live, false);
+    assert.equal(status.stale, false);
+    assert.ok(status.text);
+  }
+  assert.equal(browseStatus({ events }, true, 6000, at(4)).live, true);
+  assert.equal(browseStatus({ events }, true, 30_000, at(4)).stale, true);
+});

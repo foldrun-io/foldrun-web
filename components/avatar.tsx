@@ -26,8 +26,12 @@ export function Avatar({
   size = "md",
   square = false,
   className = "",
+  decorative = false,
 }: {
   name: string;
+  /** The name is written beside the avatar: an uploaded image then has no
+   *  text of its own, so a screen reader does not read the name twice. */
+  decorative?: boolean;
   src?: string | null;
   size?: keyof typeof SIZE;
   /** A workspace is a folder, so its face is a rounded square; people and
@@ -38,7 +42,7 @@ export function Avatar({
   const shape = square ? "rounded-md" : "rounded-full";
   if (src) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt={name} className={`${SIZE[size]} ${shape} shrink-0 object-cover ${className}`} />;
+    return <img src={src} alt={decorative ? "" : name} className={`${SIZE[size]} ${shape} shrink-0 object-cover ${className}`} />;
   }
   return (
     <span className={`${SIZE[size]} ${shape} flex shrink-0 select-none items-center justify-center bg-ink font-semibold text-on-ink ${className}`} aria-hidden>

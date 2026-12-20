@@ -2558,5 +2558,10 @@
     "chooseConnection": "Choose a connection",
     "backToTool": "Back to the tool",
     "draftFailed": "The browser could not save this tool draft. Allow session storage to connect a new service from here."
+  },
+  "revision-message": {
+    "fromGithub": "Pushed from GitHub {repo} · {sha}",
+    "fromGitlab": "Pushed from GitLab {repo} · {sha}",
+    "gitPush": "Pushed with git · {sha}"
   }
 }

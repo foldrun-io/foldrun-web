@@ -66,7 +66,8 @@ export const REWIND_FRAMES = 90;
 
 /** Use phase pairs, never picture traffic, to decide whether a call is running. */
 export function browseStatus(step: { events: readonly Pick<RunEvent, "t" | "browser">[]; tryEventsFrom?: number }, active: boolean, now: number, frameAt?: string) {
-  const open = new Map<string, { phase: string; at: number }>();
+  const firstPhase = new Map<string, number>();
+  const open = new Map<string, { phase: string; at: number; started: number }>();
   let oom: string | undefined;
   // Retries append to the step. A prior attempt can leave an open phase or an OOM.
   for (let i = step.tryEventsFrom ?? 0; i < step.events.length; i++) {
@@ -79,13 +80,19 @@ export function browseStatus(step: { events: readonly Pick<RunEvent, "t" | "brow
       open.clear();
     } else if (b.kind === "browse.phase" && b.edge === "start") {
       oom = undefined;
-      open.set(b.callId, { phase: b.phase, at: Date.parse(t) });
+      const at = Date.parse(t);
+      const started = firstPhase.get(b.callId) ?? at;
+      firstPhase.set(b.callId, started);
+      open.set(b.callId, { phase: b.phase, at, started });
     } else open.delete(b.callId);
   }
   const current = active && [...open.values()].at(-1);
-  const stale = !!current && !!frameAt && now - Date.parse(frameAt) > 20_000;
   // Only legacy steps without browser telemetry infer liveness from the step.
-  if (!current) return { text: oom, live: active && !step.events.some(e => e.browser), stale };
+  if (!current) return { text: oom, live: active && !step.events.some(e => e.browser), stale: false };
+  // Keep the previous call's last picture as history until this call sends one.
+  const frame = frameAt ? Date.parse(frameAt) : undefined;
+  const historical = frame !== undefined && frame < current.started;
+  const stale = !historical && frame !== undefined && now - frame > 20_000;
   const phases: Record<string, string> = {
     setup: $t("components.run-browser.setup"),
     service: $t("components.run-browser.service"),
@@ -98,7 +105,7 @@ export function browseStatus(step: { events: readonly Pick<RunEvent, "t" | "brow
     cleanup: $t("components.run-browser.cleanup"),
   };
   const seconds = Math.max(0, Math.floor((now - current.at) / 1000));
-  return { text: $t("components.run-browser.elapsed", { phase: phases[current.phase], seconds }), live: !stale, stale };
+  return { text: $t("components.run-browser.elapsed", { phase: phases[current.phase], seconds }), live: !historical && !stale, stale };
 }
 
 /** Prefer the displayed frame when rewinding. Without a picture, use this attempt's trail. */
