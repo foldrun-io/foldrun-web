@@ -15,6 +15,8 @@
 //
 // Pure: no server imports, so client components may use it.
 
+import { legacyTarget } from "./legacy-paths.ts";
+
 /** One rename. `from` is a dotted path in the OLD names; `x[]` walks every
  *  item of the array `x` (or every value, when `x` is an object keyed by
  *  index, as a stream delta's is). Its last segment becomes `to`. `values`
@@ -261,9 +263,15 @@ function beside(now: unknown, old: unknown): unknown {
   return out;
 }
 
-/** For a handler: its answer in today's names, by its own request (or the
- *  route's own path, for one an alias reaches: server/legacy-routes.ts). */
-export function publicBody(req: Request, body: unknown, path = new URL(req.url).pathname): unknown {
+const routedPathOf = (url: string): string => {
+  const p = new URL(url).pathname;
+  return legacyTarget(p) ?? p;
+};
+
+/** For a handler: its answer in today's names, by the path its route
+ *  serves: an R1 alias's new path, never the old one the rewrite leaves on
+ *  the request (server/legacy-routes.ts). */
+export function publicBody(req: Request, body: unknown, path = routedPathOf(req.url)): unknown {
   return toPublic(req.method, path, body);
 }
 

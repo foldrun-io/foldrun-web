@@ -1,5 +1,4 @@
 import { publicBody } from "@/server/public-names";
-import { routedPath } from "@/server/legacy-routes";
 import { versionedJson } from "@/server/api-version";
 // The account's compute at every level: the pool its running steps may hold
 // together and the most one step may hold (cores, GiB and disk), each
@@ -44,7 +43,7 @@ export async function GET(req: NextRequest) {
         source: cap.source,
         ...(cap.slots !== undefined ? { slots: cap.slots } : {}),
       },
-    }, routedPath(req)));
+    }));
   } catch (err) {
     return errorResponse(err);
   }
