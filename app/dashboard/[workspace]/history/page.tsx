@@ -8,6 +8,7 @@ import { freshenDashboardProject } from "@/server/fresh";
 // Every row since history moved off git (17 Oct 2026) holds the whole tree,
 // so any of them can be rolled back to.
 
+import { revisionMessage } from "@/components/revision-message";
 import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import fs from "node:fs";
@@ -43,7 +44,7 @@ export default async function HistoryPage({
   // a point to come back to: its tree as it stands now.
   await ensureBaseline(tenant, workspace);
   const revisions = await listRevisionsRestorable(tenant, workspace, { limit: 300 });
-  const found = filterByQuery(revisions, q, (r) => [r.message, r.by, r.id, r.commit ?? "", ...r.paths].join(" "));
+  const found = filterByQuery(revisions, q, (r) => [r.message, revisionMessage(r.message), r.by, r.id, r.commit ?? "", ...r.paths].join(" "));
   const { rows, page, pages, total } = paginate(found, pageFrom(pageParam));
   const qs = tenant !== "default" ? `?tenant=${tenant}` : "";
 

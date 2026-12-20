@@ -2542,5 +2542,10 @@
     "chooseConnection": "یک اتصال انتخاب کنید",
     "backToTool": "بازگشت به ابزار",
     "draftFailed": "مرورگر نتوانست پیش‌نویس ابزار را ذخیره کند. برای اتصال به سرویس تازه از اینجا، ذخیره‌سازی نشست را فعال کنید."
+  },
+  "revision-message": {
+    "fromGithub": "ارسال از GitHub {repo} · {sha}",
+    "fromGitlab": "ارسال از GitLab {repo} · {sha}",
+    "gitPush": "ارسال با git · {sha}"
   }
 }

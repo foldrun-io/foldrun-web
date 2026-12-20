@@ -7,6 +7,7 @@ import { freshenDashboardProject } from "@/server/fresh";
 // from the sidebar), which narrows the tree and titles the page.
 
 import { $t, localized } from "@/i18n";
+import { revisionMessage } from "@/components/revision-message";
 import fs from "node:fs";
 import path from "node:path";
 import Link from "@foldrun/ui/react/link";
@@ -243,7 +244,7 @@ export default async function EditPage({
     const revisions = await listRevisions(tenant, workspace, { forPath: selected, limit: 5 });
     sections.push({
       title: $t("workspace.edit-page.changes"),
-      items: revisions.map((r) => ({ label: r.message || $t("workspace.edit-page.noMessage"), meta: `${r.by} · ${r.at.slice(0, 10)}`, href: `/dashboard/${workspace}/history?q=${encodeURIComponent(selected)}${rest}` })),
+      items: revisions.map((r) => ({ label: r.message ? revisionMessage(r.message) : $t("workspace.edit-page.noMessage"), meta: `${r.by} · ${r.at.slice(0, 10)}`, href: `/dashboard/${workspace}/history?q=${encodeURIComponent(selected)}${rest}` })),
       empty: $t("workspace.edit-page.noSavedVersionsYet"),
       more: { label: $t("workspace.edit-page.history"), href: `/dashboard/${workspace}/history?q=${encodeURIComponent(selected)}${rest}` },
     });

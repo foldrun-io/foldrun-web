@@ -7,7 +7,7 @@
 // listed with content because a workspace's history is every save ever made
 // and the page should open in the time it takes to read one line per row.
 
-import { fromPlatformEnglish } from "@/components/value-labels";
+import { revisionMessage } from "@/components/revision-message";
 import { $rich, $t } from "@/i18n";
 import { useState } from "react";
 import Link from "@foldrun/ui/react/link";
@@ -236,8 +236,3 @@ export function HistoryList({
   );
 }
 
-/** The first revision's message is core's own words (history.ts): shown in
- *  the reader's language. Every other message is what someone wrote. */
-function revisionMessage(message: string): string {
-  return fromPlatformEnglish("historyNote", message);
-}
