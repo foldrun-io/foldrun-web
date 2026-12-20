@@ -325,7 +325,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         timedOut: { type: "boolean", description: "with wait: still going at the timeout" },
         awaitingApproval: { type: "boolean", description: "with wait: waiting on a person" },
       },
-      description: "The run, including optional agents[].events[].browser details for browser phases, pressure, failures and confirmed OOM. With wait=true, the waited verdict — ok, runId, status, result, failure, costUsd, timedOut, awaitingApproval and steps, each with its failure and tries (see the 202)",
+      description: "The run, including optional agents[].questions[].browser for paid requests for help and agents[].events[].browser details for browser phases, pressure, failures and confirmed OOM. With wait=true, the waited verdict — ok, runId, status, result, failure, costUsd, timedOut, awaitingApproval and steps, each with its failure and tries (see the 202)",
     },
   },
   "POST /v1/projects/{project}/flows/{flow}/run": {

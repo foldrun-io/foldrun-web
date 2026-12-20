@@ -9,7 +9,10 @@
 import { sharedRunRefusal } from "@/server/shared-agent";
 import { sessionTurnRefusal } from "@/server/session-turn-guard";
 import { NextRequest, NextResponse } from "next/server";
-import { actorOf, errorResponse, requirePermission, refuse, refuseWith } from "@/server/api";
+import { HANDBACK, type BrowserReply } from "@/platform/browser-ask";
+import { sharedMember } from "@/platform/shared-agent";
+import { publicOrigin } from "@/server/auth-flows";
+import { actorOf, assertWorkspaceScope, requirePerson, errorResponse, requirePermission, refuse, refuseWith } from "@/server/api";
 import { readRun } from "@/lib/store";
 import { ANSWER_MAX, answerQuestion, getQuestion } from "@/platform/operator-store";
 import { approvalInput, askApprovalAfter, askApprovalBefore } from "@/lib/platform-hooks";
@@ -21,9 +24,10 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
   try {
     const { workspace, runId } = await ctx.params;
     const { tenant, actor } = await requirePermission(req, "run:start");
-    const body = (await jsonObject(req, { optional: true })) as { question?: unknown; answer?: unknown };
+    const body = (await jsonObject(req, { optional: true })) as Record<string, unknown>;
     const id = typeof body.question === "string" ? body.question : "";
-    const answer = typeof body.answer === "string" ? body.answer.trim() : "";
+    const handback = body.handback === true;
+    const answer = handback ? HANDBACK : typeof body.answer === "string" ? body.answer.trim() : "";
     if (!id || !answer) return refuse("expected { question: <id>, answer }", 400);
     if (answer.length > ANSWER_MAX) return refuse(`an answer is at most ${ANSWER_MAX} characters`, 413);
     const run = readRun(tenant, workspace, runId);
@@ -38,6 +42,19 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // FOL-167: an approval is decided, never answered: typed text here would
     // skip the approval rules (approvers:, a second person, a named person).
     if (q.kind === "approval") return refuse("this is a call waiting for approval — decide it with POST …/approve {decision, gate: <id>}", 409);
+    if (handback && !q.browser) return refuse("handback requires an open browser question", 409);
+    let reply: BrowserReply | undefined;
+    if (q.browser) {
+      const { actor: person } = await requirePerson(req, "run:start", { cliLogin: true });
+      assertWorkspaceScope(person, workspace);
+      if (!(await sharedMember(tenant, workspace, person.id))?.editor) return refuse("Project write access required", 403);
+      if (!person.via?.cliLoginKey && req.headers.get("origin") !== publicOrigin(req)) return refuse("invalid origin", 403);
+      if (q.project !== workspace || q.step === undefined || !q.attempt || run.steps[q.step]?.attemptId !== q.attempt ||
+          run.billingRefused || run.budgetStop || run.test || Date.parse(q.browser.deadlineAt) <= Date.now())
+        return refuse("this browser request has ended", 409);
+      reply = { actor: person.id, handback, clientId: typeof body.clientId === "string" ? body.clientId : undefined,
+        controlId: typeof body.controlId === "string" ? body.controlId : undefined, epoch: typeof body.epoch === "number" ? body.epoch : undefined };
+    }
     if (q.answer === undefined) {
       const gone = (why: string) => refuse(`the agent is no longer waiting on this question — ${why}`, 409);
       if (q.closed) return gone("it stopped waiting (closed)");
@@ -72,7 +89,8 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       }
       hookLines = before.events.filter((e) => e.hook).map((e) => ({ text: e.text, hook: e.hook! }));
     }
-    const res = await answerQuestion(tenant, runId, id, answer, by, hookLines.length ? hookLines : undefined);
+    const res = await answerQuestion(tenant, runId, id, answer, by, hookLines.length ? hookLines : undefined, reply);
+    if (res?.conflict) return refuse("The browser changed or is held. Only its current holder can hand it back.", 409);
     if (!res) return refuse("no such question on this run — it may have expired", 404);
     if (res.approval) return refuse("this is a call waiting for approval — decide it with POST …/approve {decision, gate: <id>}", 409);
     if (res.closed) return refuse("the agent is no longer waiting on this question — it stopped waiting (closed)", 409);
