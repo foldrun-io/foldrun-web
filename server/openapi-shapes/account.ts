@@ -188,6 +188,7 @@ const PendingGate = obj({
   gate: str("this opening's id (sg-…), what POST …/runs/<id>/approve takes as gate; absent on an agent that stopped before gates had ids"),
 });
 const PendingQuestion = obj({
+  browser: obj({ available: bool, deadlineAt: str("ISO 8601") }),
   kind: str("question"), id: str("what POST …/runs/<id>/answer takes as question"), workspace: str(), runId: str(), flow: str(), agent: str(),
   at: { ...int, description: "the asking agent's index in the run, from 0" }, question: str(), options: arr(str()), askedAt: str(),
 });

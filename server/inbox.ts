@@ -29,7 +29,9 @@ import { recordedFlowName } from "@/lib/flow-identity";
 // an issue's id carries when it was last seen, a gate its step.
 
 import { formatMoney } from "@/lib/credits";
-import { listFlows, listAgents, listAllRunSummaries, listWorkspaces, runVerdict, mayApprove, type FlowInfo } from "@/lib/store";
+import { findMember, standingOf } from "@/server/users";
+import { sessionTurnOf } from "@/platform/session-turns";
+import { readRun, listFlows, listAgents, listAllRunSummaries, listWorkspaces, runVerdict, mayApprove, type FlowInfo } from "@/lib/store";
 import { scopeAllows } from "@/platform/scope";
 import { can, type Role } from "@/platform/permissions";
 import { getNotice, updateNotice } from "@/platform/notices";
@@ -46,6 +48,7 @@ export type InboxBucket = "mine" | "started" | "team";
 export interface InboxItem {
   id: string;
   kind: InboxKind;
+  browser?: { available: boolean; deadlineAt: string };
   bucket: InboxBucket;
   /** Why it is in that bucket, in a few words. */
   why: string;
@@ -190,6 +193,16 @@ export async function inboxFor(
   }
   for (const q of questions) {
     const run = runs.get(q.runId);
+    if (q.browser) {
+      const member = await findMember(tenant, { email: person });
+      const standing = member && await standingOf(tenant, member.id);
+      if (!standing || !can(standing.role, "run:start") || (opts.role && !can(opts.role as Role, "run:start")) ||
+          !scopeAllows(standing.workspaces, q.workspace)) continue;
+      if (readRun(tenant, q.workspace, q.runId)?.context?.session) {
+        const turn = await sessionTurnOf(tenant, q.runId);
+        if (turn && turn.owner !== standing.person.id) continue;
+      }
+    }
     const startedByMe = same(run?.startedBy, person);
     // FOL-167: a call a hook wants a person to approve is an approval, with
     // the tool it waits on, and the same who-sees-it as a gate: only someone
@@ -216,7 +229,8 @@ export async function inboxFor(
       tool: approval ? approval.tool : ASK_TOOL,
       detail: q.question.split("\n")[0].slice(0, 240),
       at: q.askedAt,
-      href: runHref(q.workspace, q.runId, tenant),
+      ...(q.browser ? { browser: q.browser } : {}),
+      href: runHref(q.workspace, q.runId, tenant) + (q.browser ? `#step-${q.step! + 1}` : ""),
     });
   }
 

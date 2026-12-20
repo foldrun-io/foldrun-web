@@ -111,6 +111,7 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
 }
 
 export function BrowserTheater({
+  needsYou,
   workspace,
   runId,
   agent,
@@ -120,6 +121,7 @@ export function BrowserTheater({
   files,
   hrefOf,
 }: {
+  needsYou?: import("@/lib/store").BrowserAsk & { question: string };
   workspace: string;
   runId: string;
   agent: string;
@@ -160,7 +162,9 @@ export function BrowserTheater({
   const status = browseStatus(step, active, now, latest?.at);
   const live = status.live && !!latest && !latest.ended;
   const stale = status.stale && !latest?.ended;
-  const note = status.text && <div className="mb-2 text-sm font-medium tabular-nums">{status.text}</div>;
+  const note = (needsYou || status.text) && <div className="mb-2 text-sm font-medium tabular-nums">
+    {needsYou && <p>{$t("workspace.live-run.browserWait")}</p>}{status.text}
+  </div>;
   // What the stage shows unless someone picked a tile: live while it is
   // live, else the latest recording, else the last frame seen.
   const current: Shown | null = shown ?? (live || stale ? { kind: "live" } : videos[0] ? { kind: "file", file: videos[videos.length - 1] } : latest ? { kind: "live" } : media[0] ? { kind: "file", file: media[0] } : null);
@@ -242,7 +246,7 @@ export function BrowserTheater({
 
   const body = (
     <div className={`palette-fixed overflow-hidden border border-gray-800 bg-neutral-900 shadow-sm ${theater ? "flex h-full flex-col rounded-lg" : "mb-3 rounded-lg"}`}>
-      {status.text && <div className="px-3 pt-2 text-gray-100">{note}</div>}
+      {note && <div className="px-3 pt-2 text-gray-100">{note}</div>}
       {/* The window: traffic lights, the address, what is known about it. */}
       <div className="flex items-center gap-2 border-b border-gray-800 bg-neutral-800 px-3 py-2">
         <span className="flex gap-1.5">

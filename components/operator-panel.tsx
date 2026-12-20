@@ -180,6 +180,7 @@ export function OperatorPanel({
               </div>
             ) : running ? (
               <div className="space-y-2">
+                {q.browser && <p className="text-fg-secondary">{$t("workspace.live-run.browserWait")}</p>}
                 {q.options?.length ? (
                   <div className="flex flex-wrap gap-1.5">
                     {q.options.map((o) => (

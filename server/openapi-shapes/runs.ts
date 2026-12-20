@@ -85,9 +85,11 @@ export const SHAPES: Record<string, Shape> = {
     body: obj(
       {
         question: str("the question's id"),
-        answer: str("at most 4000 characters, trimmed"),
+        answer: str("Recorded guidance, up to 4000 characters. Never include passwords or codes."),
+        handback: { ...bool, description: "Use the fixed handback message instead of guidance. Requires the live holder and release acknowledgement." },
+        controlId: str("Current holder only"), clientId: str("Holding client"), epoch: int,
       },
-      ["question", "answer"],
+      ["question"],
     ),
     response: obj({ ok: bool, question: str(), answer: str(), by: str("who answered") }),
   },
@@ -354,7 +356,7 @@ export const SHAPES: Record<string, Shape> = {
     media: {
       type: "text/event-stream",
       description:
-        "Server-sent events, each with an `id:` (the cursor: each step's event count): `run` carries the whole run record (JSON) each time it changes, first at once — or, with ?delta=1, after the first one `delta` carries what changed (the run's fields; steps by index with their new events and `from`). Both carry optional event.browser details as in GET …/runs/{runId}; `done` carries { status, chargedUsd, estimatedUsd, settled } when the run is over (usually not settled yet — GET …/runs/{runId} has the charge once it is), and the stream ends. A `: keepalive` comment every 15 s; after 30 minutes the stream closes without `done` and a client reconnects.",
+        "Server-sent events, each with an `id:` (the cursor: each step's event count): `run` carries the whole run record (JSON) each time it changes, first at once — or, with ?delta=1, after the first one `delta` carries what changed (the run's fields; steps by index with their new events and `from`). Both carry optional questions[].browser (session, generation, deadlineAt) and event.browser details as in GET …/runs/{runId}; `done` carries { status, chargedUsd, estimatedUsd, settled } when the run is over (usually not settled yet — GET …/runs/{runId} has the charge once it is), and the stream ends. A `: keepalive` comment every 15 s; after 30 minutes the stream closes without `done` and a client reconnects.",
     },
   },
   "GET /v1/projects/{project}/socket": {
