@@ -76,7 +76,57 @@ const sharedAgentProps = {
 };
 const SharedAgentShape = obj({ ...sharedAgentProps, workspace: str() });
 
+const id = { ...str(), pattern: "^[A-Za-z0-9_.-]{1,128}$", maxLength: 128 };
+const client = { ...id, minLength: 16, description: "Random per client" };
+const counter = { ...int, minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
+const iso = { ...str(), format: "date-time" };
+const num = { type: "number", minimum: 0 };
+const binding = { sessionId: id, generation: counter, epoch: counter, clientId: client };
+const control = obj({
+  sessionId: id, generation: counter, epoch: counter, state: { enum: ["idle", "busy", "claiming", "held", "releasing", "closed"] },
+  mine: bool, controlId: { ...id, description: "Holder only" }, expiresAt: iso, deadlineAt: iso, renewMs: counter,
+  lastAck: { ...counter, description: "Holder only, last confirmed sequence" }, nextSeq: { ...counter, minimum: 1, description: "Holder only" },
+  outcome: { enum: ["applied", "pending", "outcome_unknown"], description: "Holder only" },
+  warning: str(), remainingSec: counter, creditsPerSec: num, maxAdditionalCredits: num,
+}, ["sessionId", "generation", "epoch", "state", "mine", "renewMs", "warning", "remainingSec", "creditsPerSec", "maxAdditionalCredits"]);
+const single = obj({ control }, ["control"]);
+const xy = { x: num, y: num };
+const delta = { type: "number", minimum: -10000, maximum: 10000 };
+const strict = (props: Parameters<typeof obj>[0], optional: string[] = []) =>
+  ({ ...obj(props, Object.keys(props).filter(k => !optional.includes(k))), additionalProperties: false });
+const inputEvent = { oneOf: [
+  strict({ type: { const: "pointer" }, action: { enum: ["move", "down", "up"] }, button: { enum: ["left", "right", "middle"] }, ...xy }, ["button"]),
+  strict({ type: { const: "wheel" }, ...xy, deltaX: delta, deltaY: delta }),
+  strict({ type: { const: "key" }, action: { enum: ["down", "up"] },
+    key: { ...str(), pattern: /^(?:[^\p{C}]|Enter|Backspace|Tab|Escape|Arrow(?:Up|Down|Left|Right)|Delete|Home|End|PageUp|PageDown|Shift|Control|Alt|Meta)$/u.source },
+    code: id, modifiers: { ...int, minimum: 0, maximum: 15 } }, ["code", "modifiers"]),
+  strict({ type: { const: "text" }, text: { ...str("Committed Unicode text"), minLength: 1, pattern: /^[^\x00-\x08\x0b-\x1f\x7f\ud800-\udfff]+$/u.source } }),
+  strict({ type: { const: "navigate" }, url: { ...str("HTTP(S) URL without credentials, within browser policy"), format: "uri", pattern: "^[Hh][Tt][Tt][Pp][Ss]?://" } }),
+] };
 export const SHAPES: Record<string, Shape> = {
+  "GET /v1/projects/{project}/runs/{runId}/live/control": {
+    errorShape: "LiveError",
+    query: [{ name: "sessionId", description: "Omit to discover sessions", schema: id },
+      { name: "generation", description: "Expected generation, only with sessionId", schema: counter },
+      { name: "clientId", description: "Include for holder-only fields", schema: client }],
+    response: { oneOf: [single, obj({ sessions: arr(control) }, ["sessions"])] },
+  },
+  "POST /v1/projects/{project}/runs/{runId}/live/control": {
+    errorShape: "LiveError",
+    body: { description: "16 KiB maximum. Idempotency-Key applies to take and release. Renew is a moving heartbeat and cannot replay. Read status and wait for a fresh frame after uncertainty.",
+      "x-maxBytes": 16384, oneOf: [
+        strict({ ...binding, action: { const: "take" }, acknowledged: { const: true } }),
+        strict({ ...binding, action: { const: "renew" }, controlId: id }),
+        strict({ ...binding, action: { const: "release" }, controlId: id, mode: { enum: ["handback", "discard"], default: "handback" } }, ["mode"]),
+      ] }, response: single,
+  },
+  "POST /v1/projects/{project}/runs/{runId}/live/input": {
+    errorShape: "LiveError",
+    body: { ...strict({ ...binding, controlId: id, pageEpoch: counter, frameId: id, firstSeq: { ...counter, minimum: 1 },
+      events: { ...arr(inputEvent), minItems: 1, maxItems: 32 } }), "x-maxBytes": 16384,
+      description: "JPEG coordinates within contentRect. 16 KiB per request, 20 batches/s, one outstanding. Frame-bound input skips idempotency storage. Never replay uncertain input. Read status and wait for a fresh frame." },
+    response: obj({ input: obj({ batchId: id, accepted: { ...int, minimum: 1, maximum: 32 }, status: { const: "queued" } }, ["batchId", "accepted", "status"]) }, ["input"]),
+  },
   "DELETE /v1/projects/{project}/runs/{runId}": {
     noBody: "the run is in the path; one still going is stopped first",
     response: obj({ ok: bool, deleted: str("the run's id") }),
@@ -344,11 +394,13 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({ ok: bool, runId: str(), status: str("the run's status after the stop") }),
   },
   "GET /v1/projects/{project}/runs/{runId}/live/stream": {
-    query: [{ name: "session", description: "Opaque live browser session ID" }, { name: "attempt", description: "Only this sandbox attempt" }, { name: "agent", description: "follow this agent's browser only; omitted, every agent of the run" }],
+    query: [{ name: "agent", description: "Filter pictures and control events by agent", schema: { ...str(), pattern: "^[A-Za-z0-9._-]{1,64}$" } },
+      { name: "sessionId", description: "Filter pictures and control events by session", schema: id },
+      { name: "clientId", description: "Include for holder acknowledgements", schema: client }],
     media: {
       type: "text/event-stream",
       description:
-        "Hosted live events include session, generation, step, attempt and heartbeatAt. A suspend event clears the picture during sign-in. Only a new capture advances frame freshness. Server-sent events (FOL-659). `frame` carries { agent, at, url, engine, ended, digest, size, jpeg } each time an agent's browser shows something new: `jpeg` is the frame, base64 (null past 1.5 MB — GET …/live?agent= has it). `refresh` carries { agent, at, digest } with a frame id when a new capture repeats the same picture. `end` carries { agent, at, url } when that browser closes; another call may open it again. `done` carries { status } when the run is over, or { reason: \"access\" } when the caller may no longer read it, or { reason: \"gone\" } when the run was deleted, and the stream ends: do not reconnect. Every `frame` and `end` has an `id:` (f~<agent>~<digest>~<at>, e~…); a reconnect with Last-Event-ID gets no frame or end of that agent it already has (on a stream of every agent, the others' newest frames may come again). Only the newest frame is held: nothing older is replayed. A run that is over with nothing held answers 204, as GET …/live?agent= does. A `: keepalive` comment every 15 s; after 30 minutes the stream closes and a client reconnects.",
+        "Server-sent events (FOL-659). Clear cached pictures on suspend or end. Both filters apply together. Bound `frame` and `refresh` events include sessionId and generation. A matching controller capture supplies pageEpoch, frameId, viewport {width,height} in CSS pixels and contentRect {x,y,width,height} in JPEG pixels. `control` carries {agent, sessionId, generation, epoch, state}, optional ISO-8601 expiresAt and deadlineAt, and for the matching holder lastAck, nextSeq and outcome (pending, applied or outcome_unknown). `frame` carries { agent, at, url, engine, ended, digest, size, jpeg } each time an agent's browser shows something new: `jpeg` is the frame, base64 (null past 1.5 MB — GET …/live?agent= has it). `refresh` carries { agent, at, digest } without the JPEG when a new capture repeats the same picture. `end` carries { agent, at, url } when that browser closes; another call may open it again. `done` carries { status } when the run is over, or { reason: \"access\" } when the caller may no longer read it, or { reason: \"gone\" } when the run was deleted, and the stream ends: do not reconnect. Every `frame` and `end` has an `id:` (f~<agent>~<digest>~<at>, e~…); a reconnect with Last-Event-ID gets no frame or end of that agent it already has (on a stream of every agent, the others' newest frames may come again). Only the newest frame is held: nothing older is replayed. A run that is over with nothing held answers 204, as GET …/live?agent= does. A `: keepalive` comment every 15 s; after 30 minutes the stream closes and a client reconnects.",
     },
   },
   "GET /v1/projects/{project}/runs/{runId}/stream": {

@@ -19,6 +19,9 @@ const CALLBACK = "called by something else holding its own proof, not by a perso
 
 /** Operations the CLI does not call, and why. */
 const NOT_IN_CLI: Record<string, string> = {
+  "GET /v1/projects/[workspace]/runs/[runId]/live/control": "FOL-822 slice E adds report live --control.",
+  "POST /v1/projects/[workspace]/runs/[runId]/live/control": "FOL-822 slice E adds report live --control.",
+  "POST /v1/projects/[workspace]/runs/[runId]/live/input": "FOL-822 slice E adds report live --control.",
   "GET /v1/organization/project-moves": "The Inbox lists incoming and sent offers. The CLI reads individual move receipts.",
   "POST /v1/organization/project-moves/[id]/decision": "The dashboard handles offer decisions and requires a fresh browser sign-in to accept.",
 
@@ -125,6 +128,9 @@ const SEEN = (where: string) => `reached by a call the scanner cannot evaluate: 
 
 /** Operations the dashboard does not call through /v1, and why. */
 const NOT_IN_DASHBOARD: Record<string, string> = {
+  "GET /v1/projects/[workspace]/runs/[runId]/live/control": "FOL-822 slice C adds the live browser controls.",
+  "POST /v1/projects/[workspace]/runs/[runId]/live/control": "FOL-822 slice C adds the live browser controls.",
+  "POST /v1/projects/[workspace]/runs/[runId]/live/input": "FOL-822 slice C adds the live browser controls.",
   "POST /v1/organization/repo/land": "An agent's land onto main, called by the agent with its own key (CLI or git); the dashboard shows each land beside pushes in the project's repository deploys.",
   "GET /v1/billing/coding-plan": SERVER("Billing → Plans reads the plan with liveCodingPlanOf (step 8, 17 Dec 2026)"),
   "GET /v1/messages/batches": SERVER("Usage → Batches uses listBatches for the signed-in team"),

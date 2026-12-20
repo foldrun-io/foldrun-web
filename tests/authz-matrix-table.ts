@@ -397,6 +397,10 @@ export const TABLE: Row[] = [
   ["GET", "/v1/projects/{workspace}/runs/{runId}/compare", "viewer", { ok: [404] }],
   ["GET", "/v1/projects/{workspace}/runs/{runId}/files", "viewer"],
   ["GET", "/v1/projects/{workspace}/runs/{runId}/live", "viewer"],
+  ["GET", "/v1/projects/{workspace}/runs/{runId}/live/control", "editor person", { ok: [200] }],
+  // The matrix cookie has no dashboard Origin. A write needs it even with a valid session.
+  ["POST", "/v1/projects/{workspace}/runs/{runId}/live/control", "editor person", { ok: [403] }],
+  ["POST", "/v1/projects/{workspace}/runs/{runId}/live/input", "editor person", { ok: [403] }],
   // FOL-659: the live view as SSE, as …/live; the matrix's run is over with nothing held, so 204.
   ["GET", "/v1/projects/{workspace}/runs/{runId}/live/stream", "viewer", { ok: [200, 204] }],
   ["POST", "/v1/projects/{workspace}/runs/{runId}/message", "editor"],

@@ -1129,6 +1129,9 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "GET /v1/projects/{project}/hooks/{flow}": ["409"],
   // No frame from the agent's browser yet: nothing to show.
   "GET /v1/projects/{project}/runs/{runId}/live": ["204"],
+  "GET /v1/projects/{project}/runs/{runId}/live/control": ["409", "503"],
+  "POST /v1/projects/{project}/runs/{runId}/live/control": ["409", "413", "503"],
+  "POST /v1/projects/{project}/runs/{runId}/live/input": ["409", "413", "429", "503"],
   // The run is over and its browser left nothing to show (FOL-659).
   "GET /v1/projects/{project}/runs/{runId}/live/stream": ["204"],
   // The run has already ended.
@@ -1290,6 +1293,9 @@ const OP_AUTH: Record<string, { security: Schema[]; refusals: string[] }> = {
   "POST /v1/git/{organization}/git-upload-pack": { security: [{ gitBasic: [] }], refusals: ["401", "403", "413", "503"] },
   "POST /v1/git/{organization}/git-receive-pack": { security: [{ gitBasic: [] }], refusals: ["401", "403", "409", "413", "503"] },
   "GET /v1/metrics": { security: [{ metricsToken: [] }], refusals: ["404"] },
+  "GET /v1/projects/{project}/runs/{runId}/live/control": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
+  "POST /v1/projects/{project}/runs/{runId}/live/control": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
+  "POST /v1/projects/{project}/runs/{runId}/live/input": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
   "GET /v1/projects/{project}/move/targets": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
   "POST /v1/projects/{project}/move": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "404", "412"] },
   "GET /v1/organization/project-moves": { security: [{ session: [] }, { cliLogin: [] }], refusals: ["401", "403", "412"] },
@@ -1461,6 +1467,12 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
         // The MCP endpoint refuses as JSON-RPC 2.0 does (§5.1); a refusal the
         // API's gate makes before the endpoint runs (a Foldrun-Version it
         // does not answer, say) keeps the API's own { error } (Codex, FOL-199).
+        LiveError: {
+          description: "Live control refusal. State failures add error.reason. Read status before continuing.",
+          content: { "application/json": { schema: { allOf: [{ $ref: "#/components/schemas/Error" },
+            { properties: { error: { properties: { reason: { enum: ["busy", "stale", "expired", "gap", "not_holder", "outcome_unknown", "disabled"] } } } } },
+          ] } } },
+        },
         RpcError: {
           description: "A refusal: as JSON-RPC 2.0 sends one (§5.1) — no result, an error object with its code and a sentence — or, from the API's gate before the endpoint runs, the API's own { error }",
           content: { "application/json": { schema: { oneOf: [
