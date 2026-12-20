@@ -7,7 +7,7 @@ const binding = { sessionId: "s", generation: 2, clientId: "viewer", epoch: 3 };
 const control: Control = {
   sessionId: "s", generation: 2, epoch: 3, state: "held", mine: true, controlId: "c", nextSeq: 7,
   creditsPerSec: 0.01, remainingSec: 60, maxAdditionalCredits: 0.6, warning: "shared", renewMs: 5000,
-  expiresAt: "2026-12-20T12:00:00Z", deadline: "2026-12-20T12:01:00Z",
+  expiresAt: "2026-12-20T12:00:00Z", deadlineAt: "2026-12-20T12:01:00Z",
 };
 const page = { ...binding, pageEpoch: 4, frameId: "a", viewport: { width: 100, height: 50 }, contentRect: { x: 0, y: 0, width: 100, height: 50 } };
 
@@ -15,7 +15,7 @@ test("control requests use action, explicit release modes and per-write idempote
   const calls: { url: string; body: unknown; key: string | null }[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const headers = new Headers(init.headers);
-    if (init.method === "GET") assert.equal(headers.get("X-Foldrun-Live-Client"), binding.clientId);
+    assert.equal(headers.has("X-Foldrun-Live-Client"), false);
     calls.push({ url, body: init.body && JSON.parse(String(init.body)), key: headers.get("Idempotency-Key") });
     return Response.json({ control });
   });
@@ -24,7 +24,7 @@ test("control requests use action, explicit release modes and per-write idempote
   await client.change(control, { action: "take" });
   await client.change(control, { action: "renew" });
   for (const mode of ["handback", "discard"] as const) await client.change(control, { action: "release", mode });
-  assert.equal(calls[0].url, base + "/control?sessionId=s&generation=2");
+  assert.equal(calls[0].url, base + "/control?sessionId=s&generation=2&clientId=viewer");
   assert.ok(calls.slice(1).every(call => call.url === base + "/control"));
   assert.deepEqual(calls.map(c => c.body), [undefined, { ...binding, action: "take", acknowledged: true },
     { ...binding, action: "renew", controlId: "c" }, { ...binding, action: "release", mode: "handback", controlId: "c" },
@@ -49,14 +49,14 @@ test("each frame keeps its own batch across a pending acknowledgement", async t 
     if (init.method === "GET") return Response.json({ control: { ...control, outcome: "applied", lastAck: 6 + batches.length } });
     assert.equal(url, base + "/input");
     batches.push(JSON.parse(String(init.body)));
-    return Response.json(batches.length === 1 ? { control: { ...control, outcome: "pending" } } : { applied: 1 });
+    return Response.json({ input: { status: "queued", accepted: 1, batchId: "batch" } });
   });
   const client = liveClient("demo", "run-test", "s", 2, "viewer");
   const down = { type: "key", action: "down", key: "Shift" } as const, up = { ...down, action: "up" } as const;
   client.enqueue(control, page, down, assert.fail);
   client.enqueue(control, { ...page, frameId: "b" }, up, assert.fail);
   await tick(50);
-  await tick(150);
+  await tick(40);
   assert.equal(batches.length, 1);
   await tick(50);
   await tick(50);

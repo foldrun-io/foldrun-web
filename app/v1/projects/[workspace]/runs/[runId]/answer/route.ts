@@ -52,8 +52,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       if (q.project !== workspace || q.step === undefined || !q.attempt || run.steps[q.step]?.attemptId !== q.attempt ||
           run.billingRefused || run.budgetStop || run.test || Date.parse(q.browser.deadlineAt) <= Date.now())
         return refuse("this browser request has ended", 409);
-      reply = { actor: person.id, handback, clientId: typeof body.clientId === "string" ? body.clientId : undefined,
-        controlId: typeof body.controlId === "string" ? body.controlId : undefined, epoch: typeof body.epoch === "number" ? body.epoch : undefined };
+      reply = { actor: person.id, handback };
     }
     if (q.answer === undefined) {
       const gone = (why: string) => refuse(`the agent is no longer waiting on this question — ${why}`, 409);
@@ -90,7 +89,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       hookLines = before.events.filter((e) => e.hook).map((e) => ({ text: e.text, hook: e.hook! }));
     }
     const res = await answerQuestion(tenant, runId, id, answer, by, hookLines.length ? hookLines : undefined, reply);
-    if (res?.conflict) return refuse("The browser changed or is held. Only its current holder can hand it back.", 409);
+    if (res?.conflict) return refuseWith("The browser changed or is held. Hand it back before answering.", 409, { reason: "busy" });
     if (!res) return refuse("no such question on this run — it may have expired", 404);
     if (res.approval) return refuse("this is a call waiting for approval — decide it with POST …/approve {decision, gate: <id>}", 409);
     if (res.closed) return refuse("the agent is no longer waiting on this question — it stopped waiting (closed)", 409);

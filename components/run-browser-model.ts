@@ -125,8 +125,7 @@ export function releaseKeys(keys: Map<string, string>): Input[] {
   return events;
 }
 
-// Existing live streams identify their browser as "session".
-export function pageOf({ session, sessionId = session, generation, pageEpoch, frameId, viewport, contentRect }: Partial<LivePage> & { session?: string }) {
+export function pageOf({ sessionId, generation, pageEpoch, frameId, viewport, contentRect }: Partial<LivePage>) {
   if (!sessionId || !frameId || generation == null || pageEpoch == null || !viewport || !contentRect ||
     !(viewport.width > 0 && viewport.height > 0 && contentRect.width > 0 && contentRect.height > 0)) return;
   return { sessionId, generation, pageEpoch, frameId, viewport, contentRect };

@@ -80,7 +80,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
   if (q.has("session") || (sessionId !== null && !liveId(sessionId)) || (client !== null && !clientId(client)))
     return refuseWith("Use a valid sessionId and a 16–128 character clientId.", 400);
   if (agent !== null && !LIVE_AGENT.test(agent)) return refuseWith("agent: a name of letters, digits, '.', '_' or '-' (at most 64)", 400);
-  const filter = { project: workspace, agent, session: sessionId };
+  const filter = { project: workspace, agent, session: sessionId, attempt: q.get("attempt") };
   // Nothing live and nothing held: as GET …/live?agent= answers.
   try {
     if (isRunTerminal(status as never) && !(await liveHeld(tenant, runId, filter))) {

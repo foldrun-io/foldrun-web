@@ -136,8 +136,7 @@ export const SHAPES: Record<string, Shape> = {
       {
         question: str("the question's id"),
         answer: str("Recorded guidance, up to 4000 characters. Never include passwords or codes."),
-        handback: { ...bool, description: "Use the fixed handback message instead of guidance. Requires the live holder and release acknowledgement." },
-        controlId: str("Current holder only"), clientId: str("Holding client"), epoch: int,
+        handback: { ...bool, description: "Use the fixed handback message instead of guidance. Only the holder can send this after release with mode handback." },
       },
       ["question"],
     ),
@@ -199,7 +198,7 @@ export const SHAPES: Record<string, Shape> = {
   },
   "GET /v1/projects/{project}/runs/{runId}/live": {
     query: [
-      { name: "session", description: "Opaque live browser session ID" }, { name: "attempt", description: "Only this sandbox attempt" },
+      { name: "sessionId", description: "Opaque live browser session ID" }, { name: "attempt", description: "Only this sandbox attempt" },
       {
         name: "agent",
         description:
@@ -207,7 +206,7 @@ export const SHAPES: Record<string, Shape> = {
       },
     ],
     response: obj({
-      sessions: arr(obj({ session: str(), agent: str(), attempt: str(), generation: int, step: int, at: str() })),
+      sessions: arr(obj({ sessionId: str(), agent: str(), attempt: str(), generation: int, step: int, at: str() })),
       agents: { type: "object", additionalProperties: { type: "string" }, description: "agent → when its last frame arrived" },
     }),
   },
@@ -396,7 +395,7 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({ ok: bool, runId: str(), status: str("the run's status after the stop") }),
   },
   "GET /v1/projects/{project}/runs/{runId}/live/stream": {
-    query: [{ name: "agent", description: "Filter pictures and control events by agent", schema: { ...str(), pattern: "^[A-Za-z0-9._-]{1,64}$" } },
+    query: [{ name: "attempt", description: "Filter by sandbox attempt" }, { name: "agent", description: "Filter pictures and control events by agent", schema: { ...str(), pattern: "^[A-Za-z0-9._-]{1,64}$" } },
       { name: "sessionId", description: "Filter pictures and control events by session", schema: id },
       { name: "clientId", description: "Include for holder acknowledgements", schema: client }],
     media: {

@@ -106,7 +106,7 @@ export async function liveRequest(req: NextRequest, ctx: LiveContext, kind: "sta
     };
     if (kind === "status" && b.sessionId === undefined) {
       const sessions: LiveStatus[] = [];
-      if (!takeoverEnabled()) return json({ sessions });
+      if (run.status !== "running" || run.test || !takeoverEnabled()) return json({ sessions });
       for (const id of await controlSessions(base)) {
         try { const status = await respond(id); if ("state" in status && status.state !== "closed") sessions.push(status); }
         catch (e) { if (!(e instanceof LiveError && [404, 409].includes(e.status))) throw e; }

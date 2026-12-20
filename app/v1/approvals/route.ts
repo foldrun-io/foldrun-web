@@ -30,7 +30,7 @@ export type { PendingGate, PendingQuestion };
 export async function GET(req: NextRequest) {
   try {
     const { tenant, actor } = await requireCaller(req);
-    return versionedJson(req, publicBody(req, await pendingForPeople(tenant, actor.workspaces)));
+    return versionedJson(req, publicBody(req, await pendingForPeople(tenant, actor.workspaces, !actor.readOnly && (actor.kind === "user" || actor.origin === "cli-login") ? { email: actor.name, role: actor.role } : undefined)));
   } catch (err) {
     return errorResponse(err);
   }

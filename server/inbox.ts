@@ -29,9 +29,7 @@ import { recordedFlowName } from "@/lib/flow-identity";
 // an issue's id carries when it was last seen, a gate its step.
 
 import { formatMoney } from "@/lib/credits";
-import { findMember, standingOf } from "@/server/users";
-import { sessionTurnOf } from "@/platform/session-turns";
-import { readRun, listFlows, listAgents, listAllRunSummaries, listWorkspaces, runVerdict, mayApprove, type FlowInfo } from "@/lib/store";
+import { listFlows, listAgents, listAllRunSummaries, listWorkspaces, runVerdict, mayApprove, type FlowInfo } from "@/lib/store";
 import { scopeAllows } from "@/platform/scope";
 import { can, type Role } from "@/platform/permissions";
 import { getNotice, updateNotice } from "@/platform/notices";
@@ -158,7 +156,7 @@ export async function inboxFor(
   const runs = new Map(listAllRunSummaries(tenant).filter((r) => scopeAllows(scope, r.workspace)).map((r) => [r.id, r]));
 
   // ---- gates and questions
-  const { approvals, questions } = await pendingForPeople(tenant, scope);
+  const { approvals, questions } = await pendingForPeople(tenant, scope, { email: person, role: opts.role });
   for (const g of approvals) {
     const run = runs.get(g.runId);
     const flow = flowOf(g.workspace, run ? recordedFlowName(tenant, g.workspace, run) ?? "" : g.flow);
@@ -193,16 +191,6 @@ export async function inboxFor(
   }
   for (const q of questions) {
     const run = runs.get(q.runId);
-    if (q.browser) {
-      const member = await findMember(tenant, { email: person });
-      const standing = member && await standingOf(tenant, member.id);
-      if (!standing || !can(standing.role, "run:start") || (opts.role && !can(opts.role as Role, "run:start")) ||
-          !scopeAllows(standing.workspaces, q.workspace)) continue;
-      if (readRun(tenant, q.workspace, q.runId)?.context?.session) {
-        const turn = await sessionTurnOf(tenant, q.runId);
-        if (turn && turn.owner !== standing.person.id) continue;
-      }
-    }
     const startedByMe = same(run?.startedBy, person);
     // FOL-167: a call a hook wants a person to approve is an approval, with
     // the tool it waits on, and the same who-sees-it as a gate: only someone

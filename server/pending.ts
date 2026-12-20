@@ -5,6 +5,9 @@
 // unit is the waiting step, not the run).
 
 import { listAllRunSummaries, readRun } from "@/lib/store";
+import { findMember, standingOf } from "@/server/users";
+import { sessionTurnOf } from "@/platform/session-turns";
+import { can, type Role } from "@/platform/permissions";
 import { scopeAllows } from "@/platform/scope";
 import { browserAvailable } from "@/platform/browser-ask";
 import { openQuestions, type OpenQuestion } from "@/platform/operator-store";
@@ -57,7 +60,7 @@ export interface PendingQuestion {
 }
 
 /** Every gate and question waiting on a person in the workspaces `scope` allows. */
-export async function pendingForPeople(tenant: string, scope: string[] | null): Promise<{ approvals: PendingGate[]; questions: PendingQuestion[] }> {
+export async function pendingForPeople(tenant: string, scope: string[] | null, viewer?: { email: string; role?: string | null }): Promise<{ approvals: PendingGate[]; questions: PendingQuestion[] }> {
   const actor = { workspaces: scope };
     const approvals: PendingGate[] = [];
     for (const r of listAllRunSummaries(tenant)) {
@@ -133,6 +136,17 @@ export async function pendingForPeople(tenant: string, scope: string[] | null): 
         if (q.browser && (q.project !== r.workspace || run?.context?.shared)) continue;
         const live = typeof q.step === "number" ? run?.steps[q.step] : undefined;
         if (!q.attempt || !live?.attemptId || live.attemptId !== q.attempt) continue;
+      }
+      if (q.browser) {
+        if (!viewer || Date.parse(q.browser.deadlineAt) <= Date.now()) continue;
+        const member = await findMember(tenant, { email: viewer.email });
+        const standing = member && await standingOf(tenant, member.id);
+        if (!standing || !can(standing.role, "run:start") || (viewer.role && !can(viewer.role as Role, "run:start")) ||
+            !scopeAllows(standing.workspaces, r.workspace)) continue;
+        if (readRun(tenant, r.workspace, q.runId)?.context?.session) {
+          const turn = await sessionTurnOf(tenant, q.runId);
+          if (turn && turn.owner !== standing.person.id) continue;
+        }
       }
       questions.push({
         kind: "question",

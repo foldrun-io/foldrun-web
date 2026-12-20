@@ -37,7 +37,7 @@ test("two live viewers, one driver, handback and discard", { skip: !process.env.
       };
     });
     await page.route(/\/live\/(control|input)\b/, async route => {
-      const request = route.request(), body = request.postDataJSON(), client = body?.clientId ?? request.headers()["x-foldrun-live-client"];
+      const request = route.request(), body = request.postDataJSON(), client = body?.clientId ?? new URL(request.url()).searchParams.get("clientId");
       assert.ok(client);
       if (!body && page === a && failStatus) {
         failStatus = false;
@@ -51,6 +51,7 @@ test("two live viewers, one driver, handback and discard", { skip: !process.env.
         events.push(...body.events);
         if (body.events.some(e => e.key === "Shift" && e.action === "down")) { down.resolve(body); await ack.promise; }
         if (body.events.some(e => e.key === "Shift" && e.action === "up")) up.resolve(body);
+        return route.fulfill({ json: { input: { batchId: "batch", accepted: body.events.length, status: "queued" } } });
       }
       return route.fulfill({ json: { control: { sessionId: "s", generation: 1, epoch: 1, state: holder ? "held" : "idle", mine: holder === client,
         controlId: holder === client ? "c" : undefined, warning: "shared", remainingSec: 300, renewMs: 5000, creditsPerSec: 0.01,

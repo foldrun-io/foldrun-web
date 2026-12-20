@@ -29,12 +29,12 @@ export async function GET(
     const shared = await sharedRunRefusal(req, run0);
     if (shared) return shared;
     const agent = req.nextUrl.searchParams.get("agent");
-    const session = req.nextUrl.searchParams.get("session");
+    const session = req.nextUrl.searchParams.get("sessionId");
     const sources = await liveSources(tenant, runId, { project: workspace, agent, session, attempt: req.nextUrl.searchParams.get("attempt") });
     const sorted = Object.entries(sources).sort(([, a], [, b]) => b.at.localeCompare(a.at));
     if (!agent && !session) {
       const agents = Object.fromEntries(sorted.slice().reverse().map(([, s]) => [s.agent, s.at]));
-      const sessions = sorted.filter(([, s]) => s.session).map(([, s]) => ({ agent: s.agent, session: s.session, at: s.at, attempt: s.attempt, generation: s.generation, step: s.step }));
+      const sessions = sorted.filter(([, s]) => s.session).map(([, s]) => ({ agent: s.agent, sessionId: s.session, at: s.at, attempt: s.attempt, generation: s.generation, step: s.step }));
       return NextResponse.json({ agents, sessions }, { headers: { "cache-control": "no-store" } });
     }
     // Lifecycle changes advance a session's cursor without leaving a JPEG.

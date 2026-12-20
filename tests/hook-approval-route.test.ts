@@ -226,7 +226,7 @@ test("approval.before refuses a held call's approval with its words; its note ri
     // Seed the memory fixture with a browser opening. Without the controller it
     // is unavailable, but the hook must still refuse before attempting release.
     const live = await postQuestion("acme", "run-h1", { question: "Help?", step: 0, attempt: "go-1" });
-    Object.assign(live, { project: "desk", browser: { session: "one", generation: 1, deadlineAt: new Date(Date.now() + 30000).toISOString() } });
+    Object.assign(live, { project: "desk", browser: { sessionId: "one", generation: 1, deadlineAt: new Date(Date.now() + 30000).toISOString() } });
     const send = (key: string) => answerRoute.POST(post("/v1/projects/desk/runs/run-h1/answer", key, { question: live.id, answer: "prod" }), ctx("run-h1"));
     assert.equal((await send(handKey)).status, 401);
     assert.match(JSON.stringify(await (await send(ed)).json()), /not prod/);

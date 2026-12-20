@@ -156,7 +156,7 @@ export const Run = obj({
           }, ["kind"]),
         }) },
         questions: { type: "array", items: obj({ id: str(), question: str(), askedAt: str(), answer: str(), unanswered: bool,
-          browser: obj({ session: str(), generation: int, deadlineAt: str("Original paid wait deadline, ISO 8601") }),
+          browser: obj({ sessionId: str(), generation: int, deadlineAt: str("Original paid wait deadline, ISO 8601") }),
         }) },
         roomWait: RoomWait,
         placementWait: PlacementWait,

@@ -128,10 +128,11 @@ export class LiveFollower {
    * Retain no picture bytes, credential or controlId in this follower. */
   bindControl(events: LiveEvent[], r: LiveRecord, actor: string, client: string | null): LiveControlEvent | null {
     const { agent, sessionId, generation, epoch, state, pageEpoch, frameId, viewport, contentRect, holder } = r;
-    if ((this.agent && this.agent !== agent) || (this.sessionId && this.sessionId !== sessionId)) return null;
+    if ((this.filter.attempt && this.filter.attempt !== r.attempt) || (this.agent && this.agent !== agent) || (this.sessionId && this.sessionId !== sessionId)) return null;
     const last = this.sent.get(sessionId) ?? this.sent.get(agent);
     if (last && !last.ended && last.sessionId === sessionId && last.generation === generation &&
-        last.digest === frameId.split(".")[0] && state !== "closed" && last.frameId !== frameId) {
+        last.digest === frameId.split(".")[0] && state !== "closed" && last.frameId !== frameId &&
+        (!last.frameId || Number(frameId.split(".")[1]) > Number(last.frameId.split(".")[1]))) {
       let frame = events.find(e => (e.event === "frame" || e.event === "refresh") && e.data.sessionId === sessionId);
       if (!frame) {
         const { at, digest } = last;
@@ -187,7 +188,7 @@ export class LiveFollower {
         this.seenAt.set(name, again.at);
         this.sent.delete(name);
         this.next = names.indexOf(name) + 1;
-        if (again.ended) out.push({ event: "end", id: liveEventId("e", name, "0000000000000000", again.at), data: { agent, at: again.at, ...scope } });
+        if (again.ended) out.push({ event: "end", id: liveEventId("e", name, "0000000000000000", again.at), data: { agent, at: again.at, url: again.url, ...scope } });
         return out;
       }
       if (!got) {
@@ -203,7 +204,8 @@ export class LiveFollower {
       }
       this.seenAt.set(name, at);
       const sessionId = got.meta.session ?? got.meta.sessionId, generation = got.meta.generation;
-      const identity = sessionId ? { sessionId, generation } : {};
+      const { frameId, pageEpoch, viewport, contentRect } = got.meta;
+      const identity = sessionId ? { sessionId, generation, ...(frameId && { frameId, pageEpoch, viewport, contentRect }) } : {};
       const digest = digestOf(got.jpeg);
       const last = this.sent.get(name);
       const fresh =

@@ -353,7 +353,7 @@ test("JPEG lookup skips a newer ended session and never substitutes an unscoped 
   assert.ok(await updateLiveSession(TENANT, runId, other, "end", jpeg(1)));
   assert.equal((await get()).headers.get("x-live-session"), s.session);
   await frame(runId, "scout", 2);
-  assert.equal((await get("&session=" + other.session)).status, 204);
+  assert.equal((await get("&sessionId=" + other.session)).status, 204);
   assert.equal((await get("&attempt=retry")).status, 204);
 });
 
@@ -450,7 +450,9 @@ test("a Project editor takes control, binds input to a scoped SSE frame and obse
   assert.deepEqual(await replay.json(), { control: status });
   const meta = { sessionId, generation: 1, url: "https://example.com", engine: "chrome", agent: "scout", at: new Date(now).toISOString(), ended: false };
   await putLiveFrame(tenant, runId, { ...meta, sessionId: "other", agent: "a" }, jpeg(3));
-  await putLiveFrame(tenant, runId, meta, bytes);
+  const { updateLiveSession } = await import("@/platform/live-view");
+  const source = { ...meta, project: WS, session: sessionId, step: 0, attempt: "go" };
+  for (const kind of ["start", "frame"]) assert.ok(await updateLiveSession(tenant, runId, source, kind, bytes));
   const stream = await route.GET(new NextRequest(root + "stream?sessionId=" + sessionId + "&clientId=" + clientId, { headers: { cookie }, signal: abort.signal }), ctx);
   const reader = stream.body!.getReader();
   const read = async () => JSON.parse(new TextDecoder().decode((await reader.read()).value).match(/^data: (.+)$/m)![1]!);

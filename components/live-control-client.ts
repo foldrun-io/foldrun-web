@@ -1,20 +1,8 @@
-// Dashboard wire types while the control API and dashboard ship separately.
-export type Size = { width: number; height: number };
-export type LivePage = {
-  sessionId: string; generation: number; pageEpoch: number; frameId: string;
-  viewport: Size; contentRect: Size & { x: number; y: number };
-};
-export type Control = {
-  sessionId: string; generation: number; epoch: number; state: "idle" | "busy" | "claiming" | "held" | "releasing" | "closed";
-  mine: boolean; controlId?: string; lastAck?: number; nextSeq?: number; outcome?: "pending" | "applied" | "outcome_unknown";
-  expiresAt?: string; deadline?: string; remainingSec: number; creditsPerSec: number; maxAdditionalCredits: number;
-  warning: string; renewMs: number;
-};
-export type Input =
-  | { type: "pointer"; action: "move" | "down" | "up"; x: number; y: number; button?: "left" | "middle" | "right" }
-  | { type: "wheel"; x: number; y: number; deltaX: number; deltaY: number }
-  | { type: "key"; action: "down" | "up"; key: string; code?: string; modifiers?: number }
-  | { type: "text"; text: string };
+import type { LiveEvent, LiveFrame, LiveInputResponse, LiveStatus } from "@/platform/live-control-contract";
+export type Size = LiveFrame["viewport"];
+export type LivePage = LiveFrame;
+export type Control = LiveStatus;
+export type Input = LiveEvent;
 
 export type Change = { action: "take" } | { action: "renew" } | { action: "release"; mode: "handback" | "discard" };
 type Batch = { control: Control; frameId: string; pageEpoch: number; events: Input[]; failed: () => void };
@@ -27,12 +15,11 @@ export function liveClient(project: string, runId: string, sessionId: string, ge
     if (json && new TextEncoder().encode(json).length > 16384) throw Error();
     const headers = new Headers();
     if (json) headers.set("Content-Type", "application/json");
-    else headers.set("X-Foldrun-Live-Client", clientId);
     // Renew is a heartbeat. Input is sequenced and must never enter a replay cache.
     if (body?.action === "take" || body?.action === "release") headers.set("Idempotency-Key", crypto.randomUUID());
     const response = await fetch(url, { cache: "no-store", redirect: "error", headers,
       method, body: json, signal: AbortSignal.timeout(body?.action === "take" ? 12000 : 4000) });
-    const result: { control: Control } | { applied: number } | Refusal = await response.json();
+    const result: { control: Control } | LiveInputResponse | Refusal = await response.json();
     if ("error" in result && result.type === "error") {
       const { type, message, reason } = result.error;
       const retryAfterMs = Number(response.headers.get("Retry-After")) * 1000;
@@ -40,14 +27,17 @@ export function liveClient(project: string, runId: string, sessionId: string, ge
     }
     if (!response.ok) throw Error();
     // A count alone doesn't identify the acknowledged sequence. Check it on GET.
-    if ("applied" in result && Array.isArray(body?.events) && result.applied === body.events.length) return status();
+    if (Array.isArray(body?.events)) {
+      if (!("input" in result) || !result.input.batchId || result.input.status !== "queued" || result.input.accepted !== body.events.length) throw Error();
+      return status();
+    }
     if (!("control" in result)) throw Error();
     const { control } = result;
     if (control.sessionId !== sessionId || control.generation !== generation ||
         ![control.creditsPerSec, control.remainingSec, control.maxAdditionalCredits].every(Number.isFinite)) throw Error();
     return control;
   }
-  const status = () => request(`${base}/control?sessionId=${encodeURIComponent(sessionId)}&generation=${generation}`, "GET");
+  const status = () => request(`${base}/control?sessionId=${encodeURIComponent(sessionId)}&generation=${generation}&clientId=${encodeURIComponent(clientId)}`, "GET");
   const change = (c: Control, operation: Change) => request(`${base}/control`, "POST", {
     ...operation, epoch: c.epoch, ...(operation.action === "take" ? { acknowledged: true } : { controlId: c.controlId }),
   });
@@ -98,5 +88,14 @@ export function liveClient(project: string, runId: string, sessionId: string, ge
     queued++;
     if (!sending) void drain();
   }
-  return { status, change, enqueue };
+  async function handback(question: string) {
+    const res = await fetch(base.slice(0, -5) + "/answer", { method: "POST", redirect: "error",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify({ question, handback: true }), signal: AbortSignal.timeout(6000) });
+    if (!res.ok) {
+      const result = await res.json().catch(() => ({}));
+      throw Error(result.error?.message ?? result.error ?? String(res.status));
+    }
+  }
+  return { status, change, enqueue, handback };
 }

@@ -424,7 +424,7 @@ export function LiveRun({
   const showStep = (i: number) => {
     atPageBottom.current = false;
     setFolded((f) => ({ ...f, [foldKey(i, run.steps[i].status)]: false }));
-    if (run.steps[i].questions?.some(q => q.browser && !q.unanswered && q.answer === undefined)) {
+    if (run.steps[i].questions?.some(q => q.browser && Date.parse(q.browser.deadlineAt) > clock && !q.unanswered && q.answer === undefined)) {
       requestAnimationFrame(() => {
         const browser = document.getElementById(`browser-${run.id}-${i}`);
         browser?.focus({ preventScroll: true });
@@ -1176,7 +1176,7 @@ export function LiveRun({
           <div className={`grid transition-[grid-template-rows] duration-200 ease-out ${unfolded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
           <div className="min-h-0 overflow-hidden">
           {(unfolded || closing.has(i)) && (<div className="border-t border-line px-3 pb-4 pt-4 sm:px-4">
-          <OperatorPanel workspace={workspace} tenant={tenant} runId={run.id} step={step} stepIndex={i} />
+          <OperatorPanel now={clock} workspace={workspace} tenant={tenant} runId={run.id} step={step} stepIndex={i} />
           {/* The account's browser pod under a slim step: its reconnects,
               and — when it was lost — the re-run on full or why not. */}
           {(() => {
