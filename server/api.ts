@@ -121,7 +121,7 @@ export async function callerStill(req: NextRequest, tenant: string): Promise<Act
   if (auth.tenant === null || auth.tenant !== tenant) return null;
   try {
     assertScope(again, auth.actor);
-    const target = freshTarget(again.nextUrl.pathname, again.nextUrl.searchParams.get("workspace"));
+    const target = freshTarget(routedPath(again), again.nextUrl.searchParams.get("workspace"));
     if (target && "workspace" in target) await assertProjectMoveAccess(tenant, target.workspace, false);
   } catch {
     return null;
