@@ -2,7 +2,8 @@
 // object id asks the provider to create the branch and cannot replace it.
 import type { NextRequest } from "next/server";
 import { withGit } from "@/platform/git-rpc";
-import { loadOrganizationMain, pendingSource } from "@/platform/organization-repo-source";
+import { currentProjectCommit, loadOrganizationMain, pendingSource } from "@/platform/organization-repo-source";
+import { setting } from "@/platform/settings";
 import { type RepoConnection } from "@/platform/repo-connections";
 import { databaseEnabled } from "@/platform/db";
 import { ApiError } from "./api";
@@ -12,8 +13,10 @@ export async function seedLinkedRepo(conn: RepoConnection, project: string, name
   if (!databaseEnabled()) throw new ApiError("Seeding a new branch requires Organization Git history in Postgres", 409);
   if (await pendingSource(conn.tenant)) throw new ApiError("Project source is being committed. Retry the link shortly.", 409);
   await withGit(null, req.signal, async git => {
-    const base = await loadOrganizationMain(git, conn.tenant);
-    const commits = (await git.command(["rev-list", "--first-parent", "--reverse", base.mainSha!, "--", "projects/" + project])).toString().trim().split("\n").filter(Boolean);
+    // Built-in Git off: its history is not kept up to date, so the branch
+    // starts from the Project's files as they are now, and none is created.
+    const main = setting("git.enabled") ? (await loadOrganizationMain(git, conn.tenant)).mainSha! : await currentProjectCommit(git, conn.tenant, project);
+    const commits = (await git.command(["rev-list", "--first-parent", "--reverse", main, "--", "projects/" + project])).toString().trim().split("\n").filter(Boolean);
     let parent: string | null = null;
     let previous = "";
     for (const commit of commits) {
