@@ -14,6 +14,9 @@ import { LIBRARY_KINDS } from "@/lib/library";
 import { setting } from "@/platform/settings";
 import type { Deprecation } from "./api-version.ts";
 import { accountRouteRemovals, organizationRouteRemovals, projectRouteRemovals, shelfRouteRemovals } from "./v1-path.ts";
+import { legacyTarget } from "./legacy-paths.ts";
+
+export { legacyTarget };
 
 export const LEGACY_ALIAS_DEPRECATED_AT = "2026-12-20";
 /** What production answered the old routes with (v2026.12.15.3): a caller
@@ -30,18 +33,6 @@ export interface LegacyAlias {
   template: string;
   /** This request's path on the new route. */
   to: string;
-}
-
-/** The new path for an old one, or null when it is not an R1 path. */
-export function legacyTarget(pathname: string): string | null {
-  if (pathname === "/v1/account") return "/v1/organization/defaults";
-  if (pathname === "/v1/cli/team") return "/v1/cli/organization";
-  const m = /^\/v1\/(workspaces|account|team|library|hooks|knowledge|memory|tools)(\/.*)?$/.exec(pathname);
-  if (!m) return null;
-  const rest = m[2] ?? "";
-  if (m[1] === "workspaces") return "/v1/projects" + rest;
-  if (m[1] === "account" || m[1] === "team" || m[1] === "library") return "/v1/organization" + rest;
-  return `/v1/organization/${m[1]}${rest}`;
 }
 
 const readable = (template: string) => template.replace(/\{(\w+)\}/g, "<$1>");
