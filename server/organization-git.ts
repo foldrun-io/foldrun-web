@@ -39,7 +39,7 @@ const secretRules = SCAN_RULES.map(rule => rule.id).filter(id => id.startsWith("
 // removed in the next is gone from the tip but stays readable in history.
 async function pushSecrets(git: PrivateGit, main: string, sha: string) {
   const commits = await git.command(["rev-list", sha, "--not", main]);
-  if (!commits.length) return [];
+  if (!commits.length) return { problems: [], skipped: [] };
   const fresh = new Set((await git.command(["rev-list", "--objects", "--no-object-names", sha, "--not", main])).toString().split("\n"));
   const raw = await git.command(["diff-tree", "--stdin", "--no-commit-id", "-r", "-m", "--root", "--raw", "--no-abbrev", "--no-renames", "--diff-filter=AMT", "-z"], commits);
   if (!isUtf8(raw)) throw new GitRefusal("Repository paths must be UTF-8");
@@ -49,11 +49,27 @@ async function pushSecrets(git: PrivateGit, main: string, sha: string) {
     const [, mode, , oid] = fields[i].split(" ");
     if (mode !== "160000" && fresh.delete(oid)) blobs.push({ oid, path: fields[i + 1] });
   }
-  if (!blobs.length) return [];
+  const printable = (path: string) => redactText(path).replace(/[\x00-\x1f\x7f]/g, "?").slice(0, 1024);
+  const skipped: string[] = [];
+  const problems: string[] = [];
+  const scan = (path: string, content: string, shown: string) => {
+    for (const finding of scanFiles([{ path, content }], { only: secretRules, allText: true })) {
+      if (!finding.rule.startsWith("secret/")) continue;
+      problems.push(shown + ":" + (finding.line ?? 1) + " (" + finding.rule + ")");
+      if (problems.length === 10) return true;
+    }
+    return false;
+  };
+  // Commit messages are history too.
+  const log = await git.command(["log", "-z", "--format=%H%n%B", sha, "--not", main]);
+  for (const entry of log.toString().split("\0").filter(Boolean)) {
+    const split = entry.indexOf("\n");
+    if (scan("COMMIT_MSG", entry.slice(split + 1), "commit " + entry.slice(0, 12))) return { problems, skipped };
+  }
+  if (!blobs.length) return { problems, skipped };
   const input = (items: typeof blobs) => Buffer.from(items.map(item => item.oid).join("\n") + "\n");
   const sizes = (await git.command(["cat-file", "--batch-check=%(objectsize)"], input(blobs))).toString().trim().split("\n");
-  const eligible = blobs.filter((_, i) => Number(sizes[i]) <= MAX_EDITABLE_FILE);
-  const problems: string[] = [];
+  const eligible = blobs.filter((blob, i) => Number(sizes[i]) <= MAX_EDITABLE_FILE || !skipped.push(printable(blob.path) + " (over 512 KiB)"));
   // Amortize process startup across small files, with at most 8 MiB of blob
   // content in memory. Batch framing is byte-counted, including binary blobs.
   for (let i = 0; i < eligible.length; i += 16) {
@@ -66,17 +82,18 @@ async function pushSecrets(git: PrivateGit, main: string, sha: string) {
       if (id !== oid || type !== "blob") throw new GitRefusal("Could not read pushed blob");
       const bytes = batch.subarray(end + 1, end + 1 + Number(size));
       offset = end + bytes.length + 2;
-      if (!isUtf8(bytes) || bytes.includes(0)) continue;
-      const file = { path: path.replace(/^projects\/[^/]+\//, ""), content: bytes.toString() };
-      for (const finding of scanFiles([file], { only: secretRules, allText: true })) {
-        if (!finding.rule.startsWith("secret/")) continue;
-        const printable = redactText(path).replace(/[\x00-\x1f\x7f]/g, "?").slice(0, 1024);
-        problems.push(printable + ":" + (finding.line ?? 1) + " (" + finding.rule + ")");
-        if (problems.length === 10) return problems;
-      }
+      if (!isUtf8(bytes) || bytes.includes(0)) { skipped.push(printable(path) + " (binary)"); continue; }
+      if (scan(path.replace(/^projects\/[^/]+\//, ""), bytes.toString(), printable(path))) return { problems, skipped };
     }
   }
-  return problems;
+  return { problems, skipped };
+}
+
+// The pusher is told which files the secret scan could not read.
+function withSkipped(out: Buffer, skipped: string[], sideband: boolean) {
+  if (!skipped.length || !sideband || out.subarray(-4).toString() !== "0000") return out;
+  const list = skipped.slice(0, 10).join(", ") + (skipped.length > 10 ? " and " + (skipped.length - 10) + " more" : "");
+  return Buffer.concat([out.subarray(0, -4), packet("\x02Not scanned for secrets: " + list + "\n"), Buffer.from("0000")]);
 }
 
 async function bodyBytes(req: NextRequest, signal: AbortSignal) {
@@ -152,9 +169,10 @@ export async function gitHttp(req: NextRequest, repo: string, tail: string) {
       if (!write) return git.command([command, "--stateless-rpc", "."], body);
       const update = await git.receive(body, base.mainSha!);
       const { sha, report } = update;
-      const problems = await pushSecrets(git, base.mainSha!, sha);
-      if (problems.length) return refusalReport(update.ref, "secret found: " + problems.join(", "), body.subarray(0, body.indexOf(10)).includes("side-band-64k"));
-      return withRepoChanges(tenant, async () => {
+      const { problems, skipped } = await pushSecrets(git, base.mainSha!, sha);
+      const sideband = body.subarray(0, body.indexOf(10)).includes("side-band-64k");
+      if (problems.length) return withSkipped(refusalReport(update.ref, "secret found: " + problems.join(", "), sideband), skipped, sideband);
+      return withSkipped(await withRepoChanges(tenant, async () => {
         const current = await caller(req, true);
         if (current.tenant !== tenant) throw new GitRefusal("Organization changed", 403);
         const { actor } = current;
@@ -173,7 +191,7 @@ export async function gitHttp(req: NextRequest, repo: string, tail: string) {
           return Buffer.concat([report.subarray(0, -4), packet("\x02Removed folders. Projects kept: " + removed.join(", ") + "\n"), Buffer.from("0000")]);
         }
         return report;
-      });
+      }), skipped, sideband);
     });
     headers.set("content-type", "application/x-" + service + (discover ? "-advertisement" : "-result"));
     return new Response(new Uint8Array(bytes), { headers });
