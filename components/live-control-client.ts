@@ -53,7 +53,7 @@ export function liveClient(project: string, runId: string, sessionId: string, ge
     if (operation.action !== "release") return request(url, "POST", body);
     releasing = c.epoch;
     try {
-      if (operation.mode === "handback" && sending && !await sending) throw Error("outcome_unknown");
+      if (operation.mode === "handback" && sending && !await sending) throw Object.assign(Error("outcome_unknown"), { reason: "outcome_unknown" });
       return await request(url, "POST", body);
     } finally { releasing = undefined; }
   }
@@ -113,7 +113,7 @@ export function liveClient(project: string, runId: string, sessionId: string, ge
       body: JSON.stringify({ question, handback: true }), signal: AbortSignal.timeout(6000) });
     if (!res.ok) {
       const result = await res.json().catch(() => ({}));
-      throw Error(result.error?.message ?? result.error ?? String(res.status));
+      throw Object.assign(Error(), { reason: result.error?.reason ?? result.reason });
     }
   }
   return { status, change, enqueue, handback };

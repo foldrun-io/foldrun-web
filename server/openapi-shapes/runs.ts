@@ -79,6 +79,7 @@ const SharedAgentShape = obj({ ...sharedAgentProps, workspace: str() });
 const id = { ...str(), pattern: "^[A-Za-z0-9_.-]{1,128}$", maxLength: 128 };
 const client = { ...id, minLength: 16, description: "Random per client" };
 const counter = { ...int, minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
+const legacy = { name: "legacy", description: "With agent and attempt, set to 1 to also show view-only agent frames without a session. Ignored with sessionId." };
 const iso = { ...str(), format: "date-time" };
 const num = { type: "number", minimum: 0 };
 const binding = { sessionId: id, generation: counter, epoch: counter, clientId: client };
@@ -132,14 +133,17 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({ ok: bool, deleted: str("the run's id") }),
   },
   "POST /v1/projects/{project}/runs/{runId}/answer": {
-    body: obj(
-      {
-        question: str("the question's id"),
+    body: {
+      ...obj({
+        question: { ...str("the question's id"), minLength: 1 },
         answer: str("Recorded guidance, up to 4000 characters. Never include passwords or codes."),
         handback: { ...bool, description: "Use the fixed handback message instead of guidance. Only the holder can send this after release with mode handback." },
-      },
-      ["question"],
-    ),
+      }, ["question"]),
+      anyOf: [
+        { required: ["answer"], properties: { answer: { pattern: "\\S" } } },
+        { required: ["handback"], properties: { handback: { const: true } } },
+      ],
+    },
     response: obj({ ok: bool, question: str(), answer: str(), by: str("who answered") }),
   },
   "POST /v1/projects/{project}/runs/{runId}/approve": {
@@ -200,6 +204,7 @@ export const SHAPES: Record<string, Shape> = {
     query: [
       { name: "sessionId", description: "Newest JPEG for this live session, or 204 if none. Can be combined with agent." },
       { name: "agent", description: "Newest matching JPEG for this agent, or 204 if none." },
+      legacy,
       { name: "attempt", description: "Restrict discovery or JPEG lookup to this sandbox attempt." },
     ],
     response: {
@@ -398,13 +403,13 @@ export const SHAPES: Record<string, Shape> = {
   },
   "GET /v1/projects/{project}/runs/{runId}/live/stream": {
     headers: [{ name: "Last-Event-ID", description: "Resume from a frame, refresh, end or suspend cursor." }],
-    query: [{ name: "attempt", description: "Filter by sandbox attempt" }, { name: "agent", description: "Filter pictures and control events by agent", schema: { ...str(), pattern: "^[A-Za-z0-9._-]{1,64}$" } },
+    query: [legacy, { name: "attempt", description: "Filter by sandbox attempt" }, { name: "agent", description: "Filter pictures and control events by agent", schema: { ...str(), pattern: "^[A-Za-z0-9._-]{1,64}$" } },
       { name: "sessionId", description: "Filter pictures and control events by session", schema: id },
       { name: "clientId", description: "Include for holder acknowledgements", schema: client }],
     media: {
       type: "text/event-stream",
       description:
-        "Server-sent events. Both filters apply together. `frame` carries {agent, at, url, engine, browser?, ended, digest, size, jpeg}. The optional browser.launch record describes the actual engine, version and any fallback. The digest identifies the picture and launch. Above 1.5 MB jpeg is null and jpegDigest identifies the JPEG bytes. Fetch by sessionId (agent only for unbound frames) and verify the first 16 hex digits of SHA-256 against jpegDigest. " +
+        "Server-sent events. Both filters apply together. `frame` carries {agent, at, url, engine, browser?, ended, digest, jpegDigest?, size, jpeg}. The optional browser.launch record describes the actual engine, version and any fallback. The digest identifies the picture and launch. Above 1.5 MB jpeg is null and jpegDigest identifies the JPEG bytes. Fetch by sessionId (agent only for unbound frames) and verify the first 16 hex digits of SHA-256 against jpegDigest. " +
         "`refresh` carries {agent, at, digest} without pixels. Session events add sessionId, generation and, when available, attempt, step and heartbeatAt. A matching capture adds pageEpoch, frameId, viewport {width,height} in CSS pixels and contentRect {x,y,width,height} in JPEG pixels. " +
         "`suspend` carries {agent, at, sessionId, generation, attempt, step, heartbeatAt}. Clear that session’s picture and rewind history on suspend or `end` {agent, at, url}. Frame and refresh ids are f~<sessionId-or-agent>~<digest>~<at>. End and suspend use e~ with the same fields and a zero digest when no picture remains. Last-Event-ID resumes from the newest picture only. An unknown generation can cause another suspend and frame. " +
         "`control` carries {agent, sessionId, generation, epoch, state}, optional ISO-8601 expiresAt and deadlineAt, and for the matching holder lastAck, nextSeq and outcome (pending, applied or outcome_unknown). " +

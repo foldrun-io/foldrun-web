@@ -11,6 +11,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { Button } from "@foldrun/ui/react/button";
 import { Checkbox } from "@foldrun/ui/react/choice";
 import { Textarea } from "@foldrun/ui/react/input";
+import { LIVE_KEY } from "@/platform/live-control-contract";
 import { liveClient, type Change, type Control, type Input, type LivePage } from "./live-control-client";
 import { controlState, framePoint, pageOf, releaseKeys, browserLabel, browseStatus, REWIND_FRAMES, frameAge, liveFrameOf, mediaFiles, mediaKind, recordingLabel } from "@/components/run-browser-model";
 import { useViewerTime } from "@/components/viewer-time";
@@ -49,7 +50,7 @@ function RecTime({ at }: { at: Date }) {
  *  with its Last-Event-ID. A step that is not running reads its last frame
  *  once (GET …/live?agent=) and keeps nothing open. */
 function useLiveFrames(workspace: string, runId: string, agent: string, active: boolean, attempt?: string, selected?: string) {
-  const [frames, setFrames] = useState<Frame[]>([]);
+  const [all, setFrames] = useState<Frame[]>([]);
   const [rewind, setRewind] = useState<number | null>(null); // index into frames, null = newest
   const [connected, setConnected] = useState(false);
   const [change, setChange] = useState(0);
@@ -58,36 +59,44 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
   const base = `/v1/projects/${encodeURIComponent(workspace)}/runs/${encodeURIComponent(runId)}/live`;
   useEffect(() => {
     const query = new URLSearchParams({ agent, ...(selected ? { sessionId: selected } : {}), ...(attempt ? { attempt } : {}) });
+    if (attempt && !selected) query.set("legacy", "1");
     let stopped = false;
     const keep = (next: Frame[]) => {
-      while (next.length > REWIND_FRAMES) URL.revokeObjectURL(next.shift()!.src);
       kept.current = next;
       setFrames(next);
     };
     const clear = (session?: string) => {
-      setRewind(null);
+      if (session === undefined || kept.current[0]?.session === session) setRewind(null);
       keep(kept.current.filter(f => {
         if (session !== undefined && f.session !== session) return true;
         URL.revokeObjectURL(f.src);
         return false;
       }));
     };
-    if (active && kept.current.at(-1)?.session) clear();
+    if (active && (selected || kept.current.some(f => f.session))) clear();
     /** A frame unless it is the one shown already: the same picture, address and state. */
     const add = (f: Omit<Frame, "src">, bytes: Blob) => {
-      const last = kept.current[kept.current.length - 1];
+      // Keep each session contiguous. The first group is the selected
+      // browser until explicitly switched, suspended or ended.
+      const next = kept.current.slice();
+      const i = next.findLastIndex(item => item.session === f.session);
+      const last = next[i];
       // The same picture: by its bytes on the stream, by its time when the one read follows the stream.
-      if (last && last.session === f.session && (last.digest === f.digest || last.at === f.at) && last.url === f.url && last.ended === f.ended &&
+      if (last && (last.digest === f.digest || last.at === f.at) && last.url === f.url && last.ended === f.ended &&
           last.engine === f.engine && last.version === f.version && last.fallbackReason === f.fallbackReason) {
         // A static page is still sending frames. Refresh its age without
         // adding duplicate images to the rewind buffer.
         // A one-off fetch only has a timestamp. Keep the stream digest
         // whichever arrives first, so later refresh events match.
         const digest = active ? f.digest : last.digest;
-        keep([...kept.current.slice(0, -1), { ...last, ...f, digest }]);
+        next[i] = { ...last, ...f, digest };
+        keep(next);
         return;
       }
-      keep([...kept.current, { ...f, src: URL.createObjectURL(bytes) }]);
+      next.splice(i < 0 ? next.length : i + 1, 0, { ...f, src: URL.createObjectURL(bytes) });
+      if (i >= REWIND_FRAMES - 1 && next[i + 1 - REWIND_FRAMES].session === f.session)
+        URL.revokeObjectURL(next.splice(i + 1 - REWIND_FRAMES, 1)[0].src);
+      keep(next);
     };
     if (!active) {
       void (async () => {
@@ -113,7 +122,7 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
     source.addEventListener("control", e => {
       try {
         const { sessionId } = JSON.parse(e.data);
-        if (sessionId === kept.current.at(-1)?.page?.sessionId) setChange(n => n + 1);
+        if (sessionId === kept.current[0]?.session) setChange(n => n + 1);
       } catch { setConnected(false); }
     });
     source.addEventListener("suspend", (e) => {
@@ -123,9 +132,15 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
       } catch { /* malformed event */ }
     });
     source.addEventListener("frame", (e) => {
-      const f = liveFrameOf((e as MessageEvent<string>).data);
-      setConnected(!!f);
-      if (!f) return;
+      const { data } = e as MessageEvent<string>;
+      const f = liveFrameOf(data);
+      if (!f) {
+        try {
+          if (JSON.parse(data).sessionId === kept.current[0]?.session) setConnected(false);
+        } catch { setConnected(false); }
+        return;
+      }
+      if (!kept.current.length || f.session === kept.current[0].session) setConnected(true);
       const { bytes, ...rest } = f;
       add(rest, new Blob([bytes], { type: "image/jpeg" }));
     });
@@ -139,7 +154,7 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
         const ended = e.type === "end";
         if (typeof at !== "string" || (!ended && digest !== last.digest)) return;
         if (ended && session) return clear(session);
-        setConnected(!ended);
+        if (session === kept.current[0]?.session) setConnected(!ended);
         // A hosted end dates the transition, not a new capture.
         const next = kept.current.slice();
         next[i] = { ...last, ended, at: ended && session ? last.at : at, heartbeatAt: heartbeatAt ?? last.heartbeatAt, page: pageOf(meta) };
@@ -153,7 +168,15 @@ function useLiveFrames(workspace: string, runId: string, agent: string, active: 
     return () => { stopped = true; source.close(); };
   }, [base, agent, active, attempt, selected, binding]);
   useEffect(() => () => kept.current.forEach((f) => URL.revokeObjectURL(f.src)), []);
-  return { frames, rewind, setRewind, connected, change, base, binding };
+  const select = (session?: string) => {
+    setRewind(null);
+    const next = [...kept.current.filter(f => f.session === session), ...kept.current.filter(f => f.session !== session)];
+    kept.current = next;
+    setFrames(next);
+  };
+  const sessions = [...new Set(all.map(f => f.session))];
+  const frames = all.filter(f => f.session === sessions[0]);
+  return { frames, sessions, select, rewind, setRewind, connected, change, base, binding };
 }
 
 export function BrowserTheater({
@@ -179,7 +202,7 @@ export function BrowserTheater({
   files: File[];
   hrefOf: (f: File) => string;
 }) {
-  const { frames, rewind, setRewind, connected, change, base, binding } = useLiveFrames(workspace, runId, agent, active, step.attemptId ?? undefined, needsYou?.sessionId);
+  const { frames, sessions, select, rewind, setRewind, connected, change, base, binding } = useLiveFrames(workspace, runId, agent, active, step.attemptId ?? undefined, needsYou?.sessionId);
   const media = useMemo(() => mediaFiles(files), [files]);
   // Newest recording last: by the time in its name, else as listed.
   const videos = media
@@ -297,6 +320,13 @@ export function BrowserTheater({
     </div>
   );
 
+  const browsers = sessions.length > 1 && !needsYou && <div className="flex flex-wrap gap-2 px-3 py-2">
+    {sessions.map((session, i) => <Button key={session ?? ""} disabled={i === 0}
+      onClick={() => { select(session); pick({ kind: "live" }); }}>
+      {$t("components.run-browser.session", { id: session ?? agent })}
+    </Button>)}
+  </div>;
+
   const body = (
     <div className={`palette-fixed overflow-hidden border border-gray-800 bg-neutral-900 shadow-sm ${theater ? "flex h-full flex-col rounded-lg" : "mb-3 rounded-lg"}`}>
       {note && <div className="px-3 pt-2 text-gray-100">{note}</div>}
@@ -331,9 +361,9 @@ export function BrowserTheater({
         )}
       </div>
       {page && mayControl && client ? (
-        <LiveControls question={needsYou?.question} key={JSON.stringify([base, sessionId, generation])} {...{ client, page, now, theater, connected, change }}
+        <LiveControls browsers={browsers} question={needsYou?.question} key={JSON.stringify([base, sessionId, generation])} {...{ client, page, now, theater, connected, change }}
           url={latest.url} current={live && current.kind === "live" && rewind === null && now - Date.parse(latest.at) <= 3000}>{stage}</LiveControls>
-      ) : <div className={theater ? "min-h-0 flex-1" : ""}>{stage}</div>}
+      ) : <>{browsers}<div className={theater ? "min-h-0 flex-1" : ""}>{stage}</div></>}
       {/* Rewind: the minute of frames this page has seen, while live. */}
       {current.kind === "live" && frames.length > 1 && (
         <div className="flex items-center gap-3 border-t border-gray-800 px-3 py-2 text-[11px] text-fg-subtle">
@@ -372,8 +402,8 @@ export function BrowserTheater({
   return body;
 }
 
-function LiveControls({ question, client, page, now, connected, change, current, theater, url, children }: {
-  question?: string; client: ReturnType<typeof liveClient>; page: LivePage; now: number; connected: boolean; change: number; current: boolean;
+function LiveControls({ browsers, question, client, page, now, connected, change, current, theater, url, children }: {
+  browsers: React.ReactNode; question?: string; client: ReturnType<typeof liveClient>; page: LivePage; now: number; connected: boolean; change: number; current: boolean;
   theater: boolean; url: string; children: React.ReactNode;
 }) {
   const [status, setStatus] = useState<Control>();
@@ -394,7 +424,7 @@ function LiveControls({ question, client, page, now, connected, change, current,
       return client.status();
     }) : client.status();
     return result.then(next => {
-      if (id === request.id) setStatus({ ...next, deadlineAt: next.deadlineAt ?? new Date(Date.now() + next.remainingSec * 1000).toISOString() });
+      if (id === request.id) setStatus(next);
     }, error => {
       if (id !== request.id) return;
       setStatus(undefined);
@@ -410,7 +440,9 @@ function LiveControls({ question, client, page, now, connected, change, current,
     else setStatus(undefined);
     return () => { request.active = false; request.id++; clearTimeout(request.timer); };
   }, [read, connected, change]);
-  const seconds = connected && status?.deadlineAt ? Math.min(status.remainingSec, Math.ceil((Date.parse(status.deadlineAt) - now) / 1000)) : 0;
+  // Watching an idle page spends none of its quoted allowance.
+  const seconds = !connected || !status ? 0 : status.deadlineAt
+    ? Math.min(status.remainingSec, Math.ceil((Date.parse(status.deadlineAt) - now) / 1000)) : status.remainingSec;
   const state = controlState(status, current && blocked !== page.frameId && !pending && (!status?.expiresAt || Date.parse(status.expiresAt) > now), seconds);
   const held = state === "driving" || state === "paused";
   const renewMs = status?.renewMs ?? 5000;
@@ -429,11 +461,20 @@ function LiveControls({ question, client, page, now, connected, change, current,
       void client.change(status, operation).then(async next => {
         if (next.state !== "idle" || next.epoch !== status.epoch + 1) throw Error();
         if (question) await client.handback(question);
-      }).catch(err => setAnswerError(err.message && err.message !== "outcome_unknown" ? err.message : $t("components.run-browser.unknown")))
+      }).catch(err => {
+        switch (err?.reason) {
+          case "busy": return setAnswerError($t("components.run-browser.busy"));
+          case "stale": case "expired": case "not_holder": case "disabled":
+            return setAnswerError($t("components.run-browser.controlEnded"));
+          case "gap": case "outcome_unknown": return setAnswerError($t("components.run-browser.unknown"));
+          default: setAnswerError($t("components.run-browser.handbackFailed"));
+        }
+      })
         .finally(() => { setPending(false); void read(); });
     } else void read(operation, status).finally(() => setPending(false));
   }
   return <>
+    {!pending && !status?.mine && browsers}
     {answerError && <p role="alert">{answerError}</p>}
     {status && state !== "off" && (held || origin) && (
       <div className="flex flex-wrap items-center gap-2 bg-surface px-3 py-2 text-xs text-fg">
@@ -498,6 +539,7 @@ function InputSurface({ client, page, status, failed }: { client: ReturnType<typ
     }
     function key(e: KeyboardEvent) {
       if (!focused() || (e.type === "keydown" && !ready()) || e.isComposing || e.key === "Process" || e.key === "Dead" || e.keyCode === 229) return;
+      if (!LIVE_KEY.test(e.key) || !/^[\w.-]{1,128}$/.test(e.code)) return;
       if (e.key === "Escape") { e.stopPropagation(); el.blur(); return; }
       if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !keys.has(e.code)) return;
       e.preventDefault();

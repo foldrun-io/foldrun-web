@@ -429,6 +429,16 @@ test("JPEG lookup skips a newer ended session and never substitutes an unscoped 
   await frame(runId, "scout", 2);
   assert.equal((await get("&sessionId=" + other.session)).status, 204);
   assert.equal((await get("&attempt=retry")).status, 204);
+  const legacy = await get("&attempt=retry&legacy=1");
+  assert.equal(legacy.status, 200);
+  assert.equal(legacy.headers.get("X-Foldrun-Live-Session"), null);
+  assert.equal((await get("&attempt=retry&legacy=1&sessionId=" + other.session)).status, 204);
+  const { LiveFollower } = await import("../server/live-stream.ts");
+  const view = new LiveFollower(TENANT, runId, "scout", null, { project: WS, attempt: "retry", legacy: true });
+  const [event] = await view.look();
+  assert.equal(event.data.jpeg, jpeg(2).toString("base64"));
+  assert.equal(event.data.sessionId, undefined);
+  assert.equal(event.data.frameId, undefined);
 });
 
 test("watching never grants control, and a cookie write checks origin before reading input", async () => {

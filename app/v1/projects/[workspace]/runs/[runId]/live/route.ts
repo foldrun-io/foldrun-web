@@ -31,7 +31,7 @@ export async function GET(
     const agent = req.nextUrl.searchParams.get("agent");
     const session = req.nextUrl.searchParams.get("sessionId");
     const attempt = req.nextUrl.searchParams.get("attempt");
-    const sources = await liveSources(tenant, runId, { project: workspace, agent, session, attempt });
+    const sources = await liveSources(tenant, runId, { project: workspace, agent, session, attempt, legacy: req.nextUrl.searchParams.get("legacy") === "1" });
     const sorted = Object.entries(sources).sort(([, a], [, b]) => b.at.localeCompare(a.at));
     if (!agent && !session) {
       // A session cursor also advances on start, suspend, resume and end.

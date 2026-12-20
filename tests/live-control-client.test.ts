@@ -122,3 +122,12 @@ test("handback fences new input and waits for the last batch, including the batc
     fetch.mock.restore();
   }
 });
+
+test("handback preserves the refusal reason without exposing the server's text", async t => {
+  const client = liveClient("demo", "run-test", "s", 2, "viewer");
+  for (const body of [{ error: "Internal detail", reason: "busy" }, { error: { message: "Internal detail", reason: "busy" } }]) {
+    const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(body, { status: 409 }));
+    await assert.rejects(client.handback("q"), { reason: "busy", message: "" });
+    fetch.mock.restore();
+  }
+});

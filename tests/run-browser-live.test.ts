@@ -77,15 +77,18 @@ test("suspension drops only its own rewind slots and a hosted end preserves capt
   BrowserTheater({ workspace: "desk", runId: "run", agent: "scout", files: [], hrefOf: () => "", step: { events: [] }, active: true, now: Date.now() });
   effects.forEach(fn => fn());
   const send = (type: string, session: string, at: string) => source.dispatchEvent(new MessageEvent(type, {
-    data: JSON.stringify({ sessionId: session, at, heartbeatAt: at, digest: "abc", ...(type === "frame" && { jpeg: "/9j/2Q==" }) }),
+    data: JSON.stringify({ sessionId: session, at, heartbeatAt: at, digest: session === "a" ? at : "abc", ...(type === "frame" && { jpeg: "/9j/2Q==" }) }),
   }));
   const frames = () => state[0] as { session: string; src: string; ended: boolean; at: string }[];
   send("frame", "a", "1");
   send("frame", "b", "2");
   send("frame", "a", "3");
-  const [a, b, c] = frames();
+  const [a, c, b] = frames();
+  assert.deepEqual(frames().map(f => f.session), ["a", "a", "b"]);
+  send("frame", "b", "4");
+  assert.deepEqual(frames().map(f => f.session), ["a", "a", "b"], "other captures keep the selected browser and its rewind history");
   send("suspend", "a", "4");
-  assert.deepEqual(frames(), [b]);
+  assert.deepEqual(frames().map(f => f.src), [b.src]);
   assert.deepEqual(revoke.mock.calls.map(call => call.arguments[0]), [a.src, c.src]);
   send("refresh", "b", "5");
   send("end", "b", "6");

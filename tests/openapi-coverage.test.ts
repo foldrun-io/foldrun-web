@@ -186,3 +186,12 @@ test("project move operations document browser sessions and CLI sign-ins", () =>
   assert.equal(doc.components.securitySchemes.cliLogin.scheme, "bearer");
   assert.equal(doc.components.securitySchemes.session.in, "cookie");
 });
+
+test("answer requests require guidance or an affirmative handback", () => {
+  const body = SHAPES["POST /v1/projects/{project}/runs/{runId}/answer"].body!;
+  assert.deepEqual(body.required, ["question"]);
+  assert.deepEqual(body.anyOf, [
+    { required: ["answer"], properties: { answer: { pattern: "\\S" } } },
+    { required: ["handback"], properties: { handback: { const: true } } },
+  ]);
+});

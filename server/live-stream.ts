@@ -215,7 +215,7 @@ export class LiveFollower {
         continue;
       }
       this.seenAt.set(name, at);
-      const sessionId = got.meta.session ?? got.meta.sessionId, generation = got.meta.generation;
+      const sessionId = got.meta.session ?? (this.filter.legacy ? undefined : got.meta.sessionId), generation = got.meta.generation;
       const { frameId, pageEpoch, viewport, contentRect } = got.meta;
       const identity = sessionId ? { sessionId, generation, ...(frameId && { frameId, pageEpoch, viewport, contentRect }) } : {};
       const { digest, jpegDigest } = digestsOf(got.jpeg, JSON.stringify(got.meta.browser ?? got.meta.engine));

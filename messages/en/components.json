@@ -1568,6 +1568,9 @@
     "yourRoleCannotDoThisIt": "Your role cannot do this — it needs {v0} or above"
   },
   "run-browser": {
+    "session": "Browser {id}",
+    "controlEnded": "Control is no longer available. Check the current browser status.",
+    "handbackFailed": "Could not confirm handback. Check the browser and question before trying again.",
     "take": "Take control",
     "handBack": "Hand back",
     "discard": "Discard",
