@@ -316,7 +316,7 @@ export async function apiGate(req: NextRequest, alias: LegacyAlias | null = null
   const outgoing = alias?.route ?? dep?.route;
   if (caller) recordApiCall({ tenant: caller.tenant, version: version.version, ...(outgoing ? { route: outgoing, credential: caller.who } : {}) });
   if (alias && !legacyAliasOpen(undefined, sunsetAt)) {
-    return { refuse: NextResponse.json(errorBody(`${alias.route} was removed on ${sunsetAt}: it is ${alias.target} now`, 404, { code: "route_moved" }, shape, brandForHost(req.headers.get("host"))), { status: 404 }), headers, requestHeaders: {} };
+    return { refuse: NextResponse.json(errorBody(`${alias.route} was removed on ${sunsetAt}: it is ${alias.target} now. From the foldrun CLI, run \`foldrun update\``, 404, { code: "route_moved" }, shape, brandForHost(req.headers.get("host"))), { status: 404 }), headers, requestHeaders: {} };
   }
   // A route that moved, past its sunset: where it went, never a bare 404.
   if (dep?.movedTo && dep.sunsetAt && dep.sunsetAt <= new Date().toISOString().slice(0, 10)) {
