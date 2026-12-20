@@ -1,6 +1,6 @@
 // Warnings before an API route is switched off.
 //
-// A route in DEPRECATIONS (api-version.ts) still answers, with Deprecation
+// A deprecated route or legacy alias still answers, with Deprecation
 // and Sunset headers — which a script reads no more than a person reads a
 // log. So an account that called it in the last 30 days hears about it by
 // mail, from the platform's usage counts (platform api-usage.ts), with which
@@ -28,7 +28,7 @@ import { opsError } from "@/lib/ops-log.ts";
 import { platformMail } from "@/lib/notify";
 import { sendMail } from "@/lib/mail";
 import { callersOf, markNoticesSent, noticesSent, pruneApiUsage, type AccountUsage } from "@/platform/api-usage";
-import { DEPRECATIONS, type Deprecation } from "./api-version.ts";
+import { usageDeprecations, type Deprecation } from "./api-version.ts";
 import { ownerOf } from "./users.ts";
 import { installOrigin } from "@/server/auth-flows";
 
@@ -92,7 +92,7 @@ export function deprecationNotice(
  * 30 days and has not had the step now due. Returns how many were sent. Also
  * drops usage rows past their keeping, on the same hourly beat.
  */
-export async function warnDeprecatedCallers(now = Date.now(), send: Send = resend, deprecations: Deprecation[] = DEPRECATIONS): Promise<number> {
+export async function warnDeprecatedCallers(now = Date.now(), send: Send = resend, deprecations: Deprecation[] = usageDeprecations()): Promise<number> {
   let sent = 0;
   for (const d of deprecations) {
     const due = stepsDue(d, now);

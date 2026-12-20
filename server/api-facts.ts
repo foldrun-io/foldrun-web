@@ -12,11 +12,10 @@ import { apiOrigin, installOrigin } from "./auth-flows.ts";
 import { brandAddress, discoveryBrand } from "./brand.ts";
 import { brandDocsLink, type Brand } from "@/platform/team-brand";
 import { addressFor } from "./iran-front.ts";
-import { CURRENT_API_VERSION, DEPRECATIONS, VERSION_SUPPORT_MONTHS, releasedVersions, type Deprecation } from "./api-version.ts";
-import { legacyDeprecations } from "./legacy-routes.ts";
+import { CURRENT_API_VERSION, VERSION_SUPPORT_MONTHS, releasedVersions, usageDeprecations, type Deprecation } from "./api-version.ts";
 
 /** The last 30 days, with each deprecated route's dates beside its use. */
-export async function apiUsageFacts(tenant: string, deprecations: Deprecation[] = [...DEPRECATIONS, ...legacyDeprecations()], brand: Brand = "foldrun") {
+export async function apiUsageFacts(tenant: string, deprecations: Deprecation[] = usageDeprecations(), brand: Brand = "foldrun") {
   try {
     const usage = await apiUsageFor(tenant, 30);
     return {
@@ -60,6 +59,6 @@ export async function apiFactsFor(tenant: string, scope: readonly string[] | nul
     // own for it (21 Nov 2026). /v1/version answers the same pair, open.
     // On CloudAgent's hosts its own addresses (server/brand.ts brandAddress).
     urls: { api: addressFor(req, brandAddress(apiOrigin(), req ? discoveryBrand(req) : "foldrun", "api")), app: brandAddress(installOrigin(), req ? discoveryBrand(req) : "foldrun", "app") },
-    ...(scope === null ? { usage: await apiUsageFacts(tenant, DEPRECATIONS, req ? discoveryBrand(req) : "foldrun") } : { usage: null, usageHidden: true as const }),
+    ...(scope === null ? { usage: await apiUsageFacts(tenant, undefined, req ? discoveryBrand(req) : "foldrun") } : { usage: null, usageHidden: true as const }),
   };
 }

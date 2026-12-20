@@ -33,7 +33,7 @@ import { PROJECT_RESPONSE_ROUTES, projectResponseNames } from "./project-respons
 import { API_VERSION } from "./release.ts";
 import { accountRouteRemovals, organizationRouteRemovals, projectRouteRemovals, shelfRouteRemovals } from "./v1-path.ts";
 import { PUBLIC_NAME_ROUTES, fromPublic, withOldNamesBeside } from "./public-names.ts";
-import { routedPath } from "./legacy-routes.ts";
+import { legacyDeprecations, routedPath } from "./legacy-routes.ts";
 
 export const CURRENT_API_VERSION = API_VERSION;
 export const LEGACY_TOPPED_UP_USD = Symbol("legacy topped-up balance");
@@ -715,6 +715,11 @@ export function deprecationHeaders(d: Pick<Deprecation, "deprecatedAt" | "sunset
   if (d.sunsetAt) out.sunset = new Date(d.sunsetAt).toUTCString();
   if (d.link) out.link = `<${d.link}>; rel="deprecation"; type="text/html"`;
   return out;
+}
+
+/** Usage reports and warnings include aliases without publishing them in the changelog. */
+export function usageDeprecations(): Deprecation[] {
+  return [...DEPRECATIONS, ...legacyDeprecations()];
 }
 
 /** The deprecation that covers this request, if any. */

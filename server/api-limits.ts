@@ -303,7 +303,7 @@ export async function apiGate(req: NextRequest, alias: LegacyAlias | null = null
   const shape = errorShapeFor(version.version, browser);
   headers["foldrun-version"] = version.version;
   const dep = deprecationFor(req.method, req.nextUrl.pathname);
-  if (dep) Object.assign(headers, deprecationHeaders(dep));
+  if (dep && !alias) Object.assign(headers, deprecationHeaders(dep));
   const sunsetAt = alias ? legacySunset() : null;
   if (alias) {
     Object.assign(headers, deprecationHeaders({ deprecatedAt: LEGACY_ALIAS_DEPRECATED_AT, sunsetAt: sunsetAt ?? undefined, link: LEGACY_ALIAS_LINK }));

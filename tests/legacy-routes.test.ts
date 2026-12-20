@@ -109,6 +109,7 @@ test("each old path goes where the rename sent it", () => {
 
 test("the proxy rewrites an alias with its query, Deprecation, Sunset and the successor", async (t) => {
   sunsetSet(t);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-21T00:00:00Z") });
   const lines: string[] = [];
   t.mock.method(console, "log", (...args: unknown[]) => { lines.push(args.join(" ")); });
   const res = await proxy(new NextRequest("http://x/v1/workspaces/desk/sessions/c1/messages?waiting=1"));
@@ -159,6 +160,14 @@ test("the sunset is the console's api.legacy_sunset; unset, an alias answers wit
   process.env.FOLDRUN_API_LEGACY_SUNSET = "2027-02-03";
   assert.equal(legacySunset(), "2027-02-03", "a new value is read on the next request, no restart");
   assert.equal((await proxy(new NextRequest("http://x/v1/workspaces"))).headers.get("sunset"), new Date("2027-02-03").toUTCString());
+});
+
+test("an open-ended alias does not inherit the target's Sunset header", async (t) => {
+  sunsetSet(t, null);
+  const res = await proxy(new NextRequest("http://x/v1/workspaces/desk/repo"));
+  assert.ok(res.headers.get("x-middleware-rewrite"));
+  assert.equal(res.headers.get("sunset"), null);
+  assert.match(res.headers.get("link") ?? "", /<\/v1\/projects\/desk\/repo>; rel="successor-version"/);
 });
 
 test("past the sunset an alias is a 404 that names the new route", async (t) => {
