@@ -11,6 +11,7 @@ import path from "node:path";
 import { NextRequest } from "next/server";
 import { proxy } from "../proxy.ts";
 import { ROUTE_REMOVALS } from "../server/api-version.ts";
+import { publicBody } from "../server/public-names.ts";
 import {
   LEGACY_ALIAS_VERSION, LEGACY_OPERATIONS, legacyAlias, legacyAliasOpen, legacyDeprecations, legacySunset, legacyTarget, routedPath,
 } from "../server/legacy-routes.ts";
@@ -192,4 +193,12 @@ test("a handler reads an alias as its new path, so scope checks and names see th
   assert.equal(at("GET", "/v1/projects/desk/runs"), "/v1/projects/desk/runs");
   assert.equal(at("POST", "/v1/hooks/acme/desk/note"), "/v1/hooks/acme/desk/note", "R2 is never read as a shelf");
   assert.equal(at("DELETE", "/v1/workspaces/desk/runs"), "/v1/workspaces/desk/runs", "no alias, no mapping");
+});
+
+test("an aliased answer is in the public names of its new route (agents, not steps)", () => {
+  const record = { id: "r1", steps: [{ agent: "shell", status: "done" }] };
+  const at = (p: string) => publicBody(new Request("http://x" + p), record) as Record<string, unknown>;
+  const now = at("/v1/projects/desk/runs/r1");
+  assert.ok("agents" in now && !("steps" in now), JSON.stringify(now));
+  assert.deepEqual(at("/v1/workspaces/desk/runs/r1"), now, "the rewrite leaves the old URL on the request; the names must not follow it");
 });
