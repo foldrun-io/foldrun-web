@@ -289,3 +289,169 @@ test("one look sends at most one frame, and a busy agent does not starve another
   }
   assert.ok(seen.includes("c"), `c was never sent: ${seen.join(",")}`);
 });
+
+test("watching never grants control, and a cookie write checks origin before reading input", async () => {
+  const input = await import("../app/v1/projects/[workspace]/runs/[runId]/live/input/route.ts");
+  const control = await import("../app/v1/projects/[workspace]/runs/[runId]/live/control/route.ts");
+  const ctx = { params: Promise.resolve({ workspace: WS, runId: "run-auth" }) };
+  const post = (path: string, headers: Record<string, string>) => new NextRequest(`http://x/v1/projects/${WS}/runs/run-auth/live/${path}`,
+    { method: "POST", headers, body: "PRIVATE_INPUT" });
+  assert.equal((await input.POST(post("input", { authorization: "Bearer " + key }), ctx)).status, 403);
+  const admin = await createApiKey(TENANT, "manual", undefined, undefined, "admin");
+  assert.equal((await control.POST(post("control", { authorization: "Bearer " + admin.key }), ctx)).status, 401);
+  const { createUser, mintSession, SESSION_COOKIE } = await import("../server/users.ts");
+  process.env.FOLDRUN_OPEN_SIGNUP = "1";
+  process.env.FOLDRUN_RUN_ISOLATION = "container";
+  const { value } = await mintSession(await createUser("person@live.test", "a long and unusual passphrase 42!", "live-owner", { request: "free" }));
+  const req = post("input", { cookie: SESSION_COOKIE + "=" + value, origin: "https://elsewhere.test" });
+  const res = await input.POST(req, ctx);
+  assert.equal(res.status, 403);
+  assert.equal(req.bodyUsed, false);
+  assert.doesNotMatch(await res.text(), /PRIVATE_INPUT/);
+});
+
+test("a Project editor takes control, binds input to a scoped SSE frame and observes its acknowledgement", async t => {
+  const { createAccountOwner, mintSession, SESSION_COOKIE } = await import("../server/users.ts");
+  const { liveControls: controls, digest } = await import("@/platform/live-control");
+  const { generateKeyPairSync, createHash } = await import("node:crypto");
+  const { withErrorShape } = await import("../server/error-shape.ts");
+  const control = await import("../app/v1/projects/[workspace]/runs/[runId]/live/control/route.ts");
+  const input = await import("../app/v1/projects/[workspace]/runs/[runId]/live/input/route.ts");
+  const tenant = "live-driver", runId = "run-drive", sessionId = "tab-01", clientId = "random-client-0001";
+  const person = await createAccountOwner("driver@live.test", "an unusually long passphrase 723", tenant, () => {});
+  const cookie = SESSION_COOKIE + "=" + (await mintSession(person)).value;
+  const project = path.join(DATA, tenant, "workspaces", WS);
+  fs.mkdirSync(path.join(project, "runs"), { recursive: true });
+  fs.writeFileSync(path.join(project, "AGENTS.md"), "---\nname: desk\n---\n");
+  const ctx = { params: Promise.resolve({ workspace: WS, runId }) };
+  const root = `http://x/v1/projects/${WS}/runs/${runId}/live/`;
+  const post = (kind: "input" | "control", payload: unknown, id = "") => {
+    const req = new NextRequest(root + kind, { method: "POST", headers: { cookie, origin: "http://x", "idempotency-key": id },
+      body: typeof payload === "string" ? payload : JSON.stringify(payload) });
+    return withErrorShape("anthropic", () => (kind === "input" ? input : control).POST(req, ctx));
+  };
+  const binding = { sessionId, generation: 1, epoch: 0, clientId };
+  const take = { ...binding, action: "take", acknowledged: true };
+  // No run exists yet. Refuse malformed or oversized requests before looking for it.
+  for (const body of [{ ...take, mode: "discard" }, { ...take, action: "steal" }, { ...take, clientId: "one\0two" }, { ...take, discard: false }])
+    assert.equal((await post("control", body)).status, 400);
+  assert.equal((await post("control", " ".repeat(16385))).status, 413);
+  assert.equal((await post("input", { events: Array(33).fill({}) })).status, 413);
+  fs.writeFileSync(path.join(project, "runs", runId + ".json"), JSON.stringify({ id: runId, status: "running", steps: [
+    { agent: "scout", status: "running", attemptId: "go", sandbox: { ref: "pod", kind: "k8s" }, holding: { cpus: 1, memGiB: 1 } },
+  ] }));
+  const old = { store: controls.store, audit: controls.audit, enabled: process.env.FOLDRUN_RUNNER_BROWSER_TAKEOVER };
+  const abort = new AbortController();
+  t.after(() => {
+    abort.abort();
+    controls.store = old.store;
+    controls.audit = old.audit;
+    if (old.enabled === undefined) delete process.env.FOLDRUN_RUNNER_BROWSER_TAKEOVER;
+    else process.env.FOLDRUN_RUNNER_BROWSER_TAKEOVER = old.enabled;
+  });
+  process.env.FOLDRUN_RUNNER_BROWSER_TAKEOVER = "1";
+  let stored: string | null = null, ciphertext = "";
+  controls.audit = async () => {};
+  controls.store = {
+    async get() { return stored; },
+    async cas(_k, prior, next, q) {
+      if (stored !== prior) return false;
+      stored = next;
+      if (typeof q === "object") ciphertext = q.ciphertext;
+      return q === "consume" ? ciphertext : null;
+    },
+  };
+  const scope = { tenant, project: WS, runId, sessionId };
+  const bytes = jpeg(8), hash = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+  const frame = { sessionId, generation: 1, frameId: hash + ".2", pageEpoch: 4, viewport: { width: 800, height: 600 },
+    contentRect: { x: 0, y: 0, width: 400, height: 300 } };
+  const now = Date.now();
+  await controls.open(scope, { ...frame, frameId: hash + ".1", agent: "scout", publicKey: generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "pem" }).toString(),
+    at: now, validUntil: now + 15000, hardEnd: now + 60000, busy: false, waitSec: 30, pod: "pod", attempt: "go", step: 0, lease: "lease", credential: digest("controller") });
+  const poll = (extra = {}) => controls.controller(scope, "controller", "lease", { epoch: 1, generation: 1, busy: false, ...extra }, frame);
+  const taking = post("control", take, "take-once");
+  await until(() => stored?.includes('"claiming"') === true);
+  await poll({ action: "idle" });
+  const result = await taking;
+  assert.equal(result.status, 200);
+  const { control: status } = await result.json();
+  assert.equal(status.mine, true);
+  assert.equal(status.sessionId, sessionId);
+  assert.ok(Date.parse(status.expiresAt) <= Date.parse(status.deadlineAt));
+  const replay = await post("control", take, "take-once");
+  assert.equal(replay.headers.get("idempotent-replayed"), "true");
+  assert.deepEqual(await replay.json(), { control: status });
+  const meta = { sessionId, generation: 1, url: "https://example.com", engine: "chrome", agent: "scout", at: new Date(now).toISOString(), ended: false };
+  await putLiveFrame(tenant, runId, { ...meta, sessionId: "other", agent: "a" }, jpeg(3));
+  await putLiveFrame(tenant, runId, meta, bytes);
+  const stream = await route.GET(new NextRequest(root + "stream?sessionId=" + sessionId + "&clientId=" + clientId, { headers: { cookie }, signal: abort.signal }), ctx);
+  const reader = stream.body!.getReader();
+  const read = async () => JSON.parse(new TextDecoder().decode((await reader.read()).value).match(/^data: (.+)$/m)![1]!);
+  assert.equal((await read()).state, "held");
+  const event = await read();
+  for (const [k, v] of Object.entries(frame)) assert.deepEqual(event[k], v);
+  // A later controller capture of the same JPEG needs no second upload.
+  frame.frameId = hash + ".3";
+  await poll();
+  const refresh = await read();
+  assert.equal(refresh.frameId, frame.frameId);
+  assert.equal(refresh.jpeg, undefined);
+  const { LiveFollower } = await import("../server/live-stream.ts");
+  const record = await controls.read(scope);
+  assert.equal(new LiveFollower(tenant, runId, "other", null).bindControl([], record, person.id, clientId), null);
+  assert.equal(new LiveFollower(tenant, runId, null, null, "other").bindControl([], record, person.id, clientId), null);
+  assert.equal(new LiveFollower(tenant, runId, null, null).bindControl([], record, "other", clientId)?.lastAck, undefined);
+  const bound = { ...binding, epoch: status.epoch, controlId: status.controlId };
+  const batch = { ...bound, frameId: refresh.frameId, pageEpoch: refresh.pageEpoch, firstSeq: 1, events: [{ type: "text", text: "test" }] };
+  const gap = await post("input", { ...batch, firstSeq: 2 });
+  assert.equal(gap.status, 409);
+  assert.equal((await gap.json()).error.reason, "gap");
+  const queued = await post("input", batch);
+  const receipt = await queued.json();
+  assert.deepEqual(receipt, { input: { accepted: 1, batchId: (await controls.read(scope)).batch!.batchId, status: "queued" } });
+  assert.equal((await read()).outcome, "pending");
+  const delivery = await poll();
+  assert.equal(delivery.batch?.batchId, receipt.input.batchId);
+  await poll({ action: "input", firstSeq: 1, lastAck: 1 });
+  const ack = await read();
+  assert.equal(ack.lastAck, 1);
+  assert.equal(ack.outcome, "applied");
+  assert.equal(ack.controlId, undefined);
+  const get = () => control.GET(new NextRequest(root + "control?sessionId=" + sessionId + "&clientId=" + clientId, { headers: { cookie } }), ctx);
+  assert.equal((await (await get()).json()).control.lastAck, 1);
+  const nowMs = Date.now();
+  stored = JSON.stringify({ ...await controls.read(scope), times: Array(20).fill(nowMs) });
+  const limited = await post("input", { ...batch, firstSeq: 2 });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "1");
+  assert.equal((await limited.json()).error.retry_after, 1);
+  const renew = await post("control", { ...bound, action: "renew" }, "take-once");
+  assert.equal(renew.status, 200, "a heartbeat ignores the take replay key");
+  assert.equal(renew.headers.get("idempotent-replayed"), null);
+  const { ProjectMoving } = await import("@/platform/project-move-fence");
+  const readStore = controls.store.get;
+  controls.store.get = async () => { throw new ProjectMoving(); };
+  const moving = await get();
+  assert.equal(moving.status, 409);
+  assert.equal(moving.headers.get("retry-after"), "5");
+  controls.store.get = readStore;
+  const { billing } = await import("@/platform/billing");
+  const { platform } = await import("@/lib/platform");
+  const bill = billing(), original = { price: bill.price, accountCredits: bill.accountCredits, rate: platform.creditsPerUsd };
+  t.after(() => {
+    bill.price = original.price;
+    bill.accountCredits = original.accountCredits;
+    platform.creditsPerUsd = original.rate;
+  });
+  bill.price = (...args) => ({ ...original.price(...args), computeUsd: 3600 });
+  bill.accountCredits = async () => null;
+  platform.creditsPerUsd = () => 5;
+  const release = { ...bound, action: "release", mode: "discard" };
+  const released = await post("control", release, "release-once");
+  const final = (await released.json()).control;
+  assert.equal(final.state, "closed");
+  assert.equal(final.creditsPerSec, 5);
+  assert.equal(final.remainingSec, 0);
+  assert.deepEqual((await (await get()).json()).control, final);
+  assert.equal((await post("control", release, "release-once")).headers.get("idempotent-replayed"), "true");
+});

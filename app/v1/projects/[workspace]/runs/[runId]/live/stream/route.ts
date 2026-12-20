@@ -6,6 +6,7 @@
 //   GET …/live/stream             every agent of the run that streams a browser
 //   GET …/live/stream?agent=<a>   one agent's
 //
+//   event: control — state changes and, for the bound holder, input acknowledgements
 //   event: frame  — a new frame (the JPEG inline, base64), with the page's address
 //   event: end    — that agent's browser closed (another call may open it again)
 //   event: done   — the stream is over, do not reconnect: { status } when the
@@ -25,9 +26,11 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { sharedRunRefusal } from "@/server/shared-agent";
-import { callerStill, errorResponse, refuse, requireCaller } from "@/server/api";
+import { cliLoginPerson, callerStill, errorResponse, refuseWith, requireCaller } from "@/server/api";
 import { readRun, runFilePath, runStamp } from "@/lib/store";
 import { isRunTerminal, sseFrame } from "@/components/live-run-model";
+import { liveId, clientId, liveControls, takeoverEnabled } from "@/platform/live-control";
+import { controlSessions } from "@/platform/live-control-door";
 import { LIVE_AGENT, LiveFollower, liveAccessMs, liveHeld, parseLiveEventId } from "@/server/live-stream";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +46,7 @@ const MAX_MS = 30 * 60_000;
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: string; runId: string }> }) {
   let tenant: string;
+  let actorId: string;
   let workspace: string;
   let runId: string;
   let status: string;
@@ -54,14 +58,16 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     ({ workspace, runId } = await ctx.params);
     let actor;
     ({ tenant, actor } = await requireCaller(req));
+    actorId = actor.kind === "user" ? actor.id :
+      req.nextUrl.searchParams.has("clientId") ? (await cliLoginPerson(tenant, actor))?.id ?? "" : "";
     authAt = Date.now();
     try {
       runFilePath(tenant, workspace, runId);
     } catch {
-      return refuse("run not found", 404);
+      return refuseWith("run not found", 404);
     }
     const run0 = readRun(tenant, workspace, runId);
-    if (!run0) return refuse("run not found", 404);
+    if (!run0) return refuseWith("run not found", 404);
     const shared = await sharedRunRefusal(req, run0, { actor });
     if (shared) return shared;
     status = run0.status;
@@ -69,18 +75,22 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
   } catch (err) {
     return errorResponse(err);
   }
-  const agent = req.nextUrl.searchParams.get("agent");
-  if (agent !== null && !LIVE_AGENT.test(agent)) return refuse("agent: a name of letters, digits, '.', '_' or '-' (at most 64)", 400);
+  const q = req.nextUrl.searchParams;
+  const agent = q.get("agent"), sessionId = q.get("sessionId"), client = q.get("clientId");
+  if (q.has("session") || (sessionId !== null && !liveId(sessionId)) || (client !== null && !clientId(client)))
+    return refuseWith("Use a valid sessionId and a 16–128 character clientId.", 400);
+  if (agent !== null && !LIVE_AGENT.test(agent)) return refuseWith("agent: a name of letters, digits, '.', '_' or '-' (at most 64)", 400);
   // Nothing live and nothing held: as GET …/live?agent= answers.
   try {
-    if (isRunTerminal(status as never) && !(await liveHeld(tenant, runId, agent))) {
+    if (isRunTerminal(status as never) && !(await liveHeld(tenant, runId, agent, sessionId))) {
       return new NextResponse(null, { status: 204, headers: { "cache-control": "no-store" } });
     }
   } catch (err) {
     return errorResponse(err);
   }
 
-  const follower = new LiveFollower(tenant, runId, agent, parseLiveEventId(req.headers.get("last-event-id")));
+  const follower = new LiveFollower(tenant, runId, agent, parseLiveEventId(req.headers.get("last-event-id")), sessionId);
+  const states = new Map<string, string>();
   const encoder = new TextEncoder();
   let cleanup = () => {};
 
@@ -154,6 +164,21 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
             if (stopped) return;
             // Checked again here, after the read and before any picture goes out: a slow read does not outlive access.
             if (events.length && lapsed()) return stop();
+            if (takeoverEnabled()) {
+              const base = { tenant, project: workspace, runId };
+              for (const id of sessionId ? [sessionId] : await controlSessions(base).catch(() => [])) {
+                const r = await liveControls.read({ ...base, sessionId: id }).catch(() => null);
+                if (!r || lapsed() || stopped) continue;
+                const event = follower.bindControl(events, r, actorId, client);
+                if (!event) continue;
+                const data = JSON.stringify(event);
+                if (states.get(id) !== data) {
+                  states.set(id, data);
+                  write(sseFrame("control", data));
+                }
+              }
+            }
+            if (lapsed()) return stop();
             for (const e of events) write(sseFrame(e.event, JSON.stringify(e.data), e.id));
             if (ending && !events.length && !follower.pending) return done({ status });
             wait = events.length ? FAST_MS : Math.min(wait * 2, IDLE_MS);

@@ -20,8 +20,12 @@ export type JsonObject = Record<string, unknown>;
  * read as empty — it is refused with the same "malformed JSON" errorStatus
  * gives a SyntaxError.
  */
-export async function jsonObject(req: Request, opts: { optional?: boolean } = {}): Promise<JsonObject> {
-  const text = new TextDecoder().decode(await bodyBytes(req));
+export async function jsonObject(req: Request, opts: { optional?: boolean; maxBytes?: number; capture?: (bytes: Uint8Array) => void } = {}): Promise<JsonObject> {
+  const bytes = opts.maxBytes === undefined ? new Uint8Array(await bodyBytes(req)) : await boundedBytes(req, opts.maxBytes);
+  opts.capture?.(bytes);
+  let text: string;
+  try { text = new TextDecoder("utf-8", { fatal: opts.maxBytes !== undefined }).decode(bytes); }
+  catch { throw new ApiError("Send the JSON body as UTF-8.", 400); }
   if (!text.trim()) {
     if (opts.optional) return {};
     throw new ApiError("expected a JSON object body", 400);
@@ -33,6 +37,23 @@ export async function jsonObject(req: Request, opts: { optional?: boolean } = {}
 export async function optionalJsonObject(req: Request): Promise<JsonObject | undefined> {
   const bytes = await bodyBytes(req);
   return bytes.byteLength === 0 ? undefined : parseJsonObject(new TextDecoder().decode(bytes));
+}
+
+async function boundedBytes(req: Request, max: number): Promise<Uint8Array> {
+  const reader = req.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const bytes = new Uint8Array(max);
+  let used = 0;
+  for (;;) {
+    const { value, done } = await reader.read().catch(() => { throw new ApiError("could not read the request body", 400); });
+    if (done) return bytes.subarray(0, used);
+    if (used + value.length > max) {
+      void reader.cancel().catch(() => {});
+      throw new ApiError(`Send a JSON body of at most ${max} bytes.`, 413);
+    }
+    bytes.set(value, used);
+    used += value.length;
+  }
 }
 
 async function bodyBytes(req: Request): Promise<ArrayBuffer> {

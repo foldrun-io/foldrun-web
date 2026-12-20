@@ -25,6 +25,8 @@
 // frames gets the newest one, which is what a live view shows anyway.
 
 import crypto from "node:crypto";
+import type { LiveControlEvent } from "@/platform/live-control-contract";
+import { liveAcknowledgement, liveTimes, type LiveRecord } from "@/platform/live-control";
 import { getLiveFrame, liveAgents, liveMeta, LIVE_MAX_FRAME } from "@/platform/live-view";
 
 /** An agent's name as the egress writes it (egress-proxy.ts strips anything else). */
@@ -71,14 +73,16 @@ function namesOf(index: Record<string, string>): string[] {
 
 /** Whether the store holds a frame to show for this run (one agent, or any): the frame itself, not only the index,
  *  which outlives an agent's frame while another agent keeps posting. */
-export async function liveHeld(tenant: string, runId: string, agent: string | null): Promise<boolean> {
-  if (agent) return (await getLiveFrame(tenant, runId, agent)) !== null;
-  for (const name of namesOf(await liveAgents(tenant, runId))) if (await getLiveFrame(tenant, runId, name)) return true;
+export async function liveHeld(tenant: string, runId: string, agent: string | null, sessionId: string | null = null): Promise<boolean> {
+  for (const name of agent ? [agent] : namesOf(await liveAgents(tenant, runId))) {
+    const frame = await getLiveFrame(tenant, runId, name);
+    if (frame && (!sessionId || frame.meta.sessionId === sessionId)) return true;
+  }
   return false;
 }
 
 /** What was last sent for one agent: a new frame goes out when any of it differs (unknown parts compare as equal). */
-type Sent = { at: string; digest: string; url?: string; ended?: boolean };
+type Sent = { frameId?: string; sessionId?: string; generation?: number; at: string; digest: string; url?: string; ended?: boolean };
 
 /**
  * One viewer's place in a run's live view: `look()` answers what to send
@@ -99,11 +103,13 @@ export class LiveFollower {
   private readonly tenant: string;
   private readonly runId: string;
   private readonly agent: string | null;
+  private readonly sessionId: string | null;
   private next = 0;
   /** The last look left an agent to read again (a failed read, a frame that changed under it, the per-look limit). */
   pending = false;
 
-  constructor(tenant: string, runId: string, agent: string | null, resume: LiveEventId | null) {
+  constructor(tenant: string, runId: string, agent: string | null, resume: LiveEventId | null, sessionId: string | null = null) {
+    this.sessionId = sessionId;
     this.tenant = tenant;
     this.runId = runId;
     this.agent = agent;
@@ -115,6 +121,27 @@ export class LiveFollower {
         this.seenAt.set(resume.agent, resume.at);
       }
     }
+  }
+
+  /** A controller's geometry can arrive after the corresponding JPEG. Emit
+   * a metadata-only refresh then, even when the page has stopped moving.
+   * Retain no picture bytes, credential or controlId in this follower. */
+  bindControl(events: LiveEvent[], r: LiveRecord, actor: string, client: string | null): LiveControlEvent | null {
+    const { agent, sessionId, generation, epoch, state, pageEpoch, frameId, viewport, contentRect, holder } = r;
+    if ((this.agent && this.agent !== agent) || (this.sessionId && this.sessionId !== sessionId)) return null;
+    const last = this.sent.get(agent);
+    if (last && !last.ended && last.sessionId === sessionId && last.generation === generation &&
+        last.digest === frameId.split(".")[0] && state !== "closed" && last.frameId !== frameId) {
+      let frame = events.find(e => e.event !== "end" && e.data.agent === agent);
+      if (!frame) {
+        const { at, digest } = last;
+        frame = { event: "refresh", id: liveEventId("f", agent, digest, at), data: { agent, sessionId, generation, at, digest } };
+        events.push(frame);
+      }
+      Object.assign(frame.data, { pageEpoch, frameId, viewport, contentRect });
+      last.frameId = frameId;
+    }
+    return { agent, sessionId, generation, epoch, state, ...liveTimes(holder), ...liveAcknowledgement(r, actor, client) };
   }
 
   async look(): Promise<LiveEvent[]> {
@@ -153,29 +180,34 @@ export class LiveFollower {
         this.seenAt.set(name, at);
         continue;
       }
-      if (!again || again.at !== got.meta.at || again.ended !== got.meta.ended || again.url !== got.meta.url) {
+      if (!again || again.at !== got.meta.at || again.ended !== got.meta.ended || again.url !== got.meta.url || again.sessionId !== got.meta.sessionId || again.generation !== got.meta.generation) {
         this.pending = true;
         continue;
       }
       this.seenAt.set(name, at);
+      const { sessionId, generation } = got.meta;
+      if (this.sessionId && sessionId !== this.sessionId) continue;
+      const identity = sessionId && generation !== undefined ? { sessionId, generation } : {};
       const out: LiveEvent[] = [];
       const digest = digestOf(got.jpeg);
       const last = this.sent.get(name);
       const fresh =
         !last ||
         last.digest !== digest ||
+        (last.url !== undefined && (last.sessionId !== sessionId || last.generation !== generation)) ||
         // Resume ids omit the URL. A later capture may show the same pixels at a new address.
         (last.url === undefined && last.at !== got.meta.at && !got.meta.ended) ||
         (last.url !== undefined && last.url !== got.meta.url) ||
         (last.ended !== undefined && last.ended && !got.meta.ended);
-      this.sent.set(name, { digest, at: got.meta.at, url: got.meta.url, ended: got.meta.ended });
+      this.sent.set(name, { ...identity, digest, at: got.meta.at, url: got.meta.url, ended: got.meta.ended,
+        ...(!fresh && last.at === got.meta.at && { frameId: last.frameId }) });
       if (fresh) {
         const inline = got.jpeg.length <= LIVE_MAX_FRAME;
         out.push({
           event: "frame",
           id: liveEventId("f", name, digest, got.meta.at),
           data: {
-            agent: name,
+            ...identity, agent: name,
             at: got.meta.at,
             url: got.meta.url,
             engine: got.meta.engine,
@@ -186,11 +218,11 @@ export class LiveFollower {
           },
         });
       } else if (!got.meta.ended && got.meta.at !== last.at) {
-        out.push({ event: "refresh", id: liveEventId("f", name, digest, got.meta.at), data: { agent: name, at: got.meta.at, digest } });
+        out.push({ event: "refresh", id: liveEventId("f", name, digest, got.meta.at), data: { ...identity, agent: name, at: got.meta.at, digest } });
       }
       if (got.meta.ended && this.endedAt.get(name) !== got.meta.at) {
         this.endedAt.set(name, got.meta.at);
-        out.push({ event: "end", id: liveEventId("e", name, digest, got.meta.at), data: { agent: name, at: got.meta.at, url: got.meta.url } });
+        out.push({ event: "end", id: liveEventId("e", name, digest, got.meta.at), data: { ...identity, agent: name, at: got.meta.at, url: got.meta.url } });
       }
       if (out.length) {
         this.next = names.indexOf(name) + 1;

@@ -31,7 +31,7 @@ export type Shape = {
   /** The shape this operation refuses in, when it is not the API's own
    *  { error } — the MCP endpoint answers every refusal as a JSON-RPC 2.0
    *  error object (FOL-199). Default "Error". */
-  errorShape?: "Error" | "RpcError";
+  errorShape?: "Error" | "RpcError" | "LiveError";
 };
 
 
