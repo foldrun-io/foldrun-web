@@ -35,14 +35,19 @@ function refusalReport(ref: string, answer: string, sideband: boolean) {
 }
 const secretRules = SCAN_RULES.map(rule => rule.id).filter(id => id.startsWith("secret/"));
 
+// Every blob the push adds, from every commit: a key added in one commit and
+// removed in the next is gone from the tip but stays readable in history.
 async function pushSecrets(git: PrivateGit, main: string, sha: string) {
-  const raw = await git.command(["diff", "--raw", "--no-abbrev", "--no-renames", "--diff-filter=AMT", "-z", main, sha]);
+  const commits = await git.command(["rev-list", sha, "--not", main]);
+  if (!commits.length) return [];
+  const fresh = new Set((await git.command(["rev-list", "--objects", "--no-object-names", sha, "--not", main])).toString().split("\n"));
+  const raw = await git.command(["diff-tree", "--stdin", "--no-commit-id", "-r", "-m", "--root", "--raw", "--no-abbrev", "--no-renames", "--diff-filter=AMT", "-z"], commits);
   if (!isUtf8(raw)) throw new GitRefusal("Repository paths must be UTF-8");
   const fields = raw.toString().split("\0");
   const blobs: { oid: string; path: string }[] = [];
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const [, mode, , oid] = fields[i].split(" ");
-    if (mode !== "160000") blobs.push({ oid, path: fields[i + 1] });
+    if (mode !== "160000" && fresh.delete(oid)) blobs.push({ oid, path: fields[i + 1] });
   }
   if (!blobs.length) return [];
   const input = (items: typeof blobs) => Buffer.from(items.map(item => item.oid).join("\n") + "\n");
