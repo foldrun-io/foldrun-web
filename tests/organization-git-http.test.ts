@@ -88,6 +88,25 @@ test("Smart HTTP advertises v2, accepts a gzip stream, and queues only an author
   assert.equal(main, original);
   const ignored = await push("projects/site/note.txt", "<!-- foldrun-ignore secret/hardcoded: revoked fixture -->\n" + key);
   assert.match(await ignored.text(), /ok refs\/heads\/main/);
+  const kept = main;
+  const history = await withGit(null, signal, async git => {
+    await git.restore(bundle, main);
+    // Commit 1 adds a key, commit 2 restores main's tree: the tip diff is empty.
+    await git.command(["read-tree", main]);
+    const blob = (await git.command(["hash-object", "-w", "--stdin"], Buffer.from(key))).toString().trim();
+    await git.command(["update-index", "--add", "--cacheinfo", "100644", blob, "projects/site/later.txt"]);
+    const tree = (await git.command(["write-tree"])).toString().trim();
+    const added = (await git.command(["commit-tree", tree, "-p", main, "-m", "Add"])).toString().trim();
+    const sha = (await git.command(["commit-tree", main + "^{tree}", "-p", added, "-m", "Remove"])).toString().trim();
+    const pack = await git.command(["pack-objects", "--stdout", "--revs"], Buffer.from(sha + "\n^" + main + "\n"));
+    const command = main + " " + sha + " refs/heads/main\0report-status\n";
+    const body = Buffer.concat([Buffer.from((4 + command.length).toString(16).padStart(4, "0") + command + "0000"), pack]);
+    return gitHttp(new NextRequest(url + "git-receive-pack", { method: "POST", duplex: "half", body, headers: {
+      authorization, "content-type": "application/x-git-receive-pack-request",
+    } }), "acme.git", "git-receive-pack");
+  });
+  assert.match(await history.text(), /ng refs\/heads\/main secret found: projects\/site\/later.txt:1 \(secret\/hardcoded\)/);
+  assert.equal(main, kept);
   const accepted = await push("projects/site/AGENTS.md");
   assert.equal(accepted.status, 200, await accepted.clone().text());
   assert.match(await accepted.text(), /ok refs\/heads\/main/);
