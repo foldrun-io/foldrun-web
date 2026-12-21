@@ -355,3 +355,17 @@ test("Files retries use the authorized project's incarnation for both scope and 
     assert.equal(await send(), after);
   }
 });
+
+// https://platform.claude.com/docs/en/build-with-claude/files#downloading-a-file
+test("a bash output is downloadable with the same project key", async () => {
+  const { storeCodeOutputs } = await import("@/platform/code-jobs");
+  const { key, record } = await createApiKey(TENANT, "outputs", "owner@acme.test", undefined, "editor", ["desk"]);
+  const [output] = await storeCodeOutputs({ tenant: TENANT, keyId: record.id, input: { command: "printf hello", outputProject: "desk" } }, [
+    JSON.stringify({ t: "output", name: "report.txt", d: Buffer.from("hello").toString("base64") }),
+  ]);
+  const url = `/v1/files/${output.file_id}/content`;
+  const res = await content.GET(call(url, { key }), ctx(output.file_id));
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), "hello");
+  assert.equal((await content.GET(call(url, { key: admin, project: "lab" }), ctx(output.file_id))).status, 404);
+});
