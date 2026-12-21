@@ -16,6 +16,6 @@ export function localizedModel(m: { id: string; hint: string; facts?: ModelCompl
   if (!m.facts) return m;
   const { walletSupply, in: input, out: output } = m.facts;
   if (!walletSupply) return m;
-  const supply = walletSupply === "bedrock" ? $t("settings.model-key.bedrock") : $t("settings.model-key.gatewayFirst");
+  const supply = walletSupply === "bedrock" ? $t("settings.model-key.bedrock") : walletSupply === "login-pool" ? $t("settings.model-key.gatewayOnly") : $t("settings.model-key.gatewayFirst");
   return { ...m, hint: $t("settings.model-key.modelPrice", { input, output, supply }) };
 }

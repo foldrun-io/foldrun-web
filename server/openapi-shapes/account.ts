@@ -144,7 +144,7 @@ const FoldrunModels = obj({
       id: str("provider/model — what a model: line, /model or a gateway call names to run on it"),
       provider: str(), providerTitle: str(), model: str("the id the provider knows"),
       aliases: arr(str(), "alternative model names accepted by foldrun"),
-      walletSupply: str("bedrock | login-pool-then-bedrock"),
+      walletSupply: str("bedrock | login-pool-then-bedrock | login-pool"),
       capabilities: arr(str(), "approved features"),
       maxOutputTokens: int,
       topUp: bool,

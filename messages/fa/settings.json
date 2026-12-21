@@ -682,6 +682,7 @@
     "bedrock": "پرداخت از کیف پول از طریق Amazon Bedrock",
     "modelPrice": "{input}/{output} به‌ازای هر میلیون توکن · {supply}",
     "gatewayFirst": "پرداخت از کیف پول ابتدا از طریق درگاه و سپس Amazon Bedrock",
+    "gatewayOnly": "پرداخت از کیف پول از طریق درگاه (هنوز بدون جایگزین Amazon Bedrock)",
     "directPlan": "تماس مستقیم با API می‌تواند از اعتبار طرح استفاده کند",
     "walletOnlyTopUp": "از اعتبار خریداری‌شده پرداخت می‌شود، نه از پلن: برای استفاده <link>اعتبار افزایش دهید</link>.",
     "pickAPlan": "یک پلن در بخش <link>مالی ← پلن‌ها</link> انتخاب کنید.",
