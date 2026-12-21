@@ -297,7 +297,7 @@ function ProxyModels({ fm, tenant }: { fm: FoldrunModelsView; tenant: string }) 
                   </td>
                   <td className="py-1 pe-3">
                     {m.providerTitle}
-                    {m.walletSupply && <span className="block text-xs text-fg-muted">{m.walletSupply === "bedrock" ? $t("settings.model-key.bedrock") : $t("settings.model-key.gatewayFirst")}</span>}
+                    {m.walletSupply && <span className="block text-xs text-fg-muted">{m.walletSupply === "bedrock" ? $t("settings.model-key.bedrock") : m.walletSupply === "login-pool" ? $t("settings.model-key.gatewayOnly") : $t("settings.model-key.gatewayFirst")}</span>}
                     {m.api?.covered && <span className="block text-xs text-fg-muted">{$t("settings.model-key.directPlan")}</span>}
                     {!m.available && <span className="ms-1 text-fg-subtle">({$t("settings.model-key.notAvailableNow")})</span>}
                     {m.walletOnly && !m.available && m.topUp && <span className="block text-xs text-fg-subtle">{$rich("settings.model-key.walletOnlyTopUp", { link: (chunks) => <Link href={`/dashboard/billing${tenant !== "default" ? `?tenant=${encodeURIComponent(tenant)}` : ""}`} className="underline underline-offset-2">{chunks}</Link> })}</span>}
