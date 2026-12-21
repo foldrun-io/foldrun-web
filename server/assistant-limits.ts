@@ -28,8 +28,9 @@ export async function refuseAssistantJob(
   tenant: string,
   workspace: string,
   actor: { kind: string; id: string },
+  model?: string,
 ): Promise<NextResponse | null> {
-  const platformPays = paidByPlatform(tenant, workspace);
+  const platformPays = paidByPlatform(tenant, workspace, model);
   const limited =
     (platformPays ? await refuseWhenLimited(`assistant-day:${tenant}`, ASSISTANT_PLATFORM_PER_DAY, 86_400) : null) ??
     (await refuseWhenLimited(`assistant:${tenant}:${actor.kind}:${actor.id}`, ASSISTANT_PER_HOUR, 3600));

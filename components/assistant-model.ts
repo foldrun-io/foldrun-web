@@ -40,7 +40,7 @@ export interface AssistantReply {
   files: AssistantFile[];
   issues: AssistantIssue[];
   sources: AssistantSource[];
-  supply?: "provider" | "platform" | "mock";
+  supply?: "provider" | "platform" | "foldrun" | "mock";
   workspace?: ProposedWorkspace | null;
   usage?: AssistantUsage | null;
   chargedUsd?: number | null;

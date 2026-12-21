@@ -70,7 +70,7 @@ async function postOnce(req: NextRequest, ctx: Ctx) {
 
     // The account's day, the person's hour, the balance — the same brakes
     // every queued assistant job takes (server/assistant-limits.ts).
-    const limited = await refuseAssistantJob(tenant, workspace, actor);
+    const limited = await refuseAssistantJob(tenant, workspace, actor, request.model);
     if (limited) return limited;
 
     const job: AssistantJob = {

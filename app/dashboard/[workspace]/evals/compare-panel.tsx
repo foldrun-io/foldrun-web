@@ -6,6 +6,7 @@
 // answer is a table — passing, cost and time per setting, and per case where
 // the settings differ — plus the comparisons kept before.
 
+import { localizedModel } from "@/components/model-key-status";
 import { $t } from "@/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@foldrun/ui/react/link";
@@ -16,6 +17,7 @@ import { Select } from "@foldrun/ui/react/select";
 import { Chip } from "@foldrun/ui/react/page";
 import { runHref } from "@/components/run-href";
 import type { EvalComparison } from "@/lib/eval-compare";
+import { useVocabulary } from "@/components/smart-textarea";
 import { Combobox } from "@foldrun/ui/react/combobox";
 import { usdDp } from "@/components/money";
 
@@ -62,6 +64,8 @@ export function ComparePanel({
   /** A flow eval's agents, so one agent's steps can be compared alone; null for an agent eval. */
   flowAgents: string[] | null;
 }) {
+  const models = useVocabulary(canStart ? workspace : undefined, tenant).models?.map(localizedModel);
+  const choices = models?.map(m => m.id) ?? TIERS;
   const [rows, setRows] = useState<Row[]>([
     { model: "haiku", effort: "", agent: "" },
     { model: "sonnet", effort: "", agent: "" },
@@ -180,7 +184,8 @@ export function ComparePanel({
           <div key={i} className="flex flex-wrap items-end gap-2">
             <label>
               <span className={labelClass}>{$t("workspace.evals-compare-panel.model")}</span>
-              <Combobox options={TIERS} value={r.model} onChange={(e) => set(i, { model: e.target.value })} className="w-44 font-mono text-xs" />
+              <Combobox options={choices} value={r.model} onChange={(e) => set(i, { model: e.target.value })} className="w-44 font-mono text-xs" />
+              <span className="block text-xs text-fg-muted">{models?.find(m => m.id === r.model)?.hint}</span>
             </label>
             <label>
               <span className={labelClass}>{$t("workspace.evals-compare-panel.effort")}</span>

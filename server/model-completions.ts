@@ -11,6 +11,7 @@ import { accountModelSupply, describeAccountModel } from "@/server/account-model
 
 /** A runnable model's price per million tokens in and out and who pays. */
 export interface ModelFacts {
+  walletSupply?: FoldrunModelsView["catalog"][number]["walletSupply"];
   in: string;
   out: string;
   payer: "plan" | "topups";
@@ -34,6 +35,7 @@ export function familyCompletions(hint = "Anthropic · model family"): { id: (ty
 export function modelCompletions(view: FoldrunModelsView): ModelCompletion[] {
   return availableCatalogueModels(view, "steps").map((m) => {
     const facts: ModelFacts = {
+      ...(m.walletSupply ? { walletSupply: m.walletSupply } : {}),
       in: usd(m.inputPerMTok),
       out: usd(m.outputPerMTok),
       payer: m.covered ? "plan" : "topups",

@@ -1,5 +1,6 @@
 "use client";
 
+import { localizedModel } from "@/components/model-key-status";
 import { Callout } from "@foldrun/ui/react/page";
 
 // "New agent": create an agent and put it in the flow in one go. Two
@@ -53,7 +54,8 @@ export function NewAgentSheet({ open, onOpenChange, workspace, tenant, place, ag
   const firstModel = inherited ?? "";
   const availableTools = fieldCompletions(path, "tools", vocab, { list: true }).map(item => item.label);
   const [model, setModel] = useState(firstModel);
-  const models = [...new Set([model, firstModel, ...(vocab.models ?? []).map(m => m.id)])].filter(Boolean);
+  const hints = new Map(vocab.models?.map(m => [m.id, localizedModel(m).hint]));
+  const models = [...new Set([model, firstModel, ...hints.keys()])].filter(Boolean);
   const [tools, setTools] = useState<string[]>([]);
   const [instruction, setInstruction] = useState("");
   const [busy, setBusy] = useState(false);
@@ -171,7 +173,7 @@ export function NewAgentSheet({ open, onOpenChange, workspace, tenant, place, ag
                 <option value="">{$t("workspace.flows-agent-definition.inheritedModel")}</option>
                 {models.map((m) => (
                   <option key={m} value={m}>
-                    {m}
+                    {[m, hints.get(m)].filter(Boolean).join(" · ")}
                   </option>
                 ))}
               </Select>

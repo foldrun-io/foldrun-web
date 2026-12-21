@@ -215,7 +215,7 @@ export function ModelKey({
           )}
         </>
       )}
-      {(fm.catalog ?? []).some((m) => m.available || m.topUp) && <ProxyModels fm={fm} tenant={tenant} />}
+      {(fm.catalog ?? []).some((m) => m.available || m.topUp || m.api.available || m.walletSupply) && <ProxyModels fm={fm} tenant={tenant} />}
     </SettingsCard>
   );
 }
@@ -237,7 +237,7 @@ function ProxyModels({ fm, tenant }: { fm: FoldrunModelsView; tenant: string }) 
   const query = filter.trim().toLowerCase();
   const byProvider = new Map<string, FoldrunModelsView["catalog"]>();
   for (const model of fm.catalog) {
-    if (!`${model.id} ${model.providerTitle}`.toLowerCase().includes(query)) continue;
+    if (!`${model.id} ${model.providerTitle} ${model.aliases?.join(" ") ?? ""} ${model.walletSupply ?? ""}`.toLowerCase().includes(query)) continue;
     const group = byProvider.get(model.providerTitle) ?? [];
     group.push(model);
     byProvider.set(model.providerTitle, group);
@@ -291,11 +291,14 @@ function ProxyModels({ fm, tenant }: { fm: FoldrunModelsView; tenant: string }) 
                       <code className="font-mono text-fg">{m.id}</code>
                       <CopyButton value={m.id} label={m.id} />
                     </span>
+                    {m.aliases?.length ? <span className="block text-xs text-fg-subtle">{m.aliases.join(" · ")}</span> : null}
                     {m.over && <span className="block text-xs text-fg-subtle">{$t("settings.model-key.overPrompt", { tokens: fmtTokens(m.over.overPromptTokens), input: usd(m.over.inputPerMTok), output: usd(m.over.outputPerMTok) })}</span>}
                     <FastPrice rates={fastRates.get(m.id)} />
                   </td>
                   <td className="py-1 pe-3">
                     {m.providerTitle}
+                    {m.walletSupply && <span className="block text-xs text-fg-muted">{m.walletSupply === "bedrock" ? $t("settings.model-key.bedrock") : $t("settings.model-key.gatewayFirst")}</span>}
+                    {m.api?.covered && <span className="block text-xs text-fg-muted">{$t("settings.model-key.directPlan")}</span>}
                     {!m.available && <span className="ms-1 text-fg-subtle">({$t("settings.model-key.notAvailableNow")})</span>}
                     {m.walletOnly && !m.available && m.topUp && <span className="block text-xs text-fg-subtle">{$rich("settings.model-key.walletOnlyTopUp", { link: (chunks) => <Link href={`/dashboard/billing${tenant !== "default" ? `?tenant=${encodeURIComponent(tenant)}` : ""}`} className="underline underline-offset-2">{chunks}</Link> })}</span>}
                   </td>

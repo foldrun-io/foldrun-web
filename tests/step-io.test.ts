@@ -171,5 +171,6 @@ test("assistant meter: all input, with the share the cache served", () => {
     meterLine({ usage: { inputTokens: 5000, outputTokens: 300, cacheReadTokens: 4500, cacheWriteTokens: 0, costUsd: 0 }, supply: "platform", chargedUsd: null }),
     "5.0k in (90% cached) · 300 out",
   );
+  assert.equal(meterLine({ usage: { inputTokens: 5000, outputTokens: 300, costUsd: 0 }, supply: "foldrun", chargedUsd: null }), "5.0k in · 300 out");
   assert.equal(meterLine({ usage: { inputTokens: 5000, outputTokens: 300, costUsd: 0 }, supply: "platform", chargedUsd: null }), "5.0k in · 300 out");
 });

@@ -913,6 +913,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
           id: { ...str(), description: "the call id, the reply's foldrun-call-id header" },
           provider: str(),
           model: str(),
+          payer: { type: "string", enum: ["subscription", "wallet"], description: "Present for settled, billable calls" },
           speed: { type: "string", enum: ["fast"] },
           status: { type: "string", enum: ["open", "closed", "estimated"] },
           tokens: obj({ input: int, output: int, cacheRead: int, cacheWrite: int }),
