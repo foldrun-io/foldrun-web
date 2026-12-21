@@ -286,7 +286,6 @@
     "earlier": "قبل‌تر",
     "empty": "(خالی)",
     "inOut": "{v0} ورودی{cached} · {v2} خروجی",
-    "wallet": "{tokens} · اعتبار کیف پول",
     "onYourOwnModelKey": "{tokens} · با کلید مدل خودتان",
     "theAssistantFailed": "دستیار ناموفق بود",
     "thisWeek": "این هفته",

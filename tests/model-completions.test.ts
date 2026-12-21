@@ -1,5 +1,11 @@
 // The editor's model: list is foldrun's catalogue, by real name, with what
 // each costs and who pays (owner, 16 Dec 2026).
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { LocaleContext } from "../i18n/locale-context";
+import { registerPersian } from "../i18n/index";
+import { CATALOG_FA } from "../messages/fa";
+import TERMS_FA from "../messages/fa/terms.json" with { type: "json" };
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { localizedModel } from "../components/model-key-status.ts";
@@ -99,4 +105,13 @@ test("project pickers show wallet price and supply only for runnable models", ()
     "$2.4/$12 per MTok · Wallet via Amazon Bedrock",
     "$2.4/$12 per MTok · Wallet via gateway first, then Amazon Bedrock",
   ]);
+});
+
+test("Persian pickers translate structured prices without changing editor hints", () => {
+  registerPersian(CATALOG_FA, TERMS_FA);
+  const [model] = modelCompletions(view([row({ walletSupply: "bedrock", covered: false })]));
+  const picker = () => localizedModel(model).hint;
+  const rendered = renderToStaticMarkup(createElement(LocaleContext.Provider, { value: "fa" }, createElement(picker)));
+  assert.match(rendered, /میلیون توکن/);
+  assert.match(model.hint, /per MTok/);
 });

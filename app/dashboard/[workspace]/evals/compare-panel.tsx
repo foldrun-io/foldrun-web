@@ -6,6 +6,7 @@
 // answer is a table — passing, cost and time per setting, and per case where
 // the settings differ — plus the comparisons kept before.
 
+import { localizedModel } from "@/components/model-key-status";
 import { $t } from "@/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@foldrun/ui/react/link";
@@ -63,7 +64,7 @@ export function ComparePanel({
   /** A flow eval's agents, so one agent's steps can be compared alone; null for an agent eval. */
   flowAgents: string[] | null;
 }) {
-  const models = useVocabulary(canStart ? workspace : undefined, tenant).models;
+  const models = useVocabulary(canStart ? workspace : undefined, tenant).models?.map(localizedModel);
   const choices = models?.map(m => m.id) ?? TIERS;
   const [rows, setRows] = useState<Row[]>([
     { model: "haiku", effort: "", agent: "" },

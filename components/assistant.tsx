@@ -14,6 +14,7 @@
 // Opened by the button at the bottom right, or by any control that
 // dispatches `foldrun:assistant` with an optional `{ prompt }` to start from.
 
+import { localizedModel } from "@/components/model-key-status";
 import { projectResponseNames } from "@/server/project-response-names";
 import { dashboardJson } from "@/components/dashboard-response";
 import { $rich, $t, localizedList } from "@/i18n";
@@ -676,7 +677,7 @@ function AssistantPanel({
         {models.length > 0 && (
           <Select searchable size="sm" className="mb-2 w-full" aria-label={$t("settings.model-key.model")} value={model} disabled={busy} onChange={e => setSelected(e.target.value)}>
             <option value="">{$t("workspace.flows-agent-definition.inheritedModel")}</option>
-            {models.map(m => <option key={m.id} value={m.id}>{m.id} · {m.hint}</option>)}
+            {models.map(localizedModel).map(m => <option key={m.id} value={m.id}>{m.id} · {m.hint}</option>)}
           </Select>
         )}
         {queued && <p className="mb-1.5 text-xs text-fg-muted" role="status">{queued}</p>}

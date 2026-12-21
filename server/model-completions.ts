@@ -1,6 +1,5 @@
 // The editor's model choices follow the supply that will run the step.
 
-import { localizedModel } from "@/components/model-key-status";
 import { availableCatalogueModels, foldrunModelsView, onSubscriptionNow, type FoldrunModelsView } from "@/platform/model-choice";
 import { CLAUDE_FAMILIES } from "@/lib/model-names";
 import { SUPPLY_TITLES, supplyFamilyModels } from "@/lib/model-supply";
@@ -117,8 +116,7 @@ export async function editorModelCompletions(tenant: string, writtenProvider: un
     const catalogue = await (requestCatalogue
       ? requestCatalogue().then(modelCompletions)
       : cachedModelCompletions(tenant, foldrunModelsView)).catch(() => []);
-    // Keep translations outside the per-organization catalogue cache.
-    return [...catalogue.map(localizedModel), ...families];
+    return [...catalogue, ...families];
   }
   if (supply === "account") {
     const own = describeAccountModel(tenant);

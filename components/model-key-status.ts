@@ -12,7 +12,8 @@ export function noSupplyStatus(ownKeys: boolean): { label: string; text: string 
     : { label: $t("components.model-key-status.noPlan"), text: $t("components.model-key-status.thisAccountNeedsAPlanRuns") };
 }
 
-export function localizedModel(m: ModelCompletion): ModelCompletion {
+export function localizedModel(m: { id: string; hint: string; facts?: ModelCompletion["facts"] }) {
+  if (!m.facts) return m;
   const { walletSupply, in: input, out: output } = m.facts;
   if (!walletSupply) return m;
   const supply = walletSupply === "bedrock" ? $t("settings.model-key.bedrock") : $t("settings.model-key.gatewayFirst");
