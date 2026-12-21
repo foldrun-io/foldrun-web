@@ -181,6 +181,7 @@ test("past the sunset an alias is a 404 that names the new route", async (t) => 
   const body = JSON.stringify(await res.json());
   assert.match(body, /GET \/v1\/account\/agents-md was removed on 2027-01-19: it is GET \/v1\/organization\/agents-md now/);
   assert.match(body, /route_moved/);
+  assert.match(body, /run `foldrun update`/, "an old CLI is told how to get the new routes");
 });
 
 test("API keys → API finds each recorded alias route with its dates", (t) => {
