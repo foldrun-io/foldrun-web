@@ -218,15 +218,15 @@ test("the access token opens /v1/mcp and its tools — and no other route", asyn
   assert.ok(t.expires_in > 0);
   const list = await call(t.access_token, "tools/list");
   assert.equal(list.status, 200);
-  assert.ok(list.body.result.tools.some((x: { name: string }) => x.name === "run_flow"));
-  const ws = await toolText(t.access_token, "list_projects");
+  assert.ok(list.body.result.tools.some((x: { name: string }) => x.name === "flow_run"));
+  const ws = await toolText(t.access_token, "project_list");
   assert.equal(ws.isError, false);
   assert.deepEqual(JSON.parse(ws.text).projects.map((w: { name: string }) => w.name).sort(), ["desk", "other"]);
-  const me = JSON.parse((await toolText(t.access_token, "whoami")).text);
+  const me = JSON.parse((await toolText(t.access_token, "account_get")).text);
   assert.equal(me.organization, "acme");
-  const inbox = await toolText(t.access_token, "inbox");
+  const inbox = await toolText(t.access_token, "inbox_list");
   assert.equal(inbox.isError, false, "the inbox of the person who approved it");
-  const run = await toolText(t.access_token, "run_flow", { project: "desk", flow: "weekly", test: true });
+  const run = await toolText(t.access_token, "flow_run", { project: "desk", flow: "weekly", test: true });
   assert.equal(run.isError, false, run.text);
 
   const direct = await workspacesRoute.GET(new NextRequest(`${ORIGIN}/v1/projects`, { headers: { authorization: `Bearer ${t.access_token}` } }));
@@ -265,7 +265,7 @@ test("a refresh may narrow the scope, never widen it", async () => {
   const n = (await narrowed.json()) as { access_token: string; refresh_token: string; scope: string };
   assert.equal(n.scope, "mcp:read");
   const names = (await call(n.access_token, "tools/list")).body.result.tools.map((x: { name: string }) => x.name);
-  assert.ok(!names.includes("run_flow"), "the narrowed token offers the read tools only");
+  assert.ok(!names.includes("flow_run"), "the narrowed token offers the read tools only");
   // The connection itself is unchanged: its next refresh, unnarrowed, acts again.
   const back = (await (await postForm({ grant_type: "refresh_token", refresh_token: n.refresh_token, client_id: t.client.client_id })).json()) as { scope: string; refresh_token: string };
   assert.equal(back.scope, "mcp:read mcp:write");
@@ -280,8 +280,8 @@ test("read only: the tools that act are not offered, and an inner write is refus
   const t = await connect({ access: "read" });
   assert.equal(t.scope, "mcp:read");
   const names = (await call(t.access_token, "tools/list")).body.result.tools.map((x: { name: string }) => x.name);
-  assert.ok(!names.includes("run_flow") && names.includes("get_run"));
-  const refused = await toolText(t.access_token, "run_flow", { project: "desk", flow: "weekly" });
+  assert.ok(!names.includes("flow_run") && names.includes("run_get"));
+  const refused = await toolText(t.access_token, "flow_run", { project: "desk", flow: "weekly" });
   assert.equal(refused.isError, true);
   assert.match(refused.text, /read-only/);
   // And underneath the tool list: an in-process write with this token is refused by the funnel.
@@ -298,9 +298,9 @@ test("read only: the tools that act are not offered, and an inner write is refus
 test("a chosen subset of projects is all it sees with either request field", async () => {
   for (const selection of [{ workspaces: ["desk"] }, { projects: ["desk"] }]) {
     const t = await connect(selection);
-    const ws = JSON.parse((await toolText(t.access_token, "list_projects")).text);
+    const ws = JSON.parse((await toolText(t.access_token, "project_list")).text);
     assert.deepEqual(ws.projects.map((w: { name: string }) => w.name), ["desk"]);
-    const other = await toolText(t.access_token, "read_file", { project: "other", path: "flows/weekly.md" });
+    const other = await toolText(t.access_token, "file_read", { project: "other", path: "flows/weekly.md" });
     assert.equal(other.isError, true);
     assert.match(other.text, /^HTTP 403/);
   }
@@ -310,9 +310,9 @@ test("a chosen subset of projects is all it sees with either request field", asy
 
 test("a person demoted after approving takes the app down with them", async () => {
   const t = await connect({ cookie: memberCookie });
-  assert.equal((await toolText(t.access_token, "run_flow", { project: "desk", flow: "weekly", test: true })).isError, false);
+  assert.equal((await toolText(t.access_token, "flow_run", { project: "desk", flow: "weekly", test: true })).isError, false);
   await setMemberRole("acme", member.id, "viewer", owner.id);
-  const now = await toolText(t.access_token, "run_flow", { project: "desk", flow: "weekly", test: true });
+  const now = await toolText(t.access_token, "flow_run", { project: "desk", flow: "weekly", test: true });
   assert.equal(now.isError, true);
   assert.match(now.text, /^HTTP 403: your role \(viewer\)/);
   await setMemberRole("acme", member.id, "editor", owner.id);
@@ -437,8 +437,8 @@ test("machine clients (client credentials, part G): an admin registers one; it g
   assert.equal(t.refresh_token, undefined, "no refresh token for client credentials");
   assert.equal(t.scope, "mcp:read");
   const names = (await call(t.access_token, "tools/list")).body.result.tools.map((x: { name: string }) => x.name);
-  assert.ok(names.includes("get_run") && !names.includes("run_flow"), "read only: the acting tools are not offered");
-  assert.equal((await toolText(t.access_token, "run_flow", { project: "desk", flow: "weekly" })).isError, true);
+  assert.ok(names.includes("run_get") && !names.includes("flow_run"), "read only: the acting tools are not offered");
+  assert.equal((await toolText(t.access_token, "flow_run", { project: "desk", flow: "weekly" })).isError, true);
   const listed = (await (await get(connections.GET, `${ORIGIN}/v1/mcp/connections`, { cookie: ownerCookie })).json()) as { connections: { id: string; machine: boolean; client: string }[] };
   assert.ok(listed.connections.some((c) => c.id === m.grant && c.machine && c.client === "Nightly report bot"), "listed with the connected apps");
   assert.equal((await postForm({ grant_type: "client_credentials", scope: "mcp:read mcp:write" }, { authorization: basic })).status, 400, "it cannot ask for more than it holds");
@@ -473,7 +473,7 @@ test("a machine client can sign in with private_key_jwt and is capped by its adm
   const tok = await postForm({ grant_type: "client_credentials", client_assertion_type: ASSERTION_TYPE, client_assertion: signClientAssertion({ client_id: m.client_id, client_assertion_key: privateKey }, `${ORIGIN}/v1/mcp/oauth/token`) });
   assert.equal(tok.status, 200, await tok.clone().text());
   const t = (await tok.json()) as { access_token: string };
-  assert.ok((await call(t.access_token, "tools/list")).body.result.tools.some((x: { name: string }) => x.name === "run_flow"), "read and act");
+  assert.ok((await call(t.access_token, "tools/list")).body.result.tools.some((x: { name: string }) => x.name === "flow_run"), "read and act");
   const tooHigh = await postJson(machineClients.POST, `${ORIGIN}/v1/mcp/clients`, { name: "x", role: "owner" }, { cookie: (await (async () => { await setMemberRole("acme", member.id, "admin", owner.id); return cookieFor(member.id); })()) });
   assert.equal(tooHigh.status, 403, "an admin cannot give a machine client more than they hold");
   await setMemberRole("acme", member.id, "editor", owner.id);

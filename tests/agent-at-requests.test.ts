@@ -220,16 +220,16 @@ test("all: false asks for one at any pin: an older pin naming none of two is ref
   assert.match(await res.text(), /"waiting":\[\{"step":0/);
   assert.deepEqual(statuses("run-allfalse"), ["awaiting-approval", "awaiting-approval"]);
   const { MCP_TOOLS } = await import("../server/mcp.ts");
-  const tool = MCP_TOOLS.find((t) => t.name === "decide_approval")!;
+  const tool = MCP_TOOLS.find((t) => t.name === "approval_decide")!;
   assert.equal((tool.call({ workspace: WS, run_id: "r", decision: "approve" })!.body as { all: boolean }).all, false, "the tool always says all");
   assert.equal((tool.call({ workspace: WS, run_id: "r", decision: "approve", all: true })!.body as { all: boolean }).all, true);
   assert.match(String(tool.description), /refused with the list unless `all` is true/);
 });
 
-test("MCP message_run and decide_approval: a target given as null or empty is refused, never dropped", async () => {
+test("MCP run_message and approval_decide: a target given as null or empty is refused, never dropped", async () => {
   const { MCP_TOOLS, ToolInputError } = await import("../server/mcp.ts");
-  const msg = MCP_TOOLS.find((t) => t.name === "message_run")!;
-  const dec = MCP_TOOLS.find((t) => t.name === "decide_approval")!;
+  const msg = MCP_TOOLS.find((t) => t.name === "run_message")!;
+  const dec = MCP_TOOLS.find((t) => t.name === "approval_decide")!;
   for (const bad of [{ at: null }, { agent: "" }, { agent: "  " }, { agent: null }]) {
     assert.throws(() => msg.call({ workspace: WS, run_id: "r", text: "x", ...bad }), ToolInputError, JSON.stringify(bad));
   }
@@ -348,8 +348,8 @@ test("a large kept answer keeps its claim whether both forms fit separately or o
 test("an MCP tool call retried across the deploy replays: it is fingerprinted on the body the release before sent", async () => {
   const { MCP_TOOLS } = await import("../server/mcp.ts");
   const { MCP_INNER_HEADER, mcpInnerSecret, fingerprintAs } = await import("../server/mcp-inner.ts");
-  const dec = MCP_TOOLS.find((t) => t.name === "decide_approval")!;
-  const msg = MCP_TOOLS.find((t) => t.name === "message_run")!;
+  const dec = MCP_TOOLS.find((t) => t.name === "approval_decide")!;
+  const msg = MCP_TOOLS.find((t) => t.name === "run_message")!;
   // What the release before sent for the same arguments (origin/main server/mcp.ts).
   assert.deepEqual(dec.call({ workspace: WS, run_id: "r", decision: "approve", at: 0 })!.fingerprint, { decision: "approve", step: 0 });
   assert.deepEqual(dec.call({ workspace: WS, run_id: "r", decision: "reject", note: "no" })!.fingerprint, { decision: "reject", note: "no" });
