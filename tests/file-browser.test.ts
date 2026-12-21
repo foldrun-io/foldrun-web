@@ -73,3 +73,40 @@ test("search and chips keep what matches; empty desks drop out only while search
   assert.deepEqual(visibleDesks(desks, "", "all", NOW)[0].files.map((f) => f.path), ["reports/weekly.md", "covers/a.png"], "newest first");
   assert.ok(matches(file({ workspace: "lawyer-desk" }), "LAWYER", "all", NOW), "the desk name is searchable, any case");
 });
+
+import { generateName } from "../../foldrun-core/src/generate-input.ts";
+import { generateSuggestion } from "../components/file-browser-model.ts";
+
+test("Generate suggests a valid unused name for storage files", () => {
+  for (const source of ["Report (1).md", ".hidden", "文".repeat(90), "report.md"]) {
+    const used = [file({path:"report.md.pdf"}), file({path:"output.pdf"})];
+    const name = generateSuggestion(source, "pdf", used);
+    assert.ok(generateName(name, "pdf"), name);
+    assert.ok(!used.some(f => f.path === name));
+  }
+});
+
+import fs from "node:fs";
+for (const locale of ["en", "fa"]) {
+  test(`Generate uses the workspace term in ${locale}`, () => {
+    const catalog = JSON.parse(fs.readFileSync(new URL(`../messages/${locale}/components.json`, import.meta.url), "utf8"));
+    assert.match(catalog["builtin-tools"].about.generate, /\{@workspace\.one\}/);
+  });
+}
+
+test("Generate skips folders for both the preferred and fallback names", () => {
+  const used = ["brief.md.pdf/a", "output.pdf/b", "output-2.pdf/c"].map(path => file({path}));
+  assert.equal(generateSuggestion("brief.md", "pdf", used), "output-3.pdf");
+});
+
+import { previewOf } from "../server/doc-preview.ts";
+test("Generate offers Markdown outputs for previewed text, with separate JSON and SVG choices", async () => {
+  const { generateFormats } = await import("../components/file-browser-model.ts");
+  for (const path of ["brief.markdown", "README"]) {
+    const preview = previewOf(path, Buffer.from("# Brief"));
+    assert.ok(generateFormats(path, preview.kind).includes("pdf"));
+  }
+  assert.deepEqual(generateFormats("image.svg", "svg"), ["png", "zip"]);
+  assert.ok(generateFormats("data.json", "text").includes("csv"));
+  assert.deepEqual(generateFormats("blob", "binary"), ["zip"]);
+});

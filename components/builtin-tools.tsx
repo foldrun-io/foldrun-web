@@ -19,6 +19,7 @@ const ABOUT = localized(() => ({
   peers: $t("components.builtin-tools.about.peers"),
   symbols: $t("components.builtin-tools.about.symbols"),
   text: $t("components.builtin-tools.about.text"),
+  generate: $t("components.builtin-tools.about.generate"),
   install: $t("components.builtin-tools.about.install"),
   search: $t("components.builtin-tools.about.search"),
   history: $t("components.builtin-tools.about.history"),

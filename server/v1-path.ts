@@ -222,6 +222,7 @@ export const projectRouteRemovals = [
   { path: "/v1/workspaces/{workspace}/source/share", methods: ["POST"] },
   { path: "/v1/workspaces/{workspace}/storage", methods: ["GET", "POST", "PUT", "DELETE"] },
   { path: "/v1/workspaces/{workspace}/storage/download", methods: ["GET"] },
+  { path: "/v1/workspaces/{workspace}/storage/generate", methods: ["POST"] },
   { path: "/v1/workspaces/{workspace}/storage/extract", methods: ["POST"] },
   { path: "/v1/workspaces/{workspace}/storage/preview", methods: ["GET"] },
   { path: "/v1/workspaces/{workspace}/storage/upload-url", methods: ["POST"] },

@@ -423,6 +423,12 @@ export const SHAPES: Record<string, Shape> = {
     query: [{ name: "path", description: "the stored file (required); 413 over 25 MB" }],
     response: Preview,
   },
+  "POST /v1/projects/{project}/storage/generate": {
+    body: obj({format:str("txt md json csv zip docx pptx xlsx pdf svg png"),name:str("New filename including extension"),template:str("Office only, default"),
+      path:str("Source in storage"),markdown:str(),spec:{description:"JSON spec for the selected format"},files:arr(obj({name:str(),base64:str()},["name","base64"])),
+      quote:bool,max_usd:num},["format"]),
+    response: obj({name:str(),wrote:str(),size:int,usd:num},["usd"]),
+  },
   "POST /v1/projects/{project}/storage/extract": {
     body: obj({
       path: str("the stored file, under storage/"),

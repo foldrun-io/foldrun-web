@@ -1,3 +1,4 @@
+import { generateName } from "@/lib/generate-input";
 import { $t, localizedList } from "@/i18n";
 // The storage browser's rules, apart from React: what kind a file is, how
 // old, where it came from, whether it is shared, and what a search keeps.
@@ -182,4 +183,20 @@ export function visibleDesks(desks: BrowserDesk[], q: string, filter: BrowserFil
   return desks
     .map((d) => ({ workspace: d.workspace, files: d.files.filter((f) => matches(f, q.trim(), filter, now)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) }))
     .filter((d) => d.files.length > 0 || !searching);
+}
+
+export function generateSuggestion(source: string, format: string, files: BrowserFile[]) {
+  const candidate = source.split("/").pop() + "." + format;
+  const used = new Set(files.map(f => f.path.split("/", 1)[0]));
+  if (generateName(candidate, format) && !used.has(candidate)) return candidate;
+  let name = "output." + format;
+  for (let i = 2; used.has(name); i++) name = `output-${i}.${format}`;
+  return name;
+}
+
+export function generateFormats(path: string, previewKind?: ServerPreview["kind"]) {
+  if (/\.json$/i.test(path)) return ["txt", "md", "csv", "json", "docx", "pptx", "xlsx", "pdf", "svg", "png", "zip"];
+  if (/\.svg$/i.test(path)) return ["png", "zip"];
+  if (previewKind === "text" || /\.(md|txt)$/i.test(path)) return ["txt", "md", "docx", "pptx", "pdf", "png", "zip"];
+  return ["zip"];
 }
