@@ -189,6 +189,7 @@ export const SHAPES: Record<string, Shape> = {
       {
         messages: arr(obj({ role: str("user | assistant"), content: str() }, ["role", "content"]), "the conversation; the last is the person's"),
         files: arr(obj({ path: str(), content: str() }, ["path", "content"]), "proposals from earlier replies not saved yet"),
+        model: str("optional project model family or pinned model ID"),
         page: str("where the person is in the dashboard"),
         conversation: nullable(str("continue this kept conversation; omitted, a new one")),
       },
@@ -201,7 +202,7 @@ export const SHAPES: Record<string, Shape> = {
         files: arr(DraftFile, "every unsaved proposal, as it stands — nothing is written"),
         issues: arr(DraftIssue),
         sources: arr(obj({ doc: str(), section: str(), url: str() }), "the doc sections it read"),
-        supply: str("provider | platform | mock"),
+        supply: str("provider | platform | foldrun | mock"),
         workspace: nullable(obj({ name: str(), purpose: str() }, ["name", "purpose"])),
         usage: nullable(obj({ inputTokens: int, outputTokens: int, cacheReadTokens: int, cacheWriteTokens: int, costUsd: num })),
         chargedUsd: nullable(num),

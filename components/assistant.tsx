@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { Input, Textarea } from "@foldrun/ui/react/input";
+import { useVocabulary } from "@/components/smart-textarea";
 import { Select } from "@foldrun/ui/react/select";
 import { Chip } from "@foldrun/ui/react/page";
 import { cn } from "@foldrun/ui/react/cn";
@@ -310,6 +311,9 @@ function AssistantPanel({
   const [showHistory, setShowHistory] = useState(false);
   const [input, setInput] = useState(seed ?? "");
   const [status, setStatus] = useState<string | null>(null);
+  const models = useVocabulary(workspace, tenant).models ?? [];
+  const [selected, setSelected] = useState("");
+  const model = models.some(m => m.id === selected) ? selected : "";
   const [streaming, setStreaming] = useState("");
   const [busy, setBusy] = useState(false);
   // The dock holds a move to another workspace until this is false.
@@ -388,6 +392,7 @@ function AssistantPanel({
         headers: { ...headers, accept: "text/event-stream" },
         body: JSON.stringify({
           messages: historyOf(next),
+          ...(model ? { model } : {}),
           ...(conversation ? { conversation } : {}),
           files: files.map((f) => ({ path: f.path, content: f.content })),
           page: pageContext(pathname, window.location.search, workspace),
@@ -439,7 +444,7 @@ function AssistantPanel({
         }
       }
     }
-  }, [conversation, files, headers, input, messages, pathname, workspace]);
+  }, [conversation, files, headers, input, messages, model, pathname, workspace]);
 
   // A conversation that just created this workspace carries on here, once.
   useEffect(() => {
@@ -668,6 +673,12 @@ function AssistantPanel({
           void send();
         }}
       >
+        {models.length > 0 && (
+          <Select searchable size="sm" className="mb-2 w-full" aria-label={$t("settings.model-key.model")} value={model} disabled={busy} onChange={e => setSelected(e.target.value)}>
+            <option value="">{$t("workspace.flows-agent-definition.inheritedModel")}</option>
+            {models.map(m => <option key={m.id} value={m.id}>{m.id} · {m.hint}</option>)}
+          </Select>
+        )}
         {queued && <p className="mb-1.5 text-xs text-fg-muted" role="status">{queued}</p>}
         <label htmlFor="assistant-input" className="sr-only">
           {$t("components.assistant.message")}

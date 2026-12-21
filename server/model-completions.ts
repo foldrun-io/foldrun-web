@@ -1,5 +1,6 @@
 // The editor's model choices follow the supply that will run the step.
 
+import { localizedModel } from "@/components/model-key-status";
 import { availableCatalogueModels, foldrunModelsView, onSubscriptionNow, type FoldrunModelsView } from "@/platform/model-choice";
 import { CLAUDE_FAMILIES } from "@/lib/model-names";
 import { SUPPLY_TITLES, supplyFamilyModels } from "@/lib/model-supply";
@@ -11,6 +12,7 @@ import { accountModelSupply, describeAccountModel } from "@/server/account-model
 
 /** A runnable model's price per million tokens in and out and who pays. */
 export interface ModelFacts {
+  walletSupply?: FoldrunModelsView["catalog"][number]["walletSupply"];
   in: string;
   out: string;
   payer: "plan" | "topups";
@@ -34,6 +36,7 @@ export function familyCompletions(hint = "Anthropic · model family"): { id: (ty
 export function modelCompletions(view: FoldrunModelsView): ModelCompletion[] {
   return availableCatalogueModels(view, "steps").map((m) => {
     const facts: ModelFacts = {
+      ...(m.walletSupply ? { walletSupply: m.walletSupply } : {}),
       in: usd(m.inputPerMTok),
       out: usd(m.outputPerMTok),
       payer: m.covered ? "plan" : "topups",
@@ -114,7 +117,8 @@ export async function editorModelCompletions(tenant: string, writtenProvider: un
     const catalogue = await (requestCatalogue
       ? requestCatalogue().then(modelCompletions)
       : cachedModelCompletions(tenant, foldrunModelsView)).catch(() => []);
-    return [...catalogue, ...families];
+    // Keep translations outside the per-organization catalogue cache.
+    return [...catalogue.map(localizedModel), ...families];
   }
   if (supply === "account") {
     const own = describeAccountModel(tenant);

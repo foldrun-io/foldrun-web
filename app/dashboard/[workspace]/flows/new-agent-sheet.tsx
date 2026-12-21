@@ -171,7 +171,7 @@ export function NewAgentSheet({ open, onOpenChange, workspace, tenant, place, ag
                 <option value="">{$t("workspace.flows-agent-definition.inheritedModel")}</option>
                 {models.map((m) => (
                   <option key={m} value={m}>
-                    {m}
+                    {[m, vocab.models?.find(row => row.id === m)?.hint].filter(Boolean).join(" · ")}
                   </option>
                 ))}
               </Select>

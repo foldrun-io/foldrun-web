@@ -40,7 +40,7 @@ export interface AssistantReply {
   files: AssistantFile[];
   issues: AssistantIssue[];
   sources: AssistantSource[];
-  supply?: "provider" | "platform" | "mock";
+  supply?: "provider" | "platform" | "foldrun" | "mock";
   workspace?: ProposedWorkspace | null;
   usage?: AssistantUsage | null;
   chargedUsd?: number | null;
@@ -66,6 +66,7 @@ export function meterLine(r: Pick<AssistantReply, "usage" | "chargedUsd" | "supp
   const all = r.usage.inputTokens;
   const cached = r.usage.cacheReadTokens !== undefined && all > 0 ? $t("components.assistant-model.cached", { v0: String(Math.round((r.usage.cacheReadTokens / all) * 100)) }) : "";
   const tokens = $t("components.assistant-model.inOut", { v0: String(k(all)), cached: String(cached), v2: String(k(r.usage.outputTokens)) });
+  if (r.supply === "foldrun") return $t("components.assistant-model.wallet", { tokens });
   if (r.supply === "provider") return $t("components.assistant-model.onYourOwnModelKey", { tokens: String(tokens) });
   if (typeof r.chargedUsd === "number") return $t("components.assistant-model.charged", { tokens: String(tokens), v1: String(r.chargedUsd < 0.01 && r.chargedUsd > 0 ? r.chargedUsd.toFixed(4) : r.chargedUsd.toFixed(2)) });
   return tokens;

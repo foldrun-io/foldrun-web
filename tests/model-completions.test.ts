@@ -2,6 +2,7 @@
 // each costs and who pays (owner, 16 Dec 2026).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { localizedModel } from "../components/model-key-status.ts";
 import { cachedModelCompletions, familyCompletions, modelCompletions, resetModelCompletionsCacheForTests, settingsModelCatalogue, usd } from "../server/model-completions.ts";
 import type { FoldrunModelsView } from "../../foldrun-platform/src/model-choice.ts";
 
@@ -86,4 +87,16 @@ test("the first Settings catalogue read sees the refreshed subscription", async 
   assert.equal((await load()).catalog[0].covered, true);
   assert.equal(reads, 1);
   resetModelCompletionsCacheForTests();
+});
+
+test("project pickers show wallet price and supply only for runnable models", () => {
+  const choices = modelCompletions(view([
+    row({ walletSupply: "bedrock", covered: false }),
+    row({ walletSupply: "bedrock", available: false, topUp: true }),
+    row({ walletSupply: "login-pool-then-bedrock", covered: false }),
+  ])).map(localizedModel);
+  assert.deepEqual(choices.map(m => m.hint), [
+    "$2.4/$12 per MTok · Wallet via Amazon Bedrock",
+    "$2.4/$12 per MTok · Wallet via gateway first, then Amazon Bedrock",
+  ]);
 });

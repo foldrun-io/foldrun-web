@@ -286,6 +286,7 @@
     "earlier": "Earlier",
     "empty": "(empty)",
     "inOut": "{v0} in{cached} · {v2} out",
+    "wallet": "{tokens} · wallet credits",
     "onYourOwnModelKey": "{tokens} · on your own model key",
     "theAssistantFailed": "the assistant failed",
     "thisWeek": "This week",
