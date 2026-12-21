@@ -1193,6 +1193,7 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "* /v1/projects/{project}/source": ["422"],
   "* /v1/projects/{project}/storage/download": ["206", "416"],
   // FOL-808: a file a run saved holding a secret: its text is not extracted.
+  "POST /v1/projects/{project}/storage/generate": ["402","409","413","422","503"],
   "POST /v1/projects/{project}/storage/extract": ["402", "409"],
   "* /v1/projects": ["409"],
   "* /v1/organization/agents-md": ["409", "413"],

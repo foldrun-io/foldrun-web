@@ -53,6 +53,8 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { cn } from "@foldrun/ui/react/cn";
 import {
   FILTERS,
+  generateFormats,
+  generateSuggestion,
   fmtAge,
   fmtSize,
   kindOf,
@@ -70,7 +72,7 @@ import {
 import { Markdown } from "@/components/markdown";
 import { relFor, uploadFile } from "@/components/upload";
 import { useFilePicker } from "@foldrun/ui/react/file-button";
-import { useCopyFallback } from "@foldrun/ui/react/prompt";
+import { useCopyFallback, usePrompt } from "@foldrun/ui/react/prompt";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 import { listText } from "@/components/list-text";
 
@@ -231,6 +233,7 @@ export function FileBrowser({
   toolbarExtra?: React.ReactNode;
 }) {
   const router = useRouter();
+  const [askName, nameDialog] = usePrompt();
   const [confirm, confirmDialog] = useConfirm();
   const [copyFallback, copyDialog] = useCopyFallback();
   // Local edits (a share made, a file deleted) sit on the server's list until
@@ -247,6 +250,7 @@ export function FileBrowser({
   // and a folder inside it ("" or "a/b/").
   const [at, setAt] = useState<{ desk: string | null; dir: string }>({ desk: single ? (initial[0]?.workspace ?? null) : null, dir: "" });
   const [offset, setOffset] = useState(0);
+  const [previewInfo, setPreviewInfo] = useState<{ file: BrowserFile; kind: ServerPreview["kind"] } | null>(null);
   const [previewKey, setPreviewKey] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -362,8 +366,37 @@ export function FileBrowser({
     picker.open();
   };
 
-  // Its text, written beside it as <file>.txt (POST …/storage/extract): a
-  // long one answers 202 and is polled until it is done.
+  const generate = async (f: BrowserFile, format: string) => {
+    setBusy("generate");
+    try {
+      const title = $t("components.file-browser.generate");
+      const initial = generateSuggestion(f.path, format, desks.find(d => d.workspace === f.workspace)?.files ?? []);
+      const value = await askName({
+        title,
+        fields: [{ name: "name", label: $t("components.rename-path.name"), initial, required: true }],
+        submit: $t("components.rename-path.preview"),
+      });
+      const name = value?.name?.trim();
+      if (!name) return;
+      const post = async (options: {quote:true} | {max_usd:number}) => {
+        const r = await fetch(`/v1/projects/${encodeURIComponent(f.workspace)}/storage/generate`, {
+          method:"POST", headers:{...headers, "content-type":"application/json","idempotency-key":crypto.randomUUID()},
+          body: JSON.stringify({path:f.path, name, format, ...options}),
+        });
+        const result = await r.json();
+        if (!r.ok) throw new Error(result.error?.message ?? result.error ?? r.statusText);
+        return result;
+      };
+      const {usd} = await post({quote:true});
+      if (!await confirm({title,body:$t("components.file-browser.generateQuote",{name,usd:String(usd)}),confirmLabel:title})) return;
+      const {wrote} = await post({max_usd:usd});
+      setToast(wrote);
+      router.refresh();
+    } catch (err) { setToast(err instanceof Error ? err.message : String(err)); }
+    finally { setBusy(null); }
+  };
+
+  // A long extraction answers 202 and is polled until it is done.
   const extract = async (f: BrowserFile) => {
     setBusy(`extract:${keyOf(f)}`);
     try {
@@ -550,7 +583,7 @@ export function FileBrowser({
     <div className="min-w-0">
       {/* Above the preview panel: a confirmation asked from inside it must
           not open underneath it. */}
-      <div className="relative z-[70]">{confirmDialog}{copyDialog}</div>
+      <div className="relative z-[70]">{confirmDialog}{copyDialog}{nameDialog}</div>
       {toast && <Toast onDone={clearToast}>{toast}</Toast>}
       {uploading && (
         <Toast>
@@ -797,7 +830,7 @@ export function FileBrowser({
               <SharePill share={current.share} now={now} />
             </div>
             <div className="min-h-0 flex-1 overflow-auto bg-muted p-4">
-              <Preview key={keyOf(current)} f={current} />
+              <Preview key={keyOf(current)} f={current} onPreview={setPreviewInfo} />
             </div>
             <footer className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-3">
               <a href={downloadHref(current)} className={buttonVariants({ variant: "secondary", size: "md" })}>
@@ -815,6 +848,17 @@ export function FileBrowser({
                   {$t("components.file-browser.stopSharing2")}
                 </Button>
               )}
+              <Menu>
+                <MenuTrigger asChild>
+                  <Button variant="secondary" size="md" disabled={Boolean(current.secret) || busy === "generate"}>
+                    <FileText /> {$t("components.file-browser.generate")}
+                  </Button>
+                </MenuTrigger>
+                <MenuContent>
+                  {generateFormats(current.path, previewInfo?.file === current ? previewInfo.kind : undefined)
+                    .map(format => <MenuItem key={format} onSelect={() => void generate(current,format)}>{format.toUpperCase()}</MenuItem>)}
+                </MenuContent>
+              </Menu>
               <Tooltip label={current.secret ? $t("components.file-browser.secretNoExtract") : isText(current) ? $t("components.file-browser.thisIsAlreadyText") : $t("components.file-browser.readItsTextOcrDocumentsSpeech")}>
                 <span className="inline-flex">
                   <Button variant="secondary" size="md" disabled={isText(current) || Boolean(current.secret) || busy === `extract:${keyOf(current)}`} onClick={() => void extract(current)}>
@@ -837,7 +881,7 @@ export function FileBrowser({
   );
 }
 
-function Preview({ f }: { f: BrowserFile }) {
+function Preview({ f, onPreview }: { f: BrowserFile; onPreview: (info: { file: BrowserFile; kind: ServerPreview["kind"] }) => void }) {
   // A browser that cannot play or draw a native type (an .mkv without the
   // codec, an .aiff in Chrome) falls back to the server's reading of it.
   const [fallback, setFallback] = useState(false);
@@ -851,11 +895,14 @@ function Preview({ f }: { f: BrowserFile }) {
       .then(async (r) => {
         const j = await r.json().catch(() => null);
         if (!r.ok) throw new Error(j?.error ?? $t("components.file-browser.thePlatformAnswered", { status: String(r.status) }));
-        if (alive) setData(j as ServerPreview);
+        if (alive) {
+          setData(j as ServerPreview);
+          onPreview({ file: f, kind: j.kind });
+        }
       })
       .catch((err) => alive && setError(err instanceof Error ? err.message : String(err)));
     return () => { alive = false; };
-  }, [as, f]);
+  }, [as, f, onPreview]);
 
   if (as === "image") {
     // eslint-disable-next-line @next/next/no-img-element -- a stored picture, served as itself

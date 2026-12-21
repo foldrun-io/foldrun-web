@@ -274,3 +274,128 @@ test("FOL-569: an extraction is charged to the account as the caller's job (the 
     extract.setExtractFetchForTests(null);
   }
 });
+
+test("Generate requires write access and refuses unset pricing before creating files", async (t) => {
+  const b = (await import("@/platform/billing")).billing();
+  const original = b.generatePrice;
+  b.generatePrice = () => null;
+  t.after(() => { b.generatePrice = original; });
+  const route = await import("../app/v1/projects/[workspace]/storage/generate/route.ts");
+  const call = (key: string) => route.POST(new NextRequest("http://localhost/v1/projects/desk/storage/generate", {
+    method:"POST", headers:{authorization:"Bearer " + key,"content-type":"application/json"},
+    body:JSON.stringify({format:"pdf",path:"notes/already.txt",name:"test.pdf"}),
+  }), {params:Promise.resolve({workspace:"desk"})});
+  assert.equal((await call(viewer)).status,403);
+  const response = await call(editor);
+  assert.equal(response.status,503);
+  assert.match(await response.text(), /not for sale/);
+  assert.equal(storage.getFile(TENANT,"desk","test.pdf"),null);
+});
+
+test("Generate quotes without a hold, writes once and settles only successful jobs",async t => {
+  const b = (await import("@/platform/billing")).billing();
+  const original = b.generatePrice;
+  b.generatePrice = () => 0.012;
+  const gen = await import("@/platform/generate");
+  const route = await import("../app/v1/projects/[workspace]/storage/generate/route.ts");
+  const events:string[] = [];
+  process.env.FOLDRUN_GENERATE_URL = "http://generate:8091";
+  t.after(()=>{
+    b.generatePrice = original;
+    gen.setGenerateForTests(null);
+    delete process.env.FOLDRUN_GENERATE_URL;
+  });
+  gen.setGenerateForTests({
+    hold:async (who,_provider,usd,model)=>{
+      events.push([who.tenant,model,usd].join("/"));
+      return {ok:true,holdId:"held",touch:async()=>{},settle:async amount=>{events.push("settled "+amount);}};
+    },
+    send:async (_url,init)=>{
+      const {markdown}=JSON.parse(String(init?.body));
+      events.push(markdown);
+      return markdown==="bad" ? new Response(null,{status:422}) : new Response("hello",{headers:{"content-length":"5"}});
+    },
+  });
+  const call = (options:Record<string,unknown>) => route.POST(new NextRequest("http://localhost/v1/projects/desk/storage/generate", {
+    method:"POST",headers:{authorization:"Bearer "+editor,"content-type":"application/json"},
+    body:JSON.stringify({format:"txt",name:"new.txt",markdown:"hello",...options}),
+  }), {params:Promise.resolve({workspace:"desk"})});
+  assert.deepEqual(await (await call({quote:true})).json(),{name:"new.txt",usd:0.012});
+  assert.equal((await call({max_usd:0.011})).status,409);
+  assert.deepEqual(events,[]);
+  assert.equal((await call({max_usd:0.012})).status,200);
+  assert.equal(storage.getFile(TENANT,"desk","new.txt")?.size,5);
+  assert.equal(storage.getFile(TENANT,"desk","new.txt")?.by,"user:owner@acme.test");
+  assert.equal((await call({})).status,409);
+  assert.equal((await call({name:"bad.txt",markdown:"bad"})).status,422);
+  assert.deepEqual(events,["acme/tool:generate.txt/0.012","hello","settled 0.012","acme/tool:generate.txt/0.012","bad","settled 0"]);
+  const {findApiFile} = await import("@/lib/api-files");
+  const result = await gen.generateApiFile({format:"txt",name:"hello.txt",markdown:"hello"},{who:{tenant:TENANT,kind:"coding"}},"desk","example");
+  const saved = findApiFile(TENANT,"desk",result.file_id)!;
+  assert.equal(saved.file.filename,"hello.txt");
+  assert.equal((await storage.readRecordBytes(TENANT,"desk",saved.record))?.toString(),"hello");
+  assert.equal(findApiFile(TENANT,"other",result.file_id),null);
+  const png = await call({format:"png", name:"preview.png", markdown:undefined, path:"notes/already.txt"});
+  assert.equal(png.status, 200);
+  assert.equal(events.at(-2), "plain text");
+});
+
+test("Generate checks storage names and forwards inline and stored JSON numbers exactly", async t => {
+  const billing = (await import("@/platform/billing")).billing();
+  const original = billing.generatePrice;
+  billing.generatePrice = () => 0.012;
+  const gen = await import("@/platform/generate");
+  const route = await import("../app/v1/projects/[workspace]/storage/generate/route.ts");
+  process.env.FOLDRUN_GENERATE_URL = "http://generate:8091";
+  t.after(() => {
+    billing.generatePrice = original;
+    gen.setGenerateForTests(null);
+    delete process.env.FOLDRUN_GENERATE_URL;
+  });
+  let holds = 0;
+  let duringRender = () => {};
+  const settled: number[] = [];
+  let payload = "";
+  gen.setGenerateForTests({
+    hold: async () => {
+      holds++;
+      return {ok:true, holdId:"held", touch:async()=>{}, settle:async(usd)=>{ settled.push(usd); }};
+    },
+    send: async (_, init) => {
+      duringRender();
+      payload = String(init?.body);
+      return new Response("ok", {headers:{"content-length":"2"}});
+    },
+  });
+  const call = (body: Record<string, unknown> | string) => route.POST(new NextRequest("http://localhost/v1/projects/desk/storage/generate", {
+    method:"POST", headers:{authorization:"Bearer " + editor,"content-type":"application/json"},
+    body:typeof body === "string" ? body : JSON.stringify(body),
+  }), {params:Promise.resolve({workspace:"desk"})});
+  await t.test("folder collisions fail before quoting or billing", async () => {
+    await storage.putFile(TENANT, "desk", "output.pdf/report.txt", Buffer.from("report"), "user:owner@acme.test");
+    for (const quote of [true, false]) {
+      assert.equal((await call({format:"pdf", name:"output.pdf", markdown:"hello", quote})).status, 409);
+      assert.equal(holds, 0);
+    }
+  });
+  await t.test("numeric tokens survive the renderer request", async () => {
+    const source = '{"rows":[[9007199254740993,0.1234567890123456789]]}';
+    await storage.putFile(TENANT, "desk", "numbers.json", Buffer.from(source), "user:owner@acme.test");
+    assert.equal((await call({format:"csv", name:"numbers.csv", path:"numbers.json"})).status, 200);
+    assert.ok(payload.includes(source), payload);
+    assert.equal((await call(`{"format":"csv","name":"inline.csv","max_usd":1,"spec":${source}}`)).status, 200);
+    assert.ok(payload.includes(source), payload);
+  });
+  await t.test("replacing the project during rendering cancels publication and billing", async () => {
+    const dir = path.join(DATA, TENANT, "workspaces", "desk");
+    duringRender = () => {
+      fs.renameSync(dir, dir + "-old");
+      fs.mkdirSync(dir);
+      fs.writeFileSync(path.join(dir, "AGENTS.md"), "---\nname: desk\n---\n");
+    };
+    const response = await call({format:"txt", name:"private.txt", markdown:"private"});
+    assert.equal(response.status, 409);
+    assert.equal(storage.getFile(TENANT, "desk", "private.txt"), null);
+    assert.equal(settled.at(-1), 0);
+  });
+});

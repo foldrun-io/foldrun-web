@@ -456,6 +456,7 @@ export const TABLE: Row[] = [
   ["PUT", "/v1/projects/{workspace}/storage", "editor"],
   ["DELETE", "/v1/projects/{workspace}/storage", "editor"],
   ["GET", "/v1/projects/{workspace}/storage/download", "viewer", { q: "path=public/report.txt", ok: [200, 400, 404] }],
+  ["POST", "/v1/projects/{workspace}/storage/generate", "editor"],
   ["POST", "/v1/projects/{workspace}/storage/extract", "editor"],
   ["GET", "/v1/projects/{workspace}/storage/preview", "viewer", { q: "path=public/report.txt", ok: [200, 400, 404] }],
   ["POST", "/v1/projects/{workspace}/storage/upload-url", "editor"],
