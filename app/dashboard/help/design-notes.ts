@@ -13,7 +13,7 @@ export const docsDir = () => process.env.FOLDRUN_DOCS_DIR ?? path.join(process.c
 export function designNotes(): string[] {
   try {
     return fs
-      .readdirSync(docsDir())
+      .readdirSync(/*turbopackIgnore: true*/ docsDir())
       .filter((f) => f.endsWith(".md"))
       .map((f) => f.replace(/\.md$/, ""))
       .sort();

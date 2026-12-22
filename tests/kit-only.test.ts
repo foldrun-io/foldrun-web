@@ -303,6 +303,6 @@ test("no raw HTML, script URLs or code from text — @foldrun/ui's check-securit
   // target=_blank without rel, unless a foldrun-allow-html: line says why.
   const { spawnSync } = await import("node:child_process");
   const scanner = path.join(WEB, "node_modules/@foldrun/ui/scripts/check-security.mjs");
-  const r = spawnSync(process.execPath, [scanner, "app", "components", "server", "proxy.ts", "instrumentation.ts"], { cwd: WEB, encoding: "utf8" });
+  const r = spawnSync(process.execPath, [scanner, "app", "components", "server", "proxy.ts", "instrumentation.ts", "instrumentation-node.ts"], { cwd: WEB, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr || r.stdout);
 });
