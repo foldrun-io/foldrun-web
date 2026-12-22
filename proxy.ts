@@ -23,7 +23,7 @@ import { versionHeaders } from "@/server/release";
 import { storeOrigin } from "@/lib/storage";
 import { unsafeApiPath } from "@/server/raw-path";
 import { legacyAlias } from "@/server/legacy-routes";
-import { foreignRequestPath, projectRequestQuery } from "@/server/project-request-names";
+import { foreignRequestPath, projectQueryRefusal } from "@/server/project-request-names";
 import { LOCALE_COOKIE, brandForHost, localeForHost, offersPersian } from "@/server/locale-host";
 
 /** X-Foldrun-Version (and X-Foldrun-Api, X-Foldrun-Cli) on a response, so any
@@ -258,11 +258,11 @@ export async function proxy(incoming: NextRequest) {
     // 30 days (server/legacy-routes.ts). Everything below reads the new path.
     const alias = legacyAlias(req.method, req.nextUrl.pathname);
     if (alias) req.nextUrl.pathname = alias.to;
-    // `?project=` beside `?workspace=` (server/project-request-names.ts):
-    // routes read the older name; both spellings of one name is a 400.
-    const names = req.nextUrl.pathname.startsWith("/v1/") && !foreignRequestPath(req.nextUrl.pathname)
-      ? projectRequestQuery(req.nextUrl.searchParams) : { changed: false };
-    if (names.refusal) return harden(stamped(await proxyRefusal(req, names.refusal, 400)), req, nonce);
+    // `?project=` and the older `?workspace=` together: a 400 before any
+    // route runs (routes read either, server/project-request-names.ts).
+    const bothNames = req.nextUrl.pathname.startsWith("/v1/") && !foreignRequestPath(req.nextUrl.pathname)
+      ? projectQueryRefusal(req.nextUrl.searchParams) : null;
+    if (bothNames) return harden(stamped(await proxyRefusal(req, bothNames, 400)), req, nonce);
     // A cookie-carrying write from an origin that is not ours — or a write
     // to a sign-in route, cookie or not. SameSite=Lax is the first layer;
     // this is the second, and it refuses before any handler runs. Bearer
@@ -289,7 +289,7 @@ export async function proxy(incoming: NextRequest) {
     // read the cookie alone included — can act as the person instead.
     if (appBearer(req)) forwarded.delete("cookie");
     for (const [k, v] of Object.entries(gate.requestHeaders)) forwarded.set(k, v);
-    const res = gate.refuse ?? (alias || names.changed
+    const res = gate.refuse ?? (alias
       ? NextResponse.rewrite(req.nextUrl, { request: { headers: forwarded } })
       : NextResponse.next({ request: { headers: forwarded } }));
     const routeSelectsVersion = !gate.refuse && partnerSelectsVersion(req, req.nextUrl.pathname);

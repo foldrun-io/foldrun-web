@@ -146,12 +146,11 @@ async function postOnce(req: NextRequest) {
       /** A hosted API key's model grant and its optional spending limits. */
       modelAccess?: unknown;
     };
-    if (body.projects !== undefined) {
-      if (body.workspaces !== undefined) return refuse("send only one project scope field", 400);
-      if (body.projects !== null && (!Array.isArray(body.projects) || body.projects.some((project) => typeof project !== "string"))) {
-        return refuse("projects must be a list of project names or null", 400);
-      }
-      body.workspaces = body.projects;
+    // `projects` arrives as `workspaces` (server/project-request-names.ts):
+    // checked here, so a malformed scope is a 400, never a key for every project.
+    if (body.workspaces !== undefined && body.workspaces !== null
+      && (!Array.isArray(body.workspaces) || body.workspaces.some((project) => typeof project !== "string"))) {
+      return refuse("projects must be a list of project names or null", 400);
     }
     if (body.requireCustomer !== undefined && typeof body.requireCustomer !== "boolean") return refuse("requireCustomer is true or false", 400);
     if (body.requireCustomer === true && body.purpose === "a2a") return refuse("an A2A key's caller is one outside agent — requireCustomer is for API keys", 400);

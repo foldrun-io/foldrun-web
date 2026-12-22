@@ -20,7 +20,7 @@ process.env.FOLDRUN_DISABLE_WORKER = "1";
 process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 
 const { NextRequest } = await import("next/server");
-const { projectRequestBody, projectRequestQuery, foreignRequestPath } = await import("../server/project-request-names.ts");
+const { projectRequestBody, projectQueryRefusal, projectQueryParam, foreignRequestPath } = await import("../server/project-request-names.ts");
 const { jsonObject, optionalJsonObject } = await import("../server/body.ts");
 const { createApiKey, listApiKeys } = await import("../server/auth.ts");
 const keysRoute = await import("../app/v1/keys/route.ts");
@@ -61,15 +61,12 @@ test("anything but an object is left alone", () => {
   for (const v of [null, [], "x", 7]) assert.equal(projectRequestBody(v), null);
 });
 
-test("the query string takes ?project= and ?projects=", () => {
-  const q = new URLSearchParams("project=sales&limit=5");
-  assert.deepEqual(projectRequestQuery(q), { changed: true });
-  assert.equal(q.get("workspace"), "sales");
-  assert.equal(q.has("project"), false);
-  assert.equal(q.get("limit"), "5");
-  const none = new URLSearchParams("workspace=sales");
-  assert.deepEqual(projectRequestQuery(none), { changed: false });
-  assert.match(projectRequestQuery(new URLSearchParams("project=a&workspace=b")).refusal ?? "", /send only one/);
+test("a route reads ?project=, or the older ?workspace=", () => {
+  assert.equal(projectQueryParam(new URLSearchParams("project=sales")), "sales");
+  assert.equal(projectQueryParam(new URLSearchParams("workspace=ops")), "ops");
+  assert.equal(projectQueryParam(new URLSearchParams("limit=5")), null);
+  assert.match(projectQueryRefusal(new URLSearchParams("project=a&workspace=b")) ?? "", /send only one/);
+  assert.equal(projectQueryRefusal(new URLSearchParams("project=a")), null);
 });
 
 test("other protocols' doors are foreign; foldrun's own routes are not", () => {
@@ -99,6 +96,24 @@ test("POST /v1/keys { projects } makes a key for that project alone", async () =
   assert.equal(res.status, 200, await res.clone().text());
   const made = (await listApiKeys("acme")).find((k) => k.label === "one-project");
   assert.deepEqual(made?.workspaces, ["sales"]);
+});
+
+test("POST /v1/keys { projects: \"prod\" } is a 400, never a key for every project", async () => {
+  for (const projects of ["prod", ["sales", 1], {}]) {
+    const req = new NextRequest("https://api.example/v1/keys", {
+      method: "POST",
+      headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" },
+      body: JSON.stringify({ label: "bad-scope", projects }),
+    });
+    assert.equal((await keysRoute.POST(req)).status, 400, JSON.stringify(projects));
+  }
+  assert.equal((await listApiKeys("acme")).some((k) => k.label === "bad-scope"), false);
+});
+
+test("GET /v1/issues?project= reaches the route as the project", async () => {
+  const issues = await import("../app/v1/issues/route.ts");
+  const res = await issues.GET(new NextRequest("https://api.example/v1/issues?project=sales", { headers: { authorization: `Bearer ${admin}` } }));
+  assert.equal(res.status, 200, await res.clone().text());
 });
 
 test("POST /v1/keys with both spellings is a 400", async () => {

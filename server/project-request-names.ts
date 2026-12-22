@@ -1,8 +1,9 @@
 // Requests say project, as answers do since Foldrun-Version 2026-12-27
 // (server/project-response-names.ts). The routes still read the names they
 // always read (`workspace`, `workspaces`, `allWorkspaces`): this turns a
-// request's new names into those, once, before any route reads it, so every
-// route takes both spellings without each one learning the new name.
+// request body's new names into those, once, before any route reads it, so
+// every route takes both spellings without each one learning the new name;
+// a query string's project is read through projectQueryParam.
 //
 // Only Foldrun's own request fields: the top level of a JSON body and the
 // query string. A payload nested in a body (a hook test's `event`, a tool
@@ -44,16 +45,16 @@ export function projectRequestBody(body: unknown): string | null {
   return null;
 }
 
-/** The query string's new names moved to the names routes read, in place.
- *  Returns a refusal message when both spellings of one name are sent. */
-export function projectRequestQuery(params: URLSearchParams): { changed: boolean; refusal?: string } {
-  let changed = false;
-  for (const [next, old] of PROJECT_REQUEST_NAMES) {
-    if (!params.has(next)) continue;
-    if (params.has(old)) return { changed, refusal: both(next, old) };
-    for (const v of params.getAll(next)) params.append(old, v);
-    params.delete(next);
-    changed = true;
-  }
-  return { changed };
+/** Both spellings of one name in a query string: the refusal (a 400), or
+ *  null. The proxy answers it before any route runs. */
+export function projectQueryRefusal(params: URLSearchParams): string | null {
+  for (const [next, old] of PROJECT_REQUEST_NAMES) if (params.has(next) && params.has(old)) return both(next, old);
+  return null;
+}
+
+/** The project a query string names: `?project=`, or the older `?workspace=`.
+ *  Read here, in the route, because the proxy cannot change the URL a route
+ *  handler sees (a rewrite keeps the original, server/legacy-routes.ts). */
+export function projectQueryParam(params: URLSearchParams): string | null {
+  return params.get("project") ?? params.get("workspace");
 }

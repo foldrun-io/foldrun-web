@@ -17,6 +17,7 @@
 // failure is logged by the sync, never thrown — freshness must not become an
 // outage. Off (mirror off, a laptop, self-host on one disk): nothing happens.
 
+import { projectQueryParam } from "./project-request-names.ts";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
@@ -47,7 +48,7 @@ export function freshTarget(pathname: string, workspaceParam: string | null): { 
 }
 
 export async function freshen(req: NextRequest, tenant: string, resumeId?: string): Promise<void> {
-  const t = freshTarget(routedPath(req), req.nextUrl.searchParams.get("workspace"));
+  const t = freshTarget(routedPath(req), projectQueryParam(req.nextUrl.searchParams));
   if (!t) return;
   if ("workspace" in t) await recoverSourceIfNeeded(tenant, t.workspace);
   if ("workspace" in t && t.workspace !== "@library") {
