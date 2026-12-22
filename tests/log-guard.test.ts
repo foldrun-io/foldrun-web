@@ -26,7 +26,7 @@ const SKIP = new Set(["server/hosted-services.ts", "server/billing-notices.ts", 
 const BASELINE: Record<string, Record<string, string>> = {};
 
 function serverSources(): string[] {
-  const out = execFileSync("git", ["ls-files", "server", "app", "instrumentation.ts", "proxy.ts"], { cwd: root, encoding: "utf8" });
+  const out = execFileSync("git", ["ls-files", "server", "app", "instrumentation.ts", "instrumentation-node.ts", "proxy.ts"], { cwd: root, encoding: "utf8" });
   return out.split("\n").filter((f) => /\.(ts|tsx|mts|mjs)$/.test(f) && !SKIP.has(f) && fs.existsSync(path.join(root, f)));
 }
 
@@ -51,11 +51,12 @@ test("the web's server code: no raw console call prints a value, every ops event
   assert.deepEqual(stale, [], "gone from the source: remove from BASELINE");
 });
 
-test("instrumentation.ts puts the server inside the boundary before anything else it does", () => {
-  const src = fs.readFileSync(path.join(root, "instrumentation.ts"), "utf8");
-  const body = src.slice(src.indexOf("export async function register()"));
+test("the boot puts the server inside the boundary before anything else it does", () => {
+  const src = fs.readFileSync(path.join(root, "instrumentation-node.ts"), "utf8");
+  const body = src.slice(src.indexOf("export async function registerNode()"));
   const install = body.indexOf("installOpsBoundary();");
-  assert.ok(install > 0, "register() installs the boundary");
+  assert.ok(install > 0, "registerNode() installs the boundary");
+  assert.match(fs.readFileSync(path.join(root, "instrumentation.ts"), "utf8"), /NEXT_RUNTIME === "nodejs"\) await \(await import\("\.\/instrumentation-node\.ts"\)\)\.registerNode\(\)/, "register() runs it on Node only");
   for (const later of ["dev-auth-guard", "@/platform/boot.ts", "prepareWhenDatabaseAnswers()"]) assert.ok(body.indexOf(later) > install, `${later} comes after the boundary`);
 });
 

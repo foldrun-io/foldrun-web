@@ -74,7 +74,7 @@ test("every raw outbound request on the web tier is one the list explains — a 
     // layouts, templates and not-found screens that are not client
     // components, and server actions ("use server").
     ...sources(path.join(ROOT, "app")).filter((f) => /[\\/]route\.(ts|mts)$/.test(f) || (/[\\/](page|layout|template|default|not-found)\.(ts|tsx)$/.test(f) && !isClient(f)) || isServerActions(f)),
-    ...["proxy.ts", "serve.mts", "instrumentation.ts"].map((f) => path.join(ROOT, f)).filter((f) => fs.existsSync(f)),
+    ...["proxy.ts", "serve.mts", "instrumentation.ts", "instrumentation-node.ts"].map((f) => path.join(ROOT, f)).filter((f) => fs.existsSync(f)),
   ];
   const found: Record<string, number> = {};
   for (const file of files) {

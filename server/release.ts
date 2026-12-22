@@ -73,7 +73,7 @@ function readFile(): ReleaseFile | null {
   const file = releaseFile();
   let mtimeMs = -1;
   try {
-    mtimeMs = fs.statSync(file).mtimeMs;
+    mtimeMs = fs.statSync(/*turbopackIgnore: true*/ file).mtimeMs;
   } catch {
     cached = { file, mtimeMs, data: null };
     return null;
@@ -81,7 +81,7 @@ function readFile(): ReleaseFile | null {
   if (cached && cached.file === file && cached.mtimeMs === mtimeMs) return cached.data;
   let data: ReleaseFile | null = null;
   try {
-    const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+    const parsed = JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ file, "utf8"));
     if (parsed && typeof parsed === "object" && typeof parsed.version === "string") data = parsed;
   } catch {
     data = null;
@@ -92,7 +92,7 @@ function readFile(): ReleaseFile | null {
 
 function packageVersion(rel: string): string | null {
   try {
-    return String(JSON.parse(fs.readFileSync(path.join(process.cwd(), rel), "utf8")).version ?? "") || null;
+    return String(JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ process.cwd(), rel), "utf8")).version ?? "") || null;
   } catch {
     return null;
   }

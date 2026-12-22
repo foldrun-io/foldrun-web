@@ -30,7 +30,7 @@ function teamFiles(tenant: string): ScanFile[] {
   // The team's config: AGENTS.md, else the older project.md, as the runner reads it.
   for (const name of ["AGENTS.md", "project.md"]) {
     try {
-      out.push({ path: "team/AGENTS.md", content: fs.readFileSync(path.join(root, name), "utf8") });
+      out.push({ path: "team/AGENTS.md", content: fs.readFileSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ root, name), "utf8") });
       break;
     } catch {
       /* none */

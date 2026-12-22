@@ -171,9 +171,9 @@ function collect(dir: string, kind: Kind, agents: string[]): Entry[] {
     const root = path.join(base, kind, within);
     if (!fs.existsSync(root) || depth > 6) return;
     for (const entry of fs.readdirSync(root).sort()) {
-      const full = path.join(root, entry);
+      const full = path.join(/*turbopackIgnore: true*/ root, entry);
       const rel = within ? `${within}/${entry}` : entry;
-      const isDir = fs.statSync(full).isDirectory();
+      const isDir = fs.statSync(/*turbopackIgnore: true*/ full).isDirectory();
 
       if (kind === "skills" && isDir) {
         const skillMd = path.join(full, "SKILL.md");
