@@ -1,7 +1,7 @@
 // One line per API request (FOL-760): route, method, status, ms, and the
 // account the caller was resolved to. Nothing else — no raw path, query,
 // header or body, so no id of an account's thing and no secret can be in it
-// (an unmatched path's shape, below, keeps only words).
+// (an unmatched path's shape, below, keeps only the app's own route words).
 //
 // serve.mts (the web's entry point) takes the line when the response ends; a
 // route cannot know its own final status (a route may refuse in a helper, a
@@ -10,8 +10,11 @@
 // raw path of an unknown request is what a scanner typed. An unmatched line
 // also carries the path's SHAPE (`shapeOf`), so a client still calling a
 // removed route can be named (22 Dec 2026: one key sent ~1,000 unmatched GETs
-// an hour, and nothing said which path): the app's own route words and plain
-// lowercase words are kept, every other segment is `{x}`, and no query.
+// an hour, and nothing said which path): a segment is kept only when it is
+// one of the app's own route words, today's (ROUTES) or a removed or renamed
+// route's (v1-path.ts: the R1 team/account/workspaces/library lists and R2's
+// sender URLs), so a name a customer chose (an organization, project or flow)
+// is `{x}` like every id; no query.
 //
 // The tenant is not known to the server, only to resolveTenant (auth.ts),
 // which hands it to noteTenant. The store sits on globalThis because a
@@ -21,6 +24,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
 import { ROUTES } from "./openapi-routes.ts";
+import { accountRouteRemovals, inboundRouteRemovals, organizationRouteRemovals, projectRouteRemovals, shelfRouteRemovals } from "./v1-path.ts";
 import { opsLog } from "../../foldrun-core/src/ops-log.ts";
 
 interface Seen {
@@ -67,19 +71,22 @@ export function routeOf(pathname: string): string {
   return best ? best.path : "unmatched";
 }
 
-const WORD = /^[a-z]+(-[a-z]+)*$/;
-const SECRETISH = /secret|token|password|passwd|key|sk-|bearer|auth/;
-let literals: Set<string> | null = null;
+let words: Set<string> | null = null;
+
+/** Every literal segment of the app's routes, current and retired. */
+export function routeWords(): Set<string> {
+  const retired = [...accountRouteRemovals, ...inboundRouteRemovals, ...organizationRouteRemovals, ...projectRouteRemovals, ...shelfRouteRemovals];
+  return (words ??= new Set([...ROUTES, ...retired].flatMap((r) => r.path.split("/").filter((seg) => seg && !/^\{/.test(seg)))));
+}
 
 /** An unmatched path as a shape: a segment that is one of the app's route
- *  words, or a plain lowercase word of at most 24 letters and dashes with no
- *  digit and nothing that reads like a credential, is kept; any other (an id,
- *  a token, a name with a digit, an encoded character) is `{x}`. At most 12
- *  segments and 120 characters (`...` marks a cut); the query never. */
+ *  words (routeWords) is kept; any other (a name a customer chose, an id, a
+ *  token, an encoded character) is `{x}`. At most 12 segments and 120
+ *  characters (`...` marks a cut); the query never. */
 export function shapeOf(pathname: string): string {
-  literals ??= new Set(ROUTES.flatMap((r) => r.path.split("/").filter((seg) => seg && !/^\{/.test(seg))));
+  const known = routeWords();
   const segs = pathname.split("/").slice(1);
-  const kept = segs.slice(0, 12).map((seg) => (literals!.has(seg) || (seg.length <= 24 && WORD.test(seg) && !SECRETISH.test(seg)) ? seg : "{x}"));
+  const kept = segs.slice(0, 12).map((seg) => (known.has(seg) ? seg : "{x}"));
   const shape = "/" + kept.join("/") + (segs.length > 12 ? "/..." : "");
   // core's ops log holds it to the route form: 120 characters at most.
   return shape.length <= 120 ? shape : shape.slice(0, 116) + "/...";

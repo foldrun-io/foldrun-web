@@ -231,6 +231,14 @@ export const projectRouteRemovals = [
   { path: "/v1/workspaces/{workspace}/vocabulary", methods: ["GET"] },
 ].flatMap(({ path, methods }) => methods.map((method) => ({ method, path, reason: "R1a owner-approved removal. Use /v1/projects with the same method and suffix." })));
 
+// R2's sender URLs (16 Dec 2026), gone with no alias (legacy-routes.ts).
+export const inboundRouteRemovals = [
+  { method: "GET", path: "/v1/hooks/{tenant}/{workspace}/{flow}" },
+  { method: "POST", path: "/v1/hooks/{tenant}/{workspace}/{flow}" },
+  { method: "POST", path: "/v1/inbox/{tenant}/{workspace}/{flow}" },
+  { method: "POST", path: "/v1/events/{tenant}/{workspace}/{runId}" },
+].map((op) => ({ ...op, reason: "R2 owner-approved removal, 16 Dec 2026. CLI and docs moved to /v1/inbound/{id} in the same release." }));
+
 export const shelfRouteRemovals = [
   { path: "/v1/library/{kind}", methods: ["GET", "POST", "PUT", "DELETE"] },
   { path: "/v1/library/{kind}/history", methods: ["GET"] },
