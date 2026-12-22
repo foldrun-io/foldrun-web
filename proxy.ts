@@ -23,6 +23,7 @@ import { versionHeaders } from "@/server/release";
 import { storeOrigin } from "@/lib/storage";
 import { unsafeApiPath } from "@/server/raw-path";
 import { legacyAlias } from "@/server/legacy-routes";
+import { foreignRequestPath, projectQueryRefusal } from "@/server/project-request-names";
 import { LOCALE_COOKIE, brandForHost, localeForHost, offersPersian } from "@/server/locale-host";
 
 /** X-Foldrun-Version (and X-Foldrun-Api, X-Foldrun-Cli) on a response, so any
@@ -257,6 +258,11 @@ export async function proxy(incoming: NextRequest) {
     // 30 days (server/legacy-routes.ts). Everything below reads the new path.
     const alias = legacyAlias(req.method, req.nextUrl.pathname);
     if (alias) req.nextUrl.pathname = alias.to;
+    // `?project=` and the older `?workspace=` together: a 400 before any
+    // route runs (routes read either, server/project-request-names.ts).
+    const bothNames = req.nextUrl.pathname.startsWith("/v1/") && !foreignRequestPath(req.nextUrl.pathname)
+      ? projectQueryRefusal(req.nextUrl.searchParams) : null;
+    if (bothNames) return harden(stamped(await proxyRefusal(req, bothNames, 400)), req, nonce);
     // A cookie-carrying write from an origin that is not ours — or a write
     // to a sign-in route, cookie or not. SameSite=Lax is the first layer;
     // this is the second, and it refuses before any handler runs. Bearer

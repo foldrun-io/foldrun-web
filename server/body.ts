@@ -8,6 +8,7 @@
 // before a field is touched. Each route still checks its own fields' types.
 
 import { ApiError } from "./api.ts";
+import { foreignRequestPath, projectRequestBody } from "./project-request-names.ts";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -30,13 +31,24 @@ export async function jsonObject(req: Request, opts: { optional?: boolean; maxBy
     if (opts.optional) return {};
     throw new ApiError("expected a JSON object body", 400);
   }
-  return parseJsonObject(text);
+  return ownNames(req, parseJsonObject(text));
 }
 
 /** An empty request has no object. Any supplied bytes must form an object. */
 export async function optionalJsonObject(req: Request): Promise<JsonObject | undefined> {
   const bytes = await bodyBytes(req);
-  return bytes.byteLength === 0 ? undefined : parseJsonObject(new TextDecoder().decode(bytes));
+  return bytes.byteLength === 0 ? undefined : ownNames(req, parseJsonObject(new TextDecoder().decode(bytes)));
+}
+
+/** A /v1 body's `project`/`projects` read as the names routes read
+ *  (server/project-request-names.ts). Other doors' bodies are left alone. */
+export function ownNames<T>(req: Request, body: T): T {
+  let path: string;
+  try { path = new URL(req.url).pathname; } catch { return body; }
+  if (!path.startsWith("/v1/") || foreignRequestPath(path)) return body;
+  const refusal = projectRequestBody(body);
+  if (refusal) throw new ApiError(refusal, 400);
+  return body;
 }
 
 async function boundedBytes(req: Request, max: number): Promise<Uint8Array> {

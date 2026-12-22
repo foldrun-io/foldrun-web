@@ -22,10 +22,11 @@ async function postOnce(req: NextRequest) {
     const { tenant, actor } = await requirePermission(req, "secrets:write");
     const body = (await jsonObject(req, { optional: true })) as { client?: unknown; secret?: unknown; workspace?: unknown; project?: unknown; scopes?: unknown; create_only?: unknown };
     if (typeof body.client !== "string" || typeof body.secret !== "string") return refuse("expected { client, secret }", 400);
-    if (body.project !== undefined && body.workspace !== undefined) return refuse("send only one project scope field", 400);
+    // `project` arrives as `workspace` (server/project-request-names.ts, which
+    // refuses both); "" or null is the organization's scope under either name.
     if (body.create_only !== undefined && typeof body.create_only !== "boolean") return refuse("create_only must be a boolean", 400);
-    const requested = body.project !== undefined ? body.project : body.workspace;
-    if ((requested !== undefined && requested !== null && typeof requested !== "string") || body.project === "") {
+    const requested = body.workspace;
+    if (requested !== undefined && requested !== null && typeof requested !== "string") {
       return refuse("project is a project's name, or null for organization scope", 400);
     }
     const workspace = typeof requested === "string" && requested ? requested : undefined;

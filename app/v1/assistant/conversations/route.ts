@@ -1,3 +1,4 @@
+import { projectQueryParam } from "@/server/project-request-names";
 import { versionedJson } from "@/server/api-version";
 // GET /v1/assistant/conversations?workspace=&q=&limit=
 //
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
   try {
     const { tenant, actor } = await requireCaller(req);
     const url = req.nextUrl;
-    const workspace = url.searchParams.get("workspace");
+    const workspace = projectQueryParam(url.searchParams);
     if (workspace && !scopeAllows(actor.workspaces, workspace)) {
       throw new ApiError(`no project "${workspace}"`, 404);
     }

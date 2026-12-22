@@ -6,6 +6,7 @@
 // A caller limited to some workspaces gets the account's notify: and
 // telemetry: as `{ hidden: true, … }` — set, never the URL, headers or token.
 
+import { projectQueryParam } from "@/server/project-request-names";
 import { versionedJson } from "@/server/api-version";
 import { NextRequest } from "next/server";
 import fs from "node:fs";
@@ -16,7 +17,7 @@ import { jobsView } from "@/server/jobs";
 export async function GET(req: NextRequest) {
   try {
     const { tenant, actor } = await requireCaller(req);
-    const workspace = req.nextUrl.searchParams.get("project") ?? req.nextUrl.searchParams.get("workspace");
+    const workspace = projectQueryParam(req.nextUrl.searchParams);
     if (workspace) {
       assertWorkspaceScope(actor, workspace);
       if (!fs.existsSync(workspaceDir(tenant, workspace))) throw new ApiError("project not found", 404);

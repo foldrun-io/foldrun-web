@@ -50,9 +50,15 @@ async function postOnce(req: NextRequest) {
     }
     // Scope: null (or absent) opens every workspace; a list opens those.
     // Nobody can hand out more than they hold.
+    // Anything else is a 400, never an invite to every project (`projects`
+    // arrives here as `workspaces`, server/project-request-names.ts).
+    if (body.workspaces !== undefined && body.workspaces !== null
+      && (!Array.isArray(body.workspaces) || body.workspaces.some((w) => typeof w !== "string"))) {
+      throw new ApiError("projects must be a list of project names or null", 400);
+    }
     let workspaces: string[] | null = null;
     if (Array.isArray(body.workspaces)) {
-      workspaces = body.workspaces.filter((w): w is string => typeof w === "string");
+      workspaces = body.workspaces as string[];
       const have = listWorkspaces(tenant).map((w) => w.name);
       const unknown = workspaces.filter((w) => !have.includes(w));
       if (unknown.length) throw new ApiError(`no such project: ${unknown.join(", ")}`, 400);

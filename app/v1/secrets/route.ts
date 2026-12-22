@@ -1,3 +1,4 @@
+import { projectQueryParam } from "@/server/project-request-names";
 import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { oauthBefore, revokeReplaced } from "@/platform/oauth-revoke";
@@ -28,7 +29,7 @@ import { jsonObject } from "@/server/body";
 // would land at account scope instead of the workspace's.
 function scopeOf(req: NextRequest, body?: { workspace?: string; project?: string }) {
   const q = req.nextUrl.searchParams;
-  return body?.workspace ?? body?.project ?? q.get("workspace") ?? q.get("project") ?? undefined;
+  return body?.workspace ?? body?.project ?? projectQueryParam(q) ?? undefined;
 }
 
 export async function GET(req: NextRequest) {

@@ -7,6 +7,7 @@
 //
 //   GET /v1/audit?since=7d&until=&action=apikey&actor=&workspace=&limit=100&cursor=&format=json|csv
 
+import { projectQueryParam } from "@/server/project-request-names";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, requirePermission, ApiError } from "@/server/api";
 import { ORGANIZATION_VERSION, pinnedBefore, PROJECT_RESPONSE_VERSION, versionedJson } from "@/server/api-version";
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
       until: parseWhen(p.get("until")),
       action: p.get("action") || undefined,
       actor: p.get("actor") || undefined,
-      workspace: p.get("workspace") || undefined,
+      workspace: projectQueryParam(p) || undefined,
       cursor: p.get("cursor") || undefined,
       limit,
     });

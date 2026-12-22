@@ -1,6 +1,7 @@
 // Shared route helpers: resolve the caller's workspace (API key first, dev
 // header fallback) and turn thrown errors into the right status code.
 
+import { projectQueryParam } from "./project-request-names.ts";
 import { projectOperation } from "@/platform/project-lifecycle";
 import { assertProjectMoveAccess, ProjectMoving } from "@/platform/project-move-fence";
 import { freshen, freshTarget } from "@/server/fresh";
@@ -121,7 +122,7 @@ export async function callerStill(req: NextRequest, tenant: string): Promise<Act
   if (auth.tenant === null || auth.tenant !== tenant) return null;
   try {
     assertScope(again, auth.actor);
-    const target = freshTarget(routedPath(again), again.nextUrl.searchParams.get("workspace"));
+    const target = freshTarget(routedPath(again), projectQueryParam(again.nextUrl.searchParams));
     if (target && "workspace" in target) await assertProjectMoveAccess(tenant, target.workspace, false);
   } catch {
     return null;

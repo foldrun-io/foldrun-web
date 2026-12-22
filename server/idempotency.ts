@@ -31,6 +31,7 @@
 // `secretFields`: the secret is answered once and stored as null, so a
 // replay says what was done without repeating — or keeping — the secret.
 
+import { projectQueryParam } from "./project-request-names.ts";
 import { projectMoveGeneration } from "@/platform/project-move-fence";
 import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
@@ -318,7 +319,7 @@ export async function idempotent(req: NextRequest, handler: () => Promise<Respon
   let incarnation = "";
   try {
     const segment = /^\/v1\/workspaces\/([^/]+)/.exec(path)?.[1];
-    const project = opts.project ?? (segment ? decodeURIComponent(segment) : req.nextUrl.searchParams.get("workspace"));
+    const project = opts.project ?? (segment ? decodeURIComponent(segment) : projectQueryParam(req.nextUrl.searchParams));
     if (project) incarnation = projectMoveGeneration(auth.tenant, project);
   } catch (err) {
     return errorResponse(err);
