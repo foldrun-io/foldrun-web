@@ -1,3 +1,4 @@
+import { ownNames } from "@/server/body";
 import { versionedJson } from "@/server/api-version";
 // The account's webhook subscriptions (FOL-683): where foldrun POSTs the
 // events each one lists, from every workspace or the ones it names, signed
@@ -34,7 +35,7 @@ export async function GET(req: NextRequest) {
 async function postOnce(req: NextRequest) {
   try {
     const { tenant, actor } = await requireWebhookAdmin(req);
-    const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+    const body = ownNames(req, (await req.json().catch(() => null)) as Record<string, unknown> | null);
     const problem = subscriptionProblem(body, { partial: false });
     if (problem) throw new ApiError(problem, 400);
     refuseUnknownWorkspaces(tenant, body);

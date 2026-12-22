@@ -1,3 +1,4 @@
+import { ownNames } from "@/server/body";
 import { versionedJson } from "@/server/api-version";
 // One account webhook subscription (FOL-683).
 //
@@ -31,7 +32,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   try {
     const { id } = await ctx.params;
     const { tenant, actor } = await requireWebhookAdmin(req);
-    const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+    const body = ownNames(req, (await req.json().catch(() => null)) as Record<string, unknown> | null);
     const problem = subscriptionProblem(body, { partial: true });
     if (problem) throw new ApiError(problem, 400);
     refuseUnknownWorkspaces(tenant, body);

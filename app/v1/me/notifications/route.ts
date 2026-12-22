@@ -1,3 +1,5 @@
+import { ownNames } from "@/server/body";
+import { projectRequestBody } from "@/server/project-request-names";
 import { versionedJson } from "@/server/api-version";
 // What mail you get: every category, whether it is on, and the workspaces
 // where it differs. Yours alone — a person's choices, keyed by their email.
@@ -39,12 +41,14 @@ export async function GET(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const { tenant, actor, email } = await who(req);
-    const body = (await req.json().catch(() => null)) as
+    const body = ownNames(req, await req.json().catch(() => null)) as
       | { category?: unknown; enabled?: unknown; workspace?: unknown; preferences?: unknown }
       | null;
     const changes = Array.isArray(body?.preferences) ? (body!.preferences as unknown[]) : body ? [body] : [];
     if (!changes.length) throw new ApiError("expected { category, enabled, project? } or { preferences: [ … ] }", 400);
     for (const c of changes) {
+      const refusal = projectRequestBody(c);
+      if (refusal) throw new ApiError(refusal, 400);
       const { category, enabled, workspace } = (c ?? {}) as { category?: unknown; enabled?: unknown; workspace?: unknown };
       if (typeof category !== "string" || typeof enabled !== "boolean") {
         throw new ApiError("each change is { category: string, enabled: boolean, project?: string }", 400);
