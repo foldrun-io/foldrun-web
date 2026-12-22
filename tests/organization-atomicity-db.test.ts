@@ -45,6 +45,8 @@ test("Postgres resumes provisioning, replays committed keys and restore requests
   await users.setEmailVerified(owner.id);
   await users.resumeSignupProvisioning();
   assert.ok(fs.existsSync(home));
+  // Every Organization has its repository from signup on (owner, 22 Dec 2026).
+  assert.equal((await db.select().from(schema.organizationRepos).where(eq(schema.organizationRepos.tenant, tenant))).length, 1);
 
   const login = await beginCliLogin("fixture");
   const person = { tenant, email, role: "owner" as const, workspaces: null };
