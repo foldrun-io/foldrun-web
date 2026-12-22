@@ -116,6 +116,32 @@ test("GET /v1/issues?project= reaches the route as the project", async () => {
   assert.equal(res.status, 200, await res.clone().text());
 });
 
+test("an invite with a malformed projects scope is a 400, never an invite to every project", async () => {
+  const org = await import("../app/v1/organization/route.ts");
+  const U = await import("../server/users.ts");
+  const owner = await U.createUser("owner@inviter.test", "a long and unusual passphrase 42!", "inviter", { request: "free" });
+  await U.setEmailVerified(owner.id);
+  const { key: person } = await createApiKey("inviter", "cli · laptop", owner.email, undefined, "admin", null, {
+    origin: "cli-login", expiresAt: new Date(Date.now() + 86_400_000), personBound: { credential: { user: owner.id } as never },
+  });
+  for (const projects of ["prod", ["sales", 1], {}]) {
+    const req = new NextRequest("https://api.example/v1/organization", {
+      method: "POST",
+      headers: { authorization: `Bearer ${person}`, "content-type": "application/json" },
+      body: JSON.stringify({ role: "viewer", projects }),
+    });
+    const res = await org.POST(req);
+    assert.equal(res.status, 400, JSON.stringify(projects));
+    assert.match(await res.text(), /projects must be a list/);
+  }
+  const ok = await org.POST(new NextRequest("https://api.example/v1/organization", {
+    method: "POST",
+    headers: { authorization: `Bearer ${person}`, "content-type": "application/json" },
+    body: JSON.stringify({ role: "viewer", projects: null }),
+  }));
+  assert.equal(ok.status, 200, await ok.clone().text());
+});
+
 test("POST /v1/keys with both spellings is a 400", async () => {
   const req = new NextRequest("https://api.example/v1/keys", {
     method: "POST",
