@@ -31,7 +31,7 @@ import { catalogError } from "@/platform/error-catalog";
 import { ORGANIZATION_NAME_ROUTES, organizationNames } from "./organization-names.ts";
 import { PROJECT_RESPONSE_ROUTES, projectResponseNames } from "./project-response-names.ts";
 import { API_VERSION } from "./release.ts";
-import { accountRouteRemovals, organizationRouteRemovals, projectRouteRemovals, shelfRouteRemovals } from "./v1-path.ts";
+import { accountRouteRemovals, inboundRouteRemovals, organizationRouteRemovals, projectRouteRemovals, shelfRouteRemovals } from "./v1-path.ts";
 import { PUBLIC_NAME_ROUTES, fromPublic, withOldNamesBeside } from "./public-names.ts";
 import { legacyDeprecations, routedPath } from "./legacy-routes.ts";
 
@@ -756,11 +756,4 @@ export function apiChangelog(changes: VersionChange[] = VERSION_CHANGES, depreca
 
 // Owner-approved route removals before paying customers (CLAUDE.md). The
 // guard accepts a newly recorded removal only for this exact method/path.
-const inboundRemovals = [
-  { method: "GET", path: "/v1/hooks/{tenant}/{workspace}/{flow}" },
-  { method: "POST", path: "/v1/hooks/{tenant}/{workspace}/{flow}" },
-  { method: "POST", path: "/v1/inbox/{tenant}/{workspace}/{flow}" },
-  { method: "POST", path: "/v1/events/{tenant}/{workspace}/{runId}" },
-].map((op) => ({ ...op, reason: "R2 owner-approved removal, 16 Dec 2026. CLI and docs moved to /v1/inbound/{id} in the same release." }));
-
-export const ROUTE_REMOVALS = [...inboundRemovals, ...projectRouteRemovals, ...accountRouteRemovals, ...shelfRouteRemovals, ...organizationRouteRemovals];
+export const ROUTE_REMOVALS = [...inboundRouteRemovals, ...projectRouteRemovals, ...accountRouteRemovals, ...shelfRouteRemovals, ...organizationRouteRemovals];
