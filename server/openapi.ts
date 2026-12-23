@@ -41,11 +41,11 @@ const LimitFigure: Schema = { description: "a count (a whole number or \"unlimit
 /** The plan's limits (app/v1/organization/limits, FOL-713 step 6). */
 const PlanLimitsView: Schema = obj({
   on: { type: "boolean", description: "plan limits are enforced for this organization" },
-  plan: { type: ["string", "null"], description: "wallet, starter, pro or max; null when exempt or no plans are sold" },
+  plan: { type: ["string", "null"], description: "wallet, starter, pro, max or ultra; null when exempt or no plans are sold" },
   exempt: { type: "boolean", description: "limits are on and this organization is not held to them" },
   problem: { type: "string", description: "why limits read off on this server although switched on" },
   limits: { type: "array", items: obj({ name: str("teams_owned | members | projects | api_keys | scheduled_flows | schedule_min_minutes | a2a_publish | runs_at_once | koder_sessions_at_once | browsers_at_once | compute_vcpu | compute_memory_gib | sandbox_vcpu | sandbox_memory_gib | run_minutes | fast_lane | api_rate | storage_gb | fable_models"), kind: str("count | minutes | switch | amount"), unit: str("vCPU | GiB | minutes | × | GB, for an amount"), per: str("person | account"), waits: { type: "boolean", description: "true: past this limit new work waits for room, nothing is refused (runs, cloud koder sessions and cloud browsers at once)" }, allowed: LimitFigure, used: { type: ["integer", "null"], description: "what is held now, whole (an amount rounded up); null for a caller held to some projects" }, usedAmount: { type: ["number", "null"], description: "an amount's exact value (vCPU or GiB, may be fractional); only on kind amount" } }) },
-  plans: { type: ["object", "null"], description: "every plan's figures: { wallet, starter, pro, max } → { <limit>: figure }" },
+  plans: { type: ["object", "null"], description: "every plan's figures: { wallet, starter, pro, max, ultra } → { <limit>: figure }; ultra only while it is on sale or held" },
   forSale: { type: "array", items: { type: "string" } },
 });
 
@@ -189,11 +189,11 @@ const PricingCatalogueSchema: Schema = obj({
   version: { ...int, description: "the settings version the figures were read at" },
   creditUsd: { type: "number" },
   subscriptions: arr(obj({
-    id: str("starter | pro | max"), name: str(), priceUsd: { type: "number", description: "thirty days, USD — the console's gateway.plan_<size>_usd" },
+    id: str("starter | pro | max | ultra"), name: str(), priceUsd: { type: "number", description: "thirty days, USD — the console's gateway.plan_<size>_usd" },
     periodDays: int,
     model: obj({ weekUsd: { type: ["number", "null"], description: "the model allowance in a 7-day window, USD at list prices" }, monthUsd: { type: ["number", "null"], description: "the same for the 30-day period; null: the size has no monthly allowance set by default (an organization's own monthly cap may still give it one — credits.allowance.monthUnset on GET /v1/organization/usage, and allowance.monthUnset on GET /v1/billing/coding-plan, say it for an organization; FOL-780)" } }),
     storageGb: { type: "number", description: "GB of stored files the size includes; beyond it storage is charged by the GB-month" },
-    fable: { type: "boolean", description: "Fable models are inside the allowance (the plan limits' fable_models figure while they hold, else Max only)" },
+    fable: { type: "boolean", description: "Fable models are inside the allowance (the plan limits' fable_models figure while they hold, else Max and Ultra)" },
     upgradeTo: { type: ["string", "null"], description: "the size one up; null at the top" },
   }), "the one subscription's sizes on sale, smallest first; a size the console has no price for is not listed"),
   plansSold: { ...obj({ foldrun: bool, cloudagent: bool }), description: "which brands' organizations may buy a subscription (the console's billing.plan_brands; CloudAgent only since 15 Dec 2026): a brand marked false pays as it goes from the wallet and its site shows no plan" },

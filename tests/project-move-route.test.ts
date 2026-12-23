@@ -112,7 +112,7 @@ test("destination capacity uses the existing project override and storage allowa
   const { PLAN_LIMITS } = await import("@/platform/plan-limits");
   const wallet = { ...Object.fromEntries(PLAN_LIMITS.map(({ name }) => [name, null])), projects: 99, storage_gb: 0 } as PlanLimitsAnswer["table"]["wallet"];
   const plan: PlanLimitsAnswer = {
-    on, tier: "wallet", table: { wallet, starter: wallet, pro: wallet, max: wallet },
+    on, tier: "wallet", table: { wallet, starter: wallet, pro: wallet, max: wallet, ultra: wallet },
     projectsOverride: 1, forSale: [], planUrl: null,
   };
   const initial = port.planLimits;

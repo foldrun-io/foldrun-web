@@ -46,7 +46,8 @@ export interface LimitsBody {
   exempt?: true;
   problem?: string;
   limits: LimitRow[];
-  plans: Record<PlanTier, Record<PlanLimitName, PlanLimitValue>> | null;
+  /** Ultra's column only while it is on sale or this organization's. */
+  plans: (Record<Exclude<PlanTier, "ultra">, Record<PlanLimitName, PlanLimitValue>> & Partial<Record<"ultra", Record<PlanLimitName, PlanLimitValue>>>) | null;
   forSale: string[];
 }
 
@@ -143,7 +144,7 @@ export async function limitsBody(tenant: string, viewer: LimitsViewer): Promise<
   const status = await customerTrackingStatus(tenant);
   const trust = await billing().trustLimits?.(tenant);
   const customersRow = { phase: status.phase, recordingFrom: status.recordingFrom, enforcedFrom: status.enforcedFrom, ...(status.reset ? { reset: true as const } : {}) };
-  const plans = Object.fromEntries(PLAN_TIERS.map((t) => [t, Object.fromEntries(PLAN_LIMITS.map((d) => [d.name, view.on ? view.table[t][d.name] : null]))])) as LimitsBody["plans"];
+  const plans = Object.fromEntries(PLAN_TIERS.filter((t) => t !== "ultra" || view.tier === t || view.forSale.includes(t)).map((t) => [t, Object.fromEntries(PLAN_LIMITS.map((d) => [d.name, view.on ? view.table[t][d.name] : null]))])) as LimitsBody["plans"];
   return {
     on,
     plan: view.exempt ? null : view.tier,
