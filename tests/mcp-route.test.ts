@@ -395,7 +395,7 @@ test("inputs (FOL-163): agent_run / flow_run hand storage files to the run — h
   try {
     delete process.env.FOLDRUN_RUN_ISOLATION;
     const noBox = await tool("agent_run", { project: "desk", agent: "writer", task: "read it", test: true, inputs: ["in/brief.pdf"] });
-    assert.match(noBox.text, /^HTTP 409: this install runs agents without the sandbox inputs need/);
+    assert.match(noBox.text, /^HTTP 409: input files are not available here/);
 
     process.env.FOLDRUN_RUN_ISOLATION = "container";
     const a = await tool("agent_run", { project: "desk", agent: "writer", task: "read it", test: true, inputs: ["in/brief.pdf"] });
