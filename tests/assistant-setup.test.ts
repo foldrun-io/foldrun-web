@@ -34,8 +34,8 @@ const TOKEN = "123456789:AAfakefakefakefakefakefakefakefakefak";
 const ITEM = { name: "TELEGRAM_BOT_TOKEN", label: "Telegram bot token", how: "1. Open BotFather." };
 
 test("a value is set, missing, or saved as a type a program cannot read", () => {
-  const secrets = [{ name: "A" }, { name: "B", kind: "api" }];
-  assert.deepEqual(["A", "B", "C"].map((n) => model.valueState(n, secrets)), ["set", "wrong-type", "missing"]);
+  const secrets = [{ name: "A", sites: [] }, { name: "B", kind: "api" }, { name: "D", sites: ["api.telegram.org"] }];
+  assert.deepEqual(["A", "B", "C", "D"].map((n) => model.valueState(n, secrets)), ["set", "wrong-type", "missing", "wrong-type"]);
 });
 
 test("the test run waits for the files, then every value, then a flow", () => {
@@ -70,6 +70,7 @@ test("the card names each value and holds the test run until it may start; the f
   const card = html(createElement(SetupCard, { tenant: "acme", workspace: "desk", items: [ITEM], flow: "news", unsaved: true, busy: false, onWhy: () => {} }));
   assert.match(card, /Finish setup/);
   assert.match(card, /Telegram bot token/);
+  assert.match(card, /TELEGRAM_BOT_TOKEN/, "the secret's own name, not only the model's label");
   assert.match(card, /<button[^>]*disabled=""[^>]*>Test run/);
   assert.match(card, /Save the proposed files first/);
   const form = html(createElement(NewsStarter, { tenant: "acme", into: null, create: async () => null, onCancel: () => {}, onMade: () => {} }));
@@ -90,8 +91,61 @@ test("a value is saved with one request, to the secrets route, as a plain value 
     globalThis.fetch = real;
   }
   assert.deepEqual(sent.map((s) => [s.url, s.init.method]), [["/v1/secrets", "PUT"], ["/v1/secrets", "PUT"]]);
-  assert.deepEqual(JSON.parse(String(sent[0].init.body)), { name: ITEM.name, value: TOKEN, project: "desk" });
+  assert.deepEqual(JSON.parse(String(sent[0].init.body)), { name: ITEM.name, value: TOKEN, project: "desk", sites: [] });
   assert.equal(JSON.parse(String(sent[1].init.body)).create_only, true);
+});
+
+test("a save never replaces what the person was not told of", async () => {
+  const { setOAuth2Secret, setSecret, setSecretSites, listSecrets, getSecret, deleteSecret } = await import("@/lib/secrets");
+  const secretsRoute = await import("../app/v1/secrets/route.ts");
+  fs.mkdirSync(path.join(DATA, "acme", "workspaces", "vault"), { recursive: true });
+  const { key } = await createApiKey("acme", "admin", "owner@acme.test", undefined, "admin");
+  const real = globalThis.fetch;
+  // The card's own request, answered by the real route over the real vault.
+  globalThis.fetch = (async (url: string, init: RequestInit) =>
+    secretsRoute.PUT(new NextRequest(`http://localhost${url}`, { method: init.method, body: init.body as string, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" } }))) as typeof fetch;
+  const entry = (name: string) => listSecrets("acme", "vault").find((s) => s.name === name);
+  const save = async (name: string, shown: "set" | "missing" | "wrong-type", yes = false, list: () => Promise<ReturnType<typeof listSecrets> | null> = async () => listSecrets("acme", "vault")) => {
+    const asked: (string | undefined)[] = [];
+    const end = await model.saveItem({ name, shown, list, confirm: async (e) => (asked.push(e.kind ?? e.sites?.join()), yes), put: (createOnly) => saveValue("acme", "vault", name, "new-value", createOnly) });
+    return [typeof end === "string" ? end : end.status, asked];
+  };
+  try {
+    const grant = { token_url: "https://idp.example.com/token", client_id: "c", client_secret: "s", refresh_token: "r" };
+    setOAuth2Secret("acme", "CRM", grant as never, "vault");
+    assert.deepEqual(await save("CRM", "wrong-type"), ["cancelled", ["oauth2"]]);
+    assert.deepEqual(await save("CRM", "missing", true), ["exists", []], "it appeared after the card was drawn");
+    assert.deepEqual(await save("CRM", "missing", true, async () => []), ["exists", []], "a listing behind the vault: create_only refuses");
+    assert.deepEqual(await save("CRM", "wrong-type", true, async () => null), ["unread", []]);
+    assert.equal(entry("CRM")?.kind, "oauth2", "the sign-in is untouched");
+    assert.deepEqual(await save("CRM", "wrong-type", true), ["saved", ["oauth2"]]);
+    assert.equal(entry("CRM")?.kind, undefined);
+
+    setSecret("acme", "BOT", "old", "vault");
+    setSecretSites("acme", "BOT", ["api.telegram.org"], "vault");
+    assert.deepEqual(await save("BOT", "wrong-type", true), ["saved", ["api.telegram.org"]]);
+    assert.equal(model.valueState("BOT", listSecrets("acme", "vault")), "set", "its sites are gone, so the program is given it");
+
+    assert.deepEqual(await save("FRESH", "missing"), ["saved", []]);
+    assert.deepEqual(await save("FRESH", "set"), ["saved", []], "a plain value is replaced with no question");
+    assert.equal(getSecret("acme", "FRESH", "vault")?.value, "new-value");
+  } finally {
+    globalThis.fetch = real;
+    for (const n of ["CRM", "BOT", "FRESH"]) deleteSecret("acme", n, "vault");
+  }
+});
+
+test("a link in the model's steps shows where it goes, whatever its label says", async () => {
+  const { Markdown } = await import("../components/markdown.tsx");
+  const shown = (how: string) => html(createElement(Markdown, { text: model.setupSteps(how) })).replace(/[\u2066\u2069]/g, "");
+  assert.match(shown("Open [t.me/BotFather](https://evil.example/x)."), />t\.me\/BotFather \(evil\.example\)<\/a>/);
+  assert.match(shown("[t.me](https://t.me@evil.example/)"), /\(evil\.example\)/);
+  assert.match(shown("[docs](//evil.example/a)"), /\(evil\.example\)/);
+  assert.match(shown("\u202e[a](https://evil.example)"), /^<div class=""><p[^>]*><a[^>]*>a \(evil\.example\)/);
+  assert.match(shown("`[`[t.me](https://evil.example)"), /\(evil\.example\)/);
+  assert.match(shown("[Secrets](/dashboard/docs/secrets)"), />Secrets<\/a>/);
+  assert.doesNotMatch(shown("[x](javascript:alert)"), /<a /);
+  assert.equal(shown("۱. a\n۲. b").match(/<p /g)?.length, 2);
 });
 
 test("POST …/assets writes the starter's files, refuses a bad form, and never writes over a flow", async () => {

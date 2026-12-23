@@ -29,7 +29,7 @@ import { freshenProject } from "@/server/fresh";
 import { viewerScope } from "@/server/users";
 import { parseCron, nextFire } from "@/platform/scheduler";
 import { computeHeld } from "@/platform/limits";
-import { flowProven } from "@/platform/flow-proof";
+import { flowStanding } from "@/platform/flow-proof";
 import { flowSecretsReader } from "@/lib/runner";
 import { RunButton } from "../../run-button";
 import { DeleteButton } from "../../manage";
@@ -292,8 +292,8 @@ export default async function FlowsPage({
                   <Link key={n} className="font-mono underline" href={`/dashboard/${workspace}/settings?tab=secrets&secret=${n}${tenantParam}#secrets`}>{n}</Link>
                 ))}
               </p>
-              {(f.trigger ?? "manual") !== "manual" && (
-                <p className="text-fg-muted">{flowProven(tenant, workspace, f.name) ? $t("workspace.flows-page.secretsNotSetProven") : $t("workspace.flows-page.secretsNotSetHeld")}</p>
+              {!["manual", "once"].includes(f.trigger ?? "manual") && (
+                <p className="text-fg-muted">{(await flowStanding(tenant, workspace, f.name)).proven ? $t("workspace.flows-page.secretsNotSetProven") : $t("workspace.flows-page.secretsNotSetHeld")}</p>
               )}
             </Callout>
           )}

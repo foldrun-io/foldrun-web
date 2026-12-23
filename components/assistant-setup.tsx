@@ -23,7 +23,21 @@ import { isLive, outcomeOf } from "@/components/outcome-model";
 import { refusalOf, type Refusal } from "@/components/refusal-model";
 import { needs, useCan } from "@/components/role";
 import { useRunSupply } from "@/components/run-supply";
-import { latestRun, testBlocked, testState, valueState, type RunState, type SetupItem, type ValueState } from "@/components/assistant-setup-model";
+import { useConfirm } from "@foldrun/ui/react/confirm";
+import { latestRun, saveItem, setupSteps, testBlocked, testState, valueState, type RunState, type SecretEntry, type SetupItem, type ValueState } from "@/components/assistant-setup-model";
+
+/** A secret's type in words, as Settings names it. */
+const kindLabel = (kind: string): string =>
+  ({
+    key: $t("settings.connections.plainValue"),
+    api: $t("settings.connections.apiHeaders"),
+    "client-cert": $t("settings.connections.clientCertificate"),
+    identity: $t("settings.connections.identityKeyless"),
+    "token-exchange": $t("settings.connections.oauthTokenExchange"),
+    oauth2: $t("settings.connections.oauthAutoRefresh"),
+    "service-account": $t("settings.connections.serviceAccount"),
+    file: $t("settings.connections.file"),
+  })[kind] ?? kind;
 
 export function SetupCard({
   tenant,
@@ -46,17 +60,20 @@ export function SetupCard({
   /** Ask the assistant about a failed run. */
   onWhy: (runId: string) => void;
 }) {
-  const [secrets, setSecrets] = useState<{ name: string; kind?: string }[] | null>(null);
+  const [secrets, setSecrets] = useState<SecretEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<SecretEntry[] | null> => {
     try {
       const res = await fetch(`/v1/secrets?project=${encodeURIComponent(workspace)}`, { headers: { "x-foldrun-organization": tenant } });
       if (!res.ok) throw new Error();
-      setSecrets(((await dashboardJson(res)) as { secrets: { name: string; kind?: string }[] }).secrets);
+      const { secrets: now } = (await dashboardJson(res)) as { secrets: SecretEntry[] };
+      setSecrets(now);
       setError(null);
+      return now;
     } catch {
       setError($t("components.assistant-setup.couldNotCheck"));
+      return null;
     }
   }, [tenant, workspace]);
   useEffect(() => {
@@ -77,37 +94,61 @@ export function SetupCard({
         </Callout>
       )}
       {items.map((item, i) => (
-        <Value key={item.name} item={item} state={states?.[i] ?? null} tenant={tenant} workspace={workspace} onSaved={load} />
+        <Value key={item.name} item={item} state={states?.[i] ?? null} tenant={tenant} workspace={workspace} load={load} />
       ))}
       <TestRun key={flow} tenant={tenant} workspace={workspace} flow={flow} blocked={testBlocked({ flow, unsaved, states })} busy={busy} onWhy={onWhy} />
     </section>
   );
 }
 
-function Value({ item, state, tenant, workspace, onSaved }: { item: SetupItem; state: ValueState | null; tenant: string; workspace: string; onSaved: () => Promise<void> }) {
+function Value({ item, state, tenant, workspace, load }: { item: SetupItem; state: ValueState | null; tenant: string; workspace: string; load: () => Promise<SecretEntry[] | null> }) {
   const maySave = useCan("secrets:write");
   const [value, setValue] = useState("");
   const [replacing, setReplacing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
   const open = (state !== null && state !== "set") || replacing;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!state) return;
     setSaving(true);
     setError(null);
-    const refused = await saveValue(tenant, workspace, item.name, value.trim());
+    const { name } = item;
+    const end = await saveItem({
+      name,
+      shown: state,
+      list: load,
+      confirm: (entry) =>
+        confirm({
+          title: $t("components.assistant-setup.replaceTitle", { name }),
+          body: entry.kind
+            ? $t("components.assistant-setup.replaceKind", { name, kind: kindLabel(entry.kind) })
+            : $t("components.assistant-setup.replaceSites", { name, sites: (entry.sites ?? []).join(", ") }),
+          confirmLabel: $t("components.assistant-setup.replace"),
+          cancelLabel: $t("components.create.cancel"),
+        }),
+      put: (createOnly) => saveValue(tenant, workspace, name, value.trim(), createOnly),
+    });
     setSaving(false);
-    if (refused) return setError(refused.text);
+    if (end === "exists") return setError($t("components.assistant-setup.exists", { name }));
+    if (end === "unread") return setError($t("components.assistant-setup.couldNotCheck"));
+    if (end === "cancelled") return;
+    if (end !== "saved") return setError(end.text);
     setValue("");
     setReplacing(false);
-    await onSaved();
+    await load();
   };
 
   return (
     <div className="space-y-2 rounded-lg border border-line px-3 py-2.5">
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 text-sm font-medium text-fg">{item.label}</span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-fg">{item.label}</p>
+          {/* The label is the model's words; this is what is written. */}
+          <p dir="ltr" className="break-all font-mono text-[11px] text-fg-muted rtl:text-end">{item.name}</p>
+        </div>
         {state && <Chip tone={state === "set" ? "good" : "warn"}>{state === "set" ? $t("components.assistant-setup.set") : $t("components.assistant-setup.notSet")}</Chip>}
         {state === "set" && !replacing && maySave && (
           <Button variant="ghost" size="xs" onClick={() => setReplacing(true)}>
@@ -118,9 +159,7 @@ function Value({ item, state, tenant, workspace, onSaved }: { item: SetupItem; s
       {open && (
         <>
           {state === "wrong-type" && <p className="text-xs text-warning">{$t("components.assistant-setup.wrongType")}</p>}
-          {/* Markdown reads "1." as a list and "۱." as more of the same
-              paragraph: a blank line keeps those steps apart too. */}
-          <Markdown text={item.how.replace(/\n(?=[۰-۹٠-٩]+[.)])/g, "\n\n")} className="text-xs text-fg-secondary" />
+          <Markdown text={setupSteps(item.how)} className="text-xs text-fg-secondary" />
           <form onSubmit={(e) => void save(e)} className="flex items-center gap-2">
             <Input
               type="password"
@@ -141,19 +180,21 @@ function Value({ item, state, tenant, workspace, onSaved }: { item: SetupItem; s
               </span>
             </Tooltip>
           </form>
-          {error && (
-            <p role="alert" className="text-xs text-danger">
-              {error}
-            </p>
-          )}
         </>
       )}
+      {error && (
+        <p role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      )}
+      {confirmDialog}
     </div>
   );
 }
 
-/** One value into the project's secrets, as a plain value. Null when it is
- *  in, else the refusal. */
+/** One value into the project's secrets, as a plain value a program is given:
+ *  a new value keeps the old one's sites unless it is told `sites: []`. Null
+ *  when it is in, else the refusal. */
 export async function saveValue(tenant: string, workspace: string, name: string, value: string, createOnly = false): Promise<(Refusal & { status: number }) | null> {
   let status = 0;
   let text: string | undefined;
@@ -161,7 +202,7 @@ export async function saveValue(tenant: string, workspace: string, name: string,
     const res = await fetch("/v1/secrets", {
       method: "PUT",
       headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
-      body: JSON.stringify({ project: workspace, name, value, ...(createOnly ? { create_only: true } : {}) }),
+      body: JSON.stringify({ project: workspace, name, value, sites: [], ...(createOnly ? { create_only: true } : {}) }),
     });
     if (res.ok) return null;
     status = res.status;
