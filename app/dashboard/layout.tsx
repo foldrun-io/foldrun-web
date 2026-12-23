@@ -35,8 +35,8 @@ import { versionInfo } from "@/server/release";
 import { StatusBanner } from "@/components/status-banner";
 import { brandStatusPageUrl } from "@/server/status";
 import { AssistantDock } from "@/components/assistant";
-import { accountModelSupply } from "@/server/account-model";
-import { onSubscriptionNow, ownModelKeysOn } from "@/platform/model-choice";
+import { accountModelSupplyNow } from "@/server/account-model";
+import { ownModelKeysOn } from "@/platform/model-choice";
 import { can } from "@/platform/permissions";
 import { noticeCommand, noticeForRequest } from "@/server/iran-front";
 
@@ -82,7 +82,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // An account with no model key has every run refused (FOL-15). Said on
   // every page until it has one, and not dismissable: nothing else works.
   // A plan bought a moment ago is read now, not at the next poll.
-  const noModelKey = accountModelSupply(tenant) === "none" && !(await onSubscriptionNow(tenant));
+  const noModelKey = (await accountModelSupplyNow(tenant)) === "none";
   // With own keys off there is no key to add: the account needs a plan.
   const needsPlan = noModelKey && !ownModelKeysOn();
 

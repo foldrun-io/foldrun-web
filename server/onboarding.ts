@@ -17,7 +17,7 @@ import { paymentStep } from "@/server/billing-notices";
 import { onboardingSteps, type Onboarding, type OnboardingFacts } from "@/components/onboarding-model";
 import { listApiKeys } from "./auth.ts";
 import { listMembers } from "./users.ts";
-import { accountModelSupply } from "./account-model.ts";
+import { accountModelSupplyNow } from "./account-model.ts";
 
 const AGENT_PATH = /^(agents\/|\.claude\/agents\/|\.agents\/agents\/)/;
 
@@ -57,7 +57,7 @@ export async function onboardingFacts(tenant: string, scope: string[] | null = n
   // The payment step is billing's to decide (billing-notices.ts); without
   // billing there is none.
   const payment: OnboardingFacts["billing"] = platform.edition() === "hosted" ? await paymentStep(tenant) : null;
-  const supply = accountModelSupply(tenant);
+  const supply = await accountModelSupplyNow(tenant);
   return {
     // An account that has never had to bring a key (the operator's, on the
     // platform's credential) is not asked for one.
