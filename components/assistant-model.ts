@@ -5,6 +5,18 @@
 
 import { $t } from "@/i18n";
 import { headingSlugger } from "./heading-slug";
+import { setupItems, type SetupItem } from "./assistant-setup-model";
+
+export const ASSISTANT_EVENT = "foldrun:assistant";
+
+/** Where the News to Telegram form writes: the project the panel is in, or
+ *  one it creates first. */
+export type StarterIn = "here" | "new";
+
+/** Open the assistant on the News to Telegram form. */
+export function openStarter(starter: StarterIn) {
+  window.dispatchEvent(new CustomEvent(ASSISTANT_EVENT, { detail: { starter } }));
+}
 
 export interface AssistantFile {
   path: string;
@@ -41,6 +53,9 @@ export interface AssistantReply {
   issues: AssistantIssue[];
   sources: AssistantSource[];
   supply?: "provider" | "platform" | "foldrun" | "mock";
+  /** The values the conversation asks the person for, and their flow. */
+  setup?: SetupItem[];
+  flow?: string | null;
   workspace?: ProposedWorkspace | null;
   usage?: AssistantUsage | null;
   chargedUsd?: number | null;
@@ -158,11 +173,14 @@ export interface SavedChat {
   issues: AssistantIssue[];
   /** The stored conversation this one continues; null until the first reply. */
   conversation: string | null;
+  /** What it asks the person for: names and steps, never a value. */
+  setup: SetupItem[];
+  flow: string | null;
 }
 
 /** A conversation read back from the tab; anything unreadable is a new one. */
 export function readSavedChat(raw: string | null): SavedChat {
-  const empty: SavedChat = { messages: [], files: [], issues: [], conversation: null };
+  const empty: SavedChat = { messages: [], files: [], issues: [], conversation: null, setup: [], flow: null };
   if (!raw) return empty;
   try {
     const v = JSON.parse(raw) as Partial<SavedChat>;
@@ -171,6 +189,8 @@ export function readSavedChat(raw: string | null): SavedChat {
       files: Array.isArray(v.files) ? v.files.filter((f) => f && typeof f.path === "string" && typeof f.content === "string") : [],
       issues: Array.isArray(v.issues) ? v.issues : [],
       conversation: typeof v.conversation === "string" ? v.conversation : null,
+      setup: setupItems(v.setup),
+      flow: typeof v.flow === "string" ? v.flow : null,
     };
   } catch {
     return empty;

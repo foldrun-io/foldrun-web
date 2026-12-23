@@ -286,7 +286,6 @@ const NOT_IN_DASHBOARD: Record<string, string> = {
   "PATCH /v1/projects/[workspace]/flows/draft": "an alias so a flow named draft stays editable",
   "DELETE /v1/projects/[workspace]/flows/draft": "an alias so a flow named draft stays editable",
   "GET /v1/projects/[workspace]/hooks/[flow]": SERVER("[workspace]/settings/page.tsx → webhookPath"),
-  "GET /v1/projects/[workspace]/runs": SERVER("[workspace]/runs/page.tsx → listRuns"),
   "GET /v1/projects/[workspace]/runtimes": SERVER("[workspace]/page.tsx → workspaceRuntimeReport"),
   "GET /v1/projects/[workspace]/shares": SERVER("[workspace]/storage → server/storage-browser.ts listShares"),
   "DELETE /v1/projects/[workspace]/storage": SEEN("components/file-browser.tsx (Delete)"),
