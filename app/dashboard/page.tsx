@@ -179,7 +179,7 @@ export default async function Dashboard({
   return (
     <Page>
       {/* The create dialog has no button of its own on this page — Create
-          new and the workspace switcher open it through ?create=workspace. */}
+          new and the workspace switcher open it through ?create=project. */}
       <CreateForm
         noun={$t("common.workspaceOne")}
         placeholder="marketing"
@@ -187,10 +187,10 @@ export default async function Dashboard({
         tenant={tenant}
         options={[{ where: "account", label: $t("dashboard.page.account"), target: { endpoint: "/v1/projects", body: { template: true, ifAbsent: true } } }]}
         trigger={false}
-        autoOpen={create === "workspace"}
+        autoOpen={create === "project"}
       />
-      {/* Same idea for a package: Create new → Import workspace opens it through ?import=workspace. */}
-      {importing === "workspace" && (
+      {/* Same idea for a package: Create new → Import workspace opens it through ?import=project. */}
+      {importing === "project" && (
         <div className="hidden">
           <ImportPackageButton tenant={tenant} newWorkspace autoOpen />
         </div>
