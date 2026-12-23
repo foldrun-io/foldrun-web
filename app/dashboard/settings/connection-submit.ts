@@ -38,3 +38,9 @@ export async function finishOAuthAppRegistration(
   select(answer.name);
   await next({ name: answer.name, public_jwk: answer.public_jwk });
 }
+
+/** The API type with an address and no usable header or username: most often
+ *  a link typed under the wrong type. A line without "Name: value" is no header. */
+export function apiIsOnlyALink(f: { base_url?: string; headers?: string; basic_user?: string }): boolean {
+  return !!f.base_url?.trim() && !f.basic_user && !(f.headers ?? "").split(/\r?\n/).some((line) => /^\s*[^:\s][^:]*:\s*\S/.test(line));
+}
