@@ -7,6 +7,7 @@ import { providerPreset, PROVIDERS } from "@/lib/providers";
 import { platform } from "@/lib/platform";
 import { accountDir, parseProvider } from "@/lib/store";
 import { readAgentsMdKeys } from "@/lib/agents-md";
+import { cloudPayerMark, walletOnlyFunds } from "@/platform/wallet-only";
 import { modelChoiceOf, onSubscription, onSubscriptionNow, ownModelKeysOn } from "@/platform/model-choice";
 
 export interface AccountModel {
@@ -94,6 +95,21 @@ export function accountModelSupply(tenant: string): "account" | "provider" | "pl
   if (onSubscription(tenant)) return "subscription";
   if (platform.platformKeyAllowed(tenant)) return "platform";
   return platform.modelSupply?.(tenant)?.kind === "foldrun" ? "foldrun" : "none";
+}
+
+/**
+ * The same, for a screen that says whether runs can start: the plan read now,
+ * and "none" too where runs are on foldrun's models and nothing is left to pay
+ * them. The money is the door's own reading (walletOnlyFunds), which refuses
+ * such a run's first call. A balance that cannot be read is not an empty one.
+ * With own keys on, the way out is a key, not credits: left as it was.
+ */
+export async function accountModelSupplyNow(tenant: string): Promise<ReturnType<typeof accountModelSupply>> {
+  if (await onSubscriptionNow(tenant)) return "subscription";
+  const supply = accountModelSupply(tenant);
+  if (supply !== "foldrun" || ownModelKeysOn() || !cloudPayerMark(tenant).topUpsOnly) return supply;
+  const funds = await walletOnlyFunds(tenant).catch(() => null);
+  return funds !== null && !(funds > 0) ? "none" : supply;
 }
 
 /** The presets a person can pick, for the form: name, title, and whether the
