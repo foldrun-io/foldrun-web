@@ -46,7 +46,7 @@ server.on("request", (req, res) => {
   const requestId = loggedPath(pathOf(req.url)) ? newRequestId() : undefined;
   if (requestId) res.setHeader("request-id", requestId);
   // Inside the request's scope, so an answer filled in carries its id.
-  const { result, seen } = withAccessLog(() => (fillEmptyErrors(req.method, pathOf(req.url), res), handle(req, res)), requestId);
+  const { result, seen } = withAccessLog(() => (fillEmptyErrors(req, pathOf(req.url), res), handle(req, res)), requestId);
   res.once("close", () => accessLine(req.method, req.url, res.statusCode, startedAt, seen, requestId));
   void result.catch(() => {
     // Part of the answer already sent: cut it, so the client sees a broken

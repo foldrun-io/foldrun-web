@@ -433,7 +433,7 @@ export function databaseFault(err: unknown): { code: string | null; query: strin
 }
 
 /** What a database that is only busy now is answered with (databaseBusy). */
-export const DATABASE_BUSY_MESSAGE = "foldrun is busy right now and could not reach its database in time — try again in a moment";
+export const DATABASE_BUSY_MESSAGE = "foldrun could not answer in time. Try again in a moment";
 /** Retry-After (s) on a busy database's 503. */
 export const DATABASE_BUSY_RETRY_AFTER = 3;
 const BUSY_SQLSTATE = /^(53300|57P01|57P02|57P03|08000|08001|08003|08006|08007)$/;

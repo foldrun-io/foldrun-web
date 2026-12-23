@@ -18,8 +18,23 @@ const WORDS: Record<number, (method: string, path: string) => string> = {
 /** The API's own JSON paths: git's smart HTTP speaks its own protocol. */
 const speaksJson = (path: string): boolean => (path === "/v1" || path.startsWith("/v1/")) && !path.startsWith("/v1/git/");
 
+/** The first version whose errors are Anthropic's objects (api-version.ts
+ *  errorShapeFor; the test holds the two together). */
+export const OBJECT_ERRORS_SINCE = "2026-11-22";
+
+/** Does this caller read `error` as a string? A page of the dashboard (it
+ *  renders it: an object there breaks the page), or an older version asked
+ *  for. An account's own pin is not known here: only the header is. */
+export function readsStringErrors(headers: http.IncomingHttpHeaders): boolean {
+  const version = headers["foldrun-version"];
+  if (typeof version === "string" && /^\d{4}-\d{2}-\d{2}$/.test(version) && version < OBJECT_ERRORS_SINCE) return true;
+  if (headers.authorization || headers["x-api-key"]) return false;
+  return !!(headers["sec-fetch-site"] || headers.origin || headers.cookie);
+}
+
 /** Give `res` a JSON error if it ends as a refusal with no body and no type. */
-export function fillEmptyErrors(method: string | undefined, path: string, res: http.ServerResponse): void {
+export function fillEmptyErrors(req: Pick<http.IncomingMessage, "method" | "headers">, path: string, res: http.ServerResponse): void {
+  const method = req.method;
   if (!speaksJson(path) || method === "HEAD") return;
   const end = res.end.bind(res) as (...args: unknown[]) => http.ServerResponse;
   let wrote = false;
@@ -41,10 +56,11 @@ export function fillEmptyErrors(method: string | undefined, path: string, res: h
       wrote = true;
       return end(...args);
     }
-    const said = WORDS[res.statusCode]?.(method ?? "GET", path) ?? (res.statusCode >= 500 ? "something went wrong on our side; try again in a moment" : "the request was refused");
-    const id = currentRequestId();
+    const said = WORDS[res.statusCode]?.(method ?? "GET", path.slice(0, 200)) ?? (res.statusCode >= 500 ? "something went wrong on our side; try again in a moment" : "the request was refused");
+    // Off the header: an answer ended outside the request's scope has no other.
+    const id = currentRequestId() ?? (res.getHeader("request-id") as string | undefined);
     const type = res.statusCode === 404 ? "not_found_error" : res.statusCode >= 500 ? "api_error" : "invalid_request_error";
-    const body = Buffer.from(JSON.stringify({ type: "error", error: { type, message: said }, ...(id ? { request_id: id } : {}) }));
+    const body = Buffer.from(JSON.stringify(readsStringErrors(req.headers) ? { error: said } : { type: "error", error: { type, message: said }, ...(id ? { request_id: id } : {}) }));
     res.setHeader("content-type", "application/json");
     res.setHeader("cache-control", "no-store");
     res.setHeader("content-length", body.length);

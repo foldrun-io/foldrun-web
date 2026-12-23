@@ -227,11 +227,11 @@ async function mintServiceKey(req: NextRequest, body: Record<string, unknown>) {
   // an A2A key, for one outside agent, with the account's own lifetime rule.
   const TAKES = new Set(["serviceAccount", "purpose", "workspace", "flows", "maxTasks", "label", "expires"]);
   for (const f of Object.keys(body)) {
-    if (!TAKES.has(f)) return refuse(`a service account's key is an A2A key: it takes workspace, flows, maxTasks, label and expires — not ${f}`, 400);
+    if (!TAKES.has(f)) return refuse(`a service account's key is an A2A key: it takes project, flows, maxTasks, label and expires — not ${f}`, 400);
   }
   if (body.label !== undefined && typeof body.label !== "string") return refuse("label is a string", 400);
   if (typeof body.serviceAccount !== "string" || typeof body.workspace !== "string" || !body.workspace) {
-    return refuse("a service account's key needs { serviceAccount: \"sa_…\", workspace: \"<project>\", flows: [\"<flow>\", …] }", 400);
+    return refuse("a service account's key needs { serviceAccount: \"sa_…\", project: \"<project>\", flows: [\"<flow>\", …] }", 400);
   }
   const gate = await serviceManager(req, body.workspace);
   const sa = await getServiceAccount(gate.tenant, body.serviceAccount);

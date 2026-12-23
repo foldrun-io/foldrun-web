@@ -59,8 +59,9 @@ export function errorTypeFor(status: number): string {
   if (status === 404) return "not_found_error";
   if (status === 413) return "request_too_large";
   if (status === 429) return "rate_limit_error";
-  // 503 as the gateway door maps it (platform gateway-door.ts): busy, come back.
-  if (status === 529 || status === 503) return "overloaded_error";
+  // A 503 is a fault of ours, said as one: `overloaded_error` is Claude being
+  // busy, and Claude Code drops its message (platform gateway-door.ts).
+  if (status === 529) return "overloaded_error";
   if (status >= 500) return "api_error";
   return "invalid_request_error";
 }

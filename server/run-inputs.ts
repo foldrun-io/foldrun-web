@@ -24,7 +24,7 @@ export function inputsFromBody(tenant: string, workspace: string, raw: unknown):
   if (problem) throw new ApiError(problem, 400);
   const paths = raw as string[];
   if (!paths.length) return undefined;
-  if (!stagesInputs()) throw new ApiError("this install runs agents without the sandbox inputs need (FOLDRUN_RUN_ISOLATION=k8s or container) — nothing was started", 409);
+  if (!stagesInputs()) throw new ApiError("input files are not available here. Nothing was started", 409);
   let files: RunInputFile[];
   try {
     files = resolveRunInputs(tenant, workspace, paths);

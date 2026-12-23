@@ -166,7 +166,7 @@
     "theWeekResets": "بازنشانی هفته: <localTime></localTime>",
     "noLimitThisMonth": "این ماه بدون محدودیت",
     "monthAllowanceNotConfiguredTitle": "تنظیم نشده",
-    "planCoveredUsageUnavailable": "سهمیهٔ ماهانهٔ این پلن هنوز تنظیم نشده است؛ فعلاً مصرف از محل پلن امکان‌پذیر نیست.",
+    "planCoveredUsageUnavailable": "فعلاً نمی‌توانید از اعتبار اشتراک خود استفاده کنید. مشکل از سمت ماست.",
     "theMonthResets": "بازنشانی ماه: <localTime></localTime>",
     "oneCreditIsOneCent": "هر اعتبار یک سنت است.",
     "oneCreditAllowanceFirst": "هر اعتبار یک سنت است و کیف پول هزینهٔ مصرف خارج از سهم اشتراک Claude /v1/messages را می‌پردازد.",

@@ -166,7 +166,7 @@
     "theWeekResets": "The week resets <localTime></localTime>",
     "noLimitThisMonth": "No limit this month",
     "monthAllowanceNotConfiguredTitle": "Not configured",
-    "planCoveredUsageUnavailable": "Monthly allowance isn't configured. Plan-covered usage is unavailable.",
+    "planCoveredUsageUnavailable": "Your subscription credit can't be used right now. This is a fault on our side.",
     "theMonthResets": "The month resets <localTime></localTime>",
     "oneCreditIsOneCent": "One credit is one cent.",
     "oneCreditAllowanceFirst": "At one cent per credit, the wallet covers usage outside your subscription's Claude /v1/messages allowance.",

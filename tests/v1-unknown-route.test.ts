@@ -93,7 +93,7 @@ test("an empty 405 or 500 under /v1 leaves as a JSON error; bodies, successes, H
     const id = "req_fr_t";
     res.setHeader("request-id", id);
     withAccessLog(() => {
-      fillEmptyErrors(req.method, req.url!, res);
+      fillEmptyErrors(req, req.url!, res);
       const [, status, body] = /[/](\d{3})([a-z]*)$/.exec(req.url!)!;
       res.statusCode = Number(status);
       if (body === "text") res.setHeader("content-type", "text/plain");
@@ -143,4 +143,30 @@ test("the proxy treats /v1 itself as the API: the gate reads its Foldrun-Version
   assert.match(bare.headers.get("content-type") ?? "", /^application\/json/);
   assert.equal((await proxy(new NextRequest("http://x/v1/organization/balance", bad))).status, 400, "as /v1/… does");
   assert.notEqual((await proxy(new NextRequest("http://x/v1x", bad))).status, 400, "/v1x is not the API");
+});
+
+test("an answer filled in keeps the shape its caller reads: a page of the dashboard and an older version get `error` as a string", async () => {
+  const { fillEmptyErrors, readsStringErrors, OBJECT_ERRORS_SINCE } = await import("../server/empty-errors.ts");
+  const { ERROR_SHAPE_VERSION } = await import("../server/api-version.ts");
+  assert.equal(OBJECT_ERRORS_SINCE, ERROR_SHAPE_VERSION);
+  assert.equal(readsStringErrors({ authorization: "Bearer x", origin: "https://app.example" }), false);
+  assert.equal(readsStringErrors({ "x-api-key": "x", "foldrun-version": "2026-10-01" }), true);
+  const http = await import("node:http");
+  const server = http.createServer((req, res) => {
+    res.setHeader("request-id", "req_fr_header");
+    fillEmptyErrors(req, req.url!, res);
+    res.statusCode = 500;
+    res.end();
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const at = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1/x`;
+  try {
+    const page = await (await fetch(at, { headers: { cookie: "s=1" } })).json() as { error: unknown };
+    assert.equal(typeof page.error, "string", "an object here breaks the page that renders it");
+    const key = await (await fetch(at, { headers: { authorization: "Bearer x" } })).json() as { error: { type: string }; request_id: string };
+    assert.equal(key.error.type, "api_error");
+    assert.equal(key.request_id, "req_fr_header", "outside the request's scope the id is the header's");
+  } finally {
+    server.close();
+  }
 });
