@@ -1,14 +1,52 @@
 // Move this browser's session to another organization its person is in, and
 // load the dashboard there (the organization menu, topbar.tsx).
 
-/** Tells the person's other tabs the session moved. */
-export const ACCOUNT_CHANNEL = "foldrun-account";
+const CHANNEL = "foldrun-account";
+
+// True from the moment this tab moves the session until it has left the page.
+// A channel's message reaches the listeners of the tab that sent it too, and
+// a reload there would cancel the navigation that is taking it away.
+let leaving = false;
+
+/** Load `path` in the organization the session has just moved to, and tell the
+ *  person's other tabs, which reload. */
+export function leaveFor(path: string): void {
+  leaving = true;
+  // Back from the browser's page cache, it is an ordinary page again.
+  window.addEventListener("pageshow", () => { leaving = false; }, { once: true });
+  if (typeof BroadcastChannel !== "undefined") {
+    const channel = new BroadcastChannel(CHANNEL);
+    channel.postMessage("moved");
+    channel.close();
+  }
+  window.location.assign(new URL(path, window.location.origin).href);
+}
+
+/** This tab is on its way to another page already. */
+export const isLeaving = () => leaving;
+
+/** Calls `moved` when another tab moves the session. Returns the unsubscribe. */
+export function onSessionMoved(moved: () => void): () => void {
+  if (typeof BroadcastChannel === "undefined") return () => {};
+  const channel = new BroadcastChannel(CHANNEL);
+  channel.onmessage = () => { if (!leaving) moved(); };
+  return () => channel.close();
+}
 
 /** False when it was refused: the session is where it was. */
 export async function openOrganization(organization: string): Promise<boolean> {
   const res = await fetch("/v1/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ organization }) }).catch(() => null);
   if (!res?.ok) return false;
-  if (typeof BroadcastChannel !== "undefined") new BroadcastChannel(ACCOUNT_CHANNEL).postMessage("moved");
-  window.location.assign(new URL("/dashboard", window.location.origin).href);
+  leaveFor("/dashboard");
   return true;
+}
+
+export interface Membership { tenant: string; role: string }
+
+/** The menu's rows: the open organization first, then every other one. */
+export function menuOrganizations(current: string, all: Membership[]): { tenant: string; role?: string; current: boolean }[] {
+  return [
+    { tenant: current, role: all.find((o) => o.tenant === current)?.role, current: true },
+    ...all.filter((o) => o.tenant !== current).map((o) => ({ tenant: o.tenant, role: o.role, current: false })),
+  ];
 }

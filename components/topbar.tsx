@@ -28,7 +28,8 @@ import { cn } from "@foldrun/ui/react/cn";
 import { Popover, PopoverContent, PopoverTrigger } from "@foldrun/ui/react/popover";
 import { Chip } from "@foldrun/ui/react/page";
 import { Toast } from "@foldrun/ui/react/toast";
-import { openOrganization } from "./open-organization";
+import { menuOrganizations, openOrganization, type Membership } from "./open-organization";
+import { ROLE_LABEL } from "./value-labels";
 
 interface WorkspaceRow {
   name: string;
@@ -37,25 +38,28 @@ interface WorkspaceRow {
   avatar?: string | null;
 }
 
-type ShellData = { account: string; organizations: string[]; workspaces: WorkspaceRow[]; avatar: string | null; plan: string | null; loaded: boolean };
+type ShellData = { account: string; organizations: Membership[]; workspaces: WorkspaceRow[]; avatar: string | null; plan: string | null; loaded: boolean };
 const Ctx = createContext<ShellData>({ account: "default", organizations: [], workspaces: [], avatar: null, plan: null, loaded: false });
 
 export function ShellDataProvider({ account: accountProp, plan, accountAvatar = null, children }: { account: string; plan: string | null; accountAvatar?: string | null; children: ReactNode }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const urlTenant = params.get("tenant") ?? "default";
-  const [live, setLive] = useState<{ account: string; organizations: string[]; workspaces: WorkspaceRow[]; avatar: string | null } | null>(null);
+  // Kept apart: the organizations are known, and can be left for, before the projects are.
+  const [who, setWho] = useState<{ account: string; organizations: Membership[]; avatar: string | null } | null>(null);
+  const [workspaces, setWorkspaces] = useState<WorkspaceRow[] | null>(null);
   useEffect(() => {
     let alive = true;
     const t = urlTenant !== "default" ? urlTenant : accountProp;
     fetch("/v1/auth/session")
       .then((r) => (r.ok ? dashboardJson(r) : {}))
-      .then((d: { user?: { tenant?: string; organizationAvatar?: string | null; organizations?: { tenant: string }[] } }) => {
+      .then((d: { user?: { tenant?: string; organizationAvatar?: string | null; organizations?: Membership[] } }) => {
         const tenant = d.user?.tenant ?? t;
+        if (alive) setWho({ account: tenant, organizations: d.user?.organizations ?? [], avatar: d.user?.organizationAvatar ?? null });
         return fetch("/v1/projects", { headers: { "x-foldrun-organization": tenant } })
           .then((r) => (r.ok ? dashboardJson(r) : { workspaces: [] }))
           .then((w: { workspaces?: WorkspaceRow[] }) => {
-            if (alive) setLive({ account: tenant, organizations: (d.user?.organizations ?? []).map((o) => o.tenant), workspaces: w.workspaces ?? [], avatar: d.user?.organizationAvatar ?? null });
+            if (alive) setWorkspaces(w.workspaces ?? []);
           });
       })
       .catch(() => {});
@@ -64,12 +68,12 @@ export function ShellDataProvider({ account: accountProp, plan, accountAvatar = 
     };
   }, [pathname, urlTenant, accountProp]);
   const value: ShellData = {
-    account: live?.account ?? (urlTenant !== "default" ? urlTenant : accountProp),
-    organizations: live?.organizations ?? [],
-    workspaces: live?.workspaces ?? [],
-    avatar: live ? live.avatar : accountAvatar,
+    account: who?.account ?? (urlTenant !== "default" ? urlTenant : accountProp),
+    organizations: who?.organizations ?? [],
+    workspaces: workspaces ?? [],
+    avatar: who ? who.avatar : accountAvatar,
     plan,
-    loaded: live !== null,
+    loaded: workspaces !== null,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -120,6 +124,12 @@ function Switcher({
     if (open) setOpen(false);
   }
 
+  // The arrows move the highlight, and the list with it.
+  const highlight = (i: number) => {
+    setActive(i);
+    listRef.current?.querySelector(`[data-index="${i}"]`)?.scrollIntoView({ block: "nearest" });
+  };
+
   const shown = items
     .map((it) => ({ it, score: scoreHit(q, it.name) }))
     .filter(({ score }) => score > 0)
@@ -164,10 +174,10 @@ function Switcher({
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") {
                 e.preventDefault();
-                setActive((a) => Math.min(shown.length - 1, a + 1));
+                highlight(Math.max(0, Math.min(shown.length - 1, active + 1)));
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
-                setActive((a) => Math.max(0, a - 1));
+                highlight(Math.max(0, active - 1));
               } else if (e.key === "Enter" && shown[active]) {
                 e.preventDefault();
                 listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.click();
@@ -201,7 +211,8 @@ function Choice({ item: it, index, active, onHover, onDone }: { item: Item; inde
     "data-index": index,
     role: "option",
     "aria-selected": !!it.current,
-    onMouseEnter: onHover,
+    // Not mouseenter: a list scrolled by the arrows under a still pointer fires it.
+    onMouseMove: onHover,
     className: cn("flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-start text-sm", active && "bg-muted", it.current ? "font-medium text-fg" : "text-fg-secondary"),
   };
   const inside = (
@@ -223,12 +234,14 @@ export function AccountSwitcher({ collapsed = false }: { collapsed?: boolean }) 
   const { account, organizations, avatar, plan } = useShellData();
   const [switchFailed, setSwitchFailed] = useState(false);
   // A session is for one organization: choosing another moves it there.
-  const others = organizations.filter((o) => o !== account).map((o) => ({
-    name: o,
-    href: "/dashboard",
-    onSelect: () => void openOrganization(o).then((ok) => setSwitchFailed(!ok)),
-  }));
   const first = account !== "default" ? `?tenant=${account}` : "";
+  const items = menuOrganizations(account, organizations).map(({ tenant, role, current }): Item => ({
+    name: tenant,
+    meta: role && (ROLE_LABEL[role] ?? role),
+    ...(current
+      ? { href: `/dashboard${first}`, current, badge: plan ?? undefined, avatar }
+      : { href: "/dashboard", onSelect: () => void openOrganization(tenant).then((ok) => setSwitchFailed(!ok)) }),
+  }));
   return (
     <>
     {switchFailed && <Toast onDone={() => setSwitchFailed(false)}>{$t("components.topbar.switchFailed")}</Toast>}
@@ -249,7 +262,7 @@ export function AccountSwitcher({ collapsed = false }: { collapsed?: boolean }) 
           )}
         </>
       }
-      items={[{ name: account, href: `/dashboard${first}`, current: true, badge: plan ?? undefined, avatar }, ...others]}
+      items={items}
       footer={{ title: $t("components.topbar.invitePeople"), href: `/dashboard/settings${first}#members` }}
       empty={$t("components.topbar.accountsYouBelongToAppearHere")}
     />

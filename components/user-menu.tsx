@@ -16,7 +16,7 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { Segmented } from "@foldrun/ui/react/segmented";
 import { THEMES, type Theme } from "./theme-model";
 import { LanguageMenuItems } from "./language-switch";
-import { ACCOUNT_CHANNEL } from "./open-organization";
+import { isLeaving, onSessionMoved } from "./open-organization";
 import { ROLE_LABEL } from "./value-labels";
 import { useMyInvites } from "./my-invites";
 
@@ -53,17 +53,16 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
           if (first) {
             shown = d.user?.tenant;
             setWho(d.user ?? {});
-          } else if (shown && d.user?.tenant && d.user.tenant !== shown) window.location.reload();
+          } else if (shown && d.user?.tenant && d.user.tenant !== shown && !isLeaving()) window.location.reload();
         })
         .catch(() => {});
     void look(true);
     const onFocus = () => document.visibilityState === "visible" && void look(false);
     document.addEventListener("visibilitychange", onFocus);
-    const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(ACCOUNT_CHANNEL);
-    if (channel) channel.onmessage = () => window.location.reload();
+    const stop = onSessionMoved(() => window.location.reload());
     return () => {
       document.removeEventListener("visibilitychange", onFocus);
-      channel?.close();
+      stop();
     };
   }, []);
 
