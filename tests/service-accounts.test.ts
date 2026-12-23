@@ -86,13 +86,13 @@ test("only a person who manages the project makes a service account", async () =
 
 test("a service key outlives its issuer; disabling the account revokes it", async () => {
   const sa = (await makeSa(adminCli, "desk", "acme")).body.serviceAccount;
-  const refused = await mint(handMade, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] });
+  const refused = await mint(handMade, { serviceAccount: sa.id, project: "desk", flows: ["leads"] });
   assert.equal(refused.status, 401, "only a person mints a service key");
-  const other = await mint(adminCli, { serviceAccount: sa.id, workspace: "other", flows: ["leads"] });
+  const other = await mint(adminCli, { serviceAccount: sa.id, project: "other", flows: ["leads"] });
   assert.equal(other.status, 404, "the account is of another project");
-  const tooLong = await mint(adminCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"], expires: "365d" });
+  const tooLong = await mint(adminCli, { serviceAccount: sa.id, project: "desk", flows: ["leads"], expires: "365d" });
   assert.equal(tooLong.status, 400, "a service key lives at most 90 days");
-  const m = await mint(adminCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] });
+  const m = await mint(adminCli, { serviceAccount: sa.id, project: "desk", flows: ["leads"] });
   assert.equal(m.status, 200, JSON.stringify(m.body));
   const rec = (await listApiKeys(tenant)).find((k) => k.id === m.body.id)!;
   assert.equal(rec.a2a?.serviceAccount, sa.id);
@@ -125,7 +125,7 @@ test("a service key outlives its issuer; disabling the account revokes it", asyn
   const dis = await call(oneRoute.PATCH(new NextRequest(`${B}/v1/projects/desk/service-accounts/${sa.id}`, { method: "PATCH", headers: H(ownerCli), body: JSON.stringify({ disabled: true }) }), { params: Promise.resolve({ workspace: "desk", id: sa.id }) }));
   assert.equal(dis.status, 200);
   assert.equal((await a2a(rot2.body.key)).ok, false);
-  assert.equal((await mint(ownerCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] })).status, 409);
+  assert.equal((await mint(ownerCli, { serviceAccount: sa.id, project: "desk", flows: ["leads"] })).status, 409);
   const del = await call(oneRoute.DELETE(new NextRequest(`${B}/v1/projects/desk/service-accounts/${sa.id}`, { method: "DELETE", headers: H(ownerCli) }), { params: Promise.resolve({ workspace: "desk", id: sa.id }) }));
   assert.equal(del.status, 200);
   assert.ok(!(await listSa(ownerCli, "desk")).body.serviceAccounts.some((s: { id: string }) => s.id === sa.id));
@@ -133,7 +133,7 @@ test("a service key outlives its issuer; disabling the account revokes it", asyn
 
 test("a service account on a non-A2A key is refused", async () => {
   const sa = (await makeSa(ownerCli, "desk", "ci-bot")).body.serviceAccount;
-  assert.equal((await mint(ownerCli, { serviceAccount: sa.id, workspace: "desk", purpose: "gateway" })).status, 400);
+  assert.equal((await mint(ownerCli, { serviceAccount: sa.id, project: "desk", purpose: "gateway" })).status, 400);
   await assert.rejects(createApiKey(tenant, "x", owner.email, undefined, "viewer", ["other"], { a2a: { workspace: "other", flows: ["leads"], maxTasks: 10, serviceAccount: sa.id } }), /disabled, deleted or of another project/);
 });
 
@@ -143,7 +143,7 @@ test("a service account is only made for a project that exists", async () => {
 
 test("the listing marks a rotated key in its grace, so it is not rotated again", async () => {
   const sa = (await makeSa(ownerCli, "desk", "rot")).body.serviceAccount;
-  const m = await mint(ownerCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] });
+  const m = await mint(ownerCli, { serviceAccount: sa.id, project: "desk", flows: ["leads"] });
   const r = await call(rotateRoute.POST(new NextRequest(`${B}/v1/keys/${m.body.id}/rotate`, { method: "POST", headers: H(ownerCli), body: JSON.stringify({ grace: "1h" }) }), { params: Promise.resolve({ id: m.body.id }) }));
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const keys = (await listSa(ownerCli, "desk")).body.serviceAccounts.find((s: { id: string }) => s.id === sa.id).keys;
@@ -165,7 +165,7 @@ test("a project's rename moves its service accounts; its delete ends them and th
   const made = await saRoute.POST(new NextRequest(`${B}/v1/projects/temp/service-accounts`, { method: "POST", headers: H(me), body: JSON.stringify({ name: "temp-partner" }) }), { params: Promise.resolve({ workspace: "temp" }) });
   assert.equal(made.status, 201, await made.clone().text());
   const sa = ((await made.json()) as { serviceAccount: { id: string } }).serviceAccount;
-  const mint = await keysRoute.POST(new NextRequest(`${B}/v1/keys`, { method: "POST", headers: H(me), body: JSON.stringify({ serviceAccount: sa.id, workspace: "temp", flows: ["leads"], label: "p" }) }));
+  const mint = await keysRoute.POST(new NextRequest(`${B}/v1/keys`, { method: "POST", headers: H(me), body: JSON.stringify({ serviceAccount: sa.id, project: "temp", flows: ["leads"], label: "p" }) }));
   assert.equal(mint.status, 200, await mint.clone().text());
   const key = ((await mint.json()) as { key: string }).key;
 
@@ -229,7 +229,7 @@ test("a manager removed from the team can neither rotate nor revoke a service ke
   const mgrCli = await A.cli(mgr.email);
   const sa = (await makeSa(mgrCli, "desk", "kept")).body.serviceAccount;
   assert.ok(sa?.id, "the manager made the account");
-  const m = await mint(mgrCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] });
+  const m = await mint(mgrCli, { serviceAccount: sa.id, project: "desk", flows: ["leads"] });
   assert.equal(m.status, 200, JSON.stringify(m.body));
 
   assert.ok(await U.removeMember(A.t, mgr.id, A.owner.id));
@@ -237,7 +237,7 @@ test("a manager removed from the team can neither rotate nor revoke a service ke
   assert.ok(rot.status === 401 || rot.status === 403, `rotate by the removed manager: ${rot.status} ${JSON.stringify(rot.body)}`);
   const rev = await dropKey(mgrCli, m.body.id);
   assert.ok(rev.status === 401 || rev.status === 403, `revoke by the removed manager: ${rev.status} ${JSON.stringify(rev.body)}`);
-  assert.ok((await mint(mgrCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] })).status >= 400, "nor mint another");
+  assert.ok((await mint(mgrCli, { serviceAccount: sa.id, project: "desk", flows: ["leads"] })).status >= 400, "nor mint another");
   assert.equal((await a2a(m.body.key)).ok, true, "the project's key is not the removed person's");
   // The project's own manager still can.
   assert.equal((await rotate(A.ownerCli, m.body.id)).status, 200);
@@ -247,13 +247,13 @@ test("another team's service account id is a 404 in every route, and nothing of 
   const A = await team("ta");
   const B2 = await team("tb");
   const sa = (await makeSa(A.ownerCli, "desk", "mine-only")).body.serviceAccount;
-  const k = await mint(A.ownerCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] });
+  const k = await mint(A.ownerCli, { serviceAccount: sa.id, project: "desk", flows: ["leads"] });
   assert.equal(k.status, 200, JSON.stringify(k.body));
 
   const strangerCli = B2.ownerCli;
   const one = (method: "PATCH" | "DELETE", body?: unknown) =>
     call(oneRoute[method](new NextRequest(`${B}/v1/projects/desk/service-accounts/${sa.id}`, { method, headers: H(strangerCli), ...(body ? { body: JSON.stringify(body) } : {}) }), { params: Promise.resolve({ workspace: "desk", id: sa.id }) }));
-  assert.equal((await mint(strangerCli, { serviceAccount: sa.id, workspace: "desk", flows: ["leads"] })).status, 404, "no key for another team's account");
+  assert.equal((await mint(strangerCli, { serviceAccount: sa.id, project: "desk", flows: ["leads"] })).status, 404, "no key for another team's account");
   assert.equal((await one("PATCH", { disabled: true })).status, 404, "no disable");
   assert.equal((await one("PATCH", { name: "taken" })).status, 404, "no rename");
   assert.equal((await one("DELETE")).status, 404, "no delete");

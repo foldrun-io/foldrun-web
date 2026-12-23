@@ -1,7 +1,9 @@
-// Requests take the new names (`project`, `projects`, `allProjects`) beside
-// the old (`workspace`, `workspaces`, `allWorkspaces`), as answers have since
-// Foldrun-Version 2026-12-27 (22 Dec 2026). The rename is the body's top level
-// and the query string only; a nested payload, and the doors that carry
+// Requests take the new names (`project`, `projects`, `allProjects`,
+// `ifProjects`), as answers have since Foldrun-Version 2026-12-27. From
+// 2026-12-29 the old names (`workspace`, `workspaces`, `allWorkspaces`,
+// `ifWorkspaces`) are a 400 naming the new one; a caller pinned earlier may
+// send either. The rename is the body's top level, three named nested places
+// and the query string; any other nested payload, and the doors that carry
 // someone else's bodies, are never touched. Both spellings at once is a 400.
 //
 //   node --import ./tests/register.mjs --test tests/project-request-names.test.ts
@@ -20,8 +22,10 @@ process.env.FOLDRUN_DISABLE_WORKER = "1";
 process.env.FOLDRUN_DISABLE_SCHEDULER = "1";
 
 const { NextRequest } = await import("next/server");
-const { projectRequestBody, projectQueryRefusal, projectQueryParam, foreignRequestPath } = await import("../server/project-request-names.ts");
-const { jsonObject, optionalJsonObject } = await import("../server/body.ts");
+const { projectRequestBody, projectRequestNames, projectQueryRefusal, projectQueryParam, foreignRequestPath, PROJECT_REQUEST_VERSION } = await import("../server/project-request-names.ts");
+const { jsonObject, optionalJsonObject, projectQuery } = await import("../server/body.ts");
+const { CURRENT_API_VERSION } = await import("../server/api-version.ts");
+const OLD = "2026-12-28";
 const { createApiKey, listApiKeys } = await import("../server/auth.ts");
 const keysRoute = await import("../app/v1/keys/route.ts");
 
@@ -31,8 +35,8 @@ for (const name of ["sales", "ops"]) {
 }
 const { key: admin } = await createApiKey("acme", "ops", undefined, undefined, "admin");
 
-const post = (url: string, body: unknown) =>
-  new Request(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const post = (url: string, body: unknown, version?: string) =>
+  new Request(url, { method: "POST", headers: { "content-type": "application/json", ...(version ? { "foldrun-version": version } : {}) }, body: JSON.stringify(body) });
 
 test("a body's new names become the names routes read", () => {
   const body: Record<string, unknown> = { project: "sales", projects: ["a"], allProjects: true, name: "x" };
@@ -81,9 +85,63 @@ test("other protocols' doors are foreign; foldrun's own routes are not", () => {
 test("jsonObject renames on /v1 routes, refuses both, and leaves foreign doors alone", async () => {
   assert.deepEqual(await jsonObject(post("https://api.example/v1/secrets", { projects: ["sales"] })), { workspaces: ["sales"] });
   await assert.rejects(jsonObject(post("https://api.example/v1/secrets", { project: "a", workspace: "a" })), (e: Error & { status?: number }) => e.status === 400);
+  await assert.rejects(jsonObject(post("https://api.example/v1/secrets", { project: "a", workspace: "a" }, OLD)), (e: Error & { status?: number }) => e.status === 400);
   assert.deepEqual(await jsonObject(post("https://api.example/v1/inbound/x", { project: "theirs" })), { project: "theirs" });
+  assert.deepEqual(await jsonObject(post("https://api.example/v1/inbound/x", { workspace: "theirs" })), { workspace: "theirs" });
   assert.deepEqual(await jsonObject(post("https://api.example/admin/thing", { project: "p" })), { project: "p" });
   assert.deepEqual(await optionalJsonObject(post("https://api.example/v1/organization", { projects: null })), { workspaces: null });
+});
+
+test("the current version is the one that takes only the new names", () => {
+  assert.equal(CURRENT_API_VERSION, PROJECT_REQUEST_VERSION);
+  assert.ok(OLD < PROJECT_REQUEST_VERSION);
+});
+
+test("an old name in the body is a 400 naming the new one, on the current version", async () => {
+  for (const [old, next, value] of [["workspace", "project", "sales"], ["workspaces", "projects", ["sales"]], ["allWorkspaces", "allProjects", true], ["ifWorkspaces", "ifProjects", null]] as const) {
+    await assert.rejects(jsonObject(post("https://api.example/v1/secrets", { name: "X", [old]: value })), (e: Error & { status?: number }) =>
+      e.status === 400 && e.message.includes(`${old} is now ${next}`) && e.message.includes(PROJECT_REQUEST_VERSION), old);
+    await assert.rejects(jsonObject(post("https://api.example/v1/secrets", { name: "X", [old]: value }, CURRENT_API_VERSION)), (e: Error & { status?: number }) => e.status === 400, old);
+  }
+});
+
+test("a caller pinned earlier keeps sending the old names, and may send the new", async () => {
+  assert.deepEqual(await jsonObject(post("https://api.example/v1/secrets", { workspace: "sales", ifWorkspaces: null }, OLD)), { workspace: "sales", ifWorkspaces: null });
+  assert.deepEqual(await jsonObject(post("https://api.example/v1/secrets", { project: "sales", ifProjects: ["a"] }, OLD)), { workspace: "sales", ifWorkspaces: ["a"] });
+  assert.deepEqual(await jsonObject(post("https://api.example/v1/secrets", { project: "sales", ifProjects: ["a"] })), { workspace: "sales", ifWorkspaces: ["a"] });
+});
+
+test("the named nested places follow the same rule; other nested payloads are left alone", () => {
+  const onboarding = { checklist: { project: "sales", dismissed: true } };
+  assert.equal(projectRequestNames("PATCH", "/v1/me/onboarding", onboarding, true), null);
+  assert.deepEqual(onboarding, { checklist: { workspace: "sales", dismissed: true } });
+  assert.match(projectRequestNames("PATCH", "/v1/me/onboarding", { checklist: { workspace: "sales" } }, true) ?? "", /^checklist: workspace is now project/);
+  assert.equal(projectRequestNames("PATCH", "/v1/me/onboarding", { checklist: { workspace: "sales" } }, false), null);
+
+  const mail = { preferences: [{ category: "runs", enabled: true, project: "sales" }, { category: "issues", enabled: false }] };
+  assert.equal(projectRequestNames("PATCH", "/v1/me/notifications", mail, true), null);
+  assert.deepEqual(mail.preferences[0], { category: "runs", enabled: true, workspace: "sales" });
+  assert.match(projectRequestNames("PATCH", "/v1/me/notifications", { preferences: [{ category: "runs", enabled: true, workspace: "sales" }] }, true) ?? "", /^preferences\[\]: workspace is now project/);
+
+  const consent = { shown: { role: "admin", projects: ["sales"], allProjects: false } };
+  assert.equal(projectRequestNames("POST", "/v1/mcp/oauth/authorize", consent, true), null);
+  assert.deepEqual(consent.shown, { role: "admin", workspaces: ["sales"], allWorkspaces: false });
+
+  const other = { shown: { workspace: "theirs" } };
+  assert.equal(projectRequestNames("POST", "/v1/keys", other, true), null);
+  assert.deepEqual(other, { shown: { workspace: "theirs" } });
+});
+
+test("?workspace= is a 400 on the current version; earlier pins may send either", () => {
+  const get = (q: string, version?: string) => new Request(`https://api.example/v1/issues?${q}`, { headers: version ? { "foldrun-version": version } : {} });
+  assert.equal(projectQuery(get("project=sales")), "sales");
+  assert.throws(() => projectQuery(get("workspace=sales")), (e: Error & { status?: number }) => e.status === 400 && /workspace is now project/.test(e.message));
+  assert.equal(projectQuery(get("workspace=sales", OLD)), "sales");
+  assert.equal(projectQuery(get("project=sales", OLD)), "sales");
+  assert.throws(() => projectQuery(get("project=a&workspace=b", OLD)), (e: Error & { status?: number }) => e.status === 400);
+  assert.equal(projectQuery(get("limit=5")), null);
+  assert.match(projectQueryRefusal(new URLSearchParams("workspace=a"), true) ?? "", /workspace is now project/);
+  assert.equal(projectQueryRefusal(new URLSearchParams("workspace=a"), false), null);
 });
 
 test("POST /v1/keys { projects } makes a key for that project alone", async () => {
@@ -114,6 +172,43 @@ test("GET /v1/issues?project= reaches the route as the project", async () => {
   const issues = await import("../app/v1/issues/route.ts");
   const res = await issues.GET(new NextRequest("https://api.example/v1/issues?project=sales", { headers: { authorization: `Bearer ${admin}` } }));
   assert.equal(res.status, 200, await res.clone().text());
+});
+
+test("GET /v1/issues?workspace= is a 400 naming project on the current version, and answers a caller pinned earlier", async () => {
+  const issues = await import("../app/v1/issues/route.ts");
+  const now = await issues.GET(new NextRequest("https://api.example/v1/issues?workspace=sales", { headers: { authorization: `Bearer ${admin}` } }));
+  assert.equal(now.status, 400);
+  assert.match(await now.text(), /workspace is now project/);
+  const pinned = await issues.GET(new NextRequest("https://api.example/v1/issues?workspace=sales", { headers: { authorization: `Bearer ${admin}`, "foldrun-version": OLD } }));
+  assert.equal(pinned.status, 200, await pinned.clone().text());
+});
+
+test("POST /v1/keys { workspaces } is a 400 on the current version, and still makes the key for a caller pinned earlier", async () => {
+  const send = (label: string, version?: string) => keysRoute.POST(new NextRequest("https://api.example/v1/keys", {
+    method: "POST",
+    headers: { authorization: `Bearer ${admin}`, "content-type": "application/json", ...(version ? { "foldrun-version": version } : {}) },
+    body: JSON.stringify({ label, role: "viewer", workspaces: ["sales"] }),
+  }));
+  const now = await send("old-name-now");
+  assert.equal(now.status, 400);
+  assert.match(await now.text(), /workspaces is now projects/);
+  assert.equal((await listApiKeys("acme")).some((k) => k.label === "old-name-now"), false);
+  const pinned = await send("old-name-pinned", OLD);
+  assert.equal(pinned.status, 200, await pinned.clone().text());
+  assert.deepEqual((await listApiKeys("acme")).find((k) => k.label === "old-name-pinned")?.workspaces, ["sales"]);
+});
+
+test("the audit log says secret.projects, and secret.workspaces to a caller pinned earlier", async () => {
+  const { audit, queryAudit } = await import("../server/audit.ts");
+  await audit("secret.workspaces", { actor: "owner@acme.test", tenant: "acme", subject: "TOKEN", detail: { name: "TOKEN", workspaces: ["sales"] } });
+  const now = await queryAudit({ tenant: "acme", action: "secret.projects" });
+  assert.equal(now.entries[0]?.action, "secret.projects");
+  const byOld = await queryAudit({ tenant: "acme", action: "secret.workspaces" });
+  assert.equal(byOld.entries[0]?.action, "secret.projects", "the old name finds the same entries");
+  const pinned = await queryAudit({ tenant: "acme", action: "secret.projects", legacyProjectActions: true });
+  assert.equal(pinned.entries[0]?.action, "secret.workspaces");
+  const older = await queryAudit({ tenant: "acme", action: "secret", legacyActions: true });
+  assert.equal(older.entries[0]?.action, "secret.workspaces");
 });
 
 test("an invite with a malformed projects scope is a 400, never an invite to every project", async () => {

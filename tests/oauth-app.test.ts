@@ -124,7 +124,7 @@ async function connect(opts: { cookie?: string; scope?: string; scopes?: string[
   const client = await newClient();
   const { verifier, challenge } = pkce();
   const request = requestQuery(client.client_id, challenge, { ...(opts.scope ? { scope: opts.scope } : {}), ...(opts.resource !== undefined ? { resource: opts.resource } : {}) });
-  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", scopes: opts.scopes ?? null, workspaces: opts.workspaces ?? null }, { cookie: opts.cookie ?? ownerCookie });
+  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", scopes: opts.scopes ?? null, projects: opts.workspaces ?? null }, { cookie: opts.cookie ?? ownerCookie });
   const body = (await ok.json()) as { redirect?: string; error?: string };
   assert.ok(body.redirect, body.error);
   const back = new URL(body.redirect!);
@@ -427,7 +427,7 @@ test("a code approved for a project that is deleted before the exchange is no lo
   workspace("acme", "brief");
   const client = await newClient();
   const { verifier, challenge } = pkce();
-  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery(client.client_id, challenge), decision: "approve", workspaces: ["brief"] }, { cookie: ownerCookie });
+  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery(client.client_id, challenge), decision: "approve", projects: ["brief"] }, { cookie: ownerCookie });
   const code = new URL(((await ok.json()) as { redirect: string }).redirect).searchParams.get("code")!;
   const del = await workspaceRoute.DELETE(new NextRequest(`${API}/projects/brief`, { method: "DELETE", headers: { cookie: ownerCookie, origin: ORIGIN, "x-foldrun-confirm": "brief" } }), ctx({ workspace: "brief" }));
   assert.equal(del.status, 200, await del.clone().text());
@@ -462,15 +462,15 @@ test("a project replaced while the consent page was open is refused; another pro
   const { verifier, challenge } = pkce();
   const request = requestQuery(client.client_id, challenge);
   const page = (await (await getAs(authorize.GET, `${ORIGIN}/v1/mcp/oauth/authorize?request=${encodeURIComponent(request)}`, { cookie: ownerCookie })).json()) as { person: { role: string }; projects: string[]; allProjects: boolean; projectStamps: Record<string, number> };
-  const shown = { role: page.person.role, workspaces: page.projects, allWorkspaces: page.allProjects, projectStamps: page.projectStamps };
+  const shown = { role: page.person.role, projects: page.projects, allProjects: page.allProjects, projectStamps: page.projectStamps };
   // memo is deleted and made again under the same name while the page is open.
   await workspaceRoute.DELETE(new NextRequest(`${API}/projects/memo`, { method: "DELETE", headers: { cookie: ownerCookie, origin: ORIGIN, "x-foldrun-confirm": "memo" } }), ctx({ workspace: "memo" }));
   workspace("acme", "memo");
-  const stale = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", workspaces: ["memo"], shown: { ...shown, workspaces: [...page.projects] } }, { cookie: ownerCookie });
+  const stale = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", projects: ["memo"], shown: { ...shown, projects: [...page.projects] } }, { cookie: ownerCookie });
   assert.equal(stale.status, 412);
   // Only notes was chosen: memo's change does not void it.
   const fresh = (await (await getAs(authorize.GET, `${ORIGIN}/v1/mcp/oauth/authorize?request=${encodeURIComponent(request)}`, { cookie: ownerCookie })).json()) as { projectStamps: Record<string, number> };
-  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", workspaces: ["notes"], shown: { ...shown, projectStamps: fresh.projectStamps } }, { cookie: ownerCookie });
+  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", projects: ["notes"], shown: { ...shown, projectStamps: fresh.projectStamps } }, { cookie: ownerCookie });
   assert.equal(ok.status, 200, await ok.clone().text());
   const code = new URL(((await ok.json()) as { redirect: string }).redirect).searchParams.get("code")!;
   const res = await tokenForm({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, client_id: client.client_id, code_verifier: verifier });
@@ -484,7 +484,7 @@ test("project stamps: own names only (constructor is a project name), and a page
   const client = await newClient();
   const request = requestQuery(client.client_id, pkce().challenge);
   const page = (await (await getAs(authorize.GET, `${ORIGIN}/v1/mcp/oauth/authorize?request=${encodeURIComponent(request)}`, { cookie: ownerCookie })).json()) as { person: { role: string }; projects: string[]; allProjects: boolean };
-  const old = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", workspaces: ["desk"], shown: { role: page.person.role, workspaces: page.projects, allWorkspaces: page.allProjects } }, { cookie: ownerCookie });
+  const old = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", projects: ["desk"], shown: { role: page.person.role, projects: page.projects, allProjects: page.allProjects } }, { cookie: ownerCookie });
   assert.equal(old.status, 412);
 });
 
@@ -492,7 +492,7 @@ test("a code issued before stamps existed, for a project named constructor, stil
   workspace("acme", "constructor");
   const client = await newClient();
   const { verifier, challenge } = pkce();
-  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery(client.client_id, challenge), decision: "approve", workspaces: ["constructor"] }, { cookie: ownerCookie });
+  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery(client.client_id, challenge), decision: "approve", projects: ["constructor"] }, { cookie: ownerCookie });
   const code = new URL(((await ok.json()) as { redirect: string }).redirect).searchParams.get("code")!;
   // Take the stamps off, as a code written before this change has none.
   await oauth._dropCodeStampsForTests(code);

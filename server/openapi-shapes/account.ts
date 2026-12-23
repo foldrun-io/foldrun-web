@@ -287,7 +287,7 @@ export const SHAPES: Record<string, Shape> = {
       {
         what: str("runs | state | storage | everything"),
         target: str("the date and time to restore to, as the person puts it; at most 100 characters"),
-        workspace: str("one project; omitted, the whole organization (needs access to every project)"),
+        project: str("one project; omitted, the whole organization (needs access to every project)"),
         backupId: str("the archive, when one was picked"),
         note: str("at most 1,000 characters"),
       },
@@ -385,7 +385,7 @@ export const SHAPES: Record<string, Shape> = {
     response: obj({ ok: bool, lastCheck: LastCheck }),
   },
   "POST /v1/organization/telemetry/test": {
-    body: obj({ workspace: str("use its telemetry: block; omitted, the organization's (needs access to every project)") }),
+    body: obj({ project: str("use its telemetry: block; omitted, the organization's (needs access to every project)") }),
     response: obj({
       ok: { ...bool, description: "the collector took every span" },
       status: { ...int, description: "the collector's HTTP status, when it answered" },
@@ -419,7 +419,7 @@ export const SHAPES: Record<string, Shape> = {
   },
   "GET /v1/assistant/conversations": {
     query: [
-      { name: "workspace", description: "only this project's" },
+      { name: "project", description: "only this project's" },
       { name: "q", description: "search the titles and every message" },
       { name: "limit", description: "default 50, 1–200" },
     ],
@@ -440,7 +440,7 @@ export const SHAPES: Record<string, Shape> = {
       { name: "until", description: "the same" },
       { name: "action", description: "an exact action (apikey.created) or a family (apikey, apikey.*)" },
       { name: "actor", description: "who did it, exactly" },
-      { name: "workspace", description: "entries whose detail names this project" },
+      { name: "project", description: "entries whose detail names this project" },
       { name: "limit", description: "1–1000; default 100 (1000 for csv)" },
       { name: "cursor", description: "the previous page's next" },
       { name: "format", description: "json (default) | csv — csv answers text/csv with the cursor in X-Next-Cursor" },

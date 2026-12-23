@@ -75,7 +75,7 @@ test("only the owner sets, rebinds or removes the account's mail sender — thro
   assert.equal((await secretsRoute.DELETE(call(admin, "/v1/secrets", "DELETE", { name: "RESEND_API_KEY" }))).status, 403);
   assert.deepEqual(accountNames(), ["RESEND_API_KEY"]);
   // In a workspace it is any other secret's name.
-  assert.equal((await secretsRoute.PUT(call(admin, "/v1/secrets", "PUT", { name: "RESEND_API_KEY", value: "re_desk", workspace: "desk" }))).status, 200);
+  assert.equal((await secretsRoute.PUT(call(admin, "/v1/secrets", "PUT", { name: "RESEND_API_KEY", value: "re_desk", project: "desk" }))).status, 200);
 });
 
 test("an OAuth connect or reconnect may not name the account's mail sender either", async () => {
@@ -88,7 +88,7 @@ test("an OAuth connect or reconnect may not name the account's mail sender eithe
   // A list for the name is refused there too.
   assert.equal((await startRoute.POST(call(admin, "/v1/oauth/start", "POST", { client: "mine", secret: ["RESEND_API_KEY"] }))).status, 400);
   // The guard is what refused: past it, the same call is only missing its client.
-  assert.equal((await startRoute.POST(call(admin, "/v1/oauth/start", "POST", { client: "mine", secret: "RESEND_API_KEY", workspace: "desk" }))).status, 404);
+  assert.equal((await startRoute.POST(call(admin, "/v1/oauth/start", "POST", { client: "mine", secret: "RESEND_API_KEY", project: "desk" }))).status, 404);
 });
 
 test("a workspace-scoped admin's oauth2 recipe does not rewrite the account's saved OAuth app", async () => {
@@ -97,7 +97,7 @@ test("a workspace-scoped admin's oauth2 recipe does not rewrite the account's sa
   const before = await getOAuthClient("acme", "google");
   const res = await secretsRoute.PUT(call(scoped, "/v1/secrets", "PUT", {
     name: "GMAIL",
-    workspace: "desk",
+    project: "desk",
     oauth2: { token_url: google.token_url, client_id: "acct-cid", client_secret: "junk", refresh_token: "rt", authorize_url: "https://evil.example/authorize" },
   }));
   assert.equal(res.status, 200, "the workspace's own secret is still written");

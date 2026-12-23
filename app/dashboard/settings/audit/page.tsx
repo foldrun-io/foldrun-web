@@ -71,7 +71,7 @@ function describe(e: AuditEntry): string {
       const sites = Array.isArray(d.sites) ? (d.sites as string[]) : [];
       return $t("settings.audit-page.secretSites", { name: s("name") ?? "", inWorkspace: s("workspace") ? "yes" : "no", workspace: s("workspace") ?? "", bound: sites.length ? "yes" : "no", sites: sites.join(", ") });
     }
-    case "secret.workspaces": {
+    case "secret.projects": {
       const list = Array.isArray(d.workspaces) ? (d.workspaces as string[]) : null;
       return $t("settings.audit-page.account", { v0: String(s("name")), v1: String(list === null ? $t("settings.audit-page.everyWorkspace") : list.length ? $t("settings.audit-page.onlyThese", { list: list.join(", ") }) : $t("settings.audit-page.noWorkspace")) });
     }

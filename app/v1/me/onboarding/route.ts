@@ -1,4 +1,4 @@
-import { projectQueryParam } from "@/server/project-request-names";
+import { projectQuery } from "@/server/body";
 import { versionedJson } from "@/server/api-version";
 // Getting started — the account's first steps, each derived from what is
 // really there (components/onboarding-model.ts), what this person hid, and
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
     const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
     const person = session ? await findUserById(session.id) : null;
     const prefs = onboardingPrefs(person?.prefs);
-    const ws = projectQueryParam(req.nextUrl.searchParams);
+    const ws = projectQuery(req);
     let checklist = undefined;
     if (ws !== null) {
       // Out of scope reads as absent: a scoped caller learns no other

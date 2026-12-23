@@ -208,7 +208,7 @@ test("an email: refused by its run.before hook, nothing made", async () => {
 
 test("A2A: a refused task is PERMISSION_DENIED with the hook's reason, and no task or run is left", async () => {
   const admin = (await createApiKey(T, "admin", undefined, undefined, "admin")).key;
-  const minted = await keysRoute.POST(new NextRequest("https://app.example.test/v1/keys", { method: "POST", headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" }, body: JSON.stringify({ purpose: "a2a", workspace: WS, flows: ["leads"], label: "partner" }) }));
+  const minted = await keysRoute.POST(new NextRequest("https://app.example.test/v1/keys", { method: "POST", headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" }, body: JSON.stringify({ purpose: "a2a", project: WS, flows: ["leads"], label: "partner" }) }));
   const mintedBody = (await minted.json()) as { key: string };
   assert.equal(minted.status, 200, JSON.stringify(mintedBody));
   const a2a = mintedBody.key;

@@ -46,7 +46,7 @@ const listed = async () => ((await (await secretsRoute.GET(call(admin, "/v1/secr
 setSecret("acme", "STRIPE_KEY", "sk_live");
 
 test("an account-wide admin limits an account secret; GET lists it; other workspaces find it not set", async () => {
-  const res = await patch(admin, { name: "STRIPE_KEY", workspaces: ["sales", "ops"] });
+  const res = await patch(admin, { name: "STRIPE_KEY", projects: ["sales", "ops"] });
   assert.equal(res.status, 200, await res.clone().text());
   const body = (await res.json()) as { projects: string[]; scope: string; sites?: unknown };
   assert.deepEqual(body.projects, ["ops", "sales"]);
@@ -58,15 +58,15 @@ test("an account-wide admin limits an account secret; GET lists it; other worksp
 });
 
 test("refused: a scoped admin, an editor, a workspace's own secret, an unknown workspace, a list that is not one", async () => {
-  assert.equal((await patch(scoped, { name: "STRIPE_KEY", workspaces: null })).status, 403);
-  assert.equal((await patch(editor, { name: "STRIPE_KEY", workspaces: null })).status, 403);
-  assert.equal((await patch(admin, { name: "STRIPE_KEY", workspaces: ["sales"], workspace: "sales" })).status, 400);
-  const unknown = await patch(admin, { name: "STRIPE_KEY", workspaces: ["sales", "nosuch"] });
+  assert.equal((await patch(scoped, { name: "STRIPE_KEY", projects: null })).status, 403);
+  assert.equal((await patch(editor, { name: "STRIPE_KEY", projects: null })).status, 403);
+  assert.equal((await patch(admin, { name: "STRIPE_KEY", projects: ["sales"], project: "sales" })).status, 400);
+  const unknown = await patch(admin, { name: "STRIPE_KEY", projects: ["sales", "nosuch"] });
   assert.equal(unknown.status, 400);
   assert.match(((await unknown.json()) as { error: string }).error, /no project nosuch/);
-  assert.equal((await patch(admin, { name: "STRIPE_KEY", workspaces: "sales" })).status, 400);
+  assert.equal((await patch(admin, { name: "STRIPE_KEY", projects: "sales" })).status, 400);
   assert.equal((await patch(admin, { name: "STRIPE_KEY" })).status, 400);
-  assert.equal((await patch(admin, { name: "NO_SUCH", workspaces: ["sales"] })).status, 404);
+  assert.equal((await patch(admin, { name: "NO_SUCH", projects: ["sales"] })).status, 404);
   assert.deepEqual((await listed()).find((s) => s.name === "STRIPE_KEY")?.projects, ["ops", "sales"], "nothing changed");
 });
 
@@ -97,10 +97,10 @@ test("PUT sets the value and the limit in one write, and never ignores a workspa
   assert.equal(getSecret("acme", "CRM_KEY", "operations"), null);
   assert.equal(getSecret("acme", "CRM_KEY", "blog")?.value, "crm");
   // Refused, and nothing stored: a workspace's own secret, a bad list, an unknown name, a scoped caller.
-  assert.equal((await put(admin, { name: "OWN_KEY", value: "x", workspace: "blog", workspaces: ["blog"] })).status, 400);
-  assert.equal((await put(admin, { name: "BAD_KEY", value: "x", workspaces: "blog" })).status, 400);
-  assert.equal((await put(admin, { name: "GHOST_KEY", value: "x", workspaces: ["nosuch"] })).status, 400);
-  assert.equal((await put(scoped, { name: "SCOPED_KEY", value: "x", workspaces: ["sales"] })).status, 403);
+  assert.equal((await put(admin, { name: "OWN_KEY", value: "x", project: "blog", projects: ["blog"] })).status, 400);
+  assert.equal((await put(admin, { name: "BAD_KEY", value: "x", projects: "blog" })).status, 400);
+  assert.equal((await put(admin, { name: "GHOST_KEY", value: "x", projects: ["nosuch"] })).status, 400);
+  assert.equal((await put(scoped, { name: "SCOPED_KEY", value: "x", projects: ["sales"] })).status, 403);
   assert.equal((await put(admin, { name: "AMBIGUOUS_KEY", value: "x", projects: ["blog"], workspaces: null })).status, 400);
   assert.equal(getSecret("acme", "AMBIGUOUS_KEY"), null);
   assert.equal(getSecret("acme", "GHOST_KEY"), null);
@@ -108,10 +108,10 @@ test("PUT sets the value and the limit in one write, and never ignores a workspa
 });
 
 test("a conditional PATCH is refused 409 when the list changed since it was loaded", async () => {
-  const stale = await patch(admin, { name: "CRM_KEY", workspaces: ["operations"], ifWorkspaces: null });
+  const stale = await patch(admin, { name: "CRM_KEY", projects: ["operations"], ifProjects: null });
   assert.equal(stale.status, 409);
   assert.equal(getSecret("acme", "CRM_KEY", "blog")?.value, "crm", "nothing changed");
-  assert.equal((await patch(admin, { name: "CRM_KEY", workspaces: ["blog", "operations"], ifWorkspaces: ["blog"] })).status, 200);
+  assert.equal((await patch(admin, { name: "CRM_KEY", projects: ["blog", "operations"], ifProjects: ["blog"] })).status, 200);
 });
 
 test("a delete is refused, and nothing deleted, while a secret limited to it cannot be read", async () => {
@@ -138,7 +138,7 @@ test("renaming onto a name that is taken is refused before the vault is touched"
 });
 
 test("null opens it to every workspace again", async () => {
-  const res = await patch(admin, { name: "STRIPE_KEY", workspaces: null });
+  const res = await patch(admin, { name: "STRIPE_KEY", projects: null });
   assert.equal(res.status, 200);
   assert.equal(((await res.json()) as { projects: unknown }).projects, null);
   assert.equal((await listed()).find((s) => s.name === "STRIPE_KEY")?.projects, undefined);

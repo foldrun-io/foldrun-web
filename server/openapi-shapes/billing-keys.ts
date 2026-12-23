@@ -608,7 +608,7 @@ export const SHAPES: Record<string, Shape> = {
     body: obj(
       {
         secret: str("the oauth2 secret to connect again"),
-        workspace: str("its project; omitted, the organization's"),
+        project: str("its project; omitted, the organization's"),
         provider: str("a saved client's name (or its prefix) for a secret that has none of its own"),
         scopes: str("space-separated, at most 2000 characters; omitted, the scopes it was connected with, else the client's default"),
       },
@@ -628,7 +628,7 @@ export const SHAPES: Record<string, Shape> = {
     body: obj({
       client: str("a saved OAuth app with a device_url"),
       secret: str("the secret the grant becomes, UPPER_SNAKE_CASE"),
-      workspace: str("omitted, the organization's"),
+      project: str("omitted, the organization's"),
       scopes: str("space-separated, instead of the app's default"),
     }, ["client", "secret"]),
     response: obj({
@@ -668,7 +668,7 @@ export const SHAPES: Record<string, Shape> = {
       {
         client: str("a saved OAuth client's name"),
         secret: str("the secret the result becomes"),
-        workspace: str("omitted, the organization's"),
+        project: str("omitted, the organization's"),
         scopes: str("space-separated, instead of the client's default; at most 2000 characters"),
       },
       ["client", "secret"],

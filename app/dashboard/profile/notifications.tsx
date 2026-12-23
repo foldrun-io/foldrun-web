@@ -51,7 +51,7 @@ export function NotificationPreferences({ workspaces }: { workspaces: string[] }
       const res = await fetch("/v1/me/notifications", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ category, enabled, ...(workspace ? { workspace } : {}) }),
+        body: JSON.stringify({ category, enabled, ...(workspace ? { project: workspace } : {}) }),
       });
       const body = await dashboardJson(res, "PATCH").catch(() => ({}));
       if (!res.ok) setError(body.error ?? `HTTP ${res.status}`);

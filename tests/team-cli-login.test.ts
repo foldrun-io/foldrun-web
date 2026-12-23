@@ -83,7 +83,7 @@ test("an owner's key changes an editor's role, but cannot make or unmake an admi
   const unmake = await memberRoute.PATCH(req(ownerCli, "PATCH", `/v1/organization/members/${admin.id}`, { role: "editor" }), params(admin.id));
   assert.equal(unmake.status, 403);
   assert.equal(await roleOf(admin.id), "admin");
-  const scope = await memberRoute.PATCH(req(ownerCli, "PATCH", `/v1/organization/members/${admin.id}`, { workspaces: [] }), params(admin.id));
+  const scope = await memberRoute.PATCH(req(ownerCli, "PATCH", `/v1/organization/members/${admin.id}`, { projects: [] }), params(admin.id));
   assert.equal(scope.status, 403, "nor narrow another admin's workspaces");
 });
 

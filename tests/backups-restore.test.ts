@@ -164,8 +164,8 @@ test("a restore request is recorded and listed; a viewer cannot ask; bad input i
   assert.equal((await ask({ what: "runs", target: "yesterday" }, viewer)).status, 403);
   assert.equal((await ask({ what: "the lot", target: "yesterday" })).status, 400);
   assert.equal((await ask({ what: "runs" })).status, 400);
-  assert.equal((await ask({ what: "runs", target: "x", workspace: "nope" })).status, 404);
-  const res = await ask({ what: "runs", workspace: "desk", target: "2026-09-30 09:00", note: "deleted a run" });
+  assert.equal((await ask({ what: "runs", target: "x", project: "nope" })).status, 404);
+  const res = await ask({ what: "runs", project: "desk", target: "2026-09-30 09:00", note: "deleted a run" });
   assert.equal(res.status, 201);
   const { request } = await res.json();
   assert.equal(request.notified, false, "no mail credential in tests: recorded, and says it was not mailed");
@@ -176,7 +176,7 @@ test("a restore request is recorded and listed; a viewer cannot ask; bad input i
 
 test("restore requests are listed only for the workspaces a caller was given; an account-wide one only to an unscoped caller", async () => {
   const ask = (b: object) => requestsRoute.POST(new NextRequest("http://x/v1/organization/backups/requests", { method: "POST", headers: auth(), body: JSON.stringify(b) }));
-  assert.equal((await ask({ what: "runs", workspace: "desk", target: "2026-09-30 10:00" })).status, 201);
+  assert.equal((await ask({ what: "runs", project: "desk", target: "2026-09-30 10:00" })).status, 201);
   assert.equal((await ask({ what: "everything", target: "2026-09-30 11:00" })).status, 201);
   const { key: scoped } = await createApiKey("acme", "other-only", "o@acme.test", undefined, "admin", ["other"]);
   const { key: deskOnly } = await createApiKey("acme", "desk-only", "d@acme.test", undefined, "admin", ["desk"]);

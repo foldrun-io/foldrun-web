@@ -46,7 +46,7 @@ const asPerson = (fn: Fn, url: string, body: object, ctx?: { params: Promise<{ i
 const scopeOf = (url: string) => new URL(url).searchParams.get("scope");
 
 test("a person: the app's default without scopes, this connection's own with them; the consent is bound to the browser", async () => {
-  const plain = await asPerson(start.POST, "/v1/oauth/start", { client: "any-app", secret: "A_TOKEN", workspace: "desk" });
+  const plain = await asPerson(start.POST, "/v1/oauth/start", { client: "any-app", secret: "A_TOKEN", project: "desk" });
   assert.equal(plain.status, 200, await plain.clone().text());
   const p = (await plain.json()) as { url: string };
   assert.equal(scopeOf(p.url), "default.scope");
@@ -56,12 +56,12 @@ test("a person: the app's default without scopes, this connection's own with the
   assert.match(cookie, new RegExp(`foldrun_oauth_${state.slice(0, 16)}=`));
   assert.match(cookie, /HttpOnly/i);
   assert.match(cookie, /Path=\/v1\/oauth\/callback/);
-  const own = await asPerson(start.POST, "/v1/oauth/start", { client: "any-app", secret: "B_TOKEN", workspace: "desk", scopes: "  read:things   write:things " });
+  const own = await asPerson(start.POST, "/v1/oauth/start", { client: "any-app", secret: "B_TOKEN", project: "desk", scopes: "  read:things   write:things " });
   assert.equal(scopeOf(((await own.json()) as { url: string }).url), "read:things write:things");
 });
 
 test("the callback refuses a consent opened in another browser (no binding cookie)", async () => {
-  const r = await asPerson(start.POST, "/v1/oauth/start", { client: "any-app", secret: "C_TOKEN", workspace: "desk" });
+  const r = await asPerson(start.POST, "/v1/oauth/start", { client: "any-app", secret: "C_TOKEN", project: "desk" });
   const state = new URL(((await r.json()) as { url: string }).url).searchParams.get("state")!;
   const back = await callback.GET(new NextRequest(`http://x/v1/oauth/callback?code=c&state=${state}`));
   const to = new URL(back.headers.get("location")!);
@@ -75,7 +75,7 @@ test("a provider error shows its words only to the browser that started the cons
   assert.doesNotMatch(shown, /suspended/);
   assert.match(shown, /did not complete the connection/);
   // The real browser, refused at the provider, hears the provider.
-  const r = await asPerson(start.POST, "/v1/oauth/start", { client: "any-app", secret: "D_TOKEN", workspace: "desk" });
+  const r = await asPerson(start.POST, "/v1/oauth/start", { client: "any-app", secret: "D_TOKEN", project: "desk" });
   const state = new URL(((await r.json()) as { url: string }).url).searchParams.get("state")!;
   const binding = /foldrun_oauth_[^=]+=([^;]+)/.exec(r.headers.get("set-cookie") ?? "")![1];
   const denied = await callback.GET(new NextRequest(`http://x/v1/oauth/callback?error=access_denied&error_description=The+user+said+no&state=${state}`, {
@@ -85,7 +85,7 @@ test("a provider error shows its words only to the browser that started the cons
 });
 
 test("a key gets a hand-off page; a signed-in person accepts it into a bound consent with the asked scopes", async () => {
-  const r = await asKey(start.POST, "/v1/oauth/start", { client: "any-app", secret: "CLI_TOKEN", workspace: "desk", scopes: "read:cli" });
+  const r = await asKey(start.POST, "/v1/oauth/start", { client: "any-app", secret: "CLI_TOKEN", project: "desk", scopes: "read:cli" });
   assert.equal(r.status, 200);
   const body = (await r.json()) as { url: string; handoff?: boolean };
   assert.equal(body.handoff, true);
@@ -116,7 +116,7 @@ test("start refuses scopes of the wrong shape", async () => {
 test("reconnect asks for the scopes the connection was made with, not the app's default", async () => {
   setOAuth2Secret("acme", "B_TOKEN", { token_url: APP.token_url, client_id: "cid", client_secret: "shh", refresh_token: "rt" }, "desk");
   await rememberConnection("acme", "B_TOKEN", "desk", { ...APP, scopes: "read:things" });
-  const r = await asPerson(reconnect.POST, "/v1/oauth/reconnect", { secret: "B_TOKEN", workspace: "desk" });
+  const r = await asPerson(reconnect.POST, "/v1/oauth/reconnect", { secret: "B_TOKEN", project: "desk" });
   assert.equal(r.status, 200, await r.clone().text());
   assert.equal(scopeOf(((await r.json()) as { url: string }).url), "read:things");
 });
@@ -125,7 +125,7 @@ test("an Idempotency-Key retry of a browser-bound start gets its own consent and
   const send = () => start.POST(new NextRequest("http://x/v1/oauth/start", {
     method: "POST",
     headers: { cookie: `${SESSION_COOKIE}=${session}`, origin: "http://x", "content-type": "application/json", "idempotency-key": "retry-me" },
-    body: JSON.stringify({ client: "any-app", secret: "RETRY_TOKEN", workspace: "desk" }),
+    body: JSON.stringify({ client: "any-app", secret: "RETRY_TOKEN", project: "desk" }),
   }));
   const first = await send();
   const second = await send();
@@ -140,7 +140,7 @@ test("an Idempotency-Key retry of a browser-bound start gets its own consent and
 test("a hand-off someone may not accept is refused without being used up", async () => {
   const other = await createUser("x@other.test", "correct horse battery staple 9", "other", { request: "free" });
   const otherSession = (await mintSession(other)).value;
-  const r = await asKey(start.POST, "/v1/oauth/start", { client: "any-app", secret: "KEEP_TOKEN", workspace: "desk" });
+  const r = await asKey(start.POST, "/v1/oauth/start", { client: "any-app", secret: "KEEP_TOKEN", project: "desk" });
   const id = new URL(((await r.json()) as { url: string }).url).pathname.split("/").pop()!;
   const wrong = await accept.POST(new NextRequest(`http://x/v1/oauth/handoff/${id}`, { method: "POST", headers: { cookie: `${SESSION_COOKIE}=${otherSession}`, origin: "http://x" } }), { params: Promise.resolve({ id }) });
   assert.equal(wrong.status, 404);
@@ -152,7 +152,7 @@ test("a hand-off someone may not accept is refused without being used up", async
 test("a callback pinned to another host than the dashboard's refuses to start, naming where to go", async () => {
   process.env.FOLDRUN_OAUTH_CALLBACK_URL = "https://public.example.test/v1/oauth/callback";
   try {
-    const r = await asPerson(start.POST, "/v1/oauth/start", { client: "any-app", secret: "HOST_TOKEN", workspace: "desk" });
+    const r = await asPerson(start.POST, "/v1/oauth/start", { client: "any-app", secret: "HOST_TOKEN", project: "desk" });
     assert.equal(r.status, 409);
     assert.match(((await r.json()) as { error: string }).error, /open the dashboard at https:\/\/public\.example\.test/);
   } finally {
@@ -171,7 +171,7 @@ test("the public presets endpoint serves the shared catalogue without credential
 
 test("tool OAuth consent returns to the same organization, project and draft", async () => {
   const flow = "44fd3a9b-b061-4722-a312-6bd09f295e2d";
-  const body = { client: "any-app", secret: "TOOL_OAUTH", workspace: "desk" };
+  const body = { client: "any-app", secret: "TOOL_OAUTH", project: "desk" };
   const invalid = await asPerson(start.POST, "/v1/oauth/start", { ...body, connection_flow: "https://elsewhere.test" });
   assert.equal(invalid.status, 400);
   const started = await asPerson(start.POST, "/v1/oauth/start", { ...body, connection_flow: flow });
@@ -212,9 +212,9 @@ test("a standalone reconnect returns to the project Connections page", async (t)
     assert.equal(url, APP.token_url);
     return Response.json({ access_token: "fresh-access", refresh_token: "fresh-refresh" });
   });
-  const body = { secret: "RECONNECT_TOKEN", workspace: "desk", connection_flow: "dashboard" };
-  setOAuth2Secret("acme", body.secret, { token_url: APP.token_url, client_id: "cid", client_secret: "shh", refresh_token: "old-refresh" }, body.workspace);
-  await rememberConnection("acme", body.secret, body.workspace, APP);
+  const body = { secret: "RECONNECT_TOKEN", project: "desk", connection_flow: "dashboard" };
+  setOAuth2Secret("acme", body.secret, { token_url: APP.token_url, client_id: "cid", client_secret: "shh", refresh_token: "old-refresh" }, body.project);
+  await rememberConnection("acme", body.secret, body.project, APP);
 
   for (const result of ["error=access_denied", "code=approved"]) {
     const r = await asPerson(reconnect.POST, "/v1/oauth/reconnect", body);
@@ -239,7 +239,7 @@ test("draft consent refuses a secret created after approval starts", async (t) =
     return Response.json({ access_token: "fresh-access", refresh_token: "fresh-refresh" });
   });
   const secret = "DRAFT_RACE_TOKEN";
-  const request = { client: "any-app", secret, workspace: "desk", create_only: true, connection_flow: "e5ed4a36-3f5e-4eca-9ba1-1e4accc06876" };
+  const request = { client: "any-app", secret, project: "desk", create_only: true, connection_flow: "e5ed4a36-3f5e-4eca-9ba1-1e4accc06876" };
   const result = await asPerson(start.POST, "/v1/oauth/start", request);
   assert.equal(result.status, 200, await result.clone().text());
   setOAuth2Secret("acme", secret, { token_url: APP.token_url, client_id: "other-app", refresh_token: "existing-refresh" }, "desk");
@@ -280,7 +280,7 @@ test("draft device consent refuses a secret created before the approving poll", 
     : Response.json({ access_token: "new-access", refresh_token: "new-refresh" }));
 
   const secret = "DRAFT_DEVICE_TOKEN";
-  const result = await asPerson(device.POST, "/v1/oauth/device", { client: "device-app", secret, workspace: "desk", create_only: true });
+  const result = await asPerson(device.POST, "/v1/oauth/device", { client: "device-app", secret, project: "desk", create_only: true });
   assert.equal(result.status, 200, await result.clone().text());
   const { id } = await result.json();
   setOAuth2Secret("acme", secret, { token_url: APP.token_url, client_id: "other-app", refresh_token: "existing-refresh" }, "desk");

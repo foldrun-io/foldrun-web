@@ -10,7 +10,8 @@
 //   POST { name, role?, workspaces?, access?: read|write, token_auth?, jwks?, jwks_uri? }
 //     → { client_id, client_secret? (shown once), grant, token_endpoint, token_endpoint_auth_method }
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { versionedJson } from "@/server/api-version";
 import { errorResponse, refuse, requireCaller } from "@/server/api";
 import { keyStands } from "@/server/auth";
 import { publicOrigin } from "@/server/auth-flows";
@@ -62,7 +63,7 @@ async function postOnce(req: NextRequest) {
       auth: auth as "client_secret_basic" | "client_secret_post" | "private_key_jwt",
       ...(body.jwks !== undefined ? { jwks: body.jwks } : {}), ...(body.jwks_uri !== undefined ? { jwks_uri: body.jwks_uri } : {}),
     });
-    return NextResponse.json({ ...made, token_endpoint: `${issuerOf(publicOrigin(req)).issuer}/v1/mcp/oauth/token` }, { status: 201 });
+    return versionedJson(req, { ...made, token_endpoint: `${issuerOf(publicOrigin(req)).issuer}/v1/mcp/oauth/token` }, { status: 201 });
   } catch (err) {
     if (err instanceof OAuthError) return refuse(err.message, err.status === 401 ? 400 : err.status);
     return errorResponse(err);

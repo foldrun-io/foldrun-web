@@ -5,12 +5,12 @@
 // customer, not us, so the customer reads it here — and only their own:
 // the tenant is the caller's, never a parameter.
 //
-//   GET /v1/audit?since=7d&until=&action=apikey&actor=&workspace=&limit=100&cursor=&format=json|csv
+//   GET /v1/audit?since=7d&until=&action=apikey&actor=&project=&limit=100&cursor=&format=json|csv
 
-import { projectQueryParam } from "@/server/project-request-names";
+import { projectQuery } from "@/server/body";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, requirePermission, ApiError } from "@/server/api";
-import { ORGANIZATION_VERSION, pinnedBefore, PROJECT_RESPONSE_VERSION, versionedJson } from "@/server/api-version";
+import { ORGANIZATION_VERSION, pinnedBefore, PROJECT_REQUEST_VERSION, PROJECT_RESPONSE_VERSION, versionedJson } from "@/server/api-version";
 import { queryAudit, auditCsv, parseWhen } from "@/server/audit";
 
 export async function GET(req: NextRequest) {
@@ -28,12 +28,13 @@ export async function GET(req: NextRequest) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new ApiError("limit is a whole number from 1 to 1000", 400);
     const page = await queryAudit({
       legacyActions: pinnedBefore(req, ORGANIZATION_VERSION),
+      legacyProjectActions: pinnedBefore(req, PROJECT_REQUEST_VERSION),
       tenant,
       since: parseWhen(p.get("since")),
       until: parseWhen(p.get("until")),
       action: p.get("action") || undefined,
       actor: p.get("actor") || undefined,
-      workspace: projectQueryParam(p) || undefined,
+      workspace: projectQuery(req) || undefined,
       cursor: p.get("cursor") || undefined,
       limit,
     });

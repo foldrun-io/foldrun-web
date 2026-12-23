@@ -1,4 +1,4 @@
-import { projectQueryParam } from "@/server/project-request-names";
+import { projectQuery } from "@/server/body";
 import { publicBody } from "@/server/public-names";
 import { versionedJson } from "@/server/api-version";
 // Recurring problems found in the runs, with evidence and what they cost
@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
     const { tenant, actor } = await requireCaller(req);
     const q = req.nextUrl.searchParams;
     const days = intParam(q.get("days"), 7, 1, 30);
-    return versionedJson(req, publicBody(req, { days, insights: cachedAccountInsights(tenant, actor.workspaces, days, projectQueryParam(q)) }));
+    return versionedJson(req, publicBody(req, { days, insights: cachedAccountInsights(tenant, actor.workspaces, days, projectQuery(req)) }));
   } catch (err) {
     return errorResponse(err);
   }

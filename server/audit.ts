@@ -244,6 +244,9 @@ export interface AuditEntry {
 
 export interface AuditQuery {
   legacyActions?: boolean;
+  /** Pinned before Foldrun-Version 2026-12-29: `secret.projects` reads as
+   *  the `secret.workspaces` it is stored as. */
+  legacyProjectActions?: boolean;
   tenant: string;
   since?: Date;
   until?: Date;
@@ -268,8 +271,15 @@ const customerVisible = (action: string) => !action.startsWith("operator.");
 
 const ACTION_PREFIXES = { account: "organization", team: "organization", workspace: "project" } as const;
 
-function publicAction(action: string, legacy = false): string {
-  if (legacy) return action.replace(/^organization\./, "account.").replace(/^project\./, "workspace.");
+/** Whole actions renamed with the request fields they record (Foldrun-Version
+ *  2026-12-29): stored under the old name, shown under the new. */
+const ACTION_RENAMES: Record<string, string> = { "secret.workspaces": "secret.projects" };
+const ACTION_RENAMED_FROM: Record<string, string> = Object.fromEntries(Object.entries(ACTION_RENAMES).map(([from, to]) => [to, from]));
+
+function publicAction(action: string, legacy = false, legacyProject = legacy): string {
+  if (legacy) return (ACTION_RENAMED_FROM[action] ?? action).replace(/^organization\./, "account.").replace(/^project\./, "workspace.");
+  if (legacyProject) return ACTION_RENAMED_FROM[action] ?? action;
+  if (Object.hasOwn(ACTION_RENAMES, action)) return ACTION_RENAMES[action];
   const [prefix] = action.split(".", 1);
   return Object.hasOwn(ACTION_PREFIXES, prefix)
     ? ACTION_PREFIXES[prefix as keyof typeof ACTION_PREFIXES] + action.slice(prefix.length)
@@ -279,7 +289,7 @@ function publicAction(action: string, legacy = false): string {
 function actionFamilies(action: string): string[] {
   const family = publicAction(action).replace(/\.\*$/, "");
   const [prefix] = family.split(".", 1);
-  return [family, ...Object.entries(ACTION_PREFIXES)
+  return [family, ...(Object.hasOwn(ACTION_RENAMED_FROM, family) ? [ACTION_RENAMED_FROM[family]] : []), ...Object.entries(ACTION_PREFIXES)
     .filter(([, current]) => current === prefix)
     .map(([old]) => old + family.slice(prefix.length))];
 }
@@ -332,7 +342,7 @@ export async function queryAudit(f: AuditQuery): Promise<{ entries: AuditEntry[]
       } catch {
         continue; // a torn line from a crash mid-write is skipped, not fatal
       }
-      if (matches(e, f)) entries.push({ ...e, action: publicAction(e.action, f.legacyActions) });
+      if (matches(e, f)) entries.push({ ...e, action: publicAction(e.action, f.legacyActions, f.legacyActions || f.legacyProjectActions) });
     }
     const more = entries.length === limit && i >= 0;
     return { entries, next: more ? entries[entries.length - 1].id : null };
@@ -373,7 +383,7 @@ export async function queryAudit(f: AuditQuery): Promise<{ entries: AuditEntry[]
     id: String(r.id),
     at: r.at.toISOString(),
     actor: r.actor,
-    action: publicAction(r.action, f.legacyActions),
+    action: publicAction(r.action, f.legacyActions, f.legacyActions || f.legacyProjectActions),
     subject: r.subject,
     detail: (r.detail as Record<string, unknown>) ?? {},
   }));

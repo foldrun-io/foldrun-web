@@ -91,7 +91,7 @@ const mac = (id: string, exp: string) => crypto.createHmac("sha256", installKey(
 
 test("an invite works once: the second signup on the same link is refused, and the file is 0600", async () => {
   const email = fresh("once");
-  const inv = await invite(ownerCookie, { email, role: "editor", workspaces: ["desk-a"] });
+  const inv = await invite(ownerCookie, { email, role: "editor", projects: ["desk-a"] });
   assert.equal(inv.status, 200, JSON.stringify(inv.body));
   assert.match(inv.id, /^[0-9a-f]{32}$/);
   assert.match(inv.token, /^inv4\.[0-9a-f]{32}\.\d+\.[0-9a-f]{64}$/);
@@ -249,18 +249,18 @@ test("a newer invite supersedes only what its maker could revoke: a scoped admin
   const scoped = await createUser(fresh("sup"), PW, tenant, { joining: true, role: "admin", workspaces: ["desk-a"] });
   const scopedCookie = await cookieOf(scoped);
   const email = fresh("target");
-  const ownersAdmin = await invite(ownerCookie, { email, role: "admin", workspaces: ["desk-a"] });
+  const ownersAdmin = await invite(ownerCookie, { email, role: "admin", projects: ["desk-a"] });
   const ownersWide = await invite(ownerCookie, { email: email, role: "viewer" });
   // The owner's second one superseded the first (the owner may revoke anything).
   assert.ok(!pending(ownersAdmin.id));
-  const again = await invite(ownerCookie, { email, role: "admin", workspaces: ["desk-a"] });
+  const again = await invite(ownerCookie, { email, role: "admin", projects: ["desk-a"] });
   assert.ok(!pending(ownersWide.id));
-  const mine = await invite(scopedCookie, { email, role: "viewer", workspaces: ["desk-a"] });
+  const mine = await invite(scopedCookie, { email, role: "viewer", projects: ["desk-a"] });
   assert.equal(mine.status, 200, JSON.stringify(mine.body));
   assert.ok(pending(again.id), "an admin invite is the owner's to revoke — not superseded by a scoped admin");
   const wider = await invite(ownerCookie, { email: fresh("wide"), role: "viewer" });
   const w = status(wider.id)!.email!;
-  await invite(scopedCookie, { email: w, role: "viewer", workspaces: ["desk-a"] });
+  await invite(scopedCookie, { email: w, role: "viewer", projects: ["desk-a"] });
   assert.ok(pending(wider.id), "an every-workspace invite is outside a scoped admin's reach");
 });
 
@@ -286,7 +286,7 @@ test("a minter removed or demoted voids what they handed out", async () => {
   const admin = await createUser(fresh("admin"), PW, tenant, { joining: true, role: "admin" });
   const adminCookie = await cookieOf(admin);
   const a = await invite(adminCookie, { email: fresh("from-admin"), role: "editor" });
-  const b = await invite(adminCookie, { role: "viewer", workspaces: ["desk-a"] });
+  const b = await invite(adminCookie, { role: "viewer", projects: ["desk-a"] });
   assert.equal(a.status, 200, JSON.stringify(a.body));
   // Demoted to editor: they can no longer invite anyone.
   const demote = await memberRoute.PATCH(req("PATCH", `/v1/organization/members/${admin.id}`, { cookie: ownerCookie }, { role: "editor" }), { params: Promise.resolve({ id: admin.id }) });
@@ -299,10 +299,10 @@ test("a minter removed or demoted voids what they handed out", async () => {
   // straight into the file) is still refused, because the maker is checked
   // again on accept.
   const admin2 = await createUser(fresh("admin"), PW, tenant, { joining: true, role: "admin", workspaces: ["desk-a", "desk-b"] });
-  const c = await invite(await cookieOf(admin2), { role: "viewer", workspaces: ["desk-b"] });
-  const d = await invite(await cookieOf(admin2), { role: "viewer", workspaces: ["desk-a"] });
+  const c = await invite(await cookieOf(admin2), { role: "viewer", projects: ["desk-b"] });
+  const d = await invite(await cookieOf(admin2), { role: "viewer", projects: ["desk-a"] });
   // Narrowed to desk-a: the desk-b invite goes, the desk-a one stays.
-  const narrow = await memberRoute.PATCH(req("PATCH", `/v1/organization/members/${admin2.id}`, { cookie: ownerCookie }, { workspaces: ["desk-a"] }), { params: Promise.resolve({ id: admin2.id }) });
+  const narrow = await memberRoute.PATCH(req("PATCH", `/v1/organization/members/${admin2.id}`, { cookie: ownerCookie }, { projects: ["desk-a"] }), { params: Promise.resolve({ id: admin2.id }) });
   assert.equal(narrow.status, 200, await narrow.clone().text());
   assert.ok(!pending(c.id), "desk-b is no longer theirs to give");
   assert.ok(pending(d.id), "desk-a still is");
@@ -331,10 +331,10 @@ test("another account's invite is a 404 there, and is not in its list", async ()
 test("a scoped admin sees and revokes only invites inside its scope; an admin invite is the owner's to revoke", async () => {
   const scoped = await createUser(fresh("scoped"), PW, tenant, { joining: true, role: "admin", workspaces: ["desk-a"] });
   const scopedCookie = await cookieOf(scoped);
-  const inA = await invite(ownerCookie, { role: "viewer", workspaces: ["desk-a"] });
-  const inB = await invite(ownerCookie, { role: "viewer", workspaces: ["desk-b"] });
+  const inA = await invite(ownerCookie, { role: "viewer", projects: ["desk-a"] });
+  const inB = await invite(ownerCookie, { role: "viewer", projects: ["desk-b"] });
   const everywhere = await invite(ownerCookie, { role: "viewer" });
-  const adminInv = await invite(ownerCookie, { role: "admin", workspaces: ["desk-a"] });
+  const adminInv = await invite(ownerCookie, { role: "admin", projects: ["desk-a"] });
   const seen = (await list({ cookie: scopedCookie })).body.invites.map((i) => i.id);
   assert.ok(seen.includes(inA.id));
   assert.ok(!seen.includes(inB.id));

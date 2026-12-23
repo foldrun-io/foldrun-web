@@ -1,4 +1,4 @@
-import { projectQueryParam } from "@/server/project-request-names";
+import { projectQuery } from "@/server/body";
 import { versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { oauthBefore, revokeReplaced } from "@/platform/oauth-revoke";
@@ -24,12 +24,10 @@ import { jsonObject } from "@/server/body";
 // on that workspace's own. Values are write-only — this endpoint returns
 // names, scopes and timestamps, never a value.
 
-// `workspace` is the current spelling; `project` is what callers written before
-// the rename still send, and dropping it would break them silently — a secret
-// would land at account scope instead of the workspace's.
-function scopeOf(req: NextRequest, body?: { workspace?: string; project?: string }) {
-  const q = req.nextUrl.searchParams;
-  return body?.workspace ?? body?.project ?? projectQueryParam(q) ?? undefined;
+// The project a request names: the body's `project` (read here as
+// `workspace`, server/project-request-names.ts), else `?project=`.
+function scopeOf(req: NextRequest, body?: { workspace?: string }) {
+  return body?.workspace ?? projectQuery(req) ?? undefined;
 }
 
 export async function GET(req: NextRequest) {
@@ -235,7 +233,7 @@ export async function PATCH(req: NextRequest) {
       return refuse(WORKSPACES_SHAPE, 400);
     }
     if (body.ifWorkspaces !== undefined && body.ifWorkspaces !== null && !isNameList(body.ifWorkspaces)) {
-      return refuse("ifWorkspaces is the list you loaded, or null for every project", 400);
+      return refuse("ifProjects is the list you loaded, or null for every project", 400);
     }
     const scope = scopeOf(req, body);
     if (hasWorkspaces && scope) return refuse(WORKSPACES_ACCOUNT_ONLY, 400);

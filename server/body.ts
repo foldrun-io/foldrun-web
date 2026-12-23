@@ -8,7 +8,8 @@
 // before a field is touched. Each route still checks its own fields' types.
 
 import { ApiError } from "./api.ts";
-import { foreignRequestPath, projectRequestBody } from "./project-request-names.ts";
+import { requestVersion } from "./api-version.ts";
+import { foreignRequestPath, projectNamesOnly, projectQueryParam, projectQueryRefusal, projectRequestNames } from "./project-request-names.ts";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -41,14 +42,27 @@ export async function optionalJsonObject(req: Request): Promise<JsonObject | und
 }
 
 /** A /v1 body's `project`/`projects` read as the names routes read
- *  (server/project-request-names.ts). Other doors' bodies are left alone. */
+ *  (server/project-request-names.ts): from Foldrun-Version 2026-12-29 the
+ *  old names are a 400, earlier pins may send either. Other doors' bodies
+ *  are left alone. */
 export function ownNames<T>(req: Request, body: T): T {
   let path: string;
   try { path = new URL(req.url).pathname; } catch { return body; }
   if (!path.startsWith("/v1/") || foreignRequestPath(path)) return body;
-  const refusal = projectRequestBody(body);
+  const refusal = projectRequestNames(req.method.toUpperCase(), path, body, projectNamesOnly(requestVersion(req)));
   if (refusal) throw new ApiError(refusal, 400);
   return body;
+}
+
+/** The project a /v1 route's query string names (`?project=`), or null. A
+ *  caller on Foldrun-Version 2026-12-29 or later that sends the older
+ *  `?workspace=` gets a 400 naming `project`; earlier pins may send either. */
+export function projectQuery(req: Request): string | null {
+  let params: URLSearchParams;
+  try { params = new URL(req.url).searchParams; } catch { return null; }
+  const refusal = projectQueryRefusal(params, projectNamesOnly(requestVersion(req)));
+  if (refusal) throw new ApiError(refusal, 400);
+  return projectQueryParam(params);
 }
 
 async function boundedBytes(req: Request, max: number): Promise<Uint8Array> {

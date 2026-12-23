@@ -82,7 +82,7 @@ test("GET /v1/organization/jobs: the same for the four jobs' account values", as
   const full = await text(await jobsRoute.GET(call(everyWs, "/v1/organization/jobs")));
   assert.match(full, /sekrit-token/);
   assert.match(full, /otel\.example\.com/);
-  const body = await text(await jobsRoute.GET(call(oneWs, "/v1/organization/jobs?workspace=mine")));
+  const body = await text(await jobsRoute.GET(call(oneWs, "/v1/organization/jobs?project=mine")));
   assert.doesNotMatch(body, /sekrit|hooks\.slack|otel\.example|OTEL_TOKEN/);
   const fields = (JSON.parse(body) as { jobs: { fields: { key: string; organization: unknown }[] }[] }).jobs.flatMap((j) => j.fields);
   assert.deepEqual(fields.find((f) => f.key === "telemetry")?.organization, { hidden: true });

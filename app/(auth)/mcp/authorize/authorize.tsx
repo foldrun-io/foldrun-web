@@ -84,7 +84,7 @@ export function McpAuthorize() {
         method: "POST",
         // The account and the person this page named: refused if the browser has since become another.
         headers: { "content-type": "application/json", ...(ask ? { "x-foldrun-account": ask.organization, "x-foldrun-as": ask.person.id } : {}) },
-        body: JSON.stringify({ request, decision, access, ...(ask?.resource === "api" ? { scopes } : {}), workspaces: scope === "all" ? null : chosen, ...(ask ? { shown: { role: ask.person.role, workspaces: ask.workspaces, allWorkspaces: ask.allWorkspaces, ...(ask.projectStamps ? { projectStamps: ask.projectStamps } : {}) } } : {}) }),
+        body: JSON.stringify({ request, decision, access, ...(ask?.resource === "api" ? { scopes } : {}), projects: scope === "all" ? null : chosen, ...(ask ? { shown: { role: ask.person.role, projects: ask.workspaces, allProjects: ask.allWorkspaces, ...(ask.projectStamps ? { projectStamps: ask.projectStamps } : {}) } } : {}) }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string; redirect?: string };
       if (body.redirect) {

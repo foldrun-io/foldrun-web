@@ -238,8 +238,8 @@ export function KeyManager({
         // Unsaid, the scope is the minter's own; a list narrows it.
         body: JSON.stringify(
           kind === "a2a"
-            ? { tenant, label, expires, purpose: "a2a", workspace: a2aWs, flows: a2aChosen, maxTasks: Number(maxTasks) }
-            : { tenant, label, role, expires, ...(narrow ? { workspaces: chosen } : {}), ...(requireCust ? { requireCustomer: true } : {}), ...(gateway && apiModels ? { modelAccess: apiLimits ? { ...(apiCap.trim() ? { capUsd: Number(apiCap) } : {}), ...(apiDaily.trim() ? { dailyUsd: Number(apiDaily) } : {}), ...(apiWallet.trim() ? { walletUsd: Number(apiWallet) } : {}) } : {} } : {}) },
+            ? { tenant, label, expires, purpose: "a2a", project: a2aWs, flows: a2aChosen, maxTasks: Number(maxTasks) }
+            : { tenant, label, role, expires, ...(narrow ? { projects: chosen } : {}), ...(requireCust ? { requireCustomer: true } : {}), ...(gateway && apiModels ? { modelAccess: apiLimits ? { ...(apiCap.trim() ? { capUsd: Number(apiCap) } : {}), ...(apiDaily.trim() ? { dailyUsd: Number(apiDaily) } : {}), ...(apiWallet.trim() ? { walletUsd: Number(apiWallet) } : {}) } : {} } : {}) },
         ),
       });
       const data = await res.json();

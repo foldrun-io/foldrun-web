@@ -6,7 +6,8 @@
 // The workspace's block when one is named (else the account's), with its
 // header secrets filled from the vault as a real run's would be.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { versionedJson } from "@/server/api-version";
 import { requirePermission, assertWorkspaceScope, errorResponse, ApiError } from "@/server/api";
 import { telemetryConfig, sendTrace } from "@/platform/otel-export";
 import type { RunRecord } from "@/lib/store";
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
       }],
     } as unknown as RunRecord;
     const out = await sendTrace(tenant, workspace, run, cfg);
-    return NextResponse.json({ ...out, endpoint: cfg.endpoint });
+    return versionedJson(req, { ...out, endpoint: cfg.endpoint });
   } catch (err) {
     return errorResponse(err);
   }

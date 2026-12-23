@@ -1,22 +1,39 @@
 // Requests say project, as answers do since Foldrun-Version 2026-12-27
 // (server/project-response-names.ts). The routes still read the names they
-// always read (`workspace`, `workspaces`, `allWorkspaces`): this turns a
-// request body's new names into those, once, before any route reads it, so
-// every route takes both spellings without each one learning the new name;
-// a query string's project is read through projectQueryParam.
+// always read (`workspace`, `workspaces`, `allWorkspaces`, `ifWorkspaces`):
+// this turns a request's new names into those, once, before any route reads
+// it, so no route has to learn the new name.
 //
-// Only Foldrun's own request fields: the top level of a JSON body and the
-// query string. A payload nested in a body (a hook test's `event`, a tool
-// test's `args`, a flow's `inputs`) is the caller's data and is never
-// touched, and the doors that carry someone else's bodies (inbound
-// deliveries, repo webhooks, A2A, MCP, /v1/messages) are left alone.
-// Sending both spellings of one field is refused, as the routes that read
-// both already refused it. The old names stay readable for the same 30 days
-// as the old routes (api.legacy_sunset); owner, 22 Dec 2026.
+// From Foldrun-Version 2026-12-29 (PROJECT_REQUEST_VERSION) requests take
+// only the new names: an old name is a 400 that names the new one. A caller
+// pinned earlier keeps sending the old names (and may send the new ones, as
+// it could since 22 Dec 2026). Sending both spellings of one field is a 400
+// on every pin.
+//
+// Only Foldrun's own request fields: the top level of a JSON body, the few
+// nested places PROJECT_REQUEST_NESTED names, and the query string. Any
+// other payload nested in a body (a hook test's `event`, a tool test's
+// `args`, a flow's `inputs`) is the caller's data and is never touched, and
+// the doors that carry someone else's bodies (inbound deliveries, repo
+// webhooks, A2A, MCP, /v1/messages) are left alone.
+
+/** The version from which requests take only the new names. */
+export const PROJECT_REQUEST_VERSION = "2026-12-29";
+
+/** [new name, old name]. */
 export const PROJECT_REQUEST_NAMES: readonly (readonly [string, string])[] = [
   ["project", "workspace"],
   ["projects", "workspaces"],
   ["allProjects", "allWorkspaces"],
+  ["ifProjects", "ifWorkspaces"],
+];
+
+/** Objects inside a body that are Foldrun's own request fields too: their
+ *  names follow the same rule as the top level. `[]` is each element of a list. */
+export const PROJECT_REQUEST_NESTED: readonly { method: string; path: RegExp; at: string }[] = [
+  { method: "PATCH", path: /^\/v1\/me\/onboarding$/, at: "checklist" },
+  { method: "PATCH", path: /^\/v1\/me\/notifications$/, at: "preferences[]" },
+  { method: "POST", path: /^\/v1\/mcp\/oauth\/authorize$/, at: "shown" },
 ];
 
 /** Paths whose query and body belong to someone else's protocol. */
@@ -30,30 +47,68 @@ function both(next: string, old: string): string {
   return `send only one of ${next} and ${old}: ${old} is the older name of ${next}`;
 }
 
-/** The body's top-level new names moved to the names routes read, in place.
- *  Anything but a plain object is left as it came. Returns a refusal
- *  message when both spellings of one name are sent (the caller answers 400). */
-export function projectRequestBody(body: unknown): string | null {
+function renamed(next: string, old: string): string {
+  return `${old} is now ${next} (Foldrun-Version ${PROJECT_REQUEST_VERSION}): send ${next}`;
+}
+
+/** Is this caller's version one that takes only the new names? */
+export function projectNamesOnly(version: string): boolean {
+  return version >= PROJECT_REQUEST_VERSION;
+}
+
+/** One object's new names moved to the names routes read, in place.
+ *  `only`: the caller's version takes only the new names, so an old one is
+ *  refused. Returns the refusal message (the caller answers 400), or null. */
+export function projectRequestBody(body: unknown, only = false): string | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const o = body as Record<string, unknown>;
   for (const [next, old] of PROJECT_REQUEST_NAMES) {
-    if (!Object.prototype.hasOwnProperty.call(o, next)) continue;
-    if (Object.prototype.hasOwnProperty.call(o, old)) return both(next, old);
+    const hasOld = Object.prototype.hasOwnProperty.call(o, old);
+    if (!Object.prototype.hasOwnProperty.call(o, next)) {
+      if (hasOld && only) return renamed(next, old);
+      continue;
+    }
+    if (hasOld) return both(next, old);
     o[old] = o[next];
     delete o[next];
   }
   return null;
 }
 
-/** Both spellings of one name in a query string: the refusal (a 400), or
- *  null. The proxy answers it before any route runs. */
-export function projectQueryRefusal(params: URLSearchParams): string | null {
-  for (const [next, old] of PROJECT_REQUEST_NAMES) if (params.has(next) && params.has(old)) return both(next, old);
+/** A whole request body for `method path`: its top level and the nested
+ *  places that route names. Returns the first refusal, or null. */
+export function projectRequestNames(method: string, path: string, body: unknown, only = false): string | null {
+  const top = projectRequestBody(body, only);
+  if (top) return top;
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  for (const n of PROJECT_REQUEST_NESTED) {
+    if (n.method !== method || !n.path.test(path)) continue;
+    const each = n.at.endsWith("[]");
+    const inner = (body as Record<string, unknown>)[each ? n.at.slice(0, -2) : n.at];
+    for (const item of each ? (Array.isArray(inner) ? inner : []) : [inner]) {
+      const refusal = projectRequestBody(item, only);
+      if (refusal) return `${n.at}: ${refusal}`;
+    }
+  }
+  return null;
+}
+
+/** A query string's project names: both spellings of one name (every pin),
+ *  or an old name from a caller whose version takes only the new ones. The
+ *  refusal (a 400), or null. */
+export function projectQueryRefusal(params: URLSearchParams, only = false): string | null {
+  for (const [next, old] of PROJECT_REQUEST_NAMES) {
+    if (params.has(next) && params.has(old)) return both(next, old);
+    if (only && params.has(old)) return renamed(next, old);
+  }
   return null;
 }
 
 /** The project a query string names: `?project=`, or the older `?workspace=`.
- *  Read here, in the route, because the proxy cannot change the URL a route
+ *  Routes read it through projectQuery (server/body.ts), which refuses the
+ *  old name for a current caller first; this plain reader is for the
+ *  platform's own bookkeeping (idempotency, freshness), which only needs the
+ *  name. Read in the route, because the proxy cannot change the URL a route
  *  handler sees (a rewrite keeps the original, server/legacy-routes.ts). */
 export function projectQueryParam(params: URLSearchParams): string | null {
   return params.get("project") ?? params.get("workspace");

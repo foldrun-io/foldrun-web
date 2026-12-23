@@ -106,7 +106,7 @@ export function WebhookSubscriptionsCard({
     const out = await send("add", "/v1/webhooks", "POST", {
       url: url.trim(),
       events: chosen,
-      ...(projects.length ? { workspaces: projects } : {}),
+      ...(projects.length ? { projects } : {}),
       ...(description.trim() ? { description: description.trim() } : {}),
     });
     if (!out) return;

@@ -26,7 +26,7 @@ const ICON: Record<ChecklistItemId, ReactNode> = {
 export function WorkspaceChecklist({ data, qs, canHide }: { data: Checklist; qs: string; canHide: boolean }) {
   const { busy, error, send } = useOnboardingPatch();
   if (!data.show) return null;
-  const patch = (checklist: Record<string, unknown>) => send({ checklist: { workspace: data.workspace, ...checklist } });
+  const patch = (checklist: Record<string, unknown>) => send({ checklist: { project: data.workspace, ...checklist } });
   return (
     <ChecklistCard
       title={$t("components.workspace-checklist.workspaceChecklist")}

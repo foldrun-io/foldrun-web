@@ -1,5 +1,4 @@
 import { ownNames } from "@/server/body";
-import { projectRequestBody } from "@/server/project-request-names";
 import { versionedJson } from "@/server/api-version";
 // What mail you get: every category, whether it is on, and the workspaces
 // where it differs. Yours alone — a person's choices, keyed by their email.
@@ -7,7 +6,7 @@ import { versionedJson } from "@/server/api-version";
 // from a signed-in terminal.
 //
 //   GET    → { email, categories: [{ category, label, required, why?, perWorkspace, enabled, workspaces }] }
-//   PATCH  { category, enabled, workspace? }   or   { preferences: [ … ] }
+//   PATCH  { category, enabled, project? }   or   { preferences: [ … ] }
 //
 // A required category (security, invites, billing failures, account notices)
 // cannot be turned off: 409, with the reason.
@@ -47,8 +46,6 @@ export async function PATCH(req: NextRequest) {
     const changes = Array.isArray(body?.preferences) ? (body!.preferences as unknown[]) : body ? [body] : [];
     if (!changes.length) throw new ApiError("expected { category, enabled, project? } or { preferences: [ … ] }", 400);
     for (const c of changes) {
-      const refusal = projectRequestBody(c);
-      if (refusal) throw new ApiError(refusal, 400);
       const { category, enabled, workspace } = (c ?? {}) as { category?: unknown; enabled?: unknown; workspace?: unknown };
       if (typeof category !== "string" || typeof enabled !== "boolean") {
         throw new ApiError("each change is { category: string, enabled: boolean, project?: string }", 400);

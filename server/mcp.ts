@@ -169,7 +169,7 @@ export const MCP_TOOLS: McpTool[] = [
     read: true,
     call: (a) => ({
       route: R.inbox, method: "GET", path: "/v1/me/inbox",
-      query: { bucket: s(a.bucket), kind: s(a.kind), workspace: s(a.project) },
+      query: { bucket: s(a.bucket), kind: s(a.kind), project: s(a.project) },
       shape: (body) => renameToPublic(body, [{ from: "items[].workspace", to: "project" }]),
     }),
   },

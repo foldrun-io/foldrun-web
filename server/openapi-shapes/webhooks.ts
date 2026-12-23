@@ -43,7 +43,7 @@ const writeBody = (partial: boolean): Schema => ({
     {
       url: str("https (on the platform); never a private address, nor a user or password in it"),
       events: arr(str(), "at least one: an event name, asking (an agent's questions), or * (every event but test)"),
-      workspaces: nullable(arr(str(), partial ? "project names; null: every project; absent: unchanged" : "project names; null or absent: every project")),
+      projects: nullable(arr(str(), partial ? "project names; null: every project; absent: unchanged" : "project names; null or absent: every project")),
       description: nullable(str("up to 200 characters")),
       ...(partial
         ? {

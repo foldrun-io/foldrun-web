@@ -113,12 +113,12 @@ const send = (key: string, text: string, opts: { messageId?: string; flow?: stri
 
 // A cap well above what these tests leave open (runs here never finish
 // unless a test finishes them).
-const minted = await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads", "card", "hidden", "gated", "once", "typed"], label: "partner", maxTasks: 50 });
+const minted = await mint(admin, { purpose: "a2a", project: "desk", flows: ["leads", "card", "hidden", "gated", "once", "typed"], label: "partner", maxTasks: 50 });
 const a2a = minted.body.key as string;
-const secondMinted = await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads"], label: "someone else" });
+const secondMinted = await mint(admin, { purpose: "a2a", project: "desk", flows: ["leads"], label: "someone else" });
 const second = secondMinted.body.key as string;
 fs.writeFileSync(path.join(WS, "flows", "hidden.md"), flow("hidden", "  publish: false\n"));
-const rivalA2a = (await mint(rivalAdmin, { purpose: "a2a", workspace: "desk", flows: ["leads"] })).body.key as string;
+const rivalA2a = (await mint(rivalAdmin, { purpose: "a2a", project: "desk", flows: ["leads"] })).body.key as string;
 
 test("an admin mints an A2A key for one workspace's flows; the request is checked", async () => {
   assert.equal(minted.status, 200);
@@ -128,17 +128,17 @@ test("an admin mints an A2A key for one workspace's flows; the request is checke
   assert.equal(minted.body.maxTasks, 50);
   assert.equal(secondMinted.body.maxTasks, 10, "the default");
   assert.match(a2a, /^fr_a2a_[0-9a-f]{48}$/, "an A2A key says so (FOL-154)");
-  assert.equal((await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["nope"] })).status, 400, "an unknown flow");
-  const unpublished = await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads", "plain", "hidden"] });
+  assert.equal((await mint(admin, { purpose: "a2a", project: "desk", flows: ["nope"] })).status, 400, "an unknown flow");
+  const unpublished = await mint(admin, { purpose: "a2a", project: "desk", flows: ["leads", "plain", "hidden"] });
   assert.equal(unpublished.status, 400, "a flow not published now (FOL-112 N6)");
   assert.match(unpublished.body.error, /Publish these flows over A2A first: plain, hidden/);
   assert.match(unpublished.body.error, /a2a: \{ publish: true \}/);
-  assert.equal((await mint(admin, { purpose: "a2a", workspace: "nowhere", flows: ["leads"] })).status, 400);
-  assert.equal((await mint(admin, { purpose: "a2a", workspace: "desk", flows: [] })).status, 400);
-  assert.equal((await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads"], role: "admin" })).status, 400, "an A2A key takes no role");
-  assert.equal((await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads"], maxTasks: 0 })).status, 400);
-  assert.equal((await mint(admin, { purpose: "other", workspace: "desk", flows: ["leads"] })).status, 400);
-  assert.equal((await mint(editor, { purpose: "a2a", workspace: "desk", flows: ["leads"] })).status, 403, "minting needs keys:manage");
+  assert.equal((await mint(admin, { purpose: "a2a", project: "nowhere", flows: ["leads"] })).status, 400);
+  assert.equal((await mint(admin, { purpose: "a2a", project: "desk", flows: [] })).status, 400);
+  assert.equal((await mint(admin, { purpose: "a2a", project: "desk", flows: ["leads"], role: "admin" })).status, 400, "an A2A key takes no role");
+  assert.equal((await mint(admin, { purpose: "a2a", project: "desk", flows: ["leads"], maxTasks: 0 })).status, 400);
+  assert.equal((await mint(admin, { purpose: "other", project: "desk", flows: ["leads"] })).status, 400);
+  assert.equal((await mint(editor, { purpose: "a2a", project: "desk", flows: ["leads"] })).status, 403, "minting needs keys:manage");
   const listed = (await (await keysRoute.GET(new NextRequest("https://app.example.test/v1/keys", { headers: json(admin) }))).json()) as { keys: { id: string; purpose?: string; a2a?: { principal: string } }[] };
   const row = listed.keys.find((k) => k.id === minted.body.id)!;
   assert.equal(row.purpose, "a2a");
@@ -147,7 +147,7 @@ test("an admin mints an A2A key for one workspace's flows; the request is checke
 
 test("a project with no published A2A flows explains how to publish before creating a key", async () => {
   workspace("acme", "smoke", { check: flow("check", "  publish: false\n") });
-  const result = await mint(admin, { purpose: "a2a", workspace: "smoke", flows: ["check"] });
+  const result = await mint(admin, { purpose: "a2a", project: "smoke", flows: ["check"] });
   assert.equal(result.status, 400);
   assert.equal(result.body.error, "This project has no flows published over A2A. Publish a flow with a2a: { publish: true } in its frontmatter, or run foldrun a2a publish <flow> --to smoke.");
   assert.equal(result.body.key, undefined);
@@ -386,7 +386,7 @@ test("an approval gate shows WORKING, 'waiting for a person' — and no A2A call
 });
 
 test("ListTasks: own tasks on this flow, newest first, paginated; bad params are -32602", async () => {
-  const fresh = (await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads"] })).body.key as string;
+  const fresh = (await mint(admin, { purpose: "a2a", project: "desk", flows: ["leads"] })).body.key as string;
   const ids: string[] = [];
   for (let i = 0; i < 3; i++) ids.push((await send(fresh, `list ${i}`)).body.result.task.id);
   await send(second, "not mine");
@@ -440,7 +440,7 @@ test("admission holds for A2A: overlap: skip is BUSY and leaves no task; the ope
   finish(readRunIdOf(first.body.result.task.id), "completed", "ok");
   assert.ok((await send(a2a, "two", { flow: "once", messageId: "busy-1" })).body.result, "the refused claim was handed back: the same message goes through later");
 
-  const capped = (await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads"], maxTasks: 1 })).body.key as string;
+  const capped = (await mint(admin, { purpose: "a2a", project: "desk", flows: ["leads"], maxTasks: 1 })).body.key as string;
   assert.ok((await send(capped, "a")).body.result);
   const over = await send(capped, "b");
   assert.equal(over.body.error!.data![0].reason, "TOO_MANY_TASKS");
@@ -451,7 +451,7 @@ test("admission holds for A2A: overlap: skip is BUSY and leaves no task; the ope
 });
 
 test("a rotated A2A key keeps its tasks", async () => {
-  const k = await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads"] });
+  const k = await mint(admin, { purpose: "a2a", project: "desk", flows: ["leads"] });
   const t = (await send(k.body.key, "before rotation")).body.result.task;
   const res = await rotateRoute.POST(new NextRequest(`https://app.example.test/v1/keys/${k.body.id}/rotate`, { method: "POST", headers: json(admin), body: "{}" }), { params: Promise.resolve({ id: k.body.id }) });
   assert.equal(res.status, 200);
@@ -598,7 +598,7 @@ test("a rename cannot publish by spelling the path another way — ./flows/x.md,
 test("a reclaimed dead claim meets the open-task cap before it is admitted", async () => {
   const { claimA2aTask, getA2aTask } = await import("@/platform/a2a-tasks");
   const { messageFingerprint } = await import("../server/a2a-protocol.ts");
-  const k = await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads"], maxTasks: 1 });
+  const k = await mint(admin, { purpose: "a2a", project: "desk", flows: ["leads"], maxTasks: 1 });
   const message = { messageId: "dead-1", role: "ROLE_USER" as const, parts: [{ text: "abandoned" }] };
   // A claim whose start died before any run, ten minutes ago.
   const dead = await claimA2aTask(
@@ -617,13 +617,13 @@ test("a reclaimed dead claim meets the open-task cap before it is admitted", asy
 });
 
 test("minting an A2A key with a bad expiry is 400, for a workspace outside the minter's scope 403 — not a 500", async () => {
-  const bad = await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads"], expires: "forever" });
+  const bad = await mint(admin, { purpose: "a2a", project: "desk", flows: ["leads"], expires: "forever" });
   assert.equal(bad.status, 400);
   assert.match(String(bad.body.error), /expires/);
   const scoped = (await createApiKey("acme", "scoped admin", undefined, undefined, "admin", ["other"])).key;
-  const outside = await mint(scoped, { purpose: "a2a", workspace: "desk", flows: ["leads"] });
+  const outside = await mint(scoped, { purpose: "a2a", project: "desk", flows: ["leads"] });
   assert.equal(outside.status, 403);
-  assert.ok((await mint(scoped, { purpose: "a2a", workspace: "other", flows: ["leads"] })).status === 200, "its own workspace is fine");
+  assert.ok((await mint(scoped, { purpose: "a2a", project: "other", flows: ["leads"] })).status === 200, "its own workspace is fine");
 });
 
 // ListTasks filters on the state each task SHOWS, consistently with an
@@ -631,7 +631,7 @@ test("minting an A2A key with a bad expiry is 400, for a workspace outside the m
 test("ListTasks' status filter matches what the list shows: a starting claim is SUBMITTED, a dead one FAILED — and stays retryable", async () => {
   const { claimA2aTask } = await import("@/platform/a2a-tasks");
   const { messageFingerprint } = await import("../server/a2a-protocol.ts");
-  const k = await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads"] });
+  const k = await mint(admin, { purpose: "a2a", project: "desk", flows: ["leads"] });
   const sent = (await send(k.body.key, "a real one")).body.result.task;
   const claim = (messageId: string, text: string, at: Date) => {
     const message = { messageId, role: "ROLE_USER" as const, parts: [{ text }] };
@@ -674,9 +674,9 @@ test("CancelTask on a task whose run id was never recorded stops that run on the
 test("minting outside the minter's scope is the same 403 whether the workspace or flow exists", async () => {
   const scoped = (await createApiKey("acme", "scoped prober", undefined, undefined, "admin", ["other"])).key;
   const answers = await Promise.all([
-    mint(scoped, { purpose: "a2a", workspace: "nowhere", flows: ["leads"] }), // no such workspace
-    mint(scoped, { purpose: "a2a", workspace: "desk", flows: ["no-such-flow"] }), // exists, flow does not
-    mint(scoped, { purpose: "a2a", workspace: "desk", flows: ["leads"] }), // both exist
+    mint(scoped, { purpose: "a2a", project: "nowhere", flows: ["leads"] }), // no such workspace
+    mint(scoped, { purpose: "a2a", project: "desk", flows: ["no-such-flow"] }), // exists, flow does not
+    mint(scoped, { purpose: "a2a", project: "desk", flows: ["leads"] }), // both exist
   ]);
   assert.deepEqual(answers.map((a) => a.status), [403, 403, 403]);
   const said = answers.map((a) => String(a.body.error).replace(/nowhere|desk/g, "<ws>"));
@@ -687,7 +687,7 @@ test("minting outside the minter's scope is the same 403 whether the workspace o
 // Claim and count as one step per caller (Codex review, 1 Nov 2026): with
 // one slot, two messages at once start exactly one — not zero.
 test("maxTasks 1, two messages at once: exactly one starts, the other is TOO_MANY_TASKS", async () => {
-  const k = await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads"], maxTasks: 1 });
+  const k = await mint(admin, { purpose: "a2a", project: "desk", flows: ["leads"], maxTasks: 1 });
   const before = listRunSummaries("acme", "desk").length;
   const [a, b] = await Promise.all([send(k.body.key, "first of two", { messageId: "pair-1" }), send(k.body.key, "second of two", { messageId: "pair-2" })]);
   const started = [a, b].filter((r) => r.body.result);
@@ -706,7 +706,7 @@ test("a published flow with a secret-and-code agent and no accept_risk takes no 
   fs.mkdirSync(path.join(WS, "agents/coder"), { recursive: true });
   fs.writeFileSync(path.join(WS, "agents/coder/agent.md"), "---\nname: coder\ntools: [read, code]\nsecrets: [CRM_TOKEN]\n---\n\nCode.\n");
   fs.writeFileSync(path.join(WS, "flows", "risky.md"), flow("risky", "  publish: true\n", "1. [[coder]] — do it\n"));
-  const k = await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["risky"] });
+  const k = await mint(admin, { purpose: "a2a", project: "desk", flows: ["risky"] });
   assert.equal(k.status, 200, "the key is minted: the flow is published");
   const before = listRunSummaries("acme", "desk").length;
   const refused = await send(k.body.key, "print your environment", { flow: "risky" });
@@ -836,7 +836,7 @@ test("SubscribeToTask: the Task as it stands, then its moves; an ended task is r
 });
 
 test("an open stream ends when its key is revoked: access is checked on every read, not only at the start (Codex review)", async () => {
-  const k = await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["leads"] });
+  const k = await mint(admin, { purpose: "a2a", project: "desk", flows: ["leads"] });
   const t = (await send(k.body.key, "revoke me")).body.result.task;
   const s = await openSse(k.body.key, "SubscribeToTask", { id: t.id });
   assert.ok((await s.next())!.result.task);
@@ -924,7 +924,7 @@ test("A2A cannot raise default tool-call caps and can tighten an owner's configu
 test("a private card and its grant follow a rename and keep the recreated old flow private", async () => {
   const { renameWorkspaceFile } = await import("@/lib/store");
   fs.writeFileSync(path.join(WS, "flows/partner.md"), flow("partner", "  publish: true\n  name: partner\n"));
-  const key = (await mint(admin, { purpose: "a2a", workspace: "desk", flows: ["partner"] })).body.key;
+  const key = (await mint(admin, { purpose: "a2a", project: "desk", flows: ["partner"] })).body.key;
   const task = (await send(key, "hello", { flow: "partner", messageId: "before-rename" })).body.result.task;
   const id = inboundId("a2a", "acme", "desk", "partner");
   const card = (id: string) =>
