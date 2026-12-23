@@ -4,11 +4,11 @@ import { refusalOf } from "../components/refusal-model.ts";
 
 // A refused start says what to do next, never a bare status code (UX audit, 30 Nov 2026).
 
-test("no plan: a sentence and the button to the plans, whatever the status", () => {
+test("no credits: a sentence and the button to add some, whatever the status", () => {
   const r = refusalOf({ status: 402, text: "refused", tenant: "default", supply: { kind: "plan", mayAddKey: false } });
-  assert.match(r.text, /no plan/i);
-  assert.deepEqual(r.fix, { label: "See plans", href: "/dashboard/billing/plans" });
-  assert.equal(refusalOf({ status: 503, tenant: "acme", supply: { kind: "plan", mayAddKey: true } }).fix?.href, "/dashboard/billing/plans?tenant=acme");
+  assert.match(r.text, /no credits/i);
+  assert.deepEqual(r.fix, { label: "Add credit", href: "/dashboard/billing" });
+  assert.equal(refusalOf({ status: 503, tenant: "acme", supply: { kind: "plan", mayAddKey: true } }).fix?.href, "/dashboard/billing?tenant=acme");
 });
 
 test("no model key: the button to add one, or who to ask when this person cannot", () => {

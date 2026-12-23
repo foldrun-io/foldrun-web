@@ -12,7 +12,7 @@ import { LocalTime } from "@/components/local-time";
 import { toolUnitLabel } from "@/components/value-labels";
 import { moneyAt, usd, usdExact } from "@/components/money";
 import { creditsRate } from "@/lib/run-budget";
-import { METER_NAMES, SUPPLY_NAMES, allowanceLine, fmtCredits, fmtQuantity, fmtTokens, longPromptPrice, rateUnit } from "@/components/usage-format";
+import { METER_NAMES, SUPPLY_NAMES, allowanceLine, fmtCredits, fmtQuantity, fmtTokens, longPromptPrice, rateUnit, weekCapLine } from "@/components/usage-format";
 import type { UsageBreakdowns } from "@/platform/usage-breakdown";
 import type { MeterRates, PricingCatalogue } from "@/platform/billing";
 
@@ -23,6 +23,7 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
   if (!c) return null;
   const plan = c.plan;
   const bars = plan?.status === "active" ? allowanceLine(c.allowance) : null;
+  const week = plan?.status === "active" && !c.allowance?.monthUnset ? weekCapLine(c.allowance) : null;
   return (
     <section className="mb-10">
       <SectionTitle title={$t("usage.tabs.yourCredits")} description={bars && !c.allowance?.monthUnset ? withLearnMore($t("usage.tabs.oneCreditAllowanceFirst"), "budgets-and-billing#what-a-credit-buys") : $t("usage.tabs.oneCreditIsOneCent")} />
@@ -41,6 +42,13 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
             sub={c.allowance?.monthUnset ? $t("usage.tabs.planCoveredUsageUnavailable") : bars.monthResetsAt ? <>{$rich("usage.tabs.theMonthResets", { localTime: $el(<LocalTime iso={bars.monthResetsAt} />) })}</> : undefined}
           />
         ) : null}
+        {week && (
+          <Stat
+            label={$t("usage.tabs.weeklyLimit")}
+            value={$t("usage.tabs.usedThisWeek", { pct: week.pct })}
+            sub={<>{$rich("usage.tabs.theWeekResets", { localTime: $el(<LocalTime iso={week.resetsAt} />) })}</>}
+          />
+        )}
         <Stat
           label={$t("usage.tabs.creditBalance")}
           value={moneyAt(c.pots.boughtUsd, creditsRate())}

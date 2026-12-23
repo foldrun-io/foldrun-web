@@ -57,10 +57,16 @@ export function periodQuery(tenant: string, tab: string, from?: string, to?: str
   return `/dashboard/usage${s ? `?${s}` : ""}`;
 }
 
+/** The week's cap where the plan has one (plans.week_cap_usd, 21 Dec 2026), or
+ *  null: a week that is only counted is not a limit and is not shown. */
+export function weekCapLine(a: { windows: { name: string; usedPct: number | null; resetsAt: string; capped?: boolean }[] } | null | undefined): { pct: number; resetsAt: string } | null {
+  const week = a?.windows.find((w) => w.name === "week" && w.capped);
+  return week && week.usedPct !== null ? { pct: week.usedPct, resetsAt: week.resetsAt } : null;
+}
+
 /** The plan tile's figures from the allowance the account sees: the percent
  *  of the month used (null: counted, not limited) and when the month resets.
- *  A plan has no weekly limit (owner, 6 Dec 2026; FOL-752): the week window,
- *  still counted, is not shown. Null with no allowance or no month window. */
+ *  Null with no allowance or no month window. */
 export function allowanceLine(a: { windows: { name: string; usedPct: number | null; resetsAt: string }[] } | null | undefined): { monthPct: number | null; monthResetsAt: string | null } | null {
   const month = a?.windows.find((w) => w.name === "month");
   if (!month) return null;

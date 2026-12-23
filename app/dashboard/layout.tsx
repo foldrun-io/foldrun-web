@@ -154,7 +154,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           </Banner>
         )}
         {needsPlan && (
-          <Banner tone="warning" title={$t("dashboard.layout.noPlan")} action={<Link href="/dashboard/billing/plans">{$t("dashboard.layout.seePlans")}</Link>}>
+          <Banner tone="warning" title={$t("dashboard.layout.noPlan")} action={<Link href="/dashboard/billing">{$t("dashboard.layout.addCredit")}</Link>}>
             {$t("dashboard.layout.runsOnThisAccountAreRefusedNoPlan")}
           </Banner>
         )}

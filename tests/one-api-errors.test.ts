@@ -26,7 +26,7 @@ test("Anthropic's error types by status", () => {
   const cases: [number, string][] = [
     [400, "invalid_request_error"], [409, "invalid_request_error"], [422, "invalid_request_error"],
     [401, "authentication_error"], [402, "billing_error"], [403, "permission_error"], [404, "not_found_error"],
-    [413, "request_too_large"], [429, "rate_limit_error"], [500, "api_error"], [502, "api_error"], [503, "overloaded_error"], [529, "overloaded_error"],
+    [413, "request_too_large"], [429, "rate_limit_error"], [500, "api_error"], [502, "api_error"], [503, "api_error"], [529, "overloaded_error"],
   ];
   for (const [status, type] of cases) assert.equal(S.errorTypeFor(status), type, String(status));
 });

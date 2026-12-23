@@ -15,9 +15,9 @@
     "runsOnThisAccountAreRefused": "Runs on this organization are refused until you add an API key from your model provider.",
     "runsWillNotStartUntilIt": "{supporter, select, none {{reason}. Runs will not start until it is restored; everything here stays readable. Reply to the email you received.} other {{reason}. Runs will not start until it is restored; everything here stays readable. Reply to the email you received, or write to {support}.}}",
     "thisAccountIsSuspended": "This organization is suspended",
-    "noPlan": "No plan",
-    "runsOnThisAccountAreRefusedNoPlan": "Runs on this organization are refused until it has a plan. Bringing your own model key is turned off on this platform.",
-    "seePlans": "See plans",
+    "noPlan": "No credits",
+    "runsOnThisAccountAreRefusedNoPlan": "Runs can't start until this organization has credits. Top up under Billing.",
+    "addCredit": "Add credit",
     "networkNotice": "Network notice",
     "networkNoticeRun": "Run <cmd></cmd> in a terminal.",
     "networkNoticeRestart": "Restart Claude Code to pick up the new address."

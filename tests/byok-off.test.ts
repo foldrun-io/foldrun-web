@@ -86,11 +86,11 @@ test("off: a deploy whose agent names its own provider: is refused, with the fil
 
 // An account with no plan and no way to bring a key (the t-nosub account on dev): every place that told it
 // to add an API key says it needs a plan instead, and links to Billing → Plans.
-test("off, no plan: the dashboard says the account needs a plan, never to add an API key", async () => {
+test("off, no plan: the dashboard says the account has no credits, never to add an API key", async () => {
   const { noSupplyStatus } = await import("../components/model-key-status.ts");
   const off = noSupplyStatus(false);
-  assert.equal(off.label, "No plan");
-  assert.match(off.text, /needs a plan/);
+  assert.equal(off.label, "No credits");
+  assert.match(off.text, /no credits/);
   assert.doesNotMatch(`${off.label} ${off.text}`, /API key|No key/);
   const on = noSupplyStatus(true);
   assert.equal(on.label, "No key");
@@ -103,7 +103,7 @@ test("off, no plan: the dashboard says the account needs a plan, never to add an
   // And the banner on every page.
   const layout = fs.readFileSync(new URL("../app/dashboard/layout.tsx", import.meta.url), "utf8");
   assert.match(layout, /needsPlan = noModelKey && !ownModelKeysOn\(\)/);
-  assert.match(layout, /\{needsPlan && \([\s\S]*?href="\/dashboard\/billing\/plans"|\{needsPlan && \([\s\S]*?\/dashboard\/billing\/plans/);
+  assert.match(layout, /\{needsPlan && \([\s\S]{0,200}href="\/dashboard\/billing"/);
 });
 
 test("off, no plan: the getting-started step is Get a plan, linking to Billing → Plans", async () => {

@@ -9,7 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { fmtCredits, fmtQuantity, fmtTokens, rateUnit, periodQuery, METER_NAMES, allowanceLine } from "../components/usage-format.ts";
+import { fmtCredits, fmtQuantity, fmtTokens, rateUnit, periodQuery, METER_NAMES, allowanceLine, weekCapLine } from "../components/usage-format.ts";
 
 const root = path.join(import.meta.dirname, "..");
 // The words are in messages/en: read each $t() as its English.
@@ -115,7 +115,7 @@ test("a subscriber's plan tile is the plan's allowance, not an old grant's 0 (30
     { name: "month" as const, usedPct: 3, resetsAt: "2026-12-15T00:00:00.000Z" },
     { name: "week" as const, usedPct: 12, resetsAt: "2026-12-07T00:00:00.000Z" },
   ], storageGb: 25, extraUsage: false, room: true, freeAt: null };
-  // The month alone: a plan has no weekly limit (FOL-752).
+  // The month's tile is the month alone; a capped week has its own (weekCapLine).
   const month = bars.windows.find((w) => w.name === "month")!;
   assert.deepEqual(allowanceLine(bars), { monthPct: 3, monthResetsAt: month.resetsAt });
   assert.deepEqual(allowanceLine({ ...bars, windows: bars.windows.map((w) => ({ ...w, usedPct: null })) }), { monthPct: null, monthResetsAt: month.resetsAt }, "counted, not limited");
@@ -126,6 +126,18 @@ test("a subscriber's plan tile is the plan's allowance, not an old grant's 0 (30
   const tabs = read("app/dashboard/usage/tabs.tsx");
   assert.match(tabs, /label="Plan allowance"/);
   assert.match(tabs, /allowanceLine\(c\.allowance\)/);
+});
+
+test("the weekly cap is shown with its reset where the plan has one, never a week that is only counted (23 Dec 2026)", () => {
+  const week = { name: "week", usedPct: 98, resetsAt: "2026-12-24T00:00:00.000Z" };
+  assert.deepEqual(weekCapLine({ windows: [{ ...week, capped: true }] }), { pct: 98, resetsAt: week.resetsAt });
+  assert.equal(weekCapLine({ windows: [week] }), null, "counted, not a cap");
+  assert.equal(weekCapLine({ windows: [{ ...week, usedPct: null, capped: true }] }), null);
+  assert.equal(weekCapLine({ windows: [] }), null);
+  assert.equal(weekCapLine(null), null);
+  const tabs = read("app/dashboard/usage/tabs.tsx");
+  assert.match(tabs, /label="Weekly limit"/);
+  assert.match(tabs, /weekCapLine\(c\.allowance\)/);
 });
 
 test("Compute lists the pods and storage as meters of their own: sessions, GB moved, who pays, and where storage was measured (8 Nov 2026)", () => {

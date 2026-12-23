@@ -26,7 +26,7 @@ export function refusalOf(o: { status: number; text?: string | null; tenant: str
   const supply = o.supply ?? null;
   if (supply && (status === 402 || status === 503 || (status === 403 && ABOUT_SUPPLY.test(text)))) {
     return supply.kind === "plan"
-      ? { text: $t("components.refusal-model.noPlan"), fix: { label: $t("components.refusal-model.seePlans"), href: `/dashboard/billing/plans${q(tenant)}` } }
+      ? { text: $t("components.refusal-model.noPlan"), fix: { label: $t("components.refusal-model.addCredit"), href: `/dashboard/billing${q(tenant)}` } }
       : supply.mayAddKey
         ? { text: $t("components.refusal-model.noKey"), fix: { label: $t("components.refusal-model.addAKey"), href: `/dashboard/settings?tab=models${tenant !== "default" ? `&tenant=${encodeURIComponent(tenant)}` : ""}#provider` } }
         : { text: $t("components.refusal-model.noKeyAskAdmin") };
