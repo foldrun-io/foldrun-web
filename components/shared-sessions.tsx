@@ -15,7 +15,7 @@ import { Count, Panel } from "@foldrun/ui/react/page";
 import { Toast } from "@foldrun/ui/react/toast";
 import { LocalTime } from "@/components/local-time";
 import { WithEmails } from "@/components/email";
-import { ACCOUNT_CHANNEL } from "@/components/user-menu";
+import { leaveFor } from "@/components/open-organization";
 import type { SharedOverviewView } from "@/server/shared-agent";
 
 const WHEN: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
@@ -50,8 +50,7 @@ export function SharedSessions() {
       setFailed(true);
       return;
     }
-    if (typeof BroadcastChannel !== "undefined") new BroadcastChannel(ACCOUNT_CHANNEL).postMessage("moved");
-    window.location.assign(new URL(runsOf(s), window.location.origin).href);
+    leaveFor(runsOf(s));
   };
 
   return (

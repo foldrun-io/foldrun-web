@@ -1929,6 +1929,7 @@
     "websocketMessage": "Message to send (optional)"
   },
   "topbar": {
+    "switchFailed": "Could not open that organization. Try again.",
     "accountsYouBelongToAppearHere": "Organizations you belong to appear here.",
     "agentsFlows": "{agents} agents · {flows} flows",
     "allWorkspace": "All {@workspace.other}",
@@ -2005,8 +2006,6 @@
     "theme": "Theme",
     "usage": "Usage",
     "whatSNew": "What's new",
-    "accounts": "Organizations",
-    "switchFailed": "Could not open that organization. Try again.",
     "invites": "Invites",
     "joinAccount": "Join {account}",
     "invitesWaiting": "{n, plural, one {# invite waiting} other {# invites waiting}}"
