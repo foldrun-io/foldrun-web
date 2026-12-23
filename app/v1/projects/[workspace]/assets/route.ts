@@ -43,6 +43,8 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
       template?: string;
       /** Which language, when the shape is a script tool. */
       language?: string;
+      /** With `kind: "flows", template: "news-to-telegram"`: its sites, keywords, times and timezone. */
+      options?: unknown;
     };
 
     // A state file (state/<name>.<format>) is what runs carry between them, not a kind of
@@ -87,7 +89,7 @@ async function postOnce(req: NextRequest, ctx: { params: Promise<{ workspace: st
     // An agent-scoped document lives under that agent, which is the whole of
     // what "agent scope" means on disk.
     // "Start from" — see the account library route.
-    const starters = startingFiles(kind, body.name, body.template, body.language);
+    const starters = startingFiles(kind, body.name, body.template, body.language, body.options);
     let rel = starters[0].file;
     if (body.agent) {
       if (!meta.scopes.includes("agent")) {

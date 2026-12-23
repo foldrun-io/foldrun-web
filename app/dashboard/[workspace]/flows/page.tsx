@@ -561,6 +561,7 @@ function NewFlowButton({ tenant, workspace }: { tenant: string; workspace: strin
       kind="flows"
       tenant={tenant}
       workspace={workspace}
+      starter="here"
       variants={{
         key: "pattern",
         choices: [

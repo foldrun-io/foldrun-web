@@ -8,6 +8,7 @@
 
 import { KINDS, SCRIPT_LANGUAGES, toolStarter, graphqlToolStarter, websocketToolStarter, grpcToolStarter, type Kind, type ScriptLanguage } from "@/lib/kinds";
 import { GALLERY, galleryTemplate } from "@/platform/gallery";
+import { NEWS_STARTER, newsStarterFiles, newsStarterOptions } from "@/platform/news-starter";
 
 /** The blank shapes offered alongside the gallery entries. */
 const TRANSPORTS = new Set(["http", "script", "mcp", "graphql", "websocket",
@@ -23,7 +24,13 @@ export function startingFiles(
    *  shape, and defaulted rather than required so an older client that does
    *  not send it still creates a working tool. */
   language?: string,
+  /** What a starter's own form asked for. */
+  options?: unknown,
 ): { file: string; content: string; encoding?: "base64" }[] {
+  // A flow with the agents and tools it needs, built from a short form.
+  if (kind === "flows" && from === NEWS_STARTER) {
+    return newsStarterFiles(name, newsStarterOptions(options)).map((f) => ({ file: f.path, content: f.content }));
+  }
   if (kind === "tools" && from === "graphql") return graphqlToolStarter(name);
   if (kind === "tools" && from === "websocket") return websocketToolStarter(name);
   if (kind === "tools" && from === "grpc") return grpcToolStarter(name);
