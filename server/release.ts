@@ -17,7 +17,7 @@ import path from "node:path";
  * when a route changes in a way an existing caller would break on. Additive
  * changes can preserve older pins. New operations may require a minimum version.
  */
-export const API_VERSION = "2026-12-28";
+export const API_VERSION = "2026-12-29";
 
 export const COMPONENTS = ["core", "platform", "web", "docs", "infra", "cli", "admin"] as const;
 export type Component = (typeof COMPONENTS)[number];

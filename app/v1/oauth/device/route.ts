@@ -7,7 +7,8 @@
 //   POST { client, secret, workspace?, scopes?, create_only? }
 //     → { id, user_code, verification_uri, verification_uri_complete?, expires_in, interval }
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { versionedJson } from "@/server/api-version";
 import { errorResponse, requirePermission, refuse } from "@/server/api";
 import { assertMayWriteSecret } from "@/server/secret-writes";
 import { getOAuthClient } from "@/platform/oauth-clients";
@@ -39,7 +40,7 @@ async function postOnce(req: NextRequest) {
     if (!config) return refuse(`no saved OAuth client "${body.client}"`, 404);
     const started = await startDeviceConnect(tenant, body.secret, scopes === null ? config : { ...config, scopes }, workspace, body.create_only);
     await audit("oauth.device.started", { actor: actor.name, tenant, subject: body.secret, detail: { client: body.client, ...(workspace ? { workspace } : {}) } });
-    return NextResponse.json(started);
+    return versionedJson(req, started);
   } catch (err) {
     return errorResponse(err);
   }

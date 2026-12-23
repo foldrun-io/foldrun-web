@@ -44,10 +44,10 @@ const call = (fn: (r: InstanceType<typeof NextRequest>) => Promise<Response>, me
 const recipe = (rt: string, client_id = "cid") => ({ token_url: `${base}/token`, client_id, client_secret: "shh", refresh_token: rt, revocation_url: `${base}/revoke` });
 
 test("replacing an oauth2 secret: the same app revokes nothing (per-app revocation would end the new grant); another app's old grant is revoked", async () => {
-  assert.equal((await call(secrets.PUT, "PUT", { name: "CRM", workspace: "desk", oauth2: recipe("rt-old") })).status, 200);
-  const same = await call(secrets.PUT, "PUT", { name: "CRM", workspace: "desk", oauth2: recipe("rt-mid") });
+  assert.equal((await call(secrets.PUT, "PUT", { name: "CRM", project: "desk", oauth2: recipe("rt-old") })).status, 200);
+  const same = await call(secrets.PUT, "PUT", { name: "CRM", project: "desk", oauth2: recipe("rt-mid") });
   assert.deepEqual(((await same.json()) as { revoked: unknown }).revoked, { skipped: "same-app", revoked: [] });
-  const res = await call(secrets.PUT, "PUT", { name: "CRM", workspace: "desk", oauth2: recipe("rt-new", "cid-2") });
+  const res = await call(secrets.PUT, "PUT", { name: "CRM", project: "desk", oauth2: recipe("rt-new", "cid-2") });
   assert.equal(res.status, 200);
   assert.deepEqual(((await res.json()) as { revoked: unknown }).revoked, { revoked: ["refresh_token"] });
   assert.deepEqual(revoked, ["rt-mid"]);
@@ -55,14 +55,14 @@ test("replacing an oauth2 secret: the same app revokes nothing (per-app revocati
 
 test("deleting one of two connections made with the same app revokes nothing — the provider may end both", async () => {
   await call(secrets.PUT, "PUT", { name: "ADS", oauth2: recipe("rt-ads", "shared-app") });
-  await call(secrets.PUT, "PUT", { name: "SEARCH", workspace: "desk", oauth2: recipe("rt-search", "shared-app") });
+  await call(secrets.PUT, "PUT", { name: "SEARCH", project: "desk", oauth2: recipe("rt-search", "shared-app") });
   const r = await call(secrets.DELETE, "DELETE", { name: "ADS" });
   assert.deepEqual(((await r.json()) as { revoked: unknown }).revoked, { skipped: "shared-grant", revoked: [] });
-  await call(secrets.DELETE, "DELETE", { name: "SEARCH", workspace: "desk" });
+  await call(secrets.DELETE, "DELETE", { name: "SEARCH", project: "desk" });
 });
 
 test("deleting revokes; a provider that is down is reported and the secret is gone anyway", async () => {
-  const ok = await call(secrets.DELETE, "DELETE", { name: "CRM", workspace: "desk" });
+  const ok = await call(secrets.DELETE, "DELETE", { name: "CRM", project: "desk" });
   assert.deepEqual(((await ok.json()) as { revoked: unknown }).revoked, { revoked: ["refresh_token"] });
   assert.deepEqual(revoked.slice(-1), ["rt-new"]);
 

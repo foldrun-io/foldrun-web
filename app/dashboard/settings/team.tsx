@@ -123,7 +123,7 @@ export function TeamManager({ members, invites = [], self, workspaces }: { membe
   async function invite(send: boolean) {
     setBusy(true);
     setResult(null);
-    const data = await call("/v1/organization", "POST", { role: inviteRole, workspaces: inviteScope, email: email.trim() || null, send });
+    const data = await call("/v1/organization", "POST", { role: inviteRole, projects: inviteScope, email: email.trim() || null, send });
     if (data?.path) {
       setResult({ url: `${window.location.origin}${data.path as string}`, sent: (data.sent as boolean | null) ?? null, sendError: (data.sendError as string | null) ?? null, email: (data.email as string | null) ?? null });
       // The new one joins the pending list; one it replaced leaves it.
@@ -173,7 +173,7 @@ export function TeamManager({ members, invites = [], self, workspaces }: { membe
     if (await call(`/v1/organization/members/${m.id}`, "PATCH", { role })) router.refresh();
   }
   async function saveScope(m: Member) {
-    if (await call(`/v1/organization/members/${m.id}`, "PATCH", { workspaces: draftScope })) {
+    if (await call(`/v1/organization/members/${m.id}`, "PATCH", { projects: draftScope })) {
       setEditing(null);
       router.refresh();
     }

@@ -64,7 +64,7 @@ export function McpConnections({ connections, everyone, projectNames }: { connec
     const workspaces = m.workspaces.length ? m.workspaces : undefined;
     const res = await fetch("/v1/mcp/clients", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ role: m.role, access: m.access, ...(workspaces ? { workspaces } : {}), name: m.name }),
+      body: JSON.stringify({ role: m.role, access: m.access, ...(workspaces ? { projects: workspaces } : {}), name: m.name }),
     });
     const j = (await dashboardJson(res).catch(() => ({}))) as { client_id?: string; client_secret?: string; token_endpoint?: string; error?: string };
     setBusy(null);

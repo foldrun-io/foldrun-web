@@ -12,6 +12,7 @@ import { publicOrigin, browserHost } from "@/server/auth-flows";
 import type { Actor } from "@/server/auth";
 import { NO_REPLAY_HEADER } from "@/server/idempotency";
 import { refuseWith } from "./api.ts";
+import { versionedJson } from "./api-version.ts";
 import { oauthConnectionsHref } from "@/shared/oauth-connection-location";
 
 const TTL_MS = 10 * 60 * 1000;
@@ -52,7 +53,7 @@ export async function startBound(
   const { url, nonce } = await startOAuthConnect(tenant, secret, config, callback.href, workspace, binding.hash, handoffId, createOnly);
   // Not replayable: an Idempotency-Key retry must get its own cookie with
   // its own consent, not the first one's URL without the cookie.
-  const res = NextResponse.json({ ok: true, url, ...extra }, { headers: { [NO_REPLAY_HEADER]: "1" } });
+  const res = versionedJson(req, { ok: true, url, ...extra }, { headers: { [NO_REPLAY_HEADER]: "1" } });
   const cookieOptions = {
     ...sessionCookieOptions(req, new Date(Date.now() + TTL_MS)),
     path: "/v1/oauth/callback",
@@ -79,5 +80,5 @@ export async function handoff(
     ...(h.createOnly ? { createOnly: true } : {}),
     by: actor.name,
   });
-  return NextResponse.json({ ok: true, url: `${publicOrigin(req)}/dashboard/connect/${id}`, handoff: true });
+  return versionedJson(req, { ok: true, url: `${publicOrigin(req)}/dashboard/connect/${id}`, handoff: true });
 }

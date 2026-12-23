@@ -106,7 +106,7 @@ async function connect(opts: { cookie?: string; redirects?: string[]; redirect?:
   const redirect = opts.redirect ?? CALLBACK;
   const client = await newClient(opts.redirects ?? [redirect]);
   const { verifier, challenge } = pkce();
-  const ok = await approve(requestQuery(client.client_id, challenge, { redirect_uri: redirect, ...(opts.scope ? { scope: opts.scope } : {}) }), opts.workspaces ? { workspaces: opts.workspaces } : {}, opts.cookie);
+  const ok = await approve(requestQuery(client.client_id, challenge, { redirect_uri: redirect, ...(opts.scope ? { scope: opts.scope } : {}) }), opts.workspaces ? { projects: opts.workspaces } : {}, opts.cookie);
   const body = (await ok.json()) as { redirect?: string; error?: string };
   assert.ok(body.redirect, body.error);
   const code = new URL(body.redirect!).searchParams.get("code")!;

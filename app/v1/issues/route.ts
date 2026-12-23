@@ -1,4 +1,4 @@
-import { projectQueryParam } from "@/server/project-request-names";
+import { projectQuery } from "@/server/body";
 import { versionedJson } from "@/server/api-version";
 // The account's issues (FOL-54 step 3): what went wrong, grouped, kept open
 // until a person resolves it — see core issues.ts for what makes an issue.
@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     const q = req.nextUrl.searchParams;
     const status = (q.get("status") ?? "active") as IssueFilter;
     if (!ISSUE_STATUSES.includes(status)) throw new ApiError(`status takes ${ISSUE_STATUSES.join(", ")}`, 400);
-    const issues = filterIssues(await accountIssues(tenant, actor.workspaces), status, projectQueryParam(q));
+    const issues = filterIssues(await accountIssues(tenant, actor.workspaces), status, projectQuery(req));
     return versionedJson(req, { issues });
   } catch (err) {
     return errorResponse(err);

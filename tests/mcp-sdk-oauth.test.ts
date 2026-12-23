@@ -93,7 +93,7 @@ async function approve(authorizeUrl: URL): Promise<string> {
   const request = authorizeUrl.searchParams.toString();
   const res = await routes["/v1/mcp/oauth/authorize"].POST(new NextRequest(`${ORIGIN}/v1/mcp/oauth/authorize`, {
     method: "POST", headers: { "content-type": "application/json", origin: ORIGIN, cookie },
-    body: JSON.stringify({ request, decision: "approve", access: "write", workspaces: null }),
+    body: JSON.stringify({ request, decision: "approve", access: "write", projects: null }),
   }));
   assert.equal(res.status, 200, await res.clone().text());
   const back = new URL(((await res.json()) as { redirect: string }).redirect);

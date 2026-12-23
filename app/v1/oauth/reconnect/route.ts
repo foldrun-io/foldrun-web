@@ -5,7 +5,8 @@
 // scopes asked for are `scopes` from the body when given, else the ones the
 // secret was connected with (its record), else the client's default.
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { versionedJson } from "@/server/api-version";
 import { errorResponse, requirePermission, refuse, refuseWith } from "@/server/api";
 import { assertMayWriteSecret } from "@/server/secret-writes";
 
@@ -38,7 +39,7 @@ async function postOnce(req: NextRequest) {
     const extra = { client, redirectUri: callbackUri(req), ...(scopes !== null ? { scopes } : {}) };
     if (!inBrowser(actor)) {
       const res = await handoff(req, tenant, actor, { client, secret: body.secret, workspace: body.workspace || undefined, scopes });
-      return NextResponse.json({ ...(await res.json()), ...extra });
+      return versionedJson(req, { ...(await res.json()), ...extra });
     }
     return await startBound(req, tenant, body.secret, scopes === null ? config : { ...config, scopes }, body.workspace || undefined, extra, undefined, flow);
   } catch (err) {

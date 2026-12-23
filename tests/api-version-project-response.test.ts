@@ -53,7 +53,7 @@ test("new pins preserve null project scopes and downgrade nested usage without a
   assert.deepEqual(await versionedJson(request("/v1/me", "GET", current), { workspaces: null }).json(), { projects: null });
 });
 
-test("OpenAPI describes new response fields and retains existing request fields", async () => {
+test("OpenAPI describes new response and request fields", async () => {
   const { openapiDocument } = await import("../server/openapi.ts");
   const document = openapiDocument();
   type JsonSchema = { properties: Record<string, JsonSchema>; items: JsonSchema; required?: string[] };
@@ -64,7 +64,8 @@ test("OpenAPI describes new response fields and retains existing request fields"
   const listed = jsonSchema(keys.get.responses["200"]).properties.keys.items.properties;
   assert.ok(listed.projects && listed.organization && listed.a2a.properties.project);
   assert.equal(listed.workspaces, undefined);
-  assert.ok(jsonSchema(keys.post.requestBody).properties.workspaces);
+  assert.ok(jsonSchema(keys.post.requestBody).properties.projects);
+  assert.equal(jsonSchema(keys.post.requestBody).properties.workspaces, undefined);
   const signedIn = jsonSchema(paths["/v1/auth/session"].post.responses["200"]);
   assert.ok(signedIn.required?.includes("organization"));
   assert.ok(!signedIn.required?.includes("tenant"));

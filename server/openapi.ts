@@ -496,7 +496,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     }, ["providers"]),
   },
   "GET /v1/secrets": {
-    query: [{ name: "workspace", description: "that project's own store; omitted, the organization's" }],
+    query: [{ name: "project", description: "that project's own store; omitted, the organization's" }],
     response: obj({
       secrets: {
         type: "array",
@@ -514,7 +514,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "PUT /v1/secrets": {
     body: obj(
       {
-        name: str(), value: str("write-only, never returned"), workspace: str("that project's own store; omitted, the organization's"),
+        name: str(), value: str("write-only, never returned"), project: str("that project's own store; omitted, the organization's"),
         create_only: { ...bool, description: "claim an unused name in this scope; 409 if the name is already stored" },
         oauth2: { ...GENERIC, description: "a refresh recipe: { token_url, refresh_url? (a separate HTTPS refresh endpoint), client_id, client_secret?, refresh_token?, grant_type? (refresh_token or client_credentials), extra?, token_auth? (client_secret_post, client_secret_basic, none or private_key_jwt; absent is the form body), token_format? (json for providers that require it), client_assertion_key? / _kid? / _alg? / _cert? (private_key_jwt), generate_key? (private_key_jwt with no key: one is made and its public_jwk answered), revocation_url?, dpop? (true: a DPoP key is made for it), dpop_key?, tls_client_cert? / tls_client_key? / tls_client_passphrase? (tls_client_auth) }" },
         service_account: GENERIC, ssh: GENERIC, api: GENERIC,
@@ -526,14 +526,13 @@ const LEGACY_SHAPES: Record<string, Shape> = {
         refresh_token_expires_in: { ...int, description: "with oauth2: seconds the refresh token lasts" },
         sites: { type: "array", items: str(), description: "bind it to these sites as it is set (see PATCH)" },
         projects: { type: ["array", "null"], items: str(), description: "an ORGANIZATION secret limited to these existing projects, sealed with the value in one write; null for every project. Omit the project scope" },
-        workspaces: { type: ["array", "null"], items: str(), description: "older spelling of projects; send only one of the two fields" },
       },
       ["name"],
     ),
     response: obj({
       ok: bool, name: str(), scope: str("account | workspace"),
       sites: { type: "array", items: str(), description: "when sites was sent" },
-      workspaces: { type: ["array", "null"], items: str(), description: "when projects or workspaces was sent" },
+      workspaces: { type: ["array", "null"], items: str(), description: "when projects was sent" },
       revoked: OAuthRevoked,
       public_jwk: { type: "object", additionalProperties: true, description: "an oauth2 recipe with private_key_jwt: the public key to register with the provider" },
     }),
@@ -545,9 +544,8 @@ const LEGACY_SHAPES: Record<string, Shape> = {
           name: str(),
           sites: { type: "array", items: str(), description: "api.example.com or *.example.com; [] unbinds. The secret must exist in that scope" },
           projects: { type: ["array", "null"], items: str(), description: "limits an ORGANIZATION secret to these existing projects; null opens it to every project, [] to none. Only a caller who holds every project can set this field" },
-          workspaces: { type: ["array", "null"], items: str(), description: "older spelling of projects; send only one of the two fields" },
-          workspace: str("that project's own store (sites only); omitted, the organization's"),
-          ifWorkspaces: { type: ["array", "null"], items: str(), description: "the list you last saw — refused with 409 if it changed meanwhile" },
+          project: str("that project's own store (sites only); omitted, the organization's"),
+          ifProjects: { type: ["array", "null"], items: str(), description: "the list you last saw — refused with 409 if it changed meanwhile" },
         },
         ["name"],
       ),
@@ -556,10 +554,10 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     response: obj({
       ok: bool, name: str(), scope: str("account | workspace"),
       sites: { type: "array", items: str(), description: "when sites was sent: the binding now" },
-      workspaces: { type: ["array", "null"], items: str(), description: "when projects or workspaces was sent: the limit now; null is every project" },
+      workspaces: { type: ["array", "null"], items: str(), description: "when projects was sent: the limit now; null is every project" },
     }),
   },
-  "DELETE /v1/secrets": { body: obj({ name: str(), workspace: str() }, ["name"]), response: obj({ ok: bool, revoked: OAuthRevoked }) },
+  "DELETE /v1/secrets": { body: obj({ name: str(), project: str("that project's own store; omitted, the organization's") }, ["name"]), response: obj({ ok: bool, revoked: OAuthRevoked }) },
   "POST /v1/projects/{project}/runs/{runId}/rerun": {
     body: obj({
       at: { ...int, description: "where to start from: the number in the run, from 1 (the trace's numbering)" },
@@ -597,7 +595,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "GET /v1/insights": {
     query: [
       { name: "days", description: "the window, 1–30 (default 7)" },
-      { name: "workspace", description: "only this project" },
+      { name: "project", description: "only this project" },
     ],
     response: obj({
       days: int,
@@ -614,7 +612,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "GET /v1/issues": {
     query: [
       { name: "status", description: "active (default: open + acknowledged) | open | acknowledged | snoozed | resolved | all" },
-      { name: "workspace", description: "only issues that hit this project" },
+      { name: "project", description: "only issues that hit this project" },
     ],
     response: obj({ issues: { type: "array", items: Issue } }),
   },
@@ -670,9 +668,8 @@ const LEGACY_SHAPES: Record<string, Shape> = {
     body: obj({
       label: str(), role: str("viewer | editor | admin"),
       projects: { type: ["array", "null"], items: str(), description: "projects the key can open, or null to request every project within the minter's scope" },
-      workspaces: { type: ["array", "null"], items: str(), description: "previous name for projects. Send only one of the two fields" },
       expires: { type: ["string", "integer", "null"], description: "30d, 90d, 365d, a number of days (1–3650), or never / null" },
-      workspace: str("with purpose: a2a, the A2A key's one project; otherwise refused: deploy keys went with the platform's own git (17 Oct 2026)"), access: str("refused, as project"),
+      project: str("with purpose: a2a, the A2A key's one project; otherwise refused: deploy keys went with the platform's own git (17 Oct 2026)"), access: str("refused, as project"),
       purpose: { ...str("a2a for an outside agent. Omit for an API key. Former purpose gateway is refused on all API versions. Use modelAccess for Claude Code."), enum: ["a2a"] },
       requireCustomer: bool,
       flows: arr(str(), "purpose: a2a — the flows it may call (each must be published with a2a: { publish: true } or foldrun a2a publish <flow>)"),
@@ -716,7 +713,7 @@ const LEGACY_SHAPES: Record<string, Shape> = {
   "POST /v1/organization": {
     body: obj({
       role: str("viewer | editor | admin, default editor; admin only by the owner"),
-      workspaces: { type: ["array", "null"], items: str(), description: "names, or omit / null for all — never wider than your own scope" },
+      projects: { type: ["array", "null"], items: str(), description: "names, or omit / null for all — never wider than your own scope" },
       email: { type: ["string", "null"], description: "the one address that may accept it; omit for a link anyone may use, once" },
       send: { ...bool, description: "false: do not mail it, only return the link" },
     }),

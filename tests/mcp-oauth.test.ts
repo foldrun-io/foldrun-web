@@ -87,7 +87,7 @@ async function connect(opts: { cookie?: string; access?: "read" | "write"; proje
   const client = opts.client ?? (await newClient());
   const { verifier, challenge } = pkce();
   const request = requestQuery(client.client_id, challenge);
-  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", access: opts.access ?? "write", ...(opts.projects !== undefined ? { projects: opts.projects } : { workspaces: opts.workspaces ?? null }) }, { cookie: opts.cookie ?? ownerCookie });
+  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request, decision: "approve", access: opts.access ?? "write", ...(opts.projects !== undefined ? { projects: opts.projects } : { projects: opts.workspaces ?? null }) }, { cookie: opts.cookie ?? ownerCookie });
   const { redirect } = (await ok.json()) as { redirect: string };
   const code = new URL(redirect).searchParams.get("code")!;
   const res = await postForm({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, client_id: client.client_id, ...(client.client_secret ? { client_secret: client.client_secret } : {}), code_verifier: verifier, resource: `${ORIGIN}/v1/mcp` });
@@ -304,7 +304,7 @@ test("a chosen subset of projects is all it sees with either request field", asy
     assert.equal(other.isError, true);
     assert.match(other.text, /^HTTP 403/);
   }
-  const unknown = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery((await newClient()).client_id, pkce().challenge), decision: "approve", workspaces: ["nope"] }, { cookie: ownerCookie });
+  const unknown = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery((await newClient()).client_id, pkce().challenge), decision: "approve", projects: ["nope"] }, { cookie: ownerCookie });
   assert.equal(unknown.status, 403);
 });
 
@@ -400,7 +400,7 @@ test("private_key_jwt (RFC 7523): an app with a JWKS signs in with assertions; a
 
   const sign = (aud = `${ORIGIN}/v1/mcp/oauth/token`) => signClientAssertion({ client_id: app.client_id, client_assertion_key: privateKey }, aud);
   const { verifier, challenge } = pkce();
-  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery(app.client_id, challenge), decision: "approve", access: "read", workspaces: null }, { cookie: ownerCookie });
+  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery(app.client_id, challenge), decision: "approve", access: "read", projects: null }, { cookie: ownerCookie });
   const code = new URL(((await ok.json()) as { redirect: string }).redirect).searchParams.get("code")!;
   const first = sign();
   const res = await postForm({ grant_type: "authorization_code", code, redirect_uri: CALLBACK, code_verifier: verifier, client_id: app.client_id, client_assertion_type: ASSERTION_TYPE, client_assertion: first });
@@ -426,7 +426,7 @@ test("machine clients (client credentials, part G): an admin registers one; it g
   const notAdmin = await postJson(machineClients.POST, `${ORIGIN}/v1/mcp/clients`, { name: "nightly", role: "viewer" }, { cookie: memberCookie });
   assert.equal(notAdmin.status, 403, "an editor cannot register one");
   process.env.FOLDRUN_TRUST_PROXY = "1";
-  const reg = await postJson(machineClients.POST, `${ORIGIN}/v1/mcp/clients`, { name: "Nightly report bot", role: "editor", workspaces: ["desk"], access: "read" }, { cookie: ownerCookie });
+  const reg = await postJson(machineClients.POST, `${ORIGIN}/v1/mcp/clients`, { name: "Nightly report bot", role: "editor", projects: ["desk"], access: "read" }, { cookie: ownerCookie });
   assert.equal(reg.status, 201, await reg.clone().text());
   const m = (await reg.json()) as { client_id: string; client_secret: string; grant: string; token_endpoint: string };
   assert.equal(m.token_endpoint, `${ORIGIN}/v1/mcp/oauth/token`);
@@ -503,7 +503,7 @@ test("a code approved before a password reset is not exchanged after it (FOL-317
   assert.equal(reg.status, 201, "registration (another caller's quota)");
   const client = (await reg.json()) as { client_id: string };
   const { verifier, challenge } = pkce();
-  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery(client.client_id, challenge), decision: "approve", access: "read", workspaces: null }, { cookie: await cookieFor(p.id) });
+  const ok = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery(client.client_id, challenge), decision: "approve", access: "read", projects: null }, { cookie: await cookieFor(p.id) });
   const code = new URL(((await ok.json()) as { redirect: string }).redirect).searchParams.get("code")!;
   const u = (await findUserById(p.id))!;
   const link = tokens.mintToken("reset", { u: u.id, h: tokens.hashFingerprint(u.hash), e: u.email }, tokens.RESET_TTL_MS);
@@ -523,7 +523,7 @@ test("a code approved before a password reset is not exchanged after it (FOL-317
 
   // An approval with the new password, made while the reset's sweeps could still run, is kept and works.
   const fresh = pkce();
-  const ok2 = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery(client.client_id, fresh.challenge), decision: "approve", access: "read", workspaces: null }, { cookie: await cookieFor(p.id) });
+  const ok2 = await postJson(authorize.POST, `${ORIGIN}/v1/mcp/oauth/authorize`, { request: requestQuery(client.client_id, fresh.challenge), decision: "approve", access: "read", projects: null }, { cookie: await cookieFor(p.id) });
   const freshCode = new URL(((await ok2.json()) as { redirect: string }).redirect).searchParams.get("code")!;
   const { dropCodesOf } = await import("../server/mcp-oauth.ts");
   assert.equal(await dropCodesOf("acme", p.id, tokens.hashFingerprint(u.hash)), 0, "a late sweep keeps the new password's code");

@@ -1,4 +1,4 @@
-import { projectQueryParam } from "@/server/project-request-names";
+import { projectQuery } from "@/server/body";
 import { versionedJson } from "@/server/api-version";
 // Getting started — the account's first steps, each derived from what is
 // really there (components/onboarding-model.ts), what this person hid, and
@@ -15,7 +15,7 @@ import { versionedJson } from "@/server/api-version";
 // nothing hidden and `dismissed: false`, since a key is nobody.
 
 import fs from "node:fs";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { requireCaller, requireSession, errorResponse, ApiError } from "@/server/api";
 import {
   onboardingFor,
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
     const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
     const person = session ? await findUserById(session.id) : null;
     const prefs = onboardingPrefs(person?.prefs);
-    const ws = projectQueryParam(req.nextUrl.searchParams);
+    const ws = projectQuery(req);
     let checklist = undefined;
     if (ws !== null) {
       // Out of scope reads as absent: a scoped caller learns no other
@@ -123,7 +123,7 @@ export async function PATCH(req: NextRequest) {
       patch[ONBOARDING_CHECKLISTS_PREF] = Object.keys(lists).length ? lists : null;
     }
     const saved = onboardingPrefs(await setUserPrefs(session.id, patch));
-    return NextResponse.json({
+    return versionedJson(req, {
       ok: true,
       dismissed: Boolean(saved.dismissedAt),
       dismissedAt: saved.dismissedAt,

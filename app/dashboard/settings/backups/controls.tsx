@@ -214,7 +214,7 @@ export function RequestRestore({
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const r = await post("/v1/organization/backups/requests", { what, workspace: workspace || null, target, backupId: backupId || null, note });
+    const r = await post("/v1/organization/backups/requests", { what, project: workspace || null, target, backupId: backupId || null, note });
     if (!r.ok) setError(String(r.body.error ?? `HTTP ${r.status}`));
     else {
       const req = r.body.request as RequestRow;

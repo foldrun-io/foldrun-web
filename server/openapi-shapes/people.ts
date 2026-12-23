@@ -71,12 +71,12 @@ const WorkspaceChecklist = obj({
 });
 const ChecklistPatch = obj(
   {
-    workspace: str("the project whose checklist this changes"),
+    project: str("the project whose checklist this changes"),
     dismissed: { ...bool, description: "true hides the whole checklist for you; false brings it back" },
     hide: arr(str(), "item ids to hide for you"),
     show: arr(str(), "item ids to bring back"),
   },
-  ["workspace"],
+  ["project"],
 );
 
 const RunView = obj({ name: str("1 to 40 characters, unique"), query: str("a query string of the runs pages' filters, e.g. tool=web&tool_error=1") }, ["name", "query"]);
@@ -606,7 +606,7 @@ export const SHAPES: Record<string, Shape> = {
     query: [
       { name: "bucket", description: "mine | started | organization | all; omitted, mine and started" },
       { name: "kind", description: "approval | question | issue | proposal | run" },
-      { name: "workspace", description: "one project's items" },
+      { name: "project", description: "one project's items" },
       { name: "dismissed", description: "1: the items you set aside, instead of the rest" },
     ],
     response: obj({
@@ -700,13 +700,13 @@ export const SHAPES: Record<string, Shape> = {
     body: obj({
       category: str("one change: the category's id"),
       enabled: bool,
-      workspace: nstr("only for this project (a per-project category); omitted or null, organization-wide"),
-      preferences: arr(obj({ category: str(), enabled: bool, workspace: nstr() }, ["category", "enabled"]), "several changes at once, in place of category/enabled/workspace"),
+      project: nstr("only for this project (a per-project category); omitted or null, organization-wide"),
+      preferences: arr(obj({ category: str(), enabled: bool, project: nstr() }, ["category", "enabled"]), "several changes at once, in place of category/enabled/project"),
     }),
     response: MailPreferences,
   },
   "GET /v1/me/onboarding": {
-    query: [{ name: "workspace", description: "add that project's checklist to the answer; 404 for a project outside the caller's scope or that does not exist" }],
+    query: [{ name: "project", description: "add that project's checklist to the answer; 404 for a project outside the caller's scope or that does not exist" }],
     response: obj({
       steps: arr(OnboardingStep),
       done: int,
@@ -718,7 +718,7 @@ export const SHAPES: Record<string, Shape> = {
       dismissed: { ...bool, description: "this person hid the card; always false for a key" },
       dismissedAt: nstr(),
       welcomedAt: nstr("when this person first opened the welcome flow; null before, and for a key"),
-      checklist: { ...WorkspaceChecklist, description: "with ?workspace=: that project's checklist (absent otherwise)" },
+      checklist: { ...WorkspaceChecklist, description: "with ?project=: that project's checklist (absent otherwise)" },
     }),
   },
   "PATCH /v1/me/onboarding": {
@@ -752,7 +752,7 @@ export const SHAPES: Record<string, Shape> = {
   "PATCH /v1/organization/members/{id}": {
     body: obj({
       role: str("admin | editor | viewer — owner is transferred, not set (POST /v1/organization/transfer)"),
-      workspaces: { type: ["array", "null"], items: str(), description: "the projects they may open; null for all — never wider than your own" },
+      projects: { type: ["array", "null"], items: str(), description: "the projects they may open; null for all — never wider than your own" },
     }),
     response: obj({
       ok: bool,

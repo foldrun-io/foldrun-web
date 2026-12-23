@@ -115,7 +115,7 @@ fs.mkdirSync(path.join(ws, "evals"), { recursive: true });
 for (const e of ["q1", "q2"]) fs.writeFileSync(path.join(ws, "evals", `${e}.md`), `---\nname: ${e}\nagent: writer\n---\n\n## says hi\ntask: Say hi.\nexpect:\n  - contains: hi\n`);
 
 const admin = (await createApiKey("acme", "admin", undefined, undefined, "admin")).key;
-const minted = await keysRoute.POST(new NextRequest("https://app.example.test/v1/keys", { method: "POST", headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" }, body: JSON.stringify({ purpose: "a2a", workspace: "desk", flows: ["leads"], label: "partner", maxTasks: 50 }) }));
+const minted = await keysRoute.POST(new NextRequest("https://app.example.test/v1/keys", { method: "POST", headers: { authorization: `Bearer ${admin}`, "content-type": "application/json" }, body: JSON.stringify({ purpose: "a2a", project: "desk", flows: ["leads"], label: "partner", maxTasks: 50 }) }));
 const a2a = ((await minted.json()) as { key: string }).key;
 
 let n = 0;

@@ -12,7 +12,7 @@
 // A person's, keyed by their email. A key acts for the person who minted it,
 // inside the key's own workspace scope; a key no person minted has no inbox.
 
-import { projectQueryParam } from "@/server/project-request-names";
+import { projectQuery } from "@/server/body";
 import { ORGANIZATION_VERSION, pinnedBefore, versionedJson } from "@/server/api-version";
 import { NextRequest, NextResponse } from "next/server";
 import { ApiError, errorResponse, requireCaller, sessionUser } from "@/server/api";
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
     const accepted: readonly string[] = older ? ["mine", "started", "team", "all"] : BUCKETS;
     const storedBucket = bucket === "organization" ? "team" : bucket;
     const kind = q.get("kind");
-    const workspace = projectQueryParam(q);
+    const workspace = projectQuery(req);
     if (bucket && !accepted.includes(bucket)) throw new ApiError(`bucket is one of ${accepted.join(", ")}`, 400);
     if (kind && !KINDS.includes(kind as InboxKind)) throw new ApiError(`kind is one of ${KINDS.join(", ")}`, 400);
     const view = await inboxFor(tenant, person, actor.workspaces, { role: actor.role });

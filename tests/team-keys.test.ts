@@ -56,7 +56,7 @@ test("a lower role stops the keys above it; a narrower scope stops the keys that
   assert.equal(await works(adminKey.key), false, "admin key above a viewer: stopped");
   assert.equal(await works(viewerKey.key), true, "a viewer key for desk-a still fits");
 
-  const narrowed = await memberRoute.PATCH(asOwner("PATCH", `/v1/organization/members/${member.id}`, { workspaces: ["desk-b"] }), { params: Promise.resolve({ id: member.id }) });
+  const narrowed = await memberRoute.PATCH(asOwner("PATCH", `/v1/organization/members/${member.id}`, { projects: ["desk-b"] }), { params: Promise.resolve({ id: member.id }) });
   assert.equal(narrowed.status, 200, await narrowed.clone().text());
   assert.equal(await works(viewerKey.key), false, "desk-a is no longer theirs: stopped");
 });
@@ -74,7 +74,7 @@ test("a member who changed their address is still found: their keys stop when th
 test("a role saved and a workspace change refused in the same request still stops the keys above the new role", async () => {
   const member = await createUser("half@keys.test", PW, tenant, { joining: true, role: "admin" });
   const k = await createApiKey(tenant, "admin key", member.email, undefined, "admin", null);
-  const r = await memberRoute.PATCH(asOwner("PATCH", `/v1/organization/members/${member.id}`, { role: "viewer", workspaces: "not a list" }), { params: Promise.resolve({ id: member.id }) });
+  const r = await memberRoute.PATCH(asOwner("PATCH", `/v1/organization/members/${member.id}`, { role: "viewer", projects: "not a list" }), { params: Promise.resolve({ id: member.id }) });
   assert.equal(r.status, 400);
   assert.equal(await works(k.key), false, "the role landed, so its keys above it stop");
 });

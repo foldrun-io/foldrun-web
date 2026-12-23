@@ -86,7 +86,7 @@ export function ServiceAccountsPanel({ workspace, tenant, published }: { workspa
     );
   const issue = (sa: Account) =>
     act(
-      () => fetch("/v1/keys", { method: "POST", headers: hdr(true), body: JSON.stringify({ serviceAccount: sa.id, workspace, flows, label: label.trim() || sa.name }) }),
+      () => fetch("/v1/keys", { method: "POST", headers: hdr(true), body: JSON.stringify({ serviceAccount: sa.id, project: workspace, flows, label: label.trim() || sa.name }) }),
       (b) => {
         setShown({ account: sa.id, id: String(b.id), key: String(b.key) });
         setIssuing(null);

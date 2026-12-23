@@ -208,26 +208,26 @@ test("the route: welcomed, per-step hide and show, a workspace's checklist", asy
   assert.equal(read.upNext.id, "agent");
   assert.deepEqual((await (await patch({ show: ["workspace"] })).json()).hidden, ["cli"]);
 
-  assert.equal((await get("?workspace=nope")).status, 404);
+  assert.equal((await get("?project=nope")).status, 404);
   deployWorkspace("acme3", "desk", [{ path: "AGENTS.md", content: AGENTS }], { by: "a@b.c", message: "made" });
-  read = (await get("?workspace=desk")).body;
+  read = (await get("?project=desk")).body;
   assert.equal(read.checklist.project, "desk");
   assert.equal(read.checklist.total, 5);
   assert.equal(read.checklist.show, true);
   assert.equal((await get()).body.checklist, undefined, "only when asked for");
 
-  assert.equal((await patch({ checklist: { workspace: "nope", dismissed: true } })).status, 404);
-  assert.equal((await patch({ checklist: { workspace: "desk", hide: ["owner-ish"] } })).status, 400);
-  assert.equal((await patch({ checklist: { workspace: "desk", hide: ["eval"] } })).status, 200);
-  read = (await get("?workspace=desk")).body;
+  assert.equal((await patch({ checklist: { project: "nope", dismissed: true } })).status, 404);
+  assert.equal((await patch({ checklist: { project: "desk", hide: ["owner-ish"] } })).status, 400);
+  assert.equal((await patch({ checklist: { project: "desk", hide: ["eval"] } })).status, 200);
+  read = (await get("?project=desk")).body;
   assert.equal(read.checklist.items.find((i: { id: string }) => i.id === "eval").hidden, true);
   assert.equal(read.checklist.dismissed, false);
-  assert.equal((await patch({ checklist: { workspace: "desk", dismissed: true } })).status, 200);
-  read = (await get("?workspace=desk")).body;
+  assert.equal((await patch({ checklist: { project: "desk", dismissed: true } })).status, 200);
+  read = (await get("?project=desk")).body;
   assert.equal(read.checklist.dismissed, true);
   assert.equal(read.checklist.show, false);
   assert.equal(read.checklist.items.find((i: { id: string }) => i.id === "eval").hidden, true, "dismissing keeps the hidden items");
-  await patch({ checklist: { workspace: "desk", dismissed: false, show: ["eval"] } });
+  await patch({ checklist: { project: "desk", dismissed: false, show: ["eval"] } });
   assert.equal((await findUserById(user.id))?.prefs?.onboardingChecklists, undefined, "nothing left: the entry is gone");
 });
 
@@ -236,11 +236,14 @@ test("identity uses the issuer's subject for both project query spellings", asyn
   const { subjectOf } = await import("../../foldrun-platform/src/oidc-issuer.ts");
   const { key } = await createApiKey("acme", "identity", undefined, undefined, "admin", null);
   const signed = subjectOf({ tenant: "acme", workspace: "desk", agent: "worker" });
-  for (const query of ["project=desk", "workspace=desk"]) {
-    const res = await identity(new NextRequest(`http://x/v1/identity?${query}`, { headers: { authorization: `Bearer ${key}` } }));
-    assert.equal(res.status, 200);
+  for (const [query, version] of [["project=desk", undefined], ["workspace=desk", "2026-12-28"], ["project=desk", "2026-12-28"]] as const) {
+    const res = await identity(new NextRequest(`http://x/v1/identity?${query}`, { headers: { authorization: `Bearer ${key}`, ...(version ? { "foldrun-version": version } : {}) } }));
+    assert.equal(res.status, 200, query);
     assert.equal((await res.json()).subject.replace("<agent>", "worker"), signed);
   }
+  const unpinned = await identity(new NextRequest("http://x/v1/identity?workspace=desk", { headers: { authorization: `Bearer ${key}` } }));
+  assert.equal(unpinned.status, 200, "the old query name is read until the sunset");
+  assert.match(unpinned.headers.get("deprecation") ?? "", /^@\d+$/);
 });
 
 test("jobs reads project values before a partial settings update", async () => {

@@ -172,7 +172,7 @@ function SecretSites({ row, tenant, workspace, editable }: { row: ConnectionRow;
       const res = await fetch("/v1/secrets", {
         method: "PATCH",
         headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
-        body: JSON.stringify({ sites: next, name: row.name, workspace: row.scope === "workspace" ? workspace : undefined }),
+        body: JSON.stringify({ sites: next, name: row.name, project: row.scope === "workspace" ? workspace : undefined }),
       });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? $t("settings.connections.couldNotSave"));
       setEditing(false);
@@ -241,7 +241,7 @@ function SecretWorkspaces({ row, tenant, choices }: { row: ConnectionRow; tenant
         headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
         // ifWorkspaces: the list this row showed. Another admin's change
         // since is refused (409) rather than silently overwritten.
-        body: JSON.stringify({ workspaces: mode === "all" ? null : picked, ifWorkspaces: row.workspaces ?? null, name: row.name }),
+        body: JSON.stringify({ projects: mode === "all" ? null : picked, ifProjects: row.workspaces ?? null, name: row.name }),
       });
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? $t("settings.connections.couldNotSave"));
       setEditing(false);
@@ -469,7 +469,7 @@ export function Connections({
     const res = await fetch("/v1/oauth/reconnect", {
       method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
       body: JSON.stringify({
-        secret: row.name, workspace: row.scope === "workspace" ? workspace : undefined,
+        secret: row.name, project: row.scope === "workspace" ? workspace : undefined,
         ...(connectionFlow ? { connection_flow: "dashboard" } : {}),
       }),
     });
@@ -485,7 +485,7 @@ export function Connections({
     const res = await fetch("/v1/secrets", {
       method: "PUT",
       headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
-      body: JSON.stringify({ workspace, ...payload, name, ...(createOnly ? { create_only: true } : {}), ...(!workspace && newSecretProjects && newLimit !== null ? { workspaces: newLimit } : {}) }),
+      body: JSON.stringify({ project: workspace, ...payload, name, ...(createOnly ? { create_only: true } : {}), ...(!workspace && newSecretProjects && newLimit !== null ? { projects: newLimit } : {}) }),
     });
     const answer = (await res.json().catch(() => ({}))) as { error?: string; public_jwk?: Record<string, unknown> };
     if (!res.ok) throw new Error(answer.error ?? $t("settings.connections.couldNotSave"));
@@ -670,7 +670,7 @@ export function Connections({
       requireUnusedDraftSecret();
       const res = await fetch("/v1/oauth/device", {
         method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
-        body: JSON.stringify({ client: savedApp.name, secret: name, workspace, ...(createOnly ? { create_only: true } : {}), ...(f.scope?.trim() ? { scopes: f.scope } : {}) }),
+        body: JSON.stringify({ client: savedApp.name, secret: name, project: workspace, ...(createOnly ? { create_only: true } : {}), ...(f.scope?.trim() ? { scopes: f.scope } : {}) }),
       });
       const started = (await res.json().catch(() => ({}))) as { id?: string; user_code?: string; verification_uri?: string; verification_uri_complete?: string; interval?: number; error?: string };
       if (!res.ok || !started.id) throw new Error(started.error ?? "could not start");
@@ -712,7 +712,7 @@ export function Connections({
   async function connect(secretName: string, client = clientNameFor(secretName), scopes?: string) {
     const res = await fetch("/v1/oauth/start", {
       method: "POST", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
-      body: JSON.stringify({ client, secret: secretName, workspace, ...(createOnly ? { create_only: true } : {}), ...(scopes?.trim() ? { scopes } : {}), ...(connectionFlow ? { connection_flow: connectionFlow } : {}) }),
+      body: JSON.stringify({ client, secret: secretName, project: workspace, ...(createOnly ? { create_only: true } : {}), ...(scopes?.trim() ? { scopes } : {}), ...(connectionFlow ? { connection_flow: connectionFlow } : {}) }),
     });
     const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
     if (res.ok && data.url) {
@@ -735,7 +735,7 @@ export function Connections({
     setNotice(null);
     const res = await fetch("/v1/secrets", {
       method: "DELETE", headers: { "content-type": "application/json", "x-foldrun-organization": tenant },
-      body: JSON.stringify({ workspace: row.scope === "account" ? undefined : workspace, name: row.name }),
+      body: JSON.stringify({ project: row.scope === "account" ? undefined : workspace, name: row.name }),
     });
     // Revoked after the delete (RFC 7009): a failure is said, not hidden —
     // the grant may still be live at the provider until revoked there.

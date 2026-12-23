@@ -245,7 +245,7 @@ test("the owner is mailed once, a week before a key ends", async () => {
 
 test("asking for a deploy key is refused, never answered with an account key", async () => {
   const before = (await listApiKeys("acme")).length;
-  for (const body of [{ label: "ci", workspace: "leads", access: "write" }, { label: "ci", workspace: "leads" }, { label: "ci", access: "read" }]) {
+  for (const body of [{ label: "ci", project: "leads", access: "write" }, { label: "ci", project: "leads" }, { label: "ci", access: "read" }]) {
     const r = await mint(body);
     assert.equal(r.status, 400, JSON.stringify(body));
     assert.match(r.body.error ?? "", /deploy keys went with the platform's own git/);
