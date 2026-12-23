@@ -25,17 +25,22 @@ export function fillEmptyErrors(method: string | undefined, path: string, res: h
   let wrote = false;
   const write = res.write.bind(res) as (...args: unknown[]) => boolean;
   res.write = ((...args: unknown[]) => ((wrote = true), write(...args))) as typeof res.write;
-  // Next flushes the headers of an empty answer before it ends it, which would
-  // fix it as a body-less one: an untyped refusal's wait for the first byte.
+  // Next's compression sends the headers of an answer just before it calls the
+  // end below (_implicitHeader), which would fix it as a body-less one: an
+  // untyped refusal's headers wait for its first byte, or for that end.
+  const waits = () => !wrote && res.statusCode >= 400 && !res.hasHeader("content-type");
+  const inner = res as unknown as { _implicitHeader(): void };
+  const implicit = inner._implicitHeader.bind(res);
+  inner._implicitHeader = () => (waits() ? undefined : implicit());
   const flush = res.flushHeaders.bind(res);
-  res.flushHeaders = () => {
-    if (res.statusCode >= 400 && !res.hasHeader("content-type")) return;
-    flush();
-  };
+  res.flushHeaders = () => (waits() ? undefined : flush());
   res.end = ((...args: unknown[]) => {
     const chunk = typeof args[0] === "function" ? undefined : args[0];
     const empty = !wrote && (chunk === undefined || chunk === null || (chunk as { length?: number }).length === 0);
-    if (!empty || res.headersSent || res.statusCode < 400 || res.hasHeader("content-type")) return end(...args);
+    if (!empty || res.headersSent || res.statusCode < 400 || res.hasHeader("content-type")) {
+      wrote = true;
+      return end(...args);
+    }
     const said = WORDS[res.statusCode]?.(method ?? "GET", path) ?? (res.statusCode >= 500 ? "something went wrong on our side; try again in a moment" : "the request was refused");
     const id = currentRequestId();
     const type = res.statusCode === 404 ? "not_found_error" : res.statusCode >= 500 ? "api_error" : "invalid_request_error";

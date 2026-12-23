@@ -98,7 +98,10 @@ test("an empty 405 or 500 under /v1 leaves as a JSON error; bodies, successes, H
       res.statusCode = Number(status);
       if (body === "text") res.setHeader("content-type", "text/plain");
       if (body === "stream") res.write("part");
-      if (body === "flushed") res.flushHeaders(); // as Next does for an empty body
+      if (body === "flushed") res.flushHeaders();
+      // As the compression in Next does before it calls end.
+      if (body === "implicit") (res as unknown as { _implicitHeader(): void })._implicitHeader();
+      if (body === "untyped") return void res.end("mine");
       res.end(body === "text" ? "mine" : undefined);
     }, id);
   });
@@ -112,7 +115,8 @@ test("an empty 405 or 500 under /v1 leaves as a JSON error; bodies, successes, H
   assert.equal(said.type, "error");
   assert.equal(said.request_id, "req_fr_t");
   assert.match(said.error.message, /^PUT is not a method of \/v1\/projects\/405/);
-  assert.equal(((await (await fetch(`${at}/v1/x/405flushed`)).json()) as { error: { type: string } }).error.type, "invalid_request_error");
+  for (const how of ["flushed", "implicit"]) assert.equal(((await (await fetch(`${at}/v1/x/405${how}`)).json()) as { error: { type: string } }).error.type, "invalid_request_error", how);
+  assert.equal(await (await fetch(`${at}/v1/x/404untyped`)).text(), "mine", "a body with no type is left as it is");
   assert.equal(((await (await fetch(`${at}/v1/x/500`)).json()) as { error: { type: string } }).error.type, "api_error");
   assert.equal(await (await fetch(`${at}/v1/x/404text`)).text(), "mine");
   assert.equal(await (await fetch(`${at}/v1/x/500stream`)).text(), "part");
