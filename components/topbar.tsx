@@ -47,7 +47,7 @@ export function ShellDataProvider({ account: accountProp, plan, accountAvatar = 
   const urlTenant = params.get("tenant") ?? "default";
   // Kept apart: the organizations are known, and can be left for, before the projects are.
   const [who, setWho] = useState<{ account: string; organizations: Membership[]; avatar: string | null } | null>(null);
-  const [workspaces, setWorkspaces] = useState<WorkspaceRow[] | null>(null);
+  const [projects, setProjects] = useState<{ account: string; rows: WorkspaceRow[] } | null>(null);
   useEffect(() => {
     let alive = true;
     const t = urlTenant !== "default" ? urlTenant : accountProp;
@@ -59,7 +59,7 @@ export function ShellDataProvider({ account: accountProp, plan, accountAvatar = 
         return fetch("/v1/projects", { headers: { "x-foldrun-organization": tenant } })
           .then((r) => (r.ok ? dashboardJson(r) : { workspaces: [] }))
           .then((w: { workspaces?: WorkspaceRow[] }) => {
-            if (alive) setWorkspaces(w.workspaces ?? []);
+            if (alive) setProjects({ account: tenant, rows: w.workspaces ?? [] });
           });
       })
       .catch(() => {});
@@ -67,8 +67,11 @@ export function ShellDataProvider({ account: accountProp, plan, accountAvatar = 
       alive = false;
     };
   }, [pathname, urlTenant, accountProp]);
+  const account = who?.account ?? (urlTenant !== "default" ? urlTenant : accountProp);
+  // Never one organization's projects under another's name.
+  const workspaces = projects?.account === account ? projects.rows : null;
   const value: ShellData = {
-    account: who?.account ?? (urlTenant !== "default" ? urlTenant : accountProp),
+    account,
     organizations: who?.organizations ?? [],
     workspaces: workspaces ?? [],
     avatar: who ? who.avatar : accountAvatar,

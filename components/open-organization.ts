@@ -12,8 +12,15 @@ let leaving = false;
  *  person's other tabs, which reload. */
 export function leaveFor(path: string): void {
   leaving = true;
-  // Back from the browser's page cache, it is an ordinary page again.
-  window.addEventListener("pageshow", () => { leaving = false; }, { once: true });
+  // Still here, it is an ordinary page again: the person chose to stay with
+  // their unsaved text, or came back to it from the browser's page cache.
+  const stayed = () => {
+    leaving = false;
+    clearTimeout(timer);
+    window.removeEventListener("pageshow", stayed);
+  };
+  const timer = setTimeout(stayed, 10_000);
+  window.addEventListener("pageshow", stayed);
   if (typeof BroadcastChannel !== "undefined") {
     const channel = new BroadcastChannel(CHANNEL);
     channel.postMessage("moved");

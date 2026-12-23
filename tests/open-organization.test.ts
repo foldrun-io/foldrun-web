@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { leaveFor, menuOrganizations, onSessionMoved, openOrganization } from "../components/open-organization.ts";
+import { isLeaving, leaveFor, menuOrganizations, onSessionMoved, openOrganization } from "../components/open-organization.ts";
 
 // Moving the session to another organization from the menu at the top of the
 // sidebar. A second copy of the module stands for another tab.
@@ -36,6 +36,17 @@ test("a switch ends on the new organization's dashboard: this tab does not reloa
     assert.deepEqual(posted, ['{"organization":"shalahi"}']);
     assert.deepEqual(went, ["https://dash.test/dashboard"]);
     assert.equal(reloads, 0, "a reload would cancel the navigation and stay on the old page");
+  }));
+
+test("a person who stays with their unsaved text still hears the other tabs", (t) =>
+  inBrowser(200, async (went) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    // `assign` only notes where it was sent: the page is still here.
+    assert.equal(await openOrganization("shalahi"), true);
+    assert.equal(went.length, 1);
+    assert.equal(isLeaving(), true);
+    t.mock.timers.tick(10_000);
+    assert.equal(isLeaving(), false);
   }));
 
 test("a refused switch says so and goes nowhere", () =>
