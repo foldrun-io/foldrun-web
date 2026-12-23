@@ -98,6 +98,7 @@ test("an empty 405 or 500 under /v1 leaves as a JSON error; bodies, successes, H
       res.statusCode = Number(status);
       if (body === "text") res.setHeader("content-type", "text/plain");
       if (body === "stream") res.write("part");
+      if (body === "flushed") res.flushHeaders(); // as Next does for an empty body
       res.end(body === "text" ? "mine" : undefined);
     }, id);
   });
@@ -111,11 +112,23 @@ test("an empty 405 or 500 under /v1 leaves as a JSON error; bodies, successes, H
   assert.equal(said.type, "error");
   assert.equal(said.request_id, "req_fr_t");
   assert.match(said.error.message, /^PUT is not a method of \/v1\/projects\/405/);
+  assert.equal(((await (await fetch(`${at}/v1/x/405flushed`)).json()) as { error: { type: string } }).error.type, "invalid_request_error");
   assert.equal(((await (await fetch(`${at}/v1/x/500`)).json()) as { error: { type: string } }).error.type, "api_error");
   assert.equal(await (await fetch(`${at}/v1/x/404text`)).text(), "mine");
   assert.equal(await (await fetch(`${at}/v1/x/500stream`)).text(), "part");
   for (const p of ["/v1/x/204", "/v1/git/acme/401", "/dashboard/404"]) assert.equal(await (await fetch(at + p)).text(), "", p);
   assert.equal((await fetch(`${at}/v1/x/405`, { method: "HEAD" })).headers.get("content-type"), null);
+});
+
+test("everything serve.mts imports from server/ loads in plain Node, as the web image starts it", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const root = path.join(import.meta.dirname, "..");
+  const files = [...fs.readFileSync(path.join(root, "serve.mts"), "utf8").matchAll(/from "(\.\/server\/[^"]+)"/g)].map((m) => m[1]!);
+  assert.ok(files.includes("./server/empty-errors.ts"));
+  // No tests/register.mjs here: it resolves `@/…`, which the server cannot.
+  const code = files.map((f) => `await import(${JSON.stringify(new URL(f, `file://${root}/`).href)});`).join("\n");
+  const r = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", `${code}\nprocess.exit(0);`], { cwd: root, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "", NODE_TEST_CONTEXT: "" } });
+  assert.equal(r.status, 0, r.stderr);
 });
 
 test("the proxy treats /v1 itself as the API: the gate reads its Foldrun-Version, as on any /v1/ path", async () => {
