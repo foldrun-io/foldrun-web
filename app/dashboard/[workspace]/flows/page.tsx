@@ -29,6 +29,8 @@ import { freshenProject } from "@/server/fresh";
 import { viewerScope } from "@/server/users";
 import { parseCron, nextFire } from "@/platform/scheduler";
 import { computeHeld } from "@/platform/limits";
+import { flowStanding } from "@/platform/flow-proof";
+import { flowSecretsReader } from "@/lib/runner";
 import { RunButton } from "../../run-button";
 import { DeleteButton } from "../../manage";
 import { CreateButton } from "@/components/create";
@@ -50,7 +52,7 @@ import { creditsRate } from "@/lib/run-budget";
 import { nowMs } from "@/components/overview-model";
 import { OUTCOME } from "@/components/outcome-model";
 import { runLite } from "@/server/run-lite";
-import { Page, PageHeader, IconBox, Tag, Fact, Panel, PanelList, SettingsCard, EmptyState, ResourceCard } from "@foldrun/ui/react/page";
+import { Callout, Page, PageHeader, IconBox, Tag, Fact, Panel, PanelList, SettingsCard, EmptyState, ResourceCard } from "@foldrun/ui/react/page";
 import { ResourceList, type Row } from "@foldrun/ui/react/list";
 import { FlowWayIn } from "@/components/flow-way-in";
 import { Status, StatusDot } from "@/components/status";
@@ -223,6 +225,7 @@ export default async function FlowsPage({
         /* the canvas starts from the parsed steps alone */
       }
       const self = `${base}?flow=${encodeURIComponent(f.name)}`;
+      const missingSecrets = flowSecretsReader(tenant, workspace)(f)?.missing ?? [];
       const callers = flows.filter((x) => x.steps.some((s) => s.subflow === f.name)).map((x) => x.name);
 
       return (
@@ -281,6 +284,19 @@ export default async function FlowsPage({
           {/* One page, no tabs (owner, 13 Dec 2026: "one pattern for all"):
               the flow itself (Visual or Text) first, then its checks,
               trigger, runs and settings, each an ordinary section. */}
+          {missingSecrets.length > 0 && (
+            <Callout tone="warning" className="mb-6" bodyClassName="space-y-1">
+              <p className="font-medium text-fg">{$t("workspace.flows-page.thingsLeft", { n: missingSecrets.length })}</p>
+              <p className="flex flex-wrap gap-x-3 gap-y-1">
+                {missingSecrets.map((n) => (
+                  <Link key={n} className="font-mono underline" href={`/dashboard/${workspace}/settings?tab=secrets&secret=${n}${tenantParam}#secrets`}>{n}</Link>
+                ))}
+              </p>
+              {!["manual", "once"].includes(f.trigger ?? "manual") && (
+                <p className="text-fg-muted">{(await flowStanding(tenant, workspace, f.name)).proven ? $t("workspace.flows-page.secretsNotSetProven") : $t("workspace.flows-page.secretsNotSetHeld")}</p>
+              )}
+            </Callout>
+          )}
           <PageSection id="flow" title={$t("workspace.flows-page.sectionFlow")}>
             <FlowSpine
               workspace={workspace}
@@ -561,6 +577,7 @@ function NewFlowButton({ tenant, workspace }: { tenant: string; workspace: strin
       kind="flows"
       tenant={tenant}
       workspace={workspace}
+      starter="here"
       variants={{
         key: "pattern",
         choices: [

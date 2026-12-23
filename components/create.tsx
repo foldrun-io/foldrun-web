@@ -39,6 +39,7 @@ import { KINDS, type Kind } from "@/lib/kinds";
 import { kindHint, kindOne } from "@/components/kind-words";
 import { useCan } from "@/components/role";
 import { createdHref } from "@/components/create-model";
+import { openStarter, type StarterIn } from "@/components/assistant-model";
 import { Dialog, DialogContent, DialogTitle } from "@foldrun/ui/react/dialog";
 
 /** The scope a new document lands in. `agent:<name>` is one agent's own. */
@@ -116,6 +117,7 @@ export function CreateForm({
   autoOpen = false,
   then,
   initialVariant,
+  starter,
 }: {
   noun: string;
   hint: string;
@@ -138,8 +140,11 @@ export function CreateForm({
   /** The choice to start on when the dialog opens from a link (`?template=`,
    *  e.g. a gallery skill's row): picked as if clicked, its name suggested. */
   initialVariant?: string;
+  /** Offer News to Telegram too, a form of its own in the assistant. */
+  starter?: StarterIn;
 }) {
   const router = useRouter();
+  const mayWrite = useCan("project:write");
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   // Whether `name` is the user's own typing. A picked template suggests its
@@ -383,6 +388,22 @@ export function CreateForm({
                   </fieldset>
                 )}
 
+                {starter && mayWrite && (
+                  <div className="rounded-lg border border-line px-3 py-2.5">
+                    <p className="text-xs text-fg-muted">{$t("components.news-starter.about")}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        close();
+                        openStarter(starter);
+                      }}
+                      className={`${buttonVariants({ variant: "secondary", size: "xs" })} mt-2`}
+                    >
+                      {$t("components.news-starter.title")}
+                    </button>
+                  </div>
+                )}
+
                 {error && <p className="text-xs text-red-600">{error}</p>}
               </div>
 
@@ -418,7 +439,7 @@ export async function postCreate(endpoint: string, tenant: string, name: string,
     body: JSON.stringify({ name, ...body }),
   });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok) throw new Error(typeof data.error === "string" ? data.error : `${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(typeof data.error === "string" ? data.error : `${res.status}`), { status: res.status });
   return data;
 }
 
@@ -446,6 +467,7 @@ export function CreateButton({
   scopes,
   label,
   variants,
+  starter,
 }: {
   kind: Kind;
   tenant: string;
@@ -454,6 +476,7 @@ export function CreateButton({
   scopes?: Where[];
   label?: string;
   variants?: { key: string; choices: VariantChoice[] };
+  starter?: StarterIn;
 }) {
   const meta = KINDS[kind];
   // Creating is a write. Hidden for a viewer: an "Add" that always refuses
@@ -486,6 +509,7 @@ export function CreateButton({
       tenant={tenant}
       label={label}
       variants={variants}
+      starter={starter}
       options={allowed.map((where) => ({
         where,
         label: scopeLabel(where),

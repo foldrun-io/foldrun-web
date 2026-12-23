@@ -188,6 +188,7 @@ export default async function Dashboard({
         options={[{ where: "account", label: $t("dashboard.page.account"), target: { endpoint: "/v1/projects", body: { template: true, ifAbsent: true } } }]}
         trigger={false}
         autoOpen={create === "project"}
+        starter="new"
       />
       {/* Same idea for a package: Create new → Import workspace opens it through ?import=project. */}
       {importing === "project" && (

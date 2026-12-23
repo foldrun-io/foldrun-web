@@ -15,6 +15,7 @@ import {
   FLOW_PATTERNS,
   type FlowPattern,
 } from "@/lib/store";
+import { flowSecretsReader } from "@/lib/runner";
 import { idempotent } from "@/server/idempotency";
 import { jsonObject } from "@/server/body";
 
@@ -27,7 +28,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ workspace: 
     // A name with no workspace is a 404 as on its siblings (vocabulary, runtimes,
     // proposals, storage), not an empty list that reads as "nothing here".
     requireWorkspace(tenant, workspace);
-    return versionedJson(req, publicBody(req, { flows: listFlows(tenant, workspace) }));
+    // Names only. Null: the vault or a file could not be read, so nothing is claimed missing.
+    const secretsOf = flowSecretsReader(tenant, workspace);
+    return versionedJson(req, publicBody(req, { flows: listFlows(tenant, workspace).map((f) => ({ ...f, secrets: secretsOf(f) })) }));
   } catch (err) {
     return errorResponse(err);
   }

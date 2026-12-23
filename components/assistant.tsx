@@ -34,6 +34,7 @@ import { DiffView } from "@/components/flow-history";
 import { postCreate } from "@/components/create";
 import { Disclosure } from "@foldrun/ui/react/disclosure";
 import {
+  ASSISTANT_EVENT,
   chatFromStored,
   continueKey,
   groupConversations,
@@ -53,12 +54,14 @@ import {
   type ChatMessage,
   type ConversationSummary,
   type ProposedWorkspace,
+  type StarterIn,
 } from "@/components/assistant-model";
+import { SetupCard } from "@/components/assistant-setup";
+import { mergeSetup, setupItems, type SetupItem } from "@/components/assistant-setup-model";
+import { NewsStarter, type NewsMade } from "@/components/news-starter";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
 
 const MAX = 8000;
-
-export const ASSISTANT_EVENT = "foldrun:assistant";
 
 /** Open the assistant from anywhere, optionally with a message to start from
  *  and the workspace to work in (an issue's Doctor on the account home names
@@ -121,13 +124,15 @@ export function AssistantDock({ tenant }: { tenant: string }) {
   // review), as the panel's own workspace picker does by being disabled.
   const busy = useRef(false);
   const [pending, setPending] = useState<{ ws: string; prompt: string | null } | null>(null);
+  const [starter, setStarter] = useState<StarterIn | null>(null);
 
   useEffect(() => {
     // An open panel takes the prompt itself (AssistantPanel's own listener),
     // unless the event names another workspace: then the panel for that one
     // mounts, and the prompt goes to it as its seed.
     const onOpen = (e: Event) => {
-      const { prompt, workspace: ws } = (e as CustomEvent<{ prompt?: string; workspace?: string }>).detail ?? {};
+      const { prompt, workspace: ws, starter: form } = (e as CustomEvent<{ prompt?: string; workspace?: string; starter?: StarterIn }>).detail ?? {};
+      setStarter(form ?? null);
       const moving = Boolean(ws && ws !== current.current);
       if (isOpen.current && moving && busy.current) {
         setPending({ ws: ws!, prompt: prompt ?? null });
@@ -192,6 +197,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
   const router = useRouter();
   /** A workspace the panel just created: list it, work in it, go there. */
   const created = (ws: string) => {
+    setStarter(null);
     setWorkspaces((list) => [...new Set([...(list ?? []), ws])].sort());
     pick(ws);
     router.push(`/dashboard/${encodeURIComponent(ws)}`);
@@ -237,11 +243,14 @@ export function AssistantDock({ tenant }: { tenant: string }) {
             tenant={tenant}
             seed={seed}
             onSeedUsed={() => setSeed(null)}
+            starter={starter}
+            onStarter={setStarter}
             onBusy={onBusy}
             queued={pending ? $t("components.assistant.doctorInOpensWhenThisReply", { ws: String(pending.ws) }) : null}
             onClose={() => {
               // Closing drops a held move: it was asked of this panel.
               setPending(null);
+              setStarter(null);
               setOpen(false);
             }}
           />
@@ -254,9 +263,18 @@ export function AssistantDock({ tenant }: { tenant: string }) {
               </button>
             </header>
             {workspaces && !listError ? (
-              <div className="space-y-2 px-4 py-3 text-sm text-fg-secondary">
-                <p>{$t("components.assistant.theAssistantWorksInsideAWorkspace")}</p>
-                <CreateWorkspace tenant={tenant} onCreated={created} />
+              <div className="space-y-4 overflow-y-auto px-4 py-3 text-sm text-fg-secondary">
+                {starter ? (
+                  <NewsStarter tenant={tenant} into={null} create={createWorkspace} onCancel={() => setStarter(null)} onMade={(made) => openMade(tenant, made, created)} />
+                ) : (
+                  <>
+                    <div className="space-y-2">
+                      <p>{$t("components.assistant.theAssistantWorksInsideAWorkspace")}</p>
+                      <CreateWorkspace tenant={tenant} onCreated={created} />
+                    </div>
+                    <StarterOffer onOpen={() => setStarter("new")} />
+                  </>
+                )}
               </div>
             ) : (
               <p className={`px-4 py-3 text-sm ${listError ? "text-danger" : "text-fg-muted"}`}>{listError ?? $t("components.assistant.loading")}</p>
@@ -267,6 +285,20 @@ export function AssistantDock({ tenant }: { tenant: string }) {
   );
 }
 
+/** A digest made in a new project: its chat is left in the tab, where the
+ *  panel that opens there reads it. */
+function openMade(tenant: string, made: NewsMade, onCreated: (ws: string) => void) {
+  try {
+    sessionStorage.setItem(
+      storageKey(tenant, made.workspace),
+      JSON.stringify({ messages: [{ role: "assistant", content: made.note }], files: [], issues: [], conversation: null, setup: made.setup, flow: made.flow }),
+    );
+  } catch {
+    // no storage: the flow is there, the value is set in the project's secrets
+  }
+  onCreated(made.workspace);
+}
+
 function AssistantPanel({
   workspace,
   workspaces,
@@ -275,6 +307,8 @@ function AssistantPanel({
   tenant,
   seed,
   onSeedUsed,
+  starter,
+  onStarter,
   onBusy,
   queued,
   onClose,
@@ -286,6 +320,9 @@ function AssistantPanel({
   tenant: string;
   seed: string | null;
   onSeedUsed: () => void;
+  /** The News to Telegram form is up, for this project or a new one. */
+  starter: StarterIn | null;
+  onStarter: (starter: StarterIn | null) => void;
   /** Told when a reply starts and ends, so a move to another workspace
    *  can wait for it. */
   onBusy?: (busy: boolean) => void;
@@ -309,6 +346,8 @@ function AssistantPanel({
   const [files, setFiles] = useState<AssistantFile[]>(initial.files);
   const [issues, setIssues] = useState<AssistantIssue[]>(initial.issues);
   const [conversation, setConversation] = useState<string | null>(initial.conversation);
+  const [setup, setSetup] = useState<SetupItem[]>(initial.setup);
+  const [flow, setFlow] = useState<string | null>(initial.flow);
   const [showHistory, setShowHistory] = useState(false);
   const [input, setInput] = useState(seed ?? "");
   const [status, setStatus] = useState<string | null>(null);
@@ -333,11 +372,11 @@ function AssistantPanel({
 
   useEffect(() => {
     try {
-      sessionStorage.setItem(key, JSON.stringify({ messages: messages.slice(-40), files, issues, conversation }));
+      sessionStorage.setItem(key, JSON.stringify({ messages: messages.slice(-40), files, issues, conversation, setup, flow }));
     } catch {
       // a full or refused storage only costs the conversation a reload
     }
-  }, [key, messages, files, issues, conversation]);
+  }, [key, messages, files, issues, conversation, setup, flow]);
 
   // A control asking for the assistant while it is open starts the message.
   useEffect(() => {
@@ -373,6 +412,7 @@ function AssistantPanel({
     const text = (override ?? input).trim();
     if (!text || inFlight.current) return;
     inFlight.current = true;
+    onStarter(null);
     const next: ChatMessage[] = [...messages, { role: "user", content: text }];
     setMessages(next);
     if (override === undefined) setInput("");
@@ -396,6 +436,7 @@ function AssistantPanel({
           ...(model ? { model } : {}),
           ...(conversation ? { conversation } : {}),
           files: files.map((f) => ({ path: f.path, content: f.content })),
+          ...(setup.length ? { setup, flow } : {}),
           page: pageContext(pathname, window.location.search, workspace),
         }),
         signal: controller.signal,
@@ -441,11 +482,13 @@ function AssistantPanel({
           setMessages((m) => [...m, { role: "assistant", content: r.reply || $t("components.assistant.noAnswer"), sources: r.sources, workspace: r.workspace ?? null, meter: meterLine(r) }]);
           setFiles(r.files);
           setIssues(r.issues);
+          setSetup(setupItems(r.setup));
+          setFlow(r.flow ?? null);
           if (r.conversation) setConversation(r.conversation);
         }
       }
     }
-  }, [conversation, files, headers, input, messages, model, pathname, workspace]);
+  }, [conversation, files, flow, headers, input, messages, model, onStarter, pathname, setup, workspace]);
 
   // A conversation that just created this workspace carries on here, once.
   useEffect(() => {
@@ -469,7 +512,7 @@ function AssistantPanel({
     try {
       sessionStorage.setItem(
         storageKey(tenant, ws.name),
-        JSON.stringify({ messages: [...messages.slice(-38), { role: "assistant", content: $t("components.assistant.createdTheWorkspace", { name: String(ws.name) }) }], files: [], issues: [] }),
+        JSON.stringify({ messages: [...messages.slice(-38), { role: "assistant", content: $t("components.assistant.createdTheWorkspace", { name: String(ws.name) }) }], files: [], issues: [], setup, flow }),
       );
       sessionStorage.setItem(continueKey(tenant), ws.name);
     } catch {
@@ -530,13 +573,15 @@ function AssistantPanel({
         workspace?: string;
         messages?: { role: "user" | "assistant"; content: string; meta?: Record<string, unknown> }[];
         files?: AssistantFile[];
+        setup?: unknown;
+        flow?: string | null;
         error?: string;
       };
       if (!res.ok || !c.id || !c.workspace) {
         setSaveError(c.error ?? $t("components.assistant.couldNotOpenIt", { status: String(res.status) }));
         return;
       }
-      const chat = { messages: (c.messages ?? []).map(chatFromStored), files: c.files ?? [], issues: [], conversation: c.id };
+      const chat = { messages: (c.messages ?? []).map(chatFromStored), files: c.files ?? [], issues: [], conversation: c.id, setup: setupItems(c.setup), flow: c.flow ?? null };
       if (c.workspace !== workspace) {
         try {
           sessionStorage.setItem(storageKey(tenant, c.workspace), JSON.stringify(chat));
@@ -549,6 +594,8 @@ function AssistantPanel({
       setMessages(chat.messages);
       setFiles(chat.files);
       setIssues([]);
+      setSetup(chat.setup);
+      setFlow(chat.flow);
       setConversation(c.id);
     } catch {
       setSaveError($t("components.assistant.couldNotReachThePlatform"));
@@ -560,9 +607,22 @@ function AssistantPanel({
     setMessages([]);
     setFiles([]);
     setIssues([]);
+    setSetup([]);
+    setFlow(null);
     setSaveError(null);
     setConversation(null);
   };
+
+  /** The digest is written: its card and what comes next, here or there. */
+  const made = (m: NewsMade) => {
+    if (m.workspace !== workspace) return openMade(tenant, m, onCreated);
+    setMessages((all) => [...all, { role: "assistant", content: m.note }]);
+    setSetup((s) => mergeSetup(s, m.setup));
+    setFlow(m.flow);
+    onStarter(null);
+    router.refresh();
+  };
+  const chat = !showHistory && !starter;
 
   const errors = issues.filter((i) => i.level === "error").length;
 
@@ -616,9 +676,12 @@ function AssistantPanel({
       </header>
 
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+        {starter && !showHistory && (
+          <NewsStarter key={starter} tenant={tenant} into={starter === "here" ? workspace : null} create={createWorkspace} busy={busy} onCancel={() => onStarter(null)} onMade={made} />
+        )}
         {showHistory && <History headers={headers} current={conversation} onOpen={(id) => void openStored(id)} />}
-        {!showHistory && !messages.length && !busy && <Welcome onPick={(t) => setInput(t)} />}
-        {!showHistory && messages.map((m, i) => (
+        {chat && !messages.length && !busy && <Welcome onPick={(t) => setInput(t)} onStarter={() => onStarter("here")} />}
+        {chat && messages.map((m, i) => (
           <Message key={i} message={m} tenant={tenant} existing={workspaces} busy={busy} onCreate={(ws) => void createProposed(ws)} />
         ))}
         {busy && (
@@ -628,7 +691,7 @@ function AssistantPanel({
           </div>
         )}
 
-        {!showHistory && files.length > 0 && (
+        {chat && files.length > 0 && (
           <section aria-label={$t("components.assistant.proposedFiles")} className="space-y-2 border-t border-line pt-3">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-medium text-fg">
@@ -663,6 +726,17 @@ function AssistantPanel({
               />
             ))}
           </section>
+        )}
+        {chat && setup.length > 0 && (
+          <SetupCard
+            tenant={tenant}
+            workspace={workspace}
+            items={setup}
+            flow={flow}
+            unsaved={files.length > 0}
+            busy={busy}
+            onWhy={(run) => void send($t("components.assistant-setup.whyPrompt", { run }))}
+          />
         )}
         <div ref={bottom} />
       </div>
@@ -807,7 +881,19 @@ const EXAMPLES = localizedList(() => [
   $t("components.assistant.turnOurHouseStyleIntoA"),
 ]);
 
-function Welcome({ onPick }: { onPick: (text: string) => void }) {
+/** The ready-made digest, for a person who has no message to write yet. */
+function StarterOffer({ onOpen }: { onOpen: () => void }) {
+  return (
+    <section className="rounded-lg border border-line px-3 py-2.5">
+      <p className="text-xs text-fg-muted">{$t("components.news-starter.about")}</p>
+      <button type="button" onClick={onOpen} className={cn(buttonVariants({ variant: "secondary", size: "xs" }), "mt-2")}>
+        {$t("components.news-starter.title")}
+      </button>
+    </section>
+  );
+}
+
+function Welcome({ onPick, onStarter }: { onPick: (text: string) => void; onStarter: () => void }) {
   return (
     <div className="space-y-2 text-sm text-fg-secondary">
       <p>
@@ -822,6 +908,7 @@ function Welcome({ onPick }: { onPick: (text: string) => void }) {
           </li>
         ))}
       </ul>
+      <StarterOffer onOpen={onStarter} />
     </div>
   );
 }

@@ -198,3 +198,23 @@ test("stop and rerun answer 404 for no run, 409 for the wrong state, 400 for a h
   const stopped = (await (await send({ action: "stop", runIds: ["run-done"] }, "b3")).json()) as { runs: { error?: string }[] };
   assert.match(stopped.runs[0].error!, /nothing to stop/, "a refusal keeps its sentence");
 });
+
+test("GET flows says which secrets each flow needs and lacks: names only, null when the vault cannot be read", async () => {
+  const { setSecret } = await import("@/lib/secrets");
+  const flows = (await import("../app/v1/projects/[workspace]/flows/route.ts")) as unknown as { GET: Handler };
+  const dir = path.join(DATA, TENANT, "workspaces/other");
+  fs.mkdirSync(path.join(dir, "agents/reader"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "agents/reader/agent.md"), "---\nname: reader\nsecrets: [SHEET_URL, BOT_TOKEN]\n---\nRead.\n");
+  fs.writeFileSync(path.join(dir, "flows/digest.md"), "---\nname: digest\n---\n\n1. [[reader]] — Read it.\n");
+  setSecret(TENANT, "SHEET_URL", "https://sheet.example.test/x", "other");
+  const ask = async () => {
+    const res = await flows.GET(req("GET", "/v1/projects/other/flows", admin), ctx({ workspace: "other" }));
+    const text = await res.text();
+    assert.equal(res.status, 200, text);
+    assert.doesNotMatch(text, /sheet\.example/);
+    return (JSON.parse(text) as { flows: { name: string; secrets: unknown }[] }).flows.find((f) => f.name === "digest")!.secrets;
+  };
+  assert.deepEqual(await ask(), { needed: ["BOT_TOKEN", "SHEET_URL"], missing: ["BOT_TOKEN"] });
+  fs.writeFileSync(path.join(dir, "secrets.json"), "{ not json");
+  assert.equal(await ask(), null);
+});

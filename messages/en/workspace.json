@@ -571,6 +571,9 @@
     "repeatPreviewUntil": "Repeats {from} → {to} until a line begins with {until}, at most {times, plural, one {# time} other {# times}}."
   },
   "flows-page": {
+    "thingsLeft": "{n, plural, one {# thing} other {# things}} left: add {n, plural, one {this secret} other {these secrets}}",
+    "secretsNotSetHeld": "Until then this flow does not start by itself. You can still run it yourself.",
+    "secretsNotSetProven": "This flow has worked before, so it still starts by itself.",
     "aFlowIsANumberedList": "Number [[agent]] links in flows/ and repeat a number for parallel steps.",
     "aMakerAndACheckerThe": "A maker and a checker — the loop repeats until the checker approves.",
     "aTriageAgentWhoseVerdictPicks": "A triage agent whose verdict picks which branch runs.",
@@ -1257,6 +1260,7 @@
     "wouldStartARun": "Would start a run"
   },
   "triggers-page": {
+    "secretsNotSet": "secrets not set",
     "triggerList": "List",
     "couldNotStart": "could not start",
     "oneDay": "24h",

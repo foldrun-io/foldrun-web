@@ -56,6 +56,7 @@ const Flow: Schema = {
     owner: nullable(str()), ownerFrom: nullable(str("flow | project | organization")),
     frontProblems: arr(str()),
     agents: arr(FlowStep, "the flow's lines, parsed: each the agent it calls and its rules"),
+    secrets: nullable(obj({ needed: arr(str()), missing: arr(str()) }, ["needed", "missing"])),
   }),
   additionalProperties: true,
 };
