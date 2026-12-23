@@ -126,7 +126,7 @@ const PARTNER_TOPUPS: Record<string, Shape> = {
     status: "201",
     body: obj({
       organization: str(), usd: num, toman: { ...int, description: "the figure the customer was shown; 409 with a new quote when the rate moved" },
-      plan: obj({ plan: { type: "string", enum: ["starter", "pro", "max"] } as Schema, newOnly: bool, maxUsd: num }, ["plan"]),
+      plan: obj({ plan: { type: "string", enum: ["starter", "pro", "max", "ultra"] } as Schema, newOnly: bool, maxUsd: num }, ["plan"]),
     }, ["organization", "usd", "toman"]),
     response: obj({ order: PartnerOrder }),
   },
@@ -140,7 +140,7 @@ const PARTNER_TOPUPS: Record<string, Shape> = {
   "POST /v1/billing/partner/topups/{id}/failed": { body: obj({ reason: str() }), response: obj({ order: PartnerOrder }) },
   "POST /v1/billing/partner/signups": {
     status: "202",
-    body: obj({ email: str("the address to open an organization for"), ip: str("the customer's address, for the per-address limit"), next: str("charge | plans — where the link returns the customer (default charge)"), plan: { type: "string", enum: ["starter", "pro", "max"], description: "with next: plans, the size the customer chose" } as Schema }, ["email"]),
+    body: obj({ email: str("the address to open an organization for"), ip: str("the customer's address, for the per-address limit"), next: str("charge | plans — where the link returns the customer (default charge)"), plan: { type: "string", enum: ["starter", "pro", "max", "ultra"], description: "with next: plans, the size the customer chose" } as Schema }, ["email"]),
     response: obj({ status: str("sent: the link is mailed; exists: the address already has a login (answered 200)") }),
   },
 };
@@ -148,7 +148,7 @@ const PARTNER_TOPUPS: Record<string, Shape> = {
 // The foldrun subscription (14 Nov 2026, FOL-173; one for every hosted
 // account since 23 Nov 2026): Pro or Max, paid from the wallet for thirty
 // days and renewed from it.
-const PLAN_NAME = { type: "string", enum: ["starter", "pro", "max"] } as Schema;
+const PLAN_NAME = { type: "string", enum: ["starter", "pro", "max", "ultra"] } as Schema;
 // Credits are always spendable. Keep the old boolean on every API pin (owner, 16 Dec 2026).
 const legacyExtraUsage = { ...bool, deprecated: true, description: "Always true. Wallet spending is automatic up to the monthly limit." };
 const CodingPlan = obj(
@@ -156,12 +156,13 @@ const CodingPlan = obj(
     plan: PLAN_NAME,
     // null must be in the enum as well as the type (Codex): a plan with no
     // change waiting answers nextPlan: null.
-    nextPlan: { type: ["string", "null"], enum: ["starter", "pro", "max", null], description: "a change that takes effect at the renewal (a downgrade), or null" } as Schema,
+    nextPlan: { type: ["string", "null"], enum: ["starter", "pro", "max", "ultra", null], description: "a change that takes effect at the renewal (a downgrade), or null" } as Schema,
     status: { type: "string", enum: ["active", "ended"] } as Schema,
     periodStart: str("ISO time"),
     periodEnd: str("ISO time; renewed from the wallet then, unless cancelled"),
     priceUsd: num,
     renew: bool,
+    terms: { ...obj({ credit: nullable(num), weekCap: nullable(num), monthCap: nullable(num), proMonth: nullable(num) }), description: "the amounts this period was bought with, USD at list price, kept until it renews; absent: the current ones" } as Schema,
     extraUsage: legacyExtraUsage,
     extraUsageCapUsd: { ...nullable(num), description: "the most the wallet may spend in a period, in USD; null: no limit beyond the balance" } as Schema,
   },
@@ -182,7 +183,7 @@ const Entitlement = {
   description: "kind active (plan, source subscription | wallet, paidThrough, renews), exempt (reason self-hosted | platform | operator), none, or unreadable",
   properties: {
     kind: { type: "string", enum: ["active", "exempt", "none", "unreadable"] },
-    plan: str("active: the plan held — starter, pro or max, or wallet"),
+    plan: str("active: the plan held — starter, pro, max or ultra, or wallet"),
     source: { type: "string", enum: ["subscription", "wallet"] },
     paidThrough: nullable(str("ISO time")),
     renews: bool,
@@ -196,8 +197,10 @@ const ExtraUsage = obj(
   ["on", "capUsd", "spentUsd", "heldUsd", "periodStart", "periodEnd"],
 );
 const PlanOffer = obj({
-  prices: obj({ starter: nullable(num), pro: nullable(num), max: nullable(num) }),
-  available: obj({ starter: bool, pro: bool, max: bool }),
+  prices: obj({ starter: nullable(num), pro: nullable(num), max: nullable(num), ultra: nullable(num) }),
+  available: obj({ starter: bool, pro: bool, max: bool, ultra: bool }),
+  credits: { ...obj({ starter: nullable(num), pro: nullable(num), max: nullable(num), ultra: nullable(num) }), description: "each plan's subscription credit per period, USD at list price; null: not set" } as Schema,
+  weeklyCaps: { ...obj({ starter: nullable(num), pro: nullable(num), max: nullable(num), ultra: nullable(num) }), description: "the most of it one week allows, USD at list price; null: no weekly cap" } as Schema,
   plan: nullable(CodingPlan),
   balanceUsd: num,
   allowance: nullable(PlanAllowance),
@@ -230,7 +233,7 @@ const CODING_PLANS: Record<string, Shape> = {
   },
   "POST /v1/billing/partner/plans/offer": {
     body: obj({ organization: str("a sign-in email or the organization id") }, ["organization"]),
-    response: obj({ organization: obj({ label: str() }), prices: obj({ starter: nullable(num), pro: nullable(num), max: nullable(num) }), available: obj({ starter: bool, pro: bool, max: bool }), plan: nullable(obj({ plan: PLAN_NAME, status: str(), periodEnd: str() })), shortfallUsd: obj({ starter: nullable(num), pro: nullable(num), max: nullable(num) }) }),
+    response: obj({ organization: obj({ label: str() }), prices: obj({ starter: nullable(num), pro: nullable(num), max: nullable(num), ultra: nullable(num) }), available: obj({ starter: bool, pro: bool, max: bool, ultra: bool }), plan: nullable(obj({ plan: PLAN_NAME, status: str(), periodEnd: str() })), shortfallUsd: obj({ starter: nullable(num), pro: nullable(num), max: nullable(num), ultra: nullable(num) }) }),
   },
 };
 

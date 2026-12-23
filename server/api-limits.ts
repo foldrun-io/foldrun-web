@@ -53,11 +53,13 @@ export interface Tier {
  *  platform plans until FOL-396 removed them: none and Starter have what
  *  Free had, Pro what the old Starter had, Max what the old Pro had — the
  *  same mapping as the sizes' compute limits (coding-plans.ts SIZE_LIMITS). */
-export const TIERS: Record<"none" | "starter" | "pro" | "max", Tier> = {
+export const TIERS: Record<"none" | "starter" | "pro" | "max" | "ultra", Tier> = {
   none: { read: 300, write: 60 },
   starter: { read: 300, write: 60 },
   pro: { read: 600, write: 120 },
   max: { read: 3000, write: 600 },
+  // More Claude use, not a bigger platform: Max's own rate (owner, 23 Dec 2026).
+  ultra: { read: 3000, write: 600 },
 };
 export const ACCOUNT_MULTIPLE = 3;
 
