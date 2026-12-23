@@ -1,6 +1,6 @@
 import { projectQuery } from "@/server/body";
 import { versionedJson } from "@/server/api-version";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { oauthBefore, revokeReplaced } from "@/platform/oauth-revoke";
 import { generateClientKey, publicJwkOf } from "@/lib/oauth-assertion";
 import { generateDpopKey } from "@/lib/oauth-dpop";
@@ -195,7 +195,7 @@ export async function DELETE(req: NextRequest) {
     await forgetSecretHealth(tenant, healthKey(body.name, scope ? "workspace" : "account", scope));
     const revoked = await revokeReplaced(tenant, body.name, scope, before);
     await audit("secret.deleted", { actor: actor.name, tenant, subject: body.name, detail: { name: body.name, ...(scope ? { workspace: scope } : {}), ...(revoked ? { revoked } : {}) } });
-    return NextResponse.json({ ok: true, ...(revoked ? { revoked } : {}) });
+    return versionedJson(req, { ok: true, ...(revoked ? { revoked } : {}) });
   } catch (err) {
     return errorResponse(err);
   }

@@ -8,8 +8,9 @@
 // before a field is touched. Each route still checks its own fields' types.
 
 import { ApiError } from "./api.ts";
-import { requestVersion } from "./api-version.ts";
-import { foreignRequestPath, projectNamesOnly, projectQueryParam, projectQueryRefusal, projectRequestNames } from "./project-request-names.ts";
+import { markOldProjectNames } from "./api-version.ts";
+import { legacyAliasOpen, legacySunset } from "./legacy-routes.ts";
+import { foreignRequestPath, projectQueryParam, projectQueryRefusal, projectRequestNames, type OldNames } from "./project-request-names.ts";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -41,27 +42,39 @@ export async function optionalJsonObject(req: Request): Promise<JsonObject | und
   return bytes.byteLength === 0 ? undefined : ownNames(req, parseJsonObject(new TextDecoder().decode(bytes)));
 }
 
+/** How this request treats the old project names: read (and collected for
+ *  the Deprecation and Sunset headers) until api.legacy_sunset has passed,
+ *  then refused, on every pin (server/project-request-names.ts). */
+function oldNames(): OldNames {
+  const sunset = legacySunset();
+  return { refusedSince: legacyAliasOpen(undefined, sunset) ? null : sunset, seen: [] };
+}
+
 /** A /v1 body's `project`/`projects` read as the names routes read
- *  (server/project-request-names.ts): from Foldrun-Version 2026-12-29 the
- *  old names are a 400, earlier pins may send either. Other doors' bodies
- *  are left alone. */
+ *  (server/project-request-names.ts). An old name is read until the sunset,
+ *  and its answer says it is deprecated; past the sunset it is a 400 naming
+ *  the new one. Other doors' bodies are left alone. */
 export function ownNames<T>(req: Request, body: T): T {
   let path: string;
   try { path = new URL(req.url).pathname; } catch { return body; }
   if (!path.startsWith("/v1/") || foreignRequestPath(path)) return body;
-  const refusal = projectRequestNames(req.method.toUpperCase(), path, body, projectNamesOnly(requestVersion(req)));
+  const old = oldNames();
+  const refusal = projectRequestNames(req.method.toUpperCase(), path, body, old);
   if (refusal) throw new ApiError(refusal, 400);
+  if (old.seen?.length) markOldProjectNames(req);
   return body;
 }
 
-/** The project a /v1 route's query string names (`?project=`), or null. A
- *  caller on Foldrun-Version 2026-12-29 or later that sends the older
- *  `?workspace=` gets a 400 naming `project`; earlier pins may send either. */
+/** The project a /v1 route's query string names (`?project=`), or null. The
+ *  older `?workspace=` is read until the sunset, its answer marked
+ *  deprecated; past the sunset it is a 400 naming `project`. */
 export function projectQuery(req: Request): string | null {
   let params: URLSearchParams;
   try { params = new URL(req.url).searchParams; } catch { return null; }
-  const refusal = projectQueryRefusal(params, projectNamesOnly(requestVersion(req)));
+  const old = oldNames();
+  const refusal = projectQueryRefusal(params, old);
   if (refusal) throw new ApiError(refusal, 400);
+  if (old.seen?.length) markOldProjectNames(req);
   return projectQueryParam(params);
 }
 

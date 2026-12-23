@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
     const r = await checkAuthorizeRequest(q, origin);
     const iss = issuerOf(origin).issuer;
     if (body.decision === "deny") {
-      return NextResponse.json({ ok: true, redirect: redirectWith(r.redirectUri, { error: "access_denied", error_description: "the person said no", state: r.state, iss }) });
+      return versionedJson(req, { ok: true, redirect: redirectWith(r.redirectUri, { error: "access_denied", error_description: "the person said no", state: r.state, iss }) });
     }
     if (body.decision !== "approve") return refuse('expected { decision: "approve" | "deny" }', 400);
     // FOL-317: a connected app is a credential; a provisional login grants none.
@@ -173,7 +173,7 @@ export async function POST(req: NextRequest) {
       subject: r.client.client_name,
       detail: { client: r.client.client_id, redirectHost: new URL(r.redirectUri).host, access, workspaces: workspaces ?? "all" },
     });
-    return NextResponse.json({ ok: true, redirect: redirectWith(r.redirectUri, { code, state: r.state, iss }) });
+    return versionedJson(req, { ok: true, redirect: redirectWith(r.redirectUri, { code, state: r.state, iss }) });
   } catch (err) {
     return failure(err, q, origin);
   }

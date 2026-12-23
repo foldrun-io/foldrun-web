@@ -33,7 +33,7 @@ import { PROJECT_RESPONSE_ROUTES, projectResponseNames } from "./project-respons
 import { API_VERSION } from "./release.ts";
 import { accountRouteRemovals, inboundRouteRemovals, organizationRouteRemovals, projectRouteRemovals, shelfRouteRemovals } from "./v1-path.ts";
 import { PUBLIC_NAME_ROUTES, fromPublic, withOldNamesBeside } from "./public-names.ts";
-import { legacyDeprecations, routedPath } from "./legacy-routes.ts";
+import { LEGACY_ALIAS_DEPRECATED_AT, LEGACY_ALIAS_LINK, legacyDeprecations, legacySunset, routedPath } from "./legacy-routes.ts";
 import { PROJECT_REQUEST_VERSION } from "./project-request-names.ts";
 
 export const CURRENT_API_VERSION = API_VERSION;
@@ -163,7 +163,7 @@ export const VERSION_CHANGES: VersionChange[] = [
     // change is to what a request may send; answers are as they were, so
     // nothing is downgraded. Older pins keep sending the old names.
     version: PROJECT_REQUEST_VERSION,
-    summary: "Requests use project names: the query parameter ?project= (was ?workspace=) and the body fields project, projects, allProjects and ifProjects (were workspace, workspaces, allWorkspaces and ifWorkspaces), checklist.project on PATCH /v1/me/onboarding, preferences[].project on PATCH /v1/me/notifications, and shown.projects and shown.allProjects on POST /v1/mcp/oauth/authorize. An old name is a 400 that names the new one. Older pins may send either name. The audit action secret.workspaces is secret.projects, and older pins see secret.workspaces.",
+    summary: "Requests use project names: the query parameter ?project= (was ?workspace=) and the body fields project, projects, allProjects and ifProjects (were workspace, workspaces, allWorkspaces and ifWorkspaces), checklist.project on PATCH /v1/me/onboarding, preferences[].project on PATCH /v1/me/notifications, and shown.projects and shown.allProjects on POST /v1/mcp/oauth/authorize. The old names are deprecated: on every version they are still read until the old routes' sunset, with Deprecation and Sunset headers, then they are a 400 that names the new one. The audit action secret.workspaces is secret.projects, and older pins see secret.workspaces.",
     routes: PROJECT_REQUEST_ROUTES,
     downgrade: (body) => body,
   },
@@ -601,7 +601,29 @@ export function versionedJson(
   const out = oldNamesFor(req, method, path, downgradeBody(current, pinned, { method, path, status: init.status ?? 200 }, changes));
   const res = NextResponse.json(out, init);
   CURRENT_BODIES.set(res, current);
+  if (OLD_PROJECT_NAMES.has(req)) Object.entries(oldProjectNameHeaders()).forEach(([k, v]) => res.headers.set(k, v));
   return res;
+}
+
+/** Requests that used an old project name (`workspace`, `workspaces`,
+ *  `allWorkspaces`, `ifWorkspaces`, `?workspace=`) still read before the
+ *  sunset: marked by server/body.ts, answered with the deprecation headers. */
+const OLD_PROJECT_NAMES = new WeakSet<Request>();
+
+export function markOldProjectNames(req: Request): void {
+  OLD_PROJECT_NAMES.add(req);
+}
+
+export function usedOldProjectNames(req: Request): boolean {
+  return OLD_PROJECT_NAMES.has(req);
+}
+
+/** The Deprecation, Sunset and Link headers the old routes carry
+ *  (server/api-limits.ts), for an answer to a request that used an old
+ *  project name. No Sunset while api.legacy_sunset is unset. */
+export function oldProjectNameHeaders(): Record<string, string> {
+  const sunsetAt = legacySunset();
+  return deprecationHeaders({ deprecatedAt: LEGACY_ALIAS_DEPRECATED_AT, sunsetAt: sunsetAt ?? undefined, link: LEGACY_ALIAS_LINK });
 }
 
 /** Each versioned answer's body in today's shape, before any downgrade:

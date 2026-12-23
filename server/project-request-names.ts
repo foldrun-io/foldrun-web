@@ -4,11 +4,15 @@
 // this turns a request's new names into those, once, before any route reads
 // it, so no route has to learn the new name.
 //
-// From Foldrun-Version 2026-12-29 (PROJECT_REQUEST_VERSION) requests take
-// only the new names: an old name is a 400 that names the new one. A caller
-// pinned earlier keeps sending the old names (and may send the new ones, as
-// it could since 22 Dec 2026). Sending both spellings of one field is a 400
-// on every pin.
+// From Foldrun-Version 2026-12-29 (PROJECT_REQUEST_VERSION) the documented
+// names are the new ones. The old names stay readable on every pin for the
+// same 30 days as the old routes (owner, 22 Dec 2026): until the console's
+// api.legacy_sunset has passed (server/legacy-routes.ts), a request that
+// uses one is answered, with the Deprecation, Sunset and Link headers the
+// old routes carry. Past the sunset an old name is a 400 that names the new
+// one, on every pin, as an old route is a 404 on every pin then. Unset, the
+// sunset has no end and old names stay readable. Sending both spellings of
+// one field is a 400 on every pin, always.
 //
 // Only Foldrun's own request fields: the top level of a JSON body, the few
 // nested places PROJECT_REQUEST_NESTED names, and the query string. Any
@@ -47,25 +51,28 @@ function both(next: string, old: string): string {
   return `send only one of ${next} and ${old}: ${old} is the older name of ${next}`;
 }
 
-function renamed(next: string, old: string): string {
-  return `${old} is now ${next} (Foldrun-Version ${PROJECT_REQUEST_VERSION}): send ${next}`;
+function renamed(next: string, old: string, sunset: string): string {
+  return `${old} is now ${next} (Foldrun-Version ${PROJECT_REQUEST_VERSION}); the old name was read until ${sunset}: send ${next}`;
 }
 
-/** Is this caller's version one that takes only the new names? */
-export function projectNamesOnly(version: string): boolean {
-  return version >= PROJECT_REQUEST_VERSION;
+/** How one request treats the old names. `refusedSince`: the sunset that
+ *  has passed (old names are a 400), or null while they are still read.
+ *  `seen`: the old names it used, collected for the deprecation headers. */
+export interface OldNames {
+  refusedSince?: string | null;
+  seen?: string[];
 }
 
 /** One object's new names moved to the names routes read, in place.
- *  `only`: the caller's version takes only the new names, so an old one is
- *  refused. Returns the refusal message (the caller answers 400), or null. */
-export function projectRequestBody(body: unknown, only = false): string | null {
+ *  Returns the refusal message (the caller answers 400), or null. */
+export function projectRequestBody(body: unknown, old_: OldNames = {}): string | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const o = body as Record<string, unknown>;
   for (const [next, old] of PROJECT_REQUEST_NAMES) {
     const hasOld = Object.prototype.hasOwnProperty.call(o, old);
     if (!Object.prototype.hasOwnProperty.call(o, next)) {
-      if (hasOld && only) return renamed(next, old);
+      if (hasOld && old_.refusedSince) return renamed(next, old, old_.refusedSince);
+      if (hasOld) old_.seen?.push(old);
       continue;
     }
     if (hasOld) return both(next, old);
@@ -77,8 +84,8 @@ export function projectRequestBody(body: unknown, only = false): string | null {
 
 /** A whole request body for `method path`: its top level and the nested
  *  places that route names. Returns the first refusal, or null. */
-export function projectRequestNames(method: string, path: string, body: unknown, only = false): string | null {
-  const top = projectRequestBody(body, only);
+export function projectRequestNames(method: string, path: string, body: unknown, old_: OldNames = {}): string | null {
+  const top = projectRequestBody(body, old_);
   if (top) return top;
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   for (const n of PROJECT_REQUEST_NESTED) {
@@ -86,27 +93,28 @@ export function projectRequestNames(method: string, path: string, body: unknown,
     const each = n.at.endsWith("[]");
     const inner = (body as Record<string, unknown>)[each ? n.at.slice(0, -2) : n.at];
     for (const item of each ? (Array.isArray(inner) ? inner : []) : [inner]) {
-      const refusal = projectRequestBody(item, only);
+      const refusal = projectRequestBody(item, old_);
       if (refusal) return `${n.at}: ${refusal}`;
     }
   }
   return null;
 }
 
-/** A query string's project names: both spellings of one name (every pin),
- *  or an old name from a caller whose version takes only the new ones. The
- *  refusal (a 400), or null. */
-export function projectQueryRefusal(params: URLSearchParams, only = false): string | null {
+/** A query string's project names: both spellings of one name (always),
+ *  or an old name past the sunset. The refusal (a 400), or null; an old name
+ *  still read goes into `seen`. */
+export function projectQueryRefusal(params: URLSearchParams, old_: OldNames = {}): string | null {
   for (const [next, old] of PROJECT_REQUEST_NAMES) {
     if (params.has(next) && params.has(old)) return both(next, old);
-    if (only && params.has(old)) return renamed(next, old);
+    if (params.has(old) && old_.refusedSince) return renamed(next, old, old_.refusedSince);
+    if (params.has(old)) old_.seen?.push(old);
   }
   return null;
 }
 
 /** The project a query string names: `?project=`, or the older `?workspace=`.
- *  Routes read it through projectQuery (server/body.ts), which refuses the
- *  old name for a current caller first; this plain reader is for the
+ *  Routes read it through projectQuery (server/body.ts), which marks the
+ *  old name deprecated (or refuses it past the sunset) first; this plain reader is for the
  *  platform's own bookkeeping (idempotency, freshness), which only needs the
  *  name. Read in the route, because the proxy cannot change the URL a route
  *  handler sees (a rewrite keeps the original, server/legacy-routes.ts). */

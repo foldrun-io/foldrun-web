@@ -241,8 +241,9 @@ test("identity uses the issuer's subject for both project query spellings", asyn
     assert.equal(res.status, 200, query);
     assert.equal((await res.json()).subject.replace("<agent>", "worker"), signed);
   }
-  const old = await identity(new NextRequest("http://x/v1/identity?workspace=desk", { headers: { authorization: `Bearer ${key}` } }));
-  assert.equal(old.status, 400, "the old query name is refused on the current version");
+  const unpinned = await identity(new NextRequest("http://x/v1/identity?workspace=desk", { headers: { authorization: `Bearer ${key}` } }));
+  assert.equal(unpinned.status, 200, "the old query name is read until the sunset");
+  assert.match(unpinned.headers.get("deprecation") ?? "", /^@\d+$/);
 });
 
 test("jobs reads project values before a partial settings update", async () => {
