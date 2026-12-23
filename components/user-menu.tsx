@@ -9,19 +9,16 @@ import { $t } from "@/i18n";
 import Link from "@foldrun/ui/react/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Check, Mail, BookOpen, CircleHelp, CreditCard, Ellipsis, ExternalLink, LogOut, Monitor, Moon, Settings, Sparkles, Sun, User, BarChart3, Activity } from "lucide-react";
+import { Mail, BookOpen, CircleHelp, CreditCard, Ellipsis, ExternalLink, LogOut, Monitor, Moon, Settings, Sparkles, Sun, User, BarChart3, Activity } from "lucide-react";
 import { Avatar } from "./avatar";
 import { useHosted } from "./edition";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@foldrun/ui/react/menu";
 import { Segmented } from "@foldrun/ui/react/segmented";
 import { THEMES, type Theme } from "./theme-model";
 import { LanguageMenuItems } from "./language-switch";
+import { ACCOUNT_CHANNEL } from "./open-organization";
 import { ROLE_LABEL } from "./value-labels";
-import { Toast } from "@foldrun/ui/react/toast";
 import { useMyInvites } from "./my-invites";
-
-/** Tabs of one browser tell each other when the session moved to another account. */
-export const ACCOUNT_CHANNEL = "foldrun-account";
 
 const THEME_ICON = { system: Monitor, light: Sun, dark: Moon } as const;
 
@@ -38,9 +35,8 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
   const qs = tenantParam !== "default" ? `?tenant=${tenantParam}` : "";
   const hosted = useHosted();
 
-  const [who, setWho] = useState<{ email?: string; tenant?: string; avatar?: string | null; organizations?: { tenant: string; role: string; current: boolean }[] }>({});
+  const [who, setWho] = useState<{ email?: string; tenant?: string; avatar?: string | null }>({});
   const [theme, setThemeState] = useState<Theme>("system");
-  const [switchFailed, setSwitchFailed] = useState(false);
   // Invites to other accounts that wait on this person (FOL-464).
   const [invites] = useMyInvites();
 
@@ -90,16 +86,6 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
   };
 
   const name = who.tenant ?? tenantParam;
-  // One login may be in several accounts (FOL-464): the session is for one,
-  // and choosing another makes a new session there and loads the dashboard.
-  const accounts = (who.organizations?.length ?? 0) > 1 ? who.organizations! : [];
-  const openAccount = async (account: string) => {
-    const res = await fetch("/v1/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ organization: account }) }).catch(() => null);
-    if (res?.ok) {
-      if (typeof BroadcastChannel !== "undefined") new BroadcastChannel(ACCOUNT_CHANNEL).postMessage("moved");
-      window.location.assign(new URL("/dashboard", window.location.origin).href);
-    } else setSwitchFailed(true);
-  };
   const items = [
     { name: $t("components.user-menu.profile"), href: `/dashboard/profile${qs}`, icon: User },
     hosted ? { name: $t("components.user-menu.billing"), href: `/dashboard/billing${qs}`, icon: CreditCard } : { name: $t("components.user-menu.usage"), href: `/dashboard/usage${qs}`, icon: BarChart3 },
@@ -116,7 +102,6 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
 
   return (
     <>
-    {switchFailed && <Toast onDone={() => setSwitchFailed(false)}>{$t("components.user-menu.switchFailed")}</Toast>}
     <Menu onOpenChange={(o) => o && setThemeState(currentTheme())}>
       <MenuTrigger asChild>
         {wide ? (
@@ -148,19 +133,6 @@ export function UserMenu({ wide = false }: { wide?: boolean } = {}) {
           <p className="text-xs text-fg-muted">{$t("components.user-menu.signedInAs")}</p>
           <p className="truncate text-sm text-fg">{who.email ?? name}</p>
         </div>
-        {accounts.length > 0 && (
-          <>
-            <MenuSeparator />
-            <MenuLabel>{$t("components.user-menu.accounts")}</MenuLabel>
-            {accounts.map((a) => (
-              <MenuItem key={a.tenant} disabled={a.current} onSelect={() => void openAccount(a.tenant)}>
-                <span className="min-w-0 flex-1 truncate font-mono text-xs">{a.tenant}</span>
-                <span className="text-xs text-fg-muted">{ROLE_LABEL[a.role] ?? a.role}</span>
-                {a.current && <Check className="size-3.5!" aria-hidden />}
-              </MenuItem>
-            ))}
-          </>
-        )}
         {invites.length > 0 && (
           <>
             <MenuSeparator />

@@ -1929,6 +1929,7 @@
     "websocketMessage": "پیامی که فرستاده می‌شود (اختیاری)"
   },
   "topbar": {
+    "switchFailed": "آن سازمان باز نشد. دوباره تلاش کنید.",
     "accountsYouBelongToAppearHere": "سازمان‌هایی که عضو آن‌ها هستید اینجا نمایش داده می‌شوند.",
     "agentsFlows": "{agents} ایجنت · {flows} فلو",
     "allWorkspace": "همه {@workspace.other}",
@@ -2005,8 +2006,6 @@
     "theme": "پوسته",
     "usage": "مصرف",
     "whatSNew": "تازه‌ها",
-    "accounts": "سازمان‌ها",
-    "switchFailed": "آن سازمان باز نشد. دوباره تلاش کنید.",
     "invites": "دعوت‌ها",
     "joinAccount": "پیوستن به {account}",
     "invitesWaiting": "{n, plural, one {# دعوت در انتظار} other {# دعوت در انتظار}}"

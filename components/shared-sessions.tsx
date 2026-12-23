@@ -15,7 +15,7 @@ import { Count, Panel } from "@foldrun/ui/react/page";
 import { Toast } from "@foldrun/ui/react/toast";
 import { LocalTime } from "@/components/local-time";
 import { WithEmails } from "@/components/email";
-import { ACCOUNT_CHANNEL } from "@/components/user-menu";
+import { ACCOUNT_CHANNEL } from "@/components/open-organization";
 import type { SharedOverviewView } from "@/server/shared-agent";
 
 const WHEN: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
