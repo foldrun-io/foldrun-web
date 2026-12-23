@@ -29,6 +29,8 @@ import { opsLog } from "../../foldrun-core/src/ops-log.ts";
 
 interface Seen {
   tenant?: string;
+  /** The id on the answer's `request-id` header, for the refusal's body. */
+  requestId?: string;
 }
 const STORE = Symbol.for("foldrun.access-log.store");
 const shared = globalThis as unknown as Record<symbol, AsyncLocalStorage<Seen> | undefined>;
@@ -37,10 +39,15 @@ function store(): AsyncLocalStorage<Seen> {
 }
 
 /** Run one request's handling so noteTenant can find where to write. */
-export function withAccessLog<T>(fn: () => T): { result: T; seen: Seen } {
-  const seen: Seen = {};
+export function withAccessLog<T>(fn: () => T, requestId?: string): { result: T; seen: Seen } {
+  const seen: Seen = requestId ? { requestId } : {};
   const result = store().run(seen, fn);
   return { result, seen };
+}
+
+/** The running request's id; undefined outside one. */
+export function currentRequestId(): string | undefined {
+  return store().getStore()?.requestId;
 }
 
 /** The caller resolved to this account (first answer wins). */

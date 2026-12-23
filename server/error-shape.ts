@@ -15,6 +15,7 @@ import { RESOLVED_VERSION_HEADER, ERROR_SHAPE_HEADER, type ErrorShape } from "./
 import { actionFirst, brandedError, foldrunError } from "@/platform/error-catalog";
 import { sayInBrand } from "@/platform/brand-words";
 import { brandForHost, type Brand } from "./locale-host.ts";
+import { currentRequestId } from "./access-log.ts";
 
 /** A shape set for code that runs outside a request Next started — a test,
  *  or a handler called by another handler. */
@@ -75,7 +76,10 @@ export function errorBody(message: string, status: number, extra: Record<string,
   // (runbook step 0, 7 Dec 2026: platform brand-words.ts); foldrun's as they were.
   if (shape === "legacy") return { error: sayInBrand(message, brand), ...extra };
   const e = typeof extra.code === "string" ? brandedError(foldrunError(extra.code), brand) : null;
-  return { type: "error", error: { type: errorTypeFor(status), message: sayInBrand(actionFirst(message, e), brand), ...extra, ...(e ? { foldrun: e } : {}) } };
+  // `request_id` beside `error`, as Anthropic's API and the gateway answer:
+  // the id on the `request-id` header (24 Dec 2026).
+  const id = currentRequestId();
+  return { type: "error", error: { type: errorTypeFor(status), message: sayInBrand(actionFirst(message, e), brand), ...extra, ...(e ? { foldrun: e } : {}) }, ...(id ? { request_id: id } : {}) };
 }
 
 /** The brand of the running request's Host (FOLDRUN_CLOUDAGENT_HOSTS);

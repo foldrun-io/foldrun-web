@@ -73,9 +73,49 @@ test("a request id: the gateway's form, new each time, on the access line; /v1 i
 test("serve.mts puts the id on every /v1 answer before Next writes a header, and on its line", () => {
   const src = fs.readFileSync(path.join(import.meta.dirname, "../serve.mts"), "utf8");
   const set = src.indexOf('res.setHeader("request-id", requestId)');
-  const handled = src.indexOf("withAccessLog(() => handle(req, res))");
+  const handled = src.indexOf("handle(req, res)), requestId)");
   assert.ok(set > 0 && handled > set, "the header is set before the request is handed to Next");
   assert.match(src, /accessLine\([^)]*requestId\)/);
+});
+
+test("a refusal's body carries the answer's request id, in Anthropic's shape only", async () => {
+  const { errorBody } = await import("../server/error-shape.ts");
+  const { result } = withAccessLog(() => [errorBody("no", 404, {}, "anthropic"), errorBody("no", 404, {}, "legacy")], "req_fr_abc");
+  assert.equal(result[0]!.request_id, "req_fr_abc");
+  assert.deepEqual(result[1], { error: "no" });
+  assert.ok(!("request_id" in errorBody("no", 404, {}, "anthropic")), "outside a request: none made up");
+});
+
+test("an empty 405 or 500 under /v1 leaves as a JSON error; bodies, successes, HEAD, git and pages are untouched", async (t) => {
+  const { fillEmptyErrors } = await import("../server/empty-errors.ts");
+  const http = await import("node:http");
+  const server = http.createServer((req, res) => {
+    const id = "req_fr_t";
+    res.setHeader("request-id", id);
+    withAccessLog(() => {
+      fillEmptyErrors(req.method, req.url!, res);
+      const [, status, body] = /[/](\d{3})([a-z]*)$/.exec(req.url!)!;
+      res.statusCode = Number(status);
+      if (body === "text") res.setHeader("content-type", "text/plain");
+      if (body === "stream") res.write("part");
+      res.end(body === "text" ? "mine" : undefined);
+    }, id);
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => server.close());
+  const at = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const wrong = await fetch(`${at}/v1/projects/405`, { method: "PUT" });
+  assert.equal(wrong.status, 405);
+  assert.match(wrong.headers.get("content-type")!, /^application\/json/);
+  const said = (await wrong.json()) as { type: string; request_id: string; error: { type: string; message: string } };
+  assert.equal(said.type, "error");
+  assert.equal(said.request_id, "req_fr_t");
+  assert.match(said.error.message, /^PUT is not a method of \/v1\/projects\/405/);
+  assert.equal(((await (await fetch(`${at}/v1/x/500`)).json()) as { error: { type: string } }).error.type, "api_error");
+  assert.equal(await (await fetch(`${at}/v1/x/404text`)).text(), "mine");
+  assert.equal(await (await fetch(`${at}/v1/x/500stream`)).text(), "part");
+  for (const p of ["/v1/x/204", "/v1/git/acme/401", "/dashboard/404"]) assert.equal(await (await fetch(at + p)).text(), "", p);
+  assert.equal((await fetch(`${at}/v1/x/405`, { method: "HEAD" })).headers.get("content-type"), null);
 });
 
 test("the proxy treats /v1 itself as the API: the gate reads its Foldrun-Version, as on any /v1/ path", async () => {

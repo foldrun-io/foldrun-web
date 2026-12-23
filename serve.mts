@@ -18,6 +18,7 @@ import http from "node:http";
 import next from "next";
 import { createRunSocketDoor } from "./server/run-socket.ts";
 import { SERVER_TIMEOUTS, drainMs } from "./server/serve-config.ts";
+import { fillEmptyErrors } from "./server/empty-errors.ts";
 import { accessLine, loggedPath, newRequestId, pathOf, withAccessLog } from "./server/access-log.ts";
 
 const port = Number(process.env.PORT || 3900);
@@ -44,7 +45,8 @@ server.on("request", (req, res) => {
   // proxy's included: set before Next writes any header) and on the line.
   const requestId = loggedPath(pathOf(req.url)) ? newRequestId() : undefined;
   if (requestId) res.setHeader("request-id", requestId);
-  const { result, seen } = withAccessLog(() => handle(req, res));
+  // Inside the request's scope, so an answer filled in carries its id.
+  const { result, seen } = withAccessLog(() => (fillEmptyErrors(req.method, pathOf(req.url), res), handle(req, res)), requestId);
   res.once("close", () => accessLine(req.method, req.url, res.statusCode, startedAt, seen, requestId));
   void result.catch(() => {
     // Part of the answer already sent: cut it, so the client sees a broken
