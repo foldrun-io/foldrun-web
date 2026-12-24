@@ -1214,6 +1214,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   "POST /v1/auth/mfa/setup": ["409"],
   "POST /v1/auth/mfa/enable": ["409"],
   "POST /v1/auth/mfa/disable": ["409"],
+  // A rename onto a name taken, or of a file that changed meanwhile.
+  "PATCH /v1/projects/{project}/storage": ["409"],
   "* /v1/projects/{project}/restore": ["409"],
   "* /v1/projects/{project}/runs/{runId}/answer": ["409", "413"],
   "* /v1/projects/{project}/runs/{runId}/archive": ["206", "416"],
