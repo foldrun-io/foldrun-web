@@ -16,6 +16,7 @@ import { Page, PageHeader, IconBox, Panel, PanelList, SummaryCard, StatGrid, Sta
 import { Button } from "@foldrun/ui/react/button";
 import { Input } from "@foldrun/ui/react/input";
 import { Tooltip } from "@foldrun/ui/react/tooltip";
+import { EstimatedCost } from "@/components/estimated-cost";
 import { EvalMenu } from "./eval-actions";
 import { EvalSource } from "./eval-card";
 import { runHref } from "@/components/run-href";
@@ -179,7 +180,7 @@ export function GraderDetail({
           <Stat label={$t("workspace.evals-grader-card.graded30Days")} value={String(summary.graded)} />
           <Stat label={$t("workspace.evals-grader-card.passing30Days")} value={pct(summary.rate)} />
           <Stat label={$t("workspace.evals-grader-card.failed30Days")} value={String(summary.failed)} tone={summary.failed > 0 ? "danger" : undefined} />
-          <Stat label={$t("workspace.evals-grader-card.judgesCost")} value={usdDp(summary.costUsd, 4)} />
+          <Stat label={$t("workspace.evals-grader-card.judgesCost")} value={<>{usdDp(summary.costUsd, 4)}<EstimatedCost when={summary.costEstimated} /></>} />
         </StatGrid>
 
         {days.length > 0 && (

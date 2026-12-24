@@ -2618,6 +2618,10 @@
     "backToTool": "Back to the tool",
     "draftFailed": "The browser could not save this tool draft. Allow session storage to connect a new service from here."
   },
+  "estimated-cost": {
+    "estimated": "estimated price",
+    "help": "This model is not in the price list, so its cost is an estimate."
+  },
   "revision-message": {
     "fromGithub": "Pushed from GitHub {repo} · {sha}",
     "fromGitlab": "Pushed from GitLab {repo} · {sha}",

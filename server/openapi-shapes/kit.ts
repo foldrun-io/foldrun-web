@@ -111,6 +111,9 @@ export const RoomWait: Schema = { ...obj({ since: str(), why: str(), cpus: { typ
 /** A step whose sandbox waits for a machine (9 Dec 2026). */
 export const PlacementWait: Schema = { ...obj({ since: str(), kind: { type: "string", enum: ["placement", "machine", "capacity"] } }), type: ["object", "null"], description: "its sandbox waiting for a machine: placement (none has room yet), machine (one is being started for it) or capacity (the shared machines are at their size limit), since when; null or absent when it is not" };
 
+/** Beside a costUsd. */
+export const CostEstimated: Schema = { ...bool, description: "true when the costUsd beside it is at least partly an estimate: a model it used is not in the price list. Absent otherwise" };
+
 export const Run = obj({
   id: str(), flow: str(), status: str("queued | running | awaiting-approval | completed | failed | stopped"),
   startedAt: str(), finishedAt: str(), test: bool,
@@ -140,11 +143,13 @@ export const Run = obj({
           ...obj({ run: str(), at: { ...int, description: "the source agent's index in that run, from 0" }, time: str("when the answer was kept"), attempt: str() }),
           description: "with reuse: true, the earlier run whose kept answer this agent took (`{ run, step, at }`, at the time, for a caller pinned before 2026-12-14)",
         },
+        costUsd: { type: ["number", "null"], description: "the agent's token cost at the models' list prices, before the margin, all its attempts together; not the bill (chargedUsd). null: none was reported" },
+        costEstimated: CostEstimated,
         tokens: Tokens,
         estimatedUsd: { type: "number", description: "on one run (GET …/runs/{runId}, FOL-658): the agent's part of the run's estimatedUsd — its own model and tool calls foldrun's door has finished (every attempt's, the one still going included) at what each is charged, plus its share of the run's own line at list price. Absent in the runs list" },
         chargedUsd: { type: ["number", "null"], description: "on one run (FOL-658): the agent's part of the run's chargedUsd once the run is settled (its calls' share of each posted line, wallet and plan credit, and its share of the run's own line); null until then. The agents sum to the run's chargedUsd less any call the door could not tie to one (calls from before 4 Dec 2026). Absent in the runs list" },
         failure: { ...StepFailure, type: ["object", "null"], description: "a failed agent only: why it failed, in the run's fixed kinds (FOL-657). Absent on any other agent of the full run; null on one in a ?wait=true answer" },
-        tries: { type: "array", description: "one row per attempt", items: { ...obj({ failure: { ...StepFailure, type: ["object", "null"], description: "a failed attempt only: why that attempt failed, in the same kinds (FOL-657); null on another attempt in a ?wait=true answer" } }), additionalProperties: true } },
+        tries: { type: "array", description: "one row per attempt", items: { ...obj({ costUsd: { type: ["number", "null"] }, costEstimated: CostEstimated, failure: { ...StepFailure, type: ["object", "null"], description: "a failed attempt only: why that attempt failed, in the same kinds (FOL-657); null on another attempt in a ?wait=true answer" } }), additionalProperties: true } },
         events: { type: "array", items: obj({
           t: str(), type: str(), text: str(),
           browser: obj({
