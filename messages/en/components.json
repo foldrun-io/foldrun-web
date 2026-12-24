@@ -252,7 +252,7 @@
     "nothingMatches": "Nothing matches.",
     "passesTheCheck": "passes the check",
     "proposedFile": "{length} proposed file{length, plural, one {} other {s}}",
-    "nextPushReplaces": "This project follows {repo}. Saving works, but the next push to {branch} replaces what you save here unless the change is in the repository too.",
+    "nextPushReplaces": "This project follows {repo}. Saving works, but the next push to {branch} may replace what you save here unless the change is in the repository too.",
     "proposedFiles": "Proposed files",
     "readDocSection": "Read {length} doc section{length, plural, one {} other {s}}",
     "refused": "refused ({status})",
