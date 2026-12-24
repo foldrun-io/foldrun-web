@@ -56,7 +56,11 @@ test("the docs pages show the dashboard's own text, for each brand and language"
   }
 });
 
-test("the CLI prints the same text, for each brand", { skip: !fs.existsSync(new URL("../../foldrun-cli/bin/foldrun.mjs", import.meta.url)) }, () => {
+/** The CLI beside this checkout has `guide --prompt`; one released before it has no text to compare. */
+const cliBin = new URL("../../foldrun-cli/src/commands.mjs", import.meta.url);
+const cliPrompts = fs.existsSync(cliBin) && fs.readFileSync(cliBin, "utf8").includes("guide --prompt");
+
+test("the CLI prints the same text, for each brand", { skip: !cliPrompts }, () => {
   for (const brand of ["foldrun", "cloudagent"] as const) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-prompt-cli-"));
     const site = brand === "foldrun" ? "foldrun.io" : "cloudagent.ir";
