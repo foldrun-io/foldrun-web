@@ -1,4 +1,5 @@
-import { $t, localized } from "@/i18n";
+import { $t, currentLocale, localized } from "@/i18n";
+import { usdDp } from "./money";
 import type { CustomerModelPrice } from "@/platform/billing";
 // How the Usage page writes its figures, so the tabs agree (FOL-125).
 
@@ -13,9 +14,21 @@ export function longPromptPrice(over: NonNullable<CustomerModelPrice["over"]>, u
 /** Credits are whole at a glance and exact when small: "12,340", "0.35". */
 export function fmtCredits(n: number): string {
   const v = Math.abs(n) >= 100 ? Math.round(n) : Math.round(n * 100) / 100;
+  if (currentLocale() === "fa") return new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 }).format(v);
   const [whole, frac] = String(v).split(".");
   return `${whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${frac ? `.${frac}` : ""}`;
 }
+
+/** A price on screen: three significant digits, two decimals at least
+ *  ("$2.40", "$0.133", "$0.00667"). The exact figure is the API's. */
+export function usdShown(n: number): string {
+  if (!(n > 0)) return usdDp(n, 2);
+  const s = Number(n.toPrecision(3));
+  return usdDp(s, Math.min(8, Math.max(2, (String(s).includes("e") ? "" : String(s).split(".")[1] ?? "").length)));
+}
+/** The same price in credits: "240", "13.3", "0.667". */
+export const creditsShown = (n: number): string =>
+  new Intl.NumberFormat(currentLocale() === "fa" ? "fa-IR" : "en-US", { maximumSignificantDigits: 3 }).format(n);
 
 /** A quantity of a meter: three decimals at most, grouped. */
 export function fmtQuantity(n: number | null): string {

@@ -70,6 +70,13 @@ export function moneyAt(usd: number, rate: number | null | undefined, opts: { dp
   return $t("components.money.credits", { amount: `${n < 0 ? "−" : ""}${grouped}`, n: Math.abs(n) });
 }
 
+/** Credits already counted as credits (the wallet's own figures), as moneyAt
+ *  writes them: "1,240 credits". */
+export const creditsSaid = (n: number): string => moneyAt(n, 1);
+/** The same without the word, for a pair: "1,240" of "2,500 credits". */
+export const creditsFigure = (n: number): string =>
+  new Intl.NumberFormat(currentLocale() === "fa" ? "fa-IR" : "en-US", { maximumFractionDigits: 1 }).format(n);
+
 /** Short, for chrome, at the console's rate: "12.3k credits", "840
  *  credits"; no rate, "$142". */
 export function moneyShortAt(usd: number, rate: number | null | undefined): string {

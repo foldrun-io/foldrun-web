@@ -635,6 +635,7 @@
     "cachedIn": "Cached in",
     "chargedFromYourCreditBalanceCalls": "Charged from your credit balance; calls stop when it reaches zero.",
     "claudeOnYourClaudeCodePlan": "Direct Claude calls can use subscription credit. Cloud runs use wallet top-ups.",
+    "subscriptionWallet": "Your subscription credits pay first, then your top-ups.",
     "claudeSubscription": "Claude subscription",
     "customEndpoint": "Custom endpoint…",
     "everyStepRunsOnThisKey2": "Every agent runs on this key unless an agent, {@workspace.one} or the organization's AGENTS.md names its own <code>provider:</code>. Use an <strong>API key</strong> from your provider, or your own Claude login token.",

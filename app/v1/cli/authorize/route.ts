@@ -27,6 +27,7 @@ import { CLI_MODEL_GRANT, sessionCredential } from "@/server/auth";
 import { errorResponse, sessionUser, refuse, refuseWith } from "@/server/api";
 import { ACCOUNT_MOVED } from "@/server/auth";
 import { jsonObject } from "@/server/body";
+import { billing } from "@/platform/billing";
 import { openAuthorize, redirectAfter } from "@/server/oauth-sign-in";
 
 export async function GET(req: NextRequest) {
@@ -45,7 +46,10 @@ export async function GET(req: NextRequest) {
     // anyone typed anything — not a lookup of a typed code (Codex).
     if (req.nextUrl.searchParams.get("peek") !== "1") logCliLoginLookedUp(row.code, { phase: row.status, signedIn: Boolean(user && !(user instanceof Response)), sameNetwork: here && row.requestedFrom ? here === row.requestedFrom : null });
     const person = user && !(user instanceof Response) ? { role: (await roleOfUser(user.tenant, user.id)) ?? "viewer", workspaces: await allowedWorkspaces(user.tenant, user.id) } : null;
-    const modelAccess = { offered: person ? mayGrantModels(person) : false, ...CLI_MODEL_GRANT };
+    const offered = person ? mayGrantModels(person) : false;
+    // One wallet: the page then says the sign-in spends the organization's credits.
+    const oneWallet = offered && user && !(user instanceof Response) ? Boolean((await billing().walletFacts?.(user.tenant).catch(() => null))?.wallet) : false;
+    const modelAccess = { offered, ...CLI_MODEL_GRANT, ...(oneWallet ? { oneWallet } : {}) };
     return versionedJson(req, { ...row, sameNetwork: here && row.requestedFrom ? here === row.requestedFrom : null, modelAccess });
   } catch (err) {
     return errorResponse(err);

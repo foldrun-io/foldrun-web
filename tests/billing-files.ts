@@ -25,6 +25,7 @@ export const BILLING_FILES = [
   "components/billing-details-form.tsx",
   "components/low-balance-banner.tsx",
   "components/balance-pill.tsx",
+  "components/wallet-words.tsx",
   "components/manage-in-stripe.tsx",
   "components/support-banner.tsx",
 ];
@@ -61,7 +62,7 @@ export const NOTICES_STUB = `// What the dashboard says about money: the balance
 import type { Alert } from "@/components/overview-model";
 
 /** The balance to show (null when it cannot stop a run) and its alert. */
-export async function walletNotice(_tenant: string, _qs: string): Promise<{ balanceUsd: number | null; alert: Alert | null } | null> {
+export async function walletNotice(_tenant: string, _qs: string, _wide?: boolean): Promise<{ balanceUsd: number | null; alert: Alert | null } | null> {
   return null;
 }
 
@@ -197,6 +198,7 @@ export const BILLING_TESTS = [
   "admin-ops-logs.test.ts",
   "feedback-ops.test.ts",
   "billing-labels.test.ts",
+  "one-wallet-words.test.ts",
   "key-revoke-any-kind.test.ts",
   "raw-fetch-allow-hosted.json",
 ];

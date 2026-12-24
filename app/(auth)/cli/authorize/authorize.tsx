@@ -25,7 +25,7 @@ type Request = {
   approveBy?: string;
   /** One key (22 Nov 2026): whether this person may let the sign-in also
    *  call foldrun's models, and within which limits. */
-  modelAccess?: { offered: boolean; dailyUsd: number | null; walletUsd: number | null };
+  modelAccess?: { offered: boolean; oneWallet?: boolean; dailyUsd: number | null; walletUsd: number | null };
 };
 
 /** Claude Desktop's sign-in rows carry this machine name (server/oauth-sign-in.ts DESKTOP_HOST). */
@@ -236,7 +236,7 @@ export function CliAuthorize() {
           {/* koder is locked to the platform (owner, 29 Nov 2026): a sign-in that may call foldrun's models
               always does, on the plan then the wallet — said here, never asked. */}
           {request.modelAccess?.offered ? (
-            <p className="mt-3 rounded-md border border-line p-3 text-xs text-fg-muted">{$t("auth.cli-authorize-authorize.modelAccessTerms")}</p>
+            <p className="mt-3 rounded-md border border-line p-3 text-xs text-fg-muted">{request.modelAccess.oneWallet ? $t("auth.cli-authorize-authorize.modelAccessWallet") : $t("auth.cli-authorize-authorize.modelAccessTerms")}</p>
           ) : request.modelAccess ? (
             <p className="mt-3 text-xs text-fg-muted">{$t("auth.cli-authorize-authorize.modelAccessNotOffered")}</p>
           ) : null}
