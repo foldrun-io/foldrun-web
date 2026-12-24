@@ -407,6 +407,7 @@ export const SHAPES: Record<string, Shape> = {
       stripe: { ...bool, description: "card payments are configured on this install" },
       summary: obj({
         balanceUsd: num,
+        spendableUsd: { ...num, description: "with a subscription sold in credits: the balance and what the subscription can pay now; absent otherwise" },
         welcomeCredits: arr(obj({ leftUsd: num, expiresAt: { type: "string", format: "date-time" } }), "Unspent gifts in the balance, earliest expiry first. Only for callers with all projects."),
         burnPerDayUsd: { ...num, description: "average spend per day over the days with data, up to 30" },
         spend7dUsd: num, spend30dUsd: num,
