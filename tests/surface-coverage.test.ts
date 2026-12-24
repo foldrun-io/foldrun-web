@@ -112,6 +112,7 @@ const NOT_IN_CLI: Record<string, string> = {
   "GET /s/[token]": CALLBACK + "a share link, opened by whoever has it",
   "HEAD /s/[token]": CALLBACK + "a share link, opened by whoever has it",
   // Reached, by a path the scanner cannot evaluate.
+  "GET /v1/projects/[workspace]/flows": "`foldrun flow ls --to`: remoteListCmd, `/v1/projects/${ws}/${kind}`",
   "POST /v1/projects/[workspace]/agents": "`foldrun agent new --platform`: platformScaffold, `/v1/projects/${ws}/${kind}`",
   "POST /v1/projects/[workspace]/flows": "`foldrun flow new --platform`: platformScaffold, `/v1/projects/${ws}/${kind}`",
   "POST /v1/projects/[workspace]/deploy": "`foldrun deploy`: the URL is built from the platform's origin",
