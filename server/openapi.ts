@@ -1172,6 +1172,8 @@ const EXTRA_STATUSES: Record<string, string[]> = {
   // fuzz run found one more of these until they were listed together. A
   // "* path" entry applies to each method of that path. 5xx are not listed:
   // the fuzz reports a server error whatever the document says.
+  // An amount added by hand: only the platform team may, everyone else is told where credit comes from.
+  "POST /v1/billing": ["404"],
   "* /v1/billing/partner/plans": ["404"],
   "* /v1/billing/partner/topups/quote": ["404"],
   "* /v1/billing/partner/topups": ["404"],
