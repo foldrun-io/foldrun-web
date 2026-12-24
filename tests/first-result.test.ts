@@ -31,6 +31,8 @@ const { createFree, FIRST_PROJECT, WORKSPACE_NAME } = await import("../component
 const EN = JSON.parse(fs.readFileSync(new URL("../messages/en/first-result.json", import.meta.url), "utf8")) as { want: Record<string, string>; form: Record<string, string> };
 const FA = JSON.parse(fs.readFileSync(new URL("../messages/fa/first-result.json", import.meta.url), "utf8")) as typeof EN;
 
+const EN_PREVIEW = (EN as unknown as { preview: Record<string, string> }).preview;
+
 const DIGEST = "AI wins a prize\nhttps://a.test/1";
 const reader: PreviewStep = { agent: "r", status: "completed", run: "python3 read.py", result: '{"stories": []}' };
 const writer: PreviewStep = { agent: "w", status: "completed", result: JSON.stringify({ text: DIGEST }), data: { text: DIGEST } };
@@ -56,7 +58,7 @@ test("a sender that checks its connection first changes neither the text nor the
   assert.equal(m.finishedText(run([check, reader, { ...writer, result: "", data: undefined }, sender])), reader.result, "never the check's words");
   assert.deepEqual(say(run([{ ...pending(check), status: "running" }, pending(reader), pending(writer), pending(sender)], { outcome: "running" })), ["read:todo", "write:todo", "send:todo"], "the check is getting ready");
   assert.deepEqual(say(run([check, { ...pending(reader), status: "running" }, pending(writer), pending(sender)], { outcome: "running" })), ["read:current", "write:todo", "send:todo"]);
-  assert.equal(m.wasSent(run([check, reader, { ...writer, status: "failed" }, pending(sender)], { test: false, outcome: "failed" })), false, "a passed check is not a message sent");
+  assert.equal(m.sending(run([check, reader, { ...writer, status: "failed" }, pending(sender)], { test: false, outcome: "failed" })), "none", "a passed check is not a message sent");
 });
 
 test("a result reads as text: the text inside JSON, the only sentence in it, or itself", () => {
@@ -89,8 +91,46 @@ test("a sender that may not send does not make a Preview a failure; a real one, 
   assert.equal(m.previewState(stopped([{ type: "error", text: "the program crashed" }])), "failed");
   assert.equal(m.previewState(run([{ ...reader, status: "failed", events: noKey }, pending(writer), pending(sender)], { outcome: "failed" })), "failed", "a key the reading needs is a real gap");
   assert.deepEqual((["blocked", "bad", "waiting", "stopped", "queued", "quiet"] as const).map((outcome) => m.previewState(run([writer], { outcome }))), ["failed", "failed", "waiting", "stopped", "running", "done"]);
-  assert.equal(m.wasSent(run([reader, writer, sender], { test: false })), true);
-  assert.equal(m.wasSent(run([reader, writer, sender])), false);
+});
+
+test("what is said of the sending is only what the record shows", () => {
+  const real = (steps: PreviewStep[], o: Partial<PreviewRun> = {}) => run(steps, { test: false, outcome: "failed", ...o });
+  const sent = { ...sender, result: "Sent 1 message to Telegram." };
+  assert.equal(m.sending(real([reader, writer, sent], { outcome: "done" })), "all");
+  const quiet = block("real", real([reader, writer, { ...sender, result: "Sent nothing: there is no new story." }], { outcome: "done" }));
+  assert.match(quiet, /It was not sent\./);
+  assert.doesNotMatch(quiet, /It was sent/);
+  assert.equal(m.sending(run([reader, writer, sender])), null, "a test run sent nothing to speak of");
+  // A closing command that no tool marks as a sender may do anything.
+  const closing = { ...sender, sends: undefined };
+  assert.equal(m.sending(real([reader, writer, closing], { outcome: "done" })), null);
+  assert.doesNotMatch(block("real", real([reader, writer, closing], { outcome: "done" })), /sent/);
+  assert.doesNotMatch(block("real", real([reader, writer, { ...closing, status: "failed" }])), /sent/);
+  // A long digest goes out in parts, and the sender stopped at one of them.
+  const cut = block("real", real([reader, writer, { ...sender, status: "failed", result: null }]));
+  assert.match(cut, /It may not have been sent completely\./);
+  assert.doesNotMatch(cut, /It was (not )?sent/);
+  assert.match(block("real", real([reader, { ...writer, status: "failed" }, pending(sender)])), /It was not sent\./);
+});
+
+test("nothing was sent is said of the ready-made digest only; elsewhere, that sending was held back", () => {
+  const starter = (o: Partial<PreviewStep> = {}) => run([{ ...reader, agent: "news-reader" }, { ...writer, agent: "news-writer" }, { ...sender, agent: "news-sender", run: "python3 workspace/tools/news-send/run.py", ...o }], { flow: "news" });
+  assert.match(block("preview", starter()), /Nothing was sent\./);
+  for (const other of [run([reader, writer, sender], { flow: "news" }), run([writer], { flow: "news" }), starter({ run: undefined }), starter({ agent: "mailer" })]) {
+    const said = block("preview", other);
+    assert.match(said, /sending tools were held back/);
+    assert.doesNotMatch(said, /Nothing was sent/);
+  }
+  assert.doesNotMatch(EN_PREVIEW.hint, /nothing/i, "said before it is known which flow it is");
+});
+
+test("a run that cannot be read does not stay running, and says why", () => {
+  assert.deepEqual([400, 401, 403, 404].map((s) => m.afterRefusedRead(s, false)), ["clear", "clear", "clear", "clear"]);
+  assert.deepEqual([429, 500, 503].map((s) => m.afterRefusedRead(s, false)), ["again", "again", "again"]);
+  assert.equal(m.afterRefusedRead(404, true), "keep", "a finished run's text stays on the page");
+  const at = html(createElement(RunBlock, { of: "preview", tried: { run: null, state: null, starting: null, refused: { of: "preview", refusal: { text: EN_PREVIEW.unreadable } }, start: async () => {} }, tenant: "default", workspace: "desk", blocked: null, busy: false, onAsk: () => {} }));
+  assert.match(at, /This run cannot be shown/);
+  assert.doesNotMatch(at, /data-state|disabled=""/, "Preview can be pressed again");
 });
 
 test("the newest run of this flow is picked up, and a reason is one short line", () => {
@@ -123,11 +163,11 @@ const html = (node: Node, role: "owner" | "editor" | "viewer" = "owner", supply:
 const block = (of: "preview" | "real", r: PreviewRun) =>
   html(createElement(RunBlock, { of, tried: { run: r, state: m.previewState(r), starting: null, refused: null, start: async () => {} }, tenant: "default", workspace: "desk", blocked: null, busy: false, onAsk: () => {} }));
 
-test("a finished Preview shows the text, says nothing was sent, and a cost only when it is known", () => {
+test("a finished Preview shows the text, says sending was held back, and a cost only when it is known", () => {
   const done = block("preview", run([reader, writer, sender], { creditsPerUsd: 100, chargedUsd: null }));
   assert.match(done, /Your preview is ready/);
   assert.match(done, /AI wins a prize/);
-  assert.match(done, /Nothing was sent\./);
+  assert.match(done, /sending tools were held back/);
   assert.doesNotMatch(done, /It cost|Sent nothing|bg-danger/);
   assert.match(block("preview", run([reader, writer, sender], { creditsPerUsd: 100, chargedUsd: 0.042 })), /It cost 4\.2 credits\./);
   assert.doesNotMatch(block("preview", run([reader, writer, sender], { creditsPerUsd: 100, chargedUsd: 0 })), /It cost/);

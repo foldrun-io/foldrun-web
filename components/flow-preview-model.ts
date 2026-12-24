@@ -28,6 +28,7 @@ export interface PreviewStep {
 /** A run as GET …/runs/<id> gives it, the parts read here. */
 export interface PreviewRun {
   id: string;
+  flow?: string;
   test?: boolean;
   outcome: Outcome;
   steps: PreviewStep[];
@@ -109,8 +110,36 @@ export function previewState(run: PreviewRun): PreviewState {
   return isSuccess(outcome) || onlySendingRefused(run) ? "done" : "failed";
 }
 
-/** The run's sending place finished, in a run that may send. */
-export const wasSent = (run: PreviewRun): boolean => !run.test && run.steps.slice(sendingFrom(run.steps)).some((s) => s.status === "completed");
+/**
+ * What may be said of a real run's sending. Only a step the record marks as a
+ * sender (`sends`) is evidence: a closing command may do anything, so with no
+ * such step nothing is claimed. A sender that started and did not finish may
+ * have sent some of a long text already; one that says it sent nothing (the
+ * digest, on a day with no new story) is taken at its word.
+ */
+export function sending(run: PreviewRun): "all" | "part" | "none" | null {
+  if (run.test) return null;
+  const senders = run.steps.slice(sendingFrom(run.steps)).filter((s) => s.sends && s.status !== "skipped");
+  if (!senders.length) return null;
+  if (senders.every((s) => s.status === "completed")) return senders.every((s) => /^Sent nothing\b/.test(s.result ?? "")) ? "none" : "all";
+  return senders.every((s) => ["pending", "queued"].includes(s.status)) ? "none" : "part";
+}
+
+/** The ready-made digest (platform news-starter.ts), whose sender is known to
+ *  send nothing in a test run. Of any other flow the platform knows only that
+ *  it held back the sending tools. */
+export function isStarter(run: PreviewRun): boolean {
+  const { flow, steps } = run;
+  const senders = steps.filter((s) => s.sends);
+  return Boolean(flow) && senders.length > 0 && senders.every((s) => s.run?.startsWith(`python3 workspace/tools/${flow}-send/run.py`)) && steps.every((s) => s.agent.startsWith(`${flow}-`));
+}
+
+/** After a read of a followed run was refused: try again, keep what is on the
+ *  page (the run is over), or stop showing it as running and say why. */
+export function afterRefusedRead(status: number, over: boolean): "again" | "keep" | "clear" {
+  if (status >= 500 || status === 429) return "again";
+  return over ? "keep" : "clear";
+}
 
 /** How far it is, from the steps' own states. Before the first one starts,
  *  every phase is still to come. A flow of one step has only the writing. */

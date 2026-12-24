@@ -17,12 +17,15 @@ import { useTypedEarly } from "@/components/use-typed-early";
 export function AgentPrompt({
   project,
   exists = false,
+  names = [],
   className = "",
 }: {
   /** The project's name, when it is known. */
   project?: string;
   /** The project is there already; otherwise the prompt makes it. */
   exists?: boolean;
+  /** Names the organization's projects have: a new one cannot take them. */
+  names?: string[];
   className?: string;
 }) {
   const mayWrite = useCan("project:write");
@@ -35,7 +38,9 @@ export function AgentPrompt({
   const box = useTypedEarly((v) => setWant((t) => t || v));
 
   // Made in the browser, when it is asked for: the address is this page's own.
-  const text = () => agentPrompt({ app: window.location.origin, project, exists, want });
+  // A name that is taken is left out, so the coding agent asks for another.
+  const taken = exists ? undefined : names.find((n) => n === project?.trim());
+  const text = () => agentPrompt({ app: window.location.origin, project: taken ? undefined : project, exists, want });
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text());
@@ -81,6 +86,11 @@ export function AgentPrompt({
               className="mt-1.5 w-full resize-none"
             />
           </div>
+          {taken && (
+            <Callout size="sm" tone="warning" role="status">
+              {$t("agent-prompt.card.taken", { name: taken })}
+            </Callout>
+          )}
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" variant="secondary" size="md" onClick={() => void copy()} aria-live="polite">
               {state === "copied" ? <Check aria-hidden /> : <Copy aria-hidden />}

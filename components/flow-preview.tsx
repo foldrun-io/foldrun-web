@@ -2,7 +2,7 @@
 
 // Try a flow from the panel, before and after it is set up.
 //
-// Preview starts it as a test run (nothing leaves: core test-mode.ts) and
+// Preview starts it as a test run (sending is held back: core test-mode.ts) and
 // shows the text it wrote, right here. The real run is beside it, once what
 // it needs is filled in. Both read the run's own record, so a panel opened
 // again finds the run that is still going, whoever started it.
@@ -22,7 +22,7 @@ import { refusalOf, type Refusal } from "@/components/refusal-model";
 import { needs, useCan } from "@/components/role";
 import { useRunSupply } from "@/components/run-supply";
 import { runFromPublic } from "@/server/public-names";
-import { finishedText, firstLine, newestOf, phases, previewState, takePreview, wasSent, type Phase, type PreviewRun, type PreviewState } from "@/components/flow-preview-model";
+import { afterRefusedRead, finishedText, firstLine, isStarter, newestOf, phases, previewState, sending, takePreview, type Phase, type PreviewRun, type PreviewState } from "@/components/flow-preview-model";
 
 const LIVE_MS = 2_500;
 /** The charge is known a minute or more after the end. */
@@ -42,12 +42,13 @@ export interface FlowTry {
 export function useFlowTry({ tenant, workspace, flow }: { tenant: string; workspace: string; flow: string | null }): FlowTry {
   const supply = useRunSupply();
   const router = useRouter();
-  const [followed, setFollowed] = useState<{ flow: string; id: string } | null>(null);
+  const [followed, setFollowed] = useState<{ flow: string; id: string; of?: "preview" | "real" } | null>(null);
   const [record, setRecord] = useState<PreviewRun | null>(null);
   const [starting, setStarting] = useState<FlowTry["starting"]>(null);
   const [refused, setRefused] = useState<FlowTry["refused"]>(null);
   const id = followed && followed.flow === flow ? followed.id : null;
   const run = record && record.id === id ? record : null;
+  const of = followed?.of ?? "preview";
 
   const start = useCallback(
     async (of: "preview" | "real") => {
@@ -62,7 +63,7 @@ export function useFlowTry({ tenant, workspace, flow }: { tenant: string; worksp
         });
         const body = (await res.json().catch(() => ({}))) as { runId?: string; error?: string };
         // A flow that is already running answers with that run: follow it.
-        if (body.runId) setFollowed({ flow, id: body.runId });
+        if (body.runId) setFollowed({ flow, id: body.runId, of });
         else setRefused({ of, refusal: refusalOf({ status: res.status, text: body.error, tenant, supply }) });
         router.refresh();
       } catch {
@@ -103,6 +104,7 @@ export function useFlowTry({ tenant, workspace, flow }: { tenant: string; worksp
     let gone = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let settle = 0;
+    let over = false;
     const read = async () => {
       let wait: number | null = LIVE_MS;
       try {
@@ -113,11 +115,18 @@ export function useFlowTry({ tenant, workspace, flow }: { tenant: string; worksp
           if (gone) return;
           setRecord(next);
           const state = previewState(next);
-          if (state !== "running" && state !== "waiting") {
+          over = state !== "running" && state !== "waiting";
+          if (over) {
             wait = next.chargedUsd == null && next.creditsPerUsd && settle++ < SETTLE_TRIES ? SETTLE_MS : null;
           }
-        } else if (res.status < 500 && res.status !== 429) {
-          return; // deleted, or no longer theirs to read
+        } else {
+          const next = afterRefusedRead(res.status, over);
+          if (next === "clear") {
+            // Deleted, or no longer theirs to read: it cannot stay "running".
+            setFollowed(null);
+            setRefused({ of, refusal: res.status === 401 ? refusalOf({ status: 401, tenant }) : { text: $t("first-result.preview.unreadable") } });
+          }
+          if (next !== "again") return;
         }
       } catch {
         // offline for a moment: the run goes on, and so does the reading
@@ -129,7 +138,7 @@ export function useFlowTry({ tenant, workspace, flow }: { tenant: string; worksp
       gone = true;
       clearTimeout(timer);
     };
-  }, [id, tenant, workspace]);
+  }, [id, of, tenant, workspace]);
 
   return { run, state: run ? previewState(run) : id ? "running" : null, starting, refused, start };
 }
@@ -201,12 +210,11 @@ function Outcome({ run, state, preview, busy, onAsk, href }: { run: PreviewRun |
     stopped: $t("first-result.preview.stopped"),
   }[state];
   const over = state !== "running" && state !== "waiting";
-  const sent = run && wasSent(run);
+  const sent = run && over ? sending(run) : null;
   const words: ReactNode[] = [];
   if (state === "running") words.push($t("first-result.preview.minutes"));
-  if (over && preview) words.push($t("first-result.preview.nothingSent"));
-  if (state === "done" && sent) words.push($t("first-result.preview.sent"));
-  if (state === "failed" && !preview && !sent) words.push($t("first-result.preview.notSent"));
+  if (over && preview && run) words.push(isStarter(run) ? $t("first-result.preview.nothingSent") : $t("first-result.preview.heldBack"));
+  if (sent) words.push({ all: $t("first-result.preview.sent"), part: $t("first-result.preview.partSent"), none: $t("first-result.preview.notSent") }[sent]);
   if (state === "done" && !text) words.push($t("first-result.preview.noText"));
   // Only what the ledger charged: an estimate is not a cost.
   if (over && run?.chargedUsd && run.creditsPerUsd) words.push($t("first-result.preview.cost", { amount: moneyAt(run.chargedUsd, run.creditsPerUsd, { tenths: true }) }));

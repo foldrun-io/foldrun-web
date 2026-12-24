@@ -122,9 +122,33 @@ test("the card: open to who can use it, off with the reason to who cannot", () =
   assert.match(html("editor", createElement(AgentPrompt)), /You cannot make projects here/);
 });
 
+test("a name that is taken is said, and left out of the prompt; every place that knows the projects passes them", () => {
+  const taken = html("owner", createElement(AgentPrompt, { project: " news-desk ", names: ["other", "news-desk"] }));
+  assert.match(taken, /You already have a project named news-desk/);
+  assert.doesNotMatch(html("owner", createElement(AgentPrompt, { project: "news", names: ["news-desk"] })), /You already have/);
+  assert.doesNotMatch(html("owner", createElement(AgentPrompt, { project: "news-desk", names: ["news-desk"], exists: true })), /You already have/);
+  const src = (f: string) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  for (const f of ["app/dashboard/page.tsx", "components/welcome-flow.tsx"]) assert.match(src(f), /starter="new"\s+names=\{/, f);
+  assert.match(src("components/agent-prompt.tsx"), /project: taken \? undefined : project/);
+});
+
+test("a new project's prompt looks for the name first, and never answers the CLI's question itself", () => {
+  const text = agentPrompt({ app: APP.foldrun, project: "news-desk" });
+  assert.match(text, /3\. Run `foldrun projects`\. If `news-desk` is there, ask me for another name, unless I meant that project: then run `foldrun pull news-desk`/);
+  assert.match(text, /Never add `--yes` yourself/);
+  assert.doesNotMatch(text, /sends nothing/);
+});
+
+test("the Persian words for an admin are the dashboard's", () => {
+  const role = JSON.parse(fs.readFileSync(new URL("../messages/fa/values.json", import.meta.url), "utf8")) as Record<string, Record<string, string>>;
+  const admin = Object.values(role).find((g) => g && typeof g === "object" && "admin" in g)!.admin!;
+  for (const f of ["agent-prompt", "first-result"]) assert.doesNotMatch(fs.readFileSync(new URL(`../messages/fa/${f}.json`, import.meta.url), "utf8"), /مدیر/);
+  assert.ok(html("viewer", createElement(AgentPrompt)) && fs.readFileSync(new URL("../messages/fa/agent-prompt.json", import.meta.url), "utf8").includes(admin));
+});
+
 test("it is on the first screen, in the New project dialog and on a project with no flow", () => {
   assert.match(html("owner", createElement(Want, { tenant: "t", hasProjects: false })), /data-agent-prompt/);
   const src = (f: string) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
-  assert.match(src("components/create.tsx"), /starter === "new" && <AgentPrompt project=\{name\} \/>/);
+  assert.match(src("components/create.tsx"), /starter === "new" && <AgentPrompt project=\{name\} names=\{names\} \/>/);
   assert.match(src("app/dashboard/[workspace]/page.tsx"), /<AgentPrompt project=\{workspace\} exists \/>/);
 });

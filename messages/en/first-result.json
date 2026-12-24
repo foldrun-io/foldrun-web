@@ -17,7 +17,7 @@
     "back": "Back to “What do you want done?”"
   },
   "preview": {
-    "hint": "Shows you what it writes. Nothing is sent.",
+    "hint": "Shows you what it writes. Sending tools are held back.",
     "start": "Preview",
     "again": "Preview again",
     "starting": "Starting…",
@@ -27,19 +27,21 @@
     "ready": "Getting ready",
     "read": "Reading the sources",
     "write": "Writing the text",
-    "check": "Last check, without sending",
+    "check": "Last check",
     "send": "Sending it",
     "phaseDone": "done",
     "done": "Your preview is ready",
     "doneReal": "It ran for real",
     "text": "The finished text",
     "nothingSent": "Nothing was sent.",
+    "heldBack": "This was a test run: sending tools were held back.",
     "sent": "It was sent.",
     "noText": "It finished, but it left no text to show here.",
     "cost": "It cost {amount}.",
     "failed": "The preview could not finish",
     "failedReal": "It could not finish",
     "notSent": "It was not sent.",
+    "partSent": "It may not have been sent completely.",
     "stopped": "It was stopped",
     "waiting": "It is waiting for your answer",
     "ask": "Ask the assistant",
@@ -49,7 +51,8 @@
     "valuesFirst": "Fill in what is missing above first.",
     "filesFirst": "Save the proposed files first.",
     "noFlow": "There is nothing to run yet.",
-    "tryIt": "Try it"
+    "tryIt": "Try it",
+    "unreadable": "This run cannot be shown: it was deleted, or you no longer have access to it. You can start it again."
   },
   "why": {
     "timeout": "It took too long and was stopped.",
@@ -65,6 +68,6 @@
   "form": {
     "createAndPreview": "Create and preview",
     "createOnly": "Create",
-    "previewNote": "The preview below shows you the text first. Nothing is sent. When you like it, connect your Telegram to get it every day."
+    "previewNote": "The preview below shows you the text first. Nothing is sent. When you like it, finish the setup below to get it on your Telegram every day."
   }
 }

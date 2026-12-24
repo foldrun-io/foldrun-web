@@ -70,11 +70,11 @@ export function agentPrompt({ app, project, exists, want }: PromptFacts): string
     }),
     known && exists
       ? $t("agent-prompt.text.pull", { ...start, pull: code(`${cli} pull ${name}`), folder: code(`projects/${name}/`) })
-      : $t("agent-prompt.text.make", { ...start, init: code(`${cli} init ${name} --project ${name}`) }),
+      : $t("agent-prompt.text.make", { ...start, name: code(name), projects: code(`${cli} projects`), pull: code(`${cli} pull ${name}`), init: code(`${cli} init ${name} --project ${name}`) }),
     $t("agent-prompt.text.check", { check: code(`${cli} check`) }),
     $t("agent-prompt.text.deploy", { deploy: code(`${cli} deploy ${name}`), yes: code("--yes") }),
     $t("agent-prompt.text.secrets", { secretsUrl: `${base}/dashboard/${name}/settings?tab=secrets` }),
-    $t("agent-prompt.text.test", { test: code(`${cli} invoke FLOW --to ${name} --test --wait`), testFlag: code("--test") }),
+    $t("agent-prompt.text.test", { test: code(`${cli} invoke FLOW --to ${name} --test --wait`), outward: code("outward: true"), testFlag: code("--test") }),
     $t("agent-prompt.text.finish", { projectUrl: `${base}/dashboard/${name}` }),
     ...(quote ? ["", $t("agent-prompt.text.quoted"), quote] : []),
   ].join("\n");

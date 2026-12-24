@@ -191,6 +191,7 @@ export default async function Dashboard({
         trigger={false}
         autoOpen={create === "project"}
         starter="new"
+        names={workspaces.map((w) => w.name)}
       />
       {/* Same idea for a package: Create new → Import workspace opens it through ?import=project. */}
       {importing === "project" && (
