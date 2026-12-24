@@ -1,7 +1,8 @@
 "use client";
 
-// The welcome flow (/dashboard/welcome), cloudhost's first-run flow in
-// foldrun's terms: your model, what to start with, a first run watched
+// The welcome flow (/dashboard/welcome). It opens on one question, "What do
+// you want done?" (want.tsx); this file's own screens are the developer's way
+// behind it, cloudhost's first-run flow in foldrun's terms: your model, what to start with, a first run watched
 // live, and what to do next. Every screen is skippable, and the flow
 // resumes where the account really is — the rail ticks from the account's
 // state (onboarding-model.ts welcomeFlow), never from a second progress
@@ -22,6 +23,7 @@ import { CopyBlock } from "@foldrun/ui/react/copy-block";
 import { Callout } from "@foldrun/ui/react/page";
 import { ChecklistCard } from "@foldrun/ui/react/checklist";
 import { STEP_ICON, withQs } from "./onboarding-card";
+import { Want } from "./want";
 import { FirstRun, type FirstRunTarget } from "./first-run";
 import { CreateForm } from "./create";
 import { ImportPackageButton } from "./package-buttons";
@@ -62,7 +64,7 @@ export function WelcomeFlow(p: WelcomeProps) {
   const go = (s: WelcomeStepId | null) => router.push(s ? stepHref(s) : `/dashboard${qs}`, { scroll: true });
   const cur = p.flow.current;
   const index = p.flow.steps.findIndex((s) => s.id === cur);
-  const after = welcomeAfter(p.flow, cur);
+  const after = cur === "want" ? null : welcomeAfter(p.flow, cur);
   const next = () => go(after);
 
   // Seen: the home page sends a first-timer here once. A key or dev mode
@@ -74,6 +76,8 @@ export function WelcomeFlow(p: WelcomeProps) {
     void fetch("/v1/me/onboarding", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ welcomed: true }) }).catch(() => {});
   }, []);
 
+  if (cur === "want") return <Want tenant={p.tenant} hasProjects={p.workspaces.length > 0} heading={false} />;
+
   const rail: RailStep[] = p.flow.steps.map((s) => ({ key: s.id, label: s.title, state: s.id === cur ? "current" : s.done ? "done" : "todo", href: stepHref(s.id) }));
   const skip = after ? (
     <Button variant="ghost" size="md" onClick={next}>
@@ -83,7 +87,16 @@ export function WelcomeFlow(p: WelcomeProps) {
 
   const kicker = $t("components.welcome-flow.stepOf", { v0: String(index + 1), length: String(p.flow.steps.length) });
   return (
-    <StepLayout rail={<StepRail steps={rail} label={$t("components.welcome-flow.setupSteps")} />}>
+    <StepLayout
+      rail={
+        <>
+          <StepRail steps={rail} label={$t("components.welcome-flow.setupSteps")} />
+          <Link href={`/dashboard/welcome?step=want${t ? `&${t}` : ""}`} className="mt-4 inline-block text-sm text-link underline underline-offset-2">
+            {$t("first-result.want.back")}
+          </Link>
+        </>
+      }
+    >
 
         {cur === "model" && (
           <StepPanel

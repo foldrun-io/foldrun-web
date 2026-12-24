@@ -31,6 +31,7 @@ import { runChargesFor, runCharge, agentCharge } from "@/server/run-charges";
 import { AutoRefresh, RunButton } from "../run-button";
 import { workspaceRuntimeReport } from "@/platform/runtime-warm.ts";
 import { RuntimesPanel } from "@/components/workspace-runtimes";
+import { AgentPrompt } from "@/components/agent-prompt";
 import { Page, PageHeader, Fact, ResourceCard, EmptyState, IconBox, Panel, PanelLink } from "@foldrun/ui/react/page";
 import { buttonVariants } from "@foldrun/ui/react/button";
 import { SplitOverview } from "@foldrun/ui/react/overview";
@@ -197,21 +198,24 @@ export default async function ProjectPage({
         ]}
         rows={flowRowsUi}
         empty={
-          <EmptyState
-            icon={<Workflow />}
-            title={$t("workspace.page.noFlowsYet")}
-            description={$t("workspace.page.aFlowIsANumberedList")}
-            action={
-              <>
-                <Link href={`/dashboard/${workspace}/flows?create=flows${tenantParam}`} className={buttonVariants({ variant: "primary" })}>
-                  {$t("workspace.page.newFlow")}
-                </Link>
-                <Link href={`/dashboard/welcome?step=start${tenantParam}`} className={buttonVariants({ variant: "secondary" })}>
-                  {$t("workspace.page.otherWaysToStart")}
-                </Link>
-              </>
-            }
-          />
+          <div className="space-y-6">
+            <EmptyState
+              icon={<Workflow />}
+              title={$t("workspace.page.noFlowsYet")}
+              description={$t("workspace.page.aFlowIsANumberedList")}
+              action={
+                <>
+                  <Link href={`/dashboard/${workspace}/flows?create=flows${tenantParam}`} className={buttonVariants({ variant: "primary" })}>
+                    {$t("workspace.page.newFlow")}
+                  </Link>
+                  <Link href={`/dashboard/welcome?step=start${tenantParam}`} className={buttonVariants({ variant: "secondary" })}>
+                    {$t("workspace.page.otherWaysToStart")}
+                  </Link>
+                </>
+              }
+            />
+            <AgentPrompt project={workspace} exists />
+          </div>
         }
         left={
           <>

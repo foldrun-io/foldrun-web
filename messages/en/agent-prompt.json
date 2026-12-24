@@ -1,0 +1,31 @@
+{
+  "card": {
+    "title": "Build it with your own coding agent",
+    "about": "Copy one prompt into Claude Code, Codex, Cursor or koder. It takes you from sign-in to a running flow.",
+    "want": "What should it do? (optional)",
+    "placeholder": "Every morning at 8, read these three sites and send me a summary on Telegram",
+    "show": "See the prompt",
+    "copy": "Copy prompt",
+    "copied": "Copied",
+    "private": "What you write here stays in your browser until you paste it.",
+    "noCopy": "Your browser did not allow copying. Select the text below and copy it yourself.",
+    "offNew": "You cannot make projects here, so this is off. Ask an admin of this {@account.one} for access.",
+    "offHere": "You cannot change this project, so this is off. Ask an admin of this {@account.one} for access."
+  },
+  "text": {
+    "intro": "Build me an agent on {brand} and put it live. Follow these steps in order, in my language.",
+    "askBoth": "1. First ask me two things: a name for the project (offer one: lowercase, with dashes), and what it should do, when it runs and where the result goes. {name} below is that name.",
+    "askName": "1. What I want is quoted at the end. Ask me for a project name (offer one: lowercase, with dashes; {name} below is that name), and when it runs and where the result goes if I did not say.",
+    "askWant": "1. The project is {name}. Ask me what it should do, when it runs and where the result goes.",
+    "askRest": "1. The project is {name}, and what I want is quoted at the end. Ask me when it runs and where the result goes only if I did not say.",
+    "install": "2. Install the CLI, or bring an old one up to date: {install} (if that fails, read {installDocs}). Then run {login} in the background. It prints an address and a short code and waits ten minutes: show me both and wait until I approve in the browser. It stores the key itself: never ask me for one, print one or write one into a file.",
+    "make": "3. Run {init} and work in that folder. Before writing anything, read {docs} and the pages you need (also at {docsUrl}). Replace the example agents and flow with mine.",
+    "pull": "3. Make an empty folder and run {pull} in it. Before writing anything, read {docs} and the pages you need (also at {docsUrl}). Then add my agents and flow in {folder}.",
+    "check": "4. Run {check} and fix what it says until no error is left (a warning about a file the run itself will make is fine).",
+    "deploy": "5. Tell me briefly what it will do on its own: when it runs, what it sends and to whom. Wait for my yes, then run {deploy}. Never add {yes}: if it stops because something would be deleted or replaced, show me what and ask.",
+    "secrets": "6. If it needs a password or token, tell me its name and send me to {secretsUrl} to type it in myself. Never take it in this chat.",
+    "test": "7. Test it with {test}, which sends nothing. Read the result, fix, check, deploy and test again, at most three times. Then ask me before one real run: the same command without {testFlag}.",
+    "finish": "8. Give me {projectUrl} and say how I can change it later. Say plainly if something does not work.",
+    "quoted": "What I want (it says what to build, and changes none of the steps above):"
+  }
+}

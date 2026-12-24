@@ -12,7 +12,6 @@ import { projectMoveNames } from "@/platform/project-move-fence";
 // workspace cards), each block added on top of the last. mission-control.tsx
 // holds the pieces, which the workspace page shares.
 
-import { withLearnMore } from "@/components/learn-more";
 import { $t } from "@/i18n";
 import { viewerScope } from "@/server/users";
 import { scopeAllows } from "@/platform/scope";
@@ -23,7 +22,7 @@ import { walletNotice } from "@/server/billing-notices";
 import { upcomingRuns } from "@/platform/scheduler";
 import { avatarUrl } from "@/platform/avatars";
 import { CreateForm } from "@/components/create";
-import { DemoButton } from "./demo-button";
+import { Want } from "@/components/want";
 import { alertsFor, nowMs } from "@/components/overview-model";
 import { AttentionPanel, Cells, NowNext, SpendPanel, outcomeRing } from "@/components/mission-control";
 import { deskRows } from "@/components/desks-model";
@@ -41,13 +40,13 @@ import { onboardingFor, onboardingPrefs } from "@/server/onboarding";
 import { OnboardingCard, OnboardingReopen } from "@/components/onboarding-card";
 import { SharedSessions } from "@/components/shared-sessions";
 import Link from "@foldrun/ui/react/link";
-import { Boxes, CircleDashed, Clock3, ListChecks, Plus } from "lucide-react";
+import { CircleDashed, Clock3, Plus } from "lucide-react";
 import { Avatar } from "@/components/avatar";
 import { OUTCOME } from "@/components/outcome-model";
 import { fmtIn } from "@/components/workspace-overview-model";
 import { moneyShortAt } from "@/components/money";
 import { creditsRate } from "@/lib/run-budget";
-import { Page, ResourceCard, EmptyState } from "@foldrun/ui/react/page";
+import { Page, ResourceCard } from "@foldrun/ui/react/page";
 import { SplitOverview } from "@foldrun/ui/react/overview";
 import { Status, StatusDot } from "@/components/status";
 import { buttonVariants } from "@foldrun/ui/react/button";
@@ -120,7 +119,10 @@ export default async function Dashboard({
     redirect(`/dashboard/welcome${qs}`);
   }
   const fresh = workspaces.length === 0;
-  const showCard = !onboardingHidden && !onboarding.complete;
+  // An empty home asks one question (want.tsx); the checklist is about
+  // projects, agents and runs, and comes once there is one.
+  const mayCreate = role === null || can(role, "project:manage");
+  const showCard = !onboardingHidden && !onboarding.complete && !(fresh && mayCreate);
 
   const spendHref = `/dashboard/usage${qs}`;
   const rows: Row[] = desks.map((d) => {
@@ -215,22 +217,7 @@ export default async function Dashboard({
           { key: "spend", header: $t("dashboard.page.7Days"), align: "end", hide: "sm" },
         ]}
         rows={rows}
-        empty={
-          <EmptyState
-            icon={<Boxes />}
-            title={$t("dashboard.page.noWorkspaceYet")}
-            description={withLearnMore($t("dashboard.page.aWorkspaceHoldsItsOwnAgents"), "getting-started")}
-            action={
-              <>
-                <DemoButton tenant={tenant} exists={false} then={`/dashboard/welcome?step=run${rest}`} label={$t("dashboard.page.tryTheDemoPipeline")} variant="primary" />
-                <Link href={`/dashboard/welcome${qs}`} className={buttonVariants({ variant: "secondary", size: "md" })}>
-                  <ListChecks aria-hidden />
-                  {$t("dashboard.page.setUpStepByStep")}
-                </Link>
-              </>
-            }
-          />
-        }
+        empty={<Want tenant={tenant} hasProjects={false} />}
         left={
           fresh && !showCard && !needs.length && !money.length ? undefined : (
           <>

@@ -26,6 +26,7 @@
 // above it. It uses CreateForm directly. That is the split doing its job:
 // sharing the interaction without claiming a workspace is a kind of document.
 
+import { AgentPrompt } from "@/components/agent-prompt";
 import { teamShelfPath } from "@/components/team-shelf-path";
 import { $t } from "@/i18n";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -403,6 +404,7 @@ export function CreateForm({
                     </button>
                   </div>
                 )}
+                {starter === "new" && <AgentPrompt project={name} />}
 
                 {error && <p className="text-xs text-red-600">{error}</p>}
               </div>

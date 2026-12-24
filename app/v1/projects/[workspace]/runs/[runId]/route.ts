@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { runMoneyWithSteps } from "@/server/run-charges";
 import { requireCaller, errorResponse, requirePermission, refuse } from "@/server/api";
 import { runFor } from "@/server/run-links";
+import { sendingSteps } from "@/server/run-sends";
 import { readRunAsync, runCost, runDisplayStatus, runFailure, runVerdict, withStepFailures } from "@/lib/store";
 import { outcomeOf } from "@/lib/outcome";
 import { eraseRun } from "@/server/run-erase";
@@ -39,6 +40,8 @@ export async function GET(
     // Each step's money too (FOL-658), merged into the steps this caller may
     // read: its part of the estimate, and of the charge once settled.
     const { money, steps } = await runMoneyWithSteps(tenant, run);
+    // sends: true on each place whose agent holds a tool marked outward (run-sends.ts).
+    const sends = sendingSteps(tenant, workspace, run.steps);
     const shown = runFor({ ...withStepFailures(run), failure: runFailure(run) }, actor);
     // creditsPerUsd: the console's rate, so a client shows these USD amounts
   // as credits without a rate of its own (FOL-660; null: show dollars).
@@ -49,7 +52,7 @@ export async function GET(
   // wait verdict and the runs list give (9 Dec 2026: it was missing here, so a
   // waived run read as costUsd null beside chargedUsd 0). Not the bill:
   // chargedUsd and coveredUsd are.
-  return versionedJson(req, publicBody(req, { ...shown, steps: shown.steps.map((s, i) => ({ ...s, ...(steps[i] ?? {}) })), outcome: outcomeOf(runDisplayStatus(run), runVerdict({ summary: run.summary ?? null })), costUsd: runCost(run), ...money, creditsPerUsd: creditsRate() }));
+  return versionedJson(req, publicBody(req, { ...shown, steps: shown.steps.map((s, i) => ({ ...s, ...(steps[i] ?? {}), ...(sends[i] ? { sends: true } : {}) })), outcome: outcomeOf(runDisplayStatus(run), runVerdict({ summary: run.summary ?? null })), costUsd: runCost(run), ...money, creditsPerUsd: creditsRate() }));
   } catch (err) {
     return errorResponse(err);
   }

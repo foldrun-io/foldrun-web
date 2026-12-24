@@ -18,6 +18,35 @@ export function openStarter(starter: StarterIn) {
   window.dispatchEvent(new CustomEvent(ASSISTANT_EVENT, { detail: { starter } }));
 }
 
+/** Open the assistant and send this at once. With no project yet it makes
+ *  the first one, so what was typed is never asked for twice. */
+export function askNow(prompt: string) {
+  window.dispatchEvent(new CustomEvent(ASSISTANT_EVENT, { detail: { prompt, send: true } }));
+}
+
+/** What an ASSISTANT_EVENT may carry. */
+export interface AssistantAsk {
+  prompt?: string;
+  workspace?: string;
+  starter?: StarterIn;
+  /** Send the prompt, do not only put it in the box. */
+  send?: boolean;
+}
+
+/** A name for a project nobody was asked to name. */
+export const FIRST_PROJECT = "my-project";
+
+/** Make a project under the first free name: news, news-2, … and after a few
+ *  a random ending. Null from `create` when it worked. */
+export async function createFree(base: string, create: (name: string) => Promise<{ status?: number; text: string } | null>): Promise<{ name: string } | { refused: string }> {
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? base : `${base}-${n < 6 ? n : Math.random().toString(36).slice(2, 7).padEnd(5, "0")}`;
+    const refused = await create(name);
+    if (!refused) return { name };
+    if (refused.status !== 409 || n === 9) return { refused: refused.text };
+  }
+}
+
 export interface AssistantFile {
   path: string;
   content: string;

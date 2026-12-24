@@ -48,6 +48,9 @@ import {
   readSavedChat,
   saveMessage,
   storageKey,
+  createFree,
+  FIRST_PROJECT,
+  type AssistantAsk,
   type AssistantFile,
   type AssistantIssue,
   type AssistantReply,
@@ -92,7 +95,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
   const mayWrite = useCan("project:write");
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const [seed, setSeed] = useState<string | null>(null);
+  const [seed, setSeed] = useState<Seed | null>(null);
   const [workspaces, setWorkspaces] = useState<string[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   // A pick holds on the page it was made on; moving into a workspace means
@@ -123,7 +126,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
   // lose a reply already being paid for, so the move waits for it (Codex
   // review), as the panel's own workspace picker does by being disabled.
   const busy = useRef(false);
-  const [pending, setPending] = useState<{ ws: string; prompt: string | null } | null>(null);
+  const [pending, setPending] = useState<{ ws: string; seed: Seed | null } | null>(null);
   const [starter, setStarter] = useState<StarterIn | null>(null);
 
   useEffect(() => {
@@ -131,18 +134,20 @@ export function AssistantDock({ tenant }: { tenant: string }) {
     // unless the event names another workspace: then the panel for that one
     // mounts, and the prompt goes to it as its seed.
     const onOpen = (e: Event) => {
-      const { prompt, workspace: ws, starter: form } = (e as CustomEvent<{ prompt?: string; workspace?: string; starter?: StarterIn }>).detail ?? {};
+      const { prompt, workspace: ws, starter: form, send = false } = (e as CustomEvent<AssistantAsk>).detail ?? {};
+      const next = prompt ? { text: prompt, send } : null;
       setStarter(form ?? null);
       const moving = Boolean(ws && ws !== current.current);
       if (isOpen.current && moving && busy.current) {
-        setPending({ ws: ws!, prompt: prompt ?? null });
+        setPending({ ws: ws!, seed: next });
         return;
       }
       // Taken now, so an older held move must not override it (Codex review).
       setPending(null);
       if (ws) setPicked({ ws, at: at.current });
-      if (isOpen.current && !moving) return;
-      setSeed(prompt ?? null);
+      // With no project there is no panel yet to take it.
+      if (isOpen.current && !moving && current.current) return;
+      setSeed(next);
       setOpen(true);
     };
     window.addEventListener(ASSISTANT_EVENT, onOpen);
@@ -154,7 +159,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
     busy.current = b;
     if (b || !pending) return;
     setPicked({ ws: pending.ws, at: at.current });
-    setSeed(pending.prompt);
+    setSeed(pending.seed);
     setPending(null);
   };
 
@@ -255,7 +260,7 @@ export function AssistantDock({ tenant }: { tenant: string }) {
             }}
           />
         ) : (
-          <aside role="dialog" aria-label={$t("components.assistant.assistant")} className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-line bg-surface shadow-xl sm:w-[440px]">
+          <aside role="dialog" aria-label={$t("components.assistant.assistant")} onClick={(e) => leaveOnPhone(e, () => setOpen(false))} className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-line bg-surface shadow-xl sm:w-[440px]">
             <header className="flex items-center gap-2 border-b border-line px-4 py-3">
               <h2 className="text-sm font-semibold text-fg">{$t("components.assistant.assistant")}</h2>
               <button type="button" onClick={() => setOpen(false)} className={cn(buttonVariants({ variant: "ghost", size: "xs" }), "ms-auto")}>
@@ -266,6 +271,8 @@ export function AssistantDock({ tenant }: { tenant: string }) {
               <div className="space-y-4 overflow-y-auto px-4 py-3 text-sm text-fg-secondary">
                 {starter ? (
                   <NewsStarter tenant={tenant} into={null} create={createWorkspace} onCancel={() => setStarter(null)} onMade={(made) => openMade(tenant, made, created)} />
+                ) : seed?.send ? (
+                  <FirstProject key={seed.text} tenant={tenant} text={seed.text} onCreated={created} />
                 ) : (
                   <>
                     <div className="space-y-2">
@@ -299,6 +306,50 @@ function openMade(tenant: string, made: NewsMade, onCreated: (ws: string) => voi
   onCreated(made.workspace);
 }
 
+/** A message the panel starts with: put in its box, or sent at once. */
+interface Seed {
+  text: string;
+  send: boolean;
+}
+
+/** On a phone the panel is the whole screen: a link in it leads to a page
+ *  under it, so following one closes the panel. What was typed is kept. */
+function leaveOnPhone(e: React.MouseEvent, close: () => void) {
+  const link = (e.target as Element).closest("a");
+  if (link && link.target !== "_blank" && window.matchMedia("(max-width: 639px)").matches) close();
+}
+
+/** Something was asked before there was a project: make one without asking for
+ *  a name, and the panel that opens there sends the message. */
+function FirstProject({ tenant, text, onCreated }: { tenant: string; text: string; onCreated: (ws: string) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const begun = useRef(false);
+  useEffect(() => {
+    if (begun.current) return;
+    begun.current = true;
+    void createFree(FIRST_PROJECT, (name) => createWorkspace(tenant, name)).then((made) => ("name" in made ? onCreated(made.name) : setError(made.refused)));
+    // Once: the effect is the work, not a reaction to its inputs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div className="space-y-3">
+      <div className="ms-8 whitespace-pre-wrap rounded-lg bg-sunken px-3 py-2 text-sm text-fg [overflow-wrap:anywhere]">{text}</div>
+      {error ? (
+        <>
+          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-xs text-danger">
+            {error}
+          </p>
+          <CreateWorkspace tenant={tenant} onCreated={onCreated} />
+        </>
+      ) : (
+        <p role="status" className="animate-pulse text-xs text-fg-muted">
+          {$t("first-result.want.starting")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function AssistantPanel({
   workspace,
   workspaces,
@@ -318,7 +369,7 @@ function AssistantPanel({
   onPick: (workspace: string) => void;
   onCreated: (workspace: string) => void;
   tenant: string;
-  seed: string | null;
+  seed: Seed | null;
   onSeedUsed: () => void;
   /** The News to Telegram form is up, for this project or a new one. */
   starter: StarterIn | null;
@@ -349,7 +400,7 @@ function AssistantPanel({
   const [setup, setSetup] = useState<SetupItem[]>(initial.setup);
   const [flow, setFlow] = useState<string | null>(initial.flow);
   const [showHistory, setShowHistory] = useState(false);
-  const [input, setInput] = useState(seed ?? "");
+  const [input, setInput] = useState(seed && !seed.send ? seed.text : "");
   const [status, setStatus] = useState<string | null>(null);
   const models = useVocabulary(workspace, tenant).models ?? [];
   const [selected, setSelected] = useState("");
@@ -367,6 +418,7 @@ function AssistantPanel({
   // busy === false. The ref is read and set synchronously.
   const inFlight = useRef(false);
   const bottom = useRef<HTMLDivElement | null>(null);
+  const scroller = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const headers = useMemo(() => ({ "x-foldrun-organization": tenant, "content-type": "application/json" }), [tenant]);
 
@@ -378,16 +430,21 @@ function AssistantPanel({
     }
   }, [key, messages, files, issues, conversation, setup, flow]);
 
+  // The listener below is set once; this is the send of the latest render.
+  const latestSend = useRef<(text: string) => Promise<void>>(async () => {});
+
   // A control asking for the assistant while it is open starts the message.
   useEffect(() => {
     if (seed) onSeedUsed();
     box.current?.focus();
     const onAsk = (e: Event) => {
-      const { prompt, workspace: ws } = (e as CustomEvent<{ prompt?: string; workspace?: string }>).detail ?? {};
+      const { prompt, workspace: ws, send: now } = (e as CustomEvent<AssistantAsk>).detail ?? {};
       // Meant for another workspace: the dock moves there (or holds the
       // move until this reply is done); this panel's input is left alone.
       if (ws && ws !== workspace) return;
-      if (prompt) setInput(prompt);
+      // Asked while a reply is on its way: it waits in the box.
+      if (prompt && now && !inFlight.current) void latestSend.current(prompt);
+      else if (prompt) setInput(prompt);
       box.current?.focus();
     };
     window.addEventListener(ASSISTANT_EVENT, onAsk);
@@ -397,8 +454,12 @@ function AssistantPanel({
   }, []);
 
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "end" });
-  }, [messages, streaming, status, files.length]);
+    if (!starter) bottom.current?.scrollIntoView({ block: "end" });
+  }, [messages, streaming, status, files.length, starter]);
+  // A form is read from its first field.
+  useEffect(() => {
+    if (starter && scroller.current) scroller.current.scrollTop = 0;
+  }, [starter]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -490,9 +551,13 @@ function AssistantPanel({
     }
   }, [conversation, files, flow, headers, input, messages, model, onStarter, pathname, setup, workspace]);
 
+  useEffect(() => {
+    latestSend.current = send;
+  }, [send]);
+
   // A conversation that just created this workspace carries on here, once.
   useEffect(() => {
-    let next: string | null = null;
+    let next: string | null = seed?.send ? seed.text : null;
     try {
       if (sessionStorage.getItem(continueKey(tenant)) === workspace) {
         sessionStorage.removeItem(continueKey(tenant));
@@ -630,6 +695,7 @@ function AssistantPanel({
     <aside
       role="dialog"
       aria-label={$t("components.assistant.assistant")}
+      onClick={(e) => !busy && leaveOnPhone(e, onClose)}
       className="fixed inset-y-0 end-0 z-40 flex w-full flex-col border-s border-line bg-surface shadow-xl sm:w-[440px]"
     >
       <header className="flex items-center gap-2 border-b border-line px-4 py-3">
@@ -675,7 +741,7 @@ function AssistantPanel({
         </button>
       </header>
 
-      <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+      <div ref={scroller} className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
         {starter && !showHistory && (
           <NewsStarter key={starter} tenant={tenant} into={starter === "here" ? workspace : null} create={createWorkspace} busy={busy} onCancel={() => onStarter(null)} onMade={made} />
         )}
@@ -727,7 +793,7 @@ function AssistantPanel({
             ))}
           </section>
         )}
-        {chat && setup.length > 0 && (
+        {chat && (setup.length > 0 || flow) && (
           <SetupCard
             tenant={tenant}
             workspace={workspace}
@@ -741,53 +807,56 @@ function AssistantPanel({
         <div ref={bottom} />
       </div>
 
-      <form
-        className="border-t border-line px-4 py-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-      >
-        {models.length > 0 && (
-          <Select searchable size="sm" className="mb-2 w-full" aria-label={$t("settings.model-key.model")} value={model} disabled={busy} onChange={e => setSelected(e.target.value)}>
-            <option value="">{$t("workspace.flows-agent-definition.inheritedModel")}</option>
-            {models.map(localizedModel).map(m => <option key={m.id} value={m.id}>{m.id} · {m.hint}</option>)}
-          </Select>
-        )}
-        {queued && <p className="mb-1.5 text-xs text-fg-muted" role="status">{queued}</p>}
-        <label htmlFor="assistant-input" className="sr-only">
-          {$t("components.assistant.message")}
-        </label>
-        <Textarea
-          id="assistant-input"
-          ref={box}
-          value={input}
-          maxLength={MAX}
-          rows={3}
-          disabled={busy}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              void send();
-            }
+      {/* A form is up: one thing to fill in at a time. */}
+      {(!starter || showHistory) && (
+        <form
+          className="border-t border-line px-4 py-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send();
           }}
-          placeholder={$t("components.assistant.askHowSomethingWorksOrDescribe")}
-          className="w-full resize-none text-sm"
-        />
-        <div className="mt-1 flex items-center gap-2">
-          <span className="text-[11px] text-fg-subtle">{$t("components.assistant.enterToSendShiftEnterFor")}</span>
-          {busy ? (
-            <button type="button" onClick={() => abort.current?.abort()} className={cn(buttonVariants({ variant: "secondary", size: "xs" }), "ms-auto")}>
-              {$t("components.assistant.stop")}
-            </button>
-          ) : (
-            <button type="submit" disabled={!input.trim()} className={cn(buttonVariants({ variant: "primary", size: "xs" }), "ms-auto")}>
-              {$t("components.assistant.send")}
-            </button>
+        >
+          {models.length > 0 && (
+            <Select searchable size="sm" className="mb-2 w-full" aria-label={$t("settings.model-key.model")} value={model} disabled={busy} onChange={e => setSelected(e.target.value)}>
+              <option value="">{$t("workspace.flows-agent-definition.inheritedModel")}</option>
+              {models.map(localizedModel).map(m => <option key={m.id} value={m.id}>{m.id} · {m.hint}</option>)}
+            </Select>
           )}
-        </div>
-      </form>
+          {queued && <p className="mb-1.5 text-xs text-fg-muted" role="status">{queued}</p>}
+          <label htmlFor="assistant-input" className="sr-only">
+            {$t("components.assistant.message")}
+          </label>
+          <Textarea
+            id="assistant-input"
+            ref={box}
+            value={input}
+            maxLength={MAX}
+            rows={3}
+            disabled={busy}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void send();
+              }
+            }}
+            placeholder={$t("components.assistant.askHowSomethingWorksOrDescribe")}
+            className="w-full resize-none text-sm"
+          />
+          <div className="mt-1 flex items-center gap-2">
+            <span className="text-[11px] text-fg-subtle">{$t("components.assistant.enterToSendShiftEnterFor")}</span>
+            {busy ? (
+              <button type="button" onClick={() => abort.current?.abort()} className={cn(buttonVariants({ variant: "secondary", size: "xs" }), "ms-auto")}>
+                {$t("components.assistant.stop")}
+              </button>
+            ) : (
+              <button type="submit" disabled={!input.trim()} className={cn(buttonVariants({ variant: "primary", size: "xs" }), "ms-auto")}>
+                {$t("components.assistant.send")}
+              </button>
+            )}
+          </div>
+        </form>
+      )}
     </aside>
   );
 }
@@ -962,13 +1031,13 @@ function Message({
  *  "Create workspace" sends — with ifAbsent, so a name that exists (or that
  *  someone creates meanwhile) is refused by the server, never deployed over.
  *  Null when it worked, else the refusal. */
-async function createWorkspace(tenant: string, name: string): Promise<string | null> {
-  if (!WORKSPACE_NAME.test(name)) return $t("components.assistant.lowerCaseLettersDigitsAndDashes");
+async function createWorkspace(tenant: string, name: string): Promise<{ status?: number; text: string } | null> {
+  if (!WORKSPACE_NAME.test(name)) return { text: $t("components.assistant.lowerCaseLettersDigitsAndDashes") };
   try {
     await postCreate("/v1/projects", tenant, name, { template: true, ifAbsent: true });
     return null;
   } catch (err) {
-    return err instanceof Error ? err.message : $t("components.assistant.couldNotReachThePlatform");
+    return { status: (err as { status?: number }).status, text: err instanceof Error ? err.message : $t("components.assistant.couldNotReachThePlatform") };
   }
 }
 
@@ -1006,7 +1075,7 @@ function WorkspaceCard({
                   setError(null);
                   const refused = await createWorkspace(tenant, proposal.name);
                   setState("idle");
-                  if (refused) setError(refused);
+                  if (refused) setError(refused.text);
                   else onCreate(proposal);
                 }}
                 className={buttonVariants({ variant: "primary", size: "xs" })}
@@ -1038,7 +1107,7 @@ function CreateWorkspace({ tenant, onCreated }: { tenant: string; onCreated: (ws
         setError(null);
         const refused = await createWorkspace(tenant, name.trim());
         setBusy(false);
-        if (refused) setError(refused);
+        if (refused) setError(refused.text);
         else onCreated(name.trim());
       }}
     >

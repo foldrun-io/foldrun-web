@@ -161,13 +161,18 @@ test("a hidden step still counts, ticks itself, and is passed over for what the 
 test("the welcome flow: four screens from the steps, the first not done, ?step= honoured", () => {
   const fresh = welcomeFlow(onboardingSteps({ ...empty, model: { done: false } }));
   assert.deepEqual(fresh.steps.map((s) => s.id), ["model", "start", "run", "next"]);
-  assert.equal(fresh.current, "model");
+  assert.equal(fresh.current, "want", "an empty account is asked what it wants done, before a key or a plan");
+  assert.equal(welcomeFlow(onboardingSteps({ ...empty, model: { done: false } }), "model").current, "model", "?step= still opens its screen");
   const platform = welcomeFlow(onboardingSteps(empty), "model");
   assert.deepEqual(platform.steps.map((s) => s.id), ["start", "run", "next"], "no model screen where the platform supplies models");
-  assert.equal(platform.current, "start", "a screen not in the flow falls back to the first not done");
+  assert.equal(platform.current, "want", "a screen not in the flow falls back as if none was asked for");
+  assert.equal(welcomeFlow(onboardingSteps(empty), "start").current, "start");
   const made = welcomeFlow(onboardingSteps({ ...empty, model: { done: true }, workspaces: ["demo-pipeline"], runs: 1 }));
   assert.equal(made.current, "run", "resumes where the account is");
-  assert.equal(welcomeFlow(onboardingSteps({ ...empty, model: { done: true }, workspaces: ["home"] }), null, true).current, "model", "a first visit starts at the beginning");
+  assert.equal(welcomeFlow(onboardingSteps({ ...empty, model: { done: true }, workspaces: ["home"] }), null, true).current, "want", "a first visit starts with the question");
+  assert.equal(welcomeFlow(onboardingSteps({ ...empty, model: { done: false }, workspaces: ["home"] })).current, "want", "only the project it was created with: still the question");
+  assert.equal(welcomeFlow(onboardingSteps({ ...empty, model: { done: false }, workspaces: ["a"], agentAuthored: true })).current, "model", "work was done here: it resumes");
+  assert.equal(welcomeFlow(onboardingSteps({ ...empty, workspaces: ["a"], runs: 3 }), "want").current, "want");
   assert.equal(welcomeFlow(onboardingSteps(empty), "next").current, "next");
   assert.equal(welcomeAfter(made, "start"), "run");
   assert.equal(welcomeAfter(made, "next"), null);

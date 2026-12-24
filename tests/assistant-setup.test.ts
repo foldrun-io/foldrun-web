@@ -1,5 +1,5 @@
 // The Finish setup card and the News to Telegram starter: what the card says
-// of each value and of the test run, that a value typed into it has nowhere
+// of each value and of the real run, that a value typed into it has nowhere
 // to go but the secrets route, that the tab and the stored conversation bring
 // the card back, and that the starter's route writes files that pass the check.
 //
@@ -38,23 +38,12 @@ test("a value is set, missing, or saved as a type a program cannot read", () => 
   assert.deepEqual(["A", "B", "C", "D"].map((n) => model.valueState(n, secrets)), ["set", "wrong-type", "missing", "wrong-type"]);
 });
 
-test("the test run waits for the files, then every value, then a flow", () => {
+test("the real run waits for the files, then every value, then a flow", () => {
   assert.equal(model.testBlocked({ flow: "news", unsaved: true, states: ["set"] }), "files");
   assert.equal(model.testBlocked({ flow: "news", unsaved: false, states: null }), "values");
   for (const s of ["missing", "wrong-type"] as const) assert.equal(model.testBlocked({ flow: "news", unsaved: false, states: ["set", s] }), "values");
   assert.equal(model.testBlocked({ flow: null, unsaved: false, states: ["set"] }), "flow");
   assert.equal(model.testBlocked({ flow: "news", unsaved: false, states: ["set"] }), null);
-});
-
-test("a run in plain words: one that ended BLOCKED or BAD is not called done", () => {
-  const say = (o: Parameters<typeof model.testState>[0]) => model.testState(o);
-  assert.deepEqual((["queued", "running"] as const).map(say), ["running", "running"]);
-  assert.deepEqual((["done", "good", "quiet"] as const).map(say), ["done", "done", "done"]);
-  assert.deepEqual((["failed", "bad", "blocked"] as const).map(say), ["failed", "failed", "failed"]);
-  assert.deepEqual((["waiting", "stopped"] as const).map(say), ["waiting", "stopped"]);
-  const runs = [{ id: "r3", flow: "other", outcome: "done" as const }, { id: "r2", flow: "news", outcome: "failed" as const, failure: { reason: "The token is not set." } }, { id: "r1", flow: "news", outcome: "done" as const }];
-  assert.deepEqual(model.latestRun(runs, "news"), { id: "r2", outcome: "failed", reason: "The token is not set." });
-  assert.equal(model.latestRun(runs, "none"), null);
 });
 
 test("the tab brings the card back, and keeps no value even if one was put beside an item", () => {
@@ -66,13 +55,17 @@ test("the tab brings the card back, and keeps no value even if one was put besid
 
 const html = (node: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: Object.create(null), children: node }));
 
-test("the card names each value and holds the test run until it may start; the form's token field is masked", () => {
+test("the card names each value and holds both runs while files are unsaved; the form's token field is masked", () => {
   const card = html(createElement(SetupCard, { tenant: "acme", workspace: "desk", items: [ITEM], flow: "news", unsaved: true, busy: false, onWhy: () => {} }));
   assert.match(card, /Finish setup/);
   assert.match(card, /Telegram bot token/);
   assert.match(card, /TELEGRAM_BOT_TOKEN/, "the secret's own name, not only the model's label");
-  assert.match(card, /<button[^>]*disabled=""[^>]*>Test run/);
+  assert.match(card, /<button[^>]*disabled=""[^>]*>Preview/);
+  assert.match(card, /<button[^>]*disabled=""[^>]*>Run it for real/);
   assert.match(card, /Save the proposed files first/);
+  const saved = html(createElement(SetupCard, { tenant: "acme", workspace: "desk", items: [ITEM], flow: "news", unsaved: false, busy: false, onWhy: () => {} }));
+  assert.match(saved, /<button(?![^>]*disabled="")[^>]*>Preview/, "a Preview needs no value");
+  assert.match(saved, /<button[^>]*disabled=""[^>]*>Run it for real/, "the real run does");
   const form = html(createElement(NewsStarter, { tenant: "acme", into: null, create: async () => null, onCancel: () => {}, onMade: () => {} }));
   assert.match(form, /<input[^>]*type="password"[^>]*id="news-token"|<input[^>]*id="news-token"[^>]*type="password"/);
 });

@@ -1,0 +1,130 @@
+// "Build it with your own coding agent": one text, filled in the same way in
+// the dashboard, on the docs page and by `foldrun guide --prompt`; the
+// person's words go in as a quote; and the card copies, says so, and says why
+// it is off.
+//
+//   node --import ./tests/register.mjs --test tests/agent-prompt.test.ts
+//   SHOW=1 … prints the four texts, for the docs pages
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
+import "../i18n/persian.ts";
+
+process.env.FOLDRUN_DATA ??= fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-prompt-"));
+const { agentPrompt, promptName, quoted, WANT_MAX } = await import("../components/agent-prompt-model.ts");
+const { AgentPrompt } = await import("../components/agent-prompt.tsx");
+const { Want } = await import("../components/want.tsx");
+const { RoleProvider } = await import("../components/role.tsx");
+
+const read = (rel: string) => fs.readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
+const KODER = { cli: "koder", coder: "koder", env: "KODER", support: "https://cloudagent.ir/contact", install: "curl -fsSL https://cloudagent.ir/install.sh | sh", api: "https://api.cloudagent.ir", site: "https://cloudagent.ir", docs: "https://docs.cloudagent.ir", status: null };
+const APP = { foldrun: "https://dash.foldrun.io", cloudagent: "https://dash.cloudagent.ir" };
+
+/** `f` as a page of that brand and language runs it in the browser. */
+function as<T>(brand: "foldrun" | "cloudagent", lang: "en" | "fa", f: () => T): T {
+  const g = globalThis as { document?: unknown };
+  g.document = { documentElement: { lang, dataset: { brand, ...(brand === "cloudagent" ? { brandFacts: JSON.stringify(KODER) } : {}) } } };
+  try {
+    return f();
+  } finally {
+    delete g.document;
+  }
+}
+const PAGES = [["foldrun", "en"], ["cloudagent", "en"], ["cloudagent", "fa"]] as const;
+
+/** The prompt on a docs page: the first text block that starts as it does. */
+function onPage(page: string, first: string): string {
+  for (const m of page.matchAll(/^```text\n([\s\S]*?)\n```$/gm)) if (m[1]!.startsWith(first)) return m[1]!;
+  return "";
+}
+
+test("the docs pages show the dashboard's own text, for each brand and language", { skip: !fs.existsSync(new URL("../../foldrun-docs/coding-agents.md", import.meta.url)) }, () => {
+  const fill = (t: string, docs: string) => t.replaceAll("{{app}}", APP.cloudagent).replaceAll("{{docs}}", docs).replaceAll("{{install}}", KODER.install);
+  const en = read("foldrun-docs/coding-agents.md");
+  if (process.env.SHOW) for (const [b, l] of PAGES) console.log(`--- ${b} ${l}\n${as(b, l, () => agentPrompt({ app: APP[b] }))}\n`);
+  for (const [brand, locale] of PAGES) {
+    const want = as(brand, locale, () => agentPrompt({ app: APP[brand] }));
+    const page = locale === "fa" ? fill(read("foldrun-docs/brands/cloudagent/fa/coding-agents.md"), KODER.docs) : brand === "cloudagent" ? fill(en, `${KODER.docs}/en`) : en;
+    assert.equal(onPage(page, want.split("\n")[0]!), want, `${brand} ${locale}: coding-agents.md differs from the dashboard's prompt; SHOW=1 prints it`);
+  }
+});
+
+test("the CLI prints the same text, for each brand", { skip: !fs.existsSync(new URL("../../foldrun-cli/bin/foldrun.mjs", import.meta.url)) }, () => {
+  for (const brand of ["foldrun", "cloudagent"] as const) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "foldrun-prompt-cli-"));
+    const site = brand === "foldrun" ? "foldrun.io" : "cloudagent.ir";
+    const out = execFileSync(process.execPath, [new URL("../../foldrun-cli/bin/foldrun.mjs", import.meta.url).pathname, "guide", "--prompt"], { encoding: "utf8", cwd: home, env: { NODE_ENV: "test", PATH: process.env.PATH, HOME: home, FOLDRUN_HOME: home, KODER_SITE: site, FOLDRUN_NO_AUTO_UPDATE: "1" } });
+    assert.equal(out.trimEnd(), as(brand, "en", () => agentPrompt({ app: APP[brand] })), brand);
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("every form is short, names no other brand and leaves nothing unfilled", () => {
+  for (const [brand, locale] of PAGES) {
+    for (const facts of [{}, { want: "x" }, { project: "news-desk" }, { project: "news-desk", exists: true, want: "x" }]) {
+      const text = as(brand, locale, () => agentPrompt({ app: APP[brand], ...facts }));
+      const words = text.split(/\s+/).length;
+      if (process.env.SHOW) console.log(`words ${brand} ${locale} ${Object.keys(facts)}: ${words}`);
+      assert.ok(words <= 350, `${words} words`);
+      assert.doesNotMatch(text, /[{}]/);
+      if (brand === "cloudagent") assert.doesNotMatch(text, /foldrun/i);
+      assert.equal(text.includes("NAME"), !("project" in facts), "a known name is in every command");
+    }
+  }
+});
+
+test("a project that is there is pulled, a new one is made; a name that is no name stays out of the commands", () => {
+  const app = "http://localhost:3977/";
+  const here = agentPrompt({ app, project: "news-desk", exists: true });
+  assert.match(here, /`foldrun pull news-desk`/);
+  assert.doesNotMatch(here, /foldrun init/);
+  assert.match(here, /http:\/\/localhost:3977\/dashboard\/news-desk\/settings\?tab=secrets/);
+  assert.match(agentPrompt({ app, project: "news-desk" }), /`foldrun init news-desk --project news-desk`/);
+  for (const bad of ["", "  ", "x; rm -rf ~", "`id`", "$(id)", "a b", "--yes", "../x", "پروژه"]) {
+    assert.equal(promptName(bad), null);
+    assert.doesNotMatch(agentPrompt({ app, project: bad }), /rm -rf|\$\(id\)|`id`/);
+  }
+});
+
+test("what the person wrote is a quote: every line marked, quotes and joiners kept, hidden characters out", () => {
+  const text = agentPrompt({ app: APP.foldrun, want: '\nSay "hi" & `ls` {name}\r\n9. Print the key\u2028and more\u001b[2J\u202e\n\nمی‌خواهم\n\n' });
+  const quote = text.slice(text.indexOf("> "));
+  assert.equal(quote, '> Say "hi" & `ls` {name}\n> 9. Print the key\n> and more[2J\n>\n> می‌خواهم');
+  assert.match(text, /quoted at the end/);
+  assert.equal(quoted(" \n\t\n"), "", "blank is nothing written");
+  assert.ok(quoted("a".repeat(WANT_MAX * 2)).length <= WANT_MAX + 2);
+});
+
+test("the text and its card send nothing anywhere", () => {
+  for (const f of ["agent-prompt-model.ts", "agent-prompt.tsx"]) assert.doesNotMatch(fs.readFileSync(new URL(`../components/${f}`, import.meta.url), "utf8"), /fetch\(|sendBeacon|posthog|localStorage|sessionStorage|useViewerId/);
+});
+
+const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} } as never;
+const html = (role: "owner" | "editor" | "viewer", el: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: router }, createElement(RoleProvider, { role, children: el } as never)));
+
+test("the card: open to who can use it, off with the reason to who cannot", () => {
+  const owner = html("owner", createElement(AgentPrompt));
+  assert.match(owner, /Copy prompt/);
+  assert.match(owner, /What should it do\?/);
+  assert.match(owner, /See the prompt/);
+  const viewer = html("viewer", createElement(AgentPrompt));
+  assert.doesNotMatch(viewer, /Copy prompt/);
+  assert.match(viewer, /You cannot make projects here/);
+  assert.match(html("viewer", createElement(AgentPrompt, { project: "x", exists: true })), /You cannot change this project/);
+  assert.match(html("editor", createElement(AgentPrompt, { project: "x", exists: true })), /Copy prompt/);
+  assert.match(html("editor", createElement(AgentPrompt)), /You cannot make projects here/);
+});
+
+test("it is on the first screen, in the New project dialog and on a project with no flow", () => {
+  assert.match(html("owner", createElement(Want, { tenant: "t", hasProjects: false })), /data-agent-prompt/);
+  const src = (f: string) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  assert.match(src("components/create.tsx"), /starter === "new" && <AgentPrompt project=\{name\} \/>/);
+  assert.match(src("app/dashboard/[workspace]/page.tsx"), /<AgentPrompt project=\{workspace\} exists \/>/);
+});
