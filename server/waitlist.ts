@@ -46,12 +46,12 @@ export function inviteMail(brand: Brand, link: string, until: Date, locale: Loca
     const name = BRAND_NAMES[brand];
     return {
       subject: `جای شما در ${name} آماده است`,
-      text: `یک جا در ${name} برای شما نگه داشته‌ایم.\n\nبرای ساختن حساب، این پیوند را باز کنید:\n${link}\n\nاین پیوند تا ${dayOf(until, "fa")} کار می‌کند؛ پس از آن، جا به نفر بعدی فهرست انتظار می‌رسد.\n`,
+      text: `یک جا در ${name} برای شما نگه داشته‌ایم.\n\nساختن حساب:\n${link}\n\nاین پیوند تا ${dayOf(until, "fa")} کار می‌کند؛ پس از آن، جا به نفر بعدی فهرست انتظار می‌رسد.\n`,
     };
   }
   return {
     subject: `Your place on ${BRAND_NAMES[brand]}`,
-    text: `A place on ${BRAND_NAMES[brand]} is yours.\n\nOpen this link to make your organization:\n${link}\n\nIt works until ${dayOf(until, "en")}; after that the place goes to the next person waiting.\n`,
+    text: `A place on ${BRAND_NAMES[brand]} is yours.\n\nMake your organization:\n${link}\n\nIt works until ${dayOf(until, "en")}; after that the place goes to the next person waiting.\n`,
   };
 }
 

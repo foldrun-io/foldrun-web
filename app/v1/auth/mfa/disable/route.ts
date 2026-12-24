@@ -8,8 +8,8 @@ import { requireSession, errorResponse, ApiError } from "@/server/api";
 import { verifyPassword, openString, mfaBinding, setMfa, consumeBackupCode } from "@/server/users";
 import { verifyTotp, hashBackup } from "@/server/totp";
 import { audit } from "@/server/audit";
-import { refuseWhenLimited, clearLimit, clientIp } from "@/server/limits";
-import { sendSecurityNotice } from "@/server/email";
+import { refuseWhenLimited, clearLimit } from "@/server/limits";
+import { sendFactorNotice } from "@/server/email";
 import { jsonObject } from "@/server/body";
 
 // Six in five minutes — the same window the MFA code itself gets. Without
@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
     await clearLimit(`mfa-disable:${me.id}`);
     await setMfa(me.id, null);
     await audit("mfa.disabled", { actor: me.email, tenant: me.tenant });
-    sendSecurityNotice(me.tenant, me.email, { en: "two-step sign-in was turned off", fa: "ورود دومرحله‌ای خاموش شد" }, clientIp(req), pageBrand(req));
+    sendFactorNotice(me.tenant, me.email, { factor: "totp", change: "removed" }, pageBrand(req));
     return NextResponse.json({ ok: true });
   } catch (err) {
     return errorResponse(err);

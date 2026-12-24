@@ -19,8 +19,11 @@ import { accountMail } from "@/lib/notify";
 import { platform } from "@/lib/platform";
 
 import { sendMail, type MailCategory } from "@/lib/mail";
+import { oneLine } from "@/lib/mail-layout";
 import * as fa from "./mail-fa.ts";
-import { teamBrand, installMailFor, BRAND_NAMES, type Brand } from "@/platform/team-brand";
+import { factorMail, inviteMail, welcomeMail, type FactorChange, type SharedMail } from "./mail-shared.ts";
+import { installOrigin } from "./auth-flows.ts";
+import { teamBrand, installMailFor, mailFaceOf, BRAND_NAMES, type Brand } from "@/platform/team-brand";
 export { brandedMail, senderFor } from "@/platform/team-brand";
 
 // Every mail here speaks for a brand (CloudAgent plan, owner LOCK 4 Dec
@@ -29,6 +32,11 @@ export { brandedMail, senderFor } from "@/platform/team-brand";
 // (platform team-brand.ts), so a CloudAgent team never gets a foldrun mail;
 // a route that knows the page's brand passes it (server/brand.ts mailBrand).
 const brandOf = async (tenant: string, brand: Brand | undefined): Promise<Brand> => brand ?? (await teamBrand(tenant));
+
+/** The brand's language, and its dashboard's address ("" when the install has none). */
+export const mailLang = (b: Brand) => (b === "cloudagent" ? "fa" as const : "en" as const);
+export const dashboardOf = (b: Brand): string => (mailFaceOf(b)?.origin ?? installOrigin() ?? "").replace(/\/+$/, "");
+const page = (b: Brand, path: string) => { const o = dashboardOf(b); return o ? `${o}${path}` : ""; };
 
 /** The sender for sign-in, recovery and security mail: the install's key and
  *  address; the account's own only where the install has none. */
@@ -44,6 +52,8 @@ export function authMail(tenant: string, brand: Brand = "foldrun"): { key: strin
   return accountMail(tenant);
 }
 
+const sharedParts = (m: SharedMail) => ({ subject: m.subject, text: m.text, ...m.layout });
+
 export async function sendInviteEmail(
   tenant: string,
   to: string,
@@ -58,15 +68,11 @@ export async function sendInviteEmail(
   const res = await sendMail({
     tenant,
     mail,
-    // Branded here already (sender and words): no second brand read that could drop it.
-    face: null,
+    // The brand is known here: no second read of it that could drop the mail.
+    face: mailFaceOf(b),
     to,
     category: "invites",
-    subject: `${detail.from} invited you to ${tenant} on ${name}`,
-    text:
-      `${detail.from} invited you to join the organization "${tenant}" on ${name} as ${detail.role}, with access to ${detail.scope}.\n\n` +
-      `Accept the invite here (it works once, for this address only, and expires ${detail.expires.toDateString()}):\n${url}\n\n` +
-      `If you were not expecting this, ignore it — nothing happens until you accept.\n`,
+    ...sharedParts(inviteMail({ ...detail, organization: tenant, url }, name, mailLang(b))),
   });
   if (!res.ok) return { ok: false, error: res.status ? `the mail service refused it (HTTP ${res.status})` : res.error ?? "not sent" };
   return { ok: true };
@@ -80,7 +86,9 @@ export async function platformSend(
   to: string,
   subject: string,
   text: string,
-  html?: string,
+  /** The heading, blocks and footer reason of a shared template (mail-shared.ts);
+   *  otherwise core's sendMail lays the mail out from its text. */
+  layout?: SharedMail["layout"] | { plainLinks: true },
   category: MailCategory = "security",
   /** The login the mail is about, when it is not the one it is sent to (a
    *  move to a new address is confirmed at the new one). */
@@ -89,7 +97,8 @@ export async function platformSend(
   brand?: Brand,
   idempotency?: { key: string; createdAt: number },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const mail = authMail(tenant, await brandOf(tenant, brand));
+  const b = await brandOf(tenant, brand);
+  const mail = authMail(tenant, b);
   if (!mail) return { ok: false, error: "the platform has no mail credential (FOLDRUN_RESEND_API_KEY)" };
   // A login in several accounts (FOL-464) gets its sign-in and recovery mail
   // from the install's own sender or not at all: one account's provider,
@@ -101,8 +110,8 @@ export async function platformSend(
     const person = about ? { id: about } : await findUser(to);
     if (person && (await accountsOf(person.id)).length > 1) return { ok: false, error: "the platform has no mail credential (FOLDRUN_RESEND_API_KEY)" };
   }
-  // Branded here already (sender and words): no second brand read that could drop a reset.
-  const res = await sendMail({ tenant, mail, face: null, to, subject, text, html, category, idempotency });
+  // The brand is known here: no second read of it that could drop a reset.
+  const res = await sendMail({ tenant, mail, face: mailFaceOf(b), to, subject, text, ...layout, category, idempotency });
   if (!res.ok) return { ok: false, error: res.status ? `the mail service refused it (HTTP ${res.status})` : res.error ?? "not sent" };
   return { ok: true };
 }
@@ -120,11 +129,8 @@ export async function sendWelcomeEmail(tenant: string, to: string, usd: number) 
   const brand = await teamBrand(tenant);
   const name = BRAND_NAMES[brand];
   const amount = welcomeAmount(usd, brand);
-  const message = brand === "cloudagent" ? fa.welcomeMail(name, tenant, amount) : {
-    subject: `Welcome to ${name}`,
-    text: `Your organization "${tenant}" received a welcome gift of ${amount}. You can run your first flow without topping up. These credits are spent before top-ups and expire after 30 days. See Billing for the remaining amount and expiry date.`,
-  };
-  return platformSend(tenant, to, message.subject, message.text, undefined, "account", undefined, brand);
+  const m = welcomeMail({ organization: tenant, amount, url: page(brand, "/dashboard") }, name, mailLang(brand));
+  return platformSend(tenant, to, m.subject, m.text, m.layout, "account", undefined, brand);
 }
 
 /** The reset link. Says who asked and from where, because the person
@@ -137,7 +143,8 @@ export async function sendResetEmail(tenant: string, to: string, url: string, ip
   }
   return platformSend(tenant, to, `Reset your ${BRAND_NAMES[b]} password`,
     `Someone — hopefully you — asked to reset the password for ${to}${ip ? ` (from ${ip})` : ""}.\n\n` +
-    `Set a new one here. The link works once and for ${RESET_LIFETIME_TEXT}:\n${url}\n\n` +
+    `Set a new password:\n${url}\n\n` +
+    `The link works once and for ${RESET_LIFETIME_TEXT}.\n` +
     `If you did not ask, ignore this: your password has not changed and nobody can change it without this link.\n`,
     undefined, "security", undefined, b);
 }
@@ -154,38 +161,11 @@ export async function sendUnverifiedCodeEmail(tenant: string, to: string, url: s
   return platformSend(tenant, to, `Set your ${BRAND_NAMES[b]} password to sign in`,
     `Someone — hopefully you — asked for a sign-in code for ${to}${ip ? ` (from ${ip})` : ""}.\n\n` +
     `This address is not confirmed yet, so a code cannot sign you in. Set a password here instead; it also confirms ` +
-    `your address, and after that you can sign in with a password or an emailed code. The link works once and for ${RESET_LIFETIME_TEXT}:\n${url}\n\n` +
+    `your address, and after that you can sign in with a password or an emailed code.\n\n` +
+    `Set a password:\n${url}\n\n` +
+    `The link works once and for ${RESET_LIFETIME_TEXT}.\n` +
     `If you did not ask, ignore this: nothing has changed and nobody can use this link without this email.\n`,
     undefined, "security", undefined, b);
-}
-
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-/**
- * One layout for every link we mail.
- *
- * These were text-only, which meant a signed verification token — two
- * hundred characters of base64 — was printed as the visible link, wrapping
- * across two lines. It read like a phishing attempt, which is the opposite
- * of what a "prove this address is yours" mail needs to read like. The
- * button carries the URL; the same URL is repeated small underneath,
- * because a mail client that blocks HTML still has to be usable.
- */
-function linkEmail(opts: { lead: string; button: string; url: string; after: string; fa?: boolean }): string {
-  const u = esc(opts.url);
-  const rtl = opts.fa ? ' dir="rtl" lang="fa"' : "";
-  const font = opts.fa ? "Tahoma,Vazirmatn,Arial,sans-serif" : "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
-  return `<div${rtl} style="margin:0;padding:24px;background:#f8f8f7;font-family:${font}">
-  <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e8e8e6;border-radius:12px;padding:28px">
-    <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:#1a1a19">${opts.lead}</p>
-    <a href="${u}" style="display:inline-block;padding:11px 20px;background:#1a1a19;color:#ffffff;font-size:14px;font-weight:500;text-decoration:none;border-radius:8px">${esc(opts.button)}</a>
-    <p style="margin:20px 0 0;font-size:13px;line-height:1.55;color:#6b6b68">${opts.after}</p>
-    <p style="margin:18px 0 0;padding-top:16px;border-top:1px solid #eeeeec;font-size:11px;line-height:1.5;color:#9a9a96">
-      ${opts.fa ? "اگر دکمه کار نکرد، این نشانی را در مرورگر بچسبانید:" : "If the button does not work, paste this into your browser:"}<br>
-      <span dir="ltr" style="word-break:break-all;color:#9a9a96">${u}</span>
-    </p>
-  </div>
-</div>`;
 }
 
 /**
@@ -200,7 +180,7 @@ export async function sendVerifyEmail(tenant: string, to: string, url: string, o
   const trial = opts?.trialCredits;
   if (b === "cloudagent") {
     const m = fa.verifyMail(to, url, BRAND_NAMES[b], trial);
-    return platformSend(tenant, to, m.subject, m.text, linkEmail({ lead: m.lead, button: m.button, url, after: esc(m.after), fa: true }), "security", undefined, b);
+    return platformSend(tenant, to, m.subject, m.text, undefined, "security", undefined, b);
   }
   // What clicking DOES, rather than what it enables later. The old copy said
   // it "lets you reset your password later and receive notifications" —
@@ -216,13 +196,8 @@ export async function sendVerifyEmail(tenant: string, to: string, url: string, o
     tenant,
     to,
     `Confirm your email for ${BRAND_NAMES[b]}`,
-    `Confirm that ${to} is yours:\n${url}\n\n${why}\n\nThe link is good for ${VERIFY_LIFETIME_TEXT}.\n\n${notYou}\n`,
-    linkEmail({
-      lead: `Confirm that <strong>${esc(to)}</strong> is yours.`,
-      button: "Confirm this address",
-      url,
-      after: `${esc(why)} The link is good for ${VERIFY_LIFETIME_TEXT}. ${esc(notYou)}`,
-    }),
+    `Confirm that ${to} is yours.\n\nConfirm this address:\n${url}\n\n${why} The link is good for ${VERIFY_LIFETIME_TEXT}.\n\n${notYou}\n`,
+    undefined,
     "security",
     undefined,
     b,
@@ -240,19 +215,14 @@ export async function sendSignupLinkEmail(tenant: string, to: string, url: strin
   const name = BRAND_NAMES[b];
   if (b === "cloudagent") {
     const m = fa.signupLinkMail(to, url, name);
-    return platformSend(tenant, to, m.subject, m.text, linkEmail({ lead: m.lead, button: m.button, url, after: esc(m.after), fa: true }), "account", undefined, b);
+    return platformSend(tenant, to, m.subject, m.text, undefined, "account", undefined, b);
   }
   return platformSend(
     tenant,
     to,
     `Finish signing up for ${name}`,
-    `Someone started signing up for ${name} with ${to}.\n\nChoose a name for your organization and a password for your profile. The link is good for ${SIGNUP_LINK_LIFETIME_TEXT}:\n${url}\n\nIf it was not you, ignore this email: your profile and organization are created when you finish signing up.\n`,
-    linkEmail({
-      lead: `Someone started signing up for ${esc(name)} with <strong>${esc(to)}</strong>.`,
-      button: "Finish signing up",
-      url,
-      after: `Choose a name for your organization and a password for your profile. The link is good for ${SIGNUP_LINK_LIFETIME_TEXT}. If it was not you, ignore this email: your profile and organization are created when you finish signing up.`,
-    }),
+    `Someone started signing up for ${name} with ${to}. Choose a name for your organization and a password for your profile.\n\nFinish signing up:\n${url}\n\nThe link is good for ${SIGNUP_LINK_LIFETIME_TEXT}.\nIf it was not you, ignore this email: your profile and organization are created when you finish signing up.\n`,
+    undefined,
     "account",
     undefined,
     b,
@@ -287,7 +257,7 @@ export async function sendEmailChangeConfirm(tenant: string, to: string, from: s
   const name = BRAND_NAMES[b];
   if (b === "cloudagent") {
     const m = fa.emailChangeConfirmMail(to, from, url, name);
-    return platformSend(tenant, to, m.subject, m.text, linkEmail({ lead: esc(m.lead), button: m.button, url, after: esc(m.after), fa: true }), "security", about, b);
+    return platformSend(tenant, to, m.subject, m.text, undefined, "security", about, b);
   }
   const lead = `Someone signed in as ${from} asked to move their ${name} login to ${to}.`;
   const after = `Nothing changes until you click. The link works once and for ${VERIFY_LIFETIME_TEXT}. If you did not ask for this, ignore it.`;
@@ -295,8 +265,8 @@ export async function sendEmailChangeConfirm(tenant: string, to: string, from: s
     tenant,
     to,
     `Confirm your new ${name} login address`,
-    `${lead}\n\nMove it here:\n${url}\n\n${after}\n`,
-    linkEmail({ lead: esc(lead), button: "Move my login here", url, after: esc(after) }),
+    `${lead}\n\nMove my login here:\n${url}\n\n${after}\n`,
+    undefined,
     "security",
     about,
     b,
@@ -331,7 +301,7 @@ export function sendCloseRequestNotice(platformTenant: string, to: string, accou
     `${by}, the owner of "${account}", asked for the organization to be closed.\n\n` +
     `Reason given: ${reason || "(none)"}\n\n` +
     `The organization is suspended now: no new runs, and people can still sign in to read and export their data. ` +
-    `Nothing has been deleted. Settle the last invoice and any refund, then decide when the data goes.\n`, undefined, "account");
+    `Nothing has been deleted. Settle the last invoice and any refund, then decide when the data goes.\n`, { plainLinks: true }, "account");
 }
 
 /** To the platform's operator: a customer asked for a restore from a backup — the
@@ -353,7 +323,7 @@ export function sendRestoreRequestNotice(
     `Asked at:  ${r.at}\n` +
     `Request:   ${r.id}\n\n` +
     `Note: ${r.note || "(none)"}\n\n` +
-    `Nothing has been restored. The runbook is foldrun-infra dev/README.md, "Restore"; restore into a scratch volume and copy back only this organization's paths.\n`, undefined, "account", undefined, undefined, { key: "restore-" + r.id, createdAt: Date.parse(r.at) });
+    `Nothing has been restored. The runbook is foldrun-infra dev/README.md, "Restore"; restore into a scratch volume and copy back only this organization's paths.\n`, { plainLinks: true }, "account", undefined, undefined, { key: "restore-" + r.id, createdAt: Date.parse(r.at) });
 }
 
 /**
@@ -367,7 +337,7 @@ export function sendSecurityNotice(tenant: string, to: string, said: Said | { en
   void brandOf(tenant, brand)
     .then((b) => {
       const one = typeof said === "object" ? (b === "cloudagent" ? said.fa : said.en) : said;
-      return { b, what: typeof one === "function" ? one(BRAND_NAMES[b]) : one };
+      return { b, what: oneLine(typeof one === "function" ? one(BRAND_NAMES[b]) : one) };
     })
     .then(({ b, what }) => {
       if (b === "cloudagent") {
@@ -379,6 +349,17 @@ export function sendSecurityNotice(tenant: string, to: string, said: Said | { en
         `If this was you, there is nothing to do.\n` +
         `If it was not, reset your password now from the sign-in page ("Forgot password"), then check Profile → Sessions and API keys.\n`,
         undefined, "security", undefined, b);
+    })
+    .catch((err) => opsError("email.security_notice_failed", err));
+}
+
+/** An authenticator app or a passkey was added or removed: the family's
+ *  shared notice. Never awaited by a route, as sendSecurityNotice. */
+export function sendFactorNotice(tenant: string, to: string, change: FactorChange, brand?: Brand): void {
+  void brandOf(tenant, brand)
+    .then((b) => {
+      const m = factorMail(change, page(b, "/dashboard/profile"), BRAND_NAMES[b], mailLang(b));
+      return platformSend(tenant, to, m.subject, m.text, m.layout, "security", undefined, b);
     })
     .catch((err) => opsError("email.security_notice_failed", err));
 }

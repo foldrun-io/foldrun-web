@@ -50,7 +50,7 @@ export function CreditsBlock({ c }: { c: UsageBreakdowns["credits"] }) {
           />
         )}
         <Stat
-          label={$t("usage.tabs.creditBalance")}
+          label={$t("usage.tabs.creditsLeft")}
           value={moneyAt(c.pots.boughtUsd, creditsRate())}
           sub={c.boughtOldestExpiresAt ? <>{$rich("usage.tabs.theOldestExpires", { localTime: $el(<LocalTime iso={c.boughtOldestExpiresAt} />) })}</> : undefined}
         />

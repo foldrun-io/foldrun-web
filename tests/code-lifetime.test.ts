@@ -5,7 +5,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { CODE_MS, CODE_LIFETIME_TEXT, codeMailText, lifetimeText } from "../server/code-lifetime.ts";
+import { CODE_MS, CODE_LIFETIME_TEXT, lifetimeText } from "../server/code-lifetime.ts";
+import { codeMail } from "../server/mail-shared.ts";
 
 const read = (p: string) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 
@@ -16,7 +17,7 @@ test("a lifetime is said the way people say it", () => {
 });
 
 test("the code mail names the real lifetime", () => {
-  assert.ok(codeMailText("123456").includes(`works for ${lifetimeText(CODE_MS)},`));
+  assert.ok(codeMail("signin", "123456", CODE_MS, "foldrun", "en").text.includes(`works for ${lifetimeText(CODE_MS)}.`));
   assert.equal(CODE_LIFETIME_TEXT, lifetimeText(CODE_MS));
 });
 

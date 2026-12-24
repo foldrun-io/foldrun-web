@@ -7,10 +7,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { audit } from "@/server/audit";
 import { errorResponse, refuse, refuseWith, sessionUser } from "@/server/api";
-import { clientIp, refuseWhenLimited } from "@/server/limits";
+import { refuseWhenLimited } from "@/server/limits";
 import { REAUTH, freshEnough } from "@/server/passkeys";
 import { removePasskey } from "@/platform/passkeys";
-import { sendSecurityNotice } from "@/server/email";
+import { sendFactorNotice } from "@/server/email";
 import { pageBrand } from "@/server/brand";
 
 export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
@@ -25,7 +25,7 @@ export async function DELETE(req: NextRequest, ctx: { params: Promise<{ id: stri
     const gone = await removePasskey(me.id, id);
     if (!gone) return refuse("no such passkey", 404);
     await audit("passkey.removed", { actor: me.email, tenant: me.tenant, subject: gone.id, detail: { name: gone.name } });
-    sendSecurityNotice(me.tenant, me.email, { en: "a passkey was removed from your sign-in", fa: "یک کلید عبور از ورود شما حذف شد" }, clientIp(req), pageBrand(req));
+    sendFactorNotice(me.tenant, me.email, { factor: "passkey", change: "removed", name: gone.name }, pageBrand(req));
     return NextResponse.json({ ok: true });
   } catch (err) {
     return errorResponse(err);
