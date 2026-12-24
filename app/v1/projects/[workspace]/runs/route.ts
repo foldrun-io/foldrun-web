@@ -1,3 +1,4 @@
+import { costEstimatedOf } from "@/server/cost-estimated";
 import { publicBody } from "@/server/public-names";
 import { versionedJson } from "@/server/api-version";
 import { NextRequest } from "next/server";
@@ -87,7 +88,7 @@ export async function GET(
         // their own figures for the breakdown.
         // The same figure as the run's own answer and its wait verdict (core runCost).
         costUsd: runCost(r),
-        ...(r.steps.some((s) => s.costEstimated) ? { costEstimated: true } : {}),
+        ...costEstimatedOf(r),
         // FOL-54: what the account was charged for it — the ledger's line, in
         // USD (one credit is one cent); null until the ledger settles it.
         // costUsd above is the token cost at the model's list price, not the bill.

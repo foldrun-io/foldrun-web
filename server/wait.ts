@@ -11,6 +11,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { errorBody } from "./error-shape.ts";
 import { runFor } from "./run-links.ts";
 import type { Actor } from "@/server/auth";
+import { costEstimatedOf } from "@/server/cost-estimated";
 import { runResult } from "@/lib/runner";
 import { attemptFailure, readRunAsync, runCost, runDisplayStatus, runFailure, runVerdict, stepFailure, type RunRecord } from "@/lib/store";
 import { outcomeOf } from "@/lib/outcome";
@@ -139,6 +140,7 @@ export async function waitAndRespond(
     // verdict differs) — read from the line alone, no scan of the steps.
     outcome: outcomeOf(runDisplayStatus(run), runVerdict({ summary: run.summary ?? null })),
     costUsd: runCost(run),
+    ...costEstimatedOf(run),
     steps: run.steps.map((s) => ({
       agent: s.agent,
       status: s.status,

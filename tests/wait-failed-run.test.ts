@@ -65,7 +65,7 @@ function finishNextRun(status: "failed" | "completed", seen: Set<string>) {
           ...s,
           status,
           events: [...(s.events ?? []), status === "failed" ? { t: now, type: "error", text: NO_KEY } : { t: now, type: "result", text: "done" }],
-          ...(status === "completed" ? { result: "done" } : {}),
+          ...(status === "completed" ? { result: "done", costUsd: 0.01, costEstimated: true } : {}),
         })) as typeof run.steps;
         writeRun(TENANT, WS, run);
         return resolve(id);
@@ -98,6 +98,7 @@ for (const [what, start] of [["agent run", startAgent], ["flow run", startFlow]]
     assert.equal(body.failure?.agent, "writer");
     assert.match(body.failure?.reason ?? "", /^no model key/);
     assert.equal(body.agents[0].status, "failed");
+    assert.ok(!("costEstimated" in body), "no estimate in it, no mark");
   });
 
   test(`${what} ?wait: a completed run is still 200, ok, with no failure`, async () => {
@@ -107,6 +108,7 @@ for (const [what, start] of [["agent run", startAgent], ["flow run", startFlow]]
     assert.equal(body.ok, true);
     assert.equal(body.status, "completed");
     assert.equal(body.failure, null);
+    assert.equal(body.costEstimated, true, "its cost is an estimate, and the answer says so");
   });
 }
 
