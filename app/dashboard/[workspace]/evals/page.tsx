@@ -1,4 +1,5 @@
 import { SourceLinks } from "@/components/source-links";
+import { EstimatedCost } from "@/components/estimated-cost";
 import { freshenDashboardProject } from "@/server/fresh";
 // Evals — the answer to "did that prompt edit make things worse?"
 //
@@ -176,7 +177,7 @@ export default async function EvalsPage({
         target: targetCell(e),
         judge: <Tag mono>{e.model}</Tag>,
         last: verdict,
-        cost: last ? usdDp(last.costUsd, 4) : undefined,
+        cost: last ? <>{usdDp(last.costUsd, 4)}<EstimatedCost when={last.costEstimated} /></> : undefined,
       },
       action: <EvalRunButton workspace={workspace} tenant={tenant} name={e.name} />,
       card: (
@@ -187,7 +188,7 @@ export default async function EvalsPage({
           sub={`${e.flow ? "flow" : "agent"} ${e.flow ?? e.agent ?? ""}`}
           status={last ? (last.failed === 0 && !last.error ? "live" : "error") : "idle"}
           statusLabel={last ? `${last.passed}/${last.passed + last.failed} passing` : $t("workspace.evals-page.neverRun")}
-          lines={[cases, `judge ${e.model}`, last ? $t("workspace.evals-page.lastRun", { v0: String(last.costUsd.toFixed(4)) }) : $t("workspace.evals-page.neverRun")]}
+          lines={[cases, `judge ${e.model}`, last ? <>{$t("workspace.evals-page.lastRun", { v0: String(last.costUsd.toFixed(4)) })}<EstimatedCost when={last.costEstimated} /></> : $t("workspace.evals-page.neverRun")]}
         />
       ),
     };
@@ -206,7 +207,7 @@ export default async function EvalsPage({
         target: targetCell(g),
         judge: <Tag mono>{g.model}</Tag>,
         last: d.summary.graded > 0 ? <Chip tone={rateTone(d.week.rate)}>{$t("workspace.evals-page.7Days", { pct: pct(d.week.rate) })}</Chip> : <span className="text-fg-subtle">{$t("workspace.evals-page.noneGradedYet")}</span>,
-        cost: d.summary.graded > 0 ? usdDp(d.summary.costUsd, 4) : undefined,
+        cost: d.summary.graded > 0 ? <>{usdDp(d.summary.costUsd, 4)}<EstimatedCost when={d.summary.costEstimated} /></> : undefined,
       },
       card: (
         <ResourceCard
