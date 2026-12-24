@@ -1440,8 +1440,10 @@ export function openapiDocument(origin?: string, gateway?: string | null): Schem
                 message: str("What to do first, then why — enough on its own: a client may show only this"),
                 code: str("Where a caller can act on it — as `code` below"),
                 needs: obj({ balance: str("credits or subscription_credit"), name: str("Requested model, tool or run") }, ["balance"]),
-                balances: obj({ credits: int, subscription_credit: { type: ["integer", "null"] } }, ["credits", "subscription_credit"]),
-                plan_adds: { ...obj({ credits: int, subscription_credit: int }, ["credits", "subscription_credit"]), type: ["object", "null"] },
+                balances: { ...obj({ credits: int, subscription_credit: { type: ["integer", "null"], description: "On older terms only" } }, ["credits"]), description: "On one wallet, only for callers with all projects" },
+                plan_adds: { ...obj({ credits: int, subscription_credit: int }, ["credits", "subscription_credit"]), type: ["object", "null"], description: "On older terms only; on one wallet `wallet` says it" },
+                wallet: { ...OneWalletShape, description: "credits_empty on one wallet, for callers with all projects: what is left, which limit is reached and when it resets, as GET /v1/billing/wallet" },
+                walletState: { ...WalletFieldsProps.walletState!, description: "credits_empty on one wallet, for a caller limited to some projects: who pays now and when a full limit comes back, without amounts" },
                 top_up_url: str("The organization's billing page"),
                 retry_after: int,
                 foldrun: obj(

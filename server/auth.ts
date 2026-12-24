@@ -7,6 +7,7 @@ import { callbackFlow, callbackIdentity } from "@/lib/flow-identity";
 // Without a key the request is refused. `FOLDRUN_DEV_NO_AUTH=1` opts out and
 // falls back to the x-foldrun-organization header, which is what `next dev` sets.
 
+import { noteMoneyScope } from "@/platform/money-scope.ts";
 import { organizationDeleting } from "@/platform/organization-deletion";
 import { opsError, opsLog } from "@/lib/ops-log.ts";
 import { noteTenant } from "./access-log.ts";
@@ -1171,7 +1172,11 @@ export function resolveTenant(req: NextRequest, opts: { readOnly?: boolean } = {
       return result;
     });
     // The access line (FOL-760) names the account the caller turned out to be.
-    void got.then((a) => noteTenant(a.tenant), () => {});
+    void got.then((a) => {
+      noteTenant(a.tenant);
+      // Figures in a refusal go only to who may read the wallet's.
+      if (a.tenant !== null) noteMoneyScope(a.actor.workspaces === null);
+    }, () => {});
     callers.set(req, got);
     got.catch(() => callers.delete(req));
   }
