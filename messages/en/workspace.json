@@ -869,7 +869,7 @@
     "hideFullAnswer": "hide full answer",
     "in": "In",
     "in2": "· {fmtDur} · {fmtCount} in",
-    "hooksAskBeforeStart": "A hook asks a person before this agent starts. Nothing runs and nothing is charged while it waits.",
+    "hooksAskBeforeStart": "A hook asks a person before this agent starts. While it waits, this agent does not run and costs nothing.",
     "hooksHoldStart": "Before it starts, a hook asks: {why}",
     "itAsks": "It asks: {ask}",
     "itNeedsVcpuGib": "{why}. It needs {cpus} vCPU · {memGiB} GiB",

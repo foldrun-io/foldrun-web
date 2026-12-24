@@ -17,6 +17,7 @@
 // so the gate cannot come back while the worker is still picking the run up.
 
 import { dashboardJson } from "@/components/dashboard-response";
+import { sendGateDecision } from "@/components/gate-decision";
 import { moneyAt } from "@/components/money";
 import { toPublic } from "@/server/public-names";
 import { $t } from "@/i18n";
@@ -76,7 +77,13 @@ export function announceDecision(runId: string, step?: number) {
   window.dispatchEvent(new CustomEvent(DECIDED_EVENT, { detail: { runId, step } }));
 }
 
+/** Why a row's answer or decision did not go through. */
+export function RowRefusal({ why }: { why?: string }) {
+  return why ? <span role="alert" className="basis-full text-xs text-danger">{why}</span> : null;
+}
+
 const key = (g: { runId: string; at: number }) => `${g.runId}#${g.at}`;
+const openingKey = (g: Gate) => `${key(g)}#${g.budget?.gate ?? g.gate ?? ""}`;
 /** An agent's index in a run: a whole number from 0. */
 const isIndex = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
 
@@ -99,6 +106,8 @@ export function PendingApprovals() {
   // Why an answer did not go through, per question — a refusal must be seen,
   // not swallowed (a viewer's click used to do nothing at all).
   const [answerError, setAnswerError] = useState<Record<string, string>>({});
+  // The same per gate, by its opening: a refusal is not shown at the next one.
+  const [gateError, setGateError] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let live = true;
@@ -155,25 +164,21 @@ export function PendingApprovals() {
     if (!g.budget && !isIndex(g.at)) return;
     const k = key(g);
     setBusy((b) => new Set(b).add(k));
-    try {
-      const res = await fetch(`/v1/projects/${g.workspace}/runs/${g.runId}/approve`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-foldrun-organization": account },
-        // A budget gate is answered by naming it (FOL-669): continue once, or stop.
-        // `step` beside `at` while a deploy rolls: a server that reads only `step`
-        // must still decide this one gate, never every waiting one.
-        body: JSON.stringify(g.budget ? { decision, gate: g.budget.gate } : g.gate ? { decision, gate: g.gate, at: g.at } : { decision, at: g.at, step: g.at }),
-      });
-      // 409 is "already decided" — by the run page, an email link, someone
-      // else. Either way the gate is gone, and that is what the banner shows.
-      if (res.ok || res.status === 409) announceDecision(g.runId, g.at);
-    } finally {
-      setBusy((b) => {
-        const n = new Set(b);
-        n.delete(k);
-        return n;
-      });
-    }
+    // A budget gate is answered by naming it (FOL-669): continue once, or stop.
+    // `step` beside `at` while a deploy rolls: a server that reads only `step`
+    // must still decide this one gate, never every waiting one.
+    const refused = await sendGateDecision(
+      `/v1/projects/${g.workspace}/runs/${g.runId}/approve`,
+      account,
+      g.budget ? { decision, gate: g.budget.gate } : g.gate ? { decision, gate: g.gate, at: g.at } : { decision, at: g.at, step: g.at },
+    );
+    setGateError(({ [openingKey(g)]: _gone, ...rest }) => (refused ? { ...rest, [openingKey(g)]: refused } : rest));
+    if (!refused) announceDecision(g.runId, g.at);
+    setBusy((b) => {
+      const n = new Set(b);
+      n.delete(k);
+      return n;
+    });
   };
 
   const answer = async (q: Question, text: string) => {
@@ -246,11 +251,7 @@ export function PendingApprovals() {
                   <Link href={`/dashboard/${q.workspace}/runs/${q.runId}${tenantParam.replace("&", "?")}`} className="text-xs font-medium text-fg-secondary hover:text-fg hover:underline">
                     {q.approval ? $t("components.pending-approvals.review") : $t("components.pending-approvals.answer")}
                   </Link>
-                  {answerError[q.id] && (
-                    <span role="alert" className="basis-full text-xs text-danger">
-                      {answerError[q.id]}
-                    </span>
-                  )}
+                  <RowRefusal why={answerError[q.id]} />
                 </li>
               ))}
             </ul>
@@ -303,6 +304,7 @@ export function PendingApprovals() {
                 >
                   {$t("components.pending-approvals.review")}
                 </Link>
+                <RowRefusal why={gateError[openingKey(g)]} />
               </li>
             )),
           )}
